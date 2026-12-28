@@ -52,6 +52,8 @@ module Cybertrain
       JAVASCRIPT_INCLUDE_KEYWORDS = %w[nonce]
       IMAGE_TAG_KEYWORDS = %w[alt size class]
       JS_HEX = "0123456789abcdef"
+      # The options of a url_for that has none, typed empty.
+      NO_ROUTE_OPTIONS = Cast.empty_hash
 
       def initialize(controller)
         @controller = controller
@@ -108,6 +110,9 @@ module Cybertrain
       # The path of a record, or of a list as url_for takes it, for the
       # controller's `location:`.
       def record_path__render(target) = "#{url_for(target, @no_url_options)}"
+
+      # {#polymorphic_path}, for the controller's.
+      def polymorphic_path__render(target, options) = "#{polymorphic_path(target, options)}"
 
       # "comments/comment", the name of a record's partial, for the
       # controller's `render @comment`.
@@ -212,7 +217,13 @@ module Cybertrain
         when "flash" then flash_messages
         when "params" then params
         when "request_path" then request_path
-        when "url_for" then url_for(arg(args, 0, name), kwargs)
+        when "url_for" then args.empty? ? url_for(kwargs, @no_url_options) : url_for(args[0], kwargs)
+        when "polymorphic_path"
+          helper_arity!(name, args, 1, 2)
+          polymorphic_path(args[0], args.size > 1 ? args[1] : kwargs)
+        when "polymorphic_url"
+          helper_arity!(name, args, 1, 2)
+          polymorphic_url(args[0], args.size > 1 ? args[1] : kwargs)
         when "rails_blob_path", "rails_blob_url" then blob_path(name, args, kwargs)
         when "paginate" then paginate(args, kwargs)
         when "tag" then Html::TAG_BUILDER
@@ -293,6 +304,12 @@ module Cybertrain
       def app_helper_call(name, args, kwargs, block, interp, env)
         case "#{name}"
         when "notice", "alert"
+          helper_arity!(name, args, 0, 0)
+          helper_no_keywords!(name, kwargs)
+          return flash_messages["#{name}"]
+        end
+        controller = @controller
+        if !controller.nil? && controller.flash_type__redirect?("#{name}")
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
           return flash_messages["#{name}"]
@@ -808,7 +825,17 @@ module Cybertrain
       # interpolation: a String typed without a copy (see
       # FormBuilder.value_text).
       def route(name, args, options)
-        Views.url_resolver.call(name, args, options).to_s
+        url = Views.url_resolver.call(name, args, options).to_s
+        name.end_with?("_url") ? Cybertrain::Gen.moved_root__routes(url, request_base__routes) : url
+      end
+
+      # What a `*_url` starts with here: Cybertrain.url_root when the
+      # application set it or no request is being answered, else the
+      # request's own scheme and host (Controller#url_base__routes).
+      # gen/helpers.rb answers UrlHelpers#url_base__routes with it.
+      def request_base__routes
+        controller = @controller
+        controller.nil? ? Cybertrain.url_root : controller.url_base__routes
       end
 
       # A String is already a URL; a record maps to its member route
@@ -827,8 +854,18 @@ module Cybertrain
         target.blob_path__storage(disposition)
       end
 
-      def url_for(target, options)
+      #
+      # A Hash names an action (`url_for(action: :show, id: 3)`), a Symbol a
+      # route (`url_for(:articles)`). All answer the path, as Rails' does in a
+      # view; `only_path: false` in the Hash asks for the whole URL.
+      def url_for(target, options = NO_ROUTE_OPTIONS)
         case target
+        when Params then raise ArgumentError, "url_for takes no parameters of the request: name the ones to keep"
+        when Hash
+          path = action_path__routes(target)
+          whole = target.any? { |key, value| Key.string_of(key) == "only_path" && value == false }
+          return whole ? Cybertrain::Gen.full_url__routes(request_base__routes, path, target) : path
+        when Symbol then return route("#{target.name}_path", [], options)
         when SafeString then string_url(target.to_s, options)
         when String then string_url(target, options)
         when Cybertrain::Model
@@ -840,6 +877,39 @@ module Cybertrain
         when Array then nested_url(target, options)
         else raise ArgumentError, "url_for cannot build a URL from #{FormBuilder.value_text(target)}"
         end
+      end
+
+      # The path of the action a Hash names, by the request's own route.
+      def action_path__routes(target)
+        controller = @controller
+        if controller.nil?
+          return Cybertrain::Gen.action_path__routes(target, "", "", Cybertrain::Gen::NO_SEGMENTS)
+        end
+
+        Cybertrain::Gen.action_path__routes(target, controller.controller_path, controller.action_name,
+                                            controller.ctx.route_params)
+      end
+
+      # Rails' polymorphic_path: the path of a record, of a list as url_for
+      # takes it, or of the route a Symbol names.
+      # @api public
+      def polymorphic_path(target, options = NO_ROUTE_OPTIONS)
+        case target
+        when Cybertrain::Model, Array, Symbol then nil
+        else raise ArgumentError, "polymorphic_path takes a record, a list of records and Symbols, or a Symbol"
+        end
+        options.each_key do |key|
+          next unless Key.string_of(key) == "action"
+
+          raise ArgumentError, "polymorphic_path has no action: here; write the route's helper, edit_post_path(@post)"
+        end
+        url_for(target, options)
+      end
+
+      # {#polymorphic_path} with the scheme and the host.
+      # @api public
+      def polymorphic_url(target, options = NO_ROUTE_OPTIONS)
+        Cybertrain::Gen.full_url__routes(request_base__routes, polymorphic_path(target, options), options)
       end
 
       # url_for's String case: options (format:, a query, anchor:) are appended

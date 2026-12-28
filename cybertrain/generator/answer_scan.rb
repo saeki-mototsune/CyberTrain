@@ -72,6 +72,15 @@ module Cybertrain
       TYPE_SYMBOL = /(?<![\w.@:$])(?:self\.)?response\.content_type\s*=\s*(:\w+)/
       TYPED = "response.content_type"
 
+      # What a respond_to block's formats answer (FormatCollector's methods).
+      # A type the application registered in Rails has none, and Spinel builds
+      # `format.api_v1 { ... }` into a line that raises when it runs (D270).
+      FORMAT_METHODS = %w[any all html text js css ics csv vcf vtt png jpeg gif bmp tiff svg webp mpeg mp3 ogg m4a
+                          webm mp4 otf ttf woff woff2 xml rss atom yaml multipart_form url_encoded_form json pdf zip
+                          gzip turbo_stream matched_format matched_without_block].freeze
+      RESPONDS = "respond_to"
+      RESPOND_BLOCK = /(?<![\w.@:$])respond_to(?:\s*\(\s*\))?\s*(do|\{)\s*\|\s*(\w+)\s*\|/
+
       # Raises ArgumentError ("<file>:<line>: ...") at the first of them.
       # @param app [String] the application's app/ directory
       # @param records [Array<String>] its model classes
@@ -91,7 +100,53 @@ module Cybertrain
         files.each_with_index do |path, i|
           check_source(path, texts[i].to_s, stores) if path[app.size, path.size].to_s.match?(REQUEST_DIRS)
         end
+        # An application that adds methods to the class has its own formats.
+        unless texts.any? { |text| text.include?("FormatCollector") }
+          files.each_with_index do |path, i|
+            check_formats(path, texts[i].to_s) if path[app.size, path.size].to_s.match?(REQUEST_DIRS)
+          end
+        end
         nil
+      end
+
+      # Refuses a format no respond_to block has.
+      def self.check_formats(file, source)
+        return nil unless source.include?(RESPONDS)
+
+        view = SourceView.of(file, source)
+        return nil if SessionStores.own?(view, RESPONDS)
+
+        view.codes.each_with_index do |code, n|
+          m = code.match(RESPOND_BLOCK)
+          next if m.nil?
+
+          name = m[2].to_s
+          rest = m.post_match
+          rest.scan(/(?<![\w.@:$])#{name}\.([a-z]\w*)\s*(?:[{;}]|do\b|\z)/) do |found|
+            check_format(file, n, found[0].to_s)
+          end
+          next unless rest.strip.empty?
+
+          indent = SourceText.indent_of(code)
+          k = n + 1
+          while k < view.codes.size
+            line = view.codes[k].to_s
+            break if !line.strip.empty? && SourceText.indent_of(line) <= indent
+
+            declared = line.match(/\A\s*#{name}\.([a-z]\w*)\s*(?:\{|do\b|\z)/)
+            check_format(file, k, declared[1].to_s) unless declared.nil?
+            k += 1
+          end
+        end
+        nil
+      end
+
+      def self.check_format(file, n, type)
+        return nil if FORMAT_METHODS.include?(type)
+
+        raise ArgumentError, "#{file}:#{n + 1}: respond_to has no format #{type}: a type of the application's own " \
+                             "(Mime::Type.register) is not to be had. Answer format.json, or read " \
+                             "request.headers[\"Accept\"] before respond_to"
       end
 
       # Notes a file's stores; of one that cannot be read, that it may have some.

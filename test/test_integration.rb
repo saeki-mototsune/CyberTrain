@@ -65,7 +65,7 @@ class TestIntegrationArticlesController < Cybertrain::Controller
   end
 
   def go_away
-    redirect_to "https://elsewhere.example/x"
+    redirect_to "https://elsewhere.example/x", allow_other_host: true
   end
 
   # Redirects whose Location carries a fragment (never sent).

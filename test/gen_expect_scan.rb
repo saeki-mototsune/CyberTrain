@@ -415,4 +415,42 @@ test "the whole application says what the session holds" do
   assert_equal "", refused.call
 end
 
+# What AnswerScan says of an action's respond_to, "" when nothing.
+def format_refusal(source, file = "app/controllers/x.rb")
+  Cybertrain::Gen::AnswerScan.check_formats(file, "class X\n  def show\n#{source}\n  end\nend\n")
+  ""
+rescue ArgumentError => e
+  e.message
+end
+
+test "a respond_to format of the application's own is refused (D270)" do
+  says = "respond_to has no format api_v1: a type of the application's own (Mime::Type.register) is not to be had. " \
+         "Answer format.json, or read request.headers[\"Accept\"] before respond_to"
+  ["    respond_to do |format|\n      format.html\n      format.api_v1 { head :ok }\n    end",
+   "    respond_to do |wants|\n      # wants.odd\n      wants.html do\n        head :ok\n      end\n\n      wants.api_v1 do\n      end\n    end",
+   "    respond_to() do |format|\n      format.json\n      format.api_v1\n    end"].each do |source|
+    assert_equal says, format_refusal(source).sub(/\A\S+ /, "")
+  end
+  assert_equal "app/controllers/x.rb:3: #{says}", format_refusal("    respond_to { |format| format.api_v1 { head :ok } }")
+  assert_equal "app/controllers/x.rb:3: #{says}", format_refusal("    respond_to { |format| format.html; format.api_v1 }")
+end
+
+test "every format respond_to has, and what is none, is left alone" do
+  source = File.read("cybertrain/format_collector.rb").split("  class FormatVariants")[0].to_s.split("    private\n")[0].to_s
+  formats = source.scan(/^    def (?!self\.)(\w+)/).map { |found| found[0].to_s } - %w[initialize matched_format matched_without_block]
+  assert_equal formats.sort, (Cybertrain::Gen::AnswerScan::FORMAT_METHODS - %w[matched_format matched_without_block]).sort
+  formats.each { |name| assert_equal "", format_refusal("    respond_to do |format|\n      format.#{name} { head :ok }\n    end") }
+  ["    respond_to do |format|\n      format.html.phone { }\n      x = \"format.api_v1 {\"\n      format.any(:js) { }\n    end\n    format.strip",
+   "    respond_to do |format|\n      format.html\n    end\n    formats.each { |format| format.build { 1 } }",
+   "    thing.respond_to { |format| format.odd { } }", "    x if thing.respond_to?(:format)",
+   "    respond_to :html, :json"].each { |text| assert_equal "", format_refusal(text) }
+  # A class with methods of its own.
+  files = { "x.rb" => "class X\n  def show\n    respond_to { |format| format.api_v1 { head :ok } }\n  end\nend\n" }
+  app = File.dirname(answers_dir(files))
+  assert_raises(ArgumentError) { Cybertrain::Gen::AnswerScan.check_dirs(app, %w[User]) }
+  FileUtils.mkdir_p("#{File.dirname(app)}/lib")
+  File.write("#{File.dirname(app)}/lib/formats.rb", "class Cybertrain::FormatCollector\n  def api_v1(&block) = nil\nend\n")
+  assert_nil Cybertrain::Gen::AnswerScan.check_dirs(app, %w[User])
+end
+
 Cybertrain::Test.run!

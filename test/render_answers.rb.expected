@@ -22,7 +22,7 @@ refused layout name: missing layout layouts/prnt for AnswersController
 refused argument: render takes a template's name, a record or a list of records, not Integer
 refused collection: render collection: takes a list or a relation, not String
 refused partial nil: render partial: is nil: give a partial's name, a record or a list of records
-refused location: location: takes a URL or a record, not Integer
+refused location: location: takes a URL, a record or an action, not Integer
 ok   what render refuses says what to write
 ok   a refused render leaves the action free to render
 ok   head: the status, the headers' names and the location of a record

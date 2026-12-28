@@ -1,0 +1,49 @@
+ok   redirect_to takes a record, a list, a route's name, a path and a URL
+ok   redirect_to takes an action
+ok   redirect_to's status: and messages
+ok   a view reads the types add_flash_types added
+refused :back: redirect_to :back is gone from Rails: write redirect_back_or_to(root_path)
+refused nil: redirect_to takes a path or a URL as a String, a record or an action, got NilClass
+refused nothing: redirect_to takes a path or a URL as a String, a record or an action, got NilClass
+refused number: redirect_to takes a path or a URL as a String, a record or an action, got Integer
+refused empty list: redirect_to takes a path or a URL as a String, a record or an action, got Array
+refused option: redirect_to has no option success: (for a message, flash: { success: ... } or add_flash_types :success; for a parameter of the page, success: in its path helper)
+refused flash text: redirect_to's flash: is a Hash, flash: { error: "..." }
+refused no route: No route goes to redirects#nope
+refused no segment: No route goes to redirects#file without its segments (path:)
+refused trailing: a path or URL helper has no option trailing_slash: here (no route ends in one); for a query parameter write params: { trailing_slash: ... }
+ok   what redirect_to refuses says what to write
+ok   redirect_to goes to no other host unless allow_other_host: true
+ok   allow_other_host: true sends no line break and no bare word either
+ok   redirect_to goes to this host, whatever its port, scheme or letters
+ok   a Host header that is no name makes no host this one
+ok   url_from takes text alone
+ok   redirect_back_or_to takes redirect_to's options
+http://example.test:3000/posts/5
+http://example.test:3000/admin/posts/5
+http://example.test:3000/redirects
+/redirects
+/as/is
+http://example.test:3000/redirects
+https://h.test:8080/redirects
+/posts/5.json
+http://example.test:3000/admin/posts/5
+/posts?page=1
+http://example.test:3000/posts/5
+/posts/5
+http://example.test:81/posts/5?a=1
+http://example.test:3000/posts/5
+/posts/5
+/users/3/redirects/3
+http://example.test:3000/users/3/redirects/3
+/posts/5
+/users/3/redirects/9?page=2
+/admin/posts/5
+http://example.test:3000/posts/5#c
+/posts
+https://x.test:3000/posts/5
+ok   url_for, polymorphic_url and a *_url answer the request's host in a controller and a view
+ok   a cached fragment, and what answers no request, keep Cybertrain.url_root
+ok   a Host header that is no name is in no URL
+ok   Cybertrain.url_root, once set, is every URL's, and its host this application's
+15 tests, 307 assertions, 0 failures

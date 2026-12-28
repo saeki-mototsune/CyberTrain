@@ -1,0 +1,59 @@
+js: 200 "text/javascript; charset=utf-8" js
+css: 200 "text/css; charset=utf-8" css
+ics: 200 "text/calendar" ics
+vcf: 200 "text/vcard" vcf
+vtt: 200 "text/vtt" vtt
+png: 200 "image/png" png
+jpeg: 200 "image/jpeg" jpeg
+gif: 200 "image/gif" gif
+bmp: 200 "image/bmp" bmp
+tiff: 200 "image/tiff" tiff
+svg: 200 "image/svg+xml" svg
+webp: 200 "image/webp" webp
+mpeg: 200 "video/mpeg" mpeg
+mp3: 200 "audio/mpeg" mp3
+ogg: 200 "audio/ogg" ogg
+m4a: 200 "audio/aac" m4a
+webm: 200 "video/webm" webm
+mp4: 200 "video/mp4" mp4
+otf: 200 "font/otf" otf
+ttf: 200 "font/ttf" ttf
+woff: 200 "font/woff" woff
+woff2: 200 "font/woff2" woff2
+rss: 200 "application/rss+xml" rss
+atom: 200 "application/atom+xml" atom
+yaml: 200 "application/x-yaml" yaml
+pdf: 200 "application/pdf" pdf
+zip: 200 "application/zip" zip
+gzip: 200 "application/gzip" gzip
+csv: 200 "text/csv; charset=utf-8" csv
+xml: 200 "application/xml; charset=utf-8" xml
+txt: 200 "text/plain; charset=utf-8" text
+json: 200 "application/json; charset=utf-8" json
+html: 200 "text/plain; charset=utf-8" <b>html
+turbo_stream: 200 "text/plain; charset=utf-8" <b>stream
+ok   every registered format is a method, and its answer has its type; plain text never becomes HTML
+html: 200 "text/plain; charset=utf-8" html
+js: 200 "text/javascript; charset=utf-8" js or csv
+csv: 200 "text/csv; charset=utf-8" js or csv
+xml: 200 "application/xml; charset=utf-8" xml
+pdf: 200 "text/plain; charset=utf-8" rest
+ok   format.any and format.all with names, and without
+head: 204 nil 
+head ok: 200 "application/json; charset=utf-8" 
+type: 200 "application/vnd.api+json" x
+render: 200 "application/json; charset=utf-8" {"a":1}
+html: 200 "text/html; charset=utf-8" &lt;b&gt;
+redirect: 302 "application/json; charset=utf-8" 
+data: 200 "text/csv" a,b
+ok   what a format's block says itself goes before the format's type
+listed: 200 "text/html; charset=utf-8" <p>Index</p>
+both: respond_to takes either types or a block, never both
+none: respond_to takes types or a block
+unknown: respond_to: :api_v1 is not a format CyberTrain knows
+unknown any: respond_to: :api_v1 is not a format CyberTrain knows
+variant: request variants are not supported: choose the template with render, or send another format
+variant other: request variants are not supported: choose the template with render, or send another format
+listed csv: 200 "text/csv; charset=utf-8" id,title,
+ok   respond_to with names alone, and what it refuses
+4 tests, 10 assertions, 0 failures

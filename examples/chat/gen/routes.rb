@@ -60,6 +60,55 @@ module Gen
       router.add_action("POST", "/admin/jobs/:id/retry", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry) { |c| c.retry_action } }
       router.add_action("POST", "/admin/jobs/:id/discard", "") { |ctx| CybertrainJobsController.new(ctx).process(:discard) { |c| c.discard_action } }
       router.add_action("POST", "/admin/jobs/:id/delete", "") { |ctx| CybertrainJobsController.new(ctx).process(:delete) { |c| c.delete_action } }
+      Cybertrain::Gen.action_route__routes("sessions\#create", "/session")
+      Cybertrain::Gen.action_route__routes("sessions\#new", "/session/new")
+      Cybertrain::Gen.action_route__routes("sessions\#destroy", "/session")
+      Cybertrain::Gen.action_route__routes("passwords\#create", "/passwords")
+      Cybertrain::Gen.action_route__routes("passwords\#new", "/passwords/new")
+      Cybertrain::Gen.action_route__routes("passwords\#edit", "/passwords/:token/edit")
+      Cybertrain::Gen.action_route__routes("passwords\#update", "/passwords/:token")
+      Cybertrain::Gen.action_route__routes("accounts\#edit", "/account/edit")
+      Cybertrain::Gen.action_route__routes("accounts\#update", "/account")
+      Cybertrain::Gen.action_route__routes("accounts\#destroy", "/account")
+      Cybertrain::Gen.action_route__routes("registrations\#new", "/sign_up")
+      Cybertrain::Gen.action_route__routes("registrations\#create", "/sign_up")
+      Cybertrain::Gen.action_route__routes("rooms\#index", "/")
+      Cybertrain::Gen.action_route__routes("messages\#index", "/rooms/:room_id/messages")
+      Cybertrain::Gen.action_route__routes("messages\#create", "/rooms/:room_id/messages")
+      Cybertrain::Gen.action_route__routes("messages\#edit", "/rooms/:room_id/messages/:id/edit")
+      Cybertrain::Gen.action_route__routes("messages\#update", "/rooms/:room_id/messages/:id")
+      Cybertrain::Gen.action_route__routes("messages\#destroy", "/rooms/:room_id/messages/:id")
+      Cybertrain::Gen.action_route__routes("involvements\#update", "/rooms/:room_id/involvement")
+      Cybertrain::Gen.action_route__routes("rooms\#index", "/rooms")
+      Cybertrain::Gen.action_route__routes("rooms\#create", "/rooms")
+      Cybertrain::Gen.action_route__routes("rooms\#new", "/rooms/new")
+      Cybertrain::Gen.action_route__routes("rooms\#edit", "/rooms/:id/edit")
+      Cybertrain::Gen.action_route__routes("rooms\#show", "/rooms/:id")
+      Cybertrain::Gen.action_route__routes("rooms\#update", "/rooms/:id")
+      Cybertrain::Gen.action_route__routes("rooms\#destroy", "/rooms/:id")
+      Cybertrain::Gen.action_route__routes("boosts\#create", "/messages/:message_id/boosts")
+      Cybertrain::Gen.action_route__routes("users\#index", "/users")
+      Cybertrain::Gen.action_route__routes("users\#show", "/users/:id")
+      Cybertrain::Gen.action_route__routes("directs\#create", "/users/:id/direct")
+      Cybertrain::Gen.action_route__routes("searches\#index", "/search")
+      Cybertrain::Gen.action_route__routes("messages/by_bots\#index", "/rooms/:room_id/:bot_key/messages")
+      Cybertrain::Gen.action_route__routes("messages/by_bots\#create", "/rooms/:room_id/:bot_key/messages")
+      Cybertrain::Gen.action_route__routes("messages/by_bots\#update", "/rooms/:room_id/:bot_key/messages/:id")
+      Cybertrain::Gen.action_route__routes("messages/by_bots\#destroy", "/rooms/:room_id/:bot_key/messages/:id")
+      Cybertrain::Gen.action_route__routes("messages/boosts/by_bots\#create", "/rooms/:room_id/:bot_key/messages/:message_id/boosts")
+      Cybertrain::Gen.action_route__routes("messages/boosts/by_bots\#destroy", "/rooms/:room_id/:bot_key/messages/:message_id/boosts/:id")
+      Cybertrain::Gen.action_route__routes("admin/bots\#reset_key", "/admin/bots/:id/key")
+      Cybertrain::Gen.action_route__routes("admin/bots\#index", "/admin/bots")
+      Cybertrain::Gen.action_route__routes("admin/bots\#create", "/admin/bots")
+      Cybertrain::Gen.action_route__routes("admin/bots\#edit", "/admin/bots/:id/edit")
+      Cybertrain::Gen.action_route__routes("admin/bots\#update", "/admin/bots/:id")
+      Cybertrain::Gen.action_route__routes("admin/bots\#destroy", "/admin/bots/:id")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#index", "/admin/jobs")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#retry_all", "/admin/jobs/retry_all")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#discard_all_failed", "/admin/jobs/discard_all")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#retry", "/admin/jobs/:id/retry")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#discard", "/admin/jobs/:id/discard")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#delete", "/admin/jobs/:id/delete")
       router
     end
 
@@ -67,71 +116,71 @@ module Gen
     def self.path_for(name, args, options = {})
       case name
       when "session_path" then Cybertrain::Gen.with_options("/session", options)
-      when "session_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/session", options)
+      when "session_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/session", options), options)
       when "new_session_path" then Cybertrain::Gen.with_options("/session/new", options)
-      when "new_session_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/session/new", options)
+      when "new_session_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/session/new", options), options)
       when "passwords_path" then Cybertrain::Gen.with_options("/passwords", options)
-      when "passwords_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords", options)
+      when "passwords_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords", options), options)
       when "new_password_path" then Cybertrain::Gen.with_options("/passwords/new", options)
-      when "new_password_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords/new", options)
+      when "new_password_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords/new", options), options)
       when "edit_password_path" then Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}/edit", options)
-      when "edit_password_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}/edit", options)
+      when "edit_password_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}/edit", options), options)
       when "password_path" then Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "password_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "password_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}", options), options)
       when "edit_account_path" then Cybertrain::Gen.with_options("/account/edit", options)
-      when "edit_account_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account/edit", options)
+      when "edit_account_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/account/edit", options), options)
       when "account_path" then Cybertrain::Gen.with_options("/account", options)
-      when "account_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account", options)
+      when "account_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/account", options), options)
       when "sign_up_path" then Cybertrain::Gen.with_options("/sign_up", options)
-      when "sign_up_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/sign_up", options)
+      when "sign_up_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/sign_up", options), options)
       when "root_path" then Cybertrain::Gen.with_options("/", options)
-      when "root_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/", options)
+      when "root_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/", options), options)
       when "room_messages_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages", options)
-      when "room_messages_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages", options)
+      when "room_messages_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages", options), options)
       when "edit_room_message_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages/#{Cybertrain::Gen.segment(args[1])}/edit", options)
-      when "edit_room_message_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages/#{Cybertrain::Gen.segment(args[1])}/edit", options)
+      when "edit_room_message_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages/#{Cybertrain::Gen.segment(args[1])}/edit", options), options)
       when "room_message_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages/#{Cybertrain::Gen.segment(args[1])}", options)
-      when "room_message_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages/#{Cybertrain::Gen.segment(args[1])}", options)
+      when "room_message_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/messages/#{Cybertrain::Gen.segment(args[1])}", options), options)
       when "room_involvement_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/involvement", options)
-      when "room_involvement_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/involvement", options)
+      when "room_involvement_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/involvement", options), options)
       when "rooms_path" then Cybertrain::Gen.with_options("/rooms", options)
-      when "rooms_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms", options)
+      when "rooms_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms", options), options)
       when "new_room_path" then Cybertrain::Gen.with_options("/rooms/new", options)
-      when "new_room_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/new", options)
+      when "new_room_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/new", options), options)
       when "edit_room_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/edit", options)
-      when "edit_room_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/edit", options)
+      when "edit_room_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/edit", options), options)
       when "room_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "room_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "room_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}", options), options)
       when "message_boosts_path" then Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(args[0])}/boosts", options)
-      when "message_boosts_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(args[0])}/boosts", options)
+      when "message_boosts_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(args[0])}/boosts", options), options)
       when "users_path" then Cybertrain::Gen.with_options("/users", options)
-      when "users_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/users", options)
+      when "users_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/users", options), options)
       when "user_path" then Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "user_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "user_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}", options), options)
       when "user_direct_path" then Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}/direct", options)
-      when "user_direct_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}/direct", options)
+      when "user_direct_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}/direct", options), options)
       when "search_path" then Cybertrain::Gen.with_options("/search", options)
-      when "search_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/search", options)
+      when "search_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/search", options), options)
       when "room_bot_messages_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
-      when "room_bot_messages_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
+      when "room_bot_messages_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options), options)
       when "rooms_room_id_bot_key_messages_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
-      when "rooms_room_id_bot_key_messages_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
+      when "rooms_room_id_bot_key_messages_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options), options)
       when "room_bot_message_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
-      when "room_bot_message_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
+      when "room_bot_message_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options), options)
       when "rooms_room_id_bot_key_messages_id_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
-      when "rooms_room_id_bot_key_messages_id_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
+      when "rooms_room_id_bot_key_messages_id_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options), options)
       when "room_bot_message_boosts_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts", options)
-      when "room_bot_message_boosts_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts", options)
+      when "room_bot_message_boosts_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts", options), options)
       when "room_bot_message_boost_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts/#{Cybertrain::Gen.segment(args[3])}", options)
-      when "room_bot_message_boost_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts/#{Cybertrain::Gen.segment(args[3])}", options)
+      when "room_bot_message_boost_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts/#{Cybertrain::Gen.segment(args[3])}", options), options)
       when "key_admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/key", options)
-      when "key_admin_bot_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/key", options)
+      when "key_admin_bot_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/key", options), options)
       when "admin_bots_path" then Cybertrain::Gen.with_options("/admin/bots", options)
-      when "admin_bots_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots", options)
+      when "admin_bots_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/bots", options), options)
       when "edit_admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/edit", options)
-      when "edit_admin_bot_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/edit", options)
+      when "edit_admin_bot_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/edit", options), options)
       when "admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "admin_bot_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "admin_bot_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}", options), options)
       else raise ArgumentError, "unknown route helper '#{name}'"
       end
     end
@@ -143,12 +192,17 @@ module Gen
   end
 
   module UrlHelpers
+    # What a *_url starts with; a controller and its views answer the request's own.
+    def url_base__routes
+      Cybertrain.url_root
+    end
+
     def session_path(options = {})
       Cybertrain::Gen.with_options("/session", options)
     end
 
     def session_url(options = {})
-      Cybertrain.url_root + session_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, session_path(options), options)
     end
 
     def new_session_path(options = {})
@@ -156,7 +210,7 @@ module Gen
     end
 
     def new_session_url(options = {})
-      Cybertrain.url_root + new_session_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_session_path(options), options)
     end
 
     def passwords_path(options = {})
@@ -164,7 +218,7 @@ module Gen
     end
 
     def passwords_url(options = {})
-      Cybertrain.url_root + passwords_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, passwords_path(options), options)
     end
 
     def new_password_path(options = {})
@@ -172,7 +226,7 @@ module Gen
     end
 
     def new_password_url(options = {})
-      Cybertrain.url_root + new_password_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_password_path(options), options)
     end
 
     def edit_password_path(password, options = {})
@@ -180,7 +234,7 @@ module Gen
     end
 
     def edit_password_url(password, options = {})
-      Cybertrain.url_root + edit_password_path(password, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_password_path(password, options), options)
     end
 
     def password_path(password, options = {})
@@ -188,7 +242,7 @@ module Gen
     end
 
     def password_url(password, options = {})
-      Cybertrain.url_root + password_path(password, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, password_path(password, options), options)
     end
 
     def edit_account_path(options = {})
@@ -196,7 +250,7 @@ module Gen
     end
 
     def edit_account_url(options = {})
-      Cybertrain.url_root + edit_account_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_account_path(options), options)
     end
 
     def account_path(options = {})
@@ -204,7 +258,7 @@ module Gen
     end
 
     def account_url(options = {})
-      Cybertrain.url_root + account_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, account_path(options), options)
     end
 
     def sign_up_path(options = {})
@@ -212,7 +266,7 @@ module Gen
     end
 
     def sign_up_url(options = {})
-      Cybertrain.url_root + sign_up_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, sign_up_path(options), options)
     end
 
     def root_path(options = {})
@@ -220,7 +274,7 @@ module Gen
     end
 
     def root_url(options = {})
-      Cybertrain.url_root + root_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, root_path(options), options)
     end
 
     def room_messages_path(room, options = {})
@@ -228,7 +282,7 @@ module Gen
     end
 
     def room_messages_url(room, options = {})
-      Cybertrain.url_root + room_messages_path(room, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_messages_path(room, options), options)
     end
 
     def edit_room_message_path(room, message, options = {})
@@ -236,7 +290,7 @@ module Gen
     end
 
     def edit_room_message_url(room, message, options = {})
-      Cybertrain.url_root + edit_room_message_path(room, message, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_room_message_path(room, message, options), options)
     end
 
     def room_message_path(room, message, options = {})
@@ -244,7 +298,7 @@ module Gen
     end
 
     def room_message_url(room, message, options = {})
-      Cybertrain.url_root + room_message_path(room, message, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_message_path(room, message, options), options)
     end
 
     def room_involvement_path(room, options = {})
@@ -252,7 +306,7 @@ module Gen
     end
 
     def room_involvement_url(room, options = {})
-      Cybertrain.url_root + room_involvement_path(room, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_involvement_path(room, options), options)
     end
 
     def rooms_path(options = {})
@@ -260,7 +314,7 @@ module Gen
     end
 
     def rooms_url(options = {})
-      Cybertrain.url_root + rooms_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, rooms_path(options), options)
     end
 
     def new_room_path(options = {})
@@ -268,7 +322,7 @@ module Gen
     end
 
     def new_room_url(options = {})
-      Cybertrain.url_root + new_room_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_room_path(options), options)
     end
 
     def edit_room_path(room, options = {})
@@ -276,7 +330,7 @@ module Gen
     end
 
     def edit_room_url(room, options = {})
-      Cybertrain.url_root + edit_room_path(room, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_room_path(room, options), options)
     end
 
     def room_path(room, options = {})
@@ -284,7 +338,7 @@ module Gen
     end
 
     def room_url(room, options = {})
-      Cybertrain.url_root + room_path(room, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_path(room, options), options)
     end
 
     def message_boosts_path(message, options = {})
@@ -292,7 +346,7 @@ module Gen
     end
 
     def message_boosts_url(message, options = {})
-      Cybertrain.url_root + message_boosts_path(message, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, message_boosts_path(message, options), options)
     end
 
     def users_path(options = {})
@@ -300,7 +354,7 @@ module Gen
     end
 
     def users_url(options = {})
-      Cybertrain.url_root + users_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, users_path(options), options)
     end
 
     def user_path(user, options = {})
@@ -308,7 +362,7 @@ module Gen
     end
 
     def user_url(user, options = {})
-      Cybertrain.url_root + user_path(user, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, user_path(user, options), options)
     end
 
     def user_direct_path(user, options = {})
@@ -316,7 +370,7 @@ module Gen
     end
 
     def user_direct_url(user, options = {})
-      Cybertrain.url_root + user_direct_path(user, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, user_direct_path(user, options), options)
     end
 
     def search_path(options = {})
@@ -324,7 +378,7 @@ module Gen
     end
 
     def search_url(options = {})
-      Cybertrain.url_root + search_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, search_path(options), options)
     end
 
     def room_bot_messages_path(room, bot_key, options = {})
@@ -332,7 +386,7 @@ module Gen
     end
 
     def room_bot_messages_url(room, bot_key, options = {})
-      Cybertrain.url_root + room_bot_messages_path(room, bot_key, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_bot_messages_path(room, bot_key, options), options)
     end
 
     def rooms_room_id_bot_key_messages_path(room, bot_key, options = {})
@@ -340,7 +394,7 @@ module Gen
     end
 
     def rooms_room_id_bot_key_messages_url(room, bot_key, options = {})
-      Cybertrain.url_root + rooms_room_id_bot_key_messages_path(room, bot_key, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, rooms_room_id_bot_key_messages_path(room, bot_key, options), options)
     end
 
     def room_bot_message_path(room, bot_key, message, options = {})
@@ -348,7 +402,7 @@ module Gen
     end
 
     def room_bot_message_url(room, bot_key, message, options = {})
-      Cybertrain.url_root + room_bot_message_path(room, bot_key, message, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_bot_message_path(room, bot_key, message, options), options)
     end
 
     def rooms_room_id_bot_key_messages_id_path(room, bot_key, message, options = {})
@@ -356,7 +410,7 @@ module Gen
     end
 
     def rooms_room_id_bot_key_messages_id_url(room, bot_key, message, options = {})
-      Cybertrain.url_root + rooms_room_id_bot_key_messages_id_path(room, bot_key, message, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, rooms_room_id_bot_key_messages_id_path(room, bot_key, message, options), options)
     end
 
     def room_bot_message_boosts_path(room, bot_key, message, options = {})
@@ -364,7 +418,7 @@ module Gen
     end
 
     def room_bot_message_boosts_url(room, bot_key, message, options = {})
-      Cybertrain.url_root + room_bot_message_boosts_path(room, bot_key, message, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_bot_message_boosts_path(room, bot_key, message, options), options)
     end
 
     def room_bot_message_boost_path(room, bot_key, message, boost, options = {})
@@ -372,7 +426,7 @@ module Gen
     end
 
     def room_bot_message_boost_url(room, bot_key, message, boost, options = {})
-      Cybertrain.url_root + room_bot_message_boost_path(room, bot_key, message, boost, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, room_bot_message_boost_path(room, bot_key, message, boost, options), options)
     end
 
     def key_admin_bot_path(bot, options = {})
@@ -380,7 +434,7 @@ module Gen
     end
 
     def key_admin_bot_url(bot, options = {})
-      Cybertrain.url_root + key_admin_bot_path(bot, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, key_admin_bot_path(bot, options), options)
     end
 
     def admin_bots_path(options = {})
@@ -388,7 +442,7 @@ module Gen
     end
 
     def admin_bots_url(options = {})
-      Cybertrain.url_root + admin_bots_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_bots_path(options), options)
     end
 
     def edit_admin_bot_path(bot, options = {})
@@ -396,7 +450,7 @@ module Gen
     end
 
     def edit_admin_bot_url(bot, options = {})
-      Cybertrain.url_root + edit_admin_bot_path(bot, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_admin_bot_path(bot, options), options)
     end
 
     def admin_bot_path(bot, options = {})
@@ -404,7 +458,7 @@ module Gen
     end
 
     def admin_bot_url(bot, options = {})
-      Cybertrain.url_root + admin_bot_path(bot, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_bot_path(bot, options), options)
     end
   end
 end

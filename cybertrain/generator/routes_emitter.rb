@@ -30,6 +30,9 @@ module Cybertrain
           out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }" \
                  "#{s.constraint_source}#{check}#{tool}\n"
         end
+        action_keys(specs).each do |pair|
+          out << "      Cybertrain::Gen.action_route__routes(#{quote(pair[0])}, #{quote(pair[1])})\n"
+        end
         resolves(named).each { |pair| out << "      Cybertrain::Gen.resolve_route(#{quote(pair[0])}, #{quote(pair[1])})\n" }
         out << "      router\n"
         out << "    end\n"
@@ -38,6 +41,11 @@ module Cybertrain
         out << "  end\n"
         out << "\n"
         out << "  module UrlHelpers\n"
+        out << "    # What a *_url starts with; a controller and its views answer the request's own.\n"
+        out << "    def url_base__routes\n"
+        out << "      Cybertrain.url_root\n"
+        out << "    end\n"
+        out << "\n" unless named.empty? && Cybertrain::Routes.direct_names.empty?
         named.each_with_index do |s, i|
           out << "\n" if i > 0
           out << helpers_source(s)
@@ -78,7 +86,8 @@ module Cybertrain
           arg_names(s).each_with_index { |_, i| args << "args[#{i}]" }
           path = "Cybertrain::Gen.with_options(#{path_expr(s.pattern, args)}, options)"
           out << "      when \"#{s.helper_name}_path\" then #{path}\n"
-          out << "      when \"#{s.helper_name}_url\" then Cybertrain.url_root + #{path}\n"
+          out << "      when \"#{s.helper_name}_url\" then " \
+                 "Cybertrain::Gen.full_url__routes(Cybertrain.url_root, #{path}, options)\n"
         end
         directs(named).each do |pair|
           out << "      when \"#{pair[0]}_path\", \"#{pair[0]}_url\" then Cybertrain::Gen.with_options(#{quote(pair[1])}, options)\n"
@@ -88,6 +97,19 @@ module Cybertrain
         out << "    end\n"
         out << url_resolver_source
         out
+      end
+
+      # Each action's patterns, as ["articles#show", "/articles/:id"] pairs in
+      # the order drawn, each once: PATCH and PUT share theirs.
+      def self.action_keys(specs)
+        pairs = Array.new(0) { ["", ""] }
+        specs.each do |s|
+          next unless s.redirect_location.empty?
+
+          pair = ["#{s.controller}##{s.action}", s.pattern]
+          pairs << pair unless pairs.include?(pair)
+        end
+        pairs
       end
 
       # config/routes.rb's `direct` helpers as [name, url] pairs (D155); a
@@ -167,7 +189,7 @@ module Cybertrain
         out << "    end\n"
         out << "\n"
         out << "    def #{spec.helper_name}_url#{params}\n"
-        out << "      Cybertrain.url_root + #{spec.helper_name}_path#{call}\n"
+        out << "      Cybertrain::Gen.full_url__routes(url_base__routes, #{spec.helper_name}_path#{call}, #{opts})\n"
         out << "    end\n"
         out
       end

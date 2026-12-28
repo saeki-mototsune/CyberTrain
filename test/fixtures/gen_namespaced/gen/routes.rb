@@ -8,6 +8,10 @@ module Gen
       router.add_action("GET", "/admin/users/:login", "admin_user") { |ctx| Admin::UsersController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("GET", "/admin/reports", "admin_reports") { |ctx| Admin::ReportsController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/public/posts", "public_posts") { |ctx| Public::PostsController.new(ctx).process(:index) { |c| c.index } }
+      Cybertrain::Gen.action_route__routes("admin/users\#index", "/admin/users")
+      Cybertrain::Gen.action_route__routes("admin/users\#show", "/admin/users/:login")
+      Cybertrain::Gen.action_route__routes("admin/reports\#index", "/admin/reports")
+      Cybertrain::Gen.action_route__routes("public/posts\#index", "/public/posts")
       router
     end
 
@@ -15,13 +19,13 @@ module Gen
     def self.path_for(name, args, options = {})
       case name
       when "admin_users_path" then Cybertrain::Gen.with_options("/admin/users", options)
-      when "admin_users_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/users", options)
+      when "admin_users_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/users", options), options)
       when "admin_user_path" then Cybertrain::Gen.with_options("/admin/users/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "admin_user_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/users/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "admin_user_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/users/#{Cybertrain::Gen.segment(args[0])}", options), options)
       when "admin_reports_path" then Cybertrain::Gen.with_options("/admin/reports", options)
-      when "admin_reports_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/reports", options)
+      when "admin_reports_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/reports", options), options)
       when "public_posts_path" then Cybertrain::Gen.with_options("/public/posts", options)
-      when "public_posts_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/public/posts", options)
+      when "public_posts_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/public/posts", options), options)
       else raise ArgumentError, "unknown route helper '#{name}'"
       end
     end
@@ -33,12 +37,17 @@ module Gen
   end
 
   module UrlHelpers
+    # What a *_url starts with; a controller and its views answer the request's own.
+    def url_base__routes
+      Cybertrain.url_root
+    end
+
     def admin_users_path(options = {})
       Cybertrain::Gen.with_options("/admin/users", options)
     end
 
     def admin_users_url(options = {})
-      Cybertrain.url_root + admin_users_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_users_path(options), options)
     end
 
     def admin_user_path(user, options = {})
@@ -46,7 +55,7 @@ module Gen
     end
 
     def admin_user_url(user, options = {})
-      Cybertrain.url_root + admin_user_path(user, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_user_path(user, options), options)
     end
 
     def admin_reports_path(options = {})
@@ -54,7 +63,7 @@ module Gen
     end
 
     def admin_reports_url(options = {})
-      Cybertrain.url_root + admin_reports_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_reports_path(options), options)
     end
 
     def public_posts_path(options = {})
@@ -62,7 +71,7 @@ module Gen
     end
 
     def public_posts_url(options = {})
-      Cybertrain.url_root + public_posts_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, public_posts_path(options), options)
     end
   end
 end

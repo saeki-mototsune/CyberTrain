@@ -44,6 +44,13 @@ module ActionController
   UnfilteredParameters = Cybertrain::Params::UnfilteredParameters
   # @api public
   UnknownFormat = Cybertrain::UnknownFormat
+
+  # Rails' module of {Cybertrain::Controller#redirect_to}, for its exception.
+  # @api public
+  module Redirecting
+    # @api public
+    UnsafeRedirectError = Cybertrain::UnsafeRedirectError
+  end
 end
 
 # Rails' namespace of what every controller shares, for the one name of it an

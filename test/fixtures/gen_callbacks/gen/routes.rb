@@ -51,6 +51,53 @@ module Gen
       router.add_action("GET", "/opened_none", "opened_none") { |ctx| OpenedNoneController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/opened_none/show", "opened_none_show") { |ctx| OpenedNoneController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("GET", "/admin/closures", "admin_closures") { |ctx| Admin::ClosuresController.new(ctx).process(:index) { |c| c.index } }
+      Cybertrain::Gen.action_route__routes("plain\#index", "/plain")
+      Cybertrain::Gen.action_route__routes("plain\#show", "/plain/show")
+      Cybertrain::Gen.action_route__routes("plain\#broken", "/plain/raise")
+      Cybertrain::Gen.action_route__routes("plain\#denied", "/plain/denied")
+      Cybertrain::Gen.action_route__routes("closures\#index", "/closures")
+      Cybertrain::Gen.action_route__routes("closures\#show", "/closures/show")
+      Cybertrain::Gen.action_route__routes("closures\#edit", "/closures/edit")
+      Cybertrain::Gen.action_route__routes("grouped\#index", "/grouped")
+      Cybertrain::Gen.action_route__routes("grouped\#show", "/grouped/show")
+      Cybertrain::Gen.action_route__routes("skips\#index", "/skips")
+      Cybertrain::Gen.action_route__routes("skips\#open", "/skips/open")
+      Cybertrain::Gen.action_route__routes("limited\#index", "/limited")
+      Cybertrain::Gen.action_route__routes("roles\#index", "/roles")
+      Cybertrain::Gen.action_route__routes("roles\#show", "/roles/show")
+      Cybertrain::Gen.action_route__routes("roles\#edit", "/roles/edit")
+      Cybertrain::Gen.action_route__routes("roles\#keyed", "/roles/keyed")
+      Cybertrain::Gen.action_route__routes("roles\#locked", "/roles/locked")
+      Cybertrain::Gen.action_route__routes("role_kids\#index", "/kids")
+      Cybertrain::Gen.action_route__routes("role_kids\#show", "/kids/show")
+      Cybertrain::Gen.action_route__routes("role_kids\#edit", "/kids/edit")
+      Cybertrain::Gen.action_route__routes("role_kids\#keyed", "/kids/keyed")
+      Cybertrain::Gen.action_route__routes("role_kids\#locked", "/kids/locked")
+      Cybertrain::Gen.action_route__routes("role_kids\#kept", "/kids/kept")
+      Cybertrain::Gen.action_route__routes("nested\#index", "/nested")
+      Cybertrain::Gen.action_route__routes("nested\#show", "/nested/show")
+      Cybertrain::Gen.action_route__routes("forms\#index", "/forms")
+      Cybertrain::Gen.action_route__routes("forms\#create", "/forms")
+      Cybertrain::Gen.action_route__routes("forms\#new", "/forms/new")
+      Cybertrain::Gen.action_route__routes("forms\#missing", "/forms/missing")
+      Cybertrain::Gen.action_route__routes("forms\#keyed", "/forms/keyed")
+      Cybertrain::Gen.action_route__routes("forms\#beyond", "/forms/beyond")
+      Cybertrain::Gen.action_route__routes("forms\#open", "/forms/open")
+      Cybertrain::Gen.action_route__routes("form_kids\#create", "/form_kids")
+      Cybertrain::Gen.action_route__routes("form_kids\#new", "/form_kids/new")
+      Cybertrain::Gen.action_route__routes("old_forms\#new", "/old_forms/new")
+      Cybertrain::Gen.action_route__routes("hooks\#create", "/hooks")
+      Cybertrain::Gen.action_route__routes("opened\#index", "/opened")
+      Cybertrain::Gen.action_route__routes("opened\#show", "/opened/show")
+      Cybertrain::Gen.action_route__routes("opened_every\#index", "/opened_every")
+      Cybertrain::Gen.action_route__routes("opened_every\#show", "/opened_every/show")
+      Cybertrain::Gen.action_route__routes("opened_some\#index", "/opened_some")
+      Cybertrain::Gen.action_route__routes("opened_some\#show", "/opened_some/show")
+      Cybertrain::Gen.action_route__routes("opened_else\#index", "/opened_else")
+      Cybertrain::Gen.action_route__routes("opened_else\#show", "/opened_else/show")
+      Cybertrain::Gen.action_route__routes("opened_none\#index", "/opened_none")
+      Cybertrain::Gen.action_route__routes("opened_none\#show", "/opened_none/show")
+      Cybertrain::Gen.action_route__routes("admin/closures\#index", "/admin/closures")
       router
     end
 
@@ -58,97 +105,97 @@ module Gen
     def self.path_for(name, args, options = {})
       case name
       when "plain_path" then Cybertrain::Gen.with_options("/plain", options)
-      when "plain_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/plain", options)
+      when "plain_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/plain", options), options)
       when "plain_show_path" then Cybertrain::Gen.with_options("/plain/show", options)
-      when "plain_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/plain/show", options)
+      when "plain_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/plain/show", options), options)
       when "plain_raise_path" then Cybertrain::Gen.with_options("/plain/raise", options)
-      when "plain_raise_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/plain/raise", options)
+      when "plain_raise_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/plain/raise", options), options)
       when "plain_denied_path" then Cybertrain::Gen.with_options("/plain/denied", options)
-      when "plain_denied_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/plain/denied", options)
+      when "plain_denied_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/plain/denied", options), options)
       when "closures_path" then Cybertrain::Gen.with_options("/closures", options)
-      when "closures_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/closures", options)
+      when "closures_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/closures", options), options)
       when "closures_show_path" then Cybertrain::Gen.with_options("/closures/show", options)
-      when "closures_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/closures/show", options)
+      when "closures_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/closures/show", options), options)
       when "closures_edit_path" then Cybertrain::Gen.with_options("/closures/edit", options)
-      when "closures_edit_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/closures/edit", options)
+      when "closures_edit_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/closures/edit", options), options)
       when "grouped_path" then Cybertrain::Gen.with_options("/grouped", options)
-      when "grouped_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/grouped", options)
+      when "grouped_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/grouped", options), options)
       when "grouped_show_path" then Cybertrain::Gen.with_options("/grouped/show", options)
-      when "grouped_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/grouped/show", options)
+      when "grouped_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/grouped/show", options), options)
       when "skips_path" then Cybertrain::Gen.with_options("/skips", options)
-      when "skips_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/skips", options)
+      when "skips_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/skips", options), options)
       when "skips_open_path" then Cybertrain::Gen.with_options("/skips/open", options)
-      when "skips_open_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/skips/open", options)
+      when "skips_open_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/skips/open", options), options)
       when "limited_path" then Cybertrain::Gen.with_options("/limited", options)
-      when "limited_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/limited", options)
+      when "limited_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/limited", options), options)
       when "roles_path" then Cybertrain::Gen.with_options("/roles", options)
-      when "roles_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles", options)
+      when "roles_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/roles", options), options)
       when "roles_show_path" then Cybertrain::Gen.with_options("/roles/show", options)
-      when "roles_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/show", options)
+      when "roles_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/roles/show", options), options)
       when "roles_edit_path" then Cybertrain::Gen.with_options("/roles/edit", options)
-      when "roles_edit_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/edit", options)
+      when "roles_edit_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/roles/edit", options), options)
       when "roles_keyed_path" then Cybertrain::Gen.with_options("/roles/keyed", options)
-      when "roles_keyed_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/keyed", options)
+      when "roles_keyed_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/roles/keyed", options), options)
       when "roles_locked_path" then Cybertrain::Gen.with_options("/roles/locked", options)
-      when "roles_locked_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/locked", options)
+      when "roles_locked_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/roles/locked", options), options)
       when "kids_path" then Cybertrain::Gen.with_options("/kids", options)
-      when "kids_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids", options)
+      when "kids_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/kids", options), options)
       when "kids_show_path" then Cybertrain::Gen.with_options("/kids/show", options)
-      when "kids_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/show", options)
+      when "kids_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/kids/show", options), options)
       when "kids_edit_path" then Cybertrain::Gen.with_options("/kids/edit", options)
-      when "kids_edit_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/edit", options)
+      when "kids_edit_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/kids/edit", options), options)
       when "kids_keyed_path" then Cybertrain::Gen.with_options("/kids/keyed", options)
-      when "kids_keyed_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/keyed", options)
+      when "kids_keyed_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/kids/keyed", options), options)
       when "kids_locked_path" then Cybertrain::Gen.with_options("/kids/locked", options)
-      when "kids_locked_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/locked", options)
+      when "kids_locked_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/kids/locked", options), options)
       when "kids_kept_path" then Cybertrain::Gen.with_options("/kids/kept", options)
-      when "kids_kept_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/kept", options)
+      when "kids_kept_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/kids/kept", options), options)
       when "nested_path" then Cybertrain::Gen.with_options("/nested", options)
-      when "nested_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/nested", options)
+      when "nested_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/nested", options), options)
       when "nested_show_path" then Cybertrain::Gen.with_options("/nested/show", options)
-      when "nested_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/nested/show", options)
+      when "nested_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/nested/show", options), options)
       when "forms_path" then Cybertrain::Gen.with_options("/forms", options)
-      when "forms_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms", options)
+      when "forms_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/forms", options), options)
       when "new_form_path" then Cybertrain::Gen.with_options("/forms/new", options)
-      when "new_form_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/new", options)
+      when "new_form_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/forms/new", options), options)
       when "forms_missing_path" then Cybertrain::Gen.with_options("/forms/missing", options)
-      when "forms_missing_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/missing", options)
+      when "forms_missing_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/forms/missing", options), options)
       when "forms_keyed_path" then Cybertrain::Gen.with_options("/forms/keyed", options)
-      when "forms_keyed_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/keyed", options)
+      when "forms_keyed_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/forms/keyed", options), options)
       when "forms_beyond_path" then Cybertrain::Gen.with_options("/forms/beyond", options)
-      when "forms_beyond_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/beyond", options)
+      when "forms_beyond_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/forms/beyond", options), options)
       when "forms_open_path" then Cybertrain::Gen.with_options("/forms/open", options)
-      when "forms_open_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/open", options)
+      when "forms_open_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/forms/open", options), options)
       when "form_kids_path" then Cybertrain::Gen.with_options("/form_kids", options)
-      when "form_kids_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/form_kids", options)
+      when "form_kids_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/form_kids", options), options)
       when "new_form_kid_path" then Cybertrain::Gen.with_options("/form_kids/new", options)
-      when "new_form_kid_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/form_kids/new", options)
+      when "new_form_kid_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/form_kids/new", options), options)
       when "new_old_form_path" then Cybertrain::Gen.with_options("/old_forms/new", options)
-      when "new_old_form_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/old_forms/new", options)
+      when "new_old_form_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/old_forms/new", options), options)
       when "hooks_path" then Cybertrain::Gen.with_options("/hooks", options)
-      when "hooks_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/hooks", options)
+      when "hooks_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/hooks", options), options)
       when "opened_path" then Cybertrain::Gen.with_options("/opened", options)
-      when "opened_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened", options)
+      when "opened_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened", options), options)
       when "opened_show_path" then Cybertrain::Gen.with_options("/opened/show", options)
-      when "opened_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened/show", options)
+      when "opened_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened/show", options), options)
       when "opened_every_path" then Cybertrain::Gen.with_options("/opened_every", options)
-      when "opened_every_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_every", options)
+      when "opened_every_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_every", options), options)
       when "opened_every_show_path" then Cybertrain::Gen.with_options("/opened_every/show", options)
-      when "opened_every_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_every/show", options)
+      when "opened_every_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_every/show", options), options)
       when "opened_some_path" then Cybertrain::Gen.with_options("/opened_some", options)
-      when "opened_some_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_some", options)
+      when "opened_some_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_some", options), options)
       when "opened_some_show_path" then Cybertrain::Gen.with_options("/opened_some/show", options)
-      when "opened_some_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_some/show", options)
+      when "opened_some_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_some/show", options), options)
       when "opened_else_path" then Cybertrain::Gen.with_options("/opened_else", options)
-      when "opened_else_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_else", options)
+      when "opened_else_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_else", options), options)
       when "opened_else_show_path" then Cybertrain::Gen.with_options("/opened_else/show", options)
-      when "opened_else_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_else/show", options)
+      when "opened_else_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_else/show", options), options)
       when "opened_none_path" then Cybertrain::Gen.with_options("/opened_none", options)
-      when "opened_none_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_none", options)
+      when "opened_none_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_none", options), options)
       when "opened_none_show_path" then Cybertrain::Gen.with_options("/opened_none/show", options)
-      when "opened_none_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_none/show", options)
+      when "opened_none_show_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened_none/show", options), options)
       when "admin_closures_path" then Cybertrain::Gen.with_options("/admin/closures", options)
-      when "admin_closures_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/closures", options)
+      when "admin_closures_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/closures", options), options)
       else raise ArgumentError, "unknown route helper '#{name}'"
       end
     end
@@ -160,12 +207,17 @@ module Gen
   end
 
   module UrlHelpers
+    # What a *_url starts with; a controller and its views answer the request's own.
+    def url_base__routes
+      Cybertrain.url_root
+    end
+
     def plain_path(options = {})
       Cybertrain::Gen.with_options("/plain", options)
     end
 
     def plain_url(options = {})
-      Cybertrain.url_root + plain_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, plain_path(options), options)
     end
 
     def plain_show_path(options = {})
@@ -173,7 +225,7 @@ module Gen
     end
 
     def plain_show_url(options = {})
-      Cybertrain.url_root + plain_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, plain_show_path(options), options)
     end
 
     def plain_raise_path(options = {})
@@ -181,7 +233,7 @@ module Gen
     end
 
     def plain_raise_url(options = {})
-      Cybertrain.url_root + plain_raise_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, plain_raise_path(options), options)
     end
 
     def plain_denied_path(options = {})
@@ -189,7 +241,7 @@ module Gen
     end
 
     def plain_denied_url(options = {})
-      Cybertrain.url_root + plain_denied_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, plain_denied_path(options), options)
     end
 
     def closures_path(options = {})
@@ -197,7 +249,7 @@ module Gen
     end
 
     def closures_url(options = {})
-      Cybertrain.url_root + closures_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, closures_path(options), options)
     end
 
     def closures_show_path(options = {})
@@ -205,7 +257,7 @@ module Gen
     end
 
     def closures_show_url(options = {})
-      Cybertrain.url_root + closures_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, closures_show_path(options), options)
     end
 
     def closures_edit_path(options = {})
@@ -213,7 +265,7 @@ module Gen
     end
 
     def closures_edit_url(options = {})
-      Cybertrain.url_root + closures_edit_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, closures_edit_path(options), options)
     end
 
     def grouped_path(options = {})
@@ -221,7 +273,7 @@ module Gen
     end
 
     def grouped_url(options = {})
-      Cybertrain.url_root + grouped_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, grouped_path(options), options)
     end
 
     def grouped_show_path(options = {})
@@ -229,7 +281,7 @@ module Gen
     end
 
     def grouped_show_url(options = {})
-      Cybertrain.url_root + grouped_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, grouped_show_path(options), options)
     end
 
     def skips_path(options = {})
@@ -237,7 +289,7 @@ module Gen
     end
 
     def skips_url(options = {})
-      Cybertrain.url_root + skips_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, skips_path(options), options)
     end
 
     def skips_open_path(options = {})
@@ -245,7 +297,7 @@ module Gen
     end
 
     def skips_open_url(options = {})
-      Cybertrain.url_root + skips_open_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, skips_open_path(options), options)
     end
 
     def limited_path(options = {})
@@ -253,7 +305,7 @@ module Gen
     end
 
     def limited_url(options = {})
-      Cybertrain.url_root + limited_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, limited_path(options), options)
     end
 
     def roles_path(options = {})
@@ -261,7 +313,7 @@ module Gen
     end
 
     def roles_url(options = {})
-      Cybertrain.url_root + roles_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, roles_path(options), options)
     end
 
     def roles_show_path(options = {})
@@ -269,7 +321,7 @@ module Gen
     end
 
     def roles_show_url(options = {})
-      Cybertrain.url_root + roles_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, roles_show_path(options), options)
     end
 
     def roles_edit_path(options = {})
@@ -277,7 +329,7 @@ module Gen
     end
 
     def roles_edit_url(options = {})
-      Cybertrain.url_root + roles_edit_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, roles_edit_path(options), options)
     end
 
     def roles_keyed_path(options = {})
@@ -285,7 +337,7 @@ module Gen
     end
 
     def roles_keyed_url(options = {})
-      Cybertrain.url_root + roles_keyed_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, roles_keyed_path(options), options)
     end
 
     def roles_locked_path(options = {})
@@ -293,7 +345,7 @@ module Gen
     end
 
     def roles_locked_url(options = {})
-      Cybertrain.url_root + roles_locked_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, roles_locked_path(options), options)
     end
 
     def kids_path(options = {})
@@ -301,7 +353,7 @@ module Gen
     end
 
     def kids_url(options = {})
-      Cybertrain.url_root + kids_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, kids_path(options), options)
     end
 
     def kids_show_path(options = {})
@@ -309,7 +361,7 @@ module Gen
     end
 
     def kids_show_url(options = {})
-      Cybertrain.url_root + kids_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, kids_show_path(options), options)
     end
 
     def kids_edit_path(options = {})
@@ -317,7 +369,7 @@ module Gen
     end
 
     def kids_edit_url(options = {})
-      Cybertrain.url_root + kids_edit_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, kids_edit_path(options), options)
     end
 
     def kids_keyed_path(options = {})
@@ -325,7 +377,7 @@ module Gen
     end
 
     def kids_keyed_url(options = {})
-      Cybertrain.url_root + kids_keyed_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, kids_keyed_path(options), options)
     end
 
     def kids_locked_path(options = {})
@@ -333,7 +385,7 @@ module Gen
     end
 
     def kids_locked_url(options = {})
-      Cybertrain.url_root + kids_locked_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, kids_locked_path(options), options)
     end
 
     def kids_kept_path(options = {})
@@ -341,7 +393,7 @@ module Gen
     end
 
     def kids_kept_url(options = {})
-      Cybertrain.url_root + kids_kept_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, kids_kept_path(options), options)
     end
 
     def nested_path(options = {})
@@ -349,7 +401,7 @@ module Gen
     end
 
     def nested_url(options = {})
-      Cybertrain.url_root + nested_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, nested_path(options), options)
     end
 
     def nested_show_path(options = {})
@@ -357,7 +409,7 @@ module Gen
     end
 
     def nested_show_url(options = {})
-      Cybertrain.url_root + nested_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, nested_show_path(options), options)
     end
 
     def forms_path(options = {})
@@ -365,7 +417,7 @@ module Gen
     end
 
     def forms_url(options = {})
-      Cybertrain.url_root + forms_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, forms_path(options), options)
     end
 
     def new_form_path(options = {})
@@ -373,7 +425,7 @@ module Gen
     end
 
     def new_form_url(options = {})
-      Cybertrain.url_root + new_form_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_form_path(options), options)
     end
 
     def forms_missing_path(options = {})
@@ -381,7 +433,7 @@ module Gen
     end
 
     def forms_missing_url(options = {})
-      Cybertrain.url_root + forms_missing_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, forms_missing_path(options), options)
     end
 
     def forms_keyed_path(options = {})
@@ -389,7 +441,7 @@ module Gen
     end
 
     def forms_keyed_url(options = {})
-      Cybertrain.url_root + forms_keyed_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, forms_keyed_path(options), options)
     end
 
     def forms_beyond_path(options = {})
@@ -397,7 +449,7 @@ module Gen
     end
 
     def forms_beyond_url(options = {})
-      Cybertrain.url_root + forms_beyond_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, forms_beyond_path(options), options)
     end
 
     def forms_open_path(options = {})
@@ -405,7 +457,7 @@ module Gen
     end
 
     def forms_open_url(options = {})
-      Cybertrain.url_root + forms_open_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, forms_open_path(options), options)
     end
 
     def form_kids_path(options = {})
@@ -413,7 +465,7 @@ module Gen
     end
 
     def form_kids_url(options = {})
-      Cybertrain.url_root + form_kids_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, form_kids_path(options), options)
     end
 
     def new_form_kid_path(options = {})
@@ -421,7 +473,7 @@ module Gen
     end
 
     def new_form_kid_url(options = {})
-      Cybertrain.url_root + new_form_kid_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_form_kid_path(options), options)
     end
 
     def new_old_form_path(options = {})
@@ -429,7 +481,7 @@ module Gen
     end
 
     def new_old_form_url(options = {})
-      Cybertrain.url_root + new_old_form_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_old_form_path(options), options)
     end
 
     def hooks_path(options = {})
@@ -437,7 +489,7 @@ module Gen
     end
 
     def hooks_url(options = {})
-      Cybertrain.url_root + hooks_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, hooks_path(options), options)
     end
 
     def opened_path(options = {})
@@ -445,7 +497,7 @@ module Gen
     end
 
     def opened_url(options = {})
-      Cybertrain.url_root + opened_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_path(options), options)
     end
 
     def opened_show_path(options = {})
@@ -453,7 +505,7 @@ module Gen
     end
 
     def opened_show_url(options = {})
-      Cybertrain.url_root + opened_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_show_path(options), options)
     end
 
     def opened_every_path(options = {})
@@ -461,7 +513,7 @@ module Gen
     end
 
     def opened_every_url(options = {})
-      Cybertrain.url_root + opened_every_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_every_path(options), options)
     end
 
     def opened_every_show_path(options = {})
@@ -469,7 +521,7 @@ module Gen
     end
 
     def opened_every_show_url(options = {})
-      Cybertrain.url_root + opened_every_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_every_show_path(options), options)
     end
 
     def opened_some_path(options = {})
@@ -477,7 +529,7 @@ module Gen
     end
 
     def opened_some_url(options = {})
-      Cybertrain.url_root + opened_some_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_some_path(options), options)
     end
 
     def opened_some_show_path(options = {})
@@ -485,7 +537,7 @@ module Gen
     end
 
     def opened_some_show_url(options = {})
-      Cybertrain.url_root + opened_some_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_some_show_path(options), options)
     end
 
     def opened_else_path(options = {})
@@ -493,7 +545,7 @@ module Gen
     end
 
     def opened_else_url(options = {})
-      Cybertrain.url_root + opened_else_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_else_path(options), options)
     end
 
     def opened_else_show_path(options = {})
@@ -501,7 +553,7 @@ module Gen
     end
 
     def opened_else_show_url(options = {})
-      Cybertrain.url_root + opened_else_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_else_show_path(options), options)
     end
 
     def opened_none_path(options = {})
@@ -509,7 +561,7 @@ module Gen
     end
 
     def opened_none_url(options = {})
-      Cybertrain.url_root + opened_none_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_none_path(options), options)
     end
 
     def opened_none_show_path(options = {})
@@ -517,7 +569,7 @@ module Gen
     end
 
     def opened_none_show_url(options = {})
-      Cybertrain.url_root + opened_none_show_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, opened_none_show_path(options), options)
     end
 
     def admin_closures_path(options = {})
@@ -525,7 +577,7 @@ module Gen
     end
 
     def admin_closures_url(options = {})
-      Cybertrain.url_root + admin_closures_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_closures_path(options), options)
     end
   end
 end

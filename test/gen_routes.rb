@@ -365,7 +365,7 @@ test "emitted source defines path and url helpers" do
   assert_includes source, "    def edit_post_path(post, options = {})\n      Cybertrain::Gen.with_options(\"/posts/\#{Cybertrain::Gen.segment(post)}/edit\", options)\n    end\n"
   assert_includes source, "    def post_comments_path(post, options = {})\n      Cybertrain::Gen.with_options(\"/posts/\#{Cybertrain::Gen.segment(post)}/comments\", options)\n    end\n"
   assert_includes source, "    def post_comment_path(post, comment, options = {})\n"
-  assert_includes source, "    def post_url(post, options = {})\n      Cybertrain.url_root + post_path(post, options)\n    end\n"
+  assert_includes source, "    def post_url(post, options = {})\n      Cybertrain::Gen.full_url__routes(url_base__routes, post_path(post, options), options)\n    end\n"
   assert_includes source, "    def root_path(options = {})\n      Cybertrain::Gen.with_options(\"/\", options)\n    end\n"
   assert_includes source, "class Cybertrain::Controller\n  include ::Gen::UrlHelpers\nend\n"
 end
@@ -373,7 +373,7 @@ end
 test "emitted path_for resolves helper names with positional args" do
   source = Cybertrain::Gen::RoutesEmitter.emit(draw_blog)
   assert_includes source, "      when \"post_path\" then Cybertrain::Gen.with_options(\"/posts/\#{Cybertrain::Gen.segment(args[0])}\", options)\n"
-  assert_includes source, "      when \"post_comment_url\" then Cybertrain.url_root + Cybertrain::Gen.with_options(\"/posts/\#{Cybertrain::Gen.segment(args[0])}/comments/\#{Cybertrain::Gen.segment(args[1])}\", options)\n"
+  assert_includes source, "      when \"post_comment_url\" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options(\"/posts/\#{Cybertrain::Gen.segment(args[0])}/comments/\#{Cybertrain::Gen.segment(args[1])}\", options), options)\n"
   assert_includes source, "      else raise ArgumentError, \"unknown route helper '\#{name}'\"\n"
 end
 
@@ -392,6 +392,8 @@ test "emitted source for a small route set" do
         def self.build(router)
           router.add_action("GET", "/", "root") { |ctx| PagesController.new(ctx).process(:home) { |c| c.home } }
           router.add_action("GET", "/users/:id", "user") { |ctx| UsersController.new(ctx).process(:show) { |c| c.show } }
+          Cybertrain::Gen.action_route__routes("pages\#home", "/")
+          Cybertrain::Gen.action_route__routes("users\#show", "/users/:id")
           router
         end
 
@@ -399,9 +401,9 @@ test "emitted source for a small route set" do
         def self.path_for(name, args, options = {})
           case name
           when "root_path" then Cybertrain::Gen.with_options("/", options)
-          when "root_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/", options)
+          when "root_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/", options), options)
           when "user_path" then Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}", options)
-          when "user_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}", options)
+          when "user_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}", options), options)
           else raise ArgumentError, "unknown route helper '#{name}'"
           end
         end
@@ -413,12 +415,17 @@ test "emitted source for a small route set" do
       end
 
       module UrlHelpers
+        # What a *_url starts with; a controller and its views answer the request's own.
+        def url_base__routes
+          Cybertrain.url_root
+        end
+
         def root_path(options = {})
           Cybertrain::Gen.with_options("/", options)
         end
 
         def root_url(options = {})
-          Cybertrain.url_root + root_path(options)
+          Cybertrain::Gen.full_url__routes(url_base__routes, root_path(options), options)
         end
 
         def user_path(user, options = {})
@@ -426,7 +433,7 @@ test "emitted source for a small route set" do
         end
 
         def user_url(user, options = {})
-          Cybertrain.url_root + user_path(user, options)
+          Cybertrain::Gen.full_url__routes(url_base__routes, user_path(user, options), options)
         end
       end
     end
@@ -458,7 +465,7 @@ test "a segment named options leaves the helper's options Hash another name" do
   Cybertrain::Routes.draw { get "/prefs/:options", to: "prefs#show", as: "prefs" }
   source = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs)
   assert_includes source, "    def prefs_path(options, _options = {})\n      Cybertrain::Gen.with_options(\"/prefs/\#{Cybertrain::Gen.segment(options)}\", _options)\n    end\n"
-  assert_includes source, "    def prefs_url(options, _options = {})\n      Cybertrain.url_root + prefs_path(options, _options)\n    end\n"
+  assert_includes source, "    def prefs_url(options, _options = {})\n      Cybertrain::Gen.full_url__routes(url_base__routes, prefs_path(options, _options), _options)\n    end\n"
   Cybertrain::Routes.reset!
 end
 

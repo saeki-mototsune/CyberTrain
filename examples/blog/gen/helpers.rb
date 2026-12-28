@@ -3,6 +3,8 @@ class ApplicationHelpers < Cybertrain::Template::Helpers
   include ::Gen::UrlHelpers
   include ::CommentsHelper
 
+  def url_base__routes = request_base__routes
+
   def app_helper_call(name, args, kwargs, block, interp, env)
     case name
     when "comment_author"

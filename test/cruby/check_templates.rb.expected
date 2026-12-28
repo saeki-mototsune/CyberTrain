@@ -29,6 +29,7 @@ ok   locals missing and unknown, from Ruby and in locals:
 ok   locals that are right, or not to be read
 ok   a name that is no local and no helper, and its edit
 ok   a framework helper misspelled
+ok   a view reads the types an add_flash_types line adds by their names
 ok   methods that exist and are not a helper here
 ok   names with a meaning: locals, blocks, assigns, callers' names, instance variables
 ok   locals that are not literal, at any render: that partial's bare names are left alone
@@ -43,4 +44,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-45 tests, 197 assertions, 0 failures
+46 tests, 199 assertions, 0 failures

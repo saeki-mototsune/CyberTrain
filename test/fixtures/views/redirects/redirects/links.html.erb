@@ -1,0 +1,1 @@
+<%= post_url(@post) %> <%= post_path(@post) %> <%= url_for(action: :show, id: 3) %> <%= url_for(action: :show, id: 3, only_path: false) %> <%= url_for(@post) %> <%= url_for(only_path: true, page: 2) %> <%= polymorphic_path([:admin, @post]) %> <%= polymorphic_url(@post, anchor: "c") %> <%= url_for(:posts) %> <%= post_url(@post, host: "x.test", protocol: "https") %>

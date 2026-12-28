@@ -34,6 +34,7 @@ module Cybertrain
           "number_with_precision" => [1, 1, %w[precision delimiter separator strip_insignificant_zeros minor_units]],
           "options_for_select" => [1, 2, []], "options_from_collection_for_select" => [3, 4, []],
           "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "pluralize" => [2, 3, []],
+          "polymorphic_path" => [1, 2, ANY], "polymorphic_url" => [1, 2, ANY],
           "rails_blob_path" => [1, 1, %w[disposition]], "rails_blob_url" => [1, 1, %w[disposition]],
           "raw" => [1, 1, []], "render" => [0, 99, ANY], "request_path" => [0, 0, []], "reset_cycle" => [0, 1, []],
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],
@@ -43,7 +44,7 @@ module Cybertrain
           "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, []],
           "time_tag" => [1, 2, %w[format zone class id title data]], "translate" => [1, 1, ANY],
           "truncate" => [1, 1, %w[length omission]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
-          "turbo_stream" => [0, 0, []], "turbo_stream_from" => [1, 99, %w[ws]], "url_for" => [1, 1, ANY],
+          "turbo_stream" => [0, 0, []], "turbo_stream_from" => [1, 99, %w[ws]], "url_for" => [0, 1, ANY],
           "word_wrap" => [1, 1, %w[line_width break_sequence]]
         }.freeze
 
@@ -60,7 +61,8 @@ module Cybertrain
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
           string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
-          record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render render_items render_item
+          record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
+          polymorphic_path__render action_path__routes request_base__routes render_items render_item
           render_partial_scope asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
         ].freeze
 
@@ -100,7 +102,7 @@ module Cybertrain
           "views.asset_url" => %w[image_url image_path asset_url font_path font_url audio_path audio_url video_path
                                   video_url javascript_path javascript_url stylesheet_path stylesheet_url path_to_asset
                                   path_to_image path_to_javascript path_to_stylesheet],
-          "views.polymorphic" => %w[polymorphic_path polymorphic_url edit_polymorphic_path new_polymorphic_path],
+          "views.polymorphic" => %w[edit_polymorphic_path new_polymorphic_path],
           "views.provide" => %w[provide],
           "views.capture" => %w[capture concat],
           "views.media_tag" => %w[video_tag audio_tag picture_tag favicon_link_tag preload_link_tag

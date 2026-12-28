@@ -20,7 +20,8 @@ module Cybertrain
       ACTION_CONTROLLER = %w[ActionController::BadRequest ActionController::InvalidAuthenticityToken
                              ActionController::ParameterMissing ActionController::RoutingError
                              ActionController::TooManyRequests ActionController::UnfilteredParameters
-                             ActionController::UnknownFormat AbstractController::DoubleRenderError
+                             ActionController::UnknownFormat
+                             ActionController::Redirecting::UnsafeRedirectError AbstractController::DoubleRenderError
                              ActiveModel::ForbiddenAttributesError].freeze
       # `Declined = Class.new(StandardError)`.
       ASSIGNED = /\A\s*([A-Z]\w*)\s*=\s*Class\.new\b/

@@ -18,6 +18,7 @@ require "cybertrain/file_url"
 require "cybertrain/rendering"
 require "cybertrain/render_options"
 require "cybertrain/render_json"
+require "cybertrain/redirect_target"
 require "cybertrain/response_headers"
 require "cybertrain/http_cache"
 require "cybertrain/file_response"
@@ -161,6 +162,9 @@ module Cybertrain
     # all kinds, in the order written.
     CALLBACKS = {}
     RESCUES = {}     # class name => Array<RescueHandler>
+    # class name => the names its add_flash_types lines give.
+    FLASH_TYPES = { "" => Array.new(0) { "" } }
+    FLASH_TYPES.delete("")
     # class name => its content_security_policy (a typed seed, emptied:
     # NOTES rule 9).
     CSP_POLICIES = { "" => ContentSecurityPolicy.new }
@@ -1080,6 +1084,7 @@ module Cybertrain
       "ActionController::TooManyRequests" => "Cybertrain::TooManyRequests",
       "ActionController::UnfilteredParameters" => Params::UnfilteredParameters.name.to_s,
       "ActionController::UnknownFormat" => "Cybertrain::UnknownFormat",
+      "ActionController::Redirecting::UnsafeRedirectError" => "Cybertrain::UnsafeRedirectError",
       "AbstractController::DoubleRenderError" => "Cybertrain::DoubleRenderError",
       "ActiveModel::ForbiddenAttributesError" => "Cybertrain::ForbiddenAttributesError"
     }
@@ -1519,6 +1524,7 @@ module Cybertrain
       # The format a respond_to declaration matched (:none outside one):
       # what a `render :x` in its block and the implicit render use.
       @respond_format = :none
+      @lasting_urls = false
     end
 
     # Runs the before callbacks (stopping as soon as one renders or
@@ -1777,6 +1783,13 @@ module Cybertrain
     # template of the format that matched (`x.json.erb` in `format.json`),
     # and when the block renders nothing the implicit render does too.
     #
+    # A `render plain:`, `json:` or the like in the block of `format.pdf`,
+    # `format.json` and the others is sent with the type of that format, as in
+    # Rails, but for `format.html` and `format.turbo_stream`: there the text
+    # keeps its own type, so that plain text never becomes HTML.
+    #
+    # `respond_to :html, :json` is the same as declaring each without a block.
+    #
     # That HTML fallback runs the whole block a second time, now for
     # `:html`: no declaration's block ran in the first pass, but any other
     # statement in the block (outside a `format.x`) runs twice, so keep
@@ -1791,23 +1804,29 @@ module Cybertrain
     #       format.turbo_stream
     #     end
     #   end
+    # @param mimes [Array<Symbol>] the formats, instead of a block
     # @yieldparam format [FormatCollector]
     # @return [Boolean] whether it answered
+    # @raise [ArgumentError] for formats and a block both, or a format that
+    #   is not registered
     # @raise [Template::MissingTemplate] when a declaration without a block
     #   matches and the action has no template for that format
     # @api public
-    def respond_to(&block)
+    def respond_to(*mimes, &block)
+      raise ArgumentError, "respond_to takes either types or a block, never both" if !mimes.empty? && !block.nil?
+      raise ArgumentError, "respond_to takes types or a block" if mimes.empty? && block.nil?
+
       # Set before the block runs: a matching declaration's block runs
       # inside block.call, and its `render :x` reads it.
       @respond_format = @request.format_symbol__request
-      collector = FormatCollector.new(@respond_format)
-      block.call(collector)
+      collector = FormatCollector.new(@respond_format, @response)
+      block.nil? ? collector.any(*mimes) : block.call(collector)
       if collector.matched_format == :none && Rendering.accepts_html?(@request)
         # Nothing ran in the first pass, so running the block again for
         # :html runs at most one declaration's block.
         @respond_format = :html
-        collector = FormatCollector.new(:html)
-        block.call(collector)
+        collector = FormatCollector.new(:html, @response)
+        block.nil? ? collector.any(*mimes) : block.call(collector)
       end
       matched = collector.matched_format
       @respond_format = matched
@@ -1818,6 +1837,15 @@ module Cybertrain
         render_template(@action_name, format: matched)
       end
       @response.performed?
+    end
+
+    # The `respond_to :json` of the responders gem in a class body, which
+    # Rails has not either.
+    # @raise [ArgumentError] always
+    # @api public
+    def self.respond_to(*mimes)
+      raise ArgumentError, "respond_to #{mimes.map(&:inspect).join(", ")} belongs in the action: " \
+                           "respond_to { |format| format.#{mimes.empty? ? "json" : mimes[0]} { render json: ... } }"
     end
 
     # Renders the response: a template, a partial, text, HTML, JSON or Turbo
@@ -2046,31 +2074,180 @@ module Cybertrain
       Rendering.layout_named(name)
     end
 
-    # Answers with a redirect (302 by default) to a URL String: build it with
-    # a route helper. After a form submission use `status: :see_other`
-    # (303), as the scaffold does, so the browser follows with a GET. It
-    # does not end the action: `return` after it when more code follows. To
-    # show a message on the next page, set
-    # {#flash} first.
+    # Answers with a redirect (302 by default) and an empty body. After a form
+    # submission use `status: :see_other` (303), as the scaffold does, so
+    # that the browser follows with a GET. It does not end the action:
+    # `return` after it (or `and return`) when more code follows.
+    #
+    # `location` is where to go:
+    #
+    # - a path or a URL, as the route helpers write them;
+    # - a record, or a list as {#url_for} takes it: `@post`, `[:admin, @post]`;
+    # - an action: `action: :show, id: 1`, `{ controller: "posts" }`; when
+    #   options follow it, write its braces;
+    # - a Proc written in the action, which answers one of these.
+    #
+    # Only this application's own host is taken: a URL on another one raises
+    # {UnsafeRedirectError} unless `allow_other_host: true` says that it is
+    # meant, so `redirect_to params[:return_to]` leads nobody away. Never
+    # write that option for an address the client gave; {#url_from} and
+    # {#safe_redirect_path} choose a fallback instead of raising. Text that is
+    # neither a path (`/...`), a query (`?...`) nor a URL raises too. The port
+    # is not compared, as in Rails; the host of a {Cybertrain.url_root} the
+    # application set counts as its own.
     # @example
-    #   flash[:notice] = "Article was successfully created."
-    #   redirect_to article_path(@article), status: :see_other
-    # @param location [String] a path or URL (a record is not accepted)
-    # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
+    #   redirect_to @article, notice: "Article was successfully created.", status: :see_other
+    #   redirect_to articles_path, flash: { error: "Not found" }
+    #   redirect_to({ action: :index }, alert: "Try again")
+    #   redirect_to "https://pay.example/#{@order.token}", allow_other_host: true
+    # @param location [String, Model, Array, Hash, Symbol, Proc]
+    # @param options [Hash{Symbol => Object}] `status:` (see {STATUS_SYMBOLS}),
+    #   `allow_other_host:`, `notice:`, `alert:`, `flash:` a Hash of messages,
+    #   and the names {.add_flash_types} added
     # @return [true] so that `redirect_to ... and return` returns
     # @raise [DoubleRenderError] when the action has answered already
-    # @raise [ArgumentError] when the location is no String (nil, a list a
-    #   client sent as `?to[]=x`) or holds a CR or LF
+    # @raise [UnsafeRedirectError] for another host, or no address at all
+    # @raise [ArgumentError] when the location is nil, a list or a level of
+    #   the request's parameters, or an option is unknown
     # @api public
-    def redirect_to(location, status: DEFAULT_REDIRECT_STATUS)
+    def redirect_to(location = RenderOptions::UNSET, options = RedirectOptions::NONE)
       once_only__render!
-      unless location.is_a?(String)
-        given = location.is_a?(Array) ? "Array" : location.class.name
-        message = "redirect_to takes a path or a URL as a String, got #{given}: build one with a route helper"
-        raise ArgumentError, message
-      end
-      @response.redirect(location, Controller.status_code(status))
+      given = RedirectOptions.new(options, Controller.flash_types__redirect(self.class))
+      status = Controller.status_of_action__redirect(location)
+      status = given.redirect_status_given if status.nil?
+      code = Controller.status_code(status.nil? ? DEFAULT_REDIRECT_STATUS : status)
+      where = RedirectTarget.location_for(redirect_text__redirect(location), @request.host, given.allows_other_host)
+      given.write_flash(flash)
+      @response.redirect(where, code)
       true
+    end
+
+    # Names of messages that {#redirect_to} takes as options, beside `notice:`
+    # and `alert:`, in this controller and those below it. A view reads one by
+    # its name (`<%= warning %>`) or as `flash[:warning]`, an action as
+    # `flash[:warning]`.
+    # @example
+    #   class ApplicationController < Cybertrain::Controller
+    #     add_flash_types :warning
+    #   end
+    #
+    #   redirect_to articles_path, warning: "The article is empty"
+    # @param types [Array<Symbol>]
+    # @return [nil]
+    # @api public
+    def self.add_flash_types(*types)
+      own = (FLASH_TYPES[self.name] ||= Array.new(0) { "" })
+      types.each do |type|
+        name = Key.string_of(type)
+        own << name unless own.include?(name)
+      end
+      nil
+    end
+
+    # The names of klass and of its parents.
+    # @api private
+    def self.flash_types__redirect(klass)
+      names = Array.new(0) { "" }
+      return names if FLASH_TYPES.empty?
+
+      Controller.lineage(klass).each { |name| (FLASH_TYPES[name] || []).each { |type| names << type } }
+      names
+    end
+
+    # Whether add_flash_types added the name here, for the view's helpers.
+    # @api private
+    def flash_type__redirect?(name)
+      Controller.flash_types__redirect(self.class).include?(name)
+    end
+
+    # `redirect_to action: :index, status: 303`: the status of a call that has
+    # one Hash alone, as in Rails.
+    # @api private
+    def self.status_of_action__redirect(location)
+      case location
+      when Hash then location[:status]
+      end
+    end
+
+    # The address of an action, a record or a route, as Rails' `url_for` in a
+    # controller: the scheme and the host included, {Cybertrain.url_root} when
+    # the application set it, else the request's own.
+    #
+    # A Hash names an action by `action:` and `controller:`, each the
+    # request's own when left out, and its segments; one left out is that of
+    # the request's path. What is no segment goes into the query. It takes
+    # `only_path: true`, `host:`, `protocol:`, `port:`, `anchor:`, `format:`
+    # and `params:` too.
+    # @example
+    #   url_for(@article)                             # => "https://example.com/articles/3"
+    #   url_for(action: :index, page: 2)              # => "https://example.com/articles?page=2"
+    #   url_for(action: :edit, only_path: true)       # => "/articles/3/edit"
+    # @param target [Hash, Model, Array, Symbol, String, nil] text is taken
+    #   for an address already; nil is the page itself
+    # @return [String]
+    # @raise [ArgumentError] when no route goes there
+    # @api public
+    def url_for(target = RenderOptions::UNSET)
+      case target
+      when String, SafeString then "#{target}"
+      when Hash then Cybertrain::Gen.full_url__routes(url_base__routes, address_path__redirect(target), target)
+      else Cybertrain::Gen.full_url__routes(url_base__routes, address_path__redirect(target), RedirectOptions::NONE)
+      end
+    end
+
+    # The path of a record, of a list of records and namespaces, or of the
+    # route a Symbol names, as Rails' `polymorphic_path`.
+    # @example
+    #   polymorphic_path([:admin, @article], format: :json)   # => "/admin/articles/3.json"
+    # @param target [Model, Array, Symbol]
+    # @param options [Hash{Symbol => Object}] a path helper's
+    # @return [String]
+    # @api public
+    def polymorphic_path(target, options = RedirectOptions::NONE)
+      Views.helpers_builder.call(self).polymorphic_path__render(target, options)
+    end
+
+    # {#polymorphic_path} with the scheme and the host.
+    # @return [String]
+    # @api public
+    def polymorphic_url(target, options = RedirectOptions::NONE)
+      Cybertrain::Gen.full_url__routes(url_base__routes, polymorphic_path(target, options), options)
+    end
+
+    # `location` when {#redirect_to} would take it, nil otherwise: a path of
+    # this site, or a URL on the request's host.
+    # @example
+    #   redirect_to url_from(params[:return_to]) || root_path
+    # @param location [String, nil] anything else, such as a list the client
+    #   sent, is nil
+    # @return [String, nil]
+    # @api public
+    def url_from(location)
+      return nil unless location.is_a?(String)
+
+      text = "#{location}"
+      return nil if text.empty? || !RedirectTarget.internal?(text, @request.host)
+
+      text
+    end
+
+    # What a `*_url` of this request starts with. A Host header that is no
+    # plain name (`example.com/@other`) is not taken.
+    # @api private
+    def url_base__routes
+      host = @request.host
+      return Cybertrain.url_root if @lasting_urls || !RedirectTarget.plain_host?(host)
+
+      Cybertrain.url_root_or__routes("#{@request.protocol}#{@request.host_with_port}")
+    end
+
+    # Turns the request's host off for what outlives the request (the fragment
+    # of a `cache` block); answers how it was before.
+    # @api private
+    def lasting_urls__routes(on)
+      before = @lasting_urls
+      @lasting_urls = on
+      before
     end
 
     # The longest path {#local_path?} accepts, in bytes.
@@ -2164,7 +2341,12 @@ module Cybertrain
         end
       end
       @response.status = code
-      type_empty__render(type) unless code < 200 || code == 204 || code == 205 || code == 304
+      if code < 200 || code == 204 || code == 205 || code == 304
+        # No body has no type, whatever a respond_to block set.
+        @response.drop_header("Content-Type")
+      else
+        type_empty__render(type)
+      end
       @response.body = ""
       @response.performed!
       true
@@ -2546,46 +2728,44 @@ module Cybertrain
     end
 
     # Redirects to the request's Referer, or to `fallback_location` when it
-    # has none or (unless `allow_other_host: true`) it names another host,
-    # as Rails 7's `redirect_back` (D149).
+    # has none or (unless `allow_other_host: true`) it names another host
+    # (D149). The fallback takes what {#redirect_to} takes, and is held to the
+    # same rule whatever `allow_other_host:` says, as in Rails.
     # @example
-    #   redirect_back(fallback_location: root_path)
-    # @param fallback_location [String]
-    # @param allow_other_host [Boolean]
-    # @param status [Symbol, Integer]
+    #   redirect_back(fallback_location: root_path, alert: "Not allowed")
+    # @param fallback_location [String, Model, Array, Hash, Symbol]
+    # @param options [Hash{Symbol => Object}] {#redirect_to}'s
     # @return [true] as {#redirect_to}
     # @api public
-    def redirect_back(fallback_location:, allow_other_host: false, status: DEFAULT_REDIRECT_STATUS)
-      redirect_back_or_to(fallback_location, allow_other_host: allow_other_host, status: status)
+    def redirect_back(fallback_location:, **options)
+      redirect_back_or_to(fallback_location, options)
     end
 
     # Rails 7's name for {#redirect_back}.
-    # @param fallback_location [String]
+    # @example
+    #   redirect_back_or_to @article, notice: "Saved"
+    # @param fallback_location [String, Model, Array, Hash, Symbol]
+    # @param options [Hash{Symbol => Object}] {#redirect_to}'s
     # @return [true] as {#redirect_to}
     # @api public
-    def redirect_back_or_to(fallback_location, allow_other_host: false, status: DEFAULT_REDIRECT_STATUS)
+    def redirect_back_or_to(fallback_location = RenderOptions::UNSET, options = RedirectOptions::NONE)
       referer = @request.header("referer").to_s
-      target = fallback_location
-      target = referer if !referer.empty? && (allow_other_host || Controller.same_host?(referer, @request))
-      redirect_to(target, status: status)
-    end
-
-    # Whether `url` is a local path or names the request's own host (and
-    # port, as the Host header gives it): `https://example.com/x` against
-    # Host `example.com`, as Rails compares the host.
-    def self.same_host?(url, request)
-      return Controller.local_path_text?(url) if url.start_with?("/")
-
-      host = request.header("host").to_s.downcase
-      return false if host.empty?
-
-      ["http://", "https://"].each do |prefix|
-        next unless url.downcase.start_with?(prefix + host)
-
-        rest = url.byteslice(prefix.bytesize + host.bytesize, url.bytesize - prefix.bytesize - host.bytesize).to_s
-        return true if rest.empty? || rest.start_with?("/") || rest.start_with?("?") || rest.start_with?("#")
+      allow = false
+      rest = Cast.empty_hash
+      options.each do |key, value|
+        name = Key.string_of(key)
+        if name == "allow_other_host"
+          allow = value ? true : false
+        else
+          rest[name] = value
+        end
       end
-      false
+      if !referer.empty? && (allow || RedirectTarget.internal?(referer, @request.host))
+        rest["allow_other_host"] = allow
+        return redirect_to(referer, rest)
+      end
+
+      redirect_to(fallback_location, rest)
     end
 
     # @return [Boolean] true once this request has been rendered,
@@ -3034,6 +3214,10 @@ module Cybertrain
       return answer_error__callbacks(e) if index < 0
 
       @rescued_exception = e
+      # The handler's answer has its own type, not that of the format whose
+      # block raised.
+      asked = FormatCollector.type_of__respond(@respond_format)
+      @response.drop_header("Content-Type") if !asked.empty? && @response.content_type == asked
       begin
         run_rescue__callbacks(handlers[index], e)
       rescue StandardError => again
@@ -3162,18 +3346,55 @@ module Cybertrain
       Rendering.helper_render(self.class.name, helpers, [], kwargs, view_env({}))
     end
 
-    # The Location of a record, or of a list as `url_for` takes it, is its
-    # full URL, as in Rails; text stays as it is.
+    # The Location that `render` and `head` are given: text as it is, anything
+    # else its full URL ({#url_for}), as in Rails.
     def location_text__render(target)
       case target
-      when String, SafeString then return "#{target}"
-      when Model, Array
-        path = Views.helpers_builder.call(self).record_path__render(target)
-        return path unless path.start_with?("/")
-
-        return "#{Cybertrain.url_root_or__routes(@request.base_url)}#{path}"
+      when String, SafeString, Model, Array, Hash, Symbol then url_for(target)
+      else raise ArgumentError, "location: takes a URL, a record or an action, not #{target.class.name}"
       end
-      raise ArgumentError, "location: takes a URL or a record, not #{target.class.name}"
+    end
+
+    # Where {#redirect_to} was told to go, as text: a path, so that nothing of
+    # the request's own headers gets into it, unless the caller wrote a URL.
+    def redirect_text__redirect(target)
+      case target
+      when String, SafeString then return "#{target}"
+      when Model, Symbol
+        if target == :back
+          raise ArgumentError, "redirect_to :back is gone from Rails: write redirect_back_or_to(root_path)"
+        end
+
+        return address_path__redirect(target)
+      when Array
+        # A list the client sent (?to[]=x) holds text or levels: no route.
+        routed = !target.empty? && target.all? { |item| item.is_a?(Model) || item.is_a?(Symbol) }
+        return address_path__redirect(target) if routed
+      when Proc then return redirect_text__redirect(target.call)
+      when Hash
+        path = address_path__redirect(target)
+        return path unless target.key?(:host) || target.key?(:protocol)
+
+        return Cybertrain::Gen.full_url__routes(url_base__routes, path, target)
+      end
+      message = "redirect_to takes a path or a URL as a String, a record or an action, got #{target.class.name}"
+      raise ArgumentError, message
+    end
+
+    # The path of an action (a Hash; nil is the page itself), a record, a list
+    # or a route's name.
+    def address_path__redirect(target)
+      case target
+      when nil
+        Cybertrain::Gen.action_path__routes(Cybertrain::Gen::NO_SEGMENTS, controller_path, @action_name,
+                                            @ctx.route_params)
+      when Hash
+        asked = Cast.empty_hash
+        target.each { |key, value| asked[Key.string_of(key)] = value unless Key.string_of(key) == "status" }
+        Cybertrain::Gen.action_path__routes(asked, controller_path, @action_name, @ctx.route_params)
+      when Model, Array, Symbol then Views.helpers_builder.call(self).record_path__render(target)
+      else raise ArgumentError, "url_for cannot build a URL from #{target.class.name}"
+      end
     end
 
     # The Content-Type of an answer without a body: the one given or set, else

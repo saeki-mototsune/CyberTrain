@@ -389,6 +389,14 @@ test "a framework helper misspelled" do
   assert_equal [], app.repair.findings
 end
 
+test "a view reads the types an add_flash_types line adds by their names" do
+  own = { "app/controllers/application_controller.rb" => ->(text) {
+    text.sub(/^class .*\n/) { |line| "#{line}  add_flash_types :warning\n" }
+  } }
+  assert_equal [], show("<%= warning %>", own).findings
+  assert_equal 1, show("<%= warnin %>", own).findings.size
+end
+
 test "methods that exist and are not a helper here" do
   assert_equal ["#{SHOW}:#{LAST} error template-unknown-helper: \"article_params\" is no local here and no helper: " \
                 "ArticlesController defines it, and has no helper_method for it"], show("<%= article_params %>").findings

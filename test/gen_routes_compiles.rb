@@ -109,7 +109,7 @@ test "nested routes reach the nested controller" do
 end
 
 test "custom get route and Cybertrain.url_root" do
-  assert_equal "about / http://localhost:3000/about", client.get("/about").body
+  assert_equal "about / http://www.example.com/about", client.get("/about").body
   Cybertrain.url_root = "https://blog.example"
   assert_equal "about / https://blog.example/about", client.get("/about").body
   Cybertrain.url_root = "http://localhost:3000"
