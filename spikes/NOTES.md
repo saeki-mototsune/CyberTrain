@@ -250,7 +250,7 @@ The rules are numbered in the order they were found. By topic:
 
 - Dynamic dispatch and blocks: 1, 2, 6, 26, 30, 31, 40, 42, 67, 68, 69, 77, 82, 88,
   90, 92, 93, 95, 97, 103, 111, 113, 136,
-  137, 138
+  137, 138, 139
 - A method name shared by unrelated classes, or with a builtin: 10, 34, 41,
   43, 51, 62, 66 (second paragraph), 87, 105, 106, 121
 - Typing of ivars, locals, containers and return values: 3, 4, 5, 7, 9, 11,
@@ -2625,6 +2625,19 @@ decision, and 77 explicitly retires a workaround.
      `**options` so that it is called and does (found 2026-12-28;
      rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb).
      Kept until docs/spinel-feedback.md BS is closed.
+
+139. A method that only a module has is not called on a value the compiler
+     takes for an object of a class without the module, such as the base
+     class of those that include it: the C does not compile ("implicit
+     declaration of function 'sp_TypedRelation_to_a'"), where CRuby raises
+     NoMethodError if the line runs at all. It depends on the program, not
+     on the line: Relation's `Relation.of_table__where(table).where(...)
+     .to_a` compiled wherever gen's models fill MODEL_TABLES, and not where
+     hand-written ones leave it empty. So Relation calls a method that it
+     has itself, one that does nothing, and TypedRelation's takes its place
+     (add_records__calc, cybertrain/relation/grouped.rb; found 2026-12-28;
+     rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb).
+     Kept until docs/spinel-feedback.md BT is closed.
 
 ## Historical measurements (not performance budgets)
 

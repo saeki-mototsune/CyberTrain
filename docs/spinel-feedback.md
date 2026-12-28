@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BS so far; the
-next is BT) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BT so far; the
+next is BU) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -231,6 +231,7 @@ States:
 | BQ | constraint | 136 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. A relation has no `lazy`: `posts.to_a.lazy.map { }.first(3)`, in one expression, compiles (cybertrain/relation/records.rb) |  |
 | BR | bug | 137 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. TypedRelation#select has a `return same_relation` that is never taken, from which the type is known (cybertrain/relation/typed.rb) |  |
 | BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(state = nil, **options)` (cybertrain/model.rb, relation/records.rb) |  |
+| BT | bug | 139 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. Relation has an `add_records__calc` that does nothing, which TypedRelation's takes the place of (cybertrain/relation/grouped.rb, relation/typed.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -570,6 +571,7 @@ closed as "Item register" defines it; a pass does not close an item.
 | BQ | A method cannot answer `array.lazy`: the program is refused. |
 | BR | `find(id)` of a value that is an Array or an object with a `find` of its own calls Enumerable's for the object. |
 | BS | `JSON.generate` writes the `to_s` of an object whose `to_json` has named keywords after a parameter. |
+| BT | A module's method called on an object of a class that does not include the module: the C does not compile. |
 
 **Passes (run), workaround still in place.**
 
@@ -814,8 +816,8 @@ no fix that names it.
   load path and the tables of a computed require are not, and nothing is
   asked for them: the program looks files up by them.
 - **BO** (rule 134) and **BP** (rule 135), found on 2026-12-27, **BQ**
-  (rule 136), **BR** (rule 137) and **BS** (rule 138), found on 2026-12-28:
-  reduced, not yet searched for or reported upstream.
+  (rule 136), **BR** (rule 137), **BS** (rule 138) and **BT** (rule 139),
+  found on 2026-12-28: reduced, not yet searched for or reported upstream.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -1235,6 +1237,7 @@ this inventory", for the evidence needed to change a status.
 | 136 | Item BQ: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bq_lazy_out_of_a_method.rb is refused. |
 | 137 | Item BR: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb prints an Enumerator. |
 | 138 | Item BS: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb prints `["to_s","post"]`. |
+| 139 | Item BT: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb does not compile. |
 
 ### Run on 2026-12-22
 
@@ -4442,3 +4445,51 @@ raises ArgumentError, as in CRuby.
 - What would help: calling every `to_json` that takes one argument, or an
   error for one that does not.
 - Program: spikes/rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb.
+
+### BT. A module's method on an object of a class that does not include it
+
+```ruby
+module Listed
+  def where(name)
+    rel = copy
+    rel.name = name
+    rel
+  end
+
+  def copy = dup
+
+  def list
+    out = empty
+    out << name
+    out
+  end
+end
+
+class Base
+  def initialize(name) = @name = name
+  attr_accessor :name
+  def names(other) = Base.new(other).where("x").list
+end
+
+class Kid < Base
+  include Listed
+  def empty = Array.new(0) { "" }
+end
+
+puts Kid.new("a").where("b").list.inspect
+begin
+  puts Kid.new("a").names("k").inspect
+rescue NoMethodError
+  puts "no such method"
+end
+```
+
+CRuby prints `["b"]` and `no such method`. The C of the compiled program does
+not compile: "implicit declaration of function 'sp_Listed_list'" in
+`sp_Base_names`. The same without the chain, `Base.new(other).list`, compiles
+and raises NoMethodError as in CRuby.
+
+- What CyberTrain does with it: `Relation` has a method of the name that does
+  nothing, which the module's takes the place of (rule 139).
+- What would help: the NoMethodError that the shorter program raises.
+- Program: spikes/rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb.
