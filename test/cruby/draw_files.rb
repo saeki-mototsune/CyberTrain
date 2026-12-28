@@ -66,7 +66,8 @@ class DrawFilesTest < Cybertrain::Test::Case
   end
 
   test "a file's own paths are those of config/routes" do
-    files = { "config/routes/admin.rb" => "require_relative \"words/list\"\nget File.basename(__dir__), to: \"x#\#{WORD}\"\n",
+    admin = "require_relative \"words/list\"\nget File.basename(__dir__), to: \"x#\#{WORD}\"\n"
+    files = { "config/routes/admin.rb" => admin,
               "config/routes/words/list.rb" => "WORD = \"a\"\n" }
     application(files) { assert_equal ["GET /routes\n", "", 0], gen }
   end

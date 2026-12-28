@@ -156,7 +156,9 @@ module Cybertrain
           route_files = RouteFiles.outputs(root)
           route_files.each { |rel, source| outputs << [rel, source] }
           wanted = route_files.map { |rel, _| rel }
-          RouteFiles.copies(root).each { |rel| stale_files += remove_file(root, rel, check) unless wanted.include?(rel) }
+          RouteFiles.copies(root).each do |rel|
+            stale_files += remove_file(root, rel, check) unless wanted.include?(rel)
+          end
         end
         # Each tree is scanned once, right before the first emitter that
         # reads it, and validated before that emitter runs (D218). The helper

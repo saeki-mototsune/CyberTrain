@@ -189,8 +189,8 @@ module Cybertrain
       end
 
       def self.definition_problem(file, number)
-        "#{file}:#{number}: a file that draw draws can define no class, module or constant (gen runs it as a method); " \
-          "define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
+        "#{file}:#{number}: a file that draw draws can define no class, module or constant (gen runs it as a " \
+          "method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
       end
 
       # "LINE:what the parser says" of text that is not Ruby, "" for Ruby.

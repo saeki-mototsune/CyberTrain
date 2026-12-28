@@ -304,7 +304,8 @@ test "what a method cannot hold is refused by its line, and gen has no copy of i
 end
 
 test "a comment of =begin, __END__, and paths from the file itself" do
-  put_file("config/routes/more/part.rb", "=begin\nclass Foo\n=end\nrequire_relative \"../x\"\nputs __FILE__, __dir__\n__END__\nLIMIT = 1\n")
+  put_file("config/routes/more/part.rb",
+           "=begin\nclass Foo\n=end\nrequire_relative \"../x\"\nputs __FILE__, __dir__\n__END__\nLIMIT = 1\n")
   puts draw_line("more/part"), File.read("#{FILES_ROOT}/gen/routes/more/part.rb")
   File.delete("#{FILES_ROOT}/config/routes/more/part.rb")
 end

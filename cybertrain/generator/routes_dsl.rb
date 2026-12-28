@@ -906,7 +906,9 @@ module Cybertrain
       # Its name: posts_root in `resources :posts`, root_post in its member
       # block, and session_root in `resource :session`, as before.
       def root_name(scope)
-        return RouteScope.joined(scope.scope_name, "root", "_") if @cursor.drawn_as_before && scope.scope_level == "nested"
+        # Drawn as before, the root of a resource is one of its nested routes.
+        nested = @cursor.drawn_as_before && scope.scope_level == "nested"
+        return RouteScope.joined(scope.scope_name, "root", "_") if nested
         return composed_name(scope, "root") if @cursor.at_scope.in_method_scope?
         return RouteScope.joined(scope.scope_name, "root", "_") unless @cursor.at_scope.in_resource?
 
