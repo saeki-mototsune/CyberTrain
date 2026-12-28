@@ -62,6 +62,8 @@ module Cybertrain
       @asked_sources = Array.new(0) { "" }
       @asked_patterns = Array.new(0) { /x/ }
       @text_pattern = /x/
+      # Several values without a constraint: {RouteSpans} matches those.
+      @by_spans = false
       # The segment each of its groups is of, "" for one within a constraint.
       @group_names = Array.new(0) { "" }
       @extension_pattern = /x/
@@ -163,6 +165,7 @@ module Cybertrain
 
     # Makes the Regexp a path is matched with as one text.
     def compile_text
+      @by_spans = @asked_names.empty? && @drawn.several_values?
       extension = @takes_format ? RoutePattern::EXTENSION : ""
       if @some_formats
         src = @format_pattern.source
@@ -238,7 +241,9 @@ module Cybertrain
     # A character none of the segments has, to stand for the "/" within one,
     # "" when none has any.
     def self.slash_mark(path_segments)
-      return "" unless path_segments.any? { |given| given.include?("/") }
+      i = 0
+      i += 1 while i < path_segments.size && !path_segments[i].include?("/")
+      return "" if i == path_segments.size
 
       code = 0xE000 # the first for private use
       mark = [code].pack("U")
@@ -254,7 +259,7 @@ module Cybertrain
 
     # The captures of a path given as one text, nil when it is another's.
     def text_match(text, mark)
-      return spans_match(text, mark) if by_spans?
+      return spans_match(text, mark) if @by_spans
 
       found = @text_pattern.match(text)
       return nil if found.nil?
@@ -284,9 +289,6 @@ module Cybertrain
       at.nil? || @asked_patterns[at].match?(value)
     end
 
-    # Several values without a constraint: {RouteSpans} matches those.
-    def by_spans? = @asked_names.empty? && @drawn.several_values?
-
     def spans_match(text, mark)
       found = RouteSpans.new(@drawn, text, @extension_pattern, @takes_format)
       return nil unless found.spans_found?
@@ -303,7 +305,7 @@ module Cybertrain
 
     # The extension {#text_match} split off.
     def text_extension(text, mark)
-      return spans_extension(text) if by_spans?
+      return spans_extension(text) if @by_spans
 
       found = @text_pattern.match(text)
       return "" if found.nil?
