@@ -76,7 +76,7 @@ module Cybertrain
           # one needs the file, stops there.
           SourceText.ruby_files(dir).each { |path| files << path if File.file?(path) }
         end
-        texts = files.map { |path| File.read(path) }
+        texts = files.map { |path| SourceText.ruby_text(path) }
         # The classes first: a store asks whether `User` is the model.
         texts.each { |text| stores.note_classes(text) if text.valid_encoding? }
         files.each_with_index { |path, i| note_file(path, texts[i].to_s, stores) }

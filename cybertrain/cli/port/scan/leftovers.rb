@@ -15,6 +15,9 @@ module Cybertrain
         # What the framework defines under Rails' names.
         DEFINED = %w[ActiveSupport::Concern ActiveSupport::TestCase ActionDispatch::IntegrationTest
                      ActionDispatch::SystemTestCase ActionMailer::TestCase ActionView::TestCase].freeze
+        # The classes that a class of the application may inherit from here.
+        BASES = %w[ActionController::Base ActionController::API ActiveRecord::Base ActiveModel::Validator
+                   ActiveModel::EachValidator].freeze
         # What `Rails` answers here too.
         ANSWERS = %i[env logger].freeze
         # How many calls after the constant the text names (`Rails.application.name`).
@@ -63,7 +66,7 @@ module Cybertrain
 
         # The class a ClassNode inherits from, nil for one that exists here.
         def parent(node)
-          node.superclass unless %w[ActionController::Base ActionController::API].include?(node.superclass&.slice)
+          node.superclass unless BASES.include?(node.superclass&.slice&.delete_prefix("::"))
         end
 
         def constant(node, around)

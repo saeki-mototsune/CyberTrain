@@ -1,0 +1,25 @@
+ok   every way a line names its methods is read
+ok   a line is read in a class method and under an if, not in an instance method
+ok   what gen cannot read is refused with its place and what to write
+ok   a model names its callbacks in three tables, and one with blocks alone gets nothing
+ok   after_find and after_initialize are called by the models that declare them alone
+ok   a name that nothing answers is refused
+ok   a name gen may generate, or the class may get elsewhere, is let through
+ok   a skip of a callback that no line declares is refused, unless raise: false
+ok   a subclass's names go to a table of its own, and may be its parent's methods
+ok   a name that only looks like a column's is refused
+ok   a boolean column has its predicate, another column only one that a line names
+ok   a closure's names ending in ? have their predicates, an instance method's have none
+ok   a predicate the model defines, or may get elsewhere, is not generated
+ok   validates if: takes the names the callbacks take
+ok   a skip in a class that may get callbacks elsewhere is let through
+ok   a method every subclass of an STI parent has is left to them
+ok   a concern with callbacks tells the model where it is included, one without does not
+ok   a line that may define other methods keeps the predicate and the check of names it cannot give
+ok   a line that defines methods gen cannot read lets every name through
+ok   a predicate that a module gen has not read may define is refused where a line names it
+ok   an attribute has its predicate as a column has
+ok   an if: of validates may name what every subclass of an STI parent has
+ok   a subclass whose method gen cannot see still has the arm its parent leaves to it
+ok   a concern's own included hook is kept, and tells the model its place first
+24 tests, 179 assertions, 0 failures

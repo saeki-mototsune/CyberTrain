@@ -412,11 +412,11 @@ module Cybertrain
       end
 
       # The source of a controller's or a controller concern's file as the
-      # application loads it and the scans read it. A model's concern has
-      # no declaration with a rule: its text stays.
+      # application loads it and the scans read it; a model's concern goes
+      # by a model's rules (ModelLift).
       def self.lifted(file, source)
         path = ControllerScan.app_path(file)
-        return ClosureLift.unchanged(source) if path.start_with?("app/models/")
+        return ModelLift.lifted(file, source) if path.start_with?("app/models/")
 
         key = "#{path}\n#{source}"
         found = @lifts[key]
@@ -456,7 +456,7 @@ module Cybertrain
         return found unless found.nil?
 
         lines = Array.new(0) { 0 }
-        tokens = LiftTokens.new("", view.view_source)
+        tokens = LiftTokens.of("", view.view_source)
         tokens.token_words.size.times do |i|
           close = tokens.close_of(i)
           next unless close > i && tokens.branch?(i)
@@ -475,7 +475,7 @@ module Cybertrain
       # The lines (1-based) of a view in its instance methods.
       def self.method_lines(view)
         lines = Array.new(0) { 0 }
-        tokens = LiftTokens.new("", view.view_source)
+        tokens = LiftTokens.of("", view.view_source)
         tokens.token_words.size.times do |i|
           next unless tokens.word(i) == "def" && tokens.keyword?(i) && tokens.word(i + 2) != "."
 

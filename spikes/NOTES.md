@@ -349,7 +349,7 @@ follows the rule even where a probe passes.
 | In the HTTP layer and its tests, a call that always answers nil is a statement, its result asserted after, never an argument (`dropped = res.drop_header(...)`, then `assert_nil dropped`) | 126 | spinel-http since 2026-11-23 (its NOTES.md rule 1) | spinel-http's test/http_response.rb under upstream 2026.10.25 (spinel-http's CI) | F |
 | `exit` only on the main thread: a feeds supervisor sets a flag the main thread acts on | 91 | background/supervisor.rb, roles/feeds.rb | test/feeds_exit.rb | T |
 | `Logger#write_now` writes with `@io.write`; the console flushes after each prompt | 78, 83 | logger.rb, console.rb | test/logger_flush.rb, test/main_console.rb; test/logger_tls.rb was written for 78 and no longer fails without it (status 78) | K, M |
-| Integer-only Ranges in the validator options (`where` takes any ends); `time_tag`'s `format:` (and `I18n.l`) walks the pattern itself instead of calling `strftime` with a built one | 86, 96 | validator.rb, template/helpers.rb, strftime.rb | test/validators.rb, test/helpers.rb | Q, V |
+| `time_tag`'s `format:` (and `I18n.l`) walks the pattern itself instead of calling `strftime` with a built one | 96 | template/helpers.rb, strftime.rb | test/helpers.rb | V |
 | A helper that only raises and stands in for a typed lambda names a typed value after its `raise` (`Console.unknown_model`, `Console.unknown_record`) | 124 | console.rb; generator/console_emitter.rb emits the calls | test/console.rb (the rescuing-caller case), which does not compile without the values | AY |
 | A program that requires a middleware exercises it | 36 | every test that requires `cybertrain/application` | test/application.rb, test/db_integration.rb, test/health.rb | rule 36 |
 
@@ -1645,12 +1645,7 @@ decision, and 77 explicitly retires a workaround.
     Range was not matched either in the spike's test program when this was
     found; in a 2026-11-15 probe on the same build it is matched from a
     Hash value and through a boxed parameter, status 86).
-    Closed for `where` (docs/spinel-feedback.md Q): `where(col: a..b)`
-    (relation.rb) takes Integer, Float, String, Time and Date ends, and
-    test/relation_rails_where.rb compiles them. The validator options
-    `inclusion: { in: }` and `exclusion: { in: }` still take an Integer
-    Range or an Array (validator.rb), and for them the rule is kept until
-    docs/spinel-feedback.md Q is closed.
+    Closed (docs/spinel-feedback.md Q): kept for its number.
 
 87. Class methods added to a core class from Ruby source compile and
     dispatch: `class Time; def self.iso8601(text) ...` is reached by
@@ -1783,6 +1778,9 @@ decision, and 77 explicitly retires a workaround.
     those copies, and `gen/concerns.rb` splices the blocks' bodies into
     the including classes (docs/design.md D60). The stubs stay, for a
     program that requires a concern's own file.
+    An abstract model class is the same: `scope :recent, -> { where(...) }`
+    in ApplicationRecord is refused at `where`, which only the models below
+    it have, so gen loads a copy without its `scope` lines (D267).
     Permanent (docs/spinel-feedback.md rule 92): how Spinel is, and nothing
     is asked; no build retires this rule.
 
@@ -2577,7 +2575,25 @@ decision, and 77 explicitly retires a workaround.
      (cybertrain/request_list.rb; test/params_rails.rb).
      Kept until docs/spinel-feedback.md BN is closed.
 
-134. The `[]` of a framework class must not answer the bare result of a call
+134. Do not open `class Array` in the framework, not even for a class
+     method: on 2026.12.26.20500 the objects of an Array that a module's
+     instance variable holds (`@items = Array.new(0) { Item.new }`, the
+     shape of every registry) then answer NoMethodError to their own
+     methods (found 2026-12-27;
+     rechecks/2026.12.26.20500/bo_array_opened.rb).
+     Kept until docs/spinel-feedback.md BO is closed.
+
+135. A class that is opened twice names its superclass by the same constant
+     each time, or leaves it out the second time: on 2026.12.26.20500
+     `class Post < Base` and later `class Post < Record`, with `Record =
+     Base`, raise "superclass mismatch" (found 2026-12-27;
+     rechecks/2026.12.26.20500/bp_superclass_by_alias.rb). A model is
+     opened in gen/models and in app/models, so ApplicationRecord and
+     `ActiveRecord::Base` are classes and not aliases (docs/design.md
+     D267).
+     Kept until docs/spinel-feedback.md BP is closed.
+
+136. The `[]` of a framework class must not answer the bare result of a call
      whose name another class may define (found 2026-12-28 on
      2026.12.26.20500). The json package has `opts[:as_json].to_proc`, and
      Spinel looks for a Symbol in what every `[]` of the program answers,
@@ -2590,8 +2606,9 @@ decision, and 77 explicitly retires a workaround.
      `require "zlib"` and all of `require "cybertrain"` failed (with
      `cybertrain/core` it did not). An interpolated text ends the search:
      `found.nil? ? nil : "#{found}"` (cybertrain/request_headers.rb;
-     test/application.rb, script/generators-e2e). An application's own class whose `host` answers
-     a Symbol still does it, through the uri package, as before 0.7.
+     test/application.rb, script/generators-e2e). An application's own
+     class whose `host` answers a Symbol still does it, through the uri
+     package, as before 0.7.
 
 ## Historical measurements (not performance budgets)
 

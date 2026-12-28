@@ -5,6 +5,15 @@ module Cybertrain
     # shape of one source line, and writing a class inside its enclosing
     # modules.
     module SourceText
+      # A Ruby file's text, without the byte order mark that some editors put
+      # first and Ruby passes over.
+      def self.ruby_text(path)
+        text = File.read(path)
+        return text unless text.getbyte(0) == 0xEF && text.getbyte(1) == 0xBB && text.getbyte(2) == 0xBF
+
+        text.byteslice(3, text.bytesize - 3).to_s
+      end
+
       # Sorted "<dir>/<rel>.rb" paths under dir ([] when dir is missing). An
       # editor's lock (Emacs's `.#post.rb`, a link to nothing) is none; any
       # other link to nothing is listed, for its reader to stop at.
@@ -139,6 +148,41 @@ module Cybertrain
           name << ch
         end
         name
+      end
+
+      # The offset after the `}` that ends the code begun before offset i
+      # (a `#{`, a block's `{`), its Strings and their own `#{ }` stepped
+      # over; past the end when there is none.
+      def self.code_end(text, i)
+        depth = 1
+        while i < text.size
+          ch = text[i, 1].to_s
+          if ch == "\"" || ch == "'"
+            i = string_end(text, i + 1, ch)
+            next
+          end
+          depth += 1 if ch == "{"
+          depth -= 1 if ch == "}"
+          i += 1
+          return i if depth.zero?
+        end
+        text.size + 1
+      end
+
+      def self.string_end(text, i, quote)
+        while i < text.size
+          ch = text[i, 1].to_s
+          return i + 1 if ch == quote
+
+          if ch == "\\"
+            i += 2
+          elsif quote == "\"" && text[i, 2] == "\#{"
+            i = code_end(text, i + 2)
+          else
+            i += 1
+          end
+        end
+        i
       end
 
       # The index of the `close` that balances the `open` at text[0], with

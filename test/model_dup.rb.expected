@@ -1,0 +1,17 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   the copy of a saved record is new and has its values
+ok   saving the copy inserts a row and leaves the original's alone
+ok   its changes are counted from the columns' defaults
+ok   a json column's Hash is the copy's own
+ok   errors stay with the record that has them
+ok   a value that is no number is kept by the copy of a new record
+ok   associations and nested records stay with the original
+ok   each has its own part in a transaction
+ok   a destroyed record's copy can be saved again
+ok   after_initialize runs before the copy is a new record
+ok   a String changed in place in the copy is the copy's own, the original new or saved
+ok   nor does it reach the original's row when a save writes every column
+ok   a String that is nil stays nil in the copy
+ok   a subclass's copy is of the subclass
+ok   the copy of a record read through select has its columns, the others empty
+16 tests, 71 assertions, 0 failures

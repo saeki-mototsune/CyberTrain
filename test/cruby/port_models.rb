@@ -94,13 +94,15 @@ PORT_DATABASE = {
     connection.create_function("fold", 1) { |f, text| f.result = text.downcase } #> database.sql_function
   RUBY
   "app/models/application_record.rb" => <<~'RUBY',
-    class ApplicationRecord < ActiveRecord::Base #> models.base_class
+    class ApplicationRecord < ActiveRecord::Base
       primary_abstract_class
-      scope :newest, -> { order(id: :desc) } #> models.base_class_body
+      scope :newest, -> { order(id: :desc) }
+      connects_to database: { writing: :primary } #> database.second_database
+      connects_to(database: { writing: :a }) if ENV["REPLICA"] #> database.second_database
     end
   RUBY
   "app/models/post.rb" => <<~'RUBY',
-    class Post < ApplicationRecord #> models.superclass
+    class Post < ApplicationRecord
       def self.import(rows)
         transaction do #> database.immediate
           rows.each { |row| create!(row) }
@@ -116,23 +118,24 @@ PORT_DATABASE = {
 
 PORT_DECLARATIONS = {
   "app/models/application_record.rb" => <<~'RUBY',
-    class ApplicationRecord < ActiveRecord::Base #> models.base_class
+    class ApplicationRecord < ActiveRecord::Base
       primary_abstract_class
     end
   RUBY
   "app/models/account.rb" => <<~'RUBY',
-    class Account < ApplicationRecord #> models.superclass
+    class Account < ApplicationRecord
       self.table_name = "tenants" #> models.table_name
       self.primary_key = "code" #> models.primary_key
       self.ignored_columns = ["old"] #> models.class_setting
       self.locking_column = "version"
 
-      class << self #> models.class_self
+      class << self
         def x = 1
       end
 
       include Comparable
       include Named
+      include Traced
       include Pagy::Backend #> models.foreign_module
       include ActionText::Attachable #> models.embedded_content
       acts_as_tenant :owner #> models.foreign_macro
@@ -149,9 +152,14 @@ PORT_DECLARATIONS = {
       has_many :notes, dependent: :restrict_with_error #> models.association_restrict
       has_many :tags, inverse_of: :account #> models.association_option
       has_many :keys, class_name: "Api::Key" #> models.association_class
-      has_many :bills, #> models.declaration_shape
+      has_many :decks, class_name: "::Card" #> models.association_class
+      has_many :guests, through: :memberships, class_name: "User" #> models.association_option
+      with_options primary_key: :code do
+        has_many :codes #> models.association_option
+      end
+      has_many :bills,
         dependent: :destroy
-      has_many(:cards) #> models.declaration_shape
+      has_many(:cards)
       has_and_belongs_to_many :plans #> models.many_to_many
       has_one :profile
       belongs_to :owner, class_name: "User", default: -> { Current.user } #> models.association_default
@@ -171,56 +179,73 @@ PORT_DECLARATIONS = {
   RUBY
   "app/models/concerns/named.rb" => <<~'RUBY',
     module Named
-      def self.included(base) #> models.included_hook
+      def self.included(base)
         base.extend(ClassMethods)
       end
 
-      module ClassMethods #> models.class_methods_module
+      module ClassMethods
         def named_by(name) = name
       end
     end
   RUBY
   "app/models/user.rb" => <<~'RUBY',
-    class User < ApplicationRecord #> models.superclass
+    class User < ApplicationRecord
       validates :name, presence: true, uniqueness: { scope: :account_id },
         length: { maximum: 10 }
       validates :name, presence: true, if: :named?
-      validates :name, presence: true, if: -> { named? } #> models.validation_lambda
-      validate :name_is_free, if: -> { named? } #> models.validation_lambda
-      validates_presence_of :name #> models.validates_of
-      validates :avatar, presence: true #> models.attachment_validation
+      validates :name, presence: true, if: -> { named? }
+      validates :name, presence: true, if: "named?" #> models.validation_lambda
+      validates :name, uniqueness: { conditions: -> { active } } #> models.validation_lambda
+      validates_length_of :name, in: -> { 1..2 } #> models.validation_lambda
+      validate :name_is_free, if: -> { named? }
+      validates_presence_of :name
+      validates :avatar, :account, :pin, presence: true
+      validates :avatar, attached: true, content_type: "image/png" #> models.attachment_validation
       validate :name_is_free, on: :create
-      validate do #> models.validate_block
+      validate do
         errors.add(:name, "x")
       end
 
       before_save { |user| user.name = user.name.strip }
-      before_save { self.name = name.strip } #> models.callback_self
-      after_save :notify #> models.callback_method
-      after_create -> { notify } #> models.callback_lambda
-      after_save if: :named? do |user| #> models.callback_condition
+      before_save { self.name = name.strip }
+      after_save :notify
+      after_create -> { notify }
+      after_save if: :named? do |user|
         user.notify
       end
       after_commit(on: :create) { |user| user.notify }
-      after_save :notify #> models.callback_method models.callback_twice
-      around_save :timed #> models.callback_missing
+      after_save :notify
+      around_save :timed
+      set_callback :save, :before, :notify #> models.callback_missing
+      before_save :notify, on: :create #> models.declaration_form
+      KINDS.each { |kind| after_save :"#{kind}_saved" } #> models.declaration_form
 
       scope :recent, ->(n) { order(id: :desc).limit(n) }
-      scope :by, -> name { where(name: name) } #> models.scope_shape
-      scope :old, -> { #> models.scope_shape
+      scope :by, -> name { where(name: name) }
+      scope :paged, -> { limit(3) } do #> models.scope_shape
+        def page = 1
+      end
+      scope :named, method(:x) #> models.scope_shape
+      scope :preloaded, -> { includes(:rooms) } #> models.scope_name
+      scope :old, -> {
         order(:id)
       }
-      scope :newest_name, -> { recent(1).pick(:name) } #> models.scope_result models.typed_reader
+      scope :newest_name, -> { recent(1).pick(:name) } #> models.typed_reader
       default_scope { order(:id) } #> models.default_scope
 
       enum :status, { active: 0, banned: 1 }
-      enum :kind, %w[a b].index_by(&:itself) #> models.enum_values
-      enum role: [:member, :admin] #> models.enum_keywords
+      enum :kind, %w[a b].index_by(&:itself)
+      LEVELS = { low: 0, high: 1 }.freeze
+      enum :level, LEVELS
+      enum :mood, Mood.names #> models.enum_values models.unknown_constant
+      enum role: [:member, :admin]
       normalizes :name, with: ->(name) { name.strip }
-      normalizes :email, with: -> { it.strip } #> models.normalizes
+      normalizes :email, with: -> { it.strip }
+      normalizes :city, with: [Squish] #> models.declaration_form models.unknown_constant
       attribute :imported, :boolean, default: false
-      attribute :meta, :json #> models.attribute
-      store_accessor :settings, :theme
+      attribute :meta, :json
+      attribute :opens_at, :time #> models.attribute
+      store_accessor :settings, :theme, prefix: true
       store :options, coder: JSON #> models.store
       has_json :flags, admin: false #> models.has_json
       encrypts :ssn, deterministic: true #> models.encrypts
@@ -228,16 +253,17 @@ PORT_DECLARATIONS = {
       has_secure_password
       has_secure_password :pin, validations: false, reset_token: false
       has_secure_password :code, reset_token: { expires_in: 1.hour } #> models.secure_password
-      generates_token_for :reset
-      generates_token_for(:email, expires_in: 1.day) { |user| user.email }
-      generates_token_for :login do #> models.token_block
+      generates_token_for :reset #> models.token_key
+      generates_token_for(:email, expires_in: 1.day) { |user| user.email } #> models.token_key
+      generates_token_for :login do #> models.token_key
         last_login_at
       end
-      with_options presence: true do #> models.with_options
+      with_options presence: true do
         validates :city
       end
-      alias_attribute :nick, :name #> models.alias_attribute
-      attr_readonly :email #> models.other_macro
+      alias_attribute :nick, :name
+      attr_readonly :email
+      composed_of :address #> models.composed_of
       broadcasts_refreshes #> models.broadcasts
 
       has_one_attached :avatar do |file| #> models.attachment_variants
@@ -250,11 +276,15 @@ PORT_DECLARATIONS = {
   RUBY
   "app/models/admin.rb" => <<~'RUBY',
     class Admin < User
-      after_save :notify #> models.callback_method models.callback_twice
+      after_save :notify
       scope :first_ones, -> { limit(3) }
       belongs_to :boss #> models.sti_declaration
       validates :name, presence: true
-      validates :name, presence: true, if: :named? #> models.sti_declaration
+      validates :name, presence: true, if: :named?
+      validates :name, uniqueness: true #> models.sti_declaration
+      validates_confirmation_of :name #> models.sti_declaration
+      validate :named?
+      attribute :imported, :boolean
     end
   RUBY
   "app/models/rooms/open.rb" => <<~'RUBY',
@@ -262,7 +292,7 @@ PORT_DECLARATIONS = {
     end
   RUBY
   "app/models/room.rb" => <<~'RUBY',
-    class Room < ApplicationRecord #> models.superclass
+    class Room < ApplicationRecord
       scope :opens, -> { where(type: "Rooms::Open") } #> models.sti
       scope :named, -> { where(name: "Other::Open") }
     end
@@ -270,7 +300,7 @@ PORT_DECLARATIONS = {
   # Ruby looks a superclass up from the module around the class, and
   # `class Rooms::Export < Export` names another class than itself.
   "app/models/export.rb" => <<~'RUBY',
-    class Export < ApplicationRecord #> models.superclass
+    class Export < ApplicationRecord
     end
   RUBY
   "app/models/rooms/export.rb" => <<~'RUBY',
@@ -287,7 +317,7 @@ PORT_DECLARATIONS = {
   "app/models/rooms/eventable.rb" => <<~'RUBY',
     module Rooms::Eventable
       extend ActiveSupport::Concern
-      include ::Eventable #> models.concern_include
+      include ::Eventable
     end
   RUBY
   "app/models/push.rb" => <<~'RUBY',
@@ -298,7 +328,7 @@ PORT_DECLARATIONS = {
     end
   RUBY
   "app/models/push/subscription.rb" => <<~'RUBY',
-    class Push::Subscription < ApplicationRecord #> models.superclass models.namespaced
+    class Push::Subscription < ApplicationRecord #> models.namespaced
     end
   RUBY
   "app/models/current.rb" => <<~'RUBY',
@@ -320,7 +350,24 @@ PORT_DECLARATIONS = {
     end
   RUBY
   "app/validators/name_validator.rb" => <<~'RUBY',
-    class NameValidator < ActiveModel::EachValidator #> models.validator_class
+    class NameValidator < ActiveModel::EachValidator
+    end
+  RUBY
+  "app/validators/filled_validator.rb" => <<~'RUBY',
+    class FilledValidator < ActiveModel::Validations::PresenceValidator #> models.validator_class
+    end
+  RUBY
+  "app/models/concerns/traced.rb" => <<~'RUBY',
+    module Traced
+      def self.included(base) #> models.included_hook
+        base.before_save { nil }
+      end
+    end
+  RUBY
+  "app/models/searched.rb" => <<~'RUBY',
+    class Searched < ApplicationRecord
+      include Search[:title] #> models.module_call
+      include ::Eventable
     end
   RUBY
 }.freeze
@@ -335,7 +382,7 @@ PORT_CODE = {
     end
   RUBY
   "app/models/user.rb" => <<~'RUBY',
-    class User < ActiveRecord::Base #> models.superclass
+    class User < ActiveRecord::Base
       has_many :posts
       has_one_attached :avatar
       has_rich_text :bio
@@ -345,7 +392,7 @@ PORT_CODE = {
     end
   RUBY
   "app/models/room.rb" => <<~'RUBY',
-    class Room < ActiveRecord::Base #> models.superclass
+    class Room < ActiveRecord::Base
     end
   RUBY
   "app/models/current.rb" => <<~'RUBY',
@@ -353,7 +400,7 @@ PORT_CODE = {
     end
   RUBY
   "app/models/post.rb" => <<~'RUBY',
-    class Post < ActiveRecord::Base #> models.superclass
+    class Post < ActiveRecord::Base
       belongs_to :user
       LIMIT = 3
       LIMITS = [1, 2].freeze

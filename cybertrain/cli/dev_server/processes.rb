@@ -207,6 +207,7 @@ module Cybertrain
           @watch&.settle
           ok = status.success?
           unless ok
+            output = with_syntax_errors(output)
             @err.write("=> gen failed:\n#{output}")
             @err.flush
           end
@@ -447,6 +448,32 @@ module Cybertrain
 
         def child_env
           DevServer.child_env
+        end
+
+        # A path of the application, not an absolute one, with its line, as
+        # gen's messages name a file.
+        NAMED_FILE = %r{(?<![\w./-])(?:\./)?((?:app|config|db|lib)/[\w./-]+\.rb):\d+}
+
+        # gen reads the application's files without compiling them, and says
+        # of a half-written one only what it could not match. So its output
+        # starts with Ruby's own error for each file it names that does not
+        # parse, as a boot under CRuby says it.
+        def with_syntax_errors(output)
+          names = output.scan(NAMED_FILE).map(&:first).uniq
+          errors = names.filter_map { |name| syntax_error(name) }
+          errors.empty? ? output : errors.join + output
+        end
+
+        def syntax_error(name)
+          path = File.join(@root, name)
+          return nil unless File.file?(path)
+
+          RubyVM::InstructionSequence.compile(File.read(path, encoding: "UTF-8"), name, path)
+          nil
+        rescue SyntaxError => e
+          "SyntaxError: #{e.message.chomp}\n\n"
+        rescue SystemCallError, ArgumentError, EncodingError
+          nil
         end
 
         # The five variables of Dev::Supervision.

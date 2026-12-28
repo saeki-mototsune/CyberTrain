@@ -10,7 +10,7 @@ require_relative "support/schema_tables"
 # after_commit / after_rollback (docs/design.md D139): the checked-in
 # gen/models files of test/fixtures/gen_commit with the fixture's app/models
 # files, driven against SQLite. CommitMessage declares every kind of transaction
-# callback and logs each to COMMIT_LOG; CommitNote declares none. SQLite is FFI,
+# callback and logs each to COMMIT_LOG; CommitNote a before_save alone. SQLite is FFI,
 # so the snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 # cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_commit/db/schema"
@@ -67,11 +67,11 @@ test "a save outside a transaction runs in one of its own, and the commit callba
   assert_equal ["commit b open=false", "destroy_commit b persisted=false", "update_or_destroy_commit b"], COMMIT_LOG
 end
 
-test "a model with no transaction callbacks opens no transaction to save" do
+test "a model with other callbacks alone saves in a transaction too, as in Rails" do
   reset_messages
   note = CommitNote.new(body: "n")
   note.save!
-  assert_equal ["before_save in_transaction=false"], NOTE_LOG
+  assert_equal ["before_save in_transaction=true"], NOTE_LOG
 end
 
 test "inside a transaction the callbacks wait for its outermost COMMIT" do
@@ -246,11 +246,38 @@ test "touch runs the update commit callbacks, in a transaction of its own" do
   assert_equal ["commit a open=false", "update_commit a", "save_commit a", "update_or_destroy_commit a"], COMMIT_LOG
 end
 
+test "a destroy that finds no row runs no transaction callback, and a rollback puts the record back" do
+  reset_messages
+  message = committed_message("a")
+  other = CommitMessage.find(message.id)
+  assert message.destroy
+  COMMIT_LOG.clear
+  assert other.destroy
+  refute other.persisted?
+  assert_equal [], COMMIT_LOG
+  third = committed_message("b")
+  fourth = CommitMessage.find(third.id)
+  third.destroy
+  COMMIT_LOG.clear
+  begin
+    CommitMessage.transaction do
+      fourth.destroy
+      raise ArgumentError, "undo"
+    end
+  rescue ArgumentError
+    COMMIT_LOG << "undone"
+  end
+  assert fourth.persisted?
+  assert_equal ["undone"], COMMIT_LOG
+end
+
 test "on: refuses anything but :create, :update and :destroy" do
   assert_raises(ArgumentError) { CommitNote.after_commit(on: :save) { |_n| nil } }
   assert_raises(ArgumentError) { CommitNote.after_rollback(on: [:create, :touch]) { |_n| nil } }
-  refute Cybertrain::Model.transactional_model?("CommitNote")
+  # A refused line declares nothing: the before_save alone is left.
+  assert_equal 1, Cybertrain::Model::CALLBACK_LINES["CommitNote"].size
 end
+
 test "a record created and destroyed in a rolled-back transaction is new again" do
   reset_messages
   message = CommitMessage.new(body: "a")

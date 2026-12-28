@@ -1,4 +1,4 @@
-# A model with no transaction callbacks: its saves open no transaction.
+# A model with no transaction callbacks, but a before_save.
 NOTE_LOG = Array.new(0) { "" }
 
 class CommitNote

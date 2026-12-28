@@ -44,6 +44,7 @@ ok   close removes the files' leftover .tmp copies too
 ok   the file watch survives a poll that raises, says so once, and notices later saves
 ok   log loses its line, without raising, once the terminal is gone
 ok   run_gen answers gen's status and its output
+ok   run_gen puts Ruby's syntax error for a file gen names before gen's own words
 ok   a stop asked while gen runs stops gen's process group within the grace
 ok   run_gen reads gen's output as it comes and stops what gen left in its group
 ok   run_gen keeps a bounded UTF-8 output however much gen's leftover writes
@@ -55,4 +56,4 @@ ok   a build that succeeds hands the port to the binary
 ok   a save made while the child is slow to stop keeps the binary from starting
 ok   after the machine's stop nothing runs and nothing is reported
 ok   a change runs one round; the files gen rewrites are not a change of their own
-57 tests, 233 assertions, 0 failures
+58 tests, 239 assertions, 0 failures

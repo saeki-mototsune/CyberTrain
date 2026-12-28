@@ -159,6 +159,20 @@ class Profile < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @bio = @bio.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @author_id__was = 0
+    @author_id__saved_was = @author_id__was
+    @bio__was = ""
+    @bio__saved_was = @bio__was
+    @author_loaded = false
+    @author_loaded_key = 0
+    @author_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @author_id = Cybertrain::Cast.int(row["author_id"])

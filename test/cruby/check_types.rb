@@ -95,7 +95,7 @@ def expressions
   found += Results::RECORDS.map { |name| "Mark.where(holder_id: 9).#{call(name)}" }
   found += Types::Framework.chained.map { |name| "Sample.#{CHAINED.fetch(name)}" }
   found += (Results::RECORD_SELF + Results::RECORD_PLAIN.keys + Results::ALWAYS.keys - %w[! present? blank?]).map { |name| "Sample.first.#{call(name)}" }
-  found += %w[word words number mood ratio rate price flag day moment extras article marks mark remember shout id calm?
+  found += %w[word words number mood ratio rate price flag day moment extras article marks mark remember remember? flag? shout id calm?
               created_at article_id].map { |name| "Sample.first.#{name}" }
   found += (Results::ITEM + Results::SAME).uniq.reject { |name| ARRAY.key?(name) }.map { |name| "Sample.all.to_a.#{name}" }
   found += ARRAY.values.map { |words| "Sample.all.to_a#{"." unless words.start_with?("[")}#{words}" }
@@ -214,8 +214,8 @@ test "what every method the engine follows gives, is what it gives when it runs"
   wrong = EXPRESSIONS.each_with_index.reject { |_, at| TRUTH["given"]["e#{at}"].all? { |kind| holds?(type_of("e#{at}"), kind) } }
   assert_equal [], wrong.map { |text, at| "#{text}: #{show(type_of("e#{at}"))}, not #{TRUTH["given"]["e#{at}"].inspect}" }
   unknown = EXPRESSIONS.each_with_index.select { |_, at| type_of("e#{at}").unknown? }.map(&:first)
-  assert_equal ["1.5.round", "Mark.first.holder", "Sample.first.calm?", "Sample.first.extras", "Sample.first.mood",
-                "Sample.first.remember"], unknown.sort
+  assert_equal ["1.5.round", "Mark.first.holder", "Sample.first.calm?", "Sample.first.extras", "Sample.first.flag?", "Sample.first.mood",
+                "Sample.first.remember", "Sample.first.remember?"], unknown.sort
 end
 
 test "what a block is given, of an Array" do
@@ -261,7 +261,7 @@ end
 # What the relation and gen call themselves.
 INNER = %w[count_cells__sql counted_cell__sql exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
            grouped_exact exact_keys grouped_cell grouped_records__sql cell_rows add_term__where list_term__where take_terms__where cell_sql__pluck
-           cell_type__pluck set_in_order_of__order drop_terms__rewrite take_merged_terms__rewrite
+           cell_type__pluck set_in_order_of__order own_column__alias drop_terms__rewrite take_merged_terms__rewrite
            take_merged_loads__rewrite record_cells__order? ranked_sql__order].freeze
 
 # --- what a template may call --------------------------------------------------------------

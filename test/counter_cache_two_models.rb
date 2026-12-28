@@ -40,7 +40,6 @@ class Comment < Cybertrain::Model
   def read_attribute(name) = nil
   def call_view_method(name) = nil
   def read_association(name) = nil
-  def counter_cached? = true
 
   def counter_cache_created
     LOG << "comment created on #{@post_id}"
@@ -91,7 +90,6 @@ class Like < Cybertrain::Model
   def read_attribute(name) = nil
   def call_view_method(name) = nil
   def read_association(name) = nil
-  def counter_cached? = true
 
   def counter_cache_created
     LOG << "like created on #{@photo_id}"

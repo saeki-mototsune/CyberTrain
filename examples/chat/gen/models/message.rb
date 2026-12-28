@@ -205,7 +205,7 @@ class MessageRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("messages", MessageRelation.new("messages"))
 
-class Message < Cybertrain::Model
+class Message < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -252,11 +252,13 @@ class Message < Cybertrain::Model
 
   validates_foreign_key :room_id
   validates_foreign_key :user_id
+  model_concern_insert_at(0)
   after_create { |record| record.counter_cache_created }
   before_update { |record| record.counter_cache_was }
   after_update { |record| record.counter_cache_moved }
   before_destroy { |record| record.counter_cache_was }
   after_destroy { |record| record.counter_cache_destroyed }
+  model_concern_insert_done
 
   def initialize(attrs = {})
     super()
@@ -287,6 +289,32 @@ class Message < Cybertrain::Model
     @boosts_preloaded = nil
     @counter_cache_found = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @body = @body.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @room_id__was = 0
+    @room_id__saved_was = @room_id__was
+    @user_id__was = 0
+    @user_id__saved_was = @user_id__was
+    @body__was = ""
+    @body__saved_was = @body__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @room_loaded = false
+    @room_loaded_key = 0
+    @room_record = nil
+    @room_id_was = 0
+    @user_loaded = false
+    @user_loaded_key = 0
+    @user_record = nil
+    @boosts_preloaded = nil
+    @counter_cache_found = false
+    nil
   end
 
   def load_row(row)
@@ -682,8 +710,6 @@ class Message < Cybertrain::Model
     @boosts_preloaded = nil
     nil
   end
-
-  def counter_cached? = true
 
   def counter_cache_created
     RoomRelation.new("rooms").where(id: @room_id).increment(:messages_count, by: 1)

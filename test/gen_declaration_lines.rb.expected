@@ -1,0 +1,13 @@
+ok   a file with nothing to settle is answered as it is
+ok   arguments over several lines, with comments between and a comma after the last
+ok   a call's parentheses go, when nothing follows it
+ok   lists of names and options with arrows
+ok   a scope's body over several lines
+ok   Strings over several lines and heredocs
+ok   a heredoc's tag in quotes, with a - or alone, and a call after it
+ok   a backslash joins the lines of a heredoc and of a String
+ok   what a #{ } holds stays code; one over several lines is refused
+ok   a condition below its if or unless
+ok   a block after the arguments stays on its lines
+ok   the scan reads every macro over several lines, each at its first line
+12 tests, 206 assertions, 0 failures

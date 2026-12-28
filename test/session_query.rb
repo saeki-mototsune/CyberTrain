@@ -19,9 +19,9 @@ require_relative "fixtures/gen_nested/gen/models/post"
 require_relative "fixtures/gen_nested/gen/models/summary"
 require_relative "fixtures/gen_nested/app/models/author"
 require_relative "fixtures/gen_nested/app/models/bio"
-require_relative "fixtures/gen_nested/app/models/comment"
+require_relative "fixtures/gen_nested/gen/lifted/models/comment"
 require_relative "fixtures/gen_nested/app/models/post"
-require_relative "fixtures/gen_nested/app/models/summary"
+require_relative "fixtures/gen_nested/gen/lifted/models/summary"
 
 Cybertrain::DB.connect(":memory:", size: 1)
 Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }

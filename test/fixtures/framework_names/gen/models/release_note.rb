@@ -75,6 +75,18 @@ class ReleaseNote < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @request_id = @request_id.dup
+    @release = @release.dup unless @release.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @request_id__was = ""
+    @request_id__saved_was = @request_id__was
+    @release__was = nil
+    @release__saved_was = @release__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @request_id = Cybertrain::Cast.str(row["request_id"])

@@ -117,7 +117,7 @@ class User < Cybertrain::Model
   def model_name = "User"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("user", attr)
 
-  attr_writer :type, :name, :level
+  attr_writer :type, :name
 
   def created_at=(value)
     write_attribute(:created_at, value)
@@ -125,6 +125,10 @@ class User < Cybertrain::Model
 
   def updated_at=(value)
     write_attribute(:updated_at, value)
+  end
+
+  def level=(value)
+    write_attribute(:level, value)
   end
 
   def type
@@ -186,6 +190,25 @@ class User < Cybertrain::Model
     rec
   end
 
+  def start_copy__record
+    @type = @type.dup unless @type.nil?
+    @name = @name.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @level__was = 0
+    @level__saved_was = @level__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @notes_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @type = Cybertrain::Cast.str_or_nil(row["type"])
@@ -230,7 +253,9 @@ class User < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :type then @type = Cybertrain::Cast.str_or_nil(value)
     when :name then @name = Cybertrain::Cast.str(value)
-    when :level then @level = Cybertrain::Cast.int(value)
+    when :level
+      @level = Cybertrain::Cast.int(value)
+      number_input__cast(:level, value, @level)
     when :created_at
       @created_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
@@ -286,12 +311,12 @@ class User < Cybertrain::Model
     nil
   end
 
-  def level_changed? = @level != @level__was
+  def level_changed? = (@level != @level__was || (number_unread__cast?(:level, @level)))
   def level_was = @level__was
   def level_in_database = @level__was
   def level_change = level_changed? ? [@level__was, level] : nil
   def level_change_to_be_saved = level_changed? ? [@level__was, level] : nil
-  def will_save_change_to_level? = @level != @level__was
+  def will_save_change_to_level? = (@level != @level__was || (number_unread__cast?(:level, @level)))
   def saved_change_to_level? = @level__was != @level__saved_was
   def saved_change_to_level = saved_change_to_level? ? [@level__saved_was, @level__was] : nil
   def level_before_last_save = @level__saved_was
@@ -339,7 +364,7 @@ class User < Cybertrain::Model
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "type" if saved ? @type__was != @type__saved_was : @type != @type__was
     names << "name" if saved ? @name__was != @name__saved_was : @name != @name__was
-    names << "level" if saved ? @level__was != @level__saved_was : @level != @level__was
+    names << "level" if saved ? @level__was != @level__saved_was : (@level != @level__was || (number_unread__cast?(:level, @level)))
     names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
     names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
     names
@@ -396,7 +421,7 @@ class User < Cybertrain::Model
     @created_at__saved_was = @created_at__was
     @updated_at__was = @updated_at
     @updated_at__saved_was = @updated_at__was
-    nil
+    number_inputs_cleared__cast
   end
 
   def clear_attribute_change__dirty(name)
@@ -927,6 +952,14 @@ class Guest < User
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
     Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "Guest"), conflict, update, unique_by, update_only,
                                        record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
+  end
+
+  def run_each__rule(name, attr, value)
+    case name
+    when :validates_each_l2__guest then self.validates_each_l2__guest(attr, value)
+    else super
+    end
+    nil
   end
 end
 

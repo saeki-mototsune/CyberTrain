@@ -201,7 +201,24 @@ class Tag < Cybertrain::Model
     @posts_preloaded = nil
     @posts__ids_pending = Array.new(0) { 0 }
     @posts__ids_replace = false
+    @posts__ids_undone = nil
+    @posts__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @name = @name.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @taggings_preloaded = nil
+    @posts_preloaded = nil
+    @posts__ids_pending = Array.new(0) { 0 }
+    @posts__ids_replace = false
+    @posts__ids_undone = nil
+    @posts__ids_undone_replace = false
+    nil
   end
 
   def load_row(row)
@@ -531,8 +548,22 @@ class Tag < Cybertrain::Model
     else
       @posts__ids_pending.each { |x| add_posts__assoc(x) }
     end
+    if tracked__transaction?
+      @posts__ids_undone = @posts__ids_undone.nil? ? @posts__ids_pending : @posts__ids_undone + @posts__ids_pending
+      @posts__ids_undone_replace = true if @posts__ids_replace
+    end
     @posts__ids_pending = Array.new(0) { 0 }
     @posts__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @posts__ids_undone.nil?
+      @posts__ids_pending = @posts__ids_undone + @posts__ids_pending unless committed
+      @posts__ids_replace = true if @posts__ids_undone_replace && !committed
+    end
+    @posts__ids_undone = nil
+    @posts__ids_undone_replace = false
     nil
   end
 end

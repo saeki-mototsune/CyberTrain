@@ -64,6 +64,15 @@ class CommitNote < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @body = @body.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @body__was = ""
+    @body__saved_was = @body__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @body = Cybertrain::Cast.str(row["body"])

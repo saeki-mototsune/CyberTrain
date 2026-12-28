@@ -3,11 +3,21 @@ ok   scope from a model concern
 ok   a concern's instance method is a view method
 ok   a model concern included twice is expanded once
 ok   an include of a module that is not a concern is left to Ruby
-ok   a concern's before_save runs after the model's own, wherever the include stands
+ok   a concern's before_save runs where the include stands, before the model's own below it
 ok   a scope a concern defines again is refused, naming both places
 ok   the concern's own file is loaded as gen/concerns/models/concerns/visible.rb, its included block blanked
 ok   associations, encrypts, uniqueness and validate from a concern join the model's ModelInfo
 ok   an include in a concern's included body brings that concern in after it; a cycle is refused
 ok   a model concern's class_methods name may not be a scope or a model class method; an instance method's is fine
 ok   a model concern named relative to its module is resolved as Ruby resolves it; an unreached one is refused
-12 tests, 75 assertions, 0 failures
+ok   an exception class above the extend line does not hide a model's concern
+ok   a concern is the module that extends ActiveSupport::Concern, whatever stands before it
+ok   a concern in a class's own name is opened as its file opens it
+ok   a class around a module in the old form is its namespace too
+ok   a file of a model's directory that holds a concern is no model
+ok   a concern of an STI parent, included again below it, brings in nothing
+ok   __FILE__ and __dir__ in a copy are the file's own
+ok   a byte order mark is no part of a file
+ok   a concern gen would lose is refused
+ok   a model's concern beside it, with an exception class of its own, is still a concern
+22 tests, 162 assertions, 0 failures

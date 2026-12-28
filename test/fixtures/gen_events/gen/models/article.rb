@@ -168,6 +168,23 @@ class Article < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @title = @title.dup
+    @body = @body.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @body__was = ""
+    @body__saved_was = @body__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @comments_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -464,7 +481,7 @@ class Article < Cybertrain::Model
   end
 
   def destroy_dependents
-    CommentRelation.new("comments").where(article_id: @id).destroy_all
+    CommentRelation.new("comments").where(article_id: @id).destroy_dependent__assoc
     nil
   end
 

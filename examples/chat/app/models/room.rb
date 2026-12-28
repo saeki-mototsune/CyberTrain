@@ -5,7 +5,7 @@
 # kind is "open" (every user, bots included, is a member, and new users join it),
 # "closed" (the members its creator picked) or "direct" (a conversation
 # between two or more people, named after them: see RoomsHelper#room_title).
-class Room
+class Room < ApplicationRecord
   KINDS = ["open", "closed", "direct"]
 
   has_many :memberships, dependent: :delete_all

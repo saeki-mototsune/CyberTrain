@@ -3,15 +3,16 @@ require "cybertrain/check/pending_migrations"
 module Cybertrain
   module Check
     module Rules
-      # The names in the class bodies' declarations that nothing refuses: an
-      # attribute of a `validates` line that the validation reads as nil, and
-      # an action of `only:` or `except:` that the controller does not have.
+      # The names in the class bodies' declarations that nothing refuses: what
+      # a `validates` line names and the record cannot answer (gen stops for
+      # those it is sure of), and an action of `only:` or `except:` that the
+      # controller does not have.
       module DeclaredNames
         RULES = [
-          Rule.new("validates-unknown-attribute", "warning", "a validation of an attribute the model does not have"),
+          Rule.new("validates-unknown-attribute", "warning", "a validation of something the model does not have"),
           Rule.new("callback-unknown-action", "warning", "an only: or except: that names no action of the controller")
         ].freeze
-        VALIDATES = %i[validates validates_each].freeze
+        VALIDATES = %i[validates validates! validates_each].freeze
         REST = %w[index show new create edit update destroy].freeze
 
         def self.run(app, findings)
@@ -40,57 +41,51 @@ module Cybertrain
             @app.models.each do |found|
               owner = @app.classes.owners[found.model] or next
               @app.classes.chain(owner).owners.flat_map(&:declarations).each do |declared|
-                names(declared).each { |node| judge(found.model, declared, node) } if VALIDATES.include?(declared.name)
+                next unless validates?(declared.name)
+
+                declared.arguments.each { |node| judge(found.model, declared, node, false) }
+                within(declared).each { |node| judge(found.model, declared, node, true) }
               end
             end
           end
 
           private
 
-          # The attributes of a line, and the one a uniqueness counts within.
-          def names(declared)
+          def validates?(macro) = VALIDATES.include?(macro) || Gen::RuleScan::OF.key?(macro.to_s)
+
+          # What the uniqueness of a line counts within.
+          def within(declared)
             given = Classes.pairs(declared.node.arguments&.arguments.to_a.grep(Prism::KeywordHashNode).first)
             unique = given["uniqueness"] unless given == :unread
             scope = unique.is_a?(Prism::HashNode) ? Classes.pairs(unique) : {}
+            scope = given if declared.name == :validates_uniqueness_of
             scope = scope == :unread ? nil : scope["scope"]
-            within = scope.is_a?(Prism::ArrayNode) ? scope.elements : [scope].compact
-            declared.arguments + within
+            scope.is_a?(Prism::ArrayNode) ? scope.elements : [scope].compact
           end
 
-          def judge(model, declared, node)
+          # A validation reads an attribute, or calls the method of the name;
+          # a scope: is a column, or a belongs_to for its key.
+          def judge(model, declared, node, scope)
             name = Classes.literal(node)
             known = @models.attributes(model)
             return @findings.leave_unjudged if name.nil? || known.nil? || @models.opened?(record(model))
             return if known.include?(name) || @app.types.asked?(name) || !@seen.add?(node)
+            return if scope && @models.association(model, name)&.kind == :belongs_to
+            return if !scope && @models.answers?(record(model), name) != false
 
-            what, fixes = remedy(model, name)
-            near = what ? [] : Check.similar(name, known.to_a)
+            fixes = PendingMigrations.fixes(@app, name)
+            fixes << Fix.hint("add the column with a migration#{", or declare it: attribute :#{name}, :string" unless scope}")
+            near = Check.similar(name, known.to_a)
             span = DeclaredNames.name_span(declared.source, node, name)
             close = Check.nearest(name, near)
             fixes.unshift(Fix.replace("use #{close}", span, close)) if close && span
             @findings.add("validates-unknown-attribute", span || declared.source.span(node),
-                          "#{model} has no attribute \"#{name}\"#{what}: #{declared.name} reads nil for it",
+                          "#{model} has no #{"attribute, association or method" unless scope}" \
+                          "#{"column" if scope} \"#{name}\": #{declared.name} cannot read it",
                           did_you_mean: near, fixes: fixes)
           end
 
           def record(model) = Types::Atom.new(:record, model)
-
-          # What the name is instead, and what to do.
-          def remedy(model, name)
-            plan = @models.association(model, name)
-            if plan&.kind == :belongs_to
-              hint = "drop it, as a belongs_to that is not optional: requires its record, or name #{plan.foreign_key}"
-              return [", which is an association", [Fix.hint(hint)]]
-            end
-            return [", which is an association", [Fix.hint("check it in a method: validate :#{name}_there")]] if plan
-            if @models.answers?(record(model), name) == true
-              return [", which is a method", [Fix.hint("declare it, attribute :#{name}, :string, or check it in a " \
-                                                       "method of a validate line")]]
-            end
-
-            [nil, PendingMigrations.fixes(@app, name) <<
-              Fix.hint("add the column with a migration, or declare it: attribute :#{name}, :string")]
-          end
         end
 
         # callback-unknown-action.

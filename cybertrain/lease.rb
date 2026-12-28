@@ -33,7 +33,11 @@ module Cybertrain
       DB.with { |c| DB::Dialect.framework_table_install(c, TABLE, DB::Dialect.lease_table_sql) }
       # A CREATE inside a transaction that rolls back is undone, so only one
       # outside a transaction is remembered (as Job.install! does).
-      @installed_generation = DB.generation if DB.install_lasts?
+      if DB.install_lasts?
+        @installed_generation = DB.generation
+      else
+        DB.reinstall_after_commit(TABLE) { Lease.install! }
+      end
       nil
     end
 
@@ -101,3 +105,5 @@ module Cybertrain
     end
   end
 end
+
+Cybertrain::DB.framework_table { Cybertrain::Lease.install! }

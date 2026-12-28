@@ -96,13 +96,13 @@ end
 
 test "the model block is inserted after the class line with prefixed names and callbacks" do
   model = read("shop/app/models/post.rb")
-  assert_includes model, "class Post\n  # cybertrain:attachment cover -- written by `cybertrain generate attachment`"
+  assert_includes model, "class Post < ApplicationRecord\n  # cybertrain:attachment cover -- written by `cybertrain generate attachment`"
   assert_includes model, "  COVER_TYPES = [\"image/png\", \"image/jpeg\", \"image/gif\", \"image/webp\"]\n"
   assert_includes model, "  COVER_MAX_BYTES = 2_097_152\n"
-  assert_includes model, "  before_validation { |post| post.validate_cover_upload }\n"
-  assert_includes model, "  before_save { |post| post.store_cover_upload }\n"
-  assert_includes model, "  after_save { |post| post.delete_replaced_cover }\n"
-  assert_includes model, "  after_destroy { |post| post.purge_cover }\n"
+  assert_includes model, "  before_validation :validate_cover_upload\n"
+  assert_includes model, "  before_save :store_cover_upload\n"
+  assert_includes model, "  after_save :delete_replaced_cover\n"
+  assert_includes model, "  after_destroy :purge_cover\n"
   ["cover_attached?", "cover_url", "validate_cover_upload", "store_cover_upload",
    "delete_replaced_cover", "purge_cover", "cover_pending_upload"].each do |name|
     assert_includes model, "  def #{name}\n"
@@ -777,8 +777,8 @@ end
 
 test "the scaffold type edits the model, controller and routes the way the generator does" do
   model = read("gallery/app/models/photo.rb")
-  assert_includes model, "class Photo\n  # cybertrain:attachment image -- "
-  assert_includes model, "  before_validation { |photo| photo.validate_image_upload }\n"
+  assert_includes model, "class Photo < ApplicationRecord\n  # cybertrain:attachment image -- "
+  assert_includes model, "  before_validation :validate_image_upload\n"
   assert_includes model, "  validates :title, presence: true\n"
   controller = read("gallery/app/controllers/photos_controller.rb")
   # permit has the title only: the file is never mass-assigned.
@@ -871,7 +871,7 @@ test "the scaffold refuses a duplicate column or a bad attachment name before wr
   end
   message = assert_raises("InvalidArgument") { Cybertrain::CLI::Scaffold.generate("refuse", "post", ["class:attachment"]) }
   assert_includes message, "Ruby keyword"
-  assert_equal [], Dir.children("refuse/app/models").select { |f| f.end_with?(".rb") }
+  assert_equal ["application_record.rb"], Dir.children("refuse/app/models")
   # set_<model> of another resource is an ordinary name.
   Cybertrain::CLI::Scaffold.generate("refuse", "item", ["set_post:attachment"])
   assert_includes read("refuse/app/controllers/items_controller.rb"), "  def set_post\n    if @item.set_post_attached?"

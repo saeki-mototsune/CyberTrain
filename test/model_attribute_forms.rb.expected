@@ -1,0 +1,14 @@
+ok   a default is asked for each new record, over the table's, and is a change
+ok   a record that is read has its row's values, and its own defaults for the others
+ok   an attribute without a type holds what it is given
+ok   the types that Rails has beside the columns'
+ok   normalizes: several lines and names, it, a class method of a concern, nil
+ok   store_accessor: keys of a constant, prefix: and suffix:
+ok   alias_attribute: the record's methods
+ok   alias_attribute: errors and validations have the alias's name
+ok   alias_attribute: the queries
+ok   attr_readonly: set once, then refused
+ok   self.locking_column = nil: lock_version is a column as any other
+ok   generates_token_for: a block that reads the record as self
+ok   a single table inheritance subclass adds its own
+13 tests, 125 assertions, 0 failures

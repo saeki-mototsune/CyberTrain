@@ -216,7 +216,7 @@ class RoomRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("rooms", RoomRelation.new("rooms"))
 
-class Room < Cybertrain::Model
+class Room < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -297,7 +297,36 @@ class Room < Cybertrain::Model
     @users_preloaded = nil
     @users__ids_pending = Array.new(0) { 0 }
     @users__ids_replace = false
+    @users__ids_undone = nil
+    @users__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @name = @name.dup
+    @kind = @kind.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @kind__was = "open"
+    @kind__saved_was = @kind__was
+    @messages_count__was = 0
+    @messages_count__saved_was = @messages_count__was
+    @last_message_at__was = nil
+    @last_message_at__saved_was = @last_message_at__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @memberships_preloaded = nil
+    @messages_preloaded = nil
+    @users_preloaded = nil
+    @users__ids_pending = Array.new(0) { 0 }
+    @users__ids_replace = false
+    @users__ids_undone = nil
+    @users__ids_undone_replace = false
+    nil
   end
 
   def load_row(row)
@@ -855,8 +884,22 @@ class Room < Cybertrain::Model
     else
       @users__ids_pending.each { |x| add_users__assoc(x) }
     end
+    if tracked__transaction?
+      @users__ids_undone = @users__ids_undone.nil? ? @users__ids_pending : @users__ids_undone + @users__ids_pending
+      @users__ids_undone_replace = true if @users__ids_replace
+    end
     @users__ids_pending = Array.new(0) { 0 }
     @users__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @users__ids_undone.nil?
+      @users__ids_pending = @users__ids_undone + @users__ids_pending unless committed
+      @users__ids_replace = true if @users__ids_undone_replace && !committed
+    end
+    @users__ids_undone = nil
+    @users__ids_undone_replace = false
     nil
   end
 end

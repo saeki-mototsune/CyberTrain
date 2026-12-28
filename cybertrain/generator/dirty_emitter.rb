@@ -54,6 +54,19 @@ module Cybertrain
         src
       end
 
+      # What a copy (`dup`) assigns them: what `initialize` does, so that
+      # its changes are those from the columns' defaults.
+      def self.copy_source(table, enums)
+        src = +""
+        dirty_columns(table).each do |c|
+          first = c.name == "id" ? ivar(c) : ModelsEmitter.first_value(c, enums)
+          first = "Cybertrain::Cast.json_text(#{first})" if json?(c)
+          src << "    #{was_ivar(c)} = #{first}\n"
+          src << "    #{saved_ivar(c)} = #{was_ivar(c)}\n"
+        end
+        src
+      end
+
       # What load_row assigns them, after the column ivars: a json
       # column's stored text as it was read.
       def self.load_source(table)
@@ -93,7 +106,13 @@ module Cybertrain
       # unread since its load has not changed; otherwise both sides are
       # compared as the JSON Cast.json_text generates, so the database's
       # spelling of the same object (MySQL's `{"k": 1}`) is no change.
-      def self.changed_expression(c)
+      # `numbers`: the attributes with a numericality rule, whose values that
+      # are no number are a change too (Model#number_unread__cast?).
+      def self.changed_expression(c, numbers = Array.new(0) { "" })
+        if AttributesEmitter.number_kept?(c, numbers)
+          given = c.null ? "!#{was_ivar(c)}.nil? && " : ""
+          return "(#{ivar(c)} != #{was_ivar(c)} || (#{given}number_unread__cast?(:#{c.name}, #{ivar(c)})))"
+        end
         return "#{ivar(c)} != #{was_ivar(c)}" unless json?(c)
 
         "Cybertrain::Dirty.json_changed?(#{ivar(c)}, #{was_ivar(c)})"
@@ -108,27 +127,27 @@ module Cybertrain
       # Every per-column method and the record-wide hooks, as source.
       # `taken` lists the names the model already answers (column readers,
       # associations): a dirty method of the same name is left out.
-      def self.methods_source(model, table, enums, taken)
+      def self.methods_source(model, table, enums, taken, numbers)
         src = +""
         dirty_columns(table).each do |c|
-          src << column_methods(model, c, enums, taken)
+          src << column_methods(model, c, enums, taken, numbers)
         end
-        src << hooks_source(model, table, enums)
+        src << hooks_source(model, table, enums, numbers)
         src << record_methods(taken)
         src
       end
 
-      def self.column_methods(model, c, enums, taken)
-        r = ModelNaming.reader_name(c.name)
+      # The column's methods, under `r` (the reader's name, or an alias).
+      def self.column_methods(model, c, enums, taken, numbers, r = ModelNaming.reader_name(c.name))
         was = typed(c, was_ivar(c), model, enums)
         before = typed(c, saved_ivar(c), model, enums)
         defs = {
-          "#{r}_changed?" => changed_expression(c),
+          "#{r}_changed?" => changed_expression(c, numbers),
           "#{r}_was" => was,
           "#{r}_in_database" => was,
           "#{r}_change" => "#{r}_changed? ? [#{was}, #{r}] : nil",
           "#{r}_change_to_be_saved" => "#{r}_changed? ? [#{was}, #{r}] : nil",
-          "will_save_change_to_#{r}?" => changed_expression(c),
+          "will_save_change_to_#{r}?" => changed_expression(c, numbers),
           "saved_change_to_#{r}?" => saved_changed_expression(c),
           "saved_change_to_#{r}" => "saved_change_to_#{r}? ? [#{before}, #{was}] : nil",
           "#{r}_before_last_save" => before,
@@ -154,12 +173,12 @@ module Cybertrain
       end
 
       # The hooks Cybertrain::Model's record-wide methods call.
-      def self.hooks_source(model, table, enums)
+      def self.hooks_source(model, table, enums, numbers)
         src = +""
         src << "  def changed_names__dirty(saved)\n"
         src << "    names = Cybertrain::Dirty.no_names\n"
         dirty_columns(table).each do |c|
-          src << "    names << \"#{c.name}\" if saved ? #{saved_changed_expression(c)} : #{changed_expression(c)}\n"
+          src << "    names << \"#{c.name}\" if saved ? #{saved_changed_expression(c)} : #{changed_expression(c, numbers)}\n"
         end
         src << "    names\n"
         src << "  end\n"
@@ -200,7 +219,8 @@ module Cybertrain
           src << "    #{was_ivar(c)} = #{current_snapshot(c)}\n"
           src << "    #{saved_ivar(c)} = #{was_ivar(c)}\n"
         end
-        src << "    nil\n"
+        kept = table.columns.any? { |c| AttributesEmitter.number_kept?(c, numbers) }
+        src << (kept ? "    number_inputs_cleared__cast\n" : "    nil\n")
         src << "  end\n"
         src << "\n"
         # update_columns: the columns it wrote are what the database holds.

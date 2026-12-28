@@ -192,7 +192,7 @@ test "its file is written, and gen/app.rb requires and loads what it names" do
   assert_equal "# Generated note.\nNOTE = 1\n", generated("note.rb")
   app = generated("app.rb")
   assert_includes app, "require \"cybertrain/mailer/base\"\nrequire \"note/runtime\"\nrequire \"later/runtime\"\n" \
-                       "require_relative \"models/note\"\n"
+                       "class ApplicationRecord < Cybertrain::Model\nend\nrequire_relative \"models/note\"\n"
   assert app.end_with?("require_relative \"concerns\"\nrequire_relative \"note\"\nrequire_relative \"../lib/later\"\n" \
                        "require_relative \"tasks/notes\"\n"), app
 end

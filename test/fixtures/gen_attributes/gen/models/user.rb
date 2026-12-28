@@ -16,12 +16,8 @@ class UserRelation < Cybertrain::Relation
     @preloaded = Array.new(0) { User.new }
   end
 
-  def normalize_where_value__norm(name, value)
-    case value
-    when Array, Range then value
-    else User.normalize_value_for(name, value)
-    end
-  end
+  def normalizes_values__norm? = true
+  def normalize_where_value__norm(name, value) = User.normalize_value_for(name, value)
 
   def column_type(name)
     case name
@@ -134,6 +130,28 @@ class User < Cybertrain::Model
     @retries = Cybertrain::Cast.int_or_nil(3)
     @note = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @email = @email.dup unless @email.nil?
+    @phone = @phone.dup unless @phone.nil?
+    @name = @name.dup unless @name.nil?
+    @note = @note.dup unless @note.nil?
+    @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
+    @settings = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @email__was = nil
+    @email__saved_was = @email__was
+    @phone__was = nil
+    @phone__saved_was = @phone__was
+    @name__was = nil
+    @name__saved_was = @name__was
+    @settings__was_json = Cybertrain::Cast.json_text(nil)
+    @settings__saved_was_json = @settings__was_json
+    @credit__was = nil
+    @credit__saved_was = @credit__was
+    nil
   end
 
   def load_row(row)
@@ -447,22 +465,22 @@ class User < Cybertrain::Model
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
 
   def self.insert_all(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("users", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.normal_rows__bulk(rows, UserRelation.new("users")), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :nothing, nil, nil)
   end
 
   def self.insert_all!(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("users", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.normal_rows__bulk(rows, UserRelation.new("users")), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
   def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("users", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.normal_rows__bulk(rows, UserRelation.new("users")), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
-    Cybertrain::Model.upsert_row__bulk("users", attrs, conflict, update, unique_by, update_only,
+    Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.normal_row__bulk(attrs, UserRelation.new("users")), conflict, update, unique_by, update_only,
                                        record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
@@ -503,6 +521,13 @@ class User < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/user.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def reset_attributes__attribute
+    @remember = Cybertrain::Cast.bool_or_nil(false)
+    @retries = Cybertrain::Cast.int_or_nil(3)
+    @note = nil
+    nil
   end
 
   def remember = @remember
@@ -575,4 +600,6 @@ class User < Cybertrain::Model
     else value
     end
   end
+
+  def remember? = remember == true
 end

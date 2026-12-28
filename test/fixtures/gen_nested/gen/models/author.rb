@@ -128,10 +128,32 @@ class Author < Cybertrain::Model
     @name__saved_was = @name__was
     @bio_loaded = false
     @bio_record = nil
+    @busy__nested = false
     @bio__nested = Array.new(0) { Bio.new }
     @bio__nested_destroy = Array.new(0) { Bio.new }
+    @bio__nested_saved = nil
+    @bio__nested_destroyed = nil
     @bio__nested_replaced = Array.new(0) { Bio.new }
+    @bio__nested_unlinked = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @name = @name.dup unless @name.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = nil
+    @name__saved_was = @name__was
+    @bio_loaded = false
+    @bio_record = nil
+    @busy__nested = false
+    @bio__nested = Array.new(0) { Bio.new }
+    @bio__nested_destroy = Array.new(0) { Bio.new }
+    @bio__nested_saved = nil
+    @bio__nested_destroyed = nil
+    @bio__nested_replaced = Array.new(0) { Bio.new }
+    @bio__nested_unlinked = nil
+    nil
   end
 
   def load_row(row)
@@ -367,6 +389,7 @@ class Author < Cybertrain::Model
         Cybertrain::Model.nested_not_found!("Bio", id, "Author", @id)
       end
       rec = current[0]
+      rec.author_preload!(self)
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
       @bio__nested.clear
       @bio__nested << rec
@@ -375,6 +398,7 @@ class Author < Cybertrain::Model
     return nil if Cybertrain::Model.nested_destroy?(attrs)
     unless current.empty?
       rec = current[0]
+      rec.author_preload!(self)
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
       @bio__nested.clear
       @bio__nested << rec
@@ -382,6 +406,8 @@ class Author < Cybertrain::Model
     end
     rec = Bio.new(Cybertrain::Model.nested_assignable(attrs))
     rec.nested_owned__nested!
+    rec.write_attribute(:author_id, @id)
+    rec.author_preload!(self)
     @bio__nested.clear
     @bio__nested << rec
     current.each { |old| @bio__nested_replaced << old }
@@ -393,23 +419,61 @@ class Author < Cybertrain::Model
   end
 
   def validate_nested__nested(context)
-    @bio__nested.each { |rec| Cybertrain::Model.nested_errors(self, "bio", rec) unless rec.valid? }
+    return nil if @busy__nested
+
+    @busy__nested = true
+    begin
+      @bio__nested.each { |rec| Cybertrain::Model.nested_errors(self, "bio", rec) unless rec.valid? }
+    ensure
+      @busy__nested = false
+    end
     nil
   end
 
   def save_nested__nested
-    @bio__nested_replaced.each do |old|
-      old.destroy
+    return true if @busy__nested
+
+    @busy__nested = true
+    saved = false
+    begin
+      saved = save_each__nested
+    ensure
+      @busy__nested = false
     end
-    @bio__nested_replaced.clear
-    @bio__nested_destroy.each { |rec| rec.destroy }
-    @bio__nested_destroy.clear
+    saved
+  end
+
+  def save_each__nested
+    @bio__nested_replaced.each do |old|
+      old.enlist__transaction!
+      old.destroy!
+    end
+    @bio__nested_destroy.each do |rec|
+      rec.enlist__transaction!
+      rec.destroy
+    end
     @bio__nested.each do |rec|
       rec.write_attribute(:author_id, @id)
-      rec.save!
+      rec.author_preload!(self)
+      return false unless rec.saved_nested__nested?
     end
-    @bio__nested.clear
+    @bio__nested_saved = @bio__nested_saved.nil? ? @bio__nested : @bio__nested_saved + @bio__nested if tracked__transaction?
+    @bio__nested = Array.new(0) { Bio.new }
+    @bio__nested_destroyed = @bio__nested_destroyed.nil? ? @bio__nested_destroy : @bio__nested_destroyed + @bio__nested_destroy if tracked__transaction?
+    @bio__nested_destroy = Array.new(0) { Bio.new }
+    @bio__nested_unlinked = @bio__nested_unlinked.nil? ? @bio__nested_replaced : @bio__nested_unlinked + @bio__nested_replaced if tracked__transaction?
+    @bio__nested_replaced = Array.new(0) { Bio.new }
     @bio_loaded = false
+    true
+  end
+
+  def settle_nested__nested(committed)
+    @bio__nested = @bio__nested_saved + @bio__nested unless committed || @bio__nested_saved.nil?
+    @bio__nested_saved = nil
+    @bio__nested_destroy = @bio__nested_destroyed + @bio__nested_destroy unless committed || @bio__nested_destroyed.nil?
+    @bio__nested_destroyed = nil
+    @bio__nested_replaced = @bio__nested_unlinked + @bio__nested_replaced unless committed || @bio__nested_unlinked.nil?
+    @bio__nested_unlinked = nil
     nil
   end
 

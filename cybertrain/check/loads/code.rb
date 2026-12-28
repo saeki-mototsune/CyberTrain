@@ -669,8 +669,8 @@ module Cybertrain
 
             condition(query, model, given.first)
           when "where_between" then compare(query, model, given.first, :ranges)
-          when "order" then ordered(query, given)
-          when "reorder" then ordered(query.with(orders: []), given)
+          when "order" then ordered(query, model, given)
+          when "reorder" then ordered(query.with(orders: []), model, given)
           when "limit", "page", "keyset_page" then query.with(limited: true)
           when "not", "where_like", "offset", "distinct", "includes", "preload", "references", "lock", "select", "all",
                "dup"
@@ -701,13 +701,14 @@ module Cybertrain
         end
 
         def add(query, model, column, node, kind)
+          column = @models.unaliased(model, column)
           return nil unless @models.columns(model).key?(column)
 
           query.with(kind => { column => span(node) }.merge(query[kind]))
         end
 
         # `order(created_at: :desc)`, `order(:title)`, `order("title ASC")`.
-        def ordered(query, given)
+        def ordered(query, model, given)
           columns = given.flat_map do |node|
             case node
             when Prism::KeywordHashNode, Prism::HashNode
@@ -720,6 +721,7 @@ module Cybertrain
           end
           return nil unless columns.all?
 
+          columns = columns.map { |column| @models.unaliased(model, column) }
           query.with(orders: query.orders + columns.map { |column| [column, span(given.first)] })
         end
 

@@ -135,7 +135,7 @@ class Post < Cybertrain::Model
   def model_name = "Post"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-  attr_writer :title, :body, :views, :price, :comments_count, :meta, :secret_note, :thumbnail, :hidden
+  attr_writer :title, :body, :price, :comments_count, :meta, :secret_note, :thumbnail, :hidden
 
   def published_on=(value)
     write_attribute(:published_on, value)
@@ -147,6 +147,10 @@ class Post < Cybertrain::Model
 
   def updated_at=(value)
     write_attribute(:updated_at, value)
+  end
+
+  def views=(value)
+    write_attribute(:views, value)
   end
 
   def title
@@ -273,6 +277,43 @@ class Post < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @title = @title.dup
+    @body = @body.dup unless @body.nil?
+    @secret_note = @secret_note.dup unless @secret_note.nil?
+    @thumbnail = @thumbnail.dup unless @thumbnail.nil?
+    @meta__json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+    @meta = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @views__was = 0
+    @views__saved_was = @views__was
+    @price__was = nil
+    @price__saved_was = @price__was
+    @comments_count__was = 0
+    @comments_count__saved_was = @comments_count__was
+    @meta__was_json = Cybertrain::Cast.json_text(nil)
+    @meta__saved_was_json = @meta__was_json
+    @published_on__was = nil
+    @published_on__saved_was = @published_on__was
+    @secret_note__was = nil
+    @secret_note__saved_was = @secret_note__was
+    @thumbnail__was = nil
+    @thumbnail__saved_was = @thumbnail__was
+    @hidden__was = 0
+    @hidden__saved_was = @hidden__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @comments_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -347,7 +388,9 @@ class Post < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :views then @views = Cybertrain::Cast.int(value)
+    when :views
+      @views = Cybertrain::Cast.int(value)
+      number_input__cast(:views, value, @views)
     when :price then @price = Cybertrain::Cast.float_or_nil(value)
     when :comments_count then @comments_count = Cybertrain::Cast.int(value)
     when :meta
@@ -414,12 +457,12 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def views_changed? = @views != @views__was
+  def views_changed? = (@views != @views__was || (number_unread__cast?(:views, @views)))
   def views_was = @views__was
   def views_in_database = @views__was
   def views_change = views_changed? ? [@views__was, views] : nil
   def views_change_to_be_saved = views_changed? ? [@views__was, views] : nil
-  def will_save_change_to_views? = @views != @views__was
+  def will_save_change_to_views? = (@views != @views__was || (number_unread__cast?(:views, @views)))
   def saved_change_to_views? = @views__was != @views__saved_was
   def saved_change_to_views = saved_change_to_views? ? [@views__saved_was, @views__was] : nil
   def views_before_last_save = @views__saved_was
@@ -579,7 +622,7 @@ class Post < Cybertrain::Model
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
     names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
-    names << "views" if saved ? @views__was != @views__saved_was : @views != @views__was
+    names << "views" if saved ? @views__was != @views__saved_was : (@views != @views__was || (number_unread__cast?(:views, @views)))
     names << "price" if saved ? @price__was != @price__saved_was : @price != @price__was
     names << "comments_count" if saved ? @comments_count__was != @comments_count__saved_was : @comments_count != @comments_count__was
     names << "meta" if saved ? Cybertrain::Dirty.json_text_changed?(@meta__was_json, @meta__saved_was_json) : Cybertrain::Dirty.json_changed?(@meta, @meta__was_json)
@@ -685,7 +728,7 @@ class Post < Cybertrain::Model
     @created_at__saved_was = @created_at__was
     @updated_at__was = @updated_at
     @updated_at__saved_was = @updated_at__was
-    nil
+    number_inputs_cleared__cast
   end
 
   def clear_attribute_change__dirty(name)
@@ -858,7 +901,7 @@ class Post < Cybertrain::Model
   end
 
   def destroy_dependents
-    CommentRelation.new("comments").where(post_id: @id).destroy_all
+    CommentRelation.new("comments").where(post_id: @id).destroy_dependent__assoc
     nil
   end
 

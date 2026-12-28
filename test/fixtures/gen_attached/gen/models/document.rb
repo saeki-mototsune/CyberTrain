@@ -81,9 +81,24 @@ class Document < Cybertrain::Model
     @title__saved_was = @title__was
     @file__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @file__assigned = false
+    @file__undone = nil
     @file__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
     @file__is_preloaded = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @title = @title.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @file__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @file__assigned = false
+    @file__undone = nil
+    @file__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @file__is_preloaded = false
+    nil
   end
 
   def load_row(row)
@@ -320,10 +335,29 @@ class Document < Cybertrain::Model
 
   def save_attachments__storage
     if @file__assigned
+      @file__undone = @file__attached if tracked__transaction?
       @file__assigned = false
       Cybertrain::Storage.save_pending(base_model_name__sti, id, "file", @file__attached)
       @file__is_preloaded = false
       @file__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    end
+    nil
+  end
+
+  def upload_attachments__storage
+    Cybertrain::Storage::KeysInTransaction.upload_early(@file__attached) if @file__assigned
+    nil
+  end
+
+  def settle_attachments__storage(committed)
+    files = @file__undone
+    unless files.nil?
+      unless committed || @file__assigned
+        @file__attached = files
+        @file__assigned = true
+      end
+      @file__is_preloaded = false
+      @file__undone = nil
     end
     nil
   end

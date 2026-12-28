@@ -155,7 +155,8 @@ module Cybertrain
 
           # The label of an enum, its stored value, or an Array of them.
           def label(key, value, name)
-            enum = @models.table(@model).enums.find { |found| found.enum_attr == key } or return
+            named = @models.unaliased(@model, key)
+            enum = @models.table(@model).enums.find { |found| found.enum_attr == named } or return
             return value.elements.each { |each| label(key, each, name) } if value.is_a?(Prism::ArrayNode)
             return number(enum, value) if value.is_a?(Prism::IntegerNode)
 
@@ -181,7 +182,7 @@ module Cybertrain
           # `where(comments: { approved: true })`: a joined table's column.
           def table_of?(key, value, name)
             return value.is_a?(Prism::HashNode) if ORDERS.include?(name)
-            return false if columns.key?(key)
+            return false if columns.key?(@models.unaliased(@model, key))
 
             value.is_a?(Prism::HashNode) || (!literal?(value) && !@app.schema.table(key).nil?)
           end
@@ -192,7 +193,7 @@ module Cybertrain
             table = @app.schema.table(plan ? plan.target_table : key)
             return @findings.leave_unjudged if table.nil? || !value.is_a?(Prism::HashNode)
 
-            names = table.columns.map(&:name) + ["id"]
+            names = table.columns.map(&:name) + ["id"] + aliases_of(table)
             value.elements.grep(Prism::AssocNode).each do |pair|
               name = Classes.literal(pair.key)
               direction(pair.value) if ORDERS.include?(@use.name)
@@ -202,6 +203,12 @@ module Cybertrain
 
               missing(pair.key, name, names, "the table #{table.name} has no column \"#{name}\"", pair.value)
             end
+          end
+
+          # The names the table's models give its columns besides.
+          def aliases_of(table)
+            @app.models.select { |found| found.source_table.name == table.name }
+                .flat_map { |found| @models.aliases(found.model).keys }
           end
 
           def belongs_to?(table, name)
@@ -225,10 +232,11 @@ module Cybertrain
             return @findings.leave_unjudged if name.nil?
             # Not a name at all: the method refuses it, in words of its own.
             return unless name.match?(/\A[A-Za-z_]\w*\z/)
-            return refused_column(node, name) if known?(name, columns.keys)
+            real = @models.unaliased(@model, name)
+            return refused_column(node, real) if known?(real, columns.keys)
             return association_key(node, name, value) if value && @models.association(@model, name)
 
-            missing(node, name, columns.keys, "#{@model} has no column \"#{name}\"", value)
+            missing(node, name, @models.column_names(@model), "#{@model} has no column \"#{name}\"", value)
           end
 
           def missing(node, name, names, message, value)
@@ -326,10 +334,10 @@ module Cybertrain
           end
 
           def order_column(node, name)
-            return if known?(name, columns.keys) || @app.types.asked?(name)
+            return if known?(name, @models.column_names(@model)) || @app.types.asked?(name)
 
             at = node.content_loc.slice.index(/(?<!\w)#{name}(?!\w)/)
-            near = Check.similar(name, columns.keys)
+            near = Check.similar(name, @models.column_names(@model))
             close = Check.nearest(name, near)
             fixes = PendingMigrations.fixes(@app, name)
             if at && close && !node.content_loc.slice.include?("\n")

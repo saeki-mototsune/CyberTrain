@@ -472,7 +472,7 @@ test "silent: enums, a subclass, a concern, a store, an attribute, a scope on a 
     "LoudSample.new(word: \"x\", theme: \"dark\", remember: true, article: Article.first)", "Sample.first.bark",
     "Sample.by_word(\"x\").longest", "Sample.newest_word.to_s.upcase", "Sample.longest.first.shout", "Sample.first.theme",
     "Sample.first.tag_list = \"x\"", "Sample.new(tag_list: \"x\")", "User.new(password: \"x\")", "Sample.first.remember", "Sample.sum_decimal(:price)", "Sample.where(price: \"1.5\")",
-    "Sample.first.hash_column", "Sample.where(hash: \"x\")", "Sample.first.extras"
+    "Session.first.remember?", "Sample.first.hash_column", "Sample.where(hash: \"x\")", "Sample.first.extras"
   ]
 end
 

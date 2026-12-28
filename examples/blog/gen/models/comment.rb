@@ -121,7 +121,7 @@ class CommentRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("comments", CommentRelation.new("comments"))
 
-class Comment < Cybertrain::Model
+class Comment < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -191,6 +191,27 @@ class Comment < Cybertrain::Model
     @article_loaded_key = 0
     @article_record = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @commenter = @commenter.dup unless @commenter.nil?
+    @body = @body.dup unless @body.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @commenter__was = nil
+    @commenter__saved_was = @commenter__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @article_id__was = 0
+    @article_id__saved_was = @article_id__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @article_loaded = false
+    @article_loaded_key = 0
+    @article_record = nil
+    nil
   end
 
   def load_row(row)

@@ -21,7 +21,7 @@ EXPECTED_FILES = [
   "config/app.rb", "config/environments/development.rb", "config/environments/test.rb",
   "config/environments/production.rb", "config/routes.rb", "config/locales/en.yml",
   "db/schema.rb", "db/migrate/.keep",
-  "app/controllers/application_controller.rb", "app/models/.keep", "app/helpers/.keep", "app/jobs/.keep", "lib/tasks/.keep",
+  "app/controllers/application_controller.rb", "app/models/application_record.rb", "app/helpers/.keep", "app/jobs/.keep", "lib/tasks/.keep",
   "app/assets/stylesheets/application.css", "app/assets/images/.keep", "app/javascript/application.js",
   "config/importmap.rb",
   "app/views/layouts/application.html.erb",
@@ -236,8 +236,7 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
   assert_includes agents, "`bin/blog.rb`: the test program requires the subsystems that file\n   requires"
   assert_includes agents, "- `gen/`: **generated, never edit by hand.**"
   # The Rails habits that do not compile or mean something else.
-  assert_includes agents, "`before_save { |record| record.normalize }`"
-  assert_includes agents, "(`before_action { head :ok }`) becomes a method"
+  assert_includes agents, "`before_action { head :ok }`) becomes a method of the model or the\n  controller"
   assert_includes agents, "`base.dup.where(...)`"
   assert_includes agents, "use `button_to`"
   assert_includes agents, "both** files"
@@ -253,6 +252,11 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
                           "(`#{Cybertrain::FeatureCatalog.add_command("cybertrain-authentication")}`)."
   assert_equal "@AGENTS.md\n", read("blog/CLAUDE.md")
   assert_includes read("blog/README.md"), "`AGENTS.md` tells AI coding agents"
+end
+
+test "ApplicationRecord is written as Rails writes it" do
+  assert_includes read("blog/app/models/application_record.rb"),
+                  "class ApplicationRecord < ActiveRecord::Base\n  primary_abstract_class\nend\n"
 end
 
 test "the Dockerfile builds dist/ in the image and runs it on 0.0.0.0:3000" do

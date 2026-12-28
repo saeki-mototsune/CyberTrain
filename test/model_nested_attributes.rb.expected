@@ -7,5 +7,8 @@ ok   an invalid comment makes the post invalid as comments.body, and nothing is 
 ok   a failure while saving the children rolls the parent back and leaves it new
 ok   a has_one is built, then replaced: the old one's key is set NULL
 ok   update_only updates the existing bio in place, whatever id is given or not
+ok   a child reads the parent that builds or finds it, saved or not
+ok   a child is validated once, with the parent
+ok   a child's callback may save the parent that is saving it
 ok   a child's malformed value refuses the parent's save, as MalformedInput from save! (D188)
-10 tests, 32 assertions, 0 failures
+13 tests, 50 assertions, 0 failures

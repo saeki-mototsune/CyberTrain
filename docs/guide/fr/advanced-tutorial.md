@@ -1,5 +1,5 @@
 ---
-source_sha256: 6c2ae1061bb5c7cb6a2336d25446365decf1624ec029ee8536388d6a3e99d4a4
+source_sha256: 19de5e00a501b0d284b799d3ca9d3bf5ec67ede2f11afcb4eecd719fba50c74a
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -994,8 +994,8 @@ et charge `config/deploy.yml` avec Kamal.
 - Un attribut mal orthographié dans une vue lève une erreur
   (`undefined method 'titel' for Article`)&nbsp;; une colonne qui contient
   `nil` s’affiche vide.
-- Les associations viennent des clés étrangères ou de déclarations d’une
-  ligne, y compris `has_many :through` et `has_one :through` sur un niveau,
+- Les associations viennent des clés étrangères ou de déclarations,
+  y compris `has_many :through` et `has_one :through` sur un niveau,
   `belongs_to` polymorphe, les delegated types et l’héritage à table unique.
 - Pas de `mount`&nbsp;; on répond en JSON avec
   `render json:` (il n’y a pas de templates JSON).

@@ -34,7 +34,7 @@ module Cybertrain
         Dir.children(dir).sort.each do |name|
           next unless name.end_with?("_preview.rb")
 
-          info = MailerPreviewScan.scan_source("#{DIR}/#{name}", File.read("#{dir}/#{name}"))
+          info = MailerPreviewScan.scan_source("#{DIR}/#{name}", SourceText.ruby_text("#{dir}/#{name}"))
           out << info unless info.preview_class.empty?
         end
         out

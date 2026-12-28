@@ -132,6 +132,17 @@ class Message < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @subject = @subject.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @subject__was = ""
+    @subject__saved_was = @subject__was
+    @entry_loaded = false
+    @entry_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @subject = Cybertrain::Cast.str(row["subject"])

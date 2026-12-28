@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 776d1ef28a453175d9fd5bbe318361dcb07dbcccbee236726edcaff444f691fc
+source_sha256: 1f0bd25357147f1a23de668a92e07404567f00a58b0cf50edfbec15bf2829341
 ---
 # 升级
 
@@ -344,6 +344,10 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 模型中自己写的名为 `update!`、`destroy!`、`generate_token_for` 或 `find_by_token_for` 的方法，现在会取代框架的同名方法。
 
+`record.dup` 现在与 Rails 一样，是带有原记录各个值的新记录：它没有 id、错误、`created_at` 和 `updated_at`，`save` 会插入一行。在 0.6.1 中，已保存记录的副本仍是同一条记录，保存它会覆盖原来的行。请在 app/、lib/ 和 test/ 中搜索对记录调用的 `.dup`；本意是修改该行的地方，请使用记录本身。附件、富文本以及等待保存的嵌套记录留在原记录上，`attr_readonly` 的属性可以在副本上设置。`has_secure_token` 的令牌会随其他值一起复制：如果该列是唯一的，请在保存前将其设为 nil。
+
+`accepts_nested_attributes_for` 的子记录现在只随父记录验证一次，原来在保存时还会再验证一次：子记录的 `before_validation` 只运行一次，对父记录调用 `save(validate: false)` 会保存其规则所拒绝的子记录。在子记录的规则和回调中，父记录是正在保存的那条记录，而不是数据库中的行。
+
 查询方法现在的行为与 Rails 相同（[条件与查找](models.md#conditions-and-finders)）。有些在 0.6.1 中能用的调用，结果会有所不同。请在 app/、lib/ 和 test/ 中逐项查找：
 
 1. **两次 `order`。** 第二次的排序原来会替换第一次的，现在加在它后面。如果 scope `recent` 中带有排序，`Article.recent.order(:title)` 现在先按 scope 的排序：请写 `reorder(:title)`。`order(nil)` 和 `order("")` 不再去掉排序：请写 `reorder(nil)`。`order_sql` 也改为追加：要替换请写 `reorder(Arel.sql("..."))`。
@@ -364,6 +368,54 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 16. **`find("1abc")`** 与 Rails 一样会找到 id 为 1 的记录；原来会抛出 `Cybertrain::RecordNotFound`。如果整段文本必须是数字，请先行检查。
 17. **`select` 未加载的 date 或 datetime 列**，赋值后（`event.held_on = day`）即视为已写入：`save` 现在会保存它，原来则保持该列不变。
 18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
+19. **批量写入中的 `normalizes`。** `insert_all`、`upsert_all`、`insert` 和 `upsert` 现在与 `save` 一样保存规范化后的值，原来则原样保存。以前由它们写入的行可能含有 `where` 找不到的值：请用 `User.normalize_value_for` 重新写入。
+
+### 从 0.6.1：模型的声明
+
+模型现在接受 Rails 的写法：`class Article < ApplicationRecord`，按名字、用块、带条件的回调，占多行的 scope 和枚举，`validates_presence_of`，`alias_attribute`（[模型文件](models.md#the-models-file)、[回调](models.md#callbacks)）。为 0.6 写的代码继续有效，包括 `class Article` 和 `before_save { |article| ... }`，什么都不必重写。`cybertrain generate` 现在写出 `< ApplicationRecord`。没有 `app/models/application_record.rb` 的应用不必添加它：gen 会生成这个类。
+
+请运行 `spin run gen`：0.6 的 `gen/` 文件不能与本版本一起工作。然后查找以下各项，因为有些行现在的含义变成了 Rails 中的含义。
+
+回调与保存：
+
+<!-- list: points -->
+- **在保存、校验、touch、destroy 或提交上有回调的模型，在事务中保存。** `after_save` 或 `after_create` 中的异常会撤销写入，以前写入会保留。在 SQLite 上，回调运行期间一直持有写锁，所以请把其中的 HTTP 调用或其他慢操作移到任务中。
+- **concern 的回调在其 `include` 行的位置运行**；以前在模型自己的回调之后运行。在顺序重要的地方，请移动 `include`。模型及其子类都包含该 concern 时，它们只运行一次。
+- **`dependent: :destroy` 的子记录停止自己的 `destroy` 时，`destroy` 返回 false**，`destroy!` 抛出异常。以前父记录会被删除。
+- 回调停止保存时，`save!` 抛出 `Cybertrain::RecordNotSaved`，并且不再调用模型覆盖的 `save`。
+- **在带参数的回调块中，没有接收者的名字属于类。** 记录和类都没有的名字会被 gen 拒绝；用到记录的名字时，块会成为记录的方法。记录的请写 `article.title`，类的请写 `Article.title`。
+- 回调指明的名字不是模型的方法时，gen 会拒绝。
+
+scope 与枚举：
+
+<!-- list: points -->
+- **主体中有不止一个查询，或在会运行多次的块中有查询的 scope，不再先收窄 relation。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` 给出满足任意一个条件的行；以前给出的是满足第一个条件、并且满足两者之一的行。
+- **在查询之后返回 nil 的 scope**（`find_by(...)`、`where(...).first`）给出 scope 之前的 relation。
+- 标签是常量、而该常量设置了两次、在分支中设置或（无论通过哪个名字）就地修改的枚举，会让 gen 停下。请只设置一次。
+- `validates!` 现在是模型的方法，所以 scope 不能用这个名字。
+
+校验：
+
+<!-- list: points -->
+- **带 `minimum:`、`is:`、`in:` 或 `within:` 的 `length:` 拒绝 nil**，与 `allow_nil: false` 或 `allow_blank: false` 并列的 `maximum:` 也是如此。值可以缺失的地方，请加 `allow_nil: true`。
+- **规则读取与其同名的内容**：不只是列，还有关联、附件、方法和 `attr_accessor`。`validates :author, presence: true` 以前总是失败，现在有 author 就会通过；`attr_accessor` 上的 `length:` 以前从不失败，现在会拒绝。如果模型文件重新定义了某列的读取方法，规则读取的就是它（`numericality` 除外）。没有任何东西对应的名称会让 gen 停止。
+- **false 是空白值**，空的 Array、空的 Hash 和 Unicode 的空白字符也是。boolean 上的 `presence: true` 会拒绝 false：请写 `inclusion: { in: [true, false] }`。`absence: true` 接受 false，`allow_blank: true` 跳过它。带 `presence: true` 的 NOT NULL json 列拒绝 `{}`。供[代理](agents.md)使用的工具也会要求这样的 boolean 参数。
+- **`numericality` 检查赋入时的值。** `"abc"`、`"12abc"` 和 true 会被拒绝，以前保存的是 0、12 和 1；带 `only_integer: true` 时，`3.7` 和 `"1e2"` 也会被拒绝。`" 3 "` 和 `"1_000"` 是数字，但与 Rails 一样，对 `only_integer:` 来说不是整数。有这种规则的列在 `post.views = "3"` 之后立刻读出数字，被拒绝的值在表单中按输入的原样显示，把 0 改为 `"x"` 算作更改，decimal 按 scale 舍入后再比较：scale 为 2 时 `"0.001"` 不大于 0。
+- **`format: { with: }` 把 nil 当作 `""`**，所以接受空文本的模式也接受 nil。不应接受的地方请加 `presence: true`。
+- `errors.add(:title, :blank)` 加入字典中的消息；以前加入的是 Symbol。
+- `valid?([:a, :b])` 抛出 `ArgumentError`。请一次询问一个上下文。
+
+属性与 concern：
+
+<!-- list: points -->
+- **`normalizes` 作用于更多查询**：`where.not`、Array 的每个值、Range 的两端，以及 `update_all`。为此自行规范化值的代码可以去掉。
+- `reload` 让不是列的 `attribute` 回到默认值。
+- **对可以为 NULL 的 integer、float 或 decimal 列，只有空白字符的文本是 nil**，与 `""` 相同。以前是 0。
+- **在 `concerns/` 之外、并把 `extend ActiveSupport::Concern` 写在嵌套类下方的模块，现在是 concern**，它声明的内容会生效。以前 gen 会忽略它，也会忽略在另一个模块中、位于类、常量或方法下方的 concern。
+- **写在类的文件中或与另一个 concern 并列的 concern，如果有 `included` 或 `class_methods` 块，gen 会停止**；以前这些块会丢失。请把该模块移到它自己的文件。
+- **concern 的 `included` 块中关于属性的声明现在会作用到模型**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、附件、`has_rich_text`、`accepts_nested_attributes_for` 和 `self.locking_column =`。以前 gen 会不加提示地忽略它们，所以请查找那些原本没有效果的行。
+- **模型的类方法优先于 concern 中同名的类方法**，与 Ruby 相同。以前 concern 的会取代它。
+- `Cybertrain::Model` 的 `add_model_callback`、`transactional_model?` 和 `counter_cached?` 已移除。它们是内部方法。
 
 ### 从 0.6.1：视图
 

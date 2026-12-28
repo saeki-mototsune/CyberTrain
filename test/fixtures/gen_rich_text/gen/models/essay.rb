@@ -69,6 +69,19 @@ class Essay < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @title = @title.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @content__rich = Cybertrain::RichText.new(Cybertrain::Model::NO_ATTRIBUTES)
+    @content__read = false
+    @summary__rich = Cybertrain::RichText.new(Cybertrain::Model::NO_ATTRIBUTES)
+    @summary__read = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -302,8 +315,14 @@ class Essay < Cybertrain::Model
   end
 
   def save_rich_texts__text
-    @content__rich.save_for__text(base_model_name__sti, id) if @content__read
-    @summary__rich.save_for__text(base_model_name__sti, id) if @summary__read
+    @content__rich.save_for__text(base_model_name__sti, id, tracked__transaction?) if @content__read
+    @summary__rich.save_for__text(base_model_name__sti, id, tracked__transaction?) if @summary__read
+    nil
+  end
+
+  def settle_rich_texts__text(committed)
+    @content__rich.settle__text(committed) if @content__read
+    @summary__rich.settle__text(committed) if @summary__read
     nil
   end
 

@@ -64,6 +64,15 @@ class Bin < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @label = @label.dup unless @label.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @label__was = nil
+    @label__saved_was = @label__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @label = Cybertrain::Cast.str_or_nil(row["label"])

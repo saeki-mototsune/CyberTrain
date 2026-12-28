@@ -1,5 +1,5 @@
 ---
-source_sha256: 36cc9256e658c9c09ddffbf8486da378dd596d0ee7a7c84365b2844284e4e584
+source_sha256: 94d5d3b2e9c433e5028ff5bc349c2c68dcee9dcc7a1603e96e74e46a57ba667c
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -41,7 +41,7 @@ gen はアプリケーションのファイルをテキストとして読み、�
 | `app/controllers/**/*.rb` | コールバックとその skip、`with_options`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、`allow_browser`、`protect_from_forgery`、コンサーンの `include`、メソッドの中のすべての `@x =`（多重代入の各変数を含む） | `include` 以外は可 |
 | `app/controllers/**/*.rb` のうち、ルートが `agent:` で開いたアクション | その `permit` か `expect` の中の名前（[gen が拒否するもの](agents.md#what-gen-refuses)） | はい |
 | `app/controllers/concerns`、`app/models/concerns` | include する側のクラスの宣言を書いた `included do` ブロック、`class_methods do` ブロック、メソッド | クラスの場合と同じ |
-| `app/models/*.rb` | 関連付け、`scope`、`enum`、`validates` とその仲間、`attribute` などクラスの直下のマクロ、引数のない公開の `def` | `validates` のみ可 |
+| `app/models/*.rb` | 関連付け、`scope`、`enum`、`validates` とその仲間、`attribute`、コールバックなどクラスの直下のマクロ、`class X < Y` のクラス、引数のない公開の `def` | 可 |
 | `app/models/current.rb` | `attribute` | 可 |
 | `app/helpers/**/*.rb` | 公開の `def` とその引数 | 引数リストは可 |
 | `app/components/**/*.rb` | クラスの行（`Cybertrain::Component` か `ApplicationComponent` を直接継承するもの）、公開の `def`、`initialize` のキーワード、`@x =` | 引数リストは可 |
@@ -51,8 +51,8 @@ gen はアプリケーションのファイルをテキストとして読み、�
 
 宣言は次のように書きます：
 
-- クラスの直下で、独立した行の先頭から始めます。`;` のあと、`class` の行、`each` のブロックの中には書けません。うしろにコメントを付けられます。
-- 名前は Symbol でそのまま書きます。String、定数、`*NAMES`、`%i[...]` で代えることはできません。`validates` はそれらも受け付けますが、gen が属性の名前を必要とする場合（`uniqueness:`、`confirmation:`、`acceptance:`）は除きます。
+- クラスの直下で、独立した行の先頭から始めます。`;` のあと、`class` の行、`each` のブロックの中には書けません（モデルの `validates` だけは `each` のブロックの中にも書けます）。うしろにコメントを付けられます。
+- 名前は Symbol でそのまま書きます。String、定数、`*NAMES`、`%i[...]` で代えることはできません。モデルのコールバックは String と `*%i[...]` も受け付け、`validates` はこれらをすべて受け付けます。ただし `confirmation:` と `acceptance:` では属性の名前をそのまま書く必要があります。
 - 表で許されているものは、行をカンマで終えるか括弧を開いたままにすると、次の行に続けられます。
 - まわりのコードは普段どおりに字下げします。gen は、クラス、モジュール、メソッドを開いた行と同じ字下げにある最初の `end` を、その終わりとみなします。
 - 1 つのファイルに置くコントローラー、コンポーネント、モデルは 1 つです。モデルは `app/models` の直下に置き、その下のディレクトリには置きません。何も宣言しないクラスは同じファイルに並べられます。
@@ -87,7 +87,7 @@ app/models/post.rb:9: gen reads scope only at the start of a line of its own in 
 - `@x` への代入によらずに設定したインスタンス変数（`instance_variable_set`、`attr_writer`）は、ビューに届きません。
 - 自分で書いたクラスメソッドから呼んだ `helper_method` や `layout` は、何もしません。
 
-宣言やテンプレートが書いている名前が存在するか（コールバックのメソッド、ルートのアクション、パーシャル、ヘルパー、翻訳）を、gen は調べません。それは `cybertrain check` が、ビルドとテストのたびに、その前に調べます（[アプリケーションを検査する](check.md)）。
+宣言やテンプレートが書いている名前が存在するか（コントローラーのコールバックのメソッド、ルートのアクション、パーシャル、ヘルパー、翻訳）を、gen は調べません。それは `cybertrain check` が、ビルドとテストのたびに、その前に調べます（[アプリケーションを検査する](check.md)）。
 
 ## サブシステム
 
@@ -298,7 +298,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | minitest / RSpec | Rails 流のテストクラス（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）とフィクスチャ。`spin run gen` がそれらを 1 つのプログラムに書き換え、`cybertrain test` が CRuby で、`cybertrain test --compiled` がコンパイルして実行する。リフレクションに基づくランナーは AOT では動かない（[アプリをテストする](testing.md)） |
 | 例外時の完全なバックトレース | クラス、メッセージ、raise した箇所（`file:line:in 'Class#method'`）、リクエスト行、テンプレート名と行 — Spinel のリリースビルドが残すのは raise した箇所のフレームだけで、組み込みメソッド自身のエラー（`nil.foo`）には何も残らない |
 | `before_action`、`rescue_from`、`layout -> { }` | 同じ。ブロックとラムダはコントローラー自身として動く。まわりのローカル変数を読むものは拒否される（[コールバック](requests.md#callbacks)） |
-| `before_save { normalize }`（暗黙の `self`） | `before_save { \|record\| record.normalize }` — モデルのコールバックはレコードを受け取る。Spinel では、保存したブロックを `instance_exec` で実行すると、その中の `@x` がエラーも出さずに nil になる |
+| コールバック、バリデーション、スコープ、enum を持つ `class Article < ApplicationRecord` | 同じ。`spin run gen` が Rails の書き方のまま読む（[モデルのファイル](models.md#the-models-file)）。読めない宣言は行を示して拒否する。レコードを使うブロックやラムダはメソッドになるので、まわりのローカル変数を読むものは拒否する（[コールバック](models.md#callbacks)） |
 | 実行時に include される `ActiveSupport::Concern` | `app/controllers/concerns` と `app/models/concerns` のコンサーンを、`spin run gen` が include するクラスに展開する。`include` はコンサーンを指し、モデルのコンサーンの `class_methods` のメソッド名は、そのモデルのスコープや、どのモデルにもあるクラスメソッドと同じにできない（[コンサーン](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — ネストしたブロックはマッパーを明示的に受け取る |
 | `resource :session` | `SessionsController` の同じ 6 つのアクション。ブロック（`do \|session\| ... end`）でメンバールートとネストしたリソースを追加する（[ルーティング](requests.md#routing)） |
@@ -310,7 +310,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` は String の Array で、大文字小文字を区別せず部分文字列で照合される（Regexp やラムダは使えない）。リクエストログと開発環境のエラーページに適用される（[フィルターされるパラメーター](configuration.md#configuration-and-environment-variables)） |
 | 多くのデータベースアダプター | FFI による SQLite か、フレームワーク自身のクライアントによる MySQL 8.0。ビルドごとに 1 つで、`bin/NAME.rb` が require するエントリーで選ばれる（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | 同じ。`Cybertrain::DB::Rollback` を使い、ブロックには接続が渡される（[トランザクション](models.md#transactions)） |
-| `has_many :through`、enum、STI、ポリモーフィック関連 | STI はテーブルの `type` カラムで見分けるモデルのサブクラス（[単一テーブル継承](associations.md#single-table-inheritance)）。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか一行の宣言から作られ、`dependent:`、`counter_cache:`、中間モデルを通して書き込める一段の `has_many ... through:` と読み取りの `has_one ... through:`、`delegated_type`、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](associations.md)） |
+| `has_many :through`、enum、STI、ポリモーフィック関連 | STI はテーブルの `type` カラムで見分けるモデルのサブクラス（[単一テーブル継承](associations.md#single-table-inheritance)）。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか宣言から作られ、`dependent:`、`counter_cache:`、中間モデルを通して書き込める一段の `has_many ... through:` と読み取りの `has_one ... through:`、`delegated_type`、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](associations.md)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters` | 型付きの版になる：`pluck_int` とその仲間、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`（[`where` を超えるクエリ](models.md#querying-beyond-where)） |
 | `where`、`order`、`merge`、`find_or_create_by`、`find_each` などのクエリメソッド | 同じ書き方。[例外になる書き方](models.md#forms-that-raise)にある少数の形だけが違う。つなぐメソッドはレシーバー自身を変えるので、枝分かれには `dup` を使う |
 | 任意のカラム名。関連付けが `errors` を覆い隠せる | ASCII の識別子のみ。フレームワークのメソッドや Ruby のキーワードと同じ名前のカラムは `<column>_column` として生成され、衝突する関連付けは代わりの名前で生成される（[カラム名](models.md#column-names)） |
