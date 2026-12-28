@@ -147,10 +147,11 @@ module Cybertrain
 
     # --- as a list ------------------------------------------------------------
 
+    # No to_set: it would bring Ruby's Set into every program.
+
     def entries = to_a
     def to_ary = to_a
     def records = to_a
-    def to_set = to_a.to_set
     def join(separator = "") = to_a.join(separator)
     def tally = to_a.tally
     def compact = to_a

@@ -453,6 +453,10 @@ PORT_CODE = {
         hash.values.pluck(1) #> models.list_pluck
         list.select { |row| row[:id] }.pluck(:id) #> models.list_pluck
         list.pluck(:id)
+        Post.where(views: 1).to_set #> models.relation_set
+        user.posts.to_set { |post| post.id } #> models.relation_set
+        Post.where(views: 1).pluck(:id).to_set + Post.where(views: 1).ids.to_set + list.to_set
+        Post.where(views: 1).to_a.to_set
         Post.average(Arel.sql("views * 2")) #> models.sql_builder
         Post.group(:user_id).average(Arel.sql("views * 2"))
         Post.maximum(:views)

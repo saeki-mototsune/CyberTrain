@@ -319,6 +319,7 @@ module Cybertrain
         def query_rule(node, name)
           case name
           when "pluck", "pick" then "models.list_pluck" if list?(node.receiver)
+          when "to_set" then "models.relation_set" if relation?(node.receiver)
           when "save", "save!" then "models.save_option" if Ast.keywords(node).key?("touch")
           when "upsert" then "models.upsert" if upsert?(node)
           when "order", "reorder" then "models.order" unless order?(node, name)

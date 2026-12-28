@@ -346,6 +346,10 @@ module Cybertrain
                write: "`rows.map(&:tag_name)` of records, `rows.map { |row| row[:id] }` of Hashes; a relation " \
                       "has `pluck`",
                doc: "docs/guide/how-it-works.md"
+        define "models.relation_set", :rewrite, :S,
+               found: "`to_set` of a relation",
+               write: "`.to_a.to_set`, or `ids.to_set` for the ids",
+               doc: models
         define "models.where_range", :rewrite, :S,
                found: "`where` with an Array of Ranges",
                write: "one condition for each, joined with `or`: `a.or(b)`",

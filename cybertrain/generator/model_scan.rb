@@ -666,7 +666,7 @@ module Cybertrain
         find_all find_index flat_map group_by in_groups_of include? including index index_by index_with
         inject intersect? join length max max_by member? min min_by minmax minmax_by partition presence
         present? records reduce reject reverse reverse_each rindex rotate sample shuffle slice
-        slice_when sort sort_by take_while tally to_ary to_h to_json to_set uniq zip
+        slice_when sort sort_by take_while tally to_ary to_h to_json uniq zip
       ].freeze
 
       # The macros of Cybertrain::Model gen reads; most do nothing at run

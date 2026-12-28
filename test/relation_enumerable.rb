@@ -139,10 +139,6 @@ FILM_CALLS = {
   "entries" => -> { ids_of(Film.all.entries) },
   "to_ary" => -> { "#{ids_of([Film.find(2)] + Film.limit(1))}, #{ids_of([*Film.limit(2)])}, #{ids_of([Film.limit(2)].flatten)}" },
   "records" => -> { ids_of(Film.all.records) },
-  "to_set" => lambda {
-    set = Film.joins(:critiques).to_set
-    "#{set.size} #{set.include?(Film.find(2))}"
-  },
   "join" => -> { "#{Film.none.join(", ").inspect} #{Film.limit(2).join("|").split("|").size}" },
   "cycle" => lambda {
     out = Array.new(0) { "" }
@@ -184,7 +180,7 @@ FILM_ANSWERS = {
   "rotate" => "2 3 4 1, 4 1 2 3", "+" => "2 1, 2 3", "-" => "1 3, 1 2 4", "&" => "2", "|" => "2 1 3 4",
   "including" => "2 3 1", "intersect?" => "true false", "zip" => "14 23 32 41, 17 2nil, 135 246", "entries" => "1 2 3 4",
   "to_ary" => "2 1, 1 2, 1 2", "records" => "1 2 3 4",
-  "to_set" => "2 true", "join" => "\"\" 2", "cycle" => "Alpha Beta Alpha Beta",
+  "join" => "\"\" 2", "cycle" => "Alpha Beta Alpha Beta",
   "==" => "true true false false true false", "tally" => "1: 2, 2: 1",
   "compact" => "1 2 3 4", "compact_blank" => "1 2 3 4", "length" => "4 2", "include?" => "true false",
   "member?" => "true false", "exclude?" => "false true", "blank?" => "false true", "present?" => "true false",
