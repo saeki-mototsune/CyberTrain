@@ -2199,28 +2199,25 @@ module Cybertrain
             def create
               @#{s} = #{res.class_name}.new(#{s}_params)
               if @#{s}.save
-                flash[:notice] = "#{human} was successfully created."
-                redirect_to #{s}_path(@#{s}), status: :see_other
+                redirect_to @#{s}, notice: "#{human} was successfully created."
               else
-                render :new, status: :unprocessable_entity
+                render :new, status: :unprocessable_content
               end
             end
 
             # PATCH/PUT /#{p}/1
             def update
               if @#{s}.update(#{s}_params)
-                flash[:notice] = "#{human} was successfully updated."
-                redirect_to #{s}_path(@#{s}), status: :see_other
+                redirect_to @#{s}, notice: "#{human} was successfully updated.", status: :see_other
               else
-                render :edit, status: :unprocessable_entity
+                render :edit, status: :unprocessable_content
               end
             end
 
             # DELETE /#{p}/1
             def destroy
               @#{s}.destroy
-              flash[:notice] = "#{human} was successfully destroyed."
-              redirect_to #{res.index_helper}_path, status: :see_other
+              redirect_to #{res.index_helper}_path, notice: "#{human} was successfully destroyed.", status: :see_other
             end
 
             private
