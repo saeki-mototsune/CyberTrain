@@ -26,7 +26,11 @@ module Cybertrain
     # @param name [String, Symbol] any case
     # @return [String, nil]
     # @api public
-    def [](name) = @response.header(Key.string_of(name))
+    def [](name)
+      found = @response.header(Key.string_of(name))
+      # Interpolated: spikes/NOTES.md rule 134.
+      found.nil? ? nil : "#{found}"
+    end
 
     # Replaces the header, whatever its case.
     # @param name [String, Symbol]

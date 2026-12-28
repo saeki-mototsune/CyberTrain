@@ -2589,7 +2589,7 @@ decision, and 77 explicitly retires a workaround.
      has a `header` that answers a Symbol: a program with
      `require "zlib"` and all of `require "cybertrain"` failed (with
      `cybertrain/core` it did not). An interpolated text ends the search:
-     `found.nil? ? nil : "#{found}"` (cybertrain/request_headers.rb;
+     `found.nil? ? nil : "#{found}"` (cybertrain/request_headers.rb, response_headers.rb;
      test/application.rb, script/generators-e2e). An application's own class whose `host` answers
      a Symbol still does it, through the uri package, as before 0.7.
 
