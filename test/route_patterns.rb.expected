@@ -91,7 +91,7 @@ ok   a glob in the middle, and two
 /domains/:name
   /domains/example.com name=example.com
   /domains/a name=a
-  /domains/a%2Fb name=a/b
+  /domains/a%2Fb -
 /domains/:name
   /domains/example.com name=example .com
 /s/:id/x
@@ -105,6 +105,54 @@ ok   a glob in the middle, and two
   /z-1 -
   /x-a -
 ok   extensions and constraints
+/f/:name
+  /f/a name=a
+  /f/a%2Fb -
+  /f/..%2F..%2Fetc%2Fpasswd -
+/f/:name
+  /f/a%2Fb -
+  /f/a/b name=a/b
+  /f/x%2Fy name=x/y
+  /f/A%2Fb -
+/f/:name-:id
+  /f/a%2Fb-1 name=a/b id=1
+  /f/a-1%2F2 -
+ok   a slash within a value meets the segment's constraint too
+/@:name
+  /@a%EF%BF%BFb name=a￿b
+  /@a%EF%BF%BFb%2Fc name=a￿b/c
+  /@a%EE%80%80b%2Fc name=ab/c
+  /@%EE%80%80%EE%80%81%2F%EE%80%83 name=/
+ok   no character of a client is a slash
+/*a/x/*b
+  /1/x/2 a=1 b=2
+  /1/x/x/2.json a=1 b=x/2 .json
+  /x/x/x/x a=x b=x/x
+  /x/x -
+  /1/2 -
+  /é/x/é%2F1 a=é b=é/1
+/*a/x/*b
+  /1/x/2/x/3.json a=1/x/2 b=3.json
+  /x/x/x/x a=x/x b=x
+/*a/x(/*b/:c)/y
+  /1/x/y a=1
+  /1/x/2/3/y a=1 b=2 c=3
+  /1/x/2/y -
+  /1/x/2/3/x/y.js a=1 b=2/3 c=x .js
+/*a/-:s-/*b
+  /1/-2-/3.tar.gz a=1 s=2 b=3 .tar.gz
+  /1/-2-/3.gz a=1 s=2 b=3.gz
+  /1/--/-2-/3 a=1/-- s=2 b=3
+/*a/*b.:format
+  /1/2/3.json a=1 b=2/3 format=json
+  /1/2 -
+ok   several globs: the first takes as little as it can
+true
+x x 39991
+true true true false
+true true true false
+true true true false
+ok   several globs of a long path take no longer than one
 yes yes yes yes
 ok   every verb
 /top
@@ -157,4 +205,4 @@ ok   a glob and a first segment never name a host
 /f_(:p)_v(:q): 157 the same, 0 raised, 43 another reading
 /n/:a(/:b(/:c)): 126 the same, 6 raised, 68 another reading
 ok   what the router reads of a helper's path is what the helper was given
-10 tests, 3277 assertions, 0 failures
+14 tests, 3277 assertions, 0 failures

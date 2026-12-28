@@ -490,4 +490,15 @@ test "a client cannot change a route's defaults, whatever kind it sends" do
   assert_equal "|||7|nil", dispatch(router, "GET", "/users/7?user=8").response.body
 end
 
+test "a constraint that takes too many steps answers 404, not a later route" do
+  router = Cybertrain::Router.new
+  router.get("/s/:id") { |c| c.response.body = "one" }.constrain("id", %r{\A(?:.+?/x/.+?/x/.+?/y)\z})
+  router.get("/s/*rest") { |c| c.response.body = "rest" }
+  assert_equal "one", dispatch(router, "GET", "/s/a/x/b/x/c/y").response.body
+  assert_equal "rest", dispatch(router, "GET", "/s/a/x/b").response.body
+  ctx = dispatch(router, "GET", "/s#{"/x" * 400}")
+  # CRuby's Regexp remembers what failed, so it has an answer.
+  assert_equal RUBY_ENGINE == "ruby" ? "rest" : "Not Found", ctx.response.body
+end
+
 Cybertrain::Test.run!

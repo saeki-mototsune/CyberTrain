@@ -76,6 +76,36 @@ test "extensions and constraints" do
   show(drawn("/:a-:b").constrain("a", /\A(?:(x)|y)\z/).constrain("b", /\A(?:\d+)\z/), ["/x-1", "/y-22.js", "/z-1", "/x-a"])
 end
 
+test "a slash within a value meets the segment's constraint too" do
+  show(drawn("/f/:name").constrain("name", /\A(?:[^\/.]+)\z/), ["/f/a", "/f/a%2Fb", "/f/..%2F..%2Fetc%2Fpasswd"])
+  show(drawn("/f/:name").constrain("name", /\A(?:[a-z.\/]+|x.y)\z/), ["/f/a%2Fb", "/f/a/b", "/f/x%2Fy", "/f/A%2Fb"])
+  show(drawn("/f/:name-:id").constrain("id", /\A(?:\d+)\z/), ["/f/a%2Fb-1", "/f/a-1%2F2"])
+end
+
+test "no character of a client is a slash" do
+  show(drawn("/@:name"), ["/@a%EF%BF%BFb", "/@a%EF%BF%BFb%2Fc", "/@a%EE%80%80b%2Fc", "/@%EE%80%80%EE%80%81%2F%EE%80%83"])
+end
+
+test "several globs: the first takes as little as it can" do
+  show(drawn("/*a/x/*b"), ["/1/x/2", "/1/x/x/2.json", "/x/x/x/x", "/x/x", "/1/2", "/\u00E9/x/\u00E9%2F1"])
+  show(drawn("/*a/x/*b", false), ["/1/x/2/x/3.json", "/x/x/x/x"])
+  show(drawn("/*a/x(/*b/:c)/y"), ["/1/x/y", "/1/x/2/3/y", "/1/x/2/y", "/1/x/2/3/x/y.js"])
+  show(drawn("/*a/-:s-/*b").take_formats(/\A(?:tar\.gz)\z/), ["/1/-2-/3.tar.gz", "/1/-2-/3.gz", "/1/--/-2-/3"])
+  show(drawn("/*a/*b.:format", false), ["/1/2/3.json", "/1/2"])
+end
+
+test "several globs of a long path take no longer than one" do
+  three = drawn("/*a/x/*b/x/*c/y")
+  long = Array.new(20_000) { "x" }
+  found = three.match("GET", long + ["y"])
+  puts three.match("GET", long).nil?, found.nil? ? "-" : "#{found["a"]} #{found["b"]} #{found["c"].to_s.size}"
+  ["/*a:s-(*b)-:t/q", "/:a-:b-:c/q", "/*a(/:b)(/:c)/q"].each do |pattern|
+    route = drawn(pattern)
+    ["a-" * 20_000, "." * 40_000, "-" * 40_000].each { |segment| print route.match("GET", [segment, "Q"]).nil?, " " }
+    puts route.match("GET", ["a-" * 20_000 + "b", "q"]).nil?
+  end
+end
+
 test "every verb" do
   route = Cybertrain::Route.new("ANY", "/x", "", ->(ctx) { ctx.nil? })
   puts ["GET", "HEAD", "POST", "PROPFIND"].map { |verb| route.match(verb, ["x"]).nil? ? "-" : "yes" }.join(" ")

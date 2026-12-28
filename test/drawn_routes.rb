@@ -25,6 +25,11 @@ module Openings
   def self.open?(request) = request.header("x-open") == "yes"
 end
 
+class Mover
+  def initialize(place) = (@place = place)
+  def call(params, _request) = "/#{@place}/#{params[:id]}.#{params[:format]}"
+end
+
 class DrawnController < Cybertrain::Controller
   def index = render(plain: "index")
   def nick = render(plain: "nick #{params[:nick]}")
@@ -116,7 +121,40 @@ test "redirects: of segments, of parts and by a block" do
   puts asked("/posts/5"), asked("/posts/a%2Fb%3Fc"), asked("/gone/a/b"), asked("/wide?q=1"), asked("/by/ANN")
   # No value of a request is another host.
   puts asked("/gone/%2F%2Fevil.example")
-  puts assert_raises("ArgumentError") { asked("/by/x%0D%0AX-Y:1") }
+  puts assert_raises("Cybertrain::UnsafeRedirectError") { asked("/by/x%0D%0AX-Y:1") }
+end
+
+test "a redirect knows the extension and the defaults" do
+  puts asked("/typed/1.json"), asked("/typed/1"), asked("/told/1.json"), asked("/moved/7.csv")
+  assert_equal ["200", "404", "404"], [asked("/kind/2.json")[0, 3], asked("/kind/2")[0, 3], asked("/kind/2.xml")[0, 3]]
+end
+
+test "a redirect to another scheme or host keeps the port only where it is one's own" do
+  plain = { "Host" => "www.example.com" }
+  puts asked("/secure?x=1", plain), asked("/secure", { "Host" => "localhost:3000" })
+  puts asked("/hosted?x=1", plain), asked("/hosted", { "Host" => "localhost:3000" })
+end
+
+test "a block leaves the host by a whole address only" do
+  puts asked("/whole/ann"), asked("/raw/a/b"), asked("/ja/old/x")
+  ["/raw/%2Fevil.example", "/raw/%5Cevil.example", "/raw/%09%2Fevil.example", "/old/evil.example", "/whole/evil%5C"].each do |path|
+    puts assert_raises("Cybertrain::UnsafeRedirectError") { asked(path) }
+  end
+end
+
+test "HEAD where a constraint asks for GET" do
+  statuses = %w[GET HEAD POST].map do |verb|
+    ctx = Cybertrain::Context.new(Cybertrain::Request.new(verb, "/verb", {}, "", "127.0.0.1"))
+    Gen::Routes.build(Cybertrain::Router.new).call(ctx)
+    ctx.response.status
+  end
+  assert_equal [200, 200, 404], statuses
+end
+
+test "several globs of a long path" do
+  assert_equal "200 file a", asked("/pair/a/x/b/x/c/y")
+  assert_equal "404", asked("/pair#{"/x" * 3000}")[0, 3]
+  assert_equal "200 file x", asked("/pair#{"/x" * 3000}/y")
 end
 
 test "the health check by Rails' name" do

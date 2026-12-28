@@ -15,6 +15,11 @@ module Openings
   def self.open?(request) = request.header("x-open") == "yes"
 end
 
+class Mover
+  def initialize(place) = (@place = place)
+  def call(params, _request) = "/#{@place}/#{params[:id]}.#{params[:format]}"
+end
+
 Rails.application.routes.draw do
   root "drawn#index"
   get "/@:nick", to: "drawn#nick", as: :nick, nick: /[a-z][a-z0-9_]*/
@@ -35,12 +40,25 @@ Rails.application.routes.draw do
   constraints(Openings.method(:open?)) { get "/open", to: "drawn#open" }
   constraints(->(request) { request.header("x-beta") == "1" }) { get "/beta", to: "drawn#beta" }
   get "/even/:id", to: "drawn#even", constraints: ->(params, _request) { params[:id].to_i.even? }
+  get "/kind/:id", to: "drawn#even", defaults: { kind: "a" },
+                   constraints: ->(params, _request) { params[:kind] == "a" && params[:format] == "json" }
+  match "/verb", to: "drawn#some", via: :all, constraints: { request_method: "GET" }
+  get "/pair/*path/x/*rest/y", to: "drawn#file"
 
   # --- redirects
   get "/posts/:id", to: redirect("/articles/%{id}")
   get "/gone/*rest", to: redirect("/files/%{rest}", status: 302)
   get "/wide", to: redirect(path: "/list", status: 307)
   get "/by/:name", to: redirect { |params, request| "/@#{params[:name].downcase}?from=#{request.path.length}" }
+
+  get "/typed/:id", to: redirect("/x/%{id}.%{format}")
+  get "/told/:id", to: redirect { |params| "/#{params[:page]}/#{params[:id]}.#{params[:format]}" }, defaults: { page: 1 }
+  get "/moved/:id", to: redirect(Mover.new("m"), status: 302)
+  get "/secure", to: redirect(protocol: "https")
+  get "/hosted", to: redirect(host: "new.example")
+  get "/raw/*to", to: redirect { |params, _request| "/#{params[:to]}" }
+  get "/whole/:name", to: redirect { |params, _request| "https://#{params[:name]}.example.com/" }
+  get "(/:locale)/old/:page", to: redirect("/%{locale}/%{page}")
 
   # --- helpers of blocks
   direct(:homepage) { "https://example.com/" }

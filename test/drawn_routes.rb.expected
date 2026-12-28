@@ -10,8 +10,29 @@ ok   what is asked of the request
 307 /list?q=1
 301 /@ann?from=7
 302 /files/evil
-header Location must not contain CR or LF
+Unsafe redirect to "/@x\r\nx-y:1?from=16" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
 ok   redirects: of segments, of parts and by a block
+301 /x/1.json
+301 /x/1.
+301 /1/1.json
+302 /m/7.csv
+ok   a redirect knows the extension and the defaults
+301 https://www.example.com/secure?x=1
+301 https://localhost:3000/secure
+301 http://new.example/hosted?x=1
+301 http://new.example:3000/hosted
+ok   a redirect to another scheme or host keeps the port only where it is one's own
+301 https://ann.example.com/
+301 /a/b
+301 /ja/x
+Unsafe redirect to "//evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "/\\evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "/\t/evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "//evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "https://evil\\.example.com/" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+ok   a block leaves the host by a whole address only
+ok   HEAD where a constraint asks for GET
+ok   several globs of a long path
 ok   the health check by Rails' name
 /@ann
 /@ann?page=2
@@ -41,4 +62,4 @@ ok   the helpers write what the routes take
 /archive/2024-05
 No route goes to drawn#archive without its segments (year:, month:)
 ok   a url by its action
-10 tests, 39 assertions, 0 failures
+15 tests, 49 assertions, 0 failures

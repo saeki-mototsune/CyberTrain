@@ -29,10 +29,21 @@ module Gen
       router.add_action("GET", "/open", "open") { |ctx| DrawnController.new(ctx).process(:open) { |c| c.open } }.check_request { |ctx| Openings.open?(ctx.request) }
       router.add_action("GET", "/beta", "beta") { |ctx| DrawnController.new(ctx).process(:beta) { |c| c.beta } }.check_request { |ctx| route_block_1(ctx.request) }
       router.add_action("GET", "/even/:id", "even_id") { |ctx| DrawnController.new(ctx).process(:even) { |c| c.even } }.check_request { |ctx| route_block_2(Cybertrain::Router.path_params__routes(ctx), ctx.request) }
+      router.add_action("GET", "/kind/:id", "kind_id") { |ctx| DrawnController.new(ctx).process(:even) { |c| c.even } }.with_param("kind", "a").check_request { |ctx| route_block_3(Cybertrain::Router.path_params__routes(ctx), ctx.request) }
+      router.add_action("ANY", "/verb", "verb") { |ctx| DrawnController.new(ctx).process(:some) { |c| c.some } }.check_request { |ctx| ["GET", "HEAD"].include?(ctx.request.request_method.to_s) }
+      router.add_action("GET", "/pair/*path/x/*rest/y", "") { |ctx| DrawnController.new(ctx).process(:file) { |c| c.file } }
       router.add_action("GET", "/posts/:id", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/articles/%{id}", 301) }
       router.add_action("GET", "/gone/*rest", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/files/%{rest}", 302) }
       router.add_action("GET", "/wide", "wide") { |ctx| Cybertrain::Router.redirect_parts__routes(ctx, "/list", "", "", "", 307) }
-      router.add_action("GET", "/by/:name", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_3(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+      router.add_action("GET", "/by/:name", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_4(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+      router.add_action("GET", "/typed/:id", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/x/%{id}.%{format}", 301) }
+      router.add_action("GET", "/told/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_5(Cybertrain::Router.path_params__routes(ctx)), 301) }.with_param("page", "1")
+      router.add_action("GET", "/moved/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.new("m").call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 302) }
+      router.add_action("GET", "/secure", "secure") { |ctx| Cybertrain::Router.redirect_parts__routes(ctx, "", "", "https", "", 301) }
+      router.add_action("GET", "/hosted", "hosted") { |ctx| Cybertrain::Router.redirect_parts__routes(ctx, "", "new.example", "", "", 301) }
+      router.add_action("GET", "/raw/*to", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_6(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+      router.add_action("GET", "/whole/:name", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_7(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+      router.add_action("GET", "(/:locale)/old/:page", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/%{locale}/%{page}", 301) }
       router.add_action("GET", "/up", "rails_health_check") { |ctx| Cybertrain::HealthCheck.answer__routes(ctx) }
       Cybertrain::Gen.action_route__routes("drawn\#index", "/")
       Cybertrain::Gen.drawn_route__routes("drawn\#nick", "/@:nick", Cybertrain::Gen::DrawnPath.new("/@:nick", "drawn#nick").constrain("nick", /\A(?:[a-z][a-z0-9_]*)\z/))
@@ -51,25 +62,50 @@ module Gen
       Cybertrain::Gen.action_route__routes("drawn\#open", "/open")
       Cybertrain::Gen.action_route__routes("drawn\#beta", "/beta")
       Cybertrain::Gen.action_route__routes("drawn\#even", "/even/:id")
+      Cybertrain::Gen.action_route__routes("drawn\#even", "/kind/:id")
+      Cybertrain::Gen.action_route__routes("drawn\#some", "/verb")
+      Cybertrain::Gen.drawn_route__routes("drawn\#file", "/pair/*path/x/*rest/y", Cybertrain::Gen::DrawnPath.new("/pair/*path/x/*rest/y", "drawn#file"))
+      Cybertrain::Gen.action_route__routes("\#", "/secure")
+      Cybertrain::Gen.action_route__routes("\#", "/hosted")
       router
     end
 
-    # test/fixtures/drawn_routes/config/routes.rb:36
+    # test/fixtures/drawn_routes/config/routes.rb:41
     def self.route_block_1(request)
       request.header("x-beta") == "1"
     end
 
-    # test/fixtures/drawn_routes/config/routes.rb:37
+    # test/fixtures/drawn_routes/config/routes.rb:42
     def self.route_block_2(params, _request)
       params[:id].to_i.even?
     end
 
-    # test/fixtures/drawn_routes/config/routes.rb:43
-    def self.route_block_3(params, request)
+    # test/fixtures/drawn_routes/config/routes.rb:44
+    def self.route_block_3(params, _request)
+      params[:kind] == "a" && params[:format] == "json"
+    end
+
+    # test/fixtures/drawn_routes/config/routes.rb:52
+    def self.route_block_4(params, request)
       "/@#{params[:name].downcase}?from=#{request.path.length}"
     end
 
-    # test/fixtures/drawn_routes/config/routes.rb:47
+    # test/fixtures/drawn_routes/config/routes.rb:55
+    def self.route_block_5(params)
+      "/#{params[:page]}/#{params[:id]}.#{params[:format]}"
+    end
+
+    # test/fixtures/drawn_routes/config/routes.rb:59
+    def self.route_block_6(params, _request)
+      "/#{params[:to]}"
+    end
+
+    # test/fixtures/drawn_routes/config/routes.rb:60
+    def self.route_block_7(params, _request)
+      "https://#{params[:name]}.example.com/"
+    end
+
+    # test/fixtures/drawn_routes/config/routes.rb:65
     def self.direct_profile(nick, options = {})
       path_for("nick_path", [nick], options)
     end
@@ -111,8 +147,16 @@ module Gen
       when "beta_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/beta", options), options)
       when "even_id_path" then Cybertrain::Gen.with_options("/even/#{Cybertrain::Gen.segment(args[0])}", options)
       when "even_id_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/even/#{Cybertrain::Gen.segment(args[0])}", options), options)
+      when "kind_id_path" then Cybertrain::Gen.with_options("/kind/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "kind_id_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/kind/#{Cybertrain::Gen.segment(args[0])}", options), options)
+      when "verb_path" then Cybertrain::Gen.with_options("/verb", options)
+      when "verb_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/verb", options), options)
       when "wide_path" then Cybertrain::Gen.with_options("/wide", options)
       when "wide_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/wide", options), options)
+      when "secure_path" then Cybertrain::Gen.with_options("/secure", options)
+      when "secure_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/secure", options), options)
+      when "hosted_path" then Cybertrain::Gen.with_options("/hosted", options)
+      when "hosted_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/hosted", options), options)
       when "rails_health_check_path" then Cybertrain::Gen.with_options("/up", options)
       when "rails_health_check_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/up", options), options)
       when "homepage_path", "homepage_url" then Cybertrain::Gen.with_options("https://example.com/", options)
@@ -270,12 +314,44 @@ module Gen
       Cybertrain::Gen.full_url__routes(url_base__routes, even_id_path(even, options), options)
     end
 
+    def kind_id_path(kind, options = {})
+      Cybertrain::Gen.with_options("/kind/#{Cybertrain::Gen.segment(kind)}", options)
+    end
+
+    def kind_id_url(kind, options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, kind_id_path(kind, options), options)
+    end
+
+    def verb_path(options = {})
+      Cybertrain::Gen.with_options("/verb", options)
+    end
+
+    def verb_url(options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, verb_path(options), options)
+    end
+
     def wide_path(options = {})
       Cybertrain::Gen.with_options("/wide", options)
     end
 
     def wide_url(options = {})
       Cybertrain::Gen.full_url__routes(url_base__routes, wide_path(options), options)
+    end
+
+    def secure_path(options = {})
+      Cybertrain::Gen.with_options("/secure", options)
+    end
+
+    def secure_url(options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, secure_path(options), options)
+    end
+
+    def hosted_path(options = {})
+      Cybertrain::Gen.with_options("/hosted", options)
+    end
+
+    def hosted_url(options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, hosted_path(options), options)
     end
 
     def rails_health_check_path(options = {})

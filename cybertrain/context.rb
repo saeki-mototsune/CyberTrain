@@ -42,6 +42,9 @@ module Cybertrain
     # The AgentCall of a request a program makes for a user, set by what
     # sends it to the Router; nil for a browser's.
     attr_accessor :agent_call
+    # The Route that takes the request, set by the Router before it asks the
+    # route's request check; nil for none.
+    attr_accessor :taken_route
 
     def initialize(request)
       @request = request
@@ -59,6 +62,7 @@ module Cybertrain
       @params_error_class = ""
       @params_error_message = ""
       @agent_call = nil
+      @taken_route = nil
       request.context__request = self
     end
 

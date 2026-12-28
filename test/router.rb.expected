@@ -31,4 +31,5 @@ ok   form body is ignored unless the request is a form
 ok   route params and escaped output work in one program
 ok   a route that takes some formats refuses the others and has one of its own
 ok   a client cannot change a route's defaults, whatever kind it sends
-33 tests, 177 assertions, 0 failures
+ok   a constraint that takes too many steps answers 404, not a later route
+34 tests, 180 assertions, 0 failures

@@ -13,9 +13,6 @@ module Cybertrain
     GLOB = 2
     OPEN = 3
     CLOSE = 4
-    # What stands for a "/" inside a value ("a%2Fb") where a path is one
-    # text: no character of any text.
-    INNER_SLASH = "\u{FFFF}".freeze
     # What `:name` takes without a constraint, and an extension.
     VALUE = "[^/.]+".freeze
     EXTENSION = "[A-Za-z0-9_]{1,20}".freeze
@@ -94,6 +91,10 @@ module Cybertrain
       end
       globs < 2
     end
+
+    # Whether one of its values may end in more than one place with another
+    # behind it, which {RouteSpans} is for.
+    def several_values? = @kinds.count { |kind| dynamic?(kind) } > 1
 
     # Its parts between the slashes, as written, for one that is {#by_parts?}.
     def pattern_parts

@@ -7,6 +7,8 @@ require "cybertrain/http/multipart"
 require "cybertrain/http/json_body"
 require "cybertrain/request_host"
 require "cybertrain/route_pattern"
+require "cybertrain/route_spans"
+require "cybertrain/redirect_target"
 
 module Cybertrain
   # One routing table entry: "GET /posts/:id/edit" plus a name for path
@@ -58,9 +60,11 @@ module Cybertrain
       # are asked of their values alone (Router users' own, not anchored).
       @asked_names = Array.new(0) { "" }
       @asked_sources = Array.new(0) { "" }
+      @asked_patterns = Array.new(0) { /x/ }
       @text_pattern = /x/
       # The segment each of its groups is of, "" for one within a constraint.
       @group_names = Array.new(0) { "" }
+      @extension_pattern = /x/
       @checks_request = false
       @request_check = ->(ctx) { !ctx.nil? }
       # `format: "html"`: the extensions the route takes, any unless
@@ -137,6 +141,7 @@ module Cybertrain
       if src.start_with?("\\A(?:") && src.end_with?(")\\z") && @drawn.segment?(name)
         @asked_names << name
         @asked_sources << Route.group_source(src[5, src.size - 8].to_s, pattern.options)
+        @asked_patterns << pattern
       else
         @constraint_names << name
         @constraint_patterns << pattern
@@ -164,6 +169,7 @@ module Cybertrain
         src = src[5, src.size - 8].to_s if src.start_with?("\\A(?:") && src.end_with?(")\\z")
         extension = Route.group_source(src, @format_pattern.options)
       end
+      @extension_pattern = Regexp.new("\\A(?:#{extension})\\z") if @takes_format
       @text_pattern = Regexp.new(@drawn.regexp_source(@asked_names, @asked_sources, extension))
       @group_names = Array.new(0) { "" }
       @drawn.kinds.each_with_index do |kind, i|
@@ -217,22 +223,39 @@ module Cybertrain
       verb == @verb || @verb == "ANY" || (verb == "HEAD" && @verb == "GET")
     end
 
-    # The path as one text, for {#text_match}.
-    def self.text_of(path_segments)
+    # The path as one text, for {#text_match}; a "/" within a segment
+    # ("a%2Fb") is `mark` there ({.slash_mark}).
+    def self.text_of(path_segments, mark)
       return "/" if path_segments.empty?
 
       out = +""
       path_segments.each do |given|
-        out << "/" << (given.include?("/") ? given.gsub("/", RoutePattern::INNER_SLASH) : given)
+        out << "/" << (mark != "" && given.include?("/") ? given.gsub("/", mark) : given)
       end
       "#{out}"
+    end
+
+    # A character none of the segments has, to stand for the "/" within one,
+    # "" when none has any.
+    def self.slash_mark(path_segments)
+      return "" unless path_segments.any? { |given| given.include?("/") }
+
+      code = 0xE000 # the first for private use
+      mark = [code].pack("U")
+      while path_segments.any? { |given| given.include?(mark) }
+        code += 1
+        mark = [code].pack("U")
+      end
+      mark
     end
 
     # Whether the route needs {.text_of} the path.
     def by_text? = @by_text
 
     # The captures of a path given as one text, nil when it is another's.
-    def text_match(text)
+    def text_match(text, mark)
+      return spans_match(text, mark) if by_spans?
+
       found = @text_pattern.match(text)
       return nil if found.nil?
 
@@ -242,7 +265,10 @@ module Cybertrain
         name = @group_names[i]
         value = name.empty? ? nil : found[i + 1]
         unless value.nil?
-          value = value.gsub(RoutePattern::INNER_SLASH, "/") if value.include?(RoutePattern::INNER_SLASH)
+          if mark != "" && value.include?(mark)
+            value = value.gsub(mark, "/")
+            return nil unless asked_met?(name, value)
+          end
           captured[name] = value
         end
         i += 1
@@ -250,15 +276,65 @@ module Cybertrain
       constraints_met?(captured) ? captured : nil
     end
 
+    # Whether a value that holds a "/" of its own ("a%2Fb") meets what the
+    # route asks of its segment too: `/[^\/]+/` says that there is none, and an
+    # action may rely on it. In Rails the constraint sees "a%2Fb" (D271).
+    def asked_met?(name, value)
+      at = @asked_names.index(name)
+      at.nil? || @asked_patterns[at].match?(value)
+    end
+
+    # Several values without a constraint: {RouteSpans} matches those.
+    def by_spans? = @asked_names.empty? && @drawn.several_values?
+
+    def spans_match(text, mark)
+      found = RouteSpans.new(@drawn, text, @extension_pattern, @takes_format)
+      return nil unless found.spans_found?
+
+      captured = {}
+      @drawn.texts.each_with_index do |name, i|
+        value = found.part_value(i)
+        next if value.nil?
+
+        captured[name] = mark == "" ? value : value.gsub(mark, "/")
+      end
+      constraints_met?(captured) ? captured : nil
+    end
+
     # The extension {#text_match} split off.
-    def text_extension(text)
+    def text_extension(text, mark)
+      return spans_extension(text) if by_spans?
+
       found = @text_pattern.match(text)
       return "" if found.nil?
 
       at = @group_names.index("format")
       value = at.nil? ? nil : found[at + 1]
       value = found[@group_names.size + 1] if value.nil? && @takes_format && text != "/"
-      value.nil? ? "" : value
+      return "" if value.nil?
+
+      mark == "" ? value : value.gsub(mark, "/")
+    end
+
+    def spans_extension(text)
+      found = RouteSpans.new(@drawn, text, @extension_pattern, @takes_format)
+      return "" unless found.spans_found?
+
+      @drawn.texts.each_with_index do |name, i|
+        value = name == "format" ? found.part_value(i) : nil
+        return value unless value.nil?
+      end
+      found.extension_text
+    end
+
+    # Puts what a block of config/routes.rb gets as the path's parameters into
+    # out, as Rails: the route's defaults, the extension or the format they
+    # name, and the segments.
+    def fill_path_params(out, captured, extension)
+      fill_defaults(out, extension)
+      out.set_value("format", extension.dup) unless extension.empty?
+      captured.each_key { |name| out.set_value(name, captured[name].to_s.dup) }
+      nil
     end
 
     # The captured ":name" segments when verb and path match, nil otherwise.
@@ -273,7 +349,10 @@ module Cybertrain
     # `/posts/.json` do not match `/posts/:id`.
     def match(verb, path_segments)
       return nil unless takes_verb?(verb)
-      return text_match(Route.text_of(path_segments)) if @by_text
+      if @by_text
+        mark = Route.slash_mark(path_segments)
+        return text_match(Route.text_of(path_segments, mark), mark)
+      end
       return glob_match(path_segments) if @glob >= 0
       return nil unless path_segments.size == @segments.size
 
@@ -378,7 +457,10 @@ module Cybertrain
     # false`. A function of the segments, not state left by #match: a
     # Route is shared by every request thread.
     def matched_extension(path_segments)
-      return text_extension(Route.text_of(path_segments)) if @by_text
+      if @by_text
+        mark = Route.slash_mark(path_segments)
+        return text_extension(Route.text_of(path_segments, mark), mark)
+      end
       return "" unless @takes_format && !path_segments.empty?
 
       given = path_segments[path_segments.size - 1]
@@ -481,16 +563,30 @@ module Cybertrain
     # @param ctx [Context]
     # @return [Route, nil]
     def matched_route(ctx)
+      first_route(ctx)
+    rescue RegexpError
+      # A constraint of the application takes too many steps for this path,
+      # after which nobody knows whose it is: a later route may be one that
+      # the guarded route was to keep it from. So it is no route's.
+      ctx.taken_route = nil
+      nil
+    end
+
+    def first_route(ctx)
       request = ctx.request
       segments = request.path_segments
       verb = request.method
       text = ""
+      mark = ""
       @routes.each do |route|
         if route.by_text?
           next unless route.takes_verb?(verb)
 
-          text = Route.text_of(segments) if text.empty?
-          captured = route.text_match(text)
+          if text.empty?
+            mark = Route.slash_mark(segments)
+            text = Route.text_of(segments, mark)
+          end
+          captured = route.text_match(text, mark)
         else
           captured = route.match(verb, segments)
         end
@@ -499,9 +595,11 @@ module Cybertrain
         # Before the check, which may ask for them.
         former = ctx.route_params
         ctx.route_params = captured
+        ctx.taken_route = route
         return route if route.request_allowed?(ctx)
 
         ctx.route_params = former
+        ctx.taken_route = nil
       end
       nil
     end
@@ -547,17 +645,23 @@ module Cybertrain
     # The handler of a redirect route (`get "/old", to: redirect("/new")`):
     # answers `status` with `Location: target`, each `%{name}` in target
     # replaced by the route's `:name` segment, escaped (Router.escape_segment),
-    # and an empty body. A `%{name}` the route lacks becomes "" (gen refuses
-    # one when it draws the route).
+    # `%{format}` by the path's extension, and an empty body. A `%{name}` the
+    # route lacks becomes "" (gen refuses one when it draws the route).
     # @param ctx [Context]
     # @param target [String] `"/posts/%{id}"`
     # @param status [Integer] 301, 302, ... 308
     # @return [nil]
     def self.redirect_to(ctx, target, status)
-      Router.redirect_by__routes(ctx, Router.filled_target(target, ctx.route_params), status)
+      address = Router.filled_target(target, Router.path_params__routes(ctx))
+      # The host is the application's own text, if there is one.
+      return Router.redirect_away(ctx, address, status) if target.start_with?("//") || RedirectTarget.scheme?(target)
+
+      # Values that are not there may leave "//" at its start.
+      Router.redirect_by__routes(ctx, address, status)
     end
 
     # `target` with each `%{name}` replaced.
+    # @param captured [Params]
     def self.filled_target(target, captured)
       text = target.to_s # a fresh String for the byte reads (NOTES rule 62)
       out = +""
@@ -571,8 +675,8 @@ module Cybertrain
         end
         out << text[i, open - i].to_s
         key = text[open + 2, close - open - 2].to_s
-        value = captured[key]
-        out << Router.escape_path(value.to_s) unless value.nil?
+        value = captured[key].to_s
+        out << Router.escape_path(value) unless value.empty?
         i = close + 1
       end
       "#{out}"
@@ -584,38 +688,65 @@ module Cybertrain
       return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
 
       request = ctx.request
-      target = path.empty? ? request.path : Router.filled_target(path, ctx.route_params)
+      target = path.empty? ? request.path : Router.filled_target(path, Router.path_params__routes(ctx))
       target = "/#{target}" unless target.start_with?("/")
       query = request.query_string
       target = "#{target}#{target.include?("?") ? "&" : "?"}#{query}" unless query.empty?
       unless host.empty? && protocol.empty? && port.empty?
         scheme = protocol.empty? ? request.scheme : protocol.split(":").first.to_s
         name = host.empty? ? request.host : host
-        number = port.empty? && host.empty? ? "#{request.port}" : port
+        # The request's own unless it is the standard one, which another
+        # scheme has not.
+        number = port
+        own = !port.empty? || host.match?(/[^:]:\d+\z/)
+        number = "#{request.port}" unless own || request.port == (request.scheme == "https" ? 443 : 80)
         number = "" if number == (scheme == "https" ? "443" : "80")
         target = "#{scheme}://#{name}#{number.empty? ? "" : ":#{number}"}#{target}"
+        return Router.redirect_away(ctx, target, status)
       end
       Router.redirect_by__routes(ctx, target, status)
     end
 
-    # The end of every redirect: to `target`, an address or a path.
+    # To what a block answers, or a path: one that starts with a "/" stays on
+    # this host, whatever a value in it holds ("//other.example", "/\\other"),
+    # as `redirect_to` keeps it. A whole address is the block's own choice.
+    # @raise [UnsafeRedirectError]
     def self.redirect_by__routes(ctx, target, status)
       return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
 
       address = "#{target}"
-      address = "/#{address}" unless address.start_with?("/") || address.match?(/\A[A-Za-z][A-Za-z0-9+.\-]*:/)
+      address = "/#{address}" unless address.start_with?("/") || RedirectTarget.scheme?(address)
+      whole = !address.start_with?("/")
+      if RedirectTarget.misread?(address) || !(whole || RedirectTarget.internal?(address, ""))
+        raise UnsafeRedirectError, "Unsafe redirect to #{RedirectTarget.shown(address)} from config/routes.rb: a path has " \
+                                   "one \"/\" in front and no \"\\\", and another host is written with its scheme"
+      end
+      Router.redirect_away(ctx, address, status)
+    end
+
+    # To `address` as it is.
+    def self.redirect_away(ctx, address, status)
+      return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
+
       response = ctx.response
       response.redirect(address, status)
       response.body = ""
       nil
     end
 
-    # The segments of the request's route, for a block of config/routes.rb.
+    # What a block of config/routes.rb gets as the path's parameters.
     # @return [Params]
     def self.path_params__routes(ctx)
       out = Params.new
+      route = ctx.taken_route
       captured = ctx.route_params
-      captured.each_key { |name| out.set_value(name, captured[name].to_s.dup) }
+      if route.nil?
+        captured.each_key { |name| out.set_value(name, captured[name].to_s.dup) }
+      else
+        # As in #call: none for an agent's request.
+        extension = ctx.agent_call.nil? ? route.matched_extension(ctx.request.path_segments) : ""
+        route.fill_path_params(out, captured, extension)
+      end
       out
     end
 
