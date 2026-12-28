@@ -99,16 +99,6 @@ module Cybertrain
                doc: models
 
         # --- classes
-        define "models.base_class", :rewrite, :S,
-               found: "`class ApplicationRecord`", write: "delete the file",
-               doc: "docs/guide/migrating-from-rails.md"
-        define "models.base_class_body", :rewrite, :M,
-               found: "code in `ApplicationRecord` or another abstract class",
-               write: "a concern in app/models/concerns that each model includes",
-               doc: associations
-        define "models.superclass", :rewrite, :S,
-               found: "`class Article < ApplicationRecord`", write: "`class Article`",
-               doc: "docs/guide/migrating-from-rails.md"
         define "models.namespaced", :rewrite, :M,
                found: "a model in a namespace (`Push::Subscription`)",
                write: "the class of the table's name, in app/models itself: `PushSubscription` for " \
@@ -121,8 +111,10 @@ module Cybertrain
                silent: "every row reads as a plain `Room`",
                doc: associations
         define "models.sti_declaration", :rewrite, :M,
-               found: "an association, `validate`, `enum` or another declaration in an STI subclass",
-               write: "move it to the table's model; a subclass takes scopes, callbacks, plain `validates` and methods",
+               found: "an association, `enum`, uniqueness, `encrypts` or another declaration of the table in an " \
+                      "STI subclass",
+               write: "move it to the table's model; a subclass takes scopes, callbacks, the other validations, " \
+                      "`attribute`, `normalizes` and methods",
                doc: associations
         define "models.table_name", :rewrite, :M,
                found: "`self.table_name =`, `table_name_prefix`",
@@ -151,17 +143,14 @@ module Cybertrain
                found: "`Current.set`, `resets`, `before_reset`",
                write: "assign, and set the old value back in `ensure`",
                doc: "docs/design.md"
-        define "models.class_self", :rewrite, :S,
-               found: "`class << self` in a model", write: "`def self.x`",
-               silent: "the generator does not read the block",
-               doc: "cybertrain/generator/model_scan.rb"
-        define "models.class_methods_module", :rewrite, :S,
-               found: "`module ClassMethods` in a concern", write: "`class_methods do`",
-               doc: "cybertrain/generator/concern_scan.rb"
         define "models.included_hook", :rewrite, :S,
-               found: "`def self.included(base)`", write: "`extend ActiveSupport::Concern` and `included do`",
-               silent: "the generator does not read the hook's declarations",
-               doc: "cybertrain/generator/concern_scan.rb"
+               found: "`def self.included(base)` that does more than extend `ClassMethods` and open the class",
+               write: "`extend ActiveSupport::Concern`, `included do` and `class_methods do`",
+               doc: associations
+        define "models.module_call", :rewrite, :M,
+               found: "an `include` of a module that a method makes (`include Search[:title]`)",
+               write: "a concern, and a class method that names what differs",
+               doc: associations
         define "models.active_model", :unsupported, :M,
                found: "`ActiveModel::Model`, `Validations` and others on a plain class",
                write: "by hand: `attr_accessor`, `initialize`, and `valid?` with an Array of errors",
@@ -186,23 +175,20 @@ module Cybertrain
                doc: associations
         define "models.association_default", :rewrite, :S,
                found: "`belongs_to ..., default:`",
-               write: "`before_validation { |r| r.creator_id = Current.user.id if r.creator_id.to_i == 0 }`",
+               write: "`before_validation(on: :create) { self.creator ||= Current.user }`",
                doc: associations
         define "models.association_restrict", :rewrite, :M,
                found: "`dependent: :restrict_with_error`, `:restrict_with_exception`, `:destroy_async`",
                write: "without `dependent:` a foreign key refuses the delete; a check in the action gives the message",
                doc: associations
         define "models.association_option", :rewrite, :S,
-               found: "an association option that is not offered (`inverse_of:`, `autosave:`, `primary_key:`, ...)",
-               write: "drop it, or write a method for what it did; the generator names the options it takes",
+               found: "an association option that is not offered (`inverse_of:`, `autosave:`, `primary_key:`, ...), " \
+                      "or not with the others (`class_name:` with `through:`)",
+               write: "drop it, or write a method for what it did; `cybertrain gen` names the options it takes",
                doc: associations
         define "models.association_class", :rewrite, :S,
-               found: "`class_name:` with a namespace",
+               found: "`class_name:` with a namespace or a leading `::`",
                write: "the flat class name: `class_name: \"PushSubscription\"`",
-               doc: "cybertrain/generator/model_scan.rb"
-        define "models.declaration_shape", :rewrite, :S,
-               found: "a declaration over several lines or in parentheses",
-               write: "one line: `has_many :comments, dependent: :destroy`",
                doc: "cybertrain/generator/model_scan.rb"
         define "models.nested_through", :rewrite, :M,
                found: "`has_many through:` an association that is itself a `through:`",
@@ -228,85 +214,54 @@ module Cybertrain
                doc: associations
 
         # --- validations and callbacks
-        define "models.validates_of", :rewrite, :S,
-               found: "`validates_presence_of` and its kin", write: "`validates :title, presence: true`",
-               doc: models
         define "models.validation_lambda", :rewrite, :S,
-               found: "a lambda or a list in `if:`, `unless:`, `in:` of a validation",
-               write: "name one method: `validates ..., if: :published?`",
+               found: "a rule in a form that is not read: `uniqueness: { conditions: }`, `length: { in: -> { } }`, " \
+                      "a condition in a String",
+               write: "`validate :title_is_free`, and a method that adds the error",
                doc: models
-        define "models.validate_block", :rewrite, :S,
-               found: "`validate do ... end`", write: "`validate :name`, and the method",
-               doc: models
-        define "models.concern_include", :rewrite, :S,
-               found: "`include ::Name` in a concern", write: "`include Name`; a concern of the same name in a " \
-                                                              "namespace gets another one first",
-               doc: "cybertrain/generator/concern_scan.rb"
         define "models.validator_class", :rewrite, :S,
-               found: "`ActiveModel::Validator`, `ActiveModel::EachValidator`",
-               write: "`Cybertrain::RecordValidator`, `Cybertrain::EachValidator`, in app/validators",
+               found: "a subclass of one of Rails' own validators (`ActiveModel::Validations::PresenceValidator`)",
+               write: "`class FilledValidator < ActiveModel::EachValidator`, with the check written out",
                doc: models
         define "models.attachment_validation", :check, :S,
-               found: "`validates` on an attached file",
-               write: "`validate :cover_attached`, and a method that adds the error: no guide shows a rule on an " \
-                      "attachment",
+               found: "`attached:`, `content_type:`, `size:` and the like on an attached file, the rules of a gem",
+               write: "`presence: true` for `attached: true`; `validate :cover_is_an_image`, and a method that adds " \
+                      "the error, for the others",
                doc: models
-        define "models.callback_method", :rewrite, :S,
-               found: "a callback that names a method (`after_save :notify`)",
-               write: "`after_save { |r| r.notify }`, and `notify` public",
-               doc: "docs/compatibility.md"
-        define "models.callback_lambda", :rewrite, :S,
-               found: "a callback given a lambda or an object",
-               write: "`after_create_commit { |message| message.room.push_later }`",
-               doc: "docs/compatibility.md"
-        define "models.callback_self", :rewrite, :S,
-               found: "a callback block that uses `self`",
-               write: "`before_create { |r| r.code = Code.new }`",
-               silent: "in the compiled program the block's `@x` reads nil",
-               doc: "docs/compatibility.md"
-        define "models.callback_condition", :rewrite, :S,
-               found: "`if:`, `unless:` on a callback, or `on:` on another than `after_commit`",
-               write: "test inside the block; `on: :create` of a validation callback is `if r.new_record?`",
-               doc: models
-        define "models.callback_twice", :rewrite, :S,
-               found: "a callback declared again, in the class or in a subclass",
-               write: "declare it once",
-               silent: "it runs twice: Rails keeps the last declaration alone",
-               doc: associations
         define "models.callback_missing", :rewrite, :M,
-               found: "`around_save`, `after_initialize`, `after_find`, `skip_callback` and others",
-               write: "a `before_` and an `after_` callback, or a method that callers use in place of `new` or `save`",
-               doc: "cybertrain/model.rb"
+               found: "`set_callback`, `run_callbacks`, `define_model_callbacks` and others",
+               write: "the callbacks a model has (`before_save`, `around_save`, ...), or a method that calls the " \
+                      "steps in turn",
+               doc: models
+        define "models.declaration_form", :rewrite, :S,
+               found: "a declaration in a form that `cybertrain gen` does not read: in a loop, with computed names, " \
+                      "with an option it has not",
+               write: "a line of its own with the names written out; gen says for each line what to write",
+               doc: models
 
         # --- the other declarations
         define "models.scope_shape", :rewrite, :S,
-               found: "a scope over several lines, with keywords or with `lambda`",
-               write: "one line, `scope :recent, ->(n) { ... }`, or a class method",
+               found: "a scope with a block of methods, or one that is given no lambda",
+               write: "`scope :recent, ->(n) { ... }`; the methods of the block as scopes or class methods",
                doc: models
-        define "models.scope_result", :check, :M,
-               found: "a scope that answers something other than a relation",
-               write: "a class method",
+        define "models.scope_name", :rewrite, :S,
+               found: "a scope with the name of a method that every relation has (`preloaded`, `for`)",
+               write: "another name, also where it is called",
                doc: models
         define "models.default_scope", :rewrite, :M,
                found: "`default_scope`", write: "a scope that the callers name",
                doc: "cybertrain/model.rb"
         define "models.enum_values", :rewrite, :S,
-               found: "an `enum` whose labels are computed or over several lines",
-               write: "one line of literals: `enum :role, { member: 0, admin: 1 }`",
-               doc: models
-        define "models.enum_keywords", :rewrite, :S,
-               found: "`enum role: [...]`", write: "`enum :role, [...]`",
-               doc: models
-        define "models.normalizes", :rewrite, :S,
-               found: "`normalizes` with `it`, a method or several lines",
-               write: "`normalizes :email, with: -> email { email.strip.downcase }`",
+               found: "an `enum` whose labels are computed or stand in another file, or with a lambda in `default:`",
+               write: "the labels in the line, or in a constant of the class: `enum :role, { member: 0, admin: 1 }`",
                doc: models
         define "models.attribute", :rewrite, :S,
-               found: "`attribute` without a type, with another type or a lambda default",
-               write: "`attribute :name, :integer, default: 0`; an override of a column's type becomes a method",
+               found: "`attribute` with a type of the application's own, `:time` or an option other than `default:`",
+               write: "one of the types that gen names (`:string`, `:integer`, `:json`, ...), and a method for the " \
+                      "rest",
                doc: models
         define "models.store", :rewrite, :M,
-               found: "`store`, `serialize`, `store_accessor` with a prefix",
+               found: "`store`, `serialize`",
                write: "a json column and `store_accessor :settings, :theme`; data stored as YAML is converted first",
                doc: models
         define "models.has_json", :rewrite, :M,
@@ -326,9 +281,9 @@ module Cybertrain
         define "models.bcrypt", :rewrite, :S,
                found: "`BCrypt::Password`", write: "`Cybertrain::Password.verify?(password, digest)`",
                doc: models
-        define "models.token_block", :rewrite, :S,
-               found: "`generates_token_for` whose block reads the record as `self`",
-               write: "a block that takes it: `generates_token_for(:email) { |user| user.email }`",
+        define "models.token_key", :check, :S,
+               found: "`generates_token_for`",
+               write: "nothing in the code; let the links that Rails sent run out, or send them again",
                silent: "links that Rails sent stop working: CyberTrain signs with a key of its own",
                doc: "docs/guide/authentication.md"
         define "models.token", :rewrite, :M,
@@ -336,19 +291,12 @@ module Cybertrain
                write: "`Cybertrain::Token.issue(purpose, id, seconds, bound_to)` and `Token.valid?`; links sent by " \
                       "Rails stop working",
                doc: "cybertrain/token.rb"
-        define "models.with_options", :rewrite, :S,
-               found: "`with_options`", write: "the options on each line",
-               silent: "the generator does not read the lines inside it",
-               doc: "cybertrain/generator/model_scan.rb"
-        define "models.alias_attribute", :rewrite, :S,
-               found: "`alias_attribute`", write: "`def subject = title`; queries take the column",
-               doc: "cybertrain/model.rb"
-        define "models.other_macro", :rewrite, :M,
-               found: "`attr_readonly`, `composed_of` and others", write: "methods of the model",
-               doc: "cybertrain/model.rb"
+        define "models.composed_of", :rewrite, :M,
+               found: "`composed_of`", write: "a method that builds the value, and a writer",
+               doc: models
         define "models.broadcasts", :rewrite, :S,
                found: "`broadcasts_refreshes`, `broadcasts_to`",
-               write: "`after_commit { |r| Cybertrain::Stream.broadcast_refresh_to(...) }`",
+               write: "`after_commit { Cybertrain::Stream.broadcast_refresh_to(...) }`",
                doc: "docs/guide/realtime.md"
 
         # --- attached files and rich text

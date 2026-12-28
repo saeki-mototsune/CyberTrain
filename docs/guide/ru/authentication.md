@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication пишет вход в код приложения, как Rails 8, плюс то, что даёт Devise: сброс пароля, подтверждение, блокировку, админов."
-source_sha256: 1d15e9b8bc44b7a7d5f67440c09869c51d1ce3c1f6bc024a3ab914918c75ecf4
+source_sha256: 258cd7f816eb3c19f9097c62d3af9ce000f7a8ddbccc78522dae4cf61dc130e5
 ---
 # Аутентификация
 
@@ -11,7 +11,7 @@ source_sha256: 1d15e9b8bc44b7a7d5f67440c09869c51d1ce3c1f6bc024a3ab914918c75ecf4
 Генератор — это пакет spin [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication). Добавьте его в приложение и запустите с нужными параметрами:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication                  # публичная страница регистрации
 cybertrain generate authentication --invite-only    # без регистрации: пользователи из командной строки или /setup
 cybertrain generate authentication --confirmable    # (в любом режиме) новые адреса подтверждаются по почте

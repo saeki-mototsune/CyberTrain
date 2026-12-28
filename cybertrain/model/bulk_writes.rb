@@ -689,6 +689,23 @@ module Cybertrain
       cells
     end
 
+    # A bulk write's row, and its rows, with each value as the model of `rel`
+    # normalizes it.
+    def self.normal_row__bulk(row, rel)
+      cells = Model.bulk_empty_row
+      PermittedParams.assignable(row).each do |k, v|
+        cells[k.to_s] = Relation.normalized_value__norm(rel, k.to_s, v)
+      end
+      cells
+    end
+
+    def self.normal_rows__bulk(rows, rel)
+      out = [Model.bulk_empty_row]
+      out.clear
+      Model.bulk_given(rows).each { |row| out << Model.normal_row__bulk(row, rel) }
+      out
+    end
+
     # A bulk write's row, and its rows, for the STI class `name`: its `type`
     # is the class unless the row says another.
     def self.sti_row__bulk(row, name)

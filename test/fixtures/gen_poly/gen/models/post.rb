@@ -174,6 +174,18 @@ class Post < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @title = @title.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @comments_preloaded = nil
+    @note_loaded = false
+    @note_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -370,7 +382,7 @@ class Post < Cybertrain::Model
   end
 
   def destroy_dependents
-    CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).destroy_all
+    CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).destroy_dependent__assoc
     NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id).update_all(notable_id: nil, notable_type: nil)
     nil
   end

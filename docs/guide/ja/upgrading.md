@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: e6c40306aa52c7e1a6ef8c4deb124613ff3722d5b8f2136c1d90ca541d4ea200
+source_sha256: 1f0bd25357147f1a23de668a92e07404567f00a58b0cf50edfbec15bf2829341
 ---
 # アップグレード
 
@@ -92,7 +92,7 @@ git diff gen/
 ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
 続けて、ジェネレーターを実行します：
@@ -200,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
 ```
 
 次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：
@@ -214,6 +214,8 @@ require "cybertrain/generator/agent"
 ```ruby bin/<app>.rb（抜粋）
 require "cybertrain/agent"
 ```
+
+このパッケージの古いバージョンがあるアプリケーションは、`v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.1 では、scaffold が今書く `params.expect(:id)` のところで gen が止まります。
 
 この機能をやめるときは、ルートから `agent:` をすべて取り除いて `spin run gen` を実行します。`gen/agent.rb` は、`bin/gen.rb` にもう行がなくても削除されます。トークンのモデルは `Cybertrain::Agent` を名指しするので、それがアプリケーションにある間は、パッケージとその行を残してください。`bin/gen.rb` の行は、パッケージより先に取り除きます。
 
@@ -247,10 +249,12 @@ require "cybertrain/generator/mailbox"
 ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
-`spin.toml` でこのパッケージが `v0.1.0` のアプリケーションは、このバージョンと一緒に `v0.1.1` に上げる必要があります。`spin.toml` に `ref = "v0.1.1"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
+`spin.toml` でこのパッケージが古いバージョンのアプリケーションは、このバージョンと一緒に `v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
+
+古いジェネレーターが書いたコードはそのまま残り、このバージョンでは、アップロードされたファイルをパスワードとして受け取ることがあります。そのときのパスワードは、ファイルの名前とサイズを表すテキストで、他人が推測できます。ファイルを送れるのは、そのパスワードを設定する本人だけです。前と同じオプションで `cybertrain generate authentication` をもう一度実行し、表示されるコンサーン `Authentication` とコントローラーの差分を、まとめて適用してください。
 
 <!-- list: points -->
 - オプションは変わりません。パッケージがないと、コマンドは上の行を表示し、何も書き出さずに終了ステータス 1 で終わります。
@@ -340,6 +344,10 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 モデルに自分で書いた `update!`、`destroy!`、`generate_token_for`、`find_by_token_for` という名前のメソッドは、フレームワークの同名のメソッドを置き換えることになります。
 
+`record.dup` は、Rails と同じく、元の値を持つ新しいレコードになりました。id、エラー、`created_at`、`updated_at` はなく、`save` は行を挿入します。0.6.1 では、保存済みのレコードのコピーは同じレコードのままで、保存すると元の行を上書きしていました。app/、lib/、test/ でレコードに対する `.dup` を検索し、その行を変えたいところではレコード自身を使ってください。添付ファイル、リッチテキスト、保存を待つネストしたレコードは元のレコードに残り、`attr_readonly` の属性はコピーに設定できます。`has_secure_token` のトークンはほかの値とともにコピーされます。カラムが一意なら、保存の前に nil にしてください。
+
+`accepts_nested_attributes_for` の子は、親とともに一度だけ検証されるようになりました。以前は、保存のときにもう一度検証されていました。子の `before_validation` は一度だけ実行され、親の `save(validate: false)` は、子のルールが拒む子も保存します。子のルールとコールバックから見た親は、データベースの行ではなく、保存中のレコードです。
+
 クエリメソッドは Rails と同じ動きになりました（[条件と検索](models.md#conditions-and-finders)）。0.6.1 で動いていた呼び出しの中には、結果が変わるものがあります。app/、lib/、test/ で次のそれぞれを探してください：
 
 1. **`order` を 2 回呼ぶところ。** 2 回目は最初の並び順を置き換えていましたが、後ろに足されるようになりました。スコープ `recent` に並び順があると、`Article.recent.order(:title)` はスコープの並び順が先になります。`reorder(:title)` と書いてください。`order(nil)` と `order("")` は並び順を取り除かなくなったので、`reorder(nil)` と書きます。`order_sql` も足すようになりました。置き換えるには `reorder(Arel.sql("..."))` と書いてください。
@@ -360,6 +368,54 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 16. **`find("1abc")`** は、Rails と同じく id が 1 のレコードを返します。以前は `Cybertrain::RecordNotFound` になっていました。全体が数でなければならないところでは、先に確かめてください。
 17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
 18. **STI のサブクラスに対する一括書き込み。** `Admin.insert_all(rows)` と `Admin.upsert_all(rows)` は、`type` を書いていない行の `type` に `Admin` を書き込むようになりました。`insert` と `upsert` も同じです。以前の `insert_all` は nil のままにしていたので、`Admin.all` はその行を見つけませんでした。`upsert_all` は衝突した行にも `type` を書き込みます（`update_only:` に含めなければ書き込みません）。そのため、別のクラスの既存の行は `Admin` に変わります。以前は元の `type` のままでした。`conflict:` を渡した `upsert` が変えるのは、`update:` に書いたものだけです。`type` のない行を書くなら、テーブルのモデルに対して呼んでください（`User.insert_all`）。
+19. **一括書き込みの `normalizes`。** `insert_all`、`upsert_all`、`insert`、`upsert` は、`save` と同じく正規化した値を保存するようになりました。以前は渡された値をそのまま保存していました。以前に書いた行には、`where` では見つからない値が残っている場合があります。`User.normalize_value_for` を使って書き直してください。
+
+### 0.6.1 から：モデルの宣言
+
+モデルが Rails の書き方を受け付けます：`class Article < ApplicationRecord`、名前、ブロック、条件付きのコールバック、複数の行にわたるスコープと enum、`validates_presence_of`、`alias_attribute` です（[モデルのファイル](models.md#the-models-file)、[コールバック](models.md#callbacks)）。0.6 用に書いたものは、`class Article` や `before_save { |article| ... }` も含めて、そのまま動きます。書き直しは要りません。`cybertrain generate` は `< ApplicationRecord` と書くようになりました。`app/models/application_record.rb` のないアプリケーションがそれを足す必要はありません。クラスは gen が作ります。
+
+`spin run gen` を実行してください。0.6 の `gen/` のファイルはこのリリースでは動きません。そのうえで次のものを探してください。いくつかの行は、Rails での意味を持つようになりました。
+
+コールバックと保存：
+
+<!-- list: points -->
+- **保存、バリデーション、touch、destroy、コミットのどれかにコールバックのあるモデルは、トランザクションの中で保存します。** `after_save` や `after_create` の例外は書き込みを取り消します。これまでは残りました。SQLite ではコールバックが走る間、書き込みロックを持ち続けるので、その中の HTTP の呼び出しやほかの遅い仕事はジョブに移してください。
+- **concern のコールバックは、その `include` の行の位置で走ります。** これまではモデル自身のものの後でした。順序が大事なら `include` を動かしてください。モデルとそのサブクラスの両方が concern を include するときは、一度だけ走ります。
+- **`dependent: :destroy` の子が自分の `destroy` を止めると、`destroy` は false を返します**。`destroy!` は例外を出します。これまで親は削除されていました。
+- コールバックが保存を止めると、`save!` は `Cybertrain::RecordNotSaved` を出します。モデルが上書きした `save` は呼ばなくなりました。
+- **引数のあるコールバックのブロックでは、レシーバーのない名前はクラスのものです。** レコードにもクラスにもない名前は gen が拒否し、レコードの名前があるとブロックはレコードのメソッドになります。レコードのものは `article.title`、クラスのものは `Article.title` と書いてください。
+- モデルのメソッドにない名前を挙げたコールバックは gen が拒否します。
+
+スコープと enum：
+
+<!-- list: points -->
+- **本体が二つ以上のクエリを作るか、何度も走るブロックの中でクエリを作るスコープは、先にリレーションを絞らなくなりました。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` は、どちらかに合う行を返します。これまでは、一つめに合い、かつどちらかに合う行でした。
+- **クエリのあとで nil を返すスコープ**（`find_by(...)`、`where(...).first`）は、スコープの前のリレーションを返します。
+- ラベルが定数で、その定数を二度設定するか、分岐の中で設定するか、（どの名前を通してでも）その場で変える enum は gen を止めます。定数は一度だけ設定してください。
+- `validates!` はモデルのメソッドになったので、スコープの名前には使えません。
+
+バリデーション：
+
+<!-- list: points -->
+- **`minimum:`、`is:`、`in:`、`within:` のある `length:` は nil を拒否します。** `allow_nil: false` か `allow_blank: false` と並べた `maximum:` も同じです。値がなくてもよいところには `allow_nil: true` を足してください。
+- **ルールは、その名前で読めるものを調べます。** カラムだけでなく、関連、添付ファイル、メソッド、`attr_accessor` も対象です。`validates :author, presence: true` はこれまで必ず失敗しましたが、author があれば通ります。`attr_accessor` への `length:` はこれまで失敗しませんでしたが、これからは拒否します。カラムのリーダーをモデルのファイルで定義し直していれば、ルールはそれを読みます(`numericality` は別です)。どこにもない名前があると gen は止まります。
+- **false は空の値です。** 空の Array、空の Hash、Unicode の空白も同じです。boolean の `presence: true` は false を拒否するので、`inclusion: { in: [true, false] }` と書いてください。`absence: true` は false を通し、`allow_blank: true` は false を飛ばします。`presence: true` のある NOT NULL の json カラムは `{}` を拒否します。[エージェント](agents.md)のツールも、こうした boolean を必須にします。
+- **`numericality` は代入されたままの値を調べます。** `"abc"`、`"12abc"`、true は拒否します。これまでは 0、12、1 が保存されました。`only_integer: true` では `3.7` と `"1e2"` も拒否します。`" 3 "` と `"1_000"` は数値ですが、Rails と同じく `only_integer:` の整数ではありません。こうしたルールのあるカラムは、`post.views = "3"` のあとすぐ数値として読めます。拒否された値はフォームに入力されたまま表示され、0 に `"x"` を代入すると変更と見なされます。decimal は scale に丸めた値で比べるので、scale 2 の `"0.001"` は 0 より大きくありません。
+- **`format: { with: }` は nil を `""` として読みます。** 空のテキストを通すパターンは nil も通します。通してはいけないところには `presence: true` を足してください。
+- `errors.add(:title, :blank)` は辞書のメッセージを加えます。これまでは Symbol を加えていました。
+- `valid?([:a, :b])` は `ArgumentError` を出します。コンテキストは一つずつ渡してください。
+
+属性と concern：
+
+<!-- list: points -->
+- **`normalizes` が効くクエリが増えました**：`where.not`、Array のそれぞれの値、Range の両端、`update_all` です。これらのために値を自分で正規化していたコードは、もう要りません。
+- `reload` は、カラムではない `attribute` を既定値に戻します。
+- **NULL にできる integer、float、decimal カラムでは、空白だけのテキストは nil です。** `""` と同じです。これまでは 0 でした。
+- **`concerns/` の外にあり、入れ子のクラスの下に `extend ActiveSupport::Concern` と書いたモジュールは concern になり**、その宣言が効きます。これまで gen は見過ごしていました。別のモジュールの中で、クラス、定数、メソッドの下にあるコンサーンも同じです。
+- **クラスのファイルの中や、別のコンサーンと並べて書いたコンサーンに `included` か `class_methods` のブロックがあると、gen が止まります。** これまでそのブロックは失われていました。モジュールを専用のファイルに移してください。
+- **コンサーンの `included` ブロックに書いた属性の宣言が、モデルに届くようになりました**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、添付ファイル、`has_rich_text`、`accepts_nested_attributes_for`、`self.locking_column =` です。これまで gen は何も言わずに見過ごしていたので、効いていなかった行がないか確かめてください。
+- **同じ名前のクラスメソッドがモデルとコンサーンにあれば、Ruby と同じくモデルのものが使われます。** これまではコンサーンのものが置き換えていました。
+- `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
 
 ### 0.6.1 から：ビュー
 
@@ -605,7 +661,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

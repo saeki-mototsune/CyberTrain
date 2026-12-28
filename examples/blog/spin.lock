@@ -11,16 +11,16 @@ ref = "9cc08ecfd41be22f3b54208090fcb94bd17a3083"
 requested = "v0.1.0"
 
 [lock.cybertrain-agent]
-version = "0.1.1"
+version = "0.1.2"
 git = "https://github.com/saeki-mototsune/cybertrain-agent"
-ref = "c72781094b301a3a2a57ede8defdd737bf86cdd5"
-requested = "v0.1.1"
+ref = "869da94ea3122e59331b592c214936e3dfd911bf"
+requested = "v0.1.2"
 
 [lock.cybertrain-authentication]
-version = "0.1.1"
+version = "0.1.2"
 git = "https://github.com/saeki-mototsune/cybertrain-authentication"
-ref = "3fa2e6e43f17def2958d66790c0209e2159c1997"
-requested = "v0.1.1"
+ref = "dbe8ff78384a09c8f6aefca2f9c8ba5e9884dff0"
+requested = "v0.1.2"
 
 [lock.spinel-http]
 version = "0.4.0"

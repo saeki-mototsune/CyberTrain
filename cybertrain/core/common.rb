@@ -68,6 +68,7 @@ require "cybertrain/config"
 require "cybertrain/error_reporter"
 require "cybertrain/token"
 require "cybertrain/feature"
+require "cybertrain/db/stream_table"
 require "cybertrain/application"
 require "cybertrain/main"
 

@@ -1,0 +1,4 @@
+ok   each name of RECORD_METHODS is a method of a record
+ok   each method that Cybertrain::Model documents for an application is in RECORD_METHODS
+ok   RuleScan reads the options that Validator asks a record for
+3 tests, 3 assertions, 0 failures

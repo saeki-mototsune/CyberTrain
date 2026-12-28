@@ -90,13 +90,34 @@ class User < Cybertrain::Model
     @name__saved_was = @name__was
     @avatar__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @avatar__assigned = false
+    @avatar__undone = nil
     @avatar__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
     @avatar__is_preloaded = false
     @photos__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @photos__assigned = false
+    @photos__undone = nil
     @photos__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
     @photos__is_preloaded = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @name = @name.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @avatar__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @avatar__assigned = false
+    @avatar__undone = nil
+    @avatar__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @avatar__is_preloaded = false
+    @photos__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @photos__assigned = false
+    @photos__undone = nil
+    @photos__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @photos__is_preloaded = false
+    nil
   end
 
   def load_row(row)
@@ -357,16 +378,46 @@ class User < Cybertrain::Model
 
   def save_attachments__storage
     if @avatar__assigned
+      @avatar__undone = @avatar__attached if tracked__transaction?
       @avatar__assigned = false
       Cybertrain::Storage.save_pending(base_model_name__sti, id, "avatar", @avatar__attached)
       @avatar__is_preloaded = false
       @avatar__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     end
     if @photos__assigned
+      @photos__undone = @photos__attached if tracked__transaction?
       @photos__assigned = false
       Cybertrain::Storage.save_pending(base_model_name__sti, id, "photos", @photos__attached)
       @photos__is_preloaded = false
       @photos__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    end
+    nil
+  end
+
+  def upload_attachments__storage
+    Cybertrain::Storage::KeysInTransaction.upload_early(@avatar__attached) if @avatar__assigned
+    Cybertrain::Storage::KeysInTransaction.upload_early(@photos__attached) if @photos__assigned
+    nil
+  end
+
+  def settle_attachments__storage(committed)
+    files = @avatar__undone
+    unless files.nil?
+      unless committed || @avatar__assigned
+        @avatar__attached = files
+        @avatar__assigned = true
+      end
+      @avatar__is_preloaded = false
+      @avatar__undone = nil
+    end
+    files = @photos__undone
+    unless files.nil?
+      unless committed || @photos__assigned
+        @photos__attached = files
+        @photos__assigned = true
+      end
+      @photos__is_preloaded = false
+      @photos__undone = nil
     end
     nil
   end

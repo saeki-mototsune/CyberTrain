@@ -428,7 +428,32 @@ class Post < Cybertrain::Model
     @author_profile_preloaded = nil
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @title = @title.dup unless @title.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @author_id__was = nil
+    @author_id__saved_was = @author_id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @author_loaded = false
+    @author_loaded_key = 0
+    @author_record = nil
+    @taggings_preloaded = nil
+    @comments_preloaded = nil
+    @notes_preloaded = nil
+    @tags_preloaded = nil
+    @author_profile_preloaded = nil
+    @tags__ids_pending = Array.new(0) { 0 }
+    @tags__ids_replace = false
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
+    nil
   end
 
   def load_row(row)
@@ -731,7 +756,7 @@ class Post < Cybertrain::Model
   end
 
   def destroy_dependents
-    CommentRelation.new("comments").where(post_id: @id).destroy_all
+    CommentRelation.new("comments").where(post_id: @id).destroy_dependent__assoc
     nil
   end
 
@@ -883,8 +908,22 @@ class Post < Cybertrain::Model
     else
       @tags__ids_pending.each { |x| add_tags__assoc(x) }
     end
+    if tracked__transaction?
+      @tags__ids_undone = @tags__ids_undone.nil? ? @tags__ids_pending : @tags__ids_undone + @tags__ids_pending
+      @tags__ids_undone_replace = true if @tags__ids_replace
+    end
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @tags__ids_undone.nil?
+      @tags__ids_pending = @tags__ids_undone + @tags__ids_pending unless committed
+      @tags__ids_replace = true if @tags__ids_undone_replace && !committed
+    end
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
     nil
   end
 end

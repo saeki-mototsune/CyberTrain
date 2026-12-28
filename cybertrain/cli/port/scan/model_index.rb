@@ -29,6 +29,7 @@ module Cybertrain
 
         def initialize(source)
           @source = source
+          @around = {}.compare_by_identity
           @entries = source.files(*FILES).flat_map { |path| source.guard(path) { entries_in(path) } || [] }
           @by_name = @entries.group_by(&:name)
           @entries.each { |entry| entry.kind = source.guard(entry.path) { kind(entry) } || :plain }
@@ -88,6 +89,10 @@ module Cybertrain
           Ast.positional(call).first&.then { |argument| Ast.literal(argument) }
         end
 
+        # The keywords of a declaration, with those of the `with_options`
+        # around it: name => value node.
+        def options(call) = (@around[call] || {}).merge(Ast.keywords(call))
+
         # A constant that names a model, seen from +scope+.
         def model?(name, scope = "") = %i[base model sti].include?(find(name, scope)&.kind)
 
@@ -120,16 +125,36 @@ module Cybertrain
           end
         end
 
-        # The receiverless calls of a class body, and of the blocks that
-        # hold declarations of their own.
-        def declarations(body)
+        # The receiverless calls of a class body, and of the blocks and the
+        # conditions that hold declarations of their own.
+        def declarations(body, around = {}, options = nil)
           statements(body).flat_map do |child|
-            next [] unless child.is_a?(Prism::CallNode) && child.receiver.nil?
-            next [child] unless Ast.block?(child) && %i[included with_options].include?(child.name)
-
-            [child, *declarations(child.block.body)]
+            case child
+            when Prism::IfNode, Prism::UnlessNode
+              next [child.statements, child.respond_to?(:subsequent) ? child.subsequent : nil]
+                   .flat_map { |part| declarations(part, around, options) }
+            when Prism::CallNode then calls_in(child, around, options)
+            else []
+            end
           end
         end
+
+        # +options+: the parameter of the `with_options` block around the call,
+        # which it may name (`with_options(if: :x) { |posts| posts.has_many :a }`).
+        def calls_in(call, around, options)
+          return declarations(call.block.body, around, options) if loop?(call)
+          return [] unless call.receiver.nil? || (options && call.receiver.slice == options)
+
+          @around[call] = around if around.any?
+          return [call] unless Ast.block?(call) && %i[included with_options].include?(call.name)
+
+          inside = call.name == :with_options ? around.merge(Ast.keywords(call)) : around
+          list = call.block.parameters
+          name = list.parameters&.requireds&.first&.slice if list.is_a?(Prism::BlockParametersNode)
+          [call, *declarations(call.block.body, inside, name)]
+        end
+
+        def loop?(call) = Ast.block?(call) && call.receiver && call.name.start_with?("each")
 
         def kind(entry, seen = [])
           return module_kind(entry) if entry.node.is_a?(Prism::ModuleNode)

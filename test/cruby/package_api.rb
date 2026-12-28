@@ -194,4 +194,29 @@ test "Gen's controller, concern and model scans" do
   refute GEN::CollectionEmitter.writable_through?(none)
 end
 
+# cybertrain-agent asks which nested attributes are a has_many's before gen has
+# read the models.
+test "Gen's validated models of an application, read as gen reads them" do
+  Cybertrain::Schema.reset!
+  assert Cybertrain::Schema.current.nil?
+  Cybertrain::Schema.define do |s|
+    s.create_table("posts") { |t| t.string "title" }
+    s.create_table("comments") { |t| t.integer "post_id" }
+  end
+  schema = Cybertrain::Schema.current
+  app("app/models/post.rb" => "class Post < Cybertrain::Model\n  has_many :comments\n  accepts_nested_attributes_for :comments\nend\n",
+      "app/models/comment.rb" => "class Comment < Cybertrain::Model\n  belongs_to :post\nend\n",
+      "db/schema.rb" => "create_table \"posts\"\ncreate_table \"comments\"\n") do |root|
+    places = GEN::SchemaPlaces.in_app(root)
+    assert_equal "db/schema.rb:2: ", places.at("comments", "")
+    models = GEN::ModelValidation.validate_all(schema, GEN::ModelScan.scan_dir("#{root}/app/models"), places)
+    assert_equal %w[Comment Post], models.map(&:model)
+    assert_equal [[:has_many, "comments"]], models[1].plans.map { |plan| [plan.kind, plan.name] }
+  end
+  assert_equal "", GEN::ValidatedModel.placeholder.model
+  assert_equal ["a: \"b, c\"", "d"], GEN::ModelScan.call_parts("a: \"b, c\", d", "", "a: \"    \", d")
+ensure
+  Cybertrain::Schema.reset!
+end
+
 Cybertrain::Test.run!

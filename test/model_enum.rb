@@ -265,12 +265,12 @@ test "fixtures take a label or a stored value, and refuse anything else" do
 end
 
 test "the scan refuses what it cannot read, and the validation what clashes" do
-  assert_equal "app/models/user.rb:2: write enum with the attribute first: enum :role, [...] (the keyword form " \
-               "`enum name: [...]` is not supported, as in Rails 8)", enum_refusal("enum role: [:a]")
+  # The form before Rails 8.
+  assert_equal "", enum_refusal("enum role: [:a], _prefix: true")
   assert_equal "app/models/user.rb:2: enum :role: unknown option scope: (enum takes prefix:, suffix:, scopes:, " \
                "instance_methods:, default: and validate:)", enum_refusal("enum :role, [:a], scope: false")
-  assert_equal "app/models/user.rb:2: enum: expected the list's closing ], got the end of the line (write the " \
-               "enum on one line)", enum_refusal("enum :role, [:a,")
+  assert_equal "app/models/user.rb:2: gen cannot read this declaration: what line 3 opens or closes has no " \
+               "counterpart it finds", enum_refusal("enum :role, [:a,")
   assert_equal "app/models/user.rb:2: enum :role: default: :b is not one of its labels",
                enum_refusal("enum :role, [:a], default: :b")
   assert_equal "app/models/user.rb:2: enum :role: the values must be all Integers or all Strings",

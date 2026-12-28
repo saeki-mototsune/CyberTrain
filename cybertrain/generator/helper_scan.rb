@@ -131,7 +131,7 @@ module Cybertrain
       def self.scan_dir(dir)
         modules = HelperScan.no_helper_modules
         SourceText.ruby_files(dir).each do |path|
-          scan_source(path, File.read(path)).each { |m| modules << m }
+          scan_source(path, SourceText.ruby_text(path)).each { |m| modules << m }
         end
         check_duplicates(modules)
         modules

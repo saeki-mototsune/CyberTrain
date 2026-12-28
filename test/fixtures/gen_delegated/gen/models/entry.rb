@@ -212,6 +212,24 @@ class Entry < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @entryable_type = @entryable_type.dup
+    @title = @title.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @entryable_type__was = ""
+    @entryable_type__saved_was = @entryable_type__was
+    @entryable_id__was = 0
+    @entryable_id__saved_was = @entryable_id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @entryable_loaded = false
+    @entryable_loaded_key = 0
+    @entryable_record = nil
+    @entryable_loaded_type = ""
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @entryable_type = Cybertrain::Cast.str(row["entryable_type"])
@@ -537,7 +555,7 @@ class Entry < Cybertrain::Model
 
   def destroy_dependents
     rec__entryable = self.entryable
-    rec__entryable.destroy unless rec__entryable.nil?
+    rec__entryable.destroy! unless rec__entryable.nil?
     nil
   end
 

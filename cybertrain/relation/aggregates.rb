@@ -24,6 +24,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def pluck_str(column)
+      column = own_column__alias(column)
       found = pluck_rows("pluck_str", column)
       name = Key.string_of(column)
       enum = enum_column?(name)
@@ -49,6 +50,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def pluck_int(column)
+      column = own_column__alias(column)
       check_not_exact("pluck_int", Key.string_of(column))
       found = pluck_rows("pluck_int", column)
       out = Array.new(0) { 0 }
@@ -66,6 +68,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def pluck_float(column)
+      column = own_column__alias(column)
       check_not_exact("pluck_float", Key.string_of(column))
       found = pluck_rows("pluck_float", column)
       out = Array.new(0) { 0.0 }
@@ -124,6 +127,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def count_by(column)
+      column = own_column__alias(column)
       group = Relation.own_column("count_by", column)
       found = repeats_records__order? ? grouped_records__sql(group) : grouped_cell("COUNT", group, "*")
       name = Key.string_of(column)
@@ -412,6 +416,7 @@ module Cybertrain
 
     # What a pluck selects: a column, or `Arel.sql(text)` as it stands.
     def cell_sql__pluck(method, column)
+      column = own_column__alias(column)
       case column
       when SqlLiteral
         check_exact_sql(method, column.text__literal)
@@ -423,6 +428,7 @@ module Cybertrain
     # One aggregate over one column: SUM(`col`), MIN(`col`), ... (see
     # aggregate_expr).
     def aggregate_cell(method, func, column)
+      column = own_column__alias(column)
       check_not_exact(method, Key.string_of(column))
       aggregate_expr(func, Relation.own_column(method, column))
     end
@@ -474,12 +480,15 @@ module Cybertrain
 
     # grouped_cell over two column names, both checked.
     def grouped_by(method, func, group, column)
+      column = own_column__alias(column)
       check_not_exact(method, Key.string_of(column))
       grouped_exact(method, func, group, column)
     end
 
     # grouped_by for any column (ExactDecimal's sum_decimal_by).
     def grouped_exact(method, func, group, column)
+      column = own_column__alias(column)
+      group = own_column__alias(group)
       key = Relation.own_column(method, group)
       value = Relation.own_column(method, column)
       exact_keys(grouped_cell(func, key, value), Key.string_of(group))
@@ -665,7 +674,7 @@ module Cybertrain
     def cell_type__pluck(column)
       case column
       when SqlLiteral then :sql
-      else column_type(Key.string_of(column))
+      else column_type(column_name__alias(Key.string_of(column)))
       end
     end
 

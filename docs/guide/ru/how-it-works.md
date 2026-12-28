@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 36cc9256e658c9c09ddffbf8486da378dd596d0ee7a7c84365b2844284e4e584
+source_sha256: 94d5d3b2e9c433e5028ff5bc349c2c68dcee9dcc7a1603e96e74e46a57ba667c
 ---
 
 # Как это работает
@@ -69,7 +69,7 @@ Regexp или heredoc объявлением не является.
 | `app/controllers/**/*.rb` | колбэки и их пропуски, `with_options`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `allow_browser`, `protect_from_forgery`, `include` concern’а и каждое `@x =` в методе, включая каждую цель множественного присваивания | да, кроме `include` |
 | `app/controllers/**/*.rb`, действия, которые маршрут открывает через `agent:` | имена в их `permit` или `expect` ([Что gen отклоняет](agents.md#what-gen-refuses)) | да |
 | `app/controllers/concerns`, `app/models/concerns` | блок `included do` с объявлениями включающего класса, блок `class_methods do` и методы | как в классе |
-| `app/models/*.rb` | ассоциации, `scope`, `enum`, `validates` и родственные ему, `attribute` и другие макросы уровня класса, а также публичные `def` без параметров | только `validates` |
+| `app/models/*.rb` | ассоциации, `scope`, `enum`, `validates` и родственные ему, `attribute`, колбэки и другие макросы уровня класса, класс из `class X < Y`, а также публичные `def` без параметров | да |
 | `app/models/current.rb` | `attribute` | да |
 | `app/helpers/**/*.rb` | публичные `def` и их параметры | список параметров |
 | `app/components/**/*.rb` | строка класса (прямой наследник `Cybertrain::Component` или `ApplicationComponent`), публичные `def`, именованные параметры `initialize` и `@x =` | список параметров |
@@ -80,10 +80,12 @@ Regexp или heredoc объявлением не является.
 Объявление пишется так:
 
 - Оно начинает отдельную строку в теле класса: не после `;`, не в строке
-  `class`, не в блоке `each`. После него может идти комментарий.
+  `class`, не в блоке `each`: там может стоять только `validates` модели.
+  После него может идти комментарий.
 - Его имена записаны явно, как Symbol: на их месте не может быть String,
-  константы, `*NAMES` или `%i[...]`. `validates` принимает и их, кроме случаев,
-  когда gen нужно имя атрибута (`uniqueness:`, `confirmation:`, `acceptance:`).
+  константы, `*NAMES` или `%i[...]`. Колбэки модели принимают также String и
+  `*%i[...]`, а её `validates` — всё перечисленное, но для `confirmation:` и
+  `acceptance:` имя атрибута должно быть записано явно.
 - Там, где таблица это разрешает, оно продолжается на следующей строке, если
   заканчивается запятой или оставляет скобку открытой.
 - Код вокруг него имеет обычные отступы. Концом класса, модуля или метода gen
@@ -126,7 +128,7 @@ app/models/post.rb:9: gen reads scope only at the start of a line of its own in 
 - `helper_method` или `layout`, вызванные из вашего собственного метода класса,
   ничего не делают.
 
-Существует ли то, что названо в объявлении или шаблоне (метод колбэка, действие
+Существует ли то, что названо в объявлении или шаблоне (метод колбэка контроллера, действие
 маршрута, партиал, хелпер, перевод), gen не смотрит. Это делает
 `cybertrain check`, перед каждой сборкой и каждым запуском тестов
 ([Проверка приложения](check.md)).
@@ -531,7 +533,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | minitest / RSpec | Тестовые классы в духе Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) и фикстуры, которые `spin run gen` переписывает в одну программу, `cybertrain test` запускает её под CRuby, а `cybertrain test --compiled` — скомпилированной; раннеры на основе рефлексии не могут работать при AOT-компиляции ([Тестирование приложения](testing.md)) |
 | Полный бэктрейс при исключении | Класс, сообщение, место `raise` (`file:line:in 'Class#method'`), строка запроса, имя/строка шаблона — релизная сборка Spinel хранит только кадр места `raise` и ни одного для собственной ошибки встроенного метода (`nil.foo`) |
 | `before_action`, `rescue_from`, `layout -> { }` | То же самое, блоки и лямбды выполняются от имени контроллера; тот, что читает локальную переменную вокруг себя, отклоняется ([Колбэки](requests.md#callbacks)) |
-| `before_save { normalize }` (неявный `self`) | `before_save { \|record\| record.normalize }` — колбэк модели получает запись: под Spinel `@x` в сохранённом блоке, выполненном через `instance_exec`, читается как nil, без ошибки |
+| `class Article < ApplicationRecord` с колбэками, валидациями, скоупами и перечислениями | То же самое: `spin run gen` читает их в записи Rails ([Файл модели](models.md#the-models-file)), а объявление, которое прочитать не может, отклоняет, называя строку. Блок или лямбда, которым нужна запись, становятся методом, поэтому те, что читают локальную переменную вокруг, отклоняются ([Колбэки](models.md#callbacks)) |
 | `ActiveSupport::Concern`, включаемый во время выполнения | Concerns в `app/controllers/concerns` и `app/models/concerns`, которые `spin run gen` разворачивает во включающие классы; `include` называет concern, а имя метода `class_methods` в concern модели не может совпадать со scope модели или с методом класса, который есть у каждой модели ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — вложенные блоки получают маппер явно |
 | `resource :session` | Те же шесть действий в `SessionsController`; блок (`do \|session\| ... end`) добавляет маршруты-члены и вложенные ресурсы ([Маршрутизация](requests.md#routing)) |
@@ -543,7 +545,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` — массив строк, сопоставляемых по подстроке без учёта регистра (без Regexp и лямбд); применяется к логу запросов и странице ошибок в режиме разработки ([Фильтруемые параметры](configuration.md#configuration-and-environment-variables)) |
 | Множество адаптеров баз данных | SQLite через FFI или MySQL 8.0 через собственный клиент фреймворка; один на сборку, его выбирает точка входа, которую подключает `bin/NAME.rb` ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` возвращает значение блока; `raise ActiveRecord::Rollback`; точки сохранения `requires_new: true` | То же, с `Cybertrain::DB::Rollback`; блок получает соединение ([Транзакции](models.md#transactions)) |
-| `has_many :through`, enum, STI, полиморфные ассоциации | STI — подкласс модели, различаемый по столбцу `type` таблицы ([Наследование с одной таблицей](associations.md#single-table-inheritance)); enum пишется `enum :role, %i[...]` с опциями Rails ([Перечисления](models.md#enums)); `has_many`, `has_one` и `belongs_to` выводятся из внешних ключей или однострочных объявлений, с `dependent:`, `counter_cache:`, одноуровневым `has_many ... through:`, который пишет через промежуточную модель, и читающим `has_one ... through:`, `delegated_type`, полиморфными `belongs_to ... polymorphic: true` и `has_many ... as:` и вложенными `includes` ([Ассоциации](associations.md)) |
+| `has_many :through`, enum, STI, полиморфные ассоциации | STI — подкласс модели, различаемый по столбцу `type` таблицы ([Наследование с одной таблицей](associations.md#single-table-inheritance)); enum пишется `enum :role, %i[...]` с опциями Rails ([Перечисления](models.md#enums)); `has_many`, `has_one` и `belongs_to` выводятся из внешних ключей или объявлений, с `dependent:`, `counter_cache:`, одноуровневым `has_many ... through:`, который пишет через промежуточную модель, и читающим `has_one ... through:`, `delegated_type`, полиморфными `belongs_to ... polymorphic: true` и `has_many ... as:` и вложенными `includes` ([Ассоциации](associations.md)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters` | Типизированные варианты: `pluck_int` и ему подобные, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)` ([Запросы помимо `where`](models.md#querying-beyond-where)) |
 | `where`, `order`, `merge`, `find_or_create_by`, `find_each` и другие методы запроса | Та же запись, кроме немногих форм из раздела [Формы, которые вызывают ошибку](models.md#forms-that-raise); метод цепочки меняет сам relation, на котором вызван, поэтому для ветвления берите `dup` |
 | Любое имя столбца; ассоциация может затенить `errors` | Только идентификаторы ASCII; столбец, названный как метод фреймворка или ключевое слово Ruby, генерируется как `<column>_column`, конфликтующая ассоциация — под запасным именем ([Имена столбцов](models.md#column-names)) |

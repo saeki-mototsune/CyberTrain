@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: d11ad46289309305606c53d43be3d0b2cf19a07d657829f1c3e022449c27eb58
+source_sha256: f65cdb575a916c45906684f5cbaeda120681c3450d3347e55ef2373dfae85779
 ---
 # Migrer depuis Rails
 
@@ -222,7 +222,7 @@ Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle appl
 Ajoutez le paquet cybertrain-authentication et lancez son générateur&nbsp;:
 
 ```shell terminal — le répertoire de l’application CyberTrain
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -286,7 +286,7 @@ end
 <!-- list: points -->
 - Routes&nbsp;: les blocs imbriqués reçoivent le mapper, `resources :posts do |posts| posts.resources :comments end`&nbsp;; une contrainte est une classe qui répond à `matches?`, pas une lambda, et il n’y a pas de `mount` ([Routage](requests.md#routing)).
 - Contrôleurs&nbsp;: la ligne de la classe, `def new` et les callbacks restent, avec leurs blocs, leurs lambdas et leurs conditions&nbsp;; un bloc ne peut pas lire une variable locale autour de lui ([Callbacks](requests.md#callbacks)). Les concerns vivent dans `app/controllers/concerns` et sont développées à la construction ([Concerns](requests.md#concerns-and-helper_method)).
-- Modèles&nbsp;: les colonnes et les associations issues des clés étrangères viennent de `db/schema.rb`, donc un fichier de modèle contient les validations, les scopes, les callbacks et les méthodes&nbsp;; `class Article` n’a pas besoin de superclasse. `where`, `order`, `merge`, les recherches et les parcours par lots gardent leur écriture, à quelques formes près ([Formes qui lèvent une erreur](models.md#forms-that-raise)). Les requêtes qui renvoient une valeur ont une forme typée, `pluck_int`, `maximum_int` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)). Une méthode de chaînage modifie la relation sur laquelle elle est appelée&nbsp;: quand deux requêtes partent de la même, écrivez `base.dup.where(...)`. `has_secure_password` et `generates_token_for` restent tels quels, sauf que le bloc du jeton reçoit l’enregistrement ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
+- Modèles&nbsp;: `ApplicationRecord`, les validations, les scopes, les énumérations, les callbacks, les attributs et les concerns restent tels qu’ils sont écrits&nbsp;; gen indique la ligne des quelques formes qu’il ne prend pas ([Le fichier du modèle](models.md#the-models-file)). Parmi elles&nbsp;: `default_scope`, la lambda de scope ou l’`inverse_of:` d’une association, et un `attribute` d’un type à vous. Vos propres validateurs vont dans `app/validators` et s’exécutent après les règles intégrées. Une règle sur une association ou une méthode la lit, comme dans Rails&nbsp;; sur un nom auquel rien ne répond, elle arrête gen. `where`, `order`, `merge`, les recherches et les parcours par lots gardent leur écriture, à quelques formes près ([Formes qui lèvent une erreur](models.md#forms-that-raise)). Les requêtes qui renvoient une valeur ont une forme typée, `pluck_int`, `maximum_int` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)). Une méthode de chaînage modifie la relation sur laquelle elle est appelée&nbsp;: quand deux requêtes partent de la même, écrivez `base.dup.where(...)`. `has_secure_password` et `generates_token_for` restent tels quels ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
 - Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).

@@ -222,6 +222,34 @@ class AgentToken < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @name = @name.dup
+    @token_digest = @token_digest.dup
+    @token_prefix = @token_prefix.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @user_id__was = 0
+    @user_id__saved_was = @user_id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @token_digest__was = ""
+    @token_digest__saved_was = @token_digest__was
+    @token_prefix__was = ""
+    @token_prefix__saved_was = @token_prefix__was
+    @expires_at__was = nil
+    @expires_at__saved_was = @expires_at__was
+    @last_used_at__was = nil
+    @last_used_at__saved_was = @last_used_at__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @user_loaded = false
+    @user_loaded_key = 0
+    @user_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @user_id = Cybertrain::Cast.int(row["user_id"])

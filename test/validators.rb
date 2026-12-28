@@ -397,6 +397,36 @@ test "one validates line for two attributes, under if:" do
   assert_equal ["is invalid"], thing.errors[:slug]
 end
 
+# The messages of the rules of one `validates` line for a record.
+def messages_of(thing, context, line)
+  thing.errors.clear
+  Cybertrain::Validator.build_all([:note, line]).each { |v| v.validate(thing, context) }
+  thing.errors.full_messages
+end
+
+test "if: and unless: take an Array of methods, and a rule's Hash has conditions of its own" do
+  thing = Thing.new
+  blank = ["Note can't be blank"]
+  both = { presence: true, if: [:needs_note?, :strict?], unless: [:draft_mode?] }
+  thing.needs_note = true
+  assert_equal [], messages_of(thing, :create, both)
+  thing.strict = true
+  assert_equal blank, messages_of(thing, :create, both)
+  thing.draft_mode = true
+  assert_equal [], messages_of(thing, :create, both)
+  thing.draft_mode = false
+  either = { presence: true, unless: [:draft_mode?, :strict?] }
+  assert_equal [], messages_of(thing, :create, either)
+  thing.strict = false
+  assert_equal blank, messages_of(thing, :create, either)
+  # The rule's own if: and on: in place of the line's.
+  own = { presence: { message: "is needed", if: :draft_mode?, on: :update }, if: :needs_note?, on: :create }
+  assert_equal [], messages_of(thing, :update, own)
+  thing.draft_mode = true
+  assert_equal ["Note is needed"], messages_of(thing, :update, own)
+  assert_equal [], messages_of(thing, :create, own)
+end
+
 test "run_custom_validations runs after the declared rules with the context" do
   thing = Thing.new(name: "admin", handle: "root")
   assert thing.valid?
@@ -420,7 +450,7 @@ end
 
 test "the rules of D145 refuse malformed options when declared" do
   [
-    [{ absence: { x: 1 } }, "validates: absence: takes true or false"],
+    [{ absence: { x: 1 } }, "validates: absence: takes true or allow_nil:, allow_blank:, on:, message:, if:, unless:, strict:, except_on: (got x:)"],
     [{ comparison: true }, "validates: comparison: takes a Hash of options"],
     [{ comparison: {} }, "validates: comparison: takes one of greater_than:"],
     [{ comparison: { more_than: 1 } }, "validates: comparison: takes greater_than:"],
@@ -444,16 +474,112 @@ end
 test "a Time is neither a list for in: nor a member of one" do
   mixed = { "at" => Time.utc(2026, 1, 1), "n" => 2, "list" => [1, 2] }
   msg = assert_raises("ArgumentError") { Cybertrain::Validator.new(:rating, :inclusion).apply_list(:in, mixed["at"]) }
-  assert_equal "validates: inclusion: in: takes an Array or an Integer Range", msg
+  assert_equal "validates: inclusion: in: takes an Array or a Range", msg
   ranged = Cybertrain::Validator.new(:rating, :inclusion)
   ranged.apply_list(:in, 1..5)
   assert ranged.listed?(mixed["n"])
   refute ranged.listed?(mixed["at"])
-  refute ranged.listed?(mixed["list"])
+  # Each item of a list has to be in the Range, as in Rails.
+  assert ranged.listed?(mixed["list"])
+  refute ranged.listed?([1, 9])
   listed = Cybertrain::Validator.new(:rating, :inclusion)
   listed.apply_list(:in, mixed["list"])
   assert listed.listed?(mixed["n"])
   refute listed.listed?(mixed["at"])
+end
+
+# Whether a value is in the in: of an inclusion.
+def member?(within, value)
+  rule = Cybertrain::Validator.new(:note, :inclusion)
+  rule.apply_list(:in, within)
+  rule.listed?(value)
+end
+
+test "in: takes a Range of any ends, and compares as Rails does" do
+  assert member?(1.5..2.5, 2)
+  assert member?(1.5..2.5, 2.5)
+  refute member?(1.5...2.5, 2.5)
+  refute member?(1.5.., 1)
+  assert member?(..1.5, -3)
+  refute member?(..1.5, nil)
+  days = Date.new(2026, 1, 1)..Date.new(2026, 1, 31)
+  assert member?(days, Date.new(2026, 1, 31))
+  refute member?(days, Date.new(2026, 2, 1))
+  assert member?(Date.new(2026, 1, 1).., Date.new(2030, 2, 1))
+  assert member?(Time.at(10)...Time.at(20), Time.at(19))
+  refute member?(Time.at(10)...Time.at(20), Time.at(20))
+  assert member?("a".."c", "b")
+  # include?, not cover?.
+  refute member?("a".."c", "bb")
+  assert member?("08".."11", "10")
+  refute member?("a"..."c", "c")
+  refute member?("a".."c", 1)
+  refute member?(1..3, "2")
+end
+
+test "in: takes a list of true, false, nil and numbers" do
+  assert member?([true, false], false)
+  refute member?([true, false], nil)
+  assert member?([nil, "a"], nil)
+  assert member?([1.5, 2], 2.0)
+  refute member?([1], true)
+  refute member?([Date.new(2026, 1, 1)], Date.new(2026, 1, 2))
+  assert member?([Date.new(2026, 1, 1)], Date.new(2026, 1, 1))
+end
+
+test "a rule's list, Range or Regexp stands for its Hash" do
+  thing = Thing.new(note: "zz")
+  assert_equal ["Note is not included in the list"], messages_of(thing, :create, { inclusion: %w[a b] })
+  assert_equal ["Note is too long (maximum is 1 character)"], messages_of(thing, :create, { length: 0..1 })
+  assert_equal ["Note is invalid"], messages_of(thing, :create, { format: /a/ })
+  assert_includes assert_raises("ArgumentError") { Thing.validates(:name, presence: [1]) }, "presence: takes true or a Hash"
+end
+
+test "numericality odd:, even:, in: and only_numeric:" do
+  thing = Thing.new(note: "3")
+  assert_equal ["Note must be even"], messages_of(thing, :create, { numericality: { even: true } })
+  assert_equal [], messages_of(thing, :create, { numericality: { odd: true, in: 1..3 } })
+  assert_equal ["Note must be in 1..2"], messages_of(thing, :create, { numericality: { in: 1..2 } })
+  assert_equal ["Note is not a number"], messages_of(thing, :create, { numericality: { only_numeric: true } })
+end
+
+test "message: is filled, or is a key; length's rules have their own" do
+  thing = Thing.new(note: "long")
+  assert_equal ["Note long is over 2"],
+               messages_of(thing, :create, { length: { maximum: 2, too_long: "%{value} is over %{count}" } })
+  assert_equal ["Note no: Note"], messages_of(thing, :create, { length: { maximum: 2, message: "no: %{attribute}" } })
+  assert_equal ["Note can't be blank"], messages_of(thing, :create, { exclusion: ["long"], message: :blank })
+end
+
+test "except_on: skips its contexts" do
+  thing = Thing.new
+  assert_equal [], messages_of(thing, :update, { presence: true, except_on: [:update] })
+  assert_equal ["Note can't be blank"], messages_of(thing, :create, { presence: true, except_on: :update })
+end
+
+test "an option that names a method is asked for each record" do
+  thing = Thing.new(note: "7", qty: 5)
+  assert_equal ["Note must be less than 5"], messages_of(thing, :create, { numericality: { less_than: :qty } })
+  thing.qty = 9
+  assert_equal [], messages_of(thing, :create, { numericality: { less_than: :qty } })
+  assert_equal ["Note is too short (minimum is 9 characters)"], messages_of(thing, :create, { length: { minimum: :qty } })
+end
+
+test "validates_length_of and the others are the rules of validates" do
+  built = Cybertrain::Validator.build_of(:length, [:note, :name, { maximum: 2, on: :create }])
+  assert_equal "note:length name:length", built.map { |v| "#{v.attr}:#{v.kind}" }.join(" ")
+  thing = Thing.new(note: "abc")
+  built.each { |v| v.validate(thing, :update) }
+  assert thing.errors.empty?
+  built[0].validate(thing, :create)
+  assert_equal ["Note is too long (maximum is 2 characters)"], thing.errors.full_messages
+end
+
+test "validation_context is the context of the validation under way" do
+  thing = Thing.new
+  assert_nil thing.validation_context
+  thing.valid?(:publish)
+  assert_nil thing.validation_context
 end
 
 # Last: it adds rules to Thing. What gen/concerns.rb writes for a model

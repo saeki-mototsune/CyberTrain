@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 835a4e458cab69888d683c9a6d62f40c1aedd1610f52dad6b9b3f08aa9e99667
+source_sha256: 6c31ad73607309396d4a3a14bd2604e78b856cae0fd818e79a1b6a2343a15d59
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -15,7 +15,7 @@ cybertrain db migrate
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_one_attached :avatar
   has_many_attached :photos
 end
@@ -354,7 +354,7 @@ import "trix"
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
   has_rich_text :content
 end
 ```

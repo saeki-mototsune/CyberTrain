@@ -1274,6 +1274,32 @@ test "run_gen answers gen's status and its output" do
   end
 end
 
+# gen says of a half-written file only what it could not match; the page and
+# the log start with what Ruby says of it.
+test "run_gen puts Ruby's syntax error for a file gen names before gen's own words" do
+  gen = <<~RUBY
+    $stderr.puts "/gems/cybertrain/generator/closure_lift.rb:9:in `refuse': ./app/models/article.rb:2: no counterpart"
+    $stderr.puts "app/models/comment.rb:1: is fine, app/models/gone.rb:1 is not there"
+    exit 1
+  RUBY
+  with_runner({ gen: gen }) do |runner, _listener, root|
+    FileUtils.mkdir_p(File.join(root, "app/models"))
+    File.write(File.join(root, "app/models/comment.rb"), "class Comment\nend\n")
+    model = File.join(root, "app/models/article.rb")
+    File.write(model, "class Article\n  half = (1 +\nend\n")
+    ok, output = runner.run_gen
+    refute ok
+    assert output.start_with?("SyntaxError: app/models/article.rb:"), output
+    assert_equal 1, output.scan("SyntaxError").size
+    assert_includes output, "no counterpart"
+    assert_includes runner.err.string, "=> gen failed:\nSyntaxError: app/models/article.rb:"
+
+    File.write(model, "class Article\nend\n")
+    _, output = runner.run_gen
+    refute output.include?("SyntaxError"), output
+  end
+end
+
 # A gen that hangs: it starts a grandchild in its process group, writes
 # both PIDs to "gen-pids", and sleeps; with the file "stubborn" both ignore
 # TERM.

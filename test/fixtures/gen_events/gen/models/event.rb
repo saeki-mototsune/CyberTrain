@@ -410,13 +410,68 @@ class Event < Cybertrain::Model
     @slots_preloaded = nil
     @badge_loaded = false
     @badge_record = nil
+    @busy__nested = false
     @slots__nested = Array.new(0) { Slot.new }
     @slots__nested_destroy = Array.new(0) { Slot.new }
+    @slots__nested_saved = nil
+    @slots__nested_destroyed = nil
     @badge__nested = Array.new(0) { Badge.new }
     @badge__nested_destroy = Array.new(0) { Badge.new }
+    @badge__nested_saved = nil
+    @badge__nested_destroyed = nil
     @badge__nested_replaced = Array.new(0) { Badge.new }
+    @badge__nested_unlinked = nil
     @notify = Cybertrain::Cast.bool_or_nil(false)
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @name = @name.dup
+    @state = @state.dup
+    @extras__json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
+    @extras = Cybertrain::Cast.lazy_json_hash(@extras__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @venue_id__was = 0
+    @venue_id__saved_was = @venue_id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @state__was = Cybertrain::Cast.str_or_nil("draft")
+    @state__saved_was = @state__was
+    @seats__was = 10
+    @seats__saved_was = @seats__was
+    @rows__was = nil
+    @rows__saved_was = @rows__was
+    @score__was = nil
+    @score__saved_was = @score__was
+    @price__was = nil
+    @price__saved_was = @price__was
+    @open_to_all__was = false
+    @open_to_all__saved_was = @open_to_all__was
+    @held_on__was = nil
+    @held_on__saved_was = @held_on__was
+    @doors_at__was = nil
+    @doors_at__saved_was = @doors_at__was
+    @extras__was_json = Cybertrain::Cast.json_text(Cybertrain::Cast.empty_hash)
+    @extras__saved_was_json = @extras__was_json
+    @venue_loaded = false
+    @venue_loaded_key = 0
+    @venue_record = nil
+    @slots_preloaded = nil
+    @badge_loaded = false
+    @badge_record = nil
+    @busy__nested = false
+    @slots__nested = Array.new(0) { Slot.new }
+    @slots__nested_destroy = Array.new(0) { Slot.new }
+    @slots__nested_saved = nil
+    @slots__nested_destroyed = nil
+    @badge__nested = Array.new(0) { Badge.new }
+    @badge__nested_destroy = Array.new(0) { Badge.new }
+    @badge__nested_saved = nil
+    @badge__nested_destroyed = nil
+    @badge__nested_replaced = Array.new(0) { Badge.new }
+    @badge__nested_unlinked = nil
+    nil
   end
 
   def load_row(row)
@@ -1129,11 +1184,14 @@ class Event < Cybertrain::Model
         next if Cybertrain::Model.nested_destroy?(attrs)
         rec = Slot.new(Cybertrain::Model.nested_assignable(attrs))
         rec.nested_owned__nested!
+        rec.write_attribute(:event_id, @id)
+        rec.event_preload!(self)
         @slots__nested << rec
       else
         found = @id == 0 ? Array.new(0) { Slot.new } : SlotRelation.new("slots").where(event_id: @id).where(id: id).to_a
         Cybertrain::Model.nested_not_found!("Slot", id, "Event", @id) if found.empty?
         rec = found[0]
+        rec.event_preload!(self)
         if Cybertrain::Model.nested_destroy?(attrs)
           @slots__nested_destroy << rec
           next
@@ -1154,6 +1212,7 @@ class Event < Cybertrain::Model
         Cybertrain::Model.nested_not_found!("Badge", id, "Event", @id)
       end
       rec = current[0]
+      rec.event_preload!(self)
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
       @badge__nested.clear
       @badge__nested << rec
@@ -1162,6 +1221,8 @@ class Event < Cybertrain::Model
     return nil if Cybertrain::Model.nested_destroy?(attrs)
     rec = Badge.new(Cybertrain::Model.nested_assignable(attrs))
     rec.nested_owned__nested!
+    rec.write_attribute(:event_id, @id)
+    rec.event_preload!(self)
     @badge__nested.clear
     @badge__nested << rec
     current.each { |old| @badge__nested_replaced << old }
@@ -1173,32 +1234,80 @@ class Event < Cybertrain::Model
   end
 
   def validate_nested__nested(context)
-    @slots__nested.each { |rec| Cybertrain::Model.nested_errors(self, "slots", rec) unless rec.valid? }
-    @badge__nested.each { |rec| Cybertrain::Model.nested_errors(self, "badge", rec) unless rec.valid? }
+    return nil if @busy__nested
+
+    @busy__nested = true
+    begin
+      @slots__nested.each { |rec| Cybertrain::Model.nested_errors(self, "slots", rec) unless rec.valid? }
+      @badge__nested.each { |rec| Cybertrain::Model.nested_errors(self, "badge", rec) unless rec.valid? }
+    ensure
+      @busy__nested = false
+    end
     nil
   end
 
   def save_nested__nested
-    @slots__nested_destroy.each { |rec| rec.destroy }
-    @slots__nested_destroy.clear
+    return true if @busy__nested
+
+    @busy__nested = true
+    saved = false
+    begin
+      saved = save_each__nested
+    ensure
+      @busy__nested = false
+    end
+    saved
+  end
+
+  def save_each__nested
+    @slots__nested_destroy.each do |rec|
+      rec.enlist__transaction!
+      rec.destroy!
+    end
     @slots__nested.each do |rec|
       rec.write_attribute(:event_id, @id)
-      rec.save!
+      rec.event_preload!(self)
+      return false unless rec.saved_nested__nested?
     end
-    @slots__nested.clear
+    @slots__nested_saved = @slots__nested_saved.nil? ? @slots__nested : @slots__nested_saved + @slots__nested if tracked__transaction?
+    @slots__nested = Array.new(0) { Slot.new }
+    @slots__nested_destroyed = @slots__nested_destroyed.nil? ? @slots__nested_destroy : @slots__nested_destroyed + @slots__nested_destroy if tracked__transaction?
+    @slots__nested_destroy = Array.new(0) { Slot.new }
     @slots_preloaded = nil
     @badge__nested_replaced.each do |old|
-      old.destroy
+      old.enlist__transaction!
+      old.destroy!
     end
-    @badge__nested_replaced.clear
-    @badge__nested_destroy.each { |rec| rec.destroy }
-    @badge__nested_destroy.clear
+    @badge__nested_destroy.each do |rec|
+      rec.enlist__transaction!
+      rec.destroy
+    end
     @badge__nested.each do |rec|
       rec.write_attribute(:event_id, @id)
-      rec.save!
+      rec.event_preload!(self)
+      return false unless rec.saved_nested__nested?
     end
-    @badge__nested.clear
+    @badge__nested_saved = @badge__nested_saved.nil? ? @badge__nested : @badge__nested_saved + @badge__nested if tracked__transaction?
+    @badge__nested = Array.new(0) { Badge.new }
+    @badge__nested_destroyed = @badge__nested_destroyed.nil? ? @badge__nested_destroy : @badge__nested_destroyed + @badge__nested_destroy if tracked__transaction?
+    @badge__nested_destroy = Array.new(0) { Badge.new }
+    @badge__nested_unlinked = @badge__nested_unlinked.nil? ? @badge__nested_replaced : @badge__nested_unlinked + @badge__nested_replaced if tracked__transaction?
+    @badge__nested_replaced = Array.new(0) { Badge.new }
     @badge_loaded = false
+    true
+  end
+
+  def settle_nested__nested(committed)
+    @slots__nested = @slots__nested_saved + @slots__nested unless committed || @slots__nested_saved.nil?
+    @slots__nested_saved = nil
+    @slots__nested_destroy = @slots__nested_destroyed + @slots__nested_destroy unless committed || @slots__nested_destroyed.nil?
+    @slots__nested_destroyed = nil
+    @badge__nested = @badge__nested_saved + @badge__nested unless committed || @badge__nested_saved.nil?
+    @badge__nested_saved = nil
+    @badge__nested_destroy = @badge__nested_destroyed + @badge__nested_destroy unless committed || @badge__nested_destroyed.nil?
+    @badge__nested_destroyed = nil
+    @badge__nested_replaced = @badge__nested_unlinked + @badge__nested_replaced unless committed || @badge__nested_unlinked.nil?
+    @badge__nested_unlinked = nil
     nil
   end
 
@@ -1231,9 +1340,17 @@ class Event < Cybertrain::Model
     nil
   end
 
+  def reset_attributes__attribute
+    @notify = Cybertrain::Cast.bool_or_nil(false)
+    nil
+  end
+
   def notify = @notify
 
   def notify=(value)
     write_attribute(:notify, value)
   end
+
+  def open_to_all? = open_to_all == true
+  def notify? = notify == true
 end

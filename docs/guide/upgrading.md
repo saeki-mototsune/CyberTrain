@@ -176,7 +176,7 @@ package cybertrain-authentication; an application that does not have the package
 yet adds it first:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
 Then run the generator:
@@ -363,7 +363,7 @@ where it found the first use. By hand, add the package to `spin.toml`, before
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
 ```
 
 then its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
@@ -378,6 +378,10 @@ and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or
 ```ruby bin/<app>.rb (excerpt)
 require "cybertrain/agent"
 ```
+
+An application that has an older version of the package has to take `v0.1.2`:
+write `ref = "v0.1.2"` in `spin.toml` and run `cybertrain spin lock`. 0.1.1 stops
+gen at `params.expect(:id)`, which the scaffold writes now.
 
 To give agent access up, remove every `agent:` from the routes and run `spin run
 gen`, which removes `gen/agent.rb`, also when `bin/gen.rb` no longer has the
@@ -441,13 +445,20 @@ Before you run the generator, for the first time or again (with `--force`, with
 `--confirmable`, or for the upgrade from 0.4), add the package:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
-An application whose `spin.toml` has the package at `v0.1.0` has to take
-`v0.1.1` with this version: write `ref = "v0.1.1"` there and run
+An application whose `spin.toml` has the package at an older version has to take
+`v0.1.2` with this version: write `ref = "v0.1.2"` there and run
 `cybertrain spin lock`. gen refuses the `resume_session` that 0.1.0 generates
 ([Session values keep their type](#from-061-params-session-cookies-and-the-request)).
+
+Code that an older generator wrote stays as it is, and with this version it can
+take an uploaded file for a password: the password is then the file's name and
+size as text, which others can guess. Only the person who sets the password can
+send one. Run `cybertrain generate authentication` again, with the options you
+gave before, and apply the diffs it prints for the `Authentication` concern and
+the controllers together.
 
 <!-- list: points -->
 - The options are the same. Without the package the command prints the line
@@ -713,6 +724,21 @@ model an `attr_accessor`. A writer in the model's own file
 A model method of your own named `update!`, `destroy!`, `generate_token_for` or
 `find_by_token_for` now replaces one of the framework's.
 
+`record.dup` is a new record with the values of the first, as in Rails: it has
+no id, errors, `created_at` or `updated_at`, and `save` inserts a row. In 0.6.1
+the copy of a saved record was still that record, and saving it wrote over the
+row. Search app/, lib/ and test/ for `.dup` on a record, and use the record
+itself where its row is meant to change. Attachments, rich texts and nested
+records waiting for the save stay with the original, and an `attr_readonly`
+attribute can be set on the copy. A token of `has_secure_token` is copied with
+the other values: set it to nil before the save when its column is unique.
+
+The children of `accepts_nested_attributes_for` are validated once, with their
+parent, where they were validated again when they were saved: a
+`before_validation` of theirs runs once, and `save(validate: false)` on the
+parent stores a child that its rules refuse. In their rules and callbacks the
+parent is the record that is being saved, not the row.
+
 The query methods now do what Rails' do
 ([Conditions and finders](models.md#conditions-and-finders)). Some calls that
 worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
@@ -794,6 +820,111 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
     an `Admin`, where its `type` stayed as it was. `upsert` with `conflict:`
     changes only what its `update:` names. For rows without a type, call the
     table's model (`User.insert_all`).
+19. **`normalizes` in the bulk writes.** `insert_all`, `upsert_all`, `insert` and
+    `upsert` store the values as `save` does; they stored them as given. Rows
+    that they wrote before may hold a value which `where` no longer finds:
+    write them again with `User.normalize_value_for`.
+
+### From 0.6.1: model declarations
+
+Models take Rails' spellings: `class Article < ApplicationRecord`, callbacks by
+name, with blocks and conditions, scopes and enums over several lines,
+`validates_presence_of`, `alias_attribute`
+([The model's file](models.md#the-models-file), [Callbacks](models.md#callbacks)).
+What you wrote for 0.6 keeps working, `class Article` and
+`before_save { |article| ... }` included, and nothing has to be rewritten.
+`cybertrain generate` now writes `< ApplicationRecord`. An application without
+`app/models/application_record.rb` need not add it: gen makes the class.
+
+Run `spin run gen`: the files of `gen/` from 0.6 do not work with this release.
+Then look for these, since some lines now mean what they mean in Rails.
+
+Callbacks and saving:
+
+<!-- list: points -->
+- **A model with a callback on a save, a validation, a touch, a destroy or a
+  commit saves in a transaction.** An exception in `after_save` or
+  `after_create` undoes the write, which stayed before. On SQLite the write lock
+  is held while the callbacks run, so move an HTTP call or other slow work in
+  them to a job.
+- **A concern's callbacks run in the place of its `include` line**; they ran
+  after the model's own. Where the order matters, move the `include`. They run
+  once when a model and a subclass of it both include the concern.
+- **`destroy` answers false when a `dependent: :destroy` child stops its own
+  `destroy`**, and `destroy!` raises. The parent was deleted before.
+- `save!` raises `Cybertrain::RecordNotSaved` when a callback stops the save, and
+  no longer calls a `save` that the model overrides.
+- **In a callback's block with a parameter, a bare name is the class's.** gen
+  refuses a name that neither the record nor the class has, and one of the
+  record's makes the block a method of the record. Write `article.title` for the
+  record's, `Article.title` for the class's.
+- gen refuses a callback that names no method of the model.
+
+Scopes and enums:
+
+<!-- list: points -->
+- **A scope whose body makes more than one query, or one in a block that runs
+  several times, no longer narrows the relation first.**
+  `scope :mine, -> { where(a: 1).or(where(b: 2)) }` gives the rows with
+  either; it gave those that match the first and one of the two.
+- **A scope that answers nil after a query** gives the relation as it was before
+  the scope (`find_by(...)`, `where(...).first`).
+- An enum whose labels are a constant that is set twice, in a branch, or changed
+  in place, by whatever name, stops gen. Set the constant once.
+- `validates!` is a method of the model now, so no scope can have the name.
+
+Validations:
+
+<!-- list: points -->
+- **`length:` with `minimum:`, `is:`, `in:` or `within:` refuses nil**, as does
+  `maximum:` beside `allow_nil: false` or `allow_blank: false`. Add
+  `allow_nil: true` where the value may be missing.
+- **A rule reads what has its name**: an association, an attached file, a method or an
+  `attr_accessor`, not only a column. `validates :author, presence: true` always
+  failed and passes now with an author; `length:` on an `attr_accessor` never
+  failed and refuses now. A reader the model's file defines in a column's place is
+  what a rule reads (`numericality` aside), and a name nothing answers stops gen.
+- **false is blank**, and so are an empty Array, an empty Hash and Unicode's white
+  space. `presence: true` on a boolean refuses false: write
+  `inclusion: { in: [true, false] }`. `absence: true` takes false, and
+  `allow_blank: true` skips it. A NOT NULL json column with `presence: true`
+  refuses `{}`. A tool for [agents](agents.md) requires such a boolean too.
+- **`numericality` asks about the value as it was assigned.** `"abc"`, `"12abc"`
+  and true are refused, where 0, 12 and 1 were saved, and so are `3.7` and `"1e2"`
+  with `only_integer: true`. `" 3 "` and `"1_000"` are numbers, but no whole
+  numbers for `only_integer:`, as in Rails. A column with
+  such a rule reads as a number at once after `post.views = "3"`, a form shows a
+  refused value as it was typed, `"x"` over 0 is a change, and a decimal is compared as it is rounded to its
+  scale: `"0.001"` at scale 2 is not greater than 0.
+- **`format: { with: }` reads nil as `""`**, so a pattern that takes the empty text
+  takes nil. Add `presence: true` where it must not.
+- `errors.add(:title, :blank)` adds the dictionary's message; it added the Symbol.
+- `valid?([:a, :b])` raises `ArgumentError`. Ask for one context at a time.
+
+Attributes and concerns:
+
+<!-- list: points -->
+- **`normalizes` applies to more queries**: `where.not`, each value of an Array, the
+  ends of a Range, and `update_all`. Code that normalized the value itself for
+  these can stop.
+- `reload` gives an `attribute` that is no column its default again.
+- **White space alone is nil for an integer, float or decimal column that may be
+  NULL**, as `""` is. It was 0.
+- **A module outside `concerns/` that has `extend ActiveSupport::Concern` below a
+  nested class is a concern now**, and what it declares runs. gen passed over it,
+  and over a concern that stands in another module below a class, a constant or a
+  method.
+- **A concern in the file of a class, or beside another concern, stops gen** when it
+  has an `included` or a `class_methods` block, which gen lost. Move the module to a
+  file of its own.
+- **What a concern's `included` block says of the attributes reaches the model**:
+  `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, attachments,
+  `has_rich_text`, `accepts_nested_attributes_for` and `self.locking_column =`.
+  gen passed over them without a word, so look for such lines that did nothing.
+- **A class method of the model wins over a concern's of the same name**, as in
+  Ruby. The concern's replaced it.
+- `add_model_callback`, `transactional_model?` and `counter_cached?` of
+  `Cybertrain::Model` are gone. They were internal.
 
 ### From 0.6.1: views
 
@@ -1345,7 +1476,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

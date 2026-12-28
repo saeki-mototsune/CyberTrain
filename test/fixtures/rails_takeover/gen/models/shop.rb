@@ -369,6 +369,65 @@ class Shop < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @name = @name.dup
+    @code = @code.dup unless @code.nil?
+    @nickname = @nickname.dup
+    @notes = @notes.dup unless @notes.nil?
+    @opens_at = @opens_at.dup unless @opens_at.nil?
+    @badge = @badge.dup unless @badge.nil?
+    @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
+    @settings = Cybertrain::Cast.lazy_json_hash(@settings__json)
+    @extra__json = Cybertrain::Cast.pending_json_text(@extra, @extra__json)
+    @extra = Cybertrain::Cast.lazy_json_hash_or_nil(@extra__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @code__was = nil
+    @code__saved_was = @code__was
+    @nickname__was = ""
+    @nickname__saved_was = @nickname__was
+    @notes__was = nil
+    @notes__saved_was = @notes__was
+    @balance__was = nil
+    @balance__saved_was = @balance__was
+    @fee__was = 0.0
+    @fee__saved_was = @fee__was
+    @reserve__was = nil
+    @reserve__saved_was = @reserve__was
+    @ratio__was = nil
+    @ratio__saved_was = @ratio__was
+    @rating__was = nil
+    @rating__saved_was = @rating__was
+    @visits__was = 0
+    @visits__saved_was = @visits__was
+    @settings__was_json = Cybertrain::Cast.json_text(Cybertrain::Cast.empty_hash)
+    @settings__saved_was_json = @settings__was_json
+    @extra__was_json = Cybertrain::Cast.json_text(nil)
+    @extra__saved_was_json = @extra__was_json
+    @active__was = true
+    @active__saved_was = @active__was
+    @verified__was = nil
+    @verified__saved_was = @verified__was
+    @opened_on__was = nil
+    @opened_on__saved_was = @opened_on__was
+    @opens_at__was = nil
+    @opens_at__saved_was = @opens_at__was
+    @last_sale_at__was = nil
+    @last_sale_at__saved_was = @last_sale_at__was
+    @archived_at__was = nil
+    @archived_at__saved_was = @archived_at__was
+    @badge__was = nil
+    @badge__saved_was = @badge__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @posts_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])
@@ -1333,4 +1392,7 @@ class Shop < Cybertrain::Model
     end
     nil
   end
+
+  def active? = active == true
+  def verified? = verified == true
 end

@@ -455,6 +455,20 @@ class Article < Cybertrain::Model
   # @api public
   attr_accessor :body
 
+  # What `alias_attribute :subject, :title` in the model file adds: the
+  # column under its other name. `subject=`, `subject?` and the change
+  # methods (`subject_changed?`, `subject_was`, ...) come with it, and
+  # `Article.where(subject: "Hello")` and `Article.new(subject: "Hello")`
+  # take the name too.
+  # @return [String, nil]
+  # @see Cybertrain::Model.alias_attribute
+  # @api public
+  def subject = title
+
+  # @param value [Object] cast as {#title=} casts it
+  # @api public
+  def subject=(value); end
+
   # Set by the first {Cybertrain::Model#save save} when nil.
   # @return [Time, nil]
   # @api public
@@ -524,12 +538,13 @@ class Article < Cybertrain::Model
   # scope_value)` when a `scope:` is given, and `where.not(id: exclude_id)`
   # for a saved record, then `exists?`.
   #
-  # The model file's `if:` / `unless:` names and `validate :method` lines
-  # are generated too, as `validation_condition?(name)` (a `case` calling
-  # the named method, raising ArgumentError for a name the file does not
+  # The model file's `if:` / `unless:` names and `validate` lines are
+  # generated too, as `validation_condition?(name)` (a `case` calling the
+  # named method, raising ArgumentError for a name the file does not
   # declare; every model has one) and `run_custom_validations(context)` (each
-  # `validate` method in order, under its `on:` / `if:` / `unless:`); a
-  # name the model file does not define stops the generator.
+  # `validate` method in order, under its `on:` / `if:` / `unless:`). A
+  # lambda or a block there is a method that the generator makes of it, and
+  # a name that the model does not have stops the generator.
   # @example
   #   Article.new.unique_value_taken?(:title, "Hello", nil, nil, 0, false)
   # @param attr [Symbol] the column
@@ -1432,14 +1447,15 @@ end
 # A model concern's `included` body is spliced the same way into each
 # model that includes it, between
 # {Cybertrain::Model.model_concern_insert_at model_concern_insert_at}
-# (the count of the model's own `validates` calls above the `include`)
-# and {Cybertrain::Model.model_concern_insert_done model_concern_insert_done};
+# (the count of the model's own `validates` calls above the `include`, and
+# the concern's name, for the place of its callbacks) and
+# {Cybertrain::Model.model_concern_insert_done model_concern_insert_done};
 # its scopes, associations, `validate` and `encrypts` lines and its
 # instance methods count, for gen/models, as written at the `include`:
 #
 #     class Post
 #       # Visible (include Visible at app/models/post.rb:4)
-#       model_concern_insert_at(1)
+#       model_concern_insert_at(1, "Visible")
 #       validates :body, length: { maximum: 10000 }
 #       scope :visible, -> { where(hidden: 0) }
 #       model_concern_insert_done

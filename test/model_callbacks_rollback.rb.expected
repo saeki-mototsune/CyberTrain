@@ -1,0 +1,18 @@
+ok   the checked-in gen files match the emitters (fixture stale otherwise)
+ok   a file replaced in a save that raises is still there, and the new one is gone
+ok   a replaced, purged or destroyed file goes with the COMMIT of the application's transaction
+ok   an invalid or stopped save leaves no file behind
+ok   a nested record a callback stops stops the parent: false, or RecordNotSaved, and nothing written
+ok   a nested _destroy a callback stops raises RecordNotDestroyed and rolls back; a has_one's stays, as in Rails
+ok   after a rollback the same record saves its nested records, genres, file and rich text again
+ok   a parent and children without callbacks are put back too
+ok   destroy is false for a child that stays, but an error of an after_commit callback goes on
+ok   DB::Rollback out of a callback ends the save, not the application's transaction
+ok   a boolean column has its predicate, another column the one a declaration names
+ok   a concern's callbacks run where it is included, below those a class method declared
+ok   a method only the subclasses of an STI parent have is theirs to run
+ok   an attribute's predicate narrows a callback beside a line that defines another method
+ok   dup runs after_initialize
+ok   a framework table created inside a transaction is remembered after the COMMIT only
+ok   a framework table a savepoint took back is there after the COMMIT
+17 tests, 97 assertions, 0 failures

@@ -232,14 +232,14 @@ end
 ```ruby app/models/article.rb
 # app/models/article.rb -- only the first string field gets a default
 # presence validation; add anything past that yourself.
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true
   validates :title, uniqueness: true
   validates :body, presence: true, length: { minimum: 10 }
 end
 ```
 
-`class Article` has no superclass written: the `Cybertrain::Model` superclass,
+`ApplicationRecord` is in `app/models/application_record.rb`, as in Rails. The
 columns and finders come from `gen/models/article.rb`. A failed save reports
 messages such as "Title can't be blank", "Title has already been taken" and
 "Body is too short (minimum is 10 characters)". The other validators
@@ -304,11 +304,10 @@ end
 > ### A callback's block becomes a method
 >
 > `before_action { head :forbidden }` runs as the controller, as in Rails: `spin
-> run gen` writes the block as a method of it. So the block cannot read a local
-> variable of the code around it. A model's callback takes the record instead,
-> `before_save { |article| article.normalize }`: under Spinel an `@title` in
-> such a block would read nil, without an error. Actions and callbacks are
-> called by their literal name, never `send`.
+> run gen` writes the block as a method of it, and `before_save { normalize }`
+> as a method of the model. So the block cannot read a local variable of the code
+> around it. Actions and callbacks are called by their literal name, never
+> `send`.
 
 The scaffold writes the full controller with `index`, `show`, `edit`, `update`
 and `destroy` too; the excerpt above omits them. In `index`,
@@ -515,7 +514,7 @@ The scaffold wrote the comment model with `belongs_to :article` and a
 presence check on `commenter`, its first string field; add one for the body:
 
 ```ruby app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   validates :commenter, presence: true
   validates :body, presence: true

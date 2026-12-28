@@ -1,10 +1,87 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 9e7f6bf41aca7d6bb9ffc768b5dd6773eb7833ab238603773e1ed50b463398b8
+source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
 ---
 # Modèles et base de données
 
-Ce que fait un modèle au-delà du scaffold&nbsp;: les migrations, les types de colonnes, les requêtes, les validations, le suivi des modifications, les colonnes chiffrées, la pagination, les transactions, les règles que suivent sous Spinel les noms de colonnes et les clauses `order`, la reprise d’une base de données créée par Rails, et ce qui change sur MySQL. La façon dont les modèles se réfèrent les uns aux autres est dans [Associations et héritage](associations.md), et les fichiers et le texte riche gardés à côté d’un modèle dans [Fichiers attachés et texte riche](attachments.md).
+Ce que fait un modèle au-delà du scaffold&nbsp;: son fichier, les migrations, les types de colonnes, les requêtes, les validations, les callbacks, le suivi des modifications, les colonnes chiffrées, la pagination, les transactions, les règles que suivent sous Spinel les noms de colonnes et les clauses `order`, la reprise d’une base de données créée par Rails, et ce qui change sur MySQL. La façon dont les modèles se réfèrent les uns aux autres est dans [Associations et héritage](associations.md), et les fichiers et le texte riche gardés à côté d’un modèle dans [Fichiers attachés et texte riche](attachments.md).
+
+## Le fichier du modèle
+
+Un modèle est une classe dans `app/models`, écrite comme dans Rails&nbsp;:
+
+```ruby
+# app/models/application_record.rb
+class ApplicationRecord < ActiveRecord::Base
+  primary_abstract_class
+
+  scope :newest_first, -> { order(id: :desc) }
+end
+
+# app/models/concerns/publishable.rb
+module Publishable
+  extend ActiveSupport::Concern
+
+  included do
+    scope :published, -> { where(state: "published") }
+    before_save :set_published_at, if: :state_changed?
+  end
+
+  class_methods do
+    def publish_all = update_all(state: "published")
+  end
+
+  private
+
+  def set_published_at
+    self.published_at ||= Time.now if state == "published"
+  end
+end
+
+# app/models/article.rb
+class Article < ApplicationRecord
+  include Publishable
+
+  validates :title, presence: true
+end
+```
+
+Les colonnes, et les associations que donnent les clés étrangères, ne sont pas
+dans ce fichier&nbsp;: `spin run gen` les écrit dans `gen/models/article.rb` à partir
+de `db/schema.rb`.
+
+- Ce que déclare `ApplicationRecord` se trouve dans tous les modèles en dessous&nbsp;:
+  méthodes, callbacks, validations, scopes et associations. Une autre classe avec
+  `primary_abstract_class` ou `self.abstract_class = true` fonctionne de même.
+  Une application sans ce fichier a un `ApplicationRecord` vide.
+- `class Article` seul, comme CyberTrain écrivait les modèles avant 0.7, reste un
+  modèle, mais n’est pas sous `ApplicationRecord`.
+- Une déclaration peut prendre plusieurs lignes, des parenthèses, `%i[...]` et
+  des commentaires entre ses lignes, et se trouver dans un bloc `with_options`.
+- Le bloc ou la lambda d’une déclaration qui utilise l’enregistrement devient une
+  méthode du modèle. Il ne peut donc pas lire une variable locale du code qui
+  l’entoure.
+- Les méthodes de classe d’un concern sont dans `class_methods do` ou
+  `module ClassMethods`. Un `def self.included(base)` qui ne fait qu’étendre
+  `ClassMethods` et ouvrir `base.class_eval do` est lu aussi.
+
+gen lit les déclarations comme du texte
+([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)). Il refuse
+celle qu’il ne peut pas lire, avec le fichier, la ligne et ce qu’il faut écrire.
+Sont toujours refusés&nbsp;:
+
+- `default_scope`&nbsp;: écrivez un scope et appelez-le là où il est voulu&nbsp;;
+- `connects_to`, `establish_connection` et `connected_to`&nbsp;: une application a une
+  seule base de données&nbsp;;
+- `attr_accessor`, `delegate` et `define_method` dans le `class_methods` d’un
+  concern&nbsp;;
+- dans une classe abstraite, une méthode du même nom qu’une que gen écrit dans les
+  modèles (`def title`), et un [validateur à vous](#custom-validators) donné par
+  sa clé&nbsp;: utilisez `validates_with`.
+
+Deux choses diffèrent de Rails dans le `class_methods` d’un concern&nbsp;: une méthode
+placée sous `private` peut y être appelée de l’extérieur, et `super` dans une
+méthode de classe du modèle n’atteint pas celle du concern.
 
 ## Migrations
 
@@ -739,29 +816,43 @@ la plupart des messages disent quoi écrire&nbsp;:
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
+  POPULAR = 100
+
   scope :recent, -> { order(created_at: :desc) }
-  scope :since, ->(time) { where("created_at > ?", time) }
+  scope :popular, ->(least = POPULAR) { where("views >= ?", least) }
+  scope :between, ->(from:, to: nil) do
+    found = where("views >= ?", from)
+    to ? found.where("views <= ?", to) : found
+  end
+  scope :titled, ->(title) { where(title: title) if title }
 end
 
-Article.recent.since(Time.now - 86_400).limit(5).to_a
+Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-Le générateur lit chaque ligne `scope` comme du texte ([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)) et recopie les
-paramètres et le corps de la lambda dans une méthode de la relation du modèle
-(`def since(time) = (where("created_at > ?", time))`) et dans une méthode de
-classe qui lui délègue, si bien que les scopes s’enchaînent comme n’importe
-quelle requête. Rien n’est évalué à la génération&nbsp;: un corps qui nomme
-quelque chose que la relation n’a pas échoue quand Spinel compile
-`gen/models`, à la ligne générée.
+Un scope prend une lambda ou une proc avec des paramètres de toute sorte, sur
+autant de lignes qu’il en faut, ou un objet qui a une méthode `call`. Il s’appelle
+sur le modèle et sur n’importe quelle relation. Comme dans Rails, un scope qui
+répond nil ou false donne la relation sur laquelle il a été appelé. Contrairement
+à Rails, une méthode de classe du modèle (`def self.search`) ne s’appelle pas sur
+une relation&nbsp;: pour `Article.recent.search("x")`, écrivez un scope.
 
-Un scope tient sur une ligne au niveau de la classe&nbsp;: une lambda `->`
-avec des paramètres positionnels simples ou avec valeur par défaut, rien
-d’autre qu’un commentaire après son `}` fermant, et ni parenthèses ni
-virgules dans une valeur par défaut. Un scope nommé comme une colonne, un
-autre scope, une méthode de requête (`where`, `count`, `take`, `without`) ou une
-méthode d’`Object` (`hash`, `then`, `raise`) arrête le générateur avec le
-fichier, la ligne et la raison.
+`spin run gen` recopie le corps dans une méthode de la relation du modèle et ne
+l’exécute jamais. Un corps qui nomme quelque chose que la relation n’a pas échoue
+donc quand Spinel compile `gen/models`, à la ligne générée.
+
+gen refuse, avec le fichier, la ligne et la raison&nbsp;:
+
+- un scope nommé comme une colonne, un autre scope, une méthode de requête
+  (`where`, `count`, `take`, `without`), une méthode de tout objet (`hash`,
+  `then`, `raise`) ou d’une relation d’ici (`preloaded`), ou comme un mot-clé de
+  Ruby (`for`)&nbsp;;
+- un corps qui appelle une méthode de classe du modèle par son seul nom&nbsp;: écrivez
+  `Article.the_method`&nbsp;;
+- un bloc de méthodes d’extension (`scope :x, -> { } do ... end`)&nbsp;: écrivez un
+  scope par méthode&nbsp;;
+- `_1` comme paramètre&nbsp;: nommez-le, ou utilisez `it`.
 
 ## Requêtes au-delà de `where`
 
@@ -966,7 +1057,7 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 - `touch(*names, time: nil)` met `updated_at` (si la table l'a) et les colonnes nommées en un seul UPDATE, puis exécute `after_touch` ; aucune validation ni callback de save ne s'exécute. Sans rien à écrire, il n'écrit rien. Un enregistrement nouveau ou détruit lève `ArgumentError`.
 - `Post.update_counters(id, counters)` prend un id ou un Array d'ids et écrit tous les compteurs en un seul UPDATE sans charger d'enregistrement ; `increment_counter(:views, id, by: 1, touch: nil)` et `decrement_counter` sont les formes à une colonne. Chacun renvoie le nombre de lignes mises à jour. Une relation a aussi `update_counters(views: 1)`.
 
-`belongs_to :post, touch: true` fait un touch du parent après la création, la mise à jour, la destruction ou le touch de l'enfant ; `touch: :last_comment_at` met aussi cette colonne du parent. Un enfant déplacé vers un autre parent fait un touch des deux. Comme un parent touché exécute son propre `after_touch`, une chaîne de `belongs_to ..., touch: true` remonte jusqu'en haut, ce sur quoi reposent les caches de vues imbriqués. `after_touch { |post| ... }` se déclare comme `after_save`.
+`belongs_to :post, touch: true` fait un touch du parent après la création, la mise à jour, la destruction ou le touch de l'enfant ; `touch: :last_comment_at` met aussi cette colonne du parent. Un enfant déplacé vers un autre parent fait un touch des deux. Comme un parent touché exécute son propre `after_touch`, une chaîne de `belongs_to ..., touch: true` remonte jusqu'en haut, ce sur quoi reposent les caches de vues imbriqués.
 
 Ce qui diffère de Rails :
 
@@ -982,7 +1073,7 @@ Ce qui diffère de Rails :
 Une table qui a une colonne entière `lock_version` (`t.integer "lock_version", null: false, default: "0"`) se verrouille de façon optimiste, comme dans Rails : chaque mise à jour écrit `lock_version + 1` avec `WHERE id = ? AND lock_version = ?`, et si une autre écriture a fait avancer la ligne d'abord, aucune ligne ne correspond et la sauvegarde lève `Cybertrain::StaleObjectError` ("Attempted to update a stale object: Wallet.", avec `record` et `attempted_action`). `destroy` et `touch` vérifient de la même façon. La valeur vérifiée est celle que porte l'enregistrement, si bien qu'un formulaire d'édition qui transmet `lock_version` dans un champ caché détecte une sauvegarde faite depuis l'ouverture du formulaire.
 
 ```ruby
-class Gadget
+class Gadget < ApplicationRecord
   self.locking_column = :lock_gadget   # another integer column
 end
 
@@ -1018,15 +1109,16 @@ Ce qui diffère de Rails :
 ## Validations
 
 ```ruby
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true, length: { minimum: 3, maximum: 120 }, uniqueness: true
   validates :state, inclusion: { in: ["draft", "published"] }, allow_nil: true
   validates :slug, format: { with: /\A[a-z0-9-]+\z/ }, exclusion: { in: ["new", "edit"] }
   validates :views, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :email, uniqueness: { scope: :account_id, case_sensitive: false }, on: :create
-  validates :summary, presence: true, if: :published?
+  validates :summary, presence: true, if: -> { state == "published" }
+  validates_length_of :summary, maximum: :summary_limit, allow_nil: true
 
-  def published? = state == "published"
+  def summary_limit = 500
 end
 ```
 
@@ -1046,13 +1138,39 @@ les modèles ou pour un seul
 `Post.human_attribute_name(:title)` («&nbsp;Title&nbsp;»&nbsp;; `author_id`
 donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
 
-- `length` accepte `minimum`, `maximum`, `is` et `in` (une Range d’Integer).
-- `inclusion` et `exclusion` acceptent un Array, ou une Range d’Integer
-  (toute autre Range est refusée&nbsp;:
-  `in: takes a Range of Integers only`)&nbsp;; `1...5` accepte 4.5 sur une
-  colonne float, comme dans Rails.
-- `numericality` analyse d’abord une String (`"12"` passe)&nbsp;; un Float
-  échoue à `only_integer`, comme dans Rails.
+- Une règle lit ce que répond la méthode de ce nom, comme dans Rails&nbsp;: une
+  colonne, une association, une pièce jointe ou un texte riche, un
+  `attr_accessor`, une clé de store, ou un `def` du modèle, d’un concern ou
+  d’une classe parente. Une association sans enregistrement est vide, et celui
+  d’un `belongs_to` pas encore enregistré compte comme présent&nbsp;; `length`
+  compte les enregistrements d’un `has_many`. Un nom auquel rien ne répond
+  arrête gen, là où Rails lève `NoMethodError` à la validation.
+- `presence` refuse ce qui est vide&nbsp;: nil, `""`, les espaces (ceux d’Unicode
+  aussi), un Array ou un Hash vide, et false. Pour un booléen qui doit être
+  renseigné, écrivez `inclusion: { in: [true, false] }`.
+- `length` accepte `minimum`, `maximum`, `is` et `in` (ou `within`), et
+  `too_short`, `too_long` et `wrong_length` pour les messages. nil est trop court
+  pour un `minimum`, un `is` ou un `in`&nbsp;: ajoutez `allow_nil: true` pour le
+  laisser passer.
+- `inclusion` et `exclusion` acceptent un Array ou une Range, de nombres, de
+  String, de Date ou de Time, ouverte aussi à l’une de ses extrémités.
+- `format` prend `with:` ou `without:`, et lit nil comme `""`.
+- `numericality` prend les limites de `comparison`, `in:`, `odd:`, `even:` et
+  `only_integer:`. Elle examine la valeur telle qu’elle a été affectée&nbsp;: `"12"`,
+  `" 3 "` et `"1_000"` sont des nombres, `"abc"` et `"12abc"` non, et `3.7` n’est
+  pas un entier, même pour une colonne integer&nbsp;; `only_integer:` n’accepte que
+  des chiffres et un signe, donc pas `" 3 "`. Un decimal est comparé une fois
+  arrondi au scale de la colonne. Un formulaire montre une valeur refusée telle
+  qu’elle a été saisie.
+- Une règle a une forme courte, `length: 2..5`, `inclusion: %w[a b]`,
+  `format: /x/`, et l’ancienne écriture, `validates_presence_of :title`,
+  `validates_length_of`, etc. `validates!` est `validates` avec `strict: true`.
+- Une liste, une limite, un motif et `message:` peuvent être un Symbol qui nomme
+  une méthode, ou une lambda qui prend l’enregistrement&nbsp;; ils sont demandés à
+  chaque validation. Une telle lambda appelle les méthodes de l’enregistrement sur
+  son paramètre&nbsp;: `in: ->(event) { event.kinds }`.
+- `if:`, `unless:`, `on:`, `message:`, `strict:`, `allow_nil:` et `allow_blank:`
+  se placent sur la ligne, ou dans le Hash d’une règle pour cette règle seule.
 - `uniqueness` demande à la base s’il existe une autre ligne avec la valeur
   (`LOWER(col) = LOWER(?)` avec `case_sensitive: false`, `IS NULL` pour
   nil), restreinte par `scope:`. Elle ne peut pas s’utiliser sur une colonne
@@ -1063,12 +1181,13 @@ donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
   `on: :update` n’exécute la ligne que pour un enregistrement nouveau ou
   déjà enregistré (les autres contextes plus bas).
 - Une option inconnue ou une valeur du mauvais type lève `ArgumentError` au
-  chargement du modèle.
+  chargement du modèle. `uniqueness: { conditions: }` n’existe pas, et le
+  `scope:` de l’unicité nomme des colonnes ou un `belongs_to`, pas des méthodes.
 
 ### Confirmation, acceptation, absence et comparaison
 
 ```ruby
-class Signup
+class Signup < ApplicationRecord
   validates :email, confirmation: true
   validates :terms_of_service, acceptance: true
   validates :spam_trap, absence: true
@@ -1089,8 +1208,8 @@ end
   «&nbsp;must be blank&nbsp;».
 - `comparison` prend `greater_than`, `greater_than_or_equal_to`,
   `equal_to`, `less_than`, `less_than_or_equal_to` et `other_than`, chacun
-  avec un autre attribut (un Symbol) ou une valeur littérale (un nombre, une
-  String, une Date ou un Time)&nbsp;: «&nbsp;must be greater than
+  avec un autre attribut ou une méthode (un Symbol), une lambda, ou une valeur
+  littérale (un nombre, une String, une Date ou un Time)&nbsp;: «&nbsp;must be greater than
   2026-01-10&nbsp;». Une valeur vide donne «&nbsp;can't be blank&nbsp;», et
   deux valeurs qui ne se comparent pas (une Date et nil) donnent le
   «&nbsp;comparison of Date with nil failed&nbsp;» de Ruby, comme dans
@@ -1102,13 +1221,12 @@ pas une colonne, pendant que le programme tourne. Ici,
 qu’atteignent `read_attribute`, `write_attribute` et
 `Signup.new(params)`), sauf si la table a la colonne ou si le fichier du
 modèle définit le lecteur. Comme pour les autres déclarations que gen lit,
-relancez-le après avoir changé une telle ligne. `comparison` ne prend pas
-de lambda, pour la même raison que `if:`.
+relancez-le après avoir changé une telle ligne.
 
 ### Contextes de validation et règles strictes
 
 ```ruby
-class User
+class User < ApplicationRecord
   validates :nickname, presence: true, on: :account_setup
   validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
   validates :name, presence: true, strict: true
@@ -1124,8 +1242,11 @@ user.save(context: :account_setup)
 `valid?` sans contexte valide en `:create` un enregistrement nouveau et en
 `:update` un enregistrement déjà sauvegardé. Un contexte donné par son nom
 exécute les règles sans `on:` et celles qui le citent, et saute celles de
-`:create` et `:update`, comme dans Rails. `on:` prend un contexte ou un
-Array de contextes, sur `validates` comme sur les lignes `validate`. Une
+`:create` et `:update`, comme dans Rails. `on:` et `except_on:`
+prennent un contexte ou un Array de contextes, sur `validates` comme sur les
+lignes `validate`&nbsp;; `validation_context` répond celui qui s’exécute. `valid?`
+lui-même prend un seul contexte et lève `ArgumentError` pour un Array, que Rails
+accepte. Une
 règle `strict: true` lève `Cybertrain::StrictValidationFailed` avec le
 message complet («&nbsp;Name can't be blank&nbsp;») au lieu de l’ajouter à
 `errors`&nbsp;; elle ne prend que `true`, pas une classe d’exception.
@@ -1133,8 +1254,13 @@ message complet («&nbsp;Name can't be blank&nbsp;») au lieu de l’ajouter à
 ### Validations personnalisées et conditions
 
 ```ruby
-class Booking
-  validate :ends_after_start, on: :update, unless: :imported?
+class Booking < ApplicationRecord
+  validate :ends_after_start, on: :update, unless: [:imported?, -> { ends_on.nil? }]
+  validate do
+    errors.add(:base, :invalid) if title == "bad"
+  end
+
+  private
 
   def ends_after_start
     errors.add(:ends_on, "must be after the start") if ends_on < starts_on
@@ -1144,20 +1270,23 @@ class Booking
 end
 ```
 
-Les lignes `validate :method` s’exécutent après les règles `validates`, dans
-l’ordre. `if:` et `unless:` (sur les deux) prennent un Symbol qui nomme une
-méthode du modèle, une colonne ou une association&nbsp;; le générateur écrit
-la table `case` qui l’appelle plutôt que d’utiliser `send`, et refuse un nom
-qui n’est aucun des trois. Une lambda,
-`:if => :x` et `"if": :x` arrêtent le générateur avec un message qui demande
-de nommer une méthode, tout comme un nom de `validate` que le fichier du
-modèle ne définit pas.
+`validate` prend des noms de méthodes, privées comprises, ou un bloc, et ses
+lignes s’exécutent après les règles `validates`, dans l’ordre. `if:` et `unless:`
+prennent un Symbol, une lambda ou un Array des deux. Un Symbol nomme une méthode
+du modèle, une colonne, une association ou un prédicat&nbsp;: `published?` pour une
+colonne booléenne, ou `title?` pour une autre, vrai quand le titre n’est pas vide.
+Une colonne booléenne a toujours son prédicat, une autre quand un callback ou une
+validation le nomme, ou l’appelle dans un bloc ou une lambda. gen refuse un nom auquel rien ne répond.
+
+`errors.add` prend le message, ou une clé du dictionnaire&nbsp;:
+`errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` dit que la
+valeur n’est pas valide. Il n’y a pas d’`errors.details`.
 
 ### Validateurs personnalisés
 
 ```ruby
 # app/validators/goodness_validator.rb
-class GoodnessValidator < Cybertrain::RecordValidator
+class GoodnessValidator < ActiveModel::Validator
   def validate(record)
     if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
       record.errors.add(:base, "This person is evil")
@@ -1166,13 +1295,13 @@ class GoodnessValidator < Cybertrain::RecordValidator
 end
 
 # app/validators/email_validator.rb
-class EmailValidator < Cybertrain::EachValidator
+class EmailValidator < ActiveModel::EachValidator
   def validate_each(record, attribute, value)
     record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
   end
 end
 
-class Person
+class Person < ApplicationRecord
   validates_with GoodnessValidator, fields: [:first_name, :last_name]
   validates :email, presence: true, email: true
   validates_each :first_name, :last_name do |record, attr, value|
@@ -1182,9 +1311,8 @@ class Person
 end
 ```
 
-`Cybertrain::RecordValidator` et `Cybertrain::EachValidator` sont
-`ActiveModel::Validator` et `ActiveModel::EachValidator` de Rails (le nom
-`Cybertrain::Validator` est pris par les règles intégrées). Rails trouve
+`Cybertrain::RecordValidator` et `Cybertrain::EachValidator`, les noms d’avant
+0.7, sont les deux mêmes classes. Rails trouve
 la classe par son nom pendant que le programme tourne&nbsp;; ici,
 gen lit les lignes `validates_with` et les clés des lignes
 `validates` qui ne sont pas une règle intégrée (`email:` désigne
@@ -1193,16 +1321,15 @@ gen lit les lignes `validates_with` et les clés des lignes
 sont copiées telles qu’écrites et doivent donc être des littéraux&nbsp;; une
 valeur Array ou Range devient `in:`, toute autre `with:`, comme dans Rails.
 gen s’arrête quand aucun fichier de `app/validators` ou `app/models` ne
-définit la classe, et `app/validators` est chargé avant les modèles. `on:`,
+définit la classe, et les fichiers de `app/validators`, comme
+ceux de `app/models` qui commencent par un validateur, sont chargés avant les modèles. `on:`,
 `if:` et `unless:` agissent sur ces lignes comme sur les lignes `validate`,
 et `allow_nil:`, `allow_blank:` et `strict:` arrivent dans les options du
 validateur.
 
 `validates_each` prend `allow_nil:`, `allow_blank:`, `on:`, `if:` et
 `unless:` et s’exécute là où il est déclaré, parmi les règles `validates`.
-Sous Spinel, le `record` de son bloc est typé comme un simple modèle&nbsp;:
-lisez les valeurs par `value` ou `record.read_attribute`, pas par les
-lecteurs du modèle lui-même. `validates_associated` ajoute «&nbsp;is
+`validates_associated` ajoute «&nbsp;is
 invalid&nbsp;» à l’association quand l’un de ses enregistrements (chaque
 enregistrement d’un `has_many`) est invalide.
 
@@ -1211,6 +1338,71 @@ déclaration&nbsp;: ici, les règles `validates` et les blocs `validates_each`
 passent d’abord, puis les méthodes `validate`, les classes `validates_with`,
 les clés de validateurs et les contrôles `validates_associated`, chaque
 groupe dans l’ordre de déclaration.
+
+## Callbacks
+
+```ruby
+class Article < ApplicationRecord
+  before_validation :strip_title
+  before_save :set_slug, if: :title_changed?
+  before_save { self.summary ||= title }
+  around_update :note_time, unless: -> { views.zero? }
+  before_destroy :keep_published
+  after_create_commit -> { NotifyEditorsJob.perform_later({ "id" => id }) }
+
+  private
+
+  def strip_title
+    self.title = title.to_s.strip
+  end
+
+  def set_slug
+    self.slug = title.downcase.tr(" ", "-")
+  end
+
+  def note_time
+    started = Cybertrain::Clock.monotonic
+    yield
+    Cybertrain.logger.info("#{Cybertrain::Clock.monotonic - started} s")
+  end
+
+  def keep_published
+    throw :abort if state == "published"
+  end
+end
+```
+
+Les callbacks sont ceux de Rails et s’exécutent dans l’ordre de Rails&nbsp;: `before_`,
+`around_` et `after_` avec `save`, `create`, `update` et `destroy`&nbsp;;
+`before_validation` et `after_validation`&nbsp;; `after_touch`, `after_find` et
+`after_initialize`&nbsp;; et ceux d’une [transaction](#transaction-callbacks).
+`skip_callback` retire un callback d’un concern ou d’une classe au-dessus.
+
+- Un callback prend des noms de méthodes, privées comprises, un bloc, une lambda ou
+  un objet qui a une méthode du nom du callback. Les options sont `if:`,
+  `unless:`, `prepend:`, et `on:` pour ceux de la validation et de la transaction.
+- Un bloc sans paramètre s’exécute en tant qu’enregistrement. Un bloc qui en a un,
+  `before_save { |article| article.normalize }`, reçoit l’enregistrement. Un nom
+  sans receveur y est celui de la classe, comme dans Rails&nbsp;: gen refuse un nom que
+  ni l’enregistrement ni la classe n’a, et demande `article.x` ou `Article.x`.
+- `throw :abort` dans un callback `before_` arrête l’écriture&nbsp;: `save` répond false
+  et `save!` lève `Cybertrain::RecordNotSaved`&nbsp;; `destroy` répond false et
+  `destroy!` lève `Cybertrain::RecordNotDestroyed`. Un enfant
+  `dependent: :destroy` qui arrête son propre `destroy` garde aussi son parent.
+- Un modèle qui a un callback sur un enregistrement, une validation, un touch ou un
+  destroy les fait dans une transaction, ou dans celle qui est ouverte&nbsp;: une
+  exception dans `after_save` annule l’écriture. Sur SQLite, les callbacks
+  s’exécutent pendant que le verrou d’écriture est tenu&nbsp;; confiez donc à un job un
+  travail lent, comme un appel HTTP.
+- Les callbacks d’un concern s’exécutent à la place de sa ligne `include`.
+- gen refuse un nom auquel rien ne répond dans le modèle&nbsp;: un callback mal
+  orthographié se trouve avant la compilation.
+
+Différences avec Rails&nbsp;: `save` répond false quand un callback l’a arrêté, là où
+Rails répond nil dans certains cas&nbsp;; un objet callback est créé de nouveau à chaque
+appel&nbsp;; et les enfants `dependent:` passent après tous les `before_destroy`, quel
+que soit l’ordre des lignes. `set_callback`, `define_model_callbacks` et une liste
+de noms dans une constante (`before_save(*NAMES)`) n’existent pas.
 
 ## Suivi des modifications (dirty tracking)
 
@@ -1229,9 +1421,9 @@ Un enregistrement sait quels attributs ont reçu une valeur différente de celle
 Pour l’enregistrement entier&nbsp;: `changed?`, `has_changes_to_save?`, `changed` (les noms de colonnes, dans l’ordre du schéma), `changed_attribute_names_to_save`, `attribute_changed?(:title)`, `will_save_change_to_attribute?(:title)`, `saved_changes?`, `saved_change_to_attribute?(:title)`, `attribute_previously_changed?(:title)`, `changes`, `changes_to_save`, `saved_changes`, `previous_changes`, `restore_attributes`, `clear_changes_information` et `changes_applied`. `changes` et ses semblables associent à un nom de colonne `[avant, après]`, chaque valeur typée comme le lecteur la répond (un Time, true ou false, le Hash d’une colonne json, le libellé d’un enum).
 
 ```ruby
-class Post
-  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
-  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+class Post < ApplicationRecord
+  before_save -> { self.slug = title.downcase }, if: :title_changed?
+  after_save -> { NotifyEditorsJob.perform_later({ "id" => id }) }, if: :saved_change_to_status?
 end
 ```
 
@@ -1251,7 +1443,7 @@ Ce qui diffère de Rails&nbsp;:
 
 ```ruby
 # app/models/account.rb
-class Account
+class Account < ApplicationRecord
   encrypts :api_key
 end
 ```
@@ -1333,7 +1525,7 @@ Rails, puis chiffrées ici de la même façon.
 
 ```ruby
 # app/models/api_key.rb
-class ApiKey
+class ApiKey < ApplicationRecord
   has_secure_token
   has_secure_token :invite_code, length: 36
 end
@@ -1352,11 +1544,11 @@ doublons dans la table : donnez à la colonne un index unique.
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_secure_password
 
-  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
-    user.email_address
+  generates_token_for :email_confirmation, expires_in: 24.hours do
+    email_address
   end
 end
 ```
@@ -1382,7 +1574,7 @@ modèle ce que donne celui de Rails&nbsp;:
 - `has_secure_password :pin` travaille sur `pin_digest`, avec
   `authenticate_pin`, et sans `authenticate_by` ni le jeton de réinitialisation.
 
-Écrivez la déclaration sur une seule ligne, avec des options littérales. Une
+Écrivez les options comme des littéraux. Une
 méthode du même nom dans le fichier du modèle remplace celle qui est générée.
 
 `generates_token_for` déclare une sorte de jeton signé.
@@ -1390,8 +1582,8 @@ méthode du même nom dans le fichier du modèle remplace celle qui est génér�
 une URL, et `User.find_by_token_for(:email_confirmation, token)` répond
 l’enregistrement, ou nil si le jeton est faux ou expiré, ou si ce que répond le
 bloc a changé depuis. `find_by_token_for!` lève à la place
-`Cybertrain::InvalidToken`. Le bloc reçoit l’enregistrement, là où Rails
-l’exécute dans l’enregistrement. Les jetons sont signés avec
+`Cybertrain::InvalidToken`. Le bloc s’exécute en tant qu’enregistrement,
+ou le reçoit en paramètre. Les jetons sont signés avec
 `CYBERTRAIN_SECRET_KEY_BASE`&nbsp;: ceux que Rails a faits ne fonctionnent donc
 pas ici.
 
@@ -1402,9 +1594,10 @@ dans le `User` de l’application ([Authentification](authentication.md)).
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   enum :role, %i[member administrator bot], default: :member
   enum :status, { draft: 0, published: 5 }, prefix: true
+  enum :theme, %w[light dark].index_by(&:itself), default: "light", suffix: true
 end
 
 user = User.new(role: :administrator)
@@ -1438,21 +1631,29 @@ pour le nom de l'attribut, ou un mot : `prefix: :as` donne `as_bug?`),
 enregistrement, et `validate: true` (ou `validate: { allow_nil: true }`),
 avec lequel une valeur qui n'est pas un libellé est gardée et rend
 l'enregistrement invalide (« n'est pas inclus(e) dans la liste ») au lieu de
-lever. La ligne est lue comme du texte, comme `scope` : une ligne, libellés et
-options littéraux. La forme à mot-clé `enum role: [...]`, retirée de Rails 8,
-est refusée, de même qu'une énumération dont les méthodes prendraient le nom
-d'une colonne, d'une association, d'un scope, d'une méthode que le modèle
-définit ou d'une méthode de requête : donnez-lui un préfixe ou un suffixe.
+lever. Les écritures plus anciennes, `enum role: [...]` et
+`enum :role, member: 0, bot: 1`, sont lues aussi.
+
+gen lit les libellés comme du texte. Ce sont des littéraux, ou une constante
+définie une seule fois, avec des littéraux&nbsp;: une constante définie deux fois,
+dans une branche, ou modifiée sur place est refusée. Le sont aussi une lambda pour
+`default:`, et une énumération dont les méthodes prendraient le nom d’une colonne,
+d’une association, d’un scope, d’une méthode que le modèle définit ou d’une méthode
+de requête&nbsp;: donnez-lui un préfixe ou un suffixe.
 
 ## Normaliser les valeurs, attributs déclarés et stores
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   normalizes :email, with: -> email { email.strip.downcase }
   normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
   attribute :remember_me, :boolean, default: false
+  attribute :invited_on, :date, default: -> { Date.today }
   store_accessor :settings, :theme, :locale
+  store_accessor :settings, :color, prefix: true
+  alias_attribute :login, :email
+  attr_readonly :email
 end
 
 user = User.new(email: " Ada@Example.COM ")
@@ -1461,37 +1662,50 @@ User.find_by(email: "ADA@example.com")     # normalisé comme par le writer
 User.normalize_value_for(:email, " X@Y ")  # => "x@y"
 user.remember_me                           # => false, jamais enregistré
 user.theme = "dark"                        # écrit settings["theme"]
+user.settings_color = "red"                # writes settings["color"]
+User.find_by(login: "ada@example.com")     # the email column
 ```
 
 La lambda de `normalizes` s'exécute à chaque écriture de l'attribut : par le
 writer, `new`, `update`, `assign_attributes` et `write_attribute`, ainsi
-que sur les valeurs scalaires de `where` et `find_by` (un Array ou un Range
-est comparé tel quel). nil n'est passé à la lambda qu'avec
+que sur les valeurs de `where`, `where.not` et `find_by` (chaque élément d'un
+Array, et les bornes d'un Range) et sur celles de `update_all` et des écritures en masse (`insert_all`, `upsert_all`, `insert`, `upsert`). nil n'est passé à la lambda qu'avec
 `apply_to_nil: true`. La lambda reçoit la valeur déjà convertie au type de
 la colonne. Elle peut viser une colonne ou un `attribute` ; une colonne
 json, binary ou chiffrée est refusée, de même qu'un nom normalisé deux fois.
 
-`attribute :name, :type, default:` déclare une valeur qui n'est pas une
-colonne : `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`
-ou `:datetime`, convertie comme une colonne de ce type, avec une valeur par
-défaut littérale. Elle a un reader et un writer, `new`, `update`,
+`attribute :name, :type, default:` déclare une valeur qui n’est pas une
+colonne&nbsp;: `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`,
+`:datetime` ou `:json`, convertie comme une colonne de ce type&nbsp;; sans type, elle
+contient n’importe quelle valeur. Elle a un reader et un writer, `new`, `update`,
 `read_attribute`, `write_attribute` et les paramètres de formulaire
-l'acceptent, et les gabarits la lisent. Elle n'est jamais enregistrée : un
-enregistrement chargé depuis la base reprend la valeur par défaut.
+l’acceptent, et les gabarits la lisent. Elle n’est jamais enregistrée&nbsp;: un
+enregistrement chargé depuis la base, ou rechargé, reprend la valeur par défaut.
+Avec le nom d’une colonne, `attribute` donne à celle-ci une valeur par défaut.
+Une valeur par défaut est un littéral, ou une lambda appelée pour chaque nouvel
+enregistrement.
 
-`store_accessor :settings, :theme` lit et écrit des clés d'une colonne json
-(les clés du Hash enregistré sont des String). L'écriture copie le Hash, si
+`store_accessor :settings, :theme` lit et écrit des clés d’une colonne json
+(les clés du Hash enregistré sont des String). `prefix:` et `suffix:` ajoutent aux
+méthodes le nom de la colonne, ou un mot. L’écriture copie le Hash, si
 bien que `settings_changed?` répond true et que `save` écrit la colonne.
 
-Ces lignes sont lues comme du texte, comme `scope` : une déclaration par
-ligne, des options littérales. Différences avec Rails : `attribute` ne prend
-que ces types et ne redéfinit pas le type d'une colonne, et un attribut
-déclaré n'a pas de suivi des modifications (`remember_me_changed?`) ;
-`store` (une colonne text sérialisée par le modèle) et les options
-`prefix:` / `suffix:` de `store_accessor` n'existent pas : utilisez une
-colonne json. `normalizes` ne s'applique pas aux valeurs chargées depuis la
-base (comme dans Rails) : pour normaliser les lignes enregistrées, utilisez
-`User.normalize_value_for` dans une étape de données.
+`alias_attribute :login, :email` donne à un attribut un second nom, pour le reader,
+le writer, le prédicat et les méthodes du suivi des modifications, ainsi que dans
+les requêtes, `update` et `validates`. `insert_all` et `upsert_all` ne prennent que
+le nom de la colonne.
+
+`attr_readonly :email` laisse un nouvel enregistrement recevoir l’attribut, et lève
+`Cybertrain::ReadonlyAttributeError` quand on l’affecte sur un enregistrement
+sauvegardé.
+
+Différences avec Rails&nbsp;: `attribute` ne prend que ces types, aucun qui soit à vous,
+et ne peut pas changer celui d’une colonne&nbsp;; un attribut déclaré qui n’est pas une
+colonne n’est pas dans `changed`&nbsp;; `store` (une colonne text sérialisée par le
+modèle) n’existe pas&nbsp;: utilisez une colonne json. Un nom est normalisé par une seule
+ligne `normalizes`&nbsp;; gen en refuse une seconde. `normalizes` ne s’applique pas aux
+valeurs chargées depuis la base (comme dans Rails)&nbsp;: pour normaliser les lignes
+enregistrées, utilisez `User.normalize_value_for` dans une étape de données.
 
 ## Pagination
 
@@ -1671,10 +1885,16 @@ Le code qui doit garder son `rescue` dans une méthode simple utilise la forme s
 `after_commit` s'exécute une fois que la transaction qui a écrit l'enregistrement a fait son COMMIT, moment où les autres connexions, un job ou une diffusion peuvent voir la ligne :
 
 ```ruby
-class Message
-  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
-  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
-  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+class Message < ApplicationRecord
+  after_create_commit :broadcast_later, unless: :draft?
+  after_commit(on: [:update, :destroy]) { Cybertrain.logger.info("message #{id} changed") }
+  after_rollback { Cybertrain.logger.warn("message not saved: #{body}") }
+
+  private
+
+  def broadcast_later
+    BroadcastMessageJob.perform_later({ "id" => id })
+  end
 end
 ```
 
@@ -1684,8 +1904,9 @@ end
 | `after_create_commit`, `after_update_commit`, `after_destroy_commit` | le COMMIT, pour cette action seulement |
 | `after_save_commit` | le COMMIT d'une création ou d'une mise à jour |
 | `after_rollback(on: ...)` | le ROLLBACK |
+| `before_commit(on: ...)` | avant le COMMIT, dans la transaction |
 
-Dans `Model.transaction`, les callbacks de chaque enregistrement écrit par le bloc s'exécutent après le `COMMIT` (ou `ROLLBACK`) le plus externe, dans l'ordre de première écriture des enregistrements, et pour chacun dans l'ordre de déclaration. Un enregistrement créé puis mis à jour dans la transaction exécute les callbacks de création, un enregistrement supprimé ceux de suppression, et une ligne enregistrée par deux instances les exécute une fois, sur la dernière instance enregistrée. Les changements enregistrés du dirty tracking (`saved_change_to_body?`) y sont lisibles. Un modèle qui en déclare un enregistre dans sa propre transaction quand aucune n'est ouverte, comme Rails le fait pour tout modèle : un `after_save` qui lève une exception annule donc son écriture ; un modèle qui n'en déclare aucun n'envoie pas de `BEGIN` pour un enregistrement. Après un rollback, l'enregistrement est tel qu'avant la transaction : une création redevient un nouvel enregistrement (sans id, ses changements en attente), une mise à jour retrouve ses changements en attente, une suppression le laisse persisté. `update_columns`, `update_all` et `delete_all` n'exécutent aucun callback, comme dans Rails.
+Dans `Model.transaction`, les callbacks de chaque enregistrement écrit par le bloc s'exécutent après le `COMMIT` (ou `ROLLBACK`) le plus externe, dans l'ordre de première écriture des enregistrements, et pour chacun dans l'ordre de déclaration. Un enregistrement créé puis mis à jour dans la transaction exécute les callbacks de création, un enregistrement supprimé ceux de suppression, et une ligne enregistrée par deux instances les exécute une fois, sur la dernière instance enregistrée. Les changements enregistrés du dirty tracking (`saved_change_to_body?`) y sont lisibles. Un modèle sans callbacks n'envoie pas de `BEGIN` pour un enregistrement. Après un rollback, l'enregistrement est tel qu'avant la transaction : une création redevient un nouvel enregistrement (sans id, ses changements en attente), une mise à jour retrouve ses changements en attente, une suppression le laisse persisté. `update_columns`, `update_all` et `delete_all` n'exécutent aucun callback, comme dans Rails.
 
 Différences avec Rails :
 
@@ -1693,7 +1914,7 @@ Différences avec Rails :
 - Un `save` qui échoue à la validation n'exécute pas `after_rollback` (il n'a rien écrit).
 - Seule une transaction ouverte avec `transaction` les exécute : un enregistrement entre `c.begin!` et `c.commit!` n'en exécute aucun.
 - Après un rollback, un enregistrement sauvegardé plusieurs fois dans la transaction n'a en attente que les changements de son dernier enregistrement.
-- Il n'y a pas de `before_commit`, ni de `if:` / `unless:`, ni de Symbol nommant une méthode, ni de callbacks sur la transaction elle-même (`ActiveRecord.after_all_transactions_commit`).
+- Il n'y a pas de callbacks sur la transaction elle-même (`ActiveRecord.after_all_transactions_commit`).
 
 ## Noms de colonnes
 

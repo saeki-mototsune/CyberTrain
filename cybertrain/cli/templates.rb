@@ -696,11 +696,11 @@ module Cybertrain
           - Dispatch on a name with `case name when "a" then ... end`. A `send`
             or `public_send` with a computed name compiles into a call to every
             method the name could mean.
-          - A model's callback block takes the record:
-            `before_save { |record| record.normalize }`. `self` in it is not
-            the record, so an `@x` there reads nil without an error. A
-            controller's block (`before_action { head :ok }`) becomes a method
-            of the controller, so it cannot read a local around it.
+          - A callback's block without a parameter (`before_save { normalize }`,
+            `before_action { head :ok }`) becomes a method of the model or the
+            controller, so it cannot read a local around it. With a parameter
+            (`before_save { |record| record.normalize }`), a bare name in it is
+            the class's.
           - Values from parsed JSON or a raw SQL row are untyped: read them
             through `Cybertrain::Cast` (`int`, `str`, `time_or_nil`,
             `date_or_nil`, ...).
@@ -750,10 +750,9 @@ module Cybertrain
           - `decimal` columns are Floats: keep money in an integer column of
             minor units.
           - STI is a class whose superclass is a model, and a `type` column. A
-            `has_many :through` takes `<<` and `tag_ids=`, not `tags=`. Enums are Rails'
-            `enum`, written on one line.
-            Associations come from foreign keys or one-line `has_many`,
-            `has_one`, `belongs_to` declarations; `includes` nests
+            `has_many :through` takes `<<` and `tag_ids=`, not `tags=`.
+            Associations come from foreign keys or `has_many`, `has_one` and
+            `belongs_to`, without a scope or `inverse_of:`; `includes` nests
             (`includes(comments: :author)`), one query per level.
           - SQLite only. A column named like a framework method or a Ruby
             keyword is generated as `<name>_column`.
@@ -1989,11 +1988,23 @@ module Cybertrain
         buf
       end
 
+      # In every application from 0.7 on. One without the file has the class
+      # all the same (gen writes it), so the generators do not add it.
+      def self.application_record
+        <<~RUBY
+          # The class every model inherits from: a method, a scope or a callback
+          # written here is in all of them.
+          class ApplicationRecord < ActiveRecord::Base
+            primary_abstract_class
+          end
+        RUBY
+      end
+
       def self.model(res)
         buf = +""
-        buf << "# Columns, associations and the Cybertrain::Model superclass come from\n"
-        buf << "# gen/models/#{res.singular}.rb, generated from db/schema.rb by `spin run gen`.\n"
-        buf << "class #{res.class_name}\n"
+        buf << "# Columns, and associations from foreign keys, come from gen/models/#{res.singular}.rb,\n"
+        buf << "# generated from db/schema.rb by `spin run gen`.\n"
+        buf << "class #{res.class_name} < ApplicationRecord\n"
         res.fields.each { |f| buf << "  belongs_to :#{f.field_name}\n" if f.reference? }
         first = res.first_string_field
         buf << "  validates :#{first}, presence: true\n" unless first == ""

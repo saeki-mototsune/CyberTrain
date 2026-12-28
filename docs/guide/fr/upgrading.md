@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: e6c40306aa52c7e1a6ef8c4deb124613ff3722d5b8f2136c1d90ca541d4ea200
+source_sha256: 1f0bd25357147f1a23de668a92e07404567f00a58b0cf50edfbec15bf2829341
 ---
 # Mise à jour
 
@@ -116,7 +116,7 @@ Quand le générateur refuse quelque chose dans le code de l’application, il s
 Le code qu’un générateur a écrit dans `app/`, `config/` et `test/` appartient à l’application, et `spin run gen` n’y touche pas. Un générateur capable de mettre ce code à jour se relance dans l’application. Aujourd’hui, c’est `generate authentication`, dans une application qui l’utilise. Ce générateur est dans le paquet cybertrain-authentication&nbsp;; une application qui n’a pas encore le paquet l’ajoute d’abord&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
 Lancez ensuite le générateur&nbsp;:
@@ -224,7 +224,7 @@ Une application qui suivait la branche `main` du framework et s’en servait là
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
 ```
 
 puis sa ligne à `bin/gen.rb`, sous `require "cybertrain/generator"`&nbsp;:
@@ -238,6 +238,8 @@ et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou 
 ```ruby bin/<app>.rb (extrait)
 require "cybertrain/agent"
 ```
+
+Une application qui a une version plus ancienne du paquet doit prendre `v0.1.2`&nbsp;: écrivez `ref = "v0.1.2"` dans `spin.toml` et lancez `cybertrain spin lock`. 0.1.1 arrête gen sur `params.expect(:id)`, que le scaffold écrit maintenant.
 
 Pour renoncer à cet accès, retirez chaque `agent:` des routes et lancez `spin run gen`, qui supprime `gen/agent.rb`, même quand `bin/gen.rb` n’a plus la ligne. Les modèles des jetons nomment `Cybertrain::Agent`&nbsp;: gardez le paquet et ses lignes tant que l’application les a, et retirez la ligne de `bin/gen.rb` avant le paquet.
 
@@ -271,10 +273,12 @@ require "cybertrain/generator/mailbox"
 Avant de lancer le générateur, la première fois ou de nouveau (avec `--force`, avec `--confirmable` ou pour la mise à niveau depuis 0.4), ajoutez le paquet&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
-Une application dont le `spin.toml` a le paquet en `v0.1.0` doit prendre `v0.1.1` avec cette version&nbsp;: écrivez-y `ref = "v0.1.1"` et lancez `cybertrain spin lock`. gen refuse le `resume_session` que génère 0.1.0 ([Les valeurs de session gardent leur type](#from-061-params-session-cookies-and-the-request)).
+Une application dont le `spin.toml` a le paquet dans une version plus ancienne doit prendre `v0.1.2` avec cette version&nbsp;: écrivez-y `ref = "v0.1.2"` et lancez `cybertrain spin lock`. gen refuse le `resume_session` que génère 0.1.0 ([Les valeurs de session gardent leur type](#from-061-params-session-cookies-and-the-request)).
+
+Le code qu’un générateur plus ancien a écrit reste tel quel, et avec cette version il peut prendre un fichier envoyé pour un mot de passe&nbsp;: le mot de passe est alors le nom et la taille du fichier sous forme de texte, que d’autres peuvent deviner. Seule la personne qui définit le mot de passe peut envoyer un tel fichier. Relancez `cybertrain generate authentication` avec les mêmes options qu’avant, et appliquez ensemble les diffs affichés pour le concern `Authentication` et pour les contrôleurs.
 
 <!-- list: points -->
 - Les options sont les mêmes. Sans le paquet, la commande affiche la ligne ci-dessus, se termine avec le statut 1 et n’écrit rien.
@@ -377,6 +381,10 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 
 Une méthode de votre modèle nommée `update!`, `destroy!`, `generate_token_for` ou `find_by_token_for` remplace maintenant celle du framework.
 
+`record.dup` est maintenant, comme dans Rails, un nouvel enregistrement qui a les valeurs du premier&nbsp;: il n’a ni id, ni erreurs, ni `created_at`, ni `updated_at`, et `save` insère une ligne. Dans 0.6.1, la copie d’un enregistrement sauvegardé restait cet enregistrement, et la sauvegarder écrasait la ligne. Cherchez dans app/, lib/ et test/ les `.dup` appelés sur un enregistrement, et utilisez l’enregistrement lui-même là où sa ligne doit changer. Les fichiers joints, les textes riches et les enregistrements imbriqués qui attendent la sauvegarde restent avec l’original, et un attribut `attr_readonly` peut être affecté sur la copie. Un jeton de `has_secure_token` est copié avec les autres valeurs&nbsp;: mettez-le à nil avant la sauvegarde si sa colonne est unique.
+
+Les enfants de `accepts_nested_attributes_for` sont maintenant validés une seule fois, avec leur parent, alors qu’ils l’étaient de nouveau à leur sauvegarde&nbsp;: leur `before_validation` s’exécute une fois, et `save(validate: false)` sur le parent stocke un enfant que ses règles refusent. Dans leurs règles et leurs callbacks, le parent est l’enregistrement en cours de sauvegarde, et non la ligne.
+
 Les méthodes de requête font maintenant ce que font celles de Rails ([Conditions et recherches](models.md#conditions-and-finders)). Quelques appels qui fonctionnaient en 0.6.1 donnent un autre résultat. Cherchez chacun d’eux dans app/, lib/ et test/&nbsp;:
 
 1. **Deux `order`.** Le second s’ajoute derrière le premier, alors qu’il le remplaçait. `Article.recent.order(:title)`, avec un ordre dans le scope `recent`, trie maintenant d’abord selon le scope&nbsp;: écrivez `reorder(:title)`. `order(nil)` et `order("")` ne retirent plus l’ordre&nbsp;: écrivez `reorder(nil)`. `order_sql` ajoute aussi&nbsp;: pour remplacer l’ordre, écrivez `reorder(Arel.sql("..."))`.
@@ -397,6 +405,54 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 16. **`find("1abc")`** trouve l’enregistrement d’id 1, comme dans Rails&nbsp;; il levait `Cybertrain::RecordNotFound`. Là où tout le texte doit être un nombre, vérifiez-le avant.
 17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
 18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
+19. **`normalizes` dans les écritures en masse.** `insert_all`, `upsert_all`, `insert` et `upsert` stockent maintenant les valeurs normalisées, comme `save`&nbsp;; elles les stockaient telles quelles. Les lignes écrites auparavant peuvent garder une valeur que `where` ne trouve pas&nbsp;: réécrivez-les avec `User.normalize_value_for`.
+
+### Depuis 0.6.1&nbsp;: déclarations des modèles
+
+Les modèles acceptent les écritures de Rails&nbsp;: `class Article < ApplicationRecord`, des callbacks donnés par leur nom, avec des blocs et des conditions, des scopes et des énumérations sur plusieurs lignes, `validates_presence_of`, `alias_attribute` ([Le fichier du modèle](models.md#the-models-file), [Callbacks](models.md#callbacks)). Ce que vous avez écrit pour 0.6 continue de fonctionner, `class Article` et `before_save { |article| ... }` compris, et rien n’est à réécrire. `cybertrain generate` écrit maintenant `< ApplicationRecord`. Une application sans `app/models/application_record.rb` n’a pas à l’ajouter&nbsp;: gen crée la classe.
+
+Lancez `spin run gen`&nbsp;: les fichiers de `gen/` faits par 0.6 ne fonctionnent pas avec cette version. Cherchez ensuite ce qui suit, car certaines lignes ont maintenant le sens qu’elles ont dans Rails.
+
+Callbacks et enregistrement&nbsp;:
+
+<!-- list: points -->
+- **Un modèle qui a un callback sur un enregistrement, une validation, un touch, un destroy ou un commit enregistre dans une transaction.** Une exception dans `after_save` ou `after_create` annule l’écriture, qui restait auparavant. Sur SQLite, le verrou d’écriture est tenu pendant que les callbacks s’exécutent&nbsp;: déplacez dans un job un appel HTTP ou tout autre travail lent qu’ils font.
+- **Les callbacks d’un concern s’exécutent à la place de sa ligne `include`**&nbsp;; ils s’exécutaient après ceux du modèle. Là où l’ordre compte, déplacez l’`include`. Ils ne s’exécutent qu’une fois quand un modèle et une de ses sous-classes incluent tous deux le concern.
+- **`destroy` répond false quand un enfant `dependent: :destroy` arrête son propre `destroy`**, et `destroy!` lève une erreur. Auparavant, le parent était supprimé.
+- `save!` lève `Cybertrain::RecordNotSaved` quand un callback arrête l’enregistrement, et n’appelle plus un `save` que le modèle redéfinit.
+- **Dans le bloc d’un callback qui a un paramètre, un nom sans receveur est celui de la classe.** gen refuse un nom que ni l’enregistrement ni la classe n’a&nbsp;; un nom de l’enregistrement fait du bloc une méthode de celui-ci. Écrivez `article.title` pour l’enregistrement, `Article.title` pour la classe.
+- gen refuse un callback qui ne nomme aucune méthode du modèle.
+
+Scopes et énumérations&nbsp;:
+
+<!-- list: points -->
+- **Un scope dont le corps fait plus d’une requête, ou une requête dans un bloc exécuté plusieurs fois, ne restreint plus d’abord la relation.** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` donne les lignes qui répondent à l’une ou l’autre condition&nbsp;; il donnait celles qui répondent à la première et à l’une des deux.
+- **Un scope qui répond nil après une requête** (`find_by(...)`, `where(...).first`) donne la relation telle qu’elle était avant le scope.
+- Une énumération dont les libellés sont une constante définie deux fois, dans une branche, ou modifiée sur place, sous quelque nom que ce soit, arrête gen. Définissez la constante une seule fois.
+- `validates!` est maintenant une méthode du modèle&nbsp;: aucun scope ne peut porter ce nom.
+
+Validations&nbsp;:
+
+<!-- list: points -->
+- **`length:` avec `minimum:`, `is:`, `in:` ou `within:` refuse nil**, tout comme `maximum:` à côté de `allow_nil: false` ou `allow_blank: false`. Ajoutez `allow_nil: true` là où la valeur peut manquer.
+- **Une règle lit ce qui porte son nom**&nbsp;: une association, un fichier attaché, une méthode ou un `attr_accessor`, et pas seulement une colonne. `validates :author, presence: true` échouait toujours et passe désormais s’il y a un author&nbsp;; `length:` sur un `attr_accessor` n’échouait jamais et refuse désormais. Si le fichier du modèle redéfinit le lecteur d’une colonne, c’est lui que la règle lit (sauf `numericality`), et un nom auquel rien ne répond arrête gen.
+- **false est vide**, de même qu’un Array vide, un Hash vide et les espaces d’Unicode. `presence: true` sur un booléen refuse false&nbsp;: écrivez `inclusion: { in: [true, false] }`. `absence: true` accepte false, et `allow_blank: true` le saute. Une colonne json NOT NULL avec `presence: true` refuse `{}`. Un outil pour les [agents](agents.md) exige aussi un tel booléen.
+- **`numericality` examine la valeur telle qu’elle a été affectée.** `"abc"`, `"12abc"` et true sont refusés, là où 0, 12 et 1 étaient enregistrés, de même que `3.7` et `"1e2"` avec `only_integer: true`. `" 3 "` et `"1_000"` sont des nombres, mais pas des entiers pour `only_integer:`, comme dans Rails. Une colonne qui a une telle règle se lit comme un nombre dès `post.views = "3"`, un formulaire montre une valeur refusée telle qu’elle a été saisie, `"x"` à la place de 0 est un changement, et un decimal est comparé une fois arrondi à son scale&nbsp;: `"0.001"` au scale 2 n’est pas supérieur à 0.
+- **`format: { with: }` lit nil comme `""`**&nbsp;: un motif qui accepte le texte vide accepte donc nil. Ajoutez `presence: true` là où il ne le doit pas.
+- `errors.add(:title, :blank)` ajoute le message du dictionnaire&nbsp;; il ajoutait le Symbol.
+- `valid?([:a, :b])` lève `ArgumentError`. Demandez un contexte à la fois.
+
+Attributs et concerns&nbsp;:
+
+<!-- list: points -->
+- **`normalizes` s’applique à plus de requêtes**&nbsp;: `where.not`, chaque valeur d’un Array, les extrémités d’une Range, et `update_all`. Le code qui normalisait lui-même la valeur pour elles peut s’en passer.
+- `reload` rend sa valeur par défaut à un `attribute` qui n’est pas une colonne.
+- **Des espaces seuls valent nil pour une colonne integer, float ou decimal qui peut être NULL**, comme `""`. Ils valaient 0.
+- **Un module hors de `concerns/` qui a `extend ActiveSupport::Concern` sous une classe imbriquée est maintenant un concern**, et ce qu’il déclare s’exécute. gen l’ignorait, ainsi qu’un concern placé dans un autre module sous une classe, une constante ou une méthode.
+- **Un concern dans le fichier d’une classe, ou à côté d’un autre concern, arrête gen** quand il a un bloc `included` ou `class_methods`, que gen perdait. Déplacez le module dans son propre fichier.
+- **Ce que le bloc `included` d’un concern dit des attributs atteint le modèle**&nbsp;: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, les pièces jointes, `has_rich_text`, `accepts_nested_attributes_for` et `self.locking_column =`. gen les ignorait sans rien dire&nbsp;: cherchez donc les lignes de ce genre qui ne faisaient rien.
+- **Une méthode de classe du modèle l’emporte sur celle d’un concern qui a le même nom**, comme en Ruby. Celle du concern la remplaçait.
+- `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
 
 ### Depuis 0.6.1&nbsp;: vues
 
@@ -797,7 +853,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
 
 Relancez `cybertrain generate authentication` dans l’application que 0.4 a générée ([Relancer les générateurs](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
 
 <!-- list: points -->
 - Le bloc de 0.4 dans `ApplicationController` devient `include Authentication`. `--force` ne le remplace que s’il est exactement tel que 0.4 l’a écrit.

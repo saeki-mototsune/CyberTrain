@@ -1,5 +1,5 @@
 ---
-source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
+source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -85,7 +85,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `form-unknown-field` | 警告 | フォームのレコードにない属性のフィールド |
 | `params-unassignable` | 警告 | レコードに属性のない、許可されたパラメーター |
 | `params-never-sent` | 警告、無効 | どのフォームも送らない、許可されたパラメーター |
-| `validates-unknown-attribute` | 警告 | モデルの属性ではないもののバリデーション |
+| `validates-unknown-attribute` | 警告 | モデルにないもののバリデーション |
 | `callback-unknown-action` | 警告 | コントローラーのどのアクションも指さない `only:` や `except:` |
 | `callback-declared-again` | 警告 | 一つのクラスで二度宣言され、二つ目の行で、一つ目にあったアクションが抜けるコールバック |
 | `callback-after-order` | 警告 | 同じ値を使い、そのため最後に宣言したものから実行されることに左右される、一つのクラスの二つの `after_action` |
@@ -280,7 +280,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ### 何の働きもしない名前
 
 ```ruby app/models/article.rb
-validates :titel, presence: true
+validates :title, uniqueness: { scope: :autor_id }
 ```
 
 ```ruby app/controllers/articles_controller.rb
@@ -293,13 +293,13 @@ before_action :set_article, only: [:show, :edit, :updat]
 ```
 
 ```text 出力 — cybertrain check
-Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-バリデーションが読むのはカラムと宣言した属性だけなので、関連付けやメソッドを対象にすると、どのレコードでも失敗します。`validates :author, presence: true` がその例で、`belongs_to` は相手のレコードを自分で確かめます。concern や上のクラスは、コントローラーがどれを持つかにかかわらず、リソースの 7 つのアクションのどれを挙げてもかまいません。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。
+uniqueness の `scope:` に書くのは、カラムか `belongs_to` の名前です。バリデーションの対象は、関連付けやメソッドも含めて、その名前に応えるものなら何でも読まれ、何も応えない名前では gen が止まります（`gen-refused`）。concern や上のクラスは、コントローラーがどれを持つかにかかわらず、リソースの 7 つのアクションのどれを挙げてもかまいません。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。
 
 ### 生成されるファイル
 

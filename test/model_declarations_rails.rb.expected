@@ -1,0 +1,26 @@
+ok   a scope's lambda in every spelling, over several lines, with a default
+ok   a scope whose body answers nil is the relation it is called on
+ok   each query in a scope starts from the relation the scope is called on
+ok   a scope that finds nothing answers the relation as it was
+ok   a scope with next and return
+ok   a scope with keywords, a splat and options, and one that calls others
+ok   the scopes of a concern, of the class above and of an STI subclass read their own constants
+ok   enums of words, of constants and of keywords
+ok   validates_presence_of and the others take the options of the rule and of the line
+ok   a rule's option is asked of the record at each validation
+ok   in: takes a Range of dates or floats, with open ends, and the class's own list
+ok   numericality in: and even:, a Regexp the record picks, a list of true and false
+ok   a context of the application's own runs its rules, its callbacks and no :create ones
+ok   uniqueness in a scope of several columns
+ok   validate with a block that takes the record, and validators by Rails' names
+ok   a subclass has the rules above it and its own, with conditions and options of its own
+ok   false, an empty Hash and white space of any kind are blank
+ok   nil breaks every limit of a length but a maximum: alone
+ok   numericality asks about the number as it was assigned
+ok   what a number was assigned as is forgotten when it is written again, saved or reloaded
+ok   what a number was assigned as is forgotten when the attributes are restored
+ok   a copy of a saved record has the number, a copy of a new one what was assigned
+ok   white space is no number, and a decimal is compared as it is rounded
+ok   errors.add with an attribute alone says that it is invalid
+ok   validates!, errors.add with a key of the dictionaries, and one context at a time
+25 tests, 195 assertions, 0 failures

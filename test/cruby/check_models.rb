@@ -339,12 +339,12 @@ test "the value of params.expect, which was a Hash of its name before D266, as a
 end
 
 test "a value of the request through a method that is nothing but it" do
-  own = ["  private\n", "  def by_title = Article.find_by(title_param)\n  def by_text = Article.where(text_param)\n" \
-                         "  def by_own = Article.where(own_param)\n  def checked = (Article.where(text_param) if TEXTS.include?(text_param))\n" \
-                         "  private\n\n  def title_param = params.expect(:title)\n  def text_param = params[:q].to_s\n" \
+  own = ["  private\n", "  def by_title = Article.find_by(title_param)\n  def by_text = Article.where(query_param)\n" \
+                         "  def by_own = Article.where(own_param)\n  def checked = (Article.where(query_param) if TEXTS.include?(query_param))\n" \
+                         "  private\n\n  def title_param = params.expect(:title)\n  def query_param = params[:q].to_s\n" \
                          "  def own_param = \"id > 1\"\n"]
   found = CheckApp.of("blog", "app/controllers/articles_controller.rb" => own).report.findings.select { |each| each.rule == "query-request-sql" }
-  assert_equal [["error", "name the column: find_by(title: title_param)"], ["warning", "name the column: where(id: text_param)"]],
+  assert_equal [["error", "name the column: find_by(title: title_param)"], ["warning", "name the column: where(id: query_param)"]],
                found.map { |each| [each.severity, each.fixes.first.description] }
   child = "class SpecialsController < ArticlesController\n  private\n\n  def title_param = { title: \"x\" }\nend\n"
   app = CheckApp.of("blog", "app/controllers/articles_controller.rb" => own, "app/controllers/specials_controller.rb" => child)
@@ -472,7 +472,7 @@ test "silent: enums, a subclass, a concern, a store, an attribute, a scope on a 
     "LoudSample.new(word: \"x\", theme: \"dark\", remember: true, article: Article.first)", "Sample.first.bark",
     "Sample.by_word(\"x\").longest", "Sample.newest_word.to_s.upcase", "Sample.longest.first.shout", "Sample.first.theme",
     "Sample.first.tag_list = \"x\"", "Sample.new(tag_list: \"x\")", "User.new(password: \"x\")", "Sample.first.remember", "Sample.sum_decimal(:price)", "Sample.where(price: \"1.5\")",
-    "Sample.first.hash_column", "Sample.where(hash: \"x\")", "Sample.first.extras"
+    "Session.first.remember?", "Sample.first.hash_column", "Sample.where(hash: \"x\")", "Sample.first.extras"
   ]
 end
 

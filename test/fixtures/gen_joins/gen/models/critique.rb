@@ -222,6 +222,26 @@ class Critique < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @film_id__was = 0
+    @film_id__saved_was = @film_id__was
+    @critic_id__was = 0
+    @critic_id__saved_was = @critic_id__was
+    @stars__was = nil
+    @stars__saved_was = @stars__was
+    @approved__was = false
+    @approved__saved_was = @approved__was
+    @film_loaded = false
+    @film_loaded_key = 0
+    @film_record = nil
+    @critic_loaded = false
+    @critic_loaded_key = 0
+    @critic_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @film_id = Cybertrain::Cast.int(row["film_id"])
@@ -590,4 +610,6 @@ class Critique < Cybertrain::Model
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/critique.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
   end
+
+  def approved? = approved == true
 end

@@ -28,7 +28,7 @@ module Cybertrain
     # @api public
     def [](name)
       found = @response.header(Key.string_of(name))
-      # Interpolated: spikes/NOTES.md rule 134.
+      # Interpolated: spikes/NOTES.md rule 136.
       found.nil? ? nil : "#{found}"
     end
 

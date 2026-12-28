@@ -82,6 +82,7 @@ with two names, and its `name` answers the real one
 | --- | --- | --- |
 | {Cybertrain::RecordNotFound} | `find`, {Cybertrain::Model#reload} | 404 |
 | {Cybertrain::RecordInvalid} | {Cybertrain::Model#save!}, {Cybertrain::Model#update!} | 422 |
+| {Cybertrain::RecordNotSaved} | {Cybertrain::Model#save!}, {Cybertrain::Model#update!}, when a callback stopped the save (`throw :abort`) | 500 |
 | {Cybertrain::StaleObjectError} | a save, `touch` or `destroy` of a record that another one changed since, in a model with a locking column | 409 |
 | {Cybertrain::RecordNotDestroyed} | {Cybertrain::Model#destroy!} | 500 |
 | {Cybertrain::UnknownAttributeError} | `new`, `create` or {Cybertrain::Model#update} given a name that is neither an attribute nor a writer | 500 |

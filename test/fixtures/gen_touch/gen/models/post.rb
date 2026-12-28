@@ -226,10 +226,12 @@ class Post < Cybertrain::Model
   end
 
   validates_foreign_key :blog_id
+  model_concern_insert_at(0)
   after_save { |record| record.touch_parents__touch }
   after_update { |record| record.touch_moved__touch }
   after_destroy { |record| record.touch_parents__touch }
   after_touch { |record| record.touch_parents__touch }
+  model_concern_insert_done
 
   def initialize(attrs = {})
     super()
@@ -264,6 +266,33 @@ class Post < Cybertrain::Model
     @blog_record = nil
     @comments_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @title = @title.dup unless @title.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @blog_id__was = 0
+    @blog_id__saved_was = @blog_id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @views__was = 0
+    @views__saved_was = @views__was
+    @likes__was = nil
+    @likes__saved_was = @likes__was
+    @published__was = false
+    @published__saved_was = @published__was
+    @last_comment_at__was = nil
+    @last_comment_at__saved_was = @last_comment_at__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @blog_loaded = false
+    @blog_loaded_key = 0
+    @blog_record = nil
+    @comments_preloaded = nil
+    nil
   end
 
   def load_row(row)
@@ -799,4 +828,6 @@ class Post < Cybertrain::Model
     end
     nil
   end
+
+  def published? = published == true
 end

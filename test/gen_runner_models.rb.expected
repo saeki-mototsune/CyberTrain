@@ -69,4 +69,45 @@ warning: jobs_page "/admin/jobs" has no before_action:, so anyone who can reach 
 stale: gen/routes.rb
 stale: gen/controllers.rb
 ok   a jobs page drawn without before_action: makes the runner print a warning
-6 tests, 38 assertions, 0 failures
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/concerns/controllers/concerns/admin_gate.rb
+identical gen/concerns/controllers/concerns/auditing.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/concerns/models/concerns/visible.rb
+wrote gen/lifted/models/comment.rb
+wrote gen/models/comment.rb
+wrote gen/models/post.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+removed gen/lifted/models/comment.rb
+removed gen/lifted/models/
+removed gen/lifted/
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/concerns/controllers/concerns/admin_gate.rb
+identical gen/concerns/controllers/concerns/auditing.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/concerns/models/concerns/visible.rb
+wrote gen/models/comment.rb
+wrote gen/models/post.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+ok   a model's text is read as UTF-8 in any locale
+7 tests, 42 assertions, 0 failures

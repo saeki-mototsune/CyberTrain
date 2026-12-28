@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: d11ad46289309305606c53d43be3d0b2cf19a07d657829f1c3e022449c27eb58
+source_sha256: f65cdb575a916c45906684f5cbaeda120681c3450d3347e55ef2373dfae85779
 ---
 # Переход с Rails
 
@@ -222,7 +222,7 @@ cd shop
 Добавьте пакет cybertrain-authentication и запустите его генератор:
 
 ```shell терминал — каталог приложения CyberTrain
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -286,7 +286,7 @@ end
 <!-- list: points -->
 - Маршруты: вложенные блоки получают mapper, `resources :posts do |posts| posts.resources :comments end`; ограничение — класс с `matches?`, а не лямбда, и нет `mount` ([Маршрутизация](requests.md#routing)).
 - Контроллеры: строка класса, `def new` и колбэки остаются как есть, вместе с блоками, лямбдами и условиями; блок не может читать локальную переменную вокруг себя ([Колбэки](requests.md#callbacks)). Concerns лежат в `app/controllers/concerns` и разворачиваются при сборке ([Concerns](requests.md#concerns-and-helper_method)).
-- Модели: колонки и связи по внешним ключам берутся из `db/schema.rb`, поэтому в файле модели — валидации, скоупы, колбэки и методы; `class Article` не нужен суперкласс. `where`, `order`, `merge`, методы поиска и обход пачками пишутся как прежде, кроме немногих форм ([Формы, которые вызывают ошибку](models.md#forms-that-raise)). У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int` ([Запросы помимо `where`](models.md#querying-beyond-where)). Метод цепочки меняет сам relation, на котором вызван: если два запроса начинаются с одного, пишите `base.dup.where(...)`. `has_secure_password` и `generates_token_for` остаются как есть, только блок токена принимает запись ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
+- Модели: `ApplicationRecord`, валидации, скоупы, перечисления, колбэки, атрибуты и concerns остаются такими, как написаны; для немногих форм, которых gen не принимает, он называет строку ([Файл модели](models.md#the-models-file)). Среди них `default_scope`, лямбда-скоуп или `inverse_of:` у ассоциации и `attribute` с вашим собственным типом. Свои валидаторы кладите в `app/validators`; они выполняются после встроенных правил. Правило для ассоциации или метода читает их, как в Rails; на правиле для имени, на которое ничего не отвечает, gen останавливается. `where`, `order`, `merge`, методы поиска и обход пачками пишутся как прежде, кроме немногих форм ([Формы, которые вызывают ошибку](models.md#forms-that-raise)). У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int` ([Запросы помимо `where`](models.md#querying-beyond-where)). Метод цепочки меняет сам relation, на котором вызван: если два запроса начинаются с одного, пишите `base.dup.where(...)`. `has_secure_password` и `generates_token_for` остаются как есть ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 - Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).

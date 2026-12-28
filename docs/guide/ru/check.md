@@ -1,5 +1,5 @@
 ---
-source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
+source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -85,7 +85,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `form-unknown-field` | предупреждение | поле для атрибута, которого нет у записи формы |
 | `params-unassignable` | предупреждение | разрешённый параметр, для которого у записи нет атрибута |
 | `params-never-sent` | предупреждение, выключено | разрешённый параметр, который не отправляет ни одна форма |
-| `validates-unknown-attribute` | предупреждение | проверка того, что не является атрибутом модели |
+| `validates-unknown-attribute` | предупреждение | проверка того, чего у модели нет |
 | `callback-unknown-action` | предупреждение | `only:` или `except:`, не называющие ни одного действия контроллера |
 | `callback-declared-again` | предупреждение | колбэк, объявленный в одном классе дважды, у которого вторая строка теряет действие, бывшее в первой |
 | `callback-after-order` | предупреждение | два `after_action` одного класса, которые используют одно и то же значение и потому зависят от того, что объявленный последним выполняется первым |
@@ -280,7 +280,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ### Имена, которые ничего не делают
 
 ```ruby app/models/article.rb
-validates :titel, presence: true
+validates :title, uniqueness: { scope: :autor_id }
 ```
 
 ```ruby app/controllers/articles_controller.rb
@@ -293,13 +293,13 @@ before_action :set_article, only: [:show, :edit, :updat]
 ```
 
 ```text вывод — cybertrain check
-Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-Валидация читает только столбцы и объявленные атрибуты, поэтому валидация ассоциации или метода не проходит ни для одной записи: такова `validates :author, presence: true`, а `belongs_to` проверяет свою запись сам. Concern или класс выше может называть любое из семи действий ресурса, какие бы из них ни были у контроллера. Переменная экземпляра считается переданной, если её присваивает хотя бы один контроллер, рендерящий шаблон, — в действии, колбэке или concern.
+`scope:` у uniqueness называет столбец или `belongs_to`. Сама валидация читает всё, что отвечает на имя, в том числе ассоциацию и метод, а на имени, на которое ничего не отвечает, gen останавливается (`gen-refused`). Concern или класс выше может называть любое из семи действий ресурса, какие бы из них ни были у контроллера. Переменная экземпляра считается переданной, если её присваивает хотя бы один контроллер, рендерящий шаблон, — в действии, колбэке или concern.
 
 ### Сгенерированные файлы
 

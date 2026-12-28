@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: 01fb8e64b66f3c3d9e011b2165e6a31805981d39f7d164b986bd096d4fa1a431
+source_sha256: 596d01f04dc2dafc12f4c6f2702dc71bd016ee78ae1e2c5910dc6c5e5c4fabf8
 ---
 # Agents IA et autres programmes
 
@@ -18,7 +18,7 @@ authentication` ([Authentification](authentication.md)). Si la vôtre n’en a p
 ajoutez-la d’abord&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -31,7 +31,7 @@ L’accès des agents est le paquet spin
 à l’application et lancez le générateur qu’il apporte&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2
 cybertrain generate agent_tokens
 ```
 
@@ -191,15 +191,15 @@ messages sont les siens.
 
 ### Les arguments d’une liste
 
-`index` prend ce que son propre corps lit par `params[:name]`, et `page` quand
-il appelle `params.page_number`. Ce sont des chaînes facultatives dans la
+`index` prend ce que son propre corps lit par `params[:name]`,
+`params["name"]`, `params.fetch(:name)` ou `params.expect(:name)`, et `page`
+quand il appelle `params.page_number`. Ce sont des chaînes facultatives dans la
 requête (`GET /articles?page=2`). Tout autre nom donne un 422, si bien qu’un
 filtre mal orthographié n’est pas ignoré en silence.
 
-Seule cette écriture est trouvée. Un filtre lu par `params.fetch(:sort)` ou
-`params.permit(:q)`, ou dans une méthode privée, est inconnu de gen, et un
-programme qui l’envoie reçoit le 422&nbsp;: lisez-le par `params[:sort]` dans
-l’action.
+Seules ces écritures sont trouvées. Un filtre lu par `params.permit(:q)`, ou
+dans une méthode privée, est inconnu de gen, et un programme qui l’envoie
+reçoit le 422&nbsp;: lisez-le par `params[:q]` dans l’action.
 
 Un `params[:name]` dans `create` ou `update` n’est pas trouvé de cette façon.
 Mettez le nom dans un `permit`, sinon le programme ne peut pas l’envoyer.
@@ -211,7 +211,7 @@ Il ne devine jamais. Quand il ne peut pas dire quels noms une action prend, il
 s’arrête avec le fichier et la ligne&nbsp;:
 
 ```text
-app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: [] and key: [...]
+app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: :name, key: [] and key: [...]
 ```
 
 Seules les actions ouvertes par `agent:` sont lues. Voici les cas
@@ -224,7 +224,8 @@ courants&nbsp;:
 | `permit(:title, :body).except(:body)`, ou `slice` et consorts | un `permit` de ce que prend l’action |
 | un `permit` sous un `if`, ou après `&&` | un seul `permit` pour tous, et un `before_action` qui refuse |
 | deux `permit` différents dans une même action | une seule liste |
-| une liste dans la liste, `comments_attributes: [[:body]]` | `comments_attributes: [:body]`, pour plusieurs enregistrements aussi |
+| une liste d’enregistrements qui n’est pas celle d’un `has_many`, `meta: [[:source]]` | `meta: [:source]`, pour un seul objet |
+| une valeur lue à la main, `params[:article][:title]` | le nom dans le `permit`, et la valeur prise dans ce qu’il renvoie |
 | `params` remis entier à un autre objet, sans `permit` en vue | `params.expect(article: [...])`, et passez cela |
 | un nom permis que le chemin a aussi (`:id`) | retirez-le du `permit` |
 | un `permit` dans un `before_action`, ou à deux méthodes de là | dans l’action, ou dans une méthode qu’elle appelle elle-même |
@@ -237,8 +238,8 @@ du paquet, et à cette ligne quand l’application n’a pas le paquet. Rien n�
 alors écrit, et chaque message donne la commande qui ajoute le paquet&nbsp;:
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
 ```
 
 Le second vient de `cybertrain gen` et de `cybertrain check`. `spin run gen`

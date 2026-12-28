@@ -123,10 +123,11 @@ module Cybertrain
 
           def uniqueness(found, owner)
             owner.declarations.each do |declared|
-              next unless declared.name == :validates
+              next unless %i[validates validates! validates_uniqueness_of].include?(declared.name)
 
               given = Classes.pairs(declared.node.arguments&.arguments.to_a.grep(Prism::KeywordHashNode).first)
               next @findings.leave_unjudged if given == :unread
+              given = { "uniqueness" => given } if declared.name == :validates_uniqueness_of
               next unless given.key?("uniqueness")
 
               scope = scope_of(given)
@@ -145,7 +146,8 @@ module Cybertrain
             return nil if LOOSER.any? { |name| given.key?(name) && !given[name].is_a?(Prism::FalseNode) }
             return [] if value.is_a?(Prism::TrueNode)
 
-            options = value.is_a?(Prism::HashNode) ? Classes.pairs(value) : :unread
+            options = value if value.is_a?(Hash)
+            options ||= value.is_a?(Prism::HashNode) ? Classes.pairs(value) : :unread
             return nil if options == :unread
 
             others = options.keys - ALIKE
@@ -158,7 +160,7 @@ module Cybertrain
           def unique(found, declared, node, scope)
             name = Classes.literal(node)
             table = found.source_table
-            columns = [*scope, name]
+            columns = [*scope, name].map { |column| @models.unaliased(found.model, column) }
             return @findings.leave_unjudged unless columns.all? { |column| @models.columns(found.model).key?(column) }
             return if unique?(table, columns)
 

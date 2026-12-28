@@ -8,7 +8,7 @@
 # empty or blank body posts nothing, as a bot that answers later through the bot API
 # does). Any other answer posts nothing; a bot that cannot be reached
 # or does not answer in time gets a message saying so.
-class Webhook
+class Webhook < ApplicationRecord
   # Seconds for connecting and for each read, as the original's.
   ENDPOINT_TIMEOUT = 7
 

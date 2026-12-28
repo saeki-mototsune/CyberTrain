@@ -700,6 +700,21 @@ module I18n
     found = I18n.first_in_locale(default, keys, counted, n) if found.nil? && default != loc
     return I18n.missing_answer(loc, keys[0]) if found.nil?
 
+    I18n.fill_error(found, mk, a, vars, value)
+  end
+
+  # The text of a rule's `message:` with its `%{...}` filled, as
+  # error_message fills a dictionary's.
+  # @api private
+  def self.error_text(model_key, attr, text, options, value)
+    return text unless text.include?("%")
+
+    I18n.fill_error(text, Cybertrain::Key.string_of(model_key), Cybertrain::Key.string_of(attr),
+                    I18n.interpolation_vars(options), value)
+  end
+
+  # @api private
+  def self.fill_error(found, mk, a, vars, value)
     # The human names cost a lookup each: made only for a text that uses them.
     vars["attribute"] = I18n.human_attribute_name(mk, a) if found.include?("%{attribute}") && !vars.key?("attribute")
     vars["model"] = I18n.human_model_name(mk) if found.include?("%{model}") && !vars.key?("model")

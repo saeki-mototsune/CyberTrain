@@ -1,7 +1,7 @@
-# Columns and the Cybertrain::Model superclass come from
+# Columns come from
 # gen/models/comment.rb, generated from db/schema.rb (and the belongs_to
 # line below) by `spin run gen`.
-class Comment
+class Comment < ApplicationRecord
   validates :commenter, presence: true
   validates :body, presence: true
 

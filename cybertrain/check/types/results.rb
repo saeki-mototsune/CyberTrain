@@ -78,7 +78,7 @@ module Cybertrain
         # @param node [Prism::CallNode]
         def block_item(node, place)
           name = node.name.to_s
-          return callback(name, place) if node.receiver.nil?
+          return UNKNOWN if node.receiver.nil?
 
           on = @inference.type_of(node.receiver, place)
           return UNKNOWN if on.unknown? || on.present.nothing?
@@ -131,15 +131,16 @@ module Cybertrain
         # A call the block of which is missing.
         def enumerator?(name, node) = NEED_BLOCK.include?(name) && node&.block.nil?
 
-        private
-
-        # `before_save { |post| ... }` in a model's class.
-        def callback(name, place)
+        # The record a declaration in a model's class hands its block, one of
+        # any model below in an abstract class.
+        def record_given(place)
           atom = place.self_type&.only
-          return UNKNOWN unless atom&.kind == :class && name.match?(/\A(?:before|after)_/)
+          return Types.of(:record, atom.of) if atom && %i[class record].include?(atom.kind)
 
-          Types.of(:record, atom.of)
+          @inference.any_below(place.owner, :record) || UNKNOWN
         end
+
+        private
 
         def item(atom, name)
           case atom.kind
@@ -169,7 +170,7 @@ module Cybertrain
 
         def relation(model, name, node, place)
           return one_or_several(model, name, node, place) if %w[find take].include?(name)
-          return Types.of(:relation, model) if Framework.chained.include?(name) || %w[dup unscoped].include?(name)
+          return Types.of(:relation, model) if Framework.chained.include?(name) || %w[all dup unscoped].include?(name)
           return Types.of(:record, model) if RECORD.include?(name)
           return Types.maybe(Types.of(:record, model)) if MAYBE_RECORD.include?(name)
           return Types.array(Types.of(:record, model)) if RECORDS.include?(name) || name == "each"

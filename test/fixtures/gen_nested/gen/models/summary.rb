@@ -158,6 +158,20 @@ class Summary < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @text = @text.dup unless @text.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @post_id__was = nil
+    @post_id__saved_was = @post_id__was
+    @text__was = nil
+    @text__saved_was = @text__was
+    @post_loaded = false
+    @post_loaded_key = 0
+    @post_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @post_id = Cybertrain::Cast.int_or_nil(row["post_id"])
@@ -428,5 +442,13 @@ class Summary < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/summary.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def run_callback(name)
+    case name
+    when :before_save_l4__summary then before_save_l4__summary
+    else super
+    end
+    nil
   end
 end

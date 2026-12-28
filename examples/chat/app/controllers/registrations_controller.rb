@@ -17,9 +17,9 @@ class RegistrationsController < ApplicationController
   # POST /sign_up
   def create
     fields = params.expect(user: [:name, :email_address, :password, :password_confirmation])
-    @user = User.new(fields.slice(:name, :email_address))
-    @user.password = fields[:password].to_s
-    @user.password_confirmation = fields[:password_confirmation].to_s
+    @user = User.new(name: text_param(fields[:name]), email_address: text_param(fields[:email_address]))
+    @user.password = text_param(fields[:password])
+    @user.password_confirmation = text_param(fields[:password_confirmation])
     if @user.save
       start_new_session_for(@user)
       flash[:notice] = t(".welcome")

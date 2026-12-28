@@ -60,6 +60,8 @@ none of them.
 | `2026.12.22.1/bk_gsub_hash_binary.rb` | BK | 131 | BK is closed |
 | `2026.12.22.1/bl_prefix_map_gaps.rb`, `2026.12.22.1/bl_prefix_map_part.rb` | BL | 132 | BL is closed |
 | `2026.12.26.20500/bn_array_subclass_append.rb`, `2026.12.26.20500/bn_array_subclass_pattern.rb` | BN | 133 | BN is closed |
+| `2026.12.26.20500/bo_array_opened.rb` | BO | 134 | BO is closed |
+| `2026.12.26.20500/bp_superclass_by_alias.rb` | BP | 135 | BP is closed |
 
 ## The first four programs, 2026-11-11
 
@@ -170,7 +172,7 @@ that day. Built with Spinel `2026.11.04.7026` (`a2d06115`) the same day as
 a control, each of the three did what its header says. As for every
 program here, this is evidence for these small programs on that build,
 `-O 0`, on Linux, with no GC stress; no workaround was removed for it, and
-rules 78, 86 and 104 stand until K, Q and AJ are closed.
+rules 78 and 104 stand until K and AJ are closed; Q (rule 86) is.
 
 ## Programs removed, 2026-11-21
 

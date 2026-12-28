@@ -57,7 +57,7 @@ class Post
   def self.summary(...) = Visible.summary(...)
 
   # Visible (include Visible at app/models/post.rb:4)
-  model_concern_insert_at(1)
+  model_concern_insert_at(1, "Visible")
   validates :body, length: { maximum: 10000 }
   scope :visible, -> { where(hidden: 0) }
   before_save { |r| r.body = "#{r.body}>visible" if r.title == "callback order" }

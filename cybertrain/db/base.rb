@@ -492,32 +492,43 @@ module Cybertrain
       raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
       i = current.held_index
       joined = i >= 0
+      install_framework_tables if @callbacks_write && !joined && @framework_generation != @generation
       conn = joined ? current.connection_at(i) : current.checkout_transaction
       failure = nil
       rolled_back = false
       value = nil
       hooks_ran = false
+      # Whether this level is still counted in the connection's depth.
+      counted = false
       begin
         begin
           # Before the BEGIN: SQLite refuses the PRAGMA inside a transaction.
           # The check-in below puts the level back.
           conn.durable! if durable
           conn.begin!(immediate: immediate)
+          counted = true
           begin
             value = block.call(conn)
+            run_before_commit_hooks unless joined
           rescue Rollback
             # Outermost: ROLLBACK. Nested: one level counted down, nothing
             # undone (Rails' behaviour, D158).
+            counted = false
             conn.rollback!
             rolled_back = true
           rescue StandardError => e
+            counted = false
             conn.rollback!
             raise e
           end
+          counted = false
           conn.commit! unless rolled_back
         rescue StandardError => e
           failure = e
         ensure
+          # A `throw` out of a nested block (a model's `throw :abort`) ends
+          # its level only: the transaction it joined goes on.
+          conn.commit! if joined && counted
           current.checkin_transaction(conn) unless joined
         end
         hooks_ran = true
@@ -592,6 +603,7 @@ module Cybertrain
         conn.exec_script("SAVEPOINT #{name}")
         begin
           value = block.call(conn)
+          run_before_commit_hooks
         rescue Rollback
           rolled_back = true
         rescue StandardError => e
@@ -606,6 +618,23 @@ module Cybertrain
       raise failure unless failure.nil?
 
       rolled_back ? nil : value
+    end
+
+    # Registers a block that the outermost {DB.transaction} calls before its
+    # COMMIT, inside the transaction, on the thread that runs it; a hook
+    # raising rolls it back. Model's before_commit callbacks stand on it.
+    # @return [nil]
+    # @api private
+    def self.before_commit(&block)
+      BEFORE_COMMIT_HOOKS << block
+      nil
+    end
+
+    BEFORE_COMMIT_HOOKS = []
+
+    def self.run_before_commit_hooks
+      BEFORE_COMMIT_HOOKS.each { |hook| hook.call }
+      nil
     end
 
     # Registers a block that the outermost {DB.transaction} calls when it
@@ -624,8 +653,126 @@ module Cybertrain
 
     AFTER_TRANSACTION_HOOKS = []
 
+    # Every hook runs, also after one that raised; the first error goes on.
     def self.run_after_transaction_hooks(committed)
-      AFTER_TRANSACTION_HOOKS.each { |hook| hook.call(committed) }
+      failure = nil
+      AFTER_TRANSACTION_HOOKS.each do |hook|
+        failed = run_after_transaction_hook(hook, committed)
+        failure = failed if failure.nil?
+      end
+      reinstall_tables(committed)
+      raise failure unless failure.nil?
+
+      nil
+    end
+
+    # The error the hook raised, nil for none.
+    def self.run_after_transaction_hook(hook, committed)
+      hook.call(committed)
+      nil
+    rescue StandardError => e
+      e
+    end
+
+    # --- the framework's tables and transactions -----------------------------
+
+    # What creates each table a callback may need (jobs, streams, cache,
+    # leases): only those of the parts the program loads.
+    FRAMEWORK_INSTALLS = []
+    # Whether a model has callbacks that run in a transaction.
+    @callbacks_write = false
+    # The connection generation install_framework_tables ran for.
+    @framework_generation = -1
+    # The last failure it logged.
+    @framework_warned = ""
+
+    # Registers the block that creates a framework table a model's callback
+    # may be the first to use.
+    # @return [nil]
+    # @api private
+    def self.framework_table(&install)
+      FRAMEWORK_INSTALLS << install
+      nil
+    end
+
+    # Told by a model that declares callbacks (Model.add_line__callbacks).
+    # @api private
+    def self.callbacks_write!
+      @callbacks_write = true
+      nil
+    end
+
+    INSTALLING_KEY = :cybertrain_installing_tables
+
+    # MySQL cannot create a table inside a transaction, and a model's
+    # callbacks run in one: the tables are created before the first
+    # transaction of a program that has such a model, once per connection
+    # generation. One that cannot be created here (an account without
+    # CREATE, a lock that is held) is logged, tried again before the next
+    # transaction, and left for its first use to report. SQLite creates them
+    # where they are first used.
+    def self.install_framework_tables
+      if Dialect.transactional_ddl?
+        @framework_generation = @generation
+        return nil
+      end
+      # An install may open a transaction of its own.
+      return nil if Thread.current[INSTALLING_KEY] == true
+
+      Thread.current[INSTALLING_KEY] = true
+      failure = ""
+      begin
+        FRAMEWORK_INSTALLS.each do |install|
+          failed = try_install(install)
+          failure = failed unless failed == ""
+        end
+      ensure
+        Thread.current[INSTALLING_KEY] = nil
+      end
+      if failure == ""
+        @framework_generation = @generation
+      elsif @framework_warned != failure
+        # Once per reason, not once per transaction.
+        @framework_warned = failure
+        Cybertrain.logger.warn("a table that callbacks may need could not be created: #{failure}")
+      end
+      nil
+    end
+
+    # What was wrong, "" when the install ran.
+    def self.try_install(install)
+      install.call
+      ""
+    rescue Error => e
+      e.message
+    end
+
+    REINSTALL_KEY = :cybertrain_tables_in_transaction
+
+    # Called by an install that ran inside a transaction (SQLite), which a
+    # rollback, of a savepoint too, would undo: runs the block again after
+    # the outermost COMMIT, where the table is found and remembered.
+    # @return [nil]
+    # @api private
+    def self.reinstall_after_commit(table, &install)
+      list = Thread.current[REINSTALL_KEY]
+      if list.nil?
+        list = {}
+        Thread.current[REINSTALL_KEY] = list
+      end
+      list[table] = install
+      nil
+    end
+
+    def self.reinstall_tables(committed)
+      list = Thread.current[REINSTALL_KEY]
+      return nil if list.nil?
+
+      Thread.current[REINSTALL_KEY] = nil
+      # In a transactional test the table goes with the test.
+      return nil unless committed && outside_transaction?
+
+      list.each_value { |install| try_install(install) }
       nil
     end
 

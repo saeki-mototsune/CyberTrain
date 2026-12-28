@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、MCP、OpenAPI 文档和审计日志。"
-source_sha256: 01fb8e64b66f3c3d9e011b2165e6a31805981d39f7d164b986bd096d4fa1a431
+source_sha256: 596d01f04dc2dafc12f4c6f2702dc71bd016ee78ae1e2c5910dc6c5e5c4fabf8
 ---
 # AI 代理与其他程序
 
@@ -11,7 +11,7 @@ AI 代理、脚本或其他服务可以作为应用的一个用户，调用应�
 你需要一个带有登录功能的应用，登录由 `cybertrain generate authentication` 写出（[认证](authentication.md)）。如果还没有，请先添加：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -20,7 +20,7 @@ cybertrain generate authentication
 代理访问功能是 spin 软件包 [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent)。把它加入应用，并运行它自带的生成器：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2
 cybertrain generate agent_tokens
 ```
 
@@ -129,9 +129,9 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 
 ### 列表的参数
 
-`index` 接受它自己的方法体以 `params[:name]` 读取的内容，调用 `params.page_number` 时还有 `page`。它们都是查询串中可选的字符串（`GET /articles?page=2`）。其他名字得到 422，因此拼错的过滤条件不会被悄悄忽略。
+`index` 接受它自己的方法体以 `params[:name]`、`params["name"]`、`params.fetch(:name)` 或 `params.expect(:name)` 读取的内容，调用 `params.page_number` 时还有 `page`。它们都是查询串中可选的字符串（`GET /articles?page=2`）。其他名字得到 422，因此拼错的过滤条件不会被悄悄忽略。
 
-只有这种写法会被找到。用 `params.fetch(:sort)`、`params.permit(:q)` 或在 private 方法中读取的过滤条件，gen 并不知道，发送它的程序会得到 422：请在动作中写成 `params[:sort]`。
+只有这些写法会被找到。用 `params.permit(:q)` 或在 private 方法中读取的过滤条件，gen 并不知道，发送它的程序会得到 422：请在动作中写成 `params[:q]`。
 
 `create` 或 `update` 中的 `params[:name]` 不会这样被找到。请把这个名字写进 `permit`，否则程序无法发送它。
 
@@ -140,7 +140,7 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 gen 读取动作中的 `permit`，或动作所调用的方法中的 `permit`。它从不猜测。如果看不出动作接受哪些名字，它会停下来并指出文件和行号：
 
 ```text
-app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: [] and key: [...]
+app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: :name, key: [] and key: [...]
 ```
 
 只读取用 `agent:` 开放的动作。常见的情况如下：
@@ -152,7 +152,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `permit(:title, :body).except(:body)`，或 `slice` 之类 | 只含动作所接受内容的 `permit` |
 | 在 `if` 之下或 `&&` 之后的 `permit` | 对所有人相同的一个 `permit`，加上负责拒绝的 `before_action` |
 | 同一动作中两个不同的 `permit` | 一个列表 |
-| 列表中的列表，`comments_attributes: [[:body]]` | `comments_attributes: [:body]`，多条记录也一样 |
+| 不属于 `has_many` 的记录列表，`meta: [[:source]]` | 单个对象写 `meta: [:source]` |
+| 手工读取的值，`params[:article][:title]` | 把名字写进 `permit`，再从它返回的内容中取值 |
 | 整个 `params` 交给另一个对象，而看不到 `permit` | `params.expect(article: [...])`，再传递它 |
 | 允许了路径中也有的名字（`:id`） | 从 `permit` 中去掉 |
 | `before_action` 中的 `permit`，或隔了两层方法 | 写在动作中，或动作直接调用的方法中 |
@@ -162,8 +163,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 有带 `agent:` 的路由而 `bin/gen.rb` 缺少软件包的那一行时，以及有那一行而应用没有软件包时，gen 也会停下。这时它什么也不写，两条消息都给出添加软件包的命令：
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
 ```
 
 第二条由 `cybertrain gen` 和 `cybertrain check` 给出。`spin run gen` 会先编译 `bin/gen.rb`，于是编译器以 `cannot load such file -- cybertrain/generator/agent` 停下。

@@ -1,0 +1,20 @@
+ok   the classes of a model are the ones its file names
+ok   the methods of ApplicationRecord, of the class and of the record
+ok   its rules and callbacks run for each model, before the model's own
+ok   a validate method that the model names again runs once
+ok   a model takes out a callback of ApplicationRecord for itself alone
+ok   its scopes are every model's, and a model's own replaces one
+ok   an STI subclass has them too
+ok   an abstract class between ApplicationRecord and a model
+ok   a model of ActiveRecord::Base, and one with no class above it, have none of them
+ok   a concern's class methods run with the model for self
+ok   they read the concern's constants, whatever the model has, and its private methods
+ok   a model's own class method stays in the place of a concern's
+ok   a hook that extends ClassMethods and opens the class is an included block
+ok   a concern's normalizes, attribute, store_accessor and has_secure_token are the model's
+ok   an abstract class's are too
+ok   class << self in a model, with private methods
+ok   a concern in a model's own name, module MbBadge::Expiring
+ok   one with its class reopened around it
+ok   a concern that an STI subclass includes again is its parent's
+19 tests, 78 assertions, 0 failures

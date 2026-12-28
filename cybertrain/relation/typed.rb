@@ -298,10 +298,26 @@ module Cybertrain
       out
     end
 
-    # A record from a row, marked with the columns select left out.
+    # A record's `dependent: :destroy` children, each destroyed. One that a
+    # callback of its own keeps raises RecordNotDestroyed, which keeps the
+    # record too (Model#destroy), as in Rails.
+    # @api private
+    def destroy_dependent__assoc
+      out = to_a
+      i = 0
+      while i < out.size
+        out[i].destroy!
+        i += 1
+      end
+      nil
+    end
+
+    # A record from a row, marked with the columns select left out, its
+    # after_find and after_initialize callbacks run.
     def load_record(row, missing)
       rec = record_from_row(row)
       rec.missing_columns!(missing) unless missing.empty?
+      rec.loaded__callbacks
       rec
     end
 
@@ -316,6 +332,8 @@ module Cybertrain
       rec
     end
 
+    # @api private
+    def collection_size__rule = size
     # From memory when preloaded (Rails' size on a loaded relation); count
     # always queries.
     def size = records_preloaded? ? @preloaded.size : count

@@ -102,6 +102,17 @@ class FirstRunTest < ActionDispatch::IntegrationTest; def setup; super; setup_fi
     assert_equal 0, User.count
   end; nil; end
 
+  # What the form never sends: a file's to_s names it and its size, a
+  # password anybody could work out.
+  def test_POST__setup_with_a_file_in_the_password_s_place_creates_nothing; begin
+    file = fixture_file_upload("test/fixtures/users.yml", "text/plain")
+    post "/setup", params: { token: SetupController.setup_token,
+                             user: { email_address: "ann@example.com", password: file, password_confirmation: file } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "<li>Password can&#39;t be blank</li>"
+    assert_equal 0, User.count
+  end; nil; end
+
   def test___blog_user_creates_a_user__then_sets_its_password; begin
     assert_equal 0, run_command(["user", "Bob@Example.com", "s3cr3t-s3cr3t"])
     assert_equal 1, User.count

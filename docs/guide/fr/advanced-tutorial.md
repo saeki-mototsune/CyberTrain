@@ -1,5 +1,5 @@
 ---
-source_sha256: 3aca74e54db4ce772f5c02a8ef3536152cc67114a9a06f69b72f7a97aa5197b3
+source_sha256: 19de5e00a501b0d284b799d3ca9d3bf5ec67ede2f11afcb4eecd719fba50c74a
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -478,7 +478,7 @@ Le générateur est dans le paquet cybertrain-authentication. Ajoutez-le et
 lancez-le&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 cybertrain db migrate    # crée les tables users et sessions
 ```
@@ -994,8 +994,8 @@ et charge `config/deploy.yml` avec Kamal.
 - Un attribut mal orthographié dans une vue lève une erreur
   (`undefined method 'titel' for Article`)&nbsp;; une colonne qui contient
   `nil` s’affiche vide.
-- Les associations viennent des clés étrangères ou de déclarations d’une
-  ligne, y compris `has_many :through` et `has_one :through` sur un niveau,
+- Les associations viennent des clés étrangères ou de déclarations,
+  y compris `has_many :through` et `has_one :through` sur un niveau,
   `belongs_to` polymorphe, les delegated types et l’héritage à table unique.
 - Pas de `mount`&nbsp;; on répond en JSON avec
   `render json:` (il n’y a pas de templates JSON).

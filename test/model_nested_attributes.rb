@@ -18,9 +18,9 @@ require_relative "fixtures/gen_nested/gen/models/post"
 require_relative "fixtures/gen_nested/gen/models/summary"
 require_relative "fixtures/gen_nested/app/models/author"
 require_relative "fixtures/gen_nested/app/models/bio"
-require_relative "fixtures/gen_nested/app/models/comment"
+require_relative "fixtures/gen_nested/gen/lifted/models/comment"
 require_relative "fixtures/gen_nested/app/models/post"
-require_relative "fixtures/gen_nested/app/models/summary"
+require_relative "fixtures/gen_nested/gen/lifted/models/summary"
 
 NESTED_FIXTURE = "test/fixtures/gen_nested"
 
@@ -124,6 +124,44 @@ test "update_only updates the existing bio in place, whatever id is given or not
   assert_equal [[bio_id, "again"]], bios.map { |b| [b.id, b.text.to_s] }
   refute author.update(bio_attributes: { "text" => "" })
   assert_equal ["Bio text can't be blank"], author.errors.full_messages
+end
+
+test "a child reads the parent that builds or finds it, saved or not" do
+  post = Post.new(title: "p", comments_attributes: [{ "body" => "a" }], summary_attributes: { "text" => "auto" })
+  assert post.save
+  assert_equal ["a"], bodies(post)
+  assert_equal ["of p"], Summary.where(post_id: post.id).to_a.map { |s| s.text.to_s }
+  comment = Comment.where(post_id: post.id).to_a[0]
+  # The new title, not the row's.
+  again = Post.find(post.id)
+  again.assign_attributes(title: "title", comments_attributes: [{ "id" => comment.id, "body" => "title" }])
+  refute again.save
+  assert_equal ["Comments body is reserved"], again.errors.full_messages
+  again.assign_attributes(title: "q", summary_attributes: { "id" => Summary.find_by(post_id: post.id)&.id, "text" => "auto" })
+  assert again.save
+  assert_equal ["title"], bodies(post)
+  assert_equal ["of q"], Summary.where(post_id: post.id).to_a.map { |s| s.text.to_s }
+  author = Author.new(name: "a", bio_attributes: { "text" => "hello" })
+  assert author.save
+  assert author.update(bio_attributes: { "text" => "again" })
+end
+
+test "a child is validated once, with the parent" do
+  NESTED_LOG.clear
+  post = Post.new(title: "p", comments_attributes: [{ "body" => "a" }])
+  assert post.save
+  assert_equal ["checked a"], NESTED_LOG
+  post.assign_attributes(title: "title", comments_attributes: [{ "body" => "title" }])
+  assert post.save(validate: false)
+  assert_equal ["checked a"], NESTED_LOG
+  assert_equal ["a", "title"], bodies(post)
+end
+
+test "a child's callback may save the parent that is saving it" do
+  post = Post.new(title: "p", comments_attributes: [{ "body" => "retitle" }, { "body" => "b" }])
+  assert post.save
+  assert_equal ["retitle", "b"], bodies(post)
+  assert_equal "retitled", Post.find(post.id).title.to_s
 end
 
 test "a child's malformed value refuses the parent's save, as MalformedInput from save! (D188)" do

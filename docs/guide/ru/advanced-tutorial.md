@@ -1,5 +1,5 @@
 ---
-source_sha256: 3aca74e54db4ce772f5c02a8ef3536152cc67114a9a06f69b72f7a97aa5197b3
+source_sha256: 19de5e00a501b0d284b799d3ca9d3bf5ec67ede2f11afcb4eecd719fba50c74a
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -470,7 +470,7 @@ $ curl http://127.0.0.1:3000/articles.json
 генератор:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 cybertrain db migrate    # создаёт таблицы users и sessions
 ```
@@ -973,7 +973,7 @@ kamal deploy   # каждое следующее развёртывание
 - Атрибут с опечаткой в представлении вызывает исключение
   (`undefined method 'titel' for Article`); столбец, в котором `nil`,
   выводится пустым.
-- Ассоциации выводятся из внешних ключей или однострочных объявлений, включая
+- Ассоциации выводятся из внешних ключей или объявлений, включая
   одноуровневые `has_many :through` и `has_one :through`, полиморфный
   `belongs_to`, delegated type и наследование с одной таблицей.
 - Нет `mount`; JSON отдаётся через `render json:` (шаблонов
