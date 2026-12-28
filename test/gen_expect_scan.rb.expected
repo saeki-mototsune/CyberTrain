@@ -17,4 +17,5 @@ ok   a session value of which the stores do not surely say what it is passes
 ok   the whole application says what the session holds
 ok   a respond_to format of the application's own is refused (D270)
 ok   every format respond_to has, and what is none, is left alone
-19 tests, 400 assertions, 0 failures
+ok   default_url_options in a controller or a concern is refused (D270)
+20 tests, 413 assertions, 0 failures

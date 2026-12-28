@@ -43,7 +43,43 @@ http://example.test:3000/posts/5#c
 /posts
 https://x.test:3000/posts/5
 ok   url_for, polymorphic_url and a *_url answer the request's host in a controller and a view
+https://req.example:4000/posts/5
+http://req.example:81/posts/5
+http://x.example:4000/posts/5
+http://x.example:9/posts/5?page=2#c
+/posts/5
+//req.example:4000/posts/5
+https://help.example/
+http://x.example:4000/redirects
+/redirects
+/redirects?status=open
+http://req.example:4000/redirects.json
+/posts/5/edit
+/posts/5/comments/new?page=1
+https://req.example:4000/admin/posts/5/edit
+/posts/new
+ok   a template's *_url changes the request's own address, not the default one
+ok   url_for keeps status:, which redirect_to alone takes out
+http://req.example:4000/posts?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+/posts?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+http://req.example:4000/posts/5?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+http://req.example:4000/posts/5/edit?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+http://req.example:4000/redirects?host=evil.example&protocol=javascript&port=1&domain=x&page=2
+/redirects?host=evil.example&protocol=javascript&port=1&domain=x&page=2
+ok   a request's own parameters are query parameters of a helper, never its host
+/posts/5/edit
+/admin/posts/5/edit.json
+/posts/new
+/posts/new
+/posts/5/comments/new?page=1
+https://req.example:4000/posts/5/edit
+http://req.example:4000/posts/new
+/posts/5/edit
+http://req.example:4000/posts/5/comments/new#c
+ok   edit_polymorphic_path, new_polymorphic_path and action:
+ok   port:, a page's own scheme and options that ask for nothing
+ok   bytes that are no text are no host of this site
 ok   a cached fragment, and what answers no request, keep Cybertrain.url_root
 ok   a Host header that is no name is in no URL
 ok   Cybertrain.url_root, once set, is every URL's, and its host this application's
-15 tests, 307 assertions, 0 failures
+21 tests, 320 assertions, 0 failures
