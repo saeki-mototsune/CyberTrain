@@ -8,6 +8,9 @@ require "json"
 # runs: over twice as many records, one it reports runs as many more, and one
 # it is silent about runs no more (support/check_queries.rb).
 
+# A line of a probe is there for the query that it does not run.
+CheckApp.leave_out "relation-result-unused"
+
 QUERIES = File.join(__dir__, "support/check_queries.rb")
 
 # Code that runs a query for each record. The second value is the line once
