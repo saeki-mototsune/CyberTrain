@@ -26,6 +26,8 @@ module Cybertrain
                  "again)".freeze
       NO_ARGUMENTS = "a compiled gen cannot read from config/routes.rb; run `cybertrain gen`".freeze
       SIMPLE_PARAMS = /\A[a-z_][A-Za-z0-9_]*(?:\s*,\s*[a-z_][A-Za-z0-9_]*)*\z/
+      # config/routes.rb, a file it draws and gen's copy of one.
+      ROUTES_FILE = /(?:\A|\/)(?:config|gen)\/routes(?:\/.*)?(?:\.rb)?\z/
       LOOPS = %w[do { while until for].freeze
 
       # @param callable [Proc] as gen was given it
@@ -233,44 +235,211 @@ module Cybertrain
                              "#{NO_ARGUMENTS}"
       end
 
-      # The text `Name.new(...)` that made `object`, read where config/routes.rb
-      # is being run; "" when it is not there once or needs more than constants
-      # and literals. Only a CRuby gen asks.
-      def self.object_text(object, frames)
+      # Whether a new object of its class would lack what this one was given:
+      # it holds something, or its class asks for arguments.
+      def self.given_something?(object)
+        return true unless object.instance_variables.empty?
+        return false unless RUBY_ENGINE == "ruby"
+
+        if RUBY_ENGINE == "ruby"
+          asked = object.class.instance_method(:initialize).arity
+          return object.is_a?(Struct) || object.is_a?(Data) || asked > 0 || asked < -1
+        end
+        false
+      end
+
+      # The text `Name.new(...)` that made `object`, which one call of
+      # config/routes.rb was given; "" unless it is certain to be: written as
+      # an argument of that very call, by itself (`option`, or without a name
+      # when that is ""), with nothing but literals and constants. Only a
+      # CRuby gen asks.
+      # @param frames [Array<Thread::Backtrace::Location>]
+      def self.object_text(object, frames, option)
         return "" unless RUBY_ENGINE == "ruby"
 
         if RUBY_ENGINE == "ruby"
           name = object.class.name.to_s
-          frame = frames.find { |at| at.path.match?(/(?:\A|\/)(?:config|gen)\/routes(?:\/.*)?(?:\.rb)?\z/) }
-          return "" if name.empty? || frame.nil? || !File.file?(frame.path)
+          at = frames.index { |frame| frame.path.match?(ROUTES_FILE) }
+          return "" if name.empty? || at.nil? || at.zero? || !File.file?(frames[at].path)
 
-          tokens = LiftTokens.of(frame.path, File.read(frame.path))
-          found = Array.new(0) { "" }
-          tokens.token_words.each_with_index do |word, i|
-            next unless word == "new" && tokens.word(i - 1) == "."
-            next if tokens.line_of(tokens.from_of(i)) < frame.lineno
-
-            from = i - 2
-            from -= 2 while tokens.word(from - 1) == "::" && tokens.word(from - 2).match?(/\A[A-Z]/)
-            written = raw(tokens, tokens.from_of(from), tokens.from_of(i - 1))
-            next unless name == written || name.end_with?("::#{written}")
-
-            last = tokens.word(i + 1) == "(" && tokens.joined?(i) ? tokens.close_of(i + 1) : i
-            found << (constant?(tokens, i + 1, last) ? raw(tokens, tokens.from_of(from), tokens.to_of(last)) : "")
-            break
-          end
-          return found.empty? ? "" : found[0].sub(/\A[\w:]+(?=\.new)/, name).gsub(/\s*\n\s*/, " ")
+          tokens = LiftTokens.of(frames[at].path, File.read(frames[at].path))
+          args = call_args(tokens, frames[at].lineno, frames[at - 1].base_label.to_s)
+          made = args.map { |from, stop| made_text(tokens, from, stop, name, option) }.reject { |text| text.empty? }
+          return made.size == 1 ? made[0] : ""
         end
         ""
       end
 
-      # Whether the tokens name no variable or method of config/routes.rb.
-      def self.constant?(tokens, from, to)
-        (from..to).none? do |k|
-          word = tokens.word(k)
-          word.match?(/\A[a-z_]/) && !%w[true false nil].include?(word) && !tokens.label?(k) &&
-            ![".", "&.", ":"].include?(tokens.word(k - 1))
+      # Whether the server has no such constant: the routes file made it.
+      def self.of_routes?(name)
+        if RUBY_ENGINE == "ruby"
+          file = Object.const_defined?(name) ? Object.const_source_location(name).to_a.first : nil
+          return file.to_s.match?(ROUTES_FILE)
         end
+        false
+      end
+
+      # Where each argument of the one call of `label` on this line begins and
+      # what stands after it, as tokens; none when the line has two.
+      def self.call_args(tokens, line, label)
+        found = (0...tokens.token_words.size).select do |i|
+          tokens.word(i) == label && tokens.line_of(tokens.from_of(i)) == line && !tokens.label?(i) &&
+            !(tokens.word(i - 1) == ":" && tokens.joined?(i - 1))
+        end
+        return [] unless found.size == 1
+
+        k = found[0] + 1
+        close = -1
+        if tokens.word(k) == "(" && tokens.joined?(k - 1)
+          close = tokens.close_of(k)
+          return [] if close < 0
+
+          k += 1
+        end
+        out = Array.new(0) { [0, 0] }
+        from = k
+        while close < 0 ? !args_end?(tokens, k) : k < close
+          if tokens.word(k) == ","
+            out << [from, k]
+            from = k + 1
+          end
+          k = tokens.close_of(k) > k ? tokens.close_of(k) + 1 : k + 1
+        end
+        out << [from, k]
+      end
+
+      # What ends the arguments of a call without parentheses.
+      def self.args_end?(tokens, k)
+        word = tokens.word(k)
+        return true if ["", "do", ";", "}", ")", "]", "end", "if", "unless"].include?(word) && !tokens.label?(k)
+
+        word == "\n" && tokens.ends_statement?(k)
+      end
+
+      # The argument, when it is `Name.new(...)` and no more.
+      def self.made_text(tokens, from, stop, name, option)
+        k = past_lines(tokens, from)
+        if !option.empty? && tokens.word(k) == option && tokens.label?(k)
+          k += 2
+        elsif !option.empty? && tokens.word(k) == ":" && tokens.word(k + 1) == option && tokens.word(k + 2) == "=>"
+          k += 3
+        elsif !option.empty?
+          return ""
+        end
+        start = past_lines(tokens, k)
+        dot = constant_end(tokens, start)
+        return "" if dot < 0 || tokens.word(dot) != "." || tokens.word(dot + 1) != "new"
+
+        written = raw(tokens, tokens.from_of(start), tokens.from_of(dot)).delete_prefix("::")
+        return "" unless name == written || name.end_with?("::#{written}")
+
+        k = dot + 2
+        given = ""
+        if tokens.word(k) == "(" && tokens.joined?(k - 1)
+          close = tokens.close_of(k)
+          return "" unless list_ends?(tokens, k + 1, close)
+
+          given = plain_text(tokens, k, close + 1)
+          k = close + 1
+        end
+        past_lines(tokens, k) >= stop ? "#{name}.new#{given}" : ""
+      end
+
+      # The tokens as one line without comments.
+      def self.plain_text(tokens, from, stop)
+        text = (tokens.plain_chars[tokens.from_of(from), tokens.to_of(stop - 1) - tokens.from_of(from)] || []).join
+        text.gsub(/\s*\n\s*/, " ").gsub(/([(\[{]) /, "\\1").gsub(/,? ([)\]])/, "\\1")
+      end
+
+      def self.past_lines(tokens, k)
+        k += 1 while tokens.word(k) == "\n"
+        k
+      end
+
+      # Whether the tokens up to `stop` are values and pairs with commas
+      # between them.
+      def self.list_ends?(tokens, from, stop)
+        k = past_lines(tokens, from)
+        while k < stop
+          k = past_lines(tokens, k + 2) if tokens.label?(k)
+          k = value_end(tokens, k)
+          return false if k < 0
+
+          if tokens.word(k) == "=>"
+            k = value_end(tokens, past_lines(tokens, k + 1))
+            return false if k < 0
+          end
+          k = past_lines(tokens, k)
+          return k == stop unless tokens.word(k) == "," && k < stop
+
+          k = past_lines(tokens, k + 1)
+        end
+        k == stop
+      end
+
+      # The token behind a literal or a constant that starts at k, -1 when
+      # something else does: a name, a call, a text with `#{...}`.
+      def self.value_end(tokens, k)
+        word = tokens.word(k)
+        joined = tokens.joined?(k)
+        case word
+        when "[", "{"
+          close = tokens.close_of(k)
+          return close > k && list_ends?(tokens, k + 1, close) ? called_end(tokens, close + 1) : -1
+        when "\"", "'" then return called_end(tokens, text_end(tokens, k))
+        when "/"
+          stop = text_end(tokens, k)
+          stop += 1 if stop > 0 && tokens.joined?(stop - 1) && tokens.word(stop).match?(/\A[imx]+\z/)
+          return called_end(tokens, stop)
+        when "%"
+          return -1 unless joined && tokens.word(k + 1).match?(/\A[wi]\z/) && tokens.joined?(k + 1)
+
+          return called_end(tokens, tokens.close_of(k + 2) + 1)
+        when ":"
+          return -1 unless joined
+          return called_end(tokens, text_end(tokens, k + 1)) if tokens.word(k + 1) == "\""
+
+          return tokens.word(k + 1).match?(/\A[A-Za-z_]/) ? called_end(tokens, k + 2) : -1
+        when "-"
+          return joined && tokens.word(k + 1).match?(/\A\d/) ? value_end(tokens, k + 1) : -1
+        when "true", "false", "nil" then return called_end(tokens, k + 1)
+        end
+        if word.match?(/\A\d/)
+          part = tokens.word(k + 1) == "." && joined && tokens.word(k + 2).match?(/\A\d/)
+          return called_end(tokens, part ? k + 3 : k + 1)
+        end
+        stop = constant_end(tokens, k)
+        return -1 if stop < 0 || of_routes?(raw(tokens, tokens.from_of(k), tokens.from_of(stop)).strip.delete_prefix("::"))
+
+        called_end(tokens, stop)
+      end
+
+      # `k`, unless a method is called there on what stands before it.
+      def self.called_end(tokens, k)
+        return -1 if k <= 0
+
+        ["(", "[", "."].include?(tokens.word(k)) && tokens.joined?(k - 1) ? -1 : k
+      end
+
+      # The token behind the text that opens at k; -1 for one that reads
+      # something or goes over lines.
+      def self.text_end(tokens, k)
+        close = k + 1
+        close += 1 while !["", "\n", tokens.word(k)].include?(tokens.word(close))
+        return -1 unless tokens.word(close) == tokens.word(k)
+        return -1 if tokens.word(k) != "'" && raw(tokens, tokens.from_of(k), tokens.from_of(close)).include?("\#{")
+
+        close + 1
+      end
+
+      # The token behind `Name` or `A::Name` at k, -1 for no constant.
+      def self.constant_end(tokens, k)
+        k += 1 if tokens.word(k) == "::"
+        return -1 unless tokens.word(k).match?(/\A[A-Z]/)
+
+        k += 1
+        k += 2 while tokens.word(k) == "::" && tokens.word(k + 1).match?(/\A[A-Z]/)
+        k
       end
     end
   end

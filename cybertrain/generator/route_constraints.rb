@@ -58,25 +58,33 @@ module Cybertrain
         when Method
           add_request_condition(scope, method_condition(given, where))
         else
-          klass = given.class.name
-          made = given.instance_variables.empty? ? "" : RouteClosures.object_text(given, route_frames)
-          unless made.empty?
-            add_request_condition(scope, "#{made}.matches?(ctx.request)")
-            return names
-          end
-          unless given.instance_variables.empty?
-            RouteClosures.refuse_loss(klass, where) unless RUBY_ENGINE == "ruby"
-            Cybertrain::Routes.record_notice("#{where.delete_suffix(":")}: the server makes its own #{klass} with #{klass}.new; what this " \
-                                             "one was given is not in it")
-          end
-          add_request_condition(scope, "#{klass}.new.matches?(ctx.request)")
+          add_request_condition(scope, "#{object_source(given, where)}.matches?(ctx.request)")
         end
         names
       end
 
-      # The calls that led here, which name the line of config/routes.rb; none
-      # in a compiled gen.
-      def route_frames = RUBY_ENGINE == "ruby" ? caller_locations(2) : Array.new(0) { "" }
+      # `Name.new(...)` as config/routes.rb wrote it, which makes the server
+      # its own object of a constraint or a redirect.
+      def object_source(object, where)
+        klass = object.class.name.to_s
+        return "#{klass}.new" unless RouteClosures.given_something?(object)
+
+        # The calls that led here, which name the line of config/routes.rb.
+        frames = RUBY_ENGINE == "ruby" ? caller_locations(2) : Array.new(0) { "" }
+        place = where.delete_suffix(":")
+        made = RouteClosures.object_text(object, frames, where.end_with?("constraints:") ? "constraints" : "")
+        return made unless made.empty?
+
+        if RUBY_ENGINE == "ruby"
+          raise ArgumentError, "#{place}: the server makes its own #{klass} and has to know what this one was given: " \
+                               "write #{klass}.new(...) as the argument itself, one such call to a line, with only " \
+                               "literals and constants in it that config/routes.rb does not define"
+        end
+        RouteClosures.refuse_loss(klass, where)
+        Cybertrain::Routes.record_notice("#{place}: the server makes its own #{klass} with #{klass}.new; what this " \
+                                         "one was given is not in it")
+        "#{klass}.new"
+      end
 
       def module_name(given, where)
         name = "#{given.name}"

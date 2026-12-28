@@ -12,6 +12,28 @@ router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.new("a", versi
 router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.ours?(ctx.request) }
 router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.matches?(ctx.request) }
 ok   lambdas, methods and objects that constrain
+router.add_action("GET", "/a", "a") .check_request { |ctx| Level.new(low: 1).matches?(ctx.request) && Level.new(low: 9).matches?(ctx.request) }
+router.add_action("GET", "/a", "a") .check_request { |ctx| Level.new(low: LOW, tags: %w[a b]).matches?(ctx.request) }
+router.add_action("GET", "/a/:a_id/b", "a_b") .check_request { |ctx| Level.new.matches?(ctx.request) && Pair.new(-1, 2.5).matches?(ctx.request) }
+router.add_action("GET", "/a/:id", "a") .check_request { |ctx| Level.new.matches?(ctx.request) }
+router.add_action("GET", "/a/b", "b") .check_request { |ctx| Level.new(tags: [:a, "b", /c d/i, nil]).matches?(ctx.request) }
+ok   a constraint's object is written as its own call gives it
+config/routes.rb:3: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: GET /a: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: GET /a: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:3: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Pair and has to know what this one was given: write Pair.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+ok   an object that may be another is refused
 router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
 def self.route_block_1(params, req)
   "/b/#{params[:id]}"
@@ -57,4 +79,4 @@ ok   what is told, for it differs from CyberTrain 0.6
 /x true /\A(?:json|csv)\z/ 
 /x true /\A(?:json|csv)\z/ .with_param("format", "html")
 ok   an extension asked for inside another
-7 tests, 0 assertions, 0 failures
+9 tests, 0 assertions, 0 failures

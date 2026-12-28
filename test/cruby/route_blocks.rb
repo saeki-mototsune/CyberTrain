@@ -56,6 +56,38 @@ test "lambdas, methods and objects that constrain" do
   drawn 'constraints(Tenant) { get "/x", to: "x#y" }'
 end
 
+# What a Rack server would ask, one object to a call and nothing taken for it.
+class Level
+  def initialize(low: 0, tags: []) = (@low, @tags = low, tags)
+  def matches?(request) = request.port >= @low
+end
+
+Pair = Struct.new(:low, :high) { def matches?(request) = (low..high).cover?(request.port) }
+LEVEL = Level.new(low: 9)
+LOW = 4
+
+test "a constraint's object is written as its own call gives it" do
+  drawn 'constraints(Level.new(low: 1)) { get "/a", to: "x#y", constraints: Level.new(low: 9) }'
+  drawn "get \"/a\",\n  to: \"x#y\",\n  constraints: Level.new(\n    low: LOW, # why\n    tags: %w[a b],\n  )"
+  drawn 'resources(:a, only: :show, constraints: Level.new) { get "/b", to: "x#y", constraints: Pair.new(-1, 2.5) }'
+  drawn 'scope("/a", :constraints => Level.new(tags: [:a, "b", /c d/i, nil])) { get "/b", to: "x#y" }'
+end
+
+test "an object that may be another is refused" do
+  drawn "strict = Level.new(low: 9)\nconstraints(strict) { get \"/a\", to: \"x#y\" }\n" \
+        "constraints(Level.new(low: 1)) { get \"/b\", to: \"x#y\" }"
+  drawn 'get "/a", to: "x#y", constraints: LEVEL'
+  drawn 'get "/a", to: "x#y", constraints: Level.new(low: 2); get "/b", to: "x#y", constraints: Level.new(low: 3)'
+  drawn '[1, 2].each { |n| constraints(Level.new(low: n)) { get "/a#{n}", to: "x#y" } }'
+  drawn '[1].each { |low| constraints(Level.new(low:)) { get "/a", to: "x#y" } }'
+  drawn "HERE = 3\nconstraints(Level.new(low: HERE)) { get \"/a\", to: \"x#y\" }"
+  drawn "constraints Pair.new 1, 2 do\n  get \"/a\", to: \"x#y\"\nend"
+  ['[LEVEL].first', 'Level.new(low: 1).dup', 'true ? Level.new(low: 1) : Level.new(low: 2)', 'Level.new(low: "1".to_i)',
+   'Level.new(low: LOW + 1)', 'Level.new(tags: ["#{LOW}"])', 'Level.new(low: ENV.size)', 'Level.new(**{ low: 1 })'].each do |given|
+    drawn "constraints(#{given}) { get \"/a\", to: \"x#y\" }"
+  end
+end
+
 test "blocks of redirect, direct and resolve" do
   drawn 'get "/a/:id", to: redirect { |params, req| "/b/#{params[:id]}" }'
   drawn 'get "/a/:id", to: redirect(status: 302) { |params| "/b/#{params[:id]}" }'
