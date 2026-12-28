@@ -10,6 +10,8 @@ module Cybertrain
       VERB_PATTERN = /\A[A-Z]+\z/
       # What Rails takes for `controller#action` when no target is given.
       IMPLIED_TARGET = %r{\A/?[-\w]+/[-\w/]+\z}
+      # As Rails': "tar.gz" is one.
+      ANY_EXTENSION = "/\\A(?:.+)\\z/".freeze
       WRITTEN_FORMAT = "(.:format)".freeze
 
       private
@@ -125,6 +127,10 @@ module Cybertrain
         # An extension that the path itself writes, as `rails routes` does.
         written_format = text.end_with?(WRITTEN_FORMAT)
         text = text.delete_suffix(WRITTEN_FORMAT)
+        if written_format && opts[:format] == true
+          raise ArgumentError, "#{where}: (.:format) may be missing and format: true may not; write one of them"
+        end
+
         check_param_names(text)
         segment = text.start_with?("/") ? text[1, text.size - 1].to_s : text
         written = "#{scope.scope_path}/#{segment}"
@@ -138,6 +144,7 @@ module Cybertrain
         own_format = opts[:format] == true || opts[:format] == false ? opts[:format] : nil
         if !written_format && !pattern.end_with?(".:format") && asks_format?(scope, own_format, where)
           pattern = "#{pattern}.:format"
+          ask_extension(scope, ANY_EXTENSION)
           args = RouteScope.joined(args, "format", ",")
         end
         add_defaults(scope, opts[:defaults], where)
@@ -204,6 +211,8 @@ module Cybertrain
         end
         given = to ? "#{to}" : implied_target(scope, opts, word)
         target = route_target(scope, given, opts, word, segment)
+        # `namespace(:followers) { get :users }` is followers#users, as in Rails.
+        target = ["/#{scope.scope_module}", target[1]] if target[0].empty? && !scope.scope_module.empty?
         raise ArgumentError, "#{verb} #{pattern} needs to: \"controller#action\"" if target[0] == ""
 
         outside = target[0].delete_prefix("/")

@@ -324,6 +324,12 @@ module Cybertrain
         true
       end
 
+      # What the extension of a path that ends in ".:format" must match.
+      def ask_extension(scope, pattern)
+        scope.add_asked("format", pattern, "", "") if scope.segment_pattern("format").empty?
+        nil
+      end
+
       # A route's format: its own `format:` (true, false) or its scope's.
       def set_format(spec, scope, own)
         asked = spec.pattern.end_with?(".:format")
@@ -331,7 +337,7 @@ module Cybertrain
         return nil unless scope.scope_format.start_with?("/") && own.nil?
 
         if asked
-          scope.add_asked("format", scope.scope_format, "", "") if scope.segment_pattern("format").empty?
+          ask_extension(scope, scope.scope_format)
         else
           spec.format_source = scope.scope_format
         end

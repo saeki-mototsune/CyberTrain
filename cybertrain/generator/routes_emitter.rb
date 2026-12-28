@@ -36,12 +36,13 @@ module Cybertrain
           out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }" \
                  "#{s.constraint_source}#{format}#{s.defaults_source}#{check}#{tool}\n"
         end
-        drawn_actions(specs).each do |s|
-          out << "      Cybertrain::Gen.drawn_route__routes(#{quote("#{s.controller}##{s.action}")}, #{quote(s.pattern)}, " \
-                 "#{s.drawn_path_source})\n"
-        end
-        action_keys(specs).each do |pair|
-          out << "      Cybertrain::Gen.action_route__routes(#{quote(pair[0])}, #{quote(pair[1])})\n"
+        action_routes(specs).each do |s|
+          key = quote("#{s.controller}##{s.action}")
+          if s.drawn_path?
+            out << "      Cybertrain::Gen.drawn_route__routes(#{key}, #{quote(s.pattern)}, #{s.drawn_path_source})\n"
+          else
+            out << "      Cybertrain::Gen.action_route__routes(#{key}, #{quote(s.pattern)})\n"
+          end
         end
         resolves(named).each { |pair| out << "      Cybertrain::Gen.resolve_route(#{quote(pair[0])}, #{quote(pair[1])})\n" }
         out << "      router\n"
@@ -135,26 +136,18 @@ module Cybertrain
         out
       end
 
-      # Each action's patterns, as ["articles#show", "/articles/:id"] pairs in
-      # the order drawn, each once: PATCH and PUT share theirs.
-      def self.action_keys(specs)
-        pairs = Array.new(0) { ["", ""] }
-        specs.each do |s|
-          next if !s.redirect_location.empty? || s.drawn_path?
-
-          pair = ["#{s.controller}##{s.action}", s.pattern]
-          pairs << pair unless pairs.include?(pair)
-        end
-        pairs
-      end
-
-      # Those of them that a DrawnPath writes, once for each action.
-      def self.drawn_actions(specs)
+      # The routes of each action, in the order drawn, each pattern once:
+      # PATCH and PUT share theirs.
+      def self.action_routes(specs)
         out = Array.new(0) { RouteSpec.new("", "", "", "", "") }
+        seen = Array.new(0) { "" }
         specs.each do |s|
-          next if !s.redirect_location.empty? || !s.drawn_path?
-          next if out.any? { |o| o.pattern == s.pattern && o.controller == s.controller && o.action == s.action }
+          next unless s.redirect_location.empty?
 
+          key = "#{s.controller}##{s.action} #{s.pattern}"
+          next if seen.include?(key)
+
+          seen << key
           out << s
         end
         out

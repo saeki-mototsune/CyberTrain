@@ -102,7 +102,8 @@ RAILS_TABLE = <<~'RUBY'
     verb = route.verb.empty? ? "ANY" : route.verb
     asked = route.path.requirements.except(:controller, :action)
     asked[:format] = Regexp.new(asked[:format].to_s) if asked[:format].is_a?(String) || asked[:format].is_a?(Symbol)
-    asked = asked.select { |_, value| value.is_a?(Regexp) }
+    # That of every *name of a path with an extension.
+    asked = asked.select { |_, value| value.is_a?(Regexp) && value != /.+?/m }
     asked = asked.merge(route.constraints.except(:request_method)) { |_, segment, _| segment }
     asked = asked.map { |key, value| "#{key}=#{value.is_a?(Regexp) ? "/#{value.source.gsub("\\/", "/")}/#{value.options}" : value}" }
     asked += route.app.constraints.map { |object| (object.is_a?(Module) ? object.name.to_s : object.class.name).sub(/\A.*Mapper::/, "") } if route.app.respond_to?(:constraints)
@@ -194,7 +195,7 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
       else asked << check
       end
     end
-    puts ["route", spec.verb, spec.pattern, target, spec.takes_format ? "any" : "none", kept.sort.join("&"),
+    puts ["route", spec.verb, spec.pattern, target, spec.takes_format || spec.pattern == "/" ? "any" : "none", kept.sort.join("&"),
           asked.sort.join("&").gsub(/[\t\n|]/, " "), spec.helper_names.join(" "), ""].join("\t")
   end
 RUBY

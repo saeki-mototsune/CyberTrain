@@ -400,6 +400,8 @@ module Cybertrain
         args = scope.scope_args
         if asks_format?(scope, own_format, "#{verb} #{pattern}")
           pattern = "#{pattern}.:format"
+          scope = scope.copy
+          ask_extension(scope, ANY_EXTENSION)
           args = RouteScope.joined(args, "format", ",")
         end
         spec = new_spec(verb, scope, pattern, args, target[0], target[1])
