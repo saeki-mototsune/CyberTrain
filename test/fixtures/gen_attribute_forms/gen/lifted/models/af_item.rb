@@ -19,7 +19,7 @@ class AfItem < ApplicationRecord
 
     title.strip.squeeze(" ")
   end
-  normalizes :slug, :owner, with: -> { it.strip.downcase }
+  normalizes :slug, :owner, with: ->(text) { text.strip.downcase }
   normalizes "note", with: ->(note) { note.to_s }, apply_to_nil: true
 
   attribute :quantity, default: START

@@ -1251,14 +1251,14 @@ class AfItem < ApplicationRecord
     return "none" if title.strip.empty?; title.strip.squeeze(" ")
   end
 
-  def self.normalize_slug__norm(it)
-    return it if it.nil?
-    it.strip.downcase
+  def self.normalize_slug__norm(text)
+    return text if text.nil?
+    text.strip.downcase
   end
 
-  def self.normalize_owner__norm(it)
-    return it if it.nil?
-    it.strip.downcase
+  def self.normalize_owner__norm(text)
+    return text if text.nil?
+    text.strip.downcase
   end
 
   def self.normalize_note__norm(note)
