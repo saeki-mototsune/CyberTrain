@@ -413,6 +413,14 @@ test "a routes file without the draw line is rejected before anything is written
   refute File.exist?("broken/app/views/tags")
 end
 
+test "a routes file drawn as Rails draws it takes the scaffold's line" do
+  Cybertrain::CLI::NewApp.create("railsy", "{ path = \"../cybertrain\" }")
+  File.write("railsy/config/routes.rb", "Rails.application.routes.draw do\n  root \"home#index\"\nend\n")
+  Cybertrain::CLI::Scaffold.generate("railsy", "tag", ["name:string"])
+  assert_equal "Rails.application.routes.draw do\n  resources :tags\n  root \"home#index\"\nend\n",
+               read("railsy/config/routes.rb")
+end
+
 test "a name that is its own plural links and redirects to <plural>_index_path" do
   Cybertrain::CLI::Scaffold.generate("blog", "sheep", ["name:string"])
   controller = read("blog/app/controllers/sheep_controller.rb")

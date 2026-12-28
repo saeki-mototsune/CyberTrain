@@ -1,0 +1,76 @@
+ok   Rails' own table in development: every route, and the order of each verb's
+ok   Rails' helper names in development
+ok   Rails' own table in test: every route, and the order of each verb's
+ok   Rails' helper names in test
+ok   Rails' own table in production: every route, and the order of each verb's
+ok   Rails' helper names in production
+router.add_action("GET", "/feeds", "feeds") { |ctx| FeedsController.new(ctx).process(:index) { |c| c.index } }.with_param("format", "json").with_param("version", "2")
+router.add_action("GET", "/readings/:reading_id/marks/:id", "reading_mark") { |ctx| MarksController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).constrain("reading_id", /\A(?:\d+)\z/)
+router.add_action("GET", "/readings/:id", "reading") { |ctx| ReadingsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/)
+router.add_action("GET", "/tokens/:id", "token") { |ctx| TokensController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:[a-f0-9]+)\z/)
+router.add_action("GET", "/reports/:report_id/chart", "report_chart") { |ctx| ReportsController.new(ctx).process(:chart) { |c| c.chart } }.take_formats(/\A(?:svg|png)\z/)
+router.add_action("GET", "/reports", "reports") { |ctx| ReportsController.new(ctx).process(:index) { |c| c.index } }.take_formats(/\A(?:html)\z/).with_param("format", "html")
+router.add_action("GET", "/reports/:id", "report") { |ctx| ReportsController.new(ctx).process(:show) { |c| c.show } }.take_formats(/\A(?:html)\z/).with_param("format", "html")
+router.add_action("GET", "/rooms/:room_id/bot/messages", "room_bot_messages") { |ctx| MessagesController.new(ctx).process(:index) { |c| c.index } }.with_param("format", "json")
+router.add_action("POST", "/rooms/:room_id/bot/messages", "") { |ctx| MessagesController.new(ctx).process(:create) { |c| c.create } }.with_param("format", "json")
+router.add_action("GET", "/rooms/:room_id/involvement", "room_involvement") { |ctx| InvolvementsController.new(ctx).process(:show) { |c| c.show } }.with_param("user_id", "me")
+router.add_action("GET", "/ping", "ping") { |ctx| StatusController.new(ctx).process(:ping) { |c| c.ping } }.with_param("format", "json")
+router.add_action("GET", "/pong/:user_id", "pong_user_id") { |ctx| StatusController.new(ctx).process(:pong) { |c| c.pong } }.with_param("format", "json").with_param("user_id", "1")
+router.add_action("GET", "/beta", "beta") { |ctx| BetaController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| ctx.request.subdomain == "beta" }
+router.add_action("GET", "/secrets", "secrets") { |ctx| SecretsController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| SeenConstraint.new.matches?(ctx.request) }
+router.add_action("GET", "/pairs/:id", "pair") { |ctx| PairsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d{2})\z/)
+router.add_action("GET", "/pair/:id", "a_pair") { |ctx| PairsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d{2})\z/)
+router.add_action("GET", "/sandbox", "sandbox") { |ctx| SandboxController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| (Cybertrain.env == "development" || Cybertrain.env == "test") }
+router.add_action("GET", "/mails", "mails") { |ctx| MailsController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| Cybertrain.env != "production" }
+router.add_action("GET", "/office/open_vault", "office_open_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env != "test" && Cybertrain.env != "production" }
+router.add_action("GET", "/office/test_vault", "office_test_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env == "test" }
+router.add_action("GET", "/office/vault", "office_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env == "production" }
+router.add_action("GET", "/office/bell", "office_ring") { |ctx| Office::BellsController.new(ctx).process(:ring) { |c| c.ring } }.check_request { |ctx| Cybertrain.env != "development" && Cybertrain.env != "test" }
+router.add_action("GET", "/office/seen", "office_seen") { |ctx| Office::SeenController.new(ctx).process(:index) { |c| c.index } }.with_param("depth", "3").without_param("admin").with_param("kind", "short").check_request { |ctx| SeenConstraint.new.matches?(ctx.request) }
+router.add_action("GET", "/office/seen", "office_second_seen") { |ctx| Office::SeenController.new(ctx).process(:second) { |c| c.second } }.check_request { |ctx| VersionConstraint.new(version: 2).matches?(ctx.request) }
+ok   the generated file of all of it
+resource :policy in the collection block of resources :rooms is at /rooms/..., as in Rails (it was at /rooms/:room_id/... up to CyberTrain 0.6; outside the block it is still)
+resources :guests in the member block of resources :rooms is at /rooms/:id/..., as in Rails (it was at /rooms/:room_id/... up to CyberTrain 0.6; outside the block it is still)
+DELETE :destroy in the collection of resources :drafts is at /drafts, as in Rails (it was at /drafts/destroy up to CyberTrain 0.6; the path as a String is still)
+GET :index in the collection of resources :drafts is at /drafts, as in Rails (it was at /drafts/index up to CyberTrain 0.6; the path as a String is still)
+PUT :update in the member of resources :drafts is at /drafts/:id, as in Rails (it was at /drafts/:id/update up to CyberTrain 0.6; the path as a String is still)
+ok   a route that is elsewhere than in CyberTrain 0.6 is told
+ok   a block with an argument and one without mix at any depth
+ok   a name derived where Rails has none gives way to a route that asks for it
+ok   the same resource twice: the first has the names, a second as: is refused
+.with_param("a", "x").with_param("c", "true").without_param("d").without_param("e").with_param("f", "sym").with_param("b", "in\"ner")
+ok   a default is the same however it is written, and a list is refused
+resources :posts: only: and except: take :index, :create, :new, :edit, :show, :update, :destroy (got :indx)
+resource :post: only: and except: take :create, :new, :edit, :show, :update, :destroy (got :index)
+resources :posts: unknown option onyl: (path:, shallow_path:, as:, shallow_prefix:, module:, controller:, action:, to:, path_names:, constraints:, shallow:, defaults:, format:, only:, except:, param:, concerns:, agent:)
+GET /x: unknown option acts: (to:, as:, on:, format:, constraints:, controller:, action:, path:, defaults:)
+route path "/x(/:y)": an optional segment is not available; draw two routes
+member must be used inside resources
+nested must be used inside resources
+new must be used inside resources
+concern :x needs a block
+scope path_names: takes a Hash, as in path_names: { new: "nuovo" }
+draw("nowhere"): there is no config/routes/nowhere.rb
+ok   what is refused, and how
+config/routes/part.rb:2: gen has no `mount` for the routes; write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:1: gen cannot read `Tag::FORMAT`; write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:4: gen cannot tell whether `Setting.on?` holds (it knows Rails.env alone); write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:1: gen cannot read `names`; write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:1: gen cannot read `"/x#{y}"`; write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:1: gen has no `def` for the routes; write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:1: a lambda cannot run in the server (gen draws the routes); write a class with matches?(request)
+config/routes/part.rb:2: route name 'a_B C' is not a valid method name prefix (GET /a/:a_id/b); pass as: with lowercase letters, digits and _
+config/routes/part.rb:1: an `end` or a bracket is missing or too many; write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:1: draw("part"): config/routes/part.rb is being drawn already
+config/routes/part.rb:1: gen reads `get` with one argument before its options (got 2); write it in config/routes.rb, which runs as Ruby
+config/routes/part.rb:1: gen cannot read `'x#y' rescue nil`; write it in config/routes.rb, which runs as Ruby
+ok   a file of config/routes is refused by its line, never drawn in part
+GET /a/:id a#show a
+GET /b/:id b#show b
+GET /it's x#y it
+ok   a file of config/routes: a trailing comma, a heredoc's absence, words and escapes
+Rails.env: gen has an environment only inside the routes' draw block
+ok   Rails.env outside the draw block is refused
+route name 'x' is /b in one environment and /a in another; the generated x_path can be one of them (pass as:)
+ok   one name for two paths in two environments is refused
+17 tests, 687 assertions, 0 failures
