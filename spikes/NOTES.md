@@ -2639,6 +2639,16 @@ decision, and 77 explicitly retires a workaround.
      rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb).
      Kept until docs/spinel-feedback.md BT is closed.
 
+141. No `next` in the block of `String#each_line`, `each_char` or
+     `each_byte` where that loop stands directly in a block that is kept and
+     called later, as a test's is, or in a lambda: it ends the outer block,
+     without a word, and a test's assertions behind the loop do not run.
+     Write `text.lines.each`, or an `if` in place of the `next`. In a method,
+     inside an `each` and in a block that is called at once, `next` is right
+     (found 2026-12-28; rechecks/2026.12.26.20500/
+     bv_next_in_each_line_of_a_kept_block.rb).
+     Kept until docs/spinel-feedback.md BV is closed.
+
 ## Historical measurements (not performance budgets)
 
 The undated M0 figures below were measured on the original compiler and
