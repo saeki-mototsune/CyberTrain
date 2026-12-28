@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: ab7a6866249d3acf9bf538540780ac57c81814ee03b1dda88ee89486b4e318c7
+source_sha256: d11ad46289309305606c53d43be3d0b2cf19a07d657829f1c3e022449c27eb58
 ---
 # Rails からの移行
 
@@ -222,7 +222,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 パッケージ cybertrain-authentication を追加して、そのジェネレーターを実行します：
 
 ```shell ターミナル — CyberTrain アプリケーションのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 cybertrain generate authentication
 ```
 

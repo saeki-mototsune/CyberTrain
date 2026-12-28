@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
+source_sha256: e6c40306aa52c7e1a6ef8c4deb124613ff3722d5b8f2136c1d90ca541d4ea200
 ---
 # 升级
 
@@ -92,7 +92,7 @@ git diff gen/
 生成器写进 `app/`、`config/` 和 `test/` 的代码属于应用，`spin run gen` 不会碰它。能把这类代码更新到最新的生成器，要在应用中再运行一次。目前这样的生成器是 `generate authentication`，适用于用了它的应用。这个生成器来自软件包 cybertrain-authentication；还没有该软件包的应用请先添加：
 
 ```shell 终端 — 应用目录
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 ```
 
 然后运行生成器：
@@ -242,13 +242,15 @@ require "cybertrain/generator/mailbox"
 
 ### 从 0.6.1：认证
 
-**`cybertrain generate authentication` 现在是软件包 cybertrain-authentication**（[生成](authentication.md#generating-it)）。已有认证的应用无需任何改动：生成的代码属于应用自己，它所调用的内容仍在框架中。因此 `cybertrain update` 不会为它添加任何东西。
+**`cybertrain generate authentication` 现在是软件包 cybertrain-authentication**（[生成](authentication.md#generating-it)）。已有认证的应用无需为这次迁移做任何改动：生成的代码属于应用自己，它所调用的内容仍在框架中。因此 `cybertrain update` 不会为它添加任何东西。
 
 运行生成器之前，无论是第一次运行，还是再次运行（使用 `--force`、使用 `--confirmable`，或从 0.4 升级），都要先添加软件包：
 
 ```shell 终端 — 应用目录
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 ```
+
+`spin.toml` 中该软件包为 `v0.1.0` 的应用，必须随此版本升级到 `v0.1.1`：在其中写 `ref = "v0.1.1"`，然后运行 `cybertrain spin lock`。gen 会拒绝 0.1.0 生成的 `resume_session`（[会话值保持类型](#from-061-params-session-cookies-and-the-request)）。
 
 <!-- list: points -->
 - 选项不变。没有软件包时，命令打印上面那一行，以状态 1 退出，并且什么都不写。
@@ -603,7 +605,7 @@ end
 
 在 0.4 生成的应用中再次运行 `cybertrain generate authentication`（[再次运行生成器](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
 
 <!-- list: points -->
 - `ApplicationController` 中 0.4 的代码块变为 `include Authentication`。`--force` 只有在它与 0.4 所写完全相同时才会替换它。

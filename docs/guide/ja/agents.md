@@ -1,6 +1,6 @@
 ---
 description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、MCP、OpenAPI、監査ログ。"
-source_sha256: c7bc434804ad0eeddc49e2c95f404b20b9ae31b1e2ac83bf302a243b7f839b6c
+source_sha256: 01fb8e64b66f3c3d9e011b2165e6a31805981d39f7d164b986bd096d4fa1a431
 ---
 # AI エージェントとほかのプログラム
 
@@ -11,7 +11,7 @@ AI エージェント、スクリプト、ほかのサービスは、アプリ�
 `cybertrain generate authentication` が書き出すサインイン（[認証](authentication.md)）のあるアプリケーションが必要です。まだなければ、先に追加します：
 
 ```shell ターミナル — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 cybertrain generate authentication
 ```
 

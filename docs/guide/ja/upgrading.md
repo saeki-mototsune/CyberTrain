@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
+source_sha256: e6c40306aa52c7e1a6ef8c4deb124613ff3722d5b8f2136c1d90ca541d4ea200
 ---
 # アップグレード
 
@@ -92,7 +92,7 @@ git diff gen/
 ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 ```
 
 続けて、ジェネレーターを実行します：
@@ -242,13 +242,15 @@ require "cybertrain/generator/mailbox"
 
 ### 0.6.1 から：認証
 
-**`cybertrain generate authentication` はパッケージ cybertrain-authentication になりました**（[生成する](authentication.md#generating-it)）。認証がすでにあるアプリケーションは、何も変える必要がありません。生成されたコードはアプリケーションのもので、そのコードが呼ぶものは今もフレームワークにあります。そのため `cybertrain update` も、認証については何も加えません。
+**`cybertrain generate authentication` はパッケージ cybertrain-authentication になりました**（[生成する](authentication.md#generating-it)）。認証がすでにあるアプリケーションは、この移動のために変えるものはありません。生成されたコードはアプリケーションのもので、そのコードが呼ぶものは今もフレームワークにあります。そのため `cybertrain update` も、認証については何も加えません。
 
 ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 ```
+
+`spin.toml` でこのパッケージが `v0.1.0` のアプリケーションは、このバージョンと一緒に `v0.1.1` に上げる必要があります。`spin.toml` に `ref = "v0.1.1"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
 
 <!-- list: points -->
 - オプションは変わりません。パッケージがないと、コマンドは上の行を表示し、何も書き出さずに終了ステータス 1 で終わります。
@@ -603,7 +605,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

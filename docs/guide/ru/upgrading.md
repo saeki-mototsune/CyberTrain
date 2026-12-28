@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
+source_sha256: e6c40306aa52c7e1a6ef8c4deb124613ff3722d5b8f2136c1d90ca541d4ea200
 ---
 # Обновление
 
@@ -113,7 +113,7 @@ git diff gen/
 Код, который генератор записал в `app/`, `config/` и `test/`, принадлежит приложению, и `spin run gen` его не трогает. Генератор, который умеет привести такой код в актуальное состояние, запускают в приложении ещё раз. Сегодня это `generate authentication` — в приложении, где он использован. Этот генератор находится в пакете cybertrain-authentication; если пакета в приложении ещё нет, сначала добавьте его:
 
 ```shell терминал — каталог приложения
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 ```
 
 Затем запустите генератор:
@@ -263,13 +263,15 @@ require "cybertrain/generator/mailbox"
 
 ### С 0.6.1: аутентификация
 
-**`cybertrain generate authentication` теперь — пакет cybertrain-authentication** ([Генерация](authentication.md#generating-it)). В приложении, где аутентификация уже есть, ничего менять не нужно: сгенерированный код принадлежит ему, а всё, что этот код вызывает, по-прежнему во фреймворке. Поэтому `cybertrain update` ничего для неё не добавляет.
+**`cybertrain generate authentication` теперь — пакет cybertrain-authentication** ([Генерация](authentication.md#generating-it)). В приложении, где аутентификация уже есть, из-за этого переноса ничего менять не нужно: сгенерированный код принадлежит ему, а всё, что этот код вызывает, по-прежнему во фреймворке. Поэтому `cybertrain update` ничего для неё не добавляет.
 
 Прежде чем запускать генератор, в первый раз или повторно (с `--force`, с `--confirmable` или для перехода с 0.4), добавьте пакет:
 
 ```shell терминал — каталог приложения
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
 ```
+
+Приложение, у которого в `spin.toml` этот пакет версии `v0.1.0`, должно вместе с этой версией перейти на `v0.1.1`: напишите там `ref = "v0.1.1"` и выполните `cybertrain spin lock`. gen отвергает `resume_session`, который генерирует 0.1.0 ([Значения сессии сохраняют тип](#from-061-params-session-cookies-and-the-request)).
 
 <!-- list: points -->
 - Параметры прежние. Без пакета команда печатает строку, показанную выше, завершается с кодом 1 и ничего не записывает.
@@ -785,7 +787,7 @@ StandardError` тоже его принимает, как принимает л�
 
 Запустите `cybertrain generate authentication` ещё раз в приложении, сгенерированном 0.4 ([Запустите генераторы ещё раз](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
 
 <!-- list: points -->
 - Блок 0.4 в `ApplicationController` становится строкой `include Authentication`. `--force` заменяет его, только если он ровно такой, каким его написал 0.4.
