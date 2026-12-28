@@ -15,7 +15,7 @@ module Gen
       router
     end
 
-    # The helper named by a String, for templates: path_for("public_posts_path", [], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("public_posts_path", [], { page: 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "admin_users_path" then Cybertrain::Gen.with_options("/admin/users", options)

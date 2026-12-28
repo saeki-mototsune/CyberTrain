@@ -48,6 +48,11 @@ module RedirectRoutes
       path = Cybertrain::Gen.with_options("/posts/#{id}", options)
       Cybertrain::Gen.full_url__routes(Cybertrain.url_root, path, options)
     when "admin_post_path" then Cybertrain::Gen.with_options("/admin/posts/#{id}", options)
+    when "edit_admin_post_path" then Cybertrain::Gen.with_options("/admin/posts/#{id}/edit", options)
+    when "edit_post_path" then Cybertrain::Gen.with_options("/posts/#{id}/edit", options)
+    when "new_post_path" then Cybertrain::Gen.with_options("/posts/new", options)
+    when "new_post_comment_path" then Cybertrain::Gen.with_options("/posts/#{id}/comments/new", options)
+    when "help_url" then Cybertrain::Gen.with_options("https://help.example/", options)
     else raise ArgumentError, "unknown route helper '#{name}'"
     end
   end
@@ -71,6 +76,8 @@ class RedirectHelpers < Cybertrain::Template::Helpers
   include RedirectUrlHelpers
 
   def url_base__routes = request_base__routes
+
+  def view_url(asked) = url_for(asked)
 
   def three_urls(post) = "#{post_url(post)} #{route("post_url", [post], {})} #{polymorphic_url(post)}"
 end
@@ -153,6 +160,7 @@ class RedirectsController < Cybertrain::Controller
 
   def show = render :links, layout: false
   def cached = render :cached, layout: false
+  def hosts = render :hosts, layout: false
 
   def messages
     flash.now[:notice] = "n"
@@ -168,6 +176,32 @@ class RedirectsController < Cybertrain::Controller
      polymorphic_path(post, format: :json), polymorphic_url([:admin, post]), polymorphic_path(:posts, page: 1),
      post_url(post), post_url(post, only_path: true), post_url(post, port: 81, params: { "a" => 1 })].join("\n")
   end
+end
+
+class RedirectsController
+  # What Rails' url_for keeps of `status:`, which is redirect_to's alone.
+  def statuses = [url_for(action: :index, status: "open", page: 2), url_for(status: "open", only_path: true)].join(" ")
+
+  # The helpers with a request's own parameters: text keys.
+  def from_request(asked)
+    post = RedirectPost.new(5)
+    [posts_url(asked), posts_path(asked), polymorphic_url(post, asked), edit_polymorphic_url(post, asked)].join("\n")
+  end
+
+  # A Hash with text keys, as a permitted one's `to_h`.
+  def from_hash(asked) = [url_for(asked), RedirectHelpers.new(self).view_url(asked)].join("\n")
+
+  def polymorphic
+    post = RedirectPost.new(5)
+    [edit_polymorphic_path(post), edit_polymorphic_path([:admin, post], format: :json), new_polymorphic_path(:post),
+     new_polymorphic_path(RedirectPost.new(0)), new_polymorphic_path([post, :comment], page: 1),
+     edit_polymorphic_url(post, protocol: "https"), new_polymorphic_url(post), polymorphic_path(post, action: :edit),
+     polymorphic_url([post, :comment], action: "new", anchor: "c")].join("\n")
+  end
+
+  def port = redirect_to(action: :index, port: 81)
+  def schemeless = url_for(action: :index, protocol: "//")
+  def nothing_asked = posts_path(trailing_slash: false, subdomain: false, page: 1)
 end
 
 class RedirectAdminController < RedirectsController
@@ -347,6 +381,49 @@ test "url_for, polymorphic_url and a *_url answer the request's host in a contro
   c = RedirectsController.new(redirects_context("example.test:3000"))
   c.process(:show) { |x| x.show }
   puts c.response.body.split(" ")
+end
+
+test "a template's *_url changes the request's own address, not the default one" do
+  c = RedirectsController.new(redirects_context("req.example:4000"))
+  c.process(:show) { |x| x.hosts }
+  puts c.response.body
+end
+
+test "url_for keeps status:, which redirect_to alone takes out" do
+  c = RedirectsController.new(redirects_context)
+  c.process(:show) { |x| x.render plain: x.statuses }
+  assert_equal "http://example.test/redirects?status=open&page=2 /users/3/redirects/9?status=open", c.response.body
+end
+
+# What a client may write to choose the address of a link, or to break it.
+ASKED = "host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2"
+
+test "a request's own parameters are query parameters of a helper, never its host" do
+  request = Cybertrain::Request.new("GET", "/?#{ASKED}", {}, "")
+  c = RedirectsController.new(redirects_context("req.example:4000"))
+  puts c.from_request(request.query_parameters)
+  asked = { "action" => "index", "host" => "evil.example", "protocol" => "javascript", "port" => "1", "domain" => "x", "page" => "2" }
+  puts c.from_hash(asked)
+end
+
+test "edit_polymorphic_path, new_polymorphic_path and action:" do
+  puts RedirectsController.new(redirects_context("req.example:4000")).polymorphic
+end
+
+test "port:, a page's own scheme and options that ask for nothing" do
+  c = RedirectsController.new(redirects_context)
+  assert_equal "//example.test/redirects", c.schemeless
+  assert_equal "/posts?page=1", c.nothing_asked
+  c.process(:show) { |x| x.port }
+  assert_equal "http://example.test:81/redirects", c.response.header("Location")
+end
+
+test "bytes that are no text are no host of this site" do
+  ["http://\xff/", "http://example.test\xff/", "//\xff"].each do |target|
+    assert_equal "refused", sent_to(target)
+    assert_nil RedirectsController.new(redirects_context).url_from(target)
+    assert_equal "302 /posts/5", gone("back or", target)
+  end
 end
 
 test "a cached fragment, and what answers no request, keep Cybertrain.url_root" do

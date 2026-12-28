@@ -80,7 +80,7 @@ module Gen
       router
     end
 
-    # The helper named by a String, for templates: path_for("admin_article_path", [article], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("admin_article_path", [article], { page: 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "article_cover_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/cover", options)

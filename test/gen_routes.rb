@@ -397,7 +397,7 @@ test "emitted source for a small route set" do
           router
         end
 
-        # The helper named by a String, for templates: path_for("user_path", [user], { "page" => 2 }).
+        # The helper named by a String, for templates: path_for("user_path", [user], { page: 2 }).
         def self.path_for(name, args, options = {})
           case name
           when "root_path" then Cybertrain::Gen.with_options("/", options)
@@ -476,7 +476,9 @@ test "Gen.with_options appends format, query and anchor" do
   assert_equal "/p?x=", Cybertrain::Gen.with_options("/p", { x: "", y: nil, format: nil, anchor: nil })
   assert_equal "/p?on=true&off=false&f=1.5", Cybertrain::Gen.with_options("/p", { on: true, off: false, f: 1.5 })
   assert_equal "/p?ids%5B%5D=1&ids%5B%5D=2", Cybertrain::Gen.with_options("/p", { ids: [1, 2] })
-  assert_equal "/p.csv?page=3#top", Cybertrain::Gen.with_options("/p", { "page" => 3, "format" => "csv", "anchor" => "top" })
+  # A text key may be a request's: a parameter of the query, as in Rails.
+  assert_equal "/p?page=3&format=csv&anchor=top&host=h",
+               Cybertrain::Gen.with_options("/p", { "page" => 3, "format" => "csv", "anchor" => "top", "host" => "h" })
   assert_equal "/p#", Cybertrain::Gen.with_options("/p", { anchor: "" })
   # the fragment keeps / ? : @ and sub-delims as Rails' escape_fragment does
   assert_equal "/p#a/b", Cybertrain::Gen.with_options("/p", { anchor: "a/b" })

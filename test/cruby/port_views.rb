@@ -130,7 +130,6 @@ HITS = {
   "views.field_tag" => "<%= button_tag \"x\" %>",
   "views.asset_url" => "<%= image_url(\"a.png\") %>",
   "views.media_tag" => "<%= video_tag \"a.mp4\" %>",
-  "views.polymorphic" => "<%= edit_polymorphic_path(@article) %>",
   "views.turbo_tag" => "<% turbo_exempts_page_from_cache %>",
   "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",

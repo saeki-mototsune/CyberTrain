@@ -194,9 +194,6 @@ module Cybertrain
         define "views.media_tag", :rewrite, :S, doc: assets,
           found: "`video_tag`, `audio_tag`, `favicon_link_tag` and the like",
           write: "`tag.video src: asset_path(\"x.mp4\")`, `tag.link rel: \"icon\", href: asset_path(\"x.png\")`"
-        define "views.polymorphic", :rewrite, :S, doc: helpers,
-          found: "`edit_polymorphic_path`, `new_polymorphic_path`",
-          write: "the route's own helper, `edit_article_path(article)`"
         define "views.turbo_tag", :rewrite, :S, doc: helpers,
           found: "`turbo_stream_action_tag`, `turbo_refreshes_with` and other Turbo tags",
           write: "the element by hand: `<turbo-stream action=\"x\" target=\"y\">`, " \

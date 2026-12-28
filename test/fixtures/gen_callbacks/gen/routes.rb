@@ -107,7 +107,7 @@ module Gen
       router
     end
 
-    # The helper named by a String, for templates: path_for("admin_closures_path", [], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("admin_closures_path", [], { page: 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "plain_path" then Cybertrain::Gen.with_options("/plain", options)

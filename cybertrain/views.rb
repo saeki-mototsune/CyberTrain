@@ -95,7 +95,7 @@ module Cybertrain
       @layout_name = name
     end
 
-    # ->(name String, args Array, options Hash{String => Object}) { String };
+    # ->(name String, args Array, options Hash{Symbol => Object}) { String };
     # installed by the app from the generated Gen::Routes.path_for. options
     # are the template's keywords (`post_path(post, page: 2)`), which
     # Gen.with_options turns into the format, query string and anchor. An

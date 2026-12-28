@@ -77,7 +77,7 @@ module Cybertrain
 
         unless named.empty?
           example = named.last
-          out << "    # The helper named by a String, for templates: path_for(\"#{example.helper_name}_path\", [#{arg_names(example).join(", ")}], { \"page\" => 2 }).\n"
+          out << "    # The helper named by a String, for templates: path_for(\"#{example.helper_name}_path\", [#{arg_names(example).join(", ")}], { page: 2 }).\n"
         end
         out << "    def self.path_for(name, args, options = {})\n"
         out << "      case name\n"

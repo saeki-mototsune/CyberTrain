@@ -57,7 +57,7 @@ module Gen
       router
     end
 
-    # The helper named by a String, for templates: path_for("gated_id_path", [gated], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("gated_id_path", [gated], { page: 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "root_path" then Cybertrain::Gen.with_options("/", options)

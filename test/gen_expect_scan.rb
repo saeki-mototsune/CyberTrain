@@ -459,6 +459,15 @@ test "every format respond_to has, and what is none, is left alone" do
    "    respond_to do |format|\n      format.html\n    end\n    formats.each { |format| format.build { 1 } }",
    "    thing.respond_to { |format| format.odd { } }", "    x if thing.respond_to?(:format)",
    "    respond_to :html, :json"].each { |text| assert_equal "", format_refusal(text) }
+  # The block's end, and a block in it with a parameter of the same name.
+  ["    respond_to { |f| f.html }; f.close", "    respond_to do |f| f.html end; f.close",
+   "    respond_to { |f| f.html { xs.each { |f| f.flush } } }",
+   "    respond_to do |f|\n      f.html do\n        File.open(p) do |f|\n          f.flush\n        end\n      end\n    end",
+   "    respond_to do |f|\n      f.html\n      f = File.open(p)\n      f.flush\n    end"].each do |text|
+    assert_equal "", format_refusal(text)
+  end
+  source = "    respond_to do |f|\n      xs.each do |f|\n        f.flush\n      end\n\n      f.api_v1\n    end"
+  assert_includes format_refusal(source), "x.rb:8: respond_to has no format api_v1"
   # A class with methods of its own.
   files = { "x.rb" => "class X\n  def show\n    respond_to { |format| format.api_v1 { head :ok } }\n  end\nend\n" }
   app = File.dirname(answers_dir(files))
@@ -466,6 +475,31 @@ test "every format respond_to has, and what is none, is left alone" do
   FileUtils.mkdir_p("#{File.dirname(app)}/lib")
   File.write("#{File.dirname(app)}/lib/formats.rb", "class Cybertrain::FormatCollector\n  def api_v1(&block) = nil\nend\n")
   assert_nil Cybertrain::Gen::AnswerScan.check_dirs(app, %w[User])
+end
+
+# What the scan of an application with these files under app/controllers says.
+def url_options_refusal(files)
+  Cybertrain::Gen::AnswerScan.check_dirs(File.dirname(answers_dir(files)), %w[User])
+  ""
+rescue ArgumentError => e
+  e.message.sub(%r{\A.*(?=/\w+\.rb:\d)}, "")
+end
+
+test "default_url_options in a controller or a concern is refused (D270)" do
+  made = "  def default_url_options\n    { host: Current.request_host }.compact_blank\n  end\n"
+  says = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own scheme and host " \
+         "already. For one host whatever the request, write Cybertrain.url_root = \"https://example.com\" in " \
+         "config/app.rb; for a parameter of every address, such as locale:, give it to the helpers that need it"
+  ["set_current_request.rb", "posts_controller.rb"].each do |name|
+    path = name.include?("controller") ? name : "concerns/#{name}"
+    assert_equal "/#{name}:2: #{says}", url_options_refusal(path => "module X\n#{made}end\n")
+  end
+  # A class that is no controller, a method the application calls, another
+  # receiver, and text.
+  assert_equal "", url_options_refusal("links.rb" => "class Links\n#{made}end\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n#{made}  def x = post_url(1, default_url_options)\nend\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n  # def default_url_options\n  X = \"def default_url_options\"\nend\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n  def self.default_url_options = {}\nend\n")
 end
 
 Cybertrain::Test.run!

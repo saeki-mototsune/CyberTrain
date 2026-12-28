@@ -1547,6 +1547,7 @@ module Cybertrain
       # The format a respond_to declaration matched (:none outside one):
       # what a `render :x` in its block and the implicit render use.
       @respond_format = :none
+      @respond_typed = false
       @lasting_urls = false
     end
 
@@ -1809,7 +1810,11 @@ module Cybertrain
     # A `render plain:`, `json:` or the like in the block of `format.pdf`,
     # `format.json` and the others is sent with the type of that format, as in
     # Rails, but for `format.html` and `format.turbo_stream`: there the text
-    # keeps its own type, so that plain text never becomes HTML.
+    # keeps its own type, so that plain text never becomes HTML. For the same
+    # reason, and other than in Rails, `render plain:` stays `text/plain` in
+    # `format.xml`, `format.svg`, `format.rss` and `format.atom`, whose text a
+    # browser may run a script of: write `render xml:` or `render body:` there
+    # for text that is such a document.
     #
     # `respond_to :html, :json` is the same as declaring each without a block.
     #
@@ -1842,6 +1847,7 @@ module Cybertrain
       # Set before the block runs: a matching declaration's block runs
       # inside block.call, and its `render :x` reads it.
       @respond_format = @request.format_symbol__request
+      @respond_typed = @response.content_type.nil?
       collector = FormatCollector.new(@respond_format, @response)
       block.nil? ? collector.any(*mimes) : block.call(collector)
       if collector.matched_format == :none && Rendering.accepts_html?(@request)
@@ -2003,7 +2009,7 @@ module Cybertrain
       chosen.option(:json, json, "json")
       chosen.option(:xml, xml, "xml")
       chosen.option(:js, js, "js")
-      chosen.option(:plain, body, "body")
+      chosen.option(:body, body, "body")
       chosen.option(:turbo_stream, turbo_stream, "turbo_stream")
       chosen.one_only!
       chosen.formats = formats
@@ -2020,8 +2026,11 @@ module Cybertrain
           options = JsonOptions.new(only, except, methods, include, root)
         end
         answer__render(RenderJson.json_text(value, options), "application/json; charset=utf-8")
-      when :plain
+      when :plain, :body
         chosen.no_layout!(layout)
+        # Plain text is no XML, whatever format.xml set (#respond_to).
+        plain = chosen.render_kind == :plain && @respond_typed && FormatCollector.scripted__respond?(@respond_format)
+        @response.drop_header("Content-Type") if plain
         answer__render("#{value}", "text/plain; charset=utf-8")
       when :html
         text = html_in_layout__render(value, layout)
@@ -2200,7 +2209,9 @@ module Cybertrain
     # request's own when left out, and its segments; one left out is that of
     # the request's path. What is no segment goes into the query. It takes
     # `only_path: true`, `host:`, `protocol:`, `port:`, `anchor:`, `format:`
-    # and `params:` too.
+    # and `params:` too, by Symbols alone: a text key may be the request's,
+    # which chooses no host, so `"host"` is a parameter like any other (Rails
+    # takes it for the host).
     # @example
     #   url_for(@article)                             # => "https://example.com/articles/3"
     #   url_for(action: :index, page: 2)              # => "https://example.com/articles?page=2"
@@ -2213,13 +2224,15 @@ module Cybertrain
     def url_for(target = RenderOptions::UNSET)
       case target
       when String, SafeString then "#{target}"
-      when Hash then Cybertrain::Gen.full_url__routes(url_base__routes, address_path__redirect(target), target)
+      when Hash then Cybertrain::Gen.full_url__routes(url_base__routes, action_path__redirect(target, ""), target)
       else Cybertrain::Gen.full_url__routes(url_base__routes, address_path__redirect(target), RedirectOptions::NONE)
       end
     end
 
     # The path of a record, of a list of records and namespaces, or of the
     # route a Symbol names, as Rails' `polymorphic_path`.
+    # `action: :edit`, or {#edit_polymorphic_path}, is the route with that
+    # word in front.
     # @example
     #   polymorphic_path([:admin, @article], format: :json)   # => "/admin/articles/3.json"
     # @param target [Model, Array, Symbol]
@@ -2235,6 +2248,38 @@ module Cybertrain
     # @api public
     def polymorphic_url(target, options = RedirectOptions::NONE)
       Cybertrain::Gen.full_url__routes(url_base__routes, polymorphic_path(target, options), options)
+    end
+
+    # The path of the page to edit a record, as Rails' `edit_polymorphic_path`.
+    # @example
+    #   edit_polymorphic_path([:admin, @article])   # => "/admin/articles/3/edit"
+    # @return [String]
+    # @api public
+    def edit_polymorphic_path(target, options = RedirectOptions::NONE)
+      Views.helpers_builder.call(self).polymorphic_action__render(target, "edit", options)
+    end
+
+    # {#edit_polymorphic_path} with the scheme and the host.
+    # @return [String]
+    # @api public
+    def edit_polymorphic_url(target, options = RedirectOptions::NONE)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_polymorphic_path(target, options), options)
+    end
+
+    # The path of the page for a new record, as Rails' `new_polymorphic_path`.
+    # @example
+    #   new_polymorphic_path([@article, :comment])   # => "/articles/3/comments/new"
+    # @return [String]
+    # @api public
+    def new_polymorphic_path(target, options = RedirectOptions::NONE)
+      Views.helpers_builder.call(self).polymorphic_action__render(target, "new", options)
+    end
+
+    # {#new_polymorphic_path} with the scheme and the host.
+    # @return [String]
+    # @api public
+    def new_polymorphic_url(target, options = RedirectOptions::NONE)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_polymorphic_path(target, options), options)
     end
 
     # `location` when {#redirect_to} would take it, nil otherwise: a path of
@@ -3613,8 +3658,8 @@ module Cybertrain
         return address_path__redirect(target) if routed
       when Proc then return redirect_text__redirect(target.call)
       when Hash
-        path = address_path__redirect(target)
-        return path unless target.key?(:host) || target.key?(:protocol)
+        path = action_path__redirect(target, "status")
+        return path unless target.key?(:host) || target.key?(:protocol) || target.key?(:port)
 
         return Cybertrain::Gen.full_url__routes(url_base__routes, path, target)
       end
@@ -3629,13 +3674,15 @@ module Cybertrain
       when nil
         Cybertrain::Gen.action_path__routes(Cybertrain::Gen::NO_SEGMENTS, controller_path, @action_name,
                                             @ctx.route_params)
-      when Hash
-        asked = Cast.empty_hash
-        target.each { |key, value| asked[Key.string_of(key)] = value unless Key.string_of(key) == "status" }
-        Cybertrain::Gen.action_path__routes(asked, controller_path, @action_name, @ctx.route_params)
+      when Hash then action_path__redirect(target, "")
       when Model, Array, Symbol then Views.helpers_builder.call(self).record_path__render(target)
       else raise ArgumentError, "url_for cannot build a URL from #{target.class.name}"
       end
+    end
+
+    # `skipped`: `redirect_to`'s own `status:`, which is no parameter there.
+    def action_path__redirect(target, skipped)
+      Cybertrain::Gen.action_path__routes(target, controller_path, @action_name, @ctx.route_params, skipped)
     end
 
     # The Content-Type of an answer without a body: the one given or set, else

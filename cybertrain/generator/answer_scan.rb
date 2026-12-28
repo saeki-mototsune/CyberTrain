@@ -88,6 +88,17 @@ module Cybertrain
       RESPONDS = "respond_to"
       RESPOND_BLOCK = /(?<![\w.@:$])respond_to(?:\s*\(\s*\))?\s*(do|\{)\s*\|\s*(\w+)\s*\|/
 
+      # Rails asks a controller for the options of its every URL; here nothing
+      # does (D270), so the method would be one that never runs.
+      URL_OPTIONS = "default_url_options"
+      URL_OPTIONS_MADE = /(?<![\w.@:$])def\s+default_url_options\b(?!\s*=)/
+      UNASKED_OPTIONS = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own " \
+                        "scheme and host already. For one host whatever the request, write Cybertrain.url_root = " \
+                        "\"https://example.com\" in config/app.rb; for a parameter of every address, such as " \
+                        "locale:, give it to the helpers that need it"
+      # A controller or a concern: a class of its own there may ask for its own.
+      CONTROLLER_FILE = %r{(?:\A|/)controllers/(?:.*_controller\.rb\z|(?:.*/)?concerns/)}
+
       # Raises ArgumentError ("<file>:<line>: ...") at the first of them.
       # @param app [String] the application's app/ directory
       # @param records [Array<String>] its model classes
@@ -106,6 +117,10 @@ module Cybertrain
         files.each_with_index { |path, i| note_file(path, texts[i].to_s, stores) }
         files.each_with_index do |path, i|
           check_source(path, texts[i].to_s, stores) if path[app.size, path.size].to_s.match?(REQUEST_DIRS)
+        end
+        inside = files.each_index.select { |i| files[i].to_s.start_with?("#{app}/") }
+        unless inside.any? { |i| calls_url_options?(files[i].to_s, texts[i].to_s) }
+          inside.each { |i| check_url_options(files[i].to_s, texts[i].to_s) }
         end
         # An application that adds methods to the class has its own formats.
         unless texts.any? { |text| text.include?("FormatCollector") }
@@ -129,21 +144,72 @@ module Cybertrain
 
           name = m[2].to_s
           rest = m.post_match
-          rest.scan(/(?<![\w.@:$])#{name}\.([a-z]\w*)\s*(?:[{;}]|do\b|\z)/) do |found|
+          own_scope(rest, m[1].to_s, name).scan(/(?<![\w.@:$])#{name}\.([a-z]\w*)\s*(?:[{;}]|do\b|\z)/) do |found|
             check_format(file, n, found[0].to_s)
           end
           next unless rest.strip.empty?
 
-          indent = SourceText.indent_of(code)
-          k = n + 1
-          while k < view.codes.size
-            line = view.codes[k].to_s
-            break if !line.strip.empty? && SourceText.indent_of(line) <= indent
+          check_format_lines(file, view.codes, n, name)
+        end
+        nil
+      end
 
-            declared = line.match(/\A\s*#{name}\.([a-z]\w*)\s*(?:\{|do\b|\z)/)
-            check_format(file, k, declared[1].to_s) unless declared.nil?
+      # The lines of the block that starts on line `n`, up to its end.
+      def self.check_format_lines(file, codes, n, name)
+        indent = SourceText.indent_of(codes[n].to_s)
+        k = n + 1
+        while k < codes.size
+          line = codes[k].to_s
+          deep = SourceText.indent_of(line)
+          break if !line.strip.empty? && deep <= indent
+          return nil if line.match?(/(?<![\w.@:$])#{name}\s*(?:,[^=]*)?=(?![=~>])|\bfor\b.*\b#{name}\b.*\bin\b/)
+
+          if line.match?(taken_again(name))
+            # The name is another's up to the end of that block.
             k += 1
+            k += 1 while k < codes.size && (codes[k].to_s.strip.empty? || SourceText.indent_of(codes[k].to_s) > deep)
+            next
           end
+          declared = line.match(/\A\s*#{name}\.([a-z]\w*)\s*(?:\{|do\b|\z)/)
+          check_format(file, k, declared[1].to_s) unless declared.nil?
+          k += 1
+        end
+        nil
+      end
+
+      # `do |f|`, `{ |x, f|`, `->(f)`: a block whose parameter has the name.
+      def self.taken_again(name) = /(?:\bdo|\{)\s*\|[^|]*\b#{name}\b[^|]*\||->\s*\(?[^{()]*\b#{name}\b|\bdef\b/
+
+      # What of the line after `respond_to { |format|` is in that block, and
+      # before another block takes the name.
+      def self.own_scope(rest, opener, name)
+        own = rest
+        if opener == "do"
+          own = rest.split(/\bend\b/).first.to_s
+        else
+          close = SourceText.matching_close("{#{rest}", "{", "}")
+          own = rest[0, close - 1].to_s if close > 0
+        end
+        again = own.index(taken_again(name))
+        again.nil? ? own : own[0, again].to_s
+      end
+
+      # Whether the application reads default_url_options itself.
+      def self.calls_url_options?(file, source)
+        return false unless source.valid_encoding? && source.include?(URL_OPTIONS)
+
+        SourceView.of(file, source).codes.any? do |code|
+          code.match?(/(?<![\w@:$])default_url_options\b(?!\s*=)/) && !code.match?(URL_OPTIONS_MADE)
+        end
+      end
+
+      def self.check_url_options(file, source)
+        return nil unless source.include?(URL_OPTIONS) && file.match?(CONTROLLER_FILE)
+
+        SourceView.of(file, source).codes.each_with_index do |code, n|
+          next unless code.match?(URL_OPTIONS_MADE)
+
+          raise ArgumentError, "#{file}:#{n + 1}: #{UNASKED_OPTIONS}"
         end
         nil
       end

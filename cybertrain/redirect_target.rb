@@ -48,6 +48,9 @@ module Cybertrain
     # @return [Boolean]
     def self.internal?(url, host)
       text = url.to_s # a fresh String for the byte reads (NOTES rule 62)
+      # Bytes that are no text name no host (and `downcase` raises on them).
+      return false unless text.valid_encoding?
+
       start = RedirectTarget.host_start(text)
       return false if start < 0 || RedirectTarget.misread?(text)
       return true if start == 0

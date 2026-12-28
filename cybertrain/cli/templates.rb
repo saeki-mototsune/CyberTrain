@@ -1937,7 +1937,8 @@ module Cybertrain
         authenticate_with_http_basic authenticate_or_request_with_http_basic request_http_basic_authentication
         http_basic_authenticate_or_request_with redirect_back redirect_back_or_to
         url_for url_from polymorphic_path polymorphic_url url_base__routes lasting_urls__routes flash_type__redirect?
-        address_path__redirect redirect_text__redirect
+        edit_polymorphic_path edit_polymorphic_url new_polymorphic_path new_polymorphic_url
+        address_path__redirect action_path__redirect redirect_text__redirect
         reset_session notice alert flash_text__flash
 
         apply_rate_limit rate_limit_key

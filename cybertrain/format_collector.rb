@@ -42,7 +42,17 @@ module Cybertrain
       return "" if format == :none || format == :unknown || format == :html || format == :turbo_stream
 
       type = Request.mime_type(format)
-      type == "application/octet-stream" ? MimeType.string_of(format) : type
+      return type unless type == "application/octet-stream"
+
+      type = MimeType.string_of(format)
+      type.start_with?("text/") || format == :yaml ? "#{type}; charset=utf-8" : type
+    end
+
+    # Whether a browser runs a script in the type of the format, so that
+    # `render plain: params[:q]` must not be sent with it.
+    # @api private
+    def self.scripted__respond?(format)
+      format == :xml || format == :svg || format == :rss || format == :atom
     end
 
     # @yield runs when the request asks for HTML
@@ -178,7 +188,8 @@ module Cybertrain
     # The format's type is the response's, whatever the block renders, as in
     # Rails. Not for the two formats a browser reads as HTML: their templates
     # name the type themselves, and `render plain: params[:q]` in one of them
-    # must stay plain text.
+    # must stay plain text. So it does in XML and SVG ({.scripted__respond?}),
+    # whose type is that of everything else: Controller#render takes it off.
     def type__respond(format)
       response = @response
       type = FormatCollector.type_of__respond(format)

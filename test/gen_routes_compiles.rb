@@ -179,7 +179,7 @@ test "a Hash value is refused" do
 end
 
 test "path_for takes the template's keywords" do
-  assert_equal "/posts/7.json?page=2#c", Gen::Routes.path_for("post_path", ["7"], { "page" => 2, "format" => "json", "anchor" => "c" })
+  assert_equal "/posts/7.json?page=2#c", Gen::Routes.path_for("post_path", ["7"], { page: 2, format: "json", anchor: "c" })
   assert_equal "http://localhost:3000/posts?q=a+b", Gen::Routes.path_for("posts_url", [], { "q" => "a b" })
   assert_equal "/posts/7?page=3", Gen::Routes.url_resolver.call("post_path", ["7"], { "page" => 3 })
 end

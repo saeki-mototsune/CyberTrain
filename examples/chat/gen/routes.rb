@@ -112,7 +112,7 @@ module Gen
       router
     end
 
-    # The helper named by a String, for templates: path_for("admin_bot_path", [bot], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("admin_bot_path", [bot], { page: 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "session_path" then Cybertrain::Gen.with_options("/session", options)

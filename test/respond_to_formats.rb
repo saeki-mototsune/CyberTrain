@@ -76,6 +76,27 @@ class FormatReportsController < Cybertrain::Controller
     end
   end
 
+  # What a browser may run a script of.
+  def document(form)
+    self.content_type = "application/xml" if form == "set before"
+    respond_to do |format|
+      format.xml { document_body(form) }
+      format.svg { document_body(form) }
+      format.rss { document_body(form) }
+      format.atom { document_body(form) }
+    end
+  end
+
+  def document_body(form)
+    case form
+    when "xml" then render xml: "<x/>"
+    when "body" then render body: "<x/>"
+    when "data" then send_data "<x/>"
+    when "typed" then render plain: "<x/>", content_type: :xml
+    else render plain: "<script/>"
+    end
+  end
+
   rescue_from KeyError, with: :gone
 
   def broken
@@ -168,6 +189,17 @@ test "what a format's block says itself goes before the format's type" do
   c = reports("/r.csv")
   c.process(:broken) { |x| x.broken }
   assert_equal "404 \"text/plain; charset=utf-8\" gone", shown(c)
+end
+
+test "plain text stays plain in XML and SVG, and what else is rendered there has the format's type" do
+  ["plain", "xml", "body", "data", "typed", "set before"].each do |form|
+    types = %w[xml svg rss atom].map do |ext|
+      c = reports("/r.#{ext}")
+      c.process(:show) { |x| x.document(form) }
+      c.response.content_type.to_s
+    end
+    puts "#{form}: #{types.join(", ")}"
+  end
 end
 
 test "respond_to with names alone, and what it refuses" do

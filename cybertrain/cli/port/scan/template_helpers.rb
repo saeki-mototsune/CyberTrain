@@ -35,6 +35,8 @@ module Cybertrain
           "options_for_select" => [1, 2, []], "options_from_collection_for_select" => [3, 4, []],
           "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "pluralize" => [2, 3, []],
           "polymorphic_path" => [1, 2, ANY], "polymorphic_url" => [1, 2, ANY],
+          "edit_polymorphic_path" => [1, 2, ANY], "edit_polymorphic_url" => [1, 2, ANY],
+          "new_polymorphic_path" => [1, 2, ANY], "new_polymorphic_url" => [1, 2, ANY],
           "rails_blob_path" => [1, 1, %w[disposition]], "rails_blob_url" => [1, 1, %w[disposition]],
           "raw" => [1, 1, []], "render" => [0, 99, ANY], "request_path" => [0, 0, []], "reset_cycle" => [0, 1, []],
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],
@@ -62,7 +64,8 @@ module Cybertrain
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
           string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
-          polymorphic_path__render action_path__routes request_base__routes render_items render_item
+          named_path__routes whole_url__routes? action_route_path__routes polymorphic_action__render
+          polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
           render_partial_scope asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
         ].freeze
 
@@ -102,7 +105,6 @@ module Cybertrain
           "views.asset_url" => %w[image_url image_path asset_url font_path font_url audio_path audio_url video_path
                                   video_url javascript_path javascript_url stylesheet_path stylesheet_url path_to_asset
                                   path_to_image path_to_javascript path_to_stylesheet],
-          "views.polymorphic" => %w[edit_polymorphic_path new_polymorphic_path],
           "views.provide" => %w[provide],
           "views.capture" => %w[capture concat],
           "views.media_tag" => %w[video_tag audio_tag picture_tag favicon_link_tag preload_link_tag

@@ -102,21 +102,27 @@ module Cybertrain
     # a controller or an action not given is the request's own, `index` when
     # only the controller is given; a segment not given is the one the request
     # had; what no segment takes is an option of the path.
+    # A name that Rails keeps for the address (`host:`) is that alone, never a
+    # segment, and only as a Symbol: text keys may come from a request, and are
+    # segments and query parameters (`"format"` and `"anchor"` aside).
     # @param options [Hash{Symbol, String => Object}]
     # @param controller [String] the request's ("admin/articles")
     # @param action [String]
     # @param recall [Hash{String => String}] the segments of its route
+    # @param skipped [String] a Symbol key that is no option of the address:
+    #   the `status:` of `redirect_to action: :index, status: 303`
     # @return [String]
     # @raise [ArgumentError] when no route goes there
-    def self.action_path__routes(options, controller, action, recall)
+    def self.action_path__routes(options, controller, action, recall, skipped = "")
       rest = Cast.empty_hash
-      options.each { |key, value| rest[Key.string_of(key)] = value }
+      options.each do |key, value|
+        name = Key.string_of(key)
+        rest[name] = value unless key.is_a?(Symbol) && (Gen.address_name?(name) || name == skipped)
+      end
       wanted = rest.key?("action") ? rest["action"].to_s : ""
       wanted = action if wanted.empty? && rest["controller"].nil?
       wanted = "index" if wanted.empty?
       named = rest["controller"].nil? ? controller : Gen.relative_controller(rest["controller"].to_s, controller)
-      rest.delete("controller")
-      rest.delete("action")
       patterns = @action_routes["#{named}##{wanted}"].to_s.split("\n")
       best = ""
       most = -1
@@ -129,10 +135,18 @@ module Cybertrain
         most = names.size
       end
       Gen.no_action_route!(named, wanted, patterns) if best.empty?
-      with_options(Gen.filled_pattern(best, rest, recall), rest)
+      taken = Gen.segment_names(best)
+      taken << "action" << "controller" << "only_path"
+      taken << skipped unless skipped.empty?
+      Gen.path_with__routes(Gen.filled_pattern(best, rest, recall), options, taken, true)
     end
 
-    # The path of `pattern`; the segments that `rest` gave are taken out of it.
+    # Whether Rails keeps `name` for the address and what goes around it.
+    def self.address_name?(name)
+      URL_PARTS.include?(name) || REFUSED_OPTIONS.include?(name) || name == "anchor" || name == "params"
+    end
+
+    # The path of `pattern`, its segments from `rest`, else from `recall`.
     def self.filled_pattern(pattern, rest, recall)
       out = +""
       pattern.split("/").each do |part|
@@ -150,7 +164,6 @@ module Cybertrain
         else
           out << (given ? segment(rest[name]) : segment(recall[name]))
         end
-        rest.delete(name)
       end
       out.empty? ? "/" : "#{out}"
     end
@@ -186,7 +199,8 @@ module Cybertrain
     # A `*_url`: `path`, a path helper's answer, under `root` ("https://x.com"),
     # whose parts the helper's `host:`, `protocol:` and `port:` replace;
     # `only_path: true` is the path alone. What starts with no "/" is the
-    # URL of a `direct` route, as it is.
+    # URL of a `direct` route, as it is. Only Symbols name these: a text key
+    # may come from a request, which must not choose the host.
     # @return [String]
     def self.full_url__routes(root, path, options)
       return path unless path.start_with?("/")
@@ -197,6 +211,8 @@ module Cybertrain
       port = ""
       only_path = false
       options.each do |key, value|
+        next unless key.is_a?(Symbol)
+
         case Key.string_of(key)
         when "host" then host = "#{value}"
         when "protocol" then protocol = "#{value}"
@@ -230,19 +246,49 @@ module Cybertrain
         # The host's own port, when it has one.
         number = "" if !host.end_with?("]") && host.include?(":")
       end
-      scheme = protocol.split(":").first.to_s unless protocol.empty?
       number = port unless port.empty?
+      # The page's own scheme, as in Rails.
+      return number.empty? ? "//#{name}" : "//#{name}:#{number}" if protocol == "//"
+
+      scheme = protocol.split(":").first.to_s unless protocol.empty?
       number = "" if number == (scheme == "https" ? "443" : "80")
       number.empty? ? "#{scheme}://#{name}" : "#{scheme}://#{name}:#{number}"
     end
 
-    # `url`, an answer of Gen::Routes.path_for, under `root` when it starts
-    # with the url_root nobody set.
-    def self.moved_root__routes(url, root)
+    # `url`, what Gen::Routes.path_for answered for a `*_url` without the
+    # `host:` and the like in `options`: under `root`, with them. The URL of a
+    # `direct` route is as it is.
+    def self.moved_root__routes(url, root, options)
       default = Cybertrain.url_root
-      return url if root == default || !url.start_with?("#{default}/")
+      return url unless url.start_with?("#{default}/")
 
-      "#{root}#{url.byteslice(default.bytesize, url.bytesize - default.bytesize)}"
+      path = url.byteslice(default.bytesize, url.bytesize - default.bytesize).to_s
+      Gen.full_url__routes(root, path, options)
+    end
+
+    # No option, seeded with the kinds of values one may have (NOTES rule 9).
+    NO_OPTIONS = { format: [nil, 0, 0.0, "", true, :a][0] }
+    NO_OPTIONS.clear
+
+    # A template's keywords, which it holds by their text, as the options a
+    # helper takes from Ruby.
+    # @param keywords [Hash{String => Object}]
+    # @return [Hash{Symbol => Object}]
+    def self.keywords__routes(keywords)
+      return NO_OPTIONS if keywords.empty?
+
+      out = NO_OPTIONS.dup
+      keywords.each { |key, value| out[Key.string_of(key).to_sym] = value }
+      out
+    end
+
+    # `options` without those that a path has no place for.
+    def self.without_address__routes(options)
+      return options if options.empty?
+
+      out = NO_OPTIONS.dup
+      options.each { |key, value| out[key] = value unless URL_PARTS.include?(Key.string_of(key)) }
+      out
     end
 
     # A `*name` segment's argument (D155): param(value) with each
@@ -262,13 +308,19 @@ module Cybertrain
     #   with_options("/posts/3", { page: 2, format: :json, anchor: "c" })
     #   # => "/posts/3.json?page=2#c"
     #
-    # Keys are Symbols (a helper called from Ruby) or Strings (a template's
-    # keywords, through Gen::Routes.path_for). Values are to_s'd and
-    # escaped; nil leaves the key out, an Array gives `key[]=v` per element,
-    # and a Hash or a level of the request's parameters raises ArgumentError.
+    # Only a Symbol names one of these, as in Rails: every text key is a query
+    # parameter, so `posts_path(request.query_parameters)` keeps the page's
+    # own. Values are to_s'd and escaped; nil leaves the key out, an Array
+    # gives `key[]=v` per element, and a Hash or a level of the request's
+    # parameters raises ArgumentError.
     def self.with_options(path, options)
-      return path if options.empty?
+      options.empty? ? path : Gen.path_with__routes(path, options, NO_NAMES, false)
+    end
 
+    # {.with_options} without the options named in `taken`. by_text: `"format"`
+    # and `"anchor"` count too, as in Rails' `url_for`, whose Hash a template
+    # holds by the text of its keys.
+    def self.path_with__routes(path, options, taken, by_text)
       format = ""
       anchor = ""
       has_anchor = false
@@ -277,20 +329,26 @@ module Cybertrain
       keys = options.keys
       i = 0
       while i < keys.size
-        name = keys[i].to_s
-        value = options[keys[i]]
-        if name == "format"
+        key = keys[i]
+        name = Key.string_of(key)
+        value = options[key]
+        symbol = key.is_a?(Symbol)
+        if taken.include?(name) && (symbol ? !Gen.address_name?(name) : by_text)
+          nil
+        elsif name == "format" && (symbol || by_text)
           format = value.to_s unless value.nil?
-        elsif name == "anchor"
+        elsif name == "anchor" && (symbol || by_text)
           unless value.nil?
             anchor = value.to_s
             has_anchor = true
           end
+        elsif !symbol
+          query << query_pairs(name, value)
         elsif name == "params"
           query << more_pairs(value)
         elsif !URL_PARTS.include?(name)
           refused_option!(name, value)
-          query << query_pairs(name, value)
+          query << query_pairs(name, value) unless REFUSED_OPTIONS.include?(name)
         end
         i += 1
       end
@@ -302,13 +360,15 @@ module Cybertrain
       out
     end
 
+    NO_NAMES = Array.new(0) { "" }.freeze
     # The options of a `*_url` that a path has no place for.
     URL_PARTS = %w[host protocol port only_path].freeze
     REFUSED_OPTIONS = %w[subdomain domain tld_length trailing_slash script_name original_script_name].freeze
 
-    # An option that Rails keeps for the address, which has no meaning here.
+    # An option that Rails keeps for the address, which has no meaning here;
+    # nil and false ask for nothing.
     def self.refused_option!(name, value)
-      return nil if value.nil? || !REFUSED_OPTIONS.include?(name)
+      return nil if !value || !REFUSED_OPTIONS.include?(name)
 
       instead = "write the host with host:"
       instead = "an application is at the root of its host" if name.end_with?("script_name")
