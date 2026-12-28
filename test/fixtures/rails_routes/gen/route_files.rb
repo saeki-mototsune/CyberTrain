@@ -5,11 +5,12 @@ require_relative "routes/parts/again"
 require_relative "routes/parts/ruby"
 require_relative "routes/parts/wrong"
 require_relative "routes/shared"
+require_relative "routes/single"
 
 module Cybertrain
   module Gen
     class Mapper
-      def route_files_stamp = "4fc0715a6cbaf598"
+      def route_files_stamp = "fa7e0d1777806e2c"
 
       def draw_route_file(name)
         case name
@@ -19,6 +20,7 @@ module Cybertrain
         when "parts/ruby" then draw_parts__ruby__file
         when "parts/wrong" then draw_parts__wrong__file
         when "shared" then draw_shared__file
+        when "single" then draw_single__file
         else return false
         end
         true
