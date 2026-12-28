@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: f0efb253f989258f58f05ff187bebbb58fbc7f0e747e4bdbc37df6b1f772fc66
+source_sha256: bbba597cff654fc680eb172afe47b7485f33bbca6d956575e437a168c6a65ce8
 ---
 # 升级
 
@@ -373,7 +373,20 @@ articles = Article.recent
 articles.where(draft: false) unless signed_in?   # 现在会显示草稿
 ```
 
-请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声。所以，接收 relation 并收窄它的方法，例如其中有 `scope.where(...)` 的 `def visible(scope)`，请自己阅读：它们必须返回 relation，调用处也必须使用这个返回值。串联之前的 `dup` 不再需要，留着也可以。`page` 和 `keyset_page` 仍然收窄被调用的 relation 自身。
+请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声。所以，接收 relation 并收窄它的方法，以及调用它们的行，请自己阅读：
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # 警告：check 不知道 scope 是什么
+  scope                       # 草稿也还在
+end
+
+visible(articles)             # 不会被报告
+```
+
+方法必须返回收窄后的 relation，这里就是把 `scope.where(draft: false)` 作为最后一行，调用处也必须使用这个返回值：`articles = visible(articles)`。对这样的参数，`where`、`rewhere`、`excluding` 和 `where_sql` 会得到警告；`order`、`limit` 等则不会有任何提示。
+
+串联之前的 `dup` 不再需要，留着也可以。`page` 和 `keyset_page` 仍然收窄被调用的 relation 自身。
 
 `pluck(:id)`、`sum(:views)`、`maximum(:views)`、`group(:state).count` 和 `having` 现在与 Rails 的行为相同（[聚合](models.md#aggregates)）。`pluck_int`、`sum_int`、`count_by` 等带类型的读取方法仍然保留。以下各点 `cybertrain check` 不会报告，请搜索这些名字，并运行测试。
 
@@ -382,7 +395,8 @@ articles.where(draft: false) unless signed_in?   # 现在会显示草稿
 - **`pluck` 和 `pick` 中 json 列的单元格是值**：Hash、Array 或 nil，不再是文本。请去掉 `JSON.parse`。
 - **对 `has_many` 或 `has_one` 用了 `includes` 之后，`pluck` 和 `average` 会抛出** `ArgumentError`，在 `with_attached_*` 之后也一样。请用 `preload` 代替 `includes`；如果它写在 scope 里，请在调用之前加 `unscope(:includes)`。
 - **`distinct.average(:views)` 会抛出异常。** 以前它是不同值的平均：要这个结果请写 `average_sql("DISTINCT views")`；要所有行的平均，请去掉 `distinct`。
-- **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。
+- **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。在 `select` 多列之后，`distinct.count` 现在会抛出异常，同样请写 `count(:all)`。
+- **b 连接了 a 没有连接的表时，`a.or(b)` 会抛出异常**，与 Rails 一样。以前会在没有该连接的情况下，把 b 的条件用于 a 的行。请在两边都写上连接。
 - **Hash 或 Array 中的记录或 relation 在 `to_json` 时会抛出异常**：`{ article: @article }.to_json`。请写 `{ article: @article.as_json }`，有不该显示的列时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
 - **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
 - **模板中 Hash 的 `select` 和 `reject` 保留原来的键**；以前每个键都变成 String。查找时（`counts[article.id]`），先按键的原样、再按其文本查找。

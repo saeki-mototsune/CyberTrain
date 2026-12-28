@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 8be4f569c6511b059327e49a604dd3afdc2112c769154c6df171e36306c31269
+source_sha256: d9ea70fb8bf8dd0684fdbabe0baac402703ccc3f3fe45f4e937674d5db1c4c0e
 ---
 # Modèles et base de données
 
@@ -725,7 +725,8 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
   un Hash pour des marqueurs `:name`. Une valeur qui manque ou qui ne sert pas
   lève `ArgumentError`.
 - `a.or(b)` donne `((a) OR (b))`&nbsp;; les deux doivent avoir le même
-  ordre, la même limite, le même offset et le même `distinct`.
+  ordre, la même limite, le même offset et le même `distinct`, et b ne peut rien
+  joindre que a ne joigne pas&nbsp;: écrivez les jointures des deux côtés.
 - `a.merge(b)` remplace les conditions de a sur les colonnes pour lesquelles b
   en a, prend la limite et l’offset de b, et ajoute son ordre, son `select`,
   ses jointures et ses `includes`. b peut être une relation du modèle d’une
@@ -753,7 +754,8 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
   (`SUM(DISTINCT x)`). `to_a` et `size` ne changent pas, puisque chaque
   enregistrement a son propre id, et `count` non plus, sauf après le `select` d’une
   seule colonne&nbsp;: `Article.select(:state).distinct.count` est le nombre d’états.
-  `average` lève une erreur, puisque Rails n’y regarde pas `distinct`&nbsp;: retirez-le,
+  Après le `select` de plusieurs colonnes, `distinct.count` lève une erreur&nbsp;:
+  écrivez `count(:all)`. `average` lève une erreur, puisque Rails n’y regarde pas `distinct`&nbsp;: retirez-le,
   ou écrivez `average_sql("DISTINCT views")`.
 - `update_all(hash)` convertit et arrondit comme `save` stocke, sauf que `""`
   se lie à NULL dans une colonne numérique, booléenne, de date ou json (là
@@ -826,7 +828,8 @@ articles = articles.where(author: author) if author   # gardez la réponse
 - `page` et `keyset_page` répondent un objet page et restreignent la relation sur
   laquelle ils sont appelés, dont le `to_a` donne ensuite les lignes de cette page
   ([Pagination](#pagination)). Comptez avant, ou appelez-les sur une copie&nbsp;:
-  `articles.dup.page(2)`.
+  `articles.dup.page(2)`. Une relation dans une constante a toujours besoin de la
+  copie&nbsp;: `LATEST.page(2)` restreint `LATEST` pour toutes les requêtes suivantes.
 
 ### Les enregistrements comme une liste
 
@@ -849,11 +852,12 @@ articles[0, 5]
   avec `!` aussi.
 - `size`, `length`, `any?`, `empty?`, `present?` et `include?(article)` ne demandent à
   la base que ce qu’il leur faut. `length` compte, comme `size`.
-- N’existent pas&nbsp;: `lazy`, `to_set`, `cycle`, `chunk`, `slice_before`, `slice_after`,
-  `grep`, `join`, `in_groups` et `to_sentence`, ni un nombre pour `min`, `max`,
+- N’existent pas&nbsp;: `lazy`, `to_set`, `chunk`, `slice_before`, `slice_after`,
+  `grep`, `in_groups` et `to_sentence`, ni un nombre pour `min`, `max`,
   `min_by` et `max_by`. Écrivez `to_a.` devant ceux qu’a un Array&nbsp;:
   `articles.to_a.min_by(2) { |article| article.views }`.
-- `==` ne compare pas les enregistrements&nbsp;: écrivez `a.to_a == b.to_a`.
+- `==` compare les enregistrements et leur ordre avec ceux d’une autre relation ou
+  d’un Array, et les charge pour cela. Entre deux relations, Rails compare le SQL.
 - Une vue parcourt un Array&nbsp;: donnez-lui donc `to_a`
   ([Langage de template](template-language.md)).
 - `articles.to_json(only: [:id, :title])` et `as_json` prennent les options d’un
@@ -908,7 +912,8 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 Un scope prend une lambda ou une proc avec des paramètres de toute sorte, sur
 autant de lignes qu’il en faut, ou un objet qui a une méthode `call`. Il s’appelle
 sur le modèle et sur n’importe quelle relation. Comme dans Rails, un scope qui
-répond nil ou false donne la relation sur laquelle il a été appelé. Contrairement
+répond nil ou false ne restreint rien&nbsp;: il donne une copie de la relation sur
+laquelle il a été appelé. Contrairement
 à Rails, une méthode de classe du modèle (`def self.search`) ne s’appelle pas sur
 une relation&nbsp;: pour `Article.recent.search("x")`, écrivez un scope.
 
@@ -1011,6 +1016,9 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`, `minimum` et `maximum` d’une relation qui a une limite ou un offset lèvent
   une erreur ([Formes qui lèvent une erreur](#forms-that-raise)). `average` fait la
   moyenne des lignes de la fenêtre, là où Rails les regarde toutes.
+- `average` prend le nom d’une colonne&nbsp;; le SQL s’écrit dans
+  `average_sql("price * quantity")`. Derrière un `group`, elle prend aussi
+  `Arel.sql(...)`, comme les autres.
 - Après l’`includes` d’un `has_many` ou d’un `has_one`, `sum` et `average` lèvent une erreur, comme
   `pluck`&nbsp;: Rails joint alors l’association et compte un enregistrement une fois
   par enfant. Prenez `preload`, qui ne change aucun calcul. `count(:state)` compte
@@ -1218,7 +1226,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` prend `true`, `false` ou une clause (`lock("FOR SHARE")`) ; `lock!` refuse, comme Rails, un enregistrement qui a des changements à sauvegarder. `with_lock` rejoint une transaction déjà ouverte. Sur une relation verrouillée, toute méthode qui charge des enregistrements les verrouille&nbsp;: `to_a`, `first`, `last`, `take`, `find` et `find_by`.
+`lock` prend `true`, `false` ou une clause (`lock("FOR SHARE")`) ; `lock!` refuse, comme Rails, un enregistrement qui a des changements à sauvegarder. `with_lock` rejoint une transaction déjà ouverte. Sur une relation verrouillée, les méthodes qui lisent des lignes les verrouillent&nbsp;: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids` et `exists?`. `count`, `sum` et les autres agrégats ne verrouillent rien.
 
 Ce qui diffère de Rails :
 

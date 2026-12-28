@@ -829,10 +829,24 @@ Look for these lines before anything else, since they often keep rows from peopl
 who must not see them. `cybertrain check` reports them as `relation-result-unused`
 with the line to write, `articles = articles.where(...)`. It says nothing
 where something may use the answer. So read by hand the methods that take a
-relation and narrow it, as `def visible(scope)` with `scope.where(...)` in it: they
-must answer the relation, and their callers must use that answer. A `dup` before a
-chain is no longer needed, and may stay. `page` and `keyset_page` still narrow the
-relation they are called on.
+relation and narrow it, and the lines that call them:
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # a warning: what scope is, check does not know
+  scope                       # the drafts too
+end
+
+visible(articles)             # not reported
+```
+
+The method must answer the narrowed relation, here with `scope.where(draft: false)`
+as its last line, and its callers must use that: `articles = visible(articles)`. For
+`where`, `rewhere`, `excluding` and `where_sql` on such a parameter the check gives a
+warning; for `order`, `limit` and the others it says nothing.
+
+A `dup` before a chain is no longer needed, and may stay. `page` and `keyset_page`
+still narrow the relation they are called on.
 
 `pluck(:id)`, `sum(:views)`, `maximum(:views)`, `group(:state).count` and `having`
 work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
@@ -853,7 +867,10 @@ work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
   for the average of every row.
 - **`count` after `select` of one column leaves out the rows where it is NULL**, and
   counts the different values with `distinct`. It counted every row:
-  write `count(:all)`.
+  write `count(:all)`. Write it too for `distinct.count` after a `select` of several
+  columns, which raises now.
+- **`a.or(b)` raises when b joins what a does not**, as in Rails. It put b's
+  conditions on a's rows without the join. Write the joins on both.
 - **A record or a relation inside a Hash or an Array raises in `to_json`**:
   `{ article: @article }.to_json`. Write `{ article: @article.as_json }`, with
   `only:` or `except:` where a column must not be shown

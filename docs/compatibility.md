@@ -25,9 +25,9 @@ what to write instead.
 | --- | --- | --- | --- | --- |
 | `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same, with `Cybertrain::DB::Rollback`; the block gets the connection; a record saved in a savepoint that rolled back still gets `after_commit` when the outer transaction commits; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
 | `DB.with` inside `DB.transaction` | n/a | uses the transaction's connection on the same thread, so a `save`, a `Job.enqueue`, a `Stream.broadcast` and a `Cache.write` in the block commit or roll back with it | D20, D74; [example](#sql-in-a-transaction) | test/db_transaction_api.rb, test/jobs.rb |
-| A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | no test yet; test/relation_chain_copies.rb for the loaded association |
+| A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
 | `page(n)` | Kaminari and will_paginate answer a new relation | narrows the relation it is called on and answers a page object; `dup` first to keep the whole. `keyset_page` does the same | models guide, "Pagination"; D270; [example](#pages) | test/relation_chain_copies.rb |
-| `relation == other` | compares the records with an Array's, the SQL with a relation's | the same object only; write `to_a` on both sides | models guide, "The records as a list"; D270; [example](#comparing-relations) | no test yet |
+| `relation == other` | compares the records with an Array's, the SQL with a relation's | compares the records, in their order, with either, so two different queries for the same records are equal, and each `==` loads them | models guide, "The records as a list"; D137; [example](#comparing-relations) | test/relation_enumerable.rb |
 | `{ posts: posts }.to_json`, `JSON.generate(posts)` | writes every column, whatever a model leaves out elsewhere | `ArgumentError`: the options of `to_json` do not arrive there; give `as_json` | requests guide, "Formats and `respond_to`"; D270; [example](#records-inside-other-json) | test/relation_enumerable.rb |
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
 | An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
@@ -152,11 +152,12 @@ listed = orders.dup
 ### Comparing relations
 
 ```ruby
-# Rails
-Order.where(status: "open") == [first, second]
+# Rails: the same SQL
+@orders == Order.where(status: "open")
 
-# CyberTrain
-Order.where(status: "open").to_a == [first, second]
+# CyberTrain: == loads both and compares their records; this reads the open ones once
+open_orders = Order.where(status: "open").to_a
+@orders == open_orders
 ```
 
 ### Records inside other JSON

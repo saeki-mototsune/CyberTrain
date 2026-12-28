@@ -1,5 +1,5 @@
 ---
-source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
+source_sha256: b55a286232c9e28f0d9c6a0bc5f97f8e478e835647932f5a8d630ad3008f48cf
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -67,7 +67,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
 | `params-name-on-value` | erreur | la valeur ou la liste que renvoie `params.expect` prise pour un Hash&nbsp;: on lui demande un nom, `params.expect(:id)["id"]`, ou on la donne comme attributs, `Post.create(params.expect(:title))` |
 | `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse, ou un scope après `group` |
-| `relation-result-unused` | erreur | une méthode de chaînage sur une relation, dont rien n’utilise la réponse&nbsp;: `posts.where(draft: false)` seul sur sa ligne |
+| `relation-result-unused` | erreur | une méthode de chaînage sur une relation, dont rien n’utilise la réponse&nbsp;: `posts.where(draft: false)` seul sur sa ligne&nbsp;; un avertissement là où la valeur peut être autre chose |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
 | `i18n-missing-argument` | erreur | une traduction dont l’appel ne donne pas le `%{name}` |
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
@@ -234,7 +234,9 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` trouve la deuxième ligne, et son `fix:` est `articles = articles.where(...)`. Elle se tait là où quelque chose peut utiliser la réponse&nbsp;: à la fin d’une méthode qui n’est ni une action ni un callback, à celle d’un bloc ou d’une branche dont la valeur peut servir, et sur une valeur dont elle ne sait pas si c’est une relation.
+`relation-result-unused` trouve la deuxième ligne, et son `fix:` est `articles = articles.where(...)`. Elle se tait là où quelque chose peut utiliser la réponse&nbsp;: à la fin d’une méthode qui n’est ni une action ni un callback, et à celle d’un bloc ou d’une branche dont la valeur peut servir. Elle suit le bloc de `tap`, dont personne ne reçoit la valeur.
+
+C’est une erreur là où l’on sait que la valeur est une relation. Sur une valeur que la règle ne connaît pas, comme le paramètre d’une méthode, un `where`, `rewhere`, `excluding` ou `where_sql` dont la réponse est perdue est un avertissement, et aucune autre méthode de chaînage n’est signalée. Un `where(...) if name` sans receveur, dans une méthode de classe du modèle, n’est pas signalé non plus. Dans un template, une telle ligne est un `template-unknown-method`, car une relation n’y répond à aucune méthode.
 
 ### Requêtes dans une boucle, et index
 

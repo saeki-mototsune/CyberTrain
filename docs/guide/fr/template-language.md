@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: fa8c4aa3db2412a8ed1de67df9210d9b7c0b4cdd903ddfdc59f0de09cbdcdc60
+source_sha256: dce49128f4d61cbfa4589d975aae9aa182031f01ca98af80d6e29339faa41749
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -204,7 +204,7 @@ Un appel avec receveur peut prendre un bloc, `{ |x| expr }` ou `do |x| ... end`,
 - Deux paramètres déstructurent un élément d’Array, comme le fait `each` (`pairs.map { |a, b| a }`).
 - La `sum` d’un Array vide vaut `0`&nbsp;; des Integers donnent un Integer, un Float n’importe où donne un Float (additionné avec la même compensation que Ruby, donc `[0.1, 0.2, 0.3].sum` vaut `0.6`)&nbsp;; les Strings sont refusées (`"sum: use join for Strings"`), comme tout ce qui n’est pas un nombre.
 - `sort_by`, `min_by`, `max_by` (et `sort`, `min`, `max` sans bloc) comparent comme `<` (nombres, Strings, Times&nbsp;; `"comparison of String with Integer failed"` sinon). `sort_by` est stable&nbsp;: les clés égales gardent leur ordre. `min_by`/`max_by` d’un Array vide valent `nil`.
-- `group_by` renvoie un Hash de chaque clé **sous forme de String** (tout Hash de template a des clés String&nbsp;: `:fruit` et `"fruit"` forment un seul groupe) vers les éléments qui ont cette clé, dans l’ordre de première apparition.
+- `group_by` renvoie un Hash de chaque clé **sous forme de String** (`:fruit` et `"fruit"` forment un seul groupe) vers les éléments qui ont cette clé, dans l’ordre de première apparition.
 - `each`, `each_with_index` et `each_slice` prennent leur bloc dans une balise `<% %>` ([Boucles](#loops))&nbsp;; `items.each { |x| x }` est une `SyntaxError`.
 - Un bloc sur une méthode de `FormBuilder` ou de `Page` est refusé de la même façon (`"FormBuilder#label takes no block"`), et les méthodes d’Array sans bloc ne prennent pas d’argument (`nums.sum(10)` donne `"wrong number of arguments for 'sum'"`).
 - Si un bloc lève une exception, ses paramètres et ses variables locales sont restaurés avant que l’erreur ne quitte l’appel.

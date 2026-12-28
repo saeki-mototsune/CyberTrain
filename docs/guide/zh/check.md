@@ -1,5 +1,5 @@
 ---
-source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
+source_sha256: b55a286232c9e28f0d9c6a0bc5f97f8e478e835647932f5a8d630ad3008f48cf
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -67,7 +67,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
 | `params-name-on-value` | 错误 | 把 `params.expect` 返回的值或列表当作 Hash：向它询问名字，如 `params.expect(:id)["id"]`，或作为属性传入，如 `Post.create(params.expect(:title))` |
 | `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询，或写在 `group` 之后的 scope |
-| `relation-result-unused` | 错误 | 对 relation 调用的串联方法，其返回值没有被使用：单独成行的 `posts.where(draft: false)` |
+| `relation-result-unused` | 错误 | 对 relation 调用的串联方法，其返回值没有被使用：单独成行的 `posts.where(draft: false)`；值可能是别的东西时为警告 |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
 | `i18n-missing-argument` | 错误 | 文本中有 `%{name}`，而调用没有给出值的翻译 |
 | `gen-refused` | 错误 | 生成器不接受的声明 |
@@ -234,7 +234,9 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` 找出第二行，它的 `fix:` 是 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声：action 和回调以外的方法的末尾，值可能被使用的块或分支的末尾，以及它无法确定是 relation 的值。
+`relation-result-unused` 找出第二行，它的 `fix:` 是 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声：action 和回调以外的方法的末尾，以及值可能被使用的块或分支的末尾。`tap` 的块会被检查，因为没有谁得到它的值。
+
+已知该值是 relation 时，这是错误。对于它不了解的值，例如方法的参数，返回值未被使用的 `where`、`rewhere`、`excluding` 或 `where_sql` 是警告，其他串联方法不会被报告。在模型的类方法中，没有接收者的 `where(...) if name` 也不会被报告。在模板中，这样的行是 `template-unknown-method`，因为 relation 在那里不响应任何方法。
 
 ### 循环中的查询与索引
 

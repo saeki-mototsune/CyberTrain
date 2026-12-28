@@ -66,7 +66,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
 | `params-name-on-value` | error | the value or the list that `params.expect` answers taken for a Hash: asked for a name, `params.expect(:id)["id"]`, or given as attributes, `Post.create(params.expect(:title))` |
 | `query-unsupported` | error | a query written in a way its method refuses, or a scope behind `group` |
-| `relation-result-unused` | error | a chain method on a relation whose answer nothing uses: `posts.where(draft: false)` as a line of its own |
+| `relation-result-unused` | error | a chain method on a relation whose answer nothing uses: `posts.where(draft: false)` as a line of its own; a warning where the value may be something else |
 | `i18n-missing-key` | error | a translation that no dictionary has |
 | `i18n-missing-argument` | error | a translation whose `%{name}` the call does not give |
 | `gen-refused` | error | a declaration the generator does not accept |
@@ -233,7 +233,9 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` finds the second line, and its `fix:` is `articles = articles.where(...)`. It says nothing where something may use the answer: at the end of a method that is no action or callback, of a block or of a branch whose value may be used, and on a value that it does not know to be a relation.
+`relation-result-unused` finds the second line, and its `fix:` is `articles = articles.where(...)`. It says nothing where something may use the answer: at the end of a method that is no action or callback, and of a block or of a branch whose value may be used. It follows the block of `tap`, whose value nobody gets.
+
+It is an error where the value is known to be a relation. On a value it does not know, such as the parameter of a method, a dropped `where`, `rewhere`, `excluding` or `where_sql` is a warning, and any other chain method is not reported. A `where(...) if name` without a receiver, in a class method of the model, is not reported either. In a template such a line is a `template-unknown-method`, since a relation answers no method there.
 
 ### Queries in a loop, and indexes
 
