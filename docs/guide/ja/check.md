@@ -1,5 +1,5 @@
 ---
-source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
+source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -66,7 +66,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
 | `params-name-on-value` | エラー | `params.expect` が返す値やリストを Hash として扱うもの：名前を尋ねる `params.expect(:id)["id"]` と、属性として渡す `Post.create(params.expect(:title))` |
-| `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー |
+| `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー、または `group` のあとのスコープ |
+| `relation-result-unused` | エラー | リレーションに対するつなぐメソッドで、返り値がどこでも使われないもの：それだけで一行の `posts.where(draft: false)` |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
 | `i18n-missing-argument` | エラー | テキストの `%{name}` に、呼び出しが値を渡していない翻訳 |
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
@@ -192,9 +193,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```ruby app/controllers/articles_controller.rb
 @latest = Article.recnt.first
-@titles = Article.recent.map { |article| article.title }
+@titles = Article.recent.titles
 @hello = Article.find_by(titel: "Hello")
-@names = Article.pluck(:title)
+@counts = Article.group(:title).recent.count
 @draft = Article.new(titel: "Draft")
 @others = Article.recent.limit(5)
 ```
@@ -207,9 +208,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```text 出力 — cybertrain check
 Article has no class method "recnt" [model-undefined-method]
-a relation of Article has no method "map" [model-undefined-method]
+a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-pluck takes two or more columns [query-unsupported]
+recent after group: what group answers has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
@@ -224,6 +225,16 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `Article.order(:titel).count` は並び順を見ずに数え、`Article.where(titel: [])` は列を見ずに 0 行になります。どちらも例外にはならないので、こうしたクエリーの中の間違った名前は警告になり、失敗しない理由がメッセージに出ます。
 足りないカラムを、`db/schema.rb` にまだないマイグレーションが挙げているときは、最初の `fix:` がコマンド `cybertrain db migrate` になります。マイグレーションと `test/` は、これらの規則の対象外です。
+
+つなぐメソッドは新しいリレーションを返し、呼び出したリレーションはそのまま残します（[つなぐと新しいリレーションになる](models.md#a-chain-answers-a-new-relation)）。そのため、次のアクションでは条件が失われ、ページに下書きが表示されます：
+
+```ruby app/controllers/articles_controller.rb
+articles = Article.recent
+articles.where(draft: false) unless signed_in?
+@articles = articles.to_a
+```
+
+`relation-result-unused` は二行目を見つけ、`fix:` に `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません：アクションでもコールバックでもないメソッドの終わり、値が使われうるブロックや分岐の終わり、リレーションだと分からない値に対する呼び出しです。
 
 ### ループの中のクエリーとインデックス
 
@@ -244,7 +255,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`pluck` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。
+`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`ids`、`sum(:column)` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。
 
 インデックスは、尋ねるカラムが先頭のカラムであれば数えます。マイグレーションが `add_index` で作ったか SQL で作ったかは問いません。修正として示すのは、新しいマイグレーションに書く行です。MySQL は外部キーに自分でインデックスを付けるので、`index-foreign-key` は何も言いません。`index-order-limit` が見るのは、増えていくリストの順序である日付と時刻だけです。小さいままのテーブルなら、そのことをコメントに書いてください（[規則を無効にする](#switching-a-rule-off)）。
 

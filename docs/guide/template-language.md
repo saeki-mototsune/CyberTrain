@@ -238,7 +238,7 @@ Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s` (returns `""`) | |
 
-Indexing (`x[key]`) is a distinct grammar production ([Expressions](#expressions)), not a `.[]` call: `Array`/`String` take an integer index, `Hash` matches any key by its `to_s` (`h[:k]` and `h["k"]` are the same entry), `Errors` matches by symbol, `Params` by `to_s`.
+Indexing (`x[key]`) is a distinct grammar production ([Expressions](#expressions)), not a `.[]` call: `Array`/`String` take an integer index, `Hash` takes a Symbol by its text (`h[:k]` and `h["k"]` are the same entry) and any other key as it is, then by its text (`counts[article.id]` finds the key `1`, as `group(:article_id).count` has it, and the key `"1"`), `Errors` matches by symbol, `Params` by `to_s`.
 
 Printing (`<%= %>`/interpolation) beyond `to_s` above: `Array` prints as an inspect-like list — `[1, "a", nil]` renders the text `[1, "a", nil]` (then gets escaped, so quotes become `&quot;`); `Hash` falls back to Ruby's own `Hash#to_s`; a `Cybertrain::Model` prints as `#<Post id: 7>` (never its attributes); anything else prints via its own `to_s`. An unlisted method on any of the above is a `RuntimeError` (`"undefined method 'first' for Time"`). `Integer` division/modulo by zero is `"divided by 0"`; `Float` division follows IEEE-754 instead (`Infinity`/`NaN`, no error); `Float` modulo by zero is left to `Float#%` (CRuby raises `ZeroDivisionError`).
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
+source_sha256: fa8c4aa3db2412a8ed1de67df9210d9b7c0b4cdd903ddfdc59f0de09cbdcdc60
 ---
 # Cybertrain 模板语言参考
 
@@ -239,7 +239,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s`（返回 `""`） | |
 
-索引（`x[key]`）是一条独立的语法产生式（[表达式](#expressions)），而不是 `.[]` 调用：`Array`/`String` 接收整数索引，`Hash` 按 `to_s` 匹配任意键（`h[:k]` 和 `h["k"]` 是同一个条目），`Errors` 按符号匹配，`Params` 按 `to_s` 匹配。
+索引（`x[key]`）是一条独立的语法产生式（[表达式](#expressions)），而不是 `.[]` 调用：`Array`/`String` 接收整数索引，`Hash` 对 Symbol 按其文本匹配（`h[:k]` 和 `h["k"]` 是同一个条目），对其他键先按原样、再按其文本匹配（`counts[article.id]` 既能找到 `group(:article_id).count` 所用的键 `1`，也能找到键 `"1"`），`Errors` 按符号匹配，`Params` 按 `to_s` 匹配。
 
 除上面的 `to_s` 之外的输出（`<%= %>`/插值）：`Array` 输出为类似 inspect 的列表——`[1, "a", nil]` 渲染为文本 `[1, "a", nil]`（然后被转义，所以引号会变成 `&quot;`）；`Hash` 退回到 Ruby 自己的 `Hash#to_s`；`Cybertrain::Model` 输出为 `#<Post id: 7>`（从不输出其属性）；其他任何对象通过自己的 `to_s` 输出。在上述任何类型上调用未列出的方法都会引发 `RuntimeError`（`"undefined method 'first' for Time"`）。`Integer` 除以零或对零取模为 `"divided by 0"`；`Float` 除法则遵循 IEEE-754（`Infinity`/`NaN`，不报错）；`Float` 对零取模交给 `Float#%`（CRuby 上抛出 `ZeroDivisionError`）。
 

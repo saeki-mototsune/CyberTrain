@@ -1,5 +1,5 @@
 ---
-source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
+source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -66,7 +66,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
 | `params-name-on-value` | 错误 | 把 `params.expect` 返回的值或列表当作 Hash：向它询问名字，如 `params.expect(:id)["id"]`，或作为属性传入，如 `Post.create(params.expect(:title))` |
-| `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询 |
+| `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询，或写在 `group` 之后的 scope |
+| `relation-result-unused` | 错误 | 对 relation 调用的串联方法，其返回值没有被使用：单独成行的 `posts.where(draft: false)` |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
 | `i18n-missing-argument` | 错误 | 文本中有 `%{name}`，而调用没有给出值的翻译 |
 | `gen-refused` | 错误 | 生成器不接受的声明 |
@@ -192,9 +193,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```ruby app/controllers/articles_controller.rb
 @latest = Article.recnt.first
-@titles = Article.recent.map { |article| article.title }
+@titles = Article.recent.titles
 @hello = Article.find_by(titel: "Hello")
-@names = Article.pluck(:title)
+@counts = Article.group(:title).recent.count
 @draft = Article.new(titel: "Draft")
 @others = Article.recent.limit(5)
 ```
@@ -207,9 +208,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```text 输出 — cybertrain check
 Article has no class method "recnt" [model-undefined-method]
-a relation of Article has no method "map" [model-undefined-method]
+a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-pluck takes two or more columns [query-unsupported]
+recent after group: what group answers has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
@@ -224,6 +225,16 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `Article.order(:titel).count` 计数时不看排序，`Article.where(titel: [])` 不看列就匹配不到任何行。两者都不会抛出异常，所以这类查询里写错的名字只是警告，消息会说明为什么不会失败。
 如果 `db/schema.rb` 还没有的某个迁移提到了缺少的列，第一条 `fix:` 就是命令 `cybertrain db migrate`。这些规则不检查迁移和 `test/`。
+
+串联方法返回一个新的 relation，被调用的那个保持原样（[串联得到新的 relation](models.md#a-chain-answers-a-new-relation)）。所以在这个 action 中条件丢失了，页面会显示草稿：
+
+```ruby app/controllers/articles_controller.rb
+articles = Article.recent
+articles.where(draft: false) unless signed_in?
+@articles = articles.to_a
+```
+
+`relation-result-unused` 找出第二行，它的 `fix:` 是 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声：action 和回调以外的方法的末尾，值可能被使用的块或分支的末尾，以及它无法确定是 relation 的值。
 
 ### 循环中的查询与索引
 
@@ -244,7 +255,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。只有列表中的每条记录都会读取整个关联时，修复才是一处编辑。如果某个条件可能使一部分记录不去读取，或者 Ruby 只读取其中一部分（`article.comments.size`、`first`、`limit(3)`），全部加载可能得不偿失：这时 `fix:` 是一条提示，例如为所有记录只查询一次（`count_by`），或使用计数缓存。以下情形它不出声：由针对记录自身的条件挑选出的读取；列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。
+`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。只有列表中的每条记录都会读取整个关联时，修复才是一处编辑。如果某个条件可能使一部分记录不去读取，或者 Ruby 只读取其中一部分（`article.comments.size`、`first`、`limit(3)`），全部加载可能得不偿失：这时 `fix:` 是一条提示，例如为所有记录只查询一次（`count_by`），或使用计数缓存。以下情形它不出声：由针对记录自身的条件挑选出的读取；列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?`、`ids` 和 `sum(:column)` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。
 
 只要索引的第一列就是所查询的列，它就算数，无论迁移是用 `add_index` 还是用 SQL 建立的。给出的修复是写进新迁移的那一行。MySQL 会自己为外键建立索引，所以 `index-foreign-key` 在那里不出声。`index-order-limit` 只看日期和时间，也就是不断增长的列表的顺序。如果某张表一直很小，请在注释中说明（[停用一条规则](#switching-a-rule-off)）。
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 85334362afce2dc7b3f98622191023bf0d5b49e6238c4d80e0388c8e0f76aa33
+source_sha256: 92fce0f28438a161cd59b7472f454d5e8c18b55dcbc44aa497c6136918d34ae0
 ---
 # 请求
 
@@ -155,6 +155,12 @@ end
 render json: @message.as_json(only: [:id, :body], methods: :edited,
                               include: { user: { only: [:id, :name] } })
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
+```
+
+relation 也有这两个方法，给出其记录的列表。在另一个 Hash 或 Array 之中，记录或 relation 的 `to_json` 会抛出 `ArgumentError`，而 Rails 会写出每一列：选项传不到那里，`except:` 指名的列就会显示出来。请给出它的 `as_json`：
+
+```ruby
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 ```
 
 收集器（`Cybertrain::FormatCollector`）有 `html`、`json`、`turbo_stream`、`csv`、`xml`、`text` 和 `any`。第一个匹配的声明会立即运行它的块，因此块能看到动作的实例变量；没有块的声明会渲染该格式的动作模板（`show.html.erb` 在布局中，`show.turbo_stream.erb` 不带布局）。一个都不匹配时，响应是 `406 Not Acceptable`。`any` 匹配除 `:unknown` 以外的任何格式。Turbo 提交表单时请求 `text/vnd.turbo-stream.html, text/html`：这样的请求格式是 `:turbo_stream`，没有 `format.turbo_stream` 的动作会像 Rails 那样通过它的 `format.html` 响应（`.turbo_stream` 扩展名只请求该格式）。同样的回退适用于任何在非 html 格式旁边列出 `text/html` 或 `*/*` 的 `Accept`：客户端向只有 html 模板的动作发送 `application/json, text/plain, */*`，得到的是 html，而不是 406。回退会为 html 把块再运行一次，所以块中 `format.` 行以外的语句会运行两次：块里只放 `format.` 行。带 `q=0` 的条目表示拒绝该类型：对 `application/json, text/html;q=0`，无论旁边有没有 `*/*`，都不会返回 html。

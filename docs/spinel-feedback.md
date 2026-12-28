@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BT so far; the
-next is BU) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BV so far; the
+next is BW) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -232,6 +232,7 @@ States:
 | BR | bug | 137 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. TypedRelation#select has a `return same_relation` that is never taken, from which the type is known (cybertrain/relation/typed.rb) |  |
 | BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(state = nil, **options)` (cybertrain/model.rb, relation/records.rb) |  |
 | BT | bug | 139 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. Relation has an `add_records__calc` that does nothing, which TypedRelation's takes the place of (cybertrain/relation/grouped.rb, relation/typed.rb) |  |
+| BV | bug | 141 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. The framework's loops of this kind stand in methods, those of its tests in an `each` or have no `next` |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -572,6 +573,7 @@ closed as "Item register" defines it; a pass does not close an item.
 | BR | `find(id)` of a value that is an Array or an object with a `find` of its own calls Enumerable's for the object. |
 | BS | `JSON.generate` writes the `to_s` of an object whose `to_json` has named keywords after a parameter. |
 | BT | A module's method called on an object of a class that does not include the module: the C does not compile. |
+| BV | `next` in the block of `String#each_line`, `each_char` or `each_byte` ends the kept block or the lambda around it. |
 
 **Passes (run), workaround still in place.**
 
@@ -816,8 +818,9 @@ no fix that names it.
   load path and the tables of a computed require are not, and nothing is
   asked for them: the program looks files up by them.
 - **BO** (rule 134) and **BP** (rule 135), found on 2026-12-27, **BQ**
-  (rule 136), **BR** (rule 137), **BS** (rule 138) and **BT** (rule 139),
-  found on 2026-12-28: reduced, not yet searched for or reported upstream.
+  (rule 136), **BR** (rule 137), **BS** (rule 138), **BT** (rule 139) and
+  **BV** (rule 141), found on 2026-12-28: reduced, not yet searched for or
+  reported upstream.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -1238,6 +1241,7 @@ this inventory", for the evidence needed to change a status.
 | 137 | Item BR: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb prints an Enumerator. |
 | 138 | Item BS: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb prints `["to_s","post"]`. |
 | 139 | Item BT: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb does not compile. |
+| 141 | Item BV: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb prints the last of its four lines alone. |
 
 ### Run on 2026-12-22
 
@@ -4493,3 +4497,43 @@ and raises NoMethodError as in CRuby.
   nothing, which the module's takes the place of (rule 139).
 - What would help: the NoMethodError that the shorter program raises.
 - Program: spikes/rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb.
+
+### BV. `next` in the block of `String#each_line` ends the kept block around it
+
+```ruby
+$kept = []
+def keep(&blk) = $kept << blk
+
+keep do
+  "a\nb\n".each_line { |line| next if line == "a\n" }
+  puts "after each_line"
+end
+keep do
+  "ab".each_char { |char| next if char == "a" }
+  puts "after each_char"
+end
+keep do
+  "ab".each_byte { |byte| next if byte == 97 }
+  puts "after each_byte"
+end
+keep do
+  "a\nb\n".lines.each { |line| next if line == "a\n" }
+  puts "lines.each is right"
+end
+
+$kept.each { |blk| blk.call }
+```
+
+CRuby prints the four lines. The compiled program prints `lines.each is right`
+alone: `next` in the inner block ends the outer one, without an error, so what
+stands behind the loop does not run. `each_line`, `each_char` and `each_byte` do
+so where they stand directly in a block that is kept and called later
+(`def keep(&blk) = $kept << blk`) or in a lambda. The same loop is right inside
+an `each` in that block, in a method, in a block that is called at once or
+yielded to, and at the top level, and so are `Array#each`, `times`, `scan` and
+`gsub` in the kept block.
+
+- What CyberTrain does with it: a loop over a String's lines or characters that
+  stands directly in a kept block, as a test's is, has no `next` (rule 141).
+- What would help: `next` ending the block that it stands in.
+- Program: spikes/rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb.

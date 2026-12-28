@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
+source_sha256: 8be4f569c6511b059327e49a604dd3afdc2112c769154c6df171e36306c31269
 ---
 # Modèles et base de données
 
@@ -311,7 +311,7 @@ dans une colonne `DECIMAL(p,s)`, avec ce contrat (`docs/design.md` D73)&nbsp;:
   `Cybertrain::Cast.round_scale(total, 2)`, et non `total.round(2)`.
 
 Gardez l’argent en unités mineures dans une colonne entière
-(`price_cents`)&nbsp;: l’arithmétique Integer et `sum_int` sont exactes.
+(`price_cents`)&nbsp;: l’arithmétique Integer et `sum` sont exactes.
 Lisez un champ de formulaire avec `Cast.minor_units` et affichez-le avec
 `minor_units:`&nbsp;; ni l’un ni l’autre ne passe par un Float, si bien que
 tout montant sur 64 bits est exact&nbsp;:
@@ -352,7 +352,7 @@ end
 ```ruby
 invoice = Invoice.create!(total: "9999999999999999.99")
 Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
-Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+Invoice.where(total: "19.99").sum(:total)         # => a BigDecimal
 ```
 
 La colonne contient un entier, le nombre d’unités de sa dernière
@@ -383,11 +383,12 @@ exactes.
   l’acceptent&nbsp;; calculez et comparez dans le modèle, car les opérateurs
   d’un template n’acceptent pas un BigDecimal.
 
-Les lecteurs sont `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
-`sum_decimal_by` et `pluck_decimal`&nbsp;; `pluck` et `pick` répondent aussi
-des BigDecimal. Ce qui prendrait le nombre stocké pour la valeur lève
+`sum`, `minimum`, `maximum`, `pluck` et `pick` répondent des BigDecimal, les trois
+premiers aussi après un `group`. Les [lecteurs typés](#typed-readers) sont
+`sum_decimal`, `minimum_decimal`, `maximum_decimal`, `sum_decimal_by` et
+`pluck_decimal`. Ce qui prendrait le nombre stocké pour la valeur lève
 `ArgumentError`&nbsp;: les lecteurs `_int` et `_float`, `average` (divisez
-`sum_decimal` par `count`), `where_like`, et un fragment SQL qui nomme la
+la `sum` par `count`), `where_like`, et un fragment SQL qui nomme la
 colonne (`where("total > 10")`, `order(Arel.sql("total * 2"))`). Dans le SQL que
 vous exécutez vous-même avec `DB.with`, la colonne est ce nombre&nbsp;:
 convertissez avec `Cybertrain::ExactDecimal.to_units("19.99", 2)` (1999) et
@@ -438,7 +439,9 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 
 Un texte affecté qui n’est pas un objet JSON fait refuser l’enregistrement
 ([Valeurs malformées et valeurs vides](#malformed-and-empty-values)). `where`
-sur une colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
+sur une colonne json lève `ArgumentError`, tout comme `sum`, `minimum`, `maximum` et
+`group`. `pluck` répond ce que dit le texte stocké&nbsp;: le Hash, un Array pour `[1, 2]`,
+nil pour NULL.
 
 Une valeur stockée dont la racine n’est pas un objet (`[1, 2]`, `"x"`, `3`,
 écrits par Rails ou à la main) se lit `{}` par le lecteur Hash, là où Rails
@@ -677,10 +680,11 @@ dans `Time.zone`. Hier, pour un compte, s’écrit
 Les méthodes de requête de la relation générée sont aussi des méthodes de
 classe (toutes sauf `or`, `not`, `reverse_order`, `page`, `keyset_page`,
 `to_sql` et `update_all_sql`, et
-les méthodes à la manière d’un Array `to_a`, `each`, `size`, `empty?`), si bien que l’écriture
+celles qui lisent la relation [comme une liste](#the-records-as-a-list), `to_a`,
+`each`, `map`, `size`), si bien que l’écriture
 Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
-`Article.find_each { }`, `Article.pluck(:id, :title)`,
-`Article.pluck_int(:id)`.
+`Article.find_each { }`, `Article.pluck(:id)`,
+`Article.group(:state).count`.
 
 | Rails | CyberTrain |
 | --- | --- |
@@ -693,7 +697,7 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | La même chose&nbsp;; le SQL brut est marqué ([Tri](#ordering)) |
 | `distinct`, `none`, `ids` | La même chose |
 | `select(:id, :title)` | La même chose pour des noms de colonnes, et `id` est toujours chargé |
-| `find(3, 1)`, `find_by!`, `take`, `take(2)`, `second`, `sole`, `find_sole_by` | La même chose&nbsp;; `first(2)` s’écrit `order(:id).take(2)` |
+| `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | La même chose |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | La même chose, avec un bloc et avec `!` |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | La même chose |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | La même chose&nbsp;; les deux premières demandent un bloc |
@@ -731,8 +735,10 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - `where` sur une colonne json ou chiffrée lève `ArgumentError`.
 - `select(:title, :views)` ne charge que ces colonnes, et `id`, dans les
   enregistrements (`to_a`, `each`, `first`, `last`, `find`, `find_by`,
-  `find_each`)&nbsp;; `count`, `exists?`, `pluck` et les agrégats ne changent
-  pas. Un second `select` ajoute à la liste. Une colonne laissée de côté lève `Cybertrain::MissingAttributeError`
+  `find_each`)&nbsp;; `exists?`, `pluck` et les agrégats ne changent
+  pas. `count` compte la colonne quand `select` n’en nomme qu’une, donc sans les
+  lignes où elle vaut NULL, comme dans Rails&nbsp;; `count(:all)` compte toutes les
+  lignes. Un second `select` ajoute à la liste. Une colonne laissée de côté lève `Cybertrain::MissingAttributeError`
   depuis son lecteur et depuis `read_attribute` (le lecteur d’un belongs_to
   aussi, quand sa clé étrangère est laissée de côté), et n’est pas dans
   `attributes` ni dans `to_json`. `save` n’écrit que les colonnes chargées&nbsp;:
@@ -744,8 +750,11 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
   étrangère soit sélectionnée.
 - `distinct` fait renvoyer chaque valeur une seule fois aux lecteurs de
   colonnes et fait lire des entrées distinctes aux agrégats
-  (`SUM(DISTINCT x)`)&nbsp;; `count` et `to_a` ne changent pas, puisque chaque
-  ligne a son propre id.
+  (`SUM(DISTINCT x)`). `to_a` et `size` ne changent pas, puisque chaque
+  enregistrement a son propre id, et `count` non plus, sauf après le `select` d’une
+  seule colonne&nbsp;: `Article.select(:state).distinct.count` est le nombre d’états.
+  `average` lève une erreur, puisque Rails n’y regarde pas `distinct`&nbsp;: retirez-le,
+  ou écrivez `average_sql("DISTINCT views")`.
 - `update_all(hash)` convertit et arrondit comme `save` stocke, sauf que `""`
   se lie à NULL dans une colonne numérique, booléenne, de date ou json (là
   où `save` stockerait 0 / false / `{}`), laisse `updated_at` tranquille et n’exécute aucun callback&nbsp;; `destroy_all`
@@ -790,6 +799,66 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - `update_columns` affecte les valeurs, puis exécute un seul UPDATE de ces
   colonnes&nbsp;: aucune validation, aucun callback, `updated_at` intact.
 
+### Une chaîne répond une nouvelle relation
+
+Comme dans Rails, chaque méthode de chaînage (`where`, `order`, `limit`, `includes`, un
+scope) répond une nouvelle relation et laisse telle quelle celle sur laquelle elle est
+appelée&nbsp;:
+
+```ruby
+published = Article.where(state: "published")
+popular = published.where("views > ?", 100)
+published.count                                # toujours tous les articles publiés
+
+articles = Article.recent
+articles = articles.where(author: author) if author   # gardez la réponse
+@articles = articles.to_a
+```
+
+- Un appel dont rien n’utilise la réponse ne fait rien. La seule ligne
+  `articles.where(state: "published")` laisse les brouillons dans `articles`&nbsp;;
+  `cybertrain check` signale une telle ligne.
+- Une relation est une requête et ne garde pas d’enregistrements, là où Rails garde
+  ceux qu’il a chargés. Deux `to_a` font deux requêtes, tout comme `each` puis `map`&nbsp;:
+  appelez `to_a` une fois et travaillez sur l’Array. Il n’y a ni `load` ni `reload`.
+  Une association que `includes` a chargée a bien ses enregistrements
+  ([Précharger](associations.md#preloading-with-includes)).
+- `page` et `keyset_page` répondent un objet page et restreignent la relation sur
+  laquelle ils sont appelés, dont le `to_a` donne ensuite les lignes de cette page
+  ([Pagination](#pagination)). Comptez avant, ou appelez-les sur une copie&nbsp;:
+  `articles.dup.page(2)`.
+
+### Les enregistrements comme une liste
+
+Une relation répond aux méthodes d’une liste de ses enregistrements. Chacune les charge,
+comme `to_a`, et la plupart répondent un Array&nbsp;:
+
+```ruby
+articles = Article.order(:id)
+articles.map(&:title)
+articles.select { |article| article.views > 100 }   # select(:title) choisit les colonnes
+articles.group_by(&:state)                          # les enregistrements, en Ruby
+articles.sum { |article| article.title.size }
+articles.first(3)                                   # LIMIT 3 ; par id sans autre ordre
+articles[0, 5]
+```
+
+- Ce sont celles d’Enumerable et la plupart de celles d’Array, avec `index_by`,
+  `index_with`, `in_groups_of`, `including`, `exclude?` et `compact_blank`
+  d’ActiveSupport. `fourth`, `fifth`, `second_to_last` et leurs semblables existent,
+  avec `!` aussi.
+- `size`, `length`, `any?`, `empty?`, `present?` et `include?(article)` ne demandent à
+  la base que ce qu’il leur faut. `length` compte, comme `size`.
+- N’existent pas&nbsp;: `lazy`, `to_set`, `cycle`, `chunk`, `slice_before`, `slice_after`,
+  `grep`, `join`, `in_groups` et `to_sentence`, ni un nombre pour `min`, `max`,
+  `min_by` et `max_by`. Écrivez `to_a.` devant ceux qu’a un Array&nbsp;:
+  `articles.to_a.min_by(2) { |article| article.views }`.
+- `==` ne compare pas les enregistrements&nbsp;: écrivez `a.to_a == b.to_a`.
+- Une vue parcourt un Array&nbsp;: donnez-lui donc `to_a`
+  ([Langage de template](template-language.md)).
+- `articles.to_json(only: [:id, :title])` et `as_json` prennent les options d’un
+  enregistrement ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
+
 ### Formes qui lèvent une erreur
 
 Ces formes lèvent `ArgumentError`, sauf mention contraire dans la table&nbsp;;
@@ -809,8 +878,13 @@ la plupart des messages disent quoi écrire&nbsp;:
 | `find_each` sans bloc | `find_each { \|article\| ... }`&nbsp;; pour un indice, comptez dans le bloc |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | les options sont `start:`, `finish:`, `order:` et la taille |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
-| `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth` (ces méthodes n’existent pas) | `offset(1).take!`, `offset(2).take!`, `offset(3).take` sur une relation ordonnée |
+| `limit(5).sum(:views)`, `minimum`, `maximum` | `unscope(:limit).sum(:views)` pour toutes les lignes, ce que répond Rails&nbsp;; `sum_int(:views)` ou `pluck(:views).compact.sum` pour les cinq |
+| `includes(:comments).pluck(:id)`, `sum`, `average` | `preload` à la place d’`includes`&nbsp;; `eager_load` pour la jointure de Rails, où un enregistrement vient une fois par commentaire |
+| `pluck(Arel.sql("title, views"))` | un `Arel.sql` pour chacune&nbsp;: `pluck(:title, :views)` |
+| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`, ou `to_a.group_by(&:state)` pour les enregistrements |
+| `group(:state).recent` (cette méthode n’existe pas) | le scope d’abord&nbsp;: `recent.group(:state)` |
+| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `articles.lazy`, `to_set`, `load`, `reload` (ces méthodes n’existent pas) | [Les enregistrements comme une liste](#the-records-as-a-list) |
 
 ## Scopes
 
@@ -845,8 +919,9 @@ donc quand Spinel compile `gen/models`, à la ligne générée.
 gen refuse, avec le fichier, la ligne et la raison&nbsp;:
 
 - un scope nommé comme une colonne, un autre scope, une méthode de requête
-  (`where`, `count`, `take`, `without`), une méthode de tout objet (`hash`,
-  `then`, `raise`) ou d’une relation d’ici (`preloaded`), ou comme un mot-clé de
+  (`where`, `count`, `take`, `without`), une méthode de la
+  [liste](#the-records-as-a-list) (`filter`, `index`, `sample`), une méthode de tout
+  objet (`hash`, `then`, `raise`) ou d’une relation d’ici (`preloaded`), ou comme un mot-clé de
   Ruby (`for`)&nbsp;;
 - un corps qui appelle une méthode de classe du modèle par son seul nom&nbsp;: écrivez
   `Article.the_method`&nbsp;;
@@ -858,7 +933,7 @@ gen refuse, avec le fichier, la ligne et la raison&nbsp;:
 
 Au-delà des conditions ci-dessus, les compteurs, les statistiques et les
 champs de recherche dont la plupart des applications ont besoin sont des
-méthodes typées (`docs/design.md` D22, D44, D45) plutôt qu’un constructeur de
+méthodes à part (`docs/design.md` D22, D270) plutôt qu’un constructeur de
 requêtes&nbsp;; chacune prend des noms de colonnes SQL, vérifiés et mis entre
 guillemets (tout le reste est une `ArgumentError`), et lie chaque valeur&nbsp;:
 
@@ -870,19 +945,10 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
                       seen_at: "excluded.seen_at" })
 Stat.upsert({ project_id: 1, key: "/", calls: 1 }, unique_by: [:project_id, :key])  # la forme de Rails
 Article.where(id: article.id).increment(:views)          # UPDATE ... SET views = views + 1 (by: n for another step)
-Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (existent aussi : pluck_str, pluck_float)
-Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # regroupement par heure (le strftime de SQLite ; sur MySQL, DATE_FORMAT(created_at, '%Y-%m-%dT%H'))
-Stat.where(project_id: 1).sum_int(:calls)                 # existe aussi : sum_float
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- Le nom de chacune dit le type qu’elle renvoie&nbsp;:
-  `pluck_str` / `pluck_int` / `pluck_float` ne lisent qu’une seule colonne,
-  `sum_int` / `sum_float` en additionnent une, et `count_by` renvoie un
-  `Hash{String => Integer}`.
-- Les valeurs `update` d’`upsert` et l’expression de `count_by_sql` sont du
-  texte SQL, comme `order_sql`&nbsp;: ne les construisez jamais à partir de
+- Les valeurs `update` d’`upsert` sont du texte SQL, comme `order_sql`&nbsp;: ne les construisez jamais à partir de
   données de la requête. Un `update` vide donne `DO NOTHING`. `upsert` et
   `increment` ne chargent aucun modèle et n’exécutent ni validation ni
   callback&nbsp;; `upsert` convertit chaque valeur comme `save` la stocke et,
@@ -891,9 +957,7 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
   `record_timestamps:` ([Écritures en masse](#bulk-writes)). Les deux formes
   renvoient le nombre de lignes écrites, pas le résultat de Rails, et ne
   prennent pas `returning:`.
-- Les clés de `count_by` sont des String (via `Cast.str`), en ordre
-  croissant&nbsp;; NULL et `""` partagent la clé `""`. Avec un `limit` /
-  `offset`, `count_by`, `sum_*` et `increment` travaillent sur cette fenêtre,
+- Avec un `limit` / `offset`, `increment` travaille sur cette fenêtre,
   comme le font `count` et `delete_all` (par une sous-requête).
 - `where_like` échappe `\`, `%` et `_` dans le texte pour vous, et recherche
   une sous-chaîne (sans tenir compte de la casse pour l’ASCII, comme le LIKE de
@@ -910,54 +974,111 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
   `Cast.empty_hash` / `Cast.empty_array` sont les conteneurs vides
   pré-typés.
 
-### Plusieurs colonnes&nbsp;: `pluck` et `pick`
+### Les valeurs des colonnes&nbsp;: `pluck` et `pick`
 
 ```ruby
-Reading.order(:id).pluck(:observed_at, :value)   # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
-Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
+Article.pluck(:id)                                      # => [1, 2, 3]
+Reading.order(:id).pluck(:observed_at, :value)          # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
+Reading.order(:id).pick(:id, :value)                    # => [1, 1.0], ou nil
+Comment.joins(:article).pluck("articles.title", :body)  # la colonne d’une table jointe
+Article.pluck(Arel.sql("LENGTH(title)"))                # du SQL, marqué comme tel
 ```
 
-`pluck` prend deux colonnes ou plus et répond un Array par ligne, chaque
-cellule convertie selon le type de sa colonne&nbsp;: un Integer, un Float
-(float et decimal), `true` / `false`, un Time UTC, une Date, une String (les
-colonnes string, text, json et binary répondent le texte ou les octets
-stockés&nbsp;; une colonne chiffrée sa charge chiffrée), ou nil. Une seule
-colonne lève `ArgumentError` en renvoyant vers `pluck_str` / `pluck_int` /
-`pluck_float` / `ids`&nbsp;: Rails répond un Array plat pour une colonne et
-des Arrays imbriqués pour plusieurs, et une méthode ne peut pas renvoyer les
-deux. `pick` est la première ligne (`LIMIT 1`) ou nil. Seuls des noms de
-colonnes sont acceptés&nbsp;; une expression passe par `DB.with`.
+Comme dans Rails, `pluck` répond un Array plat pour une colonne et un Array par
+ligne pour plusieurs, et `pick` le premier d’entre eux (`LIMIT 1`) ou nil. Une
+cellule est ce que répond le lecteur de l’attribut&nbsp;: un Integer, un Float (float
+et decimal), `true` / `false`, un Time UTC, une Date, le libellé d’un enum, le
+texte d’une colonne chiffrée, ou nil. La cellule d’un `Arel.sql` est ce que donne
+la base. Aucun enregistrement n’est créé et aucun callback ne s’exécute. Un nom qui
+n’est pas une colonne lève `ArgumentError`, avant la requête.
 
 ### Agrégats
 
-| Rails | CyberTrain |
-| --- | --- |
-| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` ou nil) |
-| `maximum(:price)` sur un float ou un decimal | `minimum_float`, `maximum_float` |
-| `sum(:total)`, `maximum(:total)` sur un [décimal exact](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
-| `maximum(:created_at)` | `minimum_time`, `maximum_time` (un Time UTC ou nil) |
-| `average(:value)` | `average(:value)` (un Float ou nil) |
-| `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (aussi `sum_int_by`) |
-| `group(:kind).maximum(:created_at)` | `maximum_time_by(:kind, :created_at)`, et `_by` pour chaque lecteur ci-dessus |
-| `sum("price * quantity")` | `sum_float_sql("price * quantity")`, aussi `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
-| `group(:kind).having("SUM(value) > ?", 2)` | `having_sql("SUM(value) > ?", [2.0]).sum_float_by(:kind, :value)` |
+```ruby
+Article.sum(:views)                     # 0 sans aucune ligne
+Article.maximum(:created_at)            # un Time ; nil sans aucune ligne
+Article.average(:views)                 # un Float, ou nil
+Article.calculate(:minimum, :views)
+Order.sum(Arel.sql("price * quantity"))
+```
 
-- Les noms portent le type pour la même raison que `pluck_int`&nbsp;: le
-  `maximum` de Rails répond un Integer pour une colonne et un Time pour une
-  autre.
+- `sum`, `minimum` et `maximum` répondent selon le type de la colonne&nbsp;: un
+  Integer, un Float, un BigDecimal pour un [décimal exact](#exact-decimals), et,
+  pour les deux derniers, un Time, une Date ou une String. `minimum` et `maximum`
+  d’un enum sont la valeur stockée.
+- `sum` prend une colonne de nombres. Comptez les lignes d’un booléen avec
+  `where(featured: true).count`.
+- `sum`, `minimum` et `maximum` d’une relation qui a une limite ou un offset lèvent
+  une erreur ([Formes qui lèvent une erreur](#forms-that-raise)). `average` fait la
+  moyenne des lignes de la fenêtre, là où Rails les regarde toutes.
+- Après l’`includes` d’un `has_many` ou d’un `has_one`, `sum` et `average` lèvent une erreur, comme
+  `pluck`&nbsp;: Rails joint alors l’association et compte un enregistrement une fois
+  par enfant. Prenez `preload`, qui ne change aucun calcul. `count(:state)` compte
+  les valeurs différentes après `includes`, comme dans Rails.
+
+### Groupes&nbsp;: `group` et `having`
+
+```ruby
+Article.group(:state).count                       # => {"draft" => 1, "published" => 3}
+Article.group(:state, :featured).maximum(:views)  # => {["draft", true] => 10, ["published", false] => 200}
+Comment.group(:article).count                     # => {#<Article id: 1> => 2, #<Article id: 3> => 1}
+Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
+Article.group(:state).order(count_all: :desc).limit(3).count
+Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # le strftime de SQLite
+```
+
+- Après `group`, `count`, `sum`, `minimum`, `maximum` et `average` répondent un Hash
+  avec une valeur par groupe. Une clé est ce que répond le lecteur de l’attribut (nil
+  pour NULL), un Array de ces valeurs pour plusieurs colonnes, et l’enregistrement
+  pour un `belongs_to`, qu’une requête de plus charge.
+- L’ordre des clés n’est pas garanti. Triez par la colonne ou par la valeur, qui
+  s’appelle `count_all`, `sum_views`, `maximum_created_at`. `limit` et `offset`
+  coupent la liste des groupes.
+- `where`, `joins`, `order` et leurs semblables peuvent suivre `group`. Un scope et
+  `includes` se placent avant. MySQL refuse un tri par une colonne qui n’est pas
+  groupée&nbsp;: retirez celui d’un scope, `Article.recent.reorder(nil).group(:state)`.
+- Un groupe n’a pas d’enregistrements ni d’autre lecteur&nbsp;: `to_a`, `pluck` ou `first`
+  y lèvent une erreur, tout comme `having` sans `group`.
+- Une colonne json ou chiffrée, une association polymorphe et un nom qui n’est pas
+  une colonne lèvent `ArgumentError`. `regroup`, et `group` avec plusieurs colonnes
+  dans une seule String, n’existent pas.
+
+### Lecteurs typés
+
+Les méthodes ci-dessus répondent une valeur dont le type dépend de la colonne, et le
+compilateur ne l’apprend donc qu’à l’exécution. Pour chacune, il existe des lecteurs
+qui nomment le type&nbsp;:
+
+```ruby
+Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (existent aussi : pluck_str, pluck_float)
+Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
+Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # regroupement par heure (le strftime de SQLite ; sur MySQL, DATE_FORMAT(created_at, '%Y-%m-%dT%H'))
+Stat.where(project_id: 1).sum_int(:calls)                 # existe aussi : sum_float
+```
+
+| Nom de Rails | Typé |
+| --- | --- |
+| `pluck(:id)` | `ids`, `pluck_int`, `pluck_str`, `pluck_float`, `pluck_decimal` |
+| `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
+| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal`, et `maximum_` avec les mêmes terminaisons |
+| `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
+| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by`, et `_by` pour les minimums et les maximums |
+| `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`&nbsp;; `having_sql(text, [2.0])` est l’ancien nom |
+
+- Écrivez par défaut les noms de Rails. Prenez un lecteur typé quand les valeurs
+  entrent dans beaucoup de calculs, pour les lignes d’une limite ou d’un offset, que
+  `sum_int` et ses semblables additionnent, et quand du texte est la meilleure clé.
 - Les lecteurs `_by` répondent un `Hash{String => T}` dont la clé est la
-  valeur de la colonne de groupe en texte, en ordre croissant, comme
-  `count_by`&nbsp;; NULL et `""` partagent la clé `""`.
-- `having_sql` s’applique aux lecteurs groupés&nbsp;; tout autre lecteur
-  d’une relation qui en a un lève une erreur, tout comme un lecteur groupé
-  avec une limite ou un offset.
-- Les expressions `_sql` et `having_sql` sont du SQL de confiance, comme
-  `order_sql`.
-- Sous `distinct`, les agrégats lisent des entrées distinctes
-  (`AVG(DISTINCT x)`)&nbsp;; avec en plus une limite, la fenêtre est formée
-  des n premières valeurs distinctes.
-- Un agrégat sur une expression *et* un groupe, ou sur deux tables, s’écrit
-  avec `DB.with`.
+  valeur de la colonne de groupe en texte, en ordre croissant&nbsp;; NULL et `""`
+  partagent la clé `""`. Avec une limite ou un offset, ils groupent les lignes de
+  cette fenêtre, là où `group(...).limit(3)` coupe la liste des groupes&nbsp;; avec
+  `having` en plus, ils lèvent une erreur.
+- Les expressions `_sql` et `having` sont du SQL de confiance, comme `order_sql`.
+- Sous `distinct`, ils lisent des entrées distinctes (`SUM(DISTINCT x)`)&nbsp;; avec en
+  plus une limite, la fenêtre est formée des n premières valeurs distinctes.
+- Un agrégat sur une expression *et* un groupe s’écrit
+  `group(:kind).sum(Arel.sql("price * quantity"))`, ou avec `DB.with`.
 
 ## Jointures (joins)
 
@@ -979,7 +1100,7 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 
 - Une relation jointe qualifie ses propres colonnes (`films`.`title`), si bien qu'un nom présent dans les deux tables n'est pas ambigu ; `where(critiques: { stars: 4 })`, ou `where("critiques.stars" => 4)`, est une condition sur la table jointe, sous le nom de l’association ou celui de la table, et prend ce que `where` prend pour les colonnes du modèle. Les valeurs sont converties selon les colonnes de cette table, et ses colonnes json et chiffrées sont refusées.
 - Une jointure `has_many` donne une ligne par correspondance : ajoutez `distinct` pour avoir chaque enregistrement une fois.
-- `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` et les agrégats s'exécutent sur la jointure. `update_all` et `delete_all` écrivent les lignes trouvées par `id IN (SELECT ...)`, comme Rails.
+- `count`, `exists?`, `pluck`, `ids`, `group`, `page`, `find_each` et les agrégats s'exécutent sur la jointure. `update_all` et `delete_all` écrivent les lignes trouvées par `id IN (SELECT ...)`, comme Rails.
 
 Ce qui diffère de Rails :
 
@@ -987,7 +1108,7 @@ Ce qui diffère de Rails :
 - Un `belongs_to` polymorphe ne peut pas être joint (Rails le refuse aussi).
 - Un Hash à l’intérieur du Hash d’une table jointe lève `ArgumentError`. Nommez directement la table plus éloignée&nbsp;: `Film.joins(critiques: :critic).where(critics: { name: "Ann" })`. Il en va de même du Hash d’une association qui revient à la même table&nbsp;: joignez-la par une String, avec un alias.
 - Les types des colonnes d’une table jointe par une String sous un alias ne sont pas connus&nbsp;: les valeurs sont liées telles quelles, et ses colonnes json et chiffrées ne sont pas refusées.
-- La lecture des colonnes de la table jointe (`select("films.*, critiques.stars")`, leur `pluck`) n’est pas disponible.
+- La lecture des colonnes de la table jointe dans les enregistrements (`select("films.*, critiques.stars")`) n’est pas disponible. `pluck`, `group` et les agrégats les prennent&nbsp;: `Film.joins(:critiques).pluck(:title, "critiques.stars")`.
 
 ## Écritures en masse
 
@@ -1457,7 +1578,8 @@ enregistrements d’une même valeur stockent des charges différentes, donc la
 colonne ne peut pas être cherchée&nbsp;:
 
 - `where`, `where_like`, `where_between`, `update_all`, `increment`,
-  `upsert`, `uniqueness` et les écritures en masse la refusent (`ArgumentError`)&nbsp;; `pluck` répond la
+  `upsert`, `uniqueness`, `minimum`, `maximum`, `group` et les écritures en masse la
+  refusent (`ArgumentError`). `pluck` et `pick` répondent le texte, `pluck_str` la
   charge chiffrée.
 - `to_json` et `as_json` incluent le texte déchiffré, comme dans
   Rails&nbsp;; laissez la colonne hors de ce qu’affiche une page.
@@ -1621,8 +1743,8 @@ valid role`). `where`, `find_by`, `where.not`, `update_all`, les écritures en
 masse et les fixtures (`role: administrator`) prennent aussi des libellés (nil
 y vaut NULL, et une valeur qui n’est pas un libellé lève la même
 `ArgumentError`, là où Rails comparerait à NULL), et
-`attributes`, `as_json`, `pluck`, `pluck_str` et `count_by` les répondent ;
-`pluck_int` répond les entiers stockés.
+`attributes`, `as_json`, `pluck`, `pluck_str`, `count_by` et les clés de `group` les
+répondent&nbsp;; `pluck_int`, `minimum` et `maximum` répondent les entiers stockés.
 
 Chaque libellé `x` reçoit `x?`, `x!` (affecte puis `save!`) et les scopes `x`
 et `not_x`. Les options sont celles de Rails : `prefix:` et `suffix:` (`true`
@@ -1739,8 +1861,9 @@ facultatif et au plus 18 chiffres, sinon la valeur par défaut&nbsp;; borné à
 `min..max`).
 
 `relation.page(n, per: 50)` applique
-`LIMIT per OFFSET (n - 1) * per` à la relation (en remplaçant un `limit`/`offset`
-antérieur&nbsp;: appelez-la donc en dernier), borne `n` de la même façon, de
+`LIMIT per OFFSET (n - 1) * per` à la relation sur laquelle elle est appelée (en
+remplaçant un `limit`/`offset` antérieur&nbsp;: appelez-la donc en dernier&nbsp;;
+`articles.dup.page(n)` laisse `articles` entière), borne `n` de la même façon, de
 sorte que l’offset ne dépasse jamais `(max_page - 1) * per`, et renvoie un
 `Cybertrain::Page`&nbsp;: `number`, `per`, `row_offset`, `next?` (déterminé par
 un seul `SELECT 1 ... LIMIT per + 1` sur la fenêtre, sans `COUNT(*)`), `prev?`,

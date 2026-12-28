@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 9735deac396feb77145db9233fd83bcd0c75c0346b397147f334b7c0478052c9
+source_sha256: f0efb253f989258f58f05ff187bebbb58fbc7f0e747e4bdbc37df6b1f772fc66
 ---
 # Обновление
 
@@ -385,7 +385,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 6. **Date и столбец datetime.** Date, переданный методу поиска или методу записи, — это полночь по UTC. Раньше условие сравнивало текст дня, который не равен ни одной хранимой дате со временем, а `update` отвергал его. Если имеется в виду день в `Time.zone`, передавайте его полночь, `time.beginning_of_day`. Time, переданный столбцу date, — это его день.
 7. **Текст, который не является датой, через простой метод записи** (`event.held_on = params[:held_on]`) делает запись невалидной, как и `update`; раньше он сохранялся как NULL. Обработайте false, который возвращает `save`, или пишите `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])`, чтобы сохранялся NULL.
 8. **Array для `?`**, `where("id IN (?)", ids)`, — это список значений, а раньше он вызывал ошибку. Код, который пишет `?` для каждого значения, работает по-прежнему. Array, по ошибке переданный в `where("title = ?", value)`, теперь отвергается не всегда: проверьте вызовы, у которых `rescue` или тест рассчитывал на `ArgumentError`.
-9. **Имена, которых у скоупа больше быть не может.** `spin run gen` останавливается на скоупе, метке `enum` или методе из `class_methods` concern’а модели, если они названы как один из новых методов запроса: `reorder`, `reverse_order`, `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`, `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`, `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`, `find_in_batches`, `insert`, `update`, `destroy`, `map`, `each_with_index`. Переименуйте скоуп или метод и его вызовы; для enum задайте `prefix:` или `suffix:`.
+9. **Имена, которых у скоупа больше быть не может.** `spin run gen` останавливается на скоупе, метке `enum` или методе из `class_methods` concern’а модели, если они названы как один из новых методов запроса: `reorder`, `reverse_order`, `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`, `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`, `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`, `find_in_batches`, `insert`, `update`, `destroy`, `map`, `each_with_index`. Скоуп не может носить и имя вычисления (`group`, `having`, `sum`, `minimum`, `maximum`, `calculate`) или метода [списка](models.md#the-records-as-a-list), например `filter`, `index`, `sample` или `records`. Переименуйте скоуп или метод и его вызовы; для enum задайте `prefix:` или `suffix:`.
 10. **`build` и `create` после `or`** начинаются только с того, чего требуют обе стороны. На `article.comments` ключ статьи важнее, чем `where(article_id: ...)` в цепочке.
 11. **MySQL: `lock.first`, `lock.find` и `lock.find_by`** теперь блокируют строку; раньше это делал только `to_a`. Проверьте транзакции, которые берут блокировки в разном порядке.
 12. **nil в Array.** `where(year: [2001, nil])` теперь находит и строки без года, а `where.not(year: [2001, nil])` — строки с любым другим годом; раньше он не находил ничего. Прежде всего проверьте вызовы, которые заканчиваются на `delete_all`, `destroy_all` или `update_all`; там, где nil не нужен, пишите `years.compact`.
@@ -396,6 +396,29 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 17. **Столбец date или datetime, который `select` не загрузил**, считается записанным, как только ему присвоено значение (`event.held_on = day`): `save` теперь его сохраняет, а раньше оставлял прежним.
 18. **Массовая запись в подклассе STI.** `Admin.insert_all(rows)` и `Admin.upsert_all(rows)` теперь записывают `Admin` в `type` строки, где он не указан; так же поступают `insert` и `upsert`. Раньше `insert_all` оставлял там nil, и `Admin.all` не находил такую строку. При конфликте `upsert_all` тоже записывает `type`, если только `update_only:` его не исключает: существующая строка другого класса становится `Admin`, а раньше её `type` не менялся. `upsert` с `conflict:` меняет только то, что указано в `update:`. Для строк без типа вызывайте метод у модели таблицы (`User.insert_all`).
 19. **`normalizes` при массовой записи.** `insert_all`, `upsert_all`, `insert` и `upsert` теперь сохраняют нормализованные значения, как `save`; раньше они сохраняли их как есть. В строках, записанных ими раньше, может остаться значение, которое `where` не находит: запишите их заново с помощью `User.normalize_value_for`.
+
+### С 0.6.1: relation и вычисления
+
+**Метод цепочки отвечает новым relation**, как в Rails, а тот, на котором он вызван, оставляет прежним ([Цепочка отвечает новым relation](models.md#a-chain-answers-a-new-relation)). В 0.6.1 менялся именно он. Поэтому вызов, ответ которого никто не использует, раньше сужал relation, а теперь ничего не делает:
+
+```ruby
+articles = Article.recent
+articles.where(draft: false) unless signed_in?   # теперь черновики видны
+```
+
+Ищите такие строки прежде всего остального: часто именно они скрывают строки таблицы от тех, кому их видеть нельзя. `cybertrain check` сообщает о них как о `relation-result-unused` и показывает, что написать: `articles = articles.where(...)`. Там, где ответ может быть использован, он молчит. Поэтому прочитайте сами методы, которые принимают relation и сужают его, например `def visible(scope)` с `scope.where(...)` внутри: они должны отвечать этим relation, а вызывающий код — использовать ответ. `dup` перед цепочкой больше не нужен, но может остаться. `page` и `keyset_page` по-прежнему сужают сам relation, на котором вызваны.
+
+`pluck(:id)`, `sum(:views)`, `maximum(:views)`, `group(:state).count` и `having` теперь работают как в Rails ([Агрегаты](models.md#aggregates)). `pluck_int`, `sum_int`, `count_by` и другие типизированные методы остаются. О следующем `cybertrain check` не сообщает: ищите по именам и запустите тесты.
+
+<!-- list: points -->
+- **`pluck` и `pick` расшифровывают зашифрованный столбец.** Раньше они отвечали хранимым шифротекстом. Убедитесь, что открытый текст не попадает в журнал или выгрузку; шифротекстом отвечает `pluck_str`.
+- **Ячейка столбца json в `pluck` и `pick` — это значение**, Hash, Array или nil, а не его текст. Уберите `JSON.parse`.
+- **`pluck` и `average` после `includes` ассоциации `has_many` или `has_one` вызывают** `ArgumentError`, как и после `with_attached_*`. Пишите `preload` вместо `includes` или, если он стоит в скоупе, `unscope(:includes)` перед вызовом.
+- **`distinct.average(:views)` вызывает ошибку.** Раньше это было среднее различающихся значений: для него пишите `average_sql("DISTINCT views")`, а для среднего по всем строкам уберите `distinct`.
+- **`count` после `select` одного столбца не учитывает строки, где он NULL**, а с `distinct` считает различающиеся значения. Раньше он считал все строки: для этого пишите `count(:all)`.
+- **Запись или relation внутри Hash или Array вызывает ошибку в `to_json`**: `{ article: @article }.to_json`. Пишите `{ article: @article.as_json }`, с `only:` или `except:`, если какой-то столбец показывать нельзя ([Форматы и `respond_to`](requests.md#formats-and-respond_to)).
+- **Две записи одной строки считаются одинаковыми** как ключи Hash и для `uniq`, `-`, `&` и `|`, как это уже было для `==`. Где важна каждая копия, пишите `uniq(&:object_id)` или `{}.compare_by_identity`.
+- **`select` и `reject` у Hash в шаблоне сохраняют его ключи**; раньше каждый ключ становился String. Обращение `counts[article.id]` ищет ключ как есть, затем по его тексту.
 
 ### С 0.6.1: объявления моделей
 

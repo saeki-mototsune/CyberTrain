@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 85334362afce2dc7b3f98622191023bf0d5b49e6238c4d80e0388c8e0f76aa33
+source_sha256: 92fce0f28438a161cd59b7472f454d5e8c18b55dcbc44aa497c6136918d34ae0
 ---
 # Запросы
 
@@ -163,6 +163,15 @@ end
 render json: @message.as_json(only: [:id, :body], methods: :edited,
                               include: { user: { only: [:id, :name] } })
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
+```
+
+У relation тоже есть оба метода, для списка его записей. Внутри другого Hash или Array
+`to_json` записи или relation вызывает `ArgumentError`, а Rails пишет все столбцы: опции
+туда не доходят, и столбец, названный в `except:`, был бы показан. Передайте его
+`as_json`:
+
+```ruby
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 ```
 
 У сборщика (`Cybertrain::FormatCollector`) есть `html`, `json`, `turbo_stream`, `csv`, `xml`, `text` и `any`. Первое подходящее объявление сразу выполняет свой блок, так что блок видит переменные экземпляра действия; объявление без блока рендерит шаблон действия для этого формата (`show.html.erb` в лейауте, `show.turbo_stream.erb` без него). Если ничего не подошло, ответ — `406 Not Acceptable`. `any` подходит к любому формату, кроме `:unknown`. Turbo отправляет форму, запрашивая `text/vnd.turbo-stream.html, text/html`: формат такого запроса — `:turbo_stream`, и действие без `format.turbo_stream` отвечает через свой `format.html`, как в Rails (расширение `.turbo_stream` запрашивает только этот формат). Тот же откат действует для любого `Accept`, где рядом с не-html форматом перечислены `text/html` или `*/*`: клиент, отправивший `application/json, text/plain, */*` действию, у которого есть только html-шаблон, получит html, а не 406. Откат выполняет блок второй раз, для html, поэтому оператор в блоке, кроме строк `format.`, выполняется дважды: оставляйте в блоке только строки `format.`. Запись с `q=0` отказывается от своего типа: на `application/json, text/html;q=0` html не отдаётся, есть рядом `*/*` или нет.
