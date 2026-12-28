@@ -72,6 +72,13 @@ module Cybertrain
       TYPE_SYMBOL = /(?<![\w.@:$])(?:self\.)?response\.content_type\s*=\s*(:\w+)/
       TYPED = "response.content_type"
 
+      # ActionController::Live writes while the action runs; here an answer is
+      # sent once it has returned, so an action that waits would send nothing.
+      LIVE = /(?<![\w.@:$])(?:self\.)?response\.stream(?![\w?!=(]|\s*=)|\A\s*include\s+(?:::)?ActionController::Live\b/
+      LIVE_NAMES = /response\.stream|ActionController::Live/
+      LIVED = "an answer is not written while the action runs here: write stream { |out| out.write(\"...\") }, whose " \
+              "block runs once the action has returned (include ActionController::Live and response.stream.close go)"
+
       # What a respond_to block's formats answer (FormatCollector's methods).
       # A type the application registered in Rails has none, and Spinel builds
       # `format.api_v1 { ... }` into a line that raises when it runs (D270).
@@ -165,14 +172,17 @@ module Cybertrain
       # @param stores [SessionStores] what the application stores
       def self.check_source(file, source, stores)
         return nil unless file.match?(REQUEST_DIRS)
-        return nil unless source.include?(FORMAT) || source.include?(SESSION) || source.include?(TYPED)
+        return nil unless source.include?(FORMAT) || source.include?(SESSION) || source.include?(TYPED) ||
+                          source.match?(LIVE_NAMES)
 
         view = SourceView.of(file, source)
         formats = source.include?(FORMAT) && !SessionStores.own?(view, "request")
         sessions = source.include?(SESSION) && !SessionStores.own?(view, SESSION)
         types = source.include?(TYPED) && !SessionStores.own?(view, "response")
+        lives = source.match?(LIVE_NAMES) && !SessionStores.own?(view, "response")
         view.codes.each_with_index do |code, n|
           says = types ? type_refusal(code) : ""
+          says = LIVED if says == "" && lives && code.match?(LIVE)
           says = refusal(view, n) if says == "" && formats && code.include?(FORMAT)
           says = session_refusal(view, n, stores) if says == "" && sessions && code.include?(SESSION)
           raise ArgumentError, "#{file}:#{n + 1}: #{says}" unless says == ""

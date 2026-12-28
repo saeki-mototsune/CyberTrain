@@ -168,6 +168,7 @@ module Cybertrain
         ["Cybertrain::Migration::IrreversibleMigration", "migration"],
         ["Cybertrain::MalformedInput", "model"],
         ["Cybertrain::MissingAttributeError", "model"],
+        ["Cybertrain::MissingFile", "controller"],
         ["Cybertrain::MissingTemplate", "rendering"],
         ["Cybertrain::MultipartHeaderTooLarge", "http/multipart_form"],
         ["Cybertrain::MultipartMalformed", "http/multipart_form"],

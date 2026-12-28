@@ -18,7 +18,7 @@ module Cybertrain
       # The keys of Controller::RESCUE_NAMES, which gen does not load
       # (test/gen_callbacks.rb compares them).
       ACTION_CONTROLLER = %w[ActionController::BadRequest ActionController::InvalidAuthenticityToken
-                             ActionController::ParameterMissing ActionController::RoutingError
+                             ActionController::MissingFile ActionController::ParameterMissing ActionController::RoutingError
                              ActionController::TooManyRequests ActionController::UnfilteredParameters
                              ActionController::UnknownFormat
                              ActionController::Redirecting::UnsafeRedirectError AbstractController::DoubleRenderError

@@ -40,6 +40,9 @@ module Gen
       router.add_action("GET", "/form_kids/new", "new_form_kid") { |ctx| FormKidsController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("GET", "/old_forms/new", "new_old_form") { |ctx| OldFormsController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("POST", "/hooks", "hooks") { |ctx| HooksController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/etags", "etags") { |ctx| EtagsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/etags/bare", "etags_bare") { |ctx| EtagsController.new(ctx).process(:bare) { |c| c.bare } }
+      router.add_action("GET", "/etag_kids", "etag_kids") { |ctx| EtagKidsController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/opened", "opened") { |ctx| OpenedController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/opened/show", "opened_show") { |ctx| OpenedController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("GET", "/opened_every", "opened_every") { |ctx| OpenedEveryController.new(ctx).process(:index) { |c| c.index } }
@@ -87,6 +90,9 @@ module Gen
       Cybertrain::Gen.action_route__routes("form_kids\#new", "/form_kids/new")
       Cybertrain::Gen.action_route__routes("old_forms\#new", "/old_forms/new")
       Cybertrain::Gen.action_route__routes("hooks\#create", "/hooks")
+      Cybertrain::Gen.action_route__routes("etags\#index", "/etags")
+      Cybertrain::Gen.action_route__routes("etags\#bare", "/etags/bare")
+      Cybertrain::Gen.action_route__routes("etag_kids\#index", "/etag_kids")
       Cybertrain::Gen.action_route__routes("opened\#index", "/opened")
       Cybertrain::Gen.action_route__routes("opened\#show", "/opened/show")
       Cybertrain::Gen.action_route__routes("opened_every\#index", "/opened_every")
@@ -174,6 +180,12 @@ module Gen
       when "new_old_form_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/old_forms/new", options), options)
       when "hooks_path" then Cybertrain::Gen.with_options("/hooks", options)
       when "hooks_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/hooks", options), options)
+      when "etags_path" then Cybertrain::Gen.with_options("/etags", options)
+      when "etags_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/etags", options), options)
+      when "etags_bare_path" then Cybertrain::Gen.with_options("/etags/bare", options)
+      when "etags_bare_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/etags/bare", options), options)
+      when "etag_kids_path" then Cybertrain::Gen.with_options("/etag_kids", options)
+      when "etag_kids_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/etag_kids", options), options)
       when "opened_path" then Cybertrain::Gen.with_options("/opened", options)
       when "opened_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/opened", options), options)
       when "opened_show_path" then Cybertrain::Gen.with_options("/opened/show", options)
@@ -490,6 +502,30 @@ module Gen
 
     def hooks_url(options = {})
       Cybertrain::Gen.full_url__routes(url_base__routes, hooks_path(options), options)
+    end
+
+    def etags_path(options = {})
+      Cybertrain::Gen.with_options("/etags", options)
+    end
+
+    def etags_url(options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, etags_path(options), options)
+    end
+
+    def etags_bare_path(options = {})
+      Cybertrain::Gen.with_options("/etags/bare", options)
+    end
+
+    def etags_bare_url(options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, etags_bare_path(options), options)
+    end
+
+    def etag_kids_path(options = {})
+      Cybertrain::Gen.with_options("/etag_kids", options)
+    end
+
+    def etag_kids_url(options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, etag_kids_path(options), options)
     end
 
     def opened_path(options = {})

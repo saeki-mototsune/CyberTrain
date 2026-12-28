@@ -35,6 +35,8 @@ module ActionController
   # @api public
   InvalidAuthenticityToken = Cybertrain::InvalidAuthenticityToken
   # @api public
+  MissingFile = Cybertrain::MissingFile
+  # @api public
   ParameterMissing = Cybertrain::Params::ParameterMissing
   # @api public
   RoutingError = Cybertrain::RoutingError

@@ -20,6 +20,7 @@ require "cybertrain/render_options"
 require "cybertrain/render_json"
 require "cybertrain/redirect_target"
 require "cybertrain/response_headers"
+require "cybertrain/etag_key"
 require "cybertrain/http_cache"
 require "cybertrain/file_response"
 require "cybertrain/http_token"
@@ -84,6 +85,13 @@ module Cybertrain
         "the action, so if you want to exit an action after redirecting, you need to do something like " \
         "\"redirect_to(...); return\"."
     end
+  end
+
+  # Raised by {Controller#send_file} for a path that is no file or cannot be
+  # read, as in Rails, where it is `ActionController::MissingFile` (that name
+  # works too).
+  # @api public
+  class MissingFile < StandardError
   end
 
   # Rails' `ActionController::TooManyRequests`: a `rate_limit` was reached.
@@ -162,6 +170,9 @@ module Cybertrain
     # all kinds, in the order written.
     CALLBACKS = {}
     RESCUES = {}     # class name => Array<RescueHandler>
+    # class name => the methods its etag lines name.
+    ETAGGERS = { "" => Array.new(0) { :a } }
+    ETAGGERS.delete("")
     # class name => the names its add_flash_types lines give.
     FLASH_TYPES = { "" => Array.new(0) { "" } }
     FLASH_TYPES.delete("")
@@ -220,15 +231,26 @@ module Cybertrain
     # mix is. (test/controller_status.rb)
     DEFAULT_STATUS = [200, :ok][0]
     DEFAULT_REDIRECT_STATUS = [302, :found][0]
-    # The `etag:` and `last_modified:` default of {#fresh_when} and {#stale?},
-    # nil, boxed like DEFAULT_STATUS: the validators are a String, a Model
-    # or a Time, and one call site passing a Model and another a String
-    # must both reach a parameter that can hold either. The seed Model is
-    # never read.
-    DEFAULT_VALIDATOR = [nil, "", Model.new, Time.at(0)][0]
+    # The default of what {#fresh_when} and {#stale?} take, nil, boxed like
+    # DEFAULT_STATUS: the validators are a String, a record, a list or a
+    # Time, and one call site passing a Model and another a String must both
+    # reach a parameter that can hold either. The seed Model is never read.
+    DEFAULT_VALIDATOR = [nil, "", Model.new, Time.at(0), [""], false][0]
+    # The `cache_control:` of {#fresh_when} and the options of {#expires_in}
+    # when there are none, seeded as NO_HEADERS is.
+    NO_DIRECTIVES = { "" => [nil, 0, true, "", [""]][0], public: true }
+    NO_DIRECTIVES.clear
+    # The `last_modified:` of {#http_cache_forever}, as in Rails.
+    FOREVER_SINCE = Time.at(1_293_840_000).utc
+    # 100 years, as Rails counts them.
+    FOREVER = 3_155_695_200
     # The status of {#render} when none is given, boxed like DEFAULT_STATUS:
     # the response keeps the one it has (`self.status = 404`), else 200.
     SAME_STATUS = [nil, 200, :ok][0]
+
+    # The `disposition:` of {#send_file} and {#send_data}, boxed like
+    # DEFAULT_STATUS: `:inline` and `"inline"` are both written.
+    DEFAULT_DISPOSITION = ["attachment", :attachment, nil][0]
 
     # {#head}'s options when it gets none, seeded with the kinds of keys and
     # values they have (NOTES rule 9).
@@ -1079,6 +1101,7 @@ module Cybertrain
     RESCUE_NAMES = {
       "ActionController::BadRequest" => QueryInvalid.name.to_s,
       "ActionController::InvalidAuthenticityToken" => "Cybertrain::InvalidAuthenticityToken",
+      "ActionController::MissingFile" => "Cybertrain::MissingFile",
       "ActionController::ParameterMissing" => Params::ParameterMissing.name.to_s,
       "ActionController::RoutingError" => "Cybertrain::RoutingError",
       "ActionController::TooManyRequests" => "Cybertrain::TooManyRequests",
@@ -2477,6 +2500,52 @@ module Cybertrain
       true
     end
 
+    # Sends a file of the disk (Rails' `send_file`), as a download under its
+    # own name unless told otherwise. The path is read as it is: **never pass
+    # one that the client chose**, `send_file(params[:path])` hands out every
+    # file the process can read. Look the path up, by a record's id for
+    # instance. Files that users uploaded go through {#send_blob}.
+    #
+    # A large file is read while it is sent, not held in memory. A GET's
+    # `Range` of one byte range is answered 206 with that part, or 416, and an
+    # `If-None-Match` or `If-Modified-Since` that names this file 304: the
+    # ETag (unless the action set one) and the Last-Modified are made from the
+    # file's time and size. With a `status:` other than 200 there is neither.
+    # @example
+    #   send_file "reports/2026.pdf"
+    #   send_file @export.path, filename: "export.csv", type: "text/csv; charset=utf-8"
+    #   send_file "public/logo.png", type: :png, disposition: :inline
+    # @param path [String, Pathname, File]
+    # @param filename [String, nil] the name the browser saves it under; the
+    #   file's own when not given
+    # @param type [String, Symbol] the Content-Type, or the name of one; not
+    #   given, the one of the filename's extension. An `inline` file whose
+    #   extension is that of HTML, SVG, XML or a script needs a `type:`, else
+    #   it is an `application/octet-stream`: the name may be a client's
+    # @param disposition [String, Symbol, nil] `attachment` or `inline`; nil
+    #   for no Content-Disposition
+    # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
+    # @param url_based_filename [Boolean] leaves the name to the browser, which
+    #   takes the address's; `filename:` wins over it
+    # @param content_type [String, Symbol, nil] another name of `type:`
+    # @return [true] so that `send_file ... and return` returns
+    # @raise [MissingFile] for a path that is no file or cannot be read
+    # @api public
+    def send_file(path, filename: RenderOptions::UNSET, type: RenderOptions::NONE, disposition: DEFAULT_DISPOSITION,
+                  status: DEFAULT_STATUS, url_based_filename: false, content_type: RenderOptions::UNSET)
+      once_only__render!
+      where = FileResponse.path_text(path)
+      raise MissingFile, "Cannot read file #{where}" unless FileResponse.readable_file?(where)
+
+      name = filename.nil? ? "" : "#{filename}"
+      name = File.basename(where) if name.empty? && !url_based_filename
+      sent_type = file_type__file(type, content_type, name, disposition)
+      code = status.nil? ? 200 : Controller.status_code(status)
+      FileResponse.send_path(@request, @response, where, sent_type, file_disposition__file(disposition, name), code)
+      @response.performed!
+      true
+    end
+
     # Sends `data` as a download (Rails' `send_data`): the body is `data`,
     # the Content-Type is `type`, and the Content-Disposition is
     # `attachment` (or `inline`) with the file name in both the quoted
@@ -2496,21 +2565,27 @@ module Cybertrain
     #   end
     #   send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
     # @param data [String] the bytes
-    # @param filename [String] the name the browser saves it under; none
+    # @param filename [String, nil] the name the browser saves it under; none
     #   when empty
     # @param type [String, Symbol] the Content-Type, or the name of one:
-    #   `:csv` is `text/csv`
-    # @param disposition [String] "attachment" or "inline"
+    #   `:csv` is `text/csv`; not given, that of the filename's extension, as
+    #   {#send_file} finds it, else `application/octet-stream`
+    # @param disposition [String, Symbol, nil] `attachment` or `inline`; nil
+    #   for no Content-Disposition
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
+    # @param content_type [String, Symbol, nil] another name of `type:`
     # @return [true] so that `send_data ... and return` returns
     # @api public
-    def send_data(data, filename: "", type: "application/octet-stream", disposition: "attachment",
-                  status: DEFAULT_STATUS)
+    def send_data(data, filename: RenderOptions::UNSET, type: RenderOptions::NONE, disposition: DEFAULT_DISPOSITION,
+                  status: DEFAULT_STATUS, content_type: RenderOptions::UNSET)
       once_only__render!
       r = @response
-      r.status = Controller.status_code(status)
-      r.content_type = Controller.mime_text(type, false)
-      r.set_header("Content-Disposition", UploadedFile.content_disposition_utf8(disposition, filename))
+      name = filename.nil? ? "" : "#{filename}"
+      sent_type = file_type__file(type, content_type, name, disposition)
+      r.status = status.nil? ? 200 : Controller.status_code(status)
+      r.content_type = sent_type
+      shown = file_disposition__file(disposition, name)
+      r.set_header("Content-Disposition", shown) unless shown.empty?
       r.body = data.to_s
       r.performed!
       true
@@ -2521,31 +2596,39 @@ module Cybertrain
     # the client already has the current version; otherwise the action goes
     # on and renders as usual. Rails' `fresh_when`.
     #
-    # `etag:` is a String or a record. A String is taken as it is; a record
-    # is keyed by `"<table>/<to_param>-<updated_at epoch>"`, so it changes
-    # when the record is saved. The key is hashed together with the
-    # request's format ({Request#format}), so the HTML and the JSON or
-    # Turbo Stream of one URL never share an ETag; with whether the request
-    # may be answered in HTML instead of its own format (an `Accept` of
-    # `application/json, text/html`, see {#respond_to}), so the ETag of a
-    # page sent to such a request is never the ETag of a request for JSON
-    # alone, which gets JSON or `406`; and with
-    # {Assets.build_digest}, so a deploy that changes the assets (or, in a
+    # A record or a list of them given alone is the ETag, and its newest
+    # `updated_at` the `Last-Modified`. What an `etag:` may be: a String as it
+    # is; a record, by {Model#cache_key_with_version}, so it changes when the
+    # record is saved; a relation, by its statement, count and newest
+    # `updated_at`, for which its rows are not loaded; a number, a Symbol, a
+    # Time, true or false; an object with a `cache_key`; a list or a Hash of
+    # any of these. Anything else is an ArgumentError.
+    #
+    # The key is hashed together with the values of the controller's {.etag}
+    # lines; with the request's format ({Request#format}), so the HTML and
+    # the JSON or Turbo Stream of one URL never share an ETag; with whether
+    # the request may be answered in HTML instead of its own format (an
+    # `Accept` of `application/json, text/html`, see {#respond_to}), so the
+    # ETag of a page sent to such a request is never the ETag of a request for
+    # JSON alone, which gets JSON or `406`; and, but for `template: false`,
+    # with {Assets.build_digest}, so a deploy that changes the assets (or, in a
     # `cybertrain build` binary, the views) changes every ETag. The key
     # names the record, not the visitor: a page that differs per user
-    # needs the user in its key, as in Rails:
-    # `etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`. The header is a weak ETag,
-    # `W/"<first 32 hex digits of the SHA-256>"`; `If-None-Match` matches it
+    # needs the user in its key (`etag: [@post, current_user]`, or an {.etag}
+    # line for all of them).
+    #
+    # The header is a weak ETag, `W/"<first 32 hex digits of the SHA-256>"`,
+    # with `strong_etag:` one without `W/`; `If-None-Match` matches it
     # in a list, in weak or strong form; `If-None-Match: *` matches whatever
     # was validated, also a response with only `Last-Modified` (RFC 9110
-    # 13.1.2); any other `etag:` is an
-    # ArgumentError. `last_modified:` is a Time, sent as `Last-Modified`; an
-    # unparseable `If-Modified-Since` is ignored. When the request sends an
-    # `If-None-Match`, it alone decides and `If-Modified-Since` is ignored
-    # (RFC 9110 13.1.3). Only GET and HEAD are answered `304`.
+    # 13.1.2). An unparseable `If-Modified-Since` is ignored. When the
+    # request sends an `If-None-Match`, it alone decides and
+    # `If-Modified-Since` is ignored (RFC 9110 13.1.3). Only GET and HEAD are
+    # answered `304`.
     #
     # Cache-Control is `max-age=0, private, must-revalidate` (`public` when
-    # `public: true`) unless {#expires_in} already set one. Do not make a
+    # `public: true`) unless {#expires_in} or `cache_control:` says how long
+    # the answer keeps. Do not make a
     # page public when it carries a CSP nonce (`content_security_policy`
     # with nonces, `javascript_importmap_tags`): a shared cache hands the
     # same page, and so the same nonce, to every visitor, and a nonce
@@ -2553,20 +2636,29 @@ module Cybertrain
     # @example
     #   def show
     #     @post = Post.find(params[:id])
-    #     fresh_when etag: @post, last_modified: @post.updated_at
+    #     fresh_when @post
     #   end
-    # @param etag [String, Model, nil]
-    # @param last_modified [Time, nil]
+    #
+    #   fresh_when etag: [@post, current_user], last_modified: @post.updated_at
+    #   fresh_when @posts, cache_control: { max_age: 5.minutes }
+    # @param object [Model, Relation, Array, String, nil]
+    # @param etag [Object, nil]
+    # @param weak_etag [Object, nil] `etag:` by its long name
+    # @param strong_etag [Object, nil] for an answer that is the same byte for
+    #   byte; it wins over the others
+    # @param last_modified [Time, Date, nil]
     # @param public [Boolean] let shared caches store it
+    # @param cache_control [Hash{Symbol => Object}] directives, as
+    #   {CacheControl} names them
+    # @param template [String, false, nil] false for an answer that no
+    #   template makes: the build digest stays out. A name changes nothing:
+    #   that digest covers every view
     # @return [Boolean] whether it answered `304`
     # @api public
-    def fresh_when(etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false)
-      HttpCache.set_validators(@request, @response, etag, last_modified, public, Rendering.accepts_html?(@request))
-      return false unless HttpCache.validators_fresh?(@request, @response)
-
-      head :not_modified
-      HttpCache.add_vary_accept(@request, @response)
-      true
+    def fresh_when(object = DEFAULT_VALIDATOR, etag: DEFAULT_VALIDATOR, weak_etag: DEFAULT_VALIDATOR,
+                   strong_etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false,
+                   cache_control: NO_DIRECTIVES, template: DEFAULT_VALIDATOR)
+      validate__cache(object, etag, weak_etag, strong_etag, last_modified, public, cache_control, template)
     end
 
     # {#fresh_when}, for an action that renders only when the client's copy
@@ -2575,20 +2667,16 @@ module Cybertrain
     # @example
     #   def show
     #     @post = Post.find(params[:id])
-    #     return unless stale?(etag: @post)
+    #     render json: @post if stale?(@post)
     #   end
-    # @param etag [String, Model, nil]
-    # @param last_modified [Time, nil]
-    # @param public [Boolean] let shared caches store it
+    # @param object [Model, Relation, Array, String, nil] this and the options
+    #   are {#fresh_when}'s
     # @return [Boolean] true when the action should render
     # @api public
-    def stale?(etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false)
-      HttpCache.set_validators(@request, @response, etag, last_modified, public, Rendering.accepts_html?(@request))
-      return true unless HttpCache.validators_fresh?(@request, @response)
-
-      head :not_modified
-      HttpCache.add_vary_accept(@request, @response)
-      false
+    def stale?(object = DEFAULT_VALIDATOR, etag: DEFAULT_VALIDATOR, weak_etag: DEFAULT_VALIDATOR,
+               strong_etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false,
+               cache_control: NO_DIRECTIVES, template: DEFAULT_VALIDATOR)
+      !validate__cache(object, etag, weak_etag, strong_etag, last_modified, public, cache_control, template)
     end
 
     # Lets the browser reuse the response for `seconds` without asking:
@@ -2597,14 +2685,97 @@ module Cybertrain
     # header.
     # @example
     #   expires_in 300
+    #   expires_in 1.hour, public: true, stale_while_revalidate: 60
+    #   expires_in 1.hour, public: true, "s-maxage": 3.hours
     # @param seconds [Integer]
-    # @param public [Boolean] let shared caches store it; never for a page
-    #   with a CSP nonce, which a shared cache would give every visitor
-    #   (see {#fresh_when})
+    # @param options [Hash{Symbol => Object}] `public: true` lets shared
+    #   caches store it; never for a page with a CSP nonce, which a shared
+    #   cache would give every visitor (see {#fresh_when}).
+    #   `must_revalidate:`, `immutable:`, `stale_while_revalidate:` and
+    #   `stale_if_error:` (seconds); any other name is sent as `name=value`
     # @return [nil]
     # @api public
-    def expires_in(seconds, public: false)
-      HttpCache.lifetime(@response, seconds, public)
+    def expires_in(seconds, options = NO_DIRECTIVES)
+      HttpCache.lifetime(@response, seconds, options)
+    end
+
+    # `Cache-Control: no-cache`: a copy is asked for again each time.
+    # @return [nil]
+    # @api public
+    def expires_now
+      @response.cache_control.replace({ no_cache: true })
+      nil
+    end
+
+    # `Cache-Control: no-store`: no cache, the browser's included, may keep the
+    # answer.
+    # @return [nil]
+    # @api public
+    def no_store
+      @response.cache_control.replace({ no_store: true })
+      nil
+    end
+
+    # `Cache-Control: must-understand, no-store`: only a cache that knows the
+    # answer's status may keep it.
+    # @return [nil]
+    # @api public
+    def must_understand
+      @response.cache_control.merge!({ must_understand: true, no_store: true })
+      nil
+    end
+
+    # For an answer that never changes at its address: it is kept for 100
+    # years, and the block runs only for a client that has no copy.
+    # @example
+    #   http_cache_forever(public: true) { render :show }
+    # @param public [Boolean] let shared caches store it
+    # @yield when there is an answer to render
+    # @return [Object, nil] the block's value, nil after a `304`
+    # @api public
+    def http_cache_forever(public: false)
+      expires_in FOREVER, public: public, immutable: true
+      yield if stale?(etag: @request.fullpath, last_modified: FOREVER_SINCE, public: public)
+    end
+
+    # One more thing that every ETag of this controller and those below it
+    # stands for ({#fresh_when}), such as who is signed in. gen makes a method
+    # of the block, which runs as the controller.
+    # @example
+    #   class ApplicationController < Cybertrain::Controller
+    #     etag { current_user&.id }
+    #   end
+    # @param names [Array<Symbol>] methods to call, instead of a block
+    # @return [nil]
+    # @api public
+    def self.etag(*names, &block)
+      unless block.nil?
+        message = "etag: gen has not read this class, so its block cannot run: name a method, etag :user_id"
+        raise ArgumentError, message
+      end
+      own = (ETAGGERS[self.name] ||= Array.new(0) { :a })
+      names.each { |name| own << name unless own.include?(name) }
+      nil
+    end
+
+    # The names of klass and of its parents.
+    # @api private
+    def self.etaggers__cache(klass)
+      names = Array.new(0) { :a }
+      return names if ETAGGERS.empty?
+
+      Controller.lineage(klass).each { |name| (ETAGGERS[name] || []).each { |own| names << own } }
+      names
+    end
+
+    # The key text of what an {.etag} method answers. gen/controllers.rb
+    # overrides it with a case over the names.
+    # @return [String]
+    # @api private
+    def etag_text__cache(name)
+      message = "etag :#{name} in #{self.class.name}: run `spin run gen`, or define etag_text__cache in a class that " \
+                "gen does not read"
+      raise ArgumentError, message
     end
 
     # Yields the request's `Authorization: Bearer` (or `Token`) token and
@@ -3271,6 +3442,74 @@ module Cybertrain
       @response.client_error!(status, text)
       @response.performed!
       nil
+    end
+
+    # The Content-Type of {#send_file} and {#send_data}.
+    def file_type__file(type, content_type, name, disposition)
+      return Controller.mime_text(content_type, false) unless content_type.nil?
+      return FileResponse.type_of_name(name, disposition_text__file(disposition) == "inline") unless RenderOptions.given?(type)
+      raise ArgumentError, ":type option required" if type.nil?
+
+      Controller.mime_text(type, false)
+    end
+
+    # Their Content-Disposition, "" for none.
+    def file_disposition__file(disposition, name)
+      kind = disposition_text__file(disposition)
+      kind.empty? ? "" : UploadedFile.content_disposition_utf8(kind, name)
+    end
+
+    def disposition_text__file(disposition)
+      case disposition
+      when nil, false then ""
+      else "#{disposition}"
+      end
+    end
+
+    # {#fresh_when}: true when it answered 304.
+    def validate__cache(object, etag, weak, strong, last_modified, is_public, directives, template)
+      control = @response.cache_control
+      control.delete(:no_store)
+      is_strong = EtagKey.given?(strong)
+      value = is_strong ? strong : weak
+      value = etag unless EtagKey.given?(value)
+      # One count for both the ETag and the date.
+      version = ""
+      case object
+      when Relation then version = EtagKey.relation_version(object)
+      end
+      key = ""
+      if EtagKey.given?(value)
+        key = EtagKey.etag_key(value)
+      elsif !version.empty?
+        case object
+        when Relation then key = EtagKey.relation_key(object, version)
+        end
+      elsif EtagKey.given?(object)
+        key = EtagKey.etag_key(object)
+      elsif EtagKey.given?(template)
+        key = EtagKey.etag_key(template)
+      end
+      unless key.empty?
+        names = Controller.etaggers__cache(self.class)
+        unless names.empty?
+          parts = [key]
+          names.each { |name| parts << etag_text__cache(name) }
+          key = EtagKey.list_key(parts)
+        end
+      end
+      stamp = EtagKey.modified_stamp(last_modified)
+      stamp = version.empty? ? EtagKey.object_stamp(object) : EtagKey.version_stamp(version) if stamp < 0
+      build = template == false ? "" : Assets.build_digest
+      HttpCache.set_validators(@request, @response, key, is_strong, build, stamp, Rendering.accepts_html?(@request))
+      control[:public] = true if EtagKey.given?(is_public)
+      control.merge!(directives) unless directives.empty?
+      control.revalidate__cache(EtagKey.given?(is_public))
+      return false unless HttpCache.validators_fresh?(@request, @response)
+
+      head :not_modified
+      HttpCache.add_vary_accept(@request, @response)
+      true
     end
 
     # One answer an action.
