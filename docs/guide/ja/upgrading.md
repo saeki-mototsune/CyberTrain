@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: e6c40306aa52c7e1a6ef8c4deb124613ff3722d5b8f2136c1d90ca541d4ea200
+source_sha256: 776d1ef28a453175d9fd5bbe318361dcb07dbcccbee236726edcaff444f691fc
 ---
 # アップグレード
 
@@ -92,7 +92,7 @@ git diff gen/
 ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
 続けて、ジェネレーターを実行します：
@@ -200,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
 ```
 
 次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：
@@ -214,6 +214,8 @@ require "cybertrain/generator/agent"
 ```ruby bin/<app>.rb（抜粋）
 require "cybertrain/agent"
 ```
+
+このパッケージの古いバージョンがあるアプリケーションは、`v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.1 では、scaffold が今書く `params.expect(:id)` のところで gen が止まります。
 
 この機能をやめるときは、ルートから `agent:` をすべて取り除いて `spin run gen` を実行します。`gen/agent.rb` は、`bin/gen.rb` にもう行がなくても削除されます。トークンのモデルは `Cybertrain::Agent` を名指しするので、それがアプリケーションにある間は、パッケージとその行を残してください。`bin/gen.rb` の行は、パッケージより先に取り除きます。
 
@@ -247,10 +249,12 @@ require "cybertrain/generator/mailbox"
 ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
-`spin.toml` でこのパッケージが `v0.1.0` のアプリケーションは、このバージョンと一緒に `v0.1.1` に上げる必要があります。`spin.toml` に `ref = "v0.1.1"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
+`spin.toml` でこのパッケージが古いバージョンのアプリケーションは、このバージョンと一緒に `v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
+
+古いジェネレーターが書いたコードはそのまま残り、このバージョンでは、アップロードされたファイルをパスワードとして受け取ることがあります。そのときのパスワードは、ファイルの名前とサイズを表すテキストで、他人が推測できます。ファイルを送れるのは、そのパスワードを設定する本人だけです。前と同じオプションで `cybertrain generate authentication` をもう一度実行し、表示されるコンサーン `Authentication` とコントローラーの差分を、まとめて適用してください。
 
 <!-- list: points -->
 - オプションは変わりません。パッケージがないと、コマンドは上の行を表示し、何も書き出さずに終了ステータス 1 で終わります。
@@ -605,7 +609,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

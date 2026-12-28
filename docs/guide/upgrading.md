@@ -176,7 +176,7 @@ package cybertrain-authentication; an application that does not have the package
 yet adds it first:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
 Then run the generator:
@@ -363,7 +363,7 @@ where it found the first use. By hand, add the package to `spin.toml`, before
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
 ```
 
 then its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
@@ -378,6 +378,10 @@ and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or
 ```ruby bin/<app>.rb (excerpt)
 require "cybertrain/agent"
 ```
+
+An application that has an older version of the package has to take `v0.1.2`:
+write `ref = "v0.1.2"` in `spin.toml` and run `cybertrain spin lock`. 0.1.1 stops
+gen at `params.expect(:id)`, which the scaffold writes now.
 
 To give agent access up, remove every `agent:` from the routes and run `spin run
 gen`, which removes `gen/agent.rb`, also when `bin/gen.rb` no longer has the
@@ -441,13 +445,20 @@ Before you run the generator, for the first time or again (with `--force`, with
 `--confirmable`, or for the upgrade from 0.4), add the package:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.1
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
-An application whose `spin.toml` has the package at `v0.1.0` has to take
-`v0.1.1` with this version: write `ref = "v0.1.1"` there and run
+An application whose `spin.toml` has the package at an older version has to take
+`v0.1.2` with this version: write `ref = "v0.1.2"` there and run
 `cybertrain spin lock`. gen refuses the `resume_session` that 0.1.0 generates
 ([Session values keep their type](#from-061-params-session-cookies-and-the-request)).
+
+Code that an older generator wrote stays as it is, and with this version it can
+take an uploaded file for a password: the password is then the file's name and
+size as text, which others can guess. Only the person who sets the password can
+send one. Run `cybertrain generate authentication` again, with the options you
+gave before, and apply the diffs it prints for the `Authentication` concern and
+the controllers together.
 
 <!-- list: points -->
 - The options are the same. Without the package the command prints the line
@@ -1345,7 +1356,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.1/test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

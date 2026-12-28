@@ -231,9 +231,9 @@ def depend!(dir, line)
   File.write(File.join(dir, "spin.toml"), "#{line}\n", mode: "a")
 end
 
-ADD_AGENT = "cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1"
+ADD_AGENT = "cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2"
 ADD_HOTWIRE = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0"
-ADD_AUTHENTICATION = ADD_HOTWIRE.gsub("hotwire", "authentication").sub("v0.1.0", "v0.1.1")
+ADD_AUTHENTICATION = ADD_HOTWIRE.gsub("hotwire", "authentication").sub("v0.1.0", "v0.1.2")
 
 test "a generator that left the framework names its package, and runs from there once it is added" do
   bench do |b|
