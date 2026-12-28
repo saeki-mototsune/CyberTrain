@@ -237,6 +237,10 @@ test "with_attached_* preloads every record's attachments in one statement per n
   assert_equal 2, statements - before
   assert_equal 1, found.avatar.byte_size
   assert_equal 2, statements - before
+  # It is Rails' includes, not its preload.
+  User.create!(name: "pa")
+  assert_equal [3, 2], [User.count(:name), User.with_attached_avatar.count(:name)]
+  assert_includes assert_raises("ArgumentError") { User.with_attached_photos.pluck(:name) }, "pluck after includes(:photos_attachments)"
 end
 
 test "a preloaded record sees what is attached, assigned or purged after the preload" do
