@@ -342,8 +342,9 @@ module Cybertrain
                       "the values; `distinct` for each record once; SQL with `Cybertrain::DB.with` for several in one row",
                doc: models
         define "models.list_pluck", :rewrite, :S,
-               found: "`pluck` of an Array of Hashes",
-               write: "`rows.map { |row| row[:id] }`; a relation has `pluck`",
+               found: "`pluck` of an Array, of records or of Hashes",
+               write: "`rows.map(&:tag_name)` of records, `rows.map { |row| row[:id] }` of Hashes; a relation " \
+                      "has `pluck`",
                doc: "docs/guide/how-it-works.md"
         define "models.where_range", :rewrite, :S,
                found: "`where` with an Array of Ranges",
@@ -355,10 +356,12 @@ module Cybertrain
                       "and `NULLS LAST` need no mark",
                doc: models
         define "models.sql_builder", :rewrite, :M,
-               found: "Arel, other than `Arel.sql(text)` of one value in `order`, `where`, `having`, `group`, " \
-                      "`pluck`, `count`, `sum`, `minimum`, `maximum` and `update_all`",
-               write: "`Arel.sql(\"...\")` where a query takes it, one for each column, `where_sql`, `average_sql`, " \
-                      "or SQL with `Cybertrain::DB.with`",
+               found: "SQL that is no column nor a function of one, as a plain String in `pluck`, `group`, `sum`, " \
+                      "`minimum`, `maximum` and `average`; Arel, other than `Arel.sql(text)` of one value in " \
+                      "`order`, `where`, `having`, `group`, `pluck`, `count`, `sum`, `minimum`, `maximum` and " \
+                      "`update_all`",
+               write: "mark it with `Arel.sql(\"...\")` where a query takes that, one for each column; " \
+                      "`where_sql`, `average_sql`, or SQL with `Cybertrain::DB.with`",
                doc: models
         define "models.sanitize_sql", :rewrite, :S,
                found: "`ActiveRecord::Base.sanitize_sql_array` and the like, `sanitize_sql_for_order`, `%s` in the SQL",
@@ -394,8 +397,9 @@ module Cybertrain
                found: "`from`, `with`, `strict_loading`, `async_count`, `load`, `reload` and other query methods; " \
                       "`references` after `includes`",
                write: "`eager_load(:user)` for `includes(:user).references(:users)`; nothing for `load` and `reload`, " \
-                      "as a relation asks each time it is read; the methods of the relation, or SQL with " \
-                      "`Cybertrain::DB.with`",
+                      "as a relation asks each time it is read, but `.to_a` for `load` where the query itself matters " \
+                      "(`lock.load`), and for `reload` of a preloaded association find the record again; the " \
+                      "methods of the relation, or SQL with `Cybertrain::DB.with`",
                doc: models
         define "models.includes_condition", :rewrite, :S,
                found: "a condition on a table that only `includes` names",

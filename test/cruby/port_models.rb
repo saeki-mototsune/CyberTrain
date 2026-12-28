@@ -434,7 +434,22 @@ PORT_CODE = {
         Post.pluck(Arel.sql("id, title")) #> models.sql_builder
         Post.where(views: 1).pick(Arel.sql("COUNT(*), MAX(views)")) #> models.sql_builder
         Post.sum(Arel.sql("views * 2"))
+        Post.sum("views * 2") #> models.sql_builder
+        Post.where(id: 1).maximum("COALESCE(views, 0)") #> models.sql_builder
+        Post.group("strftime('%Y', created_at)").count #> models.sql_builder
+        Post.group("kind, a").minimum(:views) #> models.sql_builder
+        Post.where(id: 1).pluck(:id, "title AS t") #> models.sql_builder
+        Post.pick("DISTINCT title") #> models.sql_builder
+        Post.group("DATE_TRUNC('#{part}', created_at)").count #> models.sql_builder
+        Post.average("views / 1.0") #> models.sql_builder
+        Post.average("ABS(views)") #> models.sql_builder
+        Post.sum("ABS(views)") + Post.sum("posts.views") + Post.average("views")
+        Post.group("DATE(created_at)", "posts.kind", "LOWER(#{column})").average("ABS(views)")
+        Post.pluck("LOWER(TRIM(title))", "random()", "#{column}", column)
+        words.sum("") + lists.sum("a, b")
+        rows.pluck("first name")
         [{ id: 1 }].pluck(:id) #> models.list_pluck
+        tags.to_a.pluck(:tag_name) #> models.list_pluck
         hash.values.pluck(1) #> models.list_pluck
         list.select { |row| row[:id] }.pluck(:id) #> models.list_pluck
         list.pluck(:id)

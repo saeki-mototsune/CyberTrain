@@ -85,6 +85,10 @@ module Cybertrain
         ORDER_COLUMN = /(?:#{ORDER_NAME})(?:\.(?:#{ORDER_NAME}))?/
         ORDER_TERM = /\A\s*(?<of>[A-Za-z_]\w*\(\g<of>?\)|#{ORDER_COLUMN})
                       (?:\s+COLLATE\s+\w+)?(?:\s+(?:ASC|DESC))?(?:\s+NULLS\s+(?:FIRST|LAST))?\s*\z/ix
+        # What pluck, group and the calculations read a String as; `average`
+        # without a group takes a column's name alone.
+        VALUE_METHODS = %w[pluck pick group sum minimum maximum average].freeze
+        VALUE_TERM = /\A(?<of>[A-Za-z_]\w*\(\g<of>?\)|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\z/
         # Query methods that do not take `Arel.sql(text)`.
         NAMES_ONLY = %w[select regroup from joins left_joins left_outer_joins average].freeze
         PERIOD = /\Aall_(day|week|month|quarter|year)\z/
@@ -308,7 +312,7 @@ module Cybertrain
           rules << preload(node) if %w[includes preload eager_load].include?(name)
           rules << "models.batches" if batches_enumerated?(node, name)
           rules << "models.reorder" if merges_a_part?(node, name)
-          rules << "models.sql_builder" if arel_refused?(node, name)
+          rules << "models.sql_builder" if arel_refused?(node, name) || plain_sql?(node, name)
           rules
         end
 
@@ -608,6 +612,24 @@ module Cybertrain
           return false if name == "average" && chain(node).any? { |call| call.name == :group }
 
           NAMES_ONLY.include?(name) && texts.any?
+        end
+
+        # `sum("a + b")`, `group("strftime('%Y', created_at)")`
+        def plain_sql?(node, name)
+          return false unless VALUE_METHODS.include?(name) && of_a_model?(node, name)
+
+          one = name == "average" && chain(node).none? { |call| call.name == :group }
+          Ast.positional(node).any? do |given|
+            text = given.unescaped if given.is_a?(Prism::StringNode)
+            text = filled_in(given) if given.is_a?(Prism::InterpolatedStringNode)
+            text && !text.match?(one ? /\A\w+\z/ : VALUE_TERM)
+          end
+        end
+
+        def of_a_model?(node, name)
+          return @index.model?(@scope) && !@methods.include?(name) if node.receiver.nil?
+
+          model_constant?(node.receiver) || relation?(node.receiver)
         end
 
         # Whether SQL text names several columns: a comma outside parentheses
