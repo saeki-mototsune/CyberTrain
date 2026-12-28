@@ -23,6 +23,9 @@ module Cybertrain
     attr_reader :json_include
     # @return [Object] true, a name, or nil
     attr_reader :json_root
+    # Those that were given, as they were written, for a model's own as_json.
+    # @return [Hash{Symbol => Object}]
+    attr_reader :json_given
 
     def initialize(only, except, methods, include, root)
       @json_only = Model.json_only__render(only)
@@ -30,6 +33,11 @@ module Cybertrain
       @json_methods = Model.json_names(methods)
       @json_include = include
       @json_root = root
+      given = { only: only }
+      given[:except] = except
+      given[:methods] = methods
+      given[:include] = include
+      @json_given = Model.json_options__render(given, {})
     end
   end
 
@@ -108,6 +116,8 @@ module Cybertrain
       when Errors then json_errors(value)
       when Time then Cast.iso8601(value)
       when ZonedTime then Cast.iso8601(value.to_time)
+      # Before Date, whose subclass it is.
+      when DateTime then value.strftime("%Y-%m-%dT%H:%M:%S.%L%:z")
       when Date then value.strftime("%Y-%m-%d")
       when Params then json_hash(value.to_h, options)
       when Hash then json_hash(value, options)
@@ -177,11 +187,14 @@ module Cybertrain
     # would go out (docs/design.md D270).
     def self.json_record(record, options)
       return json_rooted(record, json_own(record, options), options) if Model.own_to_json__render?(record)
-      return json_fields(Model.as_json_of__render(record)) if options.nil?
+      return json_shaped(Model.as_json_of__render(record)) if options.nil?
 
-      fields = json_fields(record.as_json(only: options.json_only, except: options.json_except,
-                                          methods: options.json_methods, include: options.json_include))
-      json_rooted(record, fields, options)
+      shown = if Model.own_json__render?(record, :as_json)
+                record.as_json_with__render(options.json_given)
+              else
+                record.json_with(options.json_only, options.json_except, options.json_methods, options.json_include)
+              end
+      json_rooted(record, json_shaped(shown), options)
     end
 
     def self.json_rooted(record, fields, options)
@@ -200,8 +213,9 @@ module Cybertrain
                                            options.json_include), nil)
     end
 
-    def self.json_fields(hash)
-      json_ready?(hash) ? hash : json_hash(hash, nil)
+    # What an as_json answers, as JSON.generate writes it.
+    def self.json_shaped(value)
+      json_ready?(value) ? value : json_plain(value, nil)
     end
 
     def self.json_root_name(record, root)

@@ -2684,7 +2684,8 @@ module Cybertrain
     #   message.as_json(only: [:id, :body], include: { user: { only: [:id, :name] } })
     #   # => {"id" => 1, "body" => "Hi", "user" => {"id" => 3, "name" => "Ann"}}
     # @param options [Hash, nil] the options below as one Hash, for the `super(options.merge(...))` of a
-    #   model's own `def as_json(options = {})`
+    #   model's own `def as_json(options = {})`; there `only: []` is none. With keywords beside it, both
+    #   hide and both add
     # @param only [Array<Symbol, String>, Symbol] columns to keep (all when empty)
     # @param except [Array<Symbol, String>, Symbol] columns to drop
     # @param methods [Array<Symbol, String>, Symbol] view methods to add
@@ -2694,38 +2695,109 @@ module Cybertrain
     # @api public
     def as_json(options = nil, only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES,
                 methods: Model::NO_JSON_NAMES, include: Model::NO_JSON_NAMES)
-      if options.is_a?(Hash)
-        return json_with(Model.json_names(options[:only]), Model.json_names(options[:except]),
-                         Model.json_names(options[:methods]), options[:include])
+      unless options.nil?
+        raise ArgumentError, "as_json takes a Hash of options, not #{options.class.name}" unless options.is_a?(Hash)
+
+        given = { only: only }
+        given[:except] = except
+        given[:methods] = methods
+        given[:include] = include
+        asked = Model.json_options__render(options, given)
+        return json_with(Model.json_only__render(asked[:only]), Model.json_names(asked[:except]),
+                         Model.json_names(asked[:methods]), asked[:include])
       end
 
       json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include)
     end
 
     # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
-    # takes {#as_json}'s options, and asks the model's own as_json where there
-    # is one, as in Rails.
+    # takes {#as_json}'s options, as keywords or as a Hash, and asks the
+    # model's own as_json where there is one, as in Rails. What that holds is
+    # written as `render json:` writes it.
     # @return [String]
+    # @raise [ArgumentError] when a model's own to_json hands on what
+    #   JSON.generate gave it, which is no Hash: what it hides would go out
     # @api public
-    def to_json(options = nil, only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES,
-                methods: Model::NO_JSON_NAMES, include: Model::NO_JSON_NAMES)
+    def to_json(options = nil, **given)
+      hash = nil
       if options.is_a?(Hash)
-        only = options[:only]
-        except = options[:except]
-        methods = options[:methods]
-        include = options[:include]
+        hash = options
+      elsif !options.nil? && Model.own_json__render?(self, :to_json)
+        message = "to_json of #{model_name} hands on what JSON.generate gives, which is no Hash of options: hide the " \
+                  "columns in as_json alone, or write the records with render json:"
+        raise ArgumentError, message
       end
-      kept = Model.json_names(only)
-      dropped = Model.json_names(except)
-      added = Model.json_names(methods)
-      # An own as_json may take no options.
-      bare = kept.empty? && dropped.empty? && added.empty? && Model.no_include__render?(include)
-      own = Model.own_json__render?(self, :as_json)
-      return JSON.generate(json_with(kept, dropped, added, include)) if bare && !own
-      return JSON.generate(Model.json_value__render(json_with(kept, dropped, added, include))) unless own
-      return JSON.generate(Model.json_value__render(Model.as_json_of__render(self))) if bare
+      asked = Model.json_options__render(hash, given)
+      if Model.own_json__render?(self, :as_json)
+        return JSON.generate(RenderJson.json_shaped(as_json_with__render(asked)))
+      end
 
-      JSON.generate(Model.json_value__render(as_json(only: kept, except: dropped, methods: added, include: include)))
+      given.each_key do |name|
+        raise ArgumentError, "unknown keyword: #{name.inspect}" unless JSON_OPTION_NAMES.include?("#{name}")
+      end
+      shown = json_with(Model.json_names(asked[:only]), Model.json_names(asked[:except]),
+                        Model.json_names(asked[:methods]), asked[:include])
+      # Columns alone are plain, and an infinite one raises.
+      plain = !asked.key?(:methods) && !asked.key?(:include)
+      JSON.generate(plain ? shown : RenderJson.json_shaped(shown))
+    end
+
+    # The options that as_json and to_json know.
+    JSON_OPTION_NAMES = %w[only except methods include].freeze
+
+    # An own as_json, given the options that were asked for and no other: one
+    # it was not asked for would take the place of the model's own
+    # (`super({ only: [:id] }.merge(options))`).
+    # @api private
+    def as_json_with__render(asked)
+      asked.empty? ? Model.as_json_of__render(self) : as_json(**asked)
+    end
+
+    # The options of a Hash and of the keywords beside it as one Hash with
+    # Symbols for keys, without the empty ones. Of an option in both, neither
+    # is dropped: `only:` is what both keep, the others are added up.
+    # @api private
+    def self.json_options__render(options, given)
+      asked = { only: nil }
+      asked.delete(:only)
+      unless options.nil?
+        options.each do |key, value|
+          name = "#{key}".to_sym
+          # Written in a Hash, `only: []` is no column.
+          value = [""] if name == :only && value.is_a?(Array) && value.empty?
+          asked[name] = value unless json_unset__render?(value)
+        end
+      end
+      given.each do |name, value|
+        next if json_unset__render?(value)
+
+        asked[name] = asked.key?(name) ? json_both__render(name, asked[name], value) : value
+      end
+      asked
+    end
+
+    # @api private
+    def self.json_unset__render?(value)
+      case value
+      when nil then true
+      when Array, Hash then value.empty?
+      else false
+      end
+    end
+
+    # @api private
+    def self.json_both__render(name, first, second)
+      case name
+      when :only
+        kept = json_names(first) & json_names(second)
+        kept.empty? ? [""] : kept
+      when :except, :methods then json_names(first) + json_names(second)
+      when :include
+        out = []
+        [first, second].each { |each| each.is_a?(Array) ? each.each { |item| out << item } : out << each }
+        out
+      else second
+      end
     end
 
     # The empty default of as_json's options.
@@ -2818,65 +2890,31 @@ module Cybertrain
       false
     end
 
-    # The value's own to_json. Rails gives it a Hash of options, which a `def
-    # to_json(options)` asks for.
+    # The value's own to_json, given an empty Hash of options as Rails gives
+    # one, which `def to_json(options)` and `options.merge(...)` ask for; none
+    # where it takes keywords or nothing.
     # @api private
     def self.to_json_of__render(value)
-      "#{value.to_json}"
-    rescue ArgumentError => e
-      raise unless wants_options__render?(e)
-
       "#{value.to_json({})}"
+    rescue ArgumentError => e
+      raise unless takes_no_hash__render?(e)
+
+      "#{value.to_json}"
     end
 
+    # The value's own as_json, the same way.
     # @api private
     def self.as_json_of__render(value)
-      value.as_json
-    rescue ArgumentError => e
-      raise unless wants_options__render?(e)
-
       value.as_json({})
+    rescue ArgumentError => e
+      raise unless takes_no_hash__render?(e)
+
+      value.as_json
     end
 
     # @api private
-    def self.wants_options__render?(error)
-      error.message.start_with?("wrong number of arguments (given 0, expected 1")
-    end
-
-    # @api private
-    def self.no_include__render?(include)
-      case include
-      when nil then true
-      when Array, Hash then include.empty?
-      else false
-      end
-    end
-
-    # What an as_json that the application wrote may hold, as JSON.generate
-    # writes it: times, records, and lists and Hashes of them.
-    # @api private
-    def self.json_value__render(value)
-      case value
-      when nil, true, false, Integer, Float, String then value
-      when Symbol then value.name
-      when Time then Cast.iso8601(value)
-      when Date then value.strftime("%Y-%m-%d")
-      when Numeric then value.to_s
-      when Model
-        return JSON.parse(to_json_of__render(value)) if own_to_json__render?(value)
-
-        json_value__render(as_json_of__render(value))
-      when Relation then json_value__render(value.to_a)
-      when Array
-        list = []
-        value.each { |item| list << json_value__render(item) }
-        list
-      when Hash
-        out = {}
-        value.each { |key, item| out["#{key}"] = json_value__render(item) }
-        out
-      else value.respond_to?(:to_time) ? Cast.iso8601(value.to_time) : value
-      end
+    def self.takes_no_hash__render?(error)
+      error.message.start_with?("wrong number of arguments (given 1, expected 0")
     end
 
     # Whether a record that stands in other JSON is written by its own
@@ -3300,6 +3338,7 @@ require "cybertrain/model/bulk_writes"
 require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
+require "cybertrain/render_json"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 

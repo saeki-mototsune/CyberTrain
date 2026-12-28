@@ -1,0 +1,65 @@
+HushAsNothingSuper top raises: only, only the hidden, except
+HushAsNothingSuper Hash raises: only, except
+HushAsNothingSuper list raises: only, only the hidden, except
+HushAsNothingSuper to_json raises: only, only the hidden, except
+HushAsNothing top raises: only, only the hidden, except
+HushAsNothing Hash raises: only, except
+HushAsNothing list raises: only, only the hidden, except
+HushAsNothing to_json raises: only, only the hidden, except
+HushToKeywordsSuper JSON.generate raises: always
+HushToKeywordsSuper Array#to_json raises: always
+HushToKeywords JSON.generate raises: always
+HushToKeywords Array#to_json raises: always
+HushToSplatSuper JSON.generate raises: always
+HushToSplatSuper Array#to_json raises: always
+HushToSplat JSON.generate raises: always
+HushToSplat Array#to_json raises: always
+HushToHashSuper JSON.generate raises: always
+HushToHashSuper Array#to_json raises: always
+HushToNilSuper JSON.generate raises: always
+HushToNilSuper Array#to_json raises: always
+HushToArgsSuper JSON.generate raises: always
+HushToArgsSuper Array#to_json raises: always
+HushToWantedSuper to_json raises: none, root
+HushToWantedSuper JSON.generate raises: always
+HushToWantedSuper Array#to_json raises: always
+HushToWanted to_json raises: none, root
+HushToBesideSuper JSON.generate raises: always
+HushToBesideSuper Array#to_json raises: always
+HushToNothingSuper to_json raises: only, only the hidden, except
+HushToNothing to_json raises: only, only the hidden, except
+HushToAllowSplat JSON.generate raises: always
+HushToAllowSplat Array#to_json raises: always
+HushOnArgsSplat JSON.generate raises: always
+HushOnArgsSplat Array#to_json raises: always
+HushOnArgsHash JSON.generate raises: always
+HushOnArgsHash Array#to_json raises: always
+HushOnArgsOwn JSON.generate raises: always
+HushOnArgsOwn Array#to_json raises: always
+HushOnSplatSplat JSON.generate raises: always
+HushOnSplatSplat Array#to_json raises: always
+HushOnSplatHash JSON.generate raises: always
+HushOnSplatHash Array#to_json raises: always
+HushOnSplatOwn JSON.generate raises: always
+HushOnSplatOwn Array#to_json raises: always
+HushOnHashSplat JSON.generate raises: always
+HushOnHashSplat Array#to_json raises: always
+HushOnHashHash JSON.generate raises: always
+HushOnHashHash Array#to_json raises: always
+HushOnHashOwn JSON.generate raises: always
+HushOnHashOwn Array#to_json raises: always
+HushOnNilSplat JSON.generate raises: always
+HushOnNilSplat Array#to_json raises: always
+HushOnNilHash JSON.generate raises: always
+HushOnNilHash Array#to_json raises: always
+HushOnNilOwn JSON.generate raises: always
+HushOnNilOwn Array#to_json raises: always
+ok   a column that the model's own method hides is never sent
+ok   a model without a method of its own is written whole, everywhere
+ok   options that were not given leave the model's own allowlist alone
+unknown keyword: :exclude
+as_json takes a Hash of options, not Array
+to_json of Hush hands on what JSON.generate gives, which is no Hash of options: hide the columns in as_json alone, or write the records with render json:
+ok   a Hash of options and keywords beside it both count
+ok   what an own as_json holds is written by to_json as by render json:
+5 tests, 21 assertions, 0 failures
