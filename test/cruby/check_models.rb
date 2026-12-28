@@ -203,6 +203,10 @@ test "a column or an association the model does not have" do
     ["Article.pluck(:titel)", article, "Article.pluck(:title)"],
     ["Article.where(id: 1).maximum(:titel)", article, "Article.where(id: 1).maximum(:title)"],
     ["Article.group(:titel).count", article, "Article.group(:title).count"],
+    ["Article.order(count_all: :desc).to_a", 'Article has no column "count_all"'],
+    ["Article.order(\"count_all\").where(id: 1).first", 'Article has no column "count_all"'],
+    ["Article.order(count_al: :desc).to_a", 'Article has no column "count_al"'],
+    ["Article.order(titel: :desc).group(:id).count", article, "Article.order(title: :desc).group(:id).count"],
     ["Article.touch_all(:titel)", article, "Article.touch_all(:title)"],
     ["Article.delete_by(titel: \"x\")", article, "Article.delete_by(title: \"x\")"]
   ]
@@ -222,6 +226,8 @@ test "a query written as its method refuses it" do
   assert_found "query-unsupported", [
     ["Article.pluck", "pluck takes the names of columns"],
     ["Article.where(id: 1).group", "group takes the names of columns"],
+    ["Article.group(:title).recent.count", "recent after group: what group answers has no scopes"],
+    ["Article.group(:title).where(id: 1).recent", "recent after group: what group answers has no scopes"],
     ["Article.order(\"LENGTH(title) + 1\")", 'order takes `column [ASC|DESC]`, not "LENGTH(title) + 1"',
      "Article.order(Arel.sql(\"LENGTH(title) + 1\"))"],
     ["Article.reorder(:id, \"title; x\")", 'reorder takes `column [ASC|DESC]`, not "title; x"',
@@ -448,6 +454,8 @@ test "silent: queries in every form they may have" do
     "Article.pluck(:id).map { |id| id + 1 }", "Article.order(:id).pick(:title)", "Article.sum(:cover_byte_size)",
     "Article.where(id: 1).minimum(:created_at)", "Article.calculate(:maximum, :id)", "Article.calculate(:count, :all)",
     "Article.group(:title).count", "Article.group(:title, :id).having(\"COUNT(*) > ?\", 0).order(count_all: :desc).limit(3).maximum(:id)",
+    "Article.order(count_all: :desc).group(:title).count", "Article.order(\"sum_id DESC\", :title).where(id: 1).group(:title).sum(:id)",
+    "Article.order(count_all: :desc)", "Article.where(id: 1).order(maximum_id: :asc).limit(3)", "Article.recent.group(:title).count",
     "Article.having(\"COUNT(*) > 0\").group(\"title\").sum(:cover_byte_size)", "Comment.group(:article).count",
     "Comment.joins(:article).pluck(:title, \"articles.id\")", "Comment.joins(:article).group(articles: :title).count",
     "Article.pluck(\"LOWER(title)\", Arel.sql(\"id + 1\"))", "Article.all.sum { |one| one.title.size }",

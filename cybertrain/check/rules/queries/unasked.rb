@@ -32,6 +32,24 @@ module Cybertrain
             nothing(value) || emptied || (ends if ORDERS.include?(@use.name) || CONDITIONS.include?(@use.name))
           end
 
+          # Whether a `group` may follow, whose calculation an order can go
+          # by: one does, a scope that may have one, or nothing that ends the
+          # chain here.
+          def grouped?
+            after.any? { |call| call.name == :group || scope?(call.name.to_s) } ||
+              after.all? { |call| Types::Framework.chained.include?(call.name.to_s) }
+          end
+
+          # The first scope called on what `group` answers, nil for none.
+          def scope_on_group
+            after.each do |call|
+              name = call.name.to_s
+              return call if scope?(name)
+              return nil unless call.name == :group || Types::Framework.chained.include?(name)
+            end
+            nil
+          end
+
           private
 
           def nothing(value)

@@ -62,6 +62,7 @@ module Cybertrain
             end
             @given.positional.each { |node| order_term(node) } if ORDERS.include?(name)
             associations(name) if ASSOCIATIONS.key?(name)
+            late_scope if name == "group"
           end
 
           private
@@ -236,8 +237,21 @@ module Cybertrain
             return refused_column(node, real) if known?(real, columns.keys)
             return association_key(node, name, value) if value && @models.association(@model, name)
             return @findings.leave_unjudged if CALCULATING.include?(@use.name) && elsewhere?(name)
+            return if group_value?(name)
 
             missing(node, name, @models.column_names(@model), "#{@model} has no column \"#{name}\"", value)
+          end
+
+          # What a grouped calculation's value is called, for an order to go by.
+          VALUE = /\A(?:count|sum|minimum|maximum|average)_\w+\z/
+
+          def group_value?(name) = ORDERS.include?(@use.name) && name.match?(VALUE) && @unasked.grouped?
+
+          # What group answers is no relation, so it has no scope.
+          def late_scope
+            call = @unasked.scope_on_group or return
+            unsupported(call.message_loc, "#{call.name} after group: what group answers has no scopes",
+                        [Fix.hint("call #{call.name} before group")])
           end
 
           # Whether a calculation may find the name in a joined table, or takes
@@ -351,7 +365,7 @@ module Cybertrain
           end
 
           def order_column(node, name)
-            return if known?(name, @models.column_names(@model)) || @app.types.asked?(name)
+            return if known?(name, @models.column_names(@model)) || @app.types.asked?(name) || group_value?(name)
 
             at = node.content_loc.slice.index(/(?<!\w)#{name}(?!\w)/)
             near = Check.similar(name, @models.column_names(@model))

@@ -23,4 +23,4 @@ ok   silent: another class of a model's name, a method defined while it runs, a 
 ok   silent: a class body's other ways to define a method, and a class extended from outside
 ok   still judged beside another class of a model's name
 ok   silent: a migration, which has the tables of its time, and test/
-25 tests, 144 assertions, 0 failures
+25 tests, 150 assertions, 0 failures
