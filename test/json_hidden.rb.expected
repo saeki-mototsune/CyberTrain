@@ -1,3 +1,5 @@
+HushToBoth JSON.generate raises: always
+HushToBoth Array#to_json raises: always
 HushAsNothingSuper top raises: only, only the hidden, except
 HushAsNothingSuper Hash raises: only, except
 HushAsNothingSuper list raises: only, only the hidden, except

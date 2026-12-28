@@ -182,6 +182,19 @@ class HushToAllowSplat < HushBase
   def to_json(**options) = super(**{ only: [:id] }.merge(options))
 end
 
+# What is asked for and allowed: nothing, where the hidden column is asked for.
+class HushAsBoth < HushBase
+  def as_json(only: [:id, :name], **options) = super(only: Array(only) & [:id, :name], **options)
+end
+
+class HushAsBothHash < HushBase
+  def as_json(options = {}) = super(options.merge(only: Array(options[:only] || [:id, :name]) & [:id, :name]))
+end
+
+class HushToBoth < HushBase
+  def to_json(only: [:id, :name], **options) = super(only: Array(only) & [:id, :name], **options)
+end
+
 # A to_json that only hands on, as one of an ApplicationRecord may, beside an
 # as_json that hides.
 class HushOnArgs < HushBase
@@ -276,6 +289,7 @@ class HushOwner < HushBase
 end
 
 HUSHED = [
+  HushAsBoth.new(1), HushAsBothHash.new(1), HushToBoth.new(1),
   HushAsKeywordsSuper.new(1), HushAsKeywords.new(1), HushAsSplatSuper.new(1), HushAsSplat.new(1),
   HushAsHashSuper.new(1), HushAsHash.new(1), HushAsNilSuper.new(1), HushAsNil.new(1), HushAsArgsSuper.new(1),
   HushAsArgs.new(1), HushAsWantedSuper.new(1), HushAsWanted.new(1), HushAsBesideSuper.new(1),
@@ -336,8 +350,10 @@ end
 
 def refused?(user, way, option)
   text = written(user, way, option)
-  allow = user.class.name.include?("Allow")
-  # An allowlist that the caller's own only: takes the place of, as in Rails.
+  # An allowlist that the caller's own only: takes the place of, as in Rails;
+  # and a to_json called with only: itself, whose `super(only: [])` is taken
+  # for a default handed on: every column (rule json-empty-only).
+  allow = user.class.name.include?("Allow") || (user.is_a?(HushToBoth) && way == "to_json")
   if text.include?("hushed") && !(allow && option == "only the hidden")
     raise "#{user.class.name} #{way} #{option} sends the hidden column: #{text}"
   end

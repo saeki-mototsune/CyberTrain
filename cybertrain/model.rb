@@ -2707,7 +2707,11 @@ module Cybertrain
                          Model.json_names(asked[:methods]), asked[:include])
       end
 
-      json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include)
+      kept = Model.json_names(only)
+      # `super(only: only & [:id, :name])` with nothing left: no column, where
+      # `only:` was asked for. Without, it may be the model's own default.
+      kept << "" if kept.empty? && only.is_a?(Array) && !only.equal?(NO_JSON_NAMES) && json_only_asked__render?
+      json_with(kept, Model.json_names(except), Model.json_names(methods), include)
     end
 
     # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
@@ -2750,8 +2754,22 @@ module Cybertrain
     # (`super({ only: [:id] }.merge(options))`).
     # @api private
     def as_json_with__render(asked)
-      asked.empty? ? Model.as_json_of__render(self) : as_json(**asked)
+      return Model.as_json_of__render(self) if asked.empty?
+      return as_json(**asked) unless asked.key?(:only)
+
+      outer = Thread.current[:cybertrain_json_only]
+      Thread.current[:cybertrain_json_only] = self
+      begin
+        as_json(**asked)
+      ensure
+        Thread.current[:cybertrain_json_only] = outer
+      end
     end
+
+    # Whether this very record's own as_json is running with an `only:` from
+    # render json: or to_json.
+    # @api private
+    def json_only_asked__render? = equal?(Thread.current[:cybertrain_json_only])
 
     # The options of a Hash and of the keywords beside it as one Hash with
     # Symbols for keys, without the empty ones. Of an option in both, neither
