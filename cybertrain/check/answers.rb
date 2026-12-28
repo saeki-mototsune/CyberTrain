@@ -21,10 +21,12 @@ module Cybertrain
             sources.each { |source| names.read(source) }
             own = names.of_controllers
             hosts = own_hosts(sources)
+            guards = guards(sources, own)
             sources.each do |source|
               if source.file.match?(CONTROLLERS)
                 source.tree.accept(Lines.new(@findings, source, own, hosts))
                 source.tree.accept(Sequences.new(@findings, source, own))
+                source.tree.accept(Guards.new(@findings, source, guards))
               end
               next if names.defined?(:as_json) || !source.file.start_with?("app/")
 
@@ -33,6 +35,14 @@ module Cybertrain
           end
 
           private
+
+          # The methods whose value is that of an answer they gave, by every
+          # definition the application has of the name.
+          def guards(sources, own)
+            found = Hash.new { |all, name| all[name] = [] }
+            sources.each { |source| source.tree.accept(Definitions.new(found)) }
+            found.select { |_, all| all.all? { |node| Guards.answers?(node, own) } }.keys.to_set
+          end
 
           # Every host named in config/: the application's own may be among
           # them, whatever sets it.
@@ -123,6 +133,107 @@ module Cybertrain
                                              "a Hash of what is meant")])
             end
             super
+          end
+        end
+
+        # Every `def`, by its name.
+        class Definitions < Prism::Visitor
+          def initialize(found)
+            super()
+            @found = found
+          end
+
+          def visit_def_node(node)
+            @found[node.name] << node
+            super
+          end
+        end
+
+        # `return unless require_admin`, where require_admin ends in a
+        # redirect_to: that is true, so the action goes on for whom it turned
+        # away. It was nil up to 0.6.1. Only where the line leaves for a false
+        # value: one that goes on for it may mean what the method answers now.
+        class Guards < Prism::Visitor
+          ANSWERS = %i[render redirect_to redirect_back redirect_back_or_to redirect_to_blob head send_data send_file
+                       send_blob stream request_http_basic_authentication request_http_token_authentication].freeze
+
+          # Whether the method answers the value of an answer it gives: by its
+          # last line, or by a `return redirect_to(...)`.
+          def self.answers?(node, own)
+            body = node.body
+            body = body.statements if body.is_a?(Prism::BeginNode)
+            return false if body.nil?
+
+            ends?(body.is_a?(Prism::StatementsNode) ? body.body.last : body, own) || returns?(body, own)
+          end
+
+          def self.answer?(node, own)
+            node.is_a?(Prism::CallNode) && node.receiver.nil? && ANSWERS.include?(node.name) && !own.include?(node.name)
+          end
+
+          def self.ends?(node, own)
+            case node
+            when Prism::IfNode, Prism::UnlessNode, Prism::CaseNode
+              node.compact_child_nodes.any? { |each| !each.equal?(node.predicate) && ends?(each, own) }
+            when Prism::ElseNode, Prism::WhenNode then ends?(node.statements, own)
+            when Prism::StatementsNode then ends?(node.body.last, own)
+            else answer?(node, own)
+            end
+          end
+
+          # Not in a block, which may be run by another method.
+          def self.returns?(node, own)
+            return false if [Prism::BlockNode, Prism::LambdaNode, Prism::DefNode].include?(node.class)
+
+            if node.is_a?(Prism::ReturnNode)
+              given = node.arguments&.arguments.to_a
+              return true if given.size == 1 && answer?(given.first, own)
+            end
+
+            node.compact_child_nodes.any? { |each| returns?(each, own) }
+          end
+
+          def initialize(findings, source, names)
+            super()
+            @findings = findings
+            @source = source
+            @names = names
+          end
+
+          def visit_unless_node(node)
+            guard(node.predicate) if leaves?(node)
+            super
+          end
+
+          def visit_if_node(node)
+            turned = node.predicate
+            turned = turned.body.body.first if turned.is_a?(Prism::ParenthesesNode) && turned.body
+            guard(turned.receiver) if turned.is_a?(Prism::CallNode) && turned.name == :! && leaves?(node)
+            super
+          end
+
+          def visit_or_node(node)
+            guard(node.left) if node.right.is_a?(Prism::ReturnNode)
+            super
+          end
+
+          private
+
+          # `return`, alone in the branch.
+          def leaves?(node)
+            body = node.statements&.body.to_a
+            body.size == 1 && body.first.is_a?(Prism::ReturnNode)
+          end
+
+          def guard(node)
+            node = node.body.body.first if node.is_a?(Prism::ParenthesesNode) && node.body.is_a?(Prism::StatementsNode)
+            return unless node.is_a?(Prism::CallNode) && @names.include?(node.name) && node.block.nil?
+            return unless node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+
+            @findings.add(GUARD, @source.span(node.message_loc),
+                          "#{node.name} answers true once it has rendered or redirected, so the action goes on",
+                          fixes: [Fix.hint("write #{node.name}, then return if performed?, " \
+                                           "or make it a before_action")])
           end
         end
 

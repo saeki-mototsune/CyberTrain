@@ -102,11 +102,12 @@ module Cybertrain
       end
     end
 
-    # What is none of JSON's values: an object's own as_json first, as Rails
-    # calls it, then what Rails writes for Ruby's classes. An own to_json is
+    # What is none of JSON's values: an object's own to_json, which is
     # written in a list or a Hash too, where Rails would write the object's
-    # instance variables.
+    # instance variables; then its own as_json, then what Rails writes for
+    # Ruby's classes.
     def self.json_object(value, options)
+      return json_plain(JSON.parse("#{value.to_json}"), options) if Model.own_json__render?(value)
       return json_plain(value.as_json, nil) if value.respond_to?(:as_json)
 
       case value
@@ -116,11 +117,6 @@ module Cybertrain
       # A Set too, not named here: Spinel compiles its Set into a program that
       # names it, which made that of test/render_json.rb three times as large.
       when Enumerable then return json_each(value, options)
-      end
-      if value.respond_to?(:to_json)
-        text = "#{value.to_json}"
-        # Every object has a to_json with the json library, which writes to_s.
-        return JSON.parse(text) unless text == JSON.generate("#{value}")
       end
       message = "render json: cannot write a #{value.class.name}: give it as a Hash, a list, " \
                 "a record or text, or define as_json"
@@ -158,14 +154,31 @@ module Cybertrain
       out
     end
 
-    # Through as_json, which the application may have written itself.
+    # Through to_json or as_json, which the application may have written
+    # itself. Rails asks a record in a list or a Hash for as_json alone; an
+    # own to_json counts there too, or the columns that it leaves out would
+    # go out (docs/design.md D270).
     def self.json_record(record, options)
-      return json_fields(record.as_json) if options.nil?
+      if Model.own_json__render?(record)
+        fields = json_own(record, options)
+      elsif options.nil?
+        fields = json_fields(record.as_json)
+      else
+        fields = json_fields(record.as_json(only: options.json_only, except: options.json_except,
+                                            methods: options.json_methods, include: options.json_include))
+      end
+      return fields if options.nil?
 
-      fields = json_fields(record.as_json(only: options.json_only, except: options.json_except,
-                                          methods: options.json_methods, include: options.json_include))
       root = json_root_name(record, options.json_root)
       root.empty? ? fields : { root => fields }
+    end
+
+    def self.json_own(record, options)
+      none = Array.new(0) { "" }
+      return json_plain(record.json_shown__render(none, none, none, nil), nil) if options.nil?
+
+      json_plain(record.json_shown__render(options.json_only, options.json_except, options.json_methods,
+                                           options.json_include), nil)
     end
 
     def self.json_fields(hash)

@@ -78,6 +78,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |
 | `redirect-other-host` | warning | `redirect_to` with the URL of another host and no `allow_other_host: true`; an error for text that is neither a path nor a URL, `redirect_to "articles"` |
 | `json-empty-only` | warning | `as_json(only: [])` or `to_json(only: [])`, which writes every column |
+| `answer-is-true` | warning | `return unless require_admin`, `return if !require_admin` or `require_admin or return` where that method of the application ends in a `redirect_to`, a `render` or a `head`, which are true: the action goes on |
 | `n-plus-one` | warning | an association or a query read once for each record of a list |
 | `index-foreign-key` | warning | a `belongs_to` whose column has no index |
 | `index-uniqueness` | warning | a `uniqueness` validation without a unique index |

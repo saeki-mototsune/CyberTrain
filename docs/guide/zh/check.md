@@ -1,5 +1,5 @@
 ---
-source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
+source_sha256: 98f5f9fc962318fa5f9457629db7d471dedec9be078ee81b47e8263989daf9ab
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -79,6 +79,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
 | `redirect-other-host` | 警告 | `redirect_to` 给出另一台主机的 URL，却没有 `allow_other_host: true`；既不是路径也不是 URL 的文本（`redirect_to "articles"`）是错误 |
 | `json-empty-only` | 警告 | `as_json(only: [])` 或 `to_json(only: [])`，它们会写出所有的列 |
+| `answer-is-true` | 警告 | `return unless require_admin`、`return if !require_admin` 或 `require_admin or return`，而应用的这个方法以返回 true 的 `redirect_to`、`render` 或 `head` 结尾：动作会继续执行 |
 | `n-plus-one` | 警告 | 对列表的每条记录各读取一次的关联或查询 |
 | `index-foreign-key` | 警告 | 列上没有索引的 `belongs_to` |
 | `index-uniqueness` | 警告 | 没有唯一索引的 `uniqueness` 验证 |

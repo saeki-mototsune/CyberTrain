@@ -1,5 +1,5 @@
 ---
-source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
+source_sha256: 98f5f9fc962318fa5f9457629db7d471dedec9be078ee81b47e8263989daf9ab
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -79,6 +79,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
 | `redirect-other-host` | avertissement | `redirect_to` avec l’URL d’un autre hôte et sans `allow_other_host: true`&nbsp;; une erreur pour un texte qui n’est ni un chemin ni une URL, `redirect_to "articles"` |
 | `json-empty-only` | avertissement | `as_json(only: [])` ou `to_json(only: [])`, qui écrit toutes les colonnes |
+| `answer-is-true` | avertissement | `return unless require_admin`, `return if !require_admin` ou `require_admin or return` quand cette méthode de l’application finit par un `redirect_to`, un `render` ou un `head`, qui valent true&nbsp;: l’action continue |
 | `n-plus-one` | avertissement | une association ou une requête lue une fois pour chaque enregistrement d’une liste |
 | `index-foreign-key` | avertissement | un `belongs_to` dont la colonne n’a pas d’index |
 | `index-uniqueness` | avertissement | une validation `uniqueness` sans index unique |

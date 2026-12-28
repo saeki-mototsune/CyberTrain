@@ -48,6 +48,7 @@ what to write instead.
 | An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D265; [example](#error-statuses) | test/controller_declarations_rails.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D265; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `redirect_to url` | another host raises unless `config.action_controller` says otherwise; an option it does not know is dropped | another host always raises without `allow_other_host: true`, and so does text that is no address; an unknown option raises (`success:` needs `add_flash_types :success`); a record or an action goes into the Location as a path | requests guide, "`redirect_to`"; D270; [example](#redirects) | test/redirect_to.rb |
+| `render json: { user: user }` where the model has its own `to_json` | asks for `as_json` inside a Hash, a list or an `include:`, so every column goes out | the model's `to_json` is written there too | requests guide, "Answering"; D270; [example](#an-own-to_json) | test/render_json.rb |
 | `self.response_body = nil` after an answer | clears the body, and another `render` still raises | takes the answer back, so the action or a `rescue_from` may answer again | requests guide, "Answering"; D270; [example](#an-answer-taken-back) | test/double_render.rb |
 | `article_url(a)` outside a request | the host of `default_url_options` | the host of `Cybertrain.url_root`, `http://localhost:3000` unless set; once set it is the host in an action too, and gen refuses `def default_url_options` | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/redirect_to.rb |
 | `link_to "x", { action: :index, "host" => h }`, a Hash from a variable | the host of the link | a query parameter: only a key written as a Symbol names the host, since text may come from a request | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/cruby/check_names.rb |
@@ -445,6 +446,17 @@ redirect_to "https://pay.example.com/start", allow_other_host: true
 # CyberTrain
 redirect_to posts_path, flash: { success: "Saved" }
 redirect_to "https://pay.example.com/start", allow_other_host: true
+```
+
+### An own to_json
+
+```ruby
+class User < ApplicationRecord
+  def to_json(*) = JSON.generate({ "id" => id, "name" => name })
+end
+
+render json: user              # {"id":1,"name":"Ann"}, in Rails too
+render json: { user: user }    # {"user":{"id":1,"name":"Ann"}}; in Rails every column
 ```
 
 ### An answer taken back

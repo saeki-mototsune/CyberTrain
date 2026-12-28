@@ -89,6 +89,80 @@ class JsonArticleRelation < Cybertrain::Relation
   def to_a = [JsonArticle.new(1, "One"), JsonArticle.new(2, "Two")]
 end
 
+# Four ways to leave a column out by to_json: in the class, in a superclass
+# (an ApplicationRecord), in a concern, and by the framework's own.
+class JsonSecret < Cybertrain::Model
+  def initialize(id)
+    super()
+    set_id(id)
+    mark_persisted!
+  end
+
+  def self.column_names = ["id", "name", "password_digest"]
+
+  def read_attribute(name)
+    case name
+    when :id then @id
+    when :name then "Ann"
+    when :password_digest then "digest-secret"
+    end
+  end
+
+  def attribute_or_method?(name) = [:id, :name, :password_digest, :shout, :friend, :friends].include?(name)
+  def call_view_method(_name) = "ANN"
+
+  def read_association(name)
+    case name
+    when :friend then JsonSecretUser.new(2)
+    when :friends then [JsonSecretUser.new(2), JsonSecretInModule.new(3)]
+    end
+  end
+end
+
+class JsonSecretUser < JsonSecret
+  def model_name = "JsonSecretUser"
+  def to_json(*_options) = JSON.generate({ "id" => id, "name" => read_attribute(:name) })
+end
+
+class JsonSecretAdmin < JsonSecretUser
+  def model_name = "JsonSecretAdmin"
+end
+
+module JsonHidden
+  def to_json(*_options) = "{\"id\":#{id},\"hidden\":true}"
+end
+
+class JsonSecretInModule < JsonSecret
+  include JsonHidden
+
+  def model_name = "JsonSecretInModule"
+end
+
+class JsonSecretSuper < JsonSecret
+  def model_name = "JsonSecretSuper"
+  def to_json(*_options) = super(except: [:password_digest], include: :friend)
+end
+
+class JsonSecretEndless < JsonSecret
+  def model_name = "JsonSecretEndless"
+  def to_json(*_options) = super(only: :id, include: :friend)
+  def read_association(_name) = JsonSecretEndless.new(id + 1)
+end
+
+class JsonSecretList < JsonSecret
+  def model_name = "JsonSecretList"
+  def to_json(*_options) = "[1,2]"
+end
+
+class JsonBoth
+  def to_json(*_options) = "{\"to\":1}"
+  def as_json(*_options) = { "as" => 1 }
+end
+
+JsonOwnPoint = Struct.new(:x) do
+  def to_json(*_options) = "{\"own\":#{x}}"
+end
+
 class JsonAnswersController < Cybertrain::Controller
   def controller_path = "json"
 
@@ -150,6 +224,26 @@ class JsonAnswersController < Cybertrain::Controller
     end
   end
 
+  def secrets(form)
+    user = JsonSecretUser.new(1)
+    case form
+    when "top" then render json: user
+    when "in a Hash" then render json: { user: user, deep: { user: user } }
+    when "in a list" then render json: [user, JsonSecretAdmin.new(4), JsonSecretInModule.new(3)]
+    when "superclass" then render json: JsonSecretAdmin.new(4)
+    when "concern" then render json: JsonSecretInModule.new(3)
+    when "super" then render json: JsonSecretSuper.new(5)
+    when "include" then render json: JsonSecret.new(6), except: :password_digest, include: [:friend, :friends]
+    when "include options"
+      render json: JsonSecret.new(6), only: :id, include: { friend: { except: :id, methods: :shout }, friends: { only: [] } }
+    when "only" then render json: user, only: [:name, :password_digest]
+    when "options" then render json: [user], except: :name, methods: :shout, include: :friend, root: true
+    when "list" then render json: { "a" => JsonSecretList.new(7) }
+    when "endless" then render json: JsonSecretEndless.new(8)
+    when "objects" then render json: [JsonBoth.new, JsonOwnPoint.new(1)]
+    end
+  end
+
   def render_error
     raise ArgumentError, "bad \"x\""
   rescue ArgumentError => e
@@ -193,6 +287,13 @@ def json_answer(form)
   c = JsonAnswersController.new(Cybertrain::Context.new(Cybertrain::Request.new("GET", "/json", headers, "")))
   c.process(:index) { |x| x.answer(form) }
   assert_equal "application/json; charset=utf-8", c.response.content_type
+  c.response.body
+end
+
+def secret_answer(form)
+  c = JsonAnswersController.new(Cybertrain::Context.new(Cybertrain::Request.new("GET", "/json", { "host" => "a.test" }, "")))
+  c.process(:index) { |x| x.secrets(form) }
+  refute c.response.body.include?("digest")
   c.response.body
 end
 
@@ -247,6 +348,33 @@ test "a column that the model's own as_json leaves out stays out" do
   assert_equal %([{"id":3,"name":"Ann"}]), json_answer("digest list")
   # `include:` reads the columns, not that method, as in Rails.
   assert_includes json_answer("include"), "password_digest"
+end
+
+test "a model's own to_json is what goes out, wherever the record stands" do
+  ann = %({"id":1,"name":"Ann"})
+  assert_equal ann, secret_answer("top")
+  assert_equal %({"user":#{ann},"deep":{"user":#{ann}}}), secret_answer("in a Hash")
+  assert_equal %([#{ann},{"id":4,"name":"Ann"},{"id":3,"hidden":true}]), secret_answer("in a list")
+  assert_equal %({"id":4,"name":"Ann"}), secret_answer("superclass")
+  assert_equal %({"id":3,"hidden":true}), secret_answer("concern")
+  assert_equal %({"id":5,"name":"Ann","friend":{"id":2,"name":"Ann"}}), secret_answer("super")
+  assert_equal %({"a":[1,2]}), secret_answer("list")
+end
+
+test "a model's own to_json in include:, and with render's options" do
+  two = %({"id":2,"name":"Ann"})
+  assert_equal %({"id":6,"name":"Ann","friend":#{two},"friends":[#{two},{"id":3,"hidden":true}]}), secret_answer("include")
+  assert_equal %({"id":6,"friend":{"name":"Ann","shout":"ANN"},"friends":[{},{}]}), secret_answer("include options")
+  assert_equal %({"name":"Ann"}), secret_answer("only")
+  assert_equal %([{"json_secret_user":{"id":1,"shout":"ANN","friend":#{two}}}]), secret_answer("options")
+end
+
+test "an own to_json that includes itself without end is refused" do
+  puts assert_raises("ArgumentError") { secret_answer("endless") }
+end
+
+test "an object's own to_json comes before its as_json" do
+  assert_equal %([{"to":1},{"own":1}]), secret_answer("objects")
 end
 
 test "a record's errors" do

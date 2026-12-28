@@ -1,5 +1,5 @@
 ---
-source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
+source_sha256: 98f5f9fc962318fa5f9457629db7d471dedec9be078ee81b47e8263989daf9ab
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -79,6 +79,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |
 | `json-empty-only` | предупреждение | `as_json(only: [])` или `to_json(only: [])`: они выводят все столбцы |
+| `answer-is-true` | предупреждение | `return unless require_admin`, `return if !require_admin` или `require_admin or return`, когда этот метод приложения заканчивается на `redirect_to`, `render` или `head`, которые возвращают true: действие продолжается |
 | `n-plus-one` | предупреждение | ассоциация или запрос, читаемые по разу для каждой записи списка |
 | `index-foreign-key` | предупреждение | `belongs_to`, у столбца которого нет индекса |
 | `index-uniqueness` | предупреждение | проверка `uniqueness` без уникального индекса |

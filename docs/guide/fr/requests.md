@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
+source_sha256: 2e77a9e65d370fe207f4bfb7b3ca0946ae3de77d03ef4fdd2ddf5bc242959498
 ---
 # Requêtes
 
@@ -172,7 +172,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | du HTML&nbsp;; le texte est échappé, sauf s’il est une String sûre (`Cybertrain::Html.safe`) |
 | `render turbo_stream: ...` | [des éléments Turbo Stream](#formats-and-respond_to) |
 
-Chacun prend aussi `status:`, `content_type:` et `location:`. `render_to_string` prend les mêmes arguments et renvoie le texte, et l’action peut encore faire son rendu. `render json:` lève une erreur pour un objet qui n’a pas de `as_json`.
+Chacun prend aussi `status:`, `content_type:` et `location:`. `render_to_string` prend les mêmes arguments et renvoie le texte, et l’action peut encore faire son rendu. `render json:` lève une erreur pour un objet qui n’a ni `as_json` ni `to_json`. Si un modèle a son propre `to_json`, c’est ce qu’il écrit pour l’enregistrement, y compris dans un Hash, une liste ou un `include:`.
 
 `inline:`, `file:`, `variants:`, `callback:` et `nothing:` lèvent une erreur qui dit quoi écrire&nbsp;; [`cybertrain check`](check.md#what-an-action-answers-with) les trouve avant cela. Une page de `public/` s’envoie avec `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
 

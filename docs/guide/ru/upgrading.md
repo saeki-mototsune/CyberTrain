@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
+source_sha256: ac65a32c50175c93b6fab91965e61c6d76871a0173eaba97e71c5f5afa4e56aa
 ---
 # Обновление
 
@@ -323,8 +323,12 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **Перенаправление на другой хост вызывает** `ActionController::Redirecting::UnsafeRedirectError`, как и текст, который не является ни путём, ни URL. Добавьте `allow_other_host: true` там, где перенаправление должно вести за пределы сайта, например на страницу оплаты.
 - **Приложению с cybertrain-oauth эта опция тоже нужна**, иначе каждый вход вызывает ошибку. Строку записал в ваше приложение генератор, поэтому добавьте опцию вручную: в `app/controllers/oauth_controller.rb` вызов `redirect_to` с `authorize_url_for` получает `allow_other_host: true` рядом с `status: :see_other`.
 - **Второй ответ вызывает `AbstractController::DoubleRenderError`**; раньше он заменял первый. Пишите `return` после первого. Обработчик `rescue_from`, который отвечает за действие, уже отрендерившее ответ, пишет `self.response_body = nil` перед своим `render`.
+- **Методы, которые отвечают, возвращают true**: `render`, `redirect_to`, `head` и другие возвращали nil. Если `require_admin` заканчивается на `redirect_to`, то `return unless require_admin` теперь продолжает действие и для того посетителя, которому `require_admin` отказал. Закончите этот метод на `false` или напишите `require_admin`, а затем `return if performed?`. `cybertrain check` предупреждает (`answer-is-true`).
+- **`render :name` и `render partial:` следуют формату запроса** и без `respond_to`. Если рядом с `show.html.erb` лежит `show.json.erb`, то на запрос JSON `render :show` отвечает вторым; раньше отвечал страницей. С `formats: :html` остаётся страница.
+- **Время в `render json:` записывается как `2026-01-02T03:04:05.000Z`**; в Hash раньше было `2026-01-02 03:04:05 UTC`. Предупредите тех, кто читает ваш API.
 - **`*_url` в действии и на странице начинается с хоста запроса**, пока не задан `Cybertrain.url_root`; раньше он начинался с `http://localhost:3000`. Этот хост прислал клиент, поэтому в production задайте `Cybertrain.url_root` или `CYBERTRAIN_HOSTS`. В интеграционном тесте это хост `www.example.com`.
 - **`redirect_back` сравнивает хост без порта.** Теперь он следует и `Referer` с другим портом того же хоста.
+- **У запроса `/x.md` формат `:md`**; раньше формат был неизвестным.
 - **`format.json { render plain: text }` отправляется как `application/json`**, и так же с другими форматами; раньше был `text/plain`. В `format.xml` и `format.svg` экранируйте написанное клиентом, прежде чем передать его в `render xml:` или `render body:`.
 - **`host:`, `protocol:`, `port:`, `only_path:` и `params:` — опции хелперов URL**; раньше они записывались в строку запроса. Для параметра с таким именем пишите `params: { host: "x" }`. `subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` и `script_name:` вызывают ошибку.
 - **Ключ-String — это параметр запроса**: `posts_path("format" => "json")` даёт `/posts?format=json`; раньше было `/posts.json`. Блоки `direct` и `resolve` и ваш собственный резолвер получают ключи-Symbol.

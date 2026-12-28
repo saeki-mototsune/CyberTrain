@@ -234,7 +234,9 @@ another one.
 
 Each takes `status:`, `content_type:` and `location:` too. `render_to_string`
 takes the same and answers the text, and the action can still render.
-`render json:` raises for an object that has no `as_json`.
+`render json:` raises for an object that has neither `as_json` nor `to_json`. A
+model's own `to_json` is what it writes for the record, also inside a Hash, a
+list or an `include:`.
 
 `inline:`, `file:`, `variants:`, `callback:` and `nothing:` raise and say what
 to write; [`cybertrain check`](check.md#what-an-action-answers-with) finds them

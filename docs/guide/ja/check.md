@@ -1,5 +1,5 @@
 ---
-source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
+source_sha256: 98f5f9fc962318fa5f9457629db7d471dedec9be078ee81b47e8263989daf9ab
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -79,6 +79,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
 | `redirect-other-host` | 警告 | 別のホストの URL を渡し、`allow_other_host: true` のない `redirect_to`。`redirect_to "articles"` のように、パスでも URL でもないテキストはエラー |
 | `json-empty-only` | 警告 | すべてのカラムを書き出す `as_json(only: [])` と `to_json(only: [])` |
+| `answer-is-true` | 警告 | `return unless require_admin`、`return if !require_admin`、`require_admin or return` のうち、アプリケーションのそのメソッドが、true を返す `redirect_to`、`render`、`head` で終わるもの。アクションは先へ進む |
 | `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
 | `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
 | `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
+source_sha256: 2e77a9e65d370fe207f4bfb7b3ca0946ae3de77d03ef4fdd2ddf5bc242959498
 ---
 # 请求
 
@@ -164,7 +164,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | HTML；除非是安全的 String（`Cybertrain::Html.safe`），否则文本会被转义 |
 | `render turbo_stream: ...` | [Turbo Stream 元素](#formats-and-respond_to) |
 
-每种写法都接受 `status:`、`content_type:` 和 `location:`。`render_to_string` 接受同样的参数并返回文本，之后动作仍可渲染。对没有 `as_json` 的对象，`render json:` 会抛出异常。
+每种写法都接受 `status:`、`content_type:` 和 `location:`。`render_to_string` 接受同样的参数并返回文本，之后动作仍可渲染。对既没有 `as_json` 也没有 `to_json` 的对象，`render json:` 会抛出异常。如果模型有你自己写的 `to_json`，它就用这个方法写出记录，在 Hash、列表或 `include:` 中也是如此。
 
 `inline:`、`file:`、`variants:`、`callback:` 和 `nothing:` 会抛出异常，并说明应该写什么；[`cybertrain check`](check.md#what-an-action-answers-with) 在运行之前就能发现它们。要发送 `public/` 中的页面，请写 `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`。
 

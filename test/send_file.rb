@@ -37,6 +37,7 @@ class SentFilesController < Cybertrain::Controller
   def controller_path = "files"
 
   rescue_from ActionController::MissingFile, with: :missing
+  after_action :late, only: :show
 
   def show
     path = "#{ROOT}/notes.txt"
@@ -97,11 +98,18 @@ class SentFilesController < Cybertrain::Controller
   def run_callback(name)
     case name
     when :missing then missing(rescued_exception)
+    when :late then late
     else super
     end
   end
 
   private
+
+  def late
+    raise Cybertrain::RecordNotFound, "late" if params[:late] == "404"
+
+    params.require(:nothing) if params[:late] == "400"
+  end
 
   def missing(error) = render(plain: "missing: #{error.message.gsub(ROOT, "ROOT")}", status: :not_found)
 end
@@ -272,6 +280,18 @@ test "a large file is read while it is sent, with its length" do
   assert_equal 280_000, part.body.bytesize
   assert_equal "567890", part.body.byteslice(0, 6)
   assert_equal "0123456789", file("big", { "Range" => "bytes=299990-" }).body
+end
+
+test "an error after the file has none of the file's headers" do
+  [[404, "Not Found"], [400, "nothing"]].each do |status, text|
+    ["plain", "big"].each do |form|
+      answer = file(form, { "Range" => "bytes=2-4" }, "&late=#{status}")
+      assert_equal status, answer.status
+      assert_includes answer.body, text
+      assert_equal "text/plain; charset=utf-8", answer.header("Content-Type")
+      %w[ETag Last-Modified Accept-Ranges Content-Range Content-Disposition].each { |name| assert_nil answer.header(name) }
+    end
+  end
 end
 
 test "HEAD has the headers and no byte" do

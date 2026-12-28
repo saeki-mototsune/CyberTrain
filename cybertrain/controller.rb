@@ -3442,8 +3442,19 @@ module Cybertrain
       begin
         run_rescue__callbacks(handlers[index], e)
       rescue StandardError => again
+        log_replaced__callbacks(e, again)
         answer_error__callbacks(again)
       end
+      nil
+    end
+
+    # The handler's own exception takes the place of the one it was given, as
+    # in Rails, and nothing below reads its cause: a handler that renders
+    # after a render would hide the failure behind a DoubleRenderError.
+    def log_replaced__callbacks(first, again)
+      return nil if first.class.name == again.class.name && first.message == again.message
+
+      Cybertrain.logger.error("#{first.class.name}: #{first.message} (its rescue_from handler raised #{again.class.name})")
       nil
     end
 
@@ -3477,8 +3488,7 @@ module Cybertrain
       # (and logs) it again, once, as the 500.
       if ClientError.status_for(e) == 400
         ClientError.classify(e, Cybertrain.logger)
-        @response.client_error!(400, e.message)
-        @response.performed!
+        replace_answer__callbacks(400, e.message)
         return nil
       end
       status = Controller.rescue_status__callbacks(e.class.name.to_s)
@@ -3489,6 +3499,14 @@ module Cybertrain
       # unmatched route's (Router#not_found).
       text = Response.status_text(status)
       Cybertrain.logger.info("rejected request (#{status} #{text}): #{e.message}")
+      replace_answer__callbacks(status, text)
+      nil
+    end
+
+    # Response#client_error!, without the headers that speak of the body it
+    # replaces: a file's, or those of stale?.
+    def replace_answer__callbacks(status, text)
+      ["ETag", "Last-Modified", "Accept-Ranges", "Content-Range"].each { |name| @response.drop_header(name) }
       @response.client_error!(status, text)
       @response.performed!
       nil

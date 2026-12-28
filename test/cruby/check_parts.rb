@@ -226,7 +226,7 @@ test "every rule has a family, a name of its own and a severity" do
                   template-helper-arguments route-unknown-helper route-helper-arguments
                   route-missing-action callback-undefined-method callback-declared-again callback-after-order
                   csrf-unprotected-session request-format-symbol session-value-text
-                  render-refused-option redirect-other-host answered-twice json-empty-only model-undefined-method model-unknown-column
+                  render-refused-option redirect-other-host answered-twice json-empty-only answer-is-true model-undefined-method model-unknown-column
                   query-unsupported query-request-sql model-unassignable-key template-unknown-method i18n-missing-argument i18n-missing-key
                   form-field-dropped form-missing-scope form-unknown-field params-never-sent params-unassignable
                   params-name-on-value validates-unknown-attribute callback-unknown-action template-unassigned-ivar template-ignored-argument

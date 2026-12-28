@@ -2777,6 +2777,65 @@ module Cybertrain
       out
     end
 
+    # Whether the application wrote the value's to_json: in its class, a
+    # superclass or a module. Every object has one from the json library.
+    # @api private
+    def self.own_json__render?(value)
+      owner = "#{value.method(:to_json).owner}"
+      return false if owner == "Cybertrain::Model" || owner == "Object" || owner == "Kernel"
+
+      !(owner.start_with?("JSON::") || owner.start_with?("ActiveSupport::"))
+    rescue NameError, NotImplementedError
+      # How Spinel says that the class has none, and that it is Ruby's own.
+      false
+    end
+
+    # How deep one record's own to_json may include another's.
+    OWN_JSON_DEPTH = 50
+
+    # json_with for a record that stands in another one's JSON or in
+    # `render json:`. A to_json that the application wrote takes the place of
+    # the columns, so that one it leaves out goes nowhere: `only:` and
+    # `except:` choose among what it answers, `methods:` and `include:` add.
+    # @return [Object] a Hash, or what else that to_json is the JSON of
+    # @api private
+    def json_shown__render(only, except, methods, include)
+      return json_with(only, except, methods, include) unless Model.own_json__render?(self)
+
+      shown = JSON.parse(own_json_text__render)
+      case shown
+      when Hash
+        out = {}
+        shown.each do |key, value|
+          next unless only.empty? || only.include?(key)
+
+          out[key] = value unless except.include?(key)
+        end
+        return out if methods.empty? && include.nil?
+
+        no_column = Array.new(0) { "" }
+        no_column << ""
+        json_with(no_column, Array.new(0) { "" }, methods, include).each { |key, value| out[key] = value }
+        return out
+      end
+      shown
+    end
+
+    # @api private
+    def own_json_text__render
+      depth = Thread.current[:cybertrain_own_json].to_i
+      if depth >= OWN_JSON_DEPTH
+        raise ArgumentError, "to_json of #{model_name} never ends: a record it includes includes it again"
+      end
+
+      Thread.current[:cybertrain_own_json] = depth + 1
+      begin
+        "#{to_json}"
+      ensure
+        Thread.current[:cybertrain_own_json] = depth
+      end
+    end
+
     # One included association as JSON: its record's as_json (opts, a Hash
     # of as_json's options, or nil), an Array of them, or nil.
     # @api private
@@ -2793,10 +2852,10 @@ module Cybertrain
       end
       value = read_association(name.to_sym)
       case value
-      when Model then value.json_with(only, except, methods, nested)
+      when Model then value.json_shown__render(only, except, methods, nested)
       when Array
         list = []
-        value.each { |r| list << r.json_with(only, except, methods, nested) if r.is_a?(Model) }
+        value.each { |r| list << r.json_shown__render(only, except, methods, nested) if r.is_a?(Model) }
         list
       when nil
         unless attribute_or_method?(name.to_sym)

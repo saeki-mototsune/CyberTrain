@@ -586,8 +586,9 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
 
 `render`, `redirect_to`, `head`, `fresh_when`, `send_file` and the URL helpers
 take what they take in Rails ([Answering](requests.md#answering)). Run
-`cybertrain check` after the move: it finds the first two of these where the
-lines show them. Look for the others yourself.
+`cybertrain check` after the move: where the lines show them, it finds a
+redirect to another host, a second answer and a guard that lets everyone on.
+Look for the others yourself.
 
 <!-- list: points -->
 - **A redirect to another host raises**
@@ -602,6 +603,17 @@ lines show them. Look for the others yourself.
   the first. Write `return` after the first. A `rescue_from` handler that
   answers for an action which had rendered writes `self.response_body = nil`
   before its own `render`.
+- **What answers is true**: `render`, `redirect_to`, `head` and the others
+  answered nil. `return unless require_admin` goes on now for the visitor whom
+  `require_admin` turned away, if that method ends in `redirect_to`. Let it end
+  in `false`, or write `require_admin` and then `return if performed?`.
+  `cybertrain check` warns (`answer-is-true`).
+- **`render :name` and `render partial:` follow the request's format** without a
+  `respond_to` too. With `show.json.erb` beside `show.html.erb`, `render :show`
+  answers a request for JSON with the first; it was the page. `formats: :html`
+  keeps the page.
+- **A time in `render json:` is written `2026-01-02T03:04:05.000Z`**; in a Hash
+  it was `2026-01-02 03:04:05 UTC`. Tell those who read your API.
 - **`*_url` in an action and in a page starts with the request's host** while
   `Cybertrain.url_root` is not set; it started with `http://localhost:3000`. In
   production set `Cybertrain.url_root`, or `CYBERTRAIN_HOSTS`, since the host is
@@ -609,6 +621,7 @@ lines show them. Look for the others yourself.
   host is `www.example.com`.
 - **`redirect_back` compares the host without the port.** A `Referer` on another
   port of the same host is followed now.
+- **A request for `/x.md` has the format `:md`**; it had none that is known.
 - **`format.json { render plain: text }` is sent as `application/json`**, and the
   other formats likewise; it was `text/plain`. In `format.xml` and `format.svg`,
   escape what a client wrote before `render xml:` or `render body:`.

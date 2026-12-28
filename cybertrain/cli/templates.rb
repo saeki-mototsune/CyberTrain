@@ -1925,7 +1925,7 @@ module Cybertrain
         file_type__file file_disposition__file
         run_action run_around run_one run_chain__callbacks write_as_text__callbacks run_before__callbacks run_around__callbacks
         run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
-        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
+        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks log_replaced__callbacks replace_answer__callbacks
         render_to_string answer__render deny__render helper_render__render html_in_layout__render layout_for__render
         location_text__render once_only__render! partial_answer__render partial_format__render type_empty__render
         headers status content_type media_type location response_body

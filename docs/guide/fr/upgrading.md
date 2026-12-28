@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
+source_sha256: ac65a32c50175c93b6fab91965e61c6d76871a0173eaba97e71c5f5afa4e56aa
 ---
 # Mise à jour
 
@@ -326,8 +326,12 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **Une redirection vers un autre hôte lève** `ActionController::Redirecting::UnsafeRedirectError`, tout comme un texte qui n’est ni un chemin ni une URL. Ajoutez `allow_other_host: true` là où la redirection doit quitter le site, par exemple vers une page de paiement.
 - **Une application avec cybertrain-oauth a besoin de cette option aussi**, sinon chaque connexion lève une erreur. Le générateur a écrit la ligne dans votre application, ajoutez donc l’option à la main&nbsp;: dans `app/controllers/oauth_controller.rb`, le `redirect_to` avec `authorize_url_for` reçoit `allow_other_host: true` à côté de `status: :see_other`.
 - **Une seconde réponse lève `AbstractController::DoubleRenderError`**&nbsp;; elle remplaçait la première. Écrivez `return` après la première. Un gestionnaire `rescue_from` qui répond pour une action ayant déjà fait son rendu écrit `self.response_body = nil` avant son propre `render`.
+- **Ce qui répond vaut true**&nbsp;: `render`, `redirect_to`, `head` et les autres renvoyaient nil. `return unless require_admin` continue maintenant pour le visiteur que `require_admin` a refusé, si cette méthode finit par `redirect_to`. Terminez-la par `false`, ou écrivez `require_admin` puis `return if performed?`. `cybertrain check` avertit (`answer-is-true`).
+- **`render :name` et `render partial:` suivent le format de la requête**, même sans `respond_to`. Avec `show.json.erb` à côté de `show.html.erb`, `render :show` répond à une requête JSON avec le premier&nbsp;; c’était la page. `formats: :html` garde la page.
+- **Une heure dans `render json:` s’écrit `2026-01-02T03:04:05.000Z`**&nbsp;; dans un Hash, c’était `2026-01-02 03:04:05 UTC`. Prévenez ceux qui lisent votre API.
 - **`*_url` dans une action et dans une page commence par l’hôte de la requête** tant que `Cybertrain.url_root` n’est pas défini&nbsp;; il commençait par `http://localhost:3000`. En production, définissez `Cybertrain.url_root` ou `CYBERTRAIN_HOSTS`, car cet hôte est ce que le client a envoyé. Dans un test d’intégration, l’hôte est `www.example.com`.
 - **`redirect_back` compare l’hôte sans le port.** Un `Referer` sur un autre port du même hôte est maintenant suivi.
+- **Une requête vers `/x.md` a le format `:md`**&nbsp;; son format était inconnu.
 - **`format.json { render plain: text }` est envoyé en `application/json`**, et de même pour les autres formats&nbsp;; c’était `text/plain`. Dans `format.xml` et `format.svg`, échappez ce qu’un client a écrit avant `render xml:` ou `render body:`.
 - **`host:`, `protocol:`, `port:`, `only_path:` et `params:` sont des options des helpers d’URL**&nbsp;; ils étaient écrits dans la chaîne de requête. Pour un paramètre qui porte un tel nom, écrivez `params: { host: "x" }`. `subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` et `script_name:` lèvent une erreur.
 - **Une clé String est un paramètre de la requête**&nbsp;: `posts_path("format" => "json")` donne `/posts?format=json`&nbsp;; c’était `/posts.json`. Un bloc `direct` ou `resolve` et un résolveur à vous reçoivent des clés Symbol.

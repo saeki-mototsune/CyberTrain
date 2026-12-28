@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
+source_sha256: 2e77a9e65d370fe207f4bfb7b3ca0946ae3de77d03ef4fdd2ddf5bc242959498
 ---
 # Запросы
 
@@ -169,7 +169,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | HTML; текст экранируется, если это не безопасная String (`Cybertrain::Html.safe`) |
 | `render turbo_stream: ...` | [элементы Turbo Stream](#formats-and-respond_to) |
 
-Каждый вызов принимает также `status:`, `content_type:` и `location:`. `render_to_string` принимает то же самое и возвращает текст, после чего действие ещё может рендерить. `render json:` вызывает ошибку для объекта без `as_json`.
+Каждый вызов принимает также `status:`, `content_type:` и `location:`. `render_to_string` принимает то же самое и возвращает текст, после чего действие ещё может рендерить. `render json:` вызывает ошибку для объекта, у которого нет ни `as_json`, ни `to_json`. Если у модели есть свой `to_json`, для записи выводится именно он, в том числе внутри Hash, списка или `include:`.
 
 `inline:`, `file:`, `variants:`, `callback:` и `nothing:` вызывают ошибку, которая говорит, что писать вместо них; [`cybertrain check`](check.md#what-an-action-answers-with) находит их раньше. Страницу из `public/` отправляет `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
 

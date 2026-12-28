@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
+source_sha256: ac65a32c50175c93b6fab91965e61c6d76871a0173eaba97e71c5f5afa4e56aa
 ---
 # 升级
 
@@ -296,14 +296,18 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 ### 从 0.6.1：动作的响应
 
-`render`、`redirect_to`、`head`、`fresh_when`、`send_file` 和 URL 辅助方法现在接受与 Rails 中相同的写法（[响应](requests.md#answering)）。迁移之后请运行 `cybertrain check`：凡是从代码行能看出的，它会找出以下各项中的跨主机重定向和第二次响应。其余的请自己查找。
+`render`、`redirect_to`、`head`、`fresh_when`、`send_file` 和 URL 辅助方法现在接受与 Rails 中相同的写法（[响应](requests.md#answering)）。迁移之后请运行 `cybertrain check`：凡是从代码行能看出的，它会找出以下各项中的跨主机重定向、第二次响应，以及会放行所有人的防护。其余的请自己查找。
 
 <!-- list: points -->
 - **重定向到其他主机会抛出** `ActionController::Redirecting::UnsafeRedirectError`，既不是路径也不是 URL 的文本也是如此。本来就要离开网站的重定向（例如去支付页面）请加上 `allow_other_host: true`。
 - **使用 cybertrain-oauth 的应用也需要这个选项**，否则每次登录都会抛出异常。这一行是生成器写进你的应用的，所以请手动添加：在 `app/controllers/oauth_controller.rb` 中，给带有 `authorize_url_for` 的 `redirect_to` 在 `status: :see_other` 旁边加上 `allow_other_host: true`。
 - **第二次响应会抛出 `AbstractController::DoubleRenderError`**；以前它会取代第一次。请在第一次之后写 `return`。如果 `rescue_from` 处理器要替已经渲染过的动作响应，请在它自己的 `render` 之前写 `self.response_body = nil`。
+- **做出响应的方法返回 true**：`render`、`redirect_to`、`head` 等以前返回 nil。如果 `require_admin` 以 `redirect_to` 结尾，那么对于被它拒绝的访问者，`return unless require_admin` 现在会继续执行。请让该方法以 `false` 结尾，或者先写 `require_admin`，再写 `return if performed?`。`cybertrain check` 会发出警告（`answer-is-true`）。
+- **没有 `respond_to` 时，`render :name` 和 `render partial:` 也遵循请求的格式。** 如果 `show.html.erb` 旁边有 `show.json.erb`，对 JSON 请求，`render :show` 会用后者响应；以前是页面。写 `formats: :html` 则仍是页面。
+- **`render json:` 中的时间写作 `2026-01-02T03:04:05.000Z`**；以前在 Hash 中是 `2026-01-02 03:04:05 UTC`。请告知使用你的 API 的人。
 - **没有设置 `Cybertrain.url_root` 时，动作和页面中的 `*_url` 以请求的主机开头**；以前以 `http://localhost:3000` 开头。这个主机是客户端发送的，所以在生产环境中请设置 `Cybertrain.url_root` 或 `CYBERTRAIN_HOSTS`。在集成测试中，这个主机是 `www.example.com`。
 - **`redirect_back` 比较主机时不看端口。** 同一主机其他端口上的 `Referer` 现在也会被跟随。
+- **对 `/x.md` 的请求，格式是 `:md`**；以前是未知格式。
 - **`format.json { render plain: text }` 以 `application/json` 发送**，其他格式同理；以前是 `text/plain`。在 `format.xml` 和 `format.svg` 中，把客户端写的内容交给 `render xml:` 或 `render body:` 之前请先转义。
 - **`host:`、`protocol:`、`port:`、`only_path:` 和 `params:` 现在是 URL 辅助方法的选项**；以前它们被写进查询字符串。需要这种名称的参数时，请写 `params: { host: "x" }`。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:` 和 `script_name:` 会抛出异常。
 - **String 键是查询参数**：`posts_path("format" => "json")` 是 `/posts?format=json`；以前是 `/posts.json`。`direct` 和 `resolve` 的块以及你自己的解析器得到的是 Symbol 键。

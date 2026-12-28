@@ -1,6 +1,7 @@
 require "cybertrain/db"
 require "cybertrain/test"
 require "cybertrain/controller"
+require "stringio"
 
 # The order Controller#process runs things in (docs/design.md D70): the
 # before callbacks, the action, the implicit render, the after callbacks;
@@ -17,6 +18,9 @@ require "cybertrain/controller"
 # cybertrain/controller pulls in cybertrain/model and the SQLite FFI
 # bindings, so the snapshot comes from the compiled binary, never `spin test
 # --regen` (spikes/NOTES.md rule 23).
+
+# The exceptions whose handler raises are logged, with the time.
+Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 
 # What ran, in order; cleared by each dispatch.
 TRAIL = []

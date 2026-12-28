@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
+source_sha256: 2e77a9e65d370fe207f4bfb7b3ca0946ae3de77d03ef4fdd2ddf5bc242959498
 ---
 # リクエスト
 
@@ -171,7 +171,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | HTML。安全な String（`Cybertrain::Html.safe`）でなければエスケープします |
 | `render turbo_stream: ...` | [Turbo Stream の要素](#formats-and-respond_to) |
 
-どれも `status:`、`content_type:`、`location:` を取ります。`render_to_string` は同じものを取ってテキストを返し、その後もアクションは描画できます。`render json:` は、`as_json` のないオブジェクトでは例外になります。
+どれも `status:`、`content_type:`、`location:` を取ります。`render_to_string` は同じものを取ってテキストを返し、その後もアクションは描画できます。`render json:` は、`as_json` も `to_json` もないオブジェクトでは例外になります。モデルに自分で書いた `to_json` があれば、Hash、リスト、`include:` の中でも、そのレコードにはそれを書きます。
 
 `inline:`、`file:`、`variants:`、`callback:`、`nothing:` は例外になり、代わりに何を書くかを伝えます。[`cybertrain check`](check.md#what-an-action-answers-with) は実行する前に見つけます。`public/` のページを送るには `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found` と書きます。
 

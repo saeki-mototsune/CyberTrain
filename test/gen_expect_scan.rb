@@ -468,6 +468,10 @@ test "every format respond_to has, and what is none, is left alone" do
    "    respond_to do |format|\n      format.html\n    end\n    formats.each { |format| format.build { 1 } }",
    "    thing.respond_to { |format| format.odd { } }", "    x if thing.respond_to?(:format)",
    "    respond_to :html, :json"].each { |text| assert_equal "", format_refusal(text) }
+  # What every object has is no format.
+  ["tap { |f| f.html }", "then { 1 }", "inspect", "freeze"].each do |call|
+    assert_equal "", format_refusal("    respond_to do |format|\n      format.#{call}\n      format.html\n    end")
+  end
   # The block's end, and a block in it with a parameter of the same name.
   ["    respond_to { |f| f.html }; f.close", "    respond_to do |f| f.html end; f.close",
    "    respond_to { |f| f.html { xs.each { |f| f.flush } } }",

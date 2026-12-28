@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
+source_sha256: ac65a32c50175c93b6fab91965e61c6d76871a0173eaba97e71c5f5afa4e56aa
 ---
 # アップグレード
 
@@ -296,14 +296,18 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 ### 0.6.1 から：アクションの応答
 
-`render`、`redirect_to`、`head`、`fresh_when`、`send_file` と URL ヘルパーは、Rails と同じものを取るようになりました（[応答する](requests.md#answering)）。移したあとに `cybertrain check` を実行してください。行を見てわかるものなら、次のうち別ホストへのリダイレクトと 2 つ目の応答を見つけます。ほかは自分で探してください。
+`render`、`redirect_to`、`head`、`fresh_when`、`send_file` と URL ヘルパーは、Rails と同じものを取るようになりました（[応答する](requests.md#answering)）。移したあとに `cybertrain check` を実行してください。行を見てわかるものなら、次のうち別ホストへのリダイレクト、2 つ目の応答、全員を通してしまうガードを見つけます。ほかは自分で探してください。
 
 <!-- list: points -->
 - **別のホストへのリダイレクトは** `ActionController::Redirecting::UnsafeRedirectError` **を発生させます。** パスでも URL でもないテキストも同じです。決済ページのように、サイトの外へ出るつもりのリダイレクトには `allow_other_host: true` を付けてください。
 - **cybertrain-oauth を使うアプリケーションにもこのオプションが必要です。** ないと、サインインのたびに例外になります。その行はジェネレーターがアプリケーションに書いたものなので、手で加えてください。`app/controllers/oauth_controller.rb` で `authorize_url_for` を渡している `redirect_to` に、`status: :see_other` と並べて `allow_other_host: true` を書きます。
 - **2 つ目の応答は `AbstractController::DoubleRenderError` を発生させます。** これまでは 1 つ目を置き換えていました。1 つ目の後に `return` を書いてください。描画を済ませたアクションのために応答する `rescue_from` ハンドラーは、自分の `render` の前に `self.response_body = nil` と書きます。
+- **応答するメソッドは true を返します。** `render`、`redirect_to`、`head` などは、これまで nil を返していました。`require_admin` が `redirect_to` で終わっていると、`return unless require_admin` は、`require_admin` が追い返した相手に対しても先へ進むようになります。そのメソッドの最後を `false` にするか、`require_admin` の次の行に `return if performed?` と書いてください。`cybertrain check` が警告します（`answer-is-true`）。
+- **`render :name` と `render partial:` は、`respond_to` がなくてもリクエストのフォーマットに従います。** `show.html.erb` の隣に `show.json.erb` があると、JSON のリクエストに `render :show` は後者で応答します。これまではページでした。`formats: :html` と書けばページのままです。
+- **`render json:` の中の時刻は `2026-01-02T03:04:05.000Z` と書かれます。** Hash の中では、これまで `2026-01-02 03:04:05 UTC` でした。API の利用者に知らせてください。
 - **アクションとページの中の `*_url` は、`Cybertrain.url_root` を設定していなければリクエストのホストで始まります。** これまでは `http://localhost:3000` でした。このホストはクライアントが送ったものなので、本番では `Cybertrain.url_root` か `CYBERTRAIN_HOSTS` を設定してください。統合テストでのホストは `www.example.com` です。
 - **`redirect_back` は、ポートを見ずにホストを比べます。** 同じホストの別のポートの `Referer` にも従うようになりました。
+- **`/x.md` へのリクエストのフォーマットは `:md` です。** これまでは未知のフォーマットでした。
 - **`format.json { render plain: text }` は `application/json` として送られます。** ほかのフォーマットも同様です。これまでは `text/plain` でした。`format.xml` と `format.svg` では、クライアントが書いたものを `render xml:` や `render body:` に渡す前にエスケープしてください。
 - **`host:`、`protocol:`、`port:`、`only_path:`、`params:` は URL ヘルパーのオプションになりました。** これまではクエリに書かれていました。その名前のパラメーターが必要なら `params: { host: "x" }` と書いてください。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:`、`script_name:` は例外になります。
 - **String のキーはクエリのパラメーターです。** `posts_path("format" => "json")` は `/posts?format=json` です。これまでは `/posts.json` でした。`direct` と `resolve` のブロックや自分で書いたリゾルバーは、Symbol のキーを受け取ります。
