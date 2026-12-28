@@ -164,19 +164,26 @@ module Cybertrain
       def self.run_tool(root, tool, words, runner)
         # What `draw(:admin)` draws is built into gen.
         Gen::RouteFiles.sync(root) if tool == "gen"
-        by_ruby = tool == "gen" && Gen::RouteFiles.blocks?(root) && runner.gen_interpreter(root).start_with?("ruby ")
-        if !by_ruby && runner.tool_fresh?(root, tool)
-          return runner.run_step(root, ToolBinary.direct_command(tool, words))
+        blocks = tool == "gen" && Gen::RouteFiles.blocks?(root)
+        interpreter = blocks ? runner.gen_interpreter(root) : ""
+        by_ruby = interpreter.start_with?("ruby ")
+        done = false
+        fresh = !by_ruby && runner.tool_fresh?(root, tool)
+        interpreter = runner.gen_interpreter(root) if tool == "gen" && !blocks && !fresh
+        if fresh
+          done = runner.run_step(root, ToolBinary.direct_command(tool, words))
+        elsif interpreter != ""
+          return runner.run_step(root, interpreted_gen(interpreter, words))
+        elsif ToolBinary.build(root, tool, runner)
+          done = runner.run_step(root, ToolBinary.direct_command(tool, words))
         end
-
-        if tool == "gen"
-          interpreter = runner.gen_interpreter(root)
-          return runner.run_step(root, interpreted_gen(interpreter, words)) unless interpreter == ""
-        end
-        return false unless ToolBinary.build(root, tool, runner)
-
-        runner.run_step(root, ToolBinary.direct_command(tool, words))
+        # The compiler may stop at such a line before gen can name it.
+        puts BLOCKS_NEED_RUBY if blocks && !done
+        done
       end
+
+      BLOCKS_NEED_RUBY = "config/routes.rb has a lambda, a block or an object with arguments that only a gen run by " \
+                         "Ruby can read: put a ruby (3.2 or later) on PATH, and unset CYBERTRAIN_GEN"
 
       # The environment variable that turns the interpreted gen off
       # (`CYBERTRAIN_GEN=compiled`), and the one that hands the command to

@@ -545,6 +545,11 @@ test "routes with a block of the server's are drawn by CRuby" do
   runner.fresh = "yes"
   assert Cybertrain::CLI::Build.run_tool(APP, "gen", "", runner)
   assert_equal ["fresh? gen", "./build/bin/gen"], runner.steps
+  # And when the compiler stops at the block first, the command says it.
+  runner = CliToolBinaryStubRunner.new
+  runner.fresh = "no"
+  runner.fail_build = true
+  assert !Cybertrain::CLI::Build.run_tool(APP, "gen", "", runner), "no gen"
   File.delete("#{APP}/config/routes/api.rb")
   write("#{APP}/config/routes.rb", "# routes\n")
 end
