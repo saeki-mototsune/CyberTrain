@@ -114,7 +114,7 @@ module Cybertrain
           args = []
           arg_names(s).each_with_index { |_, i| args << "args[#{i}]" }
           path = "Cybertrain::Gen.with_options(#{path_expr(s.pattern, args)}, options)"
-          path = "PATH_#{s.helper_name}.path(args, options)" if s.drawn_path?
+          path = "PATH_#{s.helper_name}.drawn_path(args, options)" if s.drawn_path?
           out << "      when \"#{s.helper_name}_path\" then #{path}\n"
           out << "      when \"#{s.helper_name}_url\" then " \
                  "Cybertrain::Gen.full_url__routes(Cybertrain.url_root, #{path}, options)\n"
@@ -286,7 +286,7 @@ module Cybertrain
         params = "(#{(names.map { |name| "#{name} = nil" } + ["#{opts} = {}"]).join(", ")})"
         out = +""
         out << "    def #{spec.helper_name}_path#{params}\n"
-        out << "      ::Gen::Routes::PATH_#{spec.helper_name}.path(#{list}, #{opts})\n"
+        out << "      ::Gen::Routes::PATH_#{spec.helper_name}.drawn_path(#{list}, #{opts})\n"
         out << "    end\n"
         out << "\n"
         out << "    def #{spec.helper_name}_url#{params}\n"

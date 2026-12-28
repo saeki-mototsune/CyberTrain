@@ -477,7 +477,7 @@ module Cybertrain
         raise ArgumentError, "route path #{path.inspect}: #{drawn.pattern_problem}" unless drawn.pattern_problem.empty?
 
         # ":" alone is text for Rails, and never meant.
-        found = path.split("/").include?(":") ? [""] : drawn.names
+        found = path.split("/").include?(":") ? [""] : drawn.segment_names
         found.each do |name|
           if name == "controller" || name == "action"
             raise ArgumentError, "route path #{path.inspect}: gen calls each action by its name, so :#{name} cannot be a " \

@@ -156,10 +156,10 @@ module Cybertrain
           return false
         end
 
-        narrow = RoutePattern.new(spec.pattern).parts
+        narrow = RoutePattern.new(spec.pattern).pattern_parts
         # With and without its optional parts; one with a part of a segment
         # is not judged.
-        RoutePattern.new(earlier.pattern).variants.any? { |wide| wide.by_parts? && covers?(wide.parts, narrow) }
+        RoutePattern.new(earlier.pattern).pattern_variants.any? { |wide| wide.by_parts? && covers?(wide.pattern_parts, narrow) }
       end
 
       # Whether the segments `wide` match every path that `narrow` does.

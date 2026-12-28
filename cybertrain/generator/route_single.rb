@@ -313,7 +313,7 @@ module Cybertrain
       # The first `%{name}` of a redirect target that is not a `:name`
       # segment of pattern, "" when all are.
       def missing_redirect_key(location, pattern)
-        keys = RoutePattern.new(pattern).names + ["format"]
+        keys = RoutePattern.new(pattern).segment_names + ["format"]
         i = 0
         while i < location.size
           open = location.index("%{", i)

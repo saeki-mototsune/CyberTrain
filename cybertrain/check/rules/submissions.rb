@@ -108,7 +108,7 @@ module Cybertrain
           end
 
           def reads?(spec, reads, first, rest, field)
-            return true if RoutePattern.new(spec.pattern).name?(first)
+            return true if RoutePattern.new(spec.pattern).segment?(first)
             return reads.top.include?(first) if rest.empty?
 
             level = reads.levels[first]

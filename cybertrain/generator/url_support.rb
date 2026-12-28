@@ -160,7 +160,7 @@ module Cybertrain
       taken << "action" << "controller" << "only_path"
       taken << skipped unless skipped.empty?
       drawn = @drawn_paths[best]
-      path = drawn.nil? ? Gen.filled_pattern(best, rest, recall) : drawn.fill(rest, recall)
+      path = drawn.nil? ? Gen.filled_pattern(best, rest, recall) : drawn.path_from(rest, recall)
       Gen.path_with__routes(path, options, taken, true)
     end
 
@@ -199,7 +199,7 @@ module Cybertrain
     end
 
     def self.segment_names(pattern)
-      RoutePattern.new(pattern).names
+      RoutePattern.new(pattern).segment_names
     end
 
     # `controller: "comments"` from Admin::PostsController is

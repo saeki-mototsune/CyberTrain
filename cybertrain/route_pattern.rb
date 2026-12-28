@@ -29,7 +29,7 @@ module Cybertrain
       @kinds = Array.new(0) { 0 }
       @texts = Array.new(0) { "" }
       @problem = ""
-      scan(text)
+      read_text(text)
       @pattern_text = text
     end
 
@@ -51,7 +51,7 @@ module Cybertrain
     end
 
     # The names of its segments and globs in order, each once.
-    def names
+    def segment_names
       out = Array.new(0) { "" }
       @kinds.each_with_index { |kind, i| out << @texts[i] if dynamic?(kind) && !out.include?(@texts[i]) }
       out
@@ -69,15 +69,15 @@ module Cybertrain
       out
     end
 
-    def name?(name) = names.include?(name)
+    def segment?(name) = segment_names.include?(name)
 
-    def glob?(name)
+    def glob_name?(name)
       @kinds.each_with_index { |kind, i| return true if kind == GLOB && @texts[i] == name }
       false
     end
 
     # Whether the path is text alone.
-    def literal? = @kinds.all? { |kind| kind == TEXT }
+    def all_text? = @kinds.all? { |kind| kind == TEXT }
 
     # Whether each part between two slashes is one text, one segment or one
     # glob, with one glob at most: what the router compares part by part.
@@ -96,7 +96,7 @@ module Cybertrain
     end
 
     # Its parts between the slashes, as written, for one that is {#by_parts?}.
-    def parts
+    def pattern_parts
       out = Array.new(0) { "" }
       plain = +""
       @kinds.each_with_index do |kind, i|
@@ -109,7 +109,7 @@ module Cybertrain
 
     # Each way to write it: with and without every optional part.
     # @return [Array<RoutePattern>] itself alone, where it has none
-    def variants
+    def pattern_variants
       open = @kinds.index(OPEN)
       return [self] if open.nil?
 
@@ -127,7 +127,7 @@ module Cybertrain
       end
       with = without_range(open, open, close, close)
       without = without_range(open, close, close, close)
-      with.variants + without.variants
+      with.pattern_variants + without.pattern_variants
     end
 
     # The source of the Regexp the whole path matches, as Rails' Journey
@@ -139,7 +139,7 @@ module Cybertrain
       # `format: false` is for; between other text it is Rails' always.
       value = extension.empty? && by_parts? ? "[^/]+" : VALUE
       # A glob leaves an extension what the rest of the path needs.
-      rest = extension.empty? && !name?("format") ? "(?m:.+)" : "(?m:.+?)"
+      rest = extension.empty? && !segment?("format") ? "(?m:.+)" : "(?m:.+?)"
       out = +"\\A"
       @kinds.each_with_index do |kind, i|
         text = @texts[i]
@@ -162,7 +162,7 @@ module Cybertrain
     # name, and an optional part that lacks one is left out.
     # @param values [Hash{String => String}]
     # @return [String]
-    def written(values)
+    def text_with(values)
       outer = Array.new(0) { "" }
       whole = Array.new(0) { true }
       out = +""
@@ -227,7 +227,7 @@ module Cybertrain
 
     # Rails' scanner: a name is letters, digits and "_"; a "*" begins one
     # only where text does not run on ("a*b" is text).
-    def scan(text)
+    def read_text(text)
       i = 0
       depth = 0
       fresh = true

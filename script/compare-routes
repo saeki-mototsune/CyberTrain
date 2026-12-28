@@ -97,7 +97,8 @@ RAILS_TABLE = <<~'RUBY'
 
     # `to:` of a resource is left among its defaults, by an oversight; the
     # parts of a URL a constraint names are there for the helpers' host.
-    kept = route.defaults.except(:controller, :action, :to, :subdomain, :domain, :host, :protocol, :port).compact
+    kept = route.defaults.except(:controller, :action, :to, :subdomain, :domain, :host).compact
+    kept = kept.except(*(%i[protocol port] & route.constraints.keys))
     kept = kept.reject { |_, value| value == false }.map { |key, value| "#{key}=#{value}" }.sort.join("&")
     verb = route.verb.empty? ? "ANY" : route.verb
     asked = route.path.requirements.except(:controller, :action)

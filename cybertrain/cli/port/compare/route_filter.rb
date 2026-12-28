@@ -17,7 +17,7 @@ module Cybertrain
           def covers?(pattern) = self.class.variants(pattern).any? { |variant| meet?(variant.scan(TOKEN)) }
 
           # The pattern with and without each of its optional parts.
-          def self.variants(pattern) = RoutePattern.new(pattern).variants.map(&:pattern_text).uniq
+          def self.variants(pattern) = RoutePattern.new(pattern).pattern_variants.map(&:pattern_text).uniq
 
           private
 

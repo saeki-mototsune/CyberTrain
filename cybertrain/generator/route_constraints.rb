@@ -259,7 +259,7 @@ module Cybertrain
       end
 
       # Whether pattern has a `:name` or `*name`, a segment or a part of one.
-      def spec_segment?(pattern, name) = RoutePattern.new(pattern).name?(name)
+      def spec_segment?(pattern, name) = RoutePattern.new(pattern).segment?(name)
 
       # Gives a spec just drawn what scope asks and gives: each segment
       # pattern whose name is a segment of the route, the request condition,

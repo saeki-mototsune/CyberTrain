@@ -72,9 +72,9 @@ module Cybertrain
       # than text and whole segments, or a segment with a default.
       def drawn_path?
         drawn = RoutePattern.new(@pattern)
-        return false if drawn.names.size != @helper_args.size
+        return false if drawn.segment_names.size != @helper_args.size
 
-        !drawn.by_parts? || drawn.names.any? { |name| @defaults_source.include?("_param(#{name.inspect}") }
+        !drawn.by_parts? || drawn.segment_names.any? { |name| @defaults_source.include?("_param(#{name.inspect}") }
       end
 
       # The arguments its helpers cannot do without.
@@ -82,7 +82,7 @@ module Cybertrain
         return @helper_args unless drawn_path?
 
         drawn = RoutePattern.new(@pattern)
-        names = drawn.names
+        names = drawn.segment_names
         needed = drawn.required_names.reject { |name| @defaults_source.include?("_param(#{name.inspect}") }
         needed.map { |name| @helper_args[names.index(name).to_i].to_s }
       end

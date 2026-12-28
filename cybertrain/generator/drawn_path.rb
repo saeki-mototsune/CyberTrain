@@ -17,7 +17,7 @@ module Cybertrain
       def initialize(pattern, target)
         @drawn_pattern = RoutePattern.new(pattern)
         @target = target
-        @names = @drawn_pattern.names
+        @names = @drawn_pattern.segment_names
         @required = @drawn_pattern.required_names
         @default_names = Array.new(0) { "" }
         @default_values = Array.new(0) { "" }
@@ -49,7 +49,7 @@ module Cybertrain
 
       # The path for a helper's arguments, a Hash among them read as options.
       # @return [String]
-      def path(args, options)
+      def drawn_path(args, options)
         count = args.size
         count -= 1 while count > 0 && args[count - 1].nil?
         rest = NO_OPTIONS.dup
@@ -64,8 +64,8 @@ module Cybertrain
         options.each { |key, value| rest[key] = value }
         values = { "" => "" }
         values.delete("")
-        named(rest, values)
-        in_order(args, count, values)
+        values_by_name(rest, values)
+        values_in_order(args, count, values)
         # An option that says what the default does is no query parameter.
         taken = @names.dup
         rest.each do |key, value|
@@ -77,7 +77,7 @@ module Cybertrain
           rest["format"] = rest[:format]
           rest.delete(:format)
         end
-        Gen.path_with__routes(write(values, @takes_format && !rest[:format].nil?), rest, taken, false)
+        Gen.path_with__routes(write_path(values, @takes_format && !rest[:format].nil?), rest, taken, false)
       end
 
       # The names of an action's Hash (`url_for action: :show, id: 1`) this
@@ -93,7 +93,7 @@ module Cybertrain
 
       # The path of an action's Hash; what it lacks is the request's own,
       # an optional part only before one that is given.
-      def fill(rest, recall)
+      def path_from(rest, recall)
         values = { "" => "" }
         values.delete("")
         kept = false
@@ -105,7 +105,7 @@ module Cybertrain
             values[name] = recall[name].to_s
           end
         end
-        write(values, false)
+        write_path(values, false)
       end
 
       private
@@ -115,7 +115,7 @@ module Cybertrain
         at.nil? ? "" : @default_values[at]
       end
 
-      def named(rest, values)
+      def values_by_name(rest, values)
         rest.each do |key, value|
           next unless key.is_a?(Symbol)
 
@@ -128,7 +128,7 @@ module Cybertrain
       end
 
       # Fewer values than segments: those with a default are passed over.
-      def in_order(args, count, values)
+      def values_in_order(args, count, values)
         given = Array.new(0) { 0 }
         i = 0
         while i < count
@@ -151,11 +151,11 @@ module Cybertrain
 
       # `whole`: an extension follows, before which Rails leaves out no part
       # that has its default.
-      def write(values, whole)
+      def write_path(values, whole)
         @default_names.each_with_index do |name, i|
           values[name] = @default_values[i] if @names.include?(name) && !values.key?(name)
         end
-        missing = @required.reject { |name| allowed?(name, values[name].to_s) }
+        missing = @required.reject { |name| value_allowed?(name, values[name].to_s) }
         no_route!(values, missing) unless missing.empty?
         @names.reverse_each do |name|
           break if whole
@@ -173,13 +173,13 @@ module Cybertrain
         values.each do |name, value|
           next if value.empty?
 
-          out[name] = @drawn_pattern.glob?(name) ? Gen.glob_segment(value) : Router.escape_segment(value)
+          out[name] = @drawn_pattern.glob_name?(name) ? Gen.glob_segment(value) : Router.escape_segment(value)
         end
-        Gen.rooted__routes(@drawn_pattern.written(out))
+        Gen.rooted__routes(@drawn_pattern.text_with(out))
       end
 
-      def allowed?(name, value)
-        return false if value.empty? || (@drawn_pattern.glob?(name) && value.count("/") == value.size)
+      def value_allowed?(name, value)
+        return false if value.empty? || (@drawn_pattern.glob_name?(name) && value.count("/") == value.size)
 
         at = @asked_names.index(name)
         at.nil? || @asked_patterns[at].match?(value)

@@ -35,8 +35,8 @@ end
 test "the parts of a pattern" do
   ["/posts/:id", "/@:name", "/:year-:month", "/files/*path/edit", "/posts(/:page)", "/a(/b(/:c))/d", "/x\\:y", "/a*b"].each do |text|
     pattern = Cybertrain::RoutePattern.new(text)
-    puts "#{text}: #{pattern.names.join(",")} #{pattern.required_names.join(",")} " \
-         "#{pattern.by_parts? ? "whole" : "text"} #{pattern.variants.map { |one| one.pattern_text }.join(" ")}"
+    puts "#{text}: #{pattern.segment_names.join(",")} #{pattern.required_names.join(",")} " \
+         "#{pattern.by_parts? ? "whole" : "text"} #{pattern.pattern_variants.map { |one| one.pattern_text }.join(" ")}"
   end
   puts ["/posts/", "//a//b", "/posts/(:id)", "(:locale)", "/(:l)/x", ""].map { |text| Cybertrain::RoutePattern.tidy(text) }.join(" ")
   puts ["/:", "/a(", "/a)", "/*"].map { |text| Cybertrain::RoutePattern.new(text).pattern_problem }.join("; ")
@@ -87,7 +87,7 @@ NO = { page: 2 }
 NO.clear
 
 def written(path, args, options = NO)
-  path.path(args, options)
+  path.drawn_path(args, options)
 rescue ArgumentError => e
   e.message
 end
@@ -145,10 +145,10 @@ PATTERNS = ["/@:name", "/:id.png", "/:year-:month", "/files/*path/edit", "/posts
 # "same", "raised", or "other": the path means other values in Rails too,
 # since one of them holds what ends the segment.
 def there_and_back(pattern, values)
-  names = Cybertrain::RoutePattern.new(pattern).names
+  names = Cybertrain::RoutePattern.new(pattern).segment_names
   path = Cybertrain::Gen::DrawnPath.new(pattern, "a#b")
   begin
-    text = path.path(values, NO)
+    text = path.drawn_path(values, NO)
   rescue ArgumentError
     return "raised"
   end
@@ -158,7 +158,7 @@ def there_and_back(pattern, values)
   names.each_with_index do |name, i|
     given = values[i].to_s
     # A glob has no empty parts.
-    given = given.split("/").reject { |part| part.empty? }.join("/") if path.drawn_pattern.glob?(name)
+    given = given.split("/").reject { |part| part.empty? }.join("/") if path.drawn_pattern.glob_name?(name)
     same = false if !found.nil? && found[name].to_s != given
   end
   return "same" if same
@@ -174,7 +174,7 @@ end
 test "what the router reads of a helper's path is what the helper was given" do
   dice = Dice.new(20_261_228)
   PATTERNS.each do |pattern|
-    size = Cybertrain::RoutePattern.new(pattern).names.size
+    size = Cybertrain::RoutePattern.new(pattern).segment_names.size
     counts = [0, 0, 0]
     200.times do
       values = Array.new(0) { "" }

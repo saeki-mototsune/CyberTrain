@@ -79,22 +79,22 @@ module Gen
       case name
       when "root_path" then Cybertrain::Gen.with_options("/", options)
       when "root_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/", options), options)
-      when "nick_path" then PATH_nick.path(args, options)
-      when "nick_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_nick.path(args, options), options)
-      when "picture_path" then PATH_picture.path(args, options)
-      when "picture_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_picture.path(args, options), options)
-      when "archive_path" then PATH_archive.path(args, options)
-      when "archive_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_archive.path(args, options), options)
-      when "list_path" then PATH_list.path(args, options)
-      when "list_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_list.path(args, options), options)
-      when "about_path" then PATH_about.path(args, options)
-      when "about_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_about.path(args, options), options)
+      when "nick_path" then PATH_nick.drawn_path(args, options)
+      when "nick_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_nick.drawn_path(args, options), options)
+      when "picture_path" then PATH_picture.drawn_path(args, options)
+      when "picture_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_picture.drawn_path(args, options), options)
+      when "archive_path" then PATH_archive.drawn_path(args, options)
+      when "archive_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_archive.drawn_path(args, options), options)
+      when "list_path" then PATH_list.drawn_path(args, options)
+      when "list_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_list.drawn_path(args, options), options)
+      when "about_path" then PATH_about.drawn_path(args, options)
+      when "about_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_about.drawn_path(args, options), options)
       when "edit_file_path" then Cybertrain::Gen.with_options("/files/#{Cybertrain::Gen.glob_segment(args[0])}/edit", options)
       when "edit_file_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/files/#{Cybertrain::Gen.glob_segment(args[0])}/edit", options), options)
       when "file_path" then Cybertrain::Gen.with_options("/files/#{Cybertrain::Gen.glob_segment(args[0])}", options)
       when "file_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/files/#{Cybertrain::Gen.glob_segment(args[0])}", options), options)
-      when "always_path" then PATH_always.path(args, options)
-      when "always_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_always.path(args, options), options)
+      when "always_path" then PATH_always.drawn_path(args, options)
+      when "always_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_always.drawn_path(args, options), options)
       when "report_path" then Cybertrain::Gen.with_options("/report", options)
       when "report_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/report", options), options)
       when "any_path" then Cybertrain::Gen.with_options("/any", options)
@@ -143,7 +143,7 @@ module Gen
     end
 
     def nick_path(nick = nil, options = {})
-      ::Gen::Routes::PATH_nick.path([nick], options)
+      ::Gen::Routes::PATH_nick.drawn_path([nick], options)
     end
 
     def nick_url(nick = nil, options = {})
@@ -151,7 +151,7 @@ module Gen
     end
 
     def picture_path(nick = nil, id = nil, options = {})
-      ::Gen::Routes::PATH_picture.path([nick, id], options)
+      ::Gen::Routes::PATH_picture.drawn_path([nick, id], options)
     end
 
     def picture_url(nick = nil, id = nil, options = {})
@@ -159,7 +159,7 @@ module Gen
     end
 
     def archive_path(year = nil, month = nil, options = {})
-      ::Gen::Routes::PATH_archive.path([year, month], options)
+      ::Gen::Routes::PATH_archive.drawn_path([year, month], options)
     end
 
     def archive_url(year = nil, month = nil, options = {})
@@ -167,7 +167,7 @@ module Gen
     end
 
     def list_path(page = nil, options = {})
-      ::Gen::Routes::PATH_list.path([page], options)
+      ::Gen::Routes::PATH_list.drawn_path([page], options)
     end
 
     def list_url(page = nil, options = {})
@@ -175,7 +175,7 @@ module Gen
     end
 
     def about_path(locale = nil, options = {})
-      ::Gen::Routes::PATH_about.path([locale], options)
+      ::Gen::Routes::PATH_about.drawn_path([locale], options)
     end
 
     def about_url(locale = nil, options = {})
@@ -199,7 +199,7 @@ module Gen
     end
 
     def always_path(format = nil, options = {})
-      ::Gen::Routes::PATH_always.path([format], options)
+      ::Gen::Routes::PATH_always.drawn_path([format], options)
     end
 
     def always_url(format = nil, options = {})

@@ -42,7 +42,7 @@ module Cybertrain
       # missing or has a constraint: then the path is matched as one text,
       # by the Regexp Rails would make.
       @by_text = !@drawn.by_parts?
-      @segments = @by_text ? Array.new(0) { "" } : @drawn.parts
+      @segments = @by_text ? Array.new(0) { "" } : @drawn.pattern_parts
       @name = name
       @handler = handler
       @takes_format = takes_format
@@ -134,7 +134,7 @@ module Cybertrain
     # and the extension is what it leaves.
     def constrain(name, pattern)
       src = pattern.source
-      if src.start_with?("\\A(?:") && src.end_with?(")\\z") && @drawn.name?(name)
+      if src.start_with?("\\A(?:") && src.end_with?(")\\z") && @drawn.segment?(name)
         @asked_names << name
         @asked_sources << Route.group_source(src[5, src.size - 8].to_s, pattern.options)
       else
@@ -210,7 +210,7 @@ module Cybertrain
     def linkable?
       return false if @verb != "GET" || @checks_request
 
-      @drawn.literal?
+      @drawn.all_text?
     end
 
     def takes_verb?(verb)
