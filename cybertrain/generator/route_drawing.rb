@@ -12,6 +12,10 @@ module Cybertrain
       STANDARD_ACTIONS = ["index", "create", "new", "edit", "show", "update", "destroy"]
       # A singular resource has no index; Rails draws `new` before `show`.
       SINGULAR_ACTIONS = ["create", "new", "edit", "show", "update", "destroy"]
+      STANDARD_VERBS = {
+        "index" => "GET", "create" => "POST", "new" => "GET", "edit" => "GET", "show" => "GET",
+        "update" => "PATCH PUT", "destroy" => "DELETE"
+      }.freeze
       # Those Rails gives the path of their scope itself, in a member,
       # collection or new block.
       CANONICAL_ACTIONS = ["index", "create", "new", "show", "update", "destroy"]
@@ -346,17 +350,14 @@ module Cybertrain
         fresh = method_scope(base, "new")
         member = method_scope(base, "member")
         actions.each do |action|
-          case action
-          when "index" then add_standard(collection, "GET", "index", "", own_format)
-          when "create" then add_standard(collection, "POST", "create", "", own_format)
-          when "new" then add_standard(fresh, "GET", "new", "", own_format)
-          when "edit" then add_standard(member, "GET", "edit", "/#{base.path_word("edit")}", own_format)
-          when "show" then add_standard(member, "GET", "show", "", own_format)
-          when "update"
-            add_standard(member, "PATCH", "update", "", own_format)
-            add_standard(member, "PUT", "update", "", own_format)
-          when "destroy" then add_standard(member, "DELETE", "destroy", "", own_format)
-          end
+          scope = case action
+                  when "index", "create" then collection
+                  when "new" then fresh
+                  else member
+                  end
+          path = action == "edit" ? "/#{base.path_word("edit")}" : ""
+          # One call: the C compiler puts add_standard into each there is.
+          STANDARD_VERBS.fetch(action).split(" ").each { |verb| add_standard(scope, verb, action, path, own_format) }
         end
         nil
       end
