@@ -1106,7 +1106,7 @@ module Cybertrain
           out = {}
           keep.each do |pair|
             case pair
-            when Array then out[hash_key(pair[0])] = pair[1]
+            when Array then out[pair[0]] = pair[1]
             end
           end
           out
