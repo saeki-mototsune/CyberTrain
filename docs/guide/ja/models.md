@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: d9ea70fb8bf8dd0684fdbabe0baac402703ccc3f3fe45f4e937674d5db1c4c0e
+source_sha256: 28fb7baf4e60659188504718093f791311c5f892575a7d5e9846bbe4ffca500b
 ---
 # モデルとデータベース
 
@@ -417,7 +417,7 @@ articles = articles.where(author: author) if author   # 返り値を受け取る
 
 ### 一覧としてのレコード
 
-リレーションは、レコードの一覧が持つメソッドに答えます。どれも `to_a` と同じようにレコードを読み込み、ほとんどが Array を返します：
+リレーションでは、レコードの一覧のメソッドがそのまま使えます。どれも `to_a` と同じようにレコードを読み込み、ほとんどが Array を返します：
 
 ```ruby
 articles = Article.order(:id)
@@ -457,6 +457,7 @@ articles[0, 5]
 | `limit(5).sum(:views)`, `minimum`, `maximum` | すべての行なら `unscope(:limit).sum(:views)`（Rails の答えはこれ）、その 5 行なら `sum_int(:views)` か `pluck(:views).compact.sum` |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | `includes` の代わりに `preload`。Rails の結合（コメントの数だけレコードが出る）なら `eager_load` |
 | `pluck(Arel.sql("title, views"))` | それぞれに `Arel.sql`、または `pluck(:title, :views)` |
+| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`、レコードなら `to_a.group_by(&:state)` |
 | `group(:state).recent`（メソッドがない） | スコープを先に：`recent.group(:state)` |
 | `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
@@ -523,7 +524,7 @@ Comment.joins(:article).pluck("articles.title", :body)  # 結合したテーブ�
 Article.pluck(Arel.sql("LENGTH(title)"))                # SQL。印を付けて渡す
 ```
 
-Rails と同じく、`pluck` はカラムが一つなら平らな Array を、複数なら行ごとの Array を返し、`pick` はその最初の一つ（`LIMIT 1`）か nil を返します。セルは、その属性のリーダーが返すものです：Integer、Float（float と decimal）、`true` / `false`、UTC の Time、Date、enum のラベル、暗号化されたカラムの平文、または nil。`Arel.sql` のセルは、データベースが返したままの値です。レコードは作られず、コールバックも動きません。カラムでない名前は、クエリの前に `ArgumentError` になります。
+Rails と同じく、`pluck` はカラムが一つなら一次元の Array を、複数なら行ごとの Array を返し、`pick` はその最初の一つ（`LIMIT 1`）か nil を返します。セルは、その属性のリーダーが返すものです：Integer、Float（float と decimal）、`true` / `false`、UTC の Time、Date、enum のラベル、暗号化されたカラムの平文、または nil。`Arel.sql` のセルは、データベースが返したままの値です。レコードは作られず、コールバックも動きません。カラムでない名前は、クエリの前に `ArgumentError` になります。
 
 ### 集計
 
@@ -554,8 +555,8 @@ Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite の st
 
 - `group` のあとの `count`、`sum`、`minimum`、`maximum`、`average` は、グループごとの値を持つ Hash を返します。キーは属性のリーダーが返すもの（NULL は nil）で、カラムが複数ならその Array、`belongs_to` ならレコードです。レコードはもう一回のクエリで読み込みます。
 - キーの順序は決まっていません。カラムか値で並べてください。値の名前は `count_all`、`sum_views`、`maximum_created_at` です。`limit` と `offset` はグループの数を絞ります。
-- `where`、`joins`、`order` などは `group` のあとに書けます。スコープと `includes` は前に書きます。MySQL は、グループ化していないカラムでの並べ替えを拒みます。スコープの並び順は `Article.recent.reorder(nil).group(:state)` のように外してください。
-- グループにはレコードがなく、ほかの読み出しもありません：`to_a`、`pluck`、`first` は例外になり、`group` のない `having` も同じです。
+- `where`、`joins`、`order`、`merge` などは `group` のあとに書けます。スコープと `includes` は前に書きます。MySQL は、グループ化していないカラムでの並べ替えを拒みます。スコープの並び順は `Article.recent.reorder(nil).group(:state)` のように外してください。
+- グループにはレコードがなく、ほかの読み出しもありません：`to_a`、`pluck`、`first`、`to_json` は例外になり、`group` のない `having` も同じです。
 - json と暗号化されたカラム、ポリモーフィックな関連、カラムでない名前は `ArgumentError` になります。`regroup` と、一つの String に複数のカラムを書く `group` はありません。
 
 ### 型付きの読み出し
@@ -698,7 +699,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` は `true`、`false`、または句（`lock("FOR SHARE")`）を受けます。`lock!` は Rails と同じく保存待ちの変更があるレコードを拒否します。`with_lock` はすでに開いているトランザクションに参加します。ロックを付けたリレーションでは、行を読むメソッドがその行をロックします：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids`、`exists?` です。`count` や `sum` などの集計はロックしません。
+`lock` は `true`、`false`、または句（`lock("FOR SHARE")`）を受けます。`lock!` は Rails と同じく保存待ちの変更があるレコードを拒否します。`with_lock` はすでに開いているトランザクションに参加します。ロックを付けたリレーションでは、行を読むメソッドがその行をロックします：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids`、`exists?`、`any?`、`empty?`、`include?`、`in_batches` です。`count` や `sum` などの集計と `group` はロックしません。
 
 Rails との違い:
 

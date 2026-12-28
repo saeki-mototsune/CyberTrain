@@ -24,7 +24,7 @@ class Comment < ApplicationRecord
 end
 ```
 
-- `has_many` は子のリレーションを返すので、つなげられます：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。一覧のメソッド（`map`、`first(3)`、[一覧としてのレコード](models.md#the-records-as-a-list)）にも答えます。Array が要るなら `.to_a` を付けます。テンプレートはそのまま Array として繰り返します。
+- `has_many` は子のリレーションを返すので、つなげられます：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。一覧のメソッド（`map`、`first(3)`、[一覧としてのレコード](models.md#the-records-as-a-list)）も使えます。Array が要るなら `.to_a` を付けます。テンプレートはそのまま Array として繰り返します。
 - Rails と同じく `has_many` に書き込めます：`@article.comments.build(body: "x")`、`create`、`create!` は記事のキーから始まります（どのリレーションでも `where` の等号の値から：`Article.where(draft: true).build`）。`find_or_create_by` と `first_or_create` も同じです。`@article.comments << comment` はキーを入れてコメントを保存します。`@article.comments.delete(comment)` は `dependent: :destroy` なら destroy、`:delete_all` なら delete し、それ以外はキーを NULL にします。`@article.comment_ids` は id を読みます。Rails との違い：まだ保存していない記事への `<<` は `ArgumentError` になり（Rails は保存を待ちます）、`<<` はコメントが不正でもリレーションを返し、`delete` は nil を返します（`docs/design.md` D152）。
 - `has_one` は子を一つ読み（複数あれば id で最初のもの）、なければ nil です。外部キーが作るはずの `has_many` の代わりになります。
 - `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。Rails と同じく書き込みもできます：`comment.article = article`（と `Comment.new(article: article)`、`create`、`update`）はキーを設定してレコードを覚え、nil はキーを消します。別のモデルのレコードには `ArgumentError` を上げます。親は先に保存してください。Rails と違い、コメントを保存しても親は保存されず、保存前の親の id は 0 で、`optional: true` ならその 0 がそのまま行に保存されます。リクエストから来た属性では、`article` の下のテキストは無視されます。`article_id` を permit してください。条件にもレコードを書けます：`where(article: article)`。記事の Array や記事のリレーションも渡せます（[条件と検索](models.md#conditions-and-finders)）。モデルのファイルに `def article=` があれば、生成されたものに代わります（`docs/design.md` D230）。

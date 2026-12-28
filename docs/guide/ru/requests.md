@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 92fce0f28438a161cd59b7472f454d5e8c18b55dcbc44aa497c6136918d34ae0
+source_sha256: 485f9ac8a5e4c955a2f2ed7696c12ae4e7d6dacbe440b9fe193e3d353f3ddce1
 ---
 # Запросы
 
@@ -167,8 +167,9 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 
 У relation тоже есть оба метода, для списка его записей. Внутри другого Hash или Array
 `to_json` записи или relation вызывает `ArgumentError`, а Rails пишет все столбцы: опции
-туда не доходят, и столбец, названный в `except:`, был бы показан. Передайте его
-`as_json`:
+туда не доходят, и столбец, названный в `except:`, был бы показан. То же с самим
+`render json: @message`: передайте `@message.as_json`. Внутри другого значения тоже
+передавайте его `as_json`:
 
 ```ruby
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }

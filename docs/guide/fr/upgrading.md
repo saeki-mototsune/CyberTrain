@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: bbba597cff654fc680eb172afe47b7485f33bbca6d956575e437a168c6a65ce8
+source_sha256: 37d61d3bb69ec9a16526d202efe614bc3314b60ba2b9e47c9bd20d095535233f
 ---
 # Mise à jour
 
@@ -403,14 +403,14 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 
 ### Depuis 0.6.1&nbsp;: relations et calculs
 
-**Une méthode de chaînage répond une nouvelle relation**, comme dans Rails, et laisse telle quelle celle sur laquelle elle est appelée ([Une chaîne répond une nouvelle relation](models.md#a-chain-answers-a-new-relation)). 0.6.1 modifiait celle-ci. Un appel dont rien n’utilise la réponse, qui restreignait la relation, ne fait donc plus rien&nbsp;:
+**Une méthode de chaînage renvoie une nouvelle relation**, comme dans Rails, et laisse telle quelle celle sur laquelle elle est appelée ([Une chaîne renvoie une nouvelle relation](models.md#a-chain-answers-a-new-relation)). 0.6.1 modifiait celle-ci. Un appel dont rien n’utilise la réponse, qui restreignait la relation, ne fait donc plus rien&nbsp;:
 
 ```ruby
 articles = Article.recent
 articles.where(draft: false) unless signed_in?   # les brouillons sont maintenant montrés
 ```
 
-Cherchez ces lignes avant toute autre chose, car elles cachent souvent des lignes de la base à ceux qui ne doivent pas les voir. `cybertrain check` les signale sous le nom `relation-result-unused`, avec la ligne à écrire, `articles = articles.where(...)`. Il se tait là où quelque chose peut utiliser la réponse. Lisez donc vous-même les méthodes qui prennent une relation et la restreignent, ainsi que les lignes qui les appellent&nbsp;:
+Cherchez ces lignes avant toute autre chose, car elles cachent souvent des lignes de la base à ceux qui ne doivent pas les voir. `cybertrain check` les signale sous le nom `relation-result-unused`, avec la ligne à écrire, `articles = articles.where(...)`. Il se tait là où quelque chose peut utiliser la réponse. Il ne juge ni `test/` ni les migrations, ni une requête seule sur une classe (`Article.where(...)`). Lisez donc vous-même les méthodes qui prennent une relation et la restreignent, ainsi que les lignes qui les appellent&nbsp;:
 
 ```ruby
 def visible(scope)
@@ -432,7 +432,8 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **La cellule d’une colonne json dans `pluck` et `pick` est la valeur**, un Hash, un Array ou nil, et non plus son texte. Retirez le `JSON.parse`.
 - **`pluck` et `average` après l’`includes` d’un `has_many` ou d’un `has_one` lèvent** `ArgumentError`, de même qu’après `with_attached_*`. Écrivez `preload` à la place d’`includes`, ou `unscope(:includes)` avant l’appel quand un scope le contient.
 - **`distinct.average(:views)` lève une erreur.** C’était la moyenne des valeurs différentes&nbsp;: écrivez `average_sql("DISTINCT views")` pour celle-ci, et retirez `distinct` pour la moyenne de toutes les lignes.
-- **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`. Écrivez-le aussi pour `distinct.count` après le `select` de plusieurs colonnes, qui lève maintenant une erreur.
+- **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`. Après le `select` de plusieurs colonnes, `distinct.count` lève une exception&nbsp;: écrivez `count(:all)`.
+- **`==` sur une relation compare les enregistrements**, dans leur ordre, avec ceux d’une autre relation ou d’un Array, et les charge. Il n’était vrai que pour le même objet&nbsp;: pour cela, écrivez `equal?`.
 - **`a.or(b)` lève une erreur quand b joint ce que a ne joint pas**, comme dans Rails. Les conditions de b s’appliquaient aux lignes de a sans la jointure. Écrivez les jointures des deux côtés.
 - **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`**&nbsp;: `{ article: @article }.to_json`. Écrivez `{ article: @article.as_json }`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
@@ -460,6 +461,7 @@ Scopes et énumérations&nbsp;:
 - **Un scope dont le corps fait plus d’une requête, ou une requête dans un bloc exécuté plusieurs fois, ne restreint plus d’abord la relation.** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` donne les lignes qui répondent à l’une ou l’autre condition&nbsp;; il donnait celles qui répondent à la première et à l’une des deux.
 - **Un scope qui répond nil après une requête** (`find_by(...)`, `where(...).first`) donne la relation telle qu’elle était avant le scope.
 - Une énumération dont les libellés sont une constante définie deux fois, dans une branche, ou modifiée sur place, sous quelque nom que ce soit, arrête gen. Définissez la constante une seule fois.
+- Une relation a maintenant les méthodes d’une liste, dont `join` et `cycle`&nbsp;: aucun scope, ni aucune étiquette d’un enum qui fait un scope, ne peut porter un de leurs [noms](models.md#the-records-as-a-list).
 - `validates!` est maintenant une méthode du modèle&nbsp;: aucun scope ne peut porter ce nom.
 
 Validations&nbsp;:

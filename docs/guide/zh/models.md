@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: d9ea70fb8bf8dd0684fdbabe0baac402703ccc3f3fe45f4e937674d5db1c4c0e
+source_sha256: 28fb7baf4e60659188504718093f791311c5f892575a7d5e9846bbe4ffca500b
 ---
 # 模型与数据库
 
@@ -407,7 +407,7 @@ popular = published.where("views > ?", 100)
 published.count                                # 仍是所有已发布的文章
 
 articles = Article.recent
-articles = articles.where(author: author) if author   # 接住返回值
+articles = articles.where(author: author) if author   # 保留返回值
 @articles = articles.to_a
 ```
 
@@ -455,8 +455,9 @@ articles[0, 5]
 | `find_each(cursor: ...)`, `in_batches(load: true)` | 可用的选项是 `start:`、`finish:`、`order:` 和批的大小 |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `limit(5).sum(:views)`, `minimum`, `maximum` | 所有的行用 `unscope(:limit).sum(:views)`，这也是 Rails 的结果；只要那五行用 `sum_int(:views)` 或 `pluck(:views).compact.sum` |
-| `includes(:comments).pluck(:id)`, `sum`, `average` | 用 `preload` 代替 `includes`；要 Rails 的连接（每条评论出现一次记录）则用 `eager_load` |
+| `includes(:comments).pluck(:id)`, `sum`, `average` | 用 `preload` 代替 `includes`；要 Rails 的连接（每有一条评论，记录就出现一次）则用 `eager_load` |
 | `pluck(Arel.sql("title, views"))` | 每个各写一个 `Arel.sql`，或 `pluck(:title, :views)` |
+| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`；要记录则用 `to_a.group_by(&:state)` |
 | `group(:state).recent`（没有该方法） | 先写 scope：`recent.group(:state)` |
 | `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
@@ -539,7 +540,7 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum` 只接受数值列。布尔列请用 `where(featured: true).count` 计数。
 - 带有 limit 或 offset 的 relation，其 `sum`、`minimum` 和 `maximum` 会抛出异常（[会抛出异常的写法](#forms-that-raise)）。`average` 求的是窗口内各行的平均值，而 Rails 会看所有的行。
 - `average` 接受列名；SQL 请写在 `average_sql("price * quantity")` 中。在 `group` 之后，它与其他聚合一样也接受 `Arel.sql(...)`。
-- 对 `has_many` 或 `has_one` 用了 `includes` 之后，`sum` 和 `average` 与 `pluck` 一样会抛出异常：Rails 在这里会连接该关联，每个子记录都把记录多算一次。请用 `preload`，它不改变任何计算。`includes` 之后的 `count(:state)` 与 Rails 一样，数的是不同的值。
+- 对 `has_many` 或 `has_one` 用了 `includes` 之后，`sum` 和 `average` 与 `pluck` 一样会抛出异常：Rails 在这里会连接该关联，记录有几个子记录，就被计算几次。请用 `preload`，它不改变任何计算。`includes` 之后的 `count(:state)` 与 Rails 一样，数的是不同的值。
 
 ### 分组：`group` 与 `having`
 
@@ -554,8 +555,8 @@ Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite 的 st
 
 - `group` 之后的 `count`、`sum`、`minimum`、`maximum` 和 `average` 返回 Hash，每组一个值。键是该属性的读取方法所返回的值（NULL 为 nil），多列时是这些值的 Array，`belongs_to` 则是记录，由另外一次查询加载。
 - 键的顺序没有保证。请按列或按值排序，值的名字是 `count_all`、`sum_views`、`maximum_created_at`。`limit` 和 `offset` 截取的是组。
-- `where`、`joins`、`order` 等可以写在 `group` 之后。scope 和 `includes` 要写在它之前。MySQL 拒绝按未分组的列排序：请去掉 scope 的排序，`Article.recent.reorder(nil).group(:state)`。
-- 分组没有记录，也没有其他读取方法：对它调用 `to_a`、`pluck` 或 `first` 会抛出异常，没有 `group` 的 `having` 也一样。
+- `where`、`joins`、`order`、`merge` 等可以写在 `group` 之后。scope 和 `includes` 要写在它之前。MySQL 拒绝按未分组的列排序：请去掉 scope 的排序，`Article.recent.reorder(nil).group(:state)`。
+- 分组没有记录，也没有其他读取方法：对它调用 `to_a`、`pluck`、`first` 或 `to_json` 会抛出异常，没有 `group` 的 `having` 也一样。
 - json 列、加密列、多态关联以及不是列的名字会抛出 `ArgumentError`。没有 `regroup`，也不能在一个 String 中给 `group` 写多个列。
 
 ### 带类型的读取方法
@@ -698,7 +699,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` 接受 `true`、`false` 或一个子句（`lock("FOR SHARE")`）；`lock!` 与 Rails 一样拒绝有待保存变更的记录。`with_lock` 会加入已经打开的事务。对加了锁的 relation，读取行的方法会锁住这些行：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids` 和 `exists?`。`count`、`sum` 等聚合不加锁。
+`lock` 接受 `true`、`false` 或一个子句（`lock("FOR SHARE")`）；`lock!` 与 Rails 一样拒绝有待保存变更的记录。`with_lock` 会加入已经打开的事务。对加了锁的 relation，读取行的方法会锁住这些行：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids`、`exists?`、`any?`、`empty?`、`include?` 和 `in_batches`。`count`、`sum` 等聚合以及 `group` 不加锁。
 
 与 Rails 的不同：
 

@@ -831,6 +831,7 @@ messages name what to write:
 | `limit(5).sum(:views)`, `minimum`, `maximum` | `unscope(:limit).sum(:views)` for every row, which is what Rails answers; `sum_int(:views)` or `pluck(:views).compact.sum` for the five |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | `preload` in place of `includes`; `eager_load` for Rails' join, where a record comes once for each comment |
 | `pluck(Arel.sql("title, views"))` | an `Arel.sql` for each: `pluck(:title, :views)` |
+| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`, or `to_a.group_by(&:state)` for the records |
 | `group(:state).recent` (no such method) | the scope first: `recent.group(:state)` |
 | `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
@@ -979,11 +980,11 @@ Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite's strf
 - The keys come in no promised order. Order by the column or by the value,
   whose name is `count_all`, `sum_views`, `maximum_created_at`. `limit` and
   `offset` cut the groups.
-- `where`, `joins`, `order` and the like may follow `group`. A scope and
+- `where`, `joins`, `order`, `merge` and the like may follow `group`. A scope and
   `includes` go before it. MySQL refuses an order by a column that is not
   grouped: take a scope's off, `Article.recent.reorder(nil).group(:state)`.
-- A group has no records and no other reader: `to_a`, `pluck` or `first` on it
-  raises, and so does `having` without a `group`.
+- A group has no records and no other reader: `to_a`, `pluck`, `first` or `to_json`
+  on it raises, and so does `having` without a `group`.
 - A json or encrypted column, a polymorphic association and a name that is no
   column raise `ArgumentError`. `regroup`, and `group` with several columns in one
   String, are not there.
@@ -1213,7 +1214,8 @@ end                                        # => the block's value
 refuses a record with changes to save, as Rails does. `with_lock` joins a
 transaction already open. The methods that read rows of a locked relation lock
 them: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`,
-`pick`, `ids` and `exists?`. `count`, `sum` and the other aggregates do not.
+`pick`, `ids`, `exists?`, `any?`, `empty?`, `include?` and `in_batches`. `count`,
+`sum`, the other aggregates and `group` do not.
 
 What differs from Rails:
 

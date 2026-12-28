@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: bbba597cff654fc680eb172afe47b7485f33bbca6d956575e437a168c6a65ce8
+source_sha256: 37d61d3bb69ec9a16526d202efe614bc3314b60ba2b9e47c9bd20d095535233f
 ---
 # 升级
 
@@ -373,7 +373,7 @@ articles = Article.recent
 articles.where(draft: false) unless signed_in?   # 现在会显示草稿
 ```
 
-请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声。所以，接收 relation 并收窄它的方法，以及调用它们的行，请自己阅读：
+请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声。它也不检查 `test/` 和迁移，以及单独对类的查询（`Article.where(...)`）。所以，接收 relation 并收窄它的方法，以及调用它们的行，请自己阅读：
 
 ```ruby
 def visible(scope)
@@ -395,7 +395,8 @@ visible(articles)             # 不会被报告
 - **`pluck` 和 `pick` 中 json 列的单元格是值**：Hash、Array 或 nil，不再是文本。请去掉 `JSON.parse`。
 - **对 `has_many` 或 `has_one` 用了 `includes` 之后，`pluck` 和 `average` 会抛出** `ArgumentError`，在 `with_attached_*` 之后也一样。请用 `preload` 代替 `includes`；如果它写在 scope 里，请在调用之前加 `unscope(:includes)`。
 - **`distinct.average(:views)` 会抛出异常。** 以前它是不同值的平均：要这个结果请写 `average_sql("DISTINCT views")`；要所有行的平均，请去掉 `distinct`。
-- **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。在 `select` 多列之后，`distinct.count` 现在会抛出异常，同样请写 `count(:all)`。
+- **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。`select` 多列之后的 `distinct.count` 会抛出异常：请写 `count(:all)`。
+- **relation 的 `==` 比较记录**：与另一个 relation 或 Array 比较记录及其顺序，并加载它们。以前只有同一个对象才为 true：要那样比较请写 `equal?`。
 - **b 连接了 a 没有连接的表时，`a.or(b)` 会抛出异常**，与 Rails 一样。以前会在没有该连接的情况下，把 b 的条件用于 a 的行。请在两边都写上连接。
 - **Hash 或 Array 中的记录或 relation 在 `to_json` 时会抛出异常**：`{ article: @article }.to_json`。请写 `{ article: @article.as_json }`，有不该显示的列时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
 - **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
@@ -423,6 +424,7 @@ scope 与枚举：
 - **主体中有不止一个查询，或在会运行多次的块中有查询的 scope，不再先收窄 relation。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` 给出满足任意一个条件的行；以前给出的是满足第一个条件、并且满足两者之一的行。
 - **在查询之后返回 nil 的 scope**（`find_by(...)`、`where(...).first`）给出 scope 之前的 relation。
 - 标签是常量、而该常量设置了两次、在分支中设置或（无论通过哪个名字）就地修改的枚举，会让 gen 停下。请只设置一次。
+- relation 现在有列表的方法，其中包括 `join` 和 `cycle`，所以 scope 以及会生成 scope 的 enum 标签都不能用它们的[名字](models.md#the-records-as-a-list)。
 - `validates!` 现在是模型的方法，所以 scope 不能用这个名字。
 
 校验：

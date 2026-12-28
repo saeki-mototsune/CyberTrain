@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: d9ea70fb8bf8dd0684fdbabe0baac402703ccc3f3fe45f4e937674d5db1c4c0e
+source_sha256: 28fb7baf4e60659188504718093f791311c5f892575a7d5e9846bbe4ffca500b
 ---
 # Modèles et base de données
 
@@ -801,10 +801,10 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - `update_columns` affecte les valeurs, puis exécute un seul UPDATE de ces
   colonnes&nbsp;: aucune validation, aucun callback, `updated_at` intact.
 
-### Une chaîne répond une nouvelle relation
+### Une chaîne renvoie une nouvelle relation
 
 Comme dans Rails, chaque méthode de chaînage (`where`, `order`, `limit`, `includes`, un
-scope) répond une nouvelle relation et laisse telle quelle celle sur laquelle elle est
+scope) renvoie une nouvelle relation et laisse telle quelle celle sur laquelle elle est
 appelée&nbsp;:
 
 ```ruby
@@ -885,6 +885,7 @@ la plupart des messages disent quoi écrire&nbsp;:
 | `limit(5).sum(:views)`, `minimum`, `maximum` | `unscope(:limit).sum(:views)` pour toutes les lignes, ce que répond Rails&nbsp;; `sum_int(:views)` ou `pluck(:views).compact.sum` pour les cinq |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | `preload` à la place d’`includes`&nbsp;; `eager_load` pour la jointure de Rails, où un enregistrement vient une fois par commentaire |
 | `pluck(Arel.sql("title, views"))` | un `Arel.sql` pour chacune&nbsp;: `pluck(:title, :views)` |
+| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`, ou `to_a.group_by(&:state)` pour les enregistrements |
 | `group(:state).recent` (cette méthode n’existe pas) | le scope d’abord&nbsp;: `recent.group(:state)` |
 | `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
@@ -1042,11 +1043,11 @@ Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # le strftime d
 - L’ordre des clés n’est pas garanti. Triez par la colonne ou par la valeur, qui
   s’appelle `count_all`, `sum_views`, `maximum_created_at`. `limit` et `offset`
   coupent la liste des groupes.
-- `where`, `joins`, `order` et leurs semblables peuvent suivre `group`. Un scope et
+- `where`, `joins`, `order`, `merge` et leurs semblables peuvent suivre `group`. Un scope et
   `includes` se placent avant. MySQL refuse un tri par une colonne qui n’est pas
   groupée&nbsp;: retirez celui d’un scope, `Article.recent.reorder(nil).group(:state)`.
-- Un groupe n’a pas d’enregistrements ni d’autre lecteur&nbsp;: `to_a`, `pluck` ou `first`
-  y lèvent une erreur, tout comme `having` sans `group`.
+- Un groupe n’a pas d’enregistrements ni d’autre lecteur&nbsp;: `to_a`, `pluck`, `first` ou
+  `to_json` y lèvent une erreur, tout comme `having` sans `group`.
 - Une colonne json ou chiffrée, une association polymorphe et un nom qui n’est pas
   une colonne lèvent `ArgumentError`. `regroup`, et `group` avec plusieurs colonnes
   dans une seule String, n’existent pas.
@@ -1226,7 +1227,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` prend `true`, `false` ou une clause (`lock("FOR SHARE")`) ; `lock!` refuse, comme Rails, un enregistrement qui a des changements à sauvegarder. `with_lock` rejoint une transaction déjà ouverte. Sur une relation verrouillée, les méthodes qui lisent des lignes les verrouillent&nbsp;: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids` et `exists?`. `count`, `sum` et les autres agrégats ne verrouillent rien.
+`lock` prend `true`, `false` ou une clause (`lock("FOR SHARE")`) ; `lock!` refuse, comme Rails, un enregistrement qui a des changements à sauvegarder. `with_lock` rejoint une transaction déjà ouverte. Sur une relation verrouillée, les méthodes qui lisent des lignes les verrouillent&nbsp;: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids`, `exists?`, `any?`, `empty?`, `include?` et `in_batches`. `count`, `sum`, les autres agrégats et `group` ne verrouillent rien.
 
 Ce qui diffère de Rails :
 

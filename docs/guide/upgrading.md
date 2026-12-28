@@ -828,7 +828,8 @@ articles.where(draft: false) unless signed_in?   # now the drafts are shown
 Look for these lines before anything else, since they often keep rows from people
 who must not see them. `cybertrain check` reports them as `relation-result-unused`
 with the line to write, `articles = articles.where(...)`. It says nothing
-where something may use the answer. So read by hand the methods that take a
+where something may use the answer. It does not judge `test/` or migrations, nor a query
+alone on a class (`Article.where(...)`). So read by hand the methods that take a
 relation and narrow it, and the lines that call them:
 
 ```ruby
@@ -867,8 +868,11 @@ work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
   for the average of every row.
 - **`count` after `select` of one column leaves out the rows where it is NULL**, and
   counts the different values with `distinct`. It counted every row:
-  write `count(:all)`. Write it too for `distinct.count` after a `select` of several
-  columns, which raises now.
+  write `count(:all)`. After `select` of several columns, `distinct.count` raises:
+  write `count(:all)`.
+- **`==` of a relation compares the records**, in their order, with those of another
+  relation or of an Array, and loads them. It was true for the same object only: for
+  that, write `equal?`.
 - **`a.or(b)` raises when b joins what a does not**, as in Rails. It put b's
   conditions on a's rows without the join. Write the joins on both.
 - **A record or a relation inside a Hash or an Array raises in `to_json`**:
@@ -927,6 +931,9 @@ Scopes and enums:
   the scope (`find_by(...)`, `where(...).first`).
 - An enum whose labels are a constant that is set twice, in a branch, or changed
   in place, by whatever name, stops gen. Set the constant once.
+- A relation has the methods of a list now, `join` and `cycle` among them, so no scope
+  and no label of an enum that makes a scope can have one of their
+  [names](models.md#the-records-as-a-list).
 - `validates!` is a method of the model now, so no scope can have the name.
 
 Validations:

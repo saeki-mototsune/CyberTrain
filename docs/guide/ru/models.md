@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: d9ea70fb8bf8dd0684fdbabe0baac402703ccc3f3fe45f4e937674d5db1c4c0e
+source_sha256: 28fb7baf4e60659188504718093f791311c5f892575a7d5e9846bbe4ffca500b
 ---
 # Модели и база данных
 
@@ -766,10 +766,10 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 - `update_columns` присваивает значения, затем выполняет один UPDATE этих
   столбцов: без валидаций, без колбэков, `updated_at` не меняется.
 
-### Цепочка отвечает новым relation
+### Цепочка возвращает новый relation
 
-Как в Rails, каждый метод цепочки (`where`, `order`, `limit`, `includes`, скоуп) отвечает
-новым relation, а тот, на котором он вызван, оставляет прежним:
+Как в Rails, каждый метод цепочки (`where`, `order`, `limit`, `includes`, скоуп) возвращает
+новый relation, а тот, на котором он вызван, оставляет прежним:
 
 ```ruby
 published = Article.where(state: "published")
@@ -847,6 +847,7 @@ articles[0, 5]
 | `limit(5).sum(:views)`, `minimum`, `maximum` | `unscope(:limit).sum(:views)` для всех строк, как отвечает Rails; `sum_int(:views)` или `pluck(:views).compact.sum` для этих пяти |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | `preload` вместо `includes`; `eager_load` для соединения, как в Rails, где запись приходит по разу на каждый комментарий |
 | `pluck(Arel.sql("title, views"))` | свой `Arel.sql` для каждого: `pluck(:title, :views)` |
+| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys` или `to_a.group_by(&:state)` для записей |
 | `group(:state).recent` (такого метода нет) | сначала скоуп: `recent.group(:state)` |
 | `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
@@ -989,16 +990,16 @@ Article.group(:state).order(count_all: :desc).limit(3).count
 Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # strftime SQLite
 ```
 
-- После `group` методы `count`, `sum`, `minimum`, `maximum` и `average` отвечают Hash со
+- После `group` методы `count`, `sum`, `minimum`, `maximum` и `average` возвращают Hash со
   значением для каждой группы. Ключ — то, что отвечает читатель атрибута (nil для NULL),
   Array таких значений для нескольких столбцов, а для `belongs_to` — запись, которую
   загружает ещё один запрос.
 - Порядок ключей не гарантирован. Сортируйте по столбцу или по значению, имя которого —
   `count_all`, `sum_views`, `maximum_created_at`. `limit` и `offset` отбирают группы.
-- `where`, `joins`, `order` и подобные могут идти после `group`. Скоуп и `includes`
+- `where`, `joins`, `order`, `merge` и подобные могут идти после `group`. Скоуп и `includes`
   ставятся до него. MySQL отвергает порядок по столбцу, которого нет в группировке:
   снимите порядок скоупа, `Article.recent.reorder(nil).group(:state)`.
-- У группы нет записей и других методов чтения: `to_a`, `pluck` или `first` на ней
+- У группы нет записей и других методов чтения: `to_a`, `pluck`, `first` или `to_json` на ней
   вызывают ошибку, как и `having` без `group`.
 - Столбец json или зашифрованный столбец, полиморфная ассоциация и имя, которое не
   является столбцом, вызывают `ArgumentError`. `regroup` и `group` с несколькими
@@ -1174,7 +1175,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции. У relation с блокировкой методы, которые читают строки, блокируют их: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids` и `exists?`. `count`, `sum` и другие агрегаты ничего не блокируют.
+`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции. У relation с блокировкой методы, которые читают строки, блокируют их: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids`, `exists?`, `any?`, `empty?`, `include?` и `in_batches`. `count`, `sum`, другие агрегаты и `group` ничего не блокируют.
 
 Отличия от Rails:
 

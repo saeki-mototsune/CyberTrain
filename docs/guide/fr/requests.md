@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 92fce0f28438a161cd59b7472f454d5e8c18b55dcbc44aa497c6136918d34ae0
+source_sha256: 485f9ac8a5e4c955a2f2ed7696c12ae4e7d6dacbe440b9fe193e3d353f3ddce1
 ---
 # Requêtes
 
@@ -172,8 +172,9 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 Une relation a ces deux méthodes aussi, pour la liste de ses enregistrements. Dans un
 autre Hash ou un Array, le `to_json` d’un enregistrement ou d’une relation lève
 `ArgumentError`, là où Rails écrit toutes les colonnes&nbsp;: les options n’arrivent pas
-jusque-là, et une colonne que nomme `except:` serait donc montrée. Donnez son
-`as_json`&nbsp;:
+jusque-là, et une colonne que nomme `except:` serait donc montrée. De même pour
+`render json: @message` lui-même&nbsp;: donnez `@message.as_json`. Dans une autre valeur,
+donnez aussi son `as_json`&nbsp;:
 
 ```ruby
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }

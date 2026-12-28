@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 92fce0f28438a161cd59b7472f454d5e8c18b55dcbc44aa497c6136918d34ae0
+source_sha256: 485f9ac8a5e4c955a2f2ed7696c12ae4e7d6dacbe440b9fe193e3d353f3ddce1
 ---
 # リクエスト
 
@@ -164,7 +164,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
-リレーションにもこの二つがあり、レコードの一覧になります。別の Hash や Array の中にあるレコードやリレーションの `to_json` は `ArgumentError` になります。Rails はそこですべてのカラムを書き出します：オプションがそこまで届かないので、`except:` に書いたカラムまで見えてしまうからです。`as_json` の結果を渡してください：
+リレーションにもこの二つがあり、レコードの一覧になります。別の Hash や Array の中にあるレコードやリレーションの `to_json` は `ArgumentError` になります。Rails ならすべてのカラムを書き出すところですが、オプションがそこまで届かず、`except:` に書いたカラムまで出てしまうため、ここでは例外にしています。`render json: @message` そのものも同じで、`@message.as_json` を渡します。`as_json` の結果を渡してください：
 
 ```ruby
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }

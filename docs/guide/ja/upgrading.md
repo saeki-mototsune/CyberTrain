@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: bbba597cff654fc680eb172afe47b7485f33bbca6d956575e437a168c6a65ce8
+source_sha256: 37d61d3bb69ec9a16526d202efe614bc3314b60ba2b9e47c9bd20d095535233f
 ---
 # アップグレード
 
@@ -366,14 +366,14 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 ### 0.6.1 から：リレーションと計算
 
-**つなぐメソッドは新しいリレーションを返し**、Rails と同じく、呼び出したリレーションはそのまま残します（[つなぐと新しいリレーションになる](models.md#a-chain-answers-a-new-relation)）。0.6.1 では、呼び出したリレーション自体が変わりました。そのため、返り値をどこでも使わない呼び出しは、以前はリレーションを絞っていましたが、今は何もしません：
+**つなぐメソッドは新しいリレーションを返し**、Rails と同じく、呼び出したリレーションはそのまま残します（[つなぐと新しいリレーションになる](models.md#a-chain-answers-a-new-relation)）。0.6.1 では、呼び出したリレーション自体を変更していました。そのため、返り値をどこでも使わない呼び出しは、以前はリレーションを絞っていましたが、今は何もしません：
 
 ```ruby
 articles = Article.recent
 articles.where(draft: false) unless signed_in?   # 今は下書きも表示される
 ```
 
-このような行は、見せてはならない行を隠していることが多いので、何よりも先に探してください。`cybertrain check` は `relation-result-unused` として報告し、書くべき行 `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません。リレーションを受け取って絞るメソッドと、それを呼ぶ行は、自分で読んでください：
+このような行は、見せてはならない行を隠していることが多いので、何よりも先に探してください。`cybertrain check` は `relation-result-unused` として報告し、書くべき行 `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません。`test/` とマイグレーション、クラスに対するクエリだけの行（`Article.where(...)`）も調べません。リレーションを受け取って絞るメソッドと、それを呼ぶ行は、自分で読んでください：
 
 ```ruby
 def visible(scope)
@@ -395,7 +395,8 @@ visible(articles)             # 報告されない
 - **json カラムの `pluck` と `pick` のセルは値です**：Hash、Array、nil で、テキストではなくなりました。`JSON.parse` を外してください。
 - **`has_many` か `has_one` を `includes` したあとの `pluck` と `average`** は `ArgumentError` になります。`with_attached_*` のあとも同じです。`includes` の代わりに `preload` と書くか、スコープに含まれているなら呼び出しの前に `unscope(:includes)` を付けてください。
 - **`distinct.average(:views)` は例外になります。** 以前は異なる値の平均でした：それには `average_sql("DISTINCT views")` と書き、すべての行の平均なら `distinct` を外してください。
-- **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。複数のカラムの `select` のあとの `distinct.count` は例外になるようになったので、そこにも `count(:all)` と書いてください。
+- **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。複数のカラムの `select` のあとの `distinct.count` は例外になります。`count(:all)` と書いてください。
+- **リレーションの `==` はレコードを比べます。** 別のリレーションや Array と、レコードとその並びを比べ、そのために読み込みます。以前は同じオブジェクトのときだけ true でした：それには `equal?` と書いてください。
 - **`a.or(b)` は、a が結合していないものを b が結合していると例外になります。** Rails と同じです。以前は、b の条件を結合なしのまま a の行に当てていました。結合は両方に書いてください。
 - **Hash や Array の中のレコードやリレーションは、`to_json` で例外になります**：`{ article: @article }.to_json`。`{ article: @article.as_json }` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
@@ -423,6 +424,7 @@ visible(articles)             # 報告されない
 - **本体が二つ以上のクエリを作るか、何度も走るブロックの中でクエリを作るスコープは、先にリレーションを絞らなくなりました。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` は、どちらかに合う行を返します。これまでは、一つめに合い、かつどちらかに合う行でした。
 - **クエリのあとで nil を返すスコープ**（`find_by(...)`、`where(...).first`）は、スコープの前のリレーションを返します。
 - ラベルが定数で、その定数を二度設定するか、分岐の中で設定するか、（どの名前を通してでも）その場で変える enum は gen を止めます。定数は一度だけ設定してください。
+- リレーションには一覧のメソッドがあり、`join` と `cycle` もその一つです。そのため、スコープにも、スコープを作る enum のラベルにも、その[名前](models.md#the-records-as-a-list)は使えません。
 - `validates!` はモデルのメソッドになったので、スコープの名前には使えません。
 
 バリデーション：

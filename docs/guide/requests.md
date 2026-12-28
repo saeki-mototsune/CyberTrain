@@ -232,7 +232,8 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 A relation has both too, for a list of its records. Inside another Hash or an
 Array, `to_json` of a record or a relation raises `ArgumentError`, where Rails
 writes every column: the options do not reach it there, so a column that
-`except:` names would be shown. Give its `as_json`:
+`except:` names would be shown. So does `render json: @message` itself: give
+`@message.as_json`. Inside another value give its `as_json` too:
 
 ```ruby
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }

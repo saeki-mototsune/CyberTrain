@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 92fce0f28438a161cd59b7472f454d5e8c18b55dcbc44aa497c6136918d34ae0
+source_sha256: 485f9ac8a5e4c955a2f2ed7696c12ae4e7d6dacbe440b9fe193e3d353f3ddce1
 ---
 # 请求
 
@@ -157,7 +157,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
-relation 也有这两个方法，给出其记录的列表。在另一个 Hash 或 Array 之中，记录或 relation 的 `to_json` 会抛出 `ArgumentError`，而 Rails 会写出每一列：选项传不到那里，`except:` 指名的列就会显示出来。请给出它的 `as_json`：
+relation 也有这两个方法，给出其记录的列表。在另一个 Hash 或 Array 之中，记录或 relation 的 `to_json` 会抛出 `ArgumentError`，而 Rails 会写出每一列：选项传不到那里，`except:` 指名的列就会显示出来。`render json: @message` 本身也一样：请给出 `@message.as_json`。在另一个值之中也请给出它的 `as_json`：
 
 ```ruby
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }

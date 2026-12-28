@@ -1,5 +1,5 @@
 ---
-source_sha256: b55a286232c9e28f0d9c6a0bc5f97f8e478e835647932f5a8d630ad3008f48cf
+source_sha256: 1d72ca1f21e9adbdd7c313dfc303ca0284c7467f4105a3d0ef33d7f0d30f3647
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -226,7 +226,7 @@ Un appel dans un `begin` dont le `rescue` reçoit l’erreur donne un avertissem
 `Article.order(:titel).count` compte sans regarder l’ordre, et `Article.where(titel: [])` ne trouve aucune ligne sans regarder la colonne. Rien ne lève d’exception&nbsp;: un nom faux dans une telle requête donne donc un avertissement, dont le message dit pourquoi rien n’échoue.
 Quand une migration que `db/schema.rb` n’a pas encore nomme la colonne manquante, le premier `fix:` est la commande `cybertrain db migrate`. Ces règles ne jugent ni les migrations ni `test/`.
 
-Une méthode de chaînage répond une nouvelle relation et laisse telle quelle celle sur laquelle elle est appelée ([Une chaîne répond une nouvelle relation](models.md#a-chain-answers-a-new-relation)). Dans cette action, la condition est donc perdue, et la page montre les brouillons&nbsp;:
+Une méthode de chaînage renvoie une nouvelle relation et laisse telle quelle celle sur laquelle elle est appelée ([Une chaîne renvoie une nouvelle relation](models.md#a-chain-answers-a-new-relation)). Dans cette action, la condition est donc perdue, et la page montre les brouillons&nbsp;:
 
 ```ruby app/controllers/articles_controller.rb
 articles = Article.recent
@@ -236,7 +236,7 @@ articles.where(draft: false) unless signed_in?
 
 `relation-result-unused` trouve la deuxième ligne, et son `fix:` est `articles = articles.where(...)`. Elle se tait là où quelque chose peut utiliser la réponse&nbsp;: à la fin d’une méthode qui n’est ni une action ni un callback, et à celle d’un bloc ou d’une branche dont la valeur peut servir. Elle suit le bloc de `tap`, dont personne ne reçoit la valeur.
 
-C’est une erreur là où l’on sait que la valeur est une relation. Sur une valeur que la règle ne connaît pas, comme le paramètre d’une méthode, un `where`, `rewhere`, `excluding` ou `where_sql` dont la réponse est perdue est un avertissement, et aucune autre méthode de chaînage n’est signalée. Un `where(...) if name` sans receveur, dans une méthode de classe du modèle, n’est pas signalé non plus. Dans un template, une telle ligne est un `template-unknown-method`, car une relation n’y répond à aucune méthode.
+C’est une erreur là où l’on sait que la valeur est une relation. Sur une valeur que la règle ne connaît pas, comme le paramètre d’une méthode, un `where`, `rewhere`, `excluding` ou `where_sql` dont la réponse est perdue est un avertissement, et aucune autre méthode de chaînage n’est signalée. Le message dit alors «&nbsp;if scope is a relation, it stays as it was&nbsp;». Il n’y a pas d’avertissement là où une classe de l’application a une méthode de ce nom, ni là où la valeur vient d’une classe que le contrôle ne lit pas. Un appel dans le `each` d’une valeur inconnue est aussi un avertissement. Une variable qui est une relation dans une branche et un Array ou nil dans une autre donne une erreur, sauf pour les méthodes qu’un Array a aussi, comme `select` et `reverse`. Un `where(...) if name` sans receveur, dans une méthode de classe du modèle, n’est pas signalé non plus, ni une requête seule sur une classe, `Article.where(...)`. Pour un `lock` perdu, le `fix:` est `articles.lock.to_a`, qui prend le verrou. Dans un template, une telle ligne est un `template-unknown-method`, car une relation n’y répond à aucune méthode.
 
 ### Requêtes dans une boucle, et index
 
