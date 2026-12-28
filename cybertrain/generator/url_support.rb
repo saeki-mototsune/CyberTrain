@@ -253,6 +253,24 @@ module Cybertrain
       "#{Gen.replaced_root(root, host, protocol, port)}#{path}"
     end
 
+    # What follows the host in a URL: the `*_path` of a `direct` route.
+    def self.path_part__routes(url)
+      return url if url.start_with?("/")
+
+      cut = url.index("://")
+      rest = cut.nil? ? url : url[cut + 3, url.size].to_s
+      slash = rest.index("/")
+      slash.nil? ? "/" : rest[slash, rest.size].to_s
+    end
+
+    # A helper's options with more of them.
+    def self.more_options__routes(options, more)
+      out = NO_OPTIONS.dup
+      options.each { |key, value| out[key] = value }
+      more.each { |key, value| out[key] = value }
+      out
+    end
+
     def self.replaced_root(root, host, protocol, port)
       cut = root.index("://")
       scheme = cut.nil? ? "http" : root[0, cut].to_s

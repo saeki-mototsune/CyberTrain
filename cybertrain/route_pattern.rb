@@ -243,7 +243,6 @@ module Cybertrain
           size += 1 while i + size < text.size && text[i + size].to_s.match?(/\A[A-Za-z0-9_]\z/)
           name = text[i + 1, size - 1].to_s
           @problem = "#{(ch + name).inspect} is no name of a segment" if name.empty? && @problem.empty?
-          @problem = "#{name.inspect} is in it twice" if name?(name) && @problem.empty?
           add_part(ch == ":" ? SEGMENT : GLOB, name)
           fresh = true
           i += size

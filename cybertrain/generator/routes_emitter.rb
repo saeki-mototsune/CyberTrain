@@ -22,7 +22,9 @@ module Cybertrain
         specs.each do |s|
           # The format argument only when false (Router#add defaults to true).
           takes = s.takes_format ? "" : ", false"
-          handler = if s.redirect_location.empty?
+          handler = if !s.own_handler.empty?
+                      s.own_handler
+                    elsif s.redirect_location.empty?
                       s.handler_source
                     else
                       "Cybertrain::Router.redirect_to(ctx, #{quote(s.redirect_location)}, #{s.redirect_code})"
@@ -45,6 +47,7 @@ module Cybertrain
         out << "      router\n"
         out << "    end\n"
         out << "\n"
+        out << closures_source
         out << path_for_source(named)
         out << "  end\n"
         out << "\n"
@@ -58,9 +61,10 @@ module Cybertrain
           out << "\n" if i > 0
           out << helpers_source(s)
         end
-        directs(named).each_with_index do |pair, i|
+        blocks = Cybertrain::Routes.helper_blocks
+        directs(named).reject { |pair| pair[0].start_with?("resolved__") }.each_with_index do |pair, i|
           out << "\n" if i > 0 || !named.empty?
-          out << direct_source(pair[0], pair[1])
+          out << (blocks.key?(pair[0]) ? block_helpers_source(pair[0], blocks[pair[0]]) : direct_source(pair[0], pair[1]))
         end
         out << "  end\n"
         out << "end\n"
@@ -112,7 +116,16 @@ module Cybertrain
           out << "      when \"#{s.helper_name}_url\" then " \
                  "Cybertrain::Gen.full_url__routes(Cybertrain.url_root, #{path}, options)\n"
         end
+        blocks = Cybertrain::Routes.helper_blocks
         directs(named).each do |pair|
+          if blocks.key?(pair[0])
+            args = (0...blocks[pair[0]].block_params.size).map { |i| "args[#{i}]" } + ["options"]
+            call = "direct_#{pair[0]}(#{args.join(", ")})"
+            out << "      when \"#{pair[0]}_path\" then Cybertrain::Gen.path_part__routes(#{call})\n"
+            out << "      when \"#{pair[0]}_url\" then " \
+                   "Cybertrain::Gen.full_url__routes(Cybertrain.url_root, #{call}, Cybertrain::Gen::NO_OPTIONS)\n"
+            next
+          end
           out << "      when \"#{pair[0]}_path\", \"#{pair[0]}_url\" then Cybertrain::Gen.with_options(#{quote(pair[1])}, options)\n"
         end
         out << "      else raise ArgumentError, \"unknown route helper '\#{name}'\"\n"
@@ -170,6 +183,10 @@ module Cybertrain
         routes = Cybertrain::Routes.resolve_routes
         keys.each_with_index do |key, i|
           route = routes[i]
+          if Cybertrain::Routes.helper_blocks.key?(route)
+            pairs << [key, route]
+            next
+          end
           unless named.any? { |s| s.helper_name == route }
             raise ArgumentError, "resolve: no route is named #{route} (resolve for #{key})"
           end
@@ -180,6 +197,42 @@ module Cybertrain
           pairs << [key, route]
         end
         pairs
+      end
+
+      # config/routes.rb's lambdas and blocks, each a method.
+      def self.closures_source
+        out = +""
+        Cybertrain::Routes.closures.each_with_index do |text, i|
+          out << "    # #{text.closure_place}\n"
+          params = text.closure_params.empty? ? "" : "(#{text.closure_params})"
+          out << "    def self.route_block_#{i + 1}#{params}\n"
+          text.closure_body.split("\n").each { |line| out << "      #{line}\n" }
+          out << "    end\n"
+          out << "\n"
+        end
+        Cybertrain::Routes.helper_blocks.each do |name, block|
+          out << "    # #{block.block_place}\n"
+          out << "    def self.direct_#{name}(#{(block.block_params + ["#{block.block_options} = {}"]).join(", ")})\n"
+          out << "      #{block.block_source.gsub("\n", "\n      ")}\n"
+          out << "    end\n"
+          out << "\n"
+        end
+        out
+      end
+
+      # The helpers of a `direct` whose block is one of them.
+      def self.block_helpers_source(name, block)
+        params = "(#{(block.block_params + ["#{block.block_options} = {}"]).join(", ")})"
+        call = "::Gen::Routes.direct_#{name}(#{(block.block_params + [block.block_options]).join(", ")})"
+        out = +""
+        out << "    def #{name}_path#{params}\n"
+        out << "      Cybertrain::Gen.path_part__routes(#{call})\n"
+        out << "    end\n"
+        out << "\n"
+        out << "    def #{name}_url#{params}\n"
+        out << "      Cybertrain::Gen.full_url__routes(url_base__routes, #{call}, Cybertrain::Gen::NO_OPTIONS)\n"
+        out << "    end\n"
+        out
       end
 
       def self.direct_source(name, url)

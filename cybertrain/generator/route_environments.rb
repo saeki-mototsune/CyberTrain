@@ -156,7 +156,7 @@ module Cybertrain
       def self.signature(spec)
         [spec.verb, spec.pattern, spec.controller, spec.method_name, spec.name, spec.second_name,
          spec.takes_format.to_s,
-         spec.redirect_location, spec.redirect_code.to_s, spec.constraint_source, spec.request_check_source,
+         spec.redirect_location, spec.redirect_code.to_s, spec.own_handler, spec.constraint_source, spec.request_check_source,
          spec.format_source, spec.defaults_source, spec.agent_tool].join("\t")
       end
     end

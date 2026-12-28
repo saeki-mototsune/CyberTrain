@@ -58,7 +58,7 @@ def asked_text(spec)
       words = check[12, check.size].to_s.split(" == ")
       asked << "#{words[0]}=#{words[1].to_s.delete("\"")}"
     else
-      asked << check[0, check.index(".new.matches?").to_i].to_s
+      asked << check[0, check.index(".new").to_i].to_s
     end
   end
   asked.sort.join("&")

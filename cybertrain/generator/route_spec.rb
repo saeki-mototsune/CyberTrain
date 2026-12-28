@@ -23,6 +23,11 @@ module Cybertrain
       # A redirect route's target (`"/posts/%{id}"`, "" for a route to a
       # controller) and status.
       attr_accessor :redirect_location, :redirect_code
+      # What answers the request when that is neither a controller nor a
+      # target as written: a Ruby expression over `ctx` ("" for none).
+      # redirect_location is not empty then, so that no one looks for a
+      # controller.
+      attr_accessor :own_handler
       # The `route.constrain(...)` calls of the route's segment constraints
       # ("" for none) and the Ruby condition over `ctx` its request
       # constraints make ("" for none), D155.
@@ -51,6 +56,7 @@ module Cybertrain
         @takes_format = true
         @redirect_location = ""
         @redirect_code = 0
+        @own_handler = ""
         @constraint_source = ""
         @request_check_source = ""
         @format_source = ""
@@ -66,6 +72,8 @@ module Cybertrain
       # than text and whole segments, or a segment with a default.
       def drawn_path?
         drawn = RoutePattern.new(@pattern)
+        return false if drawn.names.size != @helper_args.size
+
         !drawn.by_parts? || drawn.names.any? { |name| @defaults_source.include?("_param(#{name.inspect}") }
       end
 
@@ -169,10 +177,27 @@ module Cybertrain
       # @return [Integer]
       # @api public
       attr_reader :redirect_status
+      # The handler of a redirect that is no target alone, "" for one.
+      # @api private
+      attr_reader :redirect_source
 
-      def initialize(redirect_target, redirect_status)
+      def initialize(redirect_target, redirect_status, redirect_source = "")
         @redirect_target = redirect_target
+        @redirect_source = redirect_source
         @redirect_status = redirect_status
+      end
+    end
+
+    # A `direct` or `resolve` block as a method of Gen::Routes: its
+    # parameters, the last of them for the options, and its body.
+    class HelperBlock
+      attr_reader :block_params, :block_options, :block_source, :block_place
+
+      def initialize(block_params, block_options, block_source, block_place)
+        @block_params = block_params
+        @block_options = block_options
+        @block_source = block_source
+        @block_place = block_place
       end
     end
 

@@ -83,6 +83,18 @@ module Cybertrain
       nil
     end
 
+    # The handler of a route to `rails/health#show`: 200 when the database
+    # answers. The path of Config#health_path never comes to it.
+    def self.answer__routes(ctx)
+      healthy = database_ok?
+      response = ctx.response
+      response.status = healthy ? 200 : 503
+      response.content_type = "text/plain; charset=utf-8"
+      response.set_header("Cache-Control", "no-store")
+      response.body = healthy ? "ok" : "database unavailable"
+      nil
+    end
+
     # "" when healthy, else the 503's text. The database first: a worker
     # that cannot reach it is stale for that reason. Then the loaded
     # subsystems', in rank order (jobs before feeds:

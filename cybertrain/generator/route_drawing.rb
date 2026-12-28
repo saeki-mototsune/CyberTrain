@@ -1,11 +1,12 @@
 require "cybertrain/generator/route_agents"
 require "cybertrain/generator/route_constraints"
 require "cybertrain/generator/route_names"
+require "cybertrain/generator/route_single"
 
 module Cybertrain
   module Gen
-    # Draws what the methods of routes_dsl.rb are asked: scopes, resources
-    # and single routes. Rails' Mapper (actionpack 8.1) step by step, so that
+    # Draws what the methods of routes_dsl.rb are asked: scopes and resources
+    # (single routes are in route_single.rb). Rails' Mapper (actionpack 8.1) step by step, so that
     # paths, names and order come out the same (D271); what CyberTrain drew
     # otherwise before D271 says so where it is.
     class Mapper
@@ -395,174 +396,18 @@ module Cybertrain
       def add_standard(scope, verb, action, path, own_format)
         # `to:` of a scope holds for a resource's routes too.
         target = route_target(scope, "", {}, action, action)
-        spec = new_spec(verb, scope, tidy_path("#{scope.scope_path}#{path}"), scope.scope_args, target[0], target[1])
+        pattern = tidy_path("#{scope.scope_path}#{path}")
+        args = scope.scope_args
+        if asks_format?(scope, own_format, "#{verb} #{pattern}")
+          pattern = "#{pattern}.:format"
+          args = RouteScope.joined(args, "format", ",")
+        end
+        spec = new_spec(verb, scope, pattern, args, target[0], target[1])
         set_format(spec, scope, own_format)
         apply_scope(spec, scope)
         name_standard(spec, composed_name(scope, CANONICAL_ACTIONS.include?(action) ? "" : action))
         add_spec(spec)
         nil
-      end
-
-      # --- single routes ------------------------------------------------------
-
-      # The scope a single route is drawn in: the block's, or the one its
-      # `on:` names. Straight inside `resources` it is a nested route's,
-      # inside `resource` a member's, as in Rails.
-      def route_scope(on)
-        case on
-        when ""
-          return nested_scope(@cursor.at_scope) if @cursor.at_scope.scope_level == "resources"
-          return method_scope(@cursor.at_scope, "member") if @cursor.at_scope.scope_level == "resource"
-
-          @cursor.at_scope
-        when "member", "collection", "new"
-          unless @cursor.at_scope.in_resource? || @cursor.at_scope.in_method_scope?
-            raise ArgumentError, "on: :#{on} must be used inside resources"
-          end
-
-          method_scope(resource_base(on), on)
-        else raise ArgumentError, "on: must be :member, :collection or :new (got :#{on})"
-        end
-      end
-
-      # One single route; its path, controller and name depend on the scope.
-      # Not named `match`: Router#match(verb, path_segments) exists, and a
-      # shared name made Spinel type `path` here as an Array of segments
-      # once the DSL calls came only through instance_eval (NOTES rule 10).
-      def draw_route(verb, path, options)
-        opts = with_given(options)
-        word = "#{path}"
-        where = "#{verb} #{word}"
-        unknown_options(opts, ROUTE_OPTIONS, where)
-        on = text_option(opts, :on)
-        straight = @cursor.at_scope.scope_level == "resource" && on.empty?
-        scope = route_scope(on).copy
-        names = add_constraints(scope, opts[:constraints], "#{where}: constraints:")
-        opts.each do |key, value|
-          next if !value.is_a?(Regexp) || ROUTE_OPTIONS.include?("#{key}")
-
-          names << "#{key}"
-          add_named_constraint(scope, "#{key}", value, where)
-        end
-
-        text = path.is_a?(Symbol) ? symbol_path(scope, word, opts, where) : word
-        check_param_names(text)
-        segment = text.start_with?("/") ? text[1, text.size - 1].to_s : text
-        written = "#{scope.scope_path}/#{segment}"
-        pattern = tidy_path(written)
-        unless pattern == written || text.empty?
-          Cybertrain::Routes.record_notice("#{verb.downcase} #{word.inspect} is at #{pattern}, as in Rails (its helper " \
-                                           "gave #{written} up to CyberTrain 0.6; both are answered)")
-        end
-        args = RouteScope.joined(scope.scope_args, path_args(segment, last_literal(scope.scope_path)), ",")
-
-        to = opts[:to]
-        case to
-        when RedirectSpec
-          spec = redirect_spec(verb, pattern, args, to)
-        else
-          target = route_target(scope, "#{to}", opts, word, segment)
-          raise ArgumentError, "#{verb} #{pattern} needs to: \"controller#action\"" if target[0] == ""
-
-          spec = new_spec(verb, scope, pattern, args, target[0], target[1])
-        end
-        add_format(scope, opts[:format], where) unless opts[:format] == true || opts[:format] == false
-        own_format = opts[:format] == true || opts[:format] == false ? opts[:format] : nil
-        add_defaults(scope, opts[:defaults], where)
-        set_format(spec, scope, own_format)
-        apply_scope(spec, scope)
-        names.each do |name|
-          next if spec_segment?(pattern, name)
-
-          raise ArgumentError, "#{where}: constraints: :#{name} is not a segment of the route"
-        end
-        name_single(spec, scope, straight, opts, segment, word)
-        if "#{opts[:as]}".empty? && !opts[:as].nil?
-          @cursor.differs_from_before = true
-          Cybertrain::Routes.record_notice("#{where}: as: \"\" is no word of its own, as in Rails: its helper has the " \
-                                           "name of the blocks around it, if that is free (leave as: out for one of " \
-                                           "its path)")
-        end
-        add_spec(spec)
-        nil
-      end
-
-      # The path of `get :preview`: the action's word (path_names:), or
-      # path:'s.
-      def symbol_path(scope, action, options, where)
-        given = text_option(options, :path)
-        return given unless given.empty?
-
-        if scope.in_method_scope? && CANONICAL_ACTIONS.include?(action)
-          # Before D271 it was at a path of its name.
-          unless scope.scope_level == "new"
-            return action if @cursor.drawn_as_before
-
-            @cursor.differs_from_before = true
-            path = tidy_path(scope.scope_path)
-            Cybertrain::Routes.record_notice("#{where.sub(" ", " :")} in the #{scope.scope_level} of " \
-                                             "#{scope.scope_resource.written} is at #{path}, as in Rails (it was at " \
-                                             "#{path}/#{action} up to CyberTrain 0.6; the path as a String is still)")
-          end
-          return ""
-        end
-        scope.path_word(action)
-      end
-
-      # The controller, without its module, and the action of a route.
-      def route_target(scope, to, options, word, segment)
-        given = to
-        given = scope.scope_to if given.empty?
-        both = given.empty? && !scope.scope_controller.empty? && !scope.scope_action.empty?
-        given = "#{scope.scope_controller}##{scope.scope_action}" if both
-        controller = text_option(options, :controller)
-        controller = scope.scope_controller if controller.empty?
-        if given.empty?
-          action = text_option(options, :action)
-          action = scope.scope_action if action.empty?
-          action = (word.start_with?("/") ? segment : word).tr("-", "_") if action.empty?
-          return [controller, action]
-        end
-        mark = given.index("#")
-        return [controller, given] if mark.nil?
-
-        [given[0, mark].to_s, given[mark + 1, given.size - mark - 1].to_s]
-      end
-
-      # A route whose `to:` is a {#redirect}: every `%{name}` of the target
-      # must be a segment of the path.
-      def redirect_spec(verb, pattern, args, redirect)
-        location = redirect.redirect_target
-        missing = missing_redirect_key(location, pattern)
-        unless missing.empty?
-          raise ArgumentError, "redirect(#{location.inspect}): %{#{missing}} is not a segment of #{pattern}"
-        end
-
-        spec = RouteSpec.new(verb, pattern, "", "", "", "", distinct_args(args))
-        spec.redirect_location = location
-        spec.redirect_code = redirect.redirect_status
-        spec
-      end
-
-      # The first `%{name}` of a redirect target that is not a `:name`
-      # segment of pattern, "" when all are.
-      def missing_redirect_key(location, pattern)
-        keys = []
-        pattern.split("/").each { |seg| keys << seg[1, seg.size - 1] if seg.start_with?(":") }
-        i = 0
-        while i < location.size
-          open = location.index("%{", i)
-          break if open.nil?
-
-          close = location.index("}", open + 2)
-          break if close.nil?
-
-          key = location[open + 2, close - open - 2].to_s
-          return key unless keys.include?(key)
-
-          i = close + 1
-        end
-        ""
       end
 
       # An unnamed route to a controller's action. A controller that starts
@@ -580,7 +425,7 @@ module Cybertrain
           raise ArgumentError, "action '#{action}' is not a valid method name (#{verb} #{pattern})"
         end
 
-        RouteSpec.new(verb, pattern, target, action, "", "", distinct_args(args))
+        RouteSpec.new(verb, pattern, target, action, "", "", distinct_args(args, pattern))
       end
 
       # Every route goes into the table here (Check::RoutePlaces notes its
@@ -597,27 +442,27 @@ module Cybertrain
       # "comments" -> "comment" (`previous`, the literal segment before the
       # path, counts for a leading ":id"), ":slug" -> "slug". Joined with ",".
       def path_args(path, previous)
-        names = []
+        names = Array.new(0) { "" }
         last = previous
-        path.split("/").each do |seg|
-          next if seg.empty?
-
-          if seg.start_with?("*")
-            names << seg[1, seg.size - 1]
-          elsif seg.start_with?(":")
-            key = seg[1, seg.size - 1]
-            names << if key.end_with?("_id") && key.size > 3
-                       key[0, key.size - 3]
-                     elsif key == "id" && last != ""
-                       Inflector.singularize(last)
-                     else
-                       key
-                     end
-          else
-            last = seg
+        drawn = RoutePattern.new(path)
+        drawn.kinds.each_with_index do |kind, i|
+          key = drawn.texts[i]
+          case kind
+          when RoutePattern::TEXT then last = last_segment(key, last)
+          when RoutePattern::GLOB then names << key
+          when RoutePattern::SEGMENT
+            whole = i == 0 || drawn.kinds[i - 1] != RoutePattern::TEXT || drawn.texts[i - 1].end_with?("/")
+            word = key == "id" && last != "" && whole ? Inflector.singularize(last) : key
+            word = key[0, key.size - 3].to_s if key.end_with?("_id") && key.size > 3
+            names << (word.match?(PARAM_PATTERN) ? word : key)
           end
         end
         names.join(",")
+      end
+
+      # The last part of a text between slashes, else `last`.
+      def last_segment(text, last)
+        text.split("/").reject { |part| part.empty? }.last || last
       end
 
       # Each `:name` segment of a path as written must name a param
@@ -625,25 +470,37 @@ module Cybertrain
       # one would give an empty helper argument or a helper that does not
       # parse in gen/routes.rb.
       def check_param_names(path)
-        globs = 0
-        if path.include?("(")
-          raise ArgumentError, "route path #{path.inspect}: an optional segment is not available; draw two routes"
-        end
-        path.split("/").each do |seg|
-          globs += 1 if seg.start_with?("*")
-          next unless seg.start_with?(":") || seg.start_with?("*")
-          next if seg[1, seg.size - 1].to_s.match?(PARAM_PATTERN)
+        drawn = RoutePattern.new(path)
+        raise ArgumentError, "route path #{path.inspect}: #{drawn.pattern_problem}" unless drawn.pattern_problem.empty?
 
-          message = "route path #{path.inspect}: #{seg.inspect} is not a valid param name (lowercase letters, digits and _)"
+        # ":" alone is text for Rails, and never meant.
+        found = path.split("/").include?(":") ? [""] : drawn.names
+        found.each do |name|
+          if name == "controller" || name == "action"
+            raise ArgumentError, "route path #{path.inspect}: gen calls each action by its name, so :#{name} cannot be a " \
+                                 "segment; draw a route for each"
+          end
+          next if name.match?(PARAM_PATTERN)
+
+          message = "route path #{path.inspect}: #{":#{name}".inspect} is not a valid param name (lowercase letters, digits and _)"
           raise ArgumentError, message
         end
-        raise ArgumentError, "route path #{path.inspect}: one *glob segment per route" if globs > 1
         nil
       end
 
       # A repeated helper name gets its position as a suffix
       # ("post,post" -> "post,post2"), so the helper's parameters differ.
-      def distinct_args(args)
+      def distinct_args(args, pattern)
+        drawn = RoutePattern.new(pattern)
+        # A DrawnPath takes one value for a segment that is there twice.
+        unless drawn.by_parts?
+          keys = Array.new(0) { "" }
+          drawn.kinds.each_with_index do |kind, i|
+            keys << drawn.texts[i] if kind == RoutePattern::SEGMENT || kind == RoutePattern::GLOB
+          end
+          given = args.split(",")
+          args = keys.uniq.map { |key| given[keys.index(key).to_i].to_s }.join(",")
+        end
         names = []
         args.split(",").each do |name|
           names << (names.include?(name) ? "#{name}#{names.size + 1}" : name)
@@ -654,9 +511,8 @@ module Cybertrain
       # The last literal segment of a path ("" for none).
       def last_literal(path)
         last = ""
-        path.split("/").each do |seg|
-          last = seg unless seg.empty? || seg.start_with?(":") || seg.start_with?("*")
-        end
+        drawn = RoutePattern.new(path)
+        drawn.kinds.each_with_index { |kind, i| last = last_segment(drawn.texts[i], last) if kind == RoutePattern::TEXT }
         last
       end
 
@@ -669,9 +525,7 @@ module Cybertrain
       end
 
       # "/admin//" -> "/admin", "" -> "/".
-      def tidy_path(path)
-        "/#{path.split("/").reject { |seg| seg.empty? }.join("/")}"
-      end
+      def tidy_path(path) = RoutePattern.tidy(path)
     end
   end
 end

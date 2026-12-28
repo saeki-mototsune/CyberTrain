@@ -17,8 +17,8 @@ module Cybertrain
     # `404 Not Found`.
     #
     # Each named route gets a `<name>_path` and a `<name>_url` helper (see
-    # {::Gen::UrlHelpers}). Not available: `match`, `mount` and optional
-    # segments.
+    # {::Gen::UrlHelpers}). Not available: `mount` and what draws the routes
+    # of a gem (`devise_for`); gen refuses them with a hint.
     # @api public
     class Mapper
       # One segment of a jobs_page path.
@@ -99,19 +99,29 @@ module Cybertrain
       # Admin::DashboardController).
       # Straight in a `resources` block it is the collection's path and
       # `posts_root`, as in Rails.
-      # @param to [String] `"controller#action"`
-      # @param format [Boolean] false: match no `.:format` extension
-      # @param options [Hash] none is taken
+      # With other options (`as:`, `constraints:`, `defaults:`, a redirect as
+      # `to:`) it is `get "/"` of that name, and is not for a resource's block.
+      # @param target [String] `"controller#action"`, or `to:`
+      # @param options [Hash] those of {#get}
       # @return [nil]
       # @api public
-      def root(to, format: true, **options)
+      def root(target = "", **options)
         given = with_given(options)
-        format = given.delete(:format) != false if format && given.key?(:format)
-        unknown_options(given, ROUTE_OPTIONS, "root #{to.inspect}")
-        given.each do |key, value|
-          raise ArgumentError, "root #{to.inspect}: #{key}: is not available; write get \"/\", to: #{to.inspect}, " \
-                               "#{key}: #{value.inspect}"
+        given = with_option(given, :to, target) unless "#{target}".empty?
+        to = given[:to]
+        raise ArgumentError, "root needs \"controller#action\"" if to.nil?
+
+        plain = to.is_a?(String) && given.all? { |key, value| key == :to || (key == :format && (value == true || value == false)) }
+        unless plain
+          if @cursor.at_scope.in_resource? || @cursor.at_scope.in_method_scope?
+            raise ArgumentError, "root in a resource's block takes no options but to:; write get \"/\" with them"
+          end
+
+          given = with_option(given, :as, "root") unless given.key?(:as)
+          @plain.given_during({}) { draw_route(["GET"], "", given, "root") }
+          return nil
         end
+        format = given[:format] != false
         scope = root_scope
         mark = to.index("#")
         controller = mark.nil? ? "" : to[0, mark].to_s
@@ -128,124 +138,164 @@ module Cybertrain
         add_spec(spec)
       end
 
-      # A GET route. At the top level `to:` is required; inside a
-      # `resources` or `resource` block (or a `member` / `collection`) the
-      # controller is the resource's and the action defaults to the path.
+      # A GET route: `get PATH, to: "controller#action"`, or `get PATH =>
+      # "controller#action"`. Without a target `get "posts/export"` goes to
+      # `posts#export`; inside a `resources` or `resource` block (or a
+      # `member` / `collection`) the controller is the resource's and the
+      # action defaults to the path. Several paths draw one route each.
+      #
+      # A path is text and segments, as in Rails: `:name` takes the text
+      # between two slashes, or a part of it (`"/@:name"`, `"/:id.png"`,
+      # `"/:year-:month"`), `*name` the rest of the path or its middle
+      # (`"/files/*path/edit"`), and what is in parentheses may be missing
+      # (`"/posts(/:page)"`). Each is in `params` and an argument of the
+      # helper; one for an optional part may be left out.
       #
       # The name is `as:`, or the path with every character outside
-      # `[a-z0-9_]` turned into `_` (`"about-us"` → `about_us`). Inside a
+      # `[a-z0-9_]` turned into `_` (`"about-us"` → `about_us`); a path with
+      # optional parts or parts of segments has none without `as:`. Inside a
       # `member` block (or with `on: :member`) it gets the resource's
       # singular as a suffix (`preview_post`), inside `collection` (or with
       # `on: :collection`) the plural (`search_posts`), inside `resources`
       # its prefix (`post_...`); a namespace or `scope as:` prefixes it too
       # (`admin_stats`). A derived name that an earlier route already took
       # leaves the route unnamed, as in Rails (`get "/sign_up"` then `post
-      # "/sign_up"`: one `sign_up_path`); a duplicate `as:` is an error.
+      # "/sign_up"`: one `sign_up_path`); a duplicate `as:` is an error, and
+      # `as: nil` is a route without a helper.
       #
       # Inside a namespace or `scope module:` the controller of `to:` gets
       # the module (`to: "stats#index"` → `admin/stats`).
+      #
+      # `rails/health#show` answers `ok`, or 503 when the database does not
+      # (`/up` is built in, and asks more: see Config#health_path).
       # @example
       #   get "/about", to: "pages#about"               # GET /about, about_path
-      #   get "/feed", to: "articles#index", as: "feed"   # feed_path
+      #   get "/feed" => "articles#index", as: "feed"     # feed_path
+      #   get "/top(/:length)", to: "posts#top", as: :top # top_path, top_path("week")
       #   resources :posts do |posts|
       #     posts.get :search, on: :collection          # GET /posts/search, search_posts_path
       #     posts.post :publish, on: :member            # POST /posts/:id/publish, publish_post_path
       #   end
       #   get "/old", to: redirect("/new")                # 301 to /new
-      # @param path [String, Symbol] `:name` segments become params (`"/users/:id"`)
-      # @param options [Hash]
-      # @option options [String, RedirectSpec] :to `"controller#action"`, just
-      #   `"action"`, or a {#redirect}
-      # @option options [String] :as the route name
+      # @param paths [String, Symbol] `:name` segments become params (`"/users/:id"`)
+      # @param options [Hash] An option that is none of these gives the action
+      #   a parameter, as in Rails, and gen says so; one with a Regexp is a
+      #   segment's constraint (`id: /\d+/`).
+      # @option options [String, Symbol, RedirectSpec] :to `"controller#action"`,
+      #   just the action, or a {#redirect}
+      # @option options [String] :controller
+      # @option options [String, Symbol] :action
+      # @option options [String, nil] :as the route name
       # @option options [Symbol, nil] :on `:member` (inside `resources` or `resource`)
       #   or `:collection` (inside `resources`): as in a `member` /
       #   `collection` block
-      # @option options [Boolean] :format false: the route matches no `.:format`
-      #   extension, so a dot in the last segment is part of it
-      #   (`get "/files/:name", to: "files#show", format: false` gives
-      #   `params[:name] == "report.v2"`)
+      # @option options [Hash, Object] :constraints see {#constraints}
+      # @option options [Hash] :defaults see {#defaults}
+      # @option options [Boolean, String, Regexp] :format false: the route
+      #   matches no `.:format` extension, so a dot in the last segment is
+      #   part of it (`get "/files/:name", to: "files#show", format: false`
+      #   gives `params[:name] == "report.v2"`); true: only with one; a
+      #   String or a Regexp: those extensions
       # @return [nil]
       # @raise [ArgumentError] with no controller, an invalid or duplicate
       #   name, an `on:` that does not fit where the route is drawn, or a
       #   redirect whose `%{name}` is not a segment of the path
       # @api public
-      def get(path, **options)
-        draw_route("GET", path, options)
+      def get(*paths, **options)
+        draw_routes(["GET"], paths, options)
       end
 
       # A POST route; see {#get}.
-      # @param path [String, Symbol]
+      # @param paths [String, Symbol]
       # @param options [Hash]
-      # @option options [String, RedirectSpec] :to
-      # @option options [String] :as
-      # @option options [Symbol, nil] :on
-      # @option options [Boolean] :format
       # @return [nil]
       # @api public
-      def post(path, **options)
-        draw_route("POST", path, options)
+      def post(*paths, **options)
+        draw_routes(["POST"], paths, options)
       end
 
       # A PATCH route; see {#get}.
-      # @param path [String, Symbol]
+      # @param paths [String, Symbol]
       # @param options [Hash]
-      # @option options [String, RedirectSpec] :to
-      # @option options [String] :as
-      # @option options [Symbol, nil] :on
-      # @option options [Boolean] :format
       # @return [nil]
       # @api public
-      def patch(path, **options)
-        draw_route("PATCH", path, options)
+      def patch(*paths, **options)
+        draw_routes(["PATCH"], paths, options)
       end
 
       # A PUT route; see {#get}.
-      # @param path [String, Symbol]
+      # @param paths [String, Symbol]
       # @param options [Hash]
-      # @option options [String, RedirectSpec] :to
-      # @option options [String] :as
-      # @option options [Symbol, nil] :on
-      # @option options [Boolean] :format
       # @return [nil]
       # @api public
-      def put(path, **options)
-        draw_route("PUT", path, options)
+      def put(*paths, **options)
+        draw_routes(["PUT"], paths, options)
       end
 
       # A DELETE route; see {#get}.
-      # @param path [String, Symbol]
+      # @param paths [String, Symbol]
       # @param options [Hash]
-      # @option options [String, RedirectSpec] :to
-      # @option options [String] :as
-      # @option options [Symbol, nil] :on
-      # @option options [Boolean] :format
       # @return [nil]
       # @api public
-      def delete(path, **options)
-        draw_route("DELETE", path, options)
+      def delete(*paths, **options)
+        draw_routes(["DELETE"], paths, options)
+      end
+
+      # A route for several verbs: `match "/search", to: "search#index", via:
+      # [:get, :post]`, or `via: :all` for every one. The options are those of
+      # {#get}.
+      # @param paths [String, Symbol]
+      # @param options [Hash]
+      # @option options [Symbol, Array<Symbol>] :via
+      # @return [nil]
+      # @raise [ArgumentError] without `via:`, as in Rails
+      # @api public
+      def match(*paths, **options)
+        given = with_given(options)
+        verbs = via_verbs(given[:via])
+        given = without_option(given, :via)
+        @plain.given_during({}) { draw_routes(verbs, paths, given) }
+        nil
       end
 
       # A redirect, for `to:`: the route answers `status` with `Location:
       # path`, each `%{name}` in `path` replaced by the route's `:name`
       # segment, escaped, and an empty body. A redirect route is unnamed
-      # unless given `as:`. The block form that computes the target is not
-      # available (a controller action does that).
+      # unless given `as:`.
+      #
+      # `path:`, `host:`, `protocol:` and `port:` replace those parts of the
+      # request's URL and keep the rest, the query too. A block gets the
+      # path's parameters and the request and answers the target; gen makes a
+      # method of it ({RouteClosures}), so it sees no variable around it.
       # @example
       #   get "/old", to: redirect("/new")                                   # 301
       #   get "/posts/:id/show", to: redirect("/posts/%{id}", status: 302)
+      #   get "/web/*any", to: redirect(path: "/%{any}")
+      #   get "/s/:id", to: redirect { |params, request| "/posts/#{params[:id]}" }
       # @param path [String] the target, a path or URL
       # @param status [Integer] 300 to 308
+      # @param options [Hash] `path:`, `host:`, `protocol:`, `port:`
       # @return [RedirectSpec]
       # @raise [ArgumentError] for a status outside 300-308 (the route
       #   raises for a `%{name}` its path lacks)
       # @api public
-      def redirect(path, status: 301)
+      def redirect(path = "", status: 301, **options, &block)
         code = status.to_i
         unless code >= 300 && code <= 308
           message = "redirect status: must be a 3xx code (got #{code})"
           raise ArgumentError, message
         end
-        RedirectSpec.new("#{path}", code)
+        return RedirectSpec.new("(by a block)", code, redirect_of_block(block, code)) unless block.nil?
+        return RedirectSpec.new(text_option(options, :path), code, redirect_of_parts(options, code)) unless options.empty?
+
+        target = "#{path}"
+        raise ArgumentError, "redirect needs a target: redirect(\"/new\")" if target.empty?
+        return RedirectSpec.new(target, code) if target.start_with?("/") || target.match?(/\A[A-Za-z][A-Za-z0-9+.\-]*:/)
+
+        # Rails starts it from the root; a browser would from the page.
+        Cybertrain::Routes.record_notice("redirect(#{target.inspect}) goes to /#{target}, as in Rails (up to CyberTrain " \
+                                         "0.6 a browser read it from the page's own path)")
+        RedirectSpec.new("/#{target}", code)
       end
 
       # Routes whose paths, helper names and controllers sit under `name`:
@@ -700,15 +750,19 @@ module Cybertrain
       end
 
       # Routes that match only when the constraints hold, as Rails'
-      # `constraints`: a Hash of segment patterns (`id: /\d+/`, anchored
-      # to the whole segment) and request values (`subdomain:`, `domain:`,
-      # `host:`, each a String or a Regexp), or an object answering
-      # `matches?(request)`. gen keeps the object's class only: the server
-      # makes one with `new` (no arguments) per request, since routes.rb
-      # runs in `spin run gen`, not in the server. A lambda is refused:
-      # write a class with `matches?`. The same Hash or object is the
-      # `constraints:` option of get, post, patch, put, delete, resources
-      # and resource (D155).
+      # `constraints`: a Hash of segment patterns (`id: /\d+/`, which the
+      # whole segment must match) and values of the request (`subdomain:`,
+      # `domain:`, `host:`, `ip:`, `protocol:`, `port:`, `user_agent:` ..., a
+      # String, a Regexp or an Array of them), an object or a class that
+      # answers `matches?(request)`, a module's method
+      # (`Billing.method(:open?)`), or a lambda.
+      #
+      # routes.rb runs in gen, not in the server, so gen writes down what the
+      # server asks: `Api.new(version: 1)` as it stands in the file, when its
+      # arguments are constants and literals (else `Api.new`, and gen says
+      # so), and a lambda as a method, so it sees no variable around it. The
+      # same Hash or object is the `constraints:` option of get, match,
+      # resources and the others (D155).
       # @example
       #   constraints(subdomain: "admin") do |admin|
       #     admin.resources :reports
@@ -716,13 +770,14 @@ module Cybertrain
       #   constraints(AdminConstraint.new) do |c|
       #     c.get "/ops", to: "ops#index"
       #   end
+      #   constraints(->(request) { request.media_type == "application/json" }) { post "/in", to: "in#create" }
       #   get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
       # @param given [Hash, Object] the constraints
       # @yieldparam mapper [Mapper]
       # @return [nil]
-      # @raise [ArgumentError] for a lambda, a segment pattern that is not
-      #   a Regexp or has anchors, or a request value that is neither a
-      #   String nor a Regexp
+      # @raise [ArgumentError] for a segment pattern that is not a Regexp or
+      #   has anchors, a value the request has not, or a lambda that reads a
+      #   variable around it
       # @api public
       def constraints(given, &block)
         scope = @cursor.at_scope.copy
@@ -782,12 +837,18 @@ module Cybertrain
       end
 
       # A custom URL helper, as Rails' `direct`: `<name>_url` and
-      # `<name>_path` answer the String the block returns (with a helper's
-      # options appended). The block runs once, in `spin run gen`, with no
-      # arguments (D155).
+      # `<name>_path` answer what the block does. A block that answers a
+      # String runs once, in `spin run gen`, with no arguments, and a helper's
+      # options are appended (D155). One that takes the helper's arguments and
+      # its options, or calls a route's helper, runs at each call: gen makes a
+      # method of it, for which it is to be one call (`route_for :name, ...`)
+      # or one text.
       # @example
       #   direct :homepage do
       #     "https://rubyonrails.org"
+      #   end
+      #   direct :avatar do |user, options|
+      #     route_for :user_avatar, user.avatar_token, size: options[:size]
       #   end
       # @param name [Symbol]
       # @return [nil]
@@ -798,6 +859,10 @@ module Cybertrain
         word = "#{name}"
         raise ArgumentError, "direct :#{word} needs a block answering the URL" if block.nil?
 
+        if takes_arguments?(block)
+          Cybertrain::Routes.record_block(word, helper_block(block, "direct :#{word}"))
+          return nil
+        end
         url = block.call
         raise ArgumentError, "direct :#{word}: the block must answer a String URL" unless url.is_a?(String)
 
@@ -807,11 +872,13 @@ module Cybertrain
 
       # The route url_for(record) and form_with(model: record) use for a
       # model, as Rails' `resolve`: the block answers the route's name (a
-      # Symbol, or one in an Array). It runs in `spin run gen`, with no
-      # arguments; a route of one dynamic segment gets the record (D155).
+      # Symbol, or one in an Array), or calls a route's helper with the
+      # record (`route_for`). A block without parameters runs in `spin run
+      # gen`; of one with them gen reads the text ({#direct}, D155).
       # @example
       #   resource :basket
       #   resolve("Basket") { [:basket] }
+      #   resolve("Webhook") { |webhook, options| route_for :board_webhook, webhook.board, webhook, options }
       # @param model [String] the model's class name
       # @return [nil]
       # @raise [ArgumentError] for a block answering anything else
@@ -819,6 +886,19 @@ module Cybertrain
       def resolve(model, &block)
         klass = "#{model}"
         raise ArgumentError, "resolve(#{klass.inspect}) needs a block answering a route name" if block.nil?
+
+        key = Inflector.underscore(klass.gsub("::", ""))
+        if takes_arguments?(block)
+          text = RouteClosures.text_of(block, "resolve(#{klass.inspect})")
+          named = text.closure_body.match(/\A\[?\s*:([a-z_]\w*)\s*(?:,\s*(?:options|opts)\s*)?\]?\z/)
+          unless named.nil?
+            Cybertrain::Routes.record_resolve(key, named[1].to_s)
+            return nil
+          end
+          Cybertrain::Routes.record_block("resolved__#{key}", helper_block(block, "resolve(#{klass.inspect})"))
+          Cybertrain::Routes.record_resolve(key, "resolved__#{key}")
+          return nil
+        end
 
         target = block.call
         route = case target
@@ -830,9 +910,32 @@ module Cybertrain
           raise ArgumentError, "resolve(#{klass.inspect}): the block must answer a route name (:basket or [:basket])"
         end
 
-        Cybertrain::Routes.record_resolve(Inflector.underscore(klass.gsub("::", "")), route)
+        Cybertrain::Routes.record_resolve(key, route)
         nil
       end
+
+      # --- what CyberTrain does not draw --------------------------------------
+
+      # A Rack application or an engine has no place in one compiled program.
+      # @api private
+      def mount(*_things, **_options)
+        raise ArgumentError, "mount: CyberTrain runs no Rack application and no engine; draw routes to controllers of " \
+                             "the application (jobs_page draws the page of the jobs)"
+      end
+
+      # Devise's and Doorkeeper's calls.
+      # @api private
+      def devise_for(*_names, **_options) = refuse_gem("devise_for")
+      # @api private
+      def devise_scope(*_names) = refuse_gem("devise_scope")
+      # @api private
+      def authenticate(*_given) = refuse_gem("authenticate")
+      # @api private
+      def authenticated(*_given) = refuse_gem("authenticated")
+      # @api private
+      def unauthenticated(*_given) = refuse_gem("unauthenticated")
+      # @api private
+      def use_doorkeeper(*_given) = refuse_gem("use_doorkeeper")
 
       # Runs the block with these options in reach of the calls made on self.
       # @api private
@@ -858,6 +961,33 @@ module Cybertrain
       end
 
       private
+
+      def refuse_gem(name)
+        raise ArgumentError, "#{name} draws the routes of a gem CyberTrain does not have; `cybertrain generate " \
+                             "authentication` writes a sign-in of the application's own, and a before_action or " \
+                             "constraints with a class asks who may see a page"
+      end
+
+      # Whether a block needs what only a call of the helper gives it.
+      def takes_arguments?(block)
+        return true unless block.arity == 0
+        return false unless RUBY_ENGINE == "ruby"
+
+        # Without parameters it may call a route's helper, which gen has not.
+        begin
+          block.call
+          false
+        rescue NameError
+          true
+        end
+      end
+
+      def without_option(options, name)
+        out = { only: "" }
+        out.delete(:only)
+        options.each { |key, value| out[key] = value unless key == name }
+        out
+      end
 
       def draw_concern(name, options)
         call = @concern_calls[name]
@@ -993,6 +1123,11 @@ module Cybertrain
     @direct_urls = Array.new(0) { "" }
     @resolve_keys = Array.new(0) { "" }
     @resolve_routes = Array.new(0) { "" }
+    # The lambdas and blocks that are methods of gen/routes.rb, and those of
+    # `direct` and `resolve` by the helper's name.
+    @closures = Array.new(0) { Gen::RouteClosures::Text.new("", "", "") }
+    @blocks = { "" => Gen::HelperBlock.new(Array.new(0) { "" }, "", "", "") }
+    @blocks.delete("")
     # What gen says about the routes when it has drawn them (D271).
     @notices = Array.new(0) { "" }
     # Whether the routes are being drawn once more, for another environment.
@@ -1171,6 +1306,26 @@ module Cybertrain
       nil
     end
 
+    def self.closures = @closures
+    def self.helper_blocks = @blocks
+
+    # The name of the method that holds a closure; one of the same text is one.
+    def self.record_closure(text)
+      at = @closures.index { |known| known.closure_params == text.closure_params && known.closure_body == text.closure_body }
+      if at.nil?
+        at = @closures.size
+        @closures << text
+      end
+      "route_block_#{at + 1}"
+    end
+
+    # A `direct` whose block is a method of gen/routes.rb.
+    def self.record_block(name, block)
+      record_direct(name, "(by a block) #{block.block_place}")
+      @blocks[name] = block
+      nil
+    end
+
     def self.record_resolve(key, route)
       if @resolve_keys.include?(key)
         return nil if @repeated && @resolve_routes[@resolve_keys.index(key).to_i] == route
@@ -1190,6 +1345,8 @@ module Cybertrain
       @direct_urls.clear
       @resolve_keys.clear
       @resolve_routes.clear
+      @closures.clear
+      @blocks.clear
       @notices.clear
       nil
     end

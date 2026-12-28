@@ -8,6 +8,12 @@ module Cybertrain
     class Mapper
       # The request values a constraints Hash may name (D155).
       REQUEST_CONSTRAINTS = ["subdomain", "domain", "host"]
+      # Others of its values that a constraint may ask, each as Cybertrain's
+      # Request answers it.
+      REQUEST_VALUES = %w[
+        authorization fullpath host_with_port ip media_type method original_fullpath original_url path port protocol
+        query_string referer referrer remote_ip request_id request_method scheme script_name url user_agent uuid
+      ].freeze
       # What else a constraint of Rails can ask of a request: the readers of
       # its Request (actionpack 8.1). A name that is neither these nor a
       # segment constrains nothing there either.
@@ -36,13 +42,28 @@ module Cybertrain
           given.each do |key, value|
             name = "#{key}"
             add_named_constraint(scope, name, value, where)
-            names << name unless name == "format" || REQUEST_CONSTRAINTS.include?(name)
+            names << name unless name == "format" || request_value?(name)
           end
         when Proc
-          raise ArgumentError, "#{where.delete_suffix(":")}: a lambda cannot run in the server (routes.rb runs in spin run gen); " \
-                               "write a class with matches?(request)"
+          text = RouteClosures.text_of(given, where.delete_suffix(":"))
+          count = text.closure_params.split(",").size
+          if count > 2
+            raise ArgumentError, "#{where.delete_suffix(":")}: #{text.closure_place}: the lambda takes the request, or " \
+                                 "the path's parameters and the request"
+          end
+          asked = ["Cybertrain::Router.path_params__routes(ctx)", "ctx.request"].last(count).join(", ")
+          add_request_condition(scope, "#{Cybertrain::Routes.record_closure(text)}#{count == 0 ? "" : "(#{asked})"}")
+        when Module
+          add_request_condition(scope, "#{module_name(given, where)}.matches?(ctx.request)")
+        when Method
+          add_request_condition(scope, method_condition(given, where))
         else
           klass = given.class.name
+          made = given.instance_variables.empty? ? "" : RouteClosures.object_text(given, route_frames)
+          unless made.empty?
+            add_request_condition(scope, "#{made}.matches?(ctx.request)")
+            return names
+          end
           unless given.instance_variables.empty?
             Cybertrain::Routes.record_notice("#{where.delete_suffix(":")}: the server makes its own #{klass} with #{klass}.new; what this " \
                                              "one was given is not in it")
@@ -51,6 +72,30 @@ module Cybertrain
         end
         names
       end
+
+      # The calls that led here, which name the line of config/routes.rb; none
+      # in a compiled gen.
+      def route_frames = RUBY_ENGINE == "ruby" ? caller_locations(2) : Array.new(0) { "" }
+
+      def module_name(given, where)
+        name = "#{given.name}"
+        raise ArgumentError, "#{where.delete_suffix(":")}: a class without a name" if name.empty?
+
+        name
+      end
+
+      # `Billing.method(:open?)`: the server calls it by name. A method of
+      # config/routes.rb is not there.
+      def method_condition(given, where)
+        owner = given.receiver
+        name = "#{given.name}"
+        return "#{module_name(owner, where)}.#{name}(ctx.request)" if owner.is_a?(Module)
+
+        raise ArgumentError, "#{where.delete_suffix(":")}: the server has no method #{name} of config/routes.rb; write a " \
+                             "class with matches?(request), or give the method of a module"
+      end
+
+      def request_value?(name) = REQUEST_CONSTRAINTS.include?(name) || REQUEST_VALUES.include?(name)
 
       # One name of a constraints Hash. Whether it is a segment's or the
       # request's is known at each route ({#apply_scope}).
@@ -61,7 +106,7 @@ module Cybertrain
         end
         place = "#{where} :#{name}"
         @cursor.asked_places << place
-        if REQUEST_CONSTRAINTS.include?(name)
+        if request_value?(name)
           pattern = value.is_a?(Regexp) && !anchored?(value) ? segment_literal(value, where, name) : ""
           replace_asked(scope, name, pattern, request_condition_of(name, value, where), place)
           return nil
@@ -70,7 +115,8 @@ module Cybertrain
           raise ArgumentError, request_refusal(place)
         end
         unless value.is_a?(Regexp)
-          raise ArgumentError, "#{where} :#{name} takes a Regexp (#{REQUEST_CONSTRAINTS.join(", ")} take a String too)"
+          raise ArgumentError, "#{where} :#{name} takes a Regexp (#{REQUEST_CONSTRAINTS.join(", ")} and other values of the " \
+                               "request take a String too)"
         end
 
         replace_asked(scope, name, segment_literal(value, where, name), "", place)
@@ -90,8 +136,8 @@ module Cybertrain
       end
 
       def request_refusal(place)
-        "#{place} is asked of the request, for which only #{REQUEST_CONSTRAINTS.join(", ")} are drawn by name; write a " \
-          "class whose matches?(request) asks it, and constraints with an object of it"
+        "#{place} is asked of the request, for which only #{(REQUEST_CONSTRAINTS + REQUEST_VALUES).join(", ")} are drawn " \
+          "by name; write a class whose matches?(request) asks it, and constraints with an object of it"
       end
 
       def add_request_condition(scope, condition)
@@ -102,9 +148,32 @@ module Cybertrain
       # `subdomain: "admin"` -> `ctx.request.subdomain == "admin"`; a
       # Regexp matches anywhere, as Rails' request constraints (===).
       def request_condition_of(name, value, where)
+        # Some may be nil; a port is a number.
+        asked = "ctx.request.#{name}#{REQUEST_CONSTRAINTS.include?(name) ? "" : ".to_s"}"
         case value
-        when String then "ctx.request.#{name} == #{value.inspect}"
-        when Regexp then "#{regexp_literal(value.source, value.options)}.match?(ctx.request.#{name})"
+        when String then "#{asked} == #{value.inspect}"
+        when Regexp then "#{regexp_literal(value.source, value.options)}.match?(#{asked})"
+        when Integer
+          return "ctx.request.port == #{value}" if name == "port"
+
+          raise ArgumentError, "#{where} #{name}: is a text, so no number is ever equal to it"
+        when Range
+          first = value.first
+          last = value.last
+          if name == "port" && first.is_a?(Integer) && last.is_a?(Integer)
+            return "(#{first}#{value.exclude_end? ? "..." : ".."}#{last}).include?(ctx.request.port)"
+          end
+
+          raise ArgumentError, "#{where} #{name}: takes a Range of numbers for port: alone"
+        when Array
+          if name == "port" ? value.any? { |item| !item.is_a?(Integer) } : value.any? { |item| !item.is_a?(String) }
+            raise ArgumentError, "#{where} #{name}: takes an Array of texts (port: of numbers)"
+          end
+
+          # A port is compared as its digits.
+          "[#{value.map { |item| "#{item}".inspect }.join(", ")}].include?(ctx.request.#{name}.to_s)"
+        when true then "ctx.request.#{name}.to_s.strip != \"\""
+        when false then "ctx.request.#{name}.to_s.strip == \"\""
         else raise ArgumentError, "#{where} #{name}: takes a String or a Regexp"
         end
       end
@@ -160,6 +229,7 @@ module Cybertrain
         scope.scope_format_name = given.is_a?(String) ? given : ""
         scope.scope_format = case given
                              when false then "none"
+                             when true then "asked"
                              when String, Regexp then format_literal(given, where)
                              else "any"
                              end
@@ -188,11 +258,8 @@ module Cybertrain
         end
       end
 
-      # Whether pattern has a `:name` or `*name` segment.
-      def spec_segment?(pattern, name)
-        pattern.split("/").each { |seg| return true if seg == ":#{name}" || seg == "*#{name}" }
-        false
-      end
+      # Whether pattern has a `:name` or `*name`, a segment or a part of one.
+      def spec_segment?(pattern, name) = RoutePattern.new(pattern).name?(name)
 
       # Gives a spec just drawn what scope asks and gives: each segment
       # pattern whose name is a segment of the route, the request condition,
@@ -204,7 +271,7 @@ module Cybertrain
           pattern = scope.scope_asked_patterns[i]
           asked = scope.scope_asked_conditions[i]
           place = scope.scope_asked_places[i]
-          if name == "format"
+          if name == "format" && !spec_segment?(spec.pattern, name)
             unless spec.takes_format
               raise ArgumentError, "#{place} has no extension to hold for: #{spec.verb} #{spec.pattern} is drawn with " \
                                    "format: false"
@@ -217,14 +284,11 @@ module Cybertrain
             end
 
             calls << ".constrain(#{name.inspect}, #{pattern})"
+            notice_dots(spec, pattern, place) unless name == "format"
             @cursor.met_places << place
           elsif !asked.empty?
             condition = RouteScope.joined(condition, asked, " && ")
             @cursor.met_places << place
-          elsif !place.empty? && spec.pattern.match?(/:#{name}(?![a-z0-9_])/)
-            # "/@:username": Rails takes the segment apart, gen does not.
-            raise ArgumentError, "#{place} is a part of a segment of #{spec.pattern}, which is not available; " \
-                                 "write the whole segment as :#{name}"
           elsif !place.empty? && REQUEST_READERS.include?(name)
             raise ArgumentError, request_refusal(place)
           end
@@ -236,12 +300,41 @@ module Cybertrain
         nil
       end
 
+      # Up to CyberTrain 0.6 a constrained segment took no "." where the route
+      # took an extension.
+      def notice_dots(spec, pattern, place)
+        return nil if place.empty? || !spec.takes_format
+
+        # A class of characters is "." here when it has one.
+        bare = pattern.gsub(/\[[^\]]*\]/) { |set| set.start_with?("[^") == set.include?(".") ? "" : "." }
+        return nil unless bare.match?(/(?<!\\)\.|\\[.SDW]/)
+
+        Cybertrain::Routes.record_notice("#{place} takes a \".\", so what stands after one is the segment's, as in " \
+                                         "Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no \".\")")
+        nil
+      end
+
+      # Whether the route's path ends in an extension that must be there:
+      # `format: true`.
+      def asks_format?(scope, own, where)
+        return false unless own == true || (own.nil? && scope.scope_format == "asked")
+
+        Cybertrain::Routes.record_notice("#{where}: format: true asks for an extension, as in Rails (up to CyberTrain " \
+                                         "0.6 the path without one was taken too: leave format: out for that)")
+        true
+      end
+
       # A route's format: its own `format:` (true, false) or its scope's.
       def set_format(spec, scope, own)
-        spec.takes_format = own.nil? ? scope.scope_format != "none" : own == true
-        return nil unless own.nil? && scope.scope_format.start_with?("/")
+        asked = spec.pattern.end_with?(".:format")
+        spec.takes_format = !asked && (own.nil? ? scope.scope_format != "none" : own == true)
+        return nil unless scope.scope_format.start_with?("/") && own.nil?
 
-        spec.format_source = scope.scope_format
+        if asked
+          scope.add_asked("format", scope.scope_format, "", "") if scope.segment_pattern("format").empty?
+        else
+          spec.format_source = scope.scope_format
+        end
         name = scope.scope_format_name
         return nil if name.empty? || scope.scope_default_names.include?("format")
 

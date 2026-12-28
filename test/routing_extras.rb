@@ -82,10 +82,16 @@ test "segment constraints are anchored, reach nested resources and refuse anchor
   end
   assert_includes msg, "constraints: :slug is not a segment of the route"
   Cybertrain::Routes.reset!
-  msg = assert_raises(ArgumentError) do
-    Cybertrain::Routes.draw { constraints(->(r) { r.nil? }) { |c| c.get "/x", to: "x#y" } }
+  # Only CRuby knows where a lambda is written.
+  msg = begin
+    Cybertrain::Routes.draw do
+      constraints(->(r) { r.nil? }) { |c| c.get "/x", to: "x#y" }
+    end
+    Cybertrain::Routes.specs.last.request_check_source
+  rescue ArgumentError => e
+    e.message
   end
-  assert_includes msg, "write a class with matches?(request)"
+  assert_includes msg, RUBY_ENGINE == "ruby" ? "route_block_1(ctx.request)" : "run `cybertrain gen`"
 end
 
 test "request constraints become a check of the request" do

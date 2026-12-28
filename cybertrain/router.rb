@@ -494,10 +494,13 @@ module Cybertrain
           captured = route.match(verb, segments)
         end
         next if captured.nil?
-        next unless route.request_allowed?(ctx)
 
+        # Before the check, which may ask for them.
+        former = ctx.route_params
         ctx.route_params = captured
-        return route
+        return route if route.request_allowed?(ctx)
+
+        ctx.route_params = former
       end
       nil
     end
@@ -550,10 +553,12 @@ module Cybertrain
     # @param status [Integer] 301, 302, ... 308
     # @return [nil]
     def self.redirect_to(ctx, target, status)
-      return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
+      Router.redirect_by__routes(ctx, Router.filled_target(target, ctx.route_params), status)
+    end
 
+    # `target` with each `%{name}` replaced.
+    def self.filled_target(target, captured)
       text = target.to_s # a fresh String for the byte reads (NOTES rule 62)
-      captured = ctx.route_params
       out = +""
       i = 0
       while i < text.size
@@ -566,13 +571,59 @@ module Cybertrain
         out << text[i, open - i].to_s
         key = text[open + 2, close - open - 2].to_s
         value = captured[key]
-        out << Router.escape_segment(value.to_s) unless value.nil?
+        out << Router.escape_path(value.to_s) unless value.nil?
         i = close + 1
       end
+      "#{out}"
+    end
+
+    # `redirect(path:, host:, protocol:, port:)`: the request's own URL with
+    # these parts in place of its own, "" for one it keeps.
+    def self.redirect_parts__routes(ctx, path, host, protocol, port, status)
+      return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
+
+      request = ctx.request
+      target = path.empty? ? request.path : Router.filled_target(path, ctx.route_params)
+      target = "/#{target}" unless target.start_with?("/")
+      query = request.query_string
+      target = "#{target}#{target.include?("?") ? "&" : "?"}#{query}" unless query.empty?
+      unless host.empty? && protocol.empty? && port.empty?
+        scheme = protocol.empty? ? request.scheme : protocol.split(":").first.to_s
+        name = host.empty? ? request.host : host
+        number = port.empty? && host.empty? ? "#{request.port}" : port
+        number = "" if number == (scheme == "https" ? "443" : "80")
+        target = "#{scheme}://#{name}#{number.empty? ? "" : ":#{number}"}#{target}"
+      end
+      Router.redirect_by__routes(ctx, target, status)
+    end
+
+    # The end of every redirect: to `target`, an address or a path.
+    def self.redirect_by__routes(ctx, target, status)
+      return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
+
+      address = "#{target}"
+      address = "/#{address}" unless address.start_with?("/") || address.match?(/\A[A-Za-z][A-Za-z0-9+.\-]*:/)
       response = ctx.response
-      response.redirect(out, status)
+      response.redirect(address, status)
       response.body = ""
       nil
+    end
+
+    # The segments of the request's route, for a block of config/routes.rb.
+    # @return [Params]
+    def self.path_params__routes(ctx)
+      out = Params.new
+      captured = ctx.route_params
+      captured.each_key { |name| out.set_value(name, captured[name].to_s.dup) }
+      out
+    end
+
+    # A value of a `*name` segment keeps its slashes; none is empty between
+    # two, so a value never begins the name of a host ("//evil.example").
+    def self.escape_path(value)
+      return escape_segment(value) unless value.include?("/")
+
+      value.split("/").reject { |part| part.empty? }.map { |part| escape_segment(part) }.join("/")
     end
 
     # Percent-encodes a value for use as one path segment ("a b" -> "a%20b").

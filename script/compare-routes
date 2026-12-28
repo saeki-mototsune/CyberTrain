@@ -90,7 +90,8 @@ RAILS_TABLE = <<~'RUBY'
   routes.routes.each do |route|
     path = route.path.spec.to_s
     format = path.end_with?("(.:format)") || path == "/" ? "any" : "none"
-    path = path.delete_suffix("(.:format)")
+    # Journey escapes the text of a path; CyberTrain's is as written.
+    path = path.delete_suffix("(.:format)").gsub(/%([0-9A-F]{2})/) { $1.hex.chr }.force_encoding("UTF-8")
     target = route.defaults[:controller].nil? ? "redirect" : "#{route.defaults[:controller]}##{route.defaults[:action]}"
     next if target == "redirect" && !route.app.app.is_a?(ActionDispatch::Routing::Redirect)
 
@@ -104,7 +105,7 @@ RAILS_TABLE = <<~'RUBY'
     asked = asked.select { |_, value| value.is_a?(Regexp) }
     asked = asked.merge(route.constraints.except(:request_method)) { |_, segment, _| segment }
     asked = asked.map { |key, value| "#{key}=#{value.is_a?(Regexp) ? "/#{value.source.gsub("\\/", "/")}/#{value.options}" : value}" }
-    asked += route.app.constraints.map { |object| (object.is_a?(Module) ? object.name : object.class.name).sub(/\A.*Mapper::/, "") } if route.app.respond_to?(:constraints)
+    asked += route.app.constraints.map { |object| (object.is_a?(Module) ? object.name.to_s : object.class.name).sub(/\A.*Mapper::/, "") } if route.app.respond_to?(:constraints)
     asked = asked.sort.join("&").gsub(/[\t\n|]/, " ")
     verb.split("|").each do |one|
       puts ["route", one, path, target, format, kept, asked, route.name.to_s, route.source_location.to_s[/\S+:\d+/].to_s].join("\t")
@@ -117,7 +118,7 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
   # A call CyberTrain refuses is told, and the rest drawn.
   module Refusals
     PLACE = %r{/config/routes(?:/[\w/]+)?\.rb}
-    CALLS = %i[get post patch put delete root resources resource namespace scope controller constraints defaults
+    CALLS = %i[get post patch put delete match root resources resource namespace scope controller constraints defaults
                concerns concern direct resolve member collection].freeze
 
     def self.tell(error, place)
@@ -142,14 +143,17 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
       end
     end
     # One it cannot make: the route that has it is refused by its `to:`.
-    def redirect(*args, **options)
+    def redirect(*args, **options, &block)
       super
     rescue ArgumentError
-      :redirect_refused
+      Object
     end
     def mount(*, **) = Refusals.tell(ArgumentError.new("mount"), Refusals.place)
     def authenticate(*, **) = yield(self)
     alias authenticated authenticate
+    %i[devise_for devise_scope unauthenticated use_doorkeeper].each do |name|
+      define_method(name) { |*, **| Refusals.tell(ArgumentError.new(name.to_s), Refusals.place) }
+    end
     def method_missing(name, *, **) = Refusals.tell(ArgumentError.new("no #{name}"), Refusals.place)
     def respond_to_missing?(*) = false
   end
@@ -170,6 +174,7 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
   load File.expand_path(ARGV[0])
   Cybertrain::Routes.specs.each do |spec|
     target = spec.redirect_location.empty? ? "#{spec.controller}##{spec.action}" : "redirect"
+    target = spec.redirect_location if spec.redirect_location.start_with?("rails/")
     kept = spec.defaults_source.scan(/\.with_param\("(\w+)", "([^"]*)"\)/).map { |key, value| "#{key}=#{value}" }
     asked = spec.constraint_source.scan(/\.constrain\("(\w+)", (.+?)\)(?=\.constrain|\z)/m)
     asked << ["format", spec.format_source] unless spec.format_source.empty?
@@ -183,7 +188,9 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
       when /\A(\/.*\/\w*)\.match\?\(ctx\.request\.(\w+)\)\z/m
         name, pattern = $2, eval($1)
         asked << "#{name}=/#{pattern.source.gsub("\\/", "/")}/#{pattern.options}"
-      when /\A(.+)\.new\.matches\?/ then asked << $1.sub(/\A.*Mapper::/, "")
+      when /\A([\w:]+)(?:\.new.*)?\.matches\?/ then asked << $1.sub(/\A.*Mapper::/, "")
+      when /\A[A-Z][\w:]*\.\w+[?!]?\(ctx\.request\)/ then asked << "Method"
+      when /\Aroute_block/ then asked << "Proc"
       else asked << check
       end
     end

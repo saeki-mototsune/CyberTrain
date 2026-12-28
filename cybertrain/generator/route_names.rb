@@ -114,6 +114,12 @@ module Cybertrain
           return nil
         end
 
+        # A path of more than text and whole segments has Rails' name alone.
+        if word.include?("(") || !RoutePattern.new("/#{segment}").by_parts?
+          spec.wish_name(rails_name(scope, word))
+          return nil
+        end
+
         derived = derive_name(segment)
         name = derived.empty? ? wordless_name(scope, straight) : former_name(scope, straight, derived)
         rails = rails_name(scope, word)
