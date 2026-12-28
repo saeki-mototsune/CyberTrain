@@ -6,9 +6,9 @@ class AgentTokenTaskTest < ActiveSupport::TestCase
   def test_agent_token_issue_issues_for_90_days__or_for_DAYS; begin
     assert_equal 0, Cybertrain::Tasks.invoke("agent_token:issue", ["One@Example.com", "nightly report"])
     assert_equal 0, Cybertrain::Tasks.invoke("agent_token:issue", ["one@example.com", "short", "7"])
-    assert_equal ["nightly report", "short"], AgentToken.all.order(id: :asc).to_a.map { |t| t.name.to_s }
+    assert_equal ["nightly report", "short"], AgentToken.order(id: :asc).map { |t| t.name.to_s }
     now = Time.current.to_i - 60
-    days = AgentToken.all.order(id: :asc).to_a.map { |t| (t.expires_at.to_i - now) / 86_400 }
+    days = AgentToken.order(id: :asc).map { |t| (t.expires_at.to_i - now) / 86_400 }
     assert_equal [90, 7], days
     assert_equal users(:one).id, AgentToken.first.user_id
   end; nil; end

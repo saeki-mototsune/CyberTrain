@@ -30,7 +30,7 @@ class ArticleTest < ActiveSupport::TestCase
     older.update_columns(created_at: Time.utc(2024, 1, 1, 0, 0, 0))
     newer.update_columns(created_at: Time.utc(2024, 6, 1, 0, 0, 0))
     assert_equal newer.id, Article.recent.first.id
-    assert_equal ["Newer article", "Second article", "Hello Rails", "Older article"], Article.recent.to_a.map { |a| a.title }
+    assert_equal ["Newer article", "Second article", "Hello Rails", "Older article"], Article.recent.map { |a| a.title }
   end
 
   test "a title is required, a body of 10 characters or more, and the title is unique" do
