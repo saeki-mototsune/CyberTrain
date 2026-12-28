@@ -13,10 +13,11 @@ ok   an instance variable no action assigns
 ok   for a layout, the controllers that use it
 ok   silent: assigned by a filter, a concern, the class above, another action, a component and a mail's own
 ok   an option the helper does not read
+ok   the host of an address, in a Hash a template hands over
 ok   what is said of an option holds where it runs
 ok   silent: the options helpers do read, nil, and any attribute of a tag
 ok   a text one locale does not have
 ok   a key written otherwise in the other locale
 ok   texts that take different arguments
 ok   silent: the framework's texts, plural forms, a default:, a region's locale and one that is begun
-21 tests, 64 assertions, 0 failures
+22 tests, 67 assertions, 0 failures
