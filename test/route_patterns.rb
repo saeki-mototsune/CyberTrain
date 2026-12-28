@@ -134,6 +134,12 @@ test "the path of a helper" do
   puts written(nested, []), written(nested, [1])
 end
 
+test "a value more than the path has" do
+  user = Cybertrain::Gen::DrawnPath.new("/@:name", "users#show")
+  puts assert_raises("ArgumentError") { user.drawn_path(["ada"], 3) }
+  puts assert_raises("ArgumentError") { Cybertrain::Gen.with_options("/posts/1", :json) }
+end
+
 test "defaults: fewer arguments pass over them, a part at the end is left out" do
   pages = Cybertrain::Gen::DrawnPath.new("/posts(/:page)", "posts#index").with_param("page", "1").with_param("kind", "all")
   puts written(pages, []), written(pages, [1]), written(pages, [2]), written(pages, [], { kind: "all" }), written(pages, [], { kind: "x" })

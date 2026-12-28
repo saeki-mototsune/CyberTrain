@@ -50,6 +50,7 @@ module Cybertrain
       # The path for a helper's arguments, a Hash among them read as options.
       # @return [String]
       def drawn_path(args, options)
+        Gen.refuse_value__routes(options)
         count = args.size
         count -= 1 while count > 0 && args[count - 1].nil?
         rest = NO_OPTIONS.dup

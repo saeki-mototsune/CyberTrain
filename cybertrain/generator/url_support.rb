@@ -358,7 +358,19 @@ module Cybertrain
     # gives `key[]=v` per element, and a Hash or a level of the request's
     # parameters raises ArgumentError.
     def self.with_options(path, options)
+      refuse_value__routes(options)
       options.empty? ? path : Gen.path_with__routes(path, options, NO_NAMES, false)
+    end
+
+    # A helper called with one value more than its path has segments gets it
+    # where its options are.
+    def self.refuse_value__routes(options)
+      case options
+      when Integer, Float, String, Symbol
+        raise ArgumentError, "#{options.inspect} is a value more than the path has segments; after those a helper " \
+                             "takes options (format: \"json\", page: 2)"
+      end
+      nil
     end
 
     # {.with_options} without the options named in `taken`. by_text: `"format"`

@@ -172,6 +172,9 @@ No route matches {action: "show", controller: "days", year: "2026"}, missing req
 /a/b/d
 /a/b/1/d
 ok   the path of a helper
+3 is a value more than the path has segments; after those a helper takes options (format: "json", page: 2)
+:json is a value more than the path has segments; after those a helper takes options (format: "json", page: 2)
+ok   a value more than the path has
 /posts
 /posts
 /posts/2
@@ -205,4 +208,4 @@ ok   a glob and a first segment never name a host
 /f_(:p)_v(:q): 157 the same, 0 raised, 43 another reading
 /n/:a(/:b(/:c)): 126 the same, 6 raised, 68 another reading
 ok   what the router reads of a helper's path is what the helper was given
-14 tests, 3277 assertions, 0 failures
+15 tests, 3279 assertions, 0 failures
