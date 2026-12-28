@@ -73,7 +73,7 @@ class AgentTokenTest < ActiveSupport::TestCase
     token_for(user)
     user.password = "an0ther-s3cr3t"
     assert user.save
-    assert_equal [users(:two).id], AgentToken.pluck(:user_id)
+    assert_equal [users(:two).id], AgentToken.all.to_a.map { |t| t.user_id }
     # The same record saved again: the password it was given is not new.
     token_for(user)
     user.email_address = "ann@example.com"
