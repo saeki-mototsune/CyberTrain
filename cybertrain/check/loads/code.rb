@@ -770,11 +770,11 @@ module Cybertrain
         def single(list)
           own = list.own
           held = own && list.source.equal?(own.source) && own.source.holds?([*own.path, list.name])
-          return Rec.new(list.model, list.source, list.path, nil) if held
+          return @loads.one_of(list) if held
 
           source = @loads.source(list.model, list.source.at, open: list.source.open)
           source.pre.merge(list.source.pre)
-          Rec.new(list.model, source, [], nil)
+          Rec.new(list.model, source, [], nil, @loads.one_of(list).back)
         end
 
         # The window of a page is as many rows as `per:` says.
@@ -901,7 +901,7 @@ module Cybertrain
           elsif given.nil?
             arguments(node)
           end
-          return Rec.new(list.model, list.source, list.path, nil) if ONE.include?(name)
+          return @loads.one_of(list) if ONE.include?(name)
           return list.dup.tap { |copy| copy.picked = true } if node.block && PICKS.include?(name)
           return list if SOME.include?(name)
           return nil if Types::Results::ITEM_BLOCKS.include?(name) || at.nil?

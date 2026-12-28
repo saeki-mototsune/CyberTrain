@@ -37,8 +37,9 @@ module Cybertrain
       end
 
       # A record: path leads to it from those of its Source, loop is the Loop
-      # that hands it on, nil for a single one.
-      Rec = Struct.new(:model, :source, :path, :loop) do
+      # that hands it on, nil for a single one; back: the name of the
+      # association that is set to the record it was read from, and that record.
+      Rec = Struct.new(:model, :source, :path, :loop, :back) do
         # Whether there is one for each turn of a loop that is going on.
         def many? = !loop.nil? && loop.active && !loop.small
       end
@@ -354,6 +355,8 @@ module Cybertrain
       # A record's association, by a call that stands at `at`.
       # @return [Rec, List, nil]
       def association(record, plan, at, edit = nil)
+        return record.back.last if record.back&.first == plan.name
+
         path = [*record.path, plan.name]
         if plan.kind == :has_many && !plan.singular?
           kept = record.many? || record.source.holds?(path)
@@ -364,7 +367,22 @@ module Cybertrain
         end
         report(:missing, record, plan.name, at) unless record.source.holds?(path)
         record.source.filled << path.join(".") if !record.many? || reaches(record, path) == :always
-        Rec.new(plan.model, record.source, path, record.loop) if !plan.polymorphic? && @models.model?(plan.model)
+        return if plan.polymorphic? || !@models.model?(plan.model)
+
+        Rec.new(plan.model, record.source, path, record.loop, back(record, plan, record.source, path))
+      end
+
+      # A record of the list, of the loop if there is one.
+      def one_of(list, loop = nil)
+        plan = list.own && @models.association(list.own.model, list.name)
+        Rec.new(list.model, list.source, list.path, loop, plan && back(list.own, plan, list.source, list.path))
+      end
+
+      # What the runtime sets on the records an association gives, unless the
+      # query loads it anew.
+      def back(owner, plan, source, path)
+        found = plan.inverse_ones.to_h[plan.model] || plan.inverse_belongs_to
+        [found, owner] unless found == "" || source.holds?([*path, found])
       end
 
       # Of a `has_many`, but for one through another table.
@@ -428,7 +446,7 @@ module Cybertrain
         some ||= list.picked || (!list.own.nil? && list.own.many? && list.own.loop.some)
         turn = Loop.new(true, list.small, false, [], some)
         @loops.push(turn)
-        yield Rec.new(list.model, list.source, list.path, turn)
+        yield one_of(list, turn)
       ensure
         turn.active = false
         @loops.pop
