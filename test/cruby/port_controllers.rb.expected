@@ -78,6 +78,6 @@ Cybertrain::Flash also has queued_keys queued_value set_now show_now
 Cybertrain::CookieJar also has assign_cookie cookie_text domain_attribute emptied opened_cookie require_cookie_keys! set_cookie_text shared_domain under? verified_cookie
 SpinelHttp::Params also has add_list_value add_upload all_permitted? child! child_count copy_entry copy_entry_to drop_entry each_child entry_text fields_for_style? filtered_inspect level_names level_text numbered_only? path_taken? permitted_each permitted_records record_for record_level? records required_value same_kind set_path set_upload set_upload_path set_value store_any store_child store_list
 Cybertrain::MimeType also has eql? hash ref symbol table_name to_str to_sym
-Cybertrain::RequestEnv also has []= http_value
+Cybertrain::RequestEnv also has []= http_value server_value
 ok   the methods the scan knows are those the framework's objects have
 12 tests, 33 assertions, 0 failures
