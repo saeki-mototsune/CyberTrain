@@ -4,8 +4,14 @@ ok   first, last and take with a count answer an Array in the relation's order
 ok   the records by their place, and the bang forms raise without one
 ok   select, find and count take columns, ids or a block
 ok   what select of columns answers has a relation's own finders
+ok   a scope or a class method that ends in select answers a relation
 ok   include? asks by the id, once
+ok   as_json and to_json take a record's options
+ok   a relation and a record inside a Hash that is made JSON
+ok   none and limit(0) ask no query
+ok   a list method that needs a block raises without one
+ok   first(n) and last(n) sort by the id when the relation has no order
 ok   blocks: return, break, next, numbered parameters, one in another
 ok   a method that takes a relation or an Array calls the same names on both
 ok   records are the same key by class and id
-10 tests, 165 assertions, 0 failures
+16 tests, 227 assertions, 0 failures

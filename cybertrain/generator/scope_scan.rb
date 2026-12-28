@@ -356,6 +356,11 @@ module Cybertrain
         tokens.token_words.each_with_index do |w, k|
           next unless ConcernMethods.name?(tokens, k) && !locals.include?(w)
 
+          if others.include?(w) && ModelScan::LIST_NAMES.include?(w)
+            raise ArgumentError, "#{scope.file}:#{scope.line}: scope :#{scope.name} calls #{w}, a method of the class, " \
+                                 "but in a scope that is the relation's own #{w}, which reads its records; write " \
+                                 "#{class_name}.#{w}, or give the method another name"
+          end
           if others.include?(w)
             raise ArgumentError, "#{scope.file}:#{scope.line}: scope :#{scope.name} calls #{w}, a method of the class, " \
                                  "which Rails runs within the relation's conditions; make #{w} a scope, or write " \

@@ -2703,12 +2703,35 @@ module Cybertrain
     end
 
     # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
-    # takes {#as_json}'s options.
+    # takes {#as_json}'s options, by name.
+    # @param state [Object] what Ruby's json gives to a record it finds
+    #   inside a Hash or an Array; not read
     # @return [String]
+    # @raise [ArgumentError] for the options in a Hash of their own, or one
+    #   {#as_json} does not have
     # @api public
-    def to_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
-                include: Model::NO_JSON_NAMES)
-      JSON.generate(json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include))
+    def to_json(state = nil, **options)
+      Model.check_json_options(state, options)
+      JSON.generate(json_with(Model.json_names(options[:only]), Model.json_names(options[:except]),
+                              Model.json_names(options[:methods]), options[:include]))
+    end
+
+    # What to_json was given: `to_json({ except: [:token] })`, or a name
+    # misspelt, would else leave the token in. to_json takes `**options` and
+    # not each by its name, or Spinel's json would not call it for a record
+    # inside a Hash (spikes/NOTES.md rule 138).
+    # @api private
+    def self.check_json_options(state, options)
+      if state.is_a?(Hash)
+        raise ArgumentError, "to_json takes its options by name, without the braces: to_json(only: [:id])"
+      end
+
+      options.each_key do |name|
+        next if %i[only except methods include].include?(name)
+
+        raise ArgumentError, "to_json: unknown option #{name}: (only:, except:, methods: and include: are)"
+      end
+      nil
     end
 
     # The empty default of as_json's options.

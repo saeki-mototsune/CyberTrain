@@ -22,7 +22,7 @@ module Cybertrain
 
     # A row, by the relation's order if it has one: `take`.
     def any_row__find
-      return nil if @none || @limit == 0
+      return nil if no_rows__sql?
 
       pick_row(@order, @offset)
     end

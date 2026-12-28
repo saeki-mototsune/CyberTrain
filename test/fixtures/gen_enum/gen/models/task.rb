@@ -65,6 +65,8 @@ class TaskRelation < Cybertrain::Relation
   def not_open = where.not(state: "open")
   def closed = where(state: "closed")
   def not_closed = where.not(state: "closed")
+  def presence = where(state: "presence")
+  def not_presence = where.not(state: "presence")
 
   def as_bug = where(kind: "b")
   def not_as_bug = where.not(kind: "b")
@@ -136,6 +138,13 @@ class Task < Cybertrain::Model
 
   def closed!
     state__enum_assign("closed")
+    save!
+  end
+
+  def presence? = state_before_type_cast == "presence" && @state__invalid.nil?
+
+  def presence!
+    state__enum_assign("presence")
     save!
   end
 
@@ -513,17 +522,20 @@ class Task < Cybertrain::Model
 
   def self.all = TaskRelation.new("tasks")
 
-  def self.states = { "open" => "open", "closed" => "closed" }
+  def self.states = { "open" => "open", "closed" => "closed", "presence" => "presence" }
   def self.open = all.open
   def self.not_open = all.not_open
   def self.closed = all.closed
   def self.not_closed = all.not_closed
+  def self.presence = all.presence
+  def self.not_presence = all.not_presence
 
   def self.state__enum_value(value)
     return nil if value.nil?
     case value.to_s
     when "open" then "open"
     when "closed" then "closed"
+    when "presence" then "presence"
     else nil
     end
   end
@@ -541,6 +553,7 @@ class Task < Cybertrain::Model
     case stored
     when "open" then "open"
     when "closed" then "closed"
+    when "presence" then "presence"
     else nil
     end
   end
@@ -669,6 +682,7 @@ class Task < Cybertrain::Model
     case name
     when :open? then self.open?
     when :closed? then self.closed?
+    when :presence? then self.presence?
     when :low_priority? then self.low_priority?
     when :high_priority? then self.high_priority?
     else nil
@@ -678,7 +692,7 @@ class Task < Cybertrain::Model
   def attribute_or_method?(name)
     case name
     when :id, :title, :state, :priority, :kind then true
-    when :open?, :closed?, :low_priority?, :high_priority? then true
+    when :open?, :closed?, :presence?, :low_priority?, :high_priority? then true
     else false
     end
   end

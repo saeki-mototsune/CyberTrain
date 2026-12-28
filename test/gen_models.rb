@@ -3469,6 +3469,8 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
       end
 
       out = empty_records
+      return out if no_rows__sql?
+
       found = rows
       missing = missing_columns(record_column_names)
       i = 0

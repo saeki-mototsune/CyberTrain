@@ -82,6 +82,10 @@ test "a scope calls the class's methods" do
   assert_equal "app/models/post.rb:3: scope :top calls usual, a method of the class, which Rails runs within the " \
                "relation's conditions; make usual a scope, or write Post.usual when it needs none of them", msg
   assert_equal 1, ModelForms.scopes(["def self.usual(n) = where(a: n)", "scope :top, ->(usual) { where(a: usual) }"]).size
+  # A name the relation has for its records, which no scope may take.
+  msg = assert_raises("ModelScan::Error") { ModelForms.scopes(["def self.filter(n) = where(a: n)", "scope :top, ->(n) { filter(n).limit(1) }"]) }
+  assert_equal "app/models/post.rb:3: scope :top calls filter, a method of the class, but in a scope that is the " \
+               "relation's own filter, which reads its records; write Post.filter, or give the method another name", msg
 end
 
 test "what a scope cannot be is refused by name" do

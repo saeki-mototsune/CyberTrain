@@ -1,4 +1,4 @@
-# Item BQ (docs/spinel-feedback.md): a method answers an Array or, from a
+# Item BR (docs/spinel-feedback.md): a method answers an Array or, from a
 # local variable, a copy of its object. `find` of that value is the class's
 # own: CRuby prints "found 2"; Spinel 2026.12.26.20500 calls Enumerable's
 # and prints an Enumerator (2026-12-28, Linux x86_64).

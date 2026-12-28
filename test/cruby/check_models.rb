@@ -365,7 +365,7 @@ test "a relation as a list of its records" do
     "Article.recent.in_groups_of(2, false).size", "Article.recent.min_by(&:id)&.title", "Article.recent.max_by(&:id)&.title",
     "Article.recent.uniq(&:title).size", "Article.recent.to_h { |one| [one.id, one.title] }", "Article.recent.all? { |one| one.title }",
     "Article.first.comments.map(&:body)", "Article.first.comments.first(2).map(&:body)", "Article.first.comments.include?(Comment.first)",
-    "Article.recent.zip(Article.all).size", "Article.recent.tally.size", "Article.recent.records.size", "Article.recent.index(Article.first)",
+    "Article.recent.zip(Article.all).size", "Article.recent.zip([1], [2]) { |one, at, by| one.title }", "Article.recent.index_with(0).size", "Article.recent.tally.size", "Article.recent.records.size", "Article.recent.index(Article.first)",
     "Article.includes(:comments).flat_map { |one| one.comments.to_a }.map(&:body)"
   ]
 end

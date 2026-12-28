@@ -1,4 +1,4 @@
-# Item BP (docs/spinel-feedback.md): a method answers the lazy enumerator of
+# Item BQ (docs/spinel-feedback.md): a method answers the lazy enumerator of
 # an Array. CRuby prints ["1"]; Spinel 2026.12.26.20500 refuses the program,
 # "unsupported a lazy chain held in an instance, class or global variable or
 # a constant" (2026-12-28, Linux x86_64).

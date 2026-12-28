@@ -638,7 +638,7 @@ module Cybertrain
         ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
         skip__batch sole take take! third touch_all unwindow__find update update_columns__sql
         update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
-        add_dotted__where grouped_records__sql
+        add_dotted__where grouped_records__sql no_rows__sql? check_json_options
         column_name__alias own_column__alias alias_attribute attr_readonly
         add_eager_load__copy add_includes__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
         own_joins__copy own_terms__copy share_terms__copy

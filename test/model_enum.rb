@@ -72,7 +72,7 @@ test "the scan reads each enum line's labels, values and options" do
   assert_equal ["in progress", "done"], user[1].enum_labels
   assert_equal "status", user[1].enum_prefix
   assert_equal ["state", "priority", "kind"], task.map { |e| e.enum_attr }
-  assert_equal ["\"open\"", "\"closed\""], task[0].enum_values
+  assert_equal ["\"open\"", "\"closed\"", "\"presence\""], task[0].enum_values
   assert task[0].enum_validate
   refute task[0].enum_allow_nil
   assert_equal "priority", task[1].enum_suffix
@@ -143,7 +143,7 @@ test "the class answers the mapping and the scopes, which chain" do
   reset_enum_tables
   assert_equal({ "member" => 0, "administrator" => 1, "bot" => 2 }, User.roles)
   assert_equal({ "in progress" => 2, "done" => 5 }, User.statuses)
-  assert_equal({ "open" => "open", "closed" => "closed" }, Task.states)
+  assert_equal({ "open" => "open", "closed" => "closed", "presence" => "presence" }, Task.states)
   User.create(name: "ann")
   User.create(name: "bob", role: :administrator)
   User.create(name: "cy", role: :bot, status: :done)
@@ -226,6 +226,16 @@ test "validate: keeps an unknown value and makes the record invalid" do
   assert task.valid?
 end
 
+test "a label called presence, whose scope takes the place of the relation's presence" do
+  reset_enum_tables
+  Task.create!(title: "here", state: :presence)
+  Task.create!(title: "t")
+  assert Task.find(1).presence?
+  assert_equal ["here"], Task.presence.to_a.map { |task| task.title }
+  assert_equal ["here"], Task.all.presence.map { |task| task.title }
+  assert_equal ["t"], Task.not_presence.map { |task| task.title }
+end
+
 test "suffix:, scopes: false, prefix: and instance_methods: false shape the names" do
   reset_enum_tables
   task = Task.create(title: "t", priority: :high, kind: :bug)
@@ -288,7 +298,7 @@ test "the scan refuses what it cannot read, and the validation what clashes" do
   assert_equal "app/models/user.rb:2: enum :role would define sample, which is a method of Cybertrain::Relation; " \
                "give the enum a prefix: or a suffix:, or rename the other", enum_refusal("enum :role, [:sample]")
   # The record's member?, which is no scope.
-  assert_equal "", enum_refusal("enum :role, [:member, :one]")
+  assert_equal "", enum_refusal("enum :role, [:member, :one, :presence]")
   assert_equal "app/models/user.rb:2: enum :role would define not_foo, which is another method this enum " \
                "defines (two labels make it); give the enum a prefix: or a suffix:, or rename the other",
                enum_refusal("enum :role, [:foo, :not_foo]")

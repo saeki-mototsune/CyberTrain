@@ -107,10 +107,15 @@ FILM_CALLS = {
   "sum" => -> { "#{Film.all.sum { |f| f.id }} #{Film.all.sum(0.5, &:id)} #{Film.sum(&:id) + 1}" },
   "count" => -> { "#{Film.all.count { |f| f.id > 1 }} #{Film.count(&:year)} #{Film.count(:year)} #{Film.count}" },
   "index_by" => -> { Film.all.index_by(&:year).map { |year, f| "#{year}: #{f.id}" }.join(", ") },
-  "index_with" => -> { Film.all.index_with { |f| f.title.size }[Film.find(2)].to_s },
+  "index_with" => lambda {
+    sizes = Film.all.index_with { |f| f.title.size }
+    "#{sizes[Film.find(2)] + 1} #{Film.all.index_with("none")[Film.find(3)]} #{Film.all.index_with(nil).size}"
+  },
   "in_groups_of" => lambda {
     filled = Film.limit(3).in_groups_of(2).map { |films| ids_of(films) }.join("|")
-    "#{filled}, #{Film.limit(3).in_groups_of(2, false).map { |films| ids_of(films) }.join("|")}"
+    given = Array.new(0) { "" }
+    Film.limit(3).in_groups_of(2, false) { |films| given << ids_of(films) }
+    "#{filled}, #{Film.limit(3).in_groups_of(2, false).map { |films| ids_of(films) }.join("|")}, #{given.join("|")}"
   },
   "[]" => -> { "#{Film.all[0].title} #{Film.all[-1].title} #{id_of(Film.all[9])}, #{ids_of(Film.all[1, 2])}, #{ids_of(Film.all[2..])}" },
   "slice" => -> { ids_of(Film.all.slice(1, 2)) },
@@ -125,7 +130,12 @@ FILM_CALLS = {
   "|" => -> { ids_of(Film.where(id: 2) | Film.all) },
   "including" => -> { ids_of(Film.where(id: 2).including([Film.find(3)], Film.find(1))) },
   "intersect?" => -> { "#{Film.all.intersect?([Film.find(1)])} #{Film.where(id: 1).intersect?(Film.where(id: 2))}" },
-  "zip" => -> { Film.all.zip(Film.all.reverse).map { |a, b| "#{a.id}#{b.id}" }.join(" ") },
+  "zip" => lambda {
+    pairs = Array.new(0) { "" }
+    Film.limit(2).zip([7]) { |film, n| pairs << "#{film.id}#{n.inspect}" }
+    three = Film.limit(2).zip(Film.offset(2), [5, 6]).map { |a, b, n| "#{a.id}#{b.id}#{n}" }
+    "#{Film.all.zip(Film.all.reverse).map { |a, b| "#{a.id}#{b.id}" }.join(" ")}, #{pairs.join(" ")}, #{three.join(" ")}"
+  },
   "entries" => -> { ids_of(Film.all.entries) },
   "to_ary" => -> { "#{ids_of([Film.find(2)] + Film.limit(1))}, #{ids_of([*Film.limit(2)])}, #{ids_of([Film.limit(2)].flatten)}" },
   "records" => -> { ids_of(Film.all.records) },
@@ -154,10 +164,10 @@ FILM_ANSWERS = {
   "each_entry" => "10", "reverse_each" => "Delta Gamma Beta Alpha", "each_slice" => "1 2 3|4",
   "each_cons" => "12 23 34", "chunk_while" => "3|1|2 4", "slice_when" => "1 2|3 4", "inject" => "10 Delta",
   "reduce" => "24 Alpha", "sum" => "10 10.5 11", "count" => "3 3 3 4", "index_by" => "2001: 1, 2002: 4, : 3",
-  "index_with" => "4", "in_groups_of" => "1 2|3 nil, 1 2|3", "[]" => "Alpha Delta nil, 2 3, 3 4", "slice" => "2 3",
+  "index_with" => "5 none 4", "in_groups_of" => "1 2|3 nil, 1 2|3, 1 2|3", "[]" => "Alpha Delta nil, 2 3, 3 4", "slice" => "2 3",
   "drop" => "4", "sample" => "Beta 3 nil", "shuffle" => "1 2 3 4", "reverse" => "4 3 2 1",
   "rotate" => "2 3 4 1, 4 1 2 3", "+" => "2 1, 2 3", "-" => "1 3, 1 2 4", "&" => "2", "|" => "2 1 3 4",
-  "including" => "2 3 1", "intersect?" => "true false", "zip" => "14 23 32 41", "entries" => "1 2 3 4",
+  "including" => "2 3 1", "intersect?" => "true false", "zip" => "14 23 32 41, 17 2nil, 135 246", "entries" => "1 2 3 4",
   "to_ary" => "2 1, 1 2, 1 2", "records" => "1 2 3 4", "tally" => "1: 2, 2: 1",
   "compact" => "1 2 3 4", "compact_blank" => "1 2 3 4", "length" => "4 2", "include?" => "true false",
   "member?" => "true false", "exclude?" => "false true", "blank?" => "false true", "present?" => "true false",
@@ -289,6 +299,33 @@ test "what select of columns answers has a relation's own finders" do
   assert_raises("Cybertrain::RecordNotFound") { Film.select(:title).find(99) }
 end
 
+# What a method of the application's answers from a scope.
+def light_films = Film.light
+
+test "a scope or a class method that ends in select answers a relation" do
+  assert_equal "Alpha", Film.light.find(1).title
+  assert_equal "1 2", ids_of(Film.light.find(1, 2))
+  assert_equal "2 1", ids_of(Film.light.find([2, 1]))
+  assert_equal "Beta", Film.light.find { |f| f.id == 2 }.title
+  assert_equal "Beta", Film.light.detect { |f| f.id == 2 }.title
+  assert_equal "Beta", Film.light.find_by(id: 2).title
+  assert_equal "Alpha", Studio.find(1).films.light.find(1).title
+  assert_equal "2 1", ids_of(Studio.find(1).films.light.find(2, 1))
+  assert_equal "Beta", Studio.find(1).films.light.find { |f| f.id == 2 }.title
+  assert_equal "Beta", Film.where(year: 2002).light.find(2).title
+  assert_equal "Beta", Film.light.where(year: 2002).find(2).title
+  assert_equal "Beta", Film.select(:title).where(year: 2002).find(2).title
+  assert_equal "Beta", Film.select(:title).order(:title).limit(3).find(2).title
+  assert_equal "Beta", Film.light_of(2002).find(2).title
+  assert_equal "Alpha", Film.light_of(nil).find(1).title
+  assert_equal "Beta", Film.titles.find(2).title
+  assert_equal "Beta", light_films.find(2).title
+  assert_equal "Delta 4 2 1", [Film.light.last.title, Film.light.count, Film.light.first(2).size, Film.light.take(1).size].join(" ")
+  assert_equal "ALPHA", Film.light.map { |f| f.title.upcase }.first
+  assert_raises("Cybertrain::RecordNotFound") { Film.light.find(99) }
+  assert_raises("Cybertrain::MissingAttributeError") { Film.light.find(1).year }
+end
+
 test "include? asks by the id, once" do
   beta = Film.find(2)
   before = statements
@@ -300,6 +337,76 @@ test "include? asks by the id, once" do
   refute Film.all.include?(Film.new)
   refute Film.all.include?(Critique.find(2))
   assert_equal before + 5, statements
+  refute Film.all.include?(nil)
+  refute Film.all.include?(1)
+  assert_equal before + 5, statements
+end
+
+test "as_json and to_json take a record's options" do
+  assert_equal "[{\"title\":\"Alpha\",\"year\":2001}]", JSON.generate(Film.limit(1).as_json(except: [:id, :studio_id]))
+  assert_equal "[{\"title\":\"Alpha\",\"year\":2001}]", Film.limit(1).to_json(except: [:id, :studio_id])
+  with_stars = "[{\"id\":2,\"critiques\":[{\"stars\":4}]}]"
+  stars = { critiques: { only: [:stars] } }
+  assert_equal with_stars, JSON.generate(Film.where(id: 2).as_json(only: :id, include: stars))
+  assert_equal with_stars, Film.where(id: 2).to_json(only: :id, include: stars)
+  assert_equal "[{\"id\":2,\"caption\":\"Beta (2002)\"}]", Film.where(id: 2).to_json(only: :id, methods: :caption)
+end
+
+test "a relation and a record inside a Hash that is made JSON" do
+  assert_equal "{\"films\":[{\"id\":1,\"studio_id\":1,\"title\":\"Alpha\",\"year\":2001}]}", { films: Film.limit(1) }.to_json
+  assert_equal "{\"film\":{\"id\":3,\"studio_id\":null,\"title\":\"Gamma\",\"year\":null}}", { film: Film.find(3) }.to_json
+  # Options go by name: a Hash of them, passed over, would show every column.
+  assert_raises("ArgumentError") { Film.limit(1).to_json({ except: [:title] }) }
+  assert_raises("ArgumentError") { Film.find(1).to_json({ except: [:title] }) }
+  assert_raises("ArgumentError") { Film.find(1).to_json(expect: [:title]) }
+  assert_equal "[{\"id\":1,\"studio_id\":1,\"title\":\"Alpha\",\"year\":2001},null]", JSON.generate([Film.find(1), nil])
+end
+
+test "none and limit(0) ask no query" do
+  before = statements
+  [Film.none, Film.limit(0), Film.where(year: 2002).none, Film.includes(:critiques).limit(0)].each do |empty|
+    assert_equal 0, empty.to_a.size + empty.map(&:id).size + empty.first(2).size + empty.last(2).size
+    assert_equal 0, empty.size + empty.count + empty.select { |f| f.id > 0 }.size
+    assert empty.first.nil? && empty.last.nil? && empty.take.nil? && empty.second.nil? && empty.second_to_last.nil?
+    assert empty.empty? && empty.none? && !empty.any? && empty.blank?
+    refute empty.include?(Film.new)
+  end
+  assert_equal before, statements
+end
+
+test "a list method that needs a block raises without one" do
+  assert_raises("ArgumentError") { Film.all.index_by }
+  assert_raises("ArgumentError") { Film.all.index_with }
+end
+
+# Keeps the statements' SQL.
+class SqlKept < Cybertrain::TraceSink
+  attr_reader :sql_kept
+
+  def initialize
+    @sql_kept = Array.new(0) { "" }
+  end
+
+  def observes_sql? = true
+
+  def sql_ran(sql, db_system, started_micros, elapsed_micros)
+    @sql_kept << sql
+    nil
+  end
+end
+
+test "first(n) and last(n) sort by the id when the relation has no order" do
+  sink = SqlKept.new
+  kept = Cybertrain.trace_sink
+  Cybertrain.trace_sink = sink
+  Film.first(2)
+  Film.last(2)
+  Film.limit(3).last(2)
+  Film.order(:title).first(2)
+  Cybertrain.trace_sink = kept
+  assert_equal ["SELECT * FROM `films` ORDER BY `id` LIMIT 2", "SELECT * FROM `films` ORDER BY `id` DESC LIMIT 2",
+                "SELECT * FROM `films` ORDER BY `id` LIMIT 3", "SELECT * FROM `films` ORDER BY `title` LIMIT 2"],
+               sink.sql_kept
 end
 
 # The first title of the year, by a return out of the block.
@@ -342,6 +449,9 @@ test "records are the same key by class and id" do
   fresh = Film.new(title: "New")
   assert_equal 2, [fresh, fresh, Film.new].uniq.size
   assert_equal 4, (Film.all.to_a + Film.all.to_a).uniq.size
+  assert fresh.eql?(fresh)
+  refute fresh.eql?(Film.new(title: "New"))
+  assert Film.find(1).eql?(Film.find(1))
 end
 
 Cybertrain::Test.run!

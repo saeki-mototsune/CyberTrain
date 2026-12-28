@@ -6,7 +6,7 @@ module Cybertrain
   #
   # A module, not methods of Relation: Spinel compiles an included module's
   # methods once per class that includes it, typed for that class, so
-  # `Post.where(...)` answers a PostRelation and `first` a Post or nil, as
+  # `Post.where(...)` answers a PostRelation and `find_by` a Post or nil, as
   # when the generator wrote these methods into each class. A method of the
   # base class that returned `self` would be typed as the base
   # (spikes/NOTES.md rule 5).
@@ -129,7 +129,7 @@ module Cybertrain
         return to_a.select(&blk)
       end
       # Never taken: from it Spinel knows that a relation is among the answers,
-      # without which `select(:a).find(1)` is Enumerable's (NOTES rule 136).
+      # without which `select(:a).find(1)` is Enumerable's (NOTES rule 137).
       return same_relation if names.nil?
 
       rel = chained__copy
@@ -211,6 +211,8 @@ module Cybertrain
       end
 
       out = empty_records
+      return out if no_rows__sql?
+
       found = rows
       missing = missing_columns(record_column_names)
       i = 0

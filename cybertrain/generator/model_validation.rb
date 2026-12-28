@@ -1521,9 +1521,10 @@ module Cybertrain
       end
 
       # Whether a relation has the scope `name` of an enum already. The
-      # records' own `member?` and `one?` are free, as in Rails.
+      # records' own `member?` and `one?` are free, as in Rails, and so is
+      # `presence`: the label's scope then takes the place of the relation's.
       def self.relation_name?(name)
-        return false if name == "one?"
+        return false if %w[one? presence].include?(name)
         return true if ModelScan::RESERVED_SCOPE_NAMES.include?(name)
 
         ModelScan::LIST_NAMES.include?(name) && !name.end_with?("?")

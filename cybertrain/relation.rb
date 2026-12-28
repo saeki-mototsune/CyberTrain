@@ -41,7 +41,7 @@ module Cybertrain
   #
   # Implementation: TypedRelation's chain methods call the setters below on a
   # copy and return it; Spinel compiles them once per generated subclass, so
-  # `Post.where(...).first` is typed Post|nil. A base-class method that
+  # `Post.where(...).find_by(...)` is typed Post|nil. A base-class method that
   # returned the copy would be typed as the base (spikes/NOTES.md rule 5),
   # which is why these setters return nil (docs/design.md D137). What a
   # setter has done when it raises is lost with the copy.
@@ -1194,13 +1194,18 @@ module Cybertrain
       nil
     end
 
-    # The relation matches no row: count, exists?, update_all and
-    # delete_all answer 0 / false without a statement; the readers run
-    # theirs with `1 = 0` in the WHERE.
+    # The relation matches no row: what reads records, count, exists?,
+    # update_all and delete_all answer without a statement; what reads
+    # columns (ids, pluck, the aggregates) runs its own with `1 = 0` in the
+    # WHERE.
     def set_none
       @none = true
       nil
     end
+
+    # Whether no row can come: the records need no statement then.
+    # @api private
+    def no_rows__sql? = @none || @limit == 0
 
     # The type of the column `name` (its SQL name, a String): one of
     # `:integer`, `:float`, `:decimal`, `:exact_decimal`, `:boolean`,
@@ -1595,7 +1600,7 @@ module Cybertrain
 
         return to_a.count(&blk)
       end
-      return 0 if @none
+      return 0 if no_rows__sql?
       return count_cells__sql(own_column__alias(column)) unless column.nil? || column.to_s == "all" || column.to_s == "*"
 
       sql = if @distinct || repeats_records__order?
@@ -1701,7 +1706,7 @@ module Cybertrain
     # The first row by the relation's order (by id when it has none), from
     # the offset on.
     def first_row
-      return nil if @limit == 0
+      return nil if no_rows__sql?
 
       pick_row(order_or_id, @offset)
     end
@@ -1712,6 +1717,8 @@ module Cybertrain
     # (Post.offset(1).last is the table's last row, Post.limit(3).last the
     # third), which means loading that window.
     def last_row
+      return nil if no_rows__sql?
+
       order = order_or_id
       if windowed?
         sql = select_sql(record_columns_sql, order, @limit, @offset)

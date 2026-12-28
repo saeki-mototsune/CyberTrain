@@ -10,7 +10,7 @@ module Cybertrain
   # asks a query of its own, is TypedRelation's.
   #
   # `to_a.map(&blk)` and not a loop of its own: Spinel then types the block
-  # and its answer at each call (spikes/NOTES.md rule 135). A method that no
+  # and its answer at each call (spikes/NOTES.md rule 136). A method that no
   # application calls is not compiled.
   class Relation
     # The records: TypedRelation#to_a, which every generated Relation has.
@@ -78,15 +78,24 @@ module Cybertrain
     # ActiveSupport's: a Hash of the records by what the block says of each,
     # the last one where two agree.
     def index_by(&blk)
+      raise ArgumentError, "index_by takes a block" if blk.nil?
+
       out = {}
       to_a.each { |rec| out[blk.call(rec)] = rec }
       out
     end
 
-    # ActiveSupport's: a Hash from each record to what the block says of it.
-    def index_with(&blk)
+    # ActiveSupport's: a Hash from each record to what the block says of it,
+    # or to one value for all, `index_with(0)`.
+    def index_with(*default, &blk)
+      raise ArgumentError, "index_with takes a block or a value" if blk.nil? && default.size != 1
+
       out = {}
-      to_a.each { |rec| out[rec] = blk.call(rec) }
+      if blk.nil?
+        to_a.each { |rec| out[rec] = default[0] }
+      else
+        to_a.each { |rec| out[rec] = blk.call(rec) }
+      end
       out
     end
 
@@ -125,7 +134,14 @@ module Cybertrain
     def |(other) = to_a | other.to_a
     def including(*others) = to_a + others.flatten
     def intersect?(other) = !(to_a & other.to_a).empty?
-    def zip(other) = to_a.zip(other.to_a)
+    # nil with a block, which gets each Array, as Ruby's.
+    def zip(*others, &blk)
+      found = to_a.zip(*others.map { |other| other.to_a })
+      return found if blk.nil?
+
+      found.each(&blk)
+      nil
+    end
 
     # --- as a list ------------------------------------------------------------
 
@@ -142,9 +158,11 @@ module Cybertrain
       to_a.map { |rec| rec.as_json(only: only, except: except, methods: methods, include: include) }
     end
 
-    def to_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
-                include: Model::NO_JSON_NAMES)
-      JSON.generate(as_json(only: only, except: except, methods: methods, include: include))
+    # `state` as for Model#to_json.
+    def to_json(state = nil, **options)
+      Model.check_json_options(state, options)
+      JSON.generate(as_json(only: options[:only], except: options[:except], methods: options[:methods],
+                            include: options[:include]))
     end
   end
 

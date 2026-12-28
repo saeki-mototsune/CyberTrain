@@ -519,7 +519,7 @@ NAME_HOMES = {
   # (the wall clock's, an Integer), beside the builtin Time#hour / #day.
   "hour" => %w[cybertrain/durations.rb cybertrain/zoned_time.rb],
   "day" => %w[cybertrain/durations.rb cybertrain/zoned_time.rb],
-  # ZonedTime#min (the minute, an Integer) and TypedRelation#min (a record),
+  # ZonedTime#min (the minute, an Integer) and Relation#min (a record),
   # beside Array#min: their receivers never meet.
   "min" => %w[cybertrain/zoned_time.rb cybertrain/relation/records.rb],
   "sec" => %w[cybertrain/zoned_time.rb],
