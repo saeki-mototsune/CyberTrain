@@ -49,6 +49,67 @@ module Cybertrain
       @constraint_patterns = Array.new(0) { /x/ }
       @checks_request = false
       @request_check = ->(ctx) { !ctx.nil? }
+      # `format: "html"`: the extensions the route takes, any unless
+      # @some_formats.
+      @some_formats = false
+      @format_pattern = /x/
+      # `defaults:`, in the order given; a value beside its name in
+      # @default_kept, false there for a parameter left out.
+      @default_names = Array.new(0) { "" }
+      @default_values = Array.new(0) { "" }
+      @default_kept = Array.new(0) { false }
+    end
+
+    # `format: "html"`, `format: /html|json/`: the route takes an extension
+    # that matches pattern (gen anchors it) and no other. Answers self.
+    def take_formats(pattern)
+      @some_formats = true
+      @format_pattern = pattern
+      self
+    end
+
+    # `defaults: { user_id: "me" }`: the parameter has this value whatever
+    # the client sends for it; only the route's own segment of the name goes
+    # before it. "format" is also the request's format where the path has no
+    # extension. Answers self (D271).
+    def with_param(name, value)
+      @default_names << name
+      @default_values << value
+      @default_kept << true
+      self
+    end
+
+    # `defaults: { admin: false }`: the parameter is absent, which reads as
+    # false, whatever the client sends for it. Answers self.
+    def without_param(name)
+      @default_names << name
+      @default_values << ""
+      @default_kept << false
+      self
+    end
+
+    # Puts the defaults into params, over what the client sent; extension is
+    # the path's own, "" for none.
+    def fill_defaults(params, extension)
+      i = 0
+      while i < @default_names.size
+        name = @default_names[i]
+        params.delete(name)
+        if name == "format" && !extension.empty?
+          params.set_value(name, extension.dup)
+        elsif @default_kept[i]
+          params.set_value(name, @default_values[i].dup)
+        end
+        i += 1
+      end
+      nil
+    end
+
+    # The format a request without an extension has by the route's defaults,
+    # "" for the one its Accept header says.
+    def default_format
+      i = @default_names.index("format")
+      i.nil? || !@default_kept[i] ? "" : @default_values[i]
     end
 
     # `constraints: { id: /\d+/ }`: the capture of `name` must match
@@ -112,7 +173,7 @@ module Cybertrain
         given = path_segments[i]
         dynamic = seg.start_with?(":")
         if @takes_format && i == last
-          dot = Route.extension_at(given)
+          dot = extension_in(given)
           head = dot < 0 ? given : given.byteslice(0, dot).to_s
           if dynamic
             return nil unless head.index(".").nil?
@@ -174,7 +235,7 @@ module Cybertrain
           while j <= i + extra
             given = path_segments[j]
             if @takes_format && j == last
-              dot = Route.extension_at(given)
+              dot = extension_in(given)
               given = given.byteslice(0, dot).to_s if dot >= 0
             end
             parts << given
@@ -186,7 +247,7 @@ module Cybertrain
           given = path_segments[at]
           head = given
           if @takes_format && at == last
-            dot = Route.extension_at(given)
+            dot = extension_in(given)
             head = given.byteslice(0, dot).to_s if dot >= 0
           end
           if seg.start_with?(":")
@@ -210,10 +271,19 @@ module Cybertrain
       return "" unless @takes_format && !path_segments.empty?
 
       given = path_segments[path_segments.size - 1]
-      dot = Route.extension_at(given)
+      dot = extension_in(given)
       return "" if dot < 0
 
       given.byteslice(dot + 1, given.bytesize - dot - 1).to_s
+    end
+
+    # Route.extension_at for an extension this route takes, -1 for another,
+    # which is then a part of the segment as any text with a ".".
+    def extension_in(segment)
+      dot = Route.extension_at(segment)
+      return dot if dot < 0 || !@some_formats
+
+      @format_pattern.match?(segment.byteslice(dot + 1, segment.bytesize - dot - 1).to_s) ? dot : -1
     end
 
     # The BYTE offset of the "." that starts segment's extension, -1 for
@@ -333,8 +403,10 @@ module Cybertrain
         end
         # An agent's formats are its Accept header's alone: with ".json" an
         # action that has only HTML would answer 406 after it has saved.
-        request.format_extension = agent.nil? ? route.matched_extension(request.path_segments) : ""
-        ctx.params = assemble_params(ctx, request, ctx.route_params)
+        extension = agent.nil? ? route.matched_extension(request.path_segments) : ""
+        ctx.params = assemble_params(ctx, request, ctx.route_params, route, extension)
+        extension = route.default_format if extension.empty? && agent.nil?
+        request.format_extension = extension
         route.handler.call(ctx)
         return nil
       end
@@ -395,7 +467,7 @@ module Cybertrain
     private
 
     # Later sources win: query string, then the form, multipart or JSON body
-    # (JsonBody), then the route.
+    # (JsonBody), then the route: its defaults, then its segments.
     # ctx.params is the request's OWN tree, built right here by parsing the
     # query string and then (for a form) the body straight into one fresh
     # Params (Query.parse_valid, on the Request's validated texts: a form POST
@@ -411,12 +483,13 @@ module Cybertrain
     # the parse at the Query limits (648 ms against 546 ms for MAX_PAIRS pairs
     # of MAX_DEPTH levels). The Query limits (QueryTooMany, QueryTooDeep)
     # apply per parse call: one for the query string, one for the form body.
-    def assemble_params(ctx, request, captured)
+    def assemble_params(ctx, request, captured, route, extension)
       params = Params.new
       Query.parse_valid(params, request.utf8_query_string)
       Query.parse_valid(params, request.utf8_body) if request.form?
       Multipart.fill(params, request.multipart_form) if request.multipart?
       fill_json_body(ctx, params, request) if request.json?
+      route.fill_defaults(params, extension)
       # NOTE(Spinel): not `captured.each { |k, v| ... }` -- captured comes from
       # the nullable Route#match, and with a user-defined #to_s in the program
       # (SafeString) the pair's key reaches Params#set_value as a boxed value

@@ -10,6 +10,19 @@ module Cybertrain
       # A route name must work as the prefix of `def <name>_path`.
       NAME_PATTERN = /\A[a-z_][a-zA-Z0-9_]*\z/
 
+      # Once all routes are drawn: the names Rails gives them besides, where
+      # no route has them.
+      def settle_names
+        @specs.each do |spec|
+          wished = spec.wished_name
+          next if wished.empty? || !wished.match?(NAME_PATTERN) || !@names[wished].nil?
+
+          spec.take_wished_name
+          @names[wished] = spec
+        end
+        nil
+      end
+
       private
 
       # The name word makes in scope, "" for no word: Rails' order of the
@@ -165,19 +178,6 @@ module Cybertrain
         names.delete("")
         specs.each { |spec| names[spec.name] = spec unless spec.name.empty? }
         names
-      end
-
-      # Once all routes are drawn: the names Rails gives them besides, where
-      # no route has them.
-      def settle_names
-        @specs.each do |spec|
-          wished = spec.wished_name
-          next if wished.empty? || !wished.match?(NAME_PATTERN) || !@names[wished].nil?
-
-          spec.take_wished_name
-          @names[wished] = spec
-        end
-        nil
       end
     end
   end

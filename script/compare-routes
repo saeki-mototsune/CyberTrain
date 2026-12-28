@@ -7,6 +7,10 @@
 #   gem install actionpack -v 8.1.1 -i /tmp/rails-routes   # once, outside the repository
 #   script/compare-routes --gems /tmp/rails-routes APP_DIR_OR_ROUTES_RB...
 #
+# --refused lists the calls CyberTrain refuses, --env NAME draws for another
+# environment than production, and --table prints Rails' table of one
+# directory for three environments, the file test/gen_rails_routes.rb reads.
+#
 # Nothing here is needed to work on CyberTrain, and CI does not run it: it is
 # the oracle for a change to cybertrain/generator/route*.rb. A constant the
 # application defines is stood in for; a call CyberTrain refuses is listed
@@ -57,12 +61,13 @@ RAILS = <<~'RUBY'
   require "logger"
   require "active_support"
   require "active_support/core_ext"
+  require "active_support/environment_inquirer"
   require "action_dispatch"
   require "action_dispatch/routing"
 RUBY
 RAILS_TABLE = <<~'RUBY'
   module Rails
-    def self.env = ActiveSupport::StringInquirer.new(ENV.fetch("DRAW_ENV"))
+    def self.env = ActiveSupport::EnvironmentInquirer.new(ENV.fetch("DRAW_ENV"))
     def self.application = @application ||= Struct.new(:routes, :config).new(ActionDispatch::Routing::RouteSet.new, Anything.new)
   end
   module Cybertrain
@@ -89,7 +94,9 @@ RAILS_TABLE = <<~'RUBY'
     target = route.defaults[:controller].nil? ? "redirect" : "#{route.defaults[:controller]}##{route.defaults[:action]}"
     next if target == "redirect" && !route.app.app.is_a?(ActionDispatch::Routing::Redirect)
 
-    kept = route.defaults.except(:controller, :action).compact
+    # `to:` of a resource is left among its defaults, by an oversight; the
+    # parts of a URL a constraint names are there for the helpers' host.
+    kept = route.defaults.except(:controller, :action, :to, :subdomain, :domain, :host).compact
     kept = kept.reject { |_, value| value == false }.map { |key, value| "#{key}=#{value}" }.sort.join("&")
     verb = route.verb.empty? ? "ANY" : route.verb
     verb.split("|").each do |one|
@@ -224,6 +231,15 @@ def compare(argument, gems, env, verbose)
   differences.empty?
 end
 
+def rails_table(dir, gems)
+  %w[development test production].each do |env|
+    puts "== #{env}"
+    table(RAILS + STAND_INS + RAILS_TABLE, "config/routes.rb", dir, gems, env)[0].each do |route|
+      puts [route.verb, route.path, route.target, route.format, route.defaults, route.name].join("|")
+    end
+  end
+end
+
 arguments = ARGV.dup
 at = arguments.index("--gems")
 gems = at.nil? ? ENV["RAILS_ROUTES_GEMS"] : arguments.slice!(at, 2)[1]
@@ -231,7 +247,11 @@ at = arguments.index("--env")
 env = at.nil? ? "production" : arguments.slice!(at, 2)[1]
 verbose = !arguments.delete("--refused").nil?
 if gems.nil? || arguments.empty?
-  abort("usage: script/compare-routes --gems DIR_WITH_ACTIONPACK [--env NAME] [--refused] APP_DIR_OR_ROUTES_RB...")
+  abort("usage: script/compare-routes --gems DIR_WITH_ACTIONPACK [--env NAME] [--refused] [--table] APP_DIR_OR_ROUTES_RB...")
 end
 
+if arguments.delete("--table")
+  rails_table(File.expand_path(arguments[0]), File.expand_path(gems))
+  exit
+end
 exit(1) unless arguments.map { |argument| compare(File.expand_path(argument), File.expand_path(gems), env, verbose) }.all?

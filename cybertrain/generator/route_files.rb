@@ -29,7 +29,8 @@ module Cybertrain
       VERBS = %w[get post patch put delete].freeze
       # The calls that take a block of routes.
       BLOCKS = %w[namespace scope controller defaults constraints with_options resources resource member collection
-                  new nested shallow concern].freeze
+                  new nested shallow concern direct resolve].freeze
+      OTHERS = %w[root concerns draw jobs_page resources_path_names].freeze
 
       # @param mapper [Mapper]
       # @param name [String] "admin", "api/v1"
@@ -279,6 +280,10 @@ module Cybertrain
         name = word(from)
         refuse(from, "gen cannot read `#{text_of(from, to)}`") unless local_name?(name)
 
+        unless VERBS.include?(name) || BLOCKS.include?(name) || OTHERS.include?(name)
+          refuse(from, "gen has no `#{name}` for the routes")
+        end
+
         first = from + 1
         last = to
         open = -1
@@ -296,8 +301,7 @@ module Cybertrain
         if open > 0 && ((word(open) != "do" && word(open) != "{") || @tokens.close_of(open) + 1 != to)
           refuse(from, "gen cannot read `#{text_of(from, to)}`")
         end
-        refuse(from, "`#{name}` takes no block here") if open > 0 && !BLOCKS.include?(name) && name != "direct" &&
-                                                         name != "resolve"
+        refuse(from, "`#{name}` takes no block here") if open > 0 && !BLOCKS.include?(name)
 
         plain = [nil, "", :a, 1, ["", :a], { only: "" }, RouteChecker.new("")]
         plain.clear
@@ -404,7 +408,6 @@ module Cybertrain
           refuse(at, "#{name} needs a block") if open < 0
           answer = value(open + 1, @tokens.close_of(open))
           name == "direct" ? @mapper.direct(first) { answer } : @mapper.resolve(first) { answer }
-        else refuse(at, "gen has no `#{name}` for the routes")
         end
         nil
       end

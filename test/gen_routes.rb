@@ -166,17 +166,17 @@ test "a name that is not a method-name prefix raises" do
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") do
     Cybertrain::Routes.draw do
-      get "/about", to: "pages#about", as: "about-us"
+      get "/about", to: "pages#about", as: "about.us"
     end
   end
-  assert_equal "route name 'about-us' is not a valid method name prefix (GET /about); pass as: with lowercase letters, digits and _", message
+  assert_equal "route name 'about.us' is not a valid method name prefix (GET /about); pass as: with lowercase letters, digits and _", message
   Cybertrain::Routes.reset!
-  message = assert_raises("ArgumentError") do
-    Cybertrain::Routes.draw do
-      get "/2026/report", to: "reports#show"
-    end
+  # One the path would give is left out, as in Rails; a "-" is a "_".
+  Cybertrain::Routes.draw do
+    get "/2026/report", to: "reports#show"
+    get "/about", to: "pages#about", as: "about-us"
   end
-  assert_equal "route name '2026_report' is not a valid method name prefix (GET /2026/report); pass as: with lowercase letters, digits and _", message
+  assert_equal ["", "about_us"], Cybertrain::Routes.specs.map { |spec| spec.name }
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") do
     Cybertrain::Routes.draw do
@@ -198,11 +198,11 @@ test "an action or controller that is not a Ruby name raises" do
   message = assert_raises("ArgumentError") do
     Cybertrain::Routes.draw do
       resources :posts, only: [] do |posts|
-        posts.member { |m| m.get "print-view" }
+        posts.member { |m| m.get "print.view" }
       end
     end
   end
-  assert_equal "action 'print-view' is not a valid method name (GET /posts/:id/print-view)", message
+  assert_equal "action 'print.view' is not a valid method name (GET /posts/:id/print.view)", message
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") do
     Cybertrain::Routes.draw do
@@ -835,12 +835,13 @@ test "redirect routes" do
   spec = Cybertrain::Routes.specs[0]
   assert_equal "/new", spec.redirect_location
   assert_equal 301, spec.redirect_code
-  assert_equal "", spec.name
+  # Rails' name (D271); a path with a segment gives none.
+  assert_equal "old", spec.name
   source = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs)
-  assert_includes source, "      router.add_action(\"GET\", \"/old\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/new\", 301) }\n"
+  assert_includes source, "      router.add_action(\"GET\", \"/old\", \"old\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/new\", 301) }\n"
   assert_includes source, "      router.add_action(\"GET\", \"/posts/:id/show\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/posts/%{id}\", 302) }\n"
   assert_includes source, "      router.add_action(\"GET\", \"/legacy/:slug\", \"\", false) { |ctx| Cybertrain::Router.redirect_to(ctx, \"/articles/%{slug}\", 301) }\n"
-  assert_includes source, "      router.add_action(\"GET\", \"/posts/:id/permalink\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/p/%{id}\", 308) }\n"
+  assert_includes source, "      router.add_action(\"GET\", \"/posts/:id/permalink\", \"permalink_post\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/p/%{id}\", 308) }\n"
   # A redirect route with as: is named like any other.
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw { get "/old", to: redirect("/new"), as: "old" }
@@ -913,48 +914,19 @@ test "misuse is refused with a message" do
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") do
     Cybertrain::Routes.draw do
-      resources :posts do |posts|
-        posts.namespace :admin do |admin|
-          admin.get "/x", to: "x#y"
-        end
-      end
-    end
-  end
-  assert_equal "namespace must be used outside resources", message
-  Cybertrain::Routes.reset!
-  message = assert_raises("ArgumentError") do
-    Cybertrain::Routes.draw do
-      resources :posts do |posts|
-        posts.scope("/v1") { |s| s.get "/x", to: "x#y" }
-      end
-    end
-  end
-  assert_equal "scope must be used outside resources", message
-  Cybertrain::Routes.reset!
-  message = assert_raises("ArgumentError") do
-    Cybertrain::Routes.draw do
       get :refresh, to: "sessions#refresh", on: :member
     end
   end
-  assert_equal "on: :member must be used inside resources or resource", message
-  Cybertrain::Routes.reset!
-  message = assert_raises("ArgumentError") do
-    Cybertrain::Routes.draw do
-      resource :session do |s|
-        s.get :recent, on: :collection
-      end
-    end
-  end
-  assert_equal "on: :collection must be used inside resources", message
+  assert_equal "on: :member must be used inside resources", message
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") do
     Cybertrain::Routes.draw do
       resources :posts do |posts|
-        posts.get :recent, on: :new
+        posts.get :recent, on: :top
       end
     end
   end
-  assert_equal "on: must be :member or :collection (got :new)", message
+  assert_equal "on: must be :member, :collection or :new (got :top)", message
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") do
     Cybertrain::Routes.draw do

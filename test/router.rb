@@ -448,4 +448,46 @@ test "route params and escaped output work in one program" do
   assert_equal "&lt;b&gt;", dispatch(router, "GET", "/tags/%3Cb%3E").response.body
 end
 
+# What format: and defaults: of config/routes.rb make of a route (D271).
+def bound_router
+  router = Cybertrain::Router.new
+  show = ->(c) { c.response.body = "#{c.request.format_extension}|#{c.params[:id]}|#{c.params[:format]}|#{c.params[:user]}|#{c.params[:admin].inspect}" }
+  router.add_action("GET", "/pages/:id", "page") { |c| show.call(c) }.take_formats(/\A(?:html|json)\z/).with_param("format", "html")
+  router.add_action("GET", "/about", "about") { |c| show.call(c) }.take_formats(/\A(?:html)\z/)
+  router.add_action("GET", "/files/*id", "file") { |c| show.call(c) }.take_formats(/\A(?:html)\z/)
+  router.add_action("GET", "/me", "me") { |c| show.call(c) }.with_param("user", "me").without_param("admin")
+  router.add_action("POST", "/me", "") { |c| show.call(c) }.with_param("user", "me").without_param("admin")
+  router.add_action("GET", "/users/:user", "user") { |c| show.call(c) }.with_param("user", "me").without_param("admin")
+  router
+end
+
+test "a route that takes some formats refuses the others and has one of its own" do
+  router = bound_router
+  assert_equal "html|3|html||nil", dispatch(router, "GET", "/pages/3").response.body
+  assert_equal "json|3|json||nil", dispatch(router, "GET", "/pages/3.json").response.body
+  assert_equal "html|3|html||nil", dispatch(router, "GET", "/pages/3?format=xml").response.body
+  assert_equal 404, dispatch(router, "GET", "/pages/3.xml").response.status
+  assert_equal "||||nil", dispatch(router, "GET", "/about").response.body
+  assert_equal "html||||nil", dispatch(router, "GET", "/about.html").response.body
+  assert_equal 404, dispatch(router, "GET", "/about.json").response.status
+  # A glob's text may hold a ".", so another extension is a part of it.
+  assert_equal "|a/b.txt|||nil", dispatch(router, "GET", "/files/a/b.txt").response.body
+  assert_equal "html|a/b|||nil", dispatch(router, "GET", "/files/a/b.html").response.body
+end
+
+test "a client cannot change a route's defaults, whatever kind it sends" do
+  router = bound_router
+  form = { "content-type" => "application/x-www-form-urlencoded" }
+  json = { "content-type" => "application/json" }
+  expected = "|||me|nil"
+  assert_equal expected, dispatch(router, "GET", "/me").response.body
+  ["user=you&admin=true", "user[]=you&admin[]=1", "user[a]=you&admin[a]=1"].each do |sent|
+    assert_equal expected, dispatch(router, "GET", "/me?#{sent}").response.body
+    assert_equal expected, dispatch(router, "POST", "/me", sent, form).response.body
+  end
+  assert_equal expected, dispatch(router, "POST", "/me", "{\"user\":{\"a\":1},\"admin\":true}", json).response.body
+  # The route's own segment goes before its default.
+  assert_equal "|||7|nil", dispatch(router, "GET", "/users/7?user=8").response.body
+end
+
 Cybertrain::Test.run!

@@ -82,7 +82,7 @@ module Cybertrain
           name = "#{key}"
           next if known.include?(name) || value.is_a?(Regexp)
 
-          raise ArgumentError, "#{where}: unknown option #{name}: (#{known.map { |word| "#{word}:" }.join(", ")})"
+          raise ArgumentError, "#{where}: unknown option #{name}: (#{known.uniq.map { |word| "#{word}:" }.join(", ")})"
         end
         nil
       end

@@ -50,13 +50,6 @@ module Cybertrain
         nil
       end
 
-      # Runs the block of Routes.draw.
-      def draw_block(block)
-        instance_eval(&block)
-        settle_names
-        nil
-      end
-
       # What a concern's block reads of its options (`options[:only]`,
       # `**options`) when it is drawn without: it is given the mapper then.
       def [](_name)
@@ -237,8 +230,11 @@ module Cybertrain
         as = opts.key?(:as) ? text_option(opts, :as) : word
         add_scope_path(scope, path)
         add_scope_shallow_path(scope, path) unless opts.key?(:shallow_path)
-        scope.add_name(as)
         scope.scope_tools = RouteScope.joined(scope.scope_tools, as, "_")
+        # `as: nil` in a namespace keeps the "_" of the name that is not
+        # there, as in Rails: admin__bit.
+        scope.scope_name = "#{scope.scope_name}_" if as.empty? && !scope.scope_name.empty?
+        scope.add_name(as)
         add_shallow_name(scope, as) unless opts.key?(:shallow_prefix)
         scope.scope_module = RouteScope.joined(scope.scope_module, word, "/") unless given?(opts, :module)
         enter_options(scope, opts, where, ["path", "as"])
@@ -851,10 +847,12 @@ module Cybertrain
       jobs = @jobs_page
       names = Gen::DrawnEnv.names
       Gen::DrawnEnv.start(names[0])
-      Gen::Mapper.new(@specs).draw_block(block)
+      mapper = Gen::Mapper.new(@specs)
+      mapper.instance_eval(&block)
+      mapper.settle_names
       if Gen::DrawnEnv.asked?
         first = @specs.drop(before.size)
-        draw_for_others(block, before, jobs, first, names)
+        draw_for_others(before, jobs, first, names, &block)
       end
       Gen::DrawnEnv.start("")
       nil
@@ -862,7 +860,7 @@ module Cybertrain
 
     # Draws the block again for each of the other environments, and makes
     # one table of them all.
-    def self.draw_for_others(block, before, jobs, first, names)
+    def self.draw_for_others(before, jobs, first, names, &block)
       tables = [first]
       names.drop(1).each do |name|
         drawn = @jobs_page
@@ -871,7 +869,9 @@ module Cybertrain
         @specs.clear
         before.each { |spec| @specs << spec }
         Gen::DrawnEnv.start(name)
-        Gen::Mapper.new(@specs).draw_block(block)
+        mapper = Gen::Mapper.new(@specs)
+        mapper.instance_eval(&block)
+        mapper.settle_names
         tables << @specs.drop(before.size)
         @jobs_page = one_jobs_page(drawn, @jobs_page)
       end
