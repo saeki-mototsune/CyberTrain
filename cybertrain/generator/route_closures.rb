@@ -186,11 +186,13 @@ module Cybertrain
         end
         return ["", "", ""] if name.empty?
 
-        given = args.reject { |arg| option_text?(arg) || arg == last }
+        # The block's options, as they are or with more: options.merge(page: 1).
+        own = last.empty? ? nil : args.find { |arg| arg == last || arg.start_with?("#{last}.") }
+        given = args.reject { |arg| option_text?(arg) || arg == own }
         pairs = args.select { |arg| option_text?(arg) }
         options = pairs.empty? ? "" : "{ #{pairs.join(", ")} }"
-        if !last.empty? && args.include?(last)
-          options = options.empty? ? last : "Cybertrain::Gen.more_options__routes(#{last}, #{options})"
+        unless own.nil?
+          options = options.empty? ? own : "Cybertrain::Gen.more_options__routes(#{own}, #{options})"
         end
         [name, given.join(", "), options]
       end

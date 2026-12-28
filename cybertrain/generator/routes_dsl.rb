@@ -1154,8 +1154,8 @@ module Cybertrain
       if RUBY_ENGINE == "ruby"
         begin
           mapper.instance_eval(&block)
-        rescue ArgumentError => e
-          raise ArgumentError, "#{refused_line(e)}#{e.message}", e.backtrace
+        rescue ArgumentError, NameError => e
+          raise ArgumentError, "#{refused_line(e)}#{refusal(e)}", e.backtrace
         end
       else
         mapper.instance_eval(&block)
@@ -1172,10 +1172,18 @@ module Cybertrain
 
     # "config/routes.rb:12: " for a refusal that does not say it itself.
     def self.refused_line(error)
-      return "" if error.message.start_with?("config/routes")
+      return "" if error.message.match?(%r{config/routes(\.rb|/\S+\.rb):\d+: })
 
       frame = error.backtrace.to_a.find { |text| text.match?(%r{(\A|/)config/routes(\.rb|/.+\.rb):\d+}) }
       frame ? "#{frame[%r{config/routes(\.rb|/.+\.rb):\d+}]}: " : ""
+    end
+
+    # A constant there is not, or a method, is most often a gem's.
+    def self.refusal(error)
+      return error.message unless error.is_a?(NameError)
+
+      "#{error.message.lines.first.to_s.strip}: CyberTrain mounts no engine and no Rack application, and a gem of the " \
+        "Rails application is not here; draw routes to controllers, or define the name in a file that config/routes.rb loads"
     end
 
     # Draws the block again for each of the other environments, and makes

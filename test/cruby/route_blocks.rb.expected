@@ -1,0 +1,60 @@
+ok   gen/routes.rb of the fixture is what gen writes
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(req)
+  req.host == "a"
+router.add_action("GET", "/x/:id", "x_id") .check_request { |ctx| route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request) }
+def self.route_block_1(params, req)
+  params[:id] == req.host
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(req)
+  req.ssl?
+router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.new("a", version: 2).matches?(ctx.request) }
+router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.ours?(ctx.request) }
+router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.matches?(ctx.request) }
+ok   lambdas, methods and objects that constrain
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+def self.route_block_1(params, req)
+  "/b/#{params[:id]}"
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx)), 302) }
+def self.route_block_1(params)
+  "/b/#{params[:id]}"
+def self.direct_b(thing, options = {})
+  path_for("a_path", [], options.merge(id: thing.id))
+def self.direct_resolved__thing(thing, options = {})
+  path_for("a_path", [], options)
+ok   blocks of redirect, direct and resolve
+constraints: config/routes.rb:3: the block reads outer, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:4: the lambda takes the request, or the path's parameters and the request
+direct :b: config/routes.rb:2: the block is to be one call of a route's helper (route_for :name, record) or one text; write a helper method in app/helpers for more
+ok   what a block cannot be, with its line
+config/routes.rb:3: mount: CyberTrain runs no Rack application and no engine; draw routes to controllers of the application (jobs_page draws the page of the jobs)
+config/routes.rb:3: uninitialized constant Sidekiq: CyberTrain mounts no engine and no Rack application, and a gem of the Rails application is not here; draw routes to controllers, or define the name in a file that config/routes.rb loads
+config/routes.rb:2: undefined local variable or method `active_admin_routes' for an instance of Cybertrain::Gen::Mapper: CyberTrain mounts no engine and no Rack application, and a gem of the Rails application is not here; draw routes to controllers, or define the name in a file that config/routes.rb loads
+config/routes.rb:2: mount: CyberTrain runs no Rack application and no engine; draw routes to controllers of the application (jobs_page draws the page of the jobs)
+config/routes.rb:2: devise_for draws the routes of a gem CyberTrain does not have; `cybertrain generate authentication` writes a sign-in of the application's own, and a before_action or constraints with a class asks who may see a page
+config/routes.rb:2: authenticate draws the routes of a gem CyberTrain does not have; `cybertrain generate authentication` writes a sign-in of the application's own, and a before_action or constraints with a class asks who may see a page
+config/routes.rb:2: authenticated draws the routes of a gem CyberTrain does not have; `cybertrain generate authentication` writes a sign-in of the application's own, and a before_action or constraints with a class asks who may see a page
+config/routes.rb:2: GET /x: to: takes "controller#action" or a redirect; CyberTrain runs no Rack application (write an action that answers what it does)
+config/routes.rb:2: GET /x: to: takes "controller#action" or a redirect; CyberTrain runs no Rack application (write an action that answers what it does)
+config/routes.rb:2: GET /manifest: CyberTrain has no rails/pwa; write the file into public/, or a controller whose action renders it, and draw the route to that
+config/routes.rb:2: route path "/:controller/:action": gen calls each action by its name, so :controller cannot be a segment; draw a route for each
+config/routes.rb:2: GET /x: anchor: is not available; write the rest of the path as *path
+config/routes.rb:2: GET /x needs to: "controller#action"
+config/routes.rb:2: match needs the verbs it is for: via: :get, via: [:get, :post] or via: :all
+config/routes.rb:2: action 'merged?' is not a valid method name (GET /x)
+config/routes.rb:2: resources :posts: only: takes :index, :create, :new, :edit, :show, :update, :destroy (got :indx)
+ok   what is not available, with its line and what to do
+note: GET /x: tone: is no option of a route, so it gives the action params[:tone], as in Rails (defaults: { tone: ... } says the same)
+note: GET /x: format: true asks for an extension, as in Rails (up to CyberTrain 0.6 the path without one was taken too: leave format: out for that)
+note: GET /x/:id :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+note: GET /x: via: says nothing here, as in Rails: the route is for one verb (match takes several)
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/b/%{id}", 301) }
+note: redirect("b/%{id}") goes to /b/%{id}, as in Rails (up to CyberTrain 0.6 a browser read it from the page's own path)
+ok   what is told, for it differs from CyberTrain 0.6
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ .with_param("format", "html")
+ok   an extension asked for inside another
+7 tests, 0 assertions, 0 failures

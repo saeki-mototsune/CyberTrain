@@ -100,7 +100,8 @@ module Cybertrain
         # in Rails.
         add_constraints(scope, options[:constraints], "#{where}constraints:") unless kept.include?("constraints")
         unless kept.include?("format")
-          add_format(scope, options[:format], where)
+          # A Regexp of `resources` is one of its constraints, as in Rails.
+          add_format(scope, options[:format], where) unless options[:format].is_a?(Regexp) && kept.include?("param")
           if options[:format].is_a?(Regexp)
             scope.add_asked("format", format_literal(options[:format], where), "", "#{where}format:")
           end

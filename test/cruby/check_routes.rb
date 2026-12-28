@@ -42,6 +42,19 @@ test "too few arguments, called or by its bare name" do
   assert_equal ["write article_comment_path(article, comment)"], app.report.findings[0].fixes.map(&:description)
 end
 
+test "a segment that may be missing needs no argument, and a block's helper has its own" do
+  routes = { "config/routes.rb" => ->(text) { text.sub(/^end\s*\z/, <<~'RUBY') } }
+      get "/list/:kind(/:page)", to: "articles#index", as: :list
+      get "/@:nick(/:tab)", to: "articles#index", as: :nick, defaults: { nick: "me" }
+      direct(:latest) { |article, options| article_path(article, options) }
+    end
+  RUBY
+  assert_equal [], page('<%= list_path("a") %><%= list_path("a", 2) %><%= nick_path %><%= latest_path(@article) %>', routes).findings
+  assert_equal ["#{SHOW}:1 error route-helper-arguments: list_path needs 1 argument (kind), 0 given",
+                "#{SHOW}:1 error route-helper-arguments: latest_path needs 1 argument (article), 0 given"].sort,
+               page("<%= list_path %><%= latest_path %>", routes).findings.sort
+end
+
 test "too few arguments in Ruby, where the helper is a method" do
   app = CheckApp.of("blog", CONTROLLER => ["  def index\n", "  def index\n    return redirect_to article_path if params[:x]\n"])
   line = app.text(CONTROLLER).lines.index { |text| text.include?("redirect_to article_path if") } + 1
