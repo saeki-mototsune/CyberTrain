@@ -120,7 +120,7 @@ module Cybertrain
         set_format(spec, scope, format ? nil : false)
         apply_scope(spec, scope)
         name = root_name(scope)
-        unless @names[name].nil? || @names[name].yields_name?(name)
+        unless @names[name].nil? || @names[name].yields_name?(name) || @cursor.drawn_as_before
           raise ArgumentError, "route name '#{name}' is already in use (GET #{spec.pattern})"
         end
         name_standard(spec, name)
@@ -891,6 +891,9 @@ module Cybertrain
         return scope unless scope.scope_level == "resources" || scope.in_method_scope?
 
         base = scope.in_resource? ? scope : scope.scope_base
+        return nested_scope(base) if @cursor.drawn_as_before
+
+        @cursor.differs_from_before = true
         out = scope.in_resource? ? method_scope(scope, "collection") : scope
         Cybertrain::Routes.record_notice("root in #{scope.in_resource? ? "" : "the #{scope.scope_level} of "}" \
                                          "#{scope.scope_resource.written} is at #{tidy_path(out.scope_path)}, as in " \
@@ -902,6 +905,7 @@ module Cybertrain
       # Its name: posts_root in `resources :posts`, root_post in its member
       # block, and session_root in `resource :session`, as before.
       def root_name(scope)
+        return RouteScope.joined(scope.scope_name, "root", "_") if @cursor.drawn_as_before && scope.scope_level == "nested"
         return composed_name(scope, "root") if @cursor.at_scope.in_method_scope?
         return RouteScope.joined(scope.scope_name, "root", "_") unless @cursor.at_scope.in_resource?
 
@@ -1007,6 +1011,7 @@ module Cybertrain
       mapper = Gen::Mapper.new(@specs)
       mapper.instance_eval(&block)
       mapper.settle_names
+      compare_helpers(before, jobs, &block) if mapper.differs_from_before?
       if Gen::DrawnEnv.asked?
         first = @specs.drop(before.size)
         draw_for_others(before, jobs, first, names, &block)
@@ -1029,6 +1034,8 @@ module Cybertrain
         mapper = Gen::Mapper.new(@specs)
         mapper.instance_eval(&block)
         mapper.settle_names
+        compare_helpers(before, jobs, &block) if mapper.differs_from_before?
+        @repeated = true
         tables << @specs.drop(before.size)
         @jobs_page = one_jobs_page(drawn, @jobs_page)
       end
@@ -1037,6 +1044,42 @@ module Cybertrain
       before.each { |spec| @specs << spec }
       Gen::DrawnEnv.merge(tables, names).each { |spec| @specs << spec }
       Gen::DrawnEnv.check_names(@specs)
+      nil
+    end
+
+    # Draws the block once more, as up to CyberTrain 0.6, and says which
+    # helpers give another path since, or are gone (D271). The table, the
+    # jobs page and the notices stay as they are.
+    def self.compare_helpers(before, jobs, &block)
+      drawn = @specs.dup
+      page = @jobs_page
+      told = @notices.dup
+      @jobs_page = jobs
+      @repeated = true
+      @specs.clear
+      # Copies: a route drawn now may take the name of one of before.
+      before.each { |spec| @specs << spec.dup }
+      failure = ""
+      begin
+        mapper = Gen::Mapper.new(@specs)
+        mapper.draw_as_before
+        mapper.instance_eval(&block)
+      rescue ArgumentError => e
+        failure = e.message
+      end
+      former = @specs.dup
+      @repeated = false
+      @specs.clear
+      drawn.each { |spec| @specs << spec }
+      @jobs_page = page
+      @notices.clear
+      told.each { |text| @notices << text }
+      if failure.empty?
+        Gen::Mapper.helper_changes(former, drawn, @direct_names).each { |text| record_notice(text) }
+      else
+        record_notice("the helpers of these routes were not compared with those of CyberTrain 0.6, which refused " \
+                      "them (#{failure}); compare them yourself")
+      end
       nil
     end
 
@@ -1106,9 +1149,12 @@ module Cybertrain
     def self.record_direct(name, url)
       if @direct_names.include?(name)
         # Drawn before for another environment.
-        return nil if @repeated && @direct_urls[@direct_names.index(name).to_i] == url
+        unless @repeated && @direct_urls[@direct_names.index(name).to_i] == url
+          raise ArgumentError, "direct :#{name} is already defined"
+        end
 
-        raise ArgumentError, "direct :#{name} is already defined"
+        @specs.each { |spec| spec.give_up_name(name) if spec.yields_name?(name) }
+        return nil
       end
 
       @specs.each { |spec| spec.give_up_name(name) if spec.yields_name?(name) }

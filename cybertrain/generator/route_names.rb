@@ -30,6 +30,44 @@ module Cybertrain
         nil
       end
 
+      # Whether a line was drawn that made other helpers up to CyberTrain 0.6.
+      # @api private
+      def differs_from_before? = @cursor.differs_from_before
+
+      # From here on, draws such lines as they were then.
+      # @api private
+      def draw_as_before
+        @cursor.drawn_as_before = true
+        nil
+      end
+
+      # A line for every helper of `former` that gives another path among the
+      # routes `drawn`, or none; those of `direct` are neither's.
+      # @api private
+      def self.helper_changes(former, drawn, directs)
+        out = Array.new(0) { "" }
+        seen = Array.new(0) { "" }
+        former.each do |spec|
+          name = spec.name
+          next if name.empty? || seen.include?(name) || directs.include?(name)
+
+          seen << name
+          now = drawn.find { |other| other.helper_names.include?(name) }
+          next if !now.nil? && now.pattern == spec.pattern
+
+          same = drawn.select { |other| other.pattern == spec.pattern }
+          helpers = Array.new(0) { "" }
+          same.each { |other| other.helper_names.each { |given| helpers << "#{given}_path" } }
+          rest = if same.empty? then "no route is there now"
+                 elsif helpers.empty? then "that path has no helper now; give its route an as:"
+                 else "that path has #{helpers.uniq.join(" and ")} now"
+                 end
+          out << "#{name}_path #{now.nil? ? "is gone" : "is #{now.pattern}"} (it was #{spec.pattern} up to " \
+                 "CyberTrain 0.6; #{rest}); #{name}_url likewise"
+        end
+        out
+      end
+
       private
 
       # The name word makes in scope, "" for no word: Rails' order of the
@@ -63,7 +101,7 @@ module Cybertrain
       # the name an error; `as: nil` leaves the route unnamed. Without, it is
       # the one the path implies, if no other route has it.
       def name_single(spec, scope, straight, options, segment, word)
-        if options.key?(:as)
+        if options.key?(:as) && !(@cursor.drawn_as_before && "#{options[:as]}".empty?)
           given = options[:as]
           return nil if given.nil?
 
@@ -97,6 +135,9 @@ module Cybertrain
         holder = @names[name]
         unless holder.nil?
           unless holder.yields_name?(name)
+            # `as: ""` asked for no name before D271: it takes none then.
+            return nil if word.empty? || @cursor.drawn_as_before
+
             raise ArgumentError, "route name '#{name}' is already in use (#{spec.verb} #{spec.pattern})"
           end
 

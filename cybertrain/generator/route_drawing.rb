@@ -255,7 +255,7 @@ module Cybertrain
         where = "#{singleton ? "resource" : "resources"} :#{name}"
         unknown_options(options, SCOPE_OPTIONS + RESOURCE_OPTIONS, where)
         notice_in_method_scope(where) if @cursor.at_scope.in_method_scope?
-        outer = @cursor.at_scope.copy
+        outer = resource_surroundings.copy
         outer.scope_shallow = true if options[:shallow]
         outer = nested_scope(outer) if outer.in_resource?
         outer.scope_shallow = false if options[:shallow] == false
@@ -295,12 +295,26 @@ module Cybertrain
         nil
       end
 
+      # Where a resource is drawn: here, or, as up to CyberTrain 0.6, beside
+      # the member or collection block it is in.
+      def resource_surroundings
+        scope = @cursor.at_scope
+        return scope unless @cursor.drawn_as_before && scope.in_method_scope? && scope.scope_level != "new"
+
+        nested_scope(scope.scope_base)
+      end
+
       # Before D271 a resource in a member or a collection block was drawn as
       # if it stood beside the block; Rails draws it under the block's path.
-      # An application of before hears of it from gen.
+      # An application of before hears of it from gen: here of the path, from
+      # Routes.compare_helpers of the helpers (in a singular resource only
+      # they differ).
       def notice_in_method_scope(where)
         level = @cursor.at_scope.scope_level
-        return nil if level == "new" || @cursor.at_scope.scope_resource.singleton
+        return nil if level == "new"
+
+        @cursor.differs_from_before = true
+        return nil if @cursor.at_scope.scope_resource.singleton
 
         before = nested_scope(@cursor.at_scope.scope_base).scope_path
         Cybertrain::Routes.record_notice("#{where} in the #{level} block of #{@cursor.at_scope.scope_resource.written} is at " \
@@ -450,6 +464,7 @@ module Cybertrain
         end
         name_single(spec, scope, straight, opts, segment, word)
         if "#{opts[:as]}".empty? && !opts[:as].nil?
+          @cursor.differs_from_before = true
           Cybertrain::Routes.record_notice("#{where}: as: \"\" is no word of its own, as in Rails: its helper has the " \
                                            "name of the blocks around it, if that is free (leave as: out for one of " \
                                            "its path)")
@@ -467,6 +482,9 @@ module Cybertrain
         if scope.in_method_scope? && CANONICAL_ACTIONS.include?(action)
           # Before D271 it was at a path of its name.
           unless scope.scope_level == "new"
+            return action if @cursor.drawn_as_before
+
+            @cursor.differs_from_before = true
             path = tidy_path(scope.scope_path)
             Cybertrain::Routes.record_notice("#{where.sub(" ", " :")} in the #{scope.scope_level} of " \
                                              "#{scope.scope_resource.written} is at #{path}, as in Rails (it was at " \

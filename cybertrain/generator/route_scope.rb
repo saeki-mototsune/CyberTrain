@@ -259,12 +259,17 @@ module Cybertrain
       attr_reader :files_open
       # The places of the constraints by name, and those a route met.
       attr_reader :asked_places, :met_places
+      # Whether the routes are drawn as up to CyberTrain 0.6, to compare the
+      # helpers; and whether a line was met that drew others then.
+      attr_accessor :drawn_as_before, :differs_from_before
 
       def initialize
         @at_scope = RouteScope.new
         @files_open = Array.new(0) { "" }
         @asked_places = Array.new(0) { "" }
         @met_places = Array.new(0) { "" }
+        @drawn_as_before = false
+        @differs_from_before = false
       end
     end
   end

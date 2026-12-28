@@ -430,6 +430,61 @@ end
 
 # --- the argument of a concern and of with_options ----------------------------
 
+# Rails' names, and what gen says of the helpers that were others: a link of
+# `avatar_path` goes elsewhere, and only gen can tell.
+test "a resource in a member or collection block: every helper that changed is told" do
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    resource(:session, only: :show) { member { resource(:avatar, only: [:show]) } }
+    resource(:avatar, only: [:show])
+  end
+  puts Cybertrain::Routes.specs.map { |spec| "#{spec.verb} #{spec.pattern} #{spec.helper_names.join(" ")}" }
+  Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
+  notes = Cybertrain::Routes.notices.join("\n")
+  assert notes.include?("avatar_path is /session/avatar (it was /avatar up to")
+  assert notes.include?("session_avatar_path is gone (it was /session/avatar up to")
+  assert notes.include?("that path has no helper now")
+
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    resources(:posts, only: :show) { collection { resources(:comments, only: [:index]) } }
+    resources(:comments, only: [:index])
+  end
+  puts Cybertrain::Routes.specs.map { |spec| "#{spec.verb} #{spec.pattern} #{spec.helper_names.join(" ")}" }
+  Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
+  notes = Cybertrain::Routes.notices.join("\n")
+  assert notes.include?("comments_path is /posts/comments (it was /comments up to")
+  assert notes.include?("post_comments_path is gone (it was /posts/:post_id/comments up to")
+end
+
+test "the helpers a root, an action's own path and as: \"\" change are told" do
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    resources :posts, only: :show do
+      root "home#index"
+      get :show, on: :collection
+    end
+    resource :session, only: :show do
+      get "x/:id", as: "", on: :member, to: "home#index"
+      get "y/:id", as: "", on: :member, to: "home#index"
+    end
+    direct(:session_x) { "/elsewhere" }
+  end
+  puts Cybertrain::Routes.specs.map { |spec| "#{spec.verb} #{spec.pattern} #{spec.helper_names.join(" ")}" }
+  Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
+  assert Cybertrain::Routes.notices.join("\n").include?("session_path is /session/x/:id (it was /session up to")
+  assert_equal ["session_x"], Cybertrain::Routes.direct_names
+end
+
+test "nothing is told of routes that are as they were" do
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    resources(:posts) { member { get :preview } }
+    resource(:session) { member { get :card, to: "home#index" } }
+  end
+  assert_equal [], Cybertrain::Routes.notices
+end
+
 test "a concern's argument is its options and its mapper" do
   lines = draw_text do
     concern(:forwarded) { |options| resources :comments, options }
