@@ -20,6 +20,11 @@ router.add_action("GET", "/beta", "beta") { |ctx| BetaController.new(ctx).proces
 router.add_action("GET", "/secrets", "secrets") { |ctx| SecretsController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| SeenConstraint.new.matches?(ctx.request) }
 router.add_action("GET", "/pairs/:id", "pair") { |ctx| PairsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d{2})\z/)
 router.add_action("GET", "/pair/:id", "a_pair") { |ctx| PairsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d{2})\z/)
+router.add_action("GET", "/knots/:knot_id/loops/:id", "knot_loop") { |ctx| LoopsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).constrain("knot_id", /\A(?:\d+)\z/).check_request { |ctx| ctx.request.subdomain == "a" }
+router.add_action("GET", "/knots/:id", "knot") { |ctx| KnotsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).check_request { |ctx| ctx.request.subdomain == "a" }
+router.add_action("GET", "/bows/:id", "bow") { |ctx| BowsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:[a-c])\z/).check_request { |ctx| ctx.request.subdomain == "a" }
+router.add_action("GET", "/ribbon/:id", "ribbon") { |ctx| RibbonsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).check_request { |ctx| ctx.request.subdomain == "b" }
+router.add_action("GET", "/sheets/:id", "sheet") { |ctx| SheetsController.new(ctx).process(:show) { |c| c.show } }.take_formats(/\A(?:json|csv)\z/)
 router.add_action("GET", "/sandbox", "sandbox") { |ctx| SandboxController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| (Cybertrain.env == "development" || Cybertrain.env == "test") }
 router.add_action("GET", "/mails", "mails") { |ctx| MailsController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| Cybertrain.env != "production" }
 router.add_action("GET", "/office/open_vault", "office_open_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env != "test" && Cybertrain.env != "production" }
@@ -27,21 +32,28 @@ router.add_action("GET", "/office/test_vault", "office_test_vault") { |ctx| Offi
 router.add_action("GET", "/office/vault", "office_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env == "production" }
 router.add_action("GET", "/office/bell", "office_ring") { |ctx| Office::BellsController.new(ctx).process(:ring) { |c| c.ring } }.check_request { |ctx| Cybertrain.env != "development" && Cybertrain.env != "test" }
 router.add_action("GET", "/office/seen", "office_seen") { |ctx| Office::SeenController.new(ctx).process(:index) { |c| c.index } }.with_param("depth", "3").without_param("admin").with_param("kind", "short").check_request { |ctx| SeenConstraint.new.matches?(ctx.request) }
-router.add_action("GET", "/office/seen", "office_second_seen") { |ctx| Office::SeenController.new(ctx).process(:second) { |c| c.second } }.check_request { |ctx| VersionConstraint.new(version: 2).matches?(ctx.request) }
+router.add_action("GET", "/office/seen", "office_second_seen") { |ctx| Office::SeenController.new(ctx).process(:second) { |c| c.second } }.check_request { |ctx| VersionConstraint.new.matches?(ctx.request) }
 ok   the generated file of all of it
+get "/" is at /admin, as in Rails (its helper gave /admin/ up to CyberTrain 0.6; both are answered)
 resource :policy in the collection block of resources :rooms is at /rooms/..., as in Rails (it was at /rooms/:room_id/... up to CyberTrain 0.6; outside the block it is still)
 resources :guests in the member block of resources :rooms is at /rooms/:id/..., as in Rails (it was at /rooms/:room_id/... up to CyberTrain 0.6; outside the block it is still)
 DELETE :destroy in the collection of resources :drafts is at /drafts, as in Rails (it was at /drafts/destroy up to CyberTrain 0.6; the path as a String is still)
 GET :index in the collection of resources :drafts is at /drafts, as in Rails (it was at /drafts/index up to CyberTrain 0.6; the path as a String is still)
 PUT :update in the member of resources :drafts is at /drafts/:id, as in Rails (it was at /drafts/:id/update up to CyberTrain 0.6; the path as a String is still)
+get "/trail/" is at /lead/trail, as in Rails (its helper gave /lead/trail/ up to CyberTrain 0.6; both are answered)
+root in resources :forums is at /forums, as in Rails (it was at /forums/:forum_id up to CyberTrain 0.6)
+root in the member of resources :forums is at /forums/:id, as in Rails (it was at /forums/:forum_id up to CyberTrain 0.6)
+constraints :id replaces the one around it, as in Rails: write both in one Regexp for both to hold
+constraints :subdomain replaces the one around it, as in Rails: write both in one Regexp for both to hold
+constraints: the server makes its own VersionConstraint with VersionConstraint.new; what this one was given is not in it
+resources :lamps: constraints: :id is a segment of no route drawn with it, so it constrains none
 ok   a route that is elsewhere than in CyberTrain 0.6 is told
 ok   a block with an argument and one without mix at any depth
 ok   a name derived where Rails has none gives way to a route that asks for it
 ok   the same resource twice: the first has the names, a second as: is refused
 .with_param("a", "x").with_param("c", "true").without_param("d").without_param("e").with_param("f", "sym").with_param("b", "in\"ner")
 ok   a default is the same however it is written, and a list is refused
-resources :posts: only: and except: take :index, :create, :new, :edit, :show, :update, :destroy (got :indx)
-resource :post: only: and except: take :create, :new, :edit, :show, :update, :destroy (got :index)
+resources :posts: only: takes :index, :create, :new, :edit, :show, :update, :destroy (got :indx)
 resources :posts: unknown option onyl: (path:, shallow_path:, as:, shallow_prefix:, module:, controller:, action:, to:, path_names:, constraints:, shallow:, defaults:, format:, only:, except:, param:, concerns:, agent:)
 GET /x: unknown option acts: (to:, as:, on:, format:, constraints:, controller:, action:, path:, defaults:)
 route path "/x(/:y)": an optional segment is not available; draw two routes
@@ -50,27 +62,111 @@ nested must be used inside resources
 new must be used inside resources
 concern :x needs a block
 scope path_names: takes a Hash, as in path_names: { new: "nuovo" }
-draw("nowhere"): there is no config/routes/nowhere.rb
 ok   what is refused, and how
-config/routes/part.rb:2: gen has no `mount` for the routes; write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:1: gen cannot read `Tag::FORMAT`; write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:4: gen cannot tell whether `Setting.on?` holds (it knows Rails.env alone); write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:1: gen cannot read `names`; write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:1: gen cannot read `"/x#{y}"`; write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:1: gen has no `def` for the routes; write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:1: a lambda cannot run in the server (gen draws the routes); write a class with matches?(request)
-config/routes/part.rb:2: route name 'a_B C' is not a valid method name prefix (GET /a/:a_id/b); pass as: with lowercase letters, digits and _
-config/routes/part.rb:1: an `end` or a bracket is missing or too many; write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:1: draw("part"): config/routes/part.rb is being drawn already
-config/routes/part.rb:1: gen reads `get` with one argument before its options (got 2); write it in config/routes.rb, which runs as Ruby
-config/routes/part.rb:1: gen cannot read `'x#y' rescue nil`; write it in config/routes.rb, which runs as Ruby
-ok   a file of config/routes is refused by its line, never drawn in part
-GET /a/:id a#show a
-GET /b/:id b#show b
-GET /it's x#y it
-ok   a file of config/routes: a trailing comma, a heredoc's absence, words and escapes
+ok   gen/route_files.rb and gen/routes of the fixture are what gen writes
+# Generated by `spin run gen` from config/routes. Do not edit.
+require_relative "routes/part"
+
+module Cybertrain
+  module Gen
+    class Mapper
+      def route_files_stamp = "39c01cbdf24d449f"
+
+      def draw_route_file(name)
+        case name
+        when "part" then draw_part__file
+        else return false
+        end
+        true
+      end
+    end
+  end
+end
+ok   a changed, an added and a removed file change the copies and the stamp
+config/routes/my-part.rb: name the file with letters, digits and _
+config/routes/more__api.rb and config/routes/more/api.rb are one name to gen; rename one
+ok   file names gen cannot have
+ok   the line of a file among the frames of an error
+GET /in/a0 in/x#a in_a0
+GET /in/b1 in/x#b in_b1
+GET /in/c in/c#index in_c_index
+GET /in/d/:id in/d#show in_d
+GET /in/outer in/x#y in_outer
+GET /a0 x#a a0
+GET /b1 x#b b1
+GET /c c#index c_index
+GET /d/:id d#show d
+GET /outer x#y outer
+draw(:nowhere): there is no config/routes/nowhere.rb
+ok   a file drawn: any Ruby, and errors that name the file
+GET /posts/:id/secret StaffConstraint
+GET /posts/list subdomain=a
+GET /posts/:post_id/deep post_id=/\d+/0
+GET /posts/:post_id/tags/:id post_id=/\d+/0
+GET /notes/:note_id/lines/:id host=h&id=/\d+/0&note_id=/\d+/0
+GET /notes/:id host=h&id=/\d+/0
+GET /x/:id host=h&id=/[a-c]/0
+GET /of/:domain domain=/[a-z]+/0
+GET /jobs StaffConstraint
+POST /jobs/retry_all StaffConstraint
+POST /jobs/discard_all StaffConstraint
+POST /jobs/:id/retry StaffConstraint
+POST /jobs/:id/discard StaffConstraint
+POST /jobs/:id/delete StaffConstraint
+note: constraints :id replaces the one around it, as in Rails: write both in one Regexp for both to hold
+ok   a block with constraints inside member, collection and the rest keeps them
+GET /x
+note: scope constraints: :idd is a segment of no route drawn with it, so it constrains none
+ok   a constraint that no route met is told
+resources :a: constraints: :ip is asked of the request, for which only subdomain, domain, host are drawn by name; write a class whose matches?(request) asks it, and constraints with an object of it
+constraints :ip is asked of the request, for which only subdomain, domain, host are drawn by name; write a class whose matches?(request) asks it, and constraints with an object of it
+constraints :protocol is asked of the request, for which only subdomain, domain, host are drawn by name; write a class whose matches?(request) asks it, and constraints with an object of it
+constraints :id takes a Regexp (subdomain, domain, host take a String too)
+constraints :username is a part of a segment of /@:username, which is not available; write the whole segment as :username
+GET /x: constraints: :format has no extension to hold for: GET /x is drawn with format: false
+GET /x: constraints: a lambda cannot run in the server (routes.rb runs in spin run gen); write a class with matches?(request)
+ok   constraints that cannot be held are refused
+member cannot be used in the member block of resources :posts, as in Rails; write it beside that block
+member cannot be used in the member block of resources :posts, as in Rails; write it beside that block
+member cannot be used in the collection block of resources :posts, as in Rails; write it beside that block
+collection cannot be used in the new block of resources :posts, as in Rails; write it beside that block
+ok   a level inside itself is refused, as Rails does
+ok   a direct keeps its name before a redirect of the same word
+GET /posts home#index posts_root
+GET /posts/:id home#member root_post
+GET /posts home#all root_posts
+GET /session home#session session_root,root_session
+GET /n n/x#y n_,n
+GET /a/b x#z a__b_,a_b
+GET /c x#c
+GET / empty#index empty_index
+GET /:id/edit empty#edit edit_empty
+note: root in resources :posts is at /posts, as in Rails (it was at /posts/:post_id up to CyberTrain 0.6)
+note: root in the member of resources :posts is at /posts/:id, as in Rails (it was at /posts/:post_id up to CyberTrain 0.6)
+note: root in the collection of resources :posts is at /posts, as in Rails (it was at /posts/:post_id up to CyberTrain 0.6)
+note: get "/" is at /n, as in Rails (its helper gave /n/ up to CyberTrain 0.6; both are answered)
+note: get "/a//b/" is at /a/b, as in Rails (its helper gave /a//b/ up to CyberTrain 0.6; both are answered)
+note: GET /c: as: "" is no word of its own, as in Rails: its helper has the name of the blocks around it, if that is free (leave as: out for one of its path)
+note: resource :box: except: names :index, which is none of its actions; Rails refuses the line
+root "x#y": as: is not available; write get "/", to: "x#y", as: :start
+ok   roots, slashes, and what is told of them
+GET /posts/:post_id/comments comments#index post_comments
+GET /posts/:post_id/pics images#index post_images
+GET /posts/:post_id/links/:id links#show post_link
+GET /posts/:post_id/asked posts#asked post_asked
+GET /posts/:post_id/parts/:id parts#show post_part
+GET /posts/:post_id/rest/:id rest#show post_rest
+GET /posts/:post_id/rating posts#rating post_rating
+ok   a concern's argument is its options and its mapper
+GET /a/:a_id/aa/:id aa#show a_aa
+GET /a a#index a_index
+GET /b/new b#new new_b
+GET /c m/c#index c_index
+GET /d/:d_id/dd dd#index d_dd_index
+GET /d d#index d_index
+ok   with_options: its argument alone, or all of a block without one
 Rails.env: gen has an environment only inside the routes' draw block
 ok   Rails.env outside the draw block is refused
 route name 'x' is /b in one environment and /a in another; the generated x_path can be one of them (pass as:)
 ok   one name for two paths in two environments is refused
-17 tests, 687 assertions, 0 failures
+28 tests, 793 assertions, 0 failures

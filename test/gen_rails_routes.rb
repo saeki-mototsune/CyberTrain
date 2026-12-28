@@ -204,6 +204,8 @@ test "a default is the same however it is written, and a list is refused" do
   assert_includes message, "defaults: a: takes a String, a Symbol, a number, true, false or nil"
 end
 
+# With the mapper by its argument: Spinel does not know the self of a block
+# nested in one that is handed on inside begin or another block.
 def refusal(&block)
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") { Cybertrain::Routes.draw(&block) }
@@ -311,7 +313,8 @@ class StaffConstraint
 end
 
 def asked_lines(&block)
-  draw_text(&block)
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw(&block)
   Cybertrain::Routes.specs.each do |spec|
     puts "#{spec.verb} #{spec.pattern} #{asked_text(spec)}".strip
   end
@@ -340,19 +343,19 @@ end
 
 test "constraints that cannot be held are refused" do
   refusal { resources :a, constraints: { ip: /1\.2/ } }
-  refusal { constraints(ip: /^1/) { get "/x", to: "x#y" } }
-  refusal { constraints(protocol: "https") { get "/x", to: "x#y" } }
-  refusal { constraints(id: "1") { get "/x/:id", to: "x#y" } }
-  refusal { constraints(username: /[a-z]+/) { get "/@:username", to: "x#y" } }
+  refusal { |map| map.constraints(ip: /^1/) { |m| m.get "/x", to: "x#y" } }
+  refusal { |map| map.constraints(protocol: "https") { |m| m.get "/x", to: "x#y" } }
+  refusal { |map| map.constraints(id: "1") { |m| m.get "/x/:id", to: "x#y" } }
+  refusal { |map| map.constraints(username: /[a-z]+/) { |m| m.get "/@:username", to: "x#y" } }
   refusal { get "/x", to: "x#y", format: false, constraints: { format: /json/ } }
   refusal { get "/x", to: "x#y", constraints: ->(request) { request.nil? } }
 end
 
 test "a level inside itself is refused, as Rails does" do
-  refusal { resources(:posts) { member { get "x", on: :member } } }
-  refusal { resources(:posts) { member { member { get "x" } } } }
-  refusal { resources(:posts) { collection { member { get "x" } } } }
-  refusal { resources(:posts) { new { get "x", on: :collection } } }
+  refusal { |map| map.resources(:posts) { |posts| posts.member { |m| m.get "x", on: :member } } }
+  refusal { |map| map.resources(:posts) { |posts| posts.member { |m| m.member { |n| n.get "x" } } } }
+  refusal { |map| map.resources(:posts) { |posts| posts.collection { |m| m.member { |n| n.get "x" } } } }
+  refusal { |map| map.resources(:posts) { |posts| posts.new { |m| m.get "x", on: :collection } } }
 end
 
 # --- names and paths that were an application's --------------------------------
