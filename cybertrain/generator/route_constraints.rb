@@ -347,11 +347,17 @@ module Cybertrain
                                            "the path's own, as in Rails: the segments get wrong values; write (?:...) and " \
                                            "no \\1")
         end
-        if written.kinds.each_with_index.count { |kind, i| kind == RoutePattern::SEGMENT && written.texts[i] == name } > 1
+        if times_drawn(written, name) > 1
           Cybertrain::Routes.record_notice("#{place} holds for each :#{name} of #{spec.pattern}, as in Rails (up to " \
                                            "CyberTrain 0.6 for the last one)")
         end
         nil
+      end
+
+      def times_drawn(written, name)
+        times = 0
+        written.texts.each_with_index { |text, i| times += 1 if text == name && written.kinds[i] != RoutePattern::TEXT }
+        times
       end
 
       # The Regexp of a literal {#regexp_literal} made.
