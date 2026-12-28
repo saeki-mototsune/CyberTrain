@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
+source_sha256: 14f1cdb000cbf97b365ed9653e02beac307851871e0c5590924947ea6c96185f
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -316,7 +316,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `flash`, `notice`, `alert` | | похож на `Hash`: `flash[:notice]`; `notice` и `flash.notice` — одно и то же сообщение, `alert` и `flash.alert` — сообщение `:alert`. Если есть локальная переменная или ваш хелпер с именем `notice` или `alert`, берётся он |
 | `params` | | текущие `Cybertrain::Params` |
 | `request_path` | | текущий путь, `""` без контроллера |
-| `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` как есть, `Model` → маршрут элемента, `[parent, child]` → вложенный маршрут, `[:admin, record]` → маршрут в пространстве имён; именованные аргументы добавляются так же, как их добавляет хелпер пути (`url_for("/x", format: :csv)` → `/x.csv`) |
+| `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` как есть, `Model` → маршрут элемента, `[parent, child]` → вложенный маршрут, `[:admin, record]` → маршрут в пространстве имён, `:articles` → маршрут с этим именем, `url_for(action: :index)` → это действие, контроллер — из запроса, если не указан; `host:` даёт полный URL; остальные именованные аргументы добавляются так же, как их добавляет хелпер пути (`url_for("/x", format: :csv)` → `/x.csv`) |
 | `current_page?` | `current_page?(path)` | относится ли этот GET- или HEAD-запрос к `path` (без учёта завершающего слеша; если в `path` есть query, она тоже должна совпасть); запись или массив проходит через `url_for`; false для любого другого метода; нужен запрос |
 | `paginate` | `paginate(page, path, param:)` | `page` — это `Cybertrain::Page` (из `Relation#page`); выводит `<nav class="pager">` с «Newer» (`rel="prev"`), `<span class="pager-current">Page N</span>` и «Older» (`rel="next"`); ссылка опускается, если такой страницы нет. Каждая ссылка — это `path` плюс строка запроса текущего запроса с заменённым `page` (для страницы 1 он убирается), заново закодированная и HTML-экранированная; `path` с собственным `?query` использует вместо этого его. `Page` в шаблоне также отвечает на `number`, `per`, `row_offset`, `next?`, `prev?`, `next_number`, `prev_number` (`<% if @page.next? %>`). Для `Cybertrain::KeysetPage` (из `Relation#keyset_page`) выводятся «First», кроме первой страницы, и «Older» с `after` вместо `page`; он отвечает на `per`, `next?`, `next_cursor` и `first?`. `param:` (String или Symbol) задаёт имя параметра вместо `page` или `after` — для страницы, где это имя занято или где два списка ([Постраничный вывод](models.md#pagination)) |
 | `*_path` / `*_url` | например, `post_path(post)`, `posts_path(page: 2, format: :json)` | генерируются приложением, разрешаются через `Cybertrain::Views.url_resolver`; именованные аргументы уходят в строку запроса, `format:` добавляет расширение, а `anchor:` — фрагмент ([Редиректы и строки запроса](requests.md#redirects-and-query-strings)) |

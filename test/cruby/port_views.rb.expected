@@ -29,4 +29,4 @@ ok   the form builder's methods are those it answers
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-31 tests, 723 assertions, 0 failures
+31 tests, 724 assertions, 0 failures

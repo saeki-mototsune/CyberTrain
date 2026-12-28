@@ -225,7 +225,8 @@ module Cybertrain
                        select_tag submit_tag mail_to time_tag render] +
                     MISSING.select { |_, rule| rule.match?(/form_for|field_tag|media_tag|turbo_tag/) }.keys).freeze
         WORKS_IN_RUBY = %w[asset_path csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce params
-                           request_path].freeze
+                           request_path url_for polymorphic_path polymorphic_url edit_polymorphic_path
+                           edit_polymorphic_url new_polymorphic_path new_polymorphic_url].freeze
       end
     end
   end

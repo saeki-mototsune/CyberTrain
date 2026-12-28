@@ -222,25 +222,22 @@ module Cybertrain
         # Calls without a receiver whose name alone decides.
         BARE = {
           stale_when_importmap_changes: "importmap_etag",
-          render_to_string: "render_to_string", render_to_body: "render_to_string", send_file: "send_file",
-          no_store: "no_store", http_cache_forever: "no_store",
+          render_to_body: "render_to_body",
           permissions_policy: "policy_macro", content_security_policy_report_only: "policy_macro",
-          polymorphic_path: "polymorphic", polymorphic_url: "polymorphic", url_for: "polymorphic",
           main_app: "main_app", helpers: "helpers_proxy", view_context: "helpers_proxy",
           controller_name: "controller_name",
           set_page_and_extract_portion_from: "pagination", pagy: "pagination"
         }.freeze
 
-        # Methods of `self.` an action sets the response with.
-        SELF_WRITES = { response_body: "response_body", status: "response_status", content_type: "response_status",
-                        allow_forgery_protection: "allow_forgery_protection" }.freeze
+        # Settings of a class, `self.name = value`.
+        SELF_WRITES = { allow_forgery_protection: "allow_forgery_protection" }.freeze
 
         CALLBACKS = %i[before_action after_action around_action skip_before_action skip_after_action
                        skip_around_action prepend_before_action prepend_after_action prepend_around_action
                        append_before_action append_after_action append_around_action].freeze
         CALLBACK_OPTIONS = %w[only except if unless raise prepend **].freeze
         # The declarations whose blocks and lambdas gen makes methods of.
-        CLOSURES = (CALLBACKS + %i[rescue_from rate_limit allow_browser layout protect_from_forgery
+        CLOSURES = (CALLBACKS + %i[rescue_from rate_limit allow_browser etag layout protect_from_forgery
                                    skip_forgery_protection]).freeze
         FORGERY_METHODS = %i[verify_authenticity_token handle_unverified_request protect_against_forgery?
                              verified_request?].freeze
@@ -278,8 +275,14 @@ module Cybertrain
                       SERVER_PORT SERVER_PROTOCOL REMOTE_ADDR HTTPS CONTENT_TYPE CONTENT_LENGTH rack.url_scheme
                       action_dispatch.request_id action_dispatch.remote_ip].freeze
         ENV_HAS = %i[[] fetch key? has_key? include? keys to_h each].freeze
-        RESPONSE_HAS = %i[status status= body body= header set_header drop_header content_type= cookies add_cookie
-                          redirect performed? streaming?].freeze
+        RESPONSE_HAS = %i[
+          add_cookie bad_request? body body= cache_control charset client_error? content_type content_type= cookies
+          created? delete_header drop_header forbidden? get_header has_header? header headers informational? location
+          location= media_type no_content? not_found? ok? performed? redirect redirect? redirection? replace_cookie
+          server_error? set_header status status= status_text streaming? successful? unauthorized? unprocessable?
+        ].freeze
+        RESPONSE_HEADERS_HAVE = %i[[] []= delete each each_key each_pair empty? fetch has_key? include? key? keys merge!
+                                   size to_h values].freeze
         SESSION_HAS = %i[[] []= clear delete dig each empty? exists? fetch has_key? id include? key? keys loaded?
                          merge! to_h to_hash update values].freeze
         FLASH_HAS = (%i[[] []= alert alert= clear delete discard each empty? keep key? keys notice notice= now to_h
@@ -305,21 +308,27 @@ module Cybertrain
 
         WRITES = %i[save save! update update! create create! destroy destroy! update_all delete_all destroy_all touch
                     toggle! increment! decrement! deliver_now deliver_later perform_later].freeze
-        FORMATS = %i[html json turbo_stream csv xml text any].freeze
+        # What `format.` declares in a respond_to block (Gen::AnswerScan::FORMAT_METHODS).
+        FORMATS = %i[
+          all any atom bmp css csv gif gzip html ics jpeg js json m4a mp3 mp4 mpeg multipart_form ogg otf pdf png rss
+          svg text tiff ttf turbo_stream url_encoded_form vcf vtt webm webp woff woff2 xml yaml zip
+        ].freeze
         TURBO_STREAMS = %i[replace update append prepend before after remove].freeze
         BROADCAST = /\Abroadcast_\w+_to\z/
         # The calls whose answer is a relation, whatever the model.
         RELATIONS = %i[all where order includes preload eager_load joins left_joins limit offset distinct reorder
                        none].freeze
 
-        RENDER_KINDS = %w[plain html json partial turbo_stream].freeze
-        RENDER_OPTIONS = { "action" => "render_action", "template" => "render_template", "file" => "render_template",
-                           "inline" => "render_kind", "body" => "render_kind", "xml" => "render_kind",
-                           "js" => "render_kind", "formats" => "render_formats", "variants" => "render_formats",
-                           "handlers" => "render_formats", "location" => "render_location",
-                           "collection" => "render_object", "object" => "render_object",
-                           "as" => "render_object" }.freeze
-        RENDER_HAS = [*RENDER_KINDS, "status", "content_type", "locals", "layout", "**"].freeze
+        # The options of `render` the framework refuses, and those it has.
+        RENDER_REFUSED = { "file" => "render_file", "inline" => "render_inline", "callback" => "render_inline",
+                           "nothing" => "render_inline", "variants" => "variant" }.freeze
+        RENDER_HAS = %w[action template plain html json partial xml js body turbo_stream status content_type location
+                        locals layout formats collection as object spacer_template only except methods include root
+                        **].freeze
+        REDIRECT_HAS = %w[status allow_other_host fallback_location notice alert flash **].freeze
+        # Options of Rails' URL helpers that raise here.
+        URL_REFUSED = %w[subdomain domain tld_length trailing_slash script_name].freeze
+        ADDRESSED = %i[polymorphic_path polymorphic_url url_for].freeze
 
         # Constants of Rails with a rule of their own.
         CONSTANTS = {
@@ -328,9 +337,10 @@ module Cybertrain
           "ActiveSupport::TimeZone" => "time_zone", "ActionController::Live" => "live"
         }.freeze
         # Those cybertrain/rails_names.rb defines.
-        OWN_ERRORS = /\A(ActionController::(BadRequest|InvalidAuthenticityToken|ParameterMissing|RoutingError|
-                                            TooManyRequests|UnfilteredParameters|UnknownFormat)|
-                          ActiveModel::ForbiddenAttributesError)\z/x
+        OWN_ERRORS = /\A(ActionController::(BadRequest|InvalidAuthenticityToken|MissingFile|ParameterMissing|
+                                            Redirecting::UnsafeRedirectError|RoutingError|TooManyRequests|
+                                            UnfilteredParameters|UnknownFormat)|
+                          AbstractController::DoubleRenderError|ActiveModel::ForbiddenAttributesError)\z/x
         HTTP_ERRORS = /\AAction(Controller|Dispatch)::([\w:]*Error|BadRequest|UnknownFormat|UnpermittedParameters|
                        InvalidAuthenticityToken|InvalidCrossOriginRequest|MethodNotAllowed|NotImplemented|
                        MissingFile)\z/x
@@ -510,9 +520,7 @@ module Cybertrain
           nodes = Ast.each(tree).to_a
           @calls = nodes.grep(Prism::CallNode)
           @next = {}.compare_by_identity
-          # Addresses and constants a rule on the call or the rescue around
-          # them has reported.
-          @redirected = {}.compare_by_identity
+          # Constants a rule on the rescue around them has reported.
           @judged = {}.compare_by_identity
           @calls.each { |call| @next[call.receiver] = call if call.receiver }
           nodes.grep(Prism::ClassNode).each { |node| read_class(node) }
@@ -669,18 +677,17 @@ module Cybertrain
             add("rate_limit_method", call) unless asked.all? { |value| method_or_closure?(value) }
           when :helper_method then on_helper_method(call)
           when :layout then on_layout(call, options)
-          when :etag then add("etag_block", call) if call.block
           when :content_security_policy
             add("csp_condition", call) if options.any? || Ast.positional(call).any?
           when :render then render(call, options)
           when :redirect_to, :redirect_back, :redirect_back_or_to then on_redirect(call, options)
           when :respond_to then respond_to(call)
-          when :head then add("head_header", call) if (options.keys - %w[location status **]).any?
-          when :fresh_when, :stale? then fresh(call, options)
-          when :expires_in then add("expires_option", call) if (options.keys - ["public"]).any?
-          when :headers then add("response_header", call) if @next[call]
+          when *ADDRESSED then address(call, Ast.positional(call).first)
+          when :headers then on_headers(@next[call])
           when BROADCAST then add("broadcast", call)
-          when /_url\z/ then add("url_host", call) unless BARE.key?(call.name) || redirected?(call)
+          when /_(path|url)\z/
+            asked = options.slice(*URL_REFUSED).values
+            add("url_option", call) unless asked.all? { |value| unset?(value) }
           end
         end
 
@@ -830,38 +837,42 @@ module Cybertrain
 
         # --- Answers
 
+        def unset?(node) = node.is_a?(Prism::NilNode) || node.is_a?(Prism::FalseNode)
+
         def render(call, options)
           value = Ast.positional(call).first
-          (options.keys & RENDER_OPTIONS.keys).map { |key| RENDER_OPTIONS[key] }.uniq.each { |rule| add(rule, call) }
-          unknown = options.keys - RENDER_HAS - RENDER_OPTIONS.keys
-          add("render_option", call) if unknown.any?
-          if value
-            add("render_template", call) if Ast.literal(value)&.start_with?("/")
-            add("render_object", call) if value.is_a?(Prism::InstanceVariableReadNode) || made?(value)
-          elsif (options.keys - %w[status content_type locals layout]).empty? && !Ast.block?(call)
-            add("render_nothing_named", call)
-          end
-          json_value(call, options["json"]) if options["json"]
-        end
-
-        def made?(value) = value.is_a?(Prism::CallNode) && value.name == :new
-
-        def json_value(call, value)
-          if value.is_a?(Prism::CallNode) && value.name == :errors
-            add("render_errors", call)
-          elsif value.is_a?(Prism::InstanceVariableReadNode) || value.is_a?(Prism::LocalVariableReadNode)
-            add("render_json_value", call)
-          end
+          options.keys.filter_map { |key| RENDER_REFUSED[key] }.uniq.each { |rule| add(rule, call) }
+          add("render_option", call) if (options.keys - RENDER_HAS - RENDER_REFUSED.keys).any?
+          add("render_file", call) if value && Ast.literal(value)&.start_with?("/")
+          add("render_object", call) if value.is_a?(Prism::CallNode) && value.name == :new
         end
 
         def on_redirect(call, options)
-          return add("redirect_hash", call) if (options.keys & %w[action controller]).any?
+          targets = targets(Ast.positional(call).first || options["fallback_location"])
+          targets.each { |target| address(call, target) }
+          return if (options.keys & %w[action controller]).any? # the options of an address, not of the redirect
 
-          back = call.name != :redirect_to
-          add("redirect_host", call) if options["allow_other_host"] && !back
-          add("redirect_flash", call) if (options.keys - %w[status allow_other_host fallback_location **]).any?
-          target = Ast.positional(call).first || options["fallback_location"]
-          targets(target).each { |leaf| redirect_target(call, leaf) }
+          add("redirect_option", call) if (options.keys - REDIRECT_HAS - flash_types).any?
+        end
+
+        # The names `add_flash_types` adds, in any controller.
+        def flash_types
+          @flash_types ||= @index.controllers.flat_map { |entry| @index.lines(entry) }.flat_map do |line|
+            line.node.name == :add_flash_types ? Ast.positional(line.node).map { |name| Ast.literal(name) } : []
+          end
+        end
+
+        # A record, a list of records and Symbols, or a Symbol has an address;
+        # a class, and a String or a Hash in the list, have none here.
+        def address(call, node)
+          parts = node.is_a?(Prism::ArrayNode) ? node.elements : [node]
+          bare = parts.any? { |part| part.is_a?(Prism::ConstantReadNode) || part.is_a?(Prism::ConstantPathNode) }
+          bare ||= node.is_a?(Prism::ArrayNode) && parts.any? { |part| textual?(part) }
+          add("polymorphic", call) if bare
+        end
+
+        def textual?(node)
+          node.is_a?(Prism::StringNode) || node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode)
         end
 
         # The addresses an expression can answer: both sides of `||` and `?:`.
@@ -879,34 +890,6 @@ module Cybertrain
 
         # Prism before 1.0 has another name for it.
         def else_of(node) = node.respond_to?(:subsequent) ? node.subsequent : node.consequent
-
-        def redirect_target(call, node)
-          case node
-          when Prism::InstanceVariableReadNode, Prism::ArrayNode then add("redirect_record", call)
-          when Prism::LocalVariableReadNode, Prism::SymbolNode then add("redirect_value", call)
-          when Prism::HashNode then add("redirect_hash", call)
-          when Prism::CallNode
-            if from_request?(node) then add("redirect_unchecked", call)
-            elsif node.receiver.nil? && node.name.end_with?("_url") && !@index.own_methods.key?(node.name)
-              add("redirect_url_host", call)
-              @redirected[node] = true
-            elsif node.receiver.is_a?(Prism::InstanceVariableReadNode) then add("redirect_value", call)
-            end
-          end
-        end
-
-        # A value of params, the session, a cookie or the Referer itself, not
-        # one passed to a path helper.
-        def from_request?(node)
-          root = node
-          root = root.receiver while root.is_a?(Prism::CallNode) && root.receiver.is_a?(Prism::CallNode)
-          %i[params session cookies].any? { |name| framework?(root, name) } ||
-            (framework?(root, :request) && !@next[root].nil? && %i[referer referrer].include?(@next[root].name))
-        end
-
-        # The redirects of the file come before the calls inside them in
-        # source order, so each address is already marked.
-        def redirected?(call) = @redirected.key?(call)
 
         def respond_to(call)
           return unless Ast.block?(call)
@@ -939,14 +922,7 @@ module Cybertrain
         def on_format(call)
           return add("format", call) unless FORMATS.include?(call.name)
 
-          add("format_any_list", call) if call.name == :any && Ast.positional(call).any?
           add("variant", call) if @next[call] || (Ast.block?(call) && call.block.parameters)
-        end
-
-        def fresh(call, options)
-          add("fresh_positional", call) if Ast.positional(call).any?
-          add("fresh_etag", call) if options["etag"].is_a?(Prism::ArrayNode)
-          add("fresh_option", call) if (options.keys - %w[etag last_modified public **]).any?
         end
 
         # --- Calls on the request, its parameters, and other objects
@@ -1011,10 +987,15 @@ module Cybertrain
 
         def on_response(call)
           case call.name
-          when :headers then add("response_header", call)
+          when :headers then on_headers(@next[call])
+          when :content_type= then add("response_type", call) if literal(Ast.positional(call).first)
           when :stream then add("live", call)
           else add("response_method", call) unless known?(call, RESPONSE_HAS)
           end
+        end
+
+        def on_headers(asked)
+          add("response_method", asked) unless asked.nil? || known?(asked, RESPONSE_HEADERS_HAVE)
         end
 
         def on_cookies(call)

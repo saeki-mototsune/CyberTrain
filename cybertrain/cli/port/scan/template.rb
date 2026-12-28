@@ -406,15 +406,14 @@ module Cybertrain
           found("views.content_for_read", node)
         end
 
-        # A URL written as `action: "x"`, a Hash or `:back`.
+        # A URL written as `action: "x"` without braces, or `:back`.
         def url_options(node, name)
           return false unless name.match?(/\A(link_to|button_to|url_for|current_page\?)/)
 
           target = Ast.positional(node).last
-          keys = Ast.keywords(node).keys + hash_keys(target)
           back = target.is_a?(Prism::SymbolNode) && target.unescaped == "back"
-          none = name == "url_for" && Ast.positional(node).empty?
-          return false unless back || none || (keys & %w[controller action]).any?
+          bare = name != "url_for" && (Ast.keywords(node).keys & %w[controller action]).any?
+          return false unless back || bare
 
           found("views.url_options", node)
         end

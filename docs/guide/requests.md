@@ -1,11 +1,12 @@
 ---
-description: "CyberTrain requests: routes and formats, respond_to, strong parameters, HTTP caching, cookies and the encrypted session, rate limiting, CSP, host checks."
+description: "CyberTrain requests: routes and formats, render and redirect_to, respond_to, strong parameters, HTTP caching, cookies and the encrypted session, rate limiting, CSP, host checks."
 ---
 # Requests
 
 What a controller gets from a request and what the framework checks before
-it runs: the routes and their formats, `respond_to`, concerns and
-`helper_method`, strong parameters, downloads and HTTP caching, cookies and
+it runs, and what it answers with: the routes and their formats, `render` and
+`redirect_to`, `respond_to`, concerns and `helper_method`, strong parameters,
+downloads and HTTP caching, cookies and
 the encrypted session, rate limiting and the client address behind a proxy,
 the request id, the Content Security Policy, `force_ssl` and host checks, the parameterised
 headers, and how query strings and request bodies are parsed and bounded.
@@ -97,14 +98,32 @@ Keywords never fill a path segment: segments are positional arguments
 (`post_path(3)`, not `post_path(id: 3)`). `url_for("/x", format: :csv)`
 appends the same options to a String.
 
-`redirect_back(fallback_location: root_path)` redirects to the request's
-`Referer`, or to `fallback_location` when there is none; as in Rails 7, a
-Referer on another host goes to the fallback too unless the call says
-`allow_other_host: true`. A Referer is on this host when it is a local path
-or its `http://` / `https://` host and port are the request's `Host` header.
-`redirect_back_or_to(root_path)` is the same with the fallback as its first
-argument, and both take `status:` (302 by default). Design:
-[docs/design.md](../design.md) D149.
+Only a Symbol names an option; a String key is always a parameter of the
+query. `params: { host: "x" }` writes a parameter that has the name of an
+option.
+
+A `*_url` helper also takes `host:`, `protocol:`, `port:` and `only_path:`:
+`article_url(a, host: "a.example")`. `subdomain:`, `domain:`, `tld_length:`,
+`trailing_slash:` and `script_name:` raise.
+
+In an action and in a page, `*_url` starts with the scheme and the host of the
+request. In a mail, a job, a broadcast and the fragment that a `cache` block
+stores there is no such host, and it starts with `Cybertrain.url_root`:
+`http://localhost:3000`, unless `config/app.rb` sets it. Once it is set, every
+`*_url` starts with it. The host of a request is what the client wrote, so set
+`Cybertrain.url_root` in production, or say with `CYBERTRAIN_HOSTS` which hosts
+are yours ([Hosts](#content-security-policy-force_ssl-and-hosts)). Otherwise a
+link that an action puts into a mail or a table can lead to a host a stranger
+chose.
+
+`url_for`, `link_to`, `form_with` and `redirect_to` take more than text: a
+record, a list such as `[:admin, @article]` or `[@article, :comments]`, the
+name of a route (`:articles`), or an action, `{ action: :index, page: 2 }`,
+where the controller and the segments that are not given are the request's.
+`polymorphic_path(@article)`, `edit_polymorphic_path(@article)` and their
+`_url` are the same path by name. In place of a class write the Symbol. The
+Hash of a `link_to` has no `host:` of its own: write
+`link_to "All", url_for(action: :index, host: "a.example")`.
 
 ### Globs and constraints
 
@@ -175,6 +194,100 @@ record. Both blocks run once, in `spin run gen`, with no arguments: a
 or `[:basket]`). Rails calls them per URL with the record and options.
 Design: [docs/design.md](../design.md) D155.
 
+## Answering
+
+```ruby
+def create
+  @article = Article.new(article_params)
+  if @article.save
+    redirect_to @article, notice: "Article was created."
+  else
+    render :new, status: :unprocessable_content
+  end
+end
+```
+
+An action that says nothing renders its own template. One that calls
+`render`, `redirect_to`, `head`, `send_data` or `send_file` answers with that,
+once: a second answer raises `AbstractController::DoubleRenderError`, also in
+the `rescue_from` handler of an action that had rendered. None of them ends
+the action. When more code follows, write `return`:
+
+```ruby
+redirect_to(articles_path, alert: "Not yours.") and return unless mine?
+```
+
+`performed?` tells whether the action has answered, and
+`self.response_body = nil` takes the answer back, for a handler that sends
+another one.
+
+### `render`
+
+| You write | It sends |
+| --- | --- |
+| `render :edit`, `render "articles/edit"`, `render action: "edit"`, `render template: "articles/edit"` | a template in the layout; with `layout: "print"` in another one, with `layout: false` in none, with `formats: :json` the file `edit.json.erb` |
+| `render @article`, `render @articles`, `render partial: "form", locals: { article: @article }` | partials, without a layout; `partial:` also takes `collection:`, `as:`, `object:` and `spacer_template:` |
+| `render json: @article, only: [:id, :title]` | JSON of a record, a relation, a list, a Hash or `@article.errors`, with the options of `as_json` and `root:` |
+| `render plain: text`, `body:`, `xml:`, `js:` | the text, as that type |
+| `render html: text` | HTML; text is escaped unless it is a safe String (`Cybertrain::Html.safe`) |
+| `render turbo_stream: ...` | [Turbo Stream elements](#formats-and-respond_to) |
+
+Each takes `status:`, `content_type:` and `location:` too. `render_to_string`
+takes the same and answers the text, and the action can still render.
+`render json:` raises for an object that has no `as_json`.
+
+`inline:`, `file:`, `variants:`, `callback:` and `nothing:` raise and say what
+to write; [`cybertrain check`](check.md#what-an-action-answers-with) finds them
+before that. A page from `public/` is
+`render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
+
+### `redirect_to`
+
+```ruby
+redirect_to @article, notice: "Saved."
+redirect_to articles_path, status: :see_other
+redirect_to({ action: :index }, flash: { error: "No such article." })
+redirect_to "https://pay.example.com/start", allow_other_host: true
+redirect_back_or_to root_path
+```
+
+The status is 302 unless `status:` says another. `notice:`, `alert:` and
+`flash:` put a message into the flash for the next page. A name of your own is
+an option after `add_flash_types :success` in the class; any other raises.
+
+A redirect to another host raises
+`ActionController::Redirecting::UnsafeRedirectError`, unless the call says
+`allow_other_host: true`. So `redirect_to params[:return_to]` cannot send a
+visitor to somebody else's site, and a path or a URL of this host works.
+`url_from(params[:return_to])` answers the same text, or nil when it leads
+elsewhere: `redirect_to url_from(params[:return_to]) || root_path`. The host
+of a `Cybertrain.url_root` that is set counts as this application's.
+
+`redirect_back(fallback_location: root_path)` redirects to the request's
+`Referer`, or to `fallback_location` when there is none or it is on another
+host. With `allow_other_host: true` it follows such a `Referer` too. Only the
+host is compared, not the port. `redirect_back_or_to(root_path)` is the same
+with the fallback as its first argument, and both take the options of
+`redirect_to`.
+
+### `head` and the response
+
+```ruby
+head :created, location: @article, x_total: 3
+response.headers["X-Robots-Tag"] = "noindex"
+response.status = 202
+self.content_type = :csv
+```
+
+`head` sends a status and headers and no body; `x_total:` is the header
+`X-Total`. `response.headers`, or `headers`, reads and writes in any case, and
+nil removes a header. A status or a content type set before `render` stays,
+except that `html:` is always HTML. Write a type by its name with
+`self.content_type =`; `response.content_type =` takes the text,
+`"text/csv"`, and gen refuses a Symbol there.
+
+Design: [docs/design.md](../design.md) D270.
+
 ## Formats and `respond_to`
 
 Every route matches an optional extension on its last segment:
@@ -212,30 +325,44 @@ def show
   @article = Article.find(params[:id])
   respond_to do |format|
     format.html
-    format.json { render json: @article.as_json }
+    format.json { render json: @article }
     format.turbo_stream
   end
 end
 ```
 
-`as_json` and `to_json` take Rails' options: `only:` and `except:` pick
+`render json:`, `as_json` and `to_json` take Rails' options: `only:` and `except:` pick
 the columns, `methods:` adds argless view methods of the model, and
 `include:` adds associations (a Symbol, an Array, or a Hash of each
 association's own options), a has_many as an array:
 
 ```ruby
-render json: @message.as_json(only: [:id, :body], methods: :edited,
-                              include: { user: { only: [:id, :name] } })
+render json: @message, only: [:id, :body], methods: :edited,
+             include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
-The collector (`Cybertrain::FormatCollector`) has `html`, `json`,
-`turbo_stream`, `csv`, `xml`, `text` and `any`. The first declaration that
+`only: []` is no column in `render json:`, so that `methods:` stand alone.
+`@message.as_json(only: [])` called by itself writes every column.
+
+The block's argument has a method for each type that Rails registers: `html`,
+`json`, `turbo_stream`, `csv`, `xml`, `rss`, `js`, `pdf`, `text` and the
+others, and `any`, alone or with names (`format.any(:xml, :rss)`). gen refuses
+another name. `respond_to :html, :json` declares formats without a block, for
+an action whose templates are there. The first declaration that
 matches runs its block at once, so the block sees the action's instance
 variables; one without a block renders the action's template for that
 format (`show.html.erb` in the layout, `show.turbo_stream.erb` without
 one). When none matches the answer is `406 Not Acceptable`. `any` matches
-any format but `:unknown`. Turbo submits a form asking for
+any format but `:unknown`.
+
+What the block sends has the type of its format: `format.json { render plain:
+text }` is `application/json`. Plain text stays `text/plain` where a browser
+could run a script in it, in `format.html`, `turbo_stream`, `xml`, `svg`, `rss`
+and `atom`. `render xml:` and `render body:` are sent as the format's type:
+escape what a client wrote before you put it there.
+
+Turbo submits a form asking for
 `text/vnd.turbo-stream.html, text/html`: such a request has the format
 `:turbo_stream`, and an action without `format.turbo_stream` answers
 through its `format.html`, as in Rails (a `.turbo_stream` extension asks for
@@ -533,10 +660,22 @@ has no `id`, as in Rails: use `params.expect(:id)`.
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition:
 "attachment")` answers with the bytes and a `Content-Disposition` that
 carries the name both quoted and as RFC 5987's `filename*`, so accents and
-quotes survive; `disposition: "inline"` shows it in the browser. It sends
-the bytes under the `type` given, so it is for data the application made;
-an upload a user sent goes through `send_blob`, which never lets a browser
-run it.
+quotes survive; `disposition: "inline"` shows it in the browser. Without
+`type:` the type is that of the filename's extension. The bytes go out under
+that type, so it is for data the application made; an upload a user sent goes
+through `send_blob`, which never lets a browser run it.
+
+`send_file "storage/reports/2026.pdf"` sends a file from the disk, a large one
+piece by piece, with an `ETag` and `Last-Modified`; it answers `Range` and
+conditional requests. It takes the options of `send_data`, and raises
+`ActionController::MissingFile` for a path that is no readable file. **It sends
+any file the process can read**: never give it a path from the request. Name
+the directory and look the file up:
+
+```ruby
+report = Report.find(params[:id])
+send_file "storage/reports/#{report.id}.pdf", filename: "#{report.title}.pdf"
+```
 
 `Cybertrain::Csv.generate` builds the CSV of an export from rows (Arrays), with
 RFC 4180's quoting and CRLF line ends:
@@ -569,24 +708,32 @@ Excel may also drop the `'` when it saves the file again.
 ```ruby
 def show
   @post = Post.find(params[:id])
-  fresh_when etag: @post, last_modified: @post.updated_at
+  fresh_when @post
 end
 
 def feed
   @posts = Post.order(created_at: :desc).limit(20).to_a
-  return unless stale?(etag: @posts.first)
-  expires_in 300, public: true
+  expires_in 5.minutes, public: true, stale_while_revalidate: 1.hour
+  render :feed if stale?(@posts)
 end
 ```
 
-`fresh_when` sets a weak `ETag` (from a String, or a record's table,
-`to_param` and `updated_at`) and `Last-Modified`, and answers `304 Not
+`fresh_when` sets a weak `ETag` and `Last-Modified`, and answers `304 Not
 Modified` when the request's `If-None-Match` (or, without it,
-`If-Modified-Since`) shows the client has the current version; `stale?`
+`If-Modified-Since`) shows the client has the current version. It takes a
+record, a relation or a list, or `etag:` (text, or a list of parts such as
+`[@post, current_user]`), `strong_etag:`, `last_modified:`, `public:` and
+`cache_control:`. A relation costs two queries, for the count and the newest
+`updated_at`, and is not loaded. A template cannot loop over a relation, so a
+page that lists it needs `.to_a`, as above. `stale?`
 does the same and returns whether the action should render. Only GET and
 HEAD get a 304. `Cache-Control` is `max-age=0, private, must-revalidate`
-(`public` with `public: true`) unless `expires_in seconds` set
-`max-age=<seconds>` first. There is no automatic ETag on other responses,
+(`public` with `public: true`) unless `expires_in` set another lifetime.
+`expires_in` takes `public:`, `must_revalidate:`, `stale_while_revalidate:`,
+`stale_if_error:` and `immutable:`; `no_store` forbids to keep the answer,
+`expires_now` asks for it anew each time, `http_cache_forever(public: true) {
+... }` is for an address whose answer never changes, and
+`response.cache_control` holds the directives. There is no automatic ETag on other responses,
 except the files `send_blob` and an attachment's URL send, which also answer
 byte ranges ([Attached files](attachments.md#attached-files)).
 `If-None-Match: *` matches whatever the action validated, an `ETag` or
@@ -600,9 +747,9 @@ client. Two consequences. In development, without `--embed-views`, the
 templates are read from disk and are not in the digest: a view edit can
 still get a `304` until a record changes or the page is reloaded without
 its cached copy. And the key names what the page shows, not who sees it:
-content that differs per user needs the user in the key (`etag:
-"posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`), or it
-is shown to the wrong person. Do not make a page `public` when it carries a
+content that differs per user needs the user in the key, or it is shown to
+the wrong person. The line `etag { current_user&.id }` in the class adds that
+value to every ETag of the controller and its subclasses. Do not make a page `public` when it carries a
 CSP nonce (`content_security_policy` with nonces, `javascript_importmap_tags`):
 a shared cache gives every visitor the same page, and so the same nonce,
 which then protects nothing.
@@ -913,7 +1060,9 @@ Host checks extend the development guard: `CYBERTRAIN_HOSTS`
 Development always checks; production and test check only when
 `CYBERTRAIN_HOSTS` is set. A refused `Host` answers 403 `Blocked host` and
 is logged; a GET or HEAD of the health path passes whatever the Host, so a
-load balancer probing by address still reaches the health check.
+load balancer probing by address still reaches the health check. Set it in
+production, or `Cybertrain.url_root`: without either, a `*_url` helper in an
+action writes whatever host the client sent.
 
 ## Parameterised headers
 

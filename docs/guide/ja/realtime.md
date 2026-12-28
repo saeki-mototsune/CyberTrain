@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
+source_sha256: 571e55ab5f473cae4b472e3f87f4c6eee99152721800d26336c18d07a24ac035
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -70,7 +70,7 @@ end
 
 `broadcast_append_to(stream, target:, ...)` は内容をレンダリングし、`<turbo-stream>` 要素で包んでブロードキャストします。内容は、`locals:` を伴う `partial:`（`Cybertrain::Views.render_partial` がレンダリング）、`component:`（[ビューコンポーネント](template-language.md#components)）、`html:`（`SafeString` でなければエスケープ）のいずれかです。ターゲットは DOM の id か、レコードです。レコードの DOM id は `dom_id(record)`（`"comment_7"`）です。ほかも同じように動きます：`broadcast_replace_to`、`broadcast_update_to`、`broadcast_prepend_to`、`broadcast_before_to`、`broadcast_after_to`、`broadcast_remove_to(stream, target:)`、`broadcast_refresh_to(stream)`（Turbo 8 がモーフィングでページを再読み込みします）。
 
-Turbo はリンクとフォームも fetch のリクエストに変えます（Turbo Drive）。scaffold はすでに Turbo の期待どおりに応答します：フォームが成功したら 303 のリダイレクト、失敗したらフォームをもう一度表示して 422 です。
+Turbo はリンクとフォームも fetch のリクエストに変えます（Turbo Drive）。scaffold はすでに Turbo の期待どおりに応答します：フォームが成功したらリダイレクト（PATCH と DELETE の後は 303）、失敗したらフォームをもう一度表示して 422 です。
 
 ### Turbo Stream でフォームに応答する
 

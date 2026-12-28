@@ -43,10 +43,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | `stale_when_importmap_changes` | app/controllers/application_controller.rb:6 | delete: ETags already include the build | S |
 | a relation read by a view | app/controllers/articles_controller.rb:6 | `.to_a` at its end: `Article.all.to_a` | S |
 | `save` / `update` inside `respond_to` ×2 | app/controllers/articles_controller.rb:26, 39 | save first, then `respond_to`. **Silent**: the block can run twice, and so can the write | M |
-| `redirect_to ..., notice:` / `alert:` ×3 | app/controllers/articles_controller.rb:28, 41, 55 | `flash[:notice] = "..."`, then `redirect_to`; keep the line's `status:` as it is | S |
-| `redirect_to @record` ×2 | app/controllers/articles_controller.rb:28, 41 | `redirect_to article_path(@article)` | S |
-| `render :show, location: @article` ×2 | app/controllers/articles_controller.rb:29, 42 | `response.set_header("Location", article_url(@article))`, then `render`. **Silent**: the host of `article_url` is `Cybertrain.url_root`, not the request's | M |
-| `render json: @article.errors` ×2 | app/controllers/articles_controller.rb:32, 45 | a Hash of the same shape: `{ "title" => @article.errors[:title] }`, without the attributes that have no message. **Silent**: the body is not the errors | S |
 | `Rails.application.routes.draw` | config/routes.rb:1 | `Cybertrain::Routes.draw` | S |
 | route to `rails/health#show` | config/routes.rb:7 | delete: `/up` is built in | S |
 
@@ -55,7 +51,7 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | Found | Where | Write instead | Size |
 | --- | --- | --- | --- |
 | `import "@hotwired/turbo-rails"` | app/javascript/application.js:2 | `import "@hotwired/turbo"`. **Silent**: the browser stops at this line | S |
-| jbuilder ×3 | app/views/articles/_article.json.jbuilder:1; app/views/articles/index.json.jbuilder:1; app/views/articles/show.json.jbuilder:1 | `respond_to` in the action and `render json: @article.as_json(only: [...])`, which prints times as JSON does; `*_url` in it starts with `Cybertrain.url_root` | M |
+| jbuilder ×3 | app/views/articles/_article.json.jbuilder:1; app/views/articles/index.json.jbuilder:1; app/views/articles/show.json.jbuilder:1 | `respond_to` in the action and `render json: @article.as_json(only: [...])`, which prints times as JSON does | M |
 | `errors.each { \|e\| e.full_message }` | app/views/articles/_form.html.erb:7 | `errors.full_messages.each` | S |
 | `form.textarea` | app/views/articles/_form.html.erb:21 | `form.text_area` | S |
 | `content_for(:title)` read | app/views/layouts/application.html.erb:4 | `yield(:title)`; with a default, `content_for?(:title)` in an `if` around it | S |
@@ -91,12 +87,12 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-36 edits in 19 files: 29 S, 7 M, 0 L.
+27 edits in 19 files: 22 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
 | 1 | shared | 17 | 17 | 4 | 13 | 0 | 0 | 0 |  |
-| 2 | articles | 15 | 19 | 9 | 6 | 0 | 0 | 9 |  |
+| 2 | articles | 15 | 10 | 9 | 6 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.
 

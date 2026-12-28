@@ -1,10 +1,10 @@
 ---
-description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 85334362afce2dc7b3f98622191023bf0d5b49e6238c4d80e0388c8e0f76aa33
+description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
+source_sha256: 495737bfba71b96d77f139c18f755341f383f413bd5247631501b3fff89ce022
 ---
 # リクエスト
 
-コントローラーがリクエストから受け取るものと、フレームワークがその実行前に確認するもの：ルートとそのフォーマット、`respond_to`、コンサーンと `helper_method`、Strong Parameters、ダウンロードと HTTP キャッシュ、Cookie と暗号化されたセッション、レート制限とプロキシの後ろにいるクライアントのアドレス、リクエスト ID、Content Security Policy、`force_ssl` とホストの確認、パラメーター付きヘッダー、そしてクエリ文字列とリクエストボディがどうパースされ、どう制限されるかです。
+コントローラーがリクエストから受け取るものと、フレームワークがその実行前に確認するもの、そしてどう応答するか：ルートとそのフォーマット、`render` と `redirect_to`、`respond_to`、コンサーンと `helper_method`、Strong Parameters、ダウンロードと HTTP キャッシュ、Cookie と暗号化されたセッション、レート制限とプロキシの後ろにいるクライアントのアドレス、リクエスト ID、Content Security Policy、`force_ssl` とホストの確認、パラメーター付きヘッダー、そしてクエリ文字列とリクエストボディがどうパースされ、どう制限されるかです。
 
 ## ルーティング
 
@@ -60,7 +60,13 @@ resources :indicators, param: :key  # /indicators/:key、params[:key]
 
 パスヘルパーのキーワード引数は、渡した順にエスケープしてクエリ文字列になります：`article_path(a, page: 2)` は `/articles/3?page=2` です。値が nil ならそのキーは省かれ、Array なら要素ごとに `key[]=v` になり、Hash の値は `ArgumentError` を発生させます。`format: :json` は拡張子を（`/articles/3.json`）、`anchor: "c4"` はフラグメントを（`#c4`、最後に）付けます。キーワードがパスのセグメントを埋めることはありません。セグメントは位置引数です（`post_path(id: 3)` ではなく `post_path(3)`）。`url_for("/x", format: :csv)` は同じオプションを String に付けます。
 
-`redirect_back(fallback_location: root_path)` はリクエストの `Referer` へリダイレクトし、Referer がなければ `fallback_location` へリダイレクトします。Rails 7 と同じく、別ホストの Referer も、`allow_other_host: true` と書かない限りフォールバックへ送ります。Referer がローカルのパスであるか、その `http://` / `https://` のホストとポートがリクエストの `Host` ヘッダーと同じなら、同じホストとみなします。`redirect_back_or_to(root_path)` はフォールバックを第一引数に取る同じメソッドで、どちらも `status:`（既定は 302）を取ります。設計：[docs/design.md](../design.md) D149。
+パラメーターではなくオプションになるのは Symbol だけです。String のキーは常にクエリのパラメーターになります。オプションと同じ名前のパラメーターは `params: { host: "x" }` と書きます。
+
+`*_url` ヘルパーは `host:`、`protocol:`、`port:`、`only_path:` も取ります：`article_url(a, host: "a.example")`。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:`、`script_name:` は例外になります。
+
+アクションとページの中では、`*_url` はリクエストのスキームとホストで始まります。メール、ジョブ、ブロードキャスト、そして `cache` ブロックが保存する断片の中にはそのようなホストがないので、`Cybertrain.url_root` で始まります。`config/app.rb` で設定しなければ `http://localhost:3000` です。設定すれば、どの `*_url` もそれで始まります。リクエストのホストはクライアントが書いたものです。本番では `Cybertrain.url_root` を設定するか、どのホストが自分のものかを `CYBERTRAIN_HOSTS` で示してください（[ホスト](#content-security-policy-force_ssl-and-hosts)）。そうしないと、アクションがメールやテーブルに書くリンクが、他人の選んだホストを指すことがあります。
+
+`url_for`、`link_to`、`form_with`、`redirect_to` はテキスト以外も取ります：レコード、`[:admin, @article]` や `[@article, :comments]` のようなリスト、ルートの名前（`:articles`）、アクション（`{ action: :index, page: 2 }`。書かなかったコントローラーとセグメントはリクエストのものになります）です。`polymorphic_path(@article)`、`edit_polymorphic_path(@article)` とその `_url` は、同じパスを名前で呼ぶ形です。クラスの代わりには Symbol を書きます。`link_to` の Hash は自分の `host:` を持ちません。`link_to "All", url_for(action: :index, host: "a.example")` と書いてください。
 
 ### グロブと制約
 
@@ -133,6 +139,71 @@ resolve("Basket") { [:basket] }
 か `[:basket]`）を返します。Rails は URL ごとにレコードとオプションを渡して
 呼びます。設計: [docs/design.md](../design.md) D155。
 
+## 応答する
+
+```ruby
+def create
+  @article = Article.new(article_params)
+  if @article.save
+    redirect_to @article, notice: "Article was created."
+  else
+    render :new, status: :unprocessable_content
+  end
+end
+```
+
+何も言わないアクションは自分のテンプレートを描画します。`render`、`redirect_to`、`head`、`send_data`、`send_file` を呼ぶアクションはそれで応答します。応答は 1 回だけです。2 つ目の応答は `AbstractController::DoubleRenderError` を発生させ、描画を済ませたアクションの `rescue_from` ハンドラーの中でも同じです。どの呼び出しもアクションを終わらせません。後にコードが続くなら `return` を書いてください：
+
+```ruby
+redirect_to(articles_path, alert: "Not yours.") and return unless mine?
+```
+
+`performed?` はアクションがもう応答したかを答えます。`self.response_body = nil` は応答を取り消すので、別の応答を送るハンドラーで使えます。
+
+### `render`
+
+| 書き方 | 送るもの |
+| --- | --- |
+| `render :edit`, `render "articles/edit"`, `render action: "edit"`, `render template: "articles/edit"` | レイアウトの中のテンプレート。`layout: "print"` なら別のレイアウト、`layout: false` ならレイアウトなし、`formats: :json` なら `edit.json.erb` |
+| `render @article`, `render @articles`, `render partial: "form", locals: { article: @article }` | パーシャル。レイアウトなし。`partial:` は `collection:`、`as:`、`object:`、`spacer_template:` も取ります |
+| `render json: @article, only: [:id, :title]` | レコード、リレーション、リスト、Hash、`@article.errors` の JSON。`as_json` のオプションと `root:` を取ります |
+| `render plain: text`, `body:`, `xml:`, `js:` | そのテキストを、その型で |
+| `render html: text` | HTML。安全な String（`Cybertrain::Html.safe`）でなければエスケープします |
+| `render turbo_stream: ...` | [Turbo Stream の要素](#formats-and-respond_to) |
+
+どれも `status:`、`content_type:`、`location:` を取ります。`render_to_string` は同じものを取ってテキストを返し、その後もアクションは描画できます。`render json:` は、`as_json` のないオブジェクトでは例外になります。
+
+`inline:`、`file:`、`variants:`、`callback:`、`nothing:` は例外になり、代わりに何を書くかを伝えます。[`cybertrain check`](check.md#what-an-action-answers-with) は実行する前に見つけます。`public/` のページを送るには `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found` と書きます。
+
+### `redirect_to`
+
+```ruby
+redirect_to @article, notice: "Saved."
+redirect_to articles_path, status: :see_other
+redirect_to({ action: :index }, flash: { error: "No such article." })
+redirect_to "https://pay.example.com/start", allow_other_host: true
+redirect_back_or_to root_path
+```
+
+`status:` を書かなければステータスは 302 です。`notice:`、`alert:`、`flash:` は、次のページのためのメッセージをフラッシュに入れます。クラスに `add_flash_types :success` と書けば、自分で決めた名前もオプションになります。それ以外の名前は例外になります。
+
+別のホストへのリダイレクトは、`allow_other_host: true` と書かない限り `ActionController::Redirecting::UnsafeRedirectError` を発生させます。そのため `redirect_to params[:return_to]` が訪問者を他人のサイトへ送ることはなく、パスとこのホストの URL はそのまま動きます。`url_from(params[:return_to])` は同じテキストを返し、よそを指していれば nil を返します：`redirect_to url_from(params[:return_to]) || root_path`。`Cybertrain.url_root` を設定していれば、そのホストもこのアプリケーションのものとみなします。
+
+`redirect_back(fallback_location: root_path)` はリクエストの `Referer` へリダイレクトし、Referer がないか別のホストのものなら `fallback_location` へリダイレクトします。`allow_other_host: true` なら別のホストの Referer にも従います。比べるのはホストだけで、ポートは見ません。`redirect_back_or_to(root_path)` はフォールバックを第一引数に取る同じメソッドで、どちらも `redirect_to` のオプションを取ります。
+
+### `head` とレスポンス
+
+```ruby
+head :created, location: @article, x_total: 3
+response.headers["X-Robots-Tag"] = "noindex"
+response.status = 202
+self.content_type = :csv
+```
+
+`head` はステータスとヘッダーだけを送り、ボディは送りません。`x_total:` は `X-Total` ヘッダーになります。`response.headers`（`headers` でも同じ）は大文字と小文字を区別せずに読み書きし、nil を入れるとヘッダーが消えます。`render` の前に設定したステータスと Content-Type はそのまま残りますが、`html:` は常に HTML です。型を名前で書くなら `self.content_type =` を使います。`response.content_type =` が取るのは `"text/csv"` のようなテキストで、Symbol を渡すと gen が拒否します。
+
+設計：[docs/design.md](../design.md) D270。
+
 ## フォーマットと `respond_to`
 
 どのルートも、最後のセグメントの省略可能な拡張子にマッチします：`/articles/3.json` は `params[:id] == "3"`、`request.format == :json` になります。フォーマットを取るルートでは、動的セグメントは `.` を取り込みません（Rails の既定）。そのため `/articles/3.json.bak` は 404 です。セグメントがそれ自体の理由でドットを含むルートには `format: false` を書きます（`get` などの動詞、`resources`、`resource`、`root` に書けます）：
@@ -150,21 +221,27 @@ def show
   @article = Article.find(params[:id])
   respond_to do |format|
     format.html
-    format.json { render json: @article.as_json }
+    format.json { render json: @article }
     format.turbo_stream
   end
 end
 ```
 
-`as_json` と `to_json` は Rails と同じオプションを取ります。`only:` と `except:` はカラムを選び、`methods:` はモデルの引数なしのビュー用メソッドを加え、`include:` は関連を加えます（Symbol、Array、または関連ごとのオプションの Hash。has_many は配列になります）：
+`render json:`、`as_json`、`to_json` は Rails と同じオプションを取ります。`only:` と `except:` はカラムを選び、`methods:` はモデルの引数なしのビュー用メソッドを加え、`include:` は関連を加えます（Symbol、Array、または関連ごとのオプションの Hash。has_many は配列になります）：
 
 ```ruby
-render json: @message.as_json(only: [:id, :body], methods: :edited,
-                              include: { user: { only: [:id, :name] } })
+render json: @message, only: [:id, :body], methods: :edited,
+             include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
-コレクター（`Cybertrain::FormatCollector`）には `html`、`json`、`turbo_stream`、`csv`、`xml`、`text`、`any` があります。最初にマッチした宣言がその場でブロックを実行するので、ブロックからアクションのインスタンス変数が見えます。ブロックのない宣言は、そのフォーマットのアクションのテンプレートを描画します（`show.html.erb` はレイアウトの中、`show.turbo_stream.erb` はレイアウトなし）。どれもマッチしなければ `406 Not Acceptable` を返します。`any` は `:unknown` 以外のどのフォーマットにもマッチします。Turbo はフォームを `text/vnd.turbo-stream.html, text/html` を求めて送ります。このリクエストのフォーマットは `:turbo_stream` で、`format.turbo_stream` のないアクションは Rails と同じく `format.html` で応えます（`.turbo_stream` の拡張子はそのフォーマットだけを求めます）。同じフォールバックは、html 以外のフォーマットと並べて `text/html` か `*/*` を挙げるどの `Accept` にも働きます。html のテンプレートしかないアクションに `application/json, text/plain, */*` を送るクライアントは、406 ではなく html を受け取ります。フォールバックはブロックを html のためにもう一度実行するので、`format.` の行以外の文はブロックの中で二度実行されます。ブロックには `format.` の行だけを書いてください。`q=0` の付いた項目はその型を拒否します。`application/json, text/html;q=0` には、`*/*` が並んでいてもいなくても html は返りません。
+`only: []` は、`render json:` ではどのカラムも書かないという意味なので、`methods:` だけを書けます。`@message.as_json(only: [])` を単独で呼ぶと、すべてのカラムを書きます。
+
+ブロックの引数には、Rails に登録された型ごとのメソッドがあります：`html`、`json`、`turbo_stream`、`csv`、`xml`、`rss`、`js`、`pdf`、`text` などです。`any` は単独でも、名前を付けても（`format.any(:xml, :rss)`）書けます。それ以外の名前は gen が拒否します。`respond_to :html, :json` は、テンプレートがそろっているアクションのために、ブロックなしでフォーマットを宣言します。最初にマッチした宣言がその場でブロックを実行するので、ブロックからアクションのインスタンス変数が見えます。ブロックのない宣言は、そのフォーマットのアクションのテンプレートを描画します（`show.html.erb` はレイアウトの中、`show.turbo_stream.erb` はレイアウトなし）。どれもマッチしなければ `406 Not Acceptable` を返します。`any` は `:unknown` 以外のどのフォーマットにもマッチします。
+
+ブロックが送るものの型は、そのフォーマットの型になります：`format.json { render plain: text }` は `application/json` です。ただし、ブラウザーがその中のスクリプトを実行しうる `format.html`、`turbo_stream`、`xml`、`svg`、`rss`、`atom` では、プレーンテキストは `text/plain` のままです。`render xml:` と `render body:` はフォーマットの型で送られるので、クライアントが書いたものは入れる前にエスケープしてください。
+
+Turbo はフォームを `text/vnd.turbo-stream.html, text/html` を求めて送ります。このリクエストのフォーマットは `:turbo_stream` で、`format.turbo_stream` のないアクションは Rails と同じく `format.html` で応えます（`.turbo_stream` の拡張子はそのフォーマットだけを求めます）。同じフォールバックは、html 以外のフォーマットと並べて `text/html` か `*/*` を挙げるどの `Accept` にも働きます。html のテンプレートしかないアクションに `application/json, text/plain, */*` を送るクライアントは、406 ではなく html を受け取ります。フォールバックはブロックを html のためにもう一度実行するので、`format.` の行以外の文はブロックの中で二度実行されます。ブロックには `format.` の行だけを書いてください。`q=0` の付いた項目はその型を拒否します。`application/json, text/html;q=0` には、`*/*` が並んでいてもいなくても html は返りません。
 
 フォーマットが `Accept` から決まった応答（拡張子がなく、`Accept` ヘッダーが送られたもの）には `Vary: Accept` が付きます。アクションが設定した `Vary` があればそこに統合されます。これで、ブラウザーやキャッシュが、ある URL の html を、その JSON や Turbo Stream を求めるリクエストに渡すことはなくなります。拡張子付きのパスには付きません。このヘッダーは Rails と同じく描画のときに付きます：すべての `render`、暗黙の描画、`respond_to` とその 406、`fresh_when` の 304 です。`head` と `redirect_to` は付けません。描画の後に動くコードはこれを取り除けます。`Accept` にかかわらず 1 つのフォーマットで答えるコントローラー（JSON API）は `after_action` で外せ、`ApplicationController` に置けばアプリケーション全体で外れます：
 
@@ -309,7 +386,14 @@ Article.where(params[:q])                       # してはいけない：クラ
 
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 
-`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` はそのバイト列で応え、`Content-Disposition` にファイル名を引用符付きの形と RFC 5987 の `filename*` の両方で入れるので、アクセント記号や引用符も崩れません。`disposition: "inline"` ならブラウザの中で表示します。バイト列は渡した `type` のまま送るので、アプリが作ったデータ用です。ユーザーがアップロードしたファイルは、ブラウザに実行させない `send_blob` で返してください。
+`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` はそのバイト列で応え、`Content-Disposition` にファイル名を引用符付きの形と RFC 5987 の `filename*` の両方で入れるので、アクセント記号や引用符も崩れません。`disposition: "inline"` ならブラウザの中で表示します。`type:` を書かなければ、ファイル名の拡張子の型になります。バイト列はその型のまま送るので、アプリが作ったデータ用です。ユーザーがアップロードしたファイルは、ブラウザに実行させない `send_blob` で返してください。
+
+`send_file "storage/reports/2026.pdf"` はディスクのファイルを送ります。大きなファイルは少しずつ送ります。`ETag` と `Last-Modified` を付け、`Range` と条件付きのリクエストに応えます。オプションは `send_data` と同じで、読めるファイルでないパスには `ActionController::MissingFile` を発生させます。**プロセスが読めるファイルなら何でも送ります**。リクエストから来たパスを決して渡さないでください。ディレクトリは自分で書き、ファイルは探して決めます：
+
+```ruby
+report = Report.find(params[:id])
+send_file "storage/reports/#{report.id}.pdf", filename: "#{report.title}.pdf"
+```
 
 `Cybertrain::Csv.generate` は、行（Array）からエクスポート用の CSV を組み立てます。引用符の付け方と行末の CRLF は RFC 4180 に従います：
 
@@ -330,19 +414,19 @@ end
 ```ruby
 def show
   @post = Post.find(params[:id])
-  fresh_when etag: @post, last_modified: @post.updated_at
+  fresh_when @post
 end
 
 def feed
   @posts = Post.order(created_at: :desc).limit(20).to_a
-  return unless stale?(etag: @posts.first)
-  expires_in 300, public: true
+  expires_in 5.minutes, public: true, stale_while_revalidate: 1.hour
+  render :feed if stale?(@posts)
 end
 ```
 
-`fresh_when` は弱い `ETag`（String から、またはレコードのテーブル、`to_param`、`updated_at` から）と `Last-Modified` を付け、リクエストの `If-None-Match`（それがなければ `If-Modified-Since`）がクライアントが最新の版を持っていると示すときは `304 Not Modified` を返します。`stale?` も同じことをして、アクションが描画すべきかを返します。304 になるのは GET と HEAD だけです。`Cache-Control` は `max-age=0, private, must-revalidate`（`public: true` なら `public`）ですが、先に `expires_in seconds` が `max-age=<seconds>` を付けていればそれが残ります。ほかの応答に自動で ETag は付きません。例外は `send_blob` と添付ファイルの URL が送るファイルで、バイト範囲のリクエストにも応えます（[添付ファイル](attachments.md#attached-files)）。`If-None-Match: *` は、アクションが付けた検証子が `ETag` でも `Last-Modified` だけでもマッチします。
+`fresh_when` は弱い `ETag` と `Last-Modified` を付け、リクエストの `If-None-Match`（それがなければ `If-Modified-Since`）が、クライアントが最新の版を持っていると示すときは `304 Not Modified` を返します。取るのはレコード、リレーション、リスト、または `etag:`（テキストか、`[@post, current_user]` のような部分のリスト）、`strong_etag:`、`last_modified:`、`public:`、`cache_control:` です。リレーションでは件数と最も新しい `updated_at` を求めるクエリを 2 回実行し、レコードは読み込みません。テンプレートはリレーションをループできないので、それを一覧するページでは上の例のように `.to_a` が必要です。`stale?` も同じことをして、アクションが描画すべきかを返します。304 になるのは GET と HEAD だけです。`Cache-Control` は、`expires_in` が別の有効期間を設定していなければ `max-age=0, private, must-revalidate`（`public: true` なら `public`）です。`expires_in` は `public:`、`must_revalidate:`、`stale_while_revalidate:`、`stale_if_error:`、`immutable:` を取ります。`no_store` は応答の保存を禁じ、`expires_now` は毎回問い合わせさせ、`http_cache_forever(public: true) { ... }` は応答が決して変わらないアドレスのためのもので、`response.cache_control` がディレクティブを持ちます。ほかの応答に自動で ETag は付きません。例外は `send_blob` と添付ファイルの URL が送るファイルで、バイト範囲のリクエストにも応えます（[添付ファイル](attachments.md#attached-files)）。`If-None-Match: *` は、アクションが付けた検証子が `ETag` でも `Last-Modified` だけでもマッチします。
 
-ETag は、渡したキー、リクエストのフォーマット、ビルドのダイジェスト（アセットのダイジェストとインポートマップ、`cybertrain build` のバイナリではビューも）から作られます。そのため、同じ URL の html と JSON が ETag を共有することはなく、アセットやビューを変えるデプロイは、すべてのクライアントに再検証をさせます。これには二つの帰結があります。開発では、`--embed-views` なしだとテンプレートはディスクから読まれ、ダイジェストには入りません。ビューを編集しても、レコードが変わるか、キャッシュされたコピーなしでページを再読み込みするまで `304` が返ることがあります。また、キーはページが何を表示するかを表すもので、誰が見るかではありません。ユーザーごとに内容が違うページは、キーにユーザーを入れてください（`etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`）。入れないと、別の人に見せてしまいます。CSP のナンス（ナンス付きの `content_security_policy`、`javascript_importmap_tags`）を含むページを `public` にしないでください。共有キャッシュはすべての訪問者に同じページ、つまり同じナンスを渡し、ナンスは何も守らなくなります。
+ETag は、渡したキー、リクエストのフォーマット、ビルドのダイジェスト（アセットのダイジェストとインポートマップ、`cybertrain build` のバイナリではビューも）から作られます。そのため、同じ URL の html と JSON が ETag を共有することはなく、アセットやビューを変えるデプロイは、すべてのクライアントに再検証をさせます。これには二つの帰結があります。開発では、`--embed-views` なしだとテンプレートはディスクから読まれ、ダイジェストには入りません。ビューを編集しても、レコードが変わるか、キャッシュされたコピーなしでページを再読み込みするまで `304` が返ることがあります。また、キーはページが何を表示するかを表すもので、誰が見るかではありません。ユーザーごとに内容が違うページは、キーにユーザーを入れてください。入れないと、別の人に見せてしまいます。クラスに `etag { current_user&.id }` と書けば、その値がそのコントローラーとサブクラスのすべての ETag に加わります。CSP のナンス（ナンス付きの `content_security_policy`、`javascript_importmap_tags`）を含むページを `public` にしないでください。共有キャッシュはすべての訪問者に同じページ、つまり同じナンスを渡し、ナンスは何も守らなくなります。
 
 `status:` と `head` は Rack のすべてのシンボル（`:unauthorized`、`:payment_required`、`:unprocessable_content`、`:too_many_requests` など。以前の `:unprocessable_entity` と `:payload_too_large` は別名として残ります）を受け取り、理由句は RFC 9110 のものです（413 "Content Too Large"、422 "Unprocessable Content"）。
 
@@ -491,7 +575,7 @@ end
 
 `CYBERTRAIN_FORCE_SSL=1`（`config.force_ssl`）は http を https にリダイレクトし（GET と HEAD は 301、それ以外は 307）、https の応答に `Strict-Transport-Security: max-age=63072000; includeSubDomains` を付けます。TLS を終端するプロキシの後ろでは、`X-Forwarded-Proto: https` と書かれたリクエストが https です。このヘッダーは `trusted_proxy` の設定にかかわらず読みます（偽造したクライアントは自分のリダイレクトを飛ばすだけです）。`request.base_url` は信頼するプロキシからのときだけこれを信じるので、`CYBERTRAIN_TRUSTED_PROXY` か `CYBERTRAIN_TRUSTED_PROXIES` も設定してください。しないと、アプリが組み立てる URL は http のままです。リダイレクト先のホストは正しい形の `Host` から取り（形が正しくなければ 400）、ヘルスチェックのパスへの http の GET と HEAD はリダイレクトしません。`force_ssl` が有効なら、セッションと Cookie jar は `Secure` の Cookie を書きます。
 
-ホストの確認は開発時のガードを広げたものです：`CYBERTRAIN_HOSTS`（カンマ区切りのホスト名。スキーム、ポート、ワイルドカードは不可）は、どの環境でも、ループバックの名前の後に `allowed_hosts` に足されます。開発では常に確認し、本番とテストでは `CYBERTRAIN_HOSTS` が設定されているときだけ確認します。拒否した `Host` には 403 `Blocked host` を返してログに残します。ヘルスチェックのパスへの GET と HEAD は Host にかかわらず通るので、アドレスで調べるロードバランサーもヘルスチェックに届きます。
+ホストの確認は開発時のガードを広げたものです：`CYBERTRAIN_HOSTS`（カンマ区切りのホスト名。スキーム、ポート、ワイルドカードは不可）は、どの環境でも、ループバックの名前の後に `allowed_hosts` に足されます。開発では常に確認し、本番とテストでは `CYBERTRAIN_HOSTS` が設定されているときだけ確認します。拒否した `Host` には 403 `Blocked host` を返してログに残します。ヘルスチェックのパスへの GET と HEAD は Host にかかわらず通るので、アドレスで調べるロードバランサーもヘルスチェックに届きます。本番ではこれか `Cybertrain.url_root` を設定してください。どちらもないと、アクションの中の `*_url` ヘルパーは、クライアントが送ったホストをそのまま書きます。
 
 ## パラメーター付きヘッダー
 

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: f65cdb575a916c45906684f5cbaeda120681c3450d3347e55ef2373dfae85779
+source_sha256: 1ef18c277786518c481eb5ec3c5e1aba33ccd0396cf8ce1265e65cb1fe8c6adc
 ---
 # Migrer depuis Rails
 
@@ -275,9 +275,9 @@ class ArticlesController < ApplicationController
   def create
     @article = Article.new(article_params)
     if @article.save
-      redirect_to article_path(@article), status: :see_other
+      redirect_to @article, notice: "Article was created."
     else
-      render :new, status: :unprocessable_entity
+      render :new, status: :unprocessable_content
     end
   end
 end
@@ -337,6 +337,6 @@ La commande se termine avec 0 quand il ne reste aucune différence inexpliquée.
 <!-- list: points -->
 - Avec MySQL, il n’y a pas de copie de la base. Restaurez-en une d’avant l’enregistrement, démarrez l’application dessus avec `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` et passez son adresse à `--url`. Celle-ci utilise les fichiers et le serveur de mail de sa configuration.
 - Seule la base est copiée&nbsp;: les fichiers que conserve Active Storage ne le sont pas.
-- Les liens qu’écrit `*_url` commencent par `Cybertrain.url_root`, soit `http://localhost:3000` si l’application ne le définit pas. Enregistrés sur un autre port, ils diffèrent.
+- Quand l’application définit `Cybertrain.url_root`, chaque lien qu’écrit `*_url` commence par lui. Enregistrés sur un autre hôte ou un autre port, ils diffèrent.
 - Une requête que Rails a refusée à cause de son jeton CSRF n’est pas envoyée&nbsp;: l’environnement de test n’en demande pas. Si votre application traite elle-même ce refus (`rescue_from`, `:null_session`), laissez cette requête hors de l’enregistrement.
 - Les WebSockets, les flux d’événements, les jobs, les mails et ce que fait un script dans le navigateur ne sont pas comparés, ni le contenu des fichiers CSS et JavaScript. Testez-les ([Tests](testing.md)).

@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 1f0bd25357147f1a23de668a92e07404567f00a58b0cf50edfbec15bf2829341
+source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
 ---
 # Обновление
 
@@ -311,9 +311,28 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **Блок выполняется от имени контроллера.** Тому, который вызывает метод класса просто по имени, нужно `self.class.per_page`. `{ |c| c.do_thing }` работает как раньше.
 - **Блок `rescue_from` с одним параметром получает ошибку**, а не контроллер. `{ |c, e| ... }` работает как раньше. Метод, названный в `with:`, тоже получает ошибку, если у него есть параметр.
 - `class_methods` в concern, которые объявляют колбэки, раньше ничего не делали, а теперь объявляют их в контроллере, который их вызывает. Убедитесь, что это вам и нужно.
-- gen отклоняет то, что раньше пропускал без внимания: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, `if:`, который не Symbol и не лямбда, `etag` в теле класса, объявление в concern вне `included do`, а также `layout :name` и `allow_browser block: :name`, метода которых нет. Запишите имена явно или напишите метод.
+- gen отклоняет то, что раньше пропускал без внимания: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, `if:`, который не Symbol и не лямбда, `etag` без блока и без имени метода, объявление в concern вне `included do`, а также `layout :name` и `allow_browser block: :name`, метода которых нет. Запишите имена явно или напишите метод.
 - `def new_action` остаётся допустимым. Не определяйте в одном классе и его, и `def new` и не определяйте собственные `verify_authenticity_token`, `handle_unverified_request`, `protect_against_forgery?` и `verified_request?`: gen их отклоняет, потому что их никто не вызывает.
 - `ActionController` и `Rails` теперь модули фреймворка. Переименуйте свой класс или модуль с таким именем.
+
+### С 0.6.1: чем отвечает действие
+
+`render`, `redirect_to`, `head`, `fresh_when`, `send_file` и хелперы URL принимают то же, что в Rails ([Ответ](requests.md#answering)). После перехода запустите `cybertrain check`: там, где это видно по строкам, он находит перенаправления на другой хост и вторые ответы. Остальное ищите сами.
+
+<!-- list: points -->
+- **Перенаправление на другой хост вызывает** `ActionController::Redirecting::UnsafeRedirectError`, как и текст, который не является ни путём, ни URL. Добавьте `allow_other_host: true` там, где перенаправление должно вести за пределы сайта, например на страницу оплаты.
+- **Приложению с cybertrain-oauth эта опция тоже нужна**, иначе каждый вход вызывает ошибку. Строку записал в ваше приложение генератор, поэтому добавьте опцию вручную: в `app/controllers/oauth_controller.rb` вызов `redirect_to` с `authorize_url_for` получает `allow_other_host: true` рядом с `status: :see_other`.
+- **Второй ответ вызывает `AbstractController::DoubleRenderError`**; раньше он заменял первый. Пишите `return` после первого. Обработчик `rescue_from`, который отвечает за действие, уже отрендерившее ответ, пишет `self.response_body = nil` перед своим `render`.
+- **`*_url` в действии и на странице начинается с хоста запроса**, пока не задан `Cybertrain.url_root`; раньше он начинался с `http://localhost:3000`. Этот хост прислал клиент, поэтому в production задайте `Cybertrain.url_root` или `CYBERTRAIN_HOSTS`. В интеграционном тесте это хост `www.example.com`.
+- **`redirect_back` сравнивает хост без порта.** Теперь он следует и `Referer` с другим портом того же хоста.
+- **`format.json { render plain: text }` отправляется как `application/json`**, и так же с другими форматами; раньше был `text/plain`. В `format.xml` и `format.svg` экранируйте написанное клиентом, прежде чем передать его в `render xml:` или `render body:`.
+- **`host:`, `protocol:`, `port:`, `only_path:` и `params:` — опции хелперов URL**; раньше они записывались в строку запроса. Для параметра с таким именем пишите `params: { host: "x" }`. `subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` и `script_name:` вызывают ошибку.
+- **Ключ-String — это параметр запроса**: `posts_path("format" => "json")` даёт `/posts?format=json`; раньше было `/posts.json`. Блоки `direct` и `resolve` и ваш собственный резолвер получают ключи-Symbol.
+- **Статус и тип содержимого, заданные до `render`, сохраняются**; раньше `render` ставил 200 и свой тип. `head :no_content` не отправляет `Content-Type`.
+- **`response.headers` — объект, а не Hash.** Он читается и пишется как Hash, без учёта регистра. Там, где нужен Hash, вызовите `to_h`.
+- **ETag записи меняется один раз**, поэтому клиенты один раз загрузят каждую страницу заново. Теперь он учитывает `updated_at` до микросекунды.
+- **`send_data` без `type:` берёт тип из имени файла**; раньше был `application/octet-stream`. `expires_in`, за которым следует `fresh_when public: true`, теперь даёт public, а раньше давал private.
+- gen отклоняет `def default_url_options`, который никто не вызывает, `response.content_type = :json` (пишите `self.content_type = :json`), `format.`, не зарегистрированный в Rails, и `response.stream`. Он также не разрешает называть собственные хелперы `polymorphic_path`, `polymorphic_url` и их формами с `edit_` и `new_`.
 
 ### С 0.6.1: params, сессия, cookies и запрос
 

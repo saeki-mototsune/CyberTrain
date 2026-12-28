@@ -214,28 +214,25 @@ test "the controller follows the Rails scaffold shape" do
       def create
         @post = Post.new(post_params)
         if @post.save
-          flash[:notice] = "Post was successfully created."
-          redirect_to post_path(@post), status: :see_other
+          redirect_to @post, notice: "Post was successfully created."
         else
-          render :new, status: :unprocessable_entity
+          render :new, status: :unprocessable_content
         end
       end
 
       # PATCH/PUT /posts/1
       def update
         if @post.update(post_params)
-          flash[:notice] = "Post was successfully updated."
-          redirect_to post_path(@post), status: :see_other
+          redirect_to @post, notice: "Post was successfully updated.", status: :see_other
         else
-          render :edit, status: :unprocessable_entity
+          render :edit, status: :unprocessable_content
         end
       end
 
       # DELETE /posts/1
       def destroy
         @post.destroy
-        flash[:notice] = "Post was successfully destroyed."
-        redirect_to posts_path, status: :see_other
+        redirect_to posts_path, notice: "Post was successfully destroyed.", status: :see_other
       end
 
       private
@@ -420,8 +417,8 @@ test "a name that is its own plural links and redirects to <plural>_index_path" 
   Cybertrain::CLI::Scaffold.generate("blog", "sheep", ["name:string"])
   controller = read("blog/app/controllers/sheep_controller.rb")
   assert_includes controller, "class SheepController < ApplicationController"
-  assert_includes controller, "redirect_to sheep_index_path, status: :see_other"
-  assert_includes controller, "redirect_to sheep_path(@sheep), status: :see_other"
+  assert_includes controller, "redirect_to sheep_index_path, notice: \"Sheep was successfully destroyed.\", status: :see_other"
+  assert_includes controller, "redirect_to @sheep, notice: \"Sheep was successfully created.\""
   ["show", "new", "edit"].each do |view|
     assert_includes read("blog/app/views/sheep/#{view}.html.erb"), "sheep_index_path"
   end

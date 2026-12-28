@@ -127,8 +127,8 @@ same way: `broadcast_replace_to`, `broadcast_update_to`,
 (Turbo 8 reloads the page with morphing).
 
 Turbo also turns links and forms into fetch requests (Turbo Drive). The
-scaffold already answers the way Turbo expects: a redirect with 303 after a
-successful form, and 422 with the form again after a failed one.
+scaffold already answers the way Turbo expects: a redirect after a
+successful form, with 303 after a PATCH or a DELETE, and 422 with the form again after a failed one.
 
 ### Answering a form with a Turbo Stream
 

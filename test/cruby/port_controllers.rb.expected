@@ -79,5 +79,7 @@ Cybertrain::CookieJar also has assign_cookie cookie_text domain_attribute emptie
 SpinelHttp::Params also has add_list_value add_upload all_permitted? child! child_count copy_entry copy_entry_to drop_entry each_child entry_text fields_for_style? filtered_inspect level_names level_text numbered_only? path_taken? permitted_each permitted_records record_for record_level? records required_value same_kind set_path set_upload set_upload_path set_value store_any store_child store_list
 Cybertrain::MimeType also has eql? hash ref symbol table_name to_str to_sym
 Cybertrain::RequestEnv also has []= http_value server_value
+SpinelHttp::Response also has body_length__file body_log_context body_writer body_writer= client_error! h2_bodyless? h2_fields h2_fields__stream performed! reset_to to_http to_http_head to_http_head__stream unperformed__render! upgrade! upgrade?
+Cybertrain::ResponseHeaders also has 
 ok   the methods the scan knows are those the framework's objects have
-12 tests, 33 assertions, 0 failures
+12 tests, 37 assertions, 0 failures

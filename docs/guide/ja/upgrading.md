@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 1f0bd25357147f1a23de668a92e07404567f00a58b0cf50edfbec15bf2829341
+source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
 ---
 # アップグレード
 
@@ -290,9 +290,28 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **ブロックは、コントローラー自身として動きます。** クラスメソッドを名前だけで呼んでいるものは、`self.class.per_page` と書く必要があります。`{ |c| c.do_thing }` はこれまでどおり動きます。
 - **引数が一つの `rescue_from` のブロックは、コントローラーではなくエラーを受け取ります。** `{ |c, e| ... }` はこれまでどおり動きます。`with:` で指定したメソッドも、引数があればエラーを受け取ります。
 - コールバックを宣言するコンサーンの `class_methods` は、これまで何もしていませんでしたが、呼び出したコントローラーに宣言するようになりました。それでよいかを確かめてください。
-- これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、クラス本体の `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
+- これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、ブロックもメソッド名もない `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
 - `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?`、`verified_request?` を自分で定義することもできません。どこからも呼ばれないので、gen が拒否します。
 - `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
+
+### 0.6.1 から：アクションの応答
+
+`render`、`redirect_to`、`head`、`fresh_when`、`send_file` と URL ヘルパーは、Rails と同じものを取るようになりました（[応答する](requests.md#answering)）。移したあとに `cybertrain check` を実行してください。行を見てわかるものなら、次のうち別ホストへのリダイレクトと 2 つ目の応答を見つけます。ほかは自分で探してください。
+
+<!-- list: points -->
+- **別のホストへのリダイレクトは** `ActionController::Redirecting::UnsafeRedirectError` **を発生させます。** パスでも URL でもないテキストも同じです。決済ページのように、サイトの外へ出るつもりのリダイレクトには `allow_other_host: true` を付けてください。
+- **cybertrain-oauth を使うアプリケーションにもこのオプションが必要です。** ないと、サインインのたびに例外になります。その行はジェネレーターがアプリケーションに書いたものなので、手で加えてください。`app/controllers/oauth_controller.rb` で `authorize_url_for` を渡している `redirect_to` に、`status: :see_other` と並べて `allow_other_host: true` を書きます。
+- **2 つ目の応答は `AbstractController::DoubleRenderError` を発生させます。** これまでは 1 つ目を置き換えていました。1 つ目の後に `return` を書いてください。描画を済ませたアクションのために応答する `rescue_from` ハンドラーは、自分の `render` の前に `self.response_body = nil` と書きます。
+- **アクションとページの中の `*_url` は、`Cybertrain.url_root` を設定していなければリクエストのホストで始まります。** これまでは `http://localhost:3000` でした。このホストはクライアントが送ったものなので、本番では `Cybertrain.url_root` か `CYBERTRAIN_HOSTS` を設定してください。統合テストでのホストは `www.example.com` です。
+- **`redirect_back` は、ポートを見ずにホストを比べます。** 同じホストの別のポートの `Referer` にも従うようになりました。
+- **`format.json { render plain: text }` は `application/json` として送られます。** ほかのフォーマットも同様です。これまでは `text/plain` でした。`format.xml` と `format.svg` では、クライアントが書いたものを `render xml:` や `render body:` に渡す前にエスケープしてください。
+- **`host:`、`protocol:`、`port:`、`only_path:`、`params:` は URL ヘルパーのオプションになりました。** これまではクエリに書かれていました。その名前のパラメーターが必要なら `params: { host: "x" }` と書いてください。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:`、`script_name:` は例外になります。
+- **String のキーはクエリのパラメーターです。** `posts_path("format" => "json")` は `/posts?format=json` です。これまでは `/posts.json` でした。`direct` と `resolve` のブロックや自分で書いたリゾルバーは、Symbol のキーを受け取ります。
+- **`render` の前に設定したステータスと Content-Type は残ります。** これまでは `render` が 200 と自分の型を書いていました。`head :no_content` は `Content-Type` を送りません。
+- **`response.headers` は Hash ではなくオブジェクトです。** Hash のように、大文字と小文字を区別せずに読み書きできます。Hash が必要なところでは `to_h` を呼んでください。
+- **レコードの ETag が一度だけ変わります。** クライアントは各ページを一度読み直します。`updated_at` をマイクロ秒まで数えるようになったためです。
+- **`type:` のない `send_data` は、型をファイル名から決めます。** これまでは `application/octet-stream` でした。`expires_in` の後の `fresh_when public: true` は、これまで private でしたが、public になりました。
+- gen は、どこからも呼ばれない `def default_url_options`、`response.content_type = :json`（`self.content_type = :json` と書いてください）、Rails に登録されていない `format.`、`response.stream` を拒否します。自分のヘルパーの名前としての `polymorphic_path`、`polymorphic_url` と、その `edit_`、`new_` の形も拒否します。
 
 ### 0.6.1 から：params、セッション、cookie、リクエスト
 

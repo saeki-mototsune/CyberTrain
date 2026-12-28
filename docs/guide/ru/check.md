@@ -1,5 +1,5 @@
 ---
-source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
+source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -62,6 +62,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-helper-arguments` | ошибка | хелпер маршрута без значения для каждого сегмента |
 | `route-missing-action` | ошибка | маршрут к несуществующему контроллеру или действию |
 | `callback-undefined-method` | ошибка | колбэк называет метод, которого у контроллера нет, или имеет параметр, которого не принимает |
+| `render-refused-option` | ошибка | параметр `render` из Rails, который здесь вызывает исключение: `file:`, `inline:`, `variants:`, `callback:` или `nothing:` |
+| `answered-twice` | ошибка | второй `render`, `redirect_to`, `head` и подобные после первого, без `return`; предупреждение, если вызов между ними может выйти из действия |
 | `model-undefined-method` | ошибка | метод, которого нет у модели, записи или отношения |
 | `model-unknown-column` | ошибка | запрос, называющий столбец или ассоциацию, которых у модели нет |
 | `model-unassignable-key` | ошибка | ключ в `new`, `create` или `update`, который не принимает ни столбец, ни метод записи |
@@ -75,6 +77,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `query-request-sql` | предупреждение | значение из запроса как условие запроса к базе, то есть текст SQL: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, в том числе через локальную переменную или метод, `joins(params[:j])`, а также `where(params.list(:ids))`, который вызывает ошибку; `find_by(params.expect(:title))` — ошибка, если `title` — столбец |
 | `request-format-symbol` | предупреждение | `request.format`, то есть объект, использован как Symbol или имя через локальную переменную или внутри String: `"export.#{request.format}"` |
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
+| `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |
+| `json-empty-only` | предупреждение | `as_json(only: [])` или `to_json(only: [])`: они выводят все столбцы |
 | `n-plus-one` | предупреждение | ассоциация или запрос, читаемые по разу для каждой записи списка |
 | `index-foreign-key` | предупреждение | `belongs_to`, у столбца которого нет индекса |
 | `index-uniqueness` | предупреждение | проверка `uniqueness` без уникального индекса |
@@ -164,6 +168,28 @@ before_action names set_artcle, which ArticlesController does not define [callba
 `resources` рисует маршруты к семи действиям, и каждому нужен свой метод в контроллере: одного шаблона мало. Действия, которых у контроллера нет, уберите с помощью `only:` или `except:`. Колбэк здесь — это [`before_action` и ему подобные](requests.md#callbacks), их `if:` и `unless:`, а также `with:` у `rescue_from` или `rate_limit`.
 
 Имя, объявленное ещё раз, заменяет прежнюю строку, как в Rails, поэтому `before_action :check, only: :edit`, а за ним `before_action :check, only: :update` оставляют `edit` без проверки: `callback-declared-again` называет потерянные действия. Пишите одной строкой, `only: [:edit, :update]`.
+
+### Чем отвечает действие
+
+```ruby app/controllers/articles_controller.rb
+redirect_to articles_path unless @article.title
+render :edit
+```
+
+```ruby app/controllers/shops_controller.rb
+return redirect_to("https://example.com/shop") if params[:old]
+render file: "public/shop.html"
+```
+
+```text вывод — cybertrain check
+render raises: redirect_to has answered already (line 40) [answered-twice]
+redirect_to raises for example.com unless the request came to that host [redirect-other-host]
+render file: raises: it is not supported [render-refused-option]
+```
+
+Действие отвечает один раз, и ни один из этих вызовов его не завершает. `redirect_to ... if`, за которым следует `render`, вызывает исключение всякий раз, когда условие выполнено: пишите `redirect_to(articles_path) and return if ...` или `return` отдельной строкой ([Ответ](requests.md#answering)). `answered-twice` смотрит на строки одного метода и на ветвь `if` или `case` перед ними. Ответа в методе, который вызывает действие, и `render` в `rescue_from` после ответа действия она не видит.
+
+`redirect-other-host` не может знать, на какой хост придёт запрос, поэтому это предупреждение, а о хосте, который назван в файле из `config/`, правило молчит. Перенаправлению, которое должно уводить с сайта, добавьте `allow_other_host: true`.
 
 ### Переводы
 
