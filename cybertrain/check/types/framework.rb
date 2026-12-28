@@ -61,14 +61,33 @@ module Cybertrain
         # The query methods a model's class passes on to `all`.
         def self.delegated = @delegated ||= definitions.names(DELEGATION)
 
-        # The relation's methods that answer the relation itself.
+        # The relation's methods that answer a relation of the same model: the
+        # copy they changed (`rel = chained__copy; ...; rel`), the relation
+        # itself, or what another of them answers.
         def self.chained
-          @chained ||= definitions[TYPED].methods.select do |_, node|
-            last = node.body.is_a?(Prism::StatementsNode) ? node.body.body.last : nil
-            last = last.body.body.last while last.is_a?(Prism::ParenthesesNode)
-            last.is_a?(Prism::SelfNode)
-          end.keys.to_set.add("preload").freeze
+          @chained ||= begin
+            methods = definitions[TYPED].methods.reject { |name, _| name.include?("__") || name == "all" }
+            ends = methods.transform_values { |node| last_of(node) }
+            found = ends.select { |_, last| relation?(last) }.keys
+            (found + ends.select { |_, last| own_call(last)&.then { |name| found.include?(name) } }.keys).to_set.freeze
+          end
         end
+
+        # The last expression of a method.
+        def self.last_of(node)
+          last = node.body.is_a?(Prism::StatementsNode) ? node.body.body.last : nil
+          last = last.body.body.last while last.is_a?(Prism::ParenthesesNode)
+          last
+        end
+
+        def self.relation?(node)
+          return true if node.is_a?(Prism::SelfNode) || own_call(node) == "chained__copy"
+
+          node.is_a?(Prism::LocalVariableReadNode) && node.name == :rel
+        end
+
+        def self.own_call(node) = node.is_a?(Prism::CallNode) && node.receiver.nil? ? node.name.to_s : nil
+        private_class_method :last_of, :relation?, :own_call
 
         # --- the arguments of the query methods -------------------------------------
 

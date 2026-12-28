@@ -76,6 +76,22 @@ test "each query in a scope starts from the relation the scope is called on" do
   assert_equal ["one", "ten"], titles(MrPost.titled_each(["one", "ten"]))
 end
 
+test "a scope leaves the relation it is called on as it was" do
+  kept = MrPost.where("views < 100")
+  sql = kept.to_sql
+  assert_equal ["one"], titles(kept.titled("one"))
+  assert_equal ["one", "two"], titles(kept.in_parts.or(kept.either))
+  assert_equal ["one"], titles(kept.titled_any(["one", "ten"]))
+  assert_equal ["two"], titles(kept.any_or_all("two"))
+  assert_equal ["two"], titles(kept.hot("views"))
+  # One that answers the relation itself answers a relation of its own.
+  all = kept.everything
+  assert_equal ["one"], titles(all.where(title: "one"))
+  assert_equal ["one", "two"], titles(all)
+  assert_equal sql, kept.to_sql
+  assert_equal ["one", "two"], titles(kept)
+end
+
 test "a scope that finds nothing answers the relation as it was" do
   assert_equal 4, MrPost.named("none").count
   assert_equal ["one", "two"], titles(MrPost.where("views < 100").unless_any("ten"))

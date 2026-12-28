@@ -401,8 +401,8 @@ module Cybertrain
         # An association's record, which where takes for its key.
         joined = calls.any? { |c| c.rule_use == :within && plans.any? { |plan| plan.name == c.rule_method } }
         read = joined ? "scope_value__rule(name)" : "read_attribute(name)"
-        "\n#{src.sub("rel.where({ scope_attr => scope_value }) unless scope_attr.nil?",
-                     "scopes.each { |name| rel.where({ name => #{read} }) }")}"
+        "\n#{src.sub("rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?",
+                     "scopes.each { |name| rel = rel.where({ name => #{read} }) }")}"
       end
 
       # `unique_value_taken?(attr, value, scope_attr, scope_value,
@@ -429,13 +429,13 @@ module Cybertrain
         # An exact_decimal has no letter case, and its cells are counts.
         exact = exact_columns(table).empty? ? "" : " || rel.exact_scale(attr.to_s) >= 0"
         src << "    if case_sensitive || value.nil?#{exact}\n"
-        src << "      rel.where({ attr => value })\n"
+        src << "      rel = rel.where({ attr => value })\n"
         src << "    else\n"
         src << "      column = Cybertrain::Relation.checked_column(\"uniqueness\", attr)\n"
-        src << "      rel.where_sql(\"LOWER(\#{column}) = LOWER(?)\", [value])\n"
+        src << "      rel = rel.where_sql(\"LOWER(\#{column}) = LOWER(?)\", [value])\n"
         src << "    end\n"
-        src << "    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?\n"
-        src << "    rel.where.not(id: exclude_id) unless exclude_id == 0\n"
+        src << "    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?\n"
+        src << "    rel = rel.where.not(id: exclude_id) unless exclude_id == 0\n"
         src << "    rel.exists?\n"
         src << "  end\n"
         src
@@ -631,7 +631,7 @@ module Cybertrain
       # docs/design.md D137), which holds the chain, finder and record
       # methods every Relation shares, and the hooks through which they name
       # this model. The module's methods are compiled per including class,
-      # so `first` stays typed by the model and `dup` answers this class
+      # so `first` stays typed by the model and `where` answers this class
       # (D72; a base-class method returning self is typed as the base:
       # NOTES rule 5).
       # `chain`: an STI subclass's class names, its table's model first

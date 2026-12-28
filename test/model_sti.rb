@@ -70,6 +70,17 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
 end
 
+test "a subclass's kept relation stays as it was after each query on it" do
+  kept = Admin.where("level > 1")
+  sql = kept.to_sql
+  assert_equal ["Sam:super admin"], names(kept.named("Sam"))
+  assert_equal ["Ada:admin"], names(kept.where(name: "Ada").limit(1))
+  assert_equal ["Ada:admin", "Sam:super admin"], names(kept.senior.order(:id))
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", kept.unscoped.to_sql
+  assert_equal sql, kept.to_sql
+  assert_equal ["Ada:admin", "Sam:super admin"], names(kept.order(:id))
+end
+
 test "a subclass keeps its class condition through unscoped, reorder and merge" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", Admin.unscoped.to_sql
   assert_equal ["Ada:admin", "Sam:super admin"], names(Admin.where(name: "Sam").limit(1).unscoped.order(:id))

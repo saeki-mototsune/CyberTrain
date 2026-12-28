@@ -129,7 +129,7 @@ module Cybertrain
 
       find_beside__write(ids, names) if names.size > ids.size
 
-      rel = copied__write
+      rel = chained__copy
       sorted = ordered__find?
       asked = ids_in_window__find(ids)
       rel.unwindow__find unless sorted
@@ -152,7 +152,7 @@ module Cybertrain
     # Raises for ids of which some are outside 64 bits (`names` has them
     # all, `ids` those that a row can have).
     def find_beside__write(ids, names)
-      rel = copied__write
+      rel = chained__copy
       rel.unwindow__find
       there = rel.where(id: ids).ids.map { |id| id.to_s }
       lost = names.reject { |name| there.include?(name) }
@@ -167,9 +167,7 @@ module Cybertrain
         raise ArgumentError, "take: the count must not be negative" if count < 0
         return to_a.take(count) if records_preloaded?
 
-        rel = copied__write
-        rel.set_limit(count)
-        return rel.to_a
+        return limit(count).to_a
       end
       return first if records_preloaded?
 
@@ -206,9 +204,9 @@ module Cybertrain
     # The one record there is: RecordNotFound without one,
     # SoleRecordExceeded with several.
     def sole
-      rel = copied__write
+      rel = chained__copy
       rel.set_limit(2) if @limit < 0 || @limit > 2
-      rel.order(:id) unless ordered__find?
+      rel.set_order(:id) unless ordered__find?
       found = records_preloaded? ? @preloaded : rel.to_a
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if found.empty?
       raise Cybertrain::SoleRecordExceeded, "Wanted only one #{record_class_name}" if found.size > 1
@@ -218,13 +216,6 @@ module Cybertrain
 
     def find_sole_by(cond, *binds) = where(cond, *binds).sole
 
-    # This relation's chain on another object, without preloaded records.
-    def copied__write
-      rel = same_relation
-      copy_chain_to(rel)
-      rel
-    end
-
     # --- find or create -----------------------------------------------------
     #
     # A new record starts with the relation's own equality conditions and
@@ -232,7 +223,7 @@ module Cybertrain
 
     def find_or_initialize_by(cond, &blk)
       Cybertrain::Relation.check_attributes__find("find_or_initialize_by", cond)
-      rec = copied__write.find_by(cond)
+      rec = find_by(cond)
       return rec unless rec.nil?
 
       made = build_given_id__write(cond)
@@ -260,7 +251,7 @@ module Cybertrain
     # (create_or_find__write).
     def find_or_create_by(cond, &blk)
       Cybertrain::Relation.check_attributes__find("find_or_create_by", cond)
-      rec = copied__write.find_by(cond)
+      rec = find_by(cond)
       return rec unless rec.nil?
 
       create_or_find__write(cond, false, blk)
@@ -268,7 +259,7 @@ module Cybertrain
 
     def find_or_create_by!(cond, &blk)
       Cybertrain::Relation.check_attributes__find("find_or_create_by!", cond)
-      rec = copied__write.find_by(cond)
+      rec = find_by(cond)
       return rec unless rec.nil?
 
       create_or_find__write(cond, true, blk)
@@ -305,7 +296,7 @@ module Cybertrain
       end
       return rec unless lost
 
-      copied__write.where(cond).lock.first!
+      where(cond).lock.first!
     end
 
     # Saves what build made; a has_many :through also writes the middle row.

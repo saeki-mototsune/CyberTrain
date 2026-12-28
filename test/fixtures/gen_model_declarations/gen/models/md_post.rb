@@ -163,7 +163,7 @@ class MdPostRelation < Cybertrain::Relation
   end
 
   def popular(least = 2) = (where("views >= ?", least).order(views: :desc))
-  def titled(word) = ((text = word.strip; if text == ""; dup.order(:id); else; dup.where(title: text); end) || self)
+  def titled(word) = ((text = word.strip; if text == ""; order(:id); else; where(title: text); end) || self)
   def busy = (where("views > 0\n  AND \"status\" = ?\n", 1).order(:id))
   def named = (where("title = 'a\#{b}'\n".strip))
   def seen(least) = (where("views   >= ? AND title <> '#{"}a"}'\n", least))
@@ -948,13 +948,13 @@ class MdPost < Cybertrain::Model
   def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
     rel = MdPostRelation.new("md_posts")
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 

@@ -161,6 +161,7 @@ module Cybertrain
     def keyset_ids_term(ids)
       return "1 = 0" if ids.empty?
 
+      own_terms__copy
       ids.each { |id| @binds << id }
       "#{OWN}#{Relation.quote_ident("id")} IN (#{Array.new(ids.size) { "?" }.join(", ")})"
     end

@@ -520,4 +520,16 @@ test "templates still refuse constants" do
   assert_includes message, "constants are not supported: 'Article'"
 end
 
+test "a chain on a stored relation leaves it as it was" do
+  lines = +""
+  lines << "Article.create(title: \"kept\")\n"
+  lines << "k = Article.where(title: \"kept\")\n"
+  lines << "k.where(id: 0).order(:title).limit(1).count\n"
+  lines << "k.count\n"
+  lines << "k\n"
+  lines << "k.delete_all\n"
+  out = session(lines)
+  assert_includes out, "\n>> 0\n>> 1\n>> #<ArticleRelation SELECT * FROM `articles` WHERE `title` = ? binds: [\"kept\"]>\n"
+end
+
 Cybertrain::Test.run!

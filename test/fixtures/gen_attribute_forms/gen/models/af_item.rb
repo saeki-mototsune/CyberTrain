@@ -1056,13 +1056,13 @@ class AfItem < ApplicationRecord
     rel = AfItemRelation.new("af_items")
     attr = rel.column_name__alias(attr.to_s).to_sym
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 

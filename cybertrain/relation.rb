@@ -26,28 +26,30 @@ module Cybertrain
   # (`Article.where(...)` is `Article.all.where(...)`). The methods
   # documented here are the ones every relation shares.
   #
-  # The chain methods change the relation they are called on and return it
-  # (they do not copy it), so keep one relation per query:
+  # A chain method answers a new relation and leaves the one it is called on
+  # as it was, as in Rails, so several queries can start from one base:
   #
   #     scope = Comment.where(article_id: article.id)
   #     recent = scope.order("created_at DESC").limit(10).to_a
-  #     # scope itself is now ordered and limited too
-  #
-  # To branch several queries from one base, copy it first: `dup` (on the
-  # generated subclass, {ArticleRelation#dup}) answers an independent
-  # relation of the same class, as lazy as its source, and the two share no
-  # conditions afterwards (docs/design.md D72):
-  #
-  #     scope = Comment.where(article_id: article.id)
-  #     recent = scope.dup.order("created_at DESC").limit(10).to_a
-  #     approved = scope.dup.where(approved: true).count
+  #     approved = scope.where(approved: true).count
   #     # scope is still only `article_id = ?`
   #
-  # Implementation: TypedRelation's chain methods wrap the setters below and
-  # return self; Spinel compiles them once per generated subclass, so
+  # So a call whose answer is thrown away does nothing: write
+  # `scope = scope.where(...)`. {#page} and {#keyset_page}, which answer a
+  # page, are no chain methods: they narrow the relation itself
+  # (docs/design.md D72).
+  #
+  # Implementation: TypedRelation's chain methods call the setters below on a
+  # copy and return it; Spinel compiles them once per generated subclass, so
   # `Post.where(...).first` is typed Post|nil. A base-class method that
-  # returned self would be typed as the base (spikes/NOTES.md rule 5), which
-  # is why these setters return nil (docs/design.md D137).
+  # returned the copy would be typed as the base (spikes/NOTES.md rule 5),
+  # which is why these setters return nil (docs/design.md D137). What a
+  # setter has done when it raises is lost with the copy.
+  #
+  # A copy shares its source's Arrays and Hashes, so none is changed in
+  # place: a setter puts a new one into the instance variable. The conditions
+  # and their binds, to which one call may add many, are copied by the first
+  # write and then appended to (own_terms__copy).
   # @api public
   class Relation
     # The values of the `?` of {#to_sql}, in order.
@@ -57,34 +59,50 @@ module Cybertrain
     # @api private
     def condition_binds__where = @binds
 
+    # What a relation starts with, shared by all: frozen, so that a write to
+    # one that is not a relation's own raises.
+    NO_TEXTS = Array.new(0) { "" }.freeze
+    NO_COUNTS = Array.new(0) { 0 }.freeze
+    NO_NAMES = Array.new(0) { :x }.freeze
+    # Binds hold nil/Integer/Float/String/DB::Blob: Cast.empty_binds is
+    # seeded with one of each, so the Array is polymorphic from the start
+    # (rule 9).
+    NO_BINDS = Cast.empty_binds.freeze
+    NO_VALUES = Cast.empty_hash.freeze
+
+    # The same for the owner, made at the first call: this file is loaded
+    # before Model.
+    # @api private
+    def self.no_owners__assoc = @no_owners__assoc ||= Array.new(0) { Cybertrain::Model.new }.freeze
+
     def initialize(table)
       @table = table
-      @wheres = Array.new(0) { "" }
+      # Whether the conditions' Arrays (@wheres to @binds, and @create_with)
+      # are this relation's alone (own_terms__copy).
+      @terms_owned = false
+      @wheres = NO_TEXTS
       # Beside each term of @wheres: the column it is about and how many of
       # @binds are its own (add_term__where).
-      @where_columns = Array.new(0) { "" }
-      @where_bind_counts = Array.new(0) { 0 }
+      @where_columns = NO_TEXTS
+      @where_bind_counts = NO_COUNTS
       # And the associations it goes by, comma-separated, "" for none: their
       # table must not be joined for another one (check_joined_as__rewrite).
       # @order_joins are those the order goes by.
-      @where_joins = Array.new(0) { "" }
-      @order_joins = Array.new(0) { "" }
-      # Binds hold nil/Integer/Float/String/DB::Blob: Cast.empty_binds is
-      # seeded with one of each, so the Array is polymorphic from the start
-      # (rule 9).
-      @binds = Cast.empty_binds
+      @where_joins = NO_TEXTS
+      @order_joins = NO_TEXTS
+      @binds = NO_BINDS
       @order = ""
       # The binds of @order (in_order_of), and whether reorder set it, which
       # makes a merge replace the other relation's order.
-      @order_binds = Cast.empty_binds
+      @order_binds = NO_BINDS
       @reordered = false
       # What unscope took off (unscope_part__rewrite).
-      @unscoped_parts = Array.new(0) { "" }
+      @unscoped_parts = NO_TEXTS
       # eager_load: the records are read each once, whatever the joins
       # (repeats_records__order?); and what it added, for unscope: its JOIN
       # clauses, which start with a space, and its includes paths.
       @rows_joined = false
-      @eager_parts = Array.new(0) { "" }
+      @eager_parts = NO_TEXTS
       @limit = -1
       @offset = 0
       # Whether an offset was set: a merge brings an offset of 0 too.
@@ -93,45 +111,80 @@ module Cybertrain
       @none = false
       # HAVING text for the grouped readers (having_sql) and its binds.
       @having = ""
-      @having_binds = Cast.empty_binds
+      @having_binds = NO_BINDS
       # includes / preload (docs/design.md D47): the association names `to_a`
       # preloads, and whether the subclass's `preloaded` records answer the
-      # record readers (true from `preloaded` until the next chain method).
-      @includes = Array.new(0) { :x }
+      # record readers (true from `preloaded` on; a chain method's copy
+      # queries).
+      @includes = NO_NAMES
       @records_preloaded = false
       # Nested includes (docs/design.md D95): every path below the first
       # level, dotted ("comments.author"), handed on to the child's relation.
-      @include_paths = Array.new(0) { "" }
+      @include_paths = NO_TEXTS
       # select (issue #358): the SQL names of the columns the records load,
       # "id" first; empty loads every column (`SELECT *`).
-      @select_columns = Array.new(0) { "" }
+      @select_columns = NO_TEXTS
       # The names select was given, which a subquery takes its one column
       # from ("id" is in the list above whether asked for or not).
-      @select_names = Array.new(0) { "" }
+      @select_names = NO_TEXTS
       # lock (D147): the locking clause the record SELECT ends with, "" for
       # none.
       @lock = ""
       # joins / left_outer_joins (D148): the JOIN clauses after FROM, and
       # the tables: the relation's own, then one name per join, "" for a
       # clause given as a String. One join per table.
-      @joins = Array.new(0) { "" }
-      @join_tables = Array.new(0) { "" }
+      @joins = NO_TEXTS
+      @join_tables = NO_TEXTS
       # build / create (D152): the column values of the `where(col: value)`
       # equality terms, which a record built from the relation starts with
       # (Rails' scope_for_create).
-      @create_with = Cast.empty_hash
+      @create_with = NO_VALUES
       # An association's relation (D152): the record it was read from (at
       # most one; an Array so no nil is stored, NOTES rule 11), the
       # association's name and whether it is a has_many :through that
       # writes its middle rows.
-      @association_owners = Array.new(0) { Cybertrain::Model.new }
+      @association_owners = Relation.no_owners__assoc
       @association_name = ""
       @association_through = false
       # The column values that make a record the owner's (its key, and type
       # of a polymorphic one).
-      @owner_keys = Cast.empty_hash
+      @owner_keys = NO_VALUES
       # keyset_page (D196): whether the relation is narrowed to one already.
       @keyset_paged = false
+    end
+
+    # --- copying (docs/design.md D72) ---------------------------------------
+    # `dup` is Ruby's: a relation of the same class with the same instance
+    # variables, which costs one object. A new instance variable needs no
+    # line here.
+
+    # What dup and clone call: from now on both relations hold the
+    # conditions, so the next write to either copies them.
+    # @api private
+    def initialize_copy(other)
+      super
+      other.share_terms__copy
+      share_terms__copy
+    end
+
+    def share_terms__copy
+      @terms_owned = false
+      nil
+    end
+
+    # Before a write to the conditions, their binds or what build takes from
+    # them: gives this relation Arrays of its own, unless it has them.
+    def own_terms__copy
+      return nil if @terms_owned
+
+      @wheres = @wheres.dup
+      @where_columns = @where_columns.dup
+      @where_bind_counts = @where_bind_counts.dup
+      @where_joins = @where_joins.dup
+      @binds = @binds.dup
+      @create_with = @create_with.dup
+      @terms_owned = true
+      nil
     end
 
     # Marks this relation as `owner.<name>` (D152): `<<`, `delete` and a
@@ -141,11 +194,12 @@ module Cybertrain
     # takes them from the association too, not from the relation).
     # @api private
     def association_owner!(owner, name, through)
-      @association_owners.clear
-      @association_owners << owner
+      owners = Array.new(0) { Cybertrain::Model.new }
+      owners << owner
+      @association_owners = owners
       @association_name = name
       @association_through = through
-      @create_with.each { |k, v| @owner_keys[k] = v }
+      @owner_keys = @create_with.dup
       nil
     end
 
@@ -206,19 +260,8 @@ module Cybertrain
     # where("comments.approved" => true)  -> the same
     # A json column raises ArgumentError: its stored text is not a value
     # to compare; so does an encrypted one.
-    # An error leaves the conditions as they were before the call.
     def add_where(hash)
-      drop_preloaded
-      terms = @wheres.size
-      binds = @binds.size
-      given = @create_with.dup
-      begin
-        hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, true) }
-      rescue StandardError
-        @create_with = given
-        cut_terms__where(terms, binds)
-        raise
-      end
+      hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, true) }
       nil
     end
 
@@ -254,8 +297,10 @@ module Cybertrain
     # The one way into @wheres: `sql`, a term whose binds are the last
     # `count` of @binds. `column` is the SQL name of the column the term is
     # about, "table.column" for a joined table's, "" for SQL text and for a
-    # term over several columns.
+    # term over several columns. Preloaded records may not meet it.
     def add_term__where(sql, column, count)
+      drop_preloaded
+      own_terms__copy
       @wheres << sql
       @where_columns << column
       @where_bind_counts << count
@@ -275,6 +320,7 @@ module Cybertrain
 
     # Notes that the terms from `first` on go by the associations `names`.
     def name_terms__where(first, names)
+      own_terms__copy
       i = first
       while i < @where_joins.size
         @where_joins[i] = names
@@ -314,6 +360,7 @@ module Cybertrain
 
     # Drops the terms from `terms` on and the binds from `binds` on.
     def cut_terms__where(terms, binds)
+      own_terms__copy
       while @wheres.size > terms
         @wheres.pop
         @where_columns.pop
@@ -354,6 +401,7 @@ module Cybertrain
         else
           if positive
             value = Relation.typed_value__where(column_type(name), value)
+            own_terms__copy
             @create_with[name] = value
           end
         end
@@ -757,15 +805,8 @@ module Cybertrain
     # as one: `NOT (a AND b)` (Rails 6.1+). where.not(id: []) is
     # `NOT (1 = 0)`, every row: the complement of where(id: []).
     def add_where_not(hash)
-      drop_preloaded
       first = @wheres.size
-      binds = @binds.size
-      begin
-        hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, false) }
-      rescue StandardError
-        cut_terms__where(first, binds)
-        raise
-      end
+      hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, false) }
       fold_terms__where(first, "NOT (", " AND ", ")")
     end
 
@@ -811,6 +852,7 @@ module Cybertrain
         rel.check_not_json("where", name)
         rel.check_not_encrypted("where", name)
       end
+      own_terms__copy
       column = table == "" ? OWN + Relation.quote_ident(name) : "#{Relation.quote_ident(table)}.#{Relation.quote_ident(name)}"
       case value
       when nil
@@ -858,6 +900,7 @@ module Cybertrain
         when SqlLiteral then raise ArgumentError, "where: #{name} takes no Arel.sql inside an Array"
         end
       end
+      own_terms__copy
       before = @binds.size
       list.each do |v|
         case v
@@ -936,7 +979,6 @@ module Cybertrain
     # both nil raises ArgumentError.
     def add_where_between(column, from, to, exclude_end)
       column = own_column__alias(column)
-      drop_preloaded
       quoted = Relation.own_column("where_between", column)
       check_not_json("where_between", Key.string_of(column))
       check_not_encrypted("where_between", Key.string_of(column))
@@ -945,9 +987,9 @@ module Cybertrain
       end
 
       name = Key.string_of(column)
-      # Both before either is added: a value may be refused.
       low = from.nil? ? nil : lower_bind(name, from)
       high = to.nil? ? nil : upper_bind(name, to, exclude_end)
+      own_terms__copy
       unless from.nil?
         @binds << low
         add_term__where("#{quoted} >= ?", name, 1)
@@ -965,7 +1007,6 @@ module Cybertrain
     # conditions matches every row, so the result has none. A `none` side
     # contributes its `1 = 0`.
     def merge_or(other)
-      drop_preloaded
       raise ArgumentError, "or: a relation with having_sql cannot be combined" if @having != ""
       unless relation_shape == other.relation_shape
         raise ArgumentError, "or: the relations differ in order, limit, offset or distinct"
@@ -983,11 +1024,11 @@ module Cybertrain
       clear_terms__where
       @none = false
       if mine == "" || theirs == ""
-        @binds.clear
+        @binds = NO_BINDS
         return nil
       end
 
-      # `a.or(a)` hands in @binds itself: append_binds reads the size first.
+      own_terms__copy
       Relation.append_binds(@binds, other.condition_binds__where)
       add_term__where("((#{mine}) OR (#{theirs}))", column, @binds.size)
       name_terms__where(0, named)
@@ -1016,11 +1057,11 @@ module Cybertrain
     end
 
     def clear_terms__where
-      @wheres.clear
-      @where_columns.clear
-      @where_bind_counts.clear
-      @where_joins.clear
-      nil
+      @wheres = NO_TEXTS
+      @where_columns = NO_TEXTS
+      @where_bind_counts = NO_COUNTS
+      @where_joins = NO_TEXTS
+      share_terms__copy
     end
 
     # What `or` requires two relations to share, as one String.
@@ -1040,7 +1081,6 @@ module Cybertrain
     # SELECT DISTINCT from now on: the column readers (pluck_*, ids) dedupe;
     # a SELECT * row carries its id, so count and to_a are unchanged.
     def set_distinct
-      drop_preloaded
       @distinct = true
       nil
     end
@@ -1060,56 +1100,39 @@ module Cybertrain
 
     # joins / left_outer_joins (D148): each spec an association path
     # (join_through, the generated class's join_path) or a JOIN clause
-    # String, kept as given. An error leaves the joins as they were.
+    # String, kept as given.
     def add_join_specs(specs, kind)
-      drop_preloaded
-      joins = @joins.size
-      tables = @join_tables.size
-      @join_tables << @table if @join_tables.empty?
-      begin
-        specs.each do |spec|
-          case spec
-          when String
-            @joins << " #{spec.strip}"
-            @join_tables << ""
-          else Relation.include_spec_paths([spec]).each { |path| join_through(path, kind) }
-          end
+      own_joins__copy
+      specs.each do |spec|
+        case spec
+        when String
+          @joins << " #{spec.strip}"
+          @join_tables << ""
+        else Relation.include_spec_paths([spec]).each { |path| join_through(path, kind) }
         end
-        check_named_joins__rewrite
-      rescue StandardError
-        cut_joins__rewrite(joins, tables)
-        raise
       end
-      nil
+      check_named_joins__rewrite
     end
 
-    def cut_joins__rewrite(joins, tables)
-      @joins.pop while @joins.size > joins
-      @join_tables.pop while @join_tables.size > tables
+    # Before joins are added, here or by the generated join_path: Arrays of
+    # this relation's own, the relation's table the first of the tables.
+    def own_joins__copy
+      @joins = @joins.dup
+      @join_tables = @join_tables.dup
+      @join_tables << @table if @join_tables.empty?
       nil
     end
 
     # where.missing / where.associated (D148): a LEFT OUTER (missing) or
     # INNER join of each association, and its table's id IS (NOT) NULL.
     def add_presence_joins(names, missing)
-      drop_preloaded
-      joins = @joins.size
-      tables = @join_tables.size
-      terms = @wheres.size
-      @join_tables << @table if @join_tables.empty?
-      begin
-        names.each do |name|
-          table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
-          id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
-          add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
-        end
-        check_named_joins__rewrite
-      rescue StandardError
-        cut_joins__rewrite(joins, tables)
-        cut_terms__where(terms, @binds.size)
-        raise
+      own_joins__copy
+      names.each do |name|
+        table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
+        id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
+        add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
       end
-      nil
+      check_named_joins__rewrite
     end
 
     # The generated class's join_path for one path; here no name is an
@@ -1156,9 +1179,9 @@ module Cybertrain
     # second call ANDs its text onto the first. The text is the
     # developer's SQL, never request data; its values go in `binds`.
     def set_having_sql(sql, binds)
-      drop_preloaded
       check_exact_sql("having_sql", sql)
       @having = @having == "" ? "(#{sql})" : "#{@having} AND (#{sql})"
+      @having_binds = @having_binds.dup
       binds.each do |v|
         case v
         when Array
@@ -1173,7 +1196,6 @@ module Cybertrain
     # delete_all answer 0 / false without a statement; the readers run
     # theirs with `1 = 0` in the WHERE.
     def set_none
-      drop_preloaded
       @none = true
       nil
     end
@@ -1318,24 +1340,22 @@ module Cybertrain
     # (where("a = ? OR b = ?", 1, 2).where(c: 3) is `(a = ? OR b = ?) AND c = ?`).
     # A blank one adds nothing.
     def add_where_sql(sql, binds)
-      drop_preloaded
       check_exact_sql("where", sql)
       own = Cast.empty_binds
       text = SqlBinds.expand(sql, binds, own)
       return nil if text.strip == ""
 
+      own_terms__copy
       Relation.append_binds(@binds, own)
       add_term__where("(#{text})", "", own.size)
     end
 
     def set_limit(n)
-      drop_preloaded
       @limit = n
       nil
     end
 
     def set_offset(n)
-      drop_preloaded
       @offset = n
       @offset_given = true
       nil
@@ -1347,14 +1367,12 @@ module Cybertrain
     # `preload_association(name, records)` for each after loading the rows.
     # Its `preloaded(records)` keeps an Array of records (typed by the
     # subclass) and calls mark_records_preloaded, so `to_a`, `each`,
-    # `first`, `last`, `size` and `empty?` answer from it until a chain
-    # method (every setter here runs drop_preloaded) changes the result set.
+    # `first`, `last`, `size` and `empty?` answer from it; the copy a chain
+    # method works on runs drop_preloaded and queries.
 
-    # Adds an association name to preload (once); a chain method, so it
-    # drops the preloaded records.
+    # Adds an association name to preload (once).
     def add_include(name)
-      drop_preloaded
-      @includes << name unless @includes.include?(name)
+      @includes = @includes + [name] unless @includes.include?(name)
       nil
     end
 
@@ -1444,10 +1462,9 @@ module Cybertrain
       path[dot + 1, path.size - dot - 1]
     end
 
-    # Keeps a path below the first level (once); a chain method.
+    # Keeps a path below the first level (once).
     def add_nested_include(path)
-      drop_preloaded
-      @include_paths << path unless @include_paths.include?(path)
+      @include_paths = @include_paths + [path] unless @include_paths.include?(path)
       nil
     end
 
@@ -1464,95 +1481,6 @@ module Cybertrain
         i += 1
       end
       out
-    end
-
-    def take_nested_includes(paths)
-      @include_paths.clear
-      i = 0
-      while i < paths.size
-        @include_paths << paths[i]
-        i += 1
-      end
-      nil
-    end
-
-    # --- copying (issue #188, design D72) -----------------------------------
-    # The generated subclass's `dup` builds a relation of its own class
-    # (so the copy's `first` / `to_a` stay typed by the model: rule 5) and
-    # hands it this one's state through copy_chain_to.
-
-    # Gives `target` this relation's whole chain state: where terms and
-    # binds, order, limit, offset, distinct, none, having and its binds,
-    # and the included association names and nested paths.
-    def copy_chain_to(target)
-      target.take_chain(@wheres, @binds, @order, @limit, @offset, @distinct, @none)
-      target.take_order__order(@order_binds, @order_joins, @reordered, @unscoped_parts, @offset_given)
-      target.take_eager__rewrite(@rows_joined, @eager_parts)
-      target.take_terms__where(@where_columns, @where_bind_counts, @where_joins)
-      target.take_having(@having, @having_binds, @includes)
-      target.take_nested_includes(@include_paths)
-      target.take_select(@select_columns, @select_names)
-      target.take_lock(@lock)
-      target.take_joins(@joins, @join_tables)
-      target.take_keyset(@keyset_paged)
-      target.take_create_with__rewrite(@create_with)
-      target.take_owner__rewrite(@association_owners, @association_name, @association_through, @owner_keys)
-      nil
-    end
-
-    # The rest of copy_chain_to: the order's binds and associations, whether
-    # reorder set it, what unscope took off and whether an offset was set.
-    def take_order__order(binds, joins, reordered, parts, offset_given)
-      @order_binds.clear
-      Relation.append_binds(@order_binds, binds)
-      @order_joins.clear
-      joins.each { |name| @order_joins << name }
-      @reordered = reordered
-      @unscoped_parts.clear
-      parts.each { |part| @unscoped_parts << part }
-      @offset_given = offset_given
-      nil
-    end
-
-    # The rest of copy_chain_to: what take_chain's terms are about, copied.
-    def take_terms__where(columns, counts, joins)
-      @where_columns.clear
-      columns.each { |c| @where_columns << c }
-      @where_bind_counts.clear
-      counts.each { |n| @where_bind_counts << n }
-      @where_joins.clear
-      joins.each { |names| @where_joins << names }
-      nil
-    end
-
-    # The rest of copy_chain_to: whether keyset_page narrowed it (D196).
-    def take_keyset(paged)
-      @keyset_paged = paged
-      nil
-    end
-
-    # The rest of copy_chain_to: the joins, copied (D148).
-    def take_joins(joins, tables)
-      @joins.clear
-      joins.each { |j| @joins << j }
-      @join_tables.clear
-      tables.each { |t| @join_tables << t }
-      nil
-    end
-
-    # The rest of copy_chain_to: the locking clause (D147).
-    def take_lock(clause)
-      @lock = clause
-      nil
-    end
-
-    # The rest of copy_chain_to: the select list, copied.
-    def take_select(columns, names)
-      @select_columns.clear
-      columns.each { |c| @select_columns << c }
-      @select_names.clear
-      names.each { |c| @select_names << c }
-      nil
     end
 
     # `select(:a, :b)` (issue #358): the records load only these columns,
@@ -1582,7 +1510,6 @@ module Cybertrain
         list << name unless list.include?(name)
         asked << name unless asked.include?(name)
       end
-      drop_preloaded
       @select_columns = list
       @select_names = asked
       nil
@@ -1604,45 +1531,6 @@ module Cybertrain
       return "#{OWN}*" if @select_columns.empty?
 
       @select_columns.map { |c| OWN + Relation.quote_ident(c) }.join(", ")
-    end
-
-    # Replaces this relation's conditions and window with the ones given.
-    # The Arrays are copied element by element into this relation's own
-    # (already typed: rule 9), never kept, so the two relations share no
-    # Array afterwards. The elements are shared: a where term, an order
-    # text and a bind (nil, Integer, Float, String, DB::Blob) are never
-    # changed in place by a Relation, only replaced or appended to.
-    def take_chain(wheres, binds, order, limit, offset, distinct, none)
-      drop_preloaded
-      @wheres.clear
-      i = 0
-      while i < wheres.size
-        @wheres << wheres[i]
-        i += 1
-      end
-      @binds.clear
-      Relation.append_binds(@binds, binds)
-      @order = order
-      @limit = limit
-      @offset = offset
-      @distinct = distinct
-      @none = none
-      nil
-    end
-
-    # The rest of copy_chain_to: the HAVING text, its binds and the
-    # included association names, copied as take_chain copies.
-    def take_having(having, having_binds, includes)
-      @having = having
-      @having_binds.clear
-      Relation.append_binds(@having_binds, having_binds)
-      @includes.clear
-      i = 0
-      while i < includes.size
-        @includes << includes[i]
-        i += 1
-      end
-      nil
     end
 
     # Loads the association `name` of `records` in one query per chunk of
@@ -1878,6 +1766,14 @@ module Cybertrain
       nil
     end
 
+    # The two of them in a new Array.
+    def self.joined_binds__copy(first, second)
+      out = Cast.empty_binds
+      Relation.append_binds(out, first)
+      Relation.append_binds(out, second)
+      out
+    end
+
     # The model's class name; the generated subclass answers its own
     # (TypedRelation).
     # @api private
@@ -1953,13 +1849,13 @@ module Cybertrain
     # a substring search, the text's `\`, `%` and `_` escaped (Cast.like_escape).
     def add_where_like(column, text)
       column = own_column__alias(column)
-      drop_preloaded
       quoted = Relation.own_column("where_like", column)
       check_not_encrypted("where_like", Key.string_of(column))
       check_not_exact("where_like", Key.string_of(column))
       escape = Cybertrain::DB::Dialect.relation_like_escape
       escaped = Cast.like_escape(text)
       pattern = "%#{escaped}%"
+      own_terms__copy
       @binds << pattern
       add_term__where("#{quoted} LIKE ?#{escape}", Key.string_of(column), 1)
     end
@@ -2271,12 +2167,7 @@ module Cybertrain
     end
 
     # The conditions' binds and then the order's.
-    def joined_binds__order
-      out = Cast.empty_binds
-      Relation.append_binds(out, @binds)
-      Relation.append_binds(out, @order_binds)
-      out
-    end
+    def joined_binds__order = Relation.joined_binds__copy(@binds, @order_binds)
 
     # The binds of write_scope_sql, which names the order only to pick a
     # window's rows.

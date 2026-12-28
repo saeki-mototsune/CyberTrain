@@ -8,4 +8,5 @@ ok   malformed input prints an error and the session goes on
 ok   the production banner, and EOF ends with status 0
 ok   an unknown model or record raises through a rescuing caller, which answers with the message
 ok   templates still refuse constants
-10 tests, 23 assertions, 0 failures
+ok   a chain on a stored relation leaves it as it was
+11 tests, 24 assertions, 0 failures

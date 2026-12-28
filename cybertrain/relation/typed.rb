@@ -25,52 +25,73 @@ module Cybertrain
   # and, for an STI subclass, record_class_names__where and
   # whole_table__rewrite.
   module TypedRelation
+    # What a chain method changes and answers: a copy of this relation, which
+    # stays as it was (D72). The copy queries, whatever was preloaded here.
+    def chained__copy
+      rel = dup
+      rel.drop_preloaded
+      rel
+    end
+
     # `where(hash)`, `where("sql ?", binds)`, `where("sql :name", name: v)`,
-    # `where(["sql ?", v])`, and `where` alone for `where.not(...)` (D43).
-    def where(cond = nil, *binds) = (add_conditions__where(cond, binds); self)
-    def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)
-    def where_sql(s, b = []) = (add_where_sql(s, b); self)
-    def where_like(c, t) = (add_where_like(c, t); self)
-    def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
-    def or(other) = (merge_or(other); self)
+    # `where(["sql ?", v])`, and `where` alone for `where.not(...)` (D43). As
+    # in Rails, one that adds no condition keeps the preloaded records.
+    def where(cond = nil, *binds) = (rel = dup; rel.add_conditions__where(cond, binds); rel)
+    def not(cond, *binds) = (rel = chained__copy; rel.add_conditions_not__where(cond, binds); rel)
+    def where_sql(s, b = []) = (rel = chained__copy; rel.add_where_sql(s, b); rel)
+    def where_like(c, t) = (rel = chained__copy; rel.add_where_like(c, t); rel)
+    def where_between(c, from, to, exclude_end: false)
+      rel = chained__copy
+      rel.add_where_between(c, from, to, exclude_end)
+      rel
+    end
+    def or(other) = (rel = chained__copy; rel.merge_or(other); rel)
 
     # `rewhere(title: "x")`: in place of the earlier conditions on title.
-    def rewhere(cond, *binds) = (set_rewhere__rewrite(cond, binds); self)
-    def invert_where = (set_inverted__rewrite; self)
+    def rewhere(cond, *binds) = (rel = chained__copy; rel.set_rewhere__rewrite(cond, binds); rel)
+    def invert_where = (rel = chained__copy; rel.set_inverted__rewrite; rel)
     # `excluding(post, other)`, `excluding(posts)`, `excluding(5)`.
-    def excluding(*given) = (add_excluding__rewrite(given); self)
-    def without(*given) = (add_excluding__rewrite(given); self)
+    def excluding(*given) = (rel = chained__copy; rel.add_excluding__rewrite(given); rel)
+    def without(*given) = excluding(*given)
 
     # `order(:title, id: :desc)`, added to the order there is; `reorder`
     # replaces it.
-    def order(*args) = (add_orders__order(args); self)
-    def reorder(*args) = (set_reorder__order(args); self)
-    def reverse_order = (set_reversed__order; self)
-    def in_order_of(column, values, filter: true) = (set_in_order_of__order(column, values, filter); self)
+    def order(*args) = (rel = chained__copy; rel.add_orders__order(args); rel)
+    def reorder(*args) = (rel = chained__copy; rel.set_reorder__order(args); rel)
+    def reverse_order = (rel = chained__copy; rel.set_reversed__order; rel)
+    def in_order_of(column, values, filter: true)
+      rel = chained__copy
+      rel.set_in_order_of__order(column, values, filter)
+      rel
+    end
     # `unscope(:order, where: :title)`.
-    def unscope(*args) = (set_unscope__rewrite(args); self)
+    def unscope(*args) = (rel = chained__copy; rel.set_unscope__rewrite(args); rel)
     # A relation, or a Hash of the parts of a query as Rails' has them:
     # `merge(where: { title: "x" }, order: :id)`.
     def merge(other)
+      rel = chained__copy
       case other
       when Hash
         given = same_relation
         other.each { |key, value| given.take_part__rewrite(Cybertrain::Key.string_of(key), value) }
-        add_merge__rewrite(given)
-      else add_merge__rewrite(other)
+        rel.add_merge__rewrite(given)
+      else rel.add_merge__rewrite(other)
       end
-      self
+      rel
     end
 
     # One of them, on a new relation.
     def take_part__rewrite(name, value)
       case name
-      when "includes", "preload" then includes(value)
-      when "eager_load" then eager_load(value)
+      when "includes", "preload" then add_includes__copy([value])
+      when "eager_load" then add_eager_load__copy([value])
       else set_part__rewrite(name, value)
       end
       nil
     end
+
+    # In a scope's body: the relation the scope is called on.
+    def all = dup
 
     # A new relation of all the model's rows: there is no default_scope to
     # take off.
@@ -84,57 +105,53 @@ module Cybertrain
     # it with its own class's (D164).
     def whole_table__rewrite = same_relation
 
-    def order_sql(s) = (add_order_sql(s); self)
-    def limit(n) = (set_limit(n); self)
-    def offset(n) = (set_offset(n); self)
-    def distinct = (set_distinct; self)
-    def lock(value = true) = (set_lock(value); self)
+    def order_sql(s) = (rel = chained__copy; rel.add_order_sql(s); rel)
+    def limit(n) = (rel = chained__copy; rel.set_limit(n); rel)
+    def offset(n) = (rel = chained__copy; rel.set_offset(n); rel)
+    def distinct = (rel = chained__copy; rel.set_distinct; rel)
+    def lock(value = true) = (rel = chained__copy; rel.set_lock(value); rel)
     # joins / left_outer_joins (D148): association names (Symbols, Arrays
     # and Hashes of them, as includes) or a JOIN clause String.
-    def joins(*specs) = (add_join_specs(specs, " INNER JOIN "); self)
-    def left_outer_joins(*specs) = (add_join_specs(specs, " LEFT OUTER JOIN "); self)
-    def left_joins(*specs) = (add_join_specs(specs, " LEFT OUTER JOIN "); self)
+    def joins(*specs) = (rel = chained__copy; rel.add_join_specs(specs, " INNER JOIN "); rel)
+    def left_outer_joins(*specs) = (rel = chained__copy; rel.add_join_specs(specs, " LEFT OUTER JOIN "); rel)
+    def left_joins(*specs) = left_outer_joins(*specs)
     # `where.missing(:author)` / `where.associated(:author)` (Rails 6.1 / 7).
-    def missing(*names) = (add_presence_joins(names, true); self)
-    def associated(*names) = (add_presence_joins(names, false); self)
-    def none = (set_none; self)
-    def having_sql(s, b = []) = (set_having_sql(s, b); self)
+    def missing(*names) = (rel = chained__copy; rel.add_presence_joins(names, true); rel)
+    def associated(*names) = (rel = chained__copy; rel.add_presence_joins(names, false); rel)
+    def none = (rel = chained__copy; rel.set_none; rel)
+    def having_sql(s, b = []) = (rel = chained__copy; rel.set_having_sql(s, b); rel)
     # The records load these columns and id (issue #358, D122).
-    def select(*names) = (set_select(names); self)
-
-    # Every path is checked before any is added, so a bad name leaves the
-    # relation as it was (D47, D95).
-    def includes(*names)
-      paths = Cybertrain::Relation.include_spec_paths(names)
-      i = 0
-      while i < paths.size
-        check_include(paths[i])
-        i += 1
-      end
-      i = 0
-      while i < paths.size
-        include_path(paths[i])
-        i += 1
-      end
-      self
-    end
-
+    def select(*names) = (rel = chained__copy; rel.set_select(names); rel)
+    def includes(*names) = (rel = chained__copy; rel.add_includes__copy(names); rel)
     def preload(*names) = includes(*names)
 
     # includes, with a LEFT OUTER JOIN of each first-level association, so
     # that conditions and the order may name its table.
-    def eager_load(*names)
+    def eager_load(*names) = (rel = chained__copy; rel.add_eager_load__copy(names); rel)
+
+    # What includes and preload do to the copy (D47, D95).
+    def add_includes__copy(names)
+      paths = Cybertrain::Relation.include_spec_paths(names)
+      i = 0
+      while i < paths.size
+        check_include(paths[i])
+        include_path(paths[i])
+        i += 1
+      end
+      nil
+    end
+
+    def add_eager_load__copy(names)
       Cybertrain::Relation.include_spec_paths(names).each { |path| check_include(path) }
       add_eager_joins__rewrite(names)
-      includes(*names)
-      self
+      add_includes__copy(names)
     end
 
     # Rails' hint for includes; joins and eager_load say it here.
     def references(*names)
       raise ArgumentError, "references: name at least one table" if names.empty?
 
-      self
+      chained__copy
     end
 
     # Preloads the nested paths of an `includes` on records another
@@ -163,15 +180,6 @@ module Cybertrain
       @preloaded = records
       mark_records_preloaded
       self
-    end
-
-    # An independent relation of the same class (issue #188, D72); the
-    # preloaded records go into an Array of the copy's own.
-    def dup
-      rel = same_relation
-      copy_chain_to(rel)
-      rel.preloaded(to_a) if records_preloaded?
-      rel
     end
 
     # A preloaded relation hands out a copy: the Array is a record's cache,
@@ -341,17 +349,15 @@ module Cybertrain
 
     # `Post.exists?(5)`, `Post.exists?(slug: "x")`, `Post.exists?(["slug =
     # ?", "x"])`: exists? of the relation with that id or those conditions
-    # added, on a copy, as Rails.
+    # added, as Rails.
     def exists?(conditions = nil)
       return row_found__sql? if conditions.nil?
 
-      rel = copied__write
       case conditions
-      when Hash, Array then rel.where(conditions)
-      when false then return false
-      else rel.where(id: conditions)
+      when Hash, Array then where(conditions).row_found__sql?
+      when false then false
+      else where(id: conditions).row_found__sql?
       end
-      rel.row_found__sql?
     end
 
     # With a block, over the records (Enumerable's).

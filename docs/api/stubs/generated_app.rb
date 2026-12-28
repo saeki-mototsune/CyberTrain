@@ -514,8 +514,8 @@ class Article < Cybertrain::Model
   # Article.includes(:comments)}, the relation is created holding the
   # preloaded comments: `to_a`, `each`, `first`, `last`, `size` and
   # `empty?` answer from them without a query; `count` and `exists?` still
-  # run SQL, and a chain method (`where`, `order`, `limit`, ...) drops them
-  # and queries as usual. {Cybertrain::Model#reload reload} forgets them.
+  # run SQL, and what a chain method (`where`, `order`, `limit`, ...) answers
+  # queries as usual. {Cybertrain::Model#reload reload} forgets them.
   # @example
   #   <% @article.comments.each do |comment| %>
   #   @article.comments.where(approved: true).count
@@ -564,8 +564,8 @@ end
 # The relation `spin run gen` writes next to each model (`ArticleRelation`
 # for `Article`): the chainable query methods and the methods that load
 # records. Start one with {Article.all} or a shortcut such as
-# {Article.where}. The chain methods change this relation and return it;
-# {#dup} copies it first when several queries start from one base.
+# {Article.where}. Each chain method answers a new relation and leaves
+# this one as it was, so several queries can start from one base.
 # @example
 #   Article.where(title: "Hello").order("created_at DESC").limit(5).to_a
 #   Comment.where(article_id: @article.id).count
@@ -905,37 +905,25 @@ class ArticleRelation < Cybertrain::Relation
   def references(*names) = self
 
   # The relation answers `to_a`, `each`, `first`, `last`, `size` and
-  # `empty?` from `records` until a chain method changes it: what a
-  # has_many reader returns after {#includes}. `count` and `exists?` still
-  # query.
+  # `empty?` from `records`: what a has_many reader returns after
+  # {#includes}. `count` and `exists?` still query, and so does what a
+  # chain method answers.
   # @param records [Array<Article>]
   # @return [ArticleRelation]
   # @api public
   def preloaded(records); end
 
-  # An independent copy of this relation, of the same class: the same
-  # conditions and binds, order, limit, offset, `distinct`, `none`,
-  # `having_sql` and `includes`, in Arrays of its own, so a chain method
-  # called on either afterwards leaves the other as it was. Nothing runs:
-  # the copy is as lazy as its source. Use it to start several queries
-  # from one base, because the chain methods change their receiver:
-  #
-  #     base = Article.where("created_at >= ?", since)
-  #     newest = base.dup.order(created_at: :desc).limit(5).to_a
-  #     titled = base.dup.where_like(:title, "spinel").count
-  #     # base is still only `created_at >= ?`
-  #
-  # Without `dup`, `newest` and `titled` would be `base` itself, and the
-  # second query would carry the first one's order and limit. A copy of a
-  # {#preloaded} relation (a has_many reader after {#includes}) answers
-  # from an Array of its own holding the same records, until a chain
-  # method changes it. The records themselves are not copied. {#page}
-  # windows the relation it is called on, so `base.dup.page(...)` leaves
-  # `base` unwindowed.
+  # An independent copy of this relation, of the same class: a later
+  # change of either leaves the other as it was. Nothing runs: the copy is
+  # as lazy as its source. The chain methods need no copy, since each
+  # answers a new relation. {#page} and {#keyset_page} narrow the relation
+  # they are called on, so `base.dup.page(...)` leaves `base` as it was. A
+  # copy of a {#preloaded} relation answers from the same records.
   # @example
-  #   comments = @article.comments
-  #   @recent = comments.dup.order(created_at: :desc).limit(3).to_a
-  #   @count = comments.count
+  #   base = Article.where("created_at >= ?", since)
+  #   first_page = base.dup
+  #   page = first_page.page(1, per: 20)
+  #   total = base.count
   # @return [ArticleRelation]
   # @api public
   def dup; end
@@ -1014,8 +1002,7 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def find_sole_by(conditions, *binds); end
 
-  # `where(conditions).first`. Like every chain method, it narrows this
-  # relation itself.
+  # `where(conditions).first`.
   # @param conditions [Hash{Symbol => Object}]
   # @return [Article, nil]
   # @api public

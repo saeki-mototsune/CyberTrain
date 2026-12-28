@@ -1881,14 +1881,11 @@ decision, and 77 explicitly retires a workaround.
     `dup` method in the class, on Spinel 2026.11.04.7026, and is a shallow
     copy: the new object has its own Integer, Boolean and String slots
     (assigning `@limit` on one leaves the other), but an Array ivar is the
-    same Array in both, so `copy.where(...)` on a `rel.dup` appended to
-    the source's `@wheres` and `@binds` as well. Nothing warns. A class
-    whose instances are meant to be copied defines `dup` itself, building
-    a new instance and filling the new instance's own Arrays element by
-    element (the generated `<Model>Relation#dup`, design D72); such an
-    override compiles and is dispatched on the static type (issue #188,
-    2026-11-11, seen by removing the generated method under
-    `test/relation_dup.rb`: seven of twelve tests fail).
+    same Array in both, so an append to one is seen in the other. Nothing warns. A class
+    whose instances are meant to be copied never appends to an Array it may
+    share: it replaces the Array, or copies it before the first write, and
+    learns of the copy in `initialize_copy` (`Cybertrain::Relation`, design
+    D72). The shallow copy itself is one allocation.
     Not a Spinel item (docs/spinel-feedback.md 1.4): ordinary Ruby; kept as
     the record the code cites.
 
