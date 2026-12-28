@@ -358,6 +358,29 @@ module Cybertrain
           "Gen::Routes.#{name}#{args.empty? ? "" : "(#{args.join(", ")})"}, #{status})"
       end
 
+      # The handler of `redirect(TopicRedirector.new("topics"))`, whose
+      # `call(params, request)` answers the target.
+      def redirect_of_object(given, status)
+        case given
+        when nil, true, false, Symbol, Integer, Float, Array, Hash, Regexp
+          raise ArgumentError, "redirect(#{given.inspect}): takes a String, a block or an object with " \
+                               "call(params, request)"
+        end
+        if RUBY_ENGINE == "ruby"
+          named = given.is_a?(Module) ? given.name : "a #{given.class.name}"
+          lacks = "redirect: #{named} has no call(params, request): give a String or a block"
+          raise ArgumentError, lacks unless given.respond_to?(:call)
+        end
+
+        asked = "Cybertrain::Router.path_params__routes(ctx), ctx.request"
+        source = case given
+                 when Module then "#{module_name(given, "redirect")}.call(#{asked})"
+                 when Method then method_condition(given, "redirect").sub("(ctx.request)", "(#{asked})")
+                 else "#{object_source(given, "redirect")}.call(#{asked})"
+                 end
+        "Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? \"\" : #{source}, #{status})"
+      end
+
       # A `direct` or `resolve` block that takes the record: a method of
       # Gen::Routes, of one call of a route's helper or one text. Its
       # parameters without the options, and its body.

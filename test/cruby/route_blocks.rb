@@ -101,6 +101,24 @@ test "blocks of redirect, direct and resolve" do
   drawn "get \"/a\", to: \"a#b\"\nresolve(\"Thing\") { |thing, options| a_path(options) }"
 end
 
+# Rails' redirect takes what answers `call`.
+class Mover
+  def initialize(name) = (@name = name)
+  def call(params, _request) = "/#{@name}/#{params[:id]}"
+  def self.call(params, _request) = "/moved/#{params[:id]}"
+end
+
+test "a redirect to what an object answers" do
+  drawn 'get "/a/:id", to: redirect(Mover.new("b"), status: 302)'
+  drawn 'get "/a/:id", to: redirect(Mover)'
+  drawn 'get "/a/:id", to: redirect(Mover.method(:call))'
+  drawn 'get "/a/:id", to: redirect(->(params, _) { "/b/#{params[:id]}" })'
+  drawn "mover = Mover.new(\"b\")\nget \"/a/:id\", to: redirect(mover)"
+  drawn 'get "/a/:id", to: redirect(Level.new)'
+  drawn 'get "/a/:id", to: redirect(:b)'
+  drawn 'get "/a/:id", to: redirect(nil)'
+end
+
 test "what a block cannot be, with its line" do
   drawn "outer = 1\nconstraints(->(req) { outer == 1 }) { get \"/x\", to: \"x#y\" }"
   drawn "\n\nconstraints(->(a, b, c) { a }) { get \"/x\", to: \"x#y\" }"

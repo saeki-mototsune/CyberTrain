@@ -268,13 +268,17 @@ module Cybertrain
       # `path:`, `host:`, `protocol:` and `port:` replace those parts of the
       # request's URL and keep the rest, the query too. A block gets the
       # path's parameters and the request and answers the target; gen makes a
-      # method of it ({RouteClosures}), so it sees no variable around it.
+      # method of it ({RouteClosures}), so it sees no variable around it. An
+      # object whose `call(params, request)` answers the target does too,
+      # written as `Name.new(...)` in the call.
       # @example
       #   get "/old", to: redirect("/new")                                   # 301
       #   get "/posts/:id/show", to: redirect("/posts/%{id}", status: 302)
       #   get "/web/*any", to: redirect(path: "/%{any}")
       #   get "/s/:id", to: redirect { |params, request| "/posts/#{params[:id]}" }
-      # @param path [String] the target, a path or URL
+      #   get "/t/:id", to: redirect(TopicRedirector.new("topics"))
+      # @param path [String, Object] the target, a path or URL, or what
+      #   answers `call(params, request)`
       # @param status [Integer] 300 to 308
       # @param options [Hash] `path:`, `host:`, `protocol:`, `port:`
       # @return [RedirectSpec]
@@ -287,10 +291,12 @@ module Cybertrain
           message = "redirect status: must be a 3xx code (got #{code})"
           raise ArgumentError, message
         end
+        block = path if path.is_a?(Proc)
         return RedirectSpec.new("(by a block)", code, redirect_of_block(block, code)) unless block.nil?
         unless options.empty?
           return RedirectSpec.new(text_option(options, :path), code, redirect_of_parts(options, code))
         end
+        return RedirectSpec.new("(by an object)", code, redirect_of_object(path, code)) unless path.is_a?(String)
 
         target = "#{path}"
         raise ArgumentError, "redirect needs a target: redirect(\"/new\")" if target.empty?

@@ -52,6 +52,17 @@ def self.direct_b(thing, options = {})
 def self.direct_resolved__thing(thing, options = {})
   path_for("a_path", [], options)
 ok   blocks of redirect, direct and resolve
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.new("b").call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 302) }
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+def self.route_block_1(params, _)
+  "/b/#{params[:id]}"
+config/routes.rb:3: redirect: the server makes its own Mover and has to know what this one was given: write Mover.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: redirect: a Level has no call(params, request): give a String or a block
+config/routes.rb:2: redirect(:b): takes a String, a block or an object with call(params, request)
+config/routes.rb:2: redirect(nil): takes a String, a block or an object with call(params, request)
+ok   a redirect to what an object answers
 constraints: config/routes.rb:3: the block reads outer, a variable of the lines around it, which the server does not have; write its value in the block
 constraints: config/routes.rb:4: the lambda takes the request, or the path's parameters and the request
 direct :b: config/routes.rb:2: the block is to be one call of a route's helper (route_for :name, record) or one text; write a helper method in app/helpers for more
@@ -105,4 +116,4 @@ ok   what is told, for it differs from CyberTrain 0.6
 /x true /\A(?:json|csv)\z/ 
 /x true /\A(?:json|csv)\z/ .with_param("format", "html")
 ok   an extension asked for inside another
-10 tests, 0 assertions, 0 failures
+11 tests, 0 assertions, 0 failures
