@@ -88,7 +88,7 @@ module Cybertrain
       # What a respond_to block's formats answer (FormatCollector's methods).
       # A type the application registered in Rails has none, and Spinel builds
       # `format.api_v1 { ... }` into a line that raises when it runs (D270).
-      FORMAT_METHODS = %w[any all html text js css ics csv vcf vtt png jpeg gif bmp tiff svg webp mpeg mp3 ogg m4a
+      FORMAT_METHODS = %w[any all html text js css ics csv vcf vtt md png jpeg gif bmp tiff svg webp mpeg mp3 ogg m4a
                           webm mp4 otf ttf woff woff2 xml rss atom yaml multipart_form url_encoded_form json pdf zip
                           gzip turbo_stream matched_format matched_without_block].freeze
       RESPONDS = "respond_to"
@@ -97,7 +97,8 @@ module Cybertrain
       # Rails asks a controller for the options of its every URL; here nothing
       # does (D270), so the method would be one that never runs.
       URL_OPTIONS = "default_url_options"
-      URL_OPTIONS_MADE = /(?<![\w.@:$])def\s+default_url_options\b(?!\s*=)/
+      URL_OPTIONS_MADE = /(?<![\w.@:$])def\s+default_url_options\b(?!=)/
+      URL_OPTIONS_READ = /(?:(?<![\w@$.])|(?<=self\.)|(?<=controller\.))default_url_options\b(?!\s*=(?![=~]))/
       UNASKED_OPTIONS = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own " \
                         "scheme and host already. For one host whatever the request, write Cybertrain.url_root = " \
                         "\"https://example.com\" in config/app.rb; for a parameter of every address, such as " \
@@ -200,12 +201,14 @@ module Cybertrain
         again.nil? ? own : own[0, again].to_s
       end
 
-      # Whether the application reads default_url_options itself.
+      # Whether a controller or a helper reads its own default_url_options:
+      # not another object's (`Rails.application.routes.default_url_options`),
+      # nor a class's.
       def self.calls_url_options?(file, source)
-        return false unless source.valid_encoding? && source.include?(URL_OPTIONS)
+        return false unless source.valid_encoding? && source.include?(URL_OPTIONS) && file.match?(REQUEST_DIRS)
 
         SourceView.of(file, source).codes.any? do |code|
-          code.match?(/(?<![\w@$])default_url_options\b(?!\s*=)/) && !code.match?(URL_OPTIONS_MADE)
+          code.match?(URL_OPTIONS_READ) && !code.match?(/\bdef\s+(?:self\.)?default_url_options\b/)
         end
       end
 

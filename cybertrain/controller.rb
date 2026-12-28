@@ -2030,7 +2030,8 @@ module Cybertrain
         chosen.no_layout!(layout)
         # Plain text is no XML, whatever format.xml set (#respond_to).
         plain = chosen.render_kind == :plain && @respond_typed && FormatCollector.scripted__respond?(@respond_format)
-        @response.drop_header("Content-Type") if plain
+        typed = plain ? FormatCollector.type_of__respond(@respond_format) : ""
+        @response.drop_header("Content-Type") if plain && @response.content_type == typed
         answer__render("#{value}", "text/plain; charset=utf-8")
       when :html
         text = html_in_layout__render(value, layout)
@@ -3024,6 +3025,8 @@ module Cybertrain
     # @api public
     def content_type=(value)
       @response.content_type = Controller.mime_text(value) unless value.nil?
+      # The action's own word, no format's (#respond_to).
+      @respond_typed = false
     end
 
     # The content type without its charset.

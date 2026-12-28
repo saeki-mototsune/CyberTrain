@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 495737bfba71b96d77f139c18f755341f383f413bd5247631501b3fff89ce022
+source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
 ---
 # Запросы
 
@@ -66,7 +66,7 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 
 В действии и на странице `*_url` начинается со схемы и хоста запроса. В письме, задаче, рассылке и во фрагменте, который сохраняет блок `cache`, такого хоста нет, и адрес начинается с `Cybertrain.url_root`: это `http://localhost:3000`, если `config/app.rb` не задаёт другой. Когда он задан, с него начинается каждый `*_url`. Хост запроса — то, что написал клиент, поэтому в production задайте `Cybertrain.url_root` или перечислите свои хосты в `CYBERTRAIN_HOSTS` ([Хосты](#content-security-policy-force_ssl-and-hosts)). Иначе ссылка, которую действие записывает в письмо или таблицу, может вести на хост, выбранный посторонним.
 
-`url_for`, `link_to`, `form_with` и `redirect_to` принимают не только текст: запись, список вроде `[:admin, @article]` или `[@article, :comments]`, имя маршрута (`:articles`) или действие, `{ action: :index, page: 2 }`, где не указанные контроллер и сегменты берутся из запроса. `polymorphic_path(@article)`, `edit_polymorphic_path(@article)` и их `_url` дают тот же путь по имени. Вместо класса пишите Symbol. У Hash в `link_to` нет своего `host:`: пишите `link_to "All", url_for(action: :index, host: "a.example")`.
+`url_for`, `link_to`, `form_with` и `redirect_to` принимают не только текст: запись, список вроде `[:admin, @article]` или `[@article, :comments]`, имя маршрута (`:articles`) или действие, `{ action: :index, page: 2 }`, где не указанные контроллер и сегменты берутся из запроса. `polymorphic_path(@article)`, `edit_polymorphic_path(@article)` и их `_url` дают тот же путь по имени. Вместо класса пишите Symbol. Hash, записанный прямо в вызове, принимает параметры, названные выше: `{ action: :index, host: "a.example" }`; в Hash из переменной или под ключом String `host` — параметр запроса.
 
 ### Глобы и ограничения
 

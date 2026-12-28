@@ -504,16 +504,18 @@ module Cybertrain
           keys = Array.new(0) { "" }
           values = Node.list
           key_ats = Array.new(0) { 0 }
+          key_texts = Array.new(0) { "" }
           unless accept_op("}")
             loop do
               key_ats << peek.tok_at
+              key_texts << (rocket_key? && peek.tok_kind != :sym ? "text" : "")
               keys << parse_key
               values << parse_ternary
               break unless accept_op(",")
             end
             expect_op("}")
           end
-          return HashLit.new(keys, values, key_ats, t.tok_at)
+          return HashLit.new(keys, values, key_ats, key_texts, t.tok_at)
         end
         unexpected(t)
         NilLit.new

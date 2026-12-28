@@ -19,6 +19,7 @@ class FormatReportsController < Cybertrain::Controller
       format.ics { render plain: "ics" }
       format.vcf { render plain: "vcf" }
       format.vtt { render plain: "vtt" }
+      format.md { render plain: "md" }
       format.png { render plain: "png" }
       format.jpeg { render plain: "jpeg" }
       format.gif { render plain: "gif" }
@@ -92,6 +93,9 @@ class FormatReportsController < Cybertrain::Controller
     when "xml" then render xml: "<x/>"
     when "body" then render body: "<x/>"
     when "data" then send_data "<x/>"
+    when "own type"
+      self.content_type = "image/svg+xml"
+      render plain: "<x/>"
     when "typed" then render plain: "<x/>", content_type: :xml
     else render plain: "<script/>"
     end
@@ -160,7 +164,7 @@ rescue ArgumentError => e
 end
 
 test "every registered format is a method, and its answer has its type; plain text never becomes HTML" do
-  %w[js css ics vcf vtt png jpeg gif bmp tiff svg webp mpeg mp3 ogg m4a webm mp4 otf ttf woff woff2 rss atom yaml pdf zip
+  %w[js css ics vcf vtt md markdown png jpeg gif bmp tiff svg webp mpeg mp3 ogg m4a webm mp4 otf ttf woff woff2 rss atom yaml pdf zip
      gzip csv xml txt json html turbo_stream].each do |ext|
     c = reports("/r.#{ext}")
     c.process(:every) { |x| x.every }
@@ -192,7 +196,7 @@ test "what a format's block says itself goes before the format's type" do
 end
 
 test "plain text stays plain in XML and SVG, and what else is rendered there has the format's type" do
-  ["plain", "xml", "body", "data", "typed", "set before"].each do |form|
+  ["plain", "xml", "body", "data", "own type", "typed", "set before"].each do |form|
     types = %w[xml svg rss atom].map do |ext|
       c = reports("/r.#{ext}")
       c.process(:show) { |x| x.document(form) }

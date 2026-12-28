@@ -879,9 +879,9 @@ module Cybertrain
       # A Hash names an action (`url_for(action: :show, id: 3)`), a Symbol a
       # route (`url_for(:articles)`). All answer the path, as Rails' does in a
       # view; `host:` or `only_path: false` with the action asks for the whole
-      # URL. In a Hash that a template hands over (`link_to "x", { ... }`)
-      # `host:`, `protocol:` and `port:` are query parameters, since its keys
-      # may be a request's: write `link_to "x", url_for(action: :index, host: h)`.
+      # URL. In a Hash that a template reads from a variable, or a key written
+      # as text (`"host" => h`), `host`, `protocol` and `port` are parameters
+      # of the query, since they may be a request's.
       def url_for(target, options = Cybertrain::Gen::NO_OPTIONS)
         case target
         when Params then raise ArgumentError, "url_for takes no parameters of the request: name the ones to keep"
@@ -913,7 +913,7 @@ module Cybertrain
           name = Key.string_of(key)
           if name == "only_path"
             asked = true
-            whole = value == false
+            whole = key.is_a?(Symbol) ? !value : value == false
           elsif name == "host" && key.is_a?(Symbol) && value && !asked
             whole = true
           end

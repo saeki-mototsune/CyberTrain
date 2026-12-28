@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 495737bfba71b96d77f139c18f755341f383f413bd5247631501b3fff89ce022
+source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
 ---
 # リクエスト
 
@@ -66,7 +66,7 @@ resources :indicators, param: :key  # /indicators/:key、params[:key]
 
 アクションとページの中では、`*_url` はリクエストのスキームとホストで始まります。メール、ジョブ、ブロードキャスト、そして `cache` ブロックが保存する断片の中にはそのようなホストがないので、`Cybertrain.url_root` で始まります。`config/app.rb` で設定しなければ `http://localhost:3000` です。設定すれば、どの `*_url` もそれで始まります。リクエストのホストはクライアントが書いたものです。本番では `Cybertrain.url_root` を設定するか、どのホストが自分のものかを `CYBERTRAIN_HOSTS` で示してください（[ホスト](#content-security-policy-force_ssl-and-hosts)）。そうしないと、アクションがメールやテーブルに書くリンクが、他人の選んだホストを指すことがあります。
 
-`url_for`、`link_to`、`form_with`、`redirect_to` はテキスト以外も取ります：レコード、`[:admin, @article]` や `[@article, :comments]` のようなリスト、ルートの名前（`:articles`）、アクション（`{ action: :index, page: 2 }`。書かなかったコントローラーとセグメントはリクエストのものになります）です。`polymorphic_path(@article)`、`edit_polymorphic_path(@article)` とその `_url` は、同じパスを名前で呼ぶ形です。クラスの代わりには Symbol を書きます。`link_to` の Hash は自分の `host:` を持ちません。`link_to "All", url_for(action: :index, host: "a.example")` と書いてください。
+`url_for`、`link_to`、`form_with`、`redirect_to` はテキスト以外も取ります：レコード、`[:admin, @article]` や `[@article, :comments]` のようなリスト、ルートの名前（`:articles`）、アクション（`{ action: :index, page: 2 }`。書かなかったコントローラーとセグメントはリクエストのものになります）です。`polymorphic_path(@article)`、`edit_polymorphic_path(@article)` とその `_url` は、同じパスを名前で呼ぶ形です。クラスの代わりには Symbol を書きます。呼び出しの中に書いた Hash は上のオプションも取ります（`{ action: :index, host: "a.example" }`）。変数から渡した Hash や String のキーでは、`host` はパラメーターになります。
 
 ### グロブと制約
 

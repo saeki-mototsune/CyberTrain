@@ -165,7 +165,16 @@ module Cybertrain
           out << (given ? segment(rest[name]) : segment(recall[name]))
         end
       end
-      out.empty? ? "/" : "#{out}"
+      out.empty? ? "/" : Gen.rooted__routes("#{out}")
+    end
+
+    # A path whose first segment is a value, with one "/" in front: with two
+    # (`/*path` and "/evil.example", or an empty value) a browser reads the
+    # name of a host.
+    def self.rooted__routes(path)
+      cut = 0
+      cut += 1 while path.byteslice(cut + 1, 1) == "/"
+      cut == 0 ? path : path.byteslice(cut, path.bytesize - cut).to_s
     end
 
     def self.segment_names(pattern)
@@ -215,7 +224,7 @@ module Cybertrain
 
         case Key.string_of(key)
         when "host" then host = "#{value}"
-        when "protocol" then protocol = "#{value}"
+        when "protocol" then protocol = value == false ? "//" : "#{value}"
         when "port" then port = "#{value}"
         when "only_path" then only_path = value ? true : false
         end

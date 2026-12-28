@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 495737bfba71b96d77f139c18f755341f383f413bd5247631501b3fff89ce022
+source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
 ---
 # Requêtes
 
@@ -66,7 +66,7 @@ Un helper `*_url` prend aussi `host:`, `protocol:`, `port:` et `only_path:`&nbsp
 
 Dans une action et dans une page, `*_url` commence par le schéma et l’hôte de la requête. Dans un mail, un job, une diffusion et le fragment qu’un bloc `cache` enregistre, il n’y a pas de tel hôte, et l’URL commence par `Cybertrain.url_root`&nbsp;: `http://localhost:3000`, sauf si `config/app.rb` le définit. Une fois défini, chaque `*_url` commence par lui. L’hôte d’une requête est ce que le client a écrit&nbsp;: définissez donc `Cybertrain.url_root` en production, ou dites avec `CYBERTRAIN_HOSTS` quels hôtes sont les vôtres ([Hôtes](#content-security-policy-force_ssl-and-hosts)). Sinon, un lien qu’une action place dans un mail ou dans une table peut mener à un hôte choisi par un inconnu.
 
-`url_for`, `link_to`, `form_with` et `redirect_to` prennent plus que du texte&nbsp;: un enregistrement, une liste comme `[:admin, @article]` ou `[@article, :comments]`, le nom d’une route (`:articles`), ou une action, `{ action: :index, page: 2 }`, où le contrôleur et les segments qui manquent sont ceux de la requête. `polymorphic_path(@article)`, `edit_polymorphic_path(@article)` et leurs `_url` donnent le même chemin par un nom. À la place d’une classe, écrivez le Symbol. Le Hash d’un `link_to` n’a pas de `host:` à lui&nbsp;: écrivez `link_to "All", url_for(action: :index, host: "a.example")`.
+`url_for`, `link_to`, `form_with` et `redirect_to` prennent plus que du texte&nbsp;: un enregistrement, une liste comme `[:admin, @article]` ou `[@article, :comments]`, le nom d’une route (`:articles`), ou une action, `{ action: :index, page: 2 }`, où le contrôleur et les segments qui manquent sont ceux de la requête. `polymorphic_path(@article)`, `edit_polymorphic_path(@article)` et leurs `_url` donnent le même chemin par un nom. À la place d’une classe, écrivez le Symbol. Un Hash écrit dans l’appel prend les options ci-dessus, `{ action: :index, host: "a.example" }`&nbsp;; dans un Hash venu d’une variable, ou sous une clé String, `host` est un paramètre.
 
 ### Globs et contraintes
 

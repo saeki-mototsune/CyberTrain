@@ -99,6 +99,7 @@ module Cybertrain
     def ics(&block) = arm(:ics, block)
     def vcf(&block) = arm(:vcf, block)
     def vtt(&block) = arm(:vtt, block)
+    def md(&block) = arm(:md, block)
     def png(&block) = arm(:png, block)
     def jpeg(&block) = arm(:jpeg, block)
     def gif(&block) = arm(:gif, block)

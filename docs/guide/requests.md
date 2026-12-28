@@ -121,9 +121,9 @@ record, a list such as `[:admin, @article]` or `[@article, :comments]`, the
 name of a route (`:articles`), or an action, `{ action: :index, page: 2 }`,
 where the controller and the segments that are not given are the request's.
 `polymorphic_path(@article)`, `edit_polymorphic_path(@article)` and their
-`_url` are the same path by name. In place of a class write the Symbol. The
-Hash of a `link_to` has no `host:` of its own: write
-`link_to "All", url_for(action: :index, host: "a.example")`.
+`_url` are the same path by name. In place of a class write the Symbol. A Hash
+written in the call takes the options above, `{ action: :index, host: "a.example" }`;
+in a Hash from a variable, or under a String key, `host` is a parameter.
 
 ### Globs and constraints
 

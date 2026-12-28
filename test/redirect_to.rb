@@ -35,6 +35,8 @@ module RedirectRoutes
     Cybertrain::Gen.action_route__routes("redirects#show", "/users/:user_id/redirects/:id")
     Cybertrain::Gen.action_route__routes("redirects#file", "/files/*path")
     Cybertrain::Gen.action_route__routes("posts#index", "/posts")
+    Cybertrain::Gen.action_route__routes("pages#show", "/*path")
+    Cybertrain::Gen.action_route__routes("repos#show", "/:owner/:name")
     Cybertrain::Gen.action_route__routes("admin/posts#index", "/admin/posts")
     Cybertrain::Gen.action_route__routes("admin/users#index", "/admin/users")
   end
@@ -90,10 +92,6 @@ class RedirectsController < Cybertrain::Controller
   add_flash_types :warning, "info"
 
   def controller_path = "redirects"
-
-  def view_assigns
-    { "post" => RedirectPost.new(5) }
-  end
 
   # Every form, by the name its test gives.
   def go(form)
@@ -161,6 +159,7 @@ class RedirectsController < Cybertrain::Controller
   def show = render :links, layout: false
   def cached = render :cached, layout: false
   def hosts = render :hosts, layout: false
+  def literals = render :literals, layout: false
 
   def messages
     flash.now[:notice] = "n"
@@ -387,6 +386,38 @@ test "a template's *_url changes the request's own address, not the default one"
   c = RedirectsController.new(redirects_context("req.example:4000"))
   c.process(:show) { |x| x.hosts }
   puts c.response.body
+end
+
+# What a client asked with, as an action hands it to a template.
+class RedirectsController
+  def asked
+    { "action" => "index", "host" => "evil.example", "protocol" => "javascript", "port" => "1", "only_path" => false }
+  end
+
+  def view_assigns
+    { "post" => RedirectPost.new(5), "asked" => asked, "asked_params" => @request.query_parameters }
+  end
+
+  def globs = [url_for(controller: "pages", action: :show, path: "/evil.example/x", only_path: true),
+               url_for(controller: "pages", action: :show, path: "///evil.example", only_path: true),
+               url_for(controller: "repos", action: :show, owner: "", name: "evil.example", only_path: true)].join(" ")
+  def no_scheme = url_for(action: :index, protocol: false)
+end
+
+test "the Symbols of a Hash written in a template are the options of an address, a client's keys never" do
+  c = RedirectsController.new(redirects_context("req.example:4000"))
+  c.process(:show) { |x| x.literals }
+  puts c.response.body
+  # The parts of an address that came as text are parameters of this site.
+  c.response.body.split("\n").each do |line|
+    refute line.match?(%r{//evil|"javascript:|:1/})
+  end
+end
+
+test "a segment of a path is no host" do
+  c = RedirectsController.new(redirects_context)
+  assert_equal "/evil.example/x /evil.example /evil.example", c.globs
+  assert_equal "//example.test/redirects", c.no_scheme
 end
 
 test "url_for keeps status:, which redirect_to alone takes out" do

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 495737bfba71b96d77f139c18f755341f383f413bd5247631501b3fff89ce022
+source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
 ---
 # 请求
 
@@ -66,7 +66,7 @@ resources :indicators, param: :key  # /indicators/:key，params[:key]
 
 在动作和页面中，`*_url` 以请求的协议和主机开头。在邮件、任务、广播以及 `cache` 块存储的片段中没有这样的主机，它以 `Cybertrain.url_root` 开头；`config/app.rb` 不设置时是 `http://localhost:3000`。一旦设置，每个 `*_url` 都以它开头。请求的主机是客户端写的，所以在生产环境中请设置 `Cybertrain.url_root`，或用 `CYBERTRAIN_HOSTS` 说明哪些主机是你的（[主机](#content-security-policy-force_ssl-and-hosts)）。否则，动作写进邮件或数据表的链接可能指向陌生人选定的主机。
 
-`url_for`、`link_to`、`form_with` 和 `redirect_to` 不只接受文本：还接受记录，`[:admin, @article]` 或 `[@article, :comments]` 这样的列表，路由的名称（`:articles`），或一个动作 `{ action: :index, page: 2 }`，其中没有给出的控制器和路径段取自请求。`polymorphic_path(@article)`、`edit_polymorphic_path(@article)` 及其 `_url` 是同一路径的具名写法。需要写类的地方请写 Symbol。`link_to` 的 Hash 没有自己的 `host:`：请写 `link_to "All", url_for(action: :index, host: "a.example")`。
+`url_for`、`link_to`、`form_with` 和 `redirect_to` 不只接受文本：还接受记录，`[:admin, @article]` 或 `[@article, :comments]` 这样的列表，路由的名称（`:articles`），或一个动作 `{ action: :index, page: 2 }`，其中没有给出的控制器和路径段取自请求。`polymorphic_path(@article)`、`edit_polymorphic_path(@article)` 及其 `_url` 是同一路径的具名写法。需要写类的地方请写 Symbol。直接写在调用中的 Hash 接受上述选项：`{ action: :index, host: "a.example" }`；来自变量的 Hash 或 String 键中的 `host` 则是查询参数。
 
 ### 通配段与约束
 

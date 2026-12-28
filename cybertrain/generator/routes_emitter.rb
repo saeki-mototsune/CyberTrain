@@ -220,7 +220,9 @@ module Cybertrain
           end
         end
         body = +"/" if body.empty?
-        "\"#{body}\""
+        # A value right after the first "/" could be, or leave, another "/".
+        first = pattern.start_with?("/*") || (pattern.start_with?("/:") && pattern.count("/") > 1)
+        first ? "Cybertrain::Gen.rooted__routes(\"#{body}\")" : "\"#{body}\""
       end
 
       def self.quote(str)

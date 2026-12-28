@@ -50,7 +50,7 @@ what to write instead.
 | `redirect_to url` | another host raises unless `config.action_controller` says otherwise; an option it does not know is dropped | another host always raises without `allow_other_host: true`, and so does text that is no address; an unknown option raises (`success:` needs `add_flash_types :success`); a record or an action goes into the Location as a path | requests guide, "`redirect_to`"; D270; [example](#redirects) | test/redirect_to.rb |
 | `self.response_body = nil` after an answer | clears the body, and another `render` still raises | takes the answer back, so the action or a `rescue_from` may answer again | requests guide, "Answering"; D270; [example](#an-answer-taken-back) | test/double_render.rb |
 | `article_url(a)` outside a request | the host of `default_url_options` | the host of `Cybertrain.url_root`, `http://localhost:3000` unless set; once set it is the host in an action too, and gen refuses `def default_url_options` | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/redirect_to.rb |
-| `link_to "x", { action: :index, host: h }` | the host of the link | a query parameter: the Hash's keys are text in a template | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/cruby/check_names.rb |
+| `link_to "x", { action: :index, "host" => h }`, a Hash from a variable | the host of the link | a query parameter: only a key written as a Symbol names the host, since text may come from a request | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/cruby/check_names.rb |
 | `render plain:` in `format.html`, `format.xml`, `format.svg`, `format.rss` or `format.atom` | sent as that format | sent as `text/plain`, since a browser would run its script | requests guide, "Formats and `respond_to`"; D270; [example](#plain-text-in-a-format) | test/respond_to_formats.rb |
 | `response.cache_control`, then `response.headers["Cache-Control"] = ...` | the directives win; an unknown directive is ignored | the last one written wins; an unknown directive raises | D270; [example](#cache-directives) | test/cache_control.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
@@ -462,11 +462,11 @@ end
 ```ruby
 # Rails, config/environments/production.rb
 config.action_mailer.default_url_options = { host: "shop.example" }
-link_to "All", { action: :index, host: "shop.example" }
+link_to "All", { action: :index, "host" => "shop.example" }
 
 # CyberTrain, config/app.rb; then the template
 Cybertrain.url_root = "https://shop.example"
-link_to "All", url_for(action: :index, host: "shop.example")
+link_to "All", { action: :index, host: "shop.example" }
 ```
 
 ### Plain text in a format

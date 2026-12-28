@@ -45,9 +45,9 @@ module Cybertrain
           end
         end
 
-        # `link_to "x", { action: :index, host: "a.example" }`: a Hash that a
-        # template hands over has text keys, which name an action, its
-        # segments and its parameters, never the host (docs/design.md D270).
+        # `link_to "x", { action: :index, "host" => "a.example" }`: a key
+        # written as text names an action, its segments and its parameters,
+        # never the host, where Rails takes it for one (docs/design.md D270).
         def self.address(findings, source, call)
           return unless call.name.start_with?("link_to", "button_to")
 
@@ -55,12 +55,12 @@ module Cybertrain
             next unless hash.key_names.include?("action")
 
             hash.key_names.each_with_index do |name, at|
-              next unless ADDRESS.include?(name)
+              next unless ADDRESS.include?(name) && hash.key_texts[at] == "text"
 
               span = source.name_span(hash.key_ats[at], name) || source.span(hash.key_ats[at])
               findings.add("template-ignored-argument", span,
-                           "#{call.name} takes #{name}: in this Hash for a parameter of the page, ?#{name}=...",
-                           fixes: [Fix.hint("write #{call.name} text, url_for(action: ..., #{name}: ...)")])
+                           "#{call.name} takes \"#{name}\" for a parameter of the page, ?#{name}=...",
+                           fixes: [Fix.hint("write the key as a Symbol, #{name}: ...")])
             end
           end
         end

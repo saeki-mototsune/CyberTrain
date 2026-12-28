@@ -503,6 +503,15 @@ test "default_url_options in a controller or a concern is refused (D270)" do
     path = name.include?("controller") ? name : "concerns/#{name}"
     assert_equal "/#{name}:2: #{says}", url_options_refusal(path => "module X\n#{made}end\n")
   end
+  endless = "class A\n  def default_url_options = { locale: \"en\" }\nend\n"
+  assert_equal "/a_controller.rb:2: #{says}", url_options_refusal("a_controller.rb" => endless)
+  # Another object's, a class's, a setter's: none is a call of it.
+  other = "class B\n  def self.default_url_options = {}\n  X = Rails.application.routes.default_url_options[:host]\n" \
+          "  def default_url_options=(value)\n    default_url_options = value\n  end\nend\n"
+  assert_equal "/a_controller.rb:2: #{says}", url_options_refusal("a_controller.rb" => endless, "b_controller.rb" => other)
+  assert_equal "", url_options_refusal("b_controller.rb" => other)
+  assert_equal "", url_options_refusal("a_controller.rb" => endless, "b.rb" => "x = self.default_url_options\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => endless, "b.rb" => "x = controller.default_url_options\n")
   # A class that is no controller, a method the application calls, another
   # receiver, and text.
   assert_equal "", url_options_refusal("links.rb" => "class Links\n#{made}end\n")

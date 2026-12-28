@@ -265,7 +265,7 @@ module Cybertrain
         ].freeze
         # What `request.format` answers of the kinds of format there are.
         FORMATS_HAVE = %i[
-          atom? bmp? css? csv? gif? gzip? html? ics? jpeg? js? json? m4a? mp3? mp4? mpeg? multipart_form? ogg? otf?
+          atom? bmp? css? csv? gif? gzip? html? ics? jpeg? js? json? m4a? md? mp3? mp4? mpeg? multipart_form? ogg? otf?
           pdf? png? rss? svg? text? tiff? ttf? turbo_stream? url_encoded_form? vcf? vtt? webm? webp? woff2? woff?
           xml? yaml? zip?
         ].freeze
@@ -310,7 +310,7 @@ module Cybertrain
                     toggle! increment! decrement! deliver_now deliver_later perform_later].freeze
         # What `format.` declares in a respond_to block (Gen::AnswerScan::FORMAT_METHODS).
         FORMATS = %i[
-          all any atom bmp css csv gif gzip html ics jpeg js json m4a mp3 mp4 mpeg multipart_form ogg otf pdf png rss
+          all any atom bmp css csv gif gzip html ics jpeg js json m4a md mp3 mp4 mpeg multipart_form ogg otf pdf png rss
           svg text tiff ttf turbo_stream url_encoded_form vcf vtt webm webp woff woff2 xml yaml zip
         ].freeze
         TURBO_STREAMS = %i[replace update append prepend before after remove].freeze
