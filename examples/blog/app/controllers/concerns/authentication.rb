@@ -119,8 +119,8 @@ module Authentication
   # `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)`
   # to keep the browser that changed it signed in.
   def start_new_session_for(user, remember: false)
-    started = Session.create(user_id: user.id, ip_address: request.client_ip,
-                             user_agent: request.header("user-agent").to_s,
+    started = Session.create(user_id: user.id, ip_address: request.remote_ip,
+                             user_agent: request.user_agent.to_s,
                              remember: remember, last_active_at: Time.current)
     session.restart_lifetime!
     session.stamp_lifetime!(session_limit(remember), remember)
@@ -154,6 +154,13 @@ module Authentication
     @current_session = nil
     @current_user = nil
     nil
+  end
+
+  # A field's text, "" for anything else. The client chooses what it
+  # sends: a file passes permit and expect too, and its to_s names it
+  # and its size, which as a password anybody could work out.
+  def text_param(value)
+    value.is_a?(String) ? value.to_s : ""
   end
 
   # Where to go after signing in: the page that asked for it, if it is a
