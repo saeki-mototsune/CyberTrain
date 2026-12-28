@@ -12,7 +12,7 @@ module Cybertrain
         COLUMNS = "json-empty-only"
         RULES = [
           Rule.new(OPTION, "error", "an option of Rails' `render` that raises here"),
-          Rule.new(REDIRECT, "warning", "a `redirect_to` to an address of another host, without allow_other_host: true"),
+          Rule.new(REDIRECT, "warning", "a `redirect_to` to another host's address, without allow_other_host: true"),
           Rule.new(TWICE, "error", "a second `render`, `redirect_to` or `head` after the first, without a return"),
           Rule.new(COLUMNS, "warning", "`as_json(only: [])`, which writes every column")
         ].freeze

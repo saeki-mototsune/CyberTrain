@@ -78,8 +78,8 @@ module Cybertrain
     module Rules
       @families = [Generated, RubySyntax, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers, Actions,
                    CallbackChain, UnprotectedSessions, OldAnswers, Answers, ModelCalls, Queries, Assignments,
-                   TemplateTypes, Translations, Submissions, UnassignableParams, ExpectedValues, DeclaredNames, TemplateNames,
-                   LocaleGaps, NPlusOne, Indexes]
+                   TemplateTypes, Translations, Submissions, UnassignableParams, ExpectedValues, DeclaredNames,
+                   TemplateNames, LocaleGaps, NPlusOne, Indexes]
     end
   end
 end

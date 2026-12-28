@@ -116,7 +116,8 @@ module Cybertrain
 
           def visit_call_node(node)
             only = %i[as_json to_json].include?(node.name) ? Answers.keywords(node)["only"] : nil
-            if node.receiver && !node.receiver.is_a?(Prism::HashNode) && only.is_a?(Prism::ArrayNode) && only.elements.empty?
+            if node.receiver && !node.receiver.is_a?(Prism::HashNode) && only.is_a?(Prism::ArrayNode) &&
+               only.elements.empty?
               @findings.add(COLUMNS, @source.span(only), "#{node.name}(only: []) writes every column, not none",
                             fixes: [Fix.hint("write render json: record, only: [], methods: [...], which writes none, or " \
                                              "a Hash of what is meant")])
@@ -230,7 +231,8 @@ module Cybertrain
 
             @findings.add(REDIRECT, @source.span(target),
                           "redirect_to raises for #{host} unless the request came to that host",
-                          fixes: [Fix.hint("add allow_other_host: true, or a path where the page is this application's")])
+                          fixes: [Fix.hint("add allow_other_host: true, or a path where the page is " \
+                                           "this application's")])
           end
         end
 
@@ -305,8 +307,9 @@ module Cybertrain
 
           # A call that surely answers: `render x and return` is none.
           def answer?(node)
-            node.is_a?(Prism::CallNode) && node.receiver.nil? && ANSWERS.include?(node.name) && !@own.include?(node.name) &&
-              (node.name != :respond_to || node.block.is_a?(Prism::BlockNode)) && !jumps?(node)
+            node.is_a?(Prism::CallNode) && node.receiver.nil? && ANSWERS.include?(node.name) &&
+              !@own.include?(node.name) && !jumps?(node) &&
+              (node.name != :respond_to || node.block.is_a?(Prism::BlockNode))
           end
 
           # The answer that a branch of an `if` or a `case` ends with, and
@@ -329,7 +332,8 @@ module Cybertrain
             case node
             when Prism::IfNode, Prism::UnlessNode
               otherwise = following(node)
-              [node.statements&.body.to_a] + (otherwise.is_a?(Prism::IfNode) ? branches_of(otherwise) : body_of(otherwise))
+              rest = otherwise.is_a?(Prism::IfNode) ? branches_of(otherwise) : body_of(otherwise)
+              [node.statements&.body.to_a] + rest
             when Prism::CaseNode then node.conditions.flat_map { |each| body_of(each) } + body_of(following(node))
             else []
             end
@@ -345,7 +349,8 @@ module Cybertrain
 
           def jumps?(node)
             case node
-            when Prism::ReturnNode, Prism::BreakNode, Prism::NextNode, Prism::RedoNode, Prism::RetryNode then return true
+            when Prism::ReturnNode, Prism::BreakNode, Prism::NextNode, Prism::RedoNode, Prism::RetryNode
+              return true
             when Prism::CallNode then return true if JUMPS.include?(node.name)
             when Prism::DefNode then return false
             end
