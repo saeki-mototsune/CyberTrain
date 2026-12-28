@@ -199,7 +199,7 @@ module Cybertrain
         return false unless source.valid_encoding? && source.include?(URL_OPTIONS)
 
         SourceView.of(file, source).codes.any? do |code|
-          code.match?(/(?<![\w@:$])default_url_options\b(?!\s*=)/) && !code.match?(URL_OPTIONS_MADE)
+          code.match?(/(?<![\w@$])default_url_options\b(?!\s*=)/) && !code.match?(URL_OPTIONS_MADE)
         end
       end
 

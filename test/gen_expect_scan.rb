@@ -499,6 +499,7 @@ test "default_url_options in a controller or a concern is refused (D270)" do
   assert_equal "", url_options_refusal("links.rb" => "class Links\n#{made}end\n")
   assert_equal "", url_options_refusal("a_controller.rb" => "class A\n#{made}  def x = post_url(1, default_url_options)\nend\n")
   assert_equal "", url_options_refusal("a_controller.rb" => "class A\n  # def default_url_options\n  X = \"def default_url_options\"\nend\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n#{made}  helper_method :default_url_options\nend\n")
   assert_equal "", url_options_refusal("a_controller.rb" => "class A\n  def self.default_url_options = {}\nend\n")
 end
 
