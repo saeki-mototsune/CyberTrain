@@ -164,7 +164,9 @@ module Cybertrain
           return "[\"GET\", \"HEAD\"].include?(#{asked})" if value.is_a?(String)
 
           value = value + ["HEAD"] if value.is_a?(Array)
-          return "(#{regexp_literal(value.source, value.options)}.match?(#{asked}) || #{asked} == \"HEAD\")" if value.is_a?(Regexp)
+          if value.is_a?(Regexp)
+            return "(#{regexp_literal(value.source, value.options)}.match?(#{asked}) || #{asked} == \"HEAD\")"
+          end
         end
         case value
         when String then "#{asked} == #{value.inspect}"
@@ -333,16 +335,16 @@ module Cybertrain
         written = RoutePattern.new(spec.pattern)
         asked = pattern_of(pattern)
         if !written.glob_name?(name) && takes_inside?(asked, "/")
-          Cybertrain::Routes.record_notice("#{place} takes a \"/\", so the segment goes on over the next ones, as in " \
-                                           "Rails (up to CyberTrain 0.6 it ended at the \"/\": write [^/] for no \"/\")")
+          Cybertrain::Routes.record_notice("#{place} takes a \"/\", so the segment goes on over the next ones, as " \
+                                           "in Rails (up to CyberTrain 0.6 it ended at the \"/\": write [^/] for no \"/\")")
         end
         if spec.takes_format && takes_inside?(asked, ".")
-          Cybertrain::Routes.record_notice("#{place} takes a \".\", so what stands after one is the segment's, as in " \
-                                           "Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no \".\")")
+          Cybertrain::Routes.record_notice("#{place} takes a \".\", so what stands after one is the segment's, as " \
+                                           "in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no \".\")")
         end
         if counted_groups?(asked.source)
-          Cybertrain::Routes.record_notice("#{place} has a named group or a reference to a group, which count among the " \
-                                           "path's own, as in Rails: the segments get wrong values; write (?:...) and " \
+          Cybertrain::Routes.record_notice("#{place} has a named group or a reference to a group, which count among " \
+                                           "the path's own, as in Rails: the segments get wrong values; write (?:...) and " \
                                            "no \\1")
         end
         if written.kinds.each_with_index.count { |kind, i| kind == RoutePattern::SEGMENT && written.texts[i] == name } > 1
