@@ -8,9 +8,12 @@ ok   a record moved to another parent counts there, and on the row of the former
 ok   a rollback leaves the count of the parent object, as in Rails, and not the row's
 ok   a counter that is NULL counts from 0, on the parent held and on one that is not
 ok   the children a destroy takes along leave the counter of their owner alone
+ok   a child that stayed counts again when it goes by itself
+ok   a child with touch: does not make its owner stale while the owner takes it along
+ok   a has_one's dependent: acts on the record its reader answers alone
 ok   touch: touches the parent object held
 ok   a move with touch: touches both parents, the one held as the object
 ok   after_initialize sees the owner of a record it builds
 ok   after_find sees the owner of a has_one
 ok   a record that lets go of its parent is no longer its has_one
-15 tests, 61 assertions, 0 failures
+18 tests, 71 assertions, 0 failures

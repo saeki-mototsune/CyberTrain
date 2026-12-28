@@ -36,4 +36,17 @@ Cybertrain::Schema.define(version: "20261228110000") do |s|
     t.string "text"
     t.integer "shelf_id"
   end
+  s.create_table "crates" do |t|
+    t.integer "lock_version", null: false, default: "0"
+    t.datetime "updated_at"
+  end
+  s.create_table "bottles" do |t|
+    t.integer "crate_id"
+  end
+  s.create_table "lids" do |t|
+    t.integer "crate_id"
+  end
+  s.create_table "seals" do |t|
+    t.integer "crate_id"
+  end
 end

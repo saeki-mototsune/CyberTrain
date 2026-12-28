@@ -781,7 +781,7 @@ class Post < Cybertrain::Model
   end
 
   def touch_parents__touch
-    unless @blog_id.nil?
+    unless @blog_id.nil? || (@destroyed_by__assoc == "blog_id" && !@blog_loaded)
       parent = self.blog
       parent.touch if !parent.nil? && parent.persisted?
     end

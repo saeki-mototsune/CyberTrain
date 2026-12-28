@@ -438,7 +438,7 @@ class Label < ApplicationRecord
   end
 
   def touch_parents__touch
-    unless @shelf_id.nil?
+    unless @shelf_id.nil? || (@destroyed_by__assoc == "shelf_id" && !@shelf_loaded)
       parent = self.shelf
       parent.touch if !parent.nil? && parent.persisted?
     end

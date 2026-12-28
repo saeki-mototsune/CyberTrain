@@ -407,7 +407,8 @@ class Post < Cybertrain::Model
       rel.loaded_before__assoc(@comments_preloaded) unless @comments_preloaded.nil?
       rel.destroy_dependent__assoc("commentable_id")
     when "note"
-      NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id).update_all(notable_id: nil, notable_type: nil)
+      child = self.note
+      child.update_columns(notable_id: nil, notable_type: nil) if !child.nil? && child.persisted?
     end
     nil
   end

@@ -377,9 +377,7 @@ module Cybertrain
       end
       i = 0
       while i < out.size
-        out[i].destroyed_by__assoc!(key)
-        out[i].destroy!
-        out[i].destroyed_by__assoc!("")
+        out[i].destroy_with_owner__assoc!(key)
         i += 1
       end
       nil

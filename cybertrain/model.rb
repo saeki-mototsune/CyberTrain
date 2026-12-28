@@ -2708,13 +2708,29 @@ module Cybertrain
       nil
     end
 
+    # What `has_many ..., dependent: :destroy` does to each of its records:
+    # one that a callback keeps raises.
+    # @api private
+    def destroy_with_owner__assoc!(key)
+      destroyed_by__assoc!(key)
+      begin
+        destroy!
+      ensure
+        destroyed_by__assoc!("")
+      end
+      nil
+    end
+
     # What `has_one ..., dependent: :destroy` does to its record: the owner
     # is kept when a callback keeps this one.
     # @api private
     def destroy_one__assoc(key)
       destroyed_by__assoc!(key)
-      destroy
-      destroyed_by__assoc!("")
+      begin
+        destroy
+      ensure
+        destroyed_by__assoc!("")
+      end
       throw :abort if @persisted
       nil
     end

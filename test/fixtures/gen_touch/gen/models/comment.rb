@@ -529,7 +529,7 @@ class Comment < Cybertrain::Model
   end
 
   def touch_parents__touch
-    unless @post_id.nil?
+    unless @post_id.nil? || (@destroyed_by__assoc == "post_id" && !@post_loaded)
       parent = self.post
       parent.touch(:last_comment_at) if !parent.nil? && parent.persisted?
     end

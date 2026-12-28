@@ -853,7 +853,8 @@ class Post < Cybertrain::Model
     when "notes"
       dependents_raise__assoc("notes", false) if NoteRelation.new("notes").where(about_kind: "Post", about_key: @id).exists?
     when "badge"
-      BadgeRelation.new("badges").where(owner_type: "Post", owner_id: @id).delete_all
+      child = self.badge
+      child.delete_parent__assoc unless child.nil?
     end
     nil
   end

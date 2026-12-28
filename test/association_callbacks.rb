@@ -19,21 +19,29 @@ CALLS = Array.new(0) { "" }
 require_relative "fixtures/gen_association_callbacks/db/schema"
 require_relative "fixtures/gen_association_callbacks/app/models/application_record"
 require_relative "fixtures/gen_association_callbacks/gen/models/book"
+require_relative "fixtures/gen_association_callbacks/gen/models/bottle"
+require_relative "fixtures/gen_association_callbacks/gen/models/crate"
 require_relative "fixtures/gen_association_callbacks/gen/models/envelope"
 require_relative "fixtures/gen_association_callbacks/gen/models/label"
 require_relative "fixtures/gen_association_callbacks/gen/models/letter"
+require_relative "fixtures/gen_association_callbacks/gen/models/lid"
 require_relative "fixtures/gen_association_callbacks/gen/models/mark"
 require_relative "fixtures/gen_association_callbacks/gen/models/note"
+require_relative "fixtures/gen_association_callbacks/gen/models/seal"
 require_relative "fixtures/gen_association_callbacks/gen/models/shelf"
 require_relative "fixtures/gen_association_callbacks/gen/models/tag"
 require_relative "fixtures/gen_association_callbacks/gen/models/writer"
 require_relative "fixtures/gen_association_callbacks/gen/concerns/models/concerns/created"
 require_relative "fixtures/gen_association_callbacks/app/models/book"
+require_relative "fixtures/gen_association_callbacks/app/models/bottle"
+require_relative "fixtures/gen_association_callbacks/app/models/crate"
 require_relative "fixtures/gen_association_callbacks/app/models/envelope"
 require_relative "fixtures/gen_association_callbacks/app/models/label"
 require_relative "fixtures/gen_association_callbacks/app/models/letter"
+require_relative "fixtures/gen_association_callbacks/app/models/lid"
 require_relative "fixtures/gen_association_callbacks/app/models/mark"
 require_relative "fixtures/gen_association_callbacks/app/models/note"
+require_relative "fixtures/gen_association_callbacks/app/models/seal"
 require_relative "fixtures/gen_association_callbacks/app/models/shelf"
 require_relative "fixtures/gen_association_callbacks/app/models/tag"
 require_relative "fixtures/gen_association_callbacks/app/models/writer"
@@ -176,6 +184,41 @@ test "the children a destroy takes along leave the counter of their owner alone"
   shelf.books.create!(title: "x")
   assert_equal ["\"x\" on \"d\"", "destroyed: 1"], calls { shelf.destroy }
   assert_equal 1, shelf.books_count
+end
+
+test "a child that stayed counts again when it goes by itself" do
+  shelf = shelf_of("k")
+  Book.create!(title: "kept", shelf: shelf)
+  held = Shelf.where(id: shelf.id).includes(:books).to_a[0]
+  book = held.books.first
+  refute held.destroy
+  book.title = "free"
+  assert book.destroy
+  assert_equal 0, Shelf.find(shelf.id).books_count
+end
+
+test "a child with touch: does not make its owner stale while the owner takes it along" do
+  crate = Crate.create!
+  Bottle.create!(crate_id: crate.id)
+  held = Crate.find(crate.id)
+  assert held.destroy
+  assert_equal [0, 0], [Crate.count, Bottle.count]
+  bottle = Bottle.create!(crate_id: Crate.create!.id)
+  bottle.crate.update_columns(updated_at: nil)
+  Bottle.find(bottle.id).destroy
+  refute Crate.first.updated_at.nil?
+end
+
+test "a has_one's dependent: acts on the record its reader answers alone" do
+  crate = Crate.create!
+  2.times { Lid.create!(crate_id: crate.id) }
+  2.times { Seal.create!(crate_id: crate.id) }
+  lid = crate.lid
+  seal = crate.seal
+  assert Crate.find(crate.id).destroy
+  assert_equal [1, 1], [Lid.where(crate_id: crate.id).count, Seal.where(crate_id: crate.id).count]
+  assert_nil Lid.find(lid.id).crate_id
+  refute Seal.exists?(seal.id)
 end
 
 test "touch: touches the parent object held" do

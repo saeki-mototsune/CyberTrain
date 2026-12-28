@@ -82,8 +82,10 @@ test "the options are read, nil ones as not given" do
   assert_equal [:destroy, :delete_all, :none],
                ["destroy", "delete"].map { |d| read_line("belongs_to :user, dependent: :#{d}").dependent } +
                [read_line("belongs_to :user, dependent: false").dependent]
-  assert_equal [true, false, false],
-               ["required: false", "required: true", "optional: true, required: true"].map { |o| read_line("belongs_to :user, #{o}").optional }
+  # Rails reads a required: that is nil as "not required".
+  assert_equal [true, false, false, true, true],
+               ["required: false", "required: true", "optional: true, required: true", "required: nil",
+                "required: nil, optional: false"].map { |o| read_line("belongs_to :user, #{o}").optional }
 end
 
 test "an option with the value Rails has without it is taken" do
@@ -205,7 +207,7 @@ test "the checked-in gen of gen_association_callbacks matches the emitters (fixt
   outputs.each do |path, source|
     flunk("fixture stale: #{path}") unless File.read("#{CALLBACKS_FIXTURE}/#{path}") == source
   end
-  assert_equal 9, outputs.size
+  assert_equal 13, outputs.size
   spliced = Cybertrain::Gen::ConcernsEmitter.emit_models(infos, concerns)
   assert_includes File.read(CALLBACKS_FIXTURE + "/gen/concerns.rb"), spliced
   assert_includes spliced, "  model_concern_insert_at(0, \"Created\")\n"

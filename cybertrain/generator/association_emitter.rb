@@ -931,10 +931,13 @@ module Cybertrain
           act = +""
           case plan.dependent
           when :destroy then act << destroy_children(plan, rows)
-          when :delete_all then act << "      #{rows}.delete_all\n"
+          when :delete_all
+            act << (plan.kind == :has_one ? on_one_child(plan, "delete_parent__assoc") : "      #{rows}.delete_all\n")
           when :nullify
             type_nil = plan.type_value == "" ? "" : ", #{plan.type_column}: nil"
-            act << "      #{rows}.update_all(#{plan.foreign_key}: nil#{type_nil})\n"
+            keys = "(#{plan.foreign_key}: nil#{type_nil})"
+            act << (plan.kind == :has_one ? on_one_child(plan, "update_columns#{keys}", " && child.persisted?")
+                                          : "      #{rows}.update_all#{keys}\n")
           when :restrict_with_error, :restrict_with_exception
             one = plan.kind == :has_one || plan.singular?
             hook = plan.dependent == :restrict_with_error ? "dependents_refused__assoc" : "dependents_raise__assoc"
@@ -946,10 +949,8 @@ module Cybertrain
       end
 
       def self.destroy_children(plan, rows)
-        if plan.kind == :has_one
-          return "      child = self.#{plan.name}\n" \
-                 "      child.destroy_one__assoc(\"#{plan.foreign_key}\") unless child.nil?\n"
-        end
+        return on_one_child(plan, "destroy_one__assoc(\"#{plan.foreign_key}\")") if plan.kind == :has_one
+
         src = +"      rel = #{rows}\n"
         back = plan.inverse_belongs_to
         unless back == ""
@@ -959,6 +960,14 @@ module Cybertrain
         held = "@#{plan.name}_preloaded"
         src << "      rel.loaded_before__assoc(#{held}) unless #{held}.nil?\n"
         src << "      rel.destroy_dependent__assoc(\"#{plan.foreign_key}\")\n"
+      end
+
+      # `call` on the record that the reader of a has_one answers: another
+      # row with this record's key is left alone, as in Rails.
+      def self.on_one_child(plan, call, also = "")
+        src = +"      child = self.#{plan.name}\n"
+        src << (also == "" ? "      child.#{call} unless child.nil?\n" : "      child.#{call} if !child.nil?#{also}\n")
+        src
       end
 
       # `def <method>(name)` with the `when` lines body; "" without any.
@@ -1099,7 +1108,13 @@ module Cybertrain
         return "" if touched.empty?
 
         src = +"  def touch_parents__touch\n"
-        touched.each { |plan| src << touch_block(plan, "#{ivar_name(plan.foreign_key)}.nil?", "self.#{plan.name}") }
+        touched.each do |plan|
+          # A parent that is being destroyed and takes this record along is
+          # touched as the object this one holds, never as another of its row:
+          # that would leave its lock_version stale.
+          taken = "@destroyed_by__assoc == \"#{plan.foreign_key}\" && !@#{plan.name}_loaded"
+          src << touch_block(plan, "#{ivar_name(plan.foreign_key)}.nil? || (#{taken})", "self.#{plan.name}")
+        end
         src << "    nil\n  end\n\n"
         src << "  def touch_moved__touch\n"
         touched.each do |plan|

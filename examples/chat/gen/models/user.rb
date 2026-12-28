@@ -1122,7 +1122,8 @@ class User < ApplicationRecord
     when "memberships"
       MembershipRelation.new("memberships").where(user_id: @id).delete_all
     when "webhook"
-      WebhookRelation.new("webhooks").where(user_id: @id).delete_all
+      child = self.webhook
+      child.delete_parent__assoc unless child.nil?
     end
     nil
   end

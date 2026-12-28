@@ -2220,6 +2220,11 @@ module Cybertrain
           raise Error, what + "#{key}: is given twice" if seen.include?(key)
 
           inverse_use = :none if key == "inverse_of" && value == "nil"
+          if key == "required" && value == "nil" && kind == "belongs_to"
+            # Rails takes the key as given: a parent that is not required.
+            seen << key
+            optional = true
+          end
           next if value == "nil" || usual != ""
 
           seen << key
