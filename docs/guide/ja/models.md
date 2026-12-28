@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 8be4f569c6511b059327e49a604dd3afdc2112c769154c6df171e36306c31269
+source_sha256: d9ea70fb8bf8dd0684fdbabe0baac402703ccc3f3fe45f4e937674d5db1c4c0e
 ---
 # モデルとデータベース
 
@@ -381,11 +381,11 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 - Range の Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。両端を別々に持っているときは、`where_between(:created_at, from, to, exclude_end: true)` が同じ条件になります。開いた端には nil を渡します。
 - `where(author: record)` はキーを比べ、ポリモーフィックな関連付けでは型も比べます。まだ保存していないレコードはどの行にも一致しません。キーの名前で書くときは id を渡します：`where(author_id: user.id)`。
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。値はバインドされ、テキストに書き込まれることはありません。`?` ごとに値を一つ渡し（Array は `IN (?)` のリストになります）、`:name` のプレースホルダーには Hash を渡します。値が足りないときや余るときは `ArgumentError` です。
-- `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
+- `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があり、a が結合していないものを b が結合していてはいけません：結合は両方に書いてください。
 - `a.merge(b)` は、b が条件を持つカラムについて a の条件を置き換え、b の limit と offset を採り、b の並び順、`select`、結合、`includes` を足します。b は結合したテーブルのモデルのリレーションでもかまいません（[テーブルの結合](#joining-tables)）。`merge` はクエリの各部分の Hash も取ります：`merge(where: { state: "draft" })`。`merge(state: "draft")` は Rails と同じく例外になります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
 - `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`exists?`、`pluck`、集計は変わりません。`select` がカラムを一つだけ挙げているとき、`count` はそのカラムを数えるので、Rails と同じく NULL の行は入りません。すべての行は `count(:all)` で数えます。2 回目の `select` は一覧に足されます。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにし、date と datetime のカラムは素の writer でも同じです。ほかの型では、外したカラムの素の writer（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
-- `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`to_a` と `size` は変わりません。どのレコードにもそれぞれの id があるからです。`count` も変わりませんが、一つのカラムの `select` のあとだけは別で、`Article.select(:state).distinct.count` は state の種類の数です。`average` は例外になります。Rails がそこで `distinct` を見ないからです：外すか、`average_sql("DISTINCT views")` と書いてください。
+- `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`to_a` と `size` は変わりません。どのレコードにもそれぞれの id があるからです。`count` も変わりませんが、一つのカラムの `select` のあとだけは別で、`Article.select(:state).distinct.count` は state の種類の数です。複数のカラムの `select` のあとの `distinct.count` は例外になるので、`count(:all)` と書いてください。`average` は例外になります。Rails がそこで `distinct` を見ないからです：外すか、`average_sql("DISTINCT views")` と書いてください。
 - `update_all(hash)` は `save` が保存するのと同じく変換と丸めを行い（ただし数値、真偽値、日付、json のカラムでは `""` は NULL になります。`save` なら 0 / false / `{}` を保存します）、`updated_at` には触れず、コールバックも実行しません。`destroy_all` は各レコードを、コールバックと `dependent:` も含めて destroy します。
 - `update_all` は、行から計算する値のために SQL の `SET` リストも受け取ります：`User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`、値のない String、または `update_all(views: Arel.sql("views + 1"))` です。どの式も元の行を読みます。`update_all_sql(sql, binds = [])` は以前からの名前です。
 - `find_each`、`find_in_batches`、`in_batches` は id の順に進み（大きい順には `order: :desc`、一部だけなら `start:` と `finish:`）、リレーションの limit と offset を守ります。リレーションの並び順は使わず、ログに警告を出します。`in_batches` はリレーションを渡し、ブロックがなければ一括ごとに書き込みます：`Article.where(state: "old").in_batches(of: 500).delete_all`。
@@ -413,7 +413,7 @@ articles = articles.where(author: author) if author   # 返り値を受け取る
 
 - 返り値をどこでも使わない呼び出しは、何もしません。`articles.where(state: "published")` とだけ書いた行のあとも、`articles` には下書きが入っています。`cybertrain check` はそのような行を報告します。
 - リレーションはクエリであり、レコードを持ちません。Rails は読み込んだレコードを持ち続けます。`to_a` を二度呼ぶとクエリも二度になり、`each` のあとの `map` も同じです：`to_a` を一度呼び、その Array を使ってください。`load` と `reload` はありません。`includes` が読み込んだ関連はレコードを持っています（[先読み](associations.md#preloading-with-includes)）。
-- `page` と `keyset_page` はページのオブジェクトを返し、呼び出したリレーション自体を絞ります。その `to_a` はそのページの行です（[ページネーション](#pagination)）。先に数えるか、コピーに対して呼んでください：`articles.dup.page(2)`。
+- `page` と `keyset_page` はページのオブジェクトを返し、呼び出したリレーション自体を絞ります。その `to_a` はそのページの行です（[ページネーション](#pagination)）。先に数えるか、コピーに対して呼んでください：`articles.dup.page(2)`。定数に入れたリレーションには必ずコピーが要ります：`LATEST.page(2)` は、以後のすべてのリクエストで `LATEST` を絞ったままにします。
 
 ### 一覧としてのレコード
 
@@ -431,8 +431,8 @@ articles[0, 5]
 
 - Enumerable のメソッドと Array のほとんどのメソッドに、ActiveSupport の `index_by`、`index_with`、`in_groups_of`、`including`、`exclude?`、`compact_blank` が加わります。`fourth`、`fifth`、`second_to_last` などもあり、`!` の付いたものもあります。
 - `size`、`length`、`any?`、`empty?`、`present?`、`include?(article)` は、必要な分だけをデータベースに尋ねます。`length` は `size` と同じく数えるだけです。
-- ないもの：`lazy`、`to_set`、`cycle`、`chunk`、`slice_before`、`slice_after`、`grep`、`join`、`in_groups`、`to_sentence`、そして `min`、`max`、`min_by`、`max_by` に渡す個数です。Array にあるものは、前に `to_a.` を付けてください：`articles.to_a.min_by(2) { |article| article.views }`。
-- `==` はレコードを比べません：`a.to_a == b.to_a` と書いてください。
+- ないもの：`lazy`、`to_set`、`chunk`、`slice_before`、`slice_after`、`grep`、`in_groups`、`to_sentence`、そして `min`、`max`、`min_by`、`max_by` に渡す個数です。Array にあるものは、前に `to_a.` を付けてください：`articles.to_a.min_by(2) { |article| article.views }`。
+- `==` は、別のリレーションや Array と、レコードとその並びを比べ、そのためにレコードを読み込みます。リレーション同士のとき、Rails は SQL を比べます。
 - ビューが繰り返すのは Array なので、`to_a` を渡してください（[テンプレート言語](template-language.md)）。
 - `articles.to_json(only: [:id, :title])` と `as_json` は、レコードのものと同じオプションを取ります（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 
@@ -481,7 +481,7 @@ end
 Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-スコープは、ラムダか proc、または `call` メソッドを持つオブジェクトを取ります。ラムダはどの種類の引数でも取れ、何行になっても構いません。モデルからも、どのリレーションからも呼べます。Rails と同じく、nil か false を返すスコープは、呼び出したリレーションを返します。モデルのクラスメソッド（`def self.search`）は、Rails と違ってリレーションのメソッドにはなりません。`Article.recent.search("x")` と書くには、スコープにしてください。
+スコープは、ラムダか proc、または `call` メソッドを持つオブジェクトを取ります。ラムダはどの種類の引数でも取れ、何行になっても構いません。モデルからも、どのリレーションからも呼べます。Rails と同じく、nil か false を返すスコープは何も絞りません：呼び出したリレーションのコピーを返します。モデルのクラスメソッド（`def self.search`）は、Rails と違ってリレーションのメソッドにはなりません。`Article.recent.search("x")` と書くには、スコープにしてください。
 
 `spin run gen` は本体をモデルのリレーションのメソッドにコピーし、実行はしません。そのため、リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
 
@@ -538,6 +538,7 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`、`minimum`、`maximum` の返す型はカラムの型で決まります：Integer、Float、[正確な decimal](#exact-decimals) なら BigDecimal、あとの二つでは Time、Date、String もあります。enum の `minimum` と `maximum` は保存された値です。
 - `sum` が取るのは数値のカラムです。真偽値のカラムの行は `where(featured: true).count` で数えてください。
 - limit か offset のあるリレーションの `sum`、`minimum`、`maximum` は例外になります（[例外になる書き方](#forms-that-raise)）。`average` はその範囲の行の平均です。Rails ではすべての行の平均になります。
+- `average` が取るのはカラムの名前です。SQL は `average_sql("price * quantity")` に書きます。`group` のあとでは、ほかの集計と同じく `Arel.sql(...)` も取ります。
 - `has_many` か `has_one` を `includes` したあとの `sum` と `average` は、`pluck` と同じく例外になります：Rails はそこで関連を結合し、レコードを子の数だけ数えます。計算を変えない `preload` を使ってください。`includes` のあとの `count(:state)` は、Rails と同じく異なる値の数です。
 
 ### グループ：`group` と `having`
@@ -697,7 +698,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` は `true`、`false`、または句（`lock("FOR SHARE")`）を受けます。`lock!` は Rails と同じく保存待ちの変更があるレコードを拒否します。`with_lock` はすでに開いているトランザクションに参加します。ロックを付けたリレーションでは、レコードを読み込むメソッドのどれもが行をロックします：`to_a`、`first`、`last`、`take`、`find`、`find_by` です。
+`lock` は `true`、`false`、または句（`lock("FOR SHARE")`）を受けます。`lock!` は Rails と同じく保存待ちの変更があるレコードを拒否します。`with_lock` はすでに開いているトランザクションに参加します。ロックを付けたリレーションでは、行を読むメソッドがその行をロックします：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids`、`exists?` です。`count` や `sum` などの集計はロックしません。
 
 Rails との違い:
 

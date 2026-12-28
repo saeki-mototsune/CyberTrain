@@ -1,5 +1,5 @@
 ---
-source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
+source_sha256: b55a286232c9e28f0d9c6a0bc5f97f8e478e835647932f5a8d630ad3008f48cf
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -67,7 +67,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
 | `params-name-on-value` | エラー | `params.expect` が返す値やリストを Hash として扱うもの：名前を尋ねる `params.expect(:id)["id"]` と、属性として渡す `Post.create(params.expect(:title))` |
 | `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー、または `group` のあとのスコープ |
-| `relation-result-unused` | エラー | リレーションに対するつなぐメソッドで、返り値がどこでも使われないもの：それだけで一行の `posts.where(draft: false)` |
+| `relation-result-unused` | エラー | リレーションに対するつなぐメソッドで、返り値がどこでも使われないもの：それだけで一行の `posts.where(draft: false)`。値が別のものかもしれないときは警告 |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
 | `i18n-missing-argument` | エラー | テキストの `%{name}` に、呼び出しが値を渡していない翻訳 |
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
@@ -234,7 +234,9 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` は二行目を見つけ、`fix:` に `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません：アクションでもコールバックでもないメソッドの終わり、値が使われうるブロックや分岐の終わり、リレーションだと分からない値に対する呼び出しです。
+`relation-result-unused` は二行目を見つけ、`fix:` に `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません：アクションでもコールバックでもないメソッドの終わりと、値が使われうるブロックや分岐の終わりです。`tap` のブロックは、その値を誰も受け取らないので調べます。
+
+値がリレーションだと分かっていればエラーです。メソッドの引数のように何か分からない値に対しては、返り値が使われない `where`、`rewhere`、`excluding`、`where_sql` は警告になり、ほかのつなぐメソッドは報告しません。モデルのクラスメソッドの中で、レシーバーなしに書いた `where(...) if name` も報告しません。テンプレートでは、リレーションがどのメソッドにも応えないので、このような行は `template-unknown-method` になります。
 
 ### ループの中のクエリーとインデックス
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: fa8c4aa3db2412a8ed1de67df9210d9b7c0b4cdd903ddfdc59f0de09cbdcdc60
+source_sha256: dce49128f4d61cbfa4589d975aae9aa182031f01ca98af80d6e29339faa41749
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -204,7 +204,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 - パラメーターが 2 つなら、`each` と同じく Array の要素を分解します（`pairs.map { |a, b| a }`）。
 - 空の Array の `sum` は `0` です。Integer の合計は Integer で、どこかに Float があれば Float になります（Ruby と同じ補正付きで足されるので、`[0.1, 0.2, 0.3].sum` は `0.6` です）。String は拒否され（`"sum: use join for Strings"`）、数値でないものもすべて同様です。
 - `sort_by`、`min_by`、`max_by`（とブロックなしの `sort`、`min`、`max`）は `<` と同じように比較します（数値、String、Time。それ以外は `"comparison of String with Integer failed"`）。`sort_by` は安定で、等しいキーは順序を保ちます。空の Array の `min_by`/`max_by` は `nil` です。
-- `group_by` は、**String にした**各キー（テンプレートの Hash はすべて String のキーです：`:fruit` と `"fruit"` は 1 つのグループ）から、そのキーを持つ要素への Hash を、最初に現れた順で返します。
+- `group_by` は、**String にした**各キー（`:fruit` と `"fruit"` は 1 つのグループ）から、そのキーを持つ要素への Hash を、最初に現れた順で返します。
 - `each`、`each_with_index`、`each_slice` は、ブロックを `<% %>` タグで取ります（[ループ](#loops)）。`items.each { |x| x }` は `SyntaxError` です。
 - `FormBuilder` や `Page` のメソッドへのブロックも同じように拒否され（`"FormBuilder#label takes no block"`）、ブロックなしの Array のメソッドは引数を取りません（`nums.sum(10)` は `"wrong number of arguments for 'sum'"`）。
 - ブロックが例外を出した場合、エラーが呼び出しから出ていく前に、そのパラメーターとローカル変数は元に戻されます。

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: f0efb253f989258f58f05ff187bebbb58fbc7f0e747e4bdbc37df6b1f772fc66
+source_sha256: bbba597cff654fc680eb172afe47b7485f33bbca6d956575e437a168c6a65ce8
 ---
 # Mise à jour
 
@@ -410,7 +410,20 @@ articles = Article.recent
 articles.where(draft: false) unless signed_in?   # les brouillons sont maintenant montrés
 ```
 
-Cherchez ces lignes avant toute autre chose, car elles cachent souvent des lignes de la base à ceux qui ne doivent pas les voir. `cybertrain check` les signale sous le nom `relation-result-unused`, avec la ligne à écrire, `articles = articles.where(...)`. Il se tait là où quelque chose peut utiliser la réponse. Lisez donc vous-même les méthodes qui prennent une relation et la restreignent, comme un `def visible(scope)` qui contient `scope.where(...)`&nbsp;: elles doivent répondre la relation, et leurs appelants doivent utiliser cette réponse. Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et `keyset_page` restreignent toujours la relation sur laquelle ils sont appelés.
+Cherchez ces lignes avant toute autre chose, car elles cachent souvent des lignes de la base à ceux qui ne doivent pas les voir. `cybertrain check` les signale sous le nom `relation-result-unused`, avec la ligne à écrire, `articles = articles.where(...)`. Il se tait là où quelque chose peut utiliser la réponse. Lisez donc vous-même les méthodes qui prennent une relation et la restreignent, ainsi que les lignes qui les appellent&nbsp;:
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # un avertissement : check ne sait pas ce qu’est scope
+  scope                       # les brouillons aussi
+end
+
+visible(articles)             # pas signalé
+```
+
+La méthode doit répondre la relation restreinte, ici avec `scope.where(draft: false)` en dernière ligne, et ses appelants doivent utiliser cette réponse&nbsp;: `articles = visible(articles)`. Pour `where`, `rewhere`, `excluding` et `where_sql` sur un tel paramètre, un avertissement est donné&nbsp;; pour `order`, `limit` et les autres, rien n’est dit.
+
+Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et `keyset_page` restreignent toujours la relation sur laquelle ils sont appelés.
 
 `pluck(:id)`, `sum(:views)`, `maximum(:views)`, `group(:state).count` et `having` font maintenant ce qu’ils font dans Rails ([Agrégats](models.md#aggregates)). `pluck_int`, `sum_int`, `count_by` et les autres lecteurs typés restent. Cherchez les points suivants, que `cybertrain check` ne signale pas&nbsp;: recherchez les noms, et lancez les tests.
 
@@ -419,7 +432,8 @@ Cherchez ces lignes avant toute autre chose, car elles cachent souvent des ligne
 - **La cellule d’une colonne json dans `pluck` et `pick` est la valeur**, un Hash, un Array ou nil, et non plus son texte. Retirez le `JSON.parse`.
 - **`pluck` et `average` après l’`includes` d’un `has_many` ou d’un `has_one` lèvent** `ArgumentError`, de même qu’après `with_attached_*`. Écrivez `preload` à la place d’`includes`, ou `unscope(:includes)` avant l’appel quand un scope le contient.
 - **`distinct.average(:views)` lève une erreur.** C’était la moyenne des valeurs différentes&nbsp;: écrivez `average_sql("DISTINCT views")` pour celle-ci, et retirez `distinct` pour la moyenne de toutes les lignes.
-- **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`.
+- **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`. Écrivez-le aussi pour `distinct.count` après le `select` de plusieurs colonnes, qui lève maintenant une erreur.
+- **`a.or(b)` lève une erreur quand b joint ce que a ne joint pas**, comme dans Rails. Les conditions de b s’appliquaient aux lignes de a sans la jointure. Écrivez les jointures des deux côtés.
 - **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`**&nbsp;: `{ article: @article }.to_json`. Écrivez `{ article: @article.as_json }`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.

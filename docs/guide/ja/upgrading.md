@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: f0efb253f989258f58f05ff187bebbb58fbc7f0e747e4bdbc37df6b1f772fc66
+source_sha256: bbba597cff654fc680eb172afe47b7485f33bbca6d956575e437a168c6a65ce8
 ---
 # アップグレード
 
@@ -373,7 +373,20 @@ articles = Article.recent
 articles.where(draft: false) unless signed_in?   # 今は下書きも表示される
 ```
 
-このような行は、見せてはならない行を隠していることが多いので、何よりも先に探してください。`cybertrain check` は `relation-result-unused` として報告し、書くべき行 `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません。リレーションを受け取って絞るメソッド、たとえば中に `scope.where(...)` のある `def visible(scope)` は、自分で読んでください：そのメソッドはリレーションを返し、呼び出し側はその返り値を使う必要があります。つなぐ前の `dup` は要らなくなりましたが、残しても構いません。`page` と `keyset_page` は、今も呼び出したリレーション自体を絞ります。
+このような行は、見せてはならない行を隠していることが多いので、何よりも先に探してください。`cybertrain check` は `relation-result-unused` として報告し、書くべき行 `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません。リレーションを受け取って絞るメソッドと、それを呼ぶ行は、自分で読んでください：
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # 警告：check には scope が何か分からない
+  scope                       # 下書きも入ったまま
+end
+
+visible(articles)             # 報告されない
+```
+
+メソッドは絞ったリレーションを返す必要があり、ここでは `scope.where(draft: false)` を最後の行にします。呼び出し側はその返り値を使う必要があります：`articles = visible(articles)`。このような引数に対する `where`、`rewhere`、`excluding`、`where_sql` には警告が出ますが、`order` や `limit` などには何も出ません。
+
+つなぐ前の `dup` は要らなくなりましたが、残しても構いません。`page` と `keyset_page` は、今も呼び出したリレーション自体を絞ります。
 
 `pluck(:id)`、`sum(:views)`、`maximum(:views)`、`group(:state).count`、`having` は、Rails と同じに動くようになりました（[集計](models.md#aggregates)）。`pluck_int`、`sum_int`、`count_by` などの型付きの読み出しは残っています。次の点は `cybertrain check` が報告しないので、名前で検索し、テストを実行して確かめてください。
 
@@ -382,7 +395,8 @@ articles.where(draft: false) unless signed_in?   # 今は下書きも表示さ�
 - **json カラムの `pluck` と `pick` のセルは値です**：Hash、Array、nil で、テキストではなくなりました。`JSON.parse` を外してください。
 - **`has_many` か `has_one` を `includes` したあとの `pluck` と `average`** は `ArgumentError` になります。`with_attached_*` のあとも同じです。`includes` の代わりに `preload` と書くか、スコープに含まれているなら呼び出しの前に `unscope(:includes)` を付けてください。
 - **`distinct.average(:views)` は例外になります。** 以前は異なる値の平均でした：それには `average_sql("DISTINCT views")` と書き、すべての行の平均なら `distinct` を外してください。
-- **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。
+- **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。複数のカラムの `select` のあとの `distinct.count` は例外になるようになったので、そこにも `count(:all)` と書いてください。
+- **`a.or(b)` は、a が結合していないものを b が結合していると例外になります。** Rails と同じです。以前は、b の条件を結合なしのまま a の行に当てていました。結合は両方に書いてください。
 - **Hash や Array の中のレコードやリレーションは、`to_json` で例外になります**：`{ article: @article }.to_json`。`{ article: @article.as_json }` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
 - **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。

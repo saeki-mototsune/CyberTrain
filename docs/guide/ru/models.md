@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 8be4f569c6511b059327e49a604dd3afdc2112c769154c6df171e36306c31269
+source_sha256: d9ea70fb8bf8dd0684fdbabe0baac402703ccc3f3fe45f4e937674d5db1c4c0e
 ---
 # Модели и база данных
 
@@ -694,7 +694,8 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   на каждый `?`, где Array — это список для `IN (?)`, или Hash для меток
   `:name`. Недостающее или лишнее значение вызывает `ArgumentError`.
 - `a.or(b)` — это `((a) OR (b))`; у обоих должны совпадать порядок, limit,
-  offset и `distinct`.
+  offset и `distinct`, а b не может соединять то, чего не соединяет a: пишите
+  соединения у обоих.
 - `a.merge(b)` заменяет условия a по тем столбцам, по которым условия есть у b,
   берёт limit и offset из b и добавляет его порядок, `select`, соединения и
   `includes`. b может быть relation модели соединённой таблицы
@@ -720,7 +721,8 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   один раз, а агрегаты — читать различающиеся значения (`SUM(DISTINCT x)`).
   `to_a` и `size` не меняются, ведь у каждой записи свой id, как и `count`, кроме как после
   `select` одного столбца: `Article.select(:state).distinct.count` — это число состояний.
-  `average` вызывает ошибку, поскольку Rails там на `distinct` не смотрит: уберите его или
+  После `select` нескольких столбцов `distinct.count` вызывает ошибку: пишите
+  `count(:all)`. `average` вызывает ошибку, поскольку Rails там на `distinct` не смотрит: уберите его или
   пишите `average_sql("DISTINCT views")`.
 - `update_all(hash)` приводит и округляет так, как сохраняет `save`, кроме
   того, что `""` в числовом, логическом столбце, столбце даты или json
@@ -789,6 +791,8 @@ articles = articles.where(author: author) if author   # сохраните от�
 - `page` и `keyset_page` отвечают объектом страницы и сужают сам relation, на котором
   вызваны: его `to_a` — это уже строки этой страницы ([Постраничный вывод](#pagination)). Считайте
   до них или вызывайте их на копии: `articles.dup.page(2)`.
+  Для relation в константе копия нужна всегда: `LATEST.page(2)` сужает `LATEST` для
+  всех последующих запросов.
 
 ### Записи как список
 
@@ -810,11 +814,12 @@ articles[0, 5]
   `fourth`, `fifth`, `second_to_last` и подобные, в том числе с `!`.
 - `size`, `length`, `any?`, `empty?`, `present?` и `include?(article)` запрашивают у базы
   не больше, чем им нужно. `length` считает, как и `size`.
-- Отсутствуют: `lazy`, `to_set`, `cycle`, `chunk`, `slice_before`, `slice_after`, `grep`,
-  `join`, `in_groups` и `to_sentence`, а также число для `min`, `max`, `min_by` и
+- Отсутствуют: `lazy`, `to_set`, `chunk`, `slice_before`, `slice_after`, `grep`,
+  `in_groups` и `to_sentence`, а также число для `min`, `max`, `min_by` и
   `max_by`. Перед теми, что есть у Array, пишите `to_a.`:
   `articles.to_a.min_by(2) { |article| article.views }`.
-- `==` не сравнивает записи: пишите `a.to_a == b.to_a`.
+- `==` сравнивает записи и их порядок с записями другого relation или с Array и
+  загружает их для этого. Для двух relation Rails сравнивает SQL.
 - Представление перебирает Array, поэтому передавайте ему `to_a`
   ([Язык шаблонов](template-language.md)).
 - `articles.to_json(only: [:id, :title])` и `as_json` принимают те же опции, что у записи
@@ -868,8 +873,8 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 
 Скоуп принимает лямбду или proc с параметрами любого вида, на скольких угодно
 строках, или объект, у которого есть метод `call`. Его можно вызвать у модели и у
-любого relation. Как в Rails, скоуп, ответивший nil или false, даёт relation, у
-которого он вызван. Метод класса модели (`def self.search`), в отличие от Rails,
+любого relation. Как в Rails, скоуп, ответивший nil или false, ничего не
+сужает: он даёт копию relation, у которого вызван. Метод класса модели (`def self.search`), в отличие от Rails,
 не является методом её relation: для `Article.recent.search("x")` напишите скоуп.
 
 `spin run gen` копирует тело в метод relation модели и никогда его не выполняет.
@@ -966,6 +971,8 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`, `minimum` и `maximum` у relation с limit или offset вызывают ошибку
   ([Формы, которые вызывают ошибку](#forms-that-raise)). `average` усредняет строки
   окна, а Rails — все строки.
+- `average` принимает имя столбца; SQL пишется в `average_sql("price * quantity")`.
+  После `group` он, как и остальные, принимает и `Arel.sql(...)`.
 - После `includes` ассоциации `has_many` или `has_one` методы `sum` и `average` вызывают ошибку, как и
   `pluck`: Rails тогда соединяет таблицу и считает запись по разу на каждого ребёнка.
   Используйте `preload`, который не меняет вычислений. `count(:state)` после `includes`
@@ -1167,7 +1174,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции. У relation с блокировкой строки блокирует каждый метод, который загружает записи: `to_a`, `first`, `last`, `take`, `find` и `find_by`.
+`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции. У relation с блокировкой методы, которые читают строки, блокируют их: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids` и `exists?`. `count`, `sum` и другие агрегаты ничего не блокируют.
 
 Отличия от Rails:
 

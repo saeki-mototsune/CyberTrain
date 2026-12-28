@@ -680,7 +680,7 @@ Rails spelling works as written: `Article.where.not(body: nil)`,
   an Array is the list for `IN (?)`, or a Hash for `:name` placeholders. A
   missing or an unused value raises `ArgumentError`.
 - `a.or(b)` is `((a) OR (b))`; the two must agree on order, limit, offset and
-  `distinct`.
+  `distinct`, and b may join nothing that a does not join: write the joins on both.
 - `a.merge(b)` replaces a's conditions on the columns that b has conditions
   on, takes b's limit and offset, and adds its order, `select`, joins and
   `includes`. b may be a relation of a joined table's model
@@ -706,7 +706,7 @@ Rails spelling works as written: `Article.where.not(body: nil)`,
   aggregates read distinct inputs (`SUM(DISTINCT x)`). `to_a` and `size` are
   unchanged, since every record has its own id, and so is `count`, except behind
   a `select` of one column: `Article.select(:state).distinct.count` is the number
-  of states. `average` raises, since Rails does not look at `distinct` there:
+  of states. After a `select` of several columns `distinct.count` raises: write `count(:all)`. `average` raises, since Rails does not look at `distinct` there:
   leave it out, or write `average_sql("DISTINCT views")`.
 - `update_all(hash)` casts and rounds as `save` stores, except that `""`
   binds NULL in a numeric, boolean, date or json column (where `save` would
@@ -775,7 +775,8 @@ articles = articles.where(author: author) if author   # keep the answer
 - `page` and `keyset_page` answer a page object and narrow the relation they are
   called on, whose `to_a` is then the rows of that page
   ([Pagination](#pagination)). Count first, or call them on a copy:
-  `articles.dup.page(2)`.
+  `articles.dup.page(2)`. A relation in a constant always needs the copy:
+  `LATEST.page(2)` narrows `LATEST` for every later request.
 
 ### The records as a list
 
@@ -797,11 +798,12 @@ articles[0, 5]
   `fourth`, `fifth`, `second_to_last` and the like are there, and with `!` too.
 - `size`, `length`, `any?`, `empty?`, `present?` and `include?(article)` ask the
   database for no more than they need. `length` counts, as `size` does.
-- Not there: `lazy`, `to_set`, `cycle`, `chunk`, `slice_before`, `slice_after`,
-  `grep`, `join`, `in_groups` and `to_sentence`, and a number for `min`, `max`,
+- Not there: `lazy`, `to_set`, `chunk`, `slice_before`, `slice_after`,
+  `grep`, `in_groups` and `to_sentence`, and a number for `min`, `max`,
   `min_by` and `max_by`. Write `to_a.` before those that an Array has:
   `articles.to_a.min_by(2) { |article| article.views }`.
-- `==` does not compare the records: write `a.to_a == b.to_a`.
+- `==` compares the records and their order with those of another relation or of
+  an Array, and loads them for it. Between two relations Rails compares the SQL.
 - A view loops over an Array, so give it `to_a`
   ([Template language](template-language.md)).
 - `articles.to_json(only: [:id, :title])` and `as_json` take a record's options
@@ -856,7 +858,7 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 A scope takes a lambda or a proc with parameters of every kind, over as many
 lines as it needs, or an object that has a `call` method. It can be called on
 the model and on any relation. As in Rails, a scope that answers nil or false
-gives the relation it was called on. Unlike in Rails, a class method of the
+narrows nothing: it gives a copy of the relation it was called on. Unlike in Rails, a class method of the
 model (`def self.search`) cannot be called on a relation: for
 `Article.recent.search("x")` write a scope.
 
@@ -952,6 +954,8 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`, `minimum` and `maximum` of a relation with a limit or an offset raise
   ([Forms that raise](#forms-that-raise)). `average` averages the rows of the
   window, where Rails looks at all of them.
+- `average` takes a column's name; SQL goes in `average_sql("price * quantity")`.
+  Behind a `group` it takes `Arel.sql(...)` too, as the others do.
 - After `includes` of a `has_many` or `has_one`, `sum` and `average` raise, as `pluck` does:
   Rails joins the association then and counts a record once for each child. Use
   `preload`, which changes no calculation. `count(:state)` counts the different
@@ -1207,8 +1211,9 @@ end                                        # => the block's value
 
 `lock` takes `true`, `false` or a clause (`lock("FOR SHARE")`); `lock!`
 refuses a record with changes to save, as Rails does. `with_lock` joins a
-transaction already open. Every reader of a locked relation that loads
-records locks them: `to_a`, `first`, `last`, `take`, `find` and `find_by`.
+transaction already open. The methods that read rows of a locked relation lock
+them: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`,
+`pick`, `ids` and `exists?`. `count`, `sum` and the other aggregates do not.
 
 What differs from Rails:
 

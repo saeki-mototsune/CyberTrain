@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: fa8c4aa3db2412a8ed1de67df9210d9b7c0b4cdd903ddfdc59f0de09cbdcdc60
+source_sha256: dce49128f4d61cbfa4589d975aae9aa182031f01ca98af80d6e29339faa41749
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -204,7 +204,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 - Два параметра разбирают элемент Array на части, как это делает `each` (`pairs.map { |a, b| a }`).
 - `sum` пустого Array равна `0`; сумма Integer — Integer, Float где угодно делает её Float (складывается с той же компенсацией, что в Ruby, так что `[0.1, 0.2, 0.3].sum` равно `0.6`); String отвергаются (`"sum: use join for Strings"`), как и всё, что не число.
 - `sort_by`, `min_by`, `max_by` (и `sort`, `min`, `max` без блока) сравнивают так же, как `<` (числа, String, Time; иначе `"comparison of String with Integer failed"`). `sort_by` устойчива: равные ключи сохраняют порядок. `min_by`/`max_by` пустого Array равны `nil`.
-- `group_by` возвращает Hash из каждого ключа **в виде String** (у всех Hash шаблона ключи — String: `:fruit` и `"fruit"` — одна группа) в элементы с этим ключом, в порядке первого появления.
+- `group_by` возвращает Hash из каждого ключа **в виде String** (`:fruit` и `"fruit"` — одна группа) в элементы с этим ключом, в порядке первого появления.
 - `each`, `each_with_index` и `each_slice` принимают блок в теге `<% %>` ([Циклы](#loops)); `items.each { |x| x }` — `SyntaxError`.
 - Блок у метода `FormBuilder` или `Page` отвергается так же (`"FormBuilder#label takes no block"`), а методы Array без блока не принимают аргументов (`nums.sum(10)` — `"wrong number of arguments for 'sum'"`).
 - Если блок возбуждает исключение, его параметры и локальные переменные восстанавливаются до того, как ошибка покинет вызов.

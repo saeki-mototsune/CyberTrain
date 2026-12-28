@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: fa8c4aa3db2412a8ed1de67df9210d9b7c0b4cdd903ddfdc59f0de09cbdcdc60
+source_sha256: dce49128f4d61cbfa4589d975aae9aa182031f01ca98af80d6e29339faa41749
 ---
 # Cybertrain 模板语言参考
 
@@ -204,7 +204,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 - 两个参数会像 `each` 那样拆开 Array 的元素（`pairs.map { |a, b| a }`）。
 - 空 Array 的 `sum` 是 `0`；Integer 相加得到 Integer，只要有一个 Float 就得到 Float（使用与 Ruby 相同的补偿算法相加，所以 `[0.1, 0.2, 0.3].sum` 是 `0.6`）；String 会被拒绝（`"sum: use join for Strings"`），任何不是数字的值也一样。
 - `sort_by`、`min_by`、`max_by`（以及不带块的 `sort`、`min`、`max`）按 `<` 的方式比较（数字、String、Time；否则为 `"comparison of String with Integer failed"`）。`sort_by` 是稳定的：相等的键保持原有顺序。空 Array 的 `min_by`/`max_by` 为 `nil`。
-- `group_by` 返回一个 Hash，从每个**转为 String 的**键（模板中的 Hash 一律以 String 为键：`:fruit` 和 `"fruit"` 是同一组）映射到具有该键的元素，按首次出现的顺序排列。
+- `group_by` 返回一个 Hash，从每个**转为 String 的**键（`:fruit` 和 `"fruit"` 是同一组）映射到具有该键的元素，按首次出现的顺序排列。
 - `each`、`each_with_index` 和 `each_slice` 在 `<% %>` 标签中接收块（[循环](#loops)）；`items.each { |x| x }` 是 `SyntaxError`。
 - `FormBuilder` 或 `Page` 方法上的块同样会被拒绝（`"FormBuilder#label takes no block"`），不带块的 Array 方法不接受参数（`nums.sum(10)` 是 `"wrong number of arguments for 'sum'"`）。
 - 如果块抛出异常，在错误离开调用之前，它的参数和局部变量会被恢复。
