@@ -3368,7 +3368,7 @@ test "a declared has_one reads the preload cache, else queries by the owner's id
   refute_line(user, "def profiles")
 end
 
-test "includes checks each name by a case over the associations; preload is the same; the class delegates both" do
+test "includes and preload check each name by a case over the associations; the class delegates both" do
   user = assoc_emit("user")
   assert_includes user, indent_body(<<~'RUBY')
     def self.check_include_path(path)
@@ -3396,10 +3396,10 @@ test "includes checks each name by a case over the associations; preload is the 
   # the relation.
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
     def includes(*names) = (rel = chained__copy; rel.add_includes__copy(names); rel)
-    def preload(*names) = includes(*names)
+    def preload(*names) = (rel = chained__copy; rel.add_preload__copy(names); rel)
   RUBY
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
-    def add_includes__copy(names)
+    def add_preload__copy(names)
       paths = Cybertrain::Relation.include_spec_paths(names)
       i = 0
       while i < paths.size
@@ -3493,7 +3493,7 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
       r = first_row
   RUBY
   assert_lines(TYPED_RELATION, ["return @preloaded[@preloaded.size - 1]",
-                      "def size = records_preloaded? ? @preloaded.size : count",
+                      "def size = records_preloaded? ? @preloaded.size : count_rows__sql",
                       "def empty? = records_preloaded? ? @preloaded.empty? : !exists?"])
 end
 

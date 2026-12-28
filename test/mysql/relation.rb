@@ -704,7 +704,8 @@ test "pick: the first row's cells, nil when nothing matches" do
   assert_equal [3, "b"], Reading.where(kind: "b").pick(:id, :kind)
   assert_nil Reading.where(kind: "z").pick(:id, :value)
   assert_nil Reading.none.pick(:id, :value)
-  assert_nil Reading.limit(0).pick(:id, :value)
+  # Its own limit takes the place of the relation's, as in Rails.
+  assert_equal [1, 1.0], Reading.order("id").limit(0).pick(:id, :value)
   # pick does not leave a limit on the relation it was called on.
   rel = Reading.order("id")
   assert_equal [1, "a"], rel.pick(:id, :kind)
@@ -796,7 +797,8 @@ test "distinct puts DISTINCT inside the function" do
   assert_equal 13, Reading.all.sum_int(:views)
   assert_equal 10, Reading.distinct.sum_int(:views)
   assert_equal 10.0, Reading.distinct.sum_float(:views)
-  assert_equal 5.0, Reading.distinct.average(:views)
+  assert_equal 5.0, Reading.average_sql("DISTINCT views")
+  assert_includes assert_raises("ArgumentError") { Reading.distinct.average(:views) }, "average on a distinct relation"
   assert_equal 3, Reading.distinct.minimum_int(:views)
   assert_equal({ "a" => 3, "b" => 7 }, Reading.distinct.sum_int_by(:kind, :views))
   assert_equal({ "a" => 6, "b" => 7 }, Reading.sum_int_by(:kind, :views))

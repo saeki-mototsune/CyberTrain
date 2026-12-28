@@ -18,7 +18,7 @@ class MarkRelation < Cybertrain::Relation
 
   def column_type(name)
     case name
-    when "id", "markable_id" then :integer
+    when "id", "markable_id", "count_all" then :integer
     when "markable_type" then :string
     else :unknown
     end
@@ -139,11 +139,11 @@ class Mark < Cybertrain::Model
   extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "marks"
-  def self.column_names = ["id", "markable_type", "markable_id"]
+  def self.column_names = ["id", "markable_type", "markable_id", "count_all"]
   def model_name = "Mark"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("mark", attr)
 
-  attr_writer :markable_type, :markable_id
+  attr_writer :markable_type, :markable_id, :count_all
 
   def markable_type
     require_attribute!("markable_type")
@@ -155,6 +155,11 @@ class Mark < Cybertrain::Model
     @markable_id
   end
 
+  def count_all
+    require_attribute!("count_all")
+    @count_all
+  end
+
   validates_foreign_key :markable_id
   validates_foreign_key :markable_type
 
@@ -162,12 +167,15 @@ class Mark < Cybertrain::Model
     super()
     @markable_type = ""
     @markable_id = 0
+    @count_all = nil
     @id__was = @id
     @id__saved_was = @id__was
     @markable_type__was = @markable_type
     @markable_type__saved_was = @markable_type__was
     @markable_id__was = @markable_id
     @markable_id__saved_was = @markable_id__was
+    @count_all__was = @count_all
+    @count_all__saved_was = @count_all__was
     @markable_loaded = false
     @markable_loaded_key = 0
     @markable_record = nil
@@ -183,6 +191,8 @@ class Mark < Cybertrain::Model
     @markable_type__saved_was = @markable_type__was
     @markable_id__was = 0
     @markable_id__saved_was = @markable_id__was
+    @count_all__was = nil
+    @count_all__saved_was = @count_all__was
     @markable_loaded = false
     @markable_loaded_key = 0
     @markable_record = nil
@@ -194,12 +204,15 @@ class Mark < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @markable_type = Cybertrain::Cast.str(row["markable_type"])
     @markable_id = Cybertrain::Cast.int(row["markable_id"])
+    @count_all = Cybertrain::Cast.int_or_nil(row["count_all"])
     @id__was = @id
     @id__saved_was = @id__was
     @markable_type__was = @markable_type
     @markable_type__saved_was = @markable_type__was
     @markable_id__was = @markable_id
     @markable_id__saved_was = @markable_id__was
+    @count_all__was = @count_all
+    @count_all__saved_was = @count_all__was
     mark_persisted!
     nil
   end
@@ -210,6 +223,7 @@ class Mark < Cybertrain::Model
     when :id then @id
     when :markable_type then @markable_type
     when :markable_id then @markable_id
+    when :count_all then @count_all
     else nil
     end
   end
@@ -220,6 +234,7 @@ class Mark < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :markable_type then @markable_type = Cybertrain::Cast.str(value)
     when :markable_id then @markable_id = Cybertrain::Cast.int(value)
+    when :count_all then @count_all = Cybertrain::Cast.int_or_nil(value)
     when :markable then self.markable = value
     else unknown_attribute__write!(name)
     end
@@ -270,11 +285,28 @@ class Mark < Cybertrain::Model
     nil
   end
 
+  def count_all_changed? = @count_all != @count_all__was
+  def count_all_was = @count_all__was
+  def count_all_in_database = @count_all__was
+  def count_all_change = count_all_changed? ? [@count_all__was, count_all] : nil
+  def count_all_change_to_be_saved = count_all_changed? ? [@count_all__was, count_all] : nil
+  def will_save_change_to_count_all? = @count_all != @count_all__was
+  def saved_change_to_count_all? = @count_all__was != @count_all__saved_was
+  def saved_change_to_count_all = saved_change_to_count_all? ? [@count_all__saved_was, @count_all__was] : nil
+  def count_all_before_last_save = @count_all__saved_was
+  def count_all_previously_changed? = @count_all__was != @count_all__saved_was
+  def count_all_previously_was = @count_all__saved_was
+  def restore_count_all!
+    restore_attribute__dirty("count_all")
+    nil
+  end
+
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "markable_type" if saved ? @markable_type__was != @markable_type__saved_was : @markable_type != @markable_type__was
     names << "markable_id" if saved ? @markable_id__was != @markable_id__saved_was : @markable_id != @markable_id__was
+    names << "count_all" if saved ? @count_all__was != @count_all__saved_was : @count_all != @count_all__was
     names
   end
 
@@ -283,6 +315,7 @@ class Mark < Cybertrain::Model
     when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "markable_type" then [saved ? @markable_type__saved_was : @markable_type__was, saved ? @markable_type__was : self.markable_type]
     when "markable_id" then [saved ? @markable_id__saved_was : @markable_id__was, saved ? @markable_id__was : self.markable_id]
+    when "count_all" then [saved ? @count_all__saved_was : @count_all__was, saved ? @count_all__was : self.count_all]
     else Cybertrain::Dirty.pair_of(nil, nil)
     end
   end
@@ -294,6 +327,8 @@ class Mark < Cybertrain::Model
     @markable_type__was = @markable_type
     @markable_id__saved_was = @markable_id__was
     @markable_id__was = @markable_id
+    @count_all__saved_was = @count_all__was
+    @count_all__was = @count_all
     nil
   end
 
@@ -301,6 +336,7 @@ class Mark < Cybertrain::Model
     @id__was = @id__saved_was
     @markable_type__was = @markable_type__saved_was
     @markable_id__was = @markable_id__saved_was
+    @count_all__was = @count_all__saved_was
     nil
   end
 
@@ -311,6 +347,8 @@ class Mark < Cybertrain::Model
     @markable_type__saved_was = @markable_type__was
     @markable_id__was = @markable_id
     @markable_id__saved_was = @markable_id__was
+    @count_all__was = @count_all
+    @count_all__saved_was = @count_all__was
     nil
   end
 
@@ -325,6 +363,9 @@ class Mark < Cybertrain::Model
     when "markable_id"
       @markable_id__was = @markable_id
       @markable_id__saved_was = @markable_id__was
+    when "count_all"
+      @count_all__was = @count_all
+      @count_all__saved_was = @count_all__was
     end
     nil
   end
@@ -336,6 +377,8 @@ class Mark < Cybertrain::Model
       @markable_type = @markable_type__was
     when "markable_id"
       @markable_id = @markable_id__was
+    when "count_all"
+      @count_all = @count_all__was
     end
     nil
   end
@@ -362,7 +405,8 @@ class Mark < Cybertrain::Model
   def to_row
     {
       "markable_type" => Cybertrain::Cast.to_sql(@markable_type),
-      "markable_id" => Cybertrain::Cast.to_sql(@markable_id)
+      "markable_id" => Cybertrain::Cast.to_sql(@markable_id),
+      "count_all" => Cybertrain::Cast.to_sql(@count_all)
     }
   end
 
@@ -371,7 +415,8 @@ class Mark < Cybertrain::Model
   COLUMN_TYPES = {
     "id" => :integer,
     "markable_type" => :string,
-    "markable_id" => :integer
+    "markable_id" => :integer,
+    "count_all" => :integer
   }
   DECIMAL_SCALES = Cybertrain::Model.no_decimal_scales
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
@@ -463,7 +508,7 @@ class Mark < Cybertrain::Model
 
   def attribute_or_method?(name)
     case name
-    when :id, :markable_type, :markable_id then true
+    when :id, :markable_type, :markable_id, :count_all then true
     when :markable then true
     else false
     end

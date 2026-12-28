@@ -88,8 +88,8 @@ READERS = %w[find first last take take! first! last! second second! third third!
 # changes a copy for a method of the tables above.
 OTHERS = %w[find_all__write find_beside__write nth__write found__write! build_given_id__write create_or_find__write
             save_built__write first_or_create__write walk_batches__batch batch_records__batch chained__copy
-            take_part__rewrite whole_table__rewrite add_includes__copy add_eager_load__copy preload_nested
-            preload_included preloaded to_a each nth_from_last__find first_records__find last_records__find
+            take_part__rewrite whole_table__rewrite add_includes__copy add_preload__copy add_eager_load__copy
+            preload_nested preload_included preloaded to_a each nth_from_last__find first_records__find last_records__find
             in_order__find find_by find_by! build create create! << delete destroy_all destroy_dependent__assoc
             load_record load_one collection_size__rule size empty? exists? any? none? one? many? length member?
             exclude? blank? present? presence add_records__calc]

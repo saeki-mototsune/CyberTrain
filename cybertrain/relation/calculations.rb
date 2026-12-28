@@ -23,6 +23,18 @@ module Cybertrain
       @records__calc = records
     end
 
+    # What a pluck selects, which gives it a name of its own.
+    def cell_sql__calc(method)
+      return @sql__calc unless @type__calc == :sql
+
+      CalculatedColumn.refuse_several__calc(method, @label__calc.inspect) if @sql__calc.strip.end_with?("*")
+      @sql__calc.sub(/\s+AS\s+\w+\s*\z/i, "")
+    end
+
+    def self.refuse_several__calc(method, texts)
+      raise ArgumentError, "#{method}: #{texts} is not one column; write one Arel.sql(...) for each"
+    end
+
     # A cell as the attribute reads it.
     def read__calc(cell)
       return cell if @type__calc == :sql || cell.nil?
@@ -60,6 +72,9 @@ module Cybertrain
       end
     end
 
+    # Whether its cells are numbers.
+    def numeric__calc? = [:integer, :float, :decimal, :exact_decimal].include?(@type__calc)
+
     # Raises for a column `operation` has no answer for.
     def check__calc(operation)
       return nil if @name == ""
@@ -94,15 +109,15 @@ module Cybertrain
     #   Reading.order("id").pluck(:observed_at, :value)
     #   # => [[2026-10-01 09:00:00 UTC, 1.0], [2026-10-02 12:00:00 UTC, 2.0]]
     # @param columns [Array<Symbol, String, Hash, SqlLiteral>] column names;
-    #   `Arel.sql(text)` is an expression, its cell as the database gives it
+    #   `Arel.sql(text)` is one expression, its cell as the database gives it
     # @return [Array<Object>, Array<Array<Object>>]
-    # @raise [ArgumentError] without a column, or for a name that is no
-    #   column of the relation's tables
+    # @raise [ArgumentError] without a column, for a name that is no column
+    #   of the relation's tables, or for an Arel.sql of several columns
     # @api public
     def pluck(*columns) = plucked__calc("pluck", columns, @limit)
 
-    # What {#pluck} answers for the first row (the relation itself keeps its
-    # limit), nil when nothing matches.
+    # What {#pluck} answers for the first row, whatever limit the relation
+    # has, nil when nothing matches.
     # @example
     #   Reading.order("id").pick(:value)       # => 1.0
     #   Reading.order("id").pick(:id, :value)  # => [1, 1.0]
@@ -111,7 +126,7 @@ module Cybertrain
     # @raise [ArgumentError] as {#pluck} does
     # @api public
     def pick(*columns)
-      found = plucked__calc("pick", columns, @limit == 0 ? 0 : 1)
+      found = plucked__calc("pick", columns, 1)
       found.empty? ? nil : found[0]
     end
 
@@ -224,8 +239,7 @@ module Cybertrain
 
     # The first included association that is no belongs_to, "" for none.
     def repeated_include__calc
-      @includes.each { |name| return name.to_s if association_key__where(name.to_s) == "" }
-      @include_paths.each do |path|
+      @included.each do |path|
         rel = self
         path.split(".").each do |name|
           return path.split(".")[0].to_s if rel.association_key__where(name) == ""
@@ -236,10 +250,30 @@ module Cybertrain
       ""
     end
 
+    # Whether count is given no column, or what stands for the rows.
+    def self.every_row__calc?(given) = given.nil? || given.to_s == "all" || given.to_s == "*"
+
     # Whether COUNT takes each value once although nobody said distinct, as
     # Rails does where an association is joined for the records, and for a
     # column where includes names one.
-    def counts_once__calc?(column) = @rows_joined || (column && !@includes.empty?)
+    def counts_once__calc?(column) = @rows_joined || (column && !@included.empty?)
+
+    # Adds paths that includes named.
+    def add_included__calc(paths)
+      @included = @included + paths.reject { |path| @included.include?(path) }
+      nil
+    end
+
+    # The column that Rails counts for a count without one: what select named;
+    # "" for the rows, as where eager_load counts the records.
+    def counted_select__calc
+      return "" if @select_names.empty? || (@rows_joined && !@distinct)
+      return "#{@table}.#{@select_names[0]}" if @select_names.size == 1
+      return "" unless @distinct
+
+      raise ArgumentError, "count of a distinct select of several columns is not supported, since Rails leaves out " \
+                           "the rows whose last column is NULL: write count(:all) for every row"
+    end
 
     # --- the columns given ----------------------------------------------------
 
@@ -295,7 +329,11 @@ module Cybertrain
       from = text.rindex("(").to_i + 1
       inner = text[from, text.index(")").to_i - from].to_s
       column = inner == "" ? nil : named_column__calc(method, inner)
-      column.check__calc(method) unless column.nil?
+      unless column.nil?
+        # The function's result has a type of its own.
+        Relation.refuse_column__calc(method, text) if method == "sum" && !column.numeric__calc?
+        column.check__calc(method)
+      end
       check_exact_sql(method, text)
       CalculatedColumn.new(self, sql, "", :sql, text, "")
     end
@@ -310,7 +348,7 @@ module Cybertrain
       ok = parts.size == 1 || parts.size == 2
       parts.each { |part| ok = false unless Ident.column?(part) }
       Relation.refuse_column__calc(method, text) if !ok || text.end_with?(".")
-      return joined_column__calc(method, parts[0], parts[1]) if parts.size == 2 && parts[0] != @table
+      return joined_column__calc(method, parts[0], parts[1], text) if parts.size == 2 && parts[0] != @table
 
       name = column_name__alias(parts[parts.size - 1])
       type = column_type(name)
@@ -318,13 +356,13 @@ module Cybertrain
         table = parts.size == 1 ? joined_with__calc(method, name) : ""
         raise ArgumentError, "#{method}: #{name.inspect} is not a column of #{@table}" if table == ""
 
-        return joined_column__calc(method, table, name)
+        return joined_column__calc(method, table, name, text)
       end
       CalculatedColumn.new(self, OWN + Relation.quote_ident(name), name, type, text, "")
     end
 
-    # A column of a table that the relation joins.
-    def joined_column__calc(method, table, name)
+    # A column of a table that the relation joins, given as `label`.
+    def joined_column__calc(method, table, name, label)
       # A JOIN clause String may name any table, or an alias of one.
       unless @join_tables.include?(table) || @join_tables.include?("")
         raise ArgumentError, "#{method}: #{"#{table}.#{name}".inspect} is of a table that the relation does not join"
@@ -337,7 +375,7 @@ module Cybertrain
       end
 
       sql = "#{Relation.quote_ident(table)}.#{Relation.quote_ident(name)}"
-      CalculatedColumn.new(rel, sql, name, type == :unknown ? :sql : type, "#{table}.#{name}", "")
+      CalculatedColumn.new(rel, sql, name, type == :unknown ? :sql : type, label, "")
     end
 
     # The joined table that has the column `name`, "" for none.
@@ -411,14 +449,20 @@ module Cybertrain
 
       check_plucked__calc if method == "pluck"
       list = Array.new(0) { "" }
-      columns.each_with_index { |column, i| list << "#{column.sql__calc} AS c#{i}" }
+      columns.each_with_index { |column, i| list << "#{column.cell_sql__calc(method)} AS cybertrain_c#{i}" }
       sql = select_sql(list.join(", "), @order, limit, @offset)
-      Relation.select_rows(sql, binds, statement_name__sql("Pluck")).each do |found|
+      rows = Relation.select_rows(sql, binds, statement_name__sql("Pluck"))
+      # "title, pages" is two: the first has no name of ours.
+      if !rows.empty? && rows[0].size > columns.size
+        texts = columns.select { |column| column.type__calc == :sql }.map { |column| column.label__calc.inspect }
+        CalculatedColumn.refuse_several__calc(method, texts.join(" or "))
+      end
+      rows.each do |found|
         if columns.size == 1
-          out << columns[0].read__calc(found["c0"])
+          out << columns[0].read__calc(found["cybertrain_c0"])
         else
           row = Relation.empty_cells
-          columns.each_with_index { |column, i| row << column.read__calc(found["c#{i}"]) }
+          columns.each_with_index { |column, i| row << column.read__calc(found["cybertrain_c#{i}"]) }
           out << row
         end
       end

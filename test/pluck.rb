@@ -190,7 +190,8 @@ test "pick: the first row's cells, nil when nothing matches" do
   assert_equal [3, "b"], PluckReading.where(kind: "b").pick(:id, :kind)
   assert_nil PluckReading.where(kind: "z").pick(:id, :value)
   assert_nil PluckReading.none.pick(:id, :value)
-  assert_nil PluckReading.limit(0).pick(:id, :value)
+  # Its own limit takes the place of the relation's, as in Rails.
+  assert_equal [1, 1.0], PluckReading.order("id").limit(0).pick(:id, :value)
   # pick does not leave a limit on the relation it was called on.
   rel = PluckReading.order("id")
   assert_equal [1, "a"], rel.pick(:id, :kind)

@@ -40,6 +40,9 @@ Cybertrain::DB.with { |c| c.execute("UPDATE books SET meta = '[1,2]' WHERE id = 
 Review.create!(book_id: 1, stars: 5, fine: true, title: "good")
 Review.create!(book_id: 1, stars: 3, fine: false, title: "meh")
 Review.create!(book_id: 2, stars: 4, fine: true, title: "ok")
+Mark.create!(markable_type: "Book", markable_id: 1, count_all: 1)
+Mark.create!(markable_type: "Book", markable_id: 2, count_all: 1)
+Mark.create!(markable_type: "Author", markable_id: 1, count_all: 5)
 
 def statements = Cybertrain::DB.with { |c| c.statements_run }
 
@@ -112,6 +115,12 @@ PLUCKS = {
   "pick of several" => [-> { shown(Book.order(id: :desc).pick(:id, :kind)) }, "[4, nil]", 1],
   "pick of none" => [-> { shown(Book.none.pick(:id)) }, "nil", 0],
   "pick, nothing found" => [-> { shown(Book.where(id: 9).pick(:id, :title)) }, "nil", 1],
+  "pick after limit(0)" => [-> { shown(Book.order(:id).limit(0).pick(:id)) }, "1", 1],
+  "SQL with a name" => [-> { shown(Book.order(:id).limit(2).pluck(Arel.sql("LOWER(title) AS t"), :id)) }, '[["one", 1], ["two", 2]]', 1],
+  "preload" => [-> { shown(Book.preload(:reviews).order(:id).pluck(:id)) }, "[1, 2, 3, 4]", 1],
+  "preload with includes" => [-> { shown(Book.includes(:author).preload(:reviews).order(:id).pluck(:title)) },
+                              '["One", "Two", "Three", "One"]', 1],
+  "preload of a preload" => [-> { shown(Book.preload(author: :books).order(:id).pluck(:id)) }, "[1, 2, 3, 4]", 1],
   "an association's" => [-> { shown(Author.find(1).books.order(:id).pluck(:title)) }, '["One", "Two"]', 2]
 }
 
@@ -148,6 +157,7 @@ AGGREGATES = {
   "sum of distinct" => [-> { shown(Book.distinct.sum(:pages)) }, "300", 1],
   "sum after eager_load" => [-> { shown(Book.eager_load(:reviews).sum(:pages)) }, "500", 1],
   "sum after includes of a belongs_to" => [-> { shown(Book.includes(:author).sum(:pages)) }, "400", 1],
+  "sum after preload" => [-> { shown(Book.preload(:reviews).sum(:pages)) }, "400", 1],
   "sum of nothing" => [-> { shown(Book.where(id: 9).sum(:pages)) }, "0", 1],
   "sum of no floats" => [-> { shown(Book.where(id: 9).sum(:weight)) }, "0.0", 1],
   "sum of no SQL" => [-> { shown(Book.where(id: 9).sum(Arel.sql("pages * 2"))) }, "0", 1],
@@ -170,12 +180,37 @@ AGGREGATES = {
   "minimum of nothing" => [-> { shown(Book.where(id: 9).minimum(:pages)) }, "nil", 1],
   "minimum of none" => [-> { shown(Book.none.minimum(:pages)) }, "nil", 0],
   "average" => [-> { shown(Book.average(:weight)) }, "1.25", 1],
+  "average after preload" => [-> { shown(Book.preload(:reviews).average(:weight)) }, "1.25", 1],
   "calculate" => [-> { shown(Book.calculate(:sum, :pages)) }, "400", 1],
   "calculate by a String" => [-> { shown(Book.calculate("Maximum", :pages)) }, "200", 1],
   "calculate count" => [-> { shown([Book.calculate(:count, :all), Book.calculate(:count, :pages), Book.calculate(:average, :weight)]) },
                         "[4, 3, 1.25]", 3],
   "count of a column" => [-> { shown([Book.count(:pages), Book.distinct.count(:pages), Book.includes(:author).count(:pages)]) },
                           "[3, 2, 2]", 3],
+  "count after preload" => [-> { shown([Book.preload(:reviews).count(:title), Book.preload(:author).count(:title)]) }, "[4, 4]", 2],
+  "count after includes and preload" => [
+    -> { shown([Book.includes(:author).preload(:reviews).count(:title), Book.preload(:reviews).includes(:author).count(:title)]) },
+    "[3, 3]", 2
+  ],
+  "count without its preload" => [
+    -> { shown([Book.includes(:reviews).unscope(:preload).count(:title), Book.includes(:reviews).unscope(:includes).count(:title)]) },
+    "[3, 4]", 2
+  ],
+  "count after a merge" => [
+    -> { shown([Book.preload(:reviews).merge(Book.includes(:author)).count(:title), Book.merge(Book.preload(:author)).count(:title)]) },
+    "[3, 4]", 2
+  ],
+  "count of what select names" => [-> { shown([Book.select(:pages).count, Book.select(:pages).distinct.count]) }, "[3, 2]", 2],
+  "count of a select, after includes" => [
+    -> { shown([Book.select(:pages).includes(:author).count, Book.eager_load(:reviews).select(:pages).count]) }, "[3, 4]", 2
+  ],
+  "count of a select's window" => [
+    -> { shown([Book.select(:pages).order(:id).limit(3).count, Book.select(:pages).distinct.limit(3).count]) }, "[2, 2]", 2
+  ],
+  "count of a distinct select's rows" => [
+    -> { shown([Book.select(:pages).distinct.count(:all), Book.select(:title, :pages).distinct.count(:all)]) }, "[3, 3]", 2
+  ],
+  "count of a select of none" => [-> { shown(Book.select(:pages).none.count) }, "0", 0],
   "count of a joined table's" => [-> { shown(Book.joins(:reviews).count("reviews.stars")) }, "3", 1]
 }
 
@@ -188,6 +223,13 @@ end
 GROUPS = {
   "count" => [-> { sorted(Book.group(:kind).count) }, '{"essay"=>1, "novel"=>2, nil=>1}', 1],
   "size" => [-> { sorted(Book.group(:title).size) }, '{"One"=>2, "Three"=>1, "Two"=>1}', 1],
+  "count of what select names" => [-> { sorted(Book.select(:pages).group(:title).count) }, '{"One"=>2, "Three"=>0, "Two"=>1}', 1],
+  "distinct count of a select" => [-> { sorted(Book.select(:pages).distinct.group(:title).count) }, '{"One"=>1, "Three"=>0, "Two"=>1}', 1],
+  "size of a select" => [-> { sorted(Book.select(:pages).group(:title).size) }, '{"One"=>2, "Three"=>1, "Two"=>1}', 1],
+  "count after preload" => [-> { sorted(Book.preload(:reviews).group(:title).count(:title)) }, '{"One"=>2, "Three"=>1, "Two"=>1}', 1],
+  "sum after preload" => [-> { sorted(Book.preload(:reviews).group(:title).sum(:pages)) }, '{"One"=>200, "Three"=>0, "Two"=>200}', 1],
+  "average after preload" => [-> { sorted(Book.preload(:reviews).group(:title).average(:pages)) },
+                              '{"One"=>100.0, "Three"=>nil, "Two"=>200.0}', 1],
   "booleans" => [-> { sorted(Book.group(:sold).count) }, "{false=>1, nil=>1, true=>2}", 1],
   "decimals" => [-> { sorted(Book.group(:price).count) }, "{0.1=>1, 0.2=>1, 19.99=>1, nil=>1}", 1],
   "dates" => [-> { sorted(Book.group(:out_on).count) }, "{D2026-01-02=>2, D2026-01-03=>1, nil=>1}", 1],
@@ -222,6 +264,8 @@ GROUPS = {
   "by the count" => [-> { shown(Book.group(:kind).order(count_all: :desc, kind: :asc).count) }, '{"novel"=>2, nil=>1, "essay"=>1}', 1],
   "by the count of a join" => [-> { shown(Book.joins(:reviews).group(:kind).order("count_all DESC").count) }, '{"novel"=>2, "essay"=>1}', 1],
   "by the sum" => [-> { shown(Book.joins(:reviews).group(:title).order("sum_reviews_stars").sum("reviews.stars")) }, '{"Two"=>4, "One"=>8}', 1],
+  "by the sum of a column alone" => [-> { shown(Book.joins(:reviews).group(:title).order(:sum_stars).sum(:stars)) }, '{"Two"=>4, "One"=>8}', 1],
+  "by a column of that name" => [-> { shown(Mark.group(:markable_type).order(:count_all).count) }, '{"Book"=>2, "Author"=>1}', 1],
   "ordered before" => [-> { shown(Book.order(:title).group(:title).reverse_order.count) }, '{"Two"=>1, "Three"=>1, "One"=>2}', 1],
   "by SQL" => [-> { shown(Book.group(:title).order(Arel.sql("COUNT(*) DESC, title")).count) }, '{"One"=>2, "Three"=>1, "Two"=>1}', 1],
   "limit" => [-> { shown(Book.group(:title).order(:title).limit(2).count) }, '{"One"=>2, "Three"=>1}', 1],
@@ -232,6 +276,7 @@ GROUPS = {
   "having of a Hash, joined" => [-> { sorted(Book.joins(:reviews).group(:title).having(title: "One").count) }, '{"One"=>2}', 1],
   "having twice" => [-> { sorted(Book.group(:title).having("COUNT(*) > 0").having("SUM(pages) > 100").count) }, '{"One"=>2, "Two"=>1}', 1],
   "having before" => [-> { sorted(Book.having("COUNT(*) > 1").group(:title).count) }, '{"One"=>2}', 1],
+  "having of a number that is grouped by" => [-> { sorted(Book.group(Arel.sql("(2)")).having("COUNT(*) > 2").count) }, "{2=>4}", 1],
   "having of the count's name" => [-> { sorted(Book.group(:title).having("count_all > 1").count) }, '{"One"=>2}', 1],
   "having of nothing" => [-> { sorted(Book.group(:sold).having(nil).having({}).count) }, "{false=>1, nil=>1, true=>2}", 1],
   "where, having and order in turn" => [
@@ -319,6 +364,24 @@ REFUSED = {
                                "comes once for each row of it; write unscope(:includes) for each record once, or eager_load for the join"],
   "calculate" => [-> { Book.calculate(:median, :pages) },
                   'calculate takes :count, :sum, :average, :minimum or :maximum, not "median"'],
+  "average of distinct" => [-> { Book.distinct.average(:pages) },
+                            "average on a distinct relation is not supported, since Rails does not look at distinct then: leave " \
+                            "distinct out for every row, or write average_sql(\"DISTINCT ...\") for each value once"],
+  "distinct count of two selected" => [
+    -> { Book.select(:title, :pages).distinct.count },
+    "count of a distinct select of several columns is not supported, since Rails leaves out the rows whose last column is " \
+    "NULL: write count(:all) for every row"
+  ],
+  "sum of a text's function" => [-> { Book.sum("LENGTH(title)") },
+                                 'sum: "LENGTH(title)" is not a column name (mark raw SQL as such: sum(Arel.sql("...")))'],
+  "every column in SQL" => [-> { Book.pluck(Arel.sql("books.*")) },
+                            'pluck: "books.*" is not one column; write one Arel.sql(...) for each'],
+  "the group's name in Rails" => [-> { Book.group("DATE(seen_at)").order(:date_seen_at).count },
+                                  "group: date_seen_at is Rails' name of a group, which the SQL here does not have; write in order " \
+                                  "and having what group was given, DATE(seen_at)"],
+  "the group's name in having" => [-> { Book.group(:kind).having("books_kind = 1").count },
+                                   "group: books_kind is Rails' name of a group, which the SQL here does not have; write in order " \
+                                   "and having what group was given, kind"],
   "includes" => [-> { Book.includes(:reviews).pluck(:id) },
                  "pluck after includes(:reviews) is not supported: Rails joins the association then, and a record comes once " \
                  "for each row of it; write unscope(:includes) for each record once, or eager_load for the join"],
@@ -367,6 +430,9 @@ NO_LISTS = {
   "pluck" => -> { Book.group(:kind).pluck(:kind) }, "first" => -> { Book.group(:kind).first },
   "ids" => -> { Book.group(:kind).ids }, "length" => -> { Book.group(:kind).length },
   "exists?" => -> { Book.group(:kind).exists? }, "any?" => -> { Book.group(:kind).any? },
+  "last" => -> { Book.group(:kind).last }, "find_by" => -> { Book.group(:kind).find_by(id: 1) },
+  "to_sql" => -> { Book.group(:kind).to_sql }, "update_all" => -> { Book.group(:kind).update_all(pages: 1) },
+  "delete_all" => -> { Book.group(:kind).delete_all },
   "or" => -> { Book.group(:kind).or(Book.group(:kind)) },
   "empty?" => -> { Book.group(:kind).empty? }, "find_each" => -> { Book.group(:kind).find_each { |book| book } },
   "count with a block" => -> { Book.group(:kind).count { |book| book } },
@@ -379,6 +445,23 @@ test "a grouped relation is no list of records" do
                  "average, Hashes (group(:kind).count.keys for the values; Post.all.group_by(&:kind) for the records)",
                  assert_raises("ArgumentError") { call.call }
   end
+end
+
+test "the loads of records go before group" do
+  { "includes" => -> { Book.group(:kind).includes(:author) }, "preload" => -> { Book.group(:kind).preload(:author) },
+    "eager_load" => -> { Book.group(:kind).eager_load(:author) } }.each do |name, call|
+    assert_equal "#{name} on a grouped relation is not supported: put it before group", assert_raises("ArgumentError") { call.call }
+  end
+end
+
+test "several columns in one Arel.sql" do
+  { '"title, pages"' => -> { Book.pluck(Arel.sql("title, pages")) },
+    '"MIN(pages), MAX(pages)"' => -> { Book.pick(Arel.sql("MIN(pages), MAX(pages)")) },
+    '"pages AS a, title AS b"' => -> { Book.pluck(:id, Arel.sql("pages AS a, title AS b")) } }.each do |text, call|
+    name = text.include?("MIN") ? "pick" : "pluck"
+    assert_equal "#{name}: #{text} is not one column; write one Arel.sql(...) for each", assert_raises("ArgumentError") { call.call }
+  end
+  assert_equal '["One, 100"]', shown(Book.where(id: 1).pluck(Arel.sql("title || ', ' || pages")))
 end
 
 Cybertrain::Test.run!

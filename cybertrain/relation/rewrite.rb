@@ -191,9 +191,10 @@ module Cybertrain
       when "select"
         @select_columns = NO_TEXTS
         @select_names = NO_TEXTS
-      when "includes", "preload"
-        @includes = NO_NAMES
-        @include_paths = NO_TEXTS
+      when "includes"
+        keep_loads__rewrite { |path| !@included.include?(path) }
+        @included = NO_TEXTS
+      when "preload" then keep_loads__rewrite { |path| @included.include?(path) || @eager_parts.include?(path) }
       when "eager_load" then drop_eager__rewrite
       when "joins" then drop_joins__rewrite("joins")
       when "left_outer_joins", "left_joins" then drop_joins__rewrite("left_outer_joins")
@@ -218,10 +219,17 @@ module Cybertrain
     # What eager_load added: its joins, and the includes that were not there.
     def drop_eager__rewrite
       drop_joins__rewrite("eager_load")
-      @includes = @includes.reject { |name| @eager_parts.include?(name.to_s) }
-      @include_paths = @include_paths.reject { |include_path| @eager_parts.include?(include_path) }
+      keep_loads__rewrite { |path| !@eager_parts.include?(path) }
       @eager_parts = NO_TEXTS
       @rows_joined = false
+      nil
+    end
+
+    # Of the associations that are loaded with the records, those the block is
+    # true for.
+    def keep_loads__rewrite(&blk)
+      @includes = @includes.select { |name| blk.call(name.to_s) }
+      @include_paths = @include_paths.select { |path| blk.call(path) }
       nil
     end
 
@@ -348,6 +356,7 @@ module Cybertrain
       target.take_merged_rest__rewrite(@having, @having_binds, @lock)
       target.merge_eager__rewrite(@rows_joined, @eager_parts)
       target.take_merged_loads__rewrite(@select_columns, @select_names, @includes, @include_paths) if same
+      target.add_included__calc(@included) if same
       target.check_named_joins__rewrite
     end
 

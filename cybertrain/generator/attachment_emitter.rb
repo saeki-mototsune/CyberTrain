@@ -33,11 +33,14 @@ module Cybertrain
       # `photos_attachments`.
       def self.association_name(a) = a.many ? "#{a.name}_attachments" : "#{a.name}_attachment"
 
-      # The Relation's `with_attached_<name>` chain methods.
+      # The Relation's `with_attached_<name>` chain methods, `includes` in Rails.
       def self.relation_methods(list)
         src = +""
         src << "\n" unless list.empty?
-        list.each { |a| src << "  def with_attached_#{a.name} = (add_include(:#{association_name(a)}); self)\n" }
+        list.each do |a|
+          name = association_name(a)
+          src << "  def with_attached_#{a.name} = (add_include(:#{name}); add_included__calc([\"#{name}\"]); self)\n"
+        end
         src
       end
 

@@ -23,4 +23,4 @@ ok   where_like is case-sensitive, and escapes % _ and \
 ok   sum, minimum and maximum answer by the column, whatever type the server gives them
 ok   group under ONLY_FULL_GROUP_BY, by columns of each type
 ok   group with having, order and limit
-25 tests, 283 assertions, 0 failures
+25 tests, 285 assertions, 0 failures

@@ -1,6 +1,7 @@
 # The fixture of pluck, sum, group and the like (test/relation_calculations.rb):
 # books have a column of every type, belong to an author and have reviews,
-# whose title and fine a book has or has not.
+# whose title and fine a book has or has not. A mark's count_all has the name
+# that group's count gives its value.
 Cybertrain::Schema.define(version: "20261228090000") do |s|
   s.create_table "authors" do |t|
     t.string "name", null: false
@@ -26,5 +27,6 @@ Cybertrain::Schema.define(version: "20261228090000") do |s|
   end
   s.create_table "marks" do |t|
     t.references :markable, polymorphic: true
+    t.integer "count_all"
   end
 end

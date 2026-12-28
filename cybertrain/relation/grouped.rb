@@ -36,10 +36,10 @@ module Cybertrain
       @relation.grouped__calc("count", column, @columns)
     end
 
-    # {#count}, as Rails' size of a grouped relation.
+    # How many rows each group has, whatever select named.
     # @return [Hash{Object => Integer}]
     # @api public
-    def size = count
+    def size = count(:all)
 
     # The sum of `column` in each group ({Relation#sum}).
     # @param column [Symbol, String, SqlLiteral]
@@ -142,6 +142,20 @@ module Cybertrain
     def any? = GroupedRelation.refuse__calc("any?")
     def or(_other) = GroupedRelation.refuse__calc("or")
     def exists? = GroupedRelation.refuse__calc("exists?")
+    def last(_count = nil) = GroupedRelation.refuse__calc("last")
+    def find_by(_cond) = GroupedRelation.refuse__calc("find_by")
+    def to_sql = GroupedRelation.refuse__calc("to_sql")
+    def update_all(_values) = GroupedRelation.refuse__calc("update_all")
+    def delete_all = GroupedRelation.refuse__calc("delete_all")
+
+    # @api private
+    def self.refuse_late__calc(name)
+      raise ArgumentError, "#{name} on a grouped relation is not supported: put it before group"
+    end
+
+    def includes(*_names) = GroupedRelation.refuse_late__calc("includes")
+    def preload(*_names) = GroupedRelation.refuse_late__calc("preload")
+    def eager_load(*_names) = GroupedRelation.refuse_late__calc("eager_load")
   end
 
   class Relation
@@ -218,7 +232,10 @@ module Cybertrain
 
     # `operation` of each group, by its key.
     def grouped__calc(operation, given, keys)
-      all = operation == "count" && (given.nil? || given.to_s == "all" || given.to_s == "*")
+      once = operation == "count" && (@distinct || counts_once__calc?(!Relation.every_row__calc?(given)))
+      selected = operation == "count" && given.nil? ? counted_select__calc : ""
+      given = selected unless selected == ""
+      all = operation == "count" && Relation.every_row__calc?(given)
       column = all ? CalculatedColumn.new(self, "*", "", :sql, "all", "") : column__calc(operation, given)
       column.check__calc(operation) unless operation == "count"
       check_includes__calc(operation) if operation == "sum" || operation == "average"
@@ -226,7 +243,7 @@ module Cybertrain
       return out if no_rows__sql?
 
       name = Relation.alias__calc(operation, column.label__calc)
-      found = Relation.select_rows(grouped_sql__calc(operation, column, name, keys), grouped_binds__calc,
+      found = Relation.select_rows(grouped_sql__calc(operation, column, name, keys, once), grouped_binds__calc,
                                    statement_name__sql(operation.capitalize))
       records = group_records__calc(keys[0], found)
       found.each do |row|
@@ -252,21 +269,41 @@ module Cybertrain
       out
     end
 
-    # The joins that repeat a record count it once; distinct is COUNT's
-    # alone here, as in Rails.
-    def grouped_sql__calc(operation, column, name, keys)
+    # The joins that repeat a record count it once (`once`); distinct is
+    # COUNT's alone here, as in Rails.
+    def grouped_sql__calc(operation, column, name, keys, once)
+      check_key_names__calc(keys)
       cell = column.sql__calc
-      once = operation == "count" && (@distinct || counts_once__calc?(cell != "*"))
       cell = OWN + Relation.quote_ident("id") if once && cell == "*"
       quoted = Relation.quote_ident(name)
       sql = +"SELECT #{Relation.function__calc(operation)}(#{"DISTINCT " if once}#{cell}) AS #{quoted}"
       keys.each_with_index { |key, i| sql << ", #{key.sql__calc} AS cybertrain_k#{i}" }
       sql << from_sql__order << " GROUP BY " << keys.map { |key| key.sql__calc }.join(", ")
       sql << " HAVING " << @having unless @having == ""
-      # The value's name is no column of the table.
-      sql << " ORDER BY " << @order.gsub(OWN + quoted, quoted) unless @order == ""
+      # The value's name, unless the table has a column of it.
+      by = column_type(name) == :unknown ? quoted : "#{Relation.quote_ident(@table)}.#{quoted}"
+      sql << " ORDER BY " << @order.gsub(OWN + quoted, by) unless @order == ""
       sql << Relation.window_sql__order(@limit, @offset)
       qualify(sql)
+    end
+
+    # Raises for an order or having that says Rails' name of a group,
+    # "books_kind" or "date_seen_at".
+    def check_key_names__calc(keys)
+      return nil if @order == "" && @having == ""
+
+      words = "#{@order} #{@having}".split(/\W+/)
+      keys.each do |key|
+        label = key.label__calc
+        text = Ident.column?(label) ? "#{@table}.#{label}" : label
+        named = text.split(/\W+/).reject { |word| word == "" }
+        name = named.join("_").downcase
+        next if named.size < 2 || !words.include?(name) || column_type(name) != :unknown
+
+        raise ArgumentError, "group: #{name} is Rails' name of a group, which the SQL here does not have; write in " \
+                             "order and having what group was given, #{label}"
+      end
+      nil
     end
 
     def grouped_binds__calc

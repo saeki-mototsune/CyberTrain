@@ -211,7 +211,8 @@ module Cybertrain
     end
 
     # The mean of `column` (`AVG`) as a Float, nil when no row matches or
-    # every value is NULL.
+    # every value is NULL. A distinct relation raises: {#average_sql} takes
+    # `"DISTINCT value"`.
     # @example
     #   Reading.where(kind: "a").average(:value)  # => 1.5
     # @param column [Symbol, String] a column name
@@ -220,6 +221,11 @@ module Cybertrain
     # @api public
     def average(column)
       check_includes__calc("average")
+      if @distinct
+        raise ArgumentError, "average on a distinct relation is not supported, since Rails does not look at distinct " \
+                             "then: leave distinct out for every row, or write average_sql(\"DISTINCT ...\") for each " \
+                             "value once"
+      end
       Cast.float_or_nil(aggregate_cell("average", "AVG", column))
     end
 

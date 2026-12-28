@@ -640,13 +640,14 @@ module Cybertrain
         update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
         add_dotted__where grouped_records__sql no_rows__sql? check_json_options
         column_name__alias own_column__alias alias_attribute attr_readonly
-        add_eager_load__copy add_includes__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
+        add_eager_load__copy add_includes__copy add_preload__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
         own_joins__copy own_terms__copy share_terms__copy
         second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
         third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
         last_records__find in_order__find
-        add_having__calc add_records__calc alias__calc attribute__calc? calculate calculated__calc check_includes__calc
-        check_plucked__calc column__calc counts_once__calc? decrypted_cell__calc empty_cells empty_groups__calc
+        add_having__calc add_included__calc add_records__calc alias__calc attribute__calc? calculate calculated__calc
+        check_includes__calc check_key_names__calc check_plucked__calc column__calc count_rows__sql counted_select__calc
+        every_row__calc? counts_once__calc? keep_loads__rewrite decrypted_cell__calc empty_cells empty_groups__calc
         function__calc function_column__calc group having group_column__calc group_columns__calc group_records__calc
         grouped__calc grouped_binds__calc grouped_sql__calc joined_column__calc joined_with__calc knows_columns__calc?
         loaded_cells__calc maximum minimum named_column__calc names__calc no_rows__calc operation__calc plucked__calc

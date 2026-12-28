@@ -216,7 +216,8 @@ test "distinct puts DISTINCT inside the function" do
   assert_equal 13, Reading.all.sum_int(:views)
   assert_equal 10, Reading.distinct.sum_int(:views)
   assert_equal 10.0, Reading.distinct.sum_float(:views)
-  assert_equal 5.0, Reading.distinct.average(:views)
+  assert_equal 5.0, Reading.average_sql("DISTINCT views")
+  assert_includes assert_raises("ArgumentError") { Reading.distinct.average(:views) }, "average on a distinct relation"
   assert_equal 3, Reading.distinct.minimum_int(:views)
   assert_equal({ "a" => 3, "b" => 7 }, Reading.distinct.sum_int_by(:kind, :views))
   assert_equal({ "a" => 6, "b" => 7 }, Reading.sum_int_by(:kind, :views))

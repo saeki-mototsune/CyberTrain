@@ -150,8 +150,8 @@ class VrItemRelation < Cybertrain::Relation
     nil
   end
 
-  def with_attached_cover = (add_include(:cover_attachment); self)
-  def with_attached_scans = (add_include(:scans_attachments); self)
+  def with_attached_cover = (add_include(:cover_attachment); add_included__calc(["cover_attachment"]); self)
+  def with_attached_scans = (add_include(:scans_attachments); add_included__calc(["scans_attachments"]); self)
 end
 Cybertrain::Relation.model_table__where("vr_items", VrItemRelation.new("vr_items"))
 

@@ -83,7 +83,8 @@ module Cybertrain
     # One of them, on a new relation.
     def take_part__rewrite(name, value)
       case name
-      when "includes", "preload" then add_includes__copy([value])
+      when "includes" then add_includes__copy([value])
+      when "preload" then add_preload__copy([value])
       when "eager_load" then add_eager_load__copy([value])
       else set_part__rewrite(name, value)
       end
@@ -140,14 +141,21 @@ module Cybertrain
       rel
     end
     def includes(*names) = (rel = chained__copy; rel.add_includes__copy(names); rel)
-    def preload(*names) = includes(*names)
+    def preload(*names) = (rel = chained__copy; rel.add_preload__copy(names); rel)
 
     # includes, with a LEFT OUTER JOIN of each first-level association, so
     # that conditions and the order may name its table.
     def eager_load(*names) = (rel = chained__copy; rel.add_eager_load__copy(names); rel)
 
-    # What includes and preload do to the copy (D47, D95).
+    # What includes does to the copy: preload's part, and what Rails would
+    # join for a calculation.
     def add_includes__copy(names)
+      add_preload__copy(names)
+      add_included__calc(Cybertrain::Relation.include_spec_paths(names))
+    end
+
+    # What preload does to it (D47, D95).
+    def add_preload__copy(names)
       paths = Cybertrain::Relation.include_spec_paths(names)
       i = 0
       while i < paths.size
@@ -161,7 +169,7 @@ module Cybertrain
     def add_eager_load__copy(names)
       Cybertrain::Relation.include_spec_paths(names).each { |path| check_include(path) }
       add_eager_joins__rewrite(names)
-      add_includes__copy(names)
+      add_preload__copy(names)
     end
 
     # Rails' hint for includes; joins and eager_load say it here.
@@ -372,9 +380,10 @@ module Cybertrain
 
     # @api private
     def collection_size__rule = size
-    # From memory when preloaded (Rails' size on a loaded relation); count
-    # always queries.
-    def size = records_preloaded? ? @preloaded.size : count
+    # From memory when preloaded (Rails' size on a loaded relation), else how
+    # many records to_a has: a select's carry their id, so distinct takes
+    # none of them away.
+    def size = records_preloaded? ? @preloaded.size : count_rows__sql
     def empty? = records_preloaded? ? @preloaded.empty? : !exists?
 
     # `Post.exists?(5)`, `Post.exists?(slug: "x")`, `Post.exists?(["slug =

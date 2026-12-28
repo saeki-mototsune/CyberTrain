@@ -7,4 +7,6 @@ ok   a chain method of a group leaves the group and the relation as they were
 ok   none asks no query for the typed readers either
 ok   what is no column, and what has no answer, raises by name
 ok   a grouped relation is no list of records
-9 tests, 267 assertions, 0 failures
+ok   the loads of records go before group
+ok   several columns in one Arel.sql
+11 tests, 327 assertions, 0 failures

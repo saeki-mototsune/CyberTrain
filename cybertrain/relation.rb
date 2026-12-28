@@ -122,6 +122,9 @@ module Cybertrain
       # Nested includes (docs/design.md D95): every path below the first
       # level, dotted ("comments.author"), handed on to the child's relation.
       @include_paths = NO_TEXTS
+      # Those of both that includes named, not preload: Rails joins them for
+      # a calculation of a column (counts_once__calc?).
+      @included = NO_TEXTS
       # select (issue #358): the SQL names of the columns the records load,
       # "id" first; empty loads every column (`SELECT *`).
       @select_columns = NO_TEXTS
@@ -1625,12 +1628,27 @@ module Cybertrain
         return to_a.count(&blk)
       end
       return 0 if no_rows__sql?
-      return count_cells__sql(own_column__alias(column)) unless column.nil? || column.to_s == "all" || column.to_s == "*"
+
+      selected = column.nil? ? counted_select__calc : ""
+      return count_cells__sql(selected, @distinct) unless selected == ""
+      unless Relation.every_row__calc?(column)
+        return count_cells__sql(own_column__alias(column), @distinct || counts_once__calc?(true))
+      end
+
+      count_rows__sql(@select_names)
+    end
+
+    # How many records there are, or under distinct how many different rows
+    # of the columns `names`.
+    def count_rows__sql(names = NO_TEXTS)
+      return 0 if no_rows__sql?
 
       sql = if @distinct || repeats_records__order?
               # Over the DISTINCT rows, not `SELECT DISTINCT 1` (one row); with
               # `*` every row is distinct, so this equals the plain count.
-              inner = select_sql("#{OWN}*", "", @limit, @offset)
+              names = NO_TEXTS unless @distinct
+              columns = names.map { |name| OWN + Relation.quote_ident(name) }.join(", ")
+              inner = select_sql(columns == "" ? "#{OWN}*" : columns, "", @limit, @offset)
               sub = Cybertrain::DB::Dialect.relation_subquery_alias
               "SELECT COUNT(*) AS n FROM (#{inner})#{sub}"
             elsif windowed?
@@ -1644,11 +1662,10 @@ module Cybertrain
       Cast.int(found[0]["n"])
     end
 
-    # count of a column. eager_load counts the different values, as Rails.
-    def count_cells__sql(column)
+    # count of a column, with `once` of its different values.
+    def count_cells__sql(column, once)
       given = column__calc("count", column)
       cell = given.sql__calc
-      once = @distinct || counts_once__calc?(true)
       # Two payloads of one value differ.
       given.check__calc("distinct.count") if once
       word = once ? "DISTINCT " : ""
@@ -1675,7 +1692,7 @@ module Cybertrain
 
     # How many records a validation counts (TypedRelation#size).
     # @api private
-    def collection_size__rule = count
+    def collection_size__rule = count_rows__sql
 
     # @api private
     def row_found__sql?
