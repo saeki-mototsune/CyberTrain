@@ -1024,7 +1024,7 @@ module Cybertrain
       named = Relation.joined_names__where([Relation.joined_names__where(@where_joins), theirs_named])
       keep_common__where(mine == "" || theirs == "" ? Cast.empty_hash : other.equalities__rewrite)
       clear_terms__where
-      @none = false
+      @none = @none && @limit != 0 && other.no_rows__sql?
       if mine == "" || theirs == ""
         @binds = NO_BINDS
         return nil

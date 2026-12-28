@@ -4415,8 +4415,9 @@ only: nil)` are passed over too; `(state = nil)`, `(*)` and `(*state,
 raises ArgumentError, as in CRuby.
 
 - What CyberTrain does with it: `Model#to_json` and `Relation#to_json` take
-  `**options` and refuse a name they do not know (rule 138, docs/design.md
-  D137).
+  `**options`, so that they are called inside a Hash or an Array, and raise
+  there: the state has not the options, and a column to leave out would be
+  written (rule 138, docs/design.md D137).
 - What would help: calling every `to_json` that takes one argument, or an
   error for one that does not.
 - Program: spikes/rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb.

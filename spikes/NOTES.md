@@ -2608,7 +2608,10 @@ decision, and 77 explicitly retires a workaround.
      Array takes `(state = nil)`, `(*)` or `(state = nil, **options)`. With
      keywords by name after a parameter (`(state = nil, only: nil)`) it is
      passed over without a word and the object's `to_s` is written, where
-     CRuby calls it: a test on CRuby does not show it (found 2026-12-28;
+     CRuby calls it: a test on CRuby does not show it. What it is given
+     there is a JSON::State, on both, without the options the caller gave
+     the Hash; Model#to_json raises for one (docs/design.md D137), and has
+     `**options` so that it is called and does (found 2026-12-28;
      rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb).
      Kept until docs/spinel-feedback.md BS is closed.
 

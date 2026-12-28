@@ -352,19 +352,52 @@ test "as_json and to_json take a record's options" do
   assert_equal "[{\"id\":2,\"caption\":\"Beta (2002)\"}]", Film.where(id: 2).to_json(only: :id, methods: :caption)
 end
 
-test "a relation and a record inside a Hash that is made JSON" do
-  assert_equal "{\"films\":[{\"id\":1,\"studio_id\":1,\"title\":\"Alpha\",\"year\":2001}]}", { films: Film.limit(1) }.to_json
-  assert_equal "{\"film\":{\"id\":3,\"studio_id\":null,\"title\":\"Gamma\",\"year\":null}}", { film: Film.find(3) }.to_json
-  # Options go by name: a Hash of them, passed over, would show every column.
+# The message to_json refuses `block` with, "" and the text it wrote when it
+# does not.
+def json_refusal
+  "wrote #{yield}"
+rescue ArgumentError => e
+  e.message
+end
+
+test "a record or a relation inside another value is refused as JSON, which could not leave a column out" do
+  film = Film.find(1)
+  films = Film.limit(1)
+  why = "to_json: a record or a relation inside another value does not get the options, so it could show a column that " \
+        "except: names; give its as_json: { posts: posts.as_json }.to_json, posts.as_json(except: [:token]).to_json"
+  assert_equal why, json_refusal { { film: film }.to_json }
+  assert_equal why, json_refusal { { film: film }.to_json(except: [:title]) }
+  assert_equal why, json_refusal { { films: films }.to_json }
+  assert_equal why, json_refusal { { films: films }.to_json(except: [:title]) }
+  assert_equal why, json_refusal { [film].to_json(except: [:title]) }
+  assert_equal why, json_refusal { films.to_a.to_json(except: [:title]) }
+  assert_equal why, json_refusal { [films].to_json }
+  assert_equal why, json_refusal { { a: [1, { film: film }] }.to_json }
+  assert_equal why, json_refusal { JSON.generate(film) }
+  assert_equal why, json_refusal { JSON.generate(films) }
+  assert_equal why, json_refusal { JSON.generate({ film: film }) }
+  assert_equal why, json_refusal { JSON.pretty_generate([film]) }
+  alpha = "{\"title\":\"Alpha\",\"year\":2001}"
+  assert_equal "{\"films\":[#{alpha}]}", { films: films.as_json(except: [:id, :studio_id]) }.to_json
+  assert_equal "[#{alpha}]", films.as_json(except: [:id, :studio_id]).to_json
+  assert_equal "[#{alpha}]", films.to_a.map { |f| f.as_json(except: [:id, :studio_id]) }.to_json
+end
+
+test "to_json of a record or a relation itself takes its options by name" do
+  assert_equal "{\"title\":\"Alpha\",\"year\":2001}", Film.find(1).to_json(except: [:id, :studio_id])
+  whole = "{\"id\":1,\"studio_id\":1,\"title\":\"Alpha\",\"year\":2001}"
+  assert_equal [whole, whole], [Film.find(1).to_json, Film.find(1).to_json(nil)]
+  assert_equal ["[#{whole}]", "[#{whole}]"], [Film.limit(1).to_json, Film.limit(1).to_json(nil)]
+  # A Hash of them, passed over, would show every column.
   assert_raises("ArgumentError") { Film.limit(1).to_json({ except: [:title] }) }
   assert_raises("ArgumentError") { Film.find(1).to_json({ except: [:title] }) }
   assert_raises("ArgumentError") { Film.find(1).to_json(expect: [:title]) }
-  assert_equal "[{\"id\":1,\"studio_id\":1,\"title\":\"Alpha\",\"year\":2001},null]", JSON.generate([Film.find(1), nil])
 end
 
 test "none and limit(0) ask no query" do
   before = statements
-  [Film.none, Film.limit(0), Film.where(year: 2002).none, Film.includes(:critiques).limit(0)].each do |empty|
+  [Film.none, Film.limit(0), Film.where(year: 2002).none, Film.includes(:critiques).limit(0),
+   Film.none.or(Film.none)].each do |empty|
     assert_equal 0, empty.to_a.size + empty.map(&:id).size + empty.first(2).size + empty.last(2).size
     assert_equal 0, empty.size + empty.count + empty.select { |f| f.id > 0 }.size
     assert empty.first.nil? && empty.last.nil? && empty.take.nil? && empty.second.nil? && empty.second_to_last.nil?
@@ -372,6 +405,7 @@ test "none and limit(0) ask no query" do
     refute empty.include?(Film.new)
   end
   assert_equal before, statements
+  assert_equal "1", ids_of(Film.none.or(Film.none).or(Film.where(id: 1)))
 end
 
 test "a list method that needs a block raises without one" do

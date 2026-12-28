@@ -2703,12 +2703,13 @@ module Cybertrain
     end
 
     # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
-    # takes {#as_json}'s options, by name.
-    # @param state [Object] what Ruby's json gives to a record it finds
-    #   inside a Hash or an Array; not read
+    # takes {#as_json}'s options, by name. A record inside a Hash or an
+    # Array goes in as its as_json: `{ article: @article.as_json }.to_json`.
+    # @param state [nil] what Ruby's json gives to a record it finds inside
+    #   another value, which raises
     # @return [String]
-    # @raise [ArgumentError] for the options in a Hash of their own, or one
-    #   {#as_json} does not have
+    # @raise [ArgumentError] for a record inside another value, for the
+    #   options in a Hash of their own, and for one {#as_json} does not have
     # @api public
     def to_json(state = nil, **options)
       Model.check_json_options(state, options)
@@ -2716,14 +2717,21 @@ module Cybertrain
                               Model.json_names(options[:methods]), options[:include]))
     end
 
-    # What to_json was given: `to_json({ except: [:token] })`, or a name
-    # misspelt, would else leave the token in. to_json takes `**options` and
-    # not each by its name, or Spinel's json would not call it for a record
-    # inside a Hash (spikes/NOTES.md rule 138).
+    # Refuses what would write a column that the caller left out:
+    # `to_json({ except: [:token] })`, a name misspelt, and a record inside
+    # another value, `{ user: user }.to_json(except: [:token])`: json gives it
+    # a state of its own and not the options. to_json takes `**options` and
+    # not each by its name, or Spinel's json would not call it there and write
+    # `"#<User>"` (spikes/NOTES.md rule 138).
     # @api private
     def self.check_json_options(state, options)
       if state.is_a?(Hash)
         raise ArgumentError, "to_json takes its options by name, without the braces: to_json(only: [:id])"
+      end
+      unless state.nil?
+        raise ArgumentError, "to_json: a record or a relation inside another value does not get the options, so it " \
+                             "could show a column that except: names; give its as_json: { posts: posts.as_json }" \
+                             ".to_json, posts.as_json(except: [:token]).to_json"
       end
 
       options.each_key do |name|

@@ -158,7 +158,7 @@ module Cybertrain
       to_a.map { |rec| rec.as_json(only: only, except: except, methods: methods, include: include) }
     end
 
-    # `state` as for Model#to_json.
+    # As Model#to_json: `{ posts: posts }.to_json` raises.
     def to_json(state = nil, **options)
       Model.check_json_options(state, options)
       JSON.generate(as_json(only: options[:only], except: options[:except], methods: options[:methods],
