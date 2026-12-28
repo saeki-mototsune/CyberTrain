@@ -269,8 +269,14 @@ module Cybertrain
               FixtureScan.refuse_fixture(path, k.entry_line, "#{table.name} has no column or belongs_to named #{name.inspect}")
             elsif association.polymorphic
               # docs/design.md D94: no `commentable: one (Post)` labels.
-              FixtureScan.refuse_fixture(path, k.entry_line, "#{name} is a polymorphic belongs_to: set #{name}_type " \
-                                                             "and #{name}_id instead")
+              type = association.foreign_type.empty? ? "#{name}_type" : association.foreign_type
+              key = association.foreign_key.empty? ? "#{name}_id" : association.foreign_key
+              FixtureScan.refuse_fixture(path, k.entry_line, "#{name} is a polymorphic belongs_to: set #{type} " \
+                                                             "and #{key} instead")
+            elsif !k.entry_null && !["", "id"].include?(association.primary_key)
+              FixtureScan.refuse_fixture(path, k.entry_line, "#{name} is matched by primary_key: " \
+                                                             "#{association.primary_key}, and a label gives an id: set " \
+                                                             "#{association.foreign_key.empty? ? "#{name}_id" : association.foreign_key} instead")
             else
               target = association.foreign_key.empty? ? "#{name}_id" : association.foreign_key
               unless k.entry_null

@@ -186,6 +186,18 @@ test "a belongs_to label must name a label of the parent's file, by Rails' id" d
   assert_equal "", refusal("comments.yml" => "a:\n  post: tpyo\n")
 end
 
+test "a label for a belongs_to matched by another column, or a polymorphic one, names the columns to set" do
+  root = app_copy("comments.yml" => "one:\n  post: first\n")
+  refused = lambda do |line|
+    File.write("#{root}/app/models/comment.rb", "class Comment < Cybertrain::Model\n  #{line}\nend\n")
+    assert_raises("ArgumentError") { scan_root(root) }
+  end
+  assert_equal "test/fixtures/comments.yml:2: post is matched by primary_key: title, and a label gives an id: set " \
+               "author instead", refused.call("belongs_to :post, primary_key: :title, foreign_key: :author")
+  assert_equal "test/fixtures/comments.yml:2: post is a polymorphic belongs_to: set author and post_id instead",
+               refused.call("belongs_to :post, polymorphic: true, foreign_type: :author")
+end
+
 test "an accessor that would replace a harness, Kernel or test-helper method is refused" do
   rows = scan_files("posts.yml" => "one:\n  title: x\n")
   helper = Cybertrain::Gen::TestHelperInfo.new("posts", "def", 4)
