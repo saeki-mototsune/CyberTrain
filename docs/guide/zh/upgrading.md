@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: aa119211cd14f06f0c72971976c4d8fcec3c9cac83206295d4fb9c98c67752b1
+source_sha256: f0efb253f989258f58f05ff187bebbb58fbc7f0e747e4bdbc37df6b1f772fc66
 ---
 # 升级
 
@@ -373,7 +373,7 @@ articles = Article.recent
 articles.where(draft: false) unless signed_in?   # 现在会显示草稿
 ```
 
-请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(draft: false)`。返回值可能被使用的地方，它不出声。所以，接收 relation 并收窄它的方法，例如其中有 `scope.where(...)` 的 `def visible(scope)`，请自己阅读：它们必须返回 relation，调用处也必须使用这个返回值。串联之前的 `dup` 不再需要，留着也可以。`page` 和 `keyset_page` 仍然收窄被调用的 relation 自身。
+请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声。所以，接收 relation 并收窄它的方法，例如其中有 `scope.where(...)` 的 `def visible(scope)`，请自己阅读：它们必须返回 relation，调用处也必须使用这个返回值。串联之前的 `dup` 不再需要，留着也可以。`page` 和 `keyset_page` 仍然收窄被调用的 relation 自身。
 
 `pluck(:id)`、`sum(:views)`、`maximum(:views)`、`group(:state).count` 和 `having` 现在与 Rails 的行为相同（[聚合](models.md#aggregates)）。`pluck_int`、`sum_int`、`count_by` 等带类型的读取方法仍然保留。以下各点 `cybertrain check` 不会报告，请搜索这些名字，并运行测试。
 

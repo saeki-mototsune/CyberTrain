@@ -1,5 +1,5 @@
 ---
-source_sha256: b29bd38581aa62136de0f89ee989df6c72f8d6fcec74dbc12889c773e3fbfee0
+source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -234,7 +234,7 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` trouve la deuxième ligne, et son `fix:` est `articles = articles.where(draft: false)`. Elle se tait là où quelque chose peut utiliser la réponse&nbsp;: à la fin d’une méthode, à celle d’un bloc ou d’une branche dont la valeur peut servir, et sur une valeur dont elle ne sait pas si c’est une relation.
+`relation-result-unused` trouve la deuxième ligne, et son `fix:` est `articles = articles.where(...)`. Elle se tait là où quelque chose peut utiliser la réponse&nbsp;: à la fin d’une méthode qui n’est ni une action ni un callback, à celle d’un bloc ou d’une branche dont la valeur peut servir, et sur une valeur dont elle ne sait pas si c’est une relation.
 
 ### Requêtes dans une boucle, et index
 

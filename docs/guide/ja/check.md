@@ -1,5 +1,5 @@
 ---
-source_sha256: b29bd38581aa62136de0f89ee989df6c72f8d6fcec74dbc12889c773e3fbfee0
+source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -234,7 +234,7 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` は二行目を見つけ、`fix:` に `articles = articles.where(draft: false)` を示します。返り値が使われるかもしれない箇所では何も言いません：メソッドの終わり、値が使われうるブロックや分岐の終わり、リレーションだと分からない値に対する呼び出しです。
+`relation-result-unused` は二行目を見つけ、`fix:` に `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません：アクションでもコールバックでもないメソッドの終わり、値が使われうるブロックや分岐の終わり、リレーションだと分からない値に対する呼び出しです。
 
 ### ループの中のクエリーとインデックス
 

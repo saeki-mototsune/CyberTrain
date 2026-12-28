@@ -233,7 +233,7 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` finds the second line, and its `fix:` is `articles = articles.where(draft: false)`. It says nothing where something may use the answer: at the end of a method, of a block or of a branch whose value may be used, and on a value that it does not know to be a relation.
+`relation-result-unused` finds the second line, and its `fix:` is `articles = articles.where(...)`. It says nothing where something may use the answer: at the end of a method that is no action or callback, of a block or of a branch whose value may be used, and on a value that it does not know to be a relation.
 
 ### Queries in a loop, and indexes
 

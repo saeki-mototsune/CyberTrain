@@ -1,5 +1,5 @@
 ---
-source_sha256: b29bd38581aa62136de0f89ee989df6c72f8d6fcec74dbc12889c773e3fbfee0
+source_sha256: ce0a412dbbdeafd6373e362c7f88f340c432af39e340c228e312676420e8eedf
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -234,7 +234,7 @@ articles.where(draft: false) unless signed_in?
 @articles = articles.to_a
 ```
 
-`relation-result-unused` 找出第二行，它的 `fix:` 是 `articles = articles.where(draft: false)`。返回值可能被使用的地方，它不出声：方法的末尾，值可能被使用的块或分支的末尾，以及它无法确定是 relation 的值。
+`relation-result-unused` 找出第二行，它的 `fix:` 是 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声：action 和回调以外的方法的末尾，值可能被使用的块或分支的末尾，以及它无法确定是 relation 的值。
 
 ### 循环中的查询与索引
 

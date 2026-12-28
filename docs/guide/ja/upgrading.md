@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: aa119211cd14f06f0c72971976c4d8fcec3c9cac83206295d4fb9c98c67752b1
+source_sha256: f0efb253f989258f58f05ff187bebbb58fbc7f0e747e4bdbc37df6b1f772fc66
 ---
 # アップグレード
 
@@ -373,7 +373,7 @@ articles = Article.recent
 articles.where(draft: false) unless signed_in?   # 今は下書きも表示される
 ```
 
-このような行は、見せてはならない行を隠していることが多いので、何よりも先に探してください。`cybertrain check` は `relation-result-unused` として報告し、書くべき行 `articles = articles.where(draft: false)` を示します。返り値が使われるかもしれない箇所では何も言いません。リレーションを受け取って絞るメソッド、たとえば中に `scope.where(...)` のある `def visible(scope)` は、自分で読んでください：そのメソッドはリレーションを返し、呼び出し側はその返り値を使う必要があります。つなぐ前の `dup` は要らなくなりましたが、残しても構いません。`page` と `keyset_page` は、今も呼び出したリレーション自体を絞ります。
+このような行は、見せてはならない行を隠していることが多いので、何よりも先に探してください。`cybertrain check` は `relation-result-unused` として報告し、書くべき行 `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません。リレーションを受け取って絞るメソッド、たとえば中に `scope.where(...)` のある `def visible(scope)` は、自分で読んでください：そのメソッドはリレーションを返し、呼び出し側はその返り値を使う必要があります。つなぐ前の `dup` は要らなくなりましたが、残しても構いません。`page` と `keyset_page` は、今も呼び出したリレーション自体を絞ります。
 
 `pluck(:id)`、`sum(:views)`、`maximum(:views)`、`group(:state).count`、`having` は、Rails と同じに動くようになりました（[集計](models.md#aggregates)）。`pluck_int`、`sum_int`、`count_by` などの型付きの読み出しは残っています。次の点は `cybertrain check` が報告しないので、名前で検索し、テストを実行して確かめてください。
 

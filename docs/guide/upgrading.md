@@ -827,7 +827,7 @@ articles.where(draft: false) unless signed_in?   # now the drafts are shown
 
 Look for these lines before anything else, since they often keep rows from people
 who must not see them. `cybertrain check` reports them as `relation-result-unused`
-with the line to write, `articles = articles.where(draft: false)`. It says nothing
+with the line to write, `articles = articles.where(...)`. It says nothing
 where something may use the answer. So read by hand the methods that take a
 relation and narrow it, as `def visible(scope)` with `scope.where(...)` in it: they
 must answer the relation, and their callers must use that answer. A `dup` before a

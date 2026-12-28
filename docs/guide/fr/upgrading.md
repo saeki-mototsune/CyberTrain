@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: aa119211cd14f06f0c72971976c4d8fcec3c9cac83206295d4fb9c98c67752b1
+source_sha256: f0efb253f989258f58f05ff187bebbb58fbc7f0e747e4bdbc37df6b1f772fc66
 ---
 # Mise à jour
 
@@ -410,7 +410,7 @@ articles = Article.recent
 articles.where(draft: false) unless signed_in?   # les brouillons sont maintenant montrés
 ```
 
-Cherchez ces lignes avant toute autre chose, car elles cachent souvent des lignes de la base à ceux qui ne doivent pas les voir. `cybertrain check` les signale sous le nom `relation-result-unused`, avec la ligne à écrire, `articles = articles.where(draft: false)`. Il se tait là où quelque chose peut utiliser la réponse. Lisez donc vous-même les méthodes qui prennent une relation et la restreignent, comme un `def visible(scope)` qui contient `scope.where(...)`&nbsp;: elles doivent répondre la relation, et leurs appelants doivent utiliser cette réponse. Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et `keyset_page` restreignent toujours la relation sur laquelle ils sont appelés.
+Cherchez ces lignes avant toute autre chose, car elles cachent souvent des lignes de la base à ceux qui ne doivent pas les voir. `cybertrain check` les signale sous le nom `relation-result-unused`, avec la ligne à écrire, `articles = articles.where(...)`. Il se tait là où quelque chose peut utiliser la réponse. Lisez donc vous-même les méthodes qui prennent une relation et la restreignent, comme un `def visible(scope)` qui contient `scope.where(...)`&nbsp;: elles doivent répondre la relation, et leurs appelants doivent utiliser cette réponse. Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et `keyset_page` restreignent toujours la relation sur laquelle ils sont appelés.
 
 `pluck(:id)`, `sum(:views)`, `maximum(:views)`, `group(:state).count` et `having` font maintenant ce qu’ils font dans Rails ([Agrégats](models.md#aggregates)). `pluck_int`, `sum_int`, `count_by` et les autres lecteurs typés restent. Cherchez les points suivants, que `cybertrain check` ne signale pas&nbsp;: recherchez les noms, et lancez les tests.
 
