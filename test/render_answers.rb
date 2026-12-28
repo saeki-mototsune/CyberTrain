@@ -81,6 +81,8 @@ class AnswersController < Cybertrain::Controller
     when "record json" then render @post, formats: :json, locals: { mark: "m" }
     when "records json" then render partial: @posts, formats: [:json], locals: { mark: "m" }, spacer_template: "rule"
     when "records none" then render []
+    when "records none spacer" then render partial: [], spacer_template: "no_such"
+    when "records spacer" then render @posts, locals: { mark: "m" }, spacer_template: "marked"
     when "records matched"
       respond_to { |format| format.json { render @posts, locals: { mark: "m" }, spacer_template: "rule" } }
     when "collection json" then render partial: "tag", formats: [:json], collection: [1, 2], as: :label
@@ -277,6 +279,9 @@ test "records take locals:, as: and spacer_template:" do
   assert_equal "200 text/html <note>One m</note>", answered("record locals")
   assert_equal "200 text/html <note>One m</note>", answered("partial record locals")
   assert_equal "200 text/html <note>One m</note><hr><note>Two m</note>", answered("records locals")
+  # The locals: are the spacer's too; without a record there is none.
+  assert_equal "200 text/html <article>One</article><i>m</i><article>Two &amp; more</article>", answered("records spacer")
+  assert_equal "200 text/html ", answered("records none spacer")
 end
 
 test "records and a collection in another format" do

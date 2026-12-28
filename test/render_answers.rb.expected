@@ -29,4 +29,4 @@ ok   head: the status, the headers' names and the location of a record
 ok   head has the type of the request's format, unless the status has no content
 ok   head refuses a line break in a header and a Hash for the status
 ok   render_to_string answers the text and leaves the response alone
-16 tests, 80 assertions, 0 failures
+16 tests, 82 assertions, 0 failures

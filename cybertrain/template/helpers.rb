@@ -129,7 +129,9 @@ module Cybertrain
       # @return [String]
       def records_html__render(records, one, locals, as_name, spacer, extension, interp, env)
         between = ""
-        between = partial_html("#{spacer}#{extension}", Cast.empty_hash, interp, env).to_s unless spacer.empty?
+        unless spacer.empty? || records.empty?
+          between = partial_html("#{spacer}#{extension}", locals, interp, env).to_s
+        end
         out = +""
         i = 0
         while i < records.size
