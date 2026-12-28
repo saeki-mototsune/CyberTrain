@@ -1,0 +1,5 @@
+ok   a clone without gen/ draws
+ok   a file that is broken is named with its line, and draws once it is corrected
+ok   a broken copy in gen/ stops nothing, nor does a broken file that nobody draws
+ok   a file's own paths are those of config/routes
+4 tests, 19 assertions, 0 failures
