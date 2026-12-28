@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 28fb7baf4e60659188504718093f791311c5f892575a7d5e9846bbe4ffca500b
+source_sha256: cfcf4fc64aa1172406bd81027053013bf8235dacea09e892f4e5a8b1fe3fd11e
 ---
 # Modèles et base de données
 
@@ -1227,7 +1227,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` prend `true`, `false` ou une clause (`lock("FOR SHARE")`) ; `lock!` refuse, comme Rails, un enregistrement qui a des changements à sauvegarder. `with_lock` rejoint une transaction déjà ouverte. Sur une relation verrouillée, les méthodes qui lisent des lignes les verrouillent&nbsp;: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids`, `exists?`, `any?`, `empty?`, `include?` et `in_batches`. `count`, `sum`, les autres agrégats et `group` ne verrouillent rien.
+`lock` prend `true`, `false` ou une clause (`lock("FOR SHARE")`) ; `lock!` refuse, comme Rails, un enregistrement qui a des changements à sauvegarder. `with_lock` rejoint une transaction déjà ouverte. Sur une relation verrouillée, les méthodes qui lisent des lignes les verrouillent&nbsp;: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids`, `exists?`, `any?`, `empty?`, `include?`, `in_batches` et `keyset_page`. `count`, `sum`, les autres agrégats et `group` ne verrouillent rien.
 
 Ce qui diffère de Rails :
 

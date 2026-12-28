@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 28fb7baf4e60659188504718093f791311c5f892575a7d5e9846bbe4ffca500b
+source_sha256: cfcf4fc64aa1172406bd81027053013bf8235dacea09e892f4e5a8b1fe3fd11e
 ---
 # 模型与数据库
 
@@ -699,7 +699,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` 接受 `true`、`false` 或一个子句（`lock("FOR SHARE")`）；`lock!` 与 Rails 一样拒绝有待保存变更的记录。`with_lock` 会加入已经打开的事务。对加了锁的 relation，读取行的方法会锁住这些行：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids`、`exists?`、`any?`、`empty?`、`include?` 和 `in_batches`。`count`、`sum` 等聚合以及 `group` 不加锁。
+`lock` 接受 `true`、`false` 或一个子句（`lock("FOR SHARE")`）；`lock!` 与 Rails 一样拒绝有待保存变更的记录。`with_lock` 会加入已经打开的事务。对加了锁的 relation，读取行的方法会锁住这些行：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids`、`exists?`、`any?`、`empty?`、`include?`、`in_batches` 和 `keyset_page`。`count`、`sum` 等聚合以及 `group` 不加锁。
 
 与 Rails 的不同：
 

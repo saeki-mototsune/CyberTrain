@@ -304,7 +304,8 @@ test "lock counts for every reader of rows" do
   { "to_a" => -> { bad.to_a }, "pluck" => -> { bad.pluck(:id) }, "pluck_int" => -> { bad.pluck_int(:id) },
     "pluck_str" => -> { bad.pluck_str(:title) }, "pick" => -> { bad.pick(:id, :title) }, "ids" => -> { bad.ids },
     "exists?" => -> { bad.exists? }, "take" => -> { bad.take }, "first" => -> { bad.first },
-    "find_each" => -> { bad.find_each { |film| film } }, "in_batches" => -> { bad.in_batches { |batch| batch } } }.each do |name, call|
+    "find_each" => -> { bad.find_each { |film| film } }, "in_batches" => -> { bad.in_batches { |batch| batch } },
+    "keyset_page" => -> { bad.dup.keyset_page(per: 2) } }.each do |name, call|
     assert_includes "#{name}: #{assert_raises("Cybertrain::DB::Error") { call.call }}", "FOR NOTHING"
   end
   # A row that another process holds is skipped.
@@ -316,6 +317,9 @@ test "lock counts for every reader of rows" do
     assert_equal [ids[1]], free.pluck(:id)
     assert_equal [ids[1]], free.ids
     assert_equal ids[1], free.limit(1).pick(:id)
+    page = free.dup
+    page.keyset_page(per: 1)
+    assert_equal [ids[1]], page.map { |f| f.id }
   end
   holder.exec_script("ROLLBACK")
   holder.close

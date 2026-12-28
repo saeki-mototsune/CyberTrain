@@ -147,7 +147,8 @@ FILM_CALLS = {
   },
   "==" => lambda {
     first = Film.where(id: [1, 2]).order(:id)
-    same = [first == Film.limit(2), first == [Film.find(1), Film.find(2)], first == Film.all, first == [Film.find(1)]]
+    same = [first == Film.limit(2), first == [Film.find(1), Film.find(2)], first == Film.all, first == [Film.find(1)],
+            first == [Film.find(2), Film.find(1)], first == Film.where(id: [1, 2]).order(id: :desc)]
     "#{same.join(" ")} #{first == first} #{first != Film.limit(2)}"
   },
   "tally" => -> { Film.joins(:critiques).tally.map { |f, count| "#{f.id}: #{count}" }.join(", ") },
@@ -181,7 +182,7 @@ FILM_ANSWERS = {
   "including" => "2 3 1", "intersect?" => "true false", "zip" => "14 23 32 41, 17 2nil, 135 246", "entries" => "1 2 3 4",
   "to_ary" => "2 1, 1 2, 1 2", "records" => "1 2 3 4",
   "join" => "\"\" 2", "cycle" => "Alpha Beta Alpha Beta",
-  "==" => "true true false false true false", "tally" => "1: 2, 2: 1",
+  "==" => "true true false false false false true false", "tally" => "1: 2, 2: 1",
   "compact" => "1 2 3 4", "compact_blank" => "1 2 3 4", "length" => "4 2", "include?" => "true false",
   "member?" => "true false", "exclude?" => "false true", "blank?" => "false true", "present?" => "true false",
   "presence" => "true 2", "as_json" => "[{\"id\":1,\"title\":\"Alpha\"},{\"id\":2,\"title\":\"Beta\"}]",
@@ -353,6 +354,26 @@ test "a second to_a asks again, as nothing is kept; == compares the records" do
   before = statements
   assert loaded == loaded.to_a
   assert_equal 0, statements - before
+end
+
+# Whatever it holds, so that the compiled program compares boxed values.
+def held(value) = [value, 1, "a", nil].first
+
+test "== of relations held as anything, and in an Array; as a Hash's key each is itself alone" do
+  films = Film.where(id: [1, 2]).order(:id)
+  same = Film.limit(2)
+  records = [Film.find(1), Film.find(2)]
+  assert held(films) == held(same)
+  assert held(films) == held(records)
+  assert !(held(films) == held(records.reverse))
+  assert !(held(films) == held("1 2")) && !(held(films) == held(nil))
+  assert [films].include?(same)
+  assert !([films].include?(Film.none))
+  assert records == same
+  assert !(records.reverse == same)
+  keys = { films => "films", same => "same" }
+  assert_equal [2, "films", "same"], [keys.size, keys[films], keys[same]]
+  assert !keys.key?(films.dup)
 end
 
 test "a scope that answers nil is another relation, which a page does not cut" do

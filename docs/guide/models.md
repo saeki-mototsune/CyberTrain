@@ -1214,8 +1214,8 @@ end                                        # => the block's value
 refuses a record with changes to save, as Rails does. `with_lock` joins a
 transaction already open. The methods that read rows of a locked relation lock
 them: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`,
-`pick`, `ids`, `exists?`, `any?`, `empty?`, `include?` and `in_batches`. `count`,
-`sum`, the other aggregates and `group` do not.
+`pick`, `ids`, `exists?`, `any?`, `empty?`, `include?`, `in_batches` and
+`keyset_page`. `count`, `sum`, the other aggregates and `group` do not.
 
 What differs from Rails:
 

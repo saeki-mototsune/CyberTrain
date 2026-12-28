@@ -6,6 +6,7 @@ ok   select, find and count take columns, ids or a block
 ok   what select of columns answers has a relation's own finders
 ok   a scope or a class method that ends in select answers a relation
 ok   a second to_a asks again, as nothing is kept; == compares the records
+ok   == of relations held as anything, and in an Array; as a Hash's key each is itself alone
 ok   a scope that answers nil is another relation, which a page does not cut
 ok   include? asks by the id, once
 ok   as_json and to_json take a record's options
@@ -17,4 +18,4 @@ ok   first(n) and last(n) sort by the id when the relation has no order
 ok   blocks: return, break, next, numbered parameters, one in another
 ok   a method that takes a relation or an Array calls the same names on both
 ok   records are the same key by class and id
-19 tests, 261 assertions, 0 failures
+20 tests, 271 assertions, 0 failures
