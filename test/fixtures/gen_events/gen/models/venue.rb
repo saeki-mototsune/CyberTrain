@@ -70,10 +70,13 @@ class VenueRelation < Cybertrain::Relation
       loaded = Array.new(0) { Event.new }
       groups = { 0 => Array.new(0) { Event.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Event.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class VenueRelation < Cybertrain::Relation
           key = found[j].venue_id
           list = groups[key]
           unless list.nil?
+            found[j].venue_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class VenueRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("events")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "venue", "events")
+      VenueRelation.new("venues").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "venue")
       EventRelation.new("events").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -315,6 +322,7 @@ class Venue < Cybertrain::Model
   def events
     rel = EventRelation.new("events").where(venue_id: @id)
     rel.association_owner!(self, "events", false)
+    rel.association_inverse!("venue")
     return rel if @events_preloaded.nil?
 
     rel.preloaded(@events_preloaded)

@@ -100,6 +100,14 @@ class FilmRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "studio"
+      rec.studio_preload!(owner) if owner.is_a?(Studio) && !rec.attribute_missing?("studio_id") && rec.studio_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -145,10 +153,13 @@ class FilmRelation < Cybertrain::Relation
       loaded = Array.new(0) { Critique.new }
       groups = { 0 => Array.new(0) { Critique.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Critique.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -159,6 +170,7 @@ class FilmRelation < Cybertrain::Relation
           key = found[j].film_id
           list = groups[key]
           unless list.nil?
+            found[j].film_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -172,16 +184,22 @@ class FilmRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("critiques")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "film", "critiques")
+      FilmRelation.new("films").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "film")
       CritiqueRelation.new("critiques").preload_nested(loaded, subs) unless subs.empty?
     when :castings
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Casting.new }
       groups = { 0 => Array.new(0) { Casting.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Casting.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -192,6 +210,7 @@ class FilmRelation < Cybertrain::Relation
           key = found[j].film_id
           list = groups[key]
           unless list.nil?
+            found[j].film_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -205,16 +224,22 @@ class FilmRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("castings")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "film", "castings")
+      FilmRelation.new("films").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "film")
       CastingRelation.new("castings").preload_nested(loaded, subs) unless subs.empty?
     when :posters
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Poster.new }
       groups = { 0 => Array.new(0) { Poster.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Poster.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -226,6 +251,7 @@ class FilmRelation < Cybertrain::Relation
           key = found[j].showable_id
           list = groups[key]
           unless list.nil?
+            found[j].showable_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -239,6 +265,9 @@ class FilmRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("posters")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "showable", "posters")
+      FilmRelation.new("films").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "showable")
       PosterRelation.new("posters").preload_nested(loaded, subs) unless subs.empty?
     when :genres
       keys = Array.new(0) { 0 }
@@ -663,6 +692,7 @@ class Film < Cybertrain::Model
   def critiques
     rel = CritiqueRelation.new("critiques").where(film_id: @id)
     rel.association_owner!(self, "critiques", false)
+    rel.association_inverse!("film")
     return rel if @critiques_preloaded.nil?
 
     rel.preloaded(@critiques_preloaded)
@@ -676,6 +706,7 @@ class Film < Cybertrain::Model
   def castings
     rel = CastingRelation.new("castings").where(film_id: @id)
     rel.association_owner!(self, "castings", false)
+    rel.association_inverse!("film")
     return rel if @castings_preloaded.nil?
 
     rel.preloaded(@castings_preloaded)
@@ -689,6 +720,7 @@ class Film < Cybertrain::Model
   def posters
     rel = PosterRelation.new("posters").where(showable_type: "Film", showable_id: @id)
     rel.association_owner!(self, "posters", false)
+    rel.association_inverse!("showable")
     return rel if @posters_preloaded.nil?
 
     rel.preloaded(@posters_preloaded)

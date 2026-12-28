@@ -92,10 +92,13 @@ class RbAlbumRelation < Cybertrain::Relation
       loaded = Array.new(0) { RbTrack.new }
       groups = { 0 => Array.new(0) { RbTrack.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { RbTrack.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -106,6 +109,7 @@ class RbAlbumRelation < Cybertrain::Relation
           key = found[j].rb_album_id
           list = groups[key]
           unless list.nil?
+            found[j].rb_album_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -119,15 +123,21 @@ class RbAlbumRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("rb_tracks")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "rb_album", "rb_tracks")
+      RbAlbumRelation.new("rb_albums").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_album")
       RbTrackRelation.new("rb_tracks").preload_nested(loaded, subs) unless subs.empty?
     when :rb_cover
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { RbCover.new }
       index = { 0 => RbCover.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -137,6 +147,7 @@ class RbAlbumRelation < Cybertrain::Relation
         while j < found.size
           key = found[j].rb_album_id
           unless index.key?(key)
+            found[j].rb_album_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -150,16 +161,22 @@ class RbAlbumRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("rb_cover")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "rb_album", "rb_cover")
+      RbAlbumRelation.new("rb_albums").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_album")
       RbCoverRelation.new("rb_covers").preload_nested(loaded, subs) unless subs.empty?
     when :rb_taggings
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { RbTagging.new }
       groups = { 0 => Array.new(0) { RbTagging.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { RbTagging.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -170,6 +187,7 @@ class RbAlbumRelation < Cybertrain::Relation
           key = found[j].rb_album_id
           list = groups[key]
           unless list.nil?
+            found[j].rb_album_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -183,6 +201,9 @@ class RbAlbumRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("rb_taggings")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "rb_album", "rb_taggings")
+      RbAlbumRelation.new("rb_albums").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_album")
       RbTaggingRelation.new("rb_taggings").preload_nested(loaded, subs) unless subs.empty?
     when :rb_genres
       keys = Array.new(0) { 0 }
@@ -627,6 +648,7 @@ class RbAlbum < Cybertrain::Model
   def rb_tracks
     rel = RbTrackRelation.new("rb_tracks").where(rb_album_id: @id)
     rel.association_owner!(self, "rb_tracks", false)
+    rel.association_inverse!("rb_album")
     return rel if @rb_tracks_preloaded.nil?
 
     rel.preloaded(@rb_tracks_preloaded)
@@ -640,7 +662,9 @@ class RbAlbum < Cybertrain::Model
   def rb_cover
     return @rb_cover_record if @rb_cover_loaded
 
-    RbCover.find_by(rb_album_id: @id)
+    found = RbCover.find_by(rb_album_id: @id)
+    found.rb_album_preload!(self) unless found.nil?
+    found
   end
 
   def rb_cover_preload!(found)
@@ -652,6 +676,7 @@ class RbAlbum < Cybertrain::Model
   def rb_taggings
     rel = RbTaggingRelation.new("rb_taggings").where(rb_album_id: @id)
     rel.association_owner!(self, "rb_taggings", false)
+    rel.association_inverse!("rb_album")
     return rel if @rb_taggings_preloaded.nil?
 
     rel.preloaded(@rb_taggings_preloaded)

@@ -94,6 +94,14 @@ class EventRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "venue"
+      rec.venue_preload!(owner) if owner.is_a?(Venue) && !rec.attribute_missing?("venue_id") && rec.venue_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -138,10 +146,13 @@ class EventRelation < Cybertrain::Relation
       loaded = Array.new(0) { Slot.new }
       groups = { 0 => Array.new(0) { Slot.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Slot.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -152,6 +163,7 @@ class EventRelation < Cybertrain::Relation
           key = found[j].event_id
           list = groups[key]
           unless list.nil?
+            found[j].event_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -165,15 +177,21 @@ class EventRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("slots")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "event", "slots")
+      EventRelation.new("events").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "event")
       SlotRelation.new("slots").preload_nested(loaded, subs) unless subs.empty?
     when :badge
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Badge.new }
       index = { 0 => Badge.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -183,6 +201,7 @@ class EventRelation < Cybertrain::Relation
         while j < found.size
           key = found[j].event_id
           unless index.key?(key)
+            found[j].event_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -196,6 +215,9 @@ class EventRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("badge")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "event", "badge")
+      EventRelation.new("events").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "event")
       BadgeRelation.new("badges").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -1095,6 +1117,7 @@ class Event < Cybertrain::Model
   def slots
     rel = SlotRelation.new("slots").where(event_id: @id)
     rel.association_owner!(self, "slots", false)
+    rel.association_inverse!("event")
     return rel if @slots_preloaded.nil?
 
     rel.preloaded(@slots_preloaded)
@@ -1108,7 +1131,9 @@ class Event < Cybertrain::Model
   def badge
     return @badge_record if @badge_loaded
 
-    Badge.find_by(event_id: @id)
+    found = Badge.find_by(event_id: @id)
+    found.event_preload!(self) unless found.nil?
+    found
   end
 
   def badge_preload!(found)

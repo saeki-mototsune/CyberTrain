@@ -27,6 +27,10 @@ module Cybertrain
     # as: :<name>` towards it, with their `target_tables`); a has_many or
     # has_one with `as:` matches its children by `type_value`, this model's
     # class name, as well as by the key.
+    #
+    # `primary_key` is the column the foreign key holds the value of ("id"
+    # but for `primary_key:`): this table's for a has_many or has_one, the
+    # parent's for a belongs_to.
     class AssociationPlan
       attr_reader :kind, :name, :model, :target_table, :foreign_key, :fk_null, :fk_integer, :dependent, :optional,
                   :counter_cache, :counter_column, :declared, :notes, :type_column, :type_null, :type_value, :targets,
@@ -58,11 +62,59 @@ module Cybertrain
         @singular = false
         @delegated = false
         @inverse = ""
+        @primary_key = "id"
+        @pk_null = false
+        @pk_integer = true
+        @declaration = AssociationInfo.new("", kind, name, "", "", :none, false, false, 0)
+        @inverse_belongs_to = ""
+        @inverse_read = false
+        @inverse_ones = Array.new(0) { ["", ""] }
       end
 
       # For a has_many or has_one: the children's belongs_to that leads
       # back, "" when they have none (ModelValidation.assign_inverses).
       attr_reader :inverse
+
+      # The line it was read from; one without options for an association
+      # that the schema's foreign keys give.
+      attr_reader :declaration
+
+      def set_declaration(info)
+        @declaration = info
+        nil
+      end
+
+      attr_reader :primary_key, :pk_null, :pk_integer
+
+      def set_primary_key(column, null, integer)
+        @primary_key = column
+        @pk_null = null
+        @pk_integer = integer
+        nil
+      end
+
+      # Whether the keys are matched as text: one of the two columns of a
+      # `primary_key:` holds no integers.
+      def text_key? = @primary_key != "id" && !(@pk_integer && @fk_integer)
+
+      # Rails' inverses (ModelValidation.link_inverses). Of a has_many or
+      # has_one: the children's belongs_to that is given this record, "" for
+      # none. Of a belongs_to: whether a has_many gives it its record, and
+      # for each parent model whose has_one gets this record the model and
+      # that has_one's name.
+      attr_reader :inverse_belongs_to, :inverse_ones
+
+      def inverse_read? = @inverse_read
+
+      def set_inverse_belongs_to(name)
+        @inverse_belongs_to = name
+        nil
+      end
+
+      def inverse_read!
+        @inverse_read = true
+        nil
+      end
 
       def set_inverse(name)
         @inverse = name
@@ -131,7 +183,8 @@ module Cybertrain
 
     # How a `has_many :x, through: :via` reaches its records (docs/design.md
     # D93): the owner's key (`owner_key`, "" for its id: `via` is a has_many
-    # or has_one; else the foreign key a belongs_to `via` reads), matched
+    # or has_one; else the foreign key a belongs_to `via` reads, or the
+    # `primary_key:` of a has_many or has_one), matched
     # against `middle_key` on `middle_table` (the via's foreign key, or "id"),
     # whose `middle_link` column (the source belongs_to's foreign key, or
     # "id") is matched against `target_link` on the target table ("id", or
@@ -160,9 +213,19 @@ module Cybertrain
         @target_link = "id"
         @target_link_null = false
         @target_link_integer = true
+        @text = false
       end
 
       def self.none = ThroughPath.new("", "", "", "")
+
+      # Whether its keys are matched as text: a `primary_key:` is on the way
+      # and one of the columns holds no integers.
+      def text? = @text
+
+      def match_text!
+        @text = true
+        nil
+      end
 
       # A belongs_to via: the owner's foreign key, matched against the
       # middle's id.
@@ -599,8 +662,107 @@ module Cybertrain
           validated.assign_sti_subclasses(sti_subclasses_of(validated, definition, infos, places))
           out << validated
         end
-        out.each { |validated| assign_inverses(validated, out) unless validated.nested.empty? }
+        out.each do |validated|
+          assign_inverses(validated, out) unless validated.nested.empty?
+          link_inverses(validated, out)
+        end
         out
+      end
+
+      # The model of one table, with these view methods and scopes, its
+      # associations linked to those of the others.
+      def self.validate_one(table, definition, view_methods, scopes, infos)
+        one = validate_table(table, definition, view_methods, scopes, infos, SchemaPlaces.absent)
+        all = [one]
+        ModelNaming.modelled_tables(definition).each do |other|
+          next if other.name == table.name
+
+          begin
+            all << validate_table(other, definition, Array.new(0) { "" }, no_scopes, infos, SchemaPlaces.absent)
+          rescue ModelScan::Error, ArgumentError
+            # What it refuses is that table's.
+          end
+        end
+        all.each { |validated| link_inverses(validated, all) }
+        one
+      end
+
+      # Finds the inverse of each association, as Rails: the one that
+      # `inverse_of:` names, else the one of the other model that is named
+      # after this one (or the `as:`) and has the same key, when neither
+      # line gives a foreign_key: or `inverse_of: false` and neither goes
+      # through another. Only a belongs_to and a has_one can be given a
+      # record: a has_many keeps none.
+      def self.link_inverses(validated, all)
+        validated.plans.each do |plan|
+          info = plan.declaration
+          case info.inverse_use
+          when :named
+            models = plan.polymorphic? ? plan.targets : [plan.model]
+            models.each { |model| link_inverse(validated, plan, named_inverse(validated, plan, model, all), model) }
+          when :automatic
+            next if plan.polymorphic? || !invertible?(plan)
+
+            name = info.as_name
+            name = Inflector.underscore(validated.model.split("::").last.to_s) if name == ""
+            back = plan_named(plan.model, name, all)
+            next if back.nil? || !invertible?(back) || back.declaration.inverse_use == :never
+
+            link_inverse(validated, plan, back, plan.model) if inverse_pair?(validated, plan, back)
+          end
+        end
+        nil
+      end
+
+      def self.link_inverse(validated, plan, back, model)
+        return nil if plan.through?
+
+        if plan.kind == :belongs_to
+          # A text key finds its parent by the id it casts to ("1x"), whose
+          # has_one does not read it.
+          return nil if plan.primary_key == "id" && !plan.fk_integer
+
+          plan.inverse_ones << [model, back.name] if back.kind == :has_one
+        else
+          plan.set_inverse_belongs_to(back.name)
+          back.inverse_read! if plan.kind == :has_many
+        end
+        nil
+      end
+
+      # Whether Rails looks for an inverse of the association by its name.
+      def self.invertible?(plan) = !plan.through? && plan.declaration.foreign_key == ""
+
+      # The association of `model` that `inverse_of:` names; raises
+      # ModelScan::Error when there is none or it does not lead back.
+      def self.named_inverse(validated, plan, model, all)
+        info = plan.declaration
+        at = "#{info.file}:#{info.line}: #{info.kind} :#{plan.name}: "
+        back = plan_named(model, info.inverse_of, all)
+        raise ModelScan::Error, at + "inverse_of: #{model} has no association #{info.inverse_of}" if back.nil?
+        return back if plan.through? || inverse_pair?(validated, plan, back)
+
+        raise ModelScan::Error, at + "inverse_of: #{model}##{back.name} does not lead back to #{validated.model} by " \
+                                     "the same key; name the association that does, or write inverse_of: false"
+      end
+
+      def self.plan_named(model, name, all)
+        all.each do |validated|
+          next unless validated.model == model
+
+          validated.plans.each { |plan| return plan if plan.name == name }
+        end
+        nil
+      end
+
+      # Whether back, an association of plan's model, reads plan's keys the
+      # other way.
+      def self.inverse_pair?(validated, plan, back)
+        return false if back.through? || (plan.kind == :belongs_to) == (back.kind == :belongs_to)
+        return false unless back.foreign_key == plan.foreign_key && back.type_column == plan.type_column
+        return false unless back.primary_key == plan.primary_key
+
+        back.polymorphic? ? back.targets.include?(validated.model) : back.model == validated.model
       end
 
       # Finds the belongs_to by which nested records reach the parent that
@@ -2292,24 +2454,34 @@ module Cybertrain
           raise ModelScan::Error, at + "the source #{via.model}##{source.name} is a polymorphic association (D94); a " \
                                        "through over one is not supported"
         end
+        if a.class_name != "" && a.class_name != source.model
+          raise ModelScan::Error, at + "class_name: the source #{via.model}##{source.name} is a #{source.model}; " \
+                                       "remove class_name: or set source:"
+        end
         path = ThroughPath.new(via.name, source.name, via.model, middle.name)
         if via.kind == :belongs_to
           path.set_owner_key(via.foreign_key, via.fk_null, via.fk_integer)
+          path.set_middle_key(via.primary_key, via.pk_null, via.pk_integer)
         else
+          path.set_owner_key(via.primary_key, via.pk_null, via.pk_integer) unless via.primary_key == "id"
           path.set_middle_key(via.foreign_key, via.fk_null, via.fk_integer)
         end
         if source.kind == :belongs_to
           path.set_middle_link(source.foreign_key, source.fk_null, source.fk_integer)
+          path.set_target_link(source.primary_key, source.pk_null, source.pk_integer)
         else
+          path.set_middle_link(source.primary_key, source.pk_null, source.pk_integer)
           path.set_target_link(source.foreign_key, source.fk_null, source.fk_integer)
         end
+        path.match_text! if via.text_key? || source.text_key?
         notes = Array.new(0) { "" }
         notes << "# has_many :#{a.name}, through: :#{via.name}, source: :#{source.name} (#{via.model}##{source.name})"
         notes << ModelNaming.shadow_note("has_many reader", a.name) if Ident.shadowing_column?(a.name)
-        plan = AssociationPlan.new(:has_many, a.name, source.model, source.target_table, "", false, true, :none, true,
-                                   false, "", true, notes)
+        plan = AssociationPlan.new(:has_many, a.name, source.model, source.target_table, "", false, true, a.dependent,
+                                   true, false, "", true, notes)
         plan.set_through_path(path)
         plan.singular! if a.kind == :has_one
+        plan.set_declaration(a)
         plan
       end
 
@@ -2352,10 +2524,17 @@ module Cybertrain
 
       # The foreign key column a declaration uses: its foreign_key, else
       # belongs_to `author` -> author_id (on this table), has_many / has_one
-      # -> `<singular of this table>_id` (on the children's table).
-      def self.declared_key(a, table)
+      # -> that of the association `inverse_of:` names, or `<singular of
+      # this table>_id` (on the children's table).
+      def self.declared_key(a, table, infos)
         return a.foreign_key if a.foreign_key != ""
         return a.as_name + "_id" if a.as_name != ""
+        if a.kind != :belongs_to && a.inverse_use == :named
+          associations_for(declared_class(a), infos).each do |back|
+            return back.foreign_key if back.name == a.inverse_of && back.foreign_key != ""
+          end
+          return a.inverse_of + "_id"
+        end
 
         a.kind == :belongs_to ? a.name + "_id" : Inflector.singularize(table.name) + "_id"
       end
@@ -2368,7 +2547,7 @@ module Cybertrain
         associations_for(ModelNaming.model_class_name(parent.name), infos).each do |h|
           next unless h.kind == :has_many && h.through_name == "" &&
             declared_class(h) == ModelNaming.model_class_name(child.name)
-          return h.name + "_count" if declared_key(h, parent) == fk
+          return h.name + "_count" if declared_key(h, parent, infos) == fk
         end
         child.name + "_count"
       end
@@ -2388,10 +2567,14 @@ module Cybertrain
           raise ModelScan::Error, at + "#{cls} is not a model (no table of db/schema.rb generates it); set class_name:"
         end
 
-        fk = declared_key(a, table)
+        fk = declared_key(a, table, infos)
         owner = a.kind == :belongs_to ? table : target
         column = owner.column(fk)
         if column.nil?
+          if a.inverse_use == :named && a.foreign_key == ""
+            raise ModelScan::Error, at + "inverse_of: #{cls} has no association #{a.inverse_of} with a column " \
+                                         "#{owner.name}.#{fk}; set foreign_key:"
+          end
           fix = a.as_name == "" ? "set foreign_key:" : "t.references :#{a.as_name}, polymorphic: true creates it"
           raise ModelScan::Error, at + "no column #{owner.name}.#{fk} for its foreign key; #{fix}"
         end
@@ -2423,11 +2606,13 @@ module Cybertrain
         end
         plan.set_touch(a.touch)
         plan.set_fk_text(column.type == :string || column.type == :text)
+        plan.set_declaration(a)
+        assign_primary_key(plan, a, at, a.kind == :belongs_to ? target : table)
         return plan if a.as_name == ""
 
         # `as: :commentable`: the children's commentable_type holds this
         # model's class name (D94).
-        type_column = polymorphic_type_column(at, target, a.as_name)
+        type_column = polymorphic_type_column(at, target, a.as_name, a.foreign_type)
         if a.dependent == :nullify && type_column.null == false
           raise ModelScan::Error, at + "dependent: :nullify needs #{target.name}.#{type_column.name} to be nullable"
         end
@@ -2436,30 +2621,51 @@ module Cybertrain
         plan
       end
 
-      # `table`'s `<name>_type` column, a string or text; raises
-      # ModelScan::Error (prefixed with `at`) otherwise.
-      def self.polymorphic_type_column(at, table, name)
-        column = table.column(name + "_type")
+      # The `primary_key:` of a line, a column of `table`.
+      def self.assign_primary_key(plan, a, at, table)
+        return nil if a.primary_key == "" || a.primary_key == "id"
+
+        column = table.column(a.primary_key)
+        raise ModelScan::Error, at + "primary_key: no column #{table.name}.#{a.primary_key}" if column.nil?
+        unless [:integer, :string, :text].include?(column.type)
+          raise ModelScan::Error, at + "primary_key: #{table.name}.#{a.primary_key} is a #{column.type}; it takes an " \
+                                       "integer, string or text column"
+        end
+        if a.counter_cache
+          raise ModelScan::Error, at + "counter_cache: is not supported with primary_key:; count in an after_create " \
+                                       "and an after_destroy"
+        end
+        plan.set_primary_key(column.name, column.null, column.type == :integer)
+        nil
+      end
+
+      # `table`'s type column, `<name>_type` or the one `foreign_type:`
+      # gives, a string or text; raises ModelScan::Error (prefixed with
+      # `at`) otherwise.
+      def self.polymorphic_type_column(at, table, name, given = "")
+        wanted = given == "" ? name + "_type" : given
+        column = table.column(wanted)
         if column.nil? || (column.type != :string && column.type != :text)
-          raise ModelScan::Error, at + "no string column #{table.name}.#{name}_type for the class name " \
+          raise ModelScan::Error, at + "no string column #{table.name}.#{wanted} for the class name " \
                                        "(t.references :#{name}, polymorphic: true creates it)"
         end
         column
       end
 
       # A declared `belongs_to :x, polymorphic: true` (D94): the columns
-      # x_type and x_id on `table`, and the parent models every scanned
+      # x_type and x_id on `table` (or foreign_type: and foreign_key:), and the parent models every scanned
       # model file names with `has_many` / `has_one ..., as: :x` towards
       # this model, in scan order. The reader can answer only those (its
       # `case` over the type column is what Spinel types it by), so a
       # declaration that no model answers stops the generator.
       def self.polymorphic_plan(table, definition, infos, a, taken, assoc_names)
         at = "#{a.file}:#{a.line}: belongs_to :#{a.name}: "
-        id_column = table.column(a.name + "_id")
-        raise ModelScan::Error, at + "no column #{table.name}.#{a.name}_id for its key " \
+        key = declared_key(a, table, infos)
+        id_column = table.column(key)
+        raise ModelScan::Error, at + "no column #{table.name}.#{key} for its key " \
                                      "(t.references :#{a.name}, polymorphic: true creates it)" if id_column.nil?
 
-        type_column = polymorphic_type_column(at, table, a.name)
+        type_column = polymorphic_type_column(at, table, a.name, a.foreign_type)
         if owned?(a.name, taken, assoc_names)
           raise ModelScan::Error, at + "the reader #{a.name} is taken (a column, another association, a " \
                                        "Cybertrain::Model method or a Ruby keyword); rename the association"
@@ -2500,6 +2706,7 @@ module Cybertrain
         plan = AssociationPlan.new(:belongs_to, a.name, "", "", id_column.name, id_column.null,
                                    id_column.type == :integer, a.dependent, a.optional, false, "", true, notes)
         plan.polymorphic!(type_column.name, type_column.null, "", targets, target_tables)
+        plan.set_declaration(a)
         unless a.delegated_types.empty?
           plan.delegated!
           a.delegated_types.each do |t|
@@ -2565,7 +2772,7 @@ module Cybertrain
             child = table_for_model(definition, info.class_name)
             next if child.nil?
 
-            name = counter_column(child, declared_key(a, child), table, infos)
+            name = counter_column(child, declared_key(a, child, infos), table, infos)
             out << name unless table.column(name).nil? || out.include?(name)
           end
         end

@@ -75,6 +75,14 @@ class MarkRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "markable"
+      rec.markable_preload!(owner) if owner.is_a?(Author) && !rec.attribute_missing?("markable_id") && !rec.attribute_missing?("markable_type") && rec.markable_type == "Author" && rec.markable_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

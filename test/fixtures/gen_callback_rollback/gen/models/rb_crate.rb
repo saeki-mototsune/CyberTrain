@@ -70,10 +70,13 @@ class RbCrateRelation < Cybertrain::Relation
       loaded = Array.new(0) { RbDisc.new }
       groups = { 0 => Array.new(0) { RbDisc.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { RbDisc.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class RbCrateRelation < Cybertrain::Relation
           key = found[j].rb_crate_id
           list = groups[key]
           unless list.nil?
+            found[j].rb_crate_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class RbCrateRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("rb_discs")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "rb_crate", "rb_discs")
+      RbCrateRelation.new("rb_crates").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_crate")
       RbDiscRelation.new("rb_discs").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -326,6 +333,7 @@ class RbCrate < Cybertrain::Model
   def rb_discs
     rel = RbDiscRelation.new("rb_discs").where(rb_crate_id: @id)
     rel.association_owner!(self, "rb_discs", false)
+    rel.association_inverse!("rb_crate")
     return rel if @rb_discs_preloaded.nil?
 
     rel.preloaded(@rb_discs_preloaded)

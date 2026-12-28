@@ -126,10 +126,13 @@ class PersonRelation < Cybertrain::Relation
       loaded = Array.new(0) { Note.new }
       groups = { 0 => Array.new(0) { Note.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Note.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -140,6 +143,7 @@ class PersonRelation < Cybertrain::Relation
           key = found[j].person_id
           list = groups[key]
           unless list.nil?
+            found[j].person_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -153,6 +157,9 @@ class PersonRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("notes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "person", "notes")
+      PersonRelation.new("people").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "person")
       NoteRelation.new("notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -586,6 +593,7 @@ class Person < Cybertrain::Model
   def notes
     rel = NoteRelation.new("notes").where(person_id: @id)
     rel.association_owner!(self, "notes", false)
+    rel.association_inverse!("person")
     return rel if @notes_preloaded.nil?
 
     rel.preloaded(@notes_preloaded)

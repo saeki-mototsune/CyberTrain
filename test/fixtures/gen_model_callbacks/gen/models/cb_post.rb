@@ -71,10 +71,13 @@ class CbPostRelation < Cybertrain::Relation
       loaded = Array.new(0) { CbNote.new }
       groups = { 0 => Array.new(0) { CbNote.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { CbNote.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -85,6 +88,7 @@ class CbPostRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].cb_post_id)
           list = groups[key]
           unless list.nil?
+            found[j].cb_post_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -98,6 +102,9 @@ class CbPostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("cb_notes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "cb_post", "cb_notes")
+      CbPostRelation.new("cb_posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "cb_post")
       CbNoteRelation.new("cb_notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -515,6 +522,7 @@ class CbPost < Cybertrain::Model
   def cb_notes
     rel = CbNoteRelation.new("cb_notes").where(cb_post_id: @id)
     rel.association_owner!(self, "cb_notes", false)
+    rel.association_inverse!("cb_post")
     return rel if @cb_notes_preloaded.nil?
 
     rel.preloaded(@cb_notes_preloaded)
@@ -724,10 +732,13 @@ class CbGuideRelation < Cybertrain::Relation
       loaded = Array.new(0) { CbNote.new }
       groups = { 0 => Array.new(0) { CbNote.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { CbNote.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -738,6 +749,7 @@ class CbGuideRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].cb_post_id)
           list = groups[key]
           unless list.nil?
+            found[j].cb_post_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -751,6 +763,9 @@ class CbGuideRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("cb_notes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "cb_post", "cb_notes")
+      CbGuideRelation.new("cb_posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "cb_post")
       CbNoteRelation.new("cb_notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil

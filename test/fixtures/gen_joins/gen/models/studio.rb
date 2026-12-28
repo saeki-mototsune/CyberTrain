@@ -70,10 +70,13 @@ class StudioRelation < Cybertrain::Relation
       loaded = Array.new(0) { Film.new }
       groups = { 0 => Array.new(0) { Film.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Film.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class StudioRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].studio_id)
           list = groups[key]
           unless list.nil?
+            found[j].studio_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class StudioRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("films")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "studio", "films")
+      StudioRelation.new("studios").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "studio")
       FilmRelation.new("films").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -315,6 +322,7 @@ class Studio < Cybertrain::Model
   def films
     rel = FilmRelation.new("films").where(studio_id: @id)
     rel.association_owner!(self, "films", false)
+    rel.association_inverse!("studio")
     return rel if @films_preloaded.nil?
 
     rel.preloaded(@films_preloaded)

@@ -82,6 +82,16 @@ class RbTaggingRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "rb_album"
+      rec.rb_album_preload!(owner) if owner.is_a?(RbAlbum) && !rec.attribute_missing?("rb_album_id") && rec.rb_album_id == owner.id
+    when "rb_genre"
+      rec.rb_genre_preload!(owner) if owner.is_a?(RbGenre) && !rec.attribute_missing?("rb_genre_id") && rec.rb_genre_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

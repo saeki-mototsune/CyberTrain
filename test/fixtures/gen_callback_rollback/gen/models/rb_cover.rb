@@ -86,11 +86,14 @@ class RbCoverRelation < Cybertrain::Relation
       index = { 0 => RbAlbum.new }
       index.delete(0)
       loaded = Array.new(0) { RbAlbum.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].rb_album_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -101,6 +104,7 @@ class RbCoverRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].rb_cover_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -112,6 +116,9 @@ class RbCoverRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("rb_album")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "rb_cover", "rb_album")
+      RbCoverRelation.new("rb_covers").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_cover")
       RbAlbumRelation.new("rb_albums").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -386,6 +393,7 @@ class RbCover < Cybertrain::Model
     @rb_album_record = RbAlbum.find_by(id: @rb_album_id)
     @rb_album_loaded = true
     @rb_album_loaded_key = @rb_album_id
+    @rb_album_record.rb_cover_preload!(self) unless @rb_album_record.nil?
     @rb_album_record
   end
 
@@ -394,6 +402,7 @@ class RbCover < Cybertrain::Model
 
     write_attribute(:rb_album_id, record.nil? ? nil : record.id)
     rb_album_preload!(record)
+    record.rb_cover_preload!(self) unless record.nil?
   end
 
   def rb_album_preload!(found)

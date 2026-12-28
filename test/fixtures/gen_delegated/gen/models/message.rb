@@ -70,9 +70,12 @@ class MessageRelation < Cybertrain::Relation
       loaded = Array.new(0) { Entry.new }
       index = { 0 => Entry.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -83,6 +86,7 @@ class MessageRelation < Cybertrain::Relation
         while j < found.size
           key = found[j].entryable_id
           unless index.key?(key)
+            found[j].entryable_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -96,6 +100,9 @@ class MessageRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("entry")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "entryable", "entry")
+      MessageRelation.new("messages").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "entryable")
       EntryRelation.new("entries").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -316,7 +323,9 @@ class Message < Cybertrain::Model
   def entry
     return @entry_record if @entry_loaded
 
-    Entry.find_by(entryable_type: "Message", entryable_id: @id)
+    found = Entry.find_by(entryable_type: "Message", entryable_id: @id)
+    found.entryable_preload!(self) unless found.nil?
+    found
   end
 
   def entry_preload!(found)

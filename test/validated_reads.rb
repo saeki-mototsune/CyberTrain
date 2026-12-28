@@ -113,8 +113,13 @@ test "a has_one is its record, asked for once in a validation" do
   member = VrMember.new(vr_group: group)
   assert_equal ["Vr card of Vr card is missing"], faults(member, :card)
   card = VrCard.create!(vr_group: group, code: "1")
+  # The card's writer gave the group its card, as the has_one's inverse.
   before = statements
   assert_equal NONE, faults(group, :card)
+  assert_equal 0, statements - before
+  read = VrClub.find(group.id)
+  before = statements
+  assert_equal NONE, faults(read, :card)
   assert_equal 1, statements - before
   assert_equal NONE, faults(member, :card)
   group.assign_attributes(vr_card_attributes: { id: card.id, _destroy: "1" })

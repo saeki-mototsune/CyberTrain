@@ -74,6 +74,14 @@ class SlotRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "event"
+      rec.event_preload!(owner) if owner.is_a?(Event) && !rec.attribute_missing?("event_id") && rec.event_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

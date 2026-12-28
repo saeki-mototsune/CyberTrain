@@ -70,10 +70,13 @@ class RbGenreRelation < Cybertrain::Relation
       loaded = Array.new(0) { RbTagging.new }
       groups = { 0 => Array.new(0) { RbTagging.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { RbTagging.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class RbGenreRelation < Cybertrain::Relation
           key = found[j].rb_genre_id
           list = groups[key]
           unless list.nil?
+            found[j].rb_genre_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class RbGenreRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("rb_taggings")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "rb_genre", "rb_taggings")
+      RbGenreRelation.new("rb_genres").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_genre")
       RbTaggingRelation.new("rb_taggings").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -315,6 +322,7 @@ class RbGenre < Cybertrain::Model
   def rb_taggings
     rel = RbTaggingRelation.new("rb_taggings").where(rb_genre_id: @id)
     rel.association_owner!(self, "rb_taggings", false)
+    rel.association_inverse!("rb_genre")
     return rel if @rb_taggings_preloaded.nil?
 
     rel.preloaded(@rb_taggings_preloaded)

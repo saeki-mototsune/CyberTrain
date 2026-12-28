@@ -77,10 +77,13 @@ class ArticleRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -91,6 +94,7 @@ class ArticleRelation < Cybertrain::Relation
           key = found[j].article_id
           list = groups[key]
           unless list.nil?
+            found[j].article_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -104,16 +108,22 @@ class ArticleRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "article", "comments")
+      ArticleRelation.new("articles").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "article")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     when :notes
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Note.new }
       groups = { 0 => Array.new(0) { Note.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Note.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -124,6 +134,7 @@ class ArticleRelation < Cybertrain::Relation
           key = found[j].article_id
           list = groups[key]
           unless list.nil?
+            found[j].article_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -137,6 +148,9 @@ class ArticleRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("notes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "article", "notes")
+      ArticleRelation.new("articles").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "article")
       NoteRelation.new("notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -448,6 +462,7 @@ class Article < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(article_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("article")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -461,6 +476,7 @@ class Article < Cybertrain::Model
   def notes
     rel = NoteRelation.new("notes").where(article_id: @id)
     rel.association_owner!(self, "notes", false)
+    rel.association_inverse!("article")
     return rel if @notes_preloaded.nil?
 
     rel.preloaded(@notes_preloaded)

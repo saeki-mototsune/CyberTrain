@@ -66,7 +66,8 @@ module Cybertrain
 
         if plan.kind == :has_many
           rel = plan.through? ? through_relation(plan) : children_relation(plan)
-          owner = plan.through? ? plan.through_path.owner_key : ""
+          owner = plan.through? ? plan.through_path.owner_key : plan.primary_key
+          owner = "" if owner == "id"
           guard = owner == "" ? "" : "    require_attribute!(\"#{owner}\")\n"
           if plan.singular?
             # has_one :through (D152): the first of the through relation.
@@ -75,12 +76,19 @@ module Cybertrain
           end
           # The relation knows its owner, for `<<` and `delete` (D152).
           through = CollectionEmitter.writable_through?(plan)
-          return "  def #{n}\n#{guard}    rel = #{rel}\n    rel.association_owner!(self, \"#{n}\", #{through})\n" \
+          back = plan.inverse_belongs_to
+          inverse = back == "" ? "" : "    rel.association_inverse!(\"#{back}\")\n"
+          return "  def #{n}\n#{guard}    rel = #{rel}\n    rel.association_owner!(self, \"#{n}\", #{through})\n#{inverse}" \
                  "    return rel if @#{n}_preloaded.nil?\n\n    rel.preloaded(@#{n}_preloaded)\n  end\n"
         end
         if plan.kind == :has_one
-          return "  def #{n}\n    return @#{n}_record if @#{n}_loaded\n\n" \
-                 "    #{plan.model}.find_by(#{type_condition(plan)}#{plan.foreign_key}: @id)\n  end\n"
+          back = plan.inverse_belongs_to
+          find = "#{plan.model}.find_by(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})\n"
+          src = +"  def #{n}\n    return @#{n}_record if @#{n}_loaded\n\n"
+          src << "    require_attribute!(\"#{plan.primary_key}\")\n" unless plan.primary_key == "id"
+          return src << "    " << find << "  end\n" if back == ""
+
+          return src << "    found = " << find << "    found.#{back}_preload!(self) unless found.nil?\n    found\n  end\n"
         end
 
         key = ivar_name(plan.foreign_key)
@@ -92,13 +100,37 @@ module Cybertrain
         asked = plan.fk_integer ? key : "Cybertrain::Cast.str(#{key})"
         src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{asked}\n"
         src << "\n"
-        src << "    @#{n}_record = #{plan.model}.find_by(id: #{key})\n"
+        src << "    @#{n}_record = #{plan.model}.find_by(#{plan.primary_key}: #{key})\n"
         src << "    @#{n}_loaded = true\n"
         src << "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n"
+        src << inverse_ones(plan, "@#{n}_record", "    ")
         src << "    @#{n}_record\n"
         src << "  end\n"
         src << "\n"
         src << belongs_to_writer(plan)
+        src
+      end
+
+      # The value a has_many's or has_one's children have in their key: the
+      # record's id, or its `primary_key:` column, whose nil matches none.
+      def self.owner_key(plan)
+        return "@id" if plan.primary_key == "id"
+
+        key = ivar_name(plan.primary_key)
+        plan.pk_null ? "#{key}.nil? ? Cybertrain::Cast.empty_array : #{key}" : key
+      end
+
+      # Gives the parent in the variable `parent` this record as the one its
+      # has_one reads, when that is the inverse of the belongs_to; "" else.
+      def self.inverse_ones(plan, parent, indent)
+        return "" if plan.inverse_ones.empty?
+        unless plan.polymorphic?
+          return "#{indent}#{parent}.#{plan.inverse_ones[0][1]}_preload!(self) unless #{parent}.nil?\n"
+        end
+
+        src = +"#{indent}case #{parent}\n"
+        plan.inverse_ones.each { |model, name| src << "#{indent}when #{model} then #{parent}.#{name}_preload!(self)\n" }
+        src << "#{indent}end\n"
         src
       end
 
@@ -114,8 +146,9 @@ module Cybertrain
         src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil)\" " \
                "unless record.nil? || record.is_a?(#{plan.model})\n"
         src << "\n"
-        src << "    write_attribute(:#{plan.foreign_key}, record.nil? ? nil : record.id)\n"
+        src << "    write_attribute(:#{plan.foreign_key}, record.nil? ? nil : record.#{reader_name(plan.primary_key)})\n"
         src << "    #{n}_preload!(record)\n"
+        src << inverse_ones(plan, "record", "    ")
         src << "  end\n"
         src
       end
@@ -242,10 +275,11 @@ module Cybertrain
           return src
         end
         target = plan.target_table
+        key = plan.primary_key
         on = if plan.kind == :belongs_to
-               "Cybertrain::Relation.join_on(\"#{target}\", \"id\", \"#{table.name}\", \"#{plan.foreign_key}\")"
+               "Cybertrain::Relation.join_on(\"#{target}\", \"#{key}\", \"#{table.name}\", \"#{plan.foreign_key}\")"
              else
-               "Cybertrain::Relation.join_on(\"#{target}\", \"#{plan.foreign_key}\", \"#{table.name}\", \"id\")"
+               "Cybertrain::Relation.join_on(\"#{target}\", \"#{plan.foreign_key}\", \"#{table.name}\", \"#{key}\")"
              end
         unless plan.type_value == ""
           type = "Cybertrain::Relation.join_type(\"#{target}\", \"#{plan.type_column}\", \"#{plan.type_value}\")"
@@ -260,6 +294,7 @@ module Cybertrain
       # What a `where` Hash asks of an association's name (Relation, "hooks
       # of the generated Relation"): `association_key__where` and
       # `association_targets__where` for the belongs_to's,
+      # `association_primary__where` for those with a `primary_key:`,
       # `association_type__where` for the polymorphic ones, and
       # `association_table__where` for those a join can follow. A hook
       # without a line keeps the base method.
@@ -268,6 +303,8 @@ module Cybertrain
         joined = plans.reject { |plan| plan.polymorphic? && plan.kind == :belongs_to }
         src = +""
         src << where_hook("association_key", parents.map { |p| "when \"#{p.name}\" then \"#{p.foreign_key}\"" })
+        src << where_hook("association_primary", parents.reject { |p| p.primary_key == "id" }
+                                                        .map { |p| "when \"#{p.name}\" then \"#{p.primary_key}\"" })
         src << where_hook("association_type", parents.select { |p| p.polymorphic? }
                                                      .map { |p| "when \"#{p.name}\" then \"#{p.type_column}\"" })
         src << where_hook("association_targets", parents.map do |p|
@@ -309,8 +346,19 @@ module Cybertrain
       # association kind that preloads gathers its records into `loaded`
       # (typed by the associated model) and ends with this; a polymorphic
       # belongs_to ends with one per target, each with its own records.
-      def self.preload_nested_tail(plan, model = plan.model, table = plan.target_table, loaded = "loaded")
+      #
+      # Paths that start with the inverse lead back to the records at hand
+      # (`includes(comments: { post: :user })`): what is below it is loaded
+      # for them, by `owners`, the Relation of their model.
+      def self.preload_nested_tail(plan, owners, model = plan.model, table = plan.target_table, loaded = "loaded")
         src = +"      subs = nested_include_paths(\"#{plan.name}\")\n"
+        back = plan.inverse_belongs_to
+        back = one_of(plan, model) if back == ""
+        unless back == ""
+          src << "      back = Cybertrain::Relation.paths_back__assoc(subs, \"#{back}\", \"#{plan.name}\")\n"
+          src << "      #{owners}.preload_nested(records, back) unless back.empty?\n"
+          src << "      subs = Cybertrain::Relation.paths_on__assoc(subs, \"#{back}\")\n"
+        end
         src << "      #{model}Relation.new(\"#{table}\").preload_nested(#{loaded}, subs) unless subs.empty?\n"
         src
       end
@@ -319,6 +367,19 @@ module Cybertrain
       # matched by: a nullable or non-integer column through Cast.int.
       def self.key_expr(plan, expr)
         plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{expr})" : expr
+      end
+
+      # The has_one of `model` that is the inverse of the belongs_to, "" for
+      # none.
+      def self.one_of(plan, model)
+        plan.inverse_ones.each { |parent, name| return name if parent == model }
+        ""
+      end
+
+      # The first record of each key: Rails gives that one to an inverse when
+      # two of the records are the same row.
+      def self.firsts_seed(seed, name = "firsts")
+        "      #{name} = { #{seed} => records[0] }\n      #{name}.delete(#{seed})\n"
       end
 
       # The Relation's `preload_association(name, records)`, which to_a
@@ -331,9 +392,13 @@ module Cybertrain
       # (nested includes, D95: preload_nested_tail). No statement for no
       # records. The Hashes are seeded with the concrete types (NOTES rule
       # 9). "" without associations (the base stub).
-      def self.emit_preload_association(plans, attachment_branches = "")
+      #
+      # An association whose keys are text (`primary_key:`) has a method of
+      # its own: the others' locals are typed by Integer keys.
+      def self.emit_preload_association(model, table, plans, attachment_branches = "")
         return "" if plans.empty? && attachment_branches.empty?
 
+        owners = "#{model}Relation.new(\"#{table.name}\")"
         src = +"  def preload_association(name, records)\n"
         src << "    return nil if records.empty?\n"
         src << "\n"
@@ -341,41 +406,69 @@ module Cybertrain
         src << "    case name\n"
         plans.each do |plan|
           src << "    when :#{plan.name}\n"
-          if plan.through?
-            src << preload_through(plan)
-          elsif plan.polymorphic?
-            src << preload_polymorphic_parents(plan)
-          else
-            src << (plan.kind == :belongs_to ? preload_parents(plan) : preload_children(plan))
-          end
+          src << (text_keys?(plan) ? "      #{text_preload(plan.name)}(records, step)\n" : preload_body(plan, owners))
         end
         src << attachment_branches
         src << "    end\n"
         src << "    nil\n"
         src << "  end\n"
+        plans.each do |plan|
+          next unless text_keys?(plan)
+
+          src << "\n  def #{text_preload(plan.name)}(records, step)\n"
+          preload_body(plan, owners).each_line { |line| src << line.delete_prefix("  ") }
+          src << "    nil\n  end\n"
+        end
         src
+      end
+
+      def self.text_keys?(plan) = plan.through? ? plan.through_path.text? : plan.text_key?
+
+      def self.text_preload(name) = "preload_#{name}__assoc"
+
+      def self.preload_body(plan, owners)
+        return preload_through(plan, owners) if plan.through?
+        return preload_polymorphic_parents(plan, owners) if plan.polymorphic?
+
+        plan.kind == :belongs_to ? preload_parents(plan, owners) : preload_children(plan, owners)
+      end
+
+      # An empty Array or Hash of these keys starts with one of its type.
+      def self.key_seed(text) = text ? "\"\"" : "0"
+
+      # `expr`, a key read from a column, as what it is matched by: its text
+      # for `text`, else an Integer.
+      def self.match_key(text, null, integer, expr)
+        text ? "Cybertrain::Cast.str(#{expr})" : cast_key(null, integer, expr)
       end
 
       # The `when` body for a has_many / has_one: the records' ids, the
       # children `where(fk: ids)` in id order (so the preloaded first and
       # last are the queried ones) grouped (has_many) or indexed, lowest id
       # kept (has_one, as its reader's find_by), by their foreign key.
-      def self.preload_children(plan)
+      def self.preload_children(plan, owners)
         many = plan.kind == :has_many
         fk = reader_name(plan.foreign_key)
-        src = +"      ids = Array.new(0) { 0 }\n"
+        back = plan.inverse_belongs_to
+        seed = key_seed(plan.text_key?)
+        owner = match_key(plan.text_key?, plan.pk_null, plan.pk_integer, "records[i].#{reader_name(plan.primary_key)}")
+        src = +"      ids = Array.new(0) { #{seed} }\n"
         src << "      loaded = Array.new(0) { #{plan.model}.new }\n"
         if many
-          src << "      groups = { 0 => Array.new(0) { #{plan.model}.new } }\n"
-          src << "      groups.delete(0)\n"
+          src << "      groups = { #{seed} => Array.new(0) { #{plan.model}.new } }\n"
+          src << "      groups.delete(#{seed})\n"
         else
-          src << "      index = { 0 => #{plan.model}.new }\n"
-          src << "      index.delete(0)\n"
+          src << "      index = { #{seed} => #{plan.model}.new }\n"
+          src << "      index.delete(#{seed})\n"
         end
+        src << firsts_seed(seed) unless back == ""
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        src << "        ids << records[i].id\n"
-        src << "        groups[records[i].id] = Array.new(0) { #{plan.model}.new }\n" if many
+        # A record without a key has no children, and two may share one.
+        body = +"ids << #{owner}\n"
+        body << "groups[#{owner}] = Array.new(0) { #{plan.model}.new }\n" if many
+        body << "firsts[#{owner}] = records[i] unless firsts.key?(#{owner})\n" unless back == ""
+        src << unless_nil("records[i].#{reader_name(plan.primary_key)}", plan.pk_null, body, 8)
         src << "        i += 1\n"
         src << "      end\n"
         # An `as:` child's type column is one more bind (D94): its chunks
@@ -389,15 +482,17 @@ module Cybertrain
                ".order(id: :asc).to_a\n"
         src << "        j = 0\n"
         src << "        while j < found.size\n"
-        src << "          key = #{key_expr(plan, "found[j].#{fk}")}\n"
+        src << "          key = #{match_key(plan.text_key?, plan.fk_null, plan.fk_integer, "found[j].#{fk}")}\n"
         if many
           src << "          list = groups[key]\n"
           src << "          unless list.nil?\n"
+          src << "            found[j].#{back}_preload!(firsts[key])\n" unless back == ""
           src << "            list << found[j]\n"
           src << "            loaded << found[j]\n"
           src << "          end\n"
         else
           src << "          unless index.key?(key)\n"
+          src << "            found[j].#{back}_preload!(firsts[key])\n" unless back == ""
           src << "            index[key] = found[j]\n"
           src << "            loaded << found[j]\n"
           src << "          end\n"
@@ -408,45 +503,63 @@ module Cybertrain
         src << "      end\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        src << "        records[i].#{plan.name}_preload!(#{many ? "groups" : "index"}[records[i].id])\n"
+        # An integer key of nil casts to 0, which a record may have.
+        none = many ? "Array.new(0) { #{plan.model}.new }" : "nil"
+        given = "#{many ? "groups" : "index"}[#{owner}]"
+        given = "records[i].#{reader_name(plan.primary_key)}.nil? ? #{none} : #{given}" if plan.pk_null
+        src << "        records[i].#{plan.name}_preload!(#{given})\n"
         src << "        i += 1\n"
         src << "      end\n"
-        src << preload_nested_tail(plan)
+        src << preload_nested_tail(plan, owners)
         src
       end
 
       # The `when` body for a belongs_to: the records' distinct non-nil
       # keys, the parents `where(id: keys)` indexed by id; a record whose
       # parent is missing gets nil.
-      def self.preload_parents(plan)
+      def self.preload_parents(plan, owners)
         fk = reader_name(plan.foreign_key)
-        src = +"      ids = Array.new(0) { 0 }\n"
-        src << "      seen = { 0 => true }\n"
-        src << "      seen.delete(0)\n"
-        src << "      index = { 0 => #{plan.model}.new }\n"
-        src << "      index.delete(0)\n"
+        text = plan.text_key?
+        seed = key_seed(text)
+        pk = reader_name(plan.primary_key)
+        src = +"      ids = Array.new(0) { #{seed} }\n"
+        src << "      seen = { #{seed} => true }\n"
+        src << "      seen.delete(#{seed})\n"
+        src << "      index = { #{seed} => #{plan.model}.new }\n"
+        src << "      index.delete(#{seed})\n"
         src << "      loaded = Array.new(0) { #{plan.model}.new }\n"
+        one = plan.inverse_ones.empty? ? "" : plan.inverse_ones[0][1]
+        src << firsts_seed(seed) unless one == ""
         src << "      i = 0\n"
         src << "      while i < records.size\n"
         if plan.fk_null
           src << "        raw = records[i].#{fk}\n"
-          src << "        key = #{key_expr(plan, "raw")}\n"
+          src << "        key = #{match_key(text, plan.fk_null, plan.fk_integer, "raw")}\n"
           src << "        unless raw.nil? || seen.key?(key)\n"
         else
-          src << "        key = #{key_expr(plan, "records[i].#{fk}")}\n"
+          src << "        key = #{match_key(text, plan.fk_null, plan.fk_integer, "records[i].#{fk}")}\n"
           src << "        unless seen.key?(key)\n"
         end
         src << "          seen[key] = true\n"
+        src << "          firsts[key] = records[i]\n" unless one == ""
         src << "          ids << key\n"
         src << "        end\n"
         src << "        i += 1\n"
         src << "      end\n"
         src << "      start = 0\n"
         src << "      while start < ids.size\n"
-        src << "        found = #{plan.model}Relation.new(\"#{plan.target_table}\").where(id: ids[start, step]).to_a\n"
+        src << "        found = #{plan.model}Relation.new(\"#{plan.target_table}\").where(#{plan.primary_key}: ids[start, step]).to_a\n"
         src << "        j = 0\n"
         src << "        while j < found.size\n"
-        src << "          index[found[j].id] = found[j]\n"
+        if plan.primary_key == "id"
+          src << "          index[found[j].id] = found[j]\n"
+        else
+          src << "          key = #{match_key(text, plan.pk_null, plan.pk_integer, "found[j].#{pk}")}\n"
+          src << "          index[key] = found[j] unless index.key?(key)\n"
+        end
+        unless one == ""
+          src << "          found[j].#{one}_preload!(firsts[#{match_key(text, plan.pk_null, plan.pk_integer, "found[j].#{pk}")}])\n"
+        end
         src << "          loaded << found[j]\n"
         src << "          j += 1\n"
         src << "        end\n"
@@ -454,7 +567,11 @@ module Cybertrain
         src << "      end\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        if plan.fk_integer
+        if plan.primary_key != "id"
+          given = "index[#{match_key(text, plan.fk_null, plan.fk_integer, "raw")}]"
+          src << "        raw = records[i].#{fk}\n"
+          src << "        records[i].#{plan.name}_preload!(#{plan.fk_null ? "raw.nil? ? nil : " : ""}#{given})\n"
+        elsif plan.fk_integer
           src << "        records[i].#{plan.name}_preload!(index[#{key_expr(plan, "records[i].#{fk}")}])\n"
         else
           # The index is by Integer, so "1x" finds the parent of "1": such a
@@ -467,7 +584,7 @@ module Cybertrain
         end
         src << "        i += 1\n"
         src << "      end\n"
-        src << preload_nested_tail(plan)
+        src << preload_nested_tail(plan, owners)
         src
       end
 
@@ -498,15 +615,17 @@ module Cybertrain
       # once per owner, as the reader answers). A record without a key gets
       # an empty Array. Two queries per chunk of at most variable_limit
       # values; past one chunk of links the order is by id within each.
-      def self.preload_through(plan)
+      def self.preload_through(plan, owners)
         path = plan.through_path
         model = plan.model
         by_fk = path.owner_key != ""
-        owner = by_fk ? cast_key(path.owner_key_null, path.owner_key_integer, "raw") : "records[i].id"
-        src = +"      keys = Array.new(0) { 0 }\n"
+        text = path.text?
+        seed = key_seed(text)
+        owner = by_fk || text ? match_key(text, path.owner_key_null, path.owner_key_integer, by_fk ? "raw" : "records[i].id") : "records[i].id"
+        src = +"      keys = Array.new(0) { #{seed} }\n"
         src << "      loaded = Array.new(0) { #{model}.new }\n"
-        src << "      groups = { 0 => Array.new(0) { #{model}.new } }\n"
-        src << "      groups.delete(0)\n"
+        src << "      groups = { #{seed} => Array.new(0) { #{model}.new } }\n"
+        src << "      groups.delete(#{seed})\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
         src << "        raw = records[i].#{reader_name(path.owner_key)}\n" if by_fk
@@ -518,9 +637,9 @@ module Cybertrain
         src << unless_nil("raw", by_fk && path.owner_key_null, body, 8)
         src << "        i += 1\n"
         src << "      end\n"
-        src << "      links = { 0 => Array.new(0) { 0 } }\n"
-        src << "      links.delete(0)\n"
-        src << "      targets = Array.new(0) { 0 }\n"
+        src << "      links = { #{seed} => Array.new(0) { #{seed} } }\n"
+        src << "      links.delete(#{seed})\n"
+        src << "      targets = Array.new(0) { #{seed} }\n"
         src << "      start = 0\n"
         src << "      while start < keys.size\n"
         src << "        middles = #{path.middle_model}Relation.new(\"#{path.middle_table}\")" \
@@ -528,10 +647,10 @@ module Cybertrain
         src << "        j = 0\n"
         src << "        while j < middles.size\n"
         src << "          raw_link = middles[j].#{reader_name(path.middle_link)}\n"
-        body = +"link = #{cast_key(path.middle_link_null, path.middle_link_integer, "raw_link")}\n"
-        body << "owner = #{cast_key(path.middle_key_null, path.middle_key_integer, "middles[j].#{reader_name(path.middle_key)}")}\n"
+        body = +"link = #{match_key(text, path.middle_link_null, path.middle_link_integer, "raw_link")}\n"
+        body << "owner = #{match_key(text, path.middle_key_null, path.middle_key_integer, "middles[j].#{reader_name(path.middle_key)}")}\n"
         body << "unless links.key?(link)\n"
-        body << "  links[link] = Array.new(0) { 0 }\n"
+        body << "  links[link] = Array.new(0) { #{seed} }\n"
         body << "  targets << link\n"
         body << "end\n"
         body << "owners = links[link]\n"
@@ -551,7 +670,7 @@ module Cybertrain
         src << "        while j < found.size\n"
         src << "          loaded << found[j]\n"
         src << "          raw_target = found[j].#{reader_name(path.target_link)}\n"
-        body = +"owners = links[#{cast_key(path.target_link_null, path.target_link_integer, "raw_target")}]\n"
+        body = +"owners = links[#{match_key(text, path.target_link_null, path.target_link_integer, "raw_target")}]\n"
         body << "unless owners.nil?\n"
         body << "  k = 0\n"
         body << "  while k < owners.size\n"
@@ -579,11 +698,11 @@ module Cybertrain
             src << "        records[i].#{plan.name}_preload!(groups[#{owner}])\n"
           end
         else
-          src << "        records[i].#{plan.name}_preload!(groups[records[i].id])\n"
+          src << "        records[i].#{plan.name}_preload!(groups[#{owner}])\n"
         end
         src << "        i += 1\n"
         src << "      end\n"
-        src << preload_nested_tail(plan)
+        src << preload_nested_tail(plan, owners)
         src
       end
 
@@ -601,7 +720,7 @@ module Cybertrain
 
       # The `<Model>Relation` over the children of a has_many / has_one.
       def self.children_relation(plan)
-        "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{type_condition(plan)}#{plan.foreign_key}: @id)"
+        "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})"
       end
 
       # `commentable_type: "Post", ` for a has_many / has_one with `as:`
@@ -653,6 +772,7 @@ module Cybertrain
         src << "    @#{n}_loaded = true\n"
         src << "    @#{n}_loaded_key = key\n"
         src << "    @#{n}_loaded_type = type\n"
+        src << inverse_ones(plan, "@#{n}_record", "    ")
         src << "    @#{n}_record\n"
         src << "  end\n"
         src
@@ -693,6 +813,7 @@ module Cybertrain
         src << "    @#{n}_loaded = true\n"
         src << "    @#{n}_loaded_type = Cybertrain::Cast.str(#{type_iv})\n"
         src << "    @#{n}_loaded_key = Cybertrain::Cast.int(#{key_iv})\n"
+        src << inverse_ones(plan, "record", "    ")
         src << "    nil\n"
         src << "  end\n"
         src
@@ -703,11 +824,12 @@ module Cybertrain
       # preload_parents), and each record given its parent or nil; a record
       # whose type is no target is left unloaded, so its reader raises.
       # Each target's parents go on to its own preload_nested (D95).
-      def self.preload_polymorphic_parents(plan)
+      def self.preload_polymorphic_parents(plan, owners)
         n = plan.name
         fk = reader_name(plan.foreign_key)
         tc = reader_name(plan.type_column)
         src = +""
+        ones = plan.targets.map { |t| one_of(plan, t) }
         plan.targets.each_with_index do |t, k|
           src << "      ids_#{n}_#{k} = Array.new(0) { 0 }\n"
           src << "      seen_#{n}_#{k} = { 0 => true }\n"
@@ -715,6 +837,7 @@ module Cybertrain
           src << "      index_#{n}_#{k} = { 0 => #{t}.new }\n"
           src << "      index_#{n}_#{k}.delete(0)\n"
           src << "      loaded_#{n}_#{k} = Array.new(0) { #{t}.new }\n"
+          src << firsts_seed("0", "firsts_#{n}_#{k}") unless ones[k] == ""
         end
         src << "      i = 0\n"
         src << "      while i < records.size\n"
@@ -724,6 +847,7 @@ module Cybertrain
           src << "        when \"#{t}\"\n"
           src << "          unless seen_#{n}_#{k}.key?(key)\n"
           src << "            seen_#{n}_#{k}[key] = true\n"
+          src << "            firsts_#{n}_#{k}[key] = records[i]\n" unless ones[k] == ""
           src << "            ids_#{n}_#{k} << key\n"
           src << "          end\n"
         end
@@ -738,6 +862,9 @@ module Cybertrain
           src << "        j = 0\n"
           src << "        while j < found_#{n}_#{k}.size\n"
           src << "          index_#{n}_#{k}[found_#{n}_#{k}[j].id] = found_#{n}_#{k}[j]\n"
+          unless ones[k] == ""
+            src << "          found_#{n}_#{k}[j].#{ones[k]}_preload!(firsts_#{n}_#{k}[found_#{n}_#{k}[j].id])\n"
+          end
           src << "          loaded_#{n}_#{k} << found_#{n}_#{k}[j]\n"
           src << "          j += 1\n"
           src << "        end\n"
@@ -756,7 +883,7 @@ module Cybertrain
         src << "        i += 1\n"
         src << "      end\n"
         plan.targets.each_with_index do |t, k|
-          src << preload_nested_tail(plan, t, plan.target_tables[k], "loaded_#{n}_#{k}")
+          src << preload_nested_tail(plan, owners, t, plan.target_tables[k], "loaded_#{n}_#{k}")
         end
         src
       end
@@ -776,32 +903,97 @@ module Cybertrain
       # `destroy_dependents`, which Model#destroy runs inside its
       # transaction before the DELETE: per `dependent:`, the children
       # destroyed one by one (their callbacks run; one that stays raises,
-      # and keeps this record), one DELETE, or one UPDATE setting the key to
-      # NULL. "" when nothing is dependent (the base method's nil; the
-      # database's foreign key decides).
+      # and keeps this record), one DELETE, one UPDATE setting the key to
+      # NULL, or a refusal while there is a child. "" when nothing is
+      # dependent (the base method's nil; the database's foreign key
+      # decides). A belongs_to's comes after the DELETE (emit_parents).
       def self.emit_destroy_dependents(plans)
         body = +""
         plans.each do |plan|
-          # delegated_type's dependent: :destroy (D164): the record the
-          # belongs_to points to.
-          if plan.kind == :belongs_to
-            if plan.dependent == :destroy
-              body << "    rec__#{plan.name} = self.#{plan.name}\n"
-              body << "    rec__#{plan.name}.destroy! unless rec__#{plan.name}.nil?\n"
-            end
-            next
-          end
+          next if plan.kind == :belongs_to
+
+          rows = plan.through? ? through_relation(plan) : children_relation(plan)
           case plan.dependent
-          when :destroy then body << "    #{children_relation(plan)}.destroy_dependent__assoc\n"
-          when :delete_all then body << "    #{children_relation(plan)}.delete_all\n"
+          when :destroy then body << "    #{rows}.destroy_dependent__assoc\n"
+          when :delete_all then body << "    #{rows}.delete_all\n"
           when :nullify
             type_nil = plan.type_value == "" ? "" : ", #{plan.type_column}: nil"
-            body << "    #{children_relation(plan)}.update_all(#{plan.foreign_key}: nil#{type_nil})\n"
+            body << "    #{rows}.update_all(#{plan.foreign_key}: nil#{type_nil})\n"
+          when :restrict_with_error, :restrict_with_exception
+            one = plan.kind == :has_one || plan.singular?
+            hook = plan.dependent == :restrict_with_error ? "dependents_refused__assoc" : "dependents_raise__assoc"
+            body << "    #{hook}(\"#{plan.name}\", #{one}) if #{rows}.exists?\n"
           end
         end
         return "" if body == ""
 
         "  def destroy_dependents\n" + body + "    nil\n  end\n\n"
+      end
+
+      # `destroy_parents__assoc`, a belongs_to's `dependent:` (and a
+      # delegated_type's, D164), after this record's own DELETE; and
+      # `assign_defaults__assoc`, its `default:`, whose lambda ModelLift
+      # made a method of. "" without them.
+      def self.emit_parents(plans)
+        src = +""
+        body = +""
+        plans.each do |plan|
+          next unless plan.kind == :belongs_to && plan.dependent != :none
+
+          parent = "parent__#{plan.name}"
+          act = plan.dependent == :destroy ? "destroy_parent__assoc" : "delete_parent__assoc"
+          body << "    #{parent} = self.#{plan.name}\n"
+          body << "    #{parent}.#{act} unless #{parent}.nil?\n"
+        end
+        src << "  def destroy_parents__assoc\n#{body}    nil\n  end\n\n" unless body == ""
+        defaults = plans.reject { |plan| plan.declaration.default_method == "" }
+        return src if defaults.empty?
+
+        src << "  def assign_defaults__assoc\n"
+        defaults.each do |plan|
+          src << "    self.#{plan.name} = #{plan.declaration.default_method} if self.#{plan.name}.nil?\n"
+        end
+        src << "    nil\n  end\n\n"
+        src
+      end
+
+      # The child Relation's hook for Rails' inverse (TypedRelation#
+      # load_record, build and <<): `rec`, which `owner`'s association
+      # answers, gets the owner as its belongs_to `name`, when it has the
+      # owner's key: a chain may have dropped the condition. "" when no
+      # has_many leads to one.
+      def self.emit_inverse_hook(plans)
+        read = plans.select { |plan| plan.inverse_read? }
+        return "" if read.empty?
+
+        src = +"  def set_inverse__assoc(rec, owner, name)\n"
+        src << "    case name\n"
+        read.each do |plan|
+          src << "    when \"#{plan.name}\"\n"
+          models = plan.polymorphic? ? plan.targets : [plan.model]
+          models.each { |model| src << inverse_line(plan, model) }
+        end
+        src << "    end\n"
+        src << "    nil\n"
+        src << "  end\n\n"
+        src
+      end
+
+      def self.inverse_line(plan, model)
+        key = "rec.#{reader_name(plan.foreign_key)}"
+        own = "owner.#{reader_name(plan.primary_key)}"
+        columns = [plan.foreign_key]
+        columns << plan.type_column if plan.polymorphic?
+        tests = columns.map { |column| "!rec.attribute_missing?(\"#{column}\")" }
+        tests << "rec.#{reader_name(plan.type_column)} == \"#{model}\"" if plan.polymorphic?
+        # Without a key there is no parent: NULL is not "", nor another NULL.
+        tests << "!#{key}.nil?" if plan.fk_null && !(plan.fk_integer && !plan.pk_null)
+        tests << if plan.fk_integer && plan.pk_integer
+                   "#{key} == #{own}"
+                 else
+                   "Cybertrain::Cast.str(#{key}) == Cybertrain::Cast.str(#{own})"
+                 end
+        "      rec.#{plan.name}_preload!(owner) if owner.is_a?(#{model}) && #{tests.join(" && ")}\n"
       end
 
       # `reset_association_caches`, which Model#reload calls: every cache
@@ -826,8 +1018,8 @@ module Cybertrain
       # The class-body lines declarations add (after emit_date_presence): a
       # declared belongs_to without `optional: true` validates its foreign
       # key (validates_foreign_key: nil or 0, the id of no saved record, is
-      # blank); counter_cache registers five callbacks and touch: four, each a
-      # block calling the generated method.
+      # blank); counter_cache registers five callbacks, touch: four, default:
+      # and dependent: one, each a block calling the generated method.
       def self.emit_association_rules(plans)
         src = +""
         plans.each do |plan|
@@ -841,7 +1033,11 @@ module Cybertrain
         # lines, which gen/concerns.rb counts to place a concern's.
         counted = !plans.select { |plan| plan.counter_cache }.empty?
         touched = !plans.select { |plan| plan.touch != "" }.empty?
-        src << "  model_concern_insert_at(0)\n" if counted || touched
+        defaults = plans.any? { |plan| plan.declaration.default_method != "" }
+        parents = plans.any? { |plan| plan.kind == :belongs_to && plan.dependent != :none }
+        any = counted || touched || defaults || parents
+        src << "  model_concern_insert_at(0)\n" if any
+        src << "  before_validation { |record| record.assign_defaults__assoc }\n" if defaults
         if counted
           src << "  after_create { |record| record.counter_cache_created }\n"
           src << "  before_update { |record| record.counter_cache_was }\n"
@@ -855,7 +1051,8 @@ module Cybertrain
           src << "  after_destroy { |record| record.touch_parents__touch }\n"
           src << "  after_touch { |record| record.touch_parents__touch }\n"
         end
-        src << "  model_concern_insert_done\n" if counted || touched
+        src << "  after_destroy { |record| record.destroy_parents__assoc }\n" if parents
+        src << "  model_concern_insert_done\n" if any
         src << "\n" unless src == ""
         src
       end
@@ -887,7 +1084,7 @@ module Cybertrain
       def self.touch_block(plan, key, skip)
         names = plan.touch == "true" ? "" : "(:#{plan.touch})"
         src = +"    unless #{key}.nil?#{skip}\n"
-        src << "      parent = #{plan.model}.find_by(id: #{key})\n"
+        src << "      parent = #{plan.model}.find_by(#{plan.primary_key}: #{key})\n"
         src << "      parent.touch#{names} unless parent.nil?\n"
         src << "    end\n"
         src

@@ -70,10 +70,13 @@ class GenreRelation < Cybertrain::Relation
       loaded = Array.new(0) { Casting.new }
       groups = { 0 => Array.new(0) { Casting.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Casting.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class GenreRelation < Cybertrain::Relation
           key = found[j].genre_id
           list = groups[key]
           unless list.nil?
+            found[j].genre_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class GenreRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("castings")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "genre", "castings")
+      GenreRelation.new("genres").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "genre")
       CastingRelation.new("castings").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -315,6 +322,7 @@ class Genre < Cybertrain::Model
   def castings
     rel = CastingRelation.new("castings").where(genre_id: @id)
     rel.association_owner!(self, "castings", false)
+    rel.association_inverse!("genre")
     return rel if @castings_preloaded.nil?
 
     rel.preloaded(@castings_preloaded)

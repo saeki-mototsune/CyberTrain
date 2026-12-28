@@ -12,7 +12,7 @@ module Cybertrain
     # macros take closures, blocks and callback objects, `validate` and
     # `validates_each` closures, every `if:` and `unless:` one, and the options
     # of a rule that Rails asks each record for (`in:`, a limit, `message:`)
-    # one. The application loads the rewritten
+    # one, and a belongs_to's `default:`. The application loads the rewritten
     # copy (gen/lifted/models/**, for a concern gen/concerns/**), and
     # ModelScan and ConcernScan read it.
     #
@@ -63,7 +63,7 @@ module Cybertrain
 
       # A name gen gives a method it makes of a closure, which an application
       # may not use (the callback chain treats it as a closure's).
-      RESERVED = /(?:before|after|around|validates?|generates|skip|with)_[a-z_]*l\d+(?:_\d+)?__[a-z]/
+      RESERVED = /(?:before|after|around|validates?|generates|skip|with|belongs)_[a-z_]*l\d+(?:_\d+)?__[a-z]/
 
       def self.lift_rules
         rules = ClosureLift.no_rules
@@ -82,6 +82,7 @@ module Cybertrain
         end
         rules << LiftRule.new(["validates", "validates!"], %w[if unless], :self, "", true, values)
         rules << LiftRule.new(["generates_token_for"], %w[&self], :self, "with", true)
+        rules << LiftRule.new(["belongs_to"], %w[default], :self, "", true)
         rules
       end
 

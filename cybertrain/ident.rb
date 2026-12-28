@@ -63,6 +63,8 @@ module Cybertrain
       "nested_pending__nested", "nested_kind__nested",
       # writing associations (D152)
       "collection_add__assoc", "collection_delete__assoc", "save_collections__assoc", "collections_pending__assoc",
+      # dependent: (docs/design.md D151)
+      "delete_parent__assoc", "destroy_parent__assoc", "dependents_raise__assoc", "dependents_refused__assoc",
       "run_with_lock__lock", "reload_row",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",

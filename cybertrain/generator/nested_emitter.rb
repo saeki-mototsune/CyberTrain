@@ -122,7 +122,7 @@ module Cybertrain
 
       # The children of this record, as a Relation expression.
       def self.children_scope(plan)
-        cond = "#{plan.foreign_key}: @id"
+        cond = "#{plan.foreign_key}: #{ModelsEmitter.owner_key(plan)}"
         cond += ", #{plan.type_column}: \"#{plan.type_value}\"" if plan.type_column != ""
         "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{cond})"
       end
@@ -136,9 +136,9 @@ module Cybertrain
         src
       end
 
-      # Writes this record's id, 0 before its save, in the child `rec`.
+      # Writes this record's key, id 0 before its save, in the child `rec`.
       def self.key_lines(plan, indent)
-        src = +"#{indent}rec.write_attribute(:#{plan.foreign_key}, @id)\n"
+        src = +"#{indent}rec.write_attribute(:#{plan.foreign_key}, #{ModelsEmitter.ivar_name(plan.primary_key)})\n"
         src << "#{indent}rec.write_attribute(:#{plan.type_column}, \"#{plan.type_value}\")\n" if plan.type_column != ""
         src
       end

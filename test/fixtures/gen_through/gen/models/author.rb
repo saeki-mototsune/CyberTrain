@@ -75,10 +75,13 @@ class AuthorRelation < Cybertrain::Relation
       loaded = Array.new(0) { Post.new }
       groups = { 0 => Array.new(0) { Post.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Post.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -89,6 +92,7 @@ class AuthorRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].author_id)
           list = groups[key]
           unless list.nil?
+            found[j].author_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -102,6 +106,9 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("posts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "posts")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     when :comments
       keys = Array.new(0) { 0 }
@@ -386,6 +393,7 @@ class Author < Cybertrain::Model
   def posts
     rel = PostRelation.new("posts").where(author_id: @id)
     rel.association_owner!(self, "posts", false)
+    rel.association_inverse!("author")
     return rel if @posts_preloaded.nil?
 
     rel.preloaded(@posts_preloaded)

@@ -74,6 +74,14 @@ class DpLineRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "dp_note"
+      rec.dp_note_preload!(owner) if owner.is_a?(DpNote) && !rec.attribute_missing?("dp_note_id") && rec.dp_note_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

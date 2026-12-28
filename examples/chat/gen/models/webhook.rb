@@ -87,11 +87,14 @@ class WebhookRelation < Cybertrain::Relation
       index = { 0 => User.new }
       index.delete(0)
       loaded = Array.new(0) { User.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].user_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -102,6 +105,7 @@ class WebhookRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].webhook_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -113,6 +117,9 @@ class WebhookRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("user")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "webhook", "user")
+      WebhookRelation.new("webhooks").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "webhook")
       UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -491,6 +498,7 @@ class Webhook < ApplicationRecord
     @user_record = User.find_by(id: @user_id)
     @user_loaded = true
     @user_loaded_key = @user_id
+    @user_record.webhook_preload!(self) unless @user_record.nil?
     @user_record
   end
 
@@ -499,6 +507,7 @@ class Webhook < ApplicationRecord
 
     write_attribute(:user_id, record.nil? ? nil : record.id)
     user_preload!(record)
+    record.webhook_preload!(self) unless record.nil?
   end
 
   def user_preload!(found)

@@ -110,10 +110,9 @@ end
 
 test "the scan refuses the options a polymorphic pair does not take" do
   [["belongs_to :commentable, polymorphic: true, class_name: \"Post\"", "class_name: is not taken with polymorphic: true"],
-   ["belongs_to :commentable, polymorphic: true, foreign_key: :x_id", "foreign_key: is not taken with polymorphic: true"],
+   ["belongs_to :commentable, polymorphic: true, primary_key: :x_id", "primary_key: is not taken with polymorphic: true"],
    ["belongs_to :commentable, polymorphic: true, counter_cache: true", "counter_cache: is not taken with polymorphic: true"],
    ["belongs_to :commentable, polymorphic: :yes", "polymorphic: takes true or false (got :yes)"],
-   ["has_many :comments, as: :commentable, foreign_key: :x_id", "foreign_key: is not taken with as: (the columns are commentable_type and commentable_id)"],
    ["has_many :comments, as: \"commentable\"", "as: takes the polymorphic belongs_to's name as a Symbol"],
    ["has_one :comment, polymorphic: true", "unknown option polymorphic:"]].each do |pair|
     msg = assert_raises("ModelScan::Error") { scan("app/models/x.rb", "class X\n  #{pair[0]}\nend\n") }
@@ -152,7 +151,8 @@ test "has_many and has_one with as: match the children by type and key" do
   assert_includes src, ".where(commentable_type: \"Post\", commentable_id: ids[start, chunk]).order(id: :asc).to_a\n"
   assert_includes src, "        start += chunk\n"
   photo = emit_poly("photos", poly_infos)
-  assert_includes photo, "    Comment.find_by(commentable_type: \"Photo\", commentable_id: @id)\n"
+  assert_includes photo, "    found = Comment.find_by(commentable_type: \"Photo\", commentable_id: @id)\n" \
+                         "    found.commentable_preload!(self) unless found.nil?\n"
 end
 
 test "a polymorphic belongs_to that no model answers stops the generator" do

@@ -282,11 +282,12 @@ def scan_error(line)
   end
 end
 
-test "through: takes no dependent:, class_name: or foreign_key:, and source: needs through:" do
-  assert_equal "app/models/post.rb:2: has_many :tags: dependent: does not go with through: (the key and class come " \
-               "from source:)", scan_error("has_many :tags, through: :taggings, dependent: :destroy")
-  assert_equal "app/models/post.rb:2: has_many :tags: class_name: does not go with through: (the key and class come " \
-               "from source:)", scan_error("has_many :tags, class_name: \"Tag\", through: :taggings")
+test "through: takes no foreign_key: or as:, only dependent: that restricts, and source: needs through:" do
+  assert_equal "app/models/post.rb:2: has_many :tags: dependent: with through: takes " \
+               ":restrict_with_error or :restrict_with_exception; for the others write dependent: on :taggings",
+               scan_error("has_many :tags, through: :taggings, dependent: :destroy")
+  assert_equal "app/models/post.rb:2: has_many :tags: foreign_key: does not go with through: (the key and class come " \
+               "from source:)", scan_error("has_many :tags, foreign_key: :tag_id, through: :taggings")
   assert_equal "app/models/post.rb:2: has_many :tags: as: does not go with through: (the key and class come " \
                "from source:)", scan_error("has_many :tags, through: :taggings, as: :taggable")
   assert_equal "app/models/post.rb:2: has_many :tags: source: needs through:", scan_error("has_many :tags, source: :tag")

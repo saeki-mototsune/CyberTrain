@@ -70,10 +70,13 @@ class TagRelation < Cybertrain::Relation
       loaded = Array.new(0) { Tagging.new }
       groups = { 0 => Array.new(0) { Tagging.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Tagging.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class TagRelation < Cybertrain::Relation
           key = found[j].tag_id
           list = groups[key]
           unless list.nil?
+            found[j].tag_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class TagRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("taggings")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "tag", "taggings")
+      TagRelation.new("tags").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "tag")
       TaggingRelation.new("taggings").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -315,6 +322,7 @@ class Tag < Cybertrain::Model
   def taggings
     rel = TaggingRelation.new("taggings").where(tag_id: @id)
     rel.association_owner!(self, "taggings", false)
+    rel.association_inverse!("tag")
     return rel if @taggings_preloaded.nil?
 
     rel.preloaded(@taggings_preloaded)

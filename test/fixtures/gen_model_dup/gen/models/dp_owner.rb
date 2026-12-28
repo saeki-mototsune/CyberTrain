@@ -70,10 +70,13 @@ class DpOwnerRelation < Cybertrain::Relation
       loaded = Array.new(0) { DpNote.new }
       groups = { 0 => Array.new(0) { DpNote.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { DpNote.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class DpOwnerRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].dp_owner_id)
           list = groups[key]
           unless list.nil?
+            found[j].dp_owner_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class DpOwnerRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("dp_notes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "dp_owner", "dp_notes")
+      DpOwnerRelation.new("dp_owners").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "dp_owner")
       DpNoteRelation.new("dp_notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -315,6 +322,7 @@ class DpOwner < Cybertrain::Model
   def dp_notes
     rel = DpNoteRelation.new("dp_notes").where(dp_owner_id: @id)
     rel.association_owner!(self, "dp_notes", false)
+    rel.association_inverse!("dp_owner")
     return rel if @dp_notes_preloaded.nil?
 
     rel.preloaded(@dp_notes_preloaded)

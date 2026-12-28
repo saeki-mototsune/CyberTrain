@@ -99,10 +99,13 @@ class UserRelation < Cybertrain::Relation
       loaded = Array.new(0) { Membership.new }
       groups = { 0 => Array.new(0) { Membership.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Membership.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -113,6 +116,7 @@ class UserRelation < Cybertrain::Relation
           key = found[j].user_id
           list = groups[key]
           unless list.nil?
+            found[j].user_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -126,15 +130,21 @@ class UserRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("memberships")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "memberships")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
       MembershipRelation.new("memberships").preload_nested(loaded, subs) unless subs.empty?
     when :webhook
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Webhook.new }
       index = { 0 => Webhook.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -144,6 +154,7 @@ class UserRelation < Cybertrain::Relation
         while j < found.size
           key = found[j].user_id
           unless index.key?(key)
+            found[j].user_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -157,16 +168,22 @@ class UserRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("webhook")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "webhook")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
       WebhookRelation.new("webhooks").preload_nested(loaded, subs) unless subs.empty?
     when :boosts
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Boost.new }
       groups = { 0 => Array.new(0) { Boost.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Boost.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -177,6 +194,7 @@ class UserRelation < Cybertrain::Relation
           key = found[j].user_id
           list = groups[key]
           unless list.nil?
+            found[j].user_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -190,16 +208,22 @@ class UserRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("boosts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "boosts")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
       BoostRelation.new("boosts").preload_nested(loaded, subs) unless subs.empty?
     when :messages
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Message.new }
       groups = { 0 => Array.new(0) { Message.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Message.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -210,6 +234,7 @@ class UserRelation < Cybertrain::Relation
           key = found[j].user_id
           list = groups[key]
           unless list.nil?
+            found[j].user_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -223,16 +248,22 @@ class UserRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("messages")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "messages")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
       MessageRelation.new("messages").preload_nested(loaded, subs) unless subs.empty?
     when :sessions
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Session.new }
       groups = { 0 => Array.new(0) { Session.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Session.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -243,6 +274,7 @@ class UserRelation < Cybertrain::Relation
           key = found[j].user_id
           list = groups[key]
           unless list.nil?
+            found[j].user_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -256,6 +288,9 @@ class UserRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("sessions")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "sessions")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
       SessionRelation.new("sessions").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -1015,6 +1050,7 @@ class User < ApplicationRecord
   def memberships
     rel = MembershipRelation.new("memberships").where(user_id: @id)
     rel.association_owner!(self, "memberships", false)
+    rel.association_inverse!("user")
     return rel if @memberships_preloaded.nil?
 
     rel.preloaded(@memberships_preloaded)
@@ -1028,7 +1064,9 @@ class User < ApplicationRecord
   def webhook
     return @webhook_record if @webhook_loaded
 
-    Webhook.find_by(user_id: @id)
+    found = Webhook.find_by(user_id: @id)
+    found.user_preload!(self) unless found.nil?
+    found
   end
 
   def webhook_preload!(found)
@@ -1040,6 +1078,7 @@ class User < ApplicationRecord
   def boosts
     rel = BoostRelation.new("boosts").where(user_id: @id)
     rel.association_owner!(self, "boosts", false)
+    rel.association_inverse!("user")
     return rel if @boosts_preloaded.nil?
 
     rel.preloaded(@boosts_preloaded)
@@ -1053,6 +1092,7 @@ class User < ApplicationRecord
   def messages
     rel = MessageRelation.new("messages").where(user_id: @id)
     rel.association_owner!(self, "messages", false)
+    rel.association_inverse!("user")
     return rel if @messages_preloaded.nil?
 
     rel.preloaded(@messages_preloaded)
@@ -1066,6 +1106,7 @@ class User < ApplicationRecord
   def sessions
     rel = SessionRelation.new("sessions").where(user_id: @id)
     rel.association_owner!(self, "sessions", false)
+    rel.association_inverse!("user")
     return rel if @sessions_preloaded.nil?
 
     rel.preloaded(@sessions_preloaded)

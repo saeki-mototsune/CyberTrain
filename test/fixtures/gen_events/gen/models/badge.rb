@@ -86,11 +86,14 @@ class BadgeRelation < Cybertrain::Relation
       index = { 0 => Event.new }
       index.delete(0)
       loaded = Array.new(0) { Event.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].event_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -101,6 +104,7 @@ class BadgeRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].badge_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -112,6 +116,9 @@ class BadgeRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("event")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "badge", "event")
+      BadgeRelation.new("badges").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "badge")
       EventRelation.new("events").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -386,6 +393,7 @@ class Badge < Cybertrain::Model
     @event_record = Event.find_by(id: @event_id)
     @event_loaded = true
     @event_loaded_key = @event_id
+    @event_record.badge_preload!(self) unless @event_record.nil?
     @event_record
   end
 
@@ -394,6 +402,7 @@ class Badge < Cybertrain::Model
 
     write_attribute(:event_id, record.nil? ? nil : record.id)
     event_preload!(record)
+    record.badge_preload!(self) unless record.nil?
   end
 
   def event_preload!(found)

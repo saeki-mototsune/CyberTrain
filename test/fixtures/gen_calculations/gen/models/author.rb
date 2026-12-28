@@ -77,10 +77,13 @@ class AuthorRelation < Cybertrain::Relation
       loaded = Array.new(0) { Book.new }
       groups = { 0 => Array.new(0) { Book.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Book.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -91,6 +94,7 @@ class AuthorRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].author_id)
           list = groups[key]
           unless list.nil?
+            found[j].author_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -104,16 +108,22 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("books")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "books")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       BookRelation.new("books").preload_nested(loaded, subs) unless subs.empty?
     when :marks
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Mark.new }
       groups = { 0 => Array.new(0) { Mark.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Mark.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -125,6 +135,7 @@ class AuthorRelation < Cybertrain::Relation
           key = found[j].markable_id
           list = groups[key]
           unless list.nil?
+            found[j].markable_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -138,6 +149,9 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("marks")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "markable", "marks")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "markable")
       MarkRelation.new("marks").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -358,6 +372,7 @@ class Author < Cybertrain::Model
   def books
     rel = BookRelation.new("books").where(author_id: @id)
     rel.association_owner!(self, "books", false)
+    rel.association_inverse!("author")
     return rel if @books_preloaded.nil?
 
     rel.preloaded(@books_preloaded)
@@ -371,6 +386,7 @@ class Author < Cybertrain::Model
   def marks
     rel = MarkRelation.new("marks").where(markable_type: "Author", markable_id: @id)
     rel.association_owner!(self, "marks", false)
+    rel.association_inverse!("markable")
     return rel if @marks_preloaded.nil?
 
     rel.preloaded(@marks_preloaded)

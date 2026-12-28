@@ -83,10 +83,13 @@ class RoomRelation < Cybertrain::Relation
       loaded = Array.new(0) { Membership.new }
       groups = { 0 => Array.new(0) { Membership.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Membership.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -97,6 +100,7 @@ class RoomRelation < Cybertrain::Relation
           key = found[j].room_id
           list = groups[key]
           unless list.nil?
+            found[j].room_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -110,16 +114,22 @@ class RoomRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("memberships")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "room", "memberships")
+      RoomRelation.new("rooms").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "room")
       MembershipRelation.new("memberships").preload_nested(loaded, subs) unless subs.empty?
     when :messages
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Message.new }
       groups = { 0 => Array.new(0) { Message.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Message.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -130,6 +140,7 @@ class RoomRelation < Cybertrain::Relation
           key = found[j].room_id
           list = groups[key]
           unless list.nil?
+            found[j].room_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -143,6 +154,9 @@ class RoomRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("messages")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "room", "messages")
+      RoomRelation.new("rooms").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "room")
       MessageRelation.new("messages").preload_nested(loaded, subs) unless subs.empty?
     when :users
       keys = Array.new(0) { 0 }
@@ -688,6 +702,7 @@ class Room < ApplicationRecord
   def memberships
     rel = MembershipRelation.new("memberships").where(room_id: @id)
     rel.association_owner!(self, "memberships", false)
+    rel.association_inverse!("room")
     return rel if @memberships_preloaded.nil?
 
     rel.preloaded(@memberships_preloaded)
@@ -701,6 +716,7 @@ class Room < ApplicationRecord
   def messages
     rel = MessageRelation.new("messages").where(room_id: @id)
     rel.association_owner!(self, "messages", false)
+    rel.association_inverse!("room")
     return rel if @messages_preloaded.nil?
 
     rel.preloaded(@messages_preloaded)

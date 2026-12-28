@@ -86,12 +86,15 @@ class SummaryRelation < Cybertrain::Relation
       index = { 0 => Post.new }
       index.delete(0)
       loaded = Array.new(0) { Post.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         raw = records[i].post_id
         key = Cybertrain::Cast.int(raw)
         unless raw.nil? || seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -102,6 +105,7 @@ class SummaryRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].summary_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -113,6 +117,9 @@ class SummaryRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("post")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "summary", "post")
+      SummaryRelation.new("summaries").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "summary")
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -386,6 +393,7 @@ class Summary < Cybertrain::Model
     @post_record = Post.find_by(id: @post_id)
     @post_loaded = true
     @post_loaded_key = Cybertrain::Cast.int(@post_id)
+    @post_record.summary_preload!(self) unless @post_record.nil?
     @post_record
   end
 
@@ -394,6 +402,7 @@ class Summary < Cybertrain::Model
 
     write_attribute(:post_id, record.nil? ? nil : record.id)
     post_preload!(record)
+    record.summary_preload!(self) unless record.nil?
   end
 
   def post_preload!(found)

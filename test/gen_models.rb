@@ -141,10 +141,13 @@ EXPECTED_POST = HEADER + <<~'RUBY'
           loaded = Array.new(0) { Comment.new }
           groups = { 0 => Array.new(0) { Comment.new } }
           groups.delete(0)
+          firsts = { 0 => records[0] }
+          firsts.delete(0)
           i = 0
           while i < records.size
             ids << records[i].id
             groups[records[i].id] = Array.new(0) { Comment.new }
+            firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
             i += 1
           end
           start = 0
@@ -155,6 +158,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
               key = found[j].post_id
               list = groups[key]
               unless list.nil?
+                found[j].post_preload!(firsts[key])
                 list << found[j]
                 loaded << found[j]
               end
@@ -168,6 +172,9 @@ EXPECTED_POST = HEADER + <<~'RUBY'
             i += 1
           end
           subs = nested_include_paths("comments")
+          back = Cybertrain::Relation.paths_back__assoc(subs, "post", "comments")
+          PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+          subs = Cybertrain::Relation.paths_on__assoc(subs, "post")
           CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
         end
         nil
@@ -536,6 +543,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def comments
         rel = CommentRelation.new("comments").where(post_id: @id)
         rel.association_owner!(self, "comments", false)
+        rel.association_inverse!("post")
         return rel if @comments_preloaded.nil?
 
         rel.preloaded(@comments_preloaded)
@@ -683,6 +691,14 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         when "post" then "posts"
         else super
         end
+      end
+
+      def set_inverse__assoc(rec, owner, name)
+        case name
+        when "post"
+          rec.post_preload!(owner) if owner.is_a?(Post) && !rec.attribute_missing?("post_id") && rec.post_id == owner.id
+        end
+        nil
       end
 
       def preload_association(name, records)
@@ -2047,6 +2063,7 @@ test "select (issue #358): the relation's select, load_record marking left-out c
     def load_record(row, missing)
       rec = record_from_row(row)
       rec.missing_columns!(missing) unless missing.empty?
+      set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
       rec.loaded__callbacks
       rec
     end
@@ -3259,24 +3276,20 @@ end
 
 test "an unknown option, a wrong value or a repeated association raises with the file and line" do
   assert_equal "app/models/post.rb:3: has_one :cover: unknown option counter_cache: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, through:, source:, as:)", association_error("has_one :cover, counter_cache: true")
-  assert_equal "app/models/post.rb:3: has_many :comments: unknown option counter_cache: (has_many takes " \
-               "dependent:, class_name:, foreign_key:, through:, source:, as:)", association_error("has_many :comments, counter_cache: true")
+               "class_name:, foreign_key:, primary_key:, through:, source:, as:, foreign_type:, inverse_of:)", association_error("has_one :cover, counter_cache: true")
+  assert_equal "app/models/post.rb:3: has_many :comments: counter_cache: is not supported (only counter_cache: " \
+               "false): write counter_cache: true on the belongs_to that leads back", association_error("has_many :comments, counter_cache: true")
   assert_equal "app/models/post.rb:3: has_one :cover: unknown option optional: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, through:, source:, as:)", association_error("has_one :cover, optional: true")
-  assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option dependent: (belongs_to takes class_name:, " \
-               "foreign_key:, optional:, counter_cache:, polymorphic:, touch:)", association_error("belongs_to :blog, dependent: :destroy")
-  assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option inverse_of: (belongs_to takes " \
-               "class_name:, foreign_key:, optional:, counter_cache:, polymorphic:, touch:)",
-               association_error("belongs_to :blog, inverse_of: :posts")
-  assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all or :nullify " \
-               "(got :restrict_with_error)", association_error("has_many :comments, dependent: :restrict_with_error")
-  assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all or :nullify " \
-               "(got \"destroy\")", association_error("has_many :comments, dependent: \"destroy\"")
-  assert_equal "app/models/post.rb:3: has_one :cover: dependent: takes :destroy, :delete or :nullify " \
-               "(got :restrict_with_error)", association_error("has_one :cover, dependent: :restrict_with_error")
-  assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all or :nullify " \
-               "(got :delete)", association_error("has_many :comments, dependent: :delete")
+               "class_name:, foreign_key:, primary_key:, through:, source:, as:, foreign_type:, inverse_of:)", association_error("has_one :cover, optional: true")
+  assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option through: (belongs_to takes class_name:, " \
+               "foreign_key:, primary_key:, optional:, required:, default:, dependent:, counter_cache:, polymorphic:, " \
+               "foreign_type:, touch:, inverse_of:)", association_error("belongs_to :blog, through: :posts")
+  assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all, :nullify, " \
+               ":restrict_with_error or :restrict_with_exception (got \"destroy\")", association_error("has_many :comments, dependent: \"destroy\"")
+  assert_equal "app/models/post.rb:3: has_one :cover: dependent: takes :destroy, :delete, :nullify, " \
+               ":restrict_with_error or :restrict_with_exception (got true)", association_error("has_one :cover, dependent: true")
+  assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all, :nullify, " \
+               ":restrict_with_error or :restrict_with_exception (got :delete)", association_error("has_many :comments, dependent: :delete")
   assert_equal "app/models/post.rb:3: belongs_to :blog: optional: takes true or false (got :yes)",
                association_error("belongs_to :blog, optional: :yes")
   assert_equal "app/models/post.rb:3: belongs_to :blog: counter_cache: takes true or false (got :blog_count)",
@@ -3360,7 +3373,9 @@ test "a declared has_one reads the preload cache, else queries by the owner's id
     def profile
       return @profile_record if @profile_loaded
 
-      Profile.find_by(user_id: @id)
+      found = Profile.find_by(user_id: @id)
+      found.user_preload!(self) unless found.nil?
+      found
     end
   RUBY
   assert_lines(user, ["@profile_loaded = false", "@profile_record = nil", "when :profile then self.profile"])
@@ -3425,10 +3440,18 @@ test "includes and preload check each name by a case over the associations; the 
       names = includes_names
       i = 0
       while i < names.size
-        preload_association(names[i], records)
+        preload_association(names[i], records) unless preloaded_inverse__assoc?(names[i])
         i += 1
       end
       nil
+    end
+
+    # Whether `name` is the inverse and its records have the owner as it:
+    # `post.comments.includes(:post)` sends no query for the post.
+    def preloaded_inverse__assoc?(name)
+      return false if @inverse_name == ""
+
+      name.to_s == @inverse_name && nested_include_paths(@inverse_name).empty?
     end
 
     def preloaded(records)
@@ -3503,6 +3526,7 @@ test "a has_many reader is created preloaded from its cache; includes fills the 
     def posts
       rel = PostRelation.new("posts").where(user_id: @id)
       rel.association_owner!(self, "posts", false)
+      rel.association_inverse!("user")
       return rel if @posts_preloaded.nil?
 
       rel.preloaded(@posts_preloaded)
@@ -3519,10 +3543,13 @@ test "a has_many reader is created preloaded from its cache; includes fills the 
         loaded = Array.new(0) { Post.new }
         groups = { 0 => Array.new(0) { Post.new } }
         groups.delete(0)
+        firsts = { 0 => records[0] }
+        firsts.delete(0)
         i = 0
         while i < records.size
           ids << records[i].id
           groups[records[i].id] = Array.new(0) { Post.new }
+          firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
           i += 1
         end
         start = 0
@@ -3533,6 +3560,7 @@ test "a has_many reader is created preloaded from its cache; includes fills the 
             key = Cybertrain::Cast.int(found[j].user_id)
             list = groups[key]
             unless list.nil?
+              found[j].user_preload!(firsts[key])
               list << found[j]
               loaded << found[j]
             end
@@ -3546,6 +3574,9 @@ test "a has_many reader is created preloaded from its cache; includes fills the 
           i += 1
         end
         subs = nested_include_paths("posts")
+        back = Cybertrain::Relation.paths_back__assoc(subs, "user", "posts")
+        UserRelation.new("users").preload_nested(records, back) unless back.empty?
+        subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
         PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
   RUBY
   assert_lines(user, ["return nil if records.empty?", "step = Cybertrain::DB.with { |c| c.variable_limit }"])
@@ -3584,12 +3615,15 @@ test "includes of a belongs_to queries the distinct non-nil keys; a missing pare
         index = { 0 => User.new }
         index.delete(0)
         loaded = Array.new(0) { User.new }
+        firsts = { 0 => records[0] }
+        firsts.delete(0)
         i = 0
         while i < records.size
           raw = records[i].user_id
           key = Cybertrain::Cast.int(raw)
           unless raw.nil? || seen.key?(key)
             seen[key] = true
+            firsts[key] = records[i]
             ids << key
           end
           i += 1
@@ -3600,6 +3634,7 @@ test "includes of a belongs_to queries the distinct non-nil keys; a missing pare
           j = 0
           while j < found.size
             index[found[j].id] = found[j]
+            found[j].profile_preload!(firsts[found[j].id])
             loaded << found[j]
             j += 1
           end

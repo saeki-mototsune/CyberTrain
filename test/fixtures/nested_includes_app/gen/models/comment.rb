@@ -90,6 +90,16 @@ class CommentRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "article"
+      rec.article_preload!(owner) if owner.is_a?(Article) && !rec.attribute_missing?("article_id") && rec.article_id == owner.id
+    when "author"
+      rec.author_preload!(owner) if owner.is_a?(Author) && !rec.attribute_missing?("author_id") && rec.author_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -169,10 +179,13 @@ class CommentRelation < Cybertrain::Relation
       loaded = Array.new(0) { Like.new }
       groups = { 0 => Array.new(0) { Like.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Like.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -183,6 +196,7 @@ class CommentRelation < Cybertrain::Relation
           key = found[j].comment_id
           list = groups[key]
           unless list.nil?
+            found[j].comment_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -196,6 +210,9 @@ class CommentRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("likes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "comment", "likes")
+      CommentRelation.new("comments").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "comment")
       LikeRelation.new("likes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -569,6 +586,7 @@ class Comment < Cybertrain::Model
   def likes
     rel = LikeRelation.new("likes").where(comment_id: @id)
     rel.association_owner!(self, "likes", false)
+    rel.association_inverse!("comment")
     return rel if @likes_preloaded.nil?
 
     rel.preloaded(@likes_preloaded)

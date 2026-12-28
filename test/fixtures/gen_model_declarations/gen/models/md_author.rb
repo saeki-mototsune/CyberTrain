@@ -70,10 +70,13 @@ class MdAuthorRelation < Cybertrain::Relation
       loaded = Array.new(0) { MdPost.new }
       groups = { 0 => Array.new(0) { MdPost.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { MdPost.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class MdAuthorRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].md_author_id)
           list = groups[key]
           unless list.nil?
+            found[j].md_author_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class MdAuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("md_posts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "md_author", "md_posts")
+      MdAuthorRelation.new("md_authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "md_author")
       MdPostRelation.new("md_posts").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -360,6 +367,7 @@ class MdAuthor < Cybertrain::Model
   def md_posts
     rel = MdPostRelation.new("md_posts").where(md_author_id: @id)
     rel.association_owner!(self, "md_posts", false)
+    rel.association_inverse!("md_author")
     return rel if @md_posts_preloaded.nil?
 
     rel.preloaded(@md_posts_preloaded)

@@ -91,6 +91,16 @@ class MessageRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "room"
+      rec.room_preload!(owner) if owner.is_a?(Room) && !rec.attribute_missing?("room_id") && rec.room_id == owner.id
+    when "user"
+      rec.user_preload!(owner) if owner.is_a?(User) && !rec.attribute_missing?("user_id") && rec.user_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -169,10 +179,13 @@ class MessageRelation < Cybertrain::Relation
       loaded = Array.new(0) { Boost.new }
       groups = { 0 => Array.new(0) { Boost.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Boost.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -183,6 +196,7 @@ class MessageRelation < Cybertrain::Relation
           key = found[j].message_id
           list = groups[key]
           unless list.nil?
+            found[j].message_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -196,6 +210,9 @@ class MessageRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("boosts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "message", "boosts")
+      MessageRelation.new("messages").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "message")
       BoostRelation.new("boosts").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -687,6 +704,7 @@ class Message < ApplicationRecord
   def boosts
     rel = BoostRelation.new("boosts").where(message_id: @id)
     rel.association_owner!(self, "boosts", false)
+    rel.association_inverse!("message")
     return rel if @boosts_preloaded.nil?
 
     rel.preloaded(@boosts_preloaded)

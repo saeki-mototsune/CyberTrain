@@ -74,6 +74,14 @@ class LikeRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "comment"
+      rec.comment_preload!(owner) if owner.is_a?(Comment) && !rec.attribute_missing?("comment_id") && rec.comment_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

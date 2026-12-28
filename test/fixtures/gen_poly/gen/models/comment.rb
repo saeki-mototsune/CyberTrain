@@ -78,6 +78,15 @@ class CommentRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "commentable"
+      rec.commentable_preload!(owner) if owner.is_a?(Photo) && !rec.attribute_missing?("commentable_id") && !rec.attribute_missing?("commentable_type") && rec.commentable_type == "Photo" && rec.commentable_id == owner.id
+      rec.commentable_preload!(owner) if owner.is_a?(Post) && !rec.attribute_missing?("commentable_id") && !rec.attribute_missing?("commentable_type") && rec.commentable_type == "Post" && rec.commentable_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

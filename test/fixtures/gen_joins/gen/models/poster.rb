@@ -75,6 +75,14 @@ class PosterRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "showable"
+      rec.showable_preload!(owner) if owner.is_a?(Film) && !rec.attribute_missing?("showable_id") && !rec.attribute_missing?("showable_type") && rec.showable_type == "Film" && rec.showable_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

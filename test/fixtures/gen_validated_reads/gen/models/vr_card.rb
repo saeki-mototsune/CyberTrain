@@ -86,12 +86,15 @@ class VrCardRelation < Cybertrain::Relation
       index = { 0 => VrGroup.new }
       index.delete(0)
       loaded = Array.new(0) { VrGroup.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         raw = records[i].vr_group_id
         key = Cybertrain::Cast.int(raw)
         unless raw.nil? || seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -102,6 +105,7 @@ class VrCardRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].vr_card_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -113,6 +117,9 @@ class VrCardRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_group")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "vr_card", "vr_group")
+      VrCardRelation.new("vr_cards").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_card")
       VrGroupRelation.new("vr_groups").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -387,6 +394,7 @@ class VrCard < ApplicationRecord
     @vr_group_record = VrGroup.find_by(id: @vr_group_id)
     @vr_group_loaded = true
     @vr_group_loaded_key = Cybertrain::Cast.int(@vr_group_id)
+    @vr_group_record.vr_card_preload!(self) unless @vr_group_record.nil?
     @vr_group_record
   end
 
@@ -395,6 +403,7 @@ class VrCard < ApplicationRecord
 
     write_attribute(:vr_group_id, record.nil? ? nil : record.id)
     vr_group_preload!(record)
+    record.vr_card_preload!(self) unless record.nil?
   end
 
   def vr_group_preload!(found)

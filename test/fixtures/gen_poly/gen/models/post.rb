@@ -77,10 +77,13 @@ class PostRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -92,6 +95,7 @@ class PostRelation < Cybertrain::Relation
           key = found[j].commentable_id
           list = groups[key]
           unless list.nil?
+            found[j].commentable_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -105,15 +109,21 @@ class PostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "commentable", "comments")
+      PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "commentable")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     when :note
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Note.new }
       index = { 0 => Note.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -124,6 +134,7 @@ class PostRelation < Cybertrain::Relation
         while j < found.size
           key = Cybertrain::Cast.int(found[j].notable_id)
           unless index.key?(key)
+            found[j].notable_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -137,6 +148,9 @@ class PostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("note")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "notable", "note")
+      PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "notable")
       NoteRelation.new("notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -359,6 +373,7 @@ class Post < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("commentable")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -372,7 +387,9 @@ class Post < Cybertrain::Model
   def note
     return @note_record if @note_loaded
 
-    Note.find_by(notable_type: "Post", notable_id: @id)
+    found = Note.find_by(notable_type: "Post", notable_id: @id)
+    found.notable_preload!(self) unless found.nil?
+    found
   end
 
   def note_preload!(found)

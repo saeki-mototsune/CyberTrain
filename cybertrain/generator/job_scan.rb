@@ -142,6 +142,7 @@ module Cybertrain
         ["Cybertrain::DB::Deadlock", "db/error"],
         ["Cybertrain::DB::LockTimeout", "db/error"],
         ["Cybertrain::DB::ConnectionLost", "db/error"],
+        ["Cybertrain::DeleteRestrictionError", "model"],
         ["Cybertrain::Encryptor::Error", "encryptor"],
         ["Cybertrain::ForbiddenAttributesError", "permitted_params"],
         ["Cybertrain::HttpClient::Error", "http_client"],

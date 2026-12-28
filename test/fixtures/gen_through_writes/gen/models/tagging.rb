@@ -82,6 +82,16 @@ class TaggingRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "post"
+      rec.post_preload!(owner) if owner.is_a?(Post) && !rec.attribute_missing?("post_id") && rec.post_id == owner.id
+    when "tag"
+      rec.tag_preload!(owner) if owner.is_a?(Tag) && !rec.attribute_missing?("tag_id") && rec.tag_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

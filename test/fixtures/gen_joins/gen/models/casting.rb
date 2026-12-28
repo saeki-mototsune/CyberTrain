@@ -82,6 +82,16 @@ class CastingRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "film"
+      rec.film_preload!(owner) if owner.is_a?(Film) && !rec.attribute_missing?("film_id") && rec.film_id == owner.id
+    when "genre"
+      rec.genre_preload!(owner) if owner.is_a?(Genre) && !rec.attribute_missing?("genre_id") && rec.genre_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

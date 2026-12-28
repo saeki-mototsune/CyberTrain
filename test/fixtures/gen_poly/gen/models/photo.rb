@@ -77,10 +77,13 @@ class PhotoRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -92,6 +95,7 @@ class PhotoRelation < Cybertrain::Relation
           key = found[j].commentable_id
           list = groups[key]
           unless list.nil?
+            found[j].commentable_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -105,16 +109,22 @@ class PhotoRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "commentable", "comments")
+      PhotoRelation.new("photos").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "commentable")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     when :notes
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Note.new }
       groups = { 0 => Array.new(0) { Note.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Note.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -126,6 +136,7 @@ class PhotoRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].notable_id)
           list = groups[key]
           unless list.nil?
+            found[j].notable_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -139,6 +150,9 @@ class PhotoRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("notes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "notable", "notes")
+      PhotoRelation.new("photos").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "notable")
       NoteRelation.new("notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -359,6 +373,7 @@ class Photo < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(commentable_type: "Photo", commentable_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("commentable")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -372,6 +387,7 @@ class Photo < Cybertrain::Model
   def notes
     rel = NoteRelation.new("notes").where(notable_type: "Photo", notable_id: @id)
     rel.association_owner!(self, "notes", false)
+    rel.association_inverse!("notable")
     return rel if @notes_preloaded.nil?
 
     rel.preloaded(@notes_preloaded)

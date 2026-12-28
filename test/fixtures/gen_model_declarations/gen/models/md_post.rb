@@ -85,6 +85,14 @@ class MdPostRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "md_author"
+      rec.md_author_preload!(owner) if owner.is_a?(MdAuthor) && !rec.attribute_missing?("md_author_id") && rec.md_author_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -130,10 +138,13 @@ class MdPostRelation < Cybertrain::Relation
       loaded = Array.new(0) { MdRemark.new }
       groups = { 0 => Array.new(0) { MdRemark.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { MdRemark.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -144,6 +155,7 @@ class MdPostRelation < Cybertrain::Relation
           key = found[j].md_post_id
           list = groups[key]
           unless list.nil?
+            found[j].md_post_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -157,6 +169,9 @@ class MdPostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("md_remarks")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "md_post", "md_remarks")
+      MdPostRelation.new("md_posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "md_post")
       MdRemarkRelation.new("md_remarks").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -863,6 +878,7 @@ class MdPost < Cybertrain::Model
   def md_remarks
     rel = MdRemarkRelation.new("md_remarks").where(md_post_id: @id)
     rel.association_owner!(self, "md_remarks", false)
+    rel.association_inverse!("md_post")
     return rel if @md_remarks_preloaded.nil?
 
     rel.preloaded(@md_remarks_preloaded)

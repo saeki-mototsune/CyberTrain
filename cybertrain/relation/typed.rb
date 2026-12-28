@@ -195,10 +195,18 @@ module Cybertrain
       names = includes_names
       i = 0
       while i < names.size
-        preload_association(names[i], records)
+        preload_association(names[i], records) unless preloaded_inverse__assoc?(names[i])
         i += 1
       end
       nil
+    end
+
+    # Whether `name` is the inverse and its records have the owner as it:
+    # `post.comments.includes(:post)` sends no query for the post.
+    def preloaded_inverse__assoc?(name)
+      return false if @inverse_name == ""
+
+      name.to_s == @inverse_name && nested_include_paths(@inverse_name).empty?
     end
 
     def preloaded(records)
@@ -285,7 +293,9 @@ module Cybertrain
       h = Cybertrain::Cast.empty_hash
       create_with_attrs.each { |k, v| h[k] = v }
       PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
-      build_record(h)
+      rec = build_record(h)
+      set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
+      rec
     end
 
     # build, then save; a has_many :through also writes the middle row.
@@ -320,6 +330,7 @@ module Cybertrain
       end
 
       create_with_attrs.each { |k, v| rec.write_attribute(k.to_sym, v) }
+      set_inverse__assoc(rec, owner, @inverse_name) unless @inverse_name == ""
       rec.save
       self
     end
@@ -358,11 +369,13 @@ module Cybertrain
       nil
     end
 
-    # A record from a row, marked with the columns select left out, its
-    # after_find and after_initialize callbacks run.
+    # A record from a row, marked with the columns select left out and given
+    # the owner of an association as its inverse, its after_find and
+    # after_initialize callbacks run.
     def load_record(row, missing)
       rec = record_from_row(row)
       rec.missing_columns!(missing) unless missing.empty?
+      set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
       rec.loaded__callbacks
       rec
     end

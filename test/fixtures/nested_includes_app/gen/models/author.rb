@@ -84,9 +84,12 @@ class AuthorRelation < Cybertrain::Relation
       loaded = Array.new(0) { Profile.new }
       index = { 0 => Profile.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -96,6 +99,7 @@ class AuthorRelation < Cybertrain::Relation
         while j < found.size
           key = found[j].author_id
           unless index.key?(key)
+            found[j].author_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -109,16 +113,22 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("profile")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "profile")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       ProfileRelation.new("profiles").preload_nested(loaded, subs) unless subs.empty?
     when :articles
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Article.new }
       groups = { 0 => Array.new(0) { Article.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Article.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -129,6 +139,7 @@ class AuthorRelation < Cybertrain::Relation
           key = found[j].author_id
           list = groups[key]
           unless list.nil?
+            found[j].author_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -142,16 +153,22 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("articles")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "articles")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       ArticleRelation.new("articles").preload_nested(loaded, subs) unless subs.empty?
     when :comments
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -162,6 +179,7 @@ class AuthorRelation < Cybertrain::Relation
           key = found[j].author_id
           list = groups[key]
           unless list.nil?
+            found[j].author_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -175,6 +193,9 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "comments")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -399,7 +420,9 @@ class Author < Cybertrain::Model
   def profile
     return @profile_record if @profile_loaded
 
-    Profile.find_by(author_id: @id)
+    found = Profile.find_by(author_id: @id)
+    found.author_preload!(self) unless found.nil?
+    found
   end
 
   def profile_preload!(found)
@@ -411,6 +434,7 @@ class Author < Cybertrain::Model
   def articles
     rel = ArticleRelation.new("articles").where(author_id: @id)
     rel.association_owner!(self, "articles", false)
+    rel.association_inverse!("author")
     return rel if @articles_preloaded.nil?
 
     rel.preloaded(@articles_preloaded)
@@ -424,6 +448,7 @@ class Author < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(author_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("author")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)

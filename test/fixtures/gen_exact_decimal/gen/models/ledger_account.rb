@@ -82,10 +82,13 @@ class LedgerAccountRelation < Cybertrain::Relation
       loaded = Array.new(0) { LedgerEntry.new }
       groups = { 0 => Array.new(0) { LedgerEntry.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { LedgerEntry.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -96,6 +99,7 @@ class LedgerAccountRelation < Cybertrain::Relation
           key = found[j].ledger_account_id
           list = groups[key]
           unless list.nil?
+            found[j].ledger_account_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -109,6 +113,9 @@ class LedgerAccountRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("ledger_entries")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "ledger_account", "ledger_entries")
+      LedgerAccountRelation.new("ledger_accounts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "ledger_account")
       LedgerEntryRelation.new("ledger_entries").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -379,6 +386,7 @@ class LedgerAccount < Cybertrain::Model
   def ledger_entries
     rel = LedgerEntryRelation.new("ledger_entries").where(ledger_account_id: @id)
     rel.association_owner!(self, "ledger_entries", false)
+    rel.association_inverse!("ledger_account")
     return rel if @ledger_entries_preloaded.nil?
 
     rel.preloaded(@ledger_entries_preloaded)

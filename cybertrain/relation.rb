@@ -150,6 +150,9 @@ module Cybertrain
       @association_owners = Relation.no_owners__assoc
       @association_name = ""
       @association_through = false
+      # The belongs_to by which its records lead back to the owner, "" for
+      # none.
+      @inverse_name = ""
       # The column values that make a record the owner's (its key, and type
       # of a polymorphic one).
       @owner_keys = NO_VALUES
@@ -208,6 +211,38 @@ module Cybertrain
       @owner_keys = @create_with.dup
       nil
     end
+
+    # The owner is what its records' belongs_to `name` answers, without a
+    # query (Rails' inverse_of).
+    # @api private
+    def association_inverse!(name)
+      @inverse_name = name
+      nil
+    end
+
+    # Of a model that is an inverse, the generated Relation's: gives rec the
+    # owner as its belongs_to `name`, when it has the owner's key.
+    # @api private
+    def set_inverse__assoc(_rec, _owner, _name) = nil
+
+    # Of the dotted paths below an association, what those that start with
+    # its inverse load for the owners: the rest of each, but for the
+    # association `own` itself, which they have.
+    # @api private
+    def self.paths_back__assoc(paths, inverse, own)
+      out = Array.new(0) { "" }
+      paths.each do |path|
+        next unless Relation.path_head(path) == inverse
+
+        rest = Relation.path_rest(path)
+        out << rest unless rest == "" || rest == own
+      end
+      out
+    end
+
+    # The others.
+    # @api private
+    def self.paths_on__assoc(paths, inverse) = paths.reject { |path| Relation.path_head(path) == inverse }
 
     # What a record built from this relation starts with.
     # @api private
@@ -473,6 +508,9 @@ module Cybertrain
       type = rel.association_type__where(name)
       return add_polymorphic__where(rel, table, name, key, type, value, positive) unless type == ""
 
+      primary = rel.association_primary__where(name)
+      return add_keyed__where(rel, table, name, key, primary, value, positive) unless primary == "id"
+
       case value
       when Model
         association_target__where(rel, name, value.model_names__sti, value.model_name)
@@ -495,6 +533,36 @@ module Cybertrain
           end
         end
         add_condition__where(rel, table, key, ids, positive)
+      else add_condition__where(rel, table, key, value, positive)
+      end
+    end
+
+    # add_association__where of a belongs_to with a `primary_key:`: a record
+    # is its value of that column (nil finds NULL, as in Rails), a relation
+    # the ones of its rows.
+    def add_keyed__where(rel, table, name, key, primary, value, positive)
+      case value
+      when Model
+        association_target__where(rel, name, value.model_names__sti, value.model_name)
+        add_condition__where(rel, table, key, value.read_attribute(primary.to_sym), positive)
+      when Relation
+        return add_condition__where(rel, table, key, value, positive) unless value.selected_nothing__where?
+
+        association_target__where(rel, name, value.record_class_names__where, value.record_class_name)
+        picked = value.dup
+        picked.set_select([primary.to_sym])
+        add_condition__where(rel, table, key, picked, positive)
+      when Array
+        keys = Cast.empty_array
+        value.each do |v|
+          case v
+          when Model
+            association_target__where(rel, name, v.model_names__sti, v.model_name)
+            keys << v.read_attribute(primary.to_sym)
+          else keys << v
+          end
+        end
+        add_condition__where(rel, table, key, keys, positive)
       else add_condition__where(rel, table, key, value, positive)
       end
     end
@@ -573,6 +641,11 @@ module Cybertrain
     # other name.
     # @api private
     def association_key__where(name) = ""
+
+    # The column of its parent that the key of the belongs_to `name` holds
+    # the value of.
+    # @api private
+    def association_primary__where(name) = "id"
 
     # The type column of the polymorphic belongs_to `name`
     # ("commentable_type"), "" for any other name.

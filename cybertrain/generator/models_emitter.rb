@@ -67,8 +67,7 @@ module Cybertrain
       # this model's declared associations, and the parent's has_many name a
       # counter_cache column is named after, come from them.
       def self.emit_model(table, definition, view_methods, scopes, infos)
-        emit_validated(ModelValidation.validate_table(table, definition, view_methods, scopes, infos,
-                                                      SchemaPlaces.absent))
+        emit_validated(ModelValidation.validate_one(table, definition, view_methods, scopes, infos))
       end
 
       # The gen/models file of a validated model.
@@ -612,7 +611,8 @@ module Cybertrain
         src << emit_includes(model, plans)
         src << emit_join_path(model, table, plans)
         src << emit_where_hooks(plans)
-        src << emit_preload_association(plans, AttachmentEmitter.preload_branches(attachments))
+        src << emit_inverse_hook(plans)
+        src << emit_preload_association(model, table, plans, AttachmentEmitter.preload_branches(attachments))
         src << AttachmentEmitter.relation_methods(attachments)
         # The scopes, after a blank line (none: the file is unchanged).
         src << "\n" unless scopes.empty?
@@ -1249,6 +1249,7 @@ module Cybertrain
           src << "\n"
         end
         src << emit_destroy_dependents(plans)
+        src << emit_parents(plans)
         src << emit_reset_association_caches(plans, attachment_resets)
         src << emit_counter_cache(table, plans, dialect)
         src << emit_touch(plans)

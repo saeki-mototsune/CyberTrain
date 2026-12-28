@@ -1,0 +1,9 @@
+ok   dependent: :restrict_with_error keeps the record with Rails' message
+ok   a refusal below a dependent: :destroy keeps every row, and the parent has no error
+ok   dependent: :restrict_with_exception raises DeleteRestrictionError
+ok   a belongs_to's dependent: removes the parent after the record
+ok   default: fills a nil belongs_to before each validation, with the record as self
+ok   primary_key: a has_many and its belongs_to by a String column
+ok   primary_key: through an association, both ways, and what keeps the record
+ok   primary_key: an Integer column, with the has_one beside the has_many
+8 tests, 71 assertions, 0 failures

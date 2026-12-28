@@ -86,11 +86,14 @@ class BioRelation < Cybertrain::Relation
       index = { 0 => Author.new }
       index.delete(0)
       loaded = Array.new(0) { Author.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].author_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -101,6 +104,7 @@ class BioRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].bio_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -112,6 +116,9 @@ class BioRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("author")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "bio", "author")
+      BioRelation.new("bios").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "bio")
       AuthorRelation.new("authors").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -386,6 +393,7 @@ class Bio < Cybertrain::Model
     @author_record = Author.find_by(id: @author_id)
     @author_loaded = true
     @author_loaded_key = @author_id
+    @author_record.bio_preload!(self) unless @author_record.nil?
     @author_record
   end
 
@@ -394,6 +402,7 @@ class Bio < Cybertrain::Model
 
     write_attribute(:author_id, record.nil? ? nil : record.id)
     author_preload!(record)
+    record.bio_preload!(self) unless record.nil?
   end
 
   def author_preload!(found)

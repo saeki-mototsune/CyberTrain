@@ -75,6 +75,14 @@ class ReviewRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "book"
+      rec.book_preload!(owner) if owner.is_a?(Book) && !rec.attribute_missing?("book_id") && rec.book_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

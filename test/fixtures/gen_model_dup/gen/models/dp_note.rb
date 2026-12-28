@@ -89,6 +89,14 @@ class DpNoteRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "dp_owner"
+      rec.dp_owner_preload!(owner) if owner.is_a?(DpOwner) && !rec.attribute_missing?("dp_owner_id") && rec.dp_owner_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -134,10 +142,13 @@ class DpNoteRelation < Cybertrain::Relation
       loaded = Array.new(0) { DpLine.new }
       groups = { 0 => Array.new(0) { DpLine.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { DpLine.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -148,6 +159,7 @@ class DpNoteRelation < Cybertrain::Relation
           key = found[j].dp_note_id
           list = groups[key]
           unless list.nil?
+            found[j].dp_note_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -161,6 +173,9 @@ class DpNoteRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("dp_lines")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "dp_note", "dp_lines")
+      DpNoteRelation.new("dp_notes").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "dp_note")
       DpLineRelation.new("dp_lines").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -1165,6 +1180,7 @@ class DpNote < Cybertrain::Model
   def dp_lines
     rel = DpLineRelation.new("dp_lines").where(dp_note_id: @id)
     rel.association_owner!(self, "dp_lines", false)
+    rel.association_inverse!("dp_note")
     return rel if @dp_lines_preloaded.nil?
 
     rel.preloaded(@dp_lines_preloaded)
@@ -1459,6 +1475,14 @@ class DpCardRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "dp_owner"
+      rec.dp_owner_preload!(owner) if owner.is_a?(DpOwner) && !rec.attribute_missing?("dp_owner_id") && rec.dp_owner_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -1504,10 +1528,13 @@ class DpCardRelation < Cybertrain::Relation
       loaded = Array.new(0) { DpLine.new }
       groups = { 0 => Array.new(0) { DpLine.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { DpLine.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -1518,6 +1545,7 @@ class DpCardRelation < Cybertrain::Relation
           key = found[j].dp_note_id
           list = groups[key]
           unless list.nil?
+            found[j].dp_note_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -1531,6 +1559,9 @@ class DpCardRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("dp_lines")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "dp_note", "dp_lines")
+      DpCardRelation.new("dp_notes").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "dp_note")
       DpLineRelation.new("dp_lines").preload_nested(loaded, subs) unless subs.empty?
     end
     nil

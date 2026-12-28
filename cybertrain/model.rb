@@ -48,6 +48,14 @@ module Cybertrain
   class RecordNotDestroyed < StandardError
   end
 
+  # Raised by {Model#destroy} when the record has children under an
+  # association with `dependent: :restrict_with_exception`
+  # (ActiveRecord::DeleteRestrictionError): "Cannot delete record because of
+  # dependent comments".
+  # @api public
+  class DeleteRestrictionError < StandardError
+  end
+
   # Raised by {Model#save!} (and `create!`, `update!`) when a callback
   # stopped the save of a valid record: "Failed to save the record".
   # @api public
@@ -546,24 +554,37 @@ module Cybertrain
     # only (a `;` or a parenthesised call stops the generator; a comment
     # may follow): `class_name:` (a String or Symbol;
     # inferred from the name, `comments` -> Comment), `foreign_key:` (the
-    # children's column; inferred `post_id`) and `dependent:` -- `:destroy`
+    # children's column; inferred `post_id`), `primary_key:` (this table's
+    # column that the key holds the value of, `id` without it) and
+    # `dependent:` -- `:destroy`
     # (each child is loaded and destroyed, so its callbacks and its own
     # `dependent:` run), `:delete_all` (one DELETE) or `:nullify` (one
     # UPDATE setting the key to NULL; the column must be nullable), applied
-    # by {#destroy} before its DELETE in the same transaction. Without
+    # by {#destroy} before its DELETE in the same transaction. While there
+    # is a child, `:restrict_with_error` keeps the record ({#destroy}
+    # answers false, with an error on the base) and
+    # `:restrict_with_exception` raises {DeleteRestrictionError}. Without
     # `dependent:` the database's foreign key decides (`on_delete:` in the
     # schema). A model, column or option that does not exist stops the
-    # generator with the file and line.
+    # generator with the file and line. An option written with Rails' own
+    # default (`validate: true`, `autosave: false`) or nil says nothing.
+    #
+    # The children hold their owner: `post.comments.first.post` is the post
+    # itself, without a query, also after `includes`, `build`, `create` and
+    # `<<`. The {.belongs_to} that leads back is found as Rails finds it:
+    # by this model's name (or `as:`) and the same key, when neither line
+    # has a `foreign_key:`. `inverse_of:` names it otherwise, and
+    # `inverse_of: false` turns it off.
     #
     # `through:` names another association of this model (a has_many,
     # has_one or belongs_to) and reads the records an association of that
     # model leads to: `has_many :tags, through: :taggings` reads each
     # Tagging's `tag` (or `tags`; `source:` names it otherwise) as one
     # Relation over Tag, with a subquery, so each tag comes once and it
-    # chains like any other. It takes no `dependent:`, `class_name:` or
-    # `foreign_key:`, goes one level deep (neither association may be a
+    # chains like any other. It takes no `foreign_key:` and of `dependent:`
+    # only the `:restrict_with_` ones, goes one level deep (neither association may be a
     # through), and writes (`tag_ids=`, `<<`) through a has_many of join
-    # records only (docs/design.md D152). No scope lambda, `inverse_of` or
+    # records only (docs/design.md D152). No scope lambda or
     # `counter_cache:` (that goes on the {.belongs_to}).
     # @example
     #   has_many :comments, dependent: :destroy
@@ -571,25 +592,47 @@ module Cybertrain
     #   has_many :tags, through: :taggings
     #   has_many :labels, through: :taggings, source: :tag
     #   has_many :comments, as: :commentable
+    #   has_many :edited_posts, class_name: "Post", inverse_of: :editor
+    #   has_many :invoices, dependent: :restrict_with_error
     # @param name [Symbol] the reader's name
-    # @param dependent [Symbol, nil] `:destroy`, `:delete_all` or `:nullify`
+    # @param dependent [Symbol, nil] `:destroy`, `:delete_all`, `:nullify`,
+    #   `:restrict_with_error` or `:restrict_with_exception`
     # @param class_name [String, Symbol, nil] the children's model
     # @param foreign_key [Symbol, String, nil] the children's key column
-    def self.has_many(name, dependent: nil, class_name: nil, foreign_key: nil, through: nil, source: nil, as: nil) = nil
+    #   (inferred; with `inverse_of:`, that association's)
+    # @param primary_key [Symbol, String, nil] the column of this table that
+    #   the key holds the value of
+    # @param as [Symbol, nil] the children's polymorphic {.belongs_to}
+    # @param foreign_type [Symbol, String, nil] with `as:`, their type column
+    #   (inferred `<as>_type`)
+    # @param inverse_of [Symbol, String, false, nil] the {.belongs_to} of the
+    #   children that is given this record
+    # @return [nil]
+    # @api public
+    def self.has_many(name, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil, through: nil,
+                      source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: true, autosave: false,
+                      strict_loading: false, index_errors: false, disable_joins: false, counter_cache: false) = nil
 
     # Declares that each record has at most one child: `has_one :profile`
     # reads `Profile.find_by(user_id: id)` (nil when there is none). Read as
     # text by the generator, like {.has_many}: alone on its line, literal
     # options only, the same options; a
     # has_one on a foreign key replaces the has_many the key would give.
+    # The two records hold each other (`inverse_of:`, as {.has_many}'s):
+    # `user.profile.user` is the user itself, and `profile.user.profile` the
+    # profile.
     # @example
     #   has_one :profile, dependent: :destroy
     # @param name [Symbol] the reader's name
-    # @param dependent [Symbol, nil] `:destroy`, `:delete_all` or `:nullify`
+    # @param dependent [Symbol, nil] `:destroy`, `:delete`, `:nullify`,
+    #   `:restrict_with_error` or `:restrict_with_exception`
     # @param class_name [String, Symbol, nil] the child's model (inferred
     #   `Profile`)
     # @param foreign_key [Symbol, String, nil] the child's key column
     #   (inferred `<singular of this table>_id`)
+    # @param primary_key [Symbol, String, nil] as {.has_many}'s
+    # @param foreign_type [Symbol, String, nil] as {.has_many}'s
+    # @param inverse_of [Symbol, String, false, nil] as {.has_many}'s
     # @param as [Symbol, nil] the child's polymorphic {.belongs_to}, as
     #   {.has_many}'s
     # @param through [Symbol, nil] reads the one record an association of
@@ -597,7 +640,9 @@ module Cybertrain
     # @param source [Symbol, nil] that association's name, with through:
     # @return [nil]
     # @api public
-    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, through: nil, source: nil, as: nil) = nil
+    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil, through: nil,
+                     source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: false, autosave: false,
+                     strict_loading: false, disable_joins: false, touch: false, required: false) = nil
 
     # Declares the parent a record points to: `belongs_to :author` reads
     # `Author.find_by(id: author_id)` and keeps it until `author_id`
@@ -628,17 +673,34 @@ module Cybertrain
     # and raises ArgumentError for a type that is none of them. The writer
     # `record.<name> = parent` (also `new(<name>: parent)`) sets both
     # columns. Without `optional: true`, both columns are validated. No
-    # `class_name:`, `foreign_key:` or `counter_cache:` with it
-    # (docs/design.md D94).
+    # `class_name:`, `primary_key:` or `counter_cache:` with it
+    # (docs/design.md D94); `foreign_type:` and `foreign_key:` name columns
+    # of other names.
+    #
+    # `default:` is a lambda with the record as `self`, whose value the
+    # record gets before each validation while its parent is nil.
+    # `dependent:` removes the parent after this record's own DELETE:
+    # `:destroy` with its callbacks (one that keeps it keeps this record
+    # too), `:delete` without.
     # @example
     #   belongs_to :post, counter_cache: true
     #   belongs_to :author, class_name: "User", optional: true
     #   belongs_to :commentable, polymorphic: true
+    #   belongs_to :creator, class_name: "User", default: -> { Current.user }
     # @param name [Symbol] the reader's and the writer's name
     # @param class_name [String, Symbol, nil] the parent's model (inferred
     #   from the name)
     # @param foreign_key [Symbol, String, nil] this table's key column
     #   (inferred `<name>_id`)
+    # @param primary_key [Symbol, String, nil] the parent's column that the
+    #   key holds the value of (`id` without it)
+    # @param foreign_type [Symbol, String, nil] with `polymorphic: true`, the
+    #   type column (inferred `<name>_type`)
+    # @param inverse_of [Symbol, String, false, nil] the parent's {.has_one}
+    #   that is given this record; a {.has_many} keeps none
+    # @param default [Proc, nil] what the record belongs to when nothing says
+    # @param dependent [Symbol, nil] `:destroy` or `:delete`
+    # @param required [Boolean] the opposite of `optional:`
     # @param optional [Boolean] skip the foreign key validation
     # @param counter_cache [Boolean] count the children on the parent
     # @param polymorphic [Boolean] the parent's model is in `<name>_type`
@@ -647,8 +709,9 @@ module Cybertrain
     #   as well); not with `polymorphic: true` (docs/design.md D146)
     # @return [nil]
     # @api public
-    def self.belongs_to(name, class_name: nil, foreign_key: nil, optional: false, counter_cache: false,
-                        polymorphic: false, touch: false) = nil
+    def self.belongs_to(name, class_name: nil, foreign_key: nil, primary_key: nil, optional: false, required: true,
+                        default: nil, dependent: nil, counter_cache: false, polymorphic: false, foreign_type: nil,
+                        touch: false, inverse_of: nil, validate: false, autosave: false, strict_loading: false) = nil
 
     # A record that is one of several models (docs/design.md D164), as
     # Rails' delegated_type: a polymorphic {.belongs_to} named `name`
@@ -2540,6 +2603,47 @@ module Cybertrain
       raise e if strict
 
       :refused
+    end
+
+    # What `dependent: :restrict_with_error` does while the association
+    # `name` has a record: an error on the base, and the record stays.
+    # @api private
+    def dependents_refused__assoc(name, one)
+      text = I18n.human_attribute_name(errors.model_key, name).downcase
+      type = one ? :"restrict_dependent_destroy.has_one" : :"restrict_dependent_destroy.has_many"
+      errors.add(:base, type, { record: text })
+      raise RecordNotDestroyed, "Failed to destroy #{model_name} with id=#{@id}"
+    end
+
+    # The same of `dependent: :restrict_with_exception`.
+    # @api private
+    def dependents_raise__assoc(name, _one)
+      raise DeleteRestrictionError, "Cannot delete record because of dependent #{name}"
+    end
+
+    # What a child's `belongs_to ..., dependent: :destroy` does to this
+    # record, its parent: the child is kept when a callback keeps this one.
+    # @api private
+    def destroy_parent__assoc
+      return nil unless @persisted
+      raise Cybertrain::DB::Rollback unless destroy
+
+      nil
+    end
+
+    # Of `dependent: :delete`: the row, without callbacks.
+    # @api private
+    def delete_parent__assoc
+      return nil unless @persisted
+
+      table = Cybertrain::DB::Dialect.quote_ident(self.class.table_name)
+      sql = "DELETE FROM #{table} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
+      binds = Cast.empty_binds
+      binds << @id
+      statement = statement_name__sql("Destroy")
+      Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
+      @persisted = false
+      nil
     end
 
     # As joined_outcome__callbacks.

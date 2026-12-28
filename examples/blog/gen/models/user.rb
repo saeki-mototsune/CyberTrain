@@ -79,10 +79,13 @@ class UserRelation < Cybertrain::Relation
       loaded = Array.new(0) { AgentToken.new }
       groups = { 0 => Array.new(0) { AgentToken.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { AgentToken.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -93,6 +96,7 @@ class UserRelation < Cybertrain::Relation
           key = found[j].user_id
           list = groups[key]
           unless list.nil?
+            found[j].user_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -106,16 +110,22 @@ class UserRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("agent_tokens")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "agent_tokens")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
       AgentTokenRelation.new("agent_tokens").preload_nested(loaded, subs) unless subs.empty?
     when :sessions
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Session.new }
       groups = { 0 => Array.new(0) { Session.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Session.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -126,6 +136,7 @@ class UserRelation < Cybertrain::Relation
           key = found[j].user_id
           list = groups[key]
           unless list.nil?
+            found[j].user_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -139,6 +150,9 @@ class UserRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("sessions")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "sessions")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
       SessionRelation.new("sessions").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -653,6 +667,7 @@ class User < Cybertrain::Model
   def agent_tokens
     rel = AgentTokenRelation.new("agent_tokens").where(user_id: @id)
     rel.association_owner!(self, "agent_tokens", false)
+    rel.association_inverse!("user")
     return rel if @agent_tokens_preloaded.nil?
 
     rel.preloaded(@agent_tokens_preloaded)
@@ -666,6 +681,7 @@ class User < Cybertrain::Model
   def sessions
     rel = SessionRelation.new("sessions").where(user_id: @id)
     rel.association_owner!(self, "sessions", false)
+    rel.association_inverse!("user")
     return rel if @sessions_preloaded.nil?
 
     rel.preloaded(@sessions_preloaded)

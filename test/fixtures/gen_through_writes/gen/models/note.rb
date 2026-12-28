@@ -74,6 +74,14 @@ class NoteRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "post"
+      rec.post_preload!(owner) if owner.is_a?(Post) && !rec.attribute_missing?("post_id") && rec.post_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

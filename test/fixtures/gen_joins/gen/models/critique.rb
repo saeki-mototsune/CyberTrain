@@ -83,6 +83,16 @@ class CritiqueRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "film"
+      rec.film_preload!(owner) if owner.is_a?(Film) && !rec.attribute_missing?("film_id") && rec.film_id == owner.id
+    when "critic"
+      rec.critic_preload!(owner) if owner.is_a?(Critic) && !rec.attribute_missing?("critic_id") && rec.critic_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

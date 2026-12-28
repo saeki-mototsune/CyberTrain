@@ -89,10 +89,13 @@ class ShopRelation < Cybertrain::Relation
       loaded = Array.new(0) { Post.new }
       groups = { 0 => Array.new(0) { Post.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Post.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -103,6 +106,7 @@ class ShopRelation < Cybertrain::Relation
           key = found[j].shop_id
           list = groups[key]
           unless list.nil?
+            found[j].shop_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -116,6 +120,9 @@ class ShopRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("posts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "shop", "posts")
+      ShopRelation.new("shops").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "shop")
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -1330,6 +1337,7 @@ class Shop < Cybertrain::Model
   def posts
     rel = PostRelation.new("posts").where(shop_id: @id)
     rel.association_owner!(self, "posts", false)
+    rel.association_inverse!("shop")
     return rel if @posts_preloaded.nil?
 
     rel.preloaded(@posts_preloaded)

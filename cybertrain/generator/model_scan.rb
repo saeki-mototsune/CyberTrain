@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/ident"
+require "cybertrain/generator/association_options"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/model_bases"
 require "cybertrain/generator/enum_scan"
@@ -461,17 +462,23 @@ module Cybertrain
     # section 7.1). `kind` is :has_many, :has_one or :belongs_to; `class_name`
     # and `foreign_key` are "" when the line does not give them (the emitter
     # infers them); `dependent` is :destroy, :delete_all (a has_one's
-    # `dependent: :delete` too), :nullify or :none;
+    # and belongs_to's `dependent: :delete` too), :nullify,
+    # :restrict_with_error, :restrict_with_exception or :none;
     # `optional` and `counter_cache` are belongs_to's (false elsewhere);
     # `through_name` and `source_name` are a has_many's `through:` and
     # `source:` ("" without them; docs/design.md D93), set after `new` by
     # set_through. `polymorphic` is a
     # belongs_to's `polymorphic: true`, `as_name` a has_many's or has_one's
     # `as:` ("" without it): docs/design.md D94, set by `polymorphic!`
-    # after construction.
+    # after construction. `primary_key` and `foreign_type` are the options'
+    # columns, "" without them; `inverse_use` is :named with the name in
+    # `inverse_of`, :never for `inverse_of: false`, :none for `inverse_of:
+    # nil` and :automatic without the option; `default_method` is the method
+    # ModelLift made of a belongs_to's `default:`.
     class AssociationInfo
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
-                  :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types
+                  :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types,
+                  :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -489,6 +496,28 @@ module Cybertrain
         @as_name = ""
         @touch = ""
         @delegated_types = Array.new(0) { "" }
+        @primary_key = ""
+        @foreign_type = ""
+        @inverse_of = ""
+        @inverse_use = :automatic
+        @default_method = ""
+      end
+
+      def set_keys(primary_key, foreign_type)
+        @primary_key = primary_key
+        @foreign_type = foreign_type
+        nil
+      end
+
+      def set_inverse_of(name, use)
+        @inverse_of = name
+        @inverse_use = use
+        nil
+      end
+
+      def set_default_method(name)
+        @default_method = name
+        nil
       end
 
       # A `delegated_type` line (D164): the polymorphic belongs_to answers
@@ -641,6 +670,7 @@ module Cybertrain
         add_dotted__where grouped_records__sql no_rows__sql? check_json_options
         column_name__alias own_column__alias alias_attribute attr_readonly
         add_eager_load__copy add_includes__copy add_preload__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
+        add_keyed__where association_inverse! association_primary__where preloaded_inverse__assoc? set_inverse__assoc
         own_joins__copy own_terms__copy share_terms__copy
         second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
         third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
@@ -2123,19 +2153,14 @@ module Cybertrain
         ""
       end
 
-      # The options each macro takes, in the order the messages list them.
-      def self.association_options(kind)
-        return ["class_name", "foreign_key", "optional", "counter_cache", "polymorphic", "touch"] if kind == "belongs_to"
-
-        return ["dependent", "class_name", "foreign_key", "through", "source", "as"] if kind == "has_many"
-
-        ["dependent", "class_name", "foreign_key", "through", "source", "as"]
-      end
+      # What ModelLift makes of a belongs_to's `default: -> { }`.
+      DEFAULT_METHOD = /\A:belongs_to_l\d+(?:_\d+)?__/
 
       # The AssociationInfo of a macro line; raises Error unless it is
       # `kind :name` followed by `, option: literal` pairs on one line, each
-      # option one the macro takes (association_options), given once, with a
-      # value of its type, and the name free among `earlier`.
+      # option one the macro takes (AssociationOptions), given once, with a
+      # value of its type, and the name free among `earlier`. `nil` is an
+      # option not given; for inverse_of: it is Rails' "no inverse".
       def self.association_on(file, line, lineno, earlier)
         kind = association_kind(line)
         at = "#{file}:#{lineno}: "
@@ -2150,6 +2175,8 @@ module Cybertrain
         rest = rest[name.size + 1, rest.size - name.size - 1].lstrip
         class_name = ""
         foreign_key = ""
+        primary_key = ""
+        foreign_type = ""
         dependent = :none
         optional = false
         counter_cache = false
@@ -2158,6 +2185,9 @@ module Cybertrain
         polymorphic = false
         as_name = ""
         touch = ""
+        default_method = ""
+        inverse = ""
+        inverse_use = :automatic
         seen = Array.new(0) { "" }
         while rest != ""
           raise Error, shape unless rest.start_with?(",")
@@ -2167,35 +2197,40 @@ module Cybertrain
           raise Error, shape if key == "" || rest[key.size, 1] != ":"
 
           rest = rest[key.size + 1, rest.size - key.size - 1].lstrip
-          size = literal_size(rest)
+          size = word_at(rest, 0) == "nil" ? 3 : literal_size(rest)
+          value = rest[0, size]
+          usual = AssociationOptions.default_of(kind, key)
+          if usual == AssociationOptions::REFUSED || (usual != "" && value != usual && value != "nil")
+            only = usual == AssociationOptions::REFUSED ? "" : " (only #{key}: #{usual})"
+            raise Error, what + "#{key}: is not supported#{only}: " + AssociationOptions.instead(kind, name, key)
+          end
+          if key == "default" && kind == "belongs_to" && value != "nil" && !value.match?(DEFAULT_METHOD)
+            raise Error, what + "default: takes a lambda on the declaration's own line (default: -> { Current.user })"
+          end
           raise Error, shape if size <= 0
 
-          value = rest[0, size]
           rest = rest[size, rest.size - size].lstrip
           raise Error, shape unless rest == "" || rest.start_with?(",")
 
-          allowed = association_options(kind)
-          unless allowed.include?(key)
+          allowed = AssociationOptions.followed(kind)
+          unless usual != "" || allowed.include?(key)
             raise Error, what + "unknown option #{key}: (#{kind} takes #{allowed.map { |o| o + ":" }.join(", ")})"
           end
           raise Error, what + "#{key}: is given twice" if seen.include?(key)
 
+          inverse_use = :none if key == "inverse_of" && value == "nil"
+          next if value == "nil" || usual != ""
+
           seen << key
           text = literal_text(value)
           if key == "dependent"
-            # A has_one's one DELETE is Rails' :delete (it has no
-            # :delete_all, which is kept here for the files that use it).
-            text = "delete_all" if kind == "has_one" && text == "delete" && value.start_with?(":")
-            unless value.start_with?(":") && (text == "destroy" || text == "delete_all" || text == "nullify")
-              takes = kind == "has_one" ? ":destroy, :delete or :nullify" : ":destroy, :delete_all or :nullify"
-              raise Error, what + "dependent: takes #{takes} (got #{value})"
-            end
-
-            dependent = text.to_sym
-          elsif key == "optional" || key == "counter_cache" || key == "polymorphic"
+            dependent = dependent_on(kind, what, value, text)
+          elsif key == "optional" || key == "required" || key == "counter_cache" || key == "polymorphic"
             raise Error, what + "#{key}: takes true or false (got #{value})" unless value == "true" || value == "false"
 
-            optional = value == "true" if key == "optional"
+            # Rails' `required:` decides where both are given.
+            optional = value == "true" if key == "optional" && !seen.include?("required")
+            optional = value == "false" if key == "required"
             counter_cache = value == "true" if key == "counter_cache"
             polymorphic = value == "true" if key == "polymorphic"
           elsif key == "touch"
@@ -2218,19 +2253,27 @@ module Cybertrain
             end
 
             class_name = text
-          elsif key == "through" || key == "source"
+          elsif key == "default"
+            default_method = text
+          elsif key == "inverse_of" && value == "false"
+            inverse_use = :never
+          elsif key == "through" || key == "source" || key == "inverse_of"
             unless (value.start_with?(":") || quoted_literal?(value)) && Ident.column?(text)
               raise Error, what + "#{key}: takes an association name (got #{value})"
             end
 
             through_name = text if key == "through"
             source_name = text if key == "source"
+            inverse = text if key == "inverse_of"
+            inverse_use = :named if key == "inverse_of"
           else
             unless (value.start_with?(":") || quoted_literal?(value)) && Ident.column?(text)
-              raise Error, what + "foreign_key: takes a column name (got #{value})"
+              raise Error, what + "#{key}: takes a column name (got #{value})"
             end
 
-            foreign_key = text
+            foreign_key = text if key == "foreign_key"
+            primary_key = text if key == "primary_key"
+            foreign_type = text if key == "foreign_type"
           end
         end
         earlier.each do |a|
@@ -2243,29 +2286,64 @@ module Cybertrain
         if through_name != ""
           # A through association reads its key and class from the
           # associations it goes through (docs/design.md D93).
-          ["dependent", "class_name", "foreign_key", "as"].each do |o|
+          ["foreign_key", "primary_key", "as"].each do |o|
             if seen.include?(o)
               raise Error, what + "#{o}: does not go with through: (the key and class come from source:)"
             end
           end
-        end
-        # A polymorphic pair always uses `<name>_type` and `<name>_id`
-        # (what `t.references :name, polymorphic: true` creates), and its
-        # parent's class is the type column's value (D94).
-        if polymorphic
-          ["class_name", "foreign_key", "counter_cache", "touch"].each do |taken|
-            raise Error, what + "#{taken}: is not taken with polymorphic: true" if seen.include?(taken)
+          unless dependent == :none || restricts?(dependent)
+            raise Error, what + "dependent: with through: takes :restrict_with_error or :restrict_with_exception; " \
+                                "for the others write dependent: on :#{through_name}"
+          end
+          if kind == "has_one" && inverse != ""
+            raise Error, what + "inverse_of: does not go with through: on a has_one; remove it"
           end
         end
-        if as_name != "" && seen.include?("foreign_key")
-          raise Error, what + "foreign_key: is not taken with as: (the columns are #{as_name}_type and #{as_name}_id)"
+        # A polymorphic belongs_to's parent has the class that the type
+        # column names (D94).
+        if polymorphic
+          ["class_name", "primary_key", "counter_cache", "touch"].each do |taken|
+            raise Error, what + "#{taken}: is not taken with polymorphic: true" if seen.include?(taken)
+          end
+        elsif foreign_type != "" && as_name == ""
+          raise Error, what + "foreign_type: needs #{kind == "belongs_to" ? "polymorphic: true" : "as:"}"
         end
         info = AssociationInfo.new(file, kind.to_sym, name, class_name, foreign_key, dependent, optional, counter_cache,
                                    lineno)
         info.polymorphic!(polymorphic, as_name)
         info.set_through(through_name, source_name)
         info.set_touch(touch)
+        info.set_keys(primary_key, foreign_type)
+        info.set_inverse_of(inverse, inverse_use)
+        info.set_default_method(default_method)
         info
+      end
+
+      # The `dependent:` of AssociationInfo that a line's value stands for.
+      def self.dependent_on(kind, what, value, text)
+        return :none if value == "false"
+
+        takes = case kind
+                when "has_many" then %w[destroy delete_all nullify restrict_with_error restrict_with_exception]
+                when "has_one" then %w[destroy delete nullify restrict_with_error restrict_with_exception]
+                else %w[destroy delete]
+                end
+        symbol = value.start_with?(":")
+        if symbol && text == "destroy_async"
+          raise Error, what + "dependent: :destroy_async is not supported (gen has no job that finds a record by its " \
+                              "class name); write dependent: :destroy, or an after_destroy_commit that enqueues a job"
+        end
+        # A has_one's one DELETE is Rails' :delete (it has no :delete_all,
+        # which is kept here for the files that use it).
+        return :delete_all if symbol && kind != "has_many" && text == "delete"
+        return text.to_sym if symbol && (takes.include?(text) || (kind == "has_one" && text == "delete_all"))
+
+        list = takes.map { |t| ":#{t}" }
+        raise Error, what + "dependent: takes #{list[0, list.size - 1].to_a.join(", ")} or #{list.last} (got #{value})"
+      end
+
+      def self.restricts?(dependent)
+        dependent == :restrict_with_error || dependent == :restrict_with_exception
       end
 
       # `delegated_type :entryable, types: %w[Message Comment]` (D164),

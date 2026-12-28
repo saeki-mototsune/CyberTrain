@@ -88,6 +88,16 @@ class VrMemberRelation < Cybertrain::Relation
     end
   end
 
+  def set_inverse__assoc(rec, owner, name)
+    case name
+    when "vr_group"
+      rec.vr_group_preload!(owner) if owner.is_a?(VrGroup) && !rec.attribute_missing?("vr_group_id") && rec.vr_group_id == owner.id
+    when "vr_person"
+      rec.vr_person_preload!(owner) if owner.is_a?(VrPerson) && !rec.attribute_missing?("vr_person_id") && rec.vr_person_id == owner.id
+    end
+    nil
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

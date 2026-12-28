@@ -1,0 +1,10 @@
+ok   the options are read, nil ones as not given
+ok   an option with the value Rails has without it is taken
+ok   an option gen does not follow is refused with what to write
+ok   default: becomes a method, whatever the lambda is written as
+ok   the automatic inverse is the one Rails finds
+ok   inverse_of: names another, and gives a has_many the key of it
+ok   an inverse_of: that is not there, or does not lead back, is refused
+ok   primary_key: and class_name: are checked against the schema and the source
+ok   a line without the options generates what it did
+9 tests, 87 assertions, 0 failures
