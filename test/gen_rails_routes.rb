@@ -275,12 +275,47 @@ test "a changed, an added and a removed file change the copies and the stamp" do
   assert File.exist?("#{FILES_ROOT}/gen/routes/own.rb"), "own.rb stays"
 end
 
-test "file names gen cannot have" do
+# The copies' lines and what gen/route_files.rb says of a file without one.
+def draw_line(name)
+  RouteFiles.bring_up(FILES_ROOT, true)
+  index = File.read("#{FILES_ROOT}/gen/route_files.rb")
+  index.split("\n").find { |line| line.include?("when #{name.inspect} then") }.to_s.strip
+end
+
+test "any name of a file, and two that would be one" do
   put_file("config/routes/my-part.rb", "")
-  puts assert_raises("ArgumentError") { RouteFiles.outputs(FILES_ROOT) }
-  File.delete("#{FILES_ROOT}/config/routes/my-part.rb")
   put_file("config/routes/more__api.rb", "")
-  puts assert_raises("ArgumentError") { RouteFiles.outputs(FILES_ROOT) }
+  puts draw_line("my-part"), draw_line("more/api"), draw_line("more__api")
+  File.delete("#{FILES_ROOT}/config/routes/my-part.rb")
+  File.delete("#{FILES_ROOT}/config/routes/more__api.rb")
+end
+
+test "what a method cannot hold is refused by its line, and gen has no copy of it" do
+  ["get \"/a\"\nclass Foo\nend\n", "module Foo\nend\n", "\n\nLIMIT = 3\n", "Foo::LIMIT ||= 3\n"].each do |text|
+    put_file("config/routes/part.rb", text)
+    puts draw_line("part")
+    assert !File.exist?("#{FILES_ROOT}/gen/routes/part.rb"), "no copy"
+  end
+  # The words differ by the parser, CRuby's or Spinel's.
+  put_file("config/routes/part.rb", "get \"/a\"\nget )\n")
+  assert_includes draw_line("part"), "then raise ArgumentError, \"config/routes/part.rb:2: "
+  put_file("config/routes/part.rb", "text = <<~TEXT\n  X = 1\nTEXT\nX == 1\n")
+  puts draw_line("part")
+end
+
+test "a comment of =begin, __END__, and paths from the file itself" do
+  put_file("config/routes/more/part.rb", "=begin\nclass Foo\n=end\nrequire_relative \"../x\"\nputs __FILE__, __dir__\n__END__\nLIMIT = 1\n")
+  puts draw_line("more/part"), File.read("#{FILES_ROOT}/gen/routes/more/part.rb")
+  File.delete("#{FILES_ROOT}/config/routes/more/part.rb")
+end
+
+test "the line for bin/gen.rb" do
+  put_file("bin/gen.rb", "require \"cybertrain/generator\"\nrequire_relative \"../config/routes\"\n")
+  assert_equal :inserted, RouteFiles.insert_line(FILES_ROOT)
+  assert_equal :there, RouteFiles.insert_line(FILES_ROOT)
+  puts File.read("#{FILES_ROOT}/bin/gen.rb")
+  put_file("bin/gen.rb", "exit\n")
+  assert_equal :nowhere, RouteFiles.insert_line(FILES_ROOT)
 end
 
 test "the line of a file among the frames of an error" do

@@ -3,6 +3,7 @@ require "shellwords"
 require "cybertrain/cli/port"
 require "cybertrain/cli/port/report"
 require "cybertrain/cli/port/worksheets"
+require "cybertrain/generator/route_files"
 
 module Cybertrain
   module CLI
@@ -31,6 +32,7 @@ module Cybertrain
           files = documents(place)
           files.each { |name, text| write(name, text) }
           point_to_runbook
+          draw_files
           print next_steps(place)
           0
         rescue SystemCallError => e
@@ -80,6 +82,19 @@ module Cybertrain
           puts("CLAUDE.md does not import AGENTS.md: Claude Code reads it after a line `@AGENTS.md` there")
         end
 
+        # An application of before may lack the line in bin/gen.rb that
+        # `draw(:admin)` needs; `cybertrain new` writes it.
+        def self.draw_files
+          case Gen::RouteFiles.insert_line(".")
+          when :inserted then puts("write  #{Gen::RouteFiles::ENTRY} (#{Gen::RouteFiles::REQUIRE_LINE})")
+          when :nowhere
+            puts("#{Gen::RouteFiles::ENTRY} needs the line `#{Gen::RouteFiles::REQUIRE_LINE}` before the one of " \
+                 "config/routes, for the files draw(:name) draws")
+            return
+          end
+          Gen::RouteFiles.bring_up(".", true).each { |path| puts("write  #{path}") }
+        end
+
         def self.claude_reads_it?
           return false unless File.file?("CLAUDE.md")
 
@@ -97,7 +112,7 @@ module Cybertrain
             and give an agent the port: "Port the Rails application, following port/RUNBOOK.md."
           TEXT
         end
-        private_class_method :check, :documents, :write, :point_to_runbook, :claude_reads_it?, :next_steps
+        private_class_method :check, :documents, :write, :point_to_runbook, :draw_files, :claude_reads_it?, :next_steps
       end
     end
   end

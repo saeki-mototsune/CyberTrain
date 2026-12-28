@@ -134,7 +134,8 @@ def with_gen_line(text) = Cybertrain::CLI::Templates.with_gen_extension(text, "c
 test "an extension's line stands in bin/gen.rb after the generator's, once" do
   add = lambda { Cybertrain::CLI::Templates.add_gen_extension("mall", "cybertrain/generator/agent") }
   before = File.read("mall/bin/gen.rb")
-  assert_equal 1, before.scan("require \"cybertrain/generator\"\nrequire_relative \"../config/routes\"\n").size
+  assert_equal 1, before.scan("require \"cybertrain/generator\"\nrequire_relative \"../gen/route_files\"\n" \
+                              "require_relative \"../config/routes\"\n").size
   assert_nil add.call
   added = File.read("mall/bin/gen.rb")
   assert_equal before.sub("require_relative", "#{GEN_LINE}\nrequire_relative"), added

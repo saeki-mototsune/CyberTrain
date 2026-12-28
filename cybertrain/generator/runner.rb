@@ -150,6 +150,14 @@ module Cybertrain
           ["gen/assets.rb", assets_output(root, asset_files, embed ? views : "")],
           ["gen/locales.rb", Runner.locales_source(root)]
         ]
+        # The copies of config/routes/**/*.rb this gen has loaded; a compiled
+        # one was built from them (RouteFiles.refresh).
+        if RUBY_ENGINE == "ruby" && !held.empty?
+          route_files = RouteFiles.outputs(root)
+          route_files.each { |rel, source| outputs << [rel, source] }
+          wanted = route_files.map { |rel, _| rel }
+          RouteFiles.copies(root).each { |rel| stale_files += remove_file(root, rel, check) unless wanted.include?(rel) }
+        end
         # Each tree is scanned once, right before the first emitter that
         # reads it, and validated before that emitter runs (D218). The helper
         # modules go to the controllers too: a helper_method may not shadow one.
@@ -190,7 +198,7 @@ module Cybertrain
         if !mailers.empty?
           outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers, MailerPreviewScan.scan_root(root))]
         elsif File.exist?(mailers_rb) && File.read(mailers_rb).start_with?(MailersEmitter::HEADER)
-          stale_files = remove_file(root, MailersEmitter::PATH, check)
+          stale_files += remove_file(root, MailersEmitter::PATH, check)
         end
         concern_files = Array.new(0) { "" }
         concerns = controller_concerns + model_concerns

@@ -1217,6 +1217,7 @@ module Cybertrain
       def self.bin_gen
         <<~RUBY
           require "cybertrain/generator"
+          #{Gen::RouteFiles::REQUIRE_LINE}
           require_relative "../config/routes"
           require_relative "../db/schema"
 
