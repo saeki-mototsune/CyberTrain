@@ -291,7 +291,7 @@ test "any name of a file, and two that would be one" do
 end
 
 test "what a method cannot hold is refused by its line, and gen has no copy of it" do
-  ["get \"/a\"\nclass Foo\nend\n", "module Foo\nend\n", "\n\nLIMIT = 3\n", "Foo::LIMIT ||= 3\n"].each do |text|
+  ["get \"/a\"\nclass Foo\nend\n", "module Foo\nend\n", "\n\nLIMIT = 3\n", "x, LIMIT = 1, 3\n"].each do |text|
     put_file("config/routes/part.rb", text)
     puts draw_line("part")
     assert !File.exist?("#{FILES_ROOT}/gen/routes/part.rb"), "no copy"
@@ -299,8 +299,10 @@ test "what a method cannot hold is refused by its line, and gen has no copy of i
   # The words differ by the parser, CRuby's or Spinel's.
   put_file("config/routes/part.rb", "get \"/a\"\nget )\n")
   assert_includes draw_line("part"), "then raise ArgumentError, \"config/routes/part.rb:2: "
-  put_file("config/routes/part.rb", "text = <<~TEXT\n  X = 1\nTEXT\nX == 1\n")
-  puts draw_line("part")
+  ["text = <<~TEXT\n  X = 1\nTEXT\nX == 1\n", "text = 'a\nX = 1\n'\n", "\uFEFFget \"/a\"\n"].each do |text|
+    put_file("config/routes/part.rb", text)
+    puts draw_line("part")
+  end
 end
 
 test "a comment of =begin, __END__, and paths from the file itself" do
@@ -475,6 +477,27 @@ test "the helpers a root, an action's own path and as: \"\" change are told" do
   Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
   assert Cybertrain::Routes.notices.join("\n").include?("session_path is /session/x/:id (it was /session up to")
   assert_equal ["session_x"], Cybertrain::Routes.direct_names
+end
+
+test "a block that uses up what stands outside it is drawn, and not compared" do
+  Cybertrain::Routes.reset!
+  names = %w[cats]
+  Cybertrain::Routes.draw do
+    resource(:session, only: []) { member { resources names.shift.to_sym, only: :index } }
+  end
+  assert_equal ["/session/cats"], Cybertrain::Routes.specs.map { |spec| spec.pattern }
+  assert Cybertrain::Routes.notices.join.include?("compare them yourself")
+end
+
+test "constraints that hold for more than before are told" do
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    resources(:posts, only: [:show]) { constraints(id: /\d+/) { resources(:comments, only: [:index]) } }
+    constraints(id: /\d+/) { resources(:cats, only: [:show]) { resources(:toys, only: [:index]) } }
+    constraints(subdomain: "adm") { jobs_page "/jobs", before_action: :staff }
+  end
+  puts Cybertrain::Routes.notices
+  assert_equal 2, Cybertrain::Routes.notices.size
 end
 
 test "nothing is told of routes that are as they were" do

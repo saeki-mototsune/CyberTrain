@@ -953,6 +953,10 @@ module Cybertrain
         spec = RouteSpec.new(verb, pattern, controller, action, "", method)
         # The page is behind the constraints around it like any route.
         apply_scope(spec, @cursor.at_scope)
+        unless spec.request_check_source.empty? && spec.constraint_source.empty?
+          Cybertrain::Routes.record_notice("the jobs page is behind the constraints around it, as any route (up to " \
+                                           "CyberTrain 0.6 it answered without them)")
+        end
         spec.format_source = ""
         spec.defaults_source = ""
         @specs << spec
@@ -1067,7 +1071,8 @@ module Cybertrain
         mapper = Gen::Mapper.new(@specs)
         mapper.draw_as_before
         mapper.instance_eval(&block)
-      rescue ArgumentError => e
+      rescue StandardError => e
+        # The block may use up what stands outside it (`names.shift`).
         failure = e.message
       end
       former = @specs.dup
@@ -1080,8 +1085,8 @@ module Cybertrain
       if failure.empty?
         Gen::Mapper.helper_changes(former, drawn, @direct_names).each { |text| record_notice(text) }
       else
-        record_notice("the helpers of these routes were not compared with those of CyberTrain 0.6, which refused " \
-                      "them (#{failure}); compare them yourself")
+        record_notice("the helpers of these routes were not compared with those of CyberTrain 0.6: drawing them as " \
+                      "before failed (#{failure}); compare them yourself")
       end
       nil
     end

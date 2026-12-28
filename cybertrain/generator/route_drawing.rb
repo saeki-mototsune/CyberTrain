@@ -220,8 +220,21 @@ module Cybertrain
         # A pattern for the member segment holds for the nested routes'
         # `:<singular>_<param>` too, as in Rails.
         pattern = base.segment_pattern(resource.resource_param)
-        out.add_asked(resource.nested_param, pattern, "", "") unless resource.singleton || pattern.empty?
+        return out if resource.singleton || pattern.empty?
+
+        out.add_asked(resource.nested_param, pattern, "", "")
+        notice_nested_param(base, resource) unless pattern == resource.param_pattern
         out
+      end
+
+      # A pattern given in the block of `resources`: before D271 it held for
+      # `:id` alone, so that nested routes answered what they now do not.
+      def notice_nested_param(base, resource)
+        place = base.scope_asked_places[base.scope_asked_names.index(resource.resource_param).to_i]
+        @cursor.met_places << place
+        Cybertrain::Routes.record_notice("#{place} in #{resource.written} holds for :#{resource.nested_param} of the " \
+                                         "routes nested there, as in Rails (up to CyberTrain 0.6 it did not)")
+        nil
       end
 
       def shallow?(scope) = scope.scope_shallow && !scope.scope_resource.singleton
@@ -279,6 +292,7 @@ module Cybertrain
         base.scope_resource = resource
         base.scope_controller = resource.resource_controller
         base.scope_shallow_around = true if base.scope_shallow
+        resource.param_pattern = base.segment_pattern(param)
         actions = resource_actions(singleton, options, base, where)
 
         run_in(base, block)

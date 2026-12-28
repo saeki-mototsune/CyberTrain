@@ -12,6 +12,9 @@ module Cybertrain
       # resource_controller, resource_param as Rails' options give them.
       attr_reader :resource_word, :singleton, :member_word, :collection_word, :resource_path,
                   :resource_controller, :resource_param
+      # The pattern that the scope around the resource, its own options
+      # included, has for the param; "" for none.
+      attr_accessor :param_pattern
 
       # `path` is nil when the option is not given: `path: ""` is a path too,
       # that of the scope around.
@@ -29,6 +32,7 @@ module Cybertrain
         of_word = singleton ? Inflector.pluralize(word) : word
         @resource_controller = controller.empty? ? of_word : controller
         @resource_param = param
+        @param_pattern = ""
       end
 
       # ":id" below the resource's path, in the routes of one record.
