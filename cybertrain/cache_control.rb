@@ -313,7 +313,8 @@ module Cybertrain
       if key == "extras"
         @extras = CacheControl.extras_of__cache(value)
       else
-        @directives[key] = SECONDS.include?(key) ? CacheControl.seconds__cache(key, value) : CacheControl.flag__cache(value)
+        in_seconds = SECONDS.include?(key)
+        @directives[key] = in_seconds ? CacheControl.seconds__cache(key, value) : CacheControl.flag__cache(value)
       end
       nil
     end

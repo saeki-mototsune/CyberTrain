@@ -1,0 +1,23 @@
+ok   send_file sends the file as a download with a type from its name
+named: 200 text/plain; charset=utf-8 | inline; filename="r?sum? \"1\".txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%221%22.txt
+inline text: 200 text/plain | inline; filename="notes.txt"; filename*=UTF-8''notes.txt
+content type: 200 image/webp | inline; filename="notes.txt"; filename*=UTF-8''notes.txt
+symbol: 200 text/csv | attachment; filename="notes.txt"; filename*=UTF-8''notes.txt
+url: 200 application/octet-stream | attachment
+no disposition: 200 text/plain | 
+status: 201 text/plain | attachment; filename="notes.txt"; filename*=UTF-8''notes.txt
+page: 200 text/html | attachment; filename="page.html"; filename*=UTF-8''page.html
+ok   filename:, type:, disposition:, status: and url_based_filename:
+ok   a page shown inline needs its type written
+ok   a file that is not there is a MissingFile, a directory and a NUL too
+ok   send_file sends the path it is given
+disposition attachment; filename="a??X-Evil: 1.txt\";x="; filename*=UTF-8''a%0D%0AX-Evil%3A%201.txt%22%3Bx%3D
+ok   a filename cannot add a header
+ok   a second answer raises
+ok   type: nil is refused as in Rails
+ok   send_data's type and disposition
+ok   a conditional request
+ok   a range
+ok   a large file is read while it is sent, with its length
+ok   HEAD has the headers and no byte
+13 tests, 80 assertions, 0 failures

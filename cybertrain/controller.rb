@@ -3447,7 +3447,9 @@ module Cybertrain
     # The Content-Type of {#send_file} and {#send_data}.
     def file_type__file(type, content_type, name, disposition)
       return Controller.mime_text(content_type, false) unless content_type.nil?
-      return FileResponse.type_of_name(name, disposition_text__file(disposition) == "inline") unless RenderOptions.given?(type)
+      unless RenderOptions.given?(type)
+        return FileResponse.type_of_name(name, disposition_text__file(disposition) == "inline")
+      end
       raise ArgumentError, ":type option required" if type.nil?
 
       Controller.mime_text(type, false)

@@ -217,6 +217,21 @@ test "a Symbol given to response.content_type is refused, and what to write pass
   end
 end
 
+test "ActionController::Live is refused with the stream to write (D270)" do
+  says = "app/controllers/x.rb:3: an answer is not written while the action runs here: write stream { |out| "
+  assert_includes answer_refusal("response.stream.write(\"a\")"), says
+  assert_includes answer_refusal("sse = SSE.new(response.stream)"), says
+  live = "class XController\n  include ActionController::Live\nend\n"
+  msg = assert_raises("ArgumentError") do
+    Cybertrain::Gen::AnswerScan.check_source("app/controllers/x.rb", live, Cybertrain::Gen::SessionStores.new([]))
+  end
+  assert_includes msg, "app/controllers/x.rb:2: an answer is not written"
+  ["client.response.stream.read", "stream { |out| out.write(\"a\") }", "# response.stream.write", "x = \"response.stream\"",
+   "response = client.get(\"/\")\n    response.stream.read"].each do |line|
+    assert_equal "", answer_refusal(line)
+  end
+end
+
 test "a request.format read as the object it is passes" do
   ["case request.format.to_sym", "case request.format&.symbol", "request.format == :json", "request.format.json?",
    "[:json].include?(request.format.to_sym)", "x = :json == request.format.to_sym", "case request.format_extension",

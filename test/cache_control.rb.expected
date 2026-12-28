@@ -1,0 +1,31 @@
+ok   a record alone gives the ETag and the Last-Modified
+ok   a relation is a count and a time, and its rows are not loaded
+ok   a list of records changes with each of them
+ok   a list of parts, strong and weak, and the template's part
+ok   etag_key keeps values apart
+ok   cache_control: of fresh_when
+ok   stale? answers 304, and a render after it is a second answer
+ok   a parameter of any shape is a part of the ETag, not a header
+ok   last_modified: takes a time
+full: max-age=3600, public, must-revalidate, stale-while-revalidate=60, stale-if-error=120, immutable
+duration: max-age=3600, private
+twice: max-age=30, private
+extra: max-age=60, private, s-maxage=10
+store then in: max-age=60, private
+in then store: no-store
+in then public: max-age=60, public
+ok   expires_in
+must_understand: must-understand, no-store
+forever: max-age=3155695200, public, immutable
+ok   expires_now, no_store, must_understand and http_cache_forever
+replace: private, no-store
+set: max-age=10, public
+merge: max-age=5, private, s-maxage=9
+header: public, no-cache
+header last: public, no-cache
+header first: max-age=60, private
+header gone: no-store
+delete: max-age=60, private
+ok   response.cache_control and the header itself
+ok   a name that is no directive, and a line end, are refused
+13 tests, 61 assertions, 0 failures
