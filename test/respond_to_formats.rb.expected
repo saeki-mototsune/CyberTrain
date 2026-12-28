@@ -3,6 +3,8 @@ css: 200 "text/css; charset=utf-8" css
 ics: 200 "text/calendar; charset=utf-8" ics
 vcf: 200 "text/vcard; charset=utf-8" vcf
 vtt: 200 "text/vtt; charset=utf-8" vtt
+md: 200 "text/markdown; charset=utf-8" md
+markdown: 200 "text/markdown; charset=utf-8" md
 png: 200 "image/png" png
 jpeg: 200 "image/jpeg" jpeg
 gif: 200 "image/gif" gif
@@ -51,6 +53,7 @@ plain: text/plain; charset=utf-8, text/plain; charset=utf-8, text/plain; charset
 xml: application/xml; charset=utf-8, image/svg+xml, application/rss+xml, application/atom+xml
 body: application/xml; charset=utf-8, image/svg+xml, application/rss+xml, application/atom+xml
 data: application/octet-stream, application/octet-stream, application/octet-stream, application/octet-stream
+own type: image/svg+xml, image/svg+xml, image/svg+xml, image/svg+xml
 typed: application/xml, application/xml, application/xml, application/xml
 set before: application/xml, application/xml, application/xml, application/xml
 ok   plain text stays plain in XML and SVG, and what else is rendered there has the format's type
