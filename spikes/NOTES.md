@@ -2562,23 +2562,34 @@ decision, and 77 explicitly retires a workaround.
      `script/e2e-legs run static` looks for the paths in a real binary.
      Kept until docs/spinel-feedback.md BL is closed.
 
-133. Do not open `class Array` in the framework, not even for a class
+133. A subclass of Array is an Array in all that was tried (class, `case`,
+     the operators, JSON, typed containers), but for two things on
+     2026.12.26.20500: `<<` as the last value of a block does not compile,
+     and `in [first, *]` does not match where the type is known to be the
+     subclass (found 2026-12-27;
+     rechecks/2026.12.26.20500/bn_array_subclass_append.rb,
+     bn_array_subclass_pattern.rb). Such a class defines `<<` by `push`
+     and `deconstruct` by `to_a` itself, as `RequestList` does
+     (cybertrain/request_list.rb; test/params_rails.rb).
+     Kept until docs/spinel-feedback.md BN is closed.
+
+134. Do not open `class Array` in the framework, not even for a class
      method: on 2026.12.26.20500 the objects of an Array that a module's
      instance variable holds (`@items = Array.new(0) { Item.new }`, the
      shape of every registry) then answer NoMethodError to their own
      methods (found 2026-12-27;
-     rechecks/2026.12.26.20500/bn_array_opened.rb).
-     Kept until docs/spinel-feedback.md BN is closed.
+     rechecks/2026.12.26.20500/bo_array_opened.rb).
+     Kept until docs/spinel-feedback.md BO is closed.
 
-134. A class that is opened twice names its superclass by the same constant
+135. A class that is opened twice names its superclass by the same constant
      each time, or leaves it out the second time: on 2026.12.26.20500
      `class Post < Base` and later `class Post < Record`, with `Record =
      Base`, raise "superclass mismatch" (found 2026-12-27;
-     rechecks/2026.12.26.20500/bo_superclass_by_alias.rb). A model is
+     rechecks/2026.12.26.20500/bp_superclass_by_alias.rb). A model is
      opened in gen/models and in app/models, so ApplicationRecord and
      `ActiveRecord::Base` are classes and not aliases (docs/design.md
      D267).
-     Kept until docs/spinel-feedback.md BO is closed.
+     Kept until docs/spinel-feedback.md BP is closed.
 
 136. A method that hands its own block on (`def map(&blk) = to_a.map(&blk)`)
      is typed at each call: the block's parameter is the item, the answer

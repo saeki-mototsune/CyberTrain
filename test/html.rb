@@ -29,6 +29,13 @@ test "out(Integer) and friends use to_s" do
   assert_equal "false", Cybertrain::Html.out(false)
 end
 
+test "out escapes the text of anything else: a list, a Hash, a Symbol, an object" do
+  assert_equal "[&quot;&lt;i&gt;&quot;]", Cybertrain::Html.out(["<i>"])
+  assert_equal "&lt;i&gt;", Cybertrain::Html.out(:"<i>")
+  refute Cybertrain::Html.out({ "a" => "<i>" }).include?("<")
+  refute Cybertrain::Html.out(StandardError.new("<i>")).include?("<")
+end
+
 test "SafeString#+ escapes the plain half" do
   safe = Cybertrain::Html.safe("<b>")
   combined = safe + "x<"

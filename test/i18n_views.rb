@@ -38,6 +38,7 @@ module ViewLocales
     when "en.admin.posts.notice.done" then "Done: %{name}"
     when "en.admin.posts.notice.done_html" then "<b>Done</b>: %{name}"
     when "en.shared.hello" then "Hello"
+    when "en.signed_html" then "<p>By %{name}</p>"
     end
   end
 
@@ -104,7 +105,9 @@ SOURCES = {
                             "<%= t(\".items_html\", count: 1, name: \"A&B\") %>\n" \
                             "<%= t(\".items_html\", count: 3, name: \"A&B\") %>\n" \
                             "<%= t(\".note.html\", who: \"<me>\") %>\n" \
-                            "<%= t(\".absent_html\", default: \"<u>%{v}</u>\", v: \"<v>\") %>\n",
+                            "<%= t(\".absent_html\", default: \"<u>%{v}</u>\", v: \"<v>\") %>\n" \
+                            "<%= t(\".absent_html\", default: raw(\"<u>%{v}</u>\"), v: \"<v>\") %>\n" \
+                            "<%= t(\".absent_html\", default: :signed_html, name: \"<v>\") %>\n",
   "posts/dates.html.erb" => "<%= l(day) %>|<%= l(day, format: :long) %>|<%= l(at, format: :short) %>|<%= localize(at, format: \"%a %p <%-d>\") %>|<%= translate(\"date.formats.long\") %>",
   "__components/card_component.html.erb" => "<div><%= t(\".title\") %></div>",
   "__components/admin/badge_component.html.erb" => "<span><%= t(\".title\") %></span>",
@@ -250,9 +253,12 @@ test "an _html key escapes its arguments" do
   assert_equal "<b>3</b> items for A&amp;B", lines[5]
   # A key ending ".html" is HTML too.
   assert_equal "<em>&lt;me&gt;</em>", lines[6]
-  # The default of a missing _html key is HTML; its values are escaped.
-  assert_equal "<u>&lt;v&gt;</u>", lines[7]
-  assert_equal 8, lines.size
+  # The default of a missing _html key is escaped, unless it is marked safe
+  # or names a key.
+  assert_equal "&lt;u&gt;&lt;v&gt;&lt;/u&gt;", lines[7]
+  assert_equal "<u>&lt;v&gt;</u>", lines[8]
+  assert_equal "<p>By &lt;v&gt;</p>", lines[9]
+  assert_equal 10, lines.size
 end
 
 test "l and localize in templates" do

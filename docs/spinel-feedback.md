@@ -225,8 +225,9 @@ States:
 | BK | bug | 131 | closed | 2026.12.26.20500 (matz/spinel#18585, test/gsub_hash_binary_bytes.rb): the generator's byte literals give `gsub` a Hash (cybertrain/generator/public_emitter.rb); test/gen_public_compiles.rb |
 | BL | bug | 132 | half fixed: the text of a `warn` with `uplevel:` is mapped on 2026.12.26.20500 (matz/spinel#18730), and CyberTrain no longer rewrites it. `--file-prefix-map` still leaves the build machine's directory in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from: paths the program looks files up by at run time, which the option's help does not name. `cybertrain build --static` rewrites those three in the C (cybertrain/cli/static_build.rb) |  |
 | BM | constraint |  | settled: by design since matz/spinel#18235 (tools/spin_e2e.sh, `testedit`), in 2026.12.26.20500. A plain `spin build` or `spin run` compiles again after a build with flags of its own, such as `-- --incremental`; before, it took that binary as up to date. The development loops make the record of an incremental build read as the plain one's (`SpinStamp`, cybertrain/spin_stamp.rb; test/spin_stamp.rb) |  |
-| BN | bug | 133 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. No workaround: no file of cybertrain/ opens `class Array` |  |
-| BO | bug | 134 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. `ActiveRecord::Base` and ApplicationRecord are classes, not aliases of Cybertrain::Model (cybertrain/active_record.rb, generator/model_bases.rb) |  |
+| BN | bug | 133 | open: `<<` on a subclass of Array as the last value of a block does not compile, and `in [first, *]` does not match a value whose type is known to be the subclass. `RequestList` defines `<<` and `deconstruct` itself (cybertrain/request_list.rb; test/params_rails.rb) |  |
+| BO | bug | 134 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. No workaround: no file of cybertrain/ opens `class Array` |  |
+| BP | bug | 135 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. `ActiveRecord::Base` and ApplicationRecord are classes, not aliases of Cybertrain::Model (cybertrain/active_record.rb, generator/model_bases.rb) |  |
 | BQ | constraint | 136 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. A relation has no `lazy`: `posts.to_a.lazy.map { }.first(3)`, in one expression, compiles (cybertrain/relation/records.rb) |  |
 | BR | bug | 137 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. TypedRelation#select has a `return same_relation` that is never taken, from which the type is known (cybertrain/relation/typed.rb) |  |
 | BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(state = nil, **options)` (cybertrain/model.rb, relation/records.rb) |  |
@@ -564,8 +565,8 @@ closed as "Item register" defines it; a pass does not close an item.
 | --- | --- |
 | AX | Not a Spinel behaviour: json 2.18.0, which CRuby 4.0 bundles, answers as Spinel does (the program differs from CRuby 3.3.6's json 2.7.2). A candidate for withdrawal. |
 | BL | Half fixed: `--file-prefix-map` leaves the build machine's directory in the load path and in the two tables of a computed require, by which the program looks files up at run time. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb, rule 132). |
-| BN | An object of an Array held by a module's instance variable loses its class when the program opens `class Array`. |
-| BO | `class Post < Alias`, for a class opened before below the superclass's own name, raises TypeError. |
+| BO | An object of an Array held by a module's instance variable loses its class when the program opens `class Array`. |
+| BP | `class Post < Alias`, for a class opened before below the superclass's own name, raises TypeError. |
 | BQ | A method cannot answer `array.lazy`: the program is refused. |
 | BR | `find(id)` of a value that is an Array or an object with a `find` of its own calls Enumerable's for the object. |
 | BS | `JSON.generate` writes the `to_s` of an object whose `to_json` has named keywords after a parameter. |
@@ -812,9 +813,9 @@ no fix that names it.
 - **BL** (rule 132): the text of a `warn` is mapped (matz/spinel#18730); the
   load path and the tables of a computed require are not, and nothing is
   asked for them: the program looks files up by them.
-- **BN** (rule 133) and **BO** (rule 134), found on 2026-12-27, **BQ**
-  (rule 136), **BR** (rule 137) and **BS** (rule 138), found on 2026-12-28: reduced, not yet
-  searched for or reported upstream.
+- **BO** (rule 134) and **BP** (rule 135), found on 2026-12-27, **BQ**
+  (rule 136), **BR** (rule 137) and **BS** (rule 138), found on 2026-12-28:
+  reduced, not yet searched for or reported upstream.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -1229,8 +1230,8 @@ this inventory", for the evidence needed to change a status.
 | 130 | **Passes (run)**: item BJ, closed (matz/spinel#18551). |
 | 131 | **Passes (run)**: item BK, closed (matz/spinel#18585). |
 | 132 | Item BL: the text of a `warn` is mapped (matz/spinel#18730); the load path and the computed requires are not, and `cybertrain build --static` rewrites them. |
-| 133 | Item BN: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bn_array_opened.rb raises NoMethodError. |
-| 134 | Item BO: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bo_superclass_by_alias.rb raises TypeError. |
+| 134 | Item BO: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bo_array_opened.rb raises NoMethodError. |
+| 135 | Item BP: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bp_superclass_by_alias.rb raises TypeError. |
 | 136 | Item BQ: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bq_lazy_out_of_a_method.rb is refused. |
 | 137 | Item BR: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb prints an Enumerator. |
 | 138 | Item BS: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb prints `["to_s","post"]`. |
@@ -4256,10 +4257,30 @@ compiled the whole application again.
 
 ## Found on 2026-12-27
 
-Both on 2026.12.26.20500, Linux x86_64, while the models learned Rails'
-declarations.
+### BN. Two things that a subclass of Array does not have of Array's
 
-### BN. Opening `class Array` takes the class from an Array's objects
+A class that is `class List < Array` and no more is an Array in 67 small
+programs (`is_a?`, `case`, `map`, `+`, `==`, `dup`, JSON, a typed Hash's
+value, an attribute, a splat, a destructuring), run with the type known and
+with it known only at run time. Two differ, both with the type known:
+
+| | CRuby 3.3.6 | 2026.12.26.20500 |
+| --- | --- | --- |
+| `answer { list << "x" }`, the block's last value (spikes/rechecks/2026.12.26.20500/bn_array_subclass_append.rb) | `["x"]` | the C does not compile: "invalid use of void expression" |
+| `case list in [first, *]` (bn_array_subclass_pattern.rb) | matches | `NoMatchingPatternError` |
+
+- `x = (list << "x")` and `def add(list) = list << "x"` compile, and so do
+  both programs with a plain Array.
+- What CyberTrain does with it: `RequestList`, the Array that the request's
+  lists are, defines `<<` (by `push`, and answers itself) and `deconstruct`
+  (rule 133).
+- What is asked: the value of `<<` in a block, and an Array pattern that
+  takes a subclass of Array as the Array it is.
+
+The next two are on 2026.12.26.20500, Linux x86_64, too, found while the
+models learned Rails' declarations.
+
+### BO. Opening `class Array` takes the class from an Array's objects
 
 ```ruby
 class Item
@@ -4291,14 +4312,14 @@ any will do, a `def self.x` too; the place of the `class Array` lines does
 not matter. Without them, with `class Hash` in their place, or with the
 Array in a local variable of the main program, it prints `a`.
 
-- What CyberTrain does with it: nothing opens `class Array` (rule 133). An
+- What CyberTrain does with it: nothing opens `class Array` (rule 134). An
   application that does loses its tests first: `Cybertrain::Test` keeps its
   cases in such an Array.
 - What would help: the element's class kept as it is in a program that does
   not open Array.
-- Program: spikes/rechecks/2026.12.26.20500/bn_array_opened.rb.
+- Program: spikes/rechecks/2026.12.26.20500/bo_array_opened.rb.
 
-### BO. A superclass named by another constant is a mismatch
+### BP. A superclass named by another constant is a mismatch
 
 ```ruby
 class Base
@@ -4323,9 +4344,9 @@ places, or no superclass in the second, it prints `hello`.
 - What CyberTrain does with it: a model is opened twice, in gen/models and
   in app/models, so what an application may name as its superclass is a class
   (`ActiveRecord::Base`, ApplicationRecord), and gen writes the name the
-  model's file has (rule 134, docs/design.md D267).
+  model's file has (rule 135, docs/design.md D267).
 - What would help: the check comparing the classes, not the names.
-- Program: spikes/rechecks/2026.12.26.20500/bo_superclass_by_alias.rb.
+- Program: spikes/rechecks/2026.12.26.20500/bp_superclass_by_alias.rb.
 
 ### BQ. A lazy enumerator cannot leave the method that makes it
 

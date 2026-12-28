@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 5d5bc9582d1a7ac0d92aa682ce2aefb28a8840bc8caef6b926cdef8ca665d6ce
+source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
 ---
 # Modèles et base de données
 
@@ -698,7 +698,7 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | La même chose |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | La même chose&nbsp;; les deux premières demandent un bloc |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | La même chose |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | La même chose&nbsp;; une String est un id, donc une condition SQL s’écrit `where("...").exists?`&nbsp;; un Array est un texte SQL et ses valeurs |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | La même chose&nbsp;; une String est un id, donc une condition SQL s’écrit `where("...").exists?`&nbsp;; un Array est un texte SQL et ses valeurs, et une liste de la requête lève une erreur |
 
 - `new`, `create`, `update` et `assign_attributes` lèvent
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
@@ -2035,7 +2035,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` et `order_sql` ne doivent jamais voir de données de la requête. Un Array qui est le seul argument de `where`, `where.not`, `rewhere`, `exists?`, `find_by`, `find_by!`, `find_sole_by`, `delete_by` ou `destroy_by` non plus&nbsp;: son premier élément est du texte SQL. Pour une liste venue de la requête, nommez la colonne, `where(id: params.list(:ids))`&nbsp;; `cybertrain check` avertit pour `where(params.list(:ids))`.
+`Arel.sql` et `order_sql` ne doivent jamais voir de données de la requête. Le premier argument de `where`, `where.not`, `rewhere`, `find_by`, `find_by!`, `find_sole_by`, `delete_by`, `destroy_by` et `update_all` non plus&nbsp;: une String y est du texte SQL, comme dans Rails, donc `where(params[:q])` exécute ce que le client a écrit. Nommez la colonne, `where(title: params[:q])`&nbsp;; `cybertrain check` avertit pour l’autre forme. Un Array y est, comme dans `exists?`, un texte SQL et ses valeurs (`exists?(["views > ?", 10])`), mais une liste de la requête (`params[:ids]` pour `?ids[]=1`, `params.list(:ids)`, une liste permise) lève `ArgumentError`&nbsp;: écrivez `where(id: params[:ids])`. Un Array que votre propre code fait de ses éléments, comme `params[:ids].compact`, n’est pas distingué.
 
 ## Reprendre une base de données créée par Rails
 

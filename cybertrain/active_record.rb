@@ -9,7 +9,7 @@ module ActiveRecord
   # Another name of {Cybertrain::Model} to inherit from:
   # `class ApplicationRecord < ActiveRecord::Base`. A class of its own, not an
   # alias: to Spinel a class opened again with its superclass under another
-  # name is a superclass mismatch (spikes/NOTES.md rule 134).
+  # name is a superclass mismatch (spikes/NOTES.md rule 135).
   # @api public
   class Base < Cybertrain::Model
   end

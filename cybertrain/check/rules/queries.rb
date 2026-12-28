@@ -1,5 +1,6 @@
 require "cybertrain/check/pending_migrations"
 require "cybertrain/check/rules/queries/arguments"
+require "cybertrain/check/rules/queries/request_text"
 require "cybertrain/check/rules/queries/unasked"
 
 module Cybertrain
@@ -12,7 +13,7 @@ module Cybertrain
         RULES = [
           Rule.new("model-unknown-column", "error", "a query on a column or an association the model does not have"),
           Rule.new("query-unsupported", "error", "a query written in a way its method refuses"),
-          Rule.new("query-request-sql", "warning", "a list of the request as the one condition of a query, which is SQL text")
+          Rule.new("query-request-sql", "warning", "a value of the request as a query's condition, which is SQL text")
         ].freeze
 
         # What every table of SQLite has besides.
@@ -425,36 +426,62 @@ module Cybertrain
             end
           end
 
-          # Methods whose Array is SQL text and its values.
-          TEXTUAL = %w[where not rewhere exists? find_by find_by! find_sole_by delete_by destroy_by].freeze
-          # Array's own that leave the first text in it as it came.
-          SAME = %i[compact uniq to_a].freeze
+          # Methods that take SQL text, or an Array of it and its values.
+          TEXTUAL = %w[where not rewhere exists? find_by find_by! find_sole_by delete_by destroy_by update_all].freeze
 
-          # `where(params.list(:ids))`: whoever sends the request writes the SQL.
+          # Those that take a String for a JOIN clause.
+          JOINING = %w[joins left_joins left_outer_joins].freeze
+
+          # `where(params[:q])`: whoever sends the request writes the SQL. A
+          # String given to exists? is an id, and a list raises there.
           def request_sql(name)
-            given = @given.positional
-            return unless TEXTUAL.include?(name) && given.size == 1 && request_list?(given.first)
+            return unless @use.source.file.start_with?("app/controllers/")
 
-            @findings.add("query-request-sql", span(given.first),
-                          "#{name} takes the first text of an Array for SQL: the request can write any condition here",
-                          severity: nil, fixes: [Fix.hint("name the column: #{name}(id: #{given.first.slice})")])
+            sql(name, @given.positional.first) if TEXTUAL.include?(name)
+            @given.positional.each { |node| sql(name, node) } if JOINING.include?(name)
+            joins_of_merge if name == "merge"
           end
 
-          # Whether the node is surely a list of a controller's params.
-          def request_list?(node)
-            return false unless node.is_a?(Prism::CallNode) && node.block.nil?
-            return request_list?(node.receiver) if SAME.include?(node.name) && node.arguments.nil?
-
-            node.name == :list && params?(node.receiver)
+          # `merge(joins: params[:j])`.
+          def joins_of_merge
+            @given.pairs(0)&.each do |pair|
+              part = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
+              sql("merge(#{part}:)", pair.value) if JOINING.include?(part)
+            end
           end
 
-          # `params`, or a level in it.
-          def params?(node)
-            return false unless node.is_a?(Prism::CallNode)
-            return params?(node.receiver) if %i[require nested].include?(node.name)
+          def sql(name, node)
+            return if node.nil?
 
-            node.name == :params && node.receiver.nil? && node.arguments.nil? &&
-              @use.source.file.start_with?("app/controllers/")
+            text = RequestText.new(@app, @use)
+            says = case text.kind(node)
+                   when :list then "#{name} raises for a list of the request, which is no SQL"
+                   when :items then "#{name} takes the first text of an Array for SQL: the request can write any here"
+                   when :text then "#{name} takes a String for SQL: the request can write any here" unless name == "exists?"
+                   end
+            request_found(name, node, says, text.expected(node), text) if says
+          end
+
+          def request_found(name, node, message, expected, text)
+            severity = nil
+            if name.include?("join") then hint = "name the association: #{instead_of_join(name)}"
+            elsif expected.nil?
+              hint = "name the column: #{name}(#{name == "update_all" ? "title" : "id"}: #{node.slice})"
+            else
+              hint = text.named(node, expected)
+              severity = "error" if was_hash?(expected)
+            end
+            @findings.add("query-request-sql", span(node), message,
+                          severity: @use.severity || severity, fixes: [Fix.hint(hint)])
+          end
+
+          def instead_of_join(name) = name.start_with?("merge") ? name.sub(")", " :comments)") : "#{name}(:comments)"
+
+          # `find_by(params.expect(:title))`, a Hash of the column title before
+          # D266: a name that is a column's is not that of a text of SQL.
+          def was_hash?(expected)
+            names = expected.names
+            !names.nil? && names.all? { |name| columns.key?(name) }
           end
 
           def few_columns(name)

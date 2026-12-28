@@ -49,8 +49,16 @@ what to write instead.
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D265; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
-| `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
-| `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
+| `params.expect` | a nested `*_attributes: [:name]` takes one record; a form's indexed ones need `[[:name]]`; `expect!` answers 500 instead of 400 | the same answers, but a nested `*_attributes: [:name]` takes indexed records too, and there is no `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; D266 | test/params_rails.rb |
+| `session[:key] = value` | a value keeps its JSON type; another object is stored as its JSON | the same types; another object is stored as its `to_s` | requests guide, "Cookies and the session"; D266; [example](#the-session) | test/session_rails.rb |
+| `reset_session` with a cookie store | a copy of the old cookie still opens | the same: the cookie is the whole session, and nothing on the server ends it | requests guide, "Cookies and the session"; D266; [example](#the-session) | test/session_rails.rb |
+| `cookies.signed[:x]`, `cookies.encrypted[:x]` | any JSON value; the cookie carries its `expires:`, and a value sent after it reads nil | a String: 5 reads back as `"5"`; only the browser ends the cookie, so put the time into a value that must end; Rails' own cookies are not readable | requests guide, "Cookies and the session"; D61, D266; [example](#signed-and-encrypted-cookies) | test/cookie_jar.rb |
+| `cookies[:x] = { expires: 3600 }` | raises | an Integer is a duration from now, as `1.hour` is one here; from 1,500,000,000 on it is seconds since 1970 | requests guide, "Cookies and the session"; D266; [example](#signed-and-encrypted-cookies) | test/cookie_jar.rb |
+| `flash[:notice] = "Hi"`, then `flash[:notice]` | reads `"Hi"` in the same request | reads what arrived with the request; `flash.now` is for this one | requests guide, "The flash"; D266; [example](#the-flash) | test/flash.rb |
+| `request.body` | an IO: `request.body.read` | the String; no `read` and no `rewind`; `request.raw_post` is the same in both | requests guide, "What the request says"; D266; [example](#the-request) | test/request_rails.rb |
+| `request.env` | Rack's environment, which a middleware or an action may write | the headers and CGI's names, read only; a key of a middleware is nil | requests guide, "What the request says"; D266; [example](#the-request) | test/request_rails.rb |
+| `request.format` | any type registered with `Mime::Type.register`; `request.variant = :phone` chooses a template | Rails' own table of types, no other; `variant` raises | requests guide, "Formats and `respond_to`"; D266; [example](#the-request) | test/request_rails.rb |
+| `request.method`, `request.method_symbol` for a form with `_method=patch` | `"POST"`, what the browser sent; `request_method` is `"PATCH"` | `"PATCH"`, the verb that was routed, and `request_method` is the same | requests guide, "What the request says"; D266; [example](#the-request) | test/request_rails.rb |
 | `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
 | `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54; [example](#the-cache) | test/cache.rb |
 | `perform_later(args)` | any serializable arguments, GlobalID | one Hash of JSON values; delivered at least once | operations guide; D28, D51, D68; [example](#job-arguments) | test/jobs.rb, test/job_threads.rb |
@@ -424,35 +432,59 @@ params.permit(:title)
 ### The session
 
 ```ruby
-# Rails
-session[:order_id] = order.id
+# Both
+session[:order_id] = order.id                     # read back as an Integer
 session[:cart] = { "ids" => [1, 2] }
-ids = session[:cart]["ids"]
+ids = session.dig(:cart, "ids")
 
-# CyberTrain
-session[:order_id] = order.id.to_s                # read with .to_i
-session[:cart] = JSON.generate({ "ids" => [1, 2] })
-cart = Cybertrain::Cast.hash(JSON.parse(session[:cart] || "{}"))
-ids = Cybertrain::Cast.array(cart["ids"])
+# Rails keeps a Time as ISO 8601 text, CyberTrain as its to_s: store what you will read
+session[:seen_at] = Time.current.to_i
+
+# Neither ends a copied cookie. A sign-in that must end at once asks a row
+reset_session
+session[:session_id] = Session.create!(user_id: user.id).id
 ```
 
-### `params.expect`
+### Signed and encrypted cookies
 
 ```ruby
 # Rails
-order = Order.find(params.expect(:id))
-ids = params.expect(ids: [])
-title, attributes = params.expect(:title, order: [:note, line_items_attributes: [[:id, :name]]])
-attributes[:note]
-avatar = params.expect(:avatar)                   # an uploaded file
+cookies.signed[:invite] = { value: { "id" => 5 }, expires: 1.day }
+
+# CyberTrain: text, with the time in it where a saved cookie must not open later
+cookies.signed[:invite] = { value: "5:#{1.day.from_now.to_i}", expires: 1.day }
+id, ends_at = cookies.signed[:invite].to_s.split(":")
+head :gone if ends_at.to_i <= Time.current.to_i
+```
+
+### The flash
+
+```ruby
+# Rails: shown on this page and on the next
+flash[:notice] = "Saved."
+render :show
+
+# CyberTrain: name the one you mean, or both, flash.now first: it takes the
+# place of a message set for the next page
+flash.now[:notice] = "Saved."
+flash[:notice] = "Saved."
+render :show
+```
+
+### The request
+
+```ruby
+# Rails
+payload = request.body.read
+user = request.env["warden"].user
+request.variant = :phone if request.user_agent.to_s.include?("Mobile")
+sent = request.method                              # "POST" for a form with _method=patch
 
 # CyberTrain
-order = Order.find(params.expect(:id)["id"])      # or params[:id]
-ids = params.expect(ids: [])["ids"]
-title = params.expect(:title)["title"]
-attributes = params.expect(order: [:note, line_items_attributes: [:id, :name]])
-attributes["note"]
-avatar = params.upload(:avatar)                   # nil when none was sent
+payload = request.raw_post                         # in both
+user = @current_user                               # from a before_action
+render :show_phone if request.user_agent.to_s.include?("Mobile")
+routed = request.request_method                    # "PATCH", in both
 ```
 
 ### Filtered parameters

@@ -29,6 +29,18 @@ class ExportsController < Cybertrain::Controller
     send_data "x", filename: "back\\slash\r\nX-Evil: 1.txt", type: "text/plain"
   end
 
+  def named
+    send_data "a,b\n", type: :csv
+  end
+
+  def unknown_name
+    send_data "a", type: :nonsense
+  end
+
+  def named_render
+    render plain: "{}", content_type: :json
+  end
+
   def created
     send_data "made", filename: "m.bin", status: :created
   end
@@ -39,6 +51,9 @@ router.get("/accented", "accented") { |ctx| ExportsController.new(ctx).process(:
 router.get("/quoted", "quoted") { |ctx| ExportsController.new(ctx).process(:quoted) { |c| c.quoted } }
 router.get("/anonymous", "anonymous") { |ctx| ExportsController.new(ctx).process(:anonymous) { |c| c.anonymous } }
 router.get("/slashed", "slashed") { |ctx| ExportsController.new(ctx).process(:slashed) { |c| c.slashed } }
+router.get("/named", "named") { |ctx| ExportsController.new(ctx).process(:named) { |c| c.named } }
+router.get("/unknown_name", "unknown_name") { |ctx| ExportsController.new(ctx).process(:unknown_name) { |c| c.unknown_name } }
+router.get("/named_render", "named_render") { |ctx| ExportsController.new(ctx).process(:named_render) { |c| c.named_render } }
 router.get("/created", "created") { |ctx| ExportsController.new(ctx).process(:created) { |c| c.created } }
 
 CLIENT = Cybertrain::Test::Client.new(router)
@@ -76,6 +91,13 @@ test "a backslash and CRLF cannot break out of the header" do
   refute disposition.include?("\n")
   assert_equal "attachment; filename=\"back\\\\slash??X-Evil: 1.txt\"; filename*=UTF-8''back%5Cslash%0D%0AX-Evil%3A%201.txt", disposition
   assert_equal 0, res.to_http.scan("\r\nX-Evil:").length
+end
+
+test "a Symbol names a MIME type" do
+  assert_equal "text/csv", CLIENT.get("/named").header("Content-Type")
+  assert_equal "application/json", CLIENT.get("/named_render").header("Content-Type")
+  message = assert_raises("ArgumentError") { CLIENT.get("/unknown_name") }
+  assert_equal "unknown MIME type :nonsense", message
 end
 
 test "send_data takes a status" do

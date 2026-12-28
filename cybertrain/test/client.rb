@@ -466,7 +466,12 @@ module Cybertrain
           sent = @cookies.jar_header
           head["cookie"] = sent unless sent.empty?
         end
-        ctx = Context.new(Request.new(method, path, head, body, @peer_address))
+        # "#{path}" keeps the request's path a String to Spinel, which types a
+        # method's arguments by every call of its name: `get :preview` in
+        # config/routes.rb gives `get` above a Symbol. Without it an
+        # application's tests with such a route may not compile
+        # (test/gen_routes_compiles.rb).
+        ctx = Context.new(Request.new(method, "#{path}", head, body, @peer_address))
         @app.call(ctx)
         @response = ctx.response
         store_cookies(@response)

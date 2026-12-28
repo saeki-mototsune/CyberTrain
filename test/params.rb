@@ -78,30 +78,28 @@ test "expect raises when a nested Hash is sent where a list is expected" do
   assert_equal "param is missing or the value is empty or invalid: article", msg
 end
 
-test "expect with a bare key answers a one-entry Hash, raising for a missing or non-String value" do
-  assert_equal({ "id" => "3" }, params_from("id=3").expect(:id))
+test "expect with a bare key answers its value, raising for a missing or non-String one" do
+  assert_equal "3", params_from("id=3").expect(:id)
   msg = assert_raises("ParameterMissing") { params_from("x=1").expect(:id) }
   assert_equal "param is missing or the value is empty or invalid: id", msg
   assert_raises("ParameterMissing") { params_from("id[]=3").expect(:id) }
   assert_raises("ParameterMissing") { params_from("id[a]=3").expect(:id) }
 end
 
-test "expect with a list spec answers the list in a one-entry Hash" do
-  assert_equal({ "tags" => ["a", "b"] }, params_from("tags[]=a&tags[]=b").expect(tags: []))
+test "expect with a list spec answers the list" do
+  assert_equal(["a", "b"], params_from("tags[]=a&tags[]=b").expect(tags: []))
   msg = assert_raises("ParameterMissing") { params_from("tags[x]=a").expect(tags: []) }
   assert_equal "param is missing or the value is empty or invalid: tags", msg
   assert_raises("ParameterMissing") { params_from("tags=a").expect(tags: []) }
 end
 
-test "a filter that is not an Array, or an Array among the filters, is an ArgumentError" do
-  msg = assert_raises("ArgumentError") { params_from("article[title]=Hi").expect(article: :title) }
-  assert_equal "expect's filters for :article must be an Array (article: [:name] or article: []), got Symbol", msg
-  # the same with no such key in the request: the code is wrong, not the request
-  assert_raises("ArgumentError") { params_from("").expect(article: :title) }
-  msg = assert_raises("ArgumentError") { params_from("meta[source]=rss").permit(meta: :source) }
-  assert_equal "permit's filters for :meta must be an Array (meta: [:name] or meta: []), got Symbol", msg
-  assert_raises("ArgumentError") { params_from("article[title]=Hi").expect(article: [[:title]]) }
-  assert_raises("ArgumentError") { params_from("title=Hi").permit([:title]) }
+test "a filter outside its Array, and an Array among the filters, are read as Rails reads them" do
+  assert_equal({ "title" => "Hi" }, params_from("article[title]=Hi").expect(article: :title))
+  assert_raises("ParameterMissing") { params_from("").expect(article: :title) }
+  assert_equal({ "meta" => { "source" => "rss" } }, params_from("meta[source]=rss").permit(meta: :source))
+  assert_equal({ "title" => "Hi" }, params_from("title=Hi").permit([:title]))
+  # [[...]] asks for a list of records, and one record is none
+  assert_raises("ParameterMissing") { params_from("article[title]=Hi").expect(article: [[:title]]) }
 end
 
 test "expect drops an unlisted key inside a nested level" do
@@ -110,9 +108,10 @@ test "expect drops an unlisted key inside a nested level" do
   assert_equal "T", h["title"]
 end
 
-test "expect takes a spec of exactly one key" do
-  msg = assert_raises("ArgumentError") { params_from("a[x]=1&b[y]=2").expect(a: [:x], b: [:y]) }
-  assert_equal "expect takes a spec of one key, got 2", msg
+test "expect takes several keys and answers their values in an Array" do
+  a, b = params_from("a[x]=1&b[y]=2").expect(a: [:x], b: [:y])
+  assert_equal({ "x" => "1" }, a)
+  assert_equal({ "y" => "2" }, b)
 end
 
 test "expect returns a listed uploaded file, as permit does (D185)" do
@@ -164,7 +163,7 @@ test "set_upload_path nests like set_path; files[] appends to a list" do
   # hop's leaf: the String is evicted by child!.
   p.set_value("form", "str")
   p.set_upload_path(["form", "doc"], upload_named("d.png", "1"))
-  assert_nil p["form"]
+  assert_equal ["doc"], p["form"].keys
   assert_equal "d.png", p.nested("form").upload("doc").original_filename
 end
 
@@ -196,7 +195,7 @@ test "permit returns a listed file, and a multiple: true field's files; an unlis
   end
   assert_equal ["p1.png", "p2.png"], names
   assert_equal({ "title" => "hi" }, p.permit("title"))
-  assert_equal({ "title" => "hi" }, p.to_h)
+  assert_equal ["title", "cover", "other", "photos"], p.to_unsafe_h.keys
 end
 
 test "a file's bytes survive the Params unchanged (NUL and high bytes)" do
@@ -258,33 +257,26 @@ test "permit takes a form's indexed records under a nested key" do
   assert_equal({ "meta" => {} }, odd.permit(meta: [:source]))
 end
 
-# docs/compatibility.md's `params.expect` row: where the answer is not
-# Rails 8.1's. (Two keys in one call and `[[:title]]` or `article: :title`
-# raising ArgumentError are pinned above.)
-test "expect differs from Rails: a Hash with String keys, a bare key's entry, no lone file" do
+test "expect answers a Hash read by either key, and a file or files asked for by their own key" do
   h = params_from("article[title]=Hi").expect(article: [:title])
   assert h.is_a?(Hash)
   assert_equal ["title"], h.keys
-  refute h.key?(:title)
-  # Rails answers "3" and ["a"] themselves
-  assert_equal "3", params_from("id=3").expect(:id).fetch("id")
-  assert_equal ["a"], params_from("tags[]=a").expect(tags: []).fetch("tags")
-  # Rails answers a file, or the files of a list, asked for by its own key;
-  # here only a level holding it does, and `upload` / `uploads` read it.
+  assert h.key?(:title)
   p = Cybertrain::Params.new
   p.set_upload("avatar", upload_named("a.png", "1"))
   p.add_upload("photos", upload_named("p1.png", "2"))
-  assert_raises("ParameterMissing") { p.expect(:avatar) }
-  assert_raises("ParameterMissing") { p.expect(photos: []) }
+  assert_equal "a.png", p.expect(:avatar).original_filename
+  assert_equal ["p1.png"], p.expect(photos: []).map { |f| f.original_filename }
   assert_equal "a.png", p.upload(:avatar).original_filename
   assert_equal ["p1.png"], p.uploads(:photos).map { |f| f.original_filename }
 end
 
-test "expect takes a form's indexed records with one pair of brackets, where Rails needs two" do
+test "expect takes a form's indexed records with two pairs of brackets, or one, where Rails needs two" do
   text = "post[comments_attributes][0][body]=a&post[comments_attributes][0][evil]=x&post[comments_attributes][1][body]=b"
   assert_equal({ "comments_attributes" => { "0" => { "body" => "a" }, "1" => { "body" => "b" } } },
                params_from(text).expect(post: [comments_attributes: [:body]]))
-  assert_raises("ArgumentError") { params_from(text).expect(post: [comments_attributes: [[:body]]]) }
+  assert_equal({ "comments_attributes" => { "0" => { "body" => "a" }, "1" => { "body" => "b" } } },
+               params_from(text).expect(post: [comments_attributes: [[:body]]]))
 end
 
 Cybertrain::Test.run!

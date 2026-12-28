@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 907ca2fc5133d18d44e3871457d0d4ed2664da613378b767af342d801243409c
+source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -233,7 +233,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)`（Array の Array） `zip(other)`、および[ブロック](#blocks)のブロック付きメソッド | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a`（`[key, value]` の組）、および `h[key]` と[ブロック](#blocks)のブロック付きメソッド | `flash.key?(:notice)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`、および `errors[:attr]` | `post.errors.full_messages.join(', ')` |
-| `Params` | `key?(k)` `empty?`、および `params[key]` | `params[:id]` |
+| `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`、および `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |
@@ -313,7 +313,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>`（`.js` がなければ付ける）。ほかのオプションは属性として書く |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `size: "16x16"`（または `"16"`）なら `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">`。`alt` を勝手に作らず、`alt: ""` は書く |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | インポートマップ、プリロードする pin ごとの `modulepreload` のリンク、`import "application"`。ポリシーがあればどれにも nonce を付ける（[アセット](assets.md#the-import-map)）。リクエストが必要 |
-| `flash` | | `Hash` のようなもの：`flash[:notice]` |
+| `flash`、`notice`、`alert` | | `Hash` のようなもの：`flash[:notice]`。`notice` と `flash.notice` は同じメッセージ、`alert` と `flash.alert` は `:alert` のメッセージ。`notice` や `alert` という名前のローカル変数や自分のヘルパーがあれば、そちらが優先される |
 | `params` | | 現在の `Cybertrain::Params` |
 | `request_path` | | 現在のパス。コントローラーがなければ `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` はそのまま、`Model` → メンバーのルート、`[parent, child]` → ネストしたルート、`[:admin, record]` → namespace のルート。キーワードはパスヘルパーと同じように付く（`url_for("/x", format: :csv)` → `/x.csv`） |

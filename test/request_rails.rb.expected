@@ -1,0 +1,20 @@
+ok   headers read in any case, as HTTP_ names and as CGI names
+ok   headers: fetch, key?, each and the Hash methods in use today
+ok   headers: a write is read back by every spelling, a server's fact is not written
+ok   a client's header never stands for what only the server knows
+ok   only letters, digits and - make a header's name: any other is read from env as written
+ok   env has the CGI names of the request, nil for the rest, and is read only
+ok   url, path, host and port
+ok   what a client says in forwarded headers is a plain header and nothing more
+ok   a trusted proxy's word is taken where client_ip and base_url take it
+ok   the headers with a reader of their own, nil without them
+ok   the body: a String as before, raw_post and the media type
+ok   query_parameters and request_parameters are Params that nothing permitted
+ok   path_parameters, filtered_parameters and cookies come from the request's context
+ok   format answers predicates, compares with a Symbol, and is its MIME type as text
+ok   format of an extension nothing registered
+ok   format as a Hash key, and where a String is taken
+ok   format= decides the format and params[:format]
+ok   formats, and the variants CyberTrain does not have
+ok   request.format = in a before_action decides respond_to
+19 tests, 257 assertions, 0 failures

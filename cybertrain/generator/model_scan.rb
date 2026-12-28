@@ -595,7 +595,7 @@ module Cybertrain
         keyset_page keyset_cursor_text keyset_terms check_keyset_column check_keyset_values keyset_values
         keyset_ids_term keyset_rows keyset_beyond keyset_select
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
-        bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
+        bulk_empty_row bulk_given bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
         has_secure_token generate_unique_secure_token secure_token_length has_secure_password generates_token_for
         find_by_token_for find_by_token_for! row_found__sql?

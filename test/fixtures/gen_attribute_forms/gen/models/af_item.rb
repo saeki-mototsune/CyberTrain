@@ -975,13 +975,13 @@ class AfItem < ApplicationRecord
   def self.enum_rows(rows)
     out = [Cybertrain::Model.bulk_empty_row]
     out.clear
-    rows.each { |row| out << AfItem.enum_row(row) }
+    Cybertrain::Model.bulk_given(rows).each { |row| out << AfItem.enum_row(row) }
     out
   end
 
   def self.enum_row(row)
     out = Cybertrain::Model.bulk_empty_row
-    row.each do |key, value|
+    Cybertrain::PermittedParams.assignable(row).each do |key, value|
       name = key.to_s
       out[name] = case name
                   when "status" then AfItem.status__enum_stored(value)
@@ -1251,14 +1251,14 @@ class AfItem < ApplicationRecord
     return "none" if title.strip.empty?; title.strip.squeeze(" ")
   end
 
-  def self.normalize_slug__norm(it)
-    return it if it.nil?
-    it.strip.downcase
+  def self.normalize_slug__norm(text)
+    return text if text.nil?
+    text.strip.downcase
   end
 
-  def self.normalize_owner__norm(it)
-    return it if it.nil?
-    it.strip.downcase
+  def self.normalize_owner__norm(text)
+    return text if text.nil?
+    text.strip.downcase
   end
 
   def self.normalize_note__norm(note)

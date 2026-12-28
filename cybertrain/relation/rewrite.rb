@@ -276,8 +276,9 @@ module Cybertrain
       when "limit" then set_limit(Relation.window_part__rewrite(name, value))
       when "offset" then set_offset(Relation.window_part__rewrite(name, value))
       when "select" then set_select(Relation.listed_part__rewrite(value))
-      when "joins" then add_join_specs(Relation.listed_part__rewrite(value), " INNER JOIN ")
-      when "left_outer_joins" then add_join_specs(Relation.listed_part__rewrite(value), " LEFT OUTER JOIN ")
+      when "joins" then add_join_specs(Relation.listed_joins__rewrite(name, value), " INNER JOIN ")
+      when "left_outer_joins"
+        add_join_specs(Relation.listed_joins__rewrite(name, value), " LEFT OUTER JOIN ")
       when "unscope" then set_unscope__rewrite(Relation.listed_part__rewrite(value))
       when "lock" then set_lock(value)
       when "distinct"
@@ -299,7 +300,14 @@ module Cybertrain
       end
     end
 
-    # An Array is the method's arguments, any other value its one.
+    # listed_part__rewrite of joins, where a String is a JOIN clause as it is.
+    def self.listed_joins__rewrite(name, value)
+      RequestList.refuse_as_sql!(value, "merge(#{name}: :comments)", "association")
+      listed_part__rewrite(value)
+    end
+
+    # An Array is the method's arguments, any other value its one. A part
+    # that takes the texts in it for SQL refuses a list of the request first.
     def self.listed_part__rewrite(value)
       out = Cast.empty_array
       case value

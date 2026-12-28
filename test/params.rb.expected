@@ -5,11 +5,11 @@ ok   permit returns only listed scalar keys that are present
 ok   expect returns the permitted shape
 ok   expect raises 400's ParameterMissing for a missing key or a wrong shape
 ok   expect raises when a nested Hash is sent where a list is expected
-ok   expect with a bare key answers a one-entry Hash, raising for a missing or non-String value
-ok   expect with a list spec answers the list in a one-entry Hash
-ok   a filter that is not an Array, or an Array among the filters, is an ArgumentError
+ok   expect with a bare key answers its value, raising for a missing or non-String one
+ok   expect with a list spec answers the list
+ok   a filter outside its Array, and an Array among the filters, are read as Rails reads them
 ok   expect drops an unlisted key inside a nested level
-ok   expect takes a spec of exactly one key
+ok   expect takes several keys and answers their values in an Array
 ok   expect returns a listed uploaded file, as permit does (D185)
 ok   require(...).permit gains the nested and array forms
 ok   a list sent where a scalar is permitted is dropped, not coerced
@@ -19,6 +19,6 @@ ok   permit returns a listed file, and a multiple: true field's files; an unlist
 ok   a file's bytes survive the Params unchanged (NUL and high bytes)
 ok   permit puts date_select's parts back together
 ok   permit takes a form's indexed records under a nested key
-ok   expect differs from Rails: a Hash with String keys, a bare key's entry, no lone file
-ok   expect takes a form's indexed records with one pair of brackets, where Rails needs two
-23 tests, 91 assertions, 0 failures
+ok   expect answers a Hash read by either key, and a file or files asked for by their own key
+ok   expect takes a form's indexed records with two pairs of brackets, or one, where Rails needs two
+23 tests, 87 assertions, 0 failures

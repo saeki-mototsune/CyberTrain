@@ -1,5 +1,5 @@
 ---
-source_sha256: 1653816b3f6ac5304e630e07998a0733b2eab92f50270b07be45f568f7a140a8
+source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -65,13 +65,16 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-undefined-method` | エラー | モデル、レコード、リレーションにないメソッド |
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
+| `params-name-on-value` | エラー | `params.expect` が返す値やリストを Hash として扱うもの：名前を尋ねる `params.expect(:id)["id"]` と、属性として渡す `Post.create(params.expect(:title))` |
 | `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
 | `i18n-missing-argument` | エラー | テキストの `%{name}` に、呼び出しが値を渡していない翻訳 |
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
 | `stale-lock` | エラー | `cybertrain spin lock` の書くとおりでない `spin.lock` |
 | `stale-gen` | エラー | ジェネレーターの書くとおりでない `gen/` のファイル |
-| `query-request-sql` | 警告 | `where` や `exists?` などのただ一つの引数になっている、リクエストのリスト（`where(params.list(:ids))`）。SQL テキストとして扱われる |
+| `query-request-sql` | 警告 | クエリの条件にそのまま渡した、リクエストの値。SQL テキストとして扱われる：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`、ローカル変数やメソッドを通したもの、`joins(params[:j])`、および例外になる `where(params.list(:ids))`。`title` がカラムのときの `find_by(params.expect(:title))` はエラー |
+| `request-format-symbol` | 警告 | オブジェクトである `request.format` を、ローカル変数を通して、または String の中で、Symbol や名前として使うもの：`"export.#{request.format}"` |
+| `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
 | `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
 | `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
 | `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |
@@ -267,6 +270,12 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ```
 
 フォームがどのアクションに送られるかは `model:` や `url:` から分かります。検査は、そのアクションが読むもの、つまり `permit`、`expect`、`params[:name]` と、一緒に動くコールバックや concern を追います。無効または読み取り専用のフィールド、スクリプトだけが使うフィールド（`data:`）、コードのほかの場所に名前の出てくるフィールドは対象外です。追えないものへパラメーターを渡すアクションも同じです。HTML で書いた `<input>` は見ません。
+
+`params.expect(:id)` は値そのものを返すので、それに名前を尋ねる `params.expect(:id)["id"]` は nil になるか例外を出し、その nil を渡されたクエリーは `IS NULL` を探します。`params-name-on-value` は、呼び出しに直接書かれたものも、ローカル変数を経由したもの（`pin = params.expect(:pin)` の後の `pin["pin"]`）も、その呼び出しだけのメソッド（`def pin_param = params.expect(:pin)`）を経由したものも見つけます。最初のものは gen も拒否します。角括弧を消してください。名前と違う String（`params.expect(:token)["-"]`）は Ruby の部分文字列の検査なので、報告しません。メソッドが値の種類を尋ねている場合（`pin["pin"] if pin.is_a?(Hash)`）も報告しません。
+
+値をそのまま渡した `User.find_by(params.expect(:name))` では、クライアントが書いた SQL テキストになり、`User.create(params.expect(:name))` は例外を出します。gen はどちらも拒否します。`query-request-sql` と `params-name-on-value` は、ローカル変数（`name = params.expect(:name)` の後の `User.find_by(name)`）と、その呼び出しだけのメソッドもたどります。カラムの名前を書いてください：`User.find_by(name: name)`。
+
+`request.format` はオブジェクトで、そのテキストは MIME タイプです。`"export.#{request.format}"` は `application/json` で終わり、`kind = request.format` の後では `when :json` も `%i[json xml].include?(kind)` も一致しません。`request.format.to_sym` と書いてください。ヘッダー、`content_type:`、ログの行、エラーのメッセージのように MIME タイプを意図している場所では、`request-format-symbol` は何も報告しません。セッションの値は保存したときの型を保つので、`session[:admin] = true` の後の `session[:admin] == "true"` は false で、`session[:user_id] = user.id` の後の `session[:user_id] == params[:id]` も false です。`["true", "1"].include?(session[:admin])` と、`case session[:admin]` の `when "true"` も、同じように一致しません。`session-value-text` は、その名前に保存しているすべての場所と照らし合わせ、どこもテキストを保存していれば何も報告しません。どちらも、確実にわかる場合は、検査より先に gen が止まります。
 
 ### 何の働きもしない名前
 

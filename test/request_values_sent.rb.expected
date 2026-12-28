@@ -1,0 +1,6 @@
+ok   render html: escapes whatever the client sent, and what a session or JSON gives back
+ok   a body, a content type and a header are the value's text
+ok   a cookie is the value's text, and a stream stays one
+ok   response.status= refuses in the action what is no status
+ok   redirect_to refuses in the action what is no address
+5 tests, 57 assertions, 0 failures

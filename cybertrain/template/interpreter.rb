@@ -604,10 +604,22 @@ module Cybertrain
 
         recv = eval_expr(n.ia, env)
         return nil if recv.nil? && n.iint == 1
+        return index(recv, n.istr, n) if flash_reader?(n, recv)
 
         blk = n.ib
         block = blk.ikind == INode::K_BLOCK ? blk : nil
         call_method(recv, n.isym, n.istr, eval_args(n, env), eval_kwargs(n, env), block, env, n)
+      end
+
+      # `flash.notice` and `flash.alert`: `flash` is a Hash in a template.
+      def flash_reader?(n, recv)
+        return false unless n.isym == :notice || n.isym == :alert
+        return false unless recv.is_a?(Hash) && n.ikids.empty? && n.ipairs.empty?
+
+        from = n.ia
+        return false unless from.istr == "flash"
+
+        from.ikind == INode::K_LVAR || (from.ikind == INode::K_CALL && from.ia.ikind == INode::K_NONE)
       end
 
       def eval_helper_call(n, env)
@@ -1448,9 +1460,17 @@ module Cybertrain
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
           p[hash_key(args[0])]
-        when :key?
-          fail_at(node, "wrong number of arguments for 'key?'") if args.empty?
+        when :key?, :has_key?, :include?, :member?
+          fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
           p.key?(hash_key(args[0]))
+        when :fetch
+          fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
+          key = hash_key(args[0])
+          # A missing key raises ParameterMissing (a 400), as in a controller.
+          args.size > 1 ? p.fetch(key, args[1]) : p.fetch(key)
+        when :dig
+          fail_at(node, "wrong number of arguments for 'dig'") if args.empty?
+          Cybertrain::Params.dig_into(p[hash_key(args[0])], args.drop(1))
         when :empty? then p.empty?
         else undefined(node, name, "Params")
         end

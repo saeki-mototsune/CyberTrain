@@ -1,6 +1,7 @@
 require "json"
 require "cybertrain/context"
 require "cybertrain/request_format"
+require "cybertrain/request_cookies"
 require "cybertrain/html"
 require "cybertrain/http/client_error"
 require "cybertrain/http/uploaded_file"
@@ -1049,7 +1050,9 @@ module Cybertrain
       "ActionController::ParameterMissing" => Params::ParameterMissing.name.to_s,
       "ActionController::RoutingError" => "Cybertrain::RoutingError",
       "ActionController::TooManyRequests" => "Cybertrain::TooManyRequests",
-      "ActionController::UnknownFormat" => "Cybertrain::UnknownFormat"
+      "ActionController::UnfilteredParameters" => Params::UnfilteredParameters.name.to_s,
+      "ActionController::UnknownFormat" => "Cybertrain::UnknownFormat",
+      "ActiveModel::ForbiddenAttributesError" => "Cybertrain::ForbiddenAttributesError"
     }
 
     # The names of klass and its ancestors up to Controller, nearest
@@ -1313,11 +1316,27 @@ module Cybertrain
       code = -1
       case value
       when Integer then code = value.to_i
+      when String then code = value.to_i if value.match?(/\A[1-5]\d\d\z/)
       else code = STATUS_SYMBOLS.fetch(value, -1).to_i
       end
       raise ArgumentError, "unknown status #{value.inspect}" if code < 0
 
       code
+    end
+
+    # The Content-Type that `type:` or `content_type:` gives: a Symbol names
+    # a MIME type, as in Rails, anything else is its text.
+    # @raise [ArgumentError] for a Symbol that names none
+    # @api private
+    def self.mime_text(value)
+      case value
+      when Symbol
+        found = MimeType.string_of(value)
+        raise ArgumentError, "unknown MIME type #{value.inspect}" if found.empty?
+
+        found
+      else value.to_s
+      end
     end
 
     attr_reader :ctx
@@ -1402,12 +1421,41 @@ module Cybertrain
       @ctx.session
     end
 
+    # Starts another session: everything in this one is dropped, the flash
+    # too, and what is stored next goes into a session with its own
+    # {Session#id} and CSRF token. Call it at sign-in, before the user's id is
+    # stored, and at sign-out.
+    # @example
+    #   reset_session
+    #   session[:user_id] = user.id
+    # @return [nil]
+    # @api public
+    def reset_session
+      current = @ctx.session
+      current.reset__session unless current.nil?
+      @ctx.flash = Flash.new unless @ctx.flash.nil?
+      nil
+    end
+
     # Messages for the next request (`flash[:notice] = "Saved."` before a
     # redirect) or, through `flash.now`, for this one.
     # @return [Flash]
     # @api public
     def flash
       @ctx.flash
+    end
+
+    # The messages that arrived with this request, `flash[:notice]` and
+    # `flash[:alert]`; a template reads them by the same names.
+    # @return [String, nil]
+    # @api public
+    def notice = flash_text__flash("notice")
+    def alert = flash_text__flash("alert")
+
+    # nil too without a flash (no SessionStore).
+    def flash_text__flash(key)
+      messages = @ctx.flash
+      messages.nil? ? nil : messages[key]
     end
 
     # The request's cookies: plain, `permanent`, `signed` and `encrypted`
@@ -1424,10 +1472,7 @@ module Cybertrain
       jar = @ctx.cookie_jar
       return jar unless jar.nil?
 
-      parsed = Cookies.parse(request.cookie_header)
-      built = CookieJar.new(parsed, response, secure: Cybertrain.config.secure_cookies?)
-      @ctx.cookie_jar = built
-      built
+      @ctx.request.cookie_jar
     end
 
     def initialize(ctx)
@@ -1562,7 +1607,7 @@ module Cybertrain
     # the format it matched decides instead of the request's.
     def default_render(action)
       name = Key.string_of(action)
-      wanted = @respond_format == :none ? @request.format : @respond_format
+      wanted = @respond_format == :none ? @request.format_symbol__request : @respond_format
       chosen = Rendering.implicit_format(self.class.name, controller_path, name, wanted, @request)
       if chosen == :none
         head_not_acceptable
@@ -1721,8 +1766,8 @@ module Cybertrain
     def respond_to(&block)
       # Set before the block runs: a matching declaration's block runs
       # inside block.call, and its `render :x` reads it.
-      @respond_format = @request.format
-      collector = FormatCollector.new(@request.format)
+      @respond_format = @request.format_symbol__request
+      collector = FormatCollector.new(@respond_format)
       block.call(collector)
       if collector.matched_format == :none && Rendering.accepts_html?(@request)
         # Nothing ran in the first pass, so running the block again for
@@ -1761,9 +1806,9 @@ module Cybertrain
     #   `layout: false` none. Inside a {#respond_to} declaration for another format
     #   (`format.json { render :show }`) it is `<template>.<format>.erb`
     #   (`show.json.erb`), never in a layout.
-    # - `plain:` the String as `text/plain`.
-    # - `html:` as `text/html`; a plain String is escaped, a
-    #   {SafeString} is sent as it is.
+    # - `plain:` the String, or another value's `to_s`, as `text/plain`.
+    # - `html:` as `text/html`; a {SafeString} is sent as it is, the text of
+    #   anything else is escaped.
     # - `json:` as `application/json`; a String is sent as it is (taken to be
     #   JSON already), anything else goes through `JSON.generate`. For a
     #   record, pass {Model#as_json} or {Model#to_json}.
@@ -1797,7 +1842,8 @@ module Cybertrain
     # @param partial [String, nil]
     # @param turbo_stream [SafeString, Array<SafeString>, nil]
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}; 200 by default
-    # @param content_type [String, nil] replaces the content type
+    # @param content_type [String, Symbol, nil] replaces the content type;
+    #   `:csv` is `text/csv`
     # @param locals [Hash{Symbol => Object}] extra template variables
     # @param layout [Boolean, String] `true` (the default): the
     #   controller's layout; `false`: none; `"x"`: `layouts/x`
@@ -1825,7 +1871,7 @@ module Cybertrain
         @response.body = Rendering.turbo_stream_text(turbo_stream)
         @response.content_type = Request.mime_type(:turbo_stream)
       elsif !plain.nil?
-        @response.body = plain
+        @response.body = plain.to_s
         @response.content_type = "text/plain; charset=utf-8"
       elsif !html.nil?
         @response.body = Html.out(html)
@@ -1845,7 +1891,7 @@ module Cybertrain
         wanted = @respond_format == :none ? :html : @respond_format
         render_template(Key.string_of(template), locals, layout: chosen, format: wanted)
       end
-      @response.content_type = content_type unless content_type.nil?
+      @response.content_type = Controller.mime_text(content_type) unless content_type.nil?
       HttpCache.add_vary_accept(@request, @response)
       @response.performed!
       nil
@@ -1887,9 +1933,15 @@ module Cybertrain
     # @param location [String] a path or URL (a record is not accepted)
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
     # @return [nil]
-    # @raise [ArgumentError] when the location holds a CR or LF
+    # @raise [ArgumentError] when the location is no String (nil, a list a
+    #   client sent as `?to[]=x`) or holds a CR or LF
     # @api public
     def redirect_to(location, status: DEFAULT_REDIRECT_STATUS)
+      unless location.is_a?(String)
+        given = location.is_a?(Array) ? "Array" : location.class.name
+        message = "redirect_to takes a path or a URL as a String, got #{given}: build one with a route helper"
+        raise ArgumentError, message
+      end
       @response.redirect(location, Controller.status_code(status))
       nil
     end
@@ -2114,7 +2166,8 @@ module Cybertrain
     # @param data [String] the bytes
     # @param filename [String] the name the browser saves it under; none
     #   when empty
-    # @param type [String] the Content-Type
+    # @param type [String, Symbol] the Content-Type, or the name of one:
+    #   `:csv` is `text/csv`
     # @param disposition [String] "attachment" or "inline"
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
     # @return [nil]
@@ -2123,9 +2176,9 @@ module Cybertrain
                   status: DEFAULT_STATUS)
       r = @response
       r.status = Controller.status_code(status)
-      r.content_type = type
+      r.content_type = Controller.mime_text(type)
       r.set_header("Content-Disposition", UploadedFile.content_disposition_utf8(disposition, filename))
-      r.body = data
+      r.body = data.to_s
       r.performed!
       nil
     end
@@ -2445,12 +2498,17 @@ module Cybertrain
       # (Application#call and ContextHandler#call clear it per request too;
       # this covers a controller run without them).
       I18n.locale = nil
+      # Rails' params[:controller] and params[:action], over whatever a client
+      # sent under those names.
+      @params.set_value("controller", controller_path)
+      @params.set_value("action", @action_name)
       Controller.assign_csp_policy(@ctx, self.class)
       # Built once per request.
       run = CallbackRun.new(Controller.chain_for(self.class), action)
       agent = @ctx.agent_call
       begin
         run_chain__callbacks(run, 0, body)
+        write_as_text__callbacks
         unless agent.nil?
           record_outcome__callbacks(agent, run)
           agent.keep_assigns(view_assigns) unless agent.agent_outcome == :refused
@@ -2471,11 +2529,35 @@ module Cybertrain
         # such a handler; spikes/rechecks/differing/rescue_from_json_error.rb
         # does, compiled (NOTES status 48).
         rescue_with_handler(e)
+        write_as_text__callbacks
         # A rate limit's with: method may raise for a rescue_from handler to
         # answer: that answer is the limit's.
         if !agent.nil? && limited && !@rescued_exception.nil?
           agent.agent_limited(agent.agent_retry_after)
         end
+      end
+      nil
+    end
+
+    # Makes text of a body, a header or a cookie that the action gave
+    # another value, such as a list the client sent (`response.headers["X-Q"] = params[:q]`).
+    # Here and not when the Server writes the answer: an error there reaches
+    # no rescue_from and no error page. A stream's body is its writer, which
+    # Response#body= would drop.
+    def write_as_text__callbacks
+      @response.body = @response.body.to_s unless @response.streaming? || @response.body.is_a?(String)
+      names = Array.new(0) { "" }
+      @response.headers.each { |name, value| names << name unless value.is_a?(String) }
+      i = 0
+      while i < names.size
+        @response.set_header(names[i], @response.headers[names[i]].to_s)
+        i += 1
+      end
+      sent = @response.cookies
+      i = 0
+      while i < sent.size
+        sent[i] = sent[i].to_s unless sent[i].is_a?(String)
+        i += 1
       end
       nil
     end
@@ -2666,9 +2748,7 @@ module Cybertrain
 
       case Controller.forgery_strategy__callbacks(self.class)
       when :null_session then null_session__forgery
-      when :reset_session
-        @ctx.session.clear unless @ctx.session.nil?
-        @ctx.flash = Flash.new unless @ctx.flash.nil?
+      when :reset_session then reset_session
       else
         if Controller.rescues_named__callbacks?(self.class, "Cybertrain::InvalidAuthenticityToken")
           raise InvalidAuthenticityToken, "Can't verify CSRF token authenticity."
@@ -2822,6 +2902,17 @@ module Cybertrain
       HttpCache.add_vary_accept(@request, @response)
       r.performed!
       nil
+    end
+  end
+
+  class Response
+    # The status code, as `render status:` takes it: a number, its text or a
+    # name ({Controller::STATUS_SYMBOLS}). Here and not beside the class:
+    # the names are the controller's.
+    # @raise [ArgumentError] for anything else
+    # @api public
+    def status=(value)
+      @status = Controller.status_code(value)
     end
   end
 end

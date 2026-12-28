@@ -12,7 +12,7 @@ module Cybertrain
   module TypedRecord
     # write_attribute for each pair, String or Symbol keys. Answers self.
     def assign_attributes(attrs)
-      attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
+      PermittedParams.assignable(attrs).each { |k, v| write_attribute(k.to_s.to_sym, v) }
       self
     end
 

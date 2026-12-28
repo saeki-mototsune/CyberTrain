@@ -54,7 +54,7 @@ test "the session cookie is encrypted and round-trips" do
   value = Cybertrain::Session.dump(s, key)
   refute value.include?("user_id")
   refute Base64.urlsafe_decode64(value + "=" * ((4 - value.size % 4) % 4)).include?("user_id")
-  assert_equal "5", Cybertrain::Session.load(value, key)[:user_id]
+  assert_equal 5, Cybertrain::Session.load(value, key)[:user_id]
 end
 
 test "derive_key: 32 raw bytes, one per label and secret" do

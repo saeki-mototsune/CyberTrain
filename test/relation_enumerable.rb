@@ -406,6 +406,8 @@ test "none and limit(0) ask no query" do
   end
   assert_equal before, statements
   assert_equal "1", ids_of(Film.none.or(Film.none).or(Film.where(id: 1)))
+  # Only the limit made this one's other side empty.
+  assert_equal "1", ids_of(Film.none.limit(0).or(Film.where(id: 1).limit(0)).limit(3))
 end
 
 test "a list method that needs a block raises without one" do

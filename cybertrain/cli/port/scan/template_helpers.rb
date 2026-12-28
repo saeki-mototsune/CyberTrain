@@ -97,7 +97,6 @@ module Cybertrain
                                   date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag
                                   month_field_tag week_field_tag range_field_tag color_field_tag file_field_tag
                                   text_area_tag textarea_tag image_submit_tag field_set_tag fieldset_tag],
-          "views.notice" => %w[notice alert],
           "views.asset_url" => %w[image_url image_path asset_url font_path font_url audio_path audio_url video_path
                                   video_url javascript_path javascript_url stylesheet_path stylesheet_url path_to_asset
                                   path_to_image path_to_javascript path_to_stylesheet],
@@ -178,7 +177,7 @@ module Cybertrain
         ATTACHABLE = %w[attachable_sgid to_attachable_partial_path attachable_plain_text_representation
                         attachable_content_type to_editor_content_attachment_partial_path].freeze
         ERRORS = %w[any? empty? count size full_messages key? include? present? blank? nil? [] each].freeze
-        PARAMS = %w[[] key? empty? present? blank? nil?].freeze
+        PARAMS = %w[[] key? has_key? include? member? fetch dig empty? present? blank? nil?].freeze
 
         # Ruby's and Active Support's methods that no value has.
         CORE = %w[
@@ -203,6 +202,9 @@ module Cybertrain
           minute week demodulize deconstantize in_seconds in_minutes in_hours in_days extension
           byteslice bytesize byte_size kilobytes megabytes gigabytes minutes hours days weeks months years seconds
         ].uniq.freeze
+
+        # Read from the flash, unless a helper or a local has the name.
+        FLASH = %w[notice alert].freeze
 
         # Queries: an association is an Array in a template.
         QUERIES = %w[where where! not order reorder limit offset includes preload eager_load joins left_joins

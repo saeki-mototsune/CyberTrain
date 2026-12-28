@@ -1,12 +1,12 @@
 require_relative "support/check_app"
 
 # form-field-dropped, form-missing-scope, form-unknown-field,
-# params-unassignable and, with --enable, params-never-sent: each on copies of
-# examples/blog (support/check_app.rb).
+# params-unassignable, params-name-on-value and, with --enable,
+# params-never-sent: each on copies of examples/blog (support/check_app.rb).
 
 FORM = "app/views/articles/_form.html.erb"
 CONTROLLER = "app/controllers/articles_controller.rb"
-LIST = "params.require(:article).permit(:title, :body)"
+LIST = "params.expect(article: [:title, :body])"
 FIELD = "    <%= f.text_area :body %>\n"
 
 # The blog with this written after the form's body field, and the list, if
@@ -85,8 +85,48 @@ test "fields the action reads in another way" do
     "raw = params.require(:article)\n    raw[:cover_byte_size]\n    raw.permit(:title, :body)",
     "params.nested(:article).list(:cover_byte_size)\n    #{LIST}",
     "Article.new(params.require(:article).permit(:title)) if params[:x]\n    request.body\n    #{LIST}",
-    "%w[cover_byte_size].each { |key| params.require(:article)[key] }\n    #{LIST}"
+    "%w[cover_byte_size].each { |key| params.require(:article)[key] }\n    #{LIST}",
+    "params[:article][:cover_byte_size]\n    #{LIST}",
+    "params.dig(:article, :cover_byte_size)\n    #{LIST}",
+    "params.fetch(:article, {}).fetch(:cover_byte_size, 0)\n    #{LIST}",
+    "params[:article].delete(:cover_byte_size)\n    #{LIST}",
+    "params[:article].slice(:cover_byte_size)\n    #{LIST}",
+    "params[:article].each { |key, _| logger.info(key) }\n    #{LIST}",
+    "params.fetch(:article) { {} }.permit(:cover_byte_size)\n    #{LIST}",
+    "params.delete(:article).permit(:cover_byte_size)\n    #{LIST}",
+    "given = params[:article]\n    clean(given)\n    #{LIST}",
+    "params.to_unsafe_h\n    #{LIST}",
+    "params.dig(:article, key)\n    #{LIST}",
+    "params.expect(:id, article: [:title, :body, :cover_byte_size]).last",
+    "params.expect(article: [[:title, :body, :cover_byte_size]])",
+    "params.permit(article: {})\n    #{LIST}",
+    "params.expect(article: {})",
+    "params.require(:article).permit([:title, :body, :cover_byte_size])"
   ].each { |text| assert_equal [text, []], [text, form(name, text).findings] }
+end
+
+test "a field the action's list does not have, however the level is read" do
+  [
+    "params[:article].permit(:title, :body)",
+    "params.fetch(:article, {}).permit(:title, :body)",
+    "params.required(:article).permit([:title, :body])",
+    "params[:article] && params[:article][:title]\n    #{LIST}",
+    "logger.info(params.dig(:article, :title).to_s) if params[:article].present?\n    #{LIST}",
+    "params.expect(:id, article: [:title, :body]).last",
+    "params.expect(article: [[:title, :body]])"
+  ].each do |text|
+    found = form("<%= f.text_field :cover_filename %>", text).report.findings
+    assert_equal [text, ["this field sends article[cover_filename] to #{BOTH}, and nothing there reads it"]], [text, found.map(&:message)]
+  end
+end
+
+test "one name permitted without its Array, and a level with whatever is in it" do
+  assert_equal ["this field sends article[body] to #{BOTH}, and nothing there reads it",
+                "this field sends article[title] to #{BOTH}, and nothing there reads it"],
+               form("<%= f.text_field :cover_key %>", "params.expect(article: :cover_key)").report.findings.map(&:message).sort
+  settings = "<%= f.fields_for :settings do |c| %><%= c.text_field :theme %><% end %>"
+  model = { "app/models/article.rb" => ["  validates :title, presence: true\n", "  validates :title, presence: true\n  attr_accessor :settings\n"] }
+  assert_silent form(settings, "params.require(:article).permit(:title, :body, settings: {})", model)
 end
 
 test "read by a callback, a parent, a concern or a method of theirs" do
@@ -157,6 +197,27 @@ test "a form without the level the action requires" do
                 "no comment[...]: it is answered 400"], app.report.findings.map(&:message)
 end
 
+test "a required name that is one value is no level the form lacks" do
+  controller = "app/controllers/passwords_controller.rb"
+  read = "User.normalize_email_address(params[:email_address]"
+  ["params.require(:email_address)", "params.expect(:email_address)", "params.required(:email_address).to_s",
+   "params.require([:email_address]).first"].each do |text|
+    app = CheckApp.of("blog", controller => [read, "User.normalize_email_address(#{text}"])
+    assert_equal [text, []], [text, app.findings]
+  end
+end
+
+test "a level sent as one value: only expect answers it 400" do
+  level = "params.require(:comment).permit(:commenter, :body)"
+  form = { "app/views/comments/_form.html.erb" => "<%= form_with(url: article_comments_path(@article)) do |f| %><%= f.text_field :comment %><% end %>\n" }
+  { level => 500, "params.expect(comment: [:commenter, :body])" => 400 }.each do |text, status|
+    app = CheckApp.of("blog", form)
+    app.change("app/controllers/comments_controller.rb", ->(old) { old.sub(/^  def comment_params\n.*?^  end/m) { "  def comment_params\n    #{text}\n  end" } })
+    assert_equal ["comments#create requires comment (app/controllers/comments_controller.rb:58), and this form sends " \
+                  "no comment[...]: it is answered #{status}"], app.report.findings.select { |found| found.rule == "form-missing-scope" }.map(&:message)
+  end
+end
+
 test "a level that is not required, or sent by what is not read" do
   comment = "params.require(:comment).permit(:commenter, :body)"
   plain = { "app/views/comments/_form.html.erb" => ["form_with(model: [@article, comment])",
@@ -180,12 +241,20 @@ end
 
 # --- params-unassignable --------------------------------------------------------------------
 
+def on_unassignable(app) = app.report.findings.select { |found| found.rule == "params-unassignable" }
+
 test "a permitted name the record has no attribute for" do
   app = list("params.require(:article).permit(:titel, :body)", FORM => ["    <%= f.text_field :title %>\n", ""])
   assert_equal ["#{CONTROLLER}:112 warning params-unassignable: Article has no attribute \"titel\": it raises when " \
                 "a request sends it"], app.findings
   assert_silent app.repair
   assert app.text(CONTROLLER).include?("permit(:title, :body)")
+
+  ["params[:article].permit(:titel, :body)", "params.fetch(:article, {}).permit([:titel, :body])",
+   "params.expect(article: :titel)"].each do |text|
+    found = on_unassignable(list(text, FORM => ["    <%= f.text_field :title %>\n", ""]))
+    assert_equal [text, ["Article has no attribute \"titel\": it raises when a request sends it"]], [text, found.map(&:message)]
+  end
 
   app = list("params.expect(article: [:title, :body, :nickname, comments_attributes: [:body]])")
   assert_equal ["Article has no attribute \"nickname\": it raises when a request sends it",
@@ -204,6 +273,109 @@ test "a permitted name that is taken out, or that a setter of the model's takes"
   own = { "app/models/article.rb" => ["  validates :title, presence: true\n",
                                       "  validates :title, presence: true\n  def assign_attributes(given)\n    super\n  end\n"] }
   assert_silent list("params.require(:article).permit(:title, :body, :nickname)", own)
+end
+
+# --- params-name-on-value -------------------------------------------------------------------
+
+def on_values(app) = app.report.findings.select { |found| found.rule == "params-name-on-value" }
+
+test "a name asked of the value that expect answers (D266)" do
+  pin = "User.find_by(email_address: params.expect(:pin)[\"pin\"])\n    #{LIST}"
+  app = list(pin)
+  assert_equal ["#{CONTROLLER}:112 error params-name-on-value: params.expect(:pin) answers the value now, not a level: " \
+                "[\"pin\"] of it is nil, or part of its text"], app.findings
+  assert_equal 1, app.report.exit_status
+  assert_silent app.repair
+  assert app.text(CONTROLLER).include?("find_by(email_address: params.expect(:pin))")
+end
+
+test "a name asked of a local that holds the value" do
+  app = list("pin = params.expect(:pin)\n    User.find_by(email_address: pin[:pin])\n    #{LIST}")
+  assert_equal ["#{CONTROLLER}:113 error params-name-on-value: params.expect(:pin) answers the value now, not a level: " \
+                "[:pin] of it raises TypeError"], app.findings
+  assert_silent app.repair
+  app = list("ids = params.expect(ids: [])\n    logger.info(ids[\"ids\"].to_s)\n    #{LIST}")
+  assert_equal ["params.expect(ids: []) answers a list now, not a level: [\"ids\"] of it raises TypeError"], on_values(app).map(&:message)
+  app = list("both = params.expect(:title, article: [:title])\n    logger.info(both[\"title\"].to_s)\n    #{LIST}")
+  assert_equal ["params.expect(:title, article: [:title]) answers a list now, not a level: [\"title\"] of it raises TypeError"], on_values(app).map(&:message)
+end
+
+test "a name asked through the method [] itself is a hint, no edit" do
+  [".", "&."].each do |dot|
+    app = list("logger.info(params.expect(:pin)#{dot}[](\"pin\").to_s)\n    #{LIST}")
+    assert_equal ["params.expect(:pin) answers the value now, not a level: #{dot}[](\"pin\") of it is nil, or part of its text"],
+                 on_values(app).map(&:message)
+    fix = on_values(app).first.fixes.first
+    assert_equal ["delete #{dot}[](\"pin\")", []], [fix.description, fix.edits]
+  end
+end
+
+# The blog whose list's method asks pin_param, a method with this body.
+def pin_param(body, use = "pin_param[\"pin\"]", files = {})
+  list("User.find_by(email_address: #{use})\n    #{LIST}\n  end\n\n  def pin_param\n    #{body}", files)
+end
+
+test "a name asked of a method that answers the value" do
+  app = pin_param("params.expect(:pin)")
+  assert_equal ["#{CONTROLLER}:112 error params-name-on-value: params.expect(:pin) answers the value now, not a level: " \
+                "[\"pin\"] of it is nil, or part of its text"], app.findings
+  assert_silent app.repair
+  assert app.text(CONTROLLER).include?("find_by(email_address: pin_param)")
+  assert_equal 1, on_values(pin_param("params.expect(:pin)", "(given = pin_param) && given[\"pin\"]")).size
+end
+
+test "a method that may answer something else" do
+  assert_equal [], on_values(pin_param("params.expect(:pin)", "pin_param[\"-\"]"))
+  assert_equal [], on_values(pin_param("params.expect(article: [:title])", "pin_param[\"title\"]"))
+  assert_equal [], on_values(pin_param("return { \"pin\" => \"1\" } if params[:x]\n    params.expect(:pin)"))
+  assert_equal [], on_values(pin_param("@pin ||= params.expect(:pin)"))
+  # Which of the two there is, only the start of the program says.
+  assert_equal [], on_values(pin_param("{ \"pin\" => \"1\" }\n  end\n\n  if ENV[\"PLAIN\"]\n    def pin_param\n      params.expect(:pin)\n" \
+                                       "    end\n  end\n\n  def other_param\n    1"))
+  child = "class SpecialsController < ArticlesController\n  private\n\n  def pin_param = { \"pin\" => \"1\" }\nend\n"
+  assert_equal [], on_values(pin_param("params.expect(:pin)", "pin_param[\"pin\"]", "app/controllers/specials_controller.rb" => child))
+end
+
+test "the value given whole as a record's attributes, which took the Hash" do
+  app = list("Article.create(params.expect(:title))\n    #{LIST}")
+  assert_equal ["params.expect(:title) answers the value now, not a Hash of attributes: create raises ArgumentError"], on_values(app).map(&:message)
+  assert_equal "name the column: create(title: params.expect(:title))", on_values(app).first.fixes.first.description
+  ["title = params.expect(:title)\n    Article.first.update(title)", "@article = Article.find(1)\n    @article.assign_attributes(params.expect(:title))",
+   "Article.find_or_create_by(params.expect(:title))", "Article.where(id: 1).find_or_initialize_by(params.expect(:title, :body))",
+   "Article.new(params.expect(:title))", "Article.first.comments.create!(params.expect(:body))"].each do |text|
+    assert_equal [text, ["error"]], [text, on_values(list("#{text}\n    #{LIST}")).map(&:severity)]
+  end
+  assert_equal 1, on_values(pin_param("params.expect(:title)", "Article.create(pin_param).title")).size
+  ["Article.create(title: params.expect(:title))", "Article.create(params.expect(article: [:title]))",
+   "given = params.expect(:title)\n    given = { title: given } if given\n    Article.create(given)",
+   "Article.find(params.expect(:id))", "Token.create(params.expect(:title))"].each do |text|
+    assert_equal [text, []], [text, on_values(list("#{text}\n    #{LIST}"))]
+  end
+end
+
+test "silent: a value that the method asks what it is" do
+  ["pin = params.expect(:pin)\n    logger.info(pin[\"pin\"].to_s) if pin.is_a?(Hash)",
+   "pin = params.expect(:pin)\n    logger.info(pin[\"pin\"].to_s) if Hash === pin",
+   "pin = params.expect(:pin)\n    case pin\n    when Hash then logger.info(pin[\"pin\"].to_s)\n    end"].each do |text|
+    assert_equal [text, []], [text, on_values(list("#{text}\n    #{LIST}"))]
+  end
+end
+
+test "what expect answers, asked for what it has" do
+  [
+    "logger.info(params.expect(:n)[0].to_s)",
+    "logger.info(params.expect(ids: [])[0].to_s)",
+    "logger.info(params.expect(article: [:title])[\"title\"].to_s)",
+    "given = params.expect(article: [:title])\n    logger.info(given[:title].to_s)",
+    "given = params.expect(:n)\n    given = { \"n\" => given } if given == \"1\"\n    logger.info(given[\"n\"].to_s)",
+    "id, list = params.expect(:id, ids: [])\n    logger.info(list[0].to_s + id)",
+    "given = { \"n\" => params.expect(:n) }\n    logger.info(given[\"n\"].to_s)",
+    "logger.info(params.expect(*NAMES)[\"n\"].to_s)",
+    "name = \"n\"\n    logger.info(params.expect(:n)[name].to_s)",
+    "logger.info(params.expect(:token)[\"-\"].to_s)",
+    "token = params.expect(:token)\n    logger.info(token[\"-\"].to_s)",
+    "@pin = params.expect(:pin)\n    logger.info(@pin[\"pin\"].to_s)"
+  ].each { |text| assert_equal [text, []], [text, on_values(list("#{text}\n    #{LIST}"))] }
 end
 
 # --- params-never-sent ------------------------------------------------------------------------

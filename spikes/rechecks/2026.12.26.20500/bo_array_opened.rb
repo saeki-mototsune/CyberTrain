@@ -1,4 +1,4 @@
-# Item BN (docs/spinel-feedback.md): in a program that opens `class Array`,
+# Item BO (docs/spinel-feedback.md): in a program that opens `class Array`,
 # an object of an Array that a module's instance variable holds loses its
 # class. CRuby prints "a"; Spinel 2026.12.26.20500 raises "undefined method
 # 'name' for an instance of Item (NoMethodError)". Without the `class Array`

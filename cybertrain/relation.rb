@@ -3,6 +3,7 @@ require "cybertrain/decimal_units"
 require "cybertrain/ident"
 require "cybertrain/db/base"
 require "cybertrain/pagination"
+require "cybertrain/request_list"
 require "cybertrain/clock"
 require "cybertrain/trace_sink"
 
@@ -255,6 +256,8 @@ module Cybertrain
     #                         String, Time or Date ends)
     # where(views: 1...5)  -> `views` >= ? AND `views` < ?
     # where(views: 5..)    -> `views` >= ?
+    # where(state: params[:state]) sent as `state[a]=b` (Params), or as a
+    # file, matches no row, and neither does its where.not.
     # where(id: Like.where(user_id: 1).select(:post_id))
     #                      -> `id` IN (SELECT `likes`.`post_id` FROM ...)
     # where(article: a)    -> `article_id` = ?          (association_key__where)
@@ -269,14 +272,18 @@ module Cybertrain
 
     # What `where` was given: a Hash, a SQL String and its binds, or an
     # Array of the two (`where(["title = ?", title])`). nil, a blank String
-    # and an empty Array add nothing, as in Rails.
+    # and an empty Array add nothing, as in Rails. Request parameters count
+    # as a Hash once permitted, and raise before (PermittedParams.assignable);
+    # a list of the request is no SQL text (RequestList).
     def add_conditions__where(cond, binds)
       case cond
       when nil then nil
       when Hash then add_where(cond)
+      when Params then add_where(PermittedParams.assignable(cond))
       when String then add_where_sql(cond, binds)
       when SqlLiteral then add_where_sql(cond.text__literal, binds)
       when Array
+        RequestList.refuse_as_sql!(cond, "where(id: list)")
         return nil if cond.empty?
 
         sql = cond[0]
@@ -399,7 +406,7 @@ module Cybertrain
       value = Relation.normalized_value__norm(rel, name, value) if rel.normalizes_values__norm?
       if table == ""
         case value
-        when Hash, Array, Range, Relation, Model, SqlLiteral then nil
+        when Hash, Array, Range, Relation, Model, SqlLiteral, Params, UploadedFile then nil
         else
           if positive
             value = Relation.typed_value__where(column_type(name), value)
@@ -661,7 +668,7 @@ module Cybertrain
     def self.normalized_value__norm(rel, name, value)
       case value
       when Time then rel.normalize_where_value__norm(name, value)
-      when Hash, Relation, Model, SqlLiteral then value
+      when Hash, Relation, Model, SqlLiteral, Params, UploadedFile then value
       when Array
         list = Cast.empty_array
         value.each { |item| list << normalized_value__norm(rel, name, item) }
@@ -816,6 +823,7 @@ module Cybertrain
     def add_conditions_not__where(cond, binds)
       case cond
       when Hash then add_where_not(cond)
+      when Params then add_where_not(PermittedParams.assignable(cond))
       when nil then raise ArgumentError, "where.not takes a condition, not nil"
       else
         first = @wheres.size
@@ -880,9 +888,21 @@ module Cybertrain
       when Model
         raise ArgumentError, "where: #{name} takes a value, not a #{value.model_name}; write #{name}: record.id, " \
                              "or the association's name"
+      when Params, UploadedFile
+        # Never true, and never true negated.
+        "#{column} = NULL"
       else
         @binds << rel.bind_for(name, value)
         "#{column} = ?"
+      end
+    end
+
+    # Whether v is a value of a request that no column holds: a nested level
+    # or a file. In a list it binds NULL, which equals nothing.
+    def self.request_object?(v)
+      case v
+      when Params, UploadedFile then true
+      else false
       end
     end
 
@@ -1188,6 +1208,8 @@ module Cybertrain
         case v
         when Array
           raise ArgumentError, "having_sql: an Array bind is not expanded"
+        when Hash, Params, UploadedFile
+          raise ArgumentError, "having_sql: a bind is one value, got #{v.class.name}"
         else @having_binds << Cast.to_sql(v)
         end
       end
@@ -1292,6 +1314,8 @@ module Cybertrain
     # (DecimalUnits.equal_bind); a time or date as the column's type
     # (typed_value__where); anything else as {Cast.to_sql} writes it.
     def bind_for(column, value)
+      return nil if Relation.request_object?(value)
+
       scale = exact_scale(column)
       return DecimalUnits.equal_bind(value, scale) if scale >= 0
 
@@ -1910,12 +1934,13 @@ module Cybertrain
     # now, a column name (or an Array of them) sets those as well.
     # @example
     #   Post.where(id: post.id).update_counters(views: 1, likes: -1, touch: true)
-    # @param counters [Hash{Symbol => Integer}] column => amount, and touch:
+    # @param amounts [Hash{Symbol => Integer}] column => amount, and touch:
     # @return [Integer] the number of rows updated
     # @raise [ArgumentError] without a counter, for a name that is no column
     #   name, a non-Integer amount or an encrypted column
     # @api public
-    def update_counters(counters)
+    def update_counters(amounts)
+      counters = PermittedParams.assignable(amounts)
       sets = Array.new(0) { "" }
       binds = Cast.empty_binds
       touched = Array.new(0) { "" }
@@ -2014,6 +2039,8 @@ module Cybertrain
         case v
         when Array
           raise ArgumentError, "update_all_sql: an Array bind is not expanded"
+        when Params, UploadedFile
+          raise ArgumentError, "update_all_sql: a bind is one value, got #{v.class.name}"
         end
         all << Cast.to_sql(v)
       end
@@ -2054,9 +2081,11 @@ module Cybertrain
     def update_all(updates)
       case updates
       when Hash then update_columns__sql(updates)
+      when Params then update_columns__sql(PermittedParams.assignable(updates))
       when String then update_text__sql(updates, Cast.empty_binds)
       when SqlLiteral then update_text__sql(updates.text__literal, Cast.empty_binds)
       when Array
+        RequestList.refuse_as_sql!(updates, "update_all(title: text)")
         first = updates[0]
         values = Cast.empty_array
         updates.each_with_index { |value, i| values << value if i > 0 }

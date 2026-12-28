@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、MCP、OpenAPI 文档和审计日志。"
-source_sha256: 276f6adc3e00659bf2fd9cf51e90f4f6a22911001ed16e0eabeae2b4d82733b7
+source_sha256: c7bc434804ad0eeddc49e2c95f404b20b9ae31b1e2ac83bf302a243b7f839b6c
 ---
 # AI 代理与其他程序
 
@@ -106,7 +106,7 @@ Content-Type: application/json; charset=utf-8
 
 ```ruby app/controllers/articles_controller.rb （节选）
   def article_params
-    params.require(:article).permit(:title, :body)
+    params.expect(article: [:title, :body])
   end
 ```
 
@@ -153,7 +153,7 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | 在 `if` 之下或 `&&` 之后的 `permit` | 对所有人相同的一个 `permit`，加上负责拒绝的 `before_action` |
 | 同一动作中两个不同的 `permit` | 一个列表 |
 | 列表中的列表，`comments_attributes: [[:body]]` | `comments_attributes: [:body]`，多条记录也一样 |
-| 整个 `params` 交给另一个对象，而看不到 `permit` | `params.require(:article).permit(...)`，再传递它 |
+| 整个 `params` 交给另一个对象，而看不到 `permit` | `params.expect(article: [...])`，再传递它 |
 | 允许了路径中也有的名字（`:id`） | 从 `permit` 中去掉 |
 | `before_action` 中的 `permit`，或隔了两层方法 | 写在动作中，或动作直接调用的方法中 |
 

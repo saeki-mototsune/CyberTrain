@@ -223,7 +223,7 @@ module Cybertrain
         BARE = {
           stale_when_importmap_changes: "importmap_etag",
           render_to_string: "render_to_string", render_to_body: "render_to_string", send_file: "send_file",
-          reset_session: "reset_session", no_store: "no_store", http_cache_forever: "no_store",
+          no_store: "no_store", http_cache_forever: "no_store",
           permissions_policy: "policy_macro", content_security_policy_report_only: "policy_macro",
           polymorphic_path: "polymorphic", polymorphic_url: "polymorphic", url_for: "polymorphic",
           main_app: "main_app", helpers: "helpers_proxy", view_context: "helpers_proxy",
@@ -252,35 +252,56 @@ module Cybertrain
         # The methods a layout may be named after (ControllerValidation).
         LAYOUT_READERS = %w[action_name controller_path].freeze
 
-        REQUEST = {
-          url: "url", original_url: "url", fullpath: "url", original_fullpath: "url", protocol: "url", scheme: "url",
-          port: "url", host_with_port: "url", ssl?: "url",
-          user_agent: "agent", remote_ip: "ip", ip: "ip", referer: "referer", referrer: "referer",
-          headers: "header", env: "header", get_header: "header", authorization: "header",
-          xhr?: "xhr", xml_http_request?: "xhr", raw_post: "body", body_stream: "body", uuid: "id",
-          query_parameters: "params", request_parameters: "params", path_parameters: "params", GET: "params",
-          POST: "params", params: "params", parameters: "params"
-        }.freeze
-        REQUEST_HAS = %i[method path query_string headers body remote_addr http_version request_id header header_params
-                         header_scheme content_length content_type content_encoding decoded_body keep_alive? get? post?
-                         head? patch? put? delete? form? json? multipart? multipart_form utf8_query_string utf8_body
-                         query_value form_value form_or_query_value path_segments loopback? base_url client_ip
-                         cookie_header format format_extension host domain subdomain preferred_locale
-                         negotiate_locale].freeze
+        # The methods an application calls on them; test/cruby/port_controllers.rb
+        # holds these lists to the classes themselves.
+        REQUEST_HAS = %i[
+          GET POST authorization base_url body client_ip content_encoding content_length content_mime_type
+          content_type cookie_header cookie_jar cookies decoded_body delete? domain env filtered_parameters form?
+          form_or_query_value form_value format format= format_extension formats fullpath get? head? header
+          header_params header_scheme headers host host_with_port http_version ip json? keep_alive? local? log_context
+          loopback? media_type method method_symbol multipart? multipart_boundary multipart_form negotiate_locale
+          origin original_fullpath original_url patch? path path_info path_parameters path_segments port post?
+          preferred_locale protocol put? query_parameters query_string query_value raw_post referer referrer
+          remote_addr remote_ip request_id request_method request_method_symbol request_parameters scheme
+          script_name ssl? subdomain subdomains url user_agent utf8_body utf8_query_string uuid xhr?
+          xml_http_request?
+        ].freeze
+        # What `request.format` answers of the kinds of format there are.
+        FORMATS_HAVE = %i[
+          atom? bmp? css? csv? gif? gzip? html? ics? jpeg? js? json? m4a? mp3? mp4? mpeg? multipart_form? ogg? otf?
+          pdf? png? rss? svg? text? tiff? ttf? turbo_stream? url_encoded_form? vcf? vtt? webm? webp? woff2? woff?
+          xml? yaml? zip?
+        ].freeze
+        BODY_READS = %i[read rewind string gets each eof? close].freeze
+        # What `request.env[...]` answers besides the headers, `HTTP_X_TOKEN`.
+        ENV_KEYS = %w[REQUEST_METHOD PATH_INFO QUERY_STRING REQUEST_URI ORIGINAL_FULLPATH SCRIPT_NAME SERVER_NAME
+                      SERVER_PORT SERVER_PROTOCOL REMOTE_ADDR HTTPS CONTENT_TYPE CONTENT_LENGTH rack.url_scheme
+                      action_dispatch.request_id action_dispatch.remote_ip].freeze
+        ENV_HAS = %i[[] fetch key? has_key? include? keys to_h each].freeze
         RESPONSE_HAS = %i[status status= body body= header set_header drop_header content_type= cookies add_cookie
                           redirect performed? streaming?].freeze
-        SESSION_HAS = %i[[] []= delete key? keys clear to_h].freeze
-        FLASH_HAS = %i[[] []= now keys empty? each].freeze
-        COOKIES_HAVE = %i[[] []= delete permanent signed encrypted].freeze
-        PARAMS_HAS = %i[[] list nested key? upload upload? uploads int page_number to_h empty? require permit expect
-                        attachable attachables].freeze
+        SESSION_HAS = %i[[] []= clear delete dig each empty? exists? fetch has_key? id include? key? keys loaded?
+                         merge! to_h to_hash update values].freeze
+        FLASH_HAS = (%i[[] []= alert alert= clear delete discard each empty? keep key? keys notice notice= now to_h
+                        to_hash] | Enumerable.public_instance_methods).freeze
+        COOKIES_HAVE = (%i[[] []= delete each encrypted fetch has_key? key? permanent signed to_h to_hash] |
+                        Enumerable.public_instance_methods).freeze
+        # The jars that Rails keeps JSON in, and what JSON keeps the type of.
+        JARS = %i[signed encrypted].freeze
+        TYPED = [Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode,
+                 Prism::ArrayNode, Prism::HashNode].freeze
+        PARAMS_HAS = %i[
+          [] []= attachable attachables compact_blank compact_blank! delete dig dup each each_pair empty? except
+          expect fetch has_key? include? int key? keys list member? merge merge! nested page_number permit permit!
+          permitted? require required reverse_merge slice to_h to_json to_unsafe_h upload upload? uploads with_defaults
+        ].freeze
         # What every object answers, or Active Support adds to it.
         OBJECT = %i[nil? ! == != is_a? respond_to? inspect to_s class present? blank? presence tap then try].freeze
 
-        LIST_METHODS = %i[each map flat_map select filter reject each_with_index join any? all? none? find sort uniq
-                          compact compact_blank reduce to_set zip].freeze
-        NESTED_METHODS = %i[permit dig fetch key? keys to_unsafe_h require values].freeze
-        UPLOAD_METHODS = %i[original_filename tempfile content_type read].freeze
+        # What Rails' uploaded file has and an UploadedFile has not.
+        UPLOAD_METHODS = %i[tempfile content_type read].freeze
+        # Those that answer one value of the parameters, or a level of them.
+        PARAMS_READ = %i[[] fetch dig require required expect].freeze
 
         WRITES = %i[save save! update update! create create! destroy destroy! update_all delete_all destroy_all touch
                     toggle! increment! decrement! deliver_now deliver_later perform_later].freeze
@@ -307,8 +328,9 @@ module Cybertrain
           "ActiveSupport::TimeZone" => "time_zone", "ActionController::Live" => "live"
         }.freeze
         # Those cybertrain/rails_names.rb defines.
-        OWN_ERRORS = /\AActionController::(BadRequest|InvalidAuthenticityToken|ParameterMissing|RoutingError|
-                                           TooManyRequests|UnknownFormat)\z/x
+        OWN_ERRORS = /\A(ActionController::(BadRequest|InvalidAuthenticityToken|ParameterMissing|RoutingError|
+                                            TooManyRequests|UnfilteredParameters|UnknownFormat)|
+                          ActiveModel::ForbiddenAttributesError)\z/x
         HTTP_ERRORS = /\AAction(Controller|Dispatch)::([\w:]*Error|BadRequest|UnknownFormat|UnpermittedParameters|
                        InvalidAuthenticityToken|InvalidCrossOriginRequest|MethodNotAllowed|NotImplemented|
                        MissingFile)\z/x
@@ -333,7 +355,6 @@ module Cybertrain
         def scan
           @index = ClassIndex.new(@source)
           scan_routes
-          @permitted = permitted_methods
           @gems = gem_names
           @source.each_file(FILES) do |path|
             @path = path
@@ -614,15 +635,6 @@ module Cybertrain
           lock = @source.exist?("Gemfile.lock") ? @source.text("Gemfile.lock").scan(/^ {4}([\w.-]+) \(/) : []
           listed = @source.exist?("Gemfile") ? @source.text("Gemfile").scan(/^\s*gem\s+["']([\w.-]+)["']/) : []
           (lock + listed).flatten.to_h { |name| [name.downcase.gsub(/\Aruby-|-ruby\z|-rails\z|[-_.]/, ""), true] }
-        end
-
-        # The methods that answer permitted parameters.
-        def permitted_methods
-          @source.files(FILES).each_with_object({}) do |path, found|
-            Ast.each(@source.ruby(path)).grep(Prism::DefNode).each do |node|
-              found[node.name] = true if Ast.calls(node.body).any? { |c| %i[permit expect].include?(c.name) }
-            end
-          end
         end
 
         # --- Calls
@@ -951,7 +963,7 @@ module Cybertrain
           if framework?(root, :request) then request(call)
           elsif framework?(root, :response) then on_response(call)
           elsif framework?(root, :params) then params(call)
-          elsif framework?(root, :session) then session(call)
+          elsif framework?(root, :session) then add("session_method", call) unless known?(call, SESSION_HAS)
           elsif framework?(root, :flash) then add("flash_method", call) unless known?(call, FLASH_HAS)
           elsif framework?(root, :cookies) then on_cookies(call)
           elsif framework?(root, :turbo_stream)
@@ -964,19 +976,37 @@ module Cybertrain
         def known?(call, names) = names.include?(call.name) || OBJECT.include?(call.name)
 
         def request(call)
-          following = @next[call]&.name
+          following = @next[call]
           case call.name
-          when :body then add("request_body", @next[call]) if %i[read rewind string].include?(following)
-          when :format
-            asks = following && (following.end_with?("?") || %i[symbol ref to_sym].include?(following))
-            add("request_format", @next[call]) if asks && !OBJECT.include?(following)
+          when :body then add("request_body", following) if BODY_READS.include?(following&.name)
+          when :format then add("request_format", following) if unregistered?(following)
           when :variant, :variant= then add("variant", call)
-          else
-            rule = REQUEST[call.name]
-            if rule then add("request_#{rule}", call)
-            elsif !known?(call, REQUEST_HAS) then add("request_method", call)
-            end
+          when :env, :headers then environment(call, following)
+          when :params, :parameters then add("request_params", call)
+          when :body_stream then add("request_body", call)
+          else add("request_method", call) unless known?(call, REQUEST_HAS)
           end
+        end
+
+        # `request.format.api_v1?`.
+        def unregistered?(call)
+          !call.nil? && call.name.end_with?("?") && !known?(call, FORMATS_HAVE) && !Ast.block?(call)
+        end
+
+        # `request.env` can be read, but not written; its keys, which
+        # `request.headers` takes too, are CGI's.
+        def environment(call, following)
+          return (add("request_env", call) if call.name == :env) if following.nil?
+          return if OBJECT.include?(following.name)
+
+          key = Ast.literal(Ast.positional(following).first)
+          headers = call.name == :headers
+          own = headers || ENV_HAS.include?(following.name)
+          # `request.headers["warden"]` is a header, `request.env["warden"]` a
+          # middleware's.
+          named = key.nil? || key.match?(headers ? /\A[A-Za-z0-9-]+\z|\AHTTP_[A-Z0-9_]+\z/ : /\AHTTP_[A-Z0-9_]+\z/) ||
+                  ENV_KEYS.include?(key)
+          add("request_env", following) unless own && named
         end
 
         def on_response(call)
@@ -987,27 +1017,32 @@ module Cybertrain
           end
         end
 
-        def session(call)
-          return add("session_method", call) unless known?(call, SESSION_HAS)
-          return unless call.name == :[]=
-
-          add("session_value", call) if other_than_text?(call.arguments&.arguments&.last)
-        end
-
-        def other_than_text?(node)
-          case node
-          when Prism::IntegerNode, Prism::TrueNode, Prism::FalseNode, Prism::ArrayNode, Prism::HashNode then true
-          when Prism::CallNode then node.receiver && %i[id to_i ids].include?(node.name)
-          end
-        end
-
         def on_cookies(call)
           return add("cookie_method", call) unless known?(call, COOKIES_HAVE)
-          return unless %i[signed encrypted].include?(call.name)
 
           following = @next[call]
-          add("cookie_chain", call) if following&.name == :permanent
-          add("rails_cookie", call) if following&.name == :[]
+          add("rails_cookie", call) if JARS.include?(call.name) && following&.name == :[]
+          # `cookies.signed.permanent[:id] = 5`.
+          jars = [call.name]
+          while %i[signed encrypted permanent].include?(following&.name)
+            jars << following.name
+            following = @next[following]
+          end
+          add("cookie_value", following) if jars.intersect?(JARS) && following&.name == :[]= && typed?(following)
+        end
+
+        # Whether a cookie is surely given what is no text, by itself or as
+        # `{ value: 5 }`.
+        def typed?(call)
+          value = call.arguments&.arguments.to_a.last
+          if value.is_a?(Prism::HashNode)
+            given = value.elements.find { |pair| pair.is_a?(Prism::AssocNode) && Ast.literal(pair.key) == "value" }
+            value = given&.value
+          end
+          case value
+          when Prism::CallNode then value.name == :id && value.arguments.nil?
+          else TYPED.include?(value.class)
+          end
         end
 
         def rails(call)
@@ -1017,67 +1052,22 @@ module Cybertrain
         end
 
         def params(call)
-          following = @next[call]
-          case call.name
-          when :fetch, :dig then add("params_fetch", call)
-          when :permit!, :to_unsafe_h, :to_unsafe_hash, :permitted? then add("permit_any", call)
-          when :expect then on_expect(call)
-          when :require
-            nested = following && (PARAMS_HAS.include?(following.name) || NESTED_METHODS.include?(following.name))
-            add("require_scalar", call) unless nested
-          when :[] then value_read(following) if following
-          else add("params_method", call) unless known?(call, PARAMS_HAS)
-          end
-        end
+          return add("params_method", call) unless known?(call, PARAMS_HAS)
 
-        # `params[:x]` is a String or nil: what is asked of it next says when
-        # the request sent something else.
-        def value_read(call)
-          case call.name
-          when :[] then add("params_nested", call) if Ast.literal(Ast.positional(call).first)
-          when *NESTED_METHODS then add("params_nested", call)
-          when *LIST_METHODS then add("params_list", call)
-          when *UPLOAD_METHODS then add("params_upload", call)
-          end
-        end
-
-        def on_expect(call)
-          names = Ast.positional(call)
-          options = Ast.keywords(call)
-          return add("expect_shape", call) if names.size + options.size > 1
-          return add("expect_scalar", call) if options.empty?
-
-          filters = options.values.first
-          add("expect_shape", call) if !filters.is_a?(Prism::ArrayNode) || filters.elements.empty? || records?(filters)
-        end
-
-        # `[[:title]]`, at any level.
-        def records?(filters)
-          Ast.each(filters).grep(Prism::ArrayNode).any? { |list| list.elements.any?(Prism::ArrayNode) }
+          # `params[:user][:avatar].read`.
+          read = call
+          read = @next[read] while @next[read] && PARAMS_READ.include?(@next[read].name)
+          asked = @next[read]
+          add("params_upload", asked) if PARAMS_READ.include?(call.name) && UPLOAD_METHODS.include?(asked&.name)
         end
 
         def other(call, root)
           case call.name
-          when :permit then on_permit(call)
-          when :permit! then add("permit_any", call)
           when :paginate then add("pagination", call) if Ast.keywords(call).key?("page")
           when :per then add("pagination", call) if root.is_a?(Prism::CallNode) && root.name == :page
           when :timeout then add("timeout", call) if root.slice == "Timeout"
           when BROADCAST then add("broadcast", call) unless @index.all_methods.key?(call.name)
-          when :[], :key?, :delete, :fetch, :dig, :slice, :except then permitted_read(call, root)
           end
-        end
-
-        def on_permit(call)
-          open = Ast.keywords(call).values.any? { |value| value.is_a?(Prism::HashNode) || value.is_a?(Prism::TrueNode) }
-          add("permit_any", call) if open
-        end
-
-        def permitted_read(call, root)
-          return unless root.is_a?(Prism::CallNode) && root.receiver.nil? && root.name.end_with?("_params")
-          return unless @permitted.key?(root.name)
-
-          add("permitted_symbol", call) if Ast.positional(call).first.is_a?(Prism::SymbolNode)
         end
       end
     end

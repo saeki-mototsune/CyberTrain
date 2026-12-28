@@ -35,8 +35,8 @@ module Authentication
   def resume_session
     @current_session = nil
     @current_user = nil
-    id = session[:session_id]
-    return nil if id.nil? || id.empty? || id.size > 18
+    id = session[:session_id].to_s
+    return nil if id.empty? || id.size > 18
 
     found = Session.find_by(id: id.to_i)
     if found.nil?
@@ -101,8 +101,8 @@ module Authentication
   # `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)`
   # to keep the browser that changed it signed in.
   def start_new_session_for(user, remember: false)
-    started = Session.create(user_id: user.id, ip_address: request.client_ip,
-                             user_agent: request.header("user-agent").to_s,
+    started = Session.create(user_id: user.id, ip_address: request.remote_ip,
+                             user_agent: request.user_agent.to_s,
                              remember: remember, last_active_at: Time.current)
     session.restart_lifetime!
     session.stamp_lifetime!(session_limit(remember), remember)

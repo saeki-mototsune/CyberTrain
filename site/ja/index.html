@@ -349,7 +349,7 @@
           <tr><th scope="row"><span class="cmp-n">02</span>リロード</th><td data-label="Rails">コードを編集すると、実行中のアプリに反映される</td><td data-label="CyberTrain">Ruby の変更は CRuby のプレビューからすぐに反映され、ビルドが終わるとコンパイル済みのバイナリがポートを引き継ぐ（<code>cybertrain server</code>）</td></tr>
           <tr><th scope="row"><span class="cmp-n">03</span>モデルのコールバック</th><td data-label="Rails"><code>before_save { normalize }</code>。ブロックはまわりのローカル変数を読める</td><td data-label="CyberTrain">Rails と同じく <code>before_save { normalize }</code>。ブロックはモデルのメソッドになるので、まわりのローカル変数は読めない</td></tr>
           <tr><th scope="row"><span class="cmp-n">04</span>ネストしたルーティング</th><td data-label="Rails"><code>resources :posts do resources :comments end</code></td><td data-label="CyberTrain"><code>resources :posts do |posts| posts.resources :comments end</code> — ネストしたブロックはマッパーを明示的に受け取る</td></tr>
-          <tr><th scope="row"><span class="cmp-n">05</span>セッション</th><td data-label="Rails">セッションにはマーシャリングした任意のオブジェクトを保持できる</td><td data-label="CyberTrain">セッションの値は String のみ、AES-256-GCM で暗号化した cookie</td></tr>
+          <tr><th scope="row"><span class="cmp-n">05</span>Cookie</th><td data-label="Rails">署名付き・暗号化 cookie には JSON で表せる任意の値を保持できる</td><td data-label="CyberTrain">署名付き・暗号化 cookie の値は String。セッションの値は型を保つ</td></tr>
           <tr><th scope="row"><span class="cmp-n">06</span>データベース</th><td data-label="Rails">多数のデータベースアダプター</td><td data-label="CyberTrain">SQLite（FFI 経由）か MySQL 8.0（Ruby で書いたクライアント）。アプリのビルド時に選ぶ</td></tr>
           <tr><th scope="row"><span class="cmp-n">07</span>テスト</th><td data-label="Rails">minitest / RSpec</td><td data-label="CyberTrain">Rails と同じ形のテストクラスとフィクスチャを 1 つのプログラムにまとめ、<code>cybertrain test</code> が CRuby で、またはコンパイルして実行する — リフレクションに基づくテストランナーは AOT では動かない</td></tr>
         </tbody>

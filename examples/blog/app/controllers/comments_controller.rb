@@ -55,6 +55,6 @@ class CommentsController < ApplicationController
   end
 
   def comment_params
-    params.require(:comment).permit(:commenter, :body)
+    params.expect(comment: [:commenter, :body])
   end
 end

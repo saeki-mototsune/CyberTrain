@@ -83,7 +83,10 @@ module Cybertrain
       check_not_json("in_order_of", name)
       check_not_encrypted("in_order_of", name)
       list = Cast.empty_array
-      values.each { |v| list << v }
+      case values
+      when Params then raise ArgumentError, "in_order_of: takes a list of values, not #{values.class.name}"
+      else values.each { |v| list << v }
+      end
       return set_none if list.empty?
 
       quoted = OWN + Relation.quote_ident(name)

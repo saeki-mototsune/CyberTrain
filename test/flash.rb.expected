@@ -4,4 +4,9 @@ ok   []= queues for the next request, not the current one
 ok   each iterates current values in insertion order
 ok   keys and empty?
 ok   store does not touch the session when nothing was queued
-6 tests, 14 assertions, 0 failures
+ok   keep takes one message, or all, to the next request too
+ok   discard leaves a message to this request alone
+ok   delete and clear, for this request and the next
+ok   notice, alert, key?, any? and to_h
+ok   flash.now over a queued message is this request's alone
+11 tests, 48 assertions, 0 failures

@@ -826,13 +826,13 @@ class MrEvent < ApplicationRecord
   def self.enum_rows(rows)
     out = [Cybertrain::Model.bulk_empty_row]
     out.clear
-    rows.each { |row| out << MrEvent.enum_row(row) }
+    Cybertrain::Model.bulk_given(rows).each { |row| out << MrEvent.enum_row(row) }
     out
   end
 
   def self.enum_row(row)
     out = Cybertrain::Model.bulk_empty_row
-    row.each do |key, value|
+    Cybertrain::PermittedParams.assignable(row).each do |key, value|
       name = key.to_s
       out[name] = case name
                   when "state" then MrEvent.state__enum_stored(value)

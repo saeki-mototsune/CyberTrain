@@ -3,6 +3,7 @@ require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
 require "cybertrain/schema"
+require "cybertrain/http/query"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
@@ -309,6 +310,22 @@ test "the scan refuses what it cannot read, and the validation what clashes" do
                "with __ is kept for the enum's own helpers (role__enum_value)", enum_refusal("enum :role, [:a__enum_value]")
   assert_equal "", enum_refusal("enum :role, [:where], scopes: false")
   assert_equal "", enum_refusal("enum :role, [:status], prefix: true")
+end
+
+test "the bulk writes of a model with an enum take only permitted parameters too" do
+  sent = Cybertrain::Query.parse("row[title]=x&row[status]=active&rows[][title]=x&names[]=title")
+  count = Task.count
+  assert_raises("ForbiddenAttributesError") { Task.upsert(sent[:row], conflict: [:id]) }
+  assert_raises("ForbiddenAttributesError") { Task.upsert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Task.insert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Task.insert!(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Task.where(id: 1).update_all(sent[:row]) }
+  assert_equal 0, Task.where(state: sent[:row]).count + Task.where.not(state: sent[:row]).count
+  assert_raises("ForbiddenAttributesError") { Task.insert_all([sent[:row]]) }
+  assert_raises("ForbiddenAttributesError") { Task.insert_all(sent[:rows]) }
+  assert_raises("ForbiddenAttributesError") { Task.insert_all(sent[:row]) }
+  assert_raises("ArgumentError") { Task.insert_all(sent[:names]) }
+  assert_equal count, Task.count
 end
 
 Cybertrain::Test.run!

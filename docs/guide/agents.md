@@ -148,7 +148,7 @@ names from the action's `permit` or `expect`, and the types from the table:
 
 ```ruby app/controllers/articles_controller.rb (excerpt)
   def article_params
-    params.require(:article).permit(:title, :body)
+    params.expect(article: [:title, :body])
   end
 ```
 
@@ -210,7 +210,7 @@ Only the actions opened with `agent:` are read. These are the usual cases:
 | a `permit` under an `if`, or after `&&` | one `permit` for everyone, and a `before_action` that refuses |
 | two `permit`s in one action that differ | one list |
 | `permit` with a list in the list, `comments_attributes: [[:body]]` | `comments_attributes: [:body]`, for several records too |
-| `params` handed whole to another object, with no `permit` in sight | `params.require(:article).permit(...)`, and pass that |
+| `params` handed whole to another object, with no `permit` in sight | `params.expect(article: [...])`, and pass that |
 | a permitted name that the path has too (`:id`) | leave it out of the `permit` |
 | a `permit` in a `before_action`, or two methods away | in the action, or in a method it calls itself |
 

@@ -241,11 +241,11 @@ test "the controller follows the Rails scaffold shape" do
       private
 
       def set_post
-        @post = Post.find(params[:id])
+        @post = Post.find(params.expect(:id))
       end
 
       def post_params
-        params.require(:post).permit(:title, :body)
+        params.expect(post: [:title, :body])
       end
     end
   RUBY
@@ -293,7 +293,7 @@ test "a references field becomes t.references, a post_id input and a permitted p
     end
   RUBY
   controller = read("blog/app/controllers/comments_controller.rb")
-  assert_includes controller, "params.require(:comment).permit(:commenter, :body, :post_id)"
+  assert_includes controller, "params.expect(comment: [:commenter, :body, :post_id])"
   assert_includes controller, "before_action :set_comment, only: [:show, :edit, :update, :destroy]"
   assert_includes read("blog/app/models/comment.rb"), "validates :commenter, presence: true"
   # Rails' model generator: belongs_to for a references field, which the
@@ -459,7 +459,7 @@ test "a name that shadows an Object method is accepted with a note" do
   assert_equal 0, status
   assert File.exist?("blog/app/models/payment.rb")
   controller = read("blog/app/controllers/payments_controller.rb")
-  assert_includes controller, "params.require(:payment).permit(:method, :amount, :tap_id)"
+  assert_includes controller, "params.expect(payment: [:method, :amount, :tap_id])"
   assert_includes read("blog/app/views/payments/_form.html.erb"), "<%= f.text_field :method %>"
   assert_includes read("blog/app/views/payments/show.html.erb"), "<%= @payment.method %>"
   assert_includes read("blog/db/migrate/20260925120005_create_payments.rb"), "      t.string \"method\"\n"

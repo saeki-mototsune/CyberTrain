@@ -8,4 +8,6 @@ ok   store_accessor reads and writes keys of the json column
 ok   a store key is not written over stored text that is no object
 ok   the bulk writes normalize the values, as the writers do
 ok   a decimal without a precision refuses Infinity and NaN, and an unrelated save leaves a stored Infinity
-10 tests, 68 assertions, 0 failures
+ok   a list of the request is kept in a json column as any Array is
+ok   the bulk writes and where of a model that normalizes take only permitted parameters too
+12 tests, 81 assertions, 0 failures

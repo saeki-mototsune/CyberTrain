@@ -104,9 +104,9 @@ test "the reopenings reached the layer's classes" do
   req = SpinelHttp::Request.new("GET", "/a.json", { "Accept-Language" => "ja" }, "")
   assert_equal :ja, req.preferred_locale([:en, :ja])
   assert_equal "", req.format_extension
-  assert_equal :html, req.format
+  assert_equal :html, req.format.to_sym
   req.format_extension = "json"
-  assert_equal :json, req.format
+  assert_equal :json, req.format.to_sym
   assert_equal "application/json; charset=utf-8", SpinelHttp::Request.mime_type(:json)
   assert Cybertrain.stream_failure.equal?(SpinelHttp.stream_failure)
 end

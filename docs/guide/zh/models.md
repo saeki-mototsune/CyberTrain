@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 5d5bc9582d1a7ac0d92aa682ce2aefb28a8840bc8caef6b926cdef8ca665d6ce
+source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
 ---
 # 模型与数据库
 
@@ -375,7 +375,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 相同 |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 相同；前两个必须带块 |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 相同 |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 相同；String 是 id，所以 SQL 条件写作 `where("...").exists?`；Array 是 SQL 文本及其值 |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 相同；String 是 id，所以 SQL 条件写作 `where("...").exists?`；Array 是 SQL 文本及其值，请求中的列表会抛出异常 |
 
 - 如果传给 `new`、`create`、`update` 或 `assign_attributes` 的名称在模型中没有写方法，它们会抛出 `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）。模型文件中的 `attr_accessor` 或 `def headline=(text)` 都算写方法。
 - Range 的 Time 和 Date 端点按存储文本比较（文本的顺序与时刻的顺序一致，也正是 Rails 存储的文本：[日期时间与 `db normalize`](#datetimes-and-db-normalize)）。如果两端是分开保存的，`where_between(:created_at, from, to, exclude_end: true)` 是同样的条件，开放端传 nil。
@@ -1250,7 +1250,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` 和 `order_sql` 绝不能接触请求数据。作为 `where`、`where.not`、`rewhere`、`exists?`、`find_by`、`find_by!`、`find_sole_by`、`delete_by` 或 `destroy_by` 唯一参数的 Array 也一样：它的第一个元素是 SQL 文本。对来自请求的列表，请写出列名：`where(id: params.list(:ids))`；`cybertrain check` 会对 `where(params.list(:ids))` 发出警告。
+`Arel.sql` 和 `order_sql` 绝不能接触请求数据。`where`、`where.not`、`rewhere`、`find_by`、`find_by!`、`find_sole_by`、`delete_by`、`destroy_by` 和 `update_all` 的第一个参数也一样：与 Rails 相同，传给它的 String 是 SQL 文本，所以 `where(params[:q])` 会执行客户端写的内容。请写出列名：`where(title: params[:q])`；`cybertrain check` 会对前一种写法发出警告。传给这些方法以及 `exists?` 的 Array 是 SQL 文本及其值（`exists?(["views > ?", 10])`），但请求中的列表（`?ids[]=1` 时的 `params[:ids]`、`params.list(:ids)`、经 permit 的列表）会抛出 `ArgumentError`：请写 `where(id: params[:ids])`。您自己的代码用其中的元素生成的 Array（例如 `params[:ids].compact`）无法区分。
 
 ## 接管 Rails 创建的数据库
 

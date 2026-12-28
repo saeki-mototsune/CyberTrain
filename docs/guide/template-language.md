@@ -232,7 +232,7 @@ Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (an Array of Arrays) `zip(other)`, and the block methods of [Blocks](#blocks) | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (the `[key, value]` pairs), plus `h[key]` and the block methods of [Blocks](#blocks) | `flash.key?(:notice)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
-| `Params` | `key?(k)` `empty?`, plus `params[key]` | `params[:id]` |
+| `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |
@@ -312,7 +312,7 @@ Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which trie
 | `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` added when missing); any other option is written as an attribute |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">` for `size: "16x16"` (or `"16"`); no `alt` is made up, `alt: ""` is written |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | the import map, a `modulepreload` link per preloaded pin and `import "application"`, each with the nonce when a policy applies ([Assets](assets.md#the-import-map)); needs a request |
-| `flash` | | `Hash`-like: `flash[:notice]` |
+| `flash`, `notice`, `alert` | | `Hash`-like: `flash[:notice]`; `notice` and `flash.notice` are the same message, `alert` and `flash.alert` that of `:alert`. A local or a helper of yours named `notice` or `alert` goes first |
 | `params` | | the current `Cybertrain::Params` |
 | `request_path` | | current path, `""` with no controller |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` as-is, `Model` → member route, `[parent, child]` → nested route, `[:admin, record]` → namespaced route; the keywords are appended as a path helper appends them (`url_for("/x", format: :csv)` → `/x.csv`) |

@@ -1569,19 +1569,32 @@ route card_face (GET /cards/:id/face)
 identical .gitignore (/storage/uploads/ already ignored)
 create test/fixtures/files/face.png
 create test/integration/card_face_attachment_test.rb
-create db/migrate/20260925120001_add_icon_to_lists.rb
+create db/migrate/20260925120001_add_face_to_tiles.rb
+skip app/views/tiles/_form.html.erb (not found): use form_with(model: tile, multipart: true) and <%= f.file_field :face, accept: "image/png,image/jpeg,image/gif,image/webp" %>
+skip app/views/tiles/show.html.erb (not found): show the file with <% if @tile.face_attached? %><p><img src="<%= @tile.face_url %>" alt="<%= @tile.face_filename %>"></p><% end %>
+insert app/models/tile.rb (attachment face)
+insert app/controllers/tiles_controller.rb (def face)
+insert app/controllers/tiles_controller.rb (:face in before_action :set_tile)
+skip app/controllers/tiles_controller.rb (no `@tile = Tile.new(tile_params)` line): add `@tile.face_file = params.nested(:tile).upload(:face)` to create
+insert app/controllers/tiles_controller.rb (face_file= in update)
+insert app/controllers/tiles_controller.rb (tile_params reads params.nested(:tile): the form may send only files)
+route tile_face (GET /tiles/:id/face)
+identical .gitignore (/storage/uploads/ already ignored)
+identical test/fixtures/files/face.png
+create test/integration/tile_face_attachment_test.rb
+create db/migrate/20260925120002_add_icon_to_lists.rb
 skip app/views/lists/_form.html.erb (not found): use form_with(model: list, multipart: true) and <%= f.file_field :icon, accept: "image/png,image/jpeg,image/gif,image/webp" %>
 skip app/views/lists/show.html.erb (not found): show the file with <% if @list.icon_attached? %><p><img src="<%= @list.icon_url %>" alt="<%= @list.icon_filename %>"></p><% end %>
 insert app/models/list.rb (attachment icon)
 insert app/controllers/lists_controller.rb (def icon)
 insert app/controllers/lists_controller.rb (:icon in before_action :set_list)
 skip app/controllers/lists_controller.rb (no `@list = List.new(list_params)` line): add `@list.icon_file = params.nested(:list).upload(:icon)` to create
-skip app/controllers/lists_controller.rb (update does not load @list with `@list = List.find(params[:id])` nor through `before_action :set_list`): add `@list.icon_file = params.nested(:list).upload(:icon)` to update once @list is loaded
+skip app/controllers/lists_controller.rb (update does not load @list with `@list = List.find(params.expect(:id))` nor through `before_action :set_list`): add `@list.icon_file = params.nested(:list).upload(:icon)` to update once @list is loaded
 route list_icon (GET /lists/:id/icon)
 identical .gitignore (/storage/uploads/ already ignored)
 create test/fixtures/files/icon.png
 create test/integration/list_icon_attachment_test.rb
-create db/migrate/20260925120002_add_logo_to_trays.rb
+create db/migrate/20260925120003_add_logo_to_trays.rb
 skip app/views/trays/_form.html.erb (not found): use form_with(model: tray, multipart: true) and <%= f.file_field :logo, accept: "image/png,image/jpeg,image/gif,image/webp" %>
 skip app/views/trays/show.html.erb (not found): show the file with <% if @tray.logo_attached? %><p><img src="<%= @tray.logo_url %>" alt="<%= @tray.logo_filename %>"></p><% end %>
 insert app/models/tray.rb (attachment logo)
@@ -1976,4 +1989,4 @@ create test/integration/item_set_post_attachment_test.rb
 note: uploaded files live in storage/uploads/; back it up (and mount it as a volume) together with the SQLite file
 ok   the scaffold refuses a duplicate column or a bad attachment name before writing
 ok   the callback line check keeps its verdicts and stays fast on pathological lines
-38 tests, 416 assertions, 0 failures
+38 tests, 418 assertions, 0 failures

@@ -117,7 +117,7 @@ end
 class NotesController < Cybertrain::Controller
   def show
     @id = params[:id].to_s
-    response.set_header("X-Seen", "#{params[:id]} #{request.format}")
+    response.set_header("X-Seen", "#{params[:id]} #{request.format.to_sym}")
   end
 
   def view_assigns
@@ -187,7 +187,7 @@ end
 test "an unregistered extension reaches the action and an implicit render is 406" do
   assert_equal "<p>Note 1</p>", client.get("/notes/1").body.strip
   res = client.get("/notes/1.v2")
-  assert_equal "1 unknown", res.header("x-seen")
+  assert_equal "1 ", res.header("x-seen")
   assert_equal 406, res.status
   assert_equal "Not Acceptable", res.body
 end

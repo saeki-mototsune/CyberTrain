@@ -960,7 +960,7 @@ a clean stop and the database kept on its volume, and loads
 > Limits and quirks worth knowing before they surprise you.
 
 <!-- list: points know -->
-- Sessions hold Strings only, in an encrypted cookie.
+- Signed and encrypted cookies hold Strings. The session keeps the types of JSON.
 - SQLite through Spinel&rsquo;s FFI, or MySQL 8.0; one per build.
 - One frame of backtrace: errors show class, message, the line of the
   `raise`, request line and template name/line.
