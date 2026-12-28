@@ -86,6 +86,7 @@ module Cybertrain
 
           on = @inference.type_of(node.receiver, place)
           return UNKNOWN if on.unknown? || on.present.nothing?
+          return on if name == "tap"
 
           Types.join(on.present.atoms.map { |atom| item(atom, name) })
         end
@@ -151,7 +152,7 @@ module Cybertrain
           when :array then ITEM_BLOCKS.include?(name) ? atom.of : UNKNOWN
           when :relation, :class
             listed?(name, atom) ? Types.of(:record, atom.of) : of_query(atom, name)
-          when :record then %w[tap then].include?(name) ? Types.of(:record, atom.of) : UNKNOWN
+          when :record then name == "then" ? Types.of(:record, atom.of) : UNKNOWN
           else UNKNOWN
           end
         end

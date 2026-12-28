@@ -7,7 +7,8 @@ module Cybertrain
       #
       # Silent wherever something may take the answer: at the end of a method
       # that anything may call, or of a block whose value its method may use.
-      # A warning where an error is rescued, for which the call may be there.
+      # A warning where an error is rescued, for which the call may be there,
+      # and where the receiver or the loop around may be something else.
       module UnusedRelations
         RULE = "relation-result-unused"
         RULES = [
@@ -34,8 +35,15 @@ module Cybertrain
           # What answers an Enumerator without a block, the `each` of which
           # takes what its block gives.
           ENUMERATORS = %i[map collect flat_map collect_concat filter_map select filter reject find_all partition
-                           group_by sort_by min_by max_by find detect find_index lazy].freeze
+                           group_by sort_by min_by max_by minmax_by find detect find_index index rindex lazy
+                           take_while drop_while bsearch map! collect! select! filter! reject! keep_if delete_if
+                           sort_by! transform_values transform_keys transform_values! transform_keys!].freeze
           MAKING = %i[to_enum enum_for].freeze
+          # Of a relation, but an Array has them too where an application adds
+          # ActiveSupport's.
+          ARRAYS = %w[distinct excluding without in_order_of].freeze
+          # Query methods by their names alone: hardly anything else has them.
+          TELLING = %w[where rewhere excluding where_sql].freeze
 
           def initialize(app, findings)
             @app = app
@@ -46,18 +54,44 @@ module Cybertrain
           end
 
           def run
-            @types.uses.each { |use| report(use) if chain?(use) && unused?(use) }
+            @types.uses.each { |use| judge(use) if chain?(use) }
+            @types.unknown.each { |use| judge(use, "warning") if maybe_chain?(use) }
           end
 
           private
 
-          # Whether the call answers a new relation and does nothing else.
-          # One that an error is expected of is made for the error.
-          def chain?(use)
-            return false if @models.unread || use.call.guarded || use.node.block || CHANGING.include?(use.name)
+          def judge(use, severity = nil)
+            dropped = dropped(use) or return
 
-            use.on.atoms.all? { |atom| atom.kind == :relation && !@models.opened?(atom) && chains?(atom, use.name) } &&
-              (use.name == "group" || relation?(use))
+            report(use, use.severity || severity || (dropped unless dropped == true))
+          end
+
+          # Whether the call answers a new relation and does nothing else. The
+          # receiver may be an Array in places, but for a method that an Array
+          # has too.
+          def chain?(use)
+            return false unless plain?(use)
+
+            relations, others = use.on.atoms.partition { |atom| atom.kind == :relation }
+            return false if relations.empty? || others.any? { |atom| atom.kind != :array || array?(use.name) }
+
+            relations.all? { |atom| !@models.opened?(atom) && chains?(atom, use.name) } &&
+              (use.name == "group" || relation?(use, relations))
+          end
+
+          # One that an error is expected of is made for the error.
+          def plain?(use)
+            !@models.unread && !use.call.guarded && !use.node.block && !CHANGING.include?(use.name)
+          end
+
+          def array?(name) = Array.method_defined?(name) || ARRAYS.include?(name)
+
+          # The same of a value that is not known: by a name that nothing of
+          # the application's has.
+          def maybe_chain?(use)
+            TELLING.include?(use.name) && plain?(use) && use.node.receiver && !@app.classes.defines?(use.name) &&
+              !@app.classes.unsure.include?(use.name) && !@app.classes.answers_by_code? &&
+              !@types.variables.member?(use.name) && !foreign?(use.node.receiver, use.place)
           end
 
           def chains?(atom, name)
@@ -67,12 +101,15 @@ module Cybertrain
           end
 
           # A scope may answer something else (`-> { first }`).
-          def relation?(use)
-            type = @types.type_of(use.node, use.place)
-            !type.unknown? && type.atoms.any? && type.atoms.all? { |atom| atom.kind == :relation }
+          def relation?(use, relations)
+            relations.all? do |atom|
+              type = @types.result(Types.of(:relation, atom.of), use.name, use.node, use.place)
+              !type.unknown? && type.atoms.any? && type.atoms.all? { |each| each.kind == :relation }
+            end
           end
 
-          def unused?(use)
+          # Whether nothing takes the answer: "warning" where that is not sure.
+          def dropped(use)
             case (taker = ends(use).found[use.node])
             when nil then false
             when Prism::DefNode then method_dropped?(use.call)
@@ -96,14 +133,19 @@ module Cybertrain
             return name == "loop" if call.receiver.nil?
             return true if name == "tap"
 
-            loop?(name, @types.type_of(call.receiver, place).present, Types::Inference.bare(call.receiver))
+            type = @types.type_of(call.receiver, place).present
+            return true if loop?(name, type, Types::Inference.bare(call.receiver))
+
+            "warning" if maybe_loop?(name, type) && !foreign?(call.receiver, place)
           end
 
-          # Of a value that is not known it is one of Ruby's unless the
+          # `each` of a value that is not known is one of Ruby's unless the
           # application has an Enumerator somewhere.
+          def maybe_loop?(name, type) = name == "each" && (type.unknown? || type.nothing?) && !enumerators?
+
           def loop?(name, type, receiver)
             return true if receiver.is_a?(Prism::RangeNode) && LOOPS.include?(name)
-            return name == "each" && !enumerators? if type.unknown? || type.nothing?
+            return false if type.unknown? || type.nothing?
 
             type.atoms.all? do |atom|
               next LOOPED.include?(atom.kind) && LOOPS.include?(name) unless atom.model?
@@ -118,40 +160,116 @@ module Cybertrain
             @enumerators = @app.classes.calls.any? do |call|
               on = call.node.receiver
               next true if MAKING.include?(call.name) || (call.name == :new && on&.slice.to_s.include?("Enumerator"))
-              next false if on.nil?
+              next enumerator_sent?(call) if Types::Variables::SENDS.include?(call.name)
+              # `text.gsub(/x/)`, whose `each` puts the block's text in.
+              next !call.node.block && call.arguments.size == 1 && call.keywords.empty? if call.name == :gsub
 
-              ENUMERATORS.include?(call.name) && call.node.block.nil? && call.arguments.empty? && !indexed?(call.node)
+              !on.nil? && ENUMERATORS.include?(call.name) && no_block?(call.node) && call.arguments.empty? &&
+                !indexed?(call.node)
             end
+          end
+
+          # `words.public_send(:map)`
+          def enumerator_sent?(call)
+            name = Classes.literal(call.arguments.first)
+            no_block?(call.node) && !name.nil? && (ENUMERATORS + MAKING).include?(name.to_sym)
+          end
+
+          # Without a block, or with `&nil`.
+          def no_block?(node)
+            block = node.block
+            block.nil? || (block.is_a?(Prism::BlockArgumentNode) && block.expression.is_a?(Prism::NilNode))
           end
 
           # `words.map.with_index { }`: the Enumerator goes nowhere else.
           def indexed?(node) = @types.calls_after(node).first&.then { |after| after.name == :with_index && after.block }
 
+          # Whether a value that is not known may be an object of a class that is
+          # not read, whose methods of Ruby's names may do anything:
+          # `Remote::Client.new`, what a constant holds, what a method gives
+          # that nothing here has.
+          def foreign?(node, place, seen = [])
+            node = Types::Inference.bare(node)
+            return false if node.nil? || seen.any? { |one| one.equal?(node) }
+
+            seen << node
+            case node
+            when Prism::ConstantReadNode, Prism::ConstantPathNode then !read_class?(node, place)
+            when Prism::ClassVariableReadNode, Prism::GlobalVariableReadNode then true
+            when Prism::LocalVariableReadNode
+              @types.variables.locals[node]&.writes.to_a
+                    .any? { |kind, value| kind == :value && foreign?(value, place, seen) }
+            when Prism::InstanceVariableReadNode
+              @types.variables.instance.fetch(node.name.to_s, []).any? do |write|
+                write.value && foreign?(write.value, place_in(write.owner), seen)
+              end
+            when Prism::CallNode then foreign_answer?(node, place, seen)
+            when Prism::OrNode, Prism::AndNode, Prism::IfNode, Prism::UnlessNode, Prism::ElseNode, Prism::StatementsNode
+              node.compact_child_nodes.any? { |each| foreign?(each, place, seen) }
+            else false
+            end
+          end
+
+          def read_class?(node, place)
+            found = @app.classes.find(node.slice, place.owner&.nesting.to_a)
+            !found.nil? && @app.classes.chain(found).beyond.nil?
+          end
+
+          def place_in(name, method = nil) = Types::Inference::Place.new(@app.classes.owners[name], false, nil, method)
+
+          def foreign_answer?(node, place, seen)
+            name = node.name.to_s
+            methods = methods_named(name)
+            return true if methods.empty? && !known_name?(name)
+
+            methods.any? { |method| foreign?(method.body, place_in(method.owner.name, method.node), seen) } ||
+              foreign?(node.receiver, place, seen)
+          end
+
+          # Whether Ruby's values or the framework's have the method.
+          def known_name?(name)
+            Types::Inference::PLAIN_BLOCKS.include?(name.to_sym) ||
+              (@app.elsewhere.framework_method?(name) && !Gen::ModelScan::MACROS.include?(name))
+          end
+
+          def methods_named(name)
+            @app.classes.owners.each_value.flat_map { |owner| [owner.methods[name], owner.class_methods[name]] }
+                .compact.select { |method| method.node.is_a?(Prism::DefNode) && !method.source.file.start_with?("/") }
+          end
+
           # --- the report ---------------------------------------------------------------
 
-          def report(use)
+          def report(use, severity)
             calls = chain(use)
             from = calls.first.receiver
             text = "#{calls.first.name}#{"(...)" if calls.first.arguments}"
             calls.drop(1).each { |call| text << "#{call.call_operator}#{call.name}#{"(...)" if call.arguments}" }
-            text = "#{from.slice}#{calls.first.call_operator}#{text}" if from && !from.slice.include?("\n")
-            stays = from && !from.slice.include?("\n") ? from.slice : "the relation"
+            named = from && !from.slice.include?("\n")
+            text = "#{from.slice}#{calls.first.call_operator}#{text}" if named
+            named = false if from.is_a?(Prism::ConstantReadNode) || from.is_a?(Prism::ConstantPathNode)
+            stays = named ? from.slice : "the relation"
+            stays = "if #{stays} is a relation, it" if named && use.on.unknown?
             @findings.add(RULE, use.source.span(use.node.message_loc || use.node),
                           "nothing uses what #{text} answers: #{stays} stays as it was",
-                          severity: use.severity, fixes: [fix(use, from, text)])
+                          severity: severity, fixes: [fix(use, calls, text)])
           end
 
           # The query methods up to the call, the first of them first.
           def chain(use)
             calls = [use.node]
+            relations = use.on.atoms.select { |atom| atom.kind == :relation } unless use.on.unknown?
             while (on = calls.first.receiver).is_a?(Prism::CallNode) &&
-                  use.on.atoms.all? { |atom| chains?(atom, on.name.to_s) }
+                  (relations ? relations.all? { |atom| chains?(atom, on.name.to_s) } : TELLING.include?(on.name.to_s))
               calls.unshift(on)
             end
             calls
           end
 
-          def fix(use, from, text)
+          def fix(use, calls, text)
+            from = calls.first.receiver
+            # The clause is a part of the query that reads the rows.
+            return Fix.hint("write #{text}.to_a, which takes the lock") if calls.any? { |call| call.name == :lock }
+
             # A group is no relation: the name would hold another thing.
             unless variable?(from) && use.name != "group"
               return Fix.hint("chain what follows to it, or give the answer a name")
@@ -164,7 +282,12 @@ module Cybertrain
             Fix.replace(words, Span.new(use.source.file, at, at), "#{from.slice} = ")
           end
 
-          def variable?(node) = node.is_a?(Prism::LocalVariableReadNode) || node.is_a?(Prism::InstanceVariableReadNode)
+          # A variable that what follows reads; not a block's own, as tap's.
+          def variable?(node)
+            return node.is_a?(Prism::InstanceVariableReadNode) unless node.is_a?(Prism::LocalVariableReadNode)
+
+            @types.variables.locals[node]&.writes.to_a.none? { |kind, _value| kind == :block }
+          end
 
           # Whether the relation is in this local variable and nowhere else yet:
           # another holder of it would lose the condition in silence.

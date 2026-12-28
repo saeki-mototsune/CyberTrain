@@ -56,8 +56,59 @@ test "what it says" do
   assert_unused lost("posts&.order(:id).distinct"), "posts&.order(...).distinct", "posts",
                 "write posts = posts&.order(...).distinct"
   assert_unused "Article.first.comments.order(:id)\nnil", "Article.first.comments.order(...)", "Article.first.comments", HINT
-  assert_unused "Article.where(id: 1).order(:id)\nnil", "Article.where(...).order(...)", "Article", HINT
+  assert_unused "Article.where(id: 1).order(:id)\nnil", "Article.where(...).order(...)", "the relation", HINT
+  assert_unused "Article.all.tap { |q| q.where(id: 1) if cond }", "q.where(...)", "q", HINT
   assert_unused lost("posts.group(:title)"), "posts.group(...)", "posts", HINT
+end
+
+test "a dropped lock is told to read the rows" do
+  assert_unused lost("posts.lock"), "posts.lock", "posts", "write posts.lock.to_a, which takes the lock"
+  assert_unused lost("posts.where(id: 1).lock(\"FOR SHARE\")"), "posts.where(...).lock(...)", "posts",
+                "write posts.where(...).lock(...).to_a, which takes the lock"
+end
+
+# The severities of the rule's findings for these lines in a method.
+def severities(lines, files = {}) = body(lines, files).report.findings.select { |one| one.rule == RULE }.map(&:severity)
+
+test "a variable that is a relation or something else by branches" do
+  ["posts = Article.all\nposts.where(id: 1) if cond\nposts = posts.to_a\nposts.size",
+   "posts = nil\nposts = Article.all if cond\nposts&.where(id: 1)\nposts",
+   "posts = cond ? Article.all : []\nposts.order(:id) unless cond\nposts",
+   "posts = []\nposts = Article.all if cond\nposts.recent\nposts"].each do |lines|
+    assert_equal [lines, ["error"]], [lines, severities(lines)]
+  end
+  assert_silent [
+    "posts = cond ? Article.all : []\nposts.select(:id)\nposts.size",
+    "posts = cond ? Article.all : []\nposts.distinct\nposts.excluding(1)\nposts.without(1)\nposts.in_order_of(:id, [1])\nposts.size",
+    "posts = cond ? Article.all : {}\nposts.where(id: 1)\nposts.size",
+    "posts = cond ? Article.all : words\nposts.order(:id)\nposts.size"
+  ]
+end
+
+test "a receiver that is not known: a warning, by names that say it" do
+  { "words.where(id: 1)\nwords" => ["words.where(...)", "words", "write words = words.where(...)"],
+    "words.rewhere(id: 1) if cond\nwords" => ["words.rewhere(...)", "words", "write words = words.rewhere(...)"],
+    "words.excluding(1)\nwords" => ["words.excluding(...)", "words", "write words = words.excluding(...)"],
+    "words.first.where_sql(\"id > 1\")\nwords" => ["words.first.where_sql(...)", "words.first", HINT] }.each do |lines, (text, name, fix)|
+    app = body(lines)
+    assert_equal [[RULE, "warning", "nothing uses what #{text} answers: if #{name} is a relation, it stays as it was", [fix]]],
+                 app.report.findings.map { |one| [one.rule, one.severity, one.message, one.fixes.map(&:description)] }
+    assert app.report.findings.all? { |one| one.fixes.all? { |each| each.edits.empty? } }
+  end
+  assert_silent [
+    "words.where(id: 1)",
+    "x = words.where(id: 1)\nx",
+    "words.order(:id)\nwords.limit(1)\nwords.select(:id)\nwords.merge(cond)\nnil",
+    "Remote::Rows.where(id: 1)\nnil",
+    "rows = Remote::Rows.new\nrows.where(id: 1)\nrows.all",
+    "rows = Remote.build(words) || cond\nrows.where(id: 1)\nrows.all",
+    "@rows = Remote::Rows.new\n@rows.where(id: 1)\n@rows.all",
+    "words.query_builder.where(id: 1)\nnil",
+    "words.where(id: 1) { |one| one }\nnil",
+    "begin\n  words.where(id: 1)\n  1\nrescue ArgumentError\n  2\nend"
+  ]
+  assert_silent ["words.where(id: 1)\nnil"], "lib/table.rb" => "class Table\n  def where(id:) = puts(id)\nend\n"
+  assert_silent ["rows = made\nrows.where(id: 1)\nnil"], "lib/made.rb" => "class Made\n  def self.made = Remote::Rows.new\nend\n"
 end
 
 test "every place whose value is dropped" do
@@ -143,7 +194,6 @@ test "silent: a call that is no such query" do
     "seen = {}\nseen.merge(a: 1)\nnil",
     "Table.new.where(id: 1)\nnil",
     # What is not known to be a relation.
-    "words.where(id: 1)\nnil",
     "words.order(:id).limit(1)\nnil",
     # Made for the error it raises.
     "posts = Article.all\nbegin\n  posts.order(words)\n  1\nrescue ArgumentError\n  2\nend"
@@ -153,7 +203,21 @@ end
 test "silent: a loop of the application's own, or one of an Enumerator" do
   assert_silent ["posts = Article.all\nx = Rows.new.each { |id| posts.where(id: id) }\nx"],
                 "lib/rows.rb" => "class Rows\n  def each = [yield(1)]\nend\n"
-  assert_silent ["posts = Article.all\nrows = words.map\nx = rows.each { |id| posts.where(id: id) }\nx"]
+  %w[words.map words.map! words.map(&nil) words.public_send(:map) words.delete_if words.gsub(/x/) words.to_enum].each do |made|
+    assert_silent ["posts = Article.all\nrows = #{made}\nx = rows.each { |id| posts.where(id: id) }\nx"]
+  end
+end
+
+test "the block of each: silent for an object that is not read, a warning for what is not known" do
+  assert_equal ["warning"], severities("posts = Article.all\nwords.each { |id| posts.where(id: id) }\nposts")
+  assert_equal ["warning"], severities("posts = Article.all\nwords.to_s.split.each { |id| posts.where(id: id) }\nposts")
+  assert_equal ["error"], severities("posts = Article.all\n[1].each { |id| posts.where(id: id) }\nposts")
+  assert_silent [
+    "posts = Article.all\nx = Pool.each(words) { |id| posts.where(id: id) }\nx",
+    "posts = Article.all\nrows = Remote::Fetcher.new\nx = rows.each { |id| posts.where(id: id) }\nx",
+    "posts = Article.all\nx = Remote.client(words).rows.each { |id| posts.where(id: id) }\nx",
+    "posts = Article.all\nx = words.enum.each { |id| posts.where(id: id) }\nx"
+  ]
 end
 
 # ArticlesController with its index made of these lines, and the rest added.
