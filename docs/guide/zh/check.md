@@ -1,5 +1,5 @@
 ---
-source_sha256: 1d72ca1f21e9adbdd7c313dfc303ca0284c7467f4105a3d0ef33d7f0d30f3647
+source_sha256: 9655c16d15f5dd3329ca36420f7e025955fad864a47b87f82b855f59ecbc738d
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -236,7 +236,7 @@ articles.where(draft: false) unless signed_in?
 
 `relation-result-unused` 找出第二行，它的 `fix:` 是 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声：action 和回调以外的方法的末尾，以及值可能被使用的块或分支的末尾。`tap` 的块会被检查，因为没有谁得到它的值。
 
-已知该值是 relation 时，这是错误。对于它不了解的值，例如方法的参数，返回值未被使用的 `where`、`rewhere`、`excluding` 或 `where_sql` 是警告，其他串联方法不会被报告。这时的消息是“if scope is a relation, it stays as it was”。如果应用的某个类有同名方法，或者该值来自 check 不读取的类，就没有警告。在未知值的 `each` 之中的调用也是警告。一个变量在某个分支中是 relation、在另一个分支中是 Array 或 nil 时，是错误；但 `select`、`reverse` 等 Array 也有的方法除外。在模型的类方法中，没有接收者的 `where(...) if name` 也不会被报告，单独对类的查询 `Article.where(...)` 也一样。对返回值未被使用的 `lock`，`fix:` 是会取得锁的 `articles.lock.to_a`。在模板中，这样的行是 `template-unknown-method`，因为 relation 在那里不响应任何方法。
+已知该值是 relation 时，这是错误。对于它不了解的值，例如方法的参数，返回值未被使用的 `where`、`rewhere`、`excluding` 或 `where_sql` 是警告，在 `scope.where(...).order(:id)` 这样更长的链中也是；不含其中任何一个的链不会被报告。这时的消息是“if scope is a relation, it stays as it was”。如果应用的某个类有同名方法，或者该值可能来自 check 不读取的类或方法（例如 `client.search do |q|` 的块参数），就没有警告。在未知值的 `each` 之中的调用也是警告。一个变量在某个分支中是 relation、在另一个分支中是 Array 或 nil 时，是错误；但 `select`、`reverse` 等 Array 也有的方法除外。在模型的类方法中，没有接收者的 `where(...) if name` 也不会被报告，单独对类的查询 `Article.where(...)` 也一样。对返回值未被使用的 `lock`，`fix:` 是会取得锁的 `articles.lock.to_a`。在模板中，这样的行是 `template-unknown-method`，因为 relation 在那里不响应任何方法。
 
 ### 循环中的查询与索引
 

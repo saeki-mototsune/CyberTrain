@@ -844,7 +844,8 @@ visible(articles)             # not reported
 The method must answer the narrowed relation, here with `scope.where(draft: false)`
 as its last line, and its callers must use that: `articles = visible(articles)`. For
 `where`, `rewhere`, `excluding` and `where_sql` on such a parameter the check gives a
-warning; for `order`, `limit` and the others it says nothing.
+warning, also with other methods in the chain; for `order`, `limit` and the
+others alone it says nothing.
 
 A `dup` before a chain is no longer needed, and may stay. `page` and `keyset_page`
 still narrow the relation they are called on.

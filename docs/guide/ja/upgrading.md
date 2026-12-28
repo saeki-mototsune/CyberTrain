@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 37d61d3bb69ec9a16526d202efe614bc3314b60ba2b9e47c9bd20d095535233f
+source_sha256: 22d4308a340e0c1aea1479925c6bf95467fe938894ff2d62924a51d508cabb55
 ---
 # アップグレード
 
@@ -384,7 +384,7 @@ end
 visible(articles)             # 報告されない
 ```
 
-メソッドは絞ったリレーションを返す必要があり、ここでは `scope.where(draft: false)` を最後の行にします。呼び出し側はその返り値を使う必要があります：`articles = visible(articles)`。このような引数に対する `where`、`rewhere`、`excluding`、`where_sql` には警告が出ますが、`order` や `limit` などには何も出ません。
+メソッドは絞ったリレーションを返す必要があり、ここでは `scope.where(draft: false)` を最後の行にします。呼び出し側はその返り値を使う必要があります：`articles = visible(articles)`。このような引数に対する `where`、`rewhere`、`excluding`、`where_sql` には、チェーンにほかのメソッドがあっても警告が出ますが、`order` や `limit` などだけのチェーンには何も出ません。
 
 つなぐ前の `dup` は要らなくなりましたが、残しても構いません。`page` と `keyset_page` は、今も呼び出したリレーション自体を絞ります。
 

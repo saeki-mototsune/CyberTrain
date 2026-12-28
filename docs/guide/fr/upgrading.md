@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 37d61d3bb69ec9a16526d202efe614bc3314b60ba2b9e47c9bd20d095535233f
+source_sha256: 22d4308a340e0c1aea1479925c6bf95467fe938894ff2d62924a51d508cabb55
 ---
 # Mise à jour
 
@@ -421,7 +421,7 @@ end
 visible(articles)             # pas signalé
 ```
 
-La méthode doit répondre la relation restreinte, ici avec `scope.where(draft: false)` en dernière ligne, et ses appelants doivent utiliser cette réponse&nbsp;: `articles = visible(articles)`. Pour `where`, `rewhere`, `excluding` et `where_sql` sur un tel paramètre, un avertissement est donné&nbsp;; pour `order`, `limit` et les autres, rien n’est dit.
+La méthode doit répondre la relation restreinte, ici avec `scope.where(draft: false)` en dernière ligne, et ses appelants doivent utiliser cette réponse&nbsp;: `articles = visible(articles)`. Pour `where`, `rewhere`, `excluding` et `where_sql` sur un tel paramètre, un avertissement est donné, même avec d’autres méthodes dans la chaîne&nbsp;; pour `order`, `limit` et les autres seuls, rien n’est dit.
 
 Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et `keyset_page` restreignent toujours la relation sur laquelle ils sont appelés.
 

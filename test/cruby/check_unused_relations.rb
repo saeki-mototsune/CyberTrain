@@ -111,6 +111,43 @@ test "a receiver that is not known: a warning, by names that say it" do
   assert_silent ["rows = made\nrows.where(id: 1)\nnil"], "lib/made.rb" => "class Made\n  def self.made = Remote::Rows.new\nend\n"
 end
 
+# Methods of a class in a file of its own.
+def narrower(methods) = CheckApp.of("blog", "lib/narrower.rb" => "class Narrower\n#{methods.gsub(/^(?=.)/, "  ")}end\n")
+
+test "a method's parameter: a warning, whichever of the chain says it" do
+  { "scope.where(id: 1)" => "scope.where(...)", "scope.where.not(id: 1)" => "scope.where.not(...)",
+    "scope.where(id: 1).order(:id)" => "scope.where(...).order(...)",
+    "scope.order(:id).where(id: 1).limit(2)" => "scope.order(...).where(...).limit(...)" }.each do |line, text|
+    app = narrower("def visible(scope)\n  #{line}\n  scope\nend\n\ndef articles = visible(Article.all)\n\ndef other(rows) = visible(rows)\n")
+    message = "nothing uses what #{text} answers: if scope is a relation, it stays as it was"
+    assert_equal [[RULE, "warning", message, "write scope = #{text}"]],
+                 app.report.findings.map { |one| [one.rule, one.severity, one.message, one.fixes.map(&:description).join] }
+  end
+  kept = "def visible(scope, only: nil)\n  scope.where(id: only)\n  scope\nend\n"
+  assert_equal [RULE], narrower("#{kept}\ndef self.run = Remote.visible(Remote::Rows.new)\n").report.findings.map(&:rule)
+end
+
+test "silent: a value that may come from a class that is not read" do
+  [
+    "def client = @client ||= Remote::Rows.new\n\ndef run\n  client.where(id: 1)\n  client.all\nend\n",
+    "def run\n  search do |q|\n    q.where(id: 1)\n    q.limit(3)\n  end\nend\n",
+    "def run\n  filter do |q|\n    q.where(id: 1)\n    q.limit(3)\n  end\nend\n",
+    "def run\n  Remote.rows { |q, at| q.where(id: at).order(:id); q }\nend\n",
+    "def run\n  [Remote::Rows.new].each { |q| q.where(id: 1) }\n  1\nend\n",
+    "def run(ids)\n  ids.map { |id| Remote::Rows.new(id) }.each { |q| q.where(id: 1) }\n  1\nend\n",
+    "def run(q = Remote::Rows.new)\n  q.where(id: 1)\n  q.all\nend\n",
+    "def initialize(q: Remote::Rows.new) = @q = q\n\ndef run\n  @q.where(id: 1)\n  @q.all\nend\n",
+    "def add(q)\n  q.where(id: 1)\n  q.all\nend\n\ndef run = add(Remote::Rows.new)\n",
+    "def add(q)\n  q.where(id: 1)\n  q.all\nend\n\ndef run(all) = add(*all, Remote::Rows.new)\n",
+    "def initialize(q)\n  @q = q\nend\n\ndef run\n  @q.where(id: 1)\n  @q.all\nend\n\ndef self.run = new(Remote::Rows.new).run\n",
+    "def run\n  q, at = Remote.rows, 1\n  q.where(id: at)\n  q.all\nend\n",
+    "def run\n  @q, @at = Remote.rows, 1\n  @q.where(id: @at)\n  @q.all\nend\n",
+    "def run(kind)\n  q = case kind\n      when 1 then Remote.rows\n      end\n  q.where(id: 1)\n  q.all\nend\n",
+    "def run\n  q = begin\n    Remote.rows\n  rescue IOError\n    nil\n  end\n  q.where(id: 1)\n  q.all\nend\n",
+    "def run(q)\n  q.where(id: 1).fetch(2)\n  q.where(id: 1) { |one| one }.order(:id)\n  1\nend\n"
+  ].each { |methods| assert_equal [methods, []], [methods, narrower(methods).findings] }
+end
+
 test "every place whose value is dropped" do
   [
     "if cond\n  posts.where(id: 1)\nelse\n  posts.where(id: 2)\nend",

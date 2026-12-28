@@ -87,11 +87,19 @@ module Cybertrain
           def array?(name) = Array.method_defined?(name) || ARRAYS.include?(name)
 
           # The same of a value that is not known: by a name that nothing of
-          # the application's has.
+          # the application's has, its own or one before it (`scope.where.not`).
           def maybe_chain?(use)
-            TELLING.include?(use.name) && plain?(use) && use.node.receiver && !@app.classes.defines?(use.name) &&
-              !@app.classes.unsure.include?(use.name) && !@app.classes.answers_by_code? &&
-              !@types.variables.member?(use.name) && !foreign?(use.node.receiver, use.place)
+            return false unless plain?(use) && use.node.receiver && chained?(use.node)
+
+            calls = chain(use)
+            calls.any? { |call| TELLING.include?(call.name.to_s) } && !@app.classes.answers_by_code? &&
+              calls.none? { |call| call.block || taken?(call.name.to_s) } && !foreign?(use.node.receiver, use.place)
+          end
+
+          def chained?(call) = TELLING.include?(call.name.to_s) || Types::Framework.chained.include?(call.name.to_s)
+
+          def taken?(name)
+            @app.classes.defines?(name) || @app.classes.unsure.include?(name) || @types.variables.member?(name)
           end
 
           def chains?(atom, name)
@@ -187,7 +195,7 @@ module Cybertrain
           # Whether a value that is not known may be an object of a class that is
           # not read, whose methods of Ruby's names may do anything:
           # `Remote::Client.new`, what a constant holds, what a method gives
-          # that nothing here has.
+          # that nothing here has, or what such a method gives its block.
           def foreign?(node, place, seen = [])
             node = Types::Inference.bare(node)
             return false if node.nil? || seen.any? { |one| one.equal?(node) }
@@ -195,19 +203,61 @@ module Cybertrain
             seen << node
             case node
             when Prism::ConstantReadNode, Prism::ConstantPathNode then !read_class?(node, place)
-            when Prism::ClassVariableReadNode, Prism::GlobalVariableReadNode then true
+            when Prism::ClassVariableReadNode, Prism::GlobalVariableReadNode, Prism::SuperNode,
+                 Prism::ForwardingSuperNode then true
             when Prism::LocalVariableReadNode
-              @types.variables.locals[node]&.writes.to_a
-                    .any? { |kind, value| kind == :value && foreign?(value, place, seen) }
+              @types.variables.locals[node]&.writes.to_a.any? { |write| foreign_write?(write, place, seen) }
             when Prism::InstanceVariableReadNode
               @types.variables.instance.fetch(node.name.to_s, []).any? do |write|
-                write.value && foreign?(write.value, place_in(write.owner), seen)
+                write.value.nil? || foreign?(write.value, place_in(write.owner, write.method), seen)
               end
             when Prism::CallNode then foreign_answer?(node, place, seen)
-            when Prism::OrNode, Prism::AndNode, Prism::IfNode, Prism::UnlessNode, Prism::ElseNode, Prism::StatementsNode
-              node.compact_child_nodes.any? { |each| foreign?(each, place, seen) }
-            else false
+            else node.compact_child_nodes.any? { |each| foreign?(each, place, seen) }
             end
+          end
+
+          def foreign_write?((kind, given), place, seen)
+            case kind
+            when :value, :memo then foreign?(given, place, seen)
+            when :parameter then foreign_parameter?(given, place, seen)
+            when :block, :split then foreign_block?(given, place, seen)
+            else kind == :unknown
+            end
+          end
+
+          # Whether the default or a call of the method's name gives such a value.
+          def foreign_parameter?(about, place, seen)
+            foreign?(about.default, place, seen) || calls_of(about.method.name, place).any? do |call|
+              given_to(call, about).any? { |node| foreign?(node, @types.place(call), seen) }
+            end
+          end
+
+          # The calls that may run the method: not those on another constant.
+          def calls_of(name, place)
+            @calls ||= @app.classes.calls.group_by(&:name)
+            @calls.fetch(name == :initialize ? :new : name, []).select do |call|
+              on = call.node.receiver
+              next true unless on.is_a?(Prism::ConstantReadNode) || on.is_a?(Prism::ConstantPathNode)
+
+              made = @app.classes.find(on.slice, call.owner&.nesting.to_a)
+              made && @app.classes.chain(made).owners.include?(place.owner)
+            end
+          end
+
+          # What the call gives the parameter: all it gives where a splat or a
+          # Hash hides which.
+          def given_to(call, about)
+            all = call.node.arguments&.arguments.to_a
+            named = call.keywords
+            return all if named == :unread || all.grep(Prism::SplatNode).any?
+
+            [about.keyword ? named[about.keyword] : all[about.at]].compact
+          end
+
+          # What a call gives its block comes from the receiver, or from the
+          # method that is not read.
+          def foreign_block?(call, place, seen)
+            (call.receiver.nil? && methods_named(call.name.to_s).empty?) || foreign_answer?(call, place, seen)
           end
 
           def read_class?(node, place)
@@ -223,7 +273,7 @@ module Cybertrain
             return true if methods.empty? && !known_name?(name)
 
             methods.any? { |method| foreign?(method.body, place_in(method.owner.name, method.node), seen) } ||
-              foreign?(node.receiver, place, seen)
+              foreign?(node.receiver, place, seen) || foreign?(node.block, place, seen)
           end
 
           # Whether Ruby's values or the framework's have the method.
@@ -259,7 +309,7 @@ module Cybertrain
             calls = [use.node]
             relations = use.on.atoms.select { |atom| atom.kind == :relation } unless use.on.unknown?
             while (on = calls.first.receiver).is_a?(Prism::CallNode) &&
-                  (relations ? relations.all? { |atom| chains?(atom, on.name.to_s) } : TELLING.include?(on.name.to_s))
+                  (relations ? relations.all? { |atom| chains?(atom, on.name.to_s) } : chained?(on))
               calls.unshift(on)
             end
             calls

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 37d61d3bb69ec9a16526d202efe614bc3314b60ba2b9e47c9bd20d095535233f
+source_sha256: 22d4308a340e0c1aea1479925c6bf95467fe938894ff2d62924a51d508cabb55
 ---
 # 升级
 
@@ -384,7 +384,7 @@ end
 visible(articles)             # 不会被报告
 ```
 
-方法必须返回收窄后的 relation，这里就是把 `scope.where(draft: false)` 作为最后一行，调用处也必须使用这个返回值：`articles = visible(articles)`。对这样的参数，`where`、`rewhere`、`excluding` 和 `where_sql` 会得到警告；`order`、`limit` 等则不会有任何提示。
+方法必须返回收窄后的 relation，这里就是把 `scope.where(draft: false)` 作为最后一行，调用处也必须使用这个返回值：`articles = visible(articles)`。对这样的参数，`where`、`rewhere`、`excluding` 和 `where_sql` 会得到警告，链中有其他方法时也一样；只有 `order`、`limit` 等时则不会有任何提示。
 
 串联之前的 `dup` 不再需要，留着也可以。`page` 和 `keyset_page` 仍然收窄被调用的 relation 自身。
 
