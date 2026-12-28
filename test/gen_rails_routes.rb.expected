@@ -25,6 +25,21 @@ router.add_action("GET", "/knots/:id", "knot") { |ctx| KnotsController.new(ctx).
 router.add_action("GET", "/bows/:id", "bow") { |ctx| BowsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:[a-c])\z/).check_request { |ctx| ctx.request.subdomain == "a" }
 router.add_action("GET", "/ribbon/:id", "ribbon") { |ctx| RibbonsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).check_request { |ctx| ctx.request.subdomain == "b" }
 router.add_action("GET", "/sheets/:id", "sheet") { |ctx| SheetsController.new(ctx).process(:show) { |c| c.show } }.take_formats(/\A(?:json|csv)\z/)
+router.add_action("GET", "/greeting", "greeting") { |ctx| GreetingsController.new(ctx).process(:show) { |c| c.show } }.with_param("tone", "warm")
+router.add_action("GET", "/archive/:year-:month", "archive") { |ctx| ArchivesController.new(ctx).process(:show) { |c| c.show } }.constrain("year", /\A(?:\d{4})\z/).constrain("month", /\A(?:\d\d)\z/)
+router.add_action("GET", "/v:major.:minor/notes", "version_notes") { |ctx| NotesController.new(ctx).process(:index) { |c| c.index } }.constrain("major", /\A(?:\d+)\z/).constrain("minor", /\A(?:\d+)\z/)
+router.add_action("GET", "/users/@:nick/likes", "nick_likes") { |ctx| LikesController.new(ctx).process(:index) { |c| c.index } }.constrain("nick", /\A(?:[a-z]+)\z/)
+router.add_action("GET", "(/:locale)/about", "about_in") { |ctx| PagesController.new(ctx).process(:about) { |c| c.about } }.constrain("locale", /\A(?:en|ja)\z/)
+router.add_action("GET", "/tags/:tag(/sorted-:order)", "sorted_tag") { |ctx| TagsController.new(ctx).process(:show) { |c| c.show } }.with_param("order", "new")
+router.add_action("GET", "(/:lang)/words", "words") { |ctx| WordsController.new(ctx).process(:index) { |c| c.index } }.constrain("lang", /\A(?:de|fr)\z/)
+router.add_action("GET", "(/:lang)/words/:id", "word") { |ctx| WordsController.new(ctx).process(:show) { |c| c.show } }.constrain("lang", /\A(?:de|fr)\z/)
+router.add_action("GET", "/always.:format", "always", false) { |ctx| FormatsController.new(ctx).process(:always) { |c| c.always } }.constrain("format", /\A(?:.+)\z/)
+router.add_action("GET", "/either", "either") { |ctx| FormatsController.new(ctx).process(:either) { |c| c.either } }.take_formats(/\A(?:json|xml)\z/)
+router.add_action("GET", "/again", "again") { |ctx| FormatsController.new(ctx).process(:again) { |c| c.again } }.take_formats(/\A(?:csv)\z/)
+router.add_action("GET", "/inside", "inside") { |ctx| InsidesController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| /\A10\./.match?(ctx.request.ip.to_s) }
+router.add_action("GET", "/secure", "secure") { |ctx| SecuresController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| ctx.request.protocol.to_s == "https://" }
+router.add_action("GET", "/ported", "ported") { |ctx| PortsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| ctx.request.port == 8080 }
+router.add_action("GET", "/by_class", "by_class") { |ctx| ClassesController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| InsideOnly.matches?(ctx.request) }
 router.add_action("GET", "/sandbox", "sandbox") { |ctx| SandboxController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| (Cybertrain.env == "development" || Cybertrain.env == "test") }
 router.add_action("GET", "/mails", "mails") { |ctx| MailsController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| Cybertrain.env != "production" }
 router.add_action("GET", "/office/open_vault", "office_open_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env != "test" && Cybertrain.env != "production" }
@@ -45,7 +60,9 @@ root in resources :forums is at /forums, as in Rails (it was at /forums/:forum_i
 root in the member of resources :forums is at /forums/:id, as in Rails (it was at /forums/:forum_id up to CyberTrain 0.6)
 constraints :id replaces the one around it, as in Rails: write both in one Regexp for both to hold
 constraints :subdomain replaces the one around it, as in Rails: write both in one Regexp for both to hold
-constraints: the server makes its own VersionConstraint with VersionConstraint.new; what this one was given is not in it
+GET greeting: tone: is no option of a route, so it gives the action params[:tone], as in Rails (defaults: { tone: ... } says the same)
+GET /tags/:tag(/sorted-:order): order: is no option of a route, so it gives the action params[:order], as in Rails (defaults: { order: ... } says the same)
+GET /always: format: true asks for an extension, as in Rails (up to CyberTrain 0.6 the path without one was taken too: leave format: out for that)
 resources :lamps: constraints: :id is a segment of no route drawn with it, so it constrains none
 room_policy_path is gone (it was /rooms/:room_id/policy up to CyberTrain 0.6; no route is there now); room_policy_url likewise
 room_guests_path is gone (it was /rooms/:room_id/guests up to CyberTrain 0.6; no route is there now); room_guests_url likewise
@@ -54,6 +71,7 @@ index_drafts_path is gone (it was /drafts/index up to CyberTrain 0.6; no route i
 update_draft_path is gone (it was /drafts/:id/update up to CyberTrain 0.6; no route is there now); update_draft_url likewise
 unnamed_path is gone (it was /unnamed up to CyberTrain 0.6; that path has no helper now; give its route an as:); unnamed_url likewise
 forum_root_path is gone (it was /forums/:forum_id up to CyberTrain 0.6; no route is there now); forum_root_url likewise
+bare_path is gone (it was /bare up to CyberTrain 0.6; that path has no helper now; give its route an as:); bare_url likewise
 ok   a route that is elsewhere than in CyberTrain 0.6 is told
 ok   a block with an argument and one without mix at any depth
 ok   a name derived where Rails has none gives way to a route that asks for it
@@ -62,8 +80,7 @@ ok   the same resource twice: the first has the names, a second as: is refused
 ok   a default is the same however it is written, and a list is refused
 resources :posts: only: takes :index, :create, :new, :edit, :show, :update, :destroy (got :indx)
 resources :posts: unknown option onyl: (path:, shallow_path:, as:, shallow_prefix:, module:, controller:, action:, to:, path_names:, constraints:, shallow:, defaults:, format:, only:, except:, param:, concerns:, agent:)
-GET /x: unknown option acts: (to:, as:, on:, format:, constraints:, controller:, action:, path:, defaults:)
-route path "/x(/:y)": an optional segment is not available; draw two routes
+route path "/x(/:y": a "(" without its ")"
 member must be used inside resources
 nested must be used inside resources
 new must be used inside resources
@@ -98,6 +115,8 @@ when "part" then raise ArgumentError, "config/routes/part.rb:2: a file that draw
 when "part" then raise ArgumentError, "config/routes/part.rb:1: a file that draw draws can define no class, module or constant (gen runs it as a method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
 when "part" then raise ArgumentError, "config/routes/part.rb:3: a file that draw draws can define no class, module or constant (gen runs it as a method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
 when "part" then raise ArgumentError, "config/routes/part.rb:1: a file that draw draws can define no class, module or constant (gen runs it as a method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
+when "part" then draw_part__file
+when "part" then draw_part__file
 when "part" then draw_part__file
 ok   what a method cannot hold is refused by its line, and gen has no copy of it
 when "more/part" then draw_more__part__file
@@ -145,17 +164,13 @@ POST /jobs/:id/retry StaffConstraint
 POST /jobs/:id/discard StaffConstraint
 POST /jobs/:id/delete StaffConstraint
 note: constraints :id replaces the one around it, as in Rails: write both in one Regexp for both to hold
+note: the jobs page is behind the constraints around it, as any route (up to CyberTrain 0.6 it answered without them)
 ok   a block with constraints inside member, collection and the rest keeps them
 GET /x
 note: scope constraints: :idd is a segment of no route drawn with it, so it constrains none
 ok   a constraint that no route met is told
-resources :a: constraints: :ip is asked of the request, for which only subdomain, domain, host are drawn by name; write a class whose matches?(request) asks it, and constraints with an object of it
-constraints :ip is asked of the request, for which only subdomain, domain, host are drawn by name; write a class whose matches?(request) asks it, and constraints with an object of it
-constraints :protocol is asked of the request, for which only subdomain, domain, host are drawn by name; write a class whose matches?(request) asks it, and constraints with an object of it
-constraints :id takes a Regexp (subdomain, domain, host take a String too)
-constraints :username is a part of a segment of /@:username, which is not available; write the whole segment as :username
+constraints :id takes a Regexp (subdomain, domain, host and other values of the request take a String too)
 GET /x: constraints: :format has no extension to hold for: GET /x is drawn with format: false
-GET /x: constraints: a lambda cannot run in the server (routes.rb runs in spin run gen); write a class with matches?(request)
 ok   constraints that cannot be held are refused
 member cannot be used in the member block of resources :posts, as in Rails; write it beside that block
 member cannot be used in the member block of resources :posts, as in Rails; write it beside that block
@@ -181,8 +196,6 @@ note: GET /c: as: "" is no word of its own, as in Rails: its helper has the name
 note: resource :box: except: names :index, which is none of its actions; Rails refuses the line
 note: post_root_path is gone (it was /posts/:post_id up to CyberTrain 0.6; no route is there now); post_root_url likewise
 note: c_path is gone (it was /c up to CyberTrain 0.6; that path has no helper now; give its route an as:); c_url likewise
-root "x#y": as: is not available; write get "/", to: "x#y", as: :start
-root "x#y": unknown option only: (to:, as:, on:, format:, constraints:, controller:, action:, path:, defaults:)
 ok   roots, slashes, and what is told of them
 GET /session/avatar avatar
 GET /session session
@@ -212,6 +225,10 @@ note: x_id_session_path is gone (it was /session/x/:id up to CyberTrain 0.6; tha
 note: y_id_session_path is gone (it was /session/y/:id up to CyberTrain 0.6; that path has no helper now; give its route an as:); y_id_session_url likewise
 note: session_path is /session/x/:id (it was /session up to CyberTrain 0.6; that path has no helper now; give its route an as:); session_url likewise
 ok   the helpers a root, an action's own path and as: "" change are told
+ok   a block that uses up what stands outside it is drawn, and not compared
+constraints :id in resources :posts holds for :post_id of the routes nested there, as in Rails (up to CyberTrain 0.6 it did not)
+the jobs page is behind the constraints around it, as any route (up to CyberTrain 0.6 it answered without them)
+ok   constraints that hold for more than before are told
 ok   nothing is told of routes that are as they were
 GET /posts/:post_id/comments comments#index post_comments
 GET /posts/:post_id/pics images#index post_images
@@ -232,4 +249,4 @@ Rails.env: gen has an environment only inside the routes' draw block
 ok   Rails.env outside the draw block is refused
 route name 'x' is /b in one environment and /a in another; the generated x_path can be one of them (pass as:)
 ok   one name for two paths in two environments is refused
-34 tests, 808 assertions, 0 failures
+36 tests, 941 assertions, 0 failures

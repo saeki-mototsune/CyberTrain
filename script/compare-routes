@@ -97,7 +97,7 @@ RAILS_TABLE = <<~'RUBY'
 
     # `to:` of a resource is left among its defaults, by an oversight; the
     # parts of a URL a constraint names are there for the helpers' host.
-    kept = route.defaults.except(:controller, :action, :to, :subdomain, :domain, :host).compact
+    kept = route.defaults.except(:controller, :action, :to, :subdomain, :domain, :host, :protocol, :port).compact
     kept = kept.reject { |_, value| value == false }.map { |key, value| "#{key}=#{value}" }.sort.join("&")
     verb = route.verb.empty? ? "ANY" : route.verb
     asked = route.path.requirements.except(:controller, :action)
@@ -185,8 +185,8 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
     end
     spec.request_check_source.split(" && ").each do |check|
       case check
-      when /\Actx\.request\.(\w+) == (".*")\z/m then asked << "#{$1}=#{eval($2)}"
-      when /\A(\/.*\/\w*)\.match\?\(ctx\.request\.(\w+)\)\z/m
+      when /\Actx\.request\.(\w+?)(?:\.to_s)? == (".*"|\d+)\z/m then asked << "#{$1}=#{eval($2)}"
+      when /\A(\/.*\/\w*)\.match\?\(ctx\.request\.(\w+?)(?:\.to_s)?\)\z/m
         name, pattern = $2, eval($1)
         asked << "#{name}=/#{pattern.source.gsub("\\/", "/")}/#{pattern.options}"
       when /\A([\w:]+)(?:\.new.*)?\.matches\?/ then asked << $1.sub(/\A.*Mapper::/, "")

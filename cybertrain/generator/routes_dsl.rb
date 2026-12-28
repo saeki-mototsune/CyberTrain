@@ -1151,7 +1151,15 @@ module Cybertrain
       names = Gen::DrawnEnv.names
       Gen::DrawnEnv.start(names[0])
       mapper = Gen::Mapper.new(@specs)
-      mapper.instance_eval(&block)
+      if RUBY_ENGINE == "ruby"
+        begin
+          mapper.instance_eval(&block)
+        rescue ArgumentError => e
+          raise ArgumentError, "#{refused_line(e)}#{e.message}", e.backtrace
+        end
+      else
+        mapper.instance_eval(&block)
+      end
       mapper.settle_names
       compare_helpers(before, jobs, &block) if mapper.differs_from_before?
       if Gen::DrawnEnv.asked?
@@ -1160,6 +1168,14 @@ module Cybertrain
       end
       Gen::DrawnEnv.start("")
       nil
+    end
+
+    # "config/routes.rb:12: " for a refusal that does not say it itself.
+    def self.refused_line(error)
+      return "" if error.message.start_with?("config/routes")
+
+      frame = error.backtrace.to_a.find { |text| text.match?(%r{(\A|/)config/routes(\.rb|/.+\.rb):\d+}) }
+      frame ? "#{frame[%r{config/routes(\.rb|/.+\.rb):\d+}]}: " : ""
     end
 
     # Draws the block again for each of the other environments, and makes
