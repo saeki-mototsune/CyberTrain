@@ -2577,6 +2577,22 @@ decision, and 77 explicitly retires a workaround.
      (cybertrain/request_list.rb; test/params_rails.rb).
      Kept until docs/spinel-feedback.md BN is closed.
 
+134. The `[]` of a framework class must not answer the bare result of a call
+     whose name another class may define (found 2026-12-28 on
+     2026.12.26.20500). The json package has `opts[:as_json].to_proc`, and
+     Spinel looks for a Symbol in what every `[]` of the program answers,
+     following the calls there by name into any class. With one it writes a
+     call of every method the program's Symbols name: two to three times
+     the C, and without a model it does not compile (gcc:
+     `sp_TypedRelation_to_a`, or a refusal at allow_browser.rb:14).
+     `RequestEnv#[]` ended in `@request.header(...)`, and the zlib package
+     has a `header` that answers a Symbol: a program with
+     `require "zlib"` and all of `require "cybertrain"` failed (with
+     `cybertrain/core` it did not). An interpolated text ends the search:
+     `found.nil? ? nil : "#{found}"` (cybertrain/request_headers.rb;
+     test/application.rb, script/generators-e2e). An application's own class whose `host` answers
+     a Symbol still does it, through the uri package, as before 0.7.
+
 ## Historical measurements (not performance budgets)
 
 The undated M0 figures below were measured on the original compiler and

@@ -25,8 +25,9 @@
 # session (a Symbol, an Integer and a Hash), the flash and the cookies: in a
 # whole application Spinel infers the types of these from every caller at
 # once, which no program of test/ shows (docs/design.md D266). Before any of
-# it, Spinel's own phase takes the new application as it is, and with a
-# Symbol in the session.
+# it, Spinel's own phase takes the new application as it is, and with
+# `require "cybertrain"`, a Symbol in the session and the zlib package
+# (spikes/NOTES.md rule 134), and the C compiler reads what it wrote.
 #
 # Then `cybertrain db migrate`, and `cybertrain test --compiled` must exit 0 with
 # exactly EXPECTED_TESTS tests and 0 failures, every test file reported;
@@ -86,28 +87,38 @@ step "cybertrain new shop"
 
 # Spinel infers a method's types from the calls there are, so a line of the
 # framework that an application with scaffolds hides can be refused in one
-# without them. Its own phase alone, which is where it refuses.
+# without them. Its own phase, which is where it refuses, and the C compiler's
+# check of types, which refuses C that Spinel wrote for a value of another
+# type; no program is built.
+echo 'puts 1' > "$WORK/one.rb"
+SPINEL_INCLUDES="$(spinel --print-build "$WORK/one.rb" | sed -n 's/^include /-I/p' | tr '\n' ' ')"
+test -n "$SPINEL_INCLUDES" || fail "spinel --print-build names no include directory"
 infers() {
   run_logged "$1-gen" spin run gen
   # The flags are words of their own.
   # shellcheck disable=SC2046
   run_logged "$1" sh -c "spinel bin/shop.rb $(cd "$APP" && spin flags) -c -o '$WORK/$1.c'"
   test -s "$WORK/$1.c" || fail "$1: spinel wrote nothing"
+  run_logged "$1-c" sh -c "cc -fsyntax-only -w -DSP_INT_OVERFLOW_MODE_RAISE $SPINEL_INCLUDES '$WORK/$1.c'"
   rm -f "$WORK/$1.c"
 }
 
 step "spinel takes the new application as it is"
 infers bare
 
-step "spinel takes it with a Symbol in the session"
+step "spinel takes it with every subsystem, a Symbol in the session and zlib"
 cp "$APP/config/routes.rb" "$WORK/routes.new"
-printf 'class ThemesController < ApplicationController\n  def show\n    session[:theme] = :dark\n    render plain: session[:theme].to_s\n  end\nend\n' \
+cp "$APP/bin/shop.rb" "$WORK/shop.new"
+sed 's|^require "cybertrain/core"|require "cybertrain"|' "$WORK/shop.new" > "$APP/bin/shop.rb"
+cmp -s "$WORK/shop.new" "$APP/bin/shop.rb" && fail "bin/shop.rb has no line for the core"
+printf 'require "zlib"\n\nclass ThemesController < ApplicationController\n  def show\n    session[:theme] = :dark\n    render plain: session[:theme].to_s\n  end\nend\n' \
   > "$APP/app/controllers/themes_controller.rb"
 sed '/^end$/i\
   get "/theme", to: "themes#show"' "$WORK/routes.new" > "$APP/config/routes.rb"
 infers symbol
 rm "$APP/app/controllers/themes_controller.rb"
 cp "$WORK/routes.new" "$APP/config/routes.rb"
+cp "$WORK/shop.new" "$APP/bin/shop.rb"
 
 step "generate scaffold, component, helper, job and an attachment"
 run_logged scaffold-article cybertrain generate scaffold article title:string body:text published:boolean views:integer \

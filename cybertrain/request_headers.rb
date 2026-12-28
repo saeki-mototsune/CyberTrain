@@ -37,9 +37,9 @@ module Cybertrain
     def [](name)
       text = Key.string_of(name)
       cgi = RequestHeaders.cgi_name(text)
-      return @request.header(text) if cgi.empty?
-
-      @request.env[cgi]
+      found = cgi.empty? ? @request.header(text) : @request.env[cgi]
+      # Interpolated: spikes/NOTES.md rule 134.
+      found.nil? ? nil : "#{found}"
     end
 
     # Sets a header for what reads the request after this.
@@ -262,10 +262,10 @@ module Cybertrain
     # @return [String, nil] nil for a key the request does not have
     # @api public
     def [](key)
-      value = server_value(key)
-      # `value` alone would do in CRuby. spinel 2026.12.26.20500 then makes C
-      # that does not compile for a program that requires all of cybertrain.
-      value.nil? ? nil : value.to_s
+      found = server_value(key)
+      # Interpolated, so that no Symbol can come out of it: spikes/NOTES.md
+      # rule 134.
+      found.nil? ? nil : "#{found}"
     end
 
     # What {#[]} answers, as the request holds it.
