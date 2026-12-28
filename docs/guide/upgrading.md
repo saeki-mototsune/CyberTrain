@@ -771,7 +771,10 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
    `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`,
    `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`,
    `find_in_batches`, `insert`, `update`, `destroy`, `map`,
-   `each_with_index`. Rename the scope or the method and its callers; give the
+   `each_with_index`. A scope may not have the name of a calculation either
+   (`group`, `having`, `sum`, `minimum`, `maximum`, `calculate`), nor of a method
+   of [a list](models.md#the-records-as-a-list), such as `filter`, `index`,
+   `sample` or `records`. Rename the scope or the method and its callers; give the
    enum a `prefix:` or a `suffix:`.
 10. **`build` and `create` after `or`** start with what both sides ask for
     only. On `article.comments`, the article's key wins over a
@@ -808,6 +811,80 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
     `upsert` store the values as `save` does; they stored them as given. Rows
     that they wrote before may hold a value which `where` no longer finds:
     write them again with `User.normalize_value_for`.
+
+### From 0.6.1: relations and calculations
+
+**A chain method answers a new relation**, as in Rails, and leaves the one it is
+called on as it was
+([A chain answers a new relation](models.md#a-chain-answers-a-new-relation)).
+0.6.1 changed that one. So a call whose answer nothing uses, which narrowed the
+relation, now does nothing:
+
+```ruby
+articles = Article.recent
+articles.where(draft: false) unless signed_in?   # now the drafts are shown
+```
+
+Look for these lines before anything else, since they often keep rows from people
+who must not see them. `cybertrain check` reports them as `relation-result-unused`
+with the line to write, `articles = articles.where(...)`. It says nothing
+where something may use the answer. It does not judge `test/` or migrations, nor a query
+alone on a class (`Article.where(...)`). So read by hand the methods that take a
+relation and narrow it, and the lines that call them:
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # a warning: what scope is, check does not know
+  scope                       # the drafts too
+end
+
+visible(articles)             # not reported
+```
+
+The method must answer the narrowed relation, here with `scope.where(draft: false)`
+as its last line, and its callers must use that: `articles = visible(articles)`. For
+`where`, `rewhere`, `excluding` and `where_sql` on such a parameter the check gives a
+warning, also with other methods in the chain; for `order`, `limit` and the
+others alone it says nothing.
+
+A `dup` before a chain is no longer needed, and may stay. `page` and `keyset_page`
+still narrow the relation they are called on.
+
+`pluck(:id)`, `sum(:views)`, `maximum(:views)`, `group(:state).count` and `having`
+work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
+`sum_int`, `count_by` and the other typed readers stay. Look for these, which
+`cybertrain check` does not report: search for the names, and run the tests.
+
+<!-- list: points -->
+- **`pluck` and `pick` decrypt an encrypted column.** They answered the stored
+  payload. See that the text does not end up in a log or an export; `pluck_str`
+  answers the payload.
+- **A json column's cell in `pluck` and `pick` is the value**, a Hash, an Array or
+  nil, and no longer its text. Take the `JSON.parse` out.
+- **`pluck` and `average` after `includes` of a `has_many` or `has_one` raise**
+  `ArgumentError`, and so they do after `with_attached_*`. Write `preload` in place
+  of `includes`, or `unscope(:includes)` before the call where a scope has it.
+- **`distinct.average(:views)` raises.** It was the average of the different
+  values: write `average_sql("DISTINCT views")` for that, and leave `distinct` out
+  for the average of every row.
+- **`count` after `select` of one column leaves out the rows where it is NULL**, and
+  counts the different values with `distinct`. It counted every row:
+  write `count(:all)`. After `select` of several columns, `distinct.count` raises:
+  write `count(:all)`.
+- **`==` of a relation compares the records**, in their order, with those of another
+  relation or of an Array, and loads them. It was true for the same object only: for
+  that, write `equal?`.
+- **`a.or(b)` raises when b joins what a does not**, as in Rails. It put b's
+  conditions on a's rows without the join. Write the joins on both.
+- **A record or a relation inside a Hash or an Array raises in `to_json`**:
+  `{ article: @article }.to_json`. Write `{ article: @article.as_json }`, with
+  `only:` or `except:` where a column must not be shown
+  ([Formats and `respond_to`](requests.md#formats-and-respond_to)).
+- **Two records of the same row are the same** as keys of a Hash and for `uniq`,
+  `-`, `&` and `|`, as they were for `==`. Where each copy counts, write
+  `uniq(&:object_id)` or `{}.compare_by_identity`.
+- **`select` and `reject` on a Hash in a template keep its keys**; they made each a
+  String. A lookup, `counts[article.id]`, finds the key as it is and then by its text.
 
 ### From 0.6.1: model declarations
 
@@ -855,6 +932,9 @@ Scopes and enums:
   the scope (`find_by(...)`, `where(...).first`).
 - An enum whose labels are a constant that is set twice, in a branch, or changed
   in place, by whatever name, stops gen. Set the constant once.
+- A relation has the methods of a list now, `join` and `cycle` among them, so no scope
+  and no label of an enum that makes a scope can have one of their
+  [names](models.md#the-records-as-a-list).
 - `validates!` is a method of the model now, so no scope can have the name.
 
 Validations:

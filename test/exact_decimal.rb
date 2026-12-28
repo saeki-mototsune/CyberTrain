@@ -289,10 +289,29 @@ test "pluck and pick answer BigDecimals" do
   assert_equal [BigDecimal("2.5"), BigDecimal("0.1"), ""], row
 end
 
+test "sum, minimum, maximum and group answer BigDecimals" do
+  account = reset_ledger
+  entry(account, "0.1", "1.5", "a")
+  entry(account, "0.2", "2.5", "a")
+  entry(account, "9999999999.99999999", nil, "b")
+  assert_equal BigDecimal("0.3"), LedgerEntry.where(memo: "a").sum(:amount)
+  assert_equal BigDecimal("0"), LedgerEntry.none.sum(:amount)
+  assert_equal [BigDecimal("0.1"), BigDecimal("9999999999.99999999")], [LedgerEntry.minimum(:amount), LedgerEntry.maximum(:amount)]
+  assert_nil LedgerEntry.where(memo: "b").maximum(:fee)
+  assert_equal [BigDecimal("0.1"), BigDecimal("0.2")], LedgerEntry.where(memo: "a").order(:id).pluck(:amount)
+  sums = LedgerEntry.group(:memo).sum(:amount)
+  assert_equal [BigDecimal("0.3"), BigDecimal("9999999999.99999999")], [sums["a"], sums["b"]]
+  counts = LedgerEntry.group(:fee).count
+  assert_equal [1, 1], [counts[BigDecimal("1.5")], counts[nil]]
+  assert_equal BigDecimal("19.9"), LedgerEntry.joins(:ledger_account).group(:memo).minimum("ledger_accounts.balance")["a"]
+end
+
 test "the readers and SQL texts that would take a count for the value are refused" do
   reset_ledger
   refused = "exact_decimal column"
   [-> { LedgerEntry.sum_float(:amount) }, -> { LedgerEntry.sum_int(:amount) }, -> { LedgerEntry.average(:amount) },
+   -> { LedgerEntry.group(:memo).average(:amount) }, -> { LedgerEntry.sum(Arel.sql("amount * 2")) },
+   -> { LedgerEntry.group(Arel.sql("amount / 10")) }, -> { LedgerEntry.pluck("ABS(amount)") },
    -> { LedgerEntry.minimum_float(:amount) }, -> { LedgerEntry.maximum_int(:amount) },
    -> { LedgerEntry.pluck_int(:amount) }, -> { LedgerEntry.pluck_float(:amount) },
    -> { LedgerEntry.sum_float_by(:memo, :amount) }, -> { LedgerEntry.where_like(:amount, "1") },

@@ -297,6 +297,34 @@ test "an insert that loses to a unique index answers the winner's row, whatever 
   assert_raises("Cybertrain::DB::UniqueViolation") { Film.where(year: 1).first_or_create(title: "Race") }
 end
 
+test "lock counts for every reader of rows" do
+  ids = Film.order(:id).ids
+  # A clause that the server refuses shows that it was sent.
+  bad = Film.lock("FOR NOTHING")
+  { "to_a" => -> { bad.to_a }, "pluck" => -> { bad.pluck(:id) }, "pluck_int" => -> { bad.pluck_int(:id) },
+    "pluck_str" => -> { bad.pluck_str(:title) }, "pick" => -> { bad.pick(:id, :title) }, "ids" => -> { bad.ids },
+    "exists?" => -> { bad.exists? }, "take" => -> { bad.take }, "first" => -> { bad.first },
+    "find_each" => -> { bad.find_each { |film| film } }, "in_batches" => -> { bad.in_batches { |batch| batch } },
+    "keyset_page" => -> { bad.dup.keyset_page(per: 2) } }.each do |name, call|
+    assert_includes "#{name}: #{assert_raises("Cybertrain::DB::Error") { call.call }}", "FOR NOTHING"
+  end
+  # A row that another process holds is skipped.
+  holder = Cybertrain::DB::Connection.new(URL)
+  holder.exec_script("BEGIN")
+  holder.execute("SELECT id FROM films WHERE id = ? FOR UPDATE", [ids[0]])
+  free = Film.where(id: ids[0, 2]).order(:id).lock("FOR UPDATE SKIP LOCKED")
+  Film.transaction do
+    assert_equal [ids[1]], free.pluck(:id)
+    assert_equal [ids[1]], free.ids
+    assert_equal ids[1], free.limit(1).pick(:id)
+    page = free.dup
+    page.keyset_page(per: 1)
+    assert_equal [ids[1]], page.map { |f| f.id }
+  end
+  holder.exec_script("ROLLBACK")
+  holder.close
+end
+
 test "the finders and class-level writes of Rails" do
   ids = Film.order(:id).ids
   assert_equal [ids[1], ids[0]], Film.find(ids[1], ids[0]).map { |f| f.id }

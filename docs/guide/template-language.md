@@ -203,7 +203,7 @@ A call with a receiver may take a block, `{ |x| expr }` or `do |x| ... end`, wit
 - Two parameters take an Array item apart, as `each` does (`pairs.map { |a, b| a }`).
 - `sum` of an empty Array is `0`; Integers sum to an Integer, a Float anywhere makes it a Float (added with the same compensation as Ruby's, so `[0.1, 0.2, 0.3].sum` is `0.6`); Strings are refused (`"sum: use join for Strings"`), as is anything that is not a number.
 - `sort_by`, `min_by`, `max_by` (and blockless `sort`, `min`, `max`) compare as `<` does (numbers, Strings, Times; `"comparison of String with Integer failed"` otherwise). `sort_by` is stable: equal keys keep their order. `min_by`/`max_by` of an empty Array are `nil`.
-- `group_by` answers a Hash from each key **as a String** (every template Hash is String-keyed: `:fruit` and `"fruit"` are one group) to the items with that key, in first-seen order.
+- `group_by` answers a Hash from each key **as a String** (`:fruit` and `"fruit"` are one group) to the items with that key, in first-seen order.
 - `each`, `each_with_index` and `each_slice` take their block in a `<% %>` tag ([Loops](#loops)); `items.each { |x| x }` is a `SyntaxError`.
 - A block on a `FormBuilder` or `Page` method is refused the same way (`"FormBuilder#label takes no block"`), and the blockless Array methods take no arguments (`nums.sum(10)` is `"wrong number of arguments for 'sum'"`).
 - If a block raises, its parameters and locals are restored before the error leaves the call.
@@ -238,7 +238,7 @@ Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s` (returns `""`) | |
 
-Indexing (`x[key]`) is a distinct grammar production ([Expressions](#expressions)), not a `.[]` call: `Array`/`String` take an integer index, `Hash` matches any key by its `to_s` (`h[:k]` and `h["k"]` are the same entry), `Errors` matches by symbol, `Params` by `to_s`.
+Indexing (`x[key]`) is a distinct grammar production ([Expressions](#expressions)), not a `.[]` call: `Array`/`String` take an integer index, `Hash` takes a Symbol by its text (`h[:k]` and `h["k"]` are the same entry) and any other key as it is, then by its text (`counts[article.id]` finds the key `1`, as `group(:article_id).count` has it, and the key `"1"`), `Errors` matches by symbol, `Params` by `to_s`.
 
 Printing (`<%= %>`/interpolation) beyond `to_s` above: `Array` prints as an inspect-like list — `[1, "a", nil]` renders the text `[1, "a", nil]` (then gets escaped, so quotes become `&quot;`); `Hash` falls back to Ruby's own `Hash#to_s`; a `Cybertrain::Model` prints as `#<Post id: 7>` (never its attributes); anything else prints via its own `to_s`. An unlisted method on any of the above is a `RuntimeError` (`"undefined method 'first' for Time"`). `Integer` division/modulo by zero is `"divided by 0"`; `Float` division follows IEEE-754 instead (`Infinity`/`NaN`, no error); `Float` modulo by zero is left to `Float#%` (CRuby raises `ZeroDivisionError`).
 

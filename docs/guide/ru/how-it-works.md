@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 94d5d3b2e9c433e5028ff5bc349c2c68dcee9dcc7a1603e96e74e46a57ba667c
+source_sha256: 44bc40dcfdc1103ca7e807a28561f425223de9b2260a5d92b14cb0e9357a8215
 ---
 
 # Как это работает
@@ -546,8 +546,9 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Множество адаптеров баз данных | SQLite через FFI или MySQL 8.0 через собственный клиент фреймворка; один на сборку, его выбирает точка входа, которую подключает `bin/NAME.rb` ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` возвращает значение блока; `raise ActiveRecord::Rollback`; точки сохранения `requires_new: true` | То же, с `Cybertrain::DB::Rollback`; блок получает соединение ([Транзакции](models.md#transactions)) |
 | `has_many :through`, enum, STI, полиморфные ассоциации | STI — подкласс модели, различаемый по столбцу `type` таблицы ([Наследование с одной таблицей](associations.md#single-table-inheritance)); enum пишется `enum :role, %i[...]` с опциями Rails ([Перечисления](models.md#enums)); `has_many`, `has_one` и `belongs_to` выводятся из внешних ключей или объявлений, с `dependent:`, `counter_cache:`, одноуровневым `has_many ... through:`, который пишет через промежуточную модель, и читающим `has_one ... through:`, `delegated_type`, полиморфными `belongs_to ... polymorphic: true` и `has_many ... as:` и вложенными `includes` ([Ассоциации](associations.md)) |
-| `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters` | Типизированные варианты: `pluck_int` и ему подобные, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)` ([Запросы помимо `where`](models.md#querying-beyond-where)) |
-| `where`, `order`, `merge`, `find_or_create_by`, `find_each` и другие методы запроса | Та же запись, кроме немногих форм из раздела [Формы, которые вызывают ошибку](models.md#forms-that-raise); метод цепочки меняет сам relation, на котором вызван, поэтому для ветвления берите `dup` |
+| `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `having` | То же ([Агрегаты](models.md#aggregates), [Группы](models.md#groups-group-and-having)) и методы, которые называют свой тип, `pluck_int`, `sum_float_by` ([Типизированные методы чтения](models.md#typed-readers)) |
+| `update_counters`, `increment!`, `upsert` | Первые два такие же ([Запись одного столбца](models.md#single-column-writes-counters-and-touch)); у relation есть ещё `increment(:col, by: n)`, а `upsert` принимает SQL для обновления ([Запросы помимо `where`](models.md#querying-beyond-where)) |
+| `where`, `order`, `merge`, `find_or_create_by`, `find_each` и другие методы запроса | Та же запись, кроме немногих форм из раздела [Формы, которые вызывают ошибку](models.md#forms-that-raise). Цепочка возвращает новый relation ([Цепочка возвращает новый relation](models.md#a-chain-answers-a-new-relation)); `page` сужает тот, на котором вызван |
 | Любое имя столбца; ассоциация может затенить `errors` | Только идентификаторы ASCII; столбец, названный как метод фреймворка или ключевое слово Ruby, генерируется как `<column>_column`, конфликтующая ассоциация — под запасным именем ([Имена столбцов](models.md#column-names)) |
 | `order("lower(title)")`, `order("posts.title")`, `order(params[:sort])` | То же; данные запроса проходят через список разрешённых значений, прочий SQL помечается через `Arel.sql` ([Порядок](models.md#ordering)). Некорректные или слишком глубоко вложенные параметры — 400 ([Строки запроса и тела](requests.md#query-strings-and-bodies)) |
 | ERB компилируется в метод; любой объект, любой метод | Интерпретируется по фиксированной грамматике/таблице диспетчеризации ([Язык шаблонов](template-language.md)) |

@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: defe8828cf1b5a8d450b563f990fe45563a06ae2876fdf9f5aee2c4e87a2c8b3
+source_sha256: d8f2dea903b0bddc41fcfb3a1e271743519744699dc25698e73aa075a1fed1e9
 ---
 # Associations et héritage
 
@@ -29,8 +29,9 @@ end
 
 - `has_many` renvoie la relation des enfants, qui s’enchaîne donc&nbsp;:
   `@article.comments.where(approved: true).count`,
-  `@article.comments.find(params[:id])`. Ajoutez `.to_a` pour un Array&nbsp;;
-  les templates l’itèrent comme tel.
+  `@article.comments.find(params[:id])`. Elle répond aussi aux méthodes d’une liste
+  (`map`, `first(3)`, [Les enregistrements comme une liste](models.md#the-records-as-a-list))&nbsp;;
+  ajoutez `.to_a` pour un Array. Les templates l’itèrent comme tel.
 - Écrire un `has_many`, comme dans Rails&nbsp;: `@article.comments.build(body: "x")`,
   `create` et `create!` partent de la clé de l’article (pour toute
   relation, des égalités de son `where`&nbsp;: `Article.where(draft: true).build`),
@@ -289,7 +290,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)` (et `preload`, identique) exécute une requête de plus par
+`includes(*names)` (et `preload`, identique pour le chargement) exécute une requête de plus par
 association au chargement des enregistrements
 (`Comment.where(article_id: ids)` pour un `has_many` ou un `has_one`, les
 parents par id pour un `belongs_to`, deux pour une
@@ -300,11 +301,17 @@ nil, sans autre requête. `first`, `last`, `find`, `find_by` et `find_by!`
 préchargent pour l’enregistrement qu’ils chargent, et `find_each` pour chaque
 lot. Sur un `has_many` préchargé, `to_a`, `each`,
 `first`, `last`, `size` et `empty?` répondent depuis la mémoire (les enfants
-dans l’ordre des id)&nbsp;; `count` et `exists?` interrogent toujours la
-base, et une méthode de chaînage (`where`, `order`, ...) abandonne le
-préchargement et interroge comme d’habitude. Un enfant préchargé n’a pas
+dans l’ordre des id), et de même `map`, `select { }` et les autres méthodes d’une
+liste, ainsi que `pluck` de colonnes simples. `count`, `ids`, `exists?` et
+`sum(:stars)` interrogent toujours la base. La relation que répond une méthode de
+chaînage (`where`, `order`, ...) le fait aussi&nbsp;; `article.comments` garde ses
+enregistrements. Un enfant préchargé n’a pas
 son parent renseigné (`comment.article` le lit, ou préchargez-le aussi,
 ci-dessous).
+
+`preload` et `includes` diffèrent dans les calculs, comme dans Rails, où `includes`
+joint alors la table&nbsp;: `Article.includes(:comments).pluck(:id)` lève une erreur, et
+`Article.preload(:comments).pluck(:id)` non ([Agrégats](models.md#aggregates)).
 
 `eager_load(*names)` est `includes` avec un LEFT OUTER JOIN de chaque
 association, pour une condition ou un ordre sur sa table&nbsp;:
@@ -328,8 +335,8 @@ Chaque niveau ajoute une requête, quel que soit le nombre d’enregistrements
 au-dessus (une par lot d’id, pour un niveau qui a plus d’id que SQLite n’en
 lie dans une instruction)&nbsp;: les commentaires de tous les articles, puis les auteurs de
 tous ces commentaires. Un niveau sans rien à charger (aucun commentaire, ou
-des parents tous nil) n’en exécute aucune. Un second `includes` sur la même
-relation s’ajoute au premier. Un nom qui n’est pas une association du modèle
+des parents tous nil) n’en exécute aucune. Un second `includes` dans une
+chaîne s’ajoute au premier. Un nom qui n’est pas une association du modèle
 à ce niveau lève `ArgumentError` (`unknown association nope for Comment`)
 à l’appel d’`includes`, avant toute requête&nbsp;; la vérification a lieu à
 l’exécution, pas dans le générateur (`docs/design.md` D95). Sous un

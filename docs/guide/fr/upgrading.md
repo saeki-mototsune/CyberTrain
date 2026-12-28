@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 9735deac396feb77145db9233fd83bcd0c75c0346b397147f334b7c0478052c9
+source_sha256: 22d4308a340e0c1aea1479925c6bf95467fe938894ff2d62924a51d508cabb55
 ---
 # Mise à jour
 
@@ -389,7 +389,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 6. **Une Date et une colonne datetime.** Une Date donnée à une recherche ou à un écrivain est minuit UTC. Une condition comparait le texte du jour, qui n’est égal à aucune date-heure stockée, et `update` la refusait. Là où il s’agit du jour de `Time.zone`, passez son minuit, `time.beginning_of_day`. Un Time donné à une colonne date en est le jour.
 7. **Un texte qui n’est pas une date, par le simple écrivain** (`event.held_on = params[:held_on]`), rend l’enregistrement invalide, comme avec `update`&nbsp;; il était stocké comme NULL. Traitez le false que renvoie `save`, ou écrivez `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` pour garder NULL.
 8. **Un Array pour un `?`**, `where("id IN (?)", ids)`, est une liste de valeurs, alors qu’il levait une erreur. Le code qui écrit un `?` par valeur continue de fonctionner. Un Array donné par erreur à `where("title = ?", value)` n’est plus toujours refusé&nbsp;: vérifiez les appels dont un `rescue` ou un test comptait sur l’`ArgumentError`.
-9. **Les noms qu’un scope ne peut plus porter.** `spin run gen` s’arrête sur un scope, un libellé d’un `enum` ou une méthode des `class_methods` d’un concern de modèle qui porte le nom d’une des nouvelles méthodes de requête&nbsp;: `reorder`, `reverse_order`, `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`, `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`, `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`, `find_in_batches`, `insert`, `update`, `destroy`, `map`, `each_with_index`. Renommez le scope ou la méthode, et ses appels&nbsp;; donnez à l’enum un `prefix:` ou un `suffix:`.
+9. **Les noms qu’un scope ne peut plus porter.** `spin run gen` s’arrête sur un scope, un libellé d’un `enum` ou une méthode des `class_methods` d’un concern de modèle qui porte le nom d’une des nouvelles méthodes de requête&nbsp;: `reorder`, `reverse_order`, `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`, `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`, `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`, `find_in_batches`, `insert`, `update`, `destroy`, `map`, `each_with_index`. Un scope ne peut pas non plus porter le nom d’un calcul (`group`, `having`, `sum`, `minimum`, `maximum`, `calculate`), ni celui d’une méthode de [liste](models.md#the-records-as-a-list), comme `filter`, `index`, `sample` ou `records`. Renommez le scope ou la méthode, et ses appels&nbsp;; donnez à l’enum un `prefix:` ou un `suffix:`.
 10. **`build` et `create` après `or`** ne commencent qu’avec ce que les deux côtés demandent. Sur `article.comments`, la clé de l’article l’emporte sur un `where(article_id: ...)` de la chaîne.
 11. **MySQL&nbsp;: `lock.first`, `lock.find` et `lock.find_by`** verrouillent maintenant la ligne&nbsp;; seul `to_a` le faisait. Regardez les transactions qui prennent des verrous dans des ordres différents.
 12. **nil dans un Array.** `where(year: [2001, nil])` trouve maintenant aussi les lignes sans année, et `where.not(year: [2001, nil])` celles d’une autre année, alors qu’il n’en trouvait aucune. Vérifiez surtout les appels qui finissent par `delete_all`, `destroy_all` ou `update_all`&nbsp;; écrivez `years.compact` là où nil n’est pas voulu.
@@ -400,6 +400,44 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
 18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
 19. **`normalizes` dans les écritures en masse.** `insert_all`, `upsert_all`, `insert` et `upsert` stockent maintenant les valeurs normalisées, comme `save`&nbsp;; elles les stockaient telles quelles. Les lignes écrites auparavant peuvent garder une valeur que `where` ne trouve pas&nbsp;: réécrivez-les avec `User.normalize_value_for`.
+
+### Depuis 0.6.1&nbsp;: relations et calculs
+
+**Une méthode de chaînage renvoie une nouvelle relation**, comme dans Rails, et laisse telle quelle celle sur laquelle elle est appelée ([Une chaîne renvoie une nouvelle relation](models.md#a-chain-answers-a-new-relation)). 0.6.1 modifiait celle-ci. Un appel dont rien n’utilise la réponse, qui restreignait la relation, ne fait donc plus rien&nbsp;:
+
+```ruby
+articles = Article.recent
+articles.where(draft: false) unless signed_in?   # les brouillons sont maintenant montrés
+```
+
+Cherchez ces lignes avant toute autre chose, car elles cachent souvent des lignes de la base à ceux qui ne doivent pas les voir. `cybertrain check` les signale sous le nom `relation-result-unused`, avec la ligne à écrire, `articles = articles.where(...)`. Il se tait là où quelque chose peut utiliser la réponse. Il ne juge ni `test/` ni les migrations, ni une requête seule sur une classe (`Article.where(...)`). Lisez donc vous-même les méthodes qui prennent une relation et la restreignent, ainsi que les lignes qui les appellent&nbsp;:
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # un avertissement : check ne sait pas ce qu’est scope
+  scope                       # les brouillons aussi
+end
+
+visible(articles)             # pas signalé
+```
+
+La méthode doit répondre la relation restreinte, ici avec `scope.where(draft: false)` en dernière ligne, et ses appelants doivent utiliser cette réponse&nbsp;: `articles = visible(articles)`. Pour `where`, `rewhere`, `excluding` et `where_sql` sur un tel paramètre, un avertissement est donné, même avec d’autres méthodes dans la chaîne&nbsp;; pour `order`, `limit` et les autres seuls, rien n’est dit.
+
+Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et `keyset_page` restreignent toujours la relation sur laquelle ils sont appelés.
+
+`pluck(:id)`, `sum(:views)`, `maximum(:views)`, `group(:state).count` et `having` font maintenant ce qu’ils font dans Rails ([Agrégats](models.md#aggregates)). `pluck_int`, `sum_int`, `count_by` et les autres lecteurs typés restent. Cherchez les points suivants, que `cybertrain check` ne signale pas&nbsp;: recherchez les noms, et lancez les tests.
+
+<!-- list: points -->
+- **`pluck` et `pick` déchiffrent une colonne chiffrée.** Ils répondaient la charge stockée. Vérifiez que le texte ne finit pas dans un journal ou un export&nbsp;; `pluck_str` répond la charge.
+- **La cellule d’une colonne json dans `pluck` et `pick` est la valeur**, un Hash, un Array ou nil, et non plus son texte. Retirez le `JSON.parse`.
+- **`pluck` et `average` après l’`includes` d’un `has_many` ou d’un `has_one` lèvent** `ArgumentError`, de même qu’après `with_attached_*`. Écrivez `preload` à la place d’`includes`, ou `unscope(:includes)` avant l’appel quand un scope le contient.
+- **`distinct.average(:views)` lève une erreur.** C’était la moyenne des valeurs différentes&nbsp;: écrivez `average_sql("DISTINCT views")` pour celle-ci, et retirez `distinct` pour la moyenne de toutes les lignes.
+- **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`. Après le `select` de plusieurs colonnes, `distinct.count` lève une exception&nbsp;: écrivez `count(:all)`.
+- **`==` sur une relation compare les enregistrements**, dans leur ordre, avec ceux d’une autre relation ou d’un Array, et les charge. Il n’était vrai que pour le même objet&nbsp;: pour cela, écrivez `equal?`.
+- **`a.or(b)` lève une erreur quand b joint ce que a ne joint pas**, comme dans Rails. Les conditions de b s’appliquaient aux lignes de a sans la jointure. Écrivez les jointures des deux côtés.
+- **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`**&nbsp;: `{ article: @article }.to_json`. Écrivez `{ article: @article.as_json }`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
+- **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
+- **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
 
 ### Depuis 0.6.1&nbsp;: déclarations des modèles
 
@@ -423,6 +461,7 @@ Scopes et énumérations&nbsp;:
 - **Un scope dont le corps fait plus d’une requête, ou une requête dans un bloc exécuté plusieurs fois, ne restreint plus d’abord la relation.** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` donne les lignes qui répondent à l’une ou l’autre condition&nbsp;; il donnait celles qui répondent à la première et à l’une des deux.
 - **Un scope qui répond nil après une requête** (`find_by(...)`, `where(...).first`) donne la relation telle qu’elle était avant le scope.
 - Une énumération dont les libellés sont une constante définie deux fois, dans une branche, ou modifiée sur place, sous quelque nom que ce soit, arrête gen. Définissez la constante une seule fois.
+- Une relation a maintenant les méthodes d’une liste, dont `join` et `cycle`&nbsp;: aucun scope, ni aucune étiquette d’un enum qui fait un scope, ne peut porter un de leurs [noms](models.md#the-records-as-a-list).
 - `validates!` est maintenant une méthode du modèle&nbsp;: aucun scope ne peut porter ce nom.
 
 Validations&nbsp;:

@@ -12,6 +12,7 @@ ok   a template reads the attachment as a record
 ok   has_one_attached is refused on a name the model already has
 ok   a template: attached?, url_for, image_tag, rails_blob_path and the photos
 ok   with_attached_* preloads every record's attachments in one statement per name (D184)
+ok   with_attached_* leaves the relation it is called on as it was
 ok   a preloaded record sees what is attached, assigned or purged after the preload
 ok   new, create, update and assign_attributes assign attachments, kept until the save (D185)
 ok   a permitted params Hash carries the files: User.create(params.require(:user).permit(...))
@@ -19,4 +20,4 @@ ok   purge_unattached purges the blobs no record holds, older than the age given
 ok   a blob is served in ranges: 206, 416, or whole when the Range is ignored (D193)
 ok   a slice that starts like an image is not shown as one (D193)
 ok   a blob's ETag answers If-None-Match without the file, and If-Range (D193)
-21 tests, 334 assertions, 0 failures
+22 tests, 341 assertions, 0 failures

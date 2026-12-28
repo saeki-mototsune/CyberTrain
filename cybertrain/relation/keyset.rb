@@ -161,6 +161,7 @@ module Cybertrain
     def keyset_ids_term(ids)
       return "1 = 0" if ids.empty?
 
+      own_terms__copy
       ids.each { |id| @binds << id }
       "#{OWN}#{Relation.quote_ident("id")} IN (#{Array.new(ids.size) { "?" }.join(", ")})"
     end
@@ -240,7 +241,7 @@ module Cybertrain
       binds = Cast.empty_binds
       Relation.append_binds(binds, @binds)
       Relation.append_binds(binds, clause_binds)
-      Relation.select_rows(qualify(sql), binds, statement_name__sql("Pluck"))
+      locked_cells__sql(qualify(sql), binds, statement_name__sql("Pluck"))
     end
   end
 end

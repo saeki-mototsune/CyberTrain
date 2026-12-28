@@ -4,4 +4,4 @@ ok   grouped forms: a Hash keyed by the group's cell
 ok   expression forms take trusted SQL
 ok   having_sql narrows a grouped reader
 ok   distinct puts DISTINCT inside the function
-6 tests, 60 assertions, 0 failures
+6 tests, 62 assertions, 0 failures

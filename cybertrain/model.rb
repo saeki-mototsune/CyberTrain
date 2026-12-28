@@ -103,13 +103,10 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): `inverse_of`, a one-column
-  # `pluck` (relations have `pluck_str` / `pluck_int` / `pluck_float`;
-  # `pluck` takes two or more columns), a
-  # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,
-  # `minimum_time`, ...), deterministic encryption, a transaction around
-  # every `save` (only one that needs it opens one: a model with callbacks
-  # or a counter cache, nested or pending associated records).
+  # Not available (compared with ActiveRecord): `inverse_of`, deterministic
+  # encryption, a transaction around every `save` (only one that needs it
+  # opens one: a model with callbacks or a counter cache, nested or pending
+  # associated records).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
@@ -2648,6 +2645,15 @@ module Cybertrain
       @id != 0 && @id == other.id && model_name == other.model_name
     end
 
+    # As a Hash's key, and for an Array's uniq, `-`, `&` and `|`: records are
+    # the same as {#==} says, and an unsaved one is itself alone.
+    # @api public
+    def eql?(other) = equal?(other) || self == other
+
+    # @return [Integer]
+    # @api public
+    def hash = @id == 0 ? object_id.hash : [model_name, @id].hash
+
     # Every column, keyed by its SQL name, `"id"` first, with typed values;
     # a column `select(...)` left out of the record is not in it.
     # @example
@@ -2692,13 +2698,46 @@ module Cybertrain
       json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include)
     end
 
-    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
-    # takes {#as_json}'s options.
+    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`
+    # (`render json: @article` raises, as inside another value); takes
+    # {#as_json}'s options, by name. A record inside a Hash or an
+    # Array goes in as its as_json: `{ article: @article.as_json }.to_json`.
+    # @param state [nil] what Ruby's json gives to a record it finds inside
+    #   another value, which raises
     # @return [String]
+    # @raise [ArgumentError] for a record inside another value or given to
+    #   `render json:`, for the options in a Hash of their own, and for one
+    #   {#as_json} does not have
     # @api public
-    def to_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
-                include: Model::NO_JSON_NAMES)
-      JSON.generate(json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include))
+    def to_json(state = nil, **options)
+      Model.check_json_options(state, options)
+      JSON.generate(json_with(Model.json_names(options[:only]), Model.json_names(options[:except]),
+                              Model.json_names(options[:methods]), options[:include]))
+    end
+
+    # Refuses what would write a column that the caller left out:
+    # `to_json({ except: [:token] })`, a name misspelt, and a record inside
+    # another value, `{ user: user }.to_json(except: [:token])`: json gives it
+    # a state of its own and not the options. to_json takes `**options` and
+    # not each by its name, or Spinel's json would not call it there and write
+    # `"#<User>"` (spikes/NOTES.md rule 138).
+    # @api private
+    def self.check_json_options(state, options)
+      if state.is_a?(Hash)
+        raise ArgumentError, "to_json takes its options by name, without the braces: to_json(only: [:id])"
+      end
+      unless state.nil?
+        raise ArgumentError, "to_json: a record or a relation inside another value, or given to `render json:`, does " \
+                             "not get the options, so it could show a column that except: names; give its as_json: " \
+                             "render json: post.as_json(except: [:token]), { posts: posts.as_json }.to_json"
+      end
+
+      options.each_key do |name|
+        next if %i[only except methods include].include?(name)
+
+        raise ArgumentError, "to_json: unknown option #{name}: (only:, except:, methods: and include: are)"
+      end
+      nil
     end
 
     # The empty default of as_json's options.

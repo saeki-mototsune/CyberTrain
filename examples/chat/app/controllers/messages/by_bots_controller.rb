@@ -19,7 +19,7 @@ module Messages
 
     # GET: the newest 20 messages, oldest first.
     def index
-      messages = @room.messages.order(id: :desc).limit(20).includes(:user).to_a.reverse
+      messages = @room.messages.order(id: :desc).limit(20).includes(:user).reverse
       render json: { "messages" => messages.map { |m| message_json(m) } }
     end
 

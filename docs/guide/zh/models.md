@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
+source_sha256: cfcf4fc64aa1172406bd81027053013bf8235dacea09e892f4e5a8b1fe3fd11e
 ---
 # 模型与数据库
 
@@ -184,7 +184,7 @@ Rails 把 `decimal` 列读成 BigDecimal；这里它是存放在 `DECIMAL(p,s)` 
 - **超出范围是验证错误。** 对于带 precision 的 decimal 列，`spin run gen` 会写出一条 `numericality` 验证，因此对超出精度的值、Infinity 和 NaN，`save` 返回 false 而不会存储。
 - **求和是 Float 求和。** 在边界处用 `Cybertrain::Cast.round_scale(total, 2)` 对总数舍入，而不是 `total.round(2)`。
 
-把金额以最小单位存在整数列中（`price_cents`）：Integer 运算和 `sum_int` 是精确的。用 `Cast.minor_units` 读取表单字段，用 `minor_units:` 显示。两者都不经过 Float，所以 64 位以内的金额都是精确的：
+把金额以最小单位存在整数列中（`price_cents`）：Integer 运算和 `sum` 是精确的。用 `Cast.minor_units` 读取表单字段，用 `minor_units:` 显示。两者都不经过 Float，所以 64 位以内的金额都是精确的：
 
 ```ruby
 product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
@@ -211,7 +211,7 @@ end
 ```ruby
 invoice = Invoice.create!(total: "9999999999999999.99")
 Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
-Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+Invoice.where(total: "19.99").sum(:total)         # => a BigDecimal
 ```
 
 列中保存的是一个整数，即以最后一位小数为单位的个数：scale 为 2 时，19.99 存为 `1999`。因此 SQL 的 `=`、`<`、`ORDER BY`、`MIN`、`MAX` 和 `SUM` 都是整数运算，是精确的。
@@ -223,7 +223,7 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
 - **条件比较的是精确值。** scale 为 2 时，`where(total: "19.995")` 不匹配任何行，也不会被舍入。范围的两端同样按精确值比较：`where(total: "10".."19.99")`。
 - **JSON** 以 String 保存各位数字（`"19.99"`），与 Rails 相同。在模板中它显示为 `19.99`，数字辅助方法也接受它；模板的运算符不接受 BigDecimal，所以请在模型中计算和比较。
 
-读取方法是 `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by` 和 `pluck_decimal`；`pluck` 和 `pick` 也返回 BigDecimal。会把存储的个数当成值的用法都抛出 `ArgumentError`：`_int` 和 `_float` 读取方法、`average`（请用 `sum_decimal` 除以 `count`）、`where_like`，以及写有该列名的 SQL 片段（`where("total > 10")`、`order(Arel.sql("total * 2"))`）。在你自己通过 `DB.with` 执行的 SQL 中，列就是个数：用 `Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）和 `Cybertrain::ExactDecimal.from_units(1999, 2)` 转换。片段只对照自己的表和在它之前连接的表检查，所以请先写 `joins`。
+`sum`、`minimum`、`maximum`、`pluck` 和 `pick` 返回 BigDecimal，前三个在 `group` 之后也一样。[带类型的读取方法](#typed-readers)是 `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by` 和 `pluck_decimal`。会把存储的个数当成值的用法都抛出 `ArgumentError`：`_int` 和 `_float` 读取方法、`average`（请用 `sum` 除以 `count`）、`where_like`，以及写有该列名的 SQL 片段（`where("total > 10")`、`order(Arel.sql("total * 2"))`）。在你自己通过 `DB.with` 执行的 SQL 中，列就是个数：用 `Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）和 `Cybertrain::ExactDecimal.from_units(1999, 2)` 转换。片段只对照自己的表和在它之前连接的表检查，所以请先写 `joins`。
 
 它需要 SQLite：在 MySQL 上声明这种列的迁移会被拒绝。
 
@@ -255,7 +255,7 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-赋入不是 JSON 对象的文本会使保存被拒绝（[格式错误的值与空值](#malformed-and-empty-values)）。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
+赋入不是 JSON 对象的文本会使保存被拒绝（[格式错误的值与空值](#malformed-and-empty-values)）。对 json 列用 `where` 会抛出 `ArgumentError`，`sum`、`minimum`、`maximum` 和 `group` 也一样。`pluck` 返回存储的文本所表示的值：Hash，`[1, 2]` 为 Array，NULL 为 nil。
 
 根不是对象的存储值（由 Rails 或手工写入的 `[1, 2]`、`"x"`、`3`）通过 Hash reader 读作 `{}`，而 Rails 返回那个 Array 或标量。该列随后保持存储时的样子：保存记录时会把它的文本原样写回。`meta_before_type_cast` 无论根是什么都返回存储的文本（NULL 为 nil），`Cybertrain::Cast.json_value` 把它解析为其中的值：
 
@@ -357,7 +357,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 
 ## 条件与查找
 
-生成的 relation 的查询方法也都是类方法（除了 `or`、`not`、`reverse_order`、`page`、`keyset_page`、`to_sql`、`update_all_sql`，以及类似 Array 的 `to_a`、`each`、`size`、`empty?`），所以 Rails 的写法照样可用：`Article.where.not(body: nil)`、`Article.find_each { }`、`Article.pluck(:id, :title)`、`Article.pluck_int(:id)`。
+生成的 relation 的查询方法也都是类方法（除了 `or`、`not`、`reverse_order`、`page`、`keyset_page`、`to_sql`、`update_all_sql`，以及把 relation [当作列表](#the-records-as-a-list)读取的 `to_a`、`each`、`map`、`size` 等），所以 Rails 的写法照样可用：`Article.where.not(body: nil)`、`Article.find_each { }`、`Article.pluck(:id)`、`Article.group(:state).count`。
 
 | Rails | CyberTrain |
 | --- | --- |
@@ -370,7 +370,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | 相同；原始 SQL 要加标记（[排序](#ordering)） |
 | `distinct`, `none`, `ids` | 相同 |
 | `select(:id, :title)` | 对列名相同，且 `id` 总会被读取 |
-| `find(3, 1)`, `find_by!`, `take`, `take(2)`, `second`, `sole`, `find_sole_by` | 相同；`first(2)` 写作 `order(:id).take(2)` |
+| `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | 相同 |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | 相同，可以带块，也有带 `!` 的形式 |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 相同 |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 相同；前两个必须带块 |
@@ -381,11 +381,11 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 - Range 的 Time 和 Date 端点按存储文本比较（文本的顺序与时刻的顺序一致，也正是 Rails 存储的文本：[日期时间与 `db normalize`](#datetimes-and-db-normalize)）。如果两端是分开保存的，`where_between(:created_at, from, to, exclude_end: true)` 是同样的条件，开放端传 nil。
 - `where(author: record)` 比较外键，多态关联还会比较类型。尚未保存的记录不匹配任何行。使用外键自己的名字时要传 id：`where(author_id: user.id)`。
 - String 条件会被加上括弧，所以其中的 `OR` 不会外溢。它的值总是绑定的，不会写进文本：每个 `?` 对应一个值，其中 Array 是 `IN (?)` 的列表；`:name` 占位符则对应一个 Hash。值缺少或多余时抛出 `ArgumentError`。
-- `a.or(b)` 是 `((a) OR (b))`；两者的排序、limit、offset 和 `distinct` 必须一致。
+- `a.or(b)` 是 `((a) OR (b))`；两者的排序、limit、offset 和 `distinct` 必须一致，而且 b 不能连接 a 没有连接的表：请在两边都写上连接。
 - `a.merge(b)` 对 b 设有条件的列，用 b 的条件替换 a 的条件，采用 b 的 limit 和 offset，并加上 b 的排序、`select`、连接和 `includes`。b 也可以是被连接表的模型的 relation（[表连接](#joining-tables)）。`merge` 也接受由查询各部分组成的 Hash：`merge(where: { state: "draft" })`；`merge(state: "draft")` 与 Rails 一样会抛出异常。
 - 对 json 列或加密列用 `where` 会抛出 `ArgumentError`。
-- `select(:title, :views)` 只把这些列和 `id` 读入记录（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）；`count`、`exists?`、`pluck` 和聚合不变。再次调用 `select` 会把列加到列表中。被略去的列，其读取方法和 `read_attribute` 会抛出 `Cybertrain::MissingAttributeError`（略去外键时 belongs_to 的读取方法也一样），也不出现在 `attributes` 和 `to_json` 中。`save` 只写已读取的列，所以请 select 验证要读取的列；`update` 和 `write_attribute` 会让所写的列变为已读取，date 和 datetime 列的普通写入方法也会；对其他类型的略去的列使用普通写入方法（`record.body = ...`）则不会，`save` 也不会写它。`includes` 可以使用，belongs_to 需要 select 其外键。
-- `distinct` 让读取列的方法对每个值只返回一次，并让聚合读取去重后的输入（`SUM(DISTINCT x)`）；`count` 和 `to_a` 不变，因为每行都有自己的 id。
+- `select(:title, :views)` 只把这些列和 `id` 读入记录（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）；`exists?`、`pluck` 和聚合不变。`select` 只写了一列时，`count` 数的是这一列，所以与 Rails 一样不计入该列为 NULL 的行；`count(:all)` 数所有的行。再次调用 `select` 会把列加到列表中。被略去的列，其读取方法和 `read_attribute` 会抛出 `Cybertrain::MissingAttributeError`（略去外键时 belongs_to 的读取方法也一样），也不出现在 `attributes` 和 `to_json` 中。`save` 只写已读取的列，所以请 select 验证要读取的列；`update` 和 `write_attribute` 会让所写的列变为已读取，date 和 datetime 列的普通写入方法也会；对其他类型的略去的列使用普通写入方法（`record.body = ...`）则不会，`save` 也不会写它。`includes` 可以使用，belongs_to 需要 select 其外键。
+- `distinct` 让读取列的方法对每个值只返回一次，并让聚合读取去重后的输入（`SUM(DISTINCT x)`）。`to_a` 和 `size` 不变，因为每条记录都有自己的 id；`count` 也不变，只有在 `select` 一列之后例外：`Article.select(:state).distinct.count` 是 state 的种数。在 `select` 多列之后，`distinct.count` 会抛出异常：请写 `count(:all)`。`average` 会抛出异常，因为 Rails 在那里不看 `distinct`：请去掉它，或写 `average_sql("DISTINCT views")`。
 - `update_all(hash)` 像 `save` 存储时那样转换和舍入（只是在数值、布尔、日期或 json 列中 `""` 绑定为 NULL，而 `save` 会存 0 / false / `{}`），不改 `updated_at`，也不运行回调；`destroy_all` 逐条销毁记录，包括回调和 `dependent:`。
 - `update_all` 也接受 SQL 的 `SET` 列表，用于从行计算出的值：`User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`、不带值的 String，或 `update_all(views: Arel.sql("views + 1"))`。每个表达式读取的都是行原来的值。`update_all_sql(sql, binds = [])` 是它较早的名字。
 - `find_each`、`find_in_batches` 和 `in_batches` 按 id 遍历（`order: :desc` 从最大的开始，`start:` 和 `finish:` 只取一段），并遵守 relation 的 limit 和 offset。relation 的排序会被忽略，并在日志中留下警告。`in_batches` 交给块的是 relation；不带块时逐批写入：`Article.where(state: "old").in_batches(of: 500).delete_all`。
@@ -396,6 +396,45 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 - 块、校验和 `before_*` 回调都在持有这个写锁期间运行，其他写入者都要等它们结束。HTTP 调用之类的耗时操作，请放在这次调用之前或之后。
 - 这次插入在保存点中执行，所以插入被拒绝时，外层事务仍可继续。保存点也会撤销块中保存的内容，但块中保存的记录的 `after_commit` 回调仍会在外层事务提交时运行，尽管它们的行已经不存在。如果某个记录的 `after_commit` 会发送内容，请不要在这个块里保存它。
 - `update_columns` 先赋值，再对这些列执行一次 UPDATE：不校验、不回调，`updated_at` 不变。
+
+### 串联得到新的 relation
+
+与 Rails 一样，每个串联方法（`where`、`order`、`limit`、`includes`、scope）都返回一个新的 relation，被调用的那个保持原样：
+
+```ruby
+published = Article.where(state: "published")
+popular = published.where("views > ?", 100)
+published.count                                # 仍是所有已发布的文章
+
+articles = Article.recent
+articles = articles.where(author: author) if author   # 保留返回值
+@articles = articles.to_a
+```
+
+- 返回值没有被使用的串联调用什么也不做。单独写一行 `articles.where(state: "published")`，`articles` 中仍有草稿；`cybertrain check` 会报告这样的行。
+- relation 是查询，不保存记录，而 Rails 会保留已加载的记录。`to_a` 调用两次就查询两次，`each` 之后再 `map` 也一样：请只调用一次 `to_a`，然后使用那个 Array。没有 `load`，也没有 `reload`。由 `includes` 加载的关联则保有它的记录（[预加载](associations.md#preloading-with-includes)）。
+- `page` 和 `keyset_page` 返回页对象，并收窄被调用的 relation 自身，它的 `to_a` 于是就是那一页的行（[分页](#pagination)）。请先计数，或在副本上调用：`articles.dup.page(2)`。放在常量里的 relation 始终需要副本：`LATEST.page(2)` 会让 `LATEST` 在此后的每个请求中都被收窄。
+
+### 把记录当作列表
+
+relation 能响应其记录列表的方法。每个方法都像 `to_a` 那样加载记录，大多返回 Array：
+
+```ruby
+articles = Article.order(:id)
+articles.map(&:title)
+articles.select { |article| article.views > 100 }   # select(:title) 选择的是列
+articles.group_by(&:state)                          # 在 Ruby 中给记录分组
+articles.sum { |article| article.title.size }
+articles.first(3)                                   # LIMIT 3；没有排序时按 id
+articles[0, 5]
+```
+
+- 它们是 Enumerable 的方法和 Array 的大部分方法，加上 ActiveSupport 的 `index_by`、`index_with`、`in_groups_of`、`including`、`exclude?` 和 `compact_blank`。`fourth`、`fifth`、`second_to_last` 等也有，并且有带 `!` 的形式。
+- `size`、`length`、`any?`、`empty?`、`present?` 和 `include?(article)` 只向数据库查询所需的内容。`length` 与 `size` 一样只是计数。
+- 没有的有：`lazy`、`to_set`、`chunk`、`slice_before`、`slice_after`、`grep`、`in_groups` 和 `to_sentence`，以及给 `min`、`max`、`min_by` 和 `max_by` 传个数。Array 有的那些，请在前面写 `to_a.`：`articles.to_a.min_by(2) { |article| article.views }`。
+- `==` 与另一个 relation 或 Array 比较记录及其顺序，并为此加载记录。两个 relation 之间，Rails 比较的是 SQL。
+- 视图遍历的是 Array，所以请给它 `to_a`（[模板语言](template-language.md)）。
+- `articles.to_json(only: [:id, :title])` 和 `as_json` 接受与记录相同的选项（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
 
 ### 会抛出异常的写法
 
@@ -415,8 +454,14 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 | 不带块的 `find_each` | `find_each { \|article\| ... }`；需要序号时在块中计数 |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | 可用的选项是 `start:`、`finish:`、`order:` 和批的大小 |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
-| `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth`（没有该方法） | 在有排序的 relation 上用 `offset(1).take!`、`offset(2).take!`、`offset(3).take` |
+| `limit(5).sum(:views)`, `minimum`, `maximum` | 所有的行用 `unscope(:limit).sum(:views)`，这也是 Rails 的结果；只要那五行用 `sum_int(:views)` 或 `pluck(:views).compact.sum` |
+| `includes(:comments).pluck(:id)`, `sum`, `average` | 用 `preload` 代替 `includes`；要 Rails 的连接（每有一条评论，记录就出现一次）则用 `eager_load` |
+| `pluck(Arel.sql("title, views"))` | 每个各写一个 `Arel.sql`，或 `pluck(:title, :views)` |
+| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
+| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`；要记录则用 `to_a.group_by(&:state)` |
+| `group(:state).recent`（没有该方法） | 先写 scope：`recent.group(:state)` |
+| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `articles.lazy`, `to_set`, `load`, `reload`（没有该方法） | [把记录当作列表](#the-records-as-a-list) |
 
 ## Scope
 
@@ -437,20 +482,20 @@ end
 Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-scope 接受 lambda、proc，或带有 `call` 方法的对象。lambda 可以带任何种类的参数，需要几行就写几行。它可以在模型上调用，也可以在任何 relation 上调用。与 Rails 一样，返回 nil 或 false 的 scope 会给出调用它的那个 relation。与 Rails 不同，模型的类方法（`def self.search`）不是其 relation 的方法：要写 `Article.recent.search("x")`，请写成 scope。
+scope 接受 lambda、proc，或带有 `call` 方法的对象。lambda 可以带任何种类的参数，需要几行就写几行。它可以在模型上调用，也可以在任何 relation 上调用。与 Rails 一样，返回 nil 或 false 的 scope 不收窄任何东西：它给出调用它的那个 relation 的副本。与 Rails 不同，模型的类方法（`def self.search`）不是其 relation 的方法：要写 `Article.recent.search("x")`，请写成 scope。
 
 `spin run gen` 把主体复制到模型 relation 的一个方法中，从不运行它。所以，主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
 
 gen 会拒绝以下内容，并给出文件、行号和原因：
 
-- 与列、另一个 scope、查询方法（`where`、`count`、`take`、`without`）、每个对象都有的方法（`hash`、`then`、`raise`）、这里的 relation 的方法（`preloaded`）或 Ruby 关键字（`for`）同名的 scope；
+- 与列、另一个 scope、查询方法（`where`、`count`、`take`、`without`）、[列表](#the-records-as-a-list)的方法（`filter`、`index`、`sample`）、每个对象都有的方法（`hash`、`then`、`raise`）、这里的 relation 的方法（`preloaded`）或 Ruby 关键字（`for`）同名的 scope；
 - 主体中只写名字来调用模型的类方法：请写 `Article.the_method`；
 - 扩展方法的块（`scope :x, -> { } do ... end`）：请为每个方法写一个 scope；
 - 用 `_1` 作参数：请给它取名，或使用 `it`。
 
 ## `where` 之外的查询
 
-除了上面的条件，大多数应用需要的计数器、统计和搜索框都以带类型的方法提供（`docs/design.md` D22、D44、D45），而不是查询构建器；每个方法都接受 SQL 列名，经过检查并加引号（其他内容都是 `ArgumentError`），并绑定每一个值：
+除了上面的条件，大多数应用需要的计数器、统计和搜索框都有各自的方法（`docs/design.md` D22、D270），而不是查询构建器；每个方法都接受 SQL 列名，经过检查并加引号（其他内容都是 `ArgumentError`），并绑定每一个值：
 
 ```ruby
 # INSERT ... ON CONFLICT (project_id, key) DO UPDATE SET ...；返回写入的行数
@@ -460,49 +505,86 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
                       seen_at: "excluded.seen_at" })
 Stat.upsert({ project_id: 1, key: "/", calls: 1 }, unique_by: [:project_id, :key])  # Rails 的写法
 Article.where(id: article.id).increment(:views)          # UPDATE ... SET views = views + 1 (by: n for another step)
-Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   （另有 pluck_str、pluck_float）
-Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # 按小时分组（SQLite 的 strftime；MySQL 上为 DATE_FORMAT(created_at, '%Y-%m-%dT%H')）
-Stat.where(project_id: 1).sum_int(:calls)                 # 另有 sum_float
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- 每个方法的名字都写明它返回的类型：`pluck_str` / `pluck_int` / `pluck_float` 只读取一列，`sum_int` / `sum_float` 只对一列求和，`count_by` 返回 `Hash{String => Integer}`。
-- `upsert` 的 `update` 值和 `count_by_sql` 的表达式都是 SQL 文本，与 `order_sql` 一样：绝不要用请求数据来构造它们。空的 `update` 相当于 `DO NOTHING`。`upsert` 和 `increment` 不加载模型，也不运行验证或回调；`upsert` 对每个值做与 `save` 存储时相同的转换，带 `conflict:` 时不填写时间戳。不带 `conflict:` 时，它就是只有一行的 `upsert_all`，接受其 `unique_by:`、`update_only:` 和 `record_timestamps:`（[批量写入](#bulk-writes)）。两种形式都返回写入的行数，而不是 Rails 的结果对象，也不接受 `returning:`。
-- `count_by` 的键是 String（经由 `Cast.str`），按升序排列；NULL 和 `""` 共用键 `""`。带有 `limit` / `offset` 时，`count_by`、`sum_*` 和 `increment` 作用于那个窗口，与 `count` 和 `delete_all`（通过子查询）一样。
+- `upsert` 的 `update` 值是 SQL 文本，与 `order_sql` 一样：绝不要用请求数据来构造它们。空的 `update` 相当于 `DO NOTHING`。`upsert` 和 `increment` 不加载模型，也不运行验证或回调；`upsert` 对每个值做与 `save` 存储时相同的转换，带 `conflict:` 时不填写时间戳。不带 `conflict:` 时，它就是只有一行的 `upsert_all`，接受其 `unique_by:`、`update_only:` 和 `record_timestamps:`（[批量写入](#bulk-writes)）。两种形式都返回写入的行数，而不是 Rails 的结果对象，也不接受 `returning:`。
+- 带有 `limit` / `offset` 时，`increment` 作用于那个窗口，与 `count` 和 `delete_all`（通过子查询）一样。
 - `where_like` 会替你转义文本中的 `\`、`%` 和 `_`，并且是子串匹配（对 ASCII 不区分大小写，与 SQLite 的 LIKE 相同）。前缀搜索需要自己写模式：`Article.all.where_sql("title LIKE ? ESCAPE '\\'", [Cybertrain::Cast.like_escape(q) + "%"])`。
 - 对于手写的 SQL，`Cybertrain::Cast.binds(a, b, c)` 会构造 `execute` 所需的绑定 Array（Time 用存储的 datetime 格式，Date 用 `YYYY-MM-DD`，布尔值为 1/0）：`Cybertrain::DB.with { |c| c.execute(sql, Cybertrain::Cast.binds(id, since)) }`。
 - `Cybertrain::Cast.hash(v)` / `Cast.array(v)` 把解析得到的 JSON 值收窄为 Hash / Array；如果它不是，则返回一个新的空 Hash / Array。它们返回带类型的浅拷贝，而不是 `v` 本身；`Cast.empty_hash` / `Cast.empty_array` 是预置类型的空容器。
 
-### 多列：`pluck` 与 `pick`
+### 列的值：`pluck` 与 `pick`
 
 ```ruby
-Reading.order(:id).pluck(:observed_at, :value)   # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
-Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
+Article.pluck(:id)                                      # => [1, 2, 3]
+Reading.order(:id).pluck(:observed_at, :value)          # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
+Reading.order(:id).pick(:id, :value)                    # => [1, 1.0]，没有则为 nil
+Comment.joins(:article).pluck("articles.title", :body)  # 被连接表的列
+Article.pluck(Arel.sql("LENGTH(title)"))                # 标记过的 SQL
 ```
 
-`pluck` 接受两列或更多列，每行返回一个 Array，每个单元格按其列的类型转换：Integer、Float（float 和 decimal）、`true` / `false`、UTC 的 Time、Date、String（string、text、json 和 binary 列返回存储的文本或字节；加密列返回密文），或 nil。只给一列会抛出 `ArgumentError`，并指向 `pluck_str` / `pluck_int` / `pluck_float` / `ids`：Rails 对一列返回扁平的 Array，对多列返回嵌套的 Array，而一个方法无法两者都返回。`pick` 是第一行（`LIMIT 1`）或 nil。只接受列名；表达式走 `DB.with`。
+与 Rails 一样，`pluck` 对一列返回平的 Array，对多列返回每行一个 Array；`pick` 返回其中的第一个（`LIMIT 1`）或 nil。每个单元格就是该属性的读取方法所返回的值：Integer、Float（float 和 decimal）、`true` / `false`、UTC 的 Time、Date、enum 的标签、加密列的明文，或 nil。`Arel.sql` 的单元格是数据库给出的值。不会生成记录，也不运行回调。不是列的名字会在查询之前抛出 `ArgumentError`。
 
 ### 聚合
 
-| Rails | CyberTrain |
-| --- | --- |
-| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int`（`Integer` 或 nil） |
-| 对 float 或 decimal 的 `maximum(:price)` | `minimum_float`, `maximum_float` |
-| 对[精确的 decimal](#exact-decimals) 的 `sum(:total)`、`maximum(:total)` | `sum_decimal`, `minimum_decimal`, `maximum_decimal`（`BigDecimal`）、`sum_decimal_by` |
-| `maximum(:created_at)` | `minimum_time`, `maximum_time`（UTC 的 Time 或 nil） |
-| `average(:value)` | `average(:value)`（Float 或 nil） |
-| `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)`（还有 `sum_int_by`） |
-| `group(:kind).maximum(:created_at)` | `maximum_time_by(:kind, :created_at)`，上面每个方法都有 `_by` 形式 |
-| `sum("price * quantity")` | `sum_float_sql("price * quantity")`，还有 `minimum_float_sql`、`maximum_float_sql`、`average_sql` |
-| `group(:kind).having("SUM(value) > ?", 2)` | `having_sql("SUM(value) > ?", [2.0]).sum_float_by(:kind, :value)` |
+```ruby
+Article.sum(:views)                     # 没有行时为 0
+Article.maximum(:created_at)            # Time；没有行时为 nil
+Article.average(:views)                 # Float 或 nil
+Article.calculate(:minimum, :views)
+Order.sum(Arel.sql("price * quantity"))
+```
 
-- 名字带上类型，原因与 `pluck_int` 相同：Rails 的 `maximum` 对一列返回 Integer，对另一列返回 Time。
-- `_by` 方法返回 `Hash{String => T}`，键是分组列的值的文本，按升序排列，与 `count_by` 相同；NULL 和 `""` 共用键 `""`。
-- `having_sql` 作用于分组方法；带有它的 relation 调用任何其他读取方法都会抛出异常，带 limit 或 offset 的分组方法也一样。
-- `_sql` 表达式和 `having_sql` 是可信的 SQL，与 `order_sql` 相同。
-- 在 `distinct` 下，聚合读取去重后的输入（`AVG(DISTINCT x)`）；若同时有 limit，窗口就是前 n 个不同的值。
-- 同时涉及表达式*和*分组，或涉及两张表的聚合，用 `DB.with` 编写。
+- `sum`、`minimum` 和 `maximum` 按列的类型返回：Integer、Float，[精确的 decimal](#exact-decimals) 为 BigDecimal，后两个还可以是 Time、Date 或 String。对 enum，`minimum` 和 `maximum` 返回存储的值。
+- `sum` 只接受数值列。布尔列请用 `where(featured: true).count` 计数。
+- 带有 limit 或 offset 的 relation，其 `sum`、`minimum` 和 `maximum` 会抛出异常（[会抛出异常的写法](#forms-that-raise)）。`average` 求的是窗口内各行的平均值，而 Rails 会看所有的行。
+- `average` 接受列名；SQL 请写在 `average_sql("price * quantity")` 中。在 `group` 之后，它与其他聚合一样也接受 `Arel.sql(...)`。
+- 对 `has_many` 或 `has_one` 用了 `includes` 之后，`sum` 和 `average` 与 `pluck` 一样会抛出异常：Rails 在这里会连接该关联，记录有几个子记录，就被计算几次。请用 `preload`，它不改变任何计算。`includes` 之后的 `count(:state)` 与 Rails 一样，数的是不同的值。
+
+### 分组：`group` 与 `having`
+
+```ruby
+Article.group(:state).count                       # => {"draft" => 1, "published" => 3}
+Article.group(:state, :featured).maximum(:views)  # => {["draft", true] => 10, ["published", false] => 200}
+Comment.group(:article).count                     # => {#<Article id: 1> => 2, #<Article id: 3> => 1}
+Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
+Article.group(:state).order(count_all: :desc).limit(3).count
+Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite 的 strftime
+```
+
+- `group` 之后的 `count`、`sum`、`minimum`、`maximum` 和 `average` 返回 Hash，每组一个值。键是该属性的读取方法所返回的值（NULL 为 nil），多列时是这些值的 Array，`belongs_to` 则是记录，由另外一次查询加载。
+- 键的顺序没有保证。请按列或按值排序，值的名字是 `count_all`、`sum_views`、`maximum_created_at`。`limit` 和 `offset` 截取的是组。
+- `where`、`joins`、`order`、`merge` 等可以写在 `group` 之后。scope 和 `includes` 要写在它之前。MySQL 拒绝按未分组的列排序：请去掉 scope 的排序，`Article.recent.reorder(nil).group(:state)`。
+- 分组没有记录，也没有其他读取方法：对它调用 `to_a`、`pluck`、`first` 或 `to_json` 会抛出异常，没有 `group` 的 `having` 也一样。
+- json 列、加密列、多态关联以及不是列的名字会抛出 `ArgumentError`。没有 `regroup`，也不能在一个 String 中给 `group` 写多个列。
+
+### 带类型的读取方法
+
+上面的方法所返回的值，其类型取决于列，所以编译器要到程序运行时才知道。每个方法都另有写明类型的读取方法：
+
+```ruby
+Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   （另有 pluck_str、pluck_float）
+Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
+Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # 按小时分组（SQLite 的 strftime；MySQL 上为 DATE_FORMAT(created_at, '%Y-%m-%dT%H')）
+Stat.where(project_id: 1).sum_int(:calls)                 # 另有 sum_float
+```
+
+| Rails 的名字 | 带类型 |
+| --- | --- |
+| `pluck(:id)` | `ids`, `pluck_int`, `pluck_str`, `pluck_float`, `pluck_decimal` |
+| `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
+| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal`，以及同样结尾的 `maximum_` |
+| `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
+| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by`，最小值和最大值的方法也都有 `_by` 形式 |
+| `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`；`having_sql(text, [2.0])` 是较早的名字 |
+
+- 平时请用 Rails 的名字。以下情况用带类型的方法：这些值要参与大量计算；要处理 limit 或 offset 窗口内的行（`sum_int` 等会对它们求和）；键用文本更合适。
+- `_by` 方法返回 `Hash{String => T}`，键是分组列的值的文本，按升序排列；NULL 和 `""` 共用键 `""`。带 limit 或 offset 时，它们对窗口内的行分组，而 `group(...).limit(3)` 截取的是组；如果还有 `having`，则会抛出异常。
+- `_sql` 表达式和 `having` 是可信的 SQL，与 `order_sql` 相同。
+- 在 `distinct` 下，它们读取去重后的输入（`SUM(DISTINCT x)`）；若同时有 limit，窗口就是前 n 个不同的值。
+- 同时涉及表达式*和*分组的聚合，写作 `group(:kind).sum(Arel.sql("price * quantity"))`，或用 `DB.with`。
 
 ## 表连接（joins）
 
@@ -524,7 +606,7 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 
 - 连接后的 relation 会限定自身的列（`films`.`title`），因此两个表都有的列名不会产生歧义；`where(critiques: { stars: 4 })` 或 `where("critiques.stars" => 4)` 是对被连接表的条件，写在关联名或表名之下，接受 `where` 对模型自身的列所接受的一切。值按该表的列类型转换，它的 json 列和加密列会被拒绝。
 - 连接 `has_many` 时每个匹配产生一行：要让每条记录只出现一次，请加上 `distinct`。
-- `count`、`exists?`、`pluck_*`、`ids`、`page`、`find_each` 和聚合都在连接之上运行。`update_all` 和 `delete_all` 与 Rails 一样通过 `id IN (SELECT ...)` 写入匹配的行。
+- `count`、`exists?`、`pluck`、`ids`、`group`、`page`、`find_each` 和聚合都在连接之上运行。`update_all` 和 `delete_all` 与 Rails 一样通过 `id IN (SELECT ...)` 写入匹配的行。
 
 与 Rails 的不同：
 
@@ -532,7 +614,7 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 - 多态 `belongs_to` 不能连接（Rails 也拒绝）。
 - 被连接表的 Hash 中再写 Hash 会抛出 `ArgumentError`。请直接写更远的那张表：`Film.joins(critiques: :critic).where(critics: { name: "Ann" })`。指回同一张表的关联的 Hash 也是如此：请用字符串写 JOIN 并起别名。
 - 用字符串连接并起了别名的表，其列类型是未知的：值原样绑定，它的 json 列和加密列也不会被拒绝。
-- 不支持读取被连接表的列（`select("films.*, critiques.stars")` 或对它们 `pluck`）。
+- 不支持把被连接表的列读入记录（`select("films.*, critiques.stars")`）。`pluck`、`group` 和聚合可以使用它们：`Film.joins(:critiques).pluck(:title, "critiques.stars")`。
 
 ## 批量写入
 
@@ -617,7 +699,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` 接受 `true`、`false` 或一个子句（`lock("FOR SHARE")`）；`lock!` 与 Rails 一样拒绝有待保存变更的记录。`with_lock` 会加入已经打开的事务。对加了锁的 relation，每个加载记录的方法都会锁住这些行：`to_a`、`first`、`last`、`take`、`find` 和 `find_by`。
+`lock` 接受 `true`、`false` 或一个子句（`lock("FOR SHARE")`）；`lock!` 与 Rails 一样拒绝有待保存变更的记录。`with_lock` 会加入已经打开的事务。对加了锁的 relation，读取行的方法会锁住这些行：`to_a`、`first`、`last`、`take`、`find`、`find_by`、`find_each`、`pluck`、`pick`、`ids`、`exists?`、`any?`、`empty?`、`include?`、`in_batches` 和 `keyset_page`。`count`、`sum` 等聚合以及 `group` 不加锁。
 
 与 Rails 的不同：
 
@@ -842,7 +924,7 @@ end
 
 `encrypts` 指定 string 或 text 列（text 更合适：存储的密文比文本长）。生成的模型在写入行时加密该值，读取时解密，所以 `account.api_key` 是明文，而表中存的是 `1:` 后接随机 nonce、AES-256-GCM 密文及其标签的 Base64。同一个值保存两次会得到不同的密文，因此该列无法搜索：
 
-- `where`、`where_like`、`where_between`、`update_all`、`increment`、`upsert`、`uniqueness` 和批量写入都会拒绝它（`ArgumentError`）；`pluck` 返回密文。
+- `where`、`where_like`、`where_between`、`update_all`、`increment`、`upsert`、`uniqueness`、`minimum`、`maximum`、`group` 和批量写入都会拒绝它（`ArgumentError`）。`pluck` 和 `pick` 返回明文，`pluck_str` 返回密文。
 - `to_json` 和 `as_json` 包含解密后的文本，与 Rails 相同；不要把这一列放进页面输出的内容。
 - 存储的空值读作 `""`，所以用 `default: "''"` 添加的 NOT NULL 列在其各行重新保存之前也能读取。
 - fixture 给这一列写入它的文本，加载 fixture 时该行以加密形式存储（见 [Fixtures](testing.md#fixtures)）。
@@ -944,8 +1026,8 @@ user.status_published?        # prefix: true 把属性名放在前面
 Symbol 或 String 形式的标签，或存储的值；空值（nil、false、"" 或只有空格）为 nil，其他值抛出
 `ArgumentError`（`'owner' is not a valid role`）。`where`、`find_by`、
 `where.not`、`update_all`、批量写入和 fixtures（`role: administrator`）也接受
-标签（nil 即 NULL，不是标签的值同样抛出 `ArgumentError`，而 Rails 会与 NULL 比较），`attributes`、`as_json`、`pluck`、`pluck_str` 和 `count_by` 返回标签；
-`pluck_int` 返回存储的整数。
+标签（nil 即 NULL，不是标签的值同样抛出 `ArgumentError`，而 Rails 会与 NULL 比较），`attributes`、`as_json`、`pluck`、`pluck_str`、`count_by` 以及 `group` 的键都是标签；
+`pluck_int`、`minimum` 和 `maximum` 返回存储的整数。
 
 每个标签 `x` 得到 `x?`、`x!`（赋值后 `save!`）以及作用域 `x` 和 `not_x`。选项
 与 Rails 相同：`prefix:` 和 `suffix:`（`true` 表示属性名，也可以是一个单词：
@@ -1040,7 +1122,7 @@ end
 `params.page_number` 是从 1 开始的 `page` 参数，缺失或不是数字时为 1，并被限制在 `1..max_page` 范围内（`config.max_page`，默认 10000，`CYBERTRAIN_MAX_PAGE`）；它从不把长度不受限的文本交给 `String#to_i`，后者在 Spinel 下超过 2**63-1 时会抛出 `RangeError`。`params.int(:per, default: 20,
 min: 1, max: 100)` 对任意键进行同样有界的读取（可选的 `-` 加上最多 18 位数字，否则取默认值；限制在 `min..max` 范围内）。
 
-`relation.page(n, per: 50)` 在 relation 上设置 `LIMIT per OFFSET (n - 1) * per`（会替换之前的 `limit`/`offset`，所以请最后调用它），以同样的方式限制 `n`，因此偏移量永远不会超过 `(max_page - 1) * per`，并返回一个 `Cybertrain::Page`：`number`、`per`、`row_offset`、`next?`（在窗口上用一条 `SELECT 1 ... LIMIT per + 1` 查询得出，不使用 `COUNT(*)`）、`prev?`、`next_number`、`prev_number`。行仍然留在 relation 上，所以 `articles.to_a` 以带类型的 `Article` 数组给出它们，模板循环的就是这个数组；`per` 超出 1..1000 时会引发 `ArgumentError`。
+`relation.page(n, per: 50)` 在被调用的 relation 自身上设置 `LIMIT per OFFSET (n - 1) * per`（会替换之前的 `limit`/`offset`，所以请最后调用它；`articles.dup.page(n)` 会让 `articles` 保持完整），以同样的方式限制 `n`，因此偏移量永远不会超过 `(max_page - 1) * per`，并返回一个 `Cybertrain::Page`：`number`、`per`、`row_offset`、`next?`（在窗口上用一条 `SELECT 1 ... LIMIT per + 1` 查询得出，不使用 `COUNT(*)`）、`prev?`、`next_number`、`prev_number`。行仍然留在 relation 上，所以 `articles.to_a` 以带类型的 `Article` 数组给出它们，模板循环的就是这个数组；`per` 超出 1..1000 时会引发 `ArgumentError`。
 
 `paginate @page, path` 渲染 `<nav class="pager">`，其中有 “Newer” 链接（`rel="prev"`）、“Page N” 和 “Older” 链接（`rel="next"`），没有对应页面时相应的链接会省略；这些链接保留当前的查询字符串，只替换 `page`（第 1 页时去掉它），并重新编码和转义，所以搜索或筛选条件在翻页后仍然保留；而带有自己查询字符串的路径（`"/search?q=x"`）则改用它自己的查询字符串。
 

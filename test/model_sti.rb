@@ -71,6 +71,17 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
 end
 
+test "a subclass's kept relation stays as it was after each query on it" do
+  kept = Admin.where("level > 1")
+  sql = kept.to_sql
+  assert_equal ["Sam:super admin"], names(kept.named("Sam"))
+  assert_equal ["Ada:admin"], names(kept.where(name: "Ada").limit(1))
+  assert_equal ["Ada:admin", "Sam:super admin"], names(kept.senior.order(:id))
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", kept.unscoped.to_sql
+  assert_equal sql, kept.to_sql
+  assert_equal ["Ada:admin", "Sam:super admin"], names(kept.order(:id))
+end
+
 test "a subclass keeps its class condition through unscoped, reorder and merge" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", Admin.unscoped.to_sql
   assert_equal ["Ada:admin", "Sam:super admin"], names(Admin.where(name: "Sam").limit(1).unscoped.order(:id))
@@ -270,4 +281,15 @@ test "delegated_type takes types: first, as a literal list, then dependent: :des
 end
 
 # cybertrain-test: standalone -- its fixture defines User, Note and Admin, which other fixtures define too (D143)
+test "a relation as a list: each record of its own class, and include? by the class asked" do
+  users = User.order(:id)
+  assert_equal ["user", "admin", "super admin", "guest"], users.map { |u| u.kind }
+  assert_equal ["Ada", "Sam"], users.select { |u| u.is_a?(Admin) }.map(&:name)
+  assert_equal ["Uma", "Ada"], users.first(2).map(&:name)
+  assert_equal ["Sam"], Admin.order(:id).last(1).map(&:name)
+  ada = Admin.find_by(name: "Ada")
+  assert_equal [true, true, false], [User.all.include?(ada), Admin.all.include?(ada), SuperAdmin.all.include?(ada)]
+  assert_equal [2, 1], [Admin.all.reject { |u| u.level > 9 }.size, SuperAdmin.all.group_by(&:kind).size]
+end
+
 Cybertrain::Test.run!

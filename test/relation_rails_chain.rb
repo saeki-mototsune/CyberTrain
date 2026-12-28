@@ -295,16 +295,16 @@ end
 
 test "unscope takes off the parts named, and where: only the conditions on that column" do
   rel = Film.where(title: "Alpha", year: 1999).where("id < ?", 9).order(:id).limit(1).offset(0)
-  rel.unscope(where: :year)
+  rel = rel.unscope(where: :year)
   assert_equal "SELECT * FROM `films` WHERE `title` = ? AND (id < ?) ORDER BY `id` LIMIT 1", rel.to_sql
   assert_equal ["Alpha", 9], rel.binds
   assert_equal 0, rel.build.year.to_i
   assert_equal "Alpha", rel.build.title
-  rel.unscope(:order, :limit, where: [:title, :year])
+  rel = rel.unscope(:order, :limit, where: [:title, :year])
   assert_equal "SELECT * FROM `films` WHERE (id < ?)", rel.to_sql
   assert_equal [9], rel.binds
   assert_equal "SELECT * FROM `films`", rel.unscope(:where).to_sql
-  assert_equal [], rel.binds
+  assert_equal [], rel.unscope(:where).binds
   assert_equal "SELECT * FROM `films`",
                Film.select(:title).joins(:studio).left_joins(:critiques).offset(2).lock.includes(:studio)
                    .unscope(:select, :joins, :left_outer_joins, :offset, :lock, :includes).to_sql
@@ -515,7 +515,8 @@ test "binds stay in step through a subquery, or, a merge and what takes conditio
   assert_equal [1, 3], sorted_ids(rel)
   # A joined table's conditions with a subquery between them.
   joined = Film.joins(:critiques).where(critiques: { stars: 1 }).where(id: inner).where(critiques: { approved: true })
-  assert_equal [2, 5, 1, 5], joined.rewhere(critiques: { stars: 5 }).binds
+  joined = joined.rewhere(critiques: { stars: 5 })
+  assert_equal [2, 5, 1, 5], joined.binds
   assert_equal [1], film_ids(joined)
 end
 

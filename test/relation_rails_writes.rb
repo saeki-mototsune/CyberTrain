@@ -460,7 +460,7 @@ test "count of a column leaves the NULLs out" do
   Critique.create!(film_id: 1, critic_id: 1)
   assert_equal [1, 2], [Film.joins(:critiques).count("critiques.stars"), Film.joins(:critiques).count(:year)]
   assert_equal 1, Film.joins(:critiques).distinct.count("films.id")
-  refused("count: \"year; x\" is not a column name (mark SQL as such: count(Arel.sql(\"...\")))") do
+  refused("count: \"year; x\" is not a column name (mark raw SQL as such: count(Arel.sql(\"...\")))") do
     Film.count("year; x")
   end
 end

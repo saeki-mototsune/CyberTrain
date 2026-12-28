@@ -33,7 +33,8 @@ test "a scope's lambda in every spelling" do
     assert_equal "  def self.by(a, b = 2) = all.by(a, b)\n", ModelForms.class_text([line])
   end
   assert_equal "  def by(it) = (where(a: it))\n", ModelForms.scope_text(["scope :by, -> { where(a: it) }"])
-  assert_equal "  def every = (self)\n", ModelForms.scope_text(["scope :every, -> { }"])
+  assert_equal "  def every = (dup)\n", ModelForms.scope_text(["scope :every, -> { }"])
+  assert_equal "  def every = (dup)\n", ModelForms.scope_text(["scope :every, -> { self }"])
 end
 
 test "a scope's parameters are passed on by the class's method" do
@@ -45,31 +46,21 @@ end
 test "a scope over several lines, with a body that may be nil or returns" do
   lines = ["scope :by, ->(sort) do", "  case sort", "  when \"new\" then order(id: :desc)", "  when \"old\"",
            "    order(:id)", "  end", "end"]
-  assert_equal "  def by(sort) = ((case sort; when \"new\" then dup.order(id: :desc); when \"old\"; dup.order(:id); end) || self)\n",
+  assert_equal "  def by(sort) = ((case sort; when \"new\" then order(id: :desc); when \"old\"; order(:id); end) || dup)\n",
                ModelForms.scope_text(lines)
-  assert_equal "  def by(a) = ((dup.where(a: a) if a) || self)\n", ModelForms.scope_text(["scope :by, ->(a) { where(a: a) if a }"])
-  assert_equal "  def one = ((dup.limit(1).first) || self)\n", ModelForms.scope_text(["scope :one, -> { limit(1).first }"])
-  assert_equal "  def by__scope(a, b: 1) = (return if a.nil?; dup.where(a: a, b: b))\n" \
-               "  def by(a, b: 1) = by__scope(a, b: b) || self\n",
+  assert_equal "  def by(a) = ((where(a: a) if a) || dup)\n", ModelForms.scope_text(["scope :by, ->(a) { where(a: a) if a }"])
+  assert_equal "  def one = ((limit(1).first) || dup)\n", ModelForms.scope_text(["scope :one, -> { limit(1).first }"])
+  assert_equal "  def by__scope(a, b: 1) = (return if a.nil?; where(a: a, b: b))\n" \
+               "  def by(a, b: 1) = by__scope(a, b: b) || dup\n",
                ModelForms.scope_text(["scope :by, lambda { |a, b: 1|", "  next if a.nil?", "", "  where(a: a, b: b)", "}"])
   assert_equal "  def by(a) = (where(a: a.map { |x| next 1 if x; 2 }))\n",
                ModelForms.scope_text(["scope :by, ->(a) { where(a: a.map { |x| next 1 if x; 2 }) }"])
 end
 
-test "each query a scope's body starts is of a copy of the relation" do
-  [["where(a: 1).or(where(b: 2))", "((dup.where(a: 1).or(dup.where(b: 2))) || self)"],
-   ["where(a: 1)", "(where(a: 1))"],
-   ["all", "(dup)"],
-   ["[1].map { |x| where(id: x) }.reduce(:or)", "(([1].map { |x| dup.where(id: x) }.reduce(:or)) || self)"],
-   ["[1].sum { |x| where(id: x).count }", "([1].sum { |x| dup.where(id: x).count })"],
-   ["where(id: [1].map { |x| x + 1 })", "(where(id: [1].map { |x| x + 1 }))"],
-   ["r = where(id: 1) while X", "((r = dup.where(id: 1) while X) || self)"],
-   ["all.where(a: 1).limit(2)", "(dup.where(a: 1).limit(2))"],
-   ["merge(self)", "(dup.merge(dup))"],
-   ["puts(1); where(a: format(\"x\"), b: [Post.count])", "(puts(1); where(a: format(\"x\"), b: [Post.count]))"],
-   ["where(\"a\" => usual)", "(dup.where(\"a\" => dup.usual))"],
-   ["where(id: where(a: 1).select(:id))", "(dup.where(id: dup.where(a: 1).select(:id)))"],
-   ["x = where(a: 1); y = 2; x.or(where(b: y))", "((x = dup.where(a: 1); y = 2; x.dup.or(dup.where(b: y))) || self)"]].each do |body, code|
+test "a scope's body is written as it is, all and self included" do
+  [["where(a: 1).or(where(b: 2))", "((where(a: 1).or(where(b: 2))) || dup)"], ["all", "(all)"],
+   ["merge(self)", "(merge(self))"], ["where(id: where(a: 1).select(:id))", "(where(id: where(a: 1).select(:id)))"],
+   ["x = where(a: 1); x.or(where(b: 2))", "((x = where(a: 1); x.or(where(b: 2))) || dup)"]].each do |body, code|
     assert_equal "  def top = #{code}\n", ModelForms.scope_text(["scope :top, -> { #{body} }"])
   end
 end
@@ -92,6 +83,10 @@ test "a scope calls the class's methods" do
   assert_equal "app/models/post.rb:3: scope :top calls usual, a method of the class, which Rails runs within the " \
                "relation's conditions; make usual a scope, or write Post.usual when it needs none of them", msg
   assert_equal 1, ModelForms.scopes(["def self.usual(n) = where(a: n)", "scope :top, ->(usual) { where(a: usual) }"]).size
+  # A name the relation has for its records, which no scope may take.
+  msg = assert_raises("ModelScan::Error") { ModelForms.scopes(["def self.filter(n) = where(a: n)", "scope :top, ->(n) { filter(n).limit(1) }"]) }
+  assert_equal "app/models/post.rb:3: scope :top calls filter, a method of the class, but in a scope that is the " \
+               "relation's own filter, which reads its records; write Post.filter, or give the method another name", msg
 end
 
 test "what a scope cannot be is refused by name" do

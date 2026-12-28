@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: defe8828cf1b5a8d450b563f990fe45563a06ae2876fdf9f5aee2c4e87a2c8b3
+source_sha256: d8f2dea903b0bddc41fcfb3a1e271743519744699dc25698e73aa075a1fed1e9
 ---
 # 関連付けと継承
 
@@ -24,7 +24,7 @@ class Comment < ApplicationRecord
 end
 ```
 
-- `has_many` は子のリレーションを返すので、つなげられます：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。Array が要るなら `.to_a` を付けます。テンプレートはそのまま Array として繰り返します。
+- `has_many` は子のリレーションを返すので、つなげられます：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。一覧のメソッド（`map`、`first(3)`、[一覧としてのレコード](models.md#the-records-as-a-list)）も使えます。Array が要るなら `.to_a` を付けます。テンプレートはそのまま Array として繰り返します。
 - Rails と同じく `has_many` に書き込めます：`@article.comments.build(body: "x")`、`create`、`create!` は記事のキーから始まります（どのリレーションでも `where` の等号の値から：`Article.where(draft: true).build`）。`find_or_create_by` と `first_or_create` も同じです。`@article.comments << comment` はキーを入れてコメントを保存します。`@article.comments.delete(comment)` は `dependent: :destroy` なら destroy、`:delete_all` なら delete し、それ以外はキーを NULL にします。`@article.comment_ids` は id を読みます。Rails との違い：まだ保存していない記事への `<<` は `ArgumentError` になり（Rails は保存を待ちます）、`<<` はコメントが不正でもリレーションを返し、`delete` は nil を返します（`docs/design.md` D152）。
 - `has_one` は子を一つ読み（複数あれば id で最初のもの）、なければ nil です。外部キーが作るはずの `has_many` の代わりになります。
 - `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。Rails と同じく書き込みもできます：`comment.article = article`（と `Comment.new(article: article)`、`create`、`update`）はキーを設定してレコードを覚え、nil はキーを消します。別のモデルのレコードには `ArgumentError` を上げます。親は先に保存してください。Rails と違い、コメントを保存しても親は保存されず、保存前の親の id は 0 で、`optional: true` ならその 0 がそのまま行に保存されます。リクエストから来た属性では、`article` の下のテキストは無視されます。`article_id` を permit してください。条件にもレコードを書けます：`where(article: article)`。記事の Array や記事のリレーションも渡せます（[条件と検索](models.md#conditions-and-finders)）。モデルのファイルに `def article=` があれば、生成されたものに代わります（`docs/design.md` D230）。
@@ -165,7 +165,9 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（と同じものの `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら二回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。`first`、`last`、`find`、`find_by`、`find_by!` は読み込んだ一件のレコードについて、`find_each` は一括ごとに先読みします。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`count` と `exists?` はクエリを実行し、つなぐメソッド（`where`、`order` など）は先読みを捨てて普通にクエリします。先読みした子には親が設定されません（`comment.article` は読みに行きます。下のように一緒に先読みもできます）。
+`includes(*names)`（と、読み込みについては同じ `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら二回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。`first`、`last`、`find`、`find_by`、`find_by!` は読み込んだ一件のレコードについて、`find_each` は一括ごとに先読みします。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`map`、`select { }` などの一覧のメソッドと、ふつうのカラムの `pluck` も同じです。`count`、`ids`、`exists?`、`sum(:stars)` はクエリを実行します。つなぐメソッド（`where`、`order` など）が返すリレーションもクエリしますが、`article.comments` 自体は先読みしたレコードを持ち続けます。先読みした子には親が設定されません（`comment.article` は読みに行きます。下のように一緒に先読みもできます）。
+
+`preload` と `includes` は計算で違いが出ます。Rails の `includes` がそこでテーブルを結合するのと同じです：`Article.includes(:comments).pluck(:id)` は例外になり、`Article.preload(:comments).pluck(:id)` はなりません（[集計](models.md#aggregates)）。
 
 `eager_load(*names)` は、`includes` に加えて関連付けごとに LEFT OUTER JOIN を行うもので、そのテーブルを条件や並び順に使えます：`Article.eager_load(:comments).where(comments: { approved: true })`。記事はそれぞれ一度だけ読み込まれ、その `comments` にはすべてのコメントが入ります。Rails がここで読み込むのは、一致したものだけです。`includes` 自体は、`references` を付けても結合しません。入れ子の名前は先読みされるだけで結合されず、ポリモーフィックな `belongs_to` は例外になります。
 
@@ -178,7 +180,7 @@ Article.includes(:author, comments: { author: :profile })  # 五回
 Comment.preload(article: { author: :profile })             # 四回
 ```
 
-段ごとに、その上のレコードの数によらずクエリが一回増えます（SQLite が一つの文に束縛できる数より id が多い段では、id のかたまりごとに一回）。すべての記事のコメント、次にそのコメントすべての著者、という具合です。読み込むものがない段（コメントがない、親がすべて nil）はクエリを実行しません。同じリレーションへの二度目の `includes` は一度目に足されます。その段のモデルの関連付けでない名前は、`includes` を呼んだときに、どのクエリよりも前に `ArgumentError`（`unknown association nope for Comment`）になります。検査は実行時で、ジェネレーターは行いません（`docs/design.md` D95）。ポリモーフィックな `belongs_to` の下では親の型ごとにクエリが一回増え、その下の名前は `as:` で宣言したすべての型の関連付けでなければなりません。[through の関連付け](#through-associations)もほかと同じようにネストでき、その段はクエリ二回です。
+段ごとに、その上のレコードの数によらずクエリが一回増えます（SQLite が一つの文に束縛できる数より id が多い段では、id のかたまりごとに一回）。すべての記事のコメント、次にそのコメントすべての著者、という具合です。読み込むものがない段（コメントがない、親がすべて nil）はクエリを実行しません。続けてつないだ二度目の `includes` は一度目に足されます。その段のモデルの関連付けでない名前は、`includes` を呼んだときに、どのクエリよりも前に `ArgumentError`（`unknown association nope for Comment`）になります。検査は実行時で、ジェネレーターは行いません（`docs/design.md` D95）。ポリモーフィックな `belongs_to` の下では親の型ごとにクエリが一回増え、その下の名前は `as:` で宣言したすべての型の関連付けでなければなりません。[through の関連付け](#through-associations)もほかと同じようにネストでき、その段はクエリ二回です。
 
 ## ネストした属性
 

@@ -8,12 +8,22 @@ require "json"
 # runs: over twice as many records, one it reports runs as many more, and one
 # it is silent about runs no more (support/check_queries.rb).
 
+# A line of a probe is there for the query that it does not run.
+CheckApp.leave_out "relation-result-unused"
+
 QUERIES = File.join(__dir__, "support/check_queries.rb")
 
 # Code that runs a query for each record. The second value is the line once
 # the finding's first fix is made, nil for one without an edit.
 MANY = {
   "Message.all.to_a.each { |m| m.user.name }" => "Message.all.includes(:user).to_a.each { |m| m.user.name }",
+  "Message.all.map { |m| m.user.name }" => "Message.all.includes(:user).map { |m| m.user.name }",
+  "Message.chronological.sort_by { |m| m.user.name }" => "Message.includes(:user).chronological.sort_by { |m| m.user.name }",
+  "Message.all.select { |m| m.boosts.to_a.any? }" => "Message.all.includes(:boosts).select { |m| m.boosts.to_a.any? }",
+  "Message.all.reverse.each { |m| m.user.name }" => "Message.all.includes(:user).reverse.each { |m| m.user.name }",
+  "Message.all.first(100).each { |m| m.user.name }" => nil,
+  "Message.all.any? { |m| m.user.name == \"nobody\" }" => nil,
+  "Room.find(1).messages.map { |m| m.user.name }" => "Room.find(1).messages.includes(:user).map { |m| m.user.name }",
   "Message.chronological.each { |m| m.boosts.to_a }" => "Message.includes(:boosts).chronological.each { |m| m.boosts.to_a }",
   "Room.map_users" => nil,
   "Room.find(1).messages.to_a.map { |m| m.user.name }" => "Room.find(1).messages.includes(:user).to_a.map { |m| m.user.name }",
@@ -57,7 +67,23 @@ MANY = {
   "Room.includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }" =>
     "Room.includes(messages: :room).includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }",
   "Message.all.to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }" =>
-    "Message.all.includes(:user).to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }"
+    "Message.all.includes(:user).to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }",
+  # A chain method answers another relation: this one loads nothing more, and
+  # is as long as it was.
+  "all = Message.all; all.includes(:user); all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.includes(:user); all.to_a.each { |m| m.user.name }",
+  "all = Message.order(:id); some = all.includes(:user); some.to_a.size; all.to_a.each { |m| m.user.name }" =>
+    "all = Message.includes(:user).order(:id); some = all.includes(:user); some.to_a.size; all.to_a.each { |m| m.user.name }",
+  "all = Message.all; few = all.limit(3); few.to_a.size; all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); few = all.limit(3); few.to_a.size; all.to_a.each { |m| m.user.name }",
+  "all = Message.all; all.with_user; all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.with_user; all.to_a.each { |m| m.user.name }",
+  "all = Message.all; all.merge(Message.includes(:user)); all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.merge(Message.includes(:user)); all.to_a.each { |m| m.user.name }",
+  "all = Message.all; all.find_by(id: 1); all = all.where(\"id > 0\") if ENV.key?(\"PATH\"); all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.find_by(id: 1); all = all.where(\"id > 0\") if ENV.key?(\"PATH\"); " \
+    "all.to_a.each { |m| m.user.name }",
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; b = b.where(\"id > 0\") if ENV.key?(\"PATH\"); b.to_a.size }" => nil
 }.freeze
 
 # Code that runs as many queries over any number of records.
@@ -78,6 +104,12 @@ FEW = [
   "Message.limit(3).to_a.each { |m| m.user.name }",
   "Message.limit(3).each { |m| m.user.name }",
   "Message.all.to_a.first(3).each { |m| m.user.name }",
+  "Message.all.first(3).each { |m| m.user.name }",
+  "Message.first(3).map { |m| m.user.name }",
+  "Message.all.last(2).each { |m| m.user.name }",
+  "Message.includes(:user).map { |m| m.user.name }",
+  "Message.all.map(&:user_id)",
+  "Message.includes(:boosts).map { |m| m.boosts.map(&:content) }",
   "Message.all.to_a.take(2).each { |m| m.user.name }",
   "Message.all.to_a.each { |m| m.user_id }",
   "Room.ordered.to_a.each { |r| r.messages_count }",
@@ -98,7 +130,12 @@ FEW = [
   "Message.all.to_a.each do |m|\n      next unless m.id == 1\n\n      m.user.name\n    end",
   "Message.all.to_a.each do |m|\n      case m.id\n      when 1 then m.boosts.size\n      end\n    end",
   "Message.all.to_a.each { |m| Probe.title(m) }",
-  "Message.joins(:user).where(users: { name: \"User 1\" }).to_a.each { |m| m.body }"
+  "Message.joins(:user).where(users: { name: \"User 1\" }).to_a.each { |m| m.body }",
+  # What was chained from an association leaves the association loaded.
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; newest = b.order(id: :desc); newest.to_a.size if m.id == 1; b.to_a.size }",
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; b.order(id: :desc); b.to_a.size }",
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; b.includes(:user); b.to_a.size }",
+  "all = Message.all; some = all.includes(:user); all.to_a.size; some.to_a.each { |m| m.user.name }"
 ].freeze
 
 EXTRA = {

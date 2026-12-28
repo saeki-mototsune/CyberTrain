@@ -58,10 +58,11 @@ module Cybertrain
             keys(name)
             Types::Framework.columns(name, @on, @given.positional.size).each do |at|
               node = @given.positional[at]
-              column(node) unless name == "count" && Classes.literal(node) == "all"
+              column(node) unless %w[count calculate].include?(name) && Classes.literal(node) == "all"
             end
             @given.positional.each { |node| order_term(node) } if ORDERS.include?(name)
             associations(name) if ASSOCIATIONS.key?(name)
+            late_scope if name == "group"
           end
 
           private
@@ -80,13 +81,13 @@ module Cybertrain
           CREATING = %w[create_or_find_by create_or_find_by!].freeze
           # Those that compare an encrypted column, or write one.
           ENCRYPTED = (COMPARING - CREATING + %w[where_like where_between in_order_of increment update_all
-                                                 update_counters]).freeze
-          JSON = (COMPARING - CREATING + %w[where_between in_order_of]).freeze
+                                                 update_counters sum minimum maximum group]).freeze
+          JSON = (COMPARING - CREATING + %w[where_between in_order_of sum minimum maximum group]).freeze
+          # Those that also take a column of a joined table by its bare name.
+          CALCULATING = %w[pluck pick sum minimum maximum calculate count group].freeze
           ORDERS = %w[order reorder].freeze
           # Those that read an exact_decimal column's cells as numbers.
           INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
-          PLUCKS = { string: "pluck_str", text: "pluck_str", integer: "pluck_int", bigint: "pluck_int",
-                     float: "pluck_float", decimal: "pluck_float" }.freeze
 
           def span(place) = @use.source.span(place)
 
@@ -235,8 +236,38 @@ module Cybertrain
             real = @models.unaliased(@model, name)
             return refused_column(node, real) if known?(real, columns.keys)
             return association_key(node, name, value) if value && @models.association(@model, name)
+            return @findings.leave_unjudged if CALCULATING.include?(@use.name) && elsewhere?(name)
+            return if group_value?(name)
 
             missing(node, name, @models.column_names(@model), "#{@model} has no column \"#{name}\"", value)
+          end
+
+          # What a grouped calculation's value is called, for an order to go by.
+          VALUE = /\A(?:count|sum|minimum|maximum|average)_\w+\z/
+
+          def group_value?(name) = ORDERS.include?(@use.name) && name.match?(VALUE) && @unasked.grouped?
+
+          # What group answers is no relation, so it has no scope.
+          def late_scope
+            call = @unasked.scope_on_group or return
+            unsupported(call.message_loc, "#{call.name} after group: what group answers has no scopes",
+                        [Fix.hint("call #{call.name} before group")])
+          end
+
+          # Whether a calculation may find the name in a joined table, or takes
+          # it as an association's: group(:author).
+          def elsewhere?(name)
+            return true if @use.name == "group" && @models.association(@model, name)&.kind == :belongs_to
+
+            node = @use.node.receiver
+            while node.is_a?(Prism::CallNode)
+              name = node.name.to_s
+              return true if JOINING.include?(name) || name == "eager_load" || @models.scope?(@model, name)
+
+              node = node.receiver
+            end
+            # An association or a variable may have joined one.
+            !node.nil? && !node.is_a?(Prism::ConstantReadNode)
           end
 
           def missing(node, name, names, message, value)
@@ -334,7 +365,7 @@ module Cybertrain
           end
 
           def order_column(node, name)
-            return if known?(name, @models.column_names(@model)) || @app.types.asked?(name)
+            return if known?(name, @models.column_names(@model)) || @app.types.asked?(name) || group_value?(name)
 
             at = node.content_loc.slice.index(/(?<!\w)#{name}(?!\w)/)
             near = Check.similar(name, @models.column_names(@model))
@@ -418,9 +449,10 @@ module Cybertrain
 
           def forms(name)
             case name
-            when "pluck", "pick" then few_columns(name)
+            when "pluck", "pick", "group" then no_column(name)
             when "where", "having_sql" then condition(name)
             when "select" then empty_select
+            when "find" then empty_find
             when "update_all", "update_columns" then no_attributes(name)
             end
           end
@@ -483,29 +515,10 @@ module Cybertrain
             !names.nil? && names.all? { |name| columns.key?(name) }
           end
 
-          def few_columns(name)
-            given = @given.positional
-            return if given.size > 1
+          def no_column(name)
+            return if @given.positional.any?
 
-            column = given.first && Classes.literal(given.first)
-            rename = name == "pluck" && pluck(column)
-            fixes = []
-            if rename == "ids" && @use.node.closing_loc
-              from = span(@use.node.message_loc).from
-              fixes << Fix.replace("use ids", Span.new(@use.source.file, from, span(@use.node.closing_loc).to), "ids")
-            elsif rename
-              fixes << Fix.replace("use #{rename}", span(@use.node.message_loc), rename)
-            end
-            fixes << Fix.hint("use pluck_str, pluck_int, pluck_float or ids for one column") if fixes.empty?
-            unsupported(@use.node.message_loc, "#{name} takes two or more columns", fixes)
-          end
-
-          def pluck(column)
-            return nil if column.nil?
-            return "ids" if column == "id"
-            return "pluck_str" if @models.table(@model).enums.any? { |enum| enum.enum_attr == column }
-
-            PLUCKS[columns[column]]
+            unsupported(@use.node.message_loc, "#{name} takes the names of columns", [Fix.hint("name at least one")])
           end
 
           def condition(name)
@@ -529,15 +542,16 @@ module Cybertrain
           end
 
           def empty_select
-            return if @given.positional.any?
+            return if @given.positional.any? || @use.node.block
 
-            fixes = [Fix.hint("name the columns to load")]
-            if @use.node.block && @use.node.call_operator_loc
-              at = span(@use.node.call_operator_loc).from
-              how = @on == :class ? ".all.to_a" : ".to_a"
-              fixes = [Fix.replace("choose among the loaded records", Span.new(@use.source.file, at, at), how)]
-            end
-            unsupported(@use.node.message_loc, "select takes the names of columns, not a block", fixes)
+            unsupported(@use.node.message_loc, "select takes the names of columns, or a block",
+                        [Fix.hint("name the columns to load")])
+          end
+
+          def empty_find
+            return if @use.node.arguments || @use.node.block
+
+            unsupported(@use.node.message_loc, "find takes an id, or a block", [instead("find")])
           end
 
           def no_attributes(name)
@@ -555,19 +569,9 @@ module Cybertrain
             unsupported(place, "#{name} #{problem.words}", [instead(name)])
           end
 
-          def instead(name)
-            given = @given.positional
-            if name == "first" && given.size == 1 && @use.node.closing_loc
-              at = span(@use.node.closing_loc).to
-              return Fix.new("use limit(...).to_a", nil,
-                             [Edit.new(span(@use.node.message_loc), "limit"),
-                              Edit.new(Span.new(@use.source.file, at, at), ".to_a")])
-            end
-            Fix.hint(INSTEAD.fetch(name, "call it with the arguments it takes"))
-          end
+          def instead(name) = Fix.hint(INSTEAD.fetch(name, "call it with the arguments it takes"))
 
           INSTEAD = {
-            "last" => "use order(id: :desc).limit(n).to_a.reverse",
             "find" => "write find(id) or find(ids)", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze

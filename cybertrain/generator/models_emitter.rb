@@ -401,8 +401,8 @@ module Cybertrain
         # An association's record, which where takes for its key.
         joined = calls.any? { |c| c.rule_use == :within && plans.any? { |plan| plan.name == c.rule_method } }
         read = joined ? "scope_value__rule(name)" : "read_attribute(name)"
-        "\n#{src.sub("rel.where({ scope_attr => scope_value }) unless scope_attr.nil?",
-                     "scopes.each { |name| rel.where({ name => #{read} }) }")}"
+        "\n#{src.sub("rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?",
+                     "scopes.each { |name| rel = rel.where({ name => #{read} }) }")}"
       end
 
       # `unique_value_taken?(attr, value, scope_attr, scope_value,
@@ -429,13 +429,13 @@ module Cybertrain
         # An exact_decimal has no letter case, and its cells are counts.
         exact = exact_columns(table).empty? ? "" : " || rel.exact_scale(attr.to_s) >= 0"
         src << "    if case_sensitive || value.nil?#{exact}\n"
-        src << "      rel.where({ attr => value })\n"
+        src << "      rel = rel.where({ attr => value })\n"
         src << "    else\n"
         src << "      column = Cybertrain::Relation.checked_column(\"uniqueness\", attr)\n"
-        src << "      rel.where_sql(\"LOWER(\#{column}) = LOWER(?)\", [value])\n"
+        src << "      rel = rel.where_sql(\"LOWER(\#{column}) = LOWER(?)\", [value])\n"
         src << "    end\n"
-        src << "    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?\n"
-        src << "    rel.where.not(id: exclude_id) unless exclude_id == 0\n"
+        src << "    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?\n"
+        src << "    rel = rel.where.not(id: exclude_id) unless exclude_id == 0\n"
         src << "    rel.exists?\n"
         src << "  end\n"
         src
@@ -568,17 +568,18 @@ module Cybertrain
       # `def recent = (order(created_at: :desc))`: the scope's parameters and
       # body; the body runs with the relation as receiver. The parentheses
       # keep a body holding `;`, `and` or `or` inside the endless method. A
-      # body that may answer nil leaves the relation as it is, and one with a
-      # `return` is a method of its own for that.
+      # body that may answer nil gives the relation's copy, which `page` may
+      # change, and one with a `return` is a method of its own for that.
       def self.scope_relation_method(scope)
         params = scope.params == "" ? "" : "(#{scope.params})"
-        return "  def #{scope.name}#{params} = (#{scope.body})\n" unless scope.scope_optional?
-        return "  def #{scope.name}#{params} = ((#{scope.body}) || self)\n" unless scope.scope_returns?
+        body = scope.body == "self" ? "dup" : scope.body
+        return "  def #{scope.name}#{params} = (#{body})\n" unless scope.scope_optional?
+        return "  def #{scope.name}#{params} = ((#{scope.body}) || dup)\n" unless scope.scope_returns?
 
         inner = "#{scope.name.delete_suffix("?").delete_suffix("!")}__scope"
         args = scope.scope_args == "" ? "" : "(#{scope.scope_args})"
         "  def #{inner}#{params} = (#{scope.body})\n" \
-          "  def #{scope.name}#{params} = #{inner}#{args} || self\n"
+          "  def #{scope.name}#{params} = #{inner}#{args} || dup\n"
       end
 
       # `def self.min_views(n) = all.min_views(n)`: the parameters, and what
@@ -631,7 +632,7 @@ module Cybertrain
       # docs/design.md D137), which holds the chain, finder and record
       # methods every Relation shares, and the hooks through which they name
       # this model. The module's methods are compiled per including class,
-      # so `first` stays typed by the model and `dup` answers this class
+      # so `first` stays typed by the model and `where` answers this class
       # (D72; a base-class method returning self is typed as the base:
       # NOTES rule 5).
       # `chain`: an STI subclass's class names, its table's model first
@@ -695,13 +696,14 @@ module Cybertrain
       # `encrypted_column?(name)` for a model that declares `encrypts`: a
       # chain of == over the columns (NOTES rules 14 and 29), which where /
       # where_like / where_between / update_all check
-      # (Relation#check_not_encrypted). "" without encrypted columns: the
-      # base method answers false.
+      # (Relation#check_not_encrypted), and how pluck reads a cell of one.
+      # "" without encrypted columns: the base method answers false.
       def self.emit_encrypted_column(encrypted)
         return "" if encrypted.empty?
 
         tests = encrypted.map { |name| "name == \"#{name}\"" }.join(" || ")
-        "  def encrypted_column?(name) = #{tests}\n\n"
+        "  def encrypted_column?(name) = #{tests}\n" \
+          "  def decrypted_cell__calc(_name, cell) = Cybertrain::Crypto.decrypt_or_nil(Cybertrain::Cast.str_or_nil(cell))\n\n"
       end
 
       # `validates :seen_on, presence: true` for every NOT NULL date column,
@@ -1063,13 +1065,13 @@ module Cybertrain
       # that module's methods (script/check-reserved-names compares them).
       # Every chain, finder, reader and aggregate of the Relation is here;
       # left out are `or` and `not` (they take or follow a relation), `page`
-      # (a Relation's pager), `to_sql`, and the Array-like readers `to_a`,
-      # `each`, `size`, `empty?`, which Rails' model class does not answer
-      # either.
+      # (a Relation's pager), `to_sql`, and what reads a relation as a list
+      # (`to_a`, `each`, `size`, `empty?`, relation/records.rb but for
+      # `sum`), which Rails' model class does not answer either.
       DELEGATED = %w[where where_like where_between order order_sql reorder in_order_of
                      rewhere invert_where excluding without unscope unscoped merge eager_load references
                      limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
-                     destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
+                     destroy_all find_each pluck pick minimum maximum calculate group having minimum_int minimum_float minimum_time maximum_int
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                      sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
@@ -1077,7 +1079,8 @@ module Cybertrain
                      left_outer_joins left_joins
                      destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
                      first_or_create! first_or_initialize first! last! second third take take! sole touch_all
-                     find_in_batches in_batches]
+                     find_in_batches in_batches second! third! fourth fourth! fifth fifth! forty_two forty_two!
+                     second_to_last second_to_last! third_to_last third_to_last! one? sum]
 
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums, normalizes = false)
         src = +""

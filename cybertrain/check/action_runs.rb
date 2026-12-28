@@ -38,6 +38,16 @@ module Cybertrain
         found && found.values.flatten(1).uniq
       end
 
+      # Whether nothing takes what the method of the call gives: requests run
+      # it as an action or a callback, and no code calls it.
+      def dropped?(call)
+        name = call.method.name
+        return false if of(call).nil? || @by_name.key?(name.to_sym) || @named[name].any? { |each| asks?(each, name) }
+
+        # `super` in a child's method of the name.
+        @classes.owners.each_value.none? { |owner| (body = owner.methods[name]&.body) && supers?(body) }
+      end
+
       # The names of the controllers whose requests run the call, in a method
       # or in the block of a callback; nil as of's.
       # @return [Array<String>, nil]
@@ -164,6 +174,15 @@ module Cybertrain
       end
 
       def ours?(controller, call) = !call.owner.nil? && controller.chain.include?(call.owner)
+
+      # Whether a declaration that names the method takes what it gives.
+      def asks?(call, name)
+        return true if call.name == :helper_method
+
+        declared = @declared[call.node]
+        !declared.nil? &&
+          @routed.names(declared).any? { |kind, target| kind == :condition && target.unescaped == name }
+      end
 
       # Whether the method may be called in a way that names no action: by the
       # framework, under another name, by its Symbol, from a class body's

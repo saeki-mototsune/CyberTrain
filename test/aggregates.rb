@@ -203,7 +203,7 @@ test "having_sql narrows a grouped reader" do
   assert_equal({ "a" => 2 }, Reading.all.having_sql("COUNT(*) > ?", [1]).count_by(:kind))
   assert_equal({ "a" => 1.5 }, Reading.where("views < ?", 7).having_sql("AVG(value) > ?", [1.0]).average_by(:kind, :value))
   ungrouped = assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").sum_int(:views) }
-  assert_includes ungrouped, "having_sql applies only to the grouped readers"
+  assert_includes ungrouped, "having applies to the calculations of group(...) and to the grouped readers"
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").count }
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").pluck(:id, :kind) }
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").maximum_time(:observed_at) }
@@ -216,7 +216,8 @@ test "distinct puts DISTINCT inside the function" do
   assert_equal 13, Reading.all.sum_int(:views)
   assert_equal 10, Reading.distinct.sum_int(:views)
   assert_equal 10.0, Reading.distinct.sum_float(:views)
-  assert_equal 5.0, Reading.distinct.average(:views)
+  assert_equal 5.0, Reading.average_sql("DISTINCT views")
+  assert_includes assert_raises("ArgumentError") { Reading.distinct.average(:views) }, "average on a distinct relation"
   assert_equal 3, Reading.distinct.minimum_int(:views)
   assert_equal({ "a" => 3, "b" => 7 }, Reading.distinct.sum_int_by(:kind, :views))
   assert_equal({ "a" => 6, "b" => 7 }, Reading.sum_int_by(:kind, :views))

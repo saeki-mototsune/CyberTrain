@@ -1,9 +1,10 @@
 ok   what every method the engine follows gives, is what it gives when it runs
 ok   what a block is given, of an Array
+ok   what a block is given, of a relation
 ok   every method a model's class, records and relation have is known
 ok   none is taken to be there that is not, but for a record's that one of a subclass has
 ok   the arguments that are columns: every one the framework calls so
 ok   the interpreter's tables, by calling every name on a value of each kind
 ok   what a template reads from a record, and nothing from a relation
 ok   what a loop goes over
-8 tests, 63 assertions, 0 failures
+9 tests, 65 assertions, 0 failures
