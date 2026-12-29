@@ -753,15 +753,7 @@ module Cybertrain
     # @return [Params]
     def self.path_params__routes(ctx)
       out = Params.new
-      route = ctx.taken_route
-      captured = ctx.route_params
-      if route.nil?
-        captured.each_key { |name| out.set_value(name, captured[name].to_s.dup) }
-      else
-        # As in #call: none for an agent's request.
-        extension = ctx.agent_call.nil? ? route.matched_extension(ctx.request.path_segments) : ""
-        route.fill_path_params(out, captured, extension)
-      end
+      ctx.fill_path_params__routes(out)
       out
     end
 

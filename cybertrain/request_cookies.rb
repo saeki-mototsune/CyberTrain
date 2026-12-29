@@ -1,7 +1,9 @@
-# Request#cookie_jar, the jar of Controller#cookies (docs/design.md D266). Its
-# own file: the jar needs the configuration, which cybertrain/context does not.
+# Request#cookie_jar, the jar of Controller#cookies, and Request#session
+# (docs/design.md D266). Their own file: they need the configuration, which
+# cybertrain/context does not.
 require "cybertrain/request_context"
 require "cybertrain/cookie_jar"
+require "cybertrain/session"
 
 module Cybertrain
   class Request
@@ -21,6 +23,17 @@ module Cybertrain
       built = new_jar__cookies(context.response)
       context.cookie_jar = built
       built
+    end
+
+    # The visitor's session, the one of {Controller#session}: a constraint of
+    # config/routes.rb can ask it who is signed in. Without SessionStore in the
+    # stack an empty one, which nothing keeps.
+    # @return [Session]
+    # @api public
+    def session
+      context = @context__request
+      known = context.nil? ? nil : context.session
+      known.nil? ? Session.detached : known
     end
 
     def new_jar__cookies(response)

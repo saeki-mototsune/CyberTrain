@@ -275,9 +275,6 @@ module Cybertrain
           found: "`request.format` asked for a type the application registered, `request.format.api_v1?`",
           write: "the path, `request.path.start_with?(\"/api/v1/\")`, or `request.headers[\"Accept\"]`: " \
                  "no type is registered here"
-        define "controllers.request_params", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.params`",
-          write: "`params`, or `request.query_parameters` and `request.request_parameters` for one half of it"
         define "controllers.request_method", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "a method `request` does not have",
           write: "`session`, `flash`, `cookies` and `reset_session` are the controller's own; the policy of a page " \

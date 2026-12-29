@@ -99,4 +99,4 @@ ok   a part of the path that the request's own page fills
 /archive/2024-05
 No route goes to drawn#archive without its segments (year:, month:)
 ok   a url by its action
-16 tests, 51 assertions, 0 failures
+16 tests, 53 assertions, 0 failures

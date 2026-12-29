@@ -239,7 +239,9 @@ get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Bet
 get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
 ```
 
-A request that does not meet a constraint goes on to the next route.
+A request that does not meet a constraint goes on to the next route. The request
+a constraint gets has `params` (with the segments of the path), `session` and
+`cookies` too: `->(request) { !request.session[:user_id].nil? }`.
 
 A pattern for a segment must match the whole segment; gen refuses anchors of its
 own in it, as Rails does. It also says how far the segment goes: `/[^.]+/` takes

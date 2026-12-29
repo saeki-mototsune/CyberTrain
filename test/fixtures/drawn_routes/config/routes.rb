@@ -42,6 +42,8 @@ Rails.application.routes.draw do
   get "/even/:id", to: "drawn#even", constraints: ->(params, _request) { params[:id].to_i.even? }
   get "/kind/:id", to: "drawn#even", defaults: { kind: "a" },
                    constraints: ->(params, _request) { params[:kind] == "a" && params[:format] == "json" }
+  get "/keyed/:id", to: "drawn#even", constraints: ->(request) { request.params["key"] == request.params[:id] }
+  constraints(->(request) { !request.session[:user_id].nil? }) { get "/signed_in", to: "drawn#beta" }
   match "/verb", to: "drawn#some", via: :all, constraints: { request_method: "GET" }
   get "/pair/*path/x/*rest/y", to: "drawn#file"
 

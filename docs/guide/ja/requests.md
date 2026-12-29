@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 395f20dc26e00ca4ac01a5de796126a46d04e9776471e4d8d16fa28330902ec8
+source_sha256: 118927857f49b95828883090e00544b6468f7fd813f2485242cbae3ae521645d
 ---
 # リクエスト
 
@@ -160,7 +160,7 @@ get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Bet
 get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
 ```
 
-制約を満たさないリクエストは、次のルートへ進みます。
+制約を満たさないリクエストは、次のルートへ進みます。制約が受け取るリクエストには、`params`（パスのセグメントも入っています）、`session`、`cookies` もあります。例：`->(request) { !request.session[:user_id].nil? }`。
 
 セグメントのパターンは、セグメント全体に一致しなければなりません。パターン自身のアンカーは、Rails と同じく gen が拒否します。パターンは、セグメントがどこまで続くかも決めます。`/[^.]+/` は "/" も取るので、それを付けた `/posts/:id` は、後のルートより先に `/posts/1/edit` を取ります。`/.+/` は拡張子も取ります。どちらの場合も gen が注意を表示します。
 

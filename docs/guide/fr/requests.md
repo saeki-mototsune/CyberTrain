@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 395f20dc26e00ca4ac01a5de796126a46d04e9776471e4d8d16fa28330902ec8
+source_sha256: 118927857f49b95828883090e00544b6468f7fd813f2485242cbae3ae521645d
 ---
 # Requêtes
 
@@ -160,7 +160,7 @@ get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Bet
 get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
 ```
 
-Une requête qui ne satisfait pas une contrainte passe à la route suivante.
+Une requête qui ne satisfait pas une contrainte passe à la route suivante. La requête que reçoit une contrainte a aussi `params` (avec les segments du chemin), `session` et `cookies`&nbsp;: `->(request) { !request.session[:user_id].nil? }`.
 
 Le motif d’un segment doit correspondre au segment entier&nbsp;; gen refuse qu’il ait ses propres ancres, comme Rails. Il dit aussi jusqu’où va le segment&nbsp;: `/[^.]+/` prend un "/", donc `/posts/:id` avec ce motif prend `/posts/1/edit` avant une route placée plus bas, et `/.+/` prend l’extension. Dans les deux cas, gen affiche une note.
 

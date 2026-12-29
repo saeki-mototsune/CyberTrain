@@ -71,6 +71,29 @@ module Cybertrain
       out
     end
 
+    # All the parameters, as `params` of the controller has them: the query
+    # string's, the body's and the path's. A constraint of config/routes.rb is
+    # asked before the Router has put them together, and gets them put
+    # together for itself.
+    # @return [Params]
+    # @raise [QueryInvalid] when they cannot be read (a 400 unless rescued)
+    # @api public
+    def params
+      context = @context__request
+      return context.params unless context.nil? || context.params.empty?
+
+      out = query_parameters
+      Query.parse_valid(out, utf8_body) if form?
+      Multipart.fill(out, multipart_form) if multipart?
+      JsonBody.fill(out, self) if json?
+      context.fill_path_params__routes(out) unless context.nil?
+      out
+    end
+
+    # {#params}, by its other name.
+    # @api public
+    def parameters = params
+
     # The parameters with "[FILTERED]" in place of every value, at any level,
     # whose name contains one of Config#filter_parameters
     # ({ParameterFilter}: `password` hides `new_password` too), for a log

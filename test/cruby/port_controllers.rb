@@ -536,7 +536,8 @@ FILES = {
         request.format.api_v1? #= request_format
         request.format == :json
         request.query_parameters
-        request.params #= request_params
+        request.params
+        request.session
         request.uuid
         request.request_id
         request.media_type

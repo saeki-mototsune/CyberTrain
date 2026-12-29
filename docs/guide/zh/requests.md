@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 395f20dc26e00ca4ac01a5de796126a46d04e9776471e4d8d16fa28330902ec8
+source_sha256: 118927857f49b95828883090e00544b6468f7fd813f2485242cbae3ae521645d
 ---
 # 请求
 
@@ -160,7 +160,7 @@ get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Bet
 get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
 ```
 
-不满足约束的请求继续尝试下一条路由。
+不满足约束的请求继续尝试下一条路由。约束得到的请求也有 `params`（包括路径中的段）、`session` 和 `cookies`：`->(request) { !request.session[:user_id].nil? }`。
 
 段的模式必须匹配整个段；与 Rails 一样，gen 拒绝模式自带的锚点。模式也决定段延伸到哪里：`/[^.]+/` 会取 "/"，所以带有它的 `/posts/:id` 会先于后面的路由取走 `/posts/1/edit`；`/.+/` 会取走扩展名。这两种情况 gen 都会打印提示。
 

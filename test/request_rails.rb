@@ -278,6 +278,36 @@ test "query_parameters and request_parameters are Params that nothing permitted"
   assert rails_request.request_parameters.empty?
 end
 
+test "params and session while a route's constraint is asked" do
+  router = Cybertrain::Router.new
+  seen = Array.new(0) { "" }
+  router.get("/articles/:id") { |c| c.response.body = "one" }.with_param("kind", "all").check_request do |c|
+    asked = c.request.params
+    seen << "#{asked[:id]} #{asked[:kind]} #{asked[:page]} #{asked[:format].inspect}"
+    asked[:key] == "1"
+  end
+  router.post("/articles") { |c| c.response.body = "made" }.check_request { |c| c.request.params[:title] == "t" }
+  router.get("/mine") { |c| c.response.body = "mine" }.check_request do |c|
+    c.request.session[:user_id] == "7"
+  end
+  bodies = Array.new(0) { "" }
+  [["/articles/3.json?kind=x&page=2&key=1", ""], ["/articles/3?key=2", ""], ["/mine", "7"], ["/mine", "8"]].each do |asked|
+    ctx = Cybertrain::Context.new(rails_request({}, target: asked[0]))
+    ctx.session = Cybertrain::Session.new
+    ctx.session[:user_id] = asked[1] unless asked[1].empty?
+    router.call(ctx)
+    bodies << "#{ctx.response.status} #{ctx.response.body}"
+  end
+  assert_equal ["200 one", "404 Not Found", "200 mine", "404 Not Found"], bodies
+  assert_equal ["3 all 2 \"json\"", "3 all  nil"], seen
+  type = { "content-type" => "application/x-www-form-urlencoded" }
+  form = Cybertrain::Context.new(Cybertrain::Request.new("POST", "/articles", type, "title=t"))
+  router.call(form)
+  assert_equal "made", form.response.body
+  bad = Cybertrain::Context.new(rails_request({}, target: "/articles/3?key=%ff"))
+  assert_raises(Cybertrain::QueryInvalid) { router.call(bad) }
+end
+
 test "path_parameters, filtered_parameters and cookies come from the request's context" do
   r = rails_request({ "cookie" => "theme=dark; n=a%20b" }, target: "/articles/3?password=p&user[token]=t&page=2")
   assert r.path_parameters.empty?
@@ -292,6 +322,8 @@ test "path_parameters, filtered_parameters and cookies come from the request's c
   assert_equal "[FILTERED]", r.filtered_parameters[:password]
   assert_equal "[FILTERED]", r.filtered_parameters[:user][:token]
   assert_equal "2", r.filtered_parameters[:page]
+  assert_equal ["p", "3"], [r.params[:password], r.parameters[:id]]
+  assert_nil r.session[:user_id]
   assert_equal "p", ctx.params[:password]
   refute r.filtered_parameters.permitted?
   assert_equal "dark", r.cookie_jar[:theme]

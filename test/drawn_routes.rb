@@ -156,6 +156,8 @@ test "what is asked of the request" do
   assert_equal ["404", "200"], [asked("/level", { "x-level" => "2" })[0, 3], asked("/level", { "x-level" => "3" })[0, 3]]
   assert_equal ["404", "200"], [asked("/open")[0, 3], asked("/open", { "x-open" => "yes" })[0, 3]]
   assert_equal ["404", "200"], [asked("/beta")[0, 3], asked("/beta", { "x-beta" => "1" })[0, 3]]
+  assert_equal ["404", "200"], [asked("/keyed/3")[0, 3], asked("/keyed/3?key=3&id=4")[0, 3]]
+  assert_equal "404", asked("/signed_in")[0, 3]
   assert_equal ["404", "200"], [asked("/even/3")[0, 3], asked("/even/4")[0, 3]]
 end
 

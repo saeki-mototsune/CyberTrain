@@ -66,6 +66,20 @@ module Cybertrain
       request.context__request = self
     end
 
+    # Puts what the route gives into out: its defaults, the extension of the
+    # path (none for an agent's request, as in Router#call) and the segments.
+    # @api private
+    def fill_path_params__routes(out)
+      route = @taken_route
+      if route.nil?
+        @route_params.each_key { |name| out.set_value(name, @route_params[name].to_s.dup) }
+      else
+        extension = @agent_call.nil? ? route.matched_extension(@request.path_segments) : ""
+        route.fill_path_params(out, @route_params, extension)
+      end
+      nil
+    end
+
     # The segments of the request's path and its route's defaults, what a path
     # helper may take over (Rails' recall).
     # @return [Hash{String => String}]
