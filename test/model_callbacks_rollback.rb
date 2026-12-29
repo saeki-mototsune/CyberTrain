@@ -170,8 +170,9 @@ test "a nested _destroy a callback stops raises RecordNotDestroyed and rolls bac
   album = RbAlbum.find(album.id)
   assert album.update(title: "c", rb_cover_attributes: { id: RbCover.first.id, _destroy: "1" })
   assert_equal 1, RbCover.count
-  # The key cannot be NULL, so a replaced cover has to go.
-  assert_raises(Cybertrain::RecordNotDestroyed) { album.update(title: "d", rb_cover_attributes: { name: "new" }) }
+  # As `rb_cover=` does: the key cannot be NULL, and no dependent: says what
+  # becomes of the cover.
+  assert_raises(Cybertrain::RecordNotSaved) { album.update(title: "d", rb_cover_attributes: { name: "new" }) }
   assert_equal "c", RbAlbum.find(album.id).title
   assert_equal ["keep"], RbCover.pluck_str(:name)
 end

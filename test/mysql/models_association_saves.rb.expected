@@ -40,4 +40,8 @@ ok   a list read before the owner's save has its key after it
 ok   a savepoint that is rolled back to makes what was saved in it new again
 ok   a through takes a record as often as the list has it
 ok   a destroyed record cannot be added, nor one without dependent: leave a key that takes no NULL
-42 tests, 302 assertions, 0 failures
+ok   a plain record made in a transaction that was rolled back is new again, whatever takes it then
+ok   a plain record written again before the rollback is new with all of its values
+ok   tag_ids= takes an id as often as it is given
+ok   a nested has_one that takes the place of another goes by dependent:, as the writer does
+46 tests, 363 assertions, 0 failures

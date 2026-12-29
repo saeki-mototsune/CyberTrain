@@ -2738,6 +2738,15 @@ module Cybertrain
         plan
       end
 
+      # The join tables that a has_and_belongs_to_many writes.
+      def self.habtm_tables(validated)
+        out = Array.new(0) { "" }
+        validated.each do |model|
+          model.plans.each { |plan| out << plan.through_path.steps[0].step_table if plan.through_path.habtm? }
+        end
+        out
+      end
+
       # A has_and_belongs_to_many: a has_many through the join table, which
       # needs no model; its rows are written without one.
       def self.habtm_plan(table, definition, a, taken, assoc_names)

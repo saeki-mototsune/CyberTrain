@@ -826,8 +826,103 @@ test "a destroyed record cannot be added, nor one without dependent: leave a key
   assert_raises(FrozenError) { Post.new(title: "n").comments << gone }
   tag = Tag.create!(name: "t")
   owner.tags << tag
-  error = assert_raises(Cybertrain::DB::Error) { owner.taggings.clear }
-  assert_includes error, "write dependent: :destroy or :delete_all"
+  tagging = owner.taggings.first!
+  [proc { owner.taggings.clear }, proc { owner.taggings.delete(tagging) }, proc { owner.taggings = [] },
+   proc { owner.tagging_ids = [] }, proc { owner.taggings.delete_all(:nullify) }].each do |way|
+    error = assert_raises(Cybertrain::DB::Error) { way.call }
+    assert_includes error, "write dependent: :destroy or :delete_all"
+  end
+end
+
+# An item, a page and a label have no callbacks, and are saved here alone.
+test "a plain record made in a transaction that was rolled back is new again, whatever takes it then" do
+  kept = post
+  adds = [
+    proc { |item| kept.items << item },
+    proc { |item| kept.items = [item] },
+    proc { |item| Post.new(title: "n", items: [item]).save! },
+    proc { |item| (made = Post.new(title: "n")).items << item; made.save! },
+    proc { |item| item.update!(post_id: kept.id) }
+  ]
+  [false, true].each do |outer|
+    adds.each do |add|
+      item = Item.new(kind: "plain")
+      outer ? rolled_back { item.save } : undone_to_savepoint { item.save }
+      assert_equal [true, 0], [item.new_record?, item.id]
+      add.call(item)
+      assert_equal ["plain"], Item.where(id: item.id).pluck(:kind)
+      refute Item.find(item.id).post_id.nil?
+    end
+
+    page = Page.new(title: "parent")
+    outer ? rolled_back { page.save } : undone_to_savepoint { page.save }
+    section = Section.new(body: "s", page: page)
+    assert section.save
+    assert_equal "parent", Page.find(Section.find(section.id).page_id.to_i).title
+    page = Page.new(title: "owner")
+    outer ? rolled_back { page.save } : undone_to_savepoint { page.save }
+    page.sections.build(body: "s")
+    assert page.save
+    assert_equal [1, 1], [Page.where(id: page.id).count, Section.where(page_id: page.id).count]
+
+    label = Label.new(name: "l")
+    outer ? rolled_back { label.save } : undone_to_savepoint { label.save }
+    kept.labels = [label]
+    assert_equal [label.id], Label.where(id: label.id).ids
+    assert_equal [label.id], kept.labels.ids
+  end
+end
+
+test "a plain record written again before the rollback is new with all of its values" do
+  item = Item.new(kind: "a")
+  rolled_back do
+    item.save
+    item.update(kind: "b")
+  end
+  assert item.save
+  assert_equal "b", Item.find(item.id).kind
+
+  gone = Item.new(kind: "gone")
+  undone_to_savepoint do
+    gone.save
+    gone.destroy
+  end
+  assert_equal [true, false], [gone.new_record?, gone.destroyed?]
+
+  # What is committed stays, and what follows a savepoint in the same one.
+  first = Item.new(kind: "first")
+  inner = Item.new(kind: "inner")
+  last = Item.new(kind: "last")
+  Post.transaction do
+    first.save
+    Post.transaction(requires_new: true) do
+      inner.save
+      raise Cybertrain::DB::Rollback
+    end
+    last.save
+  end
+  assert_equal [true, false, true], [first, inner, last].map(&:persisted?)
+  assert_equal ["first", "last"], Item.where(kind: %w[first inner last]).order(:id).pluck(:kind)
+end
+
+test "tag_ids= takes an id as often as it is given" do
+  a, b = %w[a b].map { |name| Tag.create!(name: name) }
+  owner = post
+  owner.tag_ids = [a.id, b.id, a.id.to_s, ""]
+  assert_equal [a.id, a.id, b.id], Tagging.where(post_id: owner.id).order(:tag_id).pluck(:tag_id)
+  assert_equal [2, 1], [counted(a), counted(b)]
+  owner.tag_ids = [a.id]
+  assert_equal [a.id], Tagging.where(post_id: owner.id).pluck(:tag_id)
+  item = Item.create!(kind: "x")
+  owner.item_ids = [item.id, item.id]
+  assert_equal [item.id], owner.items.ids
+end
+
+test "a nested has_one that takes the place of another goes by dependent:, as the writer does" do
+  page = Page.create!(title: "p")
+  old = page.create_lead!(body: "1")
+  assert Page.find(page.id).update(lead_attributes: { body: "2" })
+  assert_equal [["2"], 0], [Section.where(page_id: page.id).pluck(:body), Section.where(id: old.id).count]
 end
 
 Cybertrain::Test.run!

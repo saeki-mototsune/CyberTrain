@@ -1022,7 +1022,7 @@ module Cybertrain
     end
 
     # The ids `tag_ids=` takes (D152): Integers or Strings, blank ones (the
-    # hidden "" collection_check_boxes sends) and repeats dropped.
+    # hidden "" collection_check_boxes sends) dropped.
     # @api private
     def self.collection_ids(value)
       out = Array.new(0) { 0 }
@@ -1034,7 +1034,7 @@ module Cybertrain
                when String then v.strip.empty? ? 0 : v.strip.to_i
                else 0
                end
-          out << id if id != 0 && !out.include?(id)
+          out << id if id != 0
         end
       end
       out
@@ -1328,7 +1328,11 @@ module Cybertrain
 
       log.log_targets.each { |target| target.undo_target(serial) }
       undone = log.split_log(serial)
-      Model.end_records__transaction(undone.log_records, undone.log_befores, false)
+      begin
+        Model.end_records__transaction(undone.log_records, undone.log_befores, false)
+      ensure
+        log.undo_created(serial)
+      end
     end
 
     # The DB.after_transaction hook: runs the after_commit (committed) or
@@ -1348,7 +1352,11 @@ module Cybertrain
         target.undo_target(0) unless committed
         target.commit_target
       end
-      Model.end_records__transaction(log.log_records, Array.new(log.log_records.size) { "" }, committed)
+      begin
+        Model.end_records__transaction(log.log_records, Array.new(log.log_records.size) { "" }, committed)
+      ensure
+        log.undo_created(0) unless committed
+      end
     end
 
     # `befores` are what the record of each write had done before it in a
@@ -3513,10 +3521,7 @@ module Cybertrain
         @action__transaction = before
         @enlists__transaction = true
       elsif entered_new
-        @persisted = false
-        @destroyed__record = false
-        @id = @kept_id__write
-        changes_rolled_back__dirty
+        undo_create__transaction
       elsif action == "destroy" || action == Model::ROW_GONE
         @persisted = true
         @destroyed__record = false
@@ -3526,14 +3531,26 @@ module Cybertrain
       nil
     end
 
+    # @api private
+    def undo_create__transaction
+      @persisted = false
+      @destroyed__record = false
+      @id = @kept_id__write
+      changes_rolled_back__dirty
+      nil
+    end
+
     private
 
-    # Enlists the record at each write, so the row's last writer is
-    # known; only inside DB.transaction, whose end runs the callbacks (a
-    # BEGIN sent through Connection#begin! has no such end).
+    # Enlists the record at each write, so the row's last writer is known; of
+    # a record without callbacks only the creation, which a rollback undoes.
+    # Only inside DB.transaction, whose end runs the callbacks (a BEGIN sent
+    # through Connection#begin! has no such end).
     def note_write__transaction(action)
-      return nil unless @enlists__transaction || transactional_record__sti?
+      plain = !@enlists__transaction && !transactional_record__sti?
+      return nil if plain && action != "create"
       return nil if Cybertrain::DB.outside_app_transaction?
+      return Model.log_made__transaction.log_create(self, Cybertrain::DB.savepoint_serial) if plain
 
       before = @action__transaction
       if before == ""

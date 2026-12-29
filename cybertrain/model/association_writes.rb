@@ -652,7 +652,7 @@ module Cybertrain
     # `autosave: true` when it changed.
     def save_one__assoc(link)
       target = target__assoc(link.link_name)
-      target.take_replaced(track__assoc(target)).each { |old| drop_replaced__assoc(link, old) } unless target.nil?
+      target.take_replaced(track__assoc(target)).each { |old| remove_one__assoc(link, old) } unless target.nil?
       record = held_one__assoc(link.link_name)
       return nil if record.nil? || record.destroyed__record?
 
@@ -674,19 +674,6 @@ module Cybertrain
 
       link_child__assoc(link, record) unless keyed && record.persisted?
       refuse_save__assoc(link.link_name, record, link) unless held_saved__assoc?(link, record)
-      nil
-    end
-
-    # A has_one record that another takes the place of at the save.
-    def drop_replaced__assoc(link, old)
-      if link.link_null
-        columns = { link.link_key => nil }
-        columns[link.link_type] = nil unless link.link_type == ""
-        old.update_columns(columns)
-      else
-        old.enlist__transaction!
-        old.destroy!
-      end
       nil
     end
 
@@ -762,7 +749,8 @@ module Cybertrain
 
       old.write_attribute(link.link_key.to_sym, before)
       raise RecordNotSaved, "Failed to remove the existing associated #{link.link_name}. The record failed to save " \
-                            "after its foreign key was set to nil."
+                            "after its foreign key was set to nil#{" (it takes no NULL: write dependent: :destroy or " \
+                            ":delete_all on that has_one)" unless link.link_null}."
     end
 
     # create_profile, create_author: raises why the record was not saved.

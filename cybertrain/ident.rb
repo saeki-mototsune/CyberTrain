@@ -70,7 +70,7 @@ module Cybertrain
       "validate_held__assoc", "valid_held__assoc", "key_to_come__assoc", "validate_unlined__assoc",
       "linked_outcome__assoc", "linked_save__assoc", "linked_write__assoc", "refuse_save__assoc", "held_saved__assoc",
       "saved_held__assoc", "save_parent__assoc", "save_children__assoc", "write_held__assoc", "drop_marked__assoc",
-      "link_child__assoc", "unlink_child__assoc", "child_linked__assoc", "save_one__assoc", "drop_replaced__assoc",
+      "link_child__assoc", "unlink_child__assoc", "child_linked__assoc", "save_one__assoc", "undo_create__transaction",
       "save_unlined__assoc", "replace_one__assoc", "write_one__assoc", "remove_one__assoc",
       "created__assoc", "check_saved__assoc", "together__assoc", "replace_many__assoc", "wait__assoc",
       "unload__assoc", "forget_target__assoc", "write_list__assoc", "create_one__assoc", "add_one__assoc",

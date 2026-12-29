@@ -1,6 +1,8 @@
 class Page
   belongs_to :author, optional: true
   has_many :sections
+  has_one :lead, class_name: "Section", dependent: :destroy
+  accepts_nested_attributes_for :lead
 
   def title = super.to_s == "" ? "none" : super
 

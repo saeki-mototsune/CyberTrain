@@ -547,10 +547,18 @@ module Cybertrain
     end
 
     # `post.comment_ids = ids`: an id that no record has raises
-    # RecordNotFound before anything is written, as in Rails.
+    # RecordNotFound before anything is written, as in Rails. A through takes
+    # a record as often as its id is there.
     # @api private
     def replace_ids__assoc(value)
-      replace(same_relation.find_all__write(Cybertrain::Model.collection_ids(value)))
+      ids = Cybertrain::Model.collection_ids(value)
+      found = same_relation.find_all__write(ids)
+      if association_through? && found.size < ids.size
+        list = empty_records
+        ids.each { |id| found.each { |record| list << record if record.id == id } }
+        found = list
+      end
+      replace(found)
       nil
     end
 

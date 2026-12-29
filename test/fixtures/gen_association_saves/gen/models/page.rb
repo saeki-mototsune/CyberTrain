@@ -29,6 +29,7 @@ class PageRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "author" then AuthorRelation.check_include_path(rest) unless rest == ""
     when "sections" then SectionRelation.check_include_path(rest) unless rest == ""
+    when "lead" then SectionRelation.check_include_path(rest) unless rest == ""
     else raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Page"
     end
     nil
@@ -38,6 +39,7 @@ class PageRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "author" then add_include(:author)
     when "sections" then add_include(:sections)
+    when "lead" then add_include(:lead)
     end
     add_nested_include(path) if path.include?(".")
     nil
@@ -51,6 +53,10 @@ class PageRelation < Cybertrain::Relation
       return joined if rest == ""
       return AuthorRelation.join_path(rest, kind, joins, tables)
     when "sections"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "sections", Cybertrain::Relation.join_on("sections", "page_id", "pages", "id"))
+      return joined if rest == ""
+      return SectionRelation.join_path(rest, kind, joins, tables)
+    when "lead"
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "sections", Cybertrain::Relation.join_on("sections", "page_id", "pages", "id"))
       return joined if rest == ""
       return SectionRelation.join_path(rest, kind, joins, tables)
@@ -77,6 +83,7 @@ class PageRelation < Cybertrain::Relation
     case name
     when "author" then "authors"
     when "sections" then "sections"
+    when "lead" then "sections"
     else super
     end
   end
@@ -161,6 +168,44 @@ class PageRelation < Cybertrain::Relation
       PageRelation.new("pages").preload_nested(records, back) unless back.empty?
       subs = Cybertrain::Relation.paths_on__assoc(subs, "page")
       SectionRelation.new("sections").preload_nested(loaded, subs) unless subs.empty?
+    when :lead
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { Section.new }
+      index = { 0 => Section.new }
+      index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = SectionRelation.new("sections").where(page_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = Cybertrain::Cast.int(found[j].page_id)
+          unless index.key?(key)
+            found[j].page_preload!(firsts[key])
+            index[key] = found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].lead_preload!(index[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("lead")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "page", "lead")
+      PageRelation.new("pages").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "page")
+      SectionRelation.new("sections").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
   end
@@ -236,6 +281,7 @@ class Page < Cybertrain::Model
 
   association_link__assoc("author", :parent, "author_id", validate: false)
   association_link__assoc("sections", :many, "page_id", back: "page")
+  association_link__assoc("lead", :one, "page_id", back: "page", dependent: :destroy, autosave: :all)
 
   def initialize(attrs = {})
     super()
@@ -254,6 +300,8 @@ class Page < Cybertrain::Model
     @author_loaded_key = 0
     @author_record = nil
     @sections_preloaded = nil
+    @lead_loaded = false
+    @lead_record = nil
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -272,6 +320,8 @@ class Page < Cybertrain::Model
     @author_loaded_key = 0
     @author_record = nil
     @sections_preloaded = nil
+    @lead_loaded = false
+    @lead_record = nil
     nil
   end
 
@@ -322,7 +372,9 @@ class Page < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :byline then @byline = Cybertrain::Cast.str_or_nil(value)
     when :author then self.author = value if parent_value__assoc?(value)
+    when :lead_attributes then self.lead_attributes = value
     when :sections then self.sections = value
+    when :lead then self.lead = value if parent_value__assoc?(value)
     when :section_ids then self.section_ids = value
     else unknown_attribute__write!(name)
     end
@@ -572,15 +624,89 @@ class Page < Cybertrain::Model
     nil
   end
 
+  def lead
+    return @lead_record if @lead_loaded
+    return nil if @id == 0
+
+    found = Section.find_by(page_id: @id)
+    unless found.nil?
+      found.page_preload!(self)
+      linked__assoc!
+    end
+    lead_preload!(found)
+    found
+  end
+
+  def lead=(record)
+    raise ArgumentError, "lead= takes Section (or nil)" unless record.nil? || record.is_a?(Section)
+
+    replace_one__assoc("lead", self.lead, record, true)
+    lead_preload!(record)
+  end
+
+  def new_lead__assoc(attrs)
+    rel = SectionRelation.new("sections").where(page_id: @id)
+    rel.association_owner!(self, "lead", false)
+    rel.association_inverse!("page")
+    rel.made__assoc(attrs)
+  end
+
+  def build_lead(attrs = {}, &blk) = make_lead__assoc(attrs, blk, "build")
+
+  def create_lead(attrs = {}, &blk) = make_lead__assoc(attrs, blk, "create")
+
+  def create_lead!(attrs = {}, &blk) = make_lead__assoc(attrs, blk, "create!")
+
+  def make_lead__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
+    old = self.lead
+    record = new_lead__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    replace_one__assoc("lead", old, record, false)
+    lead_preload!(record)
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_lead
+    reset_lead
+    self.lead
+  end
+
+  def reset_lead
+    @lead_loaded = false
+    @lead_record = nil
+    nil
+  end
+
+  def lead_preload!(found)
+    @lead_record = found
+    @lead_loaded = true
+    linked__assoc! unless found.nil?
+    nil
+  end
+
   def held_one__assoc(name)
     case name
     when "author" then @author_loaded && @author_loaded_key == Cybertrain::Cast.int(@author_id) ? @author_record : nil
+    when "lead" then @lead_loaded ? @lead_record : nil
     end
   end
 
   def give_one__assoc(name, record)
     case name
     when "author" then author_preload!(record) if record.nil? || record.is_a?(Author)
+    when "lead" then lead_preload!(record) if record.nil? || record.is_a?(Section)
+    end
+    nil
+  end
+
+  def destroy_dependents__assoc(name)
+    case name
+    when "lead"
+      child = self.lead
+      child.destroy_one__assoc("page_id") unless child.nil?
     end
     nil
   end
@@ -589,6 +715,8 @@ class Page < Cybertrain::Model
     @author_loaded = false
     @author_record = nil
     @sections_preloaded = nil
+    @lead_loaded = false
+    @lead_record = nil
     nil
   end
 
@@ -596,6 +724,7 @@ class Page < Cybertrain::Model
     case name
     when :author then self.author
     when :sections then self.sections.to_a
+    when :lead then self.lead
     else nil
     end
   end
@@ -605,7 +734,7 @@ class Page < Cybertrain::Model
   def attribute_or_method?(name)
     case name
     when :id, :author_id, :title, :byline then true
-    when :author, :sections then true
+    when :author, :sections, :lead then true
     else false
     end
   end
@@ -626,6 +755,37 @@ class Page < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/page.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def lead_attributes=(value)
+    attrs = Cybertrain::Model.nested_single(value)
+    id = Cybertrain::Model.nested_id(attrs)
+    rec = self.lead
+    if !rec.nil? && id != 0 && rec.id == id
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
+      return nil
+    end
+    Cybertrain::Model.nested_not_found!("Section", id, "Page", @id) if id != 0
+    return nil if Cybertrain::Model.nested_destroy?(attrs)
+
+    made = new_lead__assoc(Cybertrain::Model.nested_assignable(attrs))
+    hold_one__assoc("lead", rec, made)
+    lead_preload!(made)
+    nil
+  end
+
+  def nested_kind__nested(name)
+    case name
+    when "lead" then 1
+    else 0
+    end
+  end
+
+  def nested_records__nested(name)
+    case name
+    when "lead" then self.lead.nil? ? nil : [self.lead]
+    else nil
+    end
   end
 
   def section_ids = self.sections.ids

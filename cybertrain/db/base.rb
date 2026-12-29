@@ -555,8 +555,7 @@ module Cybertrain
 
       conn = current.connection_at(current.held_index)
       conn.durable! if durable
-      @savepoint_serial += 1
-      serial = @savepoint_serial
+      serial = next_savepoint__db
       name = "cybertrain_sp_#{serial}"
       conn.begin!
       value = nil
@@ -582,12 +581,21 @@ module Cybertrain
       rolled_back ? nil : value
     end
 
-    @savepoint_serial = 0
+    SAVEPOINT_SERIAL_KEY = :cybertrain_savepoint_serial
 
-    # The number of the last savepoint: what is noted with it was written in
-    # the savepoint n or after it when it is n or more.
+    # The number of this thread's last savepoint: what is noted with it was
+    # written in the savepoint n or after it when it is n or more.
     # @api private
-    def self.savepoint_serial = @savepoint_serial
+    def self.savepoint_serial
+      serial = Thread.current[SAVEPOINT_SERIAL_KEY]
+      serial.nil? ? 0 : serial.to_i
+    end
+
+    def self.next_savepoint__db
+      serial = savepoint_serial + 1
+      Thread.current[SAVEPOINT_SERIAL_KEY] = serial
+      serial
+    end
 
     # Registers a block that a `requires_new: true` transaction calls after
     # it was rolled back to, with its number, inside the transaction that
@@ -618,8 +626,7 @@ module Cybertrain
       raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
 
       conn = current.connection_at(current.held_index)
-      @savepoint_serial += 1
-      name = "cybertrain_sp_#{@savepoint_serial}"
+      name = "cybertrain_sp_#{next_savepoint__db}"
       value = nil
       rolled_back = false
       failure = nil

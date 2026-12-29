@@ -166,6 +166,22 @@ test "a dropped table's gen/models file is reported stale, then removed" do
   assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, ["--check"])
 end
 
+test "a table without an id is reported, but not the join table of a has_and_belongs_to_many" do
+  Cybertrain::Schema.reset!
+  load_fixture_schema
+  definition = Cybertrain::Schema.current
+  definition.create_table("tags") { |t| t.string "name", null: false }
+  definition.create_table("posts_tags", id: false) { |t| t.references :post; t.references :tag }
+  definition.create_table("visits", id: false) { |t| t.string "path", null: false }
+  path = "#{ROOT}/app/models/tag.rb"
+  File.write(path, "class Tag\n  has_and_belongs_to_many :posts\nend\n")
+  # Its lines are in the snapshot.
+  assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
+  File.delete(path)
+  fixture_schema
+  assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
+end
+
 test "a jobs page drawn without before_action: makes the runner print a warning" do
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw do
