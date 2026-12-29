@@ -1,5 +1,6 @@
 require "prism"
 require "cybertrain/cli/port/source"
+require "cybertrain/generator/inflector"
 
 module Cybertrain
   module CLI
@@ -77,6 +78,22 @@ module Cybertrain
         # The declarations of a model with those of its concerns.
         def all_calls(entry, *names)
           [entry, *concerns_of(entry)].flat_map { |part| part.calls(*names) }
+        end
+
+        # The models that the declarations of +entry+ count in: itself, or
+        # those that include it.
+        def owners(entry)
+          entry.kind == :concern ? models.select { |model| concerns_of(model).include?(entry) } : [entry]
+        end
+
+        # The entry of the class at the other end of an association of
+        # +owner+, by `class_name:` or by the name; nil when there is none.
+        def other_end(owner, call)
+          named = options(call)["class_name"]
+          name = first_name(call).to_s
+          name = Inflector.singularize(name) if COLLECTIONS.include?(call.name.to_s)
+          name = named.nil? || named.is_a?(Prism::NilNode) ? Inflector.camelize(name) : Ast.literal(named)
+          name && find(name, owner.name)
         end
 
         # The names of every association the application declares with one of

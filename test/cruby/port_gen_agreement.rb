@@ -1,6 +1,7 @@
 require "cybertrain/test"
 require "cybertrain/cli/port/scan/models"
 require "cybertrain/generator"
+require "cybertrain/schema"
 require_relative "support/port_marks"
 
 # The report of `cybertrain port` and gen on the same declarations: a form that
@@ -178,6 +179,101 @@ test "a declaration that gen refuses is reported under its rule, and one it read
     line, rule = form.gsub('\n', "\n").split(/ #> /)
     assert_equal [form, rule.nil?, [rule].compact], [form, Agreement.gen_reads?(line), Agreement.rules(line)]
   end
+end
+
+# What gen says only once it has every model and the schema: an inverse_of:
+# whose other side has another key or class, and the `id` as a foreign key.
+module Agreement
+  SCHEMA = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table("accounts") do |t|
+      t.integer "category_id"
+      t.integer "owner_id"
+    end
+    s.create_table("categories") do |t|
+      t.integer "featured_id"
+      t.string "code"
+    end
+    s.create_table("notes") do |t|
+      t.integer "account_id"
+      t.integer "writer_id"
+      t.string "about_type"
+      t.integer "about_id"
+      t.string "about_kind"
+    end
+  end
+
+  # The lines of an Account, a Category and a Note, each with its rule.
+  PAIRS = [
+    ["has_many :notes, inverse_of: :account", "", "belongs_to :account"],
+    ["has_many :notes", "", "belongs_to :account, inverse_of: :notes"],
+    ["has_many :notes, foreign_key: :writer_id", "",
+     "belongs_to :account, inverse_of: :notes #> models.association_option"],
+    ["has_many :notes, foreign_key: :writer_id", "",
+     "belongs_to :writer, class_name: \"Account\", inverse_of: :notes"],
+    ["has_many :notes, inverse_of: :writer", "", "belongs_to :writer, class_name: \"Account\", inverse_of: :notes"],
+    ["has_one :note, as: :about", "",
+     "belongs_to :account, foreign_key: \"about_id\", inverse_of: :note #> models.association_option"],
+    ["has_one :note, as: :about, inverse_of: :about", "", "belongs_to :about, polymorphic: true, inverse_of: :note"],
+    ["has_one :note, as: :about, foreign_type: :about_kind", "",
+     "belongs_to :about, polymorphic: true, foreign_type: :about_kind"],
+    ["belongs_to :category", "has_many :emojis, class_name: \"Account\", inverse_of: :category\n" \
+                             "belongs_to :featured, class_name: \"Account\", inverse_of: :category " \
+                             "#> models.association_option", ""],
+    ["belongs_to :category", "has_many :accounts, inverse_of: :category", ""],
+    ["has_many :categories, foreign_key: :featured_id", "",
+     "belongs_to :account, inverse_of: :categories #> models.association_option"],
+    ["has_many :notes, foreign_key: :account_id, inverse_of: :about #> models.association_option", "",
+     "belongs_to :account\nbelongs_to :about, class_name: \"Account\""],
+    ["has_many :notes\nhas_many :writers, through: :notes, source: :writer", "",
+     "belongs_to :account\nbelongs_to :writer, class_name: \"Account\", foreign_key: :account_id, " \
+     "inverse_of: :writers #> models.association_option"],
+    ["has_one :note, foreign_key: :id #> models.association_option", "", ""],
+    ["", "", "belongs_to :account, foreign_key: \"id\" #> models.association_option"]
+  ].freeze
+
+  # path => text of the three models.
+  def self.files(bodies)
+    %w[account category note].zip(bodies).to_h do |name, body|
+      ["app/models/#{name}.rb", "class #{name.capitalize} < ApplicationRecord\n#{body}\nend\n"]
+    end
+  end
+
+  # What gen says of them, nil when it reads them.
+  def self.refusal(files)
+    infos = files.map { |path, text| Cybertrain::Gen::ModelScan.scan_source(path, text) }
+    Cybertrain::Gen::ModelValidation.validate_all(SCHEMA, infos, Cybertrain::Gen::SchemaPlaces.absent)
+    nil
+  rescue Cybertrain::Gen::ModelScan::Error => e
+    e.message
+  end
+
+  def self.reported(files)
+    PortMarks.with_application(files) do |application|
+      PortMarks.of_findings(Cybertrain::CLI::Port::ModelScan.new(application).run)
+               .reject { |mark| mark.include?("adapter_unknown") }
+    end
+  end
+end
+
+test "an association that gen refuses for the model at its other end is reported too" do
+  Agreement::PAIRS.each do |bodies|
+    files = Agreement.files(bodies)
+    marks = PortMarks.of_files(files)
+    refusal = Agreement.refusal(files)
+    assert_equal [bodies, marks.size], [bodies, refusal ? 1 : 0]
+    assert_equal [bodies, marks.first[/\A\S+/]], [bodies, refusal[/\A[^:]+:\d+/]] if refusal
+    assert_equal [bodies, marks], [bodies, Agreement.reported(files)]
+  end
+end
+
+test "a concern's inverse_of: is judged for the models that include it" do
+  concern = "module Noted\n  extend ActiveSupport::Concern\n  included do\n    has_many :notes, foreign_key: :account_id, " \
+            "inverse_of: :KEY\n  end\nend\n"
+  found = %w[account about].map do |name|
+    files = Agreement.files(["include Noted", "", "belongs_to :account\nbelongs_to :about, class_name: \"Account\""])
+    Agreement.reported(files.merge("app/models/concerns/noted.rb" => concern.sub("KEY", name)))
+  end
+  assert_equal [[], ["app/models/concerns/noted.rb:4 models.association_option"]], found
 end
 
 Cybertrain::Test.run!

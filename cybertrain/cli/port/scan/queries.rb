@@ -333,6 +333,8 @@ module Cybertrain
           when "sanitize_sql", "sanitize_sql_array", "sanitize_sql_like"
             "models.sanitize_sql" unless sanitized_by_a_model?(node)
           when "find_by_token_for", "find_by_token_for!" then "models.token" if relation?(node.receiver)
+          when "new" then "models.query_missing" if relation?(node.receiver)
+          when "build", "create", "create!" then "models.query_missing" if given_a_list?(node)
           when CONNECTION then "models.connection" if record_class?(node.receiver)
           when "association" then "models.reflection" if first(node) && Ast.literal(first(node))
           when "variant" then "models.attachment_variants" if named_variant?(node)
@@ -343,6 +345,9 @@ module Cybertrain
         end
 
         def first(node) = Ast.positional(node).first
+
+        # `post.comments.build([{ body: "a" }, { body: "b" }])`
+        def given_a_list?(node) = first(node).is_a?(Prism::ArrayNode) && relation?(node.receiver)
 
         # Names that count only on a model or a relation.
         def of_records(node, name)

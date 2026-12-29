@@ -22,12 +22,14 @@ module Cybertrain
         VIRTUAL = /CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:\w+\.)?["'`]?(\w+)/i
         TRIGGER = /CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?([\w#]+)/i
 
-        # +transactions+: [path, node] of every `transaction` call.
-        def initialize(source, index, schema, transactions)
+        # +transactions+: [path, node] of every `transaction` call; +tables+:
+        # gives the name of the table of an entry of +index+.
+        def initialize(source, index, schema, transactions, tables)
           super(source)
           @index = index
           @schema = schema
           @transactions = transactions
+          @tables = tables
         end
 
         private
@@ -104,13 +106,19 @@ module Cybertrain
         # The tables that a has_and_belongs_to_many reads, which need no `id`:
         # the one it names, or those Rails names after its two sides.
         def join_tables
-          @join_tables ||= @index.entries.flat_map { |entry| entry.calls("has_and_belongs_to_many") }.flat_map do |call|
-            named = Ast.keywords(call)["join_table"]
-            next [Ast.literal(named)] if named
+          @join_tables ||= @index.entries.flat_map do |entry|
+            entry.calls("has_and_belongs_to_many").flat_map do |call|
+              named = @index.options(call)["join_table"]
+              next [Ast.literal(named)] if named
 
-            other = @index.first_name(call).to_s
-            @schema.tables.keys.map { |name| join_name(*[name, other].sort) }
+              @index.owners(entry).map { |owner| join_name(*[@tables.call(owner), other_table(owner, call)].sort) }
+            end
           end
+        end
+
+        def other_table(owner, call)
+          other = @index.other_end(owner, call)
+          other && @index.model?("::#{other.name}") ? @tables.call(other) : @index.first_name(call).to_s
         end
 
         # A common beginning (`music_artists`, `music_records`) stands once.

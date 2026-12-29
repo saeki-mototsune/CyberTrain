@@ -119,6 +119,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/port/runbook.md",
     "cybertrain/cli/port/scan/assets.rb",
     "cybertrain/cli/port/scan/association_forms.rb",
+    "cybertrain/cli/port/scan/association_inverses.rb",
     "cybertrain/cli/port/scan/constants.rb",
     "cybertrain/cli/port/scan/controllers.rb",
     "cybertrain/cli/port/scan/database.rb",

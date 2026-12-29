@@ -113,10 +113,14 @@ PORT_DATABASE = {
       connects_to(database: { writing: :a }) if ENV["REPLICA"] #> database.second_database
     end
   RUBY
+  "app/models/blog_label.rb" => <<~'RUBY',
+    class BlogLabel < ApplicationRecord
+      has_and_belongs_to_many :blog_tags
+    end
+  RUBY
   "app/models/post.rb" => <<~'RUBY',
     class Post < ApplicationRecord
       has_and_belongs_to_many :users
-      has_and_belongs_to_many :blog_tags
       has_and_belongs_to_many :fans, class_name: "User", join_table: "fans"
 
       def self.import(rows)
@@ -509,6 +513,10 @@ PORT_CODE = {
         Post.where(views: 1).strict_loading #> models.query_missing
         Post.where(views: 1).load #> models.query_missing
         user.posts.reload #> models.query_missing
+        user.posts.new(title: "a") #> models.query_missing
+        user.posts.build([{ title: "a" }]) #> models.query_missing
+        user.posts.create!([{ title: "a" }]) #> models.query_missing
+        user.posts.build(title: "a")
         user.reload
         list.from(2)
         Post.includes(:user).references(:users) #> models.query_missing
@@ -772,7 +780,8 @@ test "facts: tables, models, adapter and transactions" do
   assert_equal "sqlite3", facts[:adapter]
   assert_equal %w[action_text_rich_texts active_storage_blobs], facts[:framework_tables]
   assert_equal 3, facts[:transactions]
-  assert_equal [{ path: "app/models/post.rb", name: "Post", table: "posts", sti: false }], facts[:models]
+  assert_equal [{ path: "app/models/blog_label.rb", name: "BlogLabel", table: "blog_labels", sti: false },
+                { path: "app/models/post.rb", name: "Post", table: "posts", sti: false }], facts[:models]
 end
 
 test "facts: the table of a model with a prefix, a name of its own or a parent" do
@@ -851,6 +860,26 @@ test "every rule about models and the database has a line in the applications ab
   tested = %w[database.postgresql database.adapter database.adapter_unknown database.structure_sql]
   assert_equal tested, PortMarks.missing("database.", *APPLICATIONS.values)
   assert_equal [], PortMarks.missing("models.", *APPLICATIONS.values)
+end
+
+test "a join table goes by the model that declares it, and by the class of class_name:" do
+  joins = %w[articles_posts articles_tags drafts_posts labels_posts notes_tags posts_related posts_tags]
+  tables = joins.map { |name| "  create_table \"#{name}\", id: false do |t|\n    t.integer \"post_id\"\n  end\n" }
+  files = {
+    "db/schema.rb" => "ActiveRecord::Schema[8.1].define(version: 1) do\n#{tables.join}end\n",
+    "app/models/post.rb" => "class Post < ApplicationRecord\n  include Tagged\n" \
+                            "  has_and_belongs_to_many :related, class_name: \"Article\"\n" \
+                            "  has_and_belongs_to_many :labels\nend\n",
+    "app/models/article.rb" => "class Article < ApplicationRecord\nend\n",
+    "app/models/note.rb" => "class Note < ApplicationRecord\nend\n",
+    "app/models/concerns/tagged.rb" => "module Tagged\n  extend ActiveSupport::Concern\n  included do\n" \
+                                       "    has_and_belongs_to_many :tags\n  end\nend\n"
+  }
+  PortMarks.with_application(files) do |application|
+    found = Cybertrain::CLI::Port::ModelScan.new(application).run.select { |f| f.rule.id == "database.no_id" }
+    named = found.map { |finding| joins[(finding.line - 2) / 3] }
+    assert_equal %w[articles_tags drafts_posts notes_tags posts_related], named
+  end
 end
 
 Cybertrain::Test.run!

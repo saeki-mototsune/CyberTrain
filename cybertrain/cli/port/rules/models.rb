@@ -184,9 +184,10 @@ module Cybertrain
         define "models.association_option", :rewrite, :S,
                found: "an association option that is not offered (`before_add:`, `extend:`, `strict_loading: true`), " \
                       "with a value that is not written out, or not with the others (`dependent: :destroy` with " \
-                      "`through:`)",
-               write: "a callback in the other model, or a method for what it did; `cybertrain gen` says for each " \
-                      "line what to write",
+                      "`through:`); `foreign_key: :id`; an `inverse_of:` whose association does not lead back by " \
+                      "the same key and class",
+               write: "a callback in the other model, or a method for what it did; `inverse_of: false`; `cybertrain " \
+                      "gen` says for each line what to write",
                doc: associations
         define "models.association_class", :rewrite, :S,
                found: "`class_name:` with a namespace or a leading `::`",
@@ -395,11 +396,12 @@ module Cybertrain
                doc: models
         define "models.query_missing", :rewrite, :M,
                found: "`from`, `with`, `strict_loading`, `async_count`, `load`, `reload` and other query methods; " \
-                      "`references` after `includes`",
-               write: "`eager_load(:user)` for `includes(:user).references(:users)`; nothing for `load` and `reload`, " \
-                      "as a relation asks each time it is read, but `.to_a` for `load` where the query itself matters " \
-                      "(`lock.load`), and for `reload` of a preloaded association find the record again; the " \
-                      "methods of the relation, or SQL with `Cybertrain::DB.with`",
+                      "`references` after `includes`; `new`, and `build` or `create` with an Array, on an association",
+               write: "`eager_load(:user)` for `includes(:user).references(:users)`; `build` for `new`, once for each " \
+                      "record; nothing for `load` and `reload`, as a relation asks each time it is read, but `.to_a` " \
+                      "for `load` where the query itself matters (`lock.load`), and for `reload` of a preloaded " \
+                      "association find the record again; the methods of the relation, or SQL with " \
+                      "`Cybertrain::DB.with`",
                doc: models
         define "models.includes_condition", :rewrite, :S,
                found: "a condition on a table that only `includes` names",

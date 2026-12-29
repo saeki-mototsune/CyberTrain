@@ -3,6 +3,7 @@ require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/models"
 require "cybertrain/cli/port/rules/ruby"
 require "cybertrain/cli/port/scan/association_forms"
+require "cybertrain/cli/port/scan/association_inverses"
 require "cybertrain/cli/port/scan/database"
 require "cybertrain/cli/port/scan/declaration_forms"
 require "cybertrain/cli/port/scan/model_index"
@@ -84,6 +85,7 @@ module Cybertrain
           super
           @schema = SchemaReader.new(source)
           @index = ModelIndex.new(source)
+          @inverses = AssociationInverses.new(@index, method(:table))
           @queries = QueryScan.new(source, @index, @schema)
         end
 
@@ -105,7 +107,8 @@ module Cybertrain
         def scan
           @index.entries.each { |entry| @source.guard(entry.path) { entry(entry) } }
           @findings.concat(@queries.run)
-          @findings.concat(DatabaseScan.new(@source, @index, @schema, @queries.transaction_places).run)
+          places = @queries.transaction_places
+          @findings.concat(DatabaseScan.new(@source, @index, @schema, places, method(:table)).run)
         end
 
         def fact(entry)
@@ -252,7 +255,7 @@ module Cybertrain
 
         # What a declaration that gen reads may say all the same.
         def known_forms(entry, call, name)
-          return association(call, name) if ModelIndex::ASSOCIATIONS.include?(name)
+          return association(entry, call, name) if ModelIndex::ASSOCIATIONS.include?(name)
           return attachment(call, name) if ATTACHMENTS.include?(name)
           return nested_attributes(entry, call) if name == "accepts_nested_attributes_for"
 
@@ -262,11 +265,12 @@ module Cybertrain
 
         # --- associations
 
-        def association(call, name)
+        def association(entry, call, name)
           options = @index.options(call)
           rules = AssociationForms.new(call, options).refused
           polymorphic = name == "belongs_to" && options["polymorphic"].is_a?(Prism::TrueNode)
           rules << "models.polymorphic" if polymorphic && !answered?(call)
+          rules << "models.association_option" if @inverses.astray?(entry, call)
           rules
         end
 
