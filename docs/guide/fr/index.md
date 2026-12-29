@@ -1,5 +1,5 @@
 ---
-source_sha256: 07442c144630ee6415212cf4e171ee789d1147fe45790f9c0190da019f9c5824
+source_sha256: 6e56a5c6b6040ae962634acfcbe11c8a59eb662a3f46f4fce98830c6231458db
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -30,5 +30,5 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Vérifier une application**](check.md) — `cybertrain check`&nbsp;: les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, trouvés en une seconde, pour les personnes et en JSON pour un programme ou un agent IA
 - [**Migrer depuis Rails**](migrating-from-rails.md) — Faire passer une application Rails, une route à la fois avec la gem cybertrain-rails ou d’un seul coup, et ce que demande chaque fichier une fois porté
 - [**Mise à jour**](upgrading.md) — Passer une application à une version plus récente&nbsp;: la procédure, étape par étape avec ses commandes, et les notes de chaque version
-- [**Générateurs venant de gems**](generator-gems.md) — Utiliser un générateur qu’un paquet spin ou un gem installé ajoute à `cybertrain generate`, et en écrire un
+- [**Générateurs venant de paquets spin et de gems**](generator-gems.md) — Utiliser un générateur qu’un paquet spin ou un gem installé ajoute à `cybertrain generate`, et en écrire un
 - [**Le langage de templates**](template-language.md) — Les helpers, les composants, le constructeur de formulaires et ce qu’un template peut appeler dans `app/views/**/*.html.erb`
