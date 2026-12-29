@@ -230,7 +230,7 @@ class User < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :articles then self.articles.replace(value) if records_value__assoc?(value)
+    when :articles then self.articles = value if records_value__assoc?(value)
     when :article_ids then self.article_ids = value
     else unknown_attribute__write!(name)
     end
@@ -527,7 +527,7 @@ class User < Cybertrain::Model
   end
 
   def article_ids=(value)
-    self.articles.replace(ArticleRelation.new("articles").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.articles.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

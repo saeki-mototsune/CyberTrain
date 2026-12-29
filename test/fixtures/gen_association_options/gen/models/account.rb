@@ -228,7 +228,7 @@ class Account < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :number then @number = Cybertrain::Cast.int_or_nil(value)
-    when :invoices then self.invoices.replace(value) if records_value__assoc?(value)
+    when :invoices then self.invoices = value if records_value__assoc?(value)
     when :invoice then self.invoice = value if parent_value__assoc?(value)
     when :invoice_ids then self.invoice_ids = value
     else unknown_attribute__write!(name)
@@ -415,35 +415,21 @@ class Account < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_invoice(attrs = {}, &blk)
-    old = self.invoice
-    record = new_invoice__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("invoice", old, record, false)
-    invoice_preload!(record)
-    record
-  end
+  def build_invoice(attrs = {}, &blk) = make_invoice__assoc(attrs, blk, "build")
 
-  def create_invoice(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.invoice
-    record = new_invoice__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("invoice", old, record, false)
-    invoice_preload!(record)
-    record
-  end
+  def create_invoice(attrs = {}, &blk) = make_invoice__assoc(attrs, blk, "create")
 
-  def create_invoice!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_invoice!(attrs = {}, &blk) = make_invoice__assoc(attrs, blk, "create!")
+
+  def make_invoice__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.invoice
     record = new_invoice__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("invoice", old, record, false)
     invoice_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -527,7 +513,7 @@ class Account < Cybertrain::Model
   end
 
   def invoice_ids=(value)
-    self.invoices.replace(InvoiceRelation.new("invoices").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.invoices.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

@@ -403,12 +403,12 @@ class RbAlbum < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str(value)
     when :released then @released = Cybertrain::Cast.bool(value)
     when :stock then @stock = Cybertrain::Cast.int_or_nil(value)
-    when :rb_tracks_attributes then assign_rb_tracks_attributes__nested(value)
-    when :rb_cover_attributes then assign_rb_cover_attributes__nested(value)
-    when :rb_tracks then self.rb_tracks.replace(value) if records_value__assoc?(value)
+    when :rb_tracks_attributes then self.rb_tracks_attributes = value
+    when :rb_cover_attributes then self.rb_cover_attributes = value
+    when :rb_tracks then self.rb_tracks = value if records_value__assoc?(value)
     when :rb_cover then self.rb_cover = value if parent_value__assoc?(value)
-    when :rb_taggings then self.rb_taggings.replace(value) if records_value__assoc?(value)
-    when :rb_genres then self.rb_genres.replace(value) if records_value__assoc?(value)
+    when :rb_taggings then self.rb_taggings = value if records_value__assoc?(value)
+    when :rb_genres then self.rb_genres = value if records_value__assoc?(value)
     when :rb_track_ids then self.rb_track_ids = value
     when :rb_tagging_ids then self.rb_tagging_ids = value
     when :rb_genre_ids then self.rb_genre_ids = value
@@ -660,35 +660,21 @@ class RbAlbum < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_rb_cover(attrs = {}, &blk)
-    old = self.rb_cover
-    record = new_rb_cover__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("rb_cover", old, record, false)
-    rb_cover_preload!(record)
-    record
-  end
+  def build_rb_cover(attrs = {}, &blk) = make_rb_cover__assoc(attrs, blk, "build")
 
-  def create_rb_cover(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.rb_cover
-    record = new_rb_cover__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("rb_cover", old, record, false)
-    rb_cover_preload!(record)
-    record
-  end
+  def create_rb_cover(attrs = {}, &blk) = make_rb_cover__assoc(attrs, blk, "create")
 
-  def create_rb_cover!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_rb_cover!(attrs = {}, &blk) = make_rb_cover__assoc(attrs, blk, "create!")
+
+  def make_rb_cover__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.rb_cover
     record = new_rb_cover__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("rb_cover", old, record, false)
     rb_cover_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -901,7 +887,7 @@ class RbAlbum < Cybertrain::Model
     nil
   end
 
-  def assign_rb_tracks_attributes__nested(value)
+  def rb_tracks_attributes=(value)
     Cybertrain::Model.nested_entries(value).each do |attrs|
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
@@ -917,7 +903,7 @@ class RbAlbum < Cybertrain::Model
     nil
   end
 
-  def assign_rb_cover_attributes__nested(value)
+  def rb_cover_attributes=(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
     rec = self.rb_cover
@@ -958,7 +944,7 @@ class RbAlbum < Cybertrain::Model
   end
 
   def rb_track_ids=(value)
-    self.rb_tracks.replace(RbTrackRelation.new("rb_tracks").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.rb_tracks.replace_ids__assoc(value)
   end
 
   def rb_tagging_ids = self.rb_taggings.ids
@@ -968,7 +954,7 @@ class RbAlbum < Cybertrain::Model
   end
 
   def rb_tagging_ids=(value)
-    self.rb_taggings.replace(RbTaggingRelation.new("rb_taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.rb_taggings.replace_ids__assoc(value)
   end
 
   def rb_genre_ids = self.rb_genres.ids
@@ -978,7 +964,7 @@ class RbAlbum < Cybertrain::Model
   end
 
   def rb_genre_ids=(value)
-    self.rb_genres.replace(RbGenreRelation.new("rb_genres").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.rb_genres.replace_ids__assoc(value)
   end
 
   def add_rb_genres__assoc(id)

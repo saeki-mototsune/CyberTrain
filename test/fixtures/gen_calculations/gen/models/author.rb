@@ -227,8 +227,8 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :books then self.books.replace(value) if records_value__assoc?(value)
-    when :marks then self.marks.replace(value) if records_value__assoc?(value)
+    when :books then self.books = value if records_value__assoc?(value)
+    when :marks then self.marks = value if records_value__assoc?(value)
     when :book_ids then self.book_ids = value
     when :mark_ids then self.mark_ids = value
     else unknown_attribute__write!(name)
@@ -453,7 +453,7 @@ class Author < Cybertrain::Model
   end
 
   def book_ids=(value)
-    self.books.replace(BookRelation.new("books").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.books.replace_ids__assoc(value)
   end
 
   def mark_ids = self.marks.ids
@@ -463,7 +463,7 @@ class Author < Cybertrain::Model
   end
 
   def mark_ids=(value)
-    self.marks.replace(MarkRelation.new("marks").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.marks.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

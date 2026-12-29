@@ -418,27 +418,18 @@ class Badge < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_event(attrs = {}, &blk)
-    record = new_event__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.event = record
-    record
-  end
+  def build_event(attrs = {}, &blk) = make_event__assoc(attrs, blk, "build")
 
-  def create_event(attrs = {}, &blk)
-    record = new_event__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.event = record
-    record
-  end
+  def create_event(attrs = {}, &blk) = make_event__assoc(attrs, blk, "create")
 
-  def create_event!(attrs = {}, &blk)
+  def create_event!(attrs = {}, &blk) = make_event__assoc(attrs, blk, "create!")
+
+  def make_event__assoc(attrs, blk, how)
     record = new_event__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.event = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

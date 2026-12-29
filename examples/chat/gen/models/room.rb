@@ -391,9 +391,9 @@ class Room < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :memberships then self.memberships.replace(value) if records_value__assoc?(value)
-    when :messages then self.messages.replace(value) if records_value__assoc?(value)
-    when :users then self.users.replace(value) if records_value__assoc?(value)
+    when :memberships then self.memberships = value if records_value__assoc?(value)
+    when :messages then self.messages = value if records_value__assoc?(value)
+    when :users then self.users = value if records_value__assoc?(value)
     when :membership_ids then self.membership_ids = value
     when :message_ids then self.message_ids = value
     when :user_ids then self.user_ids = value
@@ -820,7 +820,7 @@ class Room < ApplicationRecord
   end
 
   def membership_ids=(value)
-    self.memberships.replace(MembershipRelation.new("memberships").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.memberships.replace_ids__assoc(value)
   end
 
   def message_ids = self.messages.ids
@@ -830,7 +830,7 @@ class Room < ApplicationRecord
   end
 
   def message_ids=(value)
-    self.messages.replace(MessageRelation.new("messages").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.messages.replace_ids__assoc(value)
   end
 
   def user_ids = self.users.ids
@@ -840,7 +840,7 @@ class Room < ApplicationRecord
   end
 
   def user_ids=(value)
-    self.users.replace(UserRelation.new("users").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.users.replace_ids__assoc(value)
   end
 
   def add_users__assoc(id)

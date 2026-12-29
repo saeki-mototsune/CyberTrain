@@ -292,7 +292,7 @@ class Crate < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :bottles then self.bottles.replace(value) if records_value__assoc?(value)
+    when :bottles then self.bottles = value if records_value__assoc?(value)
     when :lid then self.lid = value if parent_value__assoc?(value)
     when :seal then self.seal = value if parent_value__assoc?(value)
     when :bottle_ids then self.bottle_ids = value
@@ -507,35 +507,21 @@ class Crate < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_lid(attrs = {}, &blk)
-    old = self.lid
-    record = new_lid__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("lid", old, record, false)
-    lid_preload!(record)
-    record
-  end
+  def build_lid(attrs = {}, &blk) = make_lid__assoc(attrs, blk, "build")
 
-  def create_lid(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.lid
-    record = new_lid__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("lid", old, record, false)
-    lid_preload!(record)
-    record
-  end
+  def create_lid(attrs = {}, &blk) = make_lid__assoc(attrs, blk, "create")
 
-  def create_lid!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_lid!(attrs = {}, &blk) = make_lid__assoc(attrs, blk, "create!")
+
+  def make_lid__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.lid
     record = new_lid__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("lid", old, record, false)
     lid_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -579,35 +565,21 @@ class Crate < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_seal(attrs = {}, &blk)
-    old = self.seal
-    record = new_seal__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("seal", old, record, false)
-    seal_preload!(record)
-    record
-  end
+  def build_seal(attrs = {}, &blk) = make_seal__assoc(attrs, blk, "build")
 
-  def create_seal(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.seal
-    record = new_seal__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("seal", old, record, false)
-    seal_preload!(record)
-    record
-  end
+  def create_seal(attrs = {}, &blk) = make_seal__assoc(attrs, blk, "create")
 
-  def create_seal!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_seal!(attrs = {}, &blk) = make_seal__assoc(attrs, blk, "create!")
+
+  def make_seal__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.seal
     record = new_seal__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("seal", old, record, false)
     seal_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -716,7 +688,7 @@ class Crate < ApplicationRecord
   end
 
   def bottle_ids=(value)
-    self.bottles.replace(BottleRelation.new("bottles").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.bottles.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

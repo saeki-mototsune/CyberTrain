@@ -347,35 +347,21 @@ class Letter < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_envelope(attrs = {}, &blk)
-    old = self.envelope
-    record = new_envelope__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("envelope", old, record, false)
-    envelope_preload!(record)
-    record
-  end
+  def build_envelope(attrs = {}, &blk) = make_envelope__assoc(attrs, blk, "build")
 
-  def create_envelope(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.envelope
-    record = new_envelope__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("envelope", old, record, false)
-    envelope_preload!(record)
-    record
-  end
+  def create_envelope(attrs = {}, &blk) = make_envelope__assoc(attrs, blk, "create")
 
-  def create_envelope!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_envelope!(attrs = {}, &blk) = make_envelope__assoc(attrs, blk, "create!")
+
+  def make_envelope__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.envelope
     record = new_envelope__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("envelope", old, record, false)
     envelope_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

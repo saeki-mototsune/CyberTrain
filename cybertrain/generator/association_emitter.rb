@@ -182,6 +182,7 @@ module Cybertrain
         src << "    #{n}_preload!(record)\n"
         src << inverse_ones(plan, "record", "    ")
         src << linked_parent(plan)
+        src << inverse_manys(plan)
         src << "  end\n"
         src
       end
@@ -193,6 +194,20 @@ module Cybertrain
         return "    linked__assoc! unless record.nil? || record.persisted?\n" if plan.inverse_ones.empty?
 
         "    unless record.nil?\n      linked__assoc!\n      record.linked__assoc!\n    end\n"
+      end
+
+      # The parent's has_many that `inverse_of:` names holds this record.
+      def self.inverse_manys(plan)
+        return "" if plan.inverse_manys.empty?
+        unless plan.polymorphic?
+          return "    record.hold_inverse__assoc(\"#{plan.inverse_manys[0][1]}\", self) unless record.nil?\n"
+        end
+
+        src = +"    case record\n"
+        plan.inverse_manys.each do |model, name|
+          src << "    when #{model} then record.hold_inverse__assoc(\"#{name}\", self)\n"
+        end
+        src << "    end\n"
       end
 
       def self.autosaved_one(plan, find, back)
@@ -1033,6 +1048,7 @@ module Cybertrain
         src << "    @#{n}_loaded_key = Cybertrain::Cast.int(#{key_iv})\n"
         src << inverse_ones(plan, "record", "    ")
         src << linked_parent(plan)
+        src << inverse_manys(plan)
         src << "    nil\n"
         src << "  end\n"
         src

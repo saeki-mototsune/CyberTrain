@@ -176,7 +176,7 @@ class Critic < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :critiques then self.critiques.replace(value) if records_value__assoc?(value)
+    when :critiques then self.critiques = value if records_value__assoc?(value)
     when :critique_ids then self.critique_ids = value
     else unknown_attribute__write!(name)
     end
@@ -384,7 +384,7 @@ class Critic < Cybertrain::Model
   end
 
   def critique_ids=(value)
-    self.critiques.replace(CritiqueRelation.new("critiques").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.critiques.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

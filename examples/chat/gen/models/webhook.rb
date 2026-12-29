@@ -523,27 +523,18 @@ class Webhook < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_user(attrs = {}, &blk)
-    record = new_user__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.user = record
-    record
-  end
+  def build_user(attrs = {}, &blk) = make_user__assoc(attrs, blk, "build")
 
-  def create_user(attrs = {}, &blk)
-    record = new_user__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.user = record
-    record
-  end
+  def create_user(attrs = {}, &blk) = make_user__assoc(attrs, blk, "create")
 
-  def create_user!(attrs = {}, &blk)
+  def create_user!(attrs = {}, &blk) = make_user__assoc(attrs, blk, "create!")
+
+  def make_user__assoc(attrs, blk, how)
     record = new_user__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.user = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

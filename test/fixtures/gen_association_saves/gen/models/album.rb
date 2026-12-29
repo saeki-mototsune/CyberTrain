@@ -405,10 +405,10 @@ class Album < Cybertrain::Model
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :author then self.author = value if parent_value__assoc?(value)
-    when :tracks then self.tracks.replace(value) if records_value__assoc?(value)
+    when :tracks then self.tracks = value if records_value__assoc?(value)
     when :cover then self.cover = value if parent_value__assoc?(value)
-    when :memos then self.memos.replace(value) if records_value__assoc?(value)
-    when :extras then self.extras.replace(value) if records_value__assoc?(value)
+    when :memos then self.memos = value if records_value__assoc?(value)
+    when :extras then self.extras = value if records_value__assoc?(value)
     when :track_ids then self.track_ids = value
     when :memo_ids then self.memo_ids = value
     when :extra_ids then self.extra_ids = value
@@ -612,27 +612,18 @@ class Album < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_author(attrs = {}, &blk)
-    record = new_author__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.author = record
-    record
-  end
+  def build_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "build")
 
-  def create_author(attrs = {}, &blk)
-    record = new_author__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.author = record
-    record
-  end
+  def create_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create")
 
-  def create_author!(attrs = {}, &blk)
+  def create_author!(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create!")
+
+  def make_author__assoc(attrs, blk, how)
     record = new_author__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.author = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -696,35 +687,21 @@ class Album < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_cover(attrs = {}, &blk)
-    old = self.cover
-    record = new_cover__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("cover", old, record, false)
-    cover_preload!(record)
-    record
-  end
+  def build_cover(attrs = {}, &blk) = make_cover__assoc(attrs, blk, "build")
 
-  def create_cover(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.cover
-    record = new_cover__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("cover", old, record, false)
-    cover_preload!(record)
-    record
-  end
+  def create_cover(attrs = {}, &blk) = make_cover__assoc(attrs, blk, "create")
 
-  def create_cover!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_cover!(attrs = {}, &blk) = make_cover__assoc(attrs, blk, "create!")
+
+  def make_cover__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.cover
     record = new_cover__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("cover", old, record, false)
     cover_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -846,7 +823,7 @@ class Album < Cybertrain::Model
   end
 
   def track_ids=(value)
-    self.tracks.replace(TrackRelation.new("tracks").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.tracks.replace_ids__assoc(value)
   end
 
   def memo_ids = self.memos.ids
@@ -856,7 +833,7 @@ class Album < Cybertrain::Model
   end
 
   def memo_ids=(value)
-    self.memos.replace(MemoRelation.new("memos").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.memos.replace_ids__assoc(value)
   end
 
   def extra_ids = self.extras.ids
@@ -866,7 +843,7 @@ class Album < Cybertrain::Model
   end
 
   def extra_ids=(value)
-    self.extras.replace(ExtraRelation.new("extras").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.extras.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

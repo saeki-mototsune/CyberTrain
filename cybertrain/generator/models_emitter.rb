@@ -648,6 +648,7 @@ module Cybertrain
       # `listed`: whether a has_many leads to the model.
       def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" }, owned = false, listed = false)
         src = +"  include Cybertrain::TypedRelation\n"
+        src << "  include Cybertrain::TypedAssociation\n" if listed
         src << "\n"
         src << "  def record_from_row(row) = #{model}.from_row(row)\n"
         src << "  def empty_records = Array.new(0) { #{model}.new }\n"
@@ -1033,7 +1034,8 @@ module Cybertrain
         end
         virtuals.each { |n| src << "    when :#{n} then @#{n} = Cybertrain::Cast.str_or_nil(value)\n" }
         src << NestedEmitter.write_arms(nested)
-        src << AssociationWriteEmitter.write_arms(plans)
+        own = validated.nil? ? Array.new(0) { "" } : SuperEmitter.source_writers(validated)
+        src << AssociationWriteEmitter.write_arms(plans, own)
         src << CollectionEmitter.write_arms(table, plans)
         src << AttributesEmitter.write_arms(model, lines, numbers)
         src << RichTextEmitter.write_arms(validated.rich_texts) unless validated.nil?

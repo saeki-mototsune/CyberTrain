@@ -455,27 +455,18 @@ class Lock < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_token(attrs = {}, &blk)
-    record = new_token__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.token = record
-    record
-  end
+  def build_token(attrs = {}, &blk) = make_token__assoc(attrs, blk, "build")
 
-  def create_token(attrs = {}, &blk)
-    record = new_token__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.token = record
-    record
-  end
+  def create_token(attrs = {}, &blk) = make_token__assoc(attrs, blk, "create")
 
-  def create_token!(attrs = {}, &blk)
+  def create_token!(attrs = {}, &blk) = make_token__assoc(attrs, blk, "create!")
+
+  def make_token__assoc(attrs, blk, how)
     record = new_token__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.token = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -521,27 +512,18 @@ class Lock < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_spare(attrs = {}, &blk)
-    record = new_spare__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.spare = record
-    record
-  end
+  def build_spare(attrs = {}, &blk) = make_spare__assoc(attrs, blk, "build")
 
-  def create_spare(attrs = {}, &blk)
-    record = new_spare__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.spare = record
-    record
-  end
+  def create_spare(attrs = {}, &blk) = make_spare__assoc(attrs, blk, "create")
 
-  def create_spare!(attrs = {}, &blk)
+  def create_spare!(attrs = {}, &blk) = make_spare__assoc(attrs, blk, "create!")
+
+  def make_spare__assoc(attrs, blk, how)
     record = new_spare__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.spare = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

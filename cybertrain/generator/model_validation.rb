@@ -70,6 +70,7 @@ module Cybertrain
         @inverse_read = false
         @inverse_early = false
         @inverse_ones = Array.new(0) { ["", ""] }
+        @inverse_manys = Array.new(0) { ["", ""] }
         @scope_method = ""
         @nested = false
         @own_counter = ""
@@ -168,8 +169,9 @@ module Cybertrain
       # after_find and after_initialize callbacks run. Of a belongs_to:
       # whether a Relation gives it its record as it loads or builds the
       # child, and for each parent model whose has_one gets this record the
-      # model and that has_one's name.
-      attr_reader :inverse_belongs_to, :inverse_ones
+      # model and that has_one's name; and the same of the has_manys that
+      # its `inverse_of:` names, which hold it for the parent's save.
+      attr_reader :inverse_belongs_to, :inverse_ones, :inverse_manys
 
       def inverse_read? = @inverse_read
 
@@ -932,7 +934,8 @@ module Cybertrain
       # after this one (or the `as:`) and has the same key, when neither
       # line gives a scope, a foreign_key: or `inverse_of: false` and neither
       # goes through another. Only a belongs_to and a has_one can be given a
-      # record: a has_many keeps none.
+      # record as it is read; a has_many holds the new ones of a belongs_to
+      # whose `inverse_of:` names it, as Rails' has_many_inversing.
       def self.link_inverses(validated, all)
         validated.plans.each do |plan|
           info = plan.declaration
@@ -963,6 +966,7 @@ module Cybertrain
           return nil if plan.primary_key == "id" && !plan.fk_integer
 
           plan.inverse_ones << [model, back.name] if back.kind == :has_one
+          plan.inverse_manys << [model, back.name] if back.kind == :has_many && !back.through?
         else
           plan.set_inverse_belongs_to(back.name)
           plan.inverse_early! if plan.kind == :has_one && seen_loading?(model, all)
@@ -2113,6 +2117,7 @@ module Cybertrain
         end
         plans.each { |plan| taken << plan.name }
         validated.virtual_attributes.each { |n| taken << n }
+        validated.nested.each { |n| taken << "#{n.name}_attributes" }
         validated.attribute_decls.each { |a| taken << a.name }
         validated.store_accessors.each { |st| st.store_methods.each { |k| taken << k } }
         validated.attribute_aliases.each { |a| taken << a.alias_name }

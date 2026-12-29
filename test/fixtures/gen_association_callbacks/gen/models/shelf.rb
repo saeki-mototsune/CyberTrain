@@ -315,8 +315,8 @@ class Shelf < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :books then self.books.replace(value) if records_value__assoc?(value)
-    when :labels then self.labels.replace(value) if records_value__assoc?(value)
+    when :books then self.books = value if records_value__assoc?(value)
+    when :labels then self.labels = value if records_value__assoc?(value)
     when :label then self.label = value if parent_value__assoc?(value)
     when :book_ids then self.book_ids = value
     when :label_ids then self.label_ids = value
@@ -577,35 +577,21 @@ class Shelf < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_label(attrs = {}, &blk)
-    old = self.label
-    record = new_label__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("label", old, record, false)
-    label_preload!(record)
-    record
-  end
+  def build_label(attrs = {}, &blk) = make_label__assoc(attrs, blk, "build")
 
-  def create_label(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.label
-    record = new_label__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("label", old, record, false)
-    label_preload!(record)
-    record
-  end
+  def create_label(attrs = {}, &blk) = make_label__assoc(attrs, blk, "create")
 
-  def create_label!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_label!(attrs = {}, &blk) = make_label__assoc(attrs, blk, "create!")
+
+  def make_label__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.label
     record = new_label__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("label", old, record, false)
     label_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -712,7 +698,7 @@ class Shelf < ApplicationRecord
   end
 
   def book_ids=(value)
-    self.books.replace(BookRelation.new("books").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.books.replace_ids__assoc(value)
   end
 
   def label_ids = self.labels.ids
@@ -722,7 +708,7 @@ class Shelf < ApplicationRecord
   end
 
   def label_ids=(value)
-    self.labels.replace(LabelRelation.new("labels").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.labels.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

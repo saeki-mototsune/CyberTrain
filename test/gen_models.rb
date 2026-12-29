@@ -308,8 +308,6 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         when :updated_at
           @updated_at = Cybertrain::Cast.time_or_nil(value)
           malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-        when :comments then self.comments.replace(value) if records_value__assoc?(value)
-        when :comment_ids then self.comment_ids = value
         else unknown_attribute__write!(name)
         end
         nil
@@ -607,14 +605,6 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 
       def comment_ids = self.comments.ids
 
-      def comments=(records)
-        self.comments.replace(records)
-      end
-
-      def comment_ids=(value)
-        self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
-      end
-
       def unload__assoc(name)
         case name
         when "comments" then @comments_preloaded = nil
@@ -627,6 +617,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 EXPECTED_COMMENT = HEADER + <<~'RUBY'
     class CommentRelation < Cybertrain::Relation
       include Cybertrain::TypedRelation
+      include Cybertrain::TypedAssociation
 
       def record_from_row(row) = Comment.from_row(row)
       def empty_records = Array.new(0) { Comment.new }
@@ -1720,8 +1711,10 @@ test "a belongs_to gets a writer, declared or from a foreign key alone; so do ha
                       # A String key is compared as text, an Integer one as it is.
                       "return @editor_record if @editor_loaded && @editor_loaded_key == Cybertrain::Cast.str(@editor_code)",
                       "return @Author_record if @Author_loaded && @Author_loaded_key == Cybertrain::Cast.int(@Author_id)"])
-  assert_lines(emit_for("posts"), ["def comments=(records)", "def comment_ids=(value)",
-                                   "when :comments then self.comments.replace(value) if records_value__assoc?(value)"])
+  # Only a has_many that the model declares.
+  refute emit_for("posts").include?("def comments=")
+  assert_lines(assoc_emit("user"), ["def posts=(records)", "def post_ids=(value)",
+                                    "when :posts then self.posts = value if records_value__assoc?(value)"])
 end
 
 test "read_association case covers belongs_to and has_many" do
@@ -2133,7 +2126,7 @@ test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, des
                          "def record_class_name = \"Comment\""])
   assert_includes TYPED_RELATION, "      raise Cybertrain::RecordNotFound, \"Couldn't find \#{record_class_name}\" if rec.nil?\n"
   assert_lines(TYPED_RELATION, ["def find_by!(cond, *binds)"])
-  assert_lines(ASSOCIATION_WRITES, ["def destroy_all", "out[i].destroy"])
+  assert_lines(ASSOCIATION_WRITES, ["def destroy_all", "records[i].destroy"])
   assert_lines(FINDERS, ["def find_or_create_by(cond, &blk)", "def find_or_initialize_by(cond, &blk)", "made = build_given_id__write(given)", "made = Cybertrain::Cast.int_fits?(id) ? made__assoc(attrs) : nil"])
   assert_lines(BATCHES, ["found = batch_rows(walk)", "out << load_record(found[i], missing)", "blk.call(out[i])"])
 end
@@ -3524,7 +3517,7 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
       end
 
       out = loaded_rows__assoc
-      keep_loaded__assoc(plain_rows__assoc(out)) if @autosaved__assoc
+      keep_read__assoc(out)
       out
     end
   RUBY
@@ -4440,8 +4433,8 @@ test "accepts_nested_attributes_for: the generated assigner and the refused decl
   user = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n",
                                "has_many :posts, dependent: :nullify\n  accepts_nested_attributes_for :posts, :profile\n")
   source = assoc_emit("user", assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, user))
-  assert_includes source, "when :posts_attributes then assign_posts_attributes__nested(value)"
-  assert_includes source, "when :profile_attributes then assign_profile_attributes__nested(value)"
+  assert_includes source, "when :posts_attributes then self.posts_attributes = value"
+  assert_includes source, "when :profile_attributes then self.profile_attributes = value"
   assert_lines(source, ["association_link__assoc(\"posts\", :many, \"user_id\", back: \"user\", dependent: :nullify, autosave: :all)"])
   bad = ["accepts_nested_attributes_for :posts, limit: 3", "accepts_nested_attributes_for :posts, reject_if: :x"]
   bad.each do |line|

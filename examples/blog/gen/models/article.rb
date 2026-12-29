@@ -319,7 +319,7 @@ class Article < ApplicationRecord
     when :cover_content_type then @cover_content_type = Cybertrain::Cast.str(value)
     when :cover_byte_size then @cover_byte_size = Cybertrain::Cast.int(value)
     when :cover_checksum then @cover_checksum = Cybertrain::Cast.str(value)
-    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :comments then self.comments = value if records_value__assoc?(value)
     when :comment_ids then self.comment_ids = value
     when :cover_file then self.cover_file = value
     else unknown_attribute__write!(name)
@@ -794,7 +794,7 @@ class Article < ApplicationRecord
   end
 
   def comment_ids=(value)
-    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.comments.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

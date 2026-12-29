@@ -255,7 +255,7 @@ class CbPost < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :cb_notes then self.cb_notes.replace(value) if records_value__assoc?(value)
+    when :cb_notes then self.cb_notes = value if records_value__assoc?(value)
     when :cb_note_ids then self.cb_note_ids = value
     when :halting then self.halting = value
     else unknown_attribute__write!(name)
@@ -602,7 +602,7 @@ class CbPost < Cybertrain::Model
   end
 
   def cb_note_ids=(value)
-    self.cb_notes.replace(CbNoteRelation.new("cb_notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.cb_notes.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

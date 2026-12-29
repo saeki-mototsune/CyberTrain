@@ -205,6 +205,10 @@ module PageGenerated__super
 
     rel.preloaded(@sections_preloaded)
   end
+
+  def sections=(records)
+    self.sections.replace(records)
+  end
 end
 
 class Page < Cybertrain::Model
@@ -318,7 +322,7 @@ class Page < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :byline then @byline = Cybertrain::Cast.str_or_nil(value)
     when :author then self.author = value if parent_value__assoc?(value)
-    when :sections then self.sections.replace(value) if records_value__assoc?(value)
+    when :sections then self.sections = value
     when :section_ids then self.section_ids = value
     else unknown_attribute__write!(name)
     end
@@ -530,27 +534,18 @@ class Page < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_author(attrs = {}, &blk)
-    record = new_author__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.author = record
-    record
-  end
+  def build_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "build")
 
-  def create_author(attrs = {}, &blk)
-    record = new_author__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.author = record
-    record
-  end
+  def create_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create")
 
-  def create_author!(attrs = {}, &blk)
+  def create_author!(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create!")
+
+  def make_author__assoc(attrs, blk, how)
     record = new_author__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.author = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -635,12 +630,8 @@ class Page < Cybertrain::Model
 
   def section_ids = self.sections.ids
 
-  def sections=(records)
-    self.sections.replace(records)
-  end
-
   def section_ids=(value)
-    self.sections.replace(SectionRelation.new("sections").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.sections.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

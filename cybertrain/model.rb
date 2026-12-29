@@ -828,7 +828,8 @@ module Cybertrain
     # @param foreign_type [Symbol, String, nil] with `polymorphic: true`, the
     #   type column (inferred `<name>_type`)
     # @param inverse_of [Symbol, String, false, nil] the parent's {.has_one}
-    #   that is given this record; a {.has_many} keeps none
+    #   or {.has_many} that is given this record: a new one is then saved
+    #   with the parent too
     # @param autosave [Boolean, nil] true saves a changed parent with the
     #   record, false not even a new one
     # @param validate [Boolean] true validates a saved parent too
@@ -1303,15 +1304,58 @@ module Cybertrain
     # transaction, for the after_commit / after_rollback callbacks.
     TRANSACTION_RECORDS_KEY = :cybertrain_transaction_records
 
+    # Beside it: for each write, the savepoint it was in
+    # (DB.savepoint_serial) and what the record had done in the transaction
+    # before; and the AssociationTargets the transaction wrote from.
+    TRANSACTION_STEPS_KEY = :cybertrain_transaction_steps
+    TRANSACTION_TARGETS_KEY = :cybertrain_transaction_targets
+
     # Remembers a record that wrote its row in this thread's transaction.
-    def self.enlist_transaction_record(record)
+    def self.enlist_transaction_record(record, before)
       list = Thread.current[TRANSACTION_RECORDS_KEY]
-      if list.nil?
+      steps = Thread.current[TRANSACTION_STEPS_KEY]
+      if list.nil? || steps.nil?
         list = Array.new(0) { Model.new }
+        steps = Array.new(0) { TransactionStep.new(0, "") }
         Thread.current[TRANSACTION_RECORDS_KEY] = list
+        Thread.current[TRANSACTION_STEPS_KEY] = steps
       end
       list << record
+      steps << TransactionStep.new(Cybertrain::DB.savepoint_serial, before)
       nil
+    end
+
+    # @api private
+    def self.track_target__transaction(target)
+      targets = Thread.current[TRANSACTION_TARGETS_KEY]
+      if targets.nil?
+        targets = Array.new(0) { AssociationTarget.new }
+        Thread.current[TRANSACTION_TARGETS_KEY] = targets
+      end
+      target.track_target!
+      targets << target
+      nil
+    end
+
+    # The DB.after_savepoint_rollback hook: what was written since the
+    # savepoint `serial` is undone. Its records end as those of a rolled
+    # back transaction do, but that one written before it too stays what it
+    # was then, as Rails has it.
+    # @api private
+    def self.undo_savepoint__transaction(serial)
+      targets = Thread.current[TRANSACTION_TARGETS_KEY]
+      targets.each { |target| target.undo_target(serial) } unless targets.nil?
+      list = Thread.current[TRANSACTION_RECORDS_KEY]
+      steps = Thread.current[TRANSACTION_STEPS_KEY]
+      return nil if list.nil? || steps.nil?
+
+      from = steps.size
+      from -= 1 while from > 0 && steps[from - 1].step_savepoint >= serial
+      befores = steps.drop(from).map { |step| step.step_before }
+      undone = list.drop(from)
+      Thread.current[TRANSACTION_RECORDS_KEY] = list.take(from)
+      Thread.current[TRANSACTION_STEPS_KEY] = steps.take(from)
+      Model.end_records__transaction(undone, befores, false)
     end
 
     # The DB.after_transaction hook: runs the after_commit (committed) or
@@ -1323,22 +1367,45 @@ module Cybertrain
     # runs, and a rollback restores every record even when a callback
     # raises.
     def self.run_transaction_callbacks(committed)
+      targets = Thread.current[TRANSACTION_TARGETS_KEY]
+      unless targets.nil?
+        Thread.current[TRANSACTION_TARGETS_KEY] = nil
+        targets.each do |target|
+          target.undo_target(0) unless committed
+          target.commit_target
+        end
+      end
       list = Thread.current[TRANSACTION_RECORDS_KEY]
       return nil if list.nil?
 
       Thread.current[TRANSACTION_RECORDS_KEY] = nil
+      Thread.current[TRANSACTION_STEPS_KEY] = nil
+      Model.end_records__transaction(list, Array.new(list.size) { "" }, committed)
+    end
+
+    # `befores` are what the record of each write had done before it in a
+    # transaction that goes on, "" for nothing.
+    def self.end_records__transaction(list, befores, committed)
       chosen = Model.chosen_records__transaction(list)
       records = Model.unique_records__transaction(list)
       runs = records.map { |record| list[chosen[record.row_key__transaction]].object_id == record.object_id }
+      kept = Array.new(0) { "" }
+      seen = {}
+      list.each_with_index do |record, i|
+        kept << befores[i] unless seen.key?(record.object_id)
+        seen[record.object_id] = true
+      end
       entered_new = records.map { |record| record.entered_new__transaction }
       actions = records.map { |record| record.end__transaction }
-      records.each { |record| record.settle__transaction(committed) }
+      records.each_with_index { |record, i| record.settle__transaction(committed) if kept[i] == "" }
       begin
         records.each_with_index do |record, i|
           record.run_callbacks__transaction(committed, actions[i]) if runs[i]
         end
       ensure
-        records.each_with_index { |record, i| record.restore__transaction(actions[i], entered_new[i]) } unless committed
+        unless committed
+          records.each_with_index { |record, i| record.restore__transaction(actions[i], entered_new[i], kept[i]) }
+        end
       end
       nil
     end
@@ -1614,8 +1681,8 @@ module Cybertrain
     # @api private
     def nested_records__nested(name) = nil
     # The end of a transaction this record was saved in: what the save
-    # wrote besides the row (attachments, rich texts; settle_targets__assoc
-    # for associations) is to be written again after a rollback.
+    # wrote besides the row (attachments, rich texts; for associations
+    # AssociationTarget) is to be written again after a rollback.
     # @api private
     def settle_attachments__storage(committed) = nil
     # @api private
@@ -1775,18 +1842,11 @@ module Cybertrain
       # another record took this one with it ("" for none).
       @destroying__callbacks = false
       @destroyed_by__assoc = ""
-      # Associations (cybertrain/model/association_writes.rb): the records
-      # held for has_manys, nil until there is one; whether this record or
-      # one it belongs with was given and is to be saved with the other;
-      # whether it is to be destroyed; and what is running.
-      @targets__assoc = nil
+      # Associations (cybertrain/model/association_writes.rb): whether this
+      # record or one it belongs with was given and is to be saved with the
+      # other; and what is held for that, nil until there is something.
       @linked__assoc = false
-      @marked__assoc = false
-      @saving__assoc = false
-      @validating__assoc = false
-      @asking__assoc = false
-      @owned__assoc = false
-      @assigned__assoc = nil
+      @state__assoc = nil
       # The columns whose last assigned value was malformed, and those whose
       # stored cell could not be read (D188).
       @malformed_names__cast = Model::NO_COLUMNS
@@ -2059,11 +2119,8 @@ module Cybertrain
       @enlists__transaction = false
       @destroying__callbacks = false
       @destroyed_by__assoc = ""
-      forget_targets__assoc
-      @saving__assoc = false
-      @validating__assoc = false
-      @asking__assoc = false
-      @owned__assoc = false
+      @linked__assoc = false
+      @state__assoc = nil
       start_copy__record
       copied__callbacks
       @persisted = false
@@ -3207,7 +3264,6 @@ module Cybertrain
 
     # @api private
     def settle__transaction(committed)
-      settle_targets__assoc(committed)
       settle_attachments__storage(committed)
       settle_rich_texts__text(committed)
       nil
@@ -3241,8 +3297,16 @@ module Cybertrain
     # is persisted again; an updated one has its changes pending again
     # (those of its last save, when it saved more than once).
     # @api private
-    def restore__transaction(action, entered_new)
-      if entered_new
+    def restore__transaction(action, entered_new, before)
+      if before != ""
+        # Undone to a savepoint after an earlier write, which stays.
+        undone = action == "destroy" && before != "destroy"
+        @persisted = true if undone
+        @destroyed__record = false if undone
+        changes_rolled_back__dirty unless action == "destroy"
+        @action__transaction = before
+        @enlists__transaction = true
+      elsif entered_new
         @persisted = false
         @destroyed__record = false
         @id = @kept_id__write
@@ -3265,13 +3329,14 @@ module Cybertrain
       return nil unless @enlists__transaction || transactional_record__sti?
       return nil if Cybertrain::DB.outside_app_transaction?
 
-      if @action__transaction == ""
+      before = @action__transaction
+      if before == ""
         @action__transaction = action
         @entered_new__transaction = action == "create"
       elsif action == "destroy" || action == Model::ROW_GONE
         @action__transaction = action
       end
-      Model.enlist_transaction_record(self)
+      Model.enlist_transaction_record(self, before)
       nil
     end
 
@@ -3333,6 +3398,7 @@ module Cybertrain
       # The after_* callbacks see the write as saved changes (Rails 5.1+).
       changes_applied__dirty
       note_write__transaction("create")
+      write_dues__assoc if @linked__assoc
       nil
     end
 
@@ -3516,4 +3582,5 @@ require "cybertrain/dirty"
 
 Cybertrain::DB.before_commit { Cybertrain::Model.run_before_commit_callbacks__transaction }
 Cybertrain::DB.after_transaction { |committed| Cybertrain::Model.run_transaction_callbacks(committed) }
+Cybertrain::DB.after_savepoint_rollback { |serial| Cybertrain::Model.undo_savepoint__transaction(serial) }
 require "cybertrain/key"

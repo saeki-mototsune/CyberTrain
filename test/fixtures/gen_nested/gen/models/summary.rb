@@ -419,27 +419,18 @@ class Summary < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_post(attrs = {}, &blk)
-    record = new_post__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.post = record
-    record
-  end
+  def build_post(attrs = {}, &blk) = make_post__assoc(attrs, blk, "build")
 
-  def create_post(attrs = {}, &blk)
-    record = new_post__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.post = record
-    record
-  end
+  def create_post(attrs = {}, &blk) = make_post__assoc(attrs, blk, "create")
 
-  def create_post!(attrs = {}, &blk)
+  def create_post!(attrs = {}, &blk) = make_post__assoc(attrs, blk, "create!")
+
+  def make_post__assoc(attrs, blk, how)
     record = new_post__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.post = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

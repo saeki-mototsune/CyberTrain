@@ -176,7 +176,7 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
-    when :bio_attributes then assign_bio_attributes__nested(value)
+    when :bio_attributes then self.bio_attributes = value
     when :bio then self.bio = value if parent_value__assoc?(value)
     else unknown_attribute__write!(name)
     end
@@ -350,35 +350,21 @@ class Author < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_bio(attrs = {}, &blk)
-    old = self.bio
-    record = new_bio__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("bio", old, record, false)
-    bio_preload!(record)
-    record
-  end
+  def build_bio(attrs = {}, &blk) = make_bio__assoc(attrs, blk, "build")
 
-  def create_bio(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.bio
-    record = new_bio__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("bio", old, record, false)
-    bio_preload!(record)
-    record
-  end
+  def create_bio(attrs = {}, &blk) = make_bio__assoc(attrs, blk, "create")
 
-  def create_bio!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_bio!(attrs = {}, &blk) = make_bio__assoc(attrs, blk, "create!")
+
+  def make_bio__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.bio
     record = new_bio__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("bio", old, record, false)
     bio_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -454,7 +440,7 @@ class Author < Cybertrain::Model
     false
   end
 
-  def assign_bio_attributes__nested(value)
+  def bio_attributes=(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
     rec = self.bio

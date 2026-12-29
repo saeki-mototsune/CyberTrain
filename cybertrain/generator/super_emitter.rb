@@ -64,6 +64,15 @@ module Cybertrain
           out << plan.name
           out << CollectionEmitter.ids_name(plan, validated.source_table, validated.plans) if plan.kind == :has_many
         end
+        validated.nested.each { |n| out << "#{n.name}_attributes" }
+        out
+      end
+
+      # The writers of the model file, of its STI subclasses too.
+      def self.source_writers(validated)
+        sources = [validated.callback_source] + validated.sti_subclasses.map { |sub| sub.sti_callbacks }
+        out = Array.new(0) { "" }
+        sources.each { |source| source.source_writers.each { |name| out << name unless out.include?(name) } }
         out
       end
 

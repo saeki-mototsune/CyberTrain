@@ -145,30 +145,41 @@ module Cybertrain
         src << "    rel.made__assoc(attrs)\n  end\n"
         ["build", "create", "create!"].each do |how|
           name = how == "create!" ? "create_#{n}!" : "#{how}_#{n}"
-          src << "\n  def #{name}(attrs = {}, &blk)\n"
-          src << "    check_saved__assoc!\n" if one && how != "build"
-          src << "    old = self.#{n}\n" if one
-          src << "    record = new_#{n}__assoc(attrs)\n"
-          src << "    blk.call(record) unless blk.nil?\n"
-          src << "    saved = record.save\n" if how == "create!"
-          src << "    record.save\n" if how == "create"
-          src << (one ? "    replace_one__assoc(\"#{n}\", old, record, false)\n    #{n}_preload!(record)\n"
-                      : "    self.#{n} = record\n")
-          src << "    record.created__assoc!(saved)\n" if how == "create!"
-          src << "    record\n  end\n"
+          src << "\n  def #{name}(attrs = {}, &blk) = make_#{n}__assoc(attrs, blk, \"#{how}\")\n"
         end
-        src
+        src << "\n  def make_#{n}__assoc(attrs, blk, how)\n"
+        src << "    check_saved__assoc! unless how == \"build\"\n    old = self.#{n}\n" if one
+        src << "    record = new_#{n}__assoc(attrs)\n"
+        src << "    blk.call(record) unless blk.nil?\n"
+        src << "    saved = how == \"build\" || record.save\n"
+        src << (one ? "    replace_one__assoc(\"#{n}\", old, record, false)\n    #{n}_preload!(record)\n"
+                    : "    self.#{n} = record\n")
+        src << "    record.created__assoc!(saved) if how == \"create!\"\n"
+        src << "    record\n  end\n"
       end
 
-      # write_attribute's arms for a has_one and the has_manys.
-      def self.write_arms(plans)
+      # Whether `comments=` and `comment_ids=` are written, for `new` and
+      # `update` too: not of an association that a foreign key alone makes.
+      def self.assigned?(plan)
+        kind = kind_of(plan)
+        kind == "one" || (plan.declared && (kind == "many" || kind == "through"))
+      end
+
+      # write_attribute's arms for a has_one and the has_manys: by their
+      # writers, which the model file may have its own of (`own`, the names
+      # of its writers): one gets whatever is given.
+      def self.write_arms(plans, own)
         src = +""
         plans.each do |plan|
-          case kind_of(plan)
-          when "one" then src << "    when :#{plan.name} then self.#{plan.name} = value if parent_value__assoc?(value)\n"
-          when "many", "through"
-            src << "    when :#{plan.name} then self.#{plan.name}.replace(value) if records_value__assoc?(value)\n"
+          next if plan.kind == :belongs_to
+
+          guard = ""
+          unless own.include?("#{plan.name}=")
+            next unless assigned?(plan)
+
+            guard = kind_of(plan) == "one" ? " if parent_value__assoc?(value)" : " if records_value__assoc?(value)"
           end
+          src << "    when :#{plan.name} then self.#{plan.name} = value#{guard}\n"
         end
         src
       end

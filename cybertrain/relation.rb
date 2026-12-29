@@ -154,6 +154,9 @@ module Cybertrain
       @association_owners = Relation.no_owners__assoc
       @association_name = ""
       @association_through = false
+      # Of one that was read from a record without an id: the column its
+      # conditions ask that id of, for rekey__assoc; "" for any other.
+      @waiting_key = ""
       # Whether this is the association itself and no query made from it, so
       # that the records its owner holds are listed too; which of them this
       # relation has read (AssociationTarget#target_version); and whether the
@@ -229,6 +232,10 @@ module Cybertrain
       @association_through = through
       @whole__assoc = true
       @owner_keys = @create_with.dup
+      return nil unless owner.id == 0 && owner.unsaved__assoc? && @waiting_key == ""
+
+      link = owner.found_link__assoc(name)
+      @waiting_key = link.link_key unless link.nil? || link.link_kind == :through
       nil
     end
 
@@ -1202,6 +1209,7 @@ module Cybertrain
     # The WHERE text without the keyword ("" for none): the terms ANDed,
     # with `1 = 0` when the relation is `none`.
     def condition_sql
+      rekey__assoc unless @waiting_key == ""
       text = @wheres.join(" AND ")
       return text unless @none
 

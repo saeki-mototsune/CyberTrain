@@ -64,14 +64,14 @@ end
 
 def base_film = Film.where(year: 2002).where("films.id > ?", 0).order(:id).includes(:studio)
 
-test "the table has every method of TypedRelation" do
+test "the table has every method of TypedRelation and TypedAssociation" do
   names = Array.new(0) { "" }
   %w[typed finders batches records association_writes].each do |file|
     source = File.read("cybertrain/relation/#{file}.rb")
     inside = false
     # Not each_line: `next` in its block ends the test under Spinel.
     source.lines.each do |line|
-      inside = line.start_with?("  module TypedRelation") if line.start_with?("  module ", "  class ")
+      inside = line.start_with?("  module Typed") if line.start_with?("  module ", "  class ")
       next unless inside && line.start_with?("    def ")
 
       name = line[8, line.size].to_s.strip.split(/[\s(;]/)[0].to_s

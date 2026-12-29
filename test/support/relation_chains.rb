@@ -96,4 +96,5 @@ OTHERS = %w[find_all__write find_beside__write nth__write found__write! build_gi
             exclude? blank? present? presence add_records__calc
             loaded_rows__assoc records_preloaded? merge_held__assoc plain_rows__assoc typed_rows__assoc
             autosaved__assoc nested_row__assoc made__assoc push append concat destroy remove__assoc replace clear
-            delete_all]
+            delete_all destroy_each__write keep_read__assoc
+            replace_ids__assoc]

@@ -176,8 +176,8 @@ class RbCrate < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :label then @label = Cybertrain::Cast.str(value)
-    when :rb_discs_attributes then assign_rb_discs_attributes__nested(value)
-    when :rb_discs then self.rb_discs.replace(value) if records_value__assoc?(value)
+    when :rb_discs_attributes then self.rb_discs_attributes = value
+    when :rb_discs then self.rb_discs = value if records_value__assoc?(value)
     when :rb_disc_ids then self.rb_disc_ids = value
     else unknown_attribute__write!(name)
     end
@@ -378,7 +378,7 @@ class RbCrate < Cybertrain::Model
     false
   end
 
-  def assign_rb_discs_attributes__nested(value)
+  def rb_discs_attributes=(value)
     Cybertrain::Model.nested_entries(value).each do |attrs|
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
@@ -415,7 +415,7 @@ class RbCrate < Cybertrain::Model
   end
 
   def rb_disc_ids=(value)
-    self.rb_discs.replace(RbDiscRelation.new("rb_discs").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.rb_discs.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

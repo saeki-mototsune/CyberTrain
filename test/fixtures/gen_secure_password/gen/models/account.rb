@@ -265,7 +265,7 @@ class Account < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :notes then self.notes = value if records_value__assoc?(value)
     when :note_ids then self.note_ids = value
     when :password then self.password = Cybertrain::Cast.str_or_nil(value)
     when :password_confirmation then self.password_confirmation = Cybertrain::Cast.str_or_nil(value)
@@ -706,7 +706,7 @@ class Account < Cybertrain::Model
   end
 
   def note_ids=(value)
-    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.notes.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

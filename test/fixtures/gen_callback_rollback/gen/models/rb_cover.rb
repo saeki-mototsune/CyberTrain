@@ -418,27 +418,18 @@ class RbCover < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_rb_album(attrs = {}, &blk)
-    record = new_rb_album__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.rb_album = record
-    record
-  end
+  def build_rb_album(attrs = {}, &blk) = make_rb_album__assoc(attrs, blk, "build")
 
-  def create_rb_album(attrs = {}, &blk)
-    record = new_rb_album__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.rb_album = record
-    record
-  end
+  def create_rb_album(attrs = {}, &blk) = make_rb_album__assoc(attrs, blk, "create")
 
-  def create_rb_album!(attrs = {}, &blk)
+  def create_rb_album!(attrs = {}, &blk) = make_rb_album__assoc(attrs, blk, "create!")
+
+  def make_rb_album__assoc(attrs, blk, how)
     record = new_rb_album__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.rb_album = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

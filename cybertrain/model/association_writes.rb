@@ -1,6 +1,6 @@
 # Cybertrain::Model, continued: the records given to an association and saved
 # with this one (docs/design.md D152). As Rails keeps them in the
-# association's target, a has_many's are here, in @targets__assoc; the one of
+# association's target, a has_many's are here (AssociationState); the one of
 # a has_one or a belongs_to is the record its reader keeps, which gen's
 # held_one__assoc answers. Nested attributes and `tag_ids=` give theirs the
 # same way. Nothing is taken from them by a save: a record that has its row
@@ -68,9 +68,27 @@ module Cybertrain
       nil
     end
 
+    # What this record's associations have for its save, nil for nothing;
+    # and the same, made when there is none.
+    # @api private
+    def state__assoc = @state__assoc
+
+    # @api private
+    def state_made__assoc
+      state = @state__assoc
+      return state unless state.nil?
+
+      made = AssociationState.new
+      @state__assoc = made
+      made
+    end
+
     # Whether a save of this record is running.
     # @api private
-    def saving__assoc? = @saving__assoc
+    def saving__assoc?
+      state = @state__assoc
+      !state.nil? && state.state_saving
+    end
 
     # Whether it has no row and is to get one: a destroyed one is not.
     # @api private
@@ -122,35 +140,55 @@ module Cybertrain
 
     # The records held for a has_many, nil for none.
     # @api private
-    def target__assoc(name) = @targets__assoc.nil? ? nil : @targets__assoc[name]
+    def target__assoc(name)
+      state = @state__assoc
+      state.nil? ? nil : state.state_targets[name]
+    end
 
     # @api private
     def target_made__assoc(name)
-      targets = @targets__assoc
-      if targets.nil?
-        targets = { name => AssociationTarget.new }
-        @targets__assoc = targets
-      elsif !targets.key?(name)
-        targets[name] = AssociationTarget.new
-      end
       linked__assoc!
-      targets[name]
+      state_made__assoc.state_targets[name] ||= AssociationTarget.new
     end
 
     # Keeps `record` until the save of this one: a new one, or one that this
-    # record has no key for yet.
+    # record has no key for yet. A through takes one several times, for as
+    # many rows between.
     # @api private
     def hold__assoc(name, record)
+      record.refuse_destroyed__assoc(name)
       target = target_made__assoc(name)
-      return nil if target.include_target?(record)
-
       link = found_link__assoc(name)
+      through = !link.nil? && link.link_kind == :through
+      return nil if !through && target.include_target?(record)
       return target.add_target(record, true) if link.nil?
 
       # A new child of a saved owner has the key already.
-      target.add_target(record, unsaved__assoc? || link.link_kind == :through || record.persisted?)
+      target.add_target(record, unsaved__assoc? || through || record.persisted?)
       wait__assoc(link, record)
       nil
+    end
+
+    # As hold__assoc, for a record that a write which was refused may have
+    # left here.
+    def hold_once__assoc(name, record)
+      target = target__assoc(name)
+      hold__assoc(name, record) if target.nil? || !target.include_target?(record)
+      nil
+    end
+
+    # `comment.post = post`, whose `inverse_of:` names the has_many: the post
+    # holds the comment too (Rails' has_many_inversing). Between two that are
+    # saved there is nothing to write.
+    # @api private
+    def hold_inverse__assoc(name, record)
+      hold__assoc(name, record) if record.unsaved__assoc? || (unsaved__assoc? && !record.destroyed__record?)
+      nil
+    end
+
+    # @api private
+    def refuse_destroyed__assoc(name)
+      raise FrozenError, "#{name} cannot take a destroyed #{model_name}; make a new one" if @destroyed__record
     end
 
     # The held record of the row, nil for none.
@@ -177,12 +215,12 @@ module Cybertrain
       nil
     end
 
-    # Forgets them all: reload, dup.
+    # Forgets them all: reload.
     # @api private
     def forget_targets__assoc
-      @targets__assoc = nil
+      state = @state__assoc
+      state.forget_state! unless state.nil?
       @linked__assoc = false
-      @marked__assoc = false
       nil
     end
 
@@ -195,13 +233,16 @@ module Cybertrain
     # @return [nil]
     # @api public
     def mark_for_destruction
-      @marked__assoc = true
+      state_made__assoc.mark_state!
       nil
     end
 
     # @return [Boolean] whether {#mark_for_destruction} was called
     # @api public
-    def marked_for_destruction? = @marked__assoc
+    def marked_for_destruction?
+      state = @state__assoc
+      !state.nil? && state.state_marked
+    end
 
     # Whether the save of a record that this one belongs to by an association
     # with `autosave: true` has something to write: this record is new,
@@ -209,17 +250,20 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def changed_for_autosave?
-      return true if unsaved__assoc? || @marked__assoc || has_changes_to_save?
-      return false if !@linked__assoc || @asking__assoc
+      return true if unsaved__assoc? || marked_for_destruction? || has_changes_to_save?
+      return false unless @linked__assoc
 
-      @asking__assoc = true
+      state = state_made__assoc
+      return false if state.state_asking
+
+      state.asking_state!(true)
       found = false
       link_names__assoc([:many, :through, :one, :parent], false).each do |name|
         next unless link__assoc(name).saves_changed?
 
         held_records__assoc(name).each { |record| found = true if !found && record.changed_for_autosave? }
       end
-      @asking__assoc = false
+      state.asking_state!(false)
       found
     end
 
@@ -242,16 +286,17 @@ module Cybertrain
     # is this record's too, as `comments.body`.
     # @api private
     def validate_association__assoc(name, context)
-      return nil if !@linked__assoc || @validating__assoc
+      return nil unless @linked__assoc
 
+      state = state_made__assoc
       link = found_link__assoc(name)
-      return nil if link.nil? || !link.link_validate
+      return nil if state.state_validating || link.nil? || !link.link_validate
 
-      @validating__assoc = true
+      state.validating_state!(true)
       begin
         validate_held__assoc(link, context)
       ensure
-        @validating__assoc = false
+        state.validating_state!(false)
       end
       nil
     end
@@ -265,7 +310,7 @@ module Cybertrain
         asked = record.unsaved__assoc? || !given.nil?
         asked = true if unsaved__assoc? && link.link_kind != :parent
         asked = record.changed_for_autosave? if !asked && link.saves_changed?
-        next if !asked || record.valid_held__assoc?(given)
+        next if !asked || record.valid_held__assoc?(given, link.owned_columns)
 
         if link.saves_changed?
           Model.nested_errors(self, link.link_name, record)
@@ -277,26 +322,28 @@ module Cybertrain
       nil
     end
 
-    # valid?, by the record that will write this one's key.
+    # valid?, by the record that will write the columns `owned`.
     # @api private
-    def valid_held__assoc?(context)
-      before = @owned__assoc
-      @owned__assoc = true
+    def valid_held__assoc?(context, owned)
+      state = state_made__assoc
+      before = state.state_owned
+      state.owned_state!(owned)
       valid = false
       begin
         valid = valid?(context)
       ensure
-        @owned__assoc = before
+        state.owned_state!(before)
       end
       valid
     end
 
     # Whether the save fills in the blank key `column`: from the record it
     # belongs to, which was given and is not saved yet, or by the one that is
-    # saving or validating it.
+    # saving or validating it, whose key it is.
     # @api private
     def key_to_come__assoc?(column)
-      return true if @owned__assoc
+      state = @state__assoc
+      return true if !state.nil? && state.state_owned.split(",").include?(column)
       return false unless @linked__assoc
 
       to_come = false
@@ -321,13 +368,18 @@ module Cybertrain
     # A save that may write other records: in one transaction with them, and
     # each noted for its end, so that a rollback puts all of them back.
     def linked_outcome__assoc(table, context, validate)
-      first = !@saving__assoc
-      @saving__assoc = true
+      state = state_made__assoc
+      first = !state.state_saving
+      state.saving_state!(true)
       outcome = :stopped
       begin
         outcome = linked_save__assoc(table, context, validate)
       ensure
-        @saving__assoc = false if first
+        if first
+          state.saving_state!(false)
+          # Left by a save that did not write the row: the next notes its own.
+          state.take_dues unless state.state_dues.empty?
+        end
       end
       outcome
     end
@@ -370,19 +422,20 @@ module Cybertrain
     def held_saved__assoc?(link, record)
       return record.saved_nested__nested? if link.saves_changed?
 
-      record.saved_held__assoc?
+      record.saved_held__assoc?(link.owned_columns)
     end
 
     # @api private
-    def saved_held__assoc?
+    def saved_held__assoc?(owned)
       enlist__transaction!
-      before = @owned__assoc
-      @owned__assoc = true
+      state = state_made__assoc
+      before = state.state_owned
+      state.owned_state!(owned)
       saved = false
       begin
         saved = save_outcome__callbacks(nil, true) == :saved
       ensure
-        @owned__assoc = before
+        state.owned_state!(before)
       end
       saved
     end
@@ -411,10 +464,8 @@ module Cybertrain
 
           raise RecordNotSaved, "Failed to save the record: its #{name} is not saved (autosave: false)"
         end
-        if parent.saving__assoc?
-          raise RecordNotSaved, "Failed to save the record: the save of its #{name} is running and has not written the " \
-                                "row; save it in an after_ callback of #{parent.model_name}"
-        end
+        return parent.wait_for_row__assoc(self, link) if parent.saving__assoc?
+
         refuse_save__assoc(name, parent, link) unless held_saved__assoc?(link, parent)
       elsif link.saves_changed? && !parent.saving__assoc? && parent.changed_for_autosave?
         refuse_save__assoc(name, parent, link) unless held_saved__assoc?(link, parent)
@@ -427,6 +478,60 @@ module Cybertrain
       write_attribute(link.link_key.to_sym, key)
       give_one__assoc(name, parent)
       nil
+    end
+
+    # The save of this record is running, has not written its row, and saves
+    # `record`, which needs the id: the key is written after the row.
+    # @api private
+    def wait_for_row__assoc(record, link)
+      if link.link_kind == :parent && !link.link_null
+        raise RecordNotSaved, "Failed to save the record: the save of its #{link.link_name} is running and has not " \
+                              "written the row, and #{link.link_key} takes no NULL; save the #{record.model_name} " \
+                              "first, which saves its #{link.link_name}, or save it in an after_ callback of " \
+                              "#{model_name}"
+      end
+      state_made__assoc.add_due(record, link.link_name)
+      nil
+    end
+
+    # After this record's INSERT: what waited for its id.
+    def write_dues__assoc
+      state = @state__assoc
+      return nil if state.nil? || state.state_dues.empty?
+
+      state.take_dues.each do |due|
+        record = due.due_record
+        link = record.link__assoc(due.due_name)
+        if link.link_kind == :parent
+          record.write_attribute(link.link_key.to_sym, read_attribute(link.link_primary.to_sym))
+          record.give_one__assoc(link.link_name, self)
+          resave__assoc(record, link)
+        else
+          record.collection_add__assoc(link.link_name, @id)
+        end
+      end
+      nil
+    end
+
+    # A record that has its row, and now a key more. As in Rails a second
+    # save, so that the counters it counts for move.
+    def resave__assoc(record, link)
+      return nil if !record.persisted? || !record.has_changes_to_save? || record.saved_nested__nested?
+
+      raise RecordNotSaved, "Failed to save the #{record.model_name} with its #{link.link_key}"
+    end
+
+    # A record of an association whose own save is running, and has led here:
+    # it takes the key along in its INSERT, or after it in another save.
+    def link_saving__assoc(link, record)
+      if link.link_kind == :through
+        return record.wait_for_row__assoc(self, link) unless record.persisted?
+
+        collection_add__assoc(link.link_name, record.id)
+        return nil
+      end
+      link_child__assoc(link, record)
+      resave__assoc(record, link)
     end
 
     # Of a has_many, a has_one or a through, after this record's row.
@@ -448,15 +553,12 @@ module Cybertrain
       refused = Array.new(0) { Model.new }
       target.busy_target!(true)
       begin
-        if target.target_assigned?
-          write_assigned__assoc(name, target)
-        else
-          write_held__assoc(link, target, refused)
-        end
+        write_held__assoc(link, target, refused)
       ensure
         target.busy_target!(false)
       end
       refuse_save__assoc(name, refused[0], link) unless refused.empty?
+      target.end_assigned_target
       nil
     end
 
@@ -475,17 +577,16 @@ module Cybertrain
       target.target_records.each do |record|
         next unless refused.empty?
         next if record.destroyed__record? || (link.saves_changed? && record.marked_for_destruction?)
-
-        # One that is being saved writes its own key.
-        if record.saving__assoc?
-          linked << record
-          next
-        end
         next if link.link_autosave == :none
 
         fresh = record.unsaved__assoc?
         fresh_any = true if fresh
         unlinked = target.unlinked_target?(record)
+        if record.saving__assoc?
+          link_saving__assoc(link, record) if fresh || unlinked
+          linked << record
+          next
+        end
         link_child__assoc(link, record) if (fresh || unlinked) && link.link_kind == :many
         changed = fresh || (unlinked && record.has_changes_to_save?)
         changed = true if link.saves_changed? && !changed && record.changed_for_autosave?
@@ -497,8 +598,17 @@ module Cybertrain
         linked << record if unlinked
       end
       unload__assoc(link.link_name) unless !fresh_any && linked.empty?
-      target.link_targets(linked, tracked__transaction?)
+      target.link_targets(linked, track__assoc(target))
       nil
+    end
+
+    # Notes a target that the open transaction writes from, for its end; the
+    # savepoint it is in, -1 without a transaction.
+    def track__assoc(target)
+      return -1 if Cybertrain::DB.outside_app_transaction?
+
+      Model.track_target__transaction(target) unless target.target_tracked?
+      Cybertrain::DB.savepoint_serial
     end
 
     # Destroys a record marked for destruction, or of a through its row
@@ -542,9 +652,9 @@ module Cybertrain
     # `autosave: true` when it changed.
     def save_one__assoc(link)
       target = target__assoc(link.link_name)
-      target.take_replaced(tracked__transaction?).each { |old| drop_replaced__assoc(link, old) } unless target.nil?
+      target.take_replaced(track__assoc(target)).each { |old| drop_replaced__assoc(link, old) } unless target.nil?
       record = held_one__assoc(link.link_name)
-      return nil if record.nil? || record.destroyed__record? || record.saving__assoc?
+      return nil if record.nil? || record.destroyed__record?
 
       if link.saves_changed? && record.marked_for_destruction?
         record.enlist__transaction!
@@ -555,6 +665,11 @@ module Cybertrain
       return nil if link.link_autosave == :none
 
       keyed = child_linked__assoc?(link, record)
+      if record.saving__assoc?
+        link_saving__assoc(link, record) unless keyed && record.persisted?
+        return nil
+      end
+      keyed = false if record.persisted? && record.will_save_change_to_attribute?(link.link_key)
       return nil unless record.unsaved__assoc? || !keyed || (link.saves_changed? && record.changed_for_autosave?)
 
       link_child__assoc(link, record) unless keyed && record.persisted?
@@ -586,14 +701,6 @@ module Cybertrain
       nil
     end
 
-    # The end of the transaction, for what the save wrote in it.
-    # @api private
-    def settle_targets__assoc(committed)
-      targets = @targets__assoc
-      targets.each { |_name, target| target.settle_target(committed) } unless targets.nil?
-      nil
-    end
-
     # --- writers ------------------------------------------------------------
 
     # `profile = record`, build_profile and create_profile (docs/design.md
@@ -605,6 +712,7 @@ module Cybertrain
       return nil if old.nil? && record.nil?
 
       link = link__assoc(name)
+      record.refuse_destroyed__assoc(name) unless record.nil?
       linked__assoc!
       record.linked__assoc! unless record.nil?
       other = record.nil? || !record.equal?(old) && record != old
@@ -618,7 +726,6 @@ module Cybertrain
           @persisted ? link_child__assoc(link, record) : wait__assoc(link, record)
         end
       end
-      note_assigned__assoc(name, old) if other && !old.nil?
       nil
     end
 
@@ -628,7 +735,7 @@ module Cybertrain
 
       before = record.read_attribute(link.link_key.to_sym)
       link_child__assoc(link, record)
-      return nil if record.saved_held__assoc?
+      return nil if record.saved_held__assoc?(link.owned_columns)
 
       record.write_attribute(link.link_key.to_sym, before)
       raise RecordNotSaved, "Failed to save the new associated #{link.link_name}."
@@ -691,21 +798,28 @@ module Cybertrain
     # `comments = records` and `tag_ids = ids`: `current` are the records of
     # a saved owner now. Those that are not in the list go as `delete` has
     # them go, and the others are added, in one transaction; an unsaved owner
-    # keeps the list for its save.
+    # keeps the list for its save. A through has a row between for each time
+    # a record is there.
     # @api private
     def replace_many__assoc(name, rows, current, records)
       link = link__assoc(name)
       list = Array.new(0) { Model.new }
-      records.each { |record| list << record unless AssociationTarget.held_in?(list, record) || list.include?(record) }
+      records.each { |record| list << record if link.link_kind == :through || !list.include?(record) }
       if unsaved__assoc?
-        target = target_made__assoc(name)
-        target.replace_target(list, true, false)
+        list.each { |record| record.refuse_destroyed__assoc(name) }
+        target_made__assoc(name).replace_target(list, list.dup, false)
         list.each { |record| wait__assoc(link, record) }
         return nil
       end
       forget_target__assoc(name)
-      together__assoc { write_list__assoc(link, rows, current, list) }
-      note_list__assoc(name, list)
+      done = false
+      begin
+        together__assoc { write_list__assoc(link, rows, current, list) }
+        done = true
+      ensure
+        forget_target__assoc(name) unless done
+      end
+      note_list__assoc(name, list, current)
       nil
     end
 
@@ -724,17 +838,18 @@ module Cybertrain
 
     # @api private
     def forget_target__assoc(name)
-      targets = @targets__assoc
-      targets.delete(name) unless targets.nil?
+      state = @state__assoc
+      state.state_targets.delete(name) unless state.nil?
       unload__assoc(name)
       nil
     end
 
     def write_list__assoc(link, rows, current, list)
-      gone = current.reject { |record| list.include?(record) }
+      gone = Model.without__assoc(current, list)
       remove_many__assoc(link, rows, gone, false) unless gone.empty?
-      list.each do |record|
-        next if current.include?(record)
+      # A record that goes from a through leaves all its rows there.
+      kept = current.reject { |record| gone.include?(record) }
+      Model.without__assoc(list, kept).each do |record|
         next if add_one__assoc(link, record)
 
         raise RecordNotSaved, "Failed to replace #{link.link_name} because one or more of the new records could not be " \
@@ -743,21 +858,60 @@ module Cybertrain
       nil
     end
 
+    # The records of the list without `others`, each of those taking one
+    # away.
+    # @api private
+    def self.without__assoc(list, others)
+      left = others.dup
+      out = Array.new(0) { Model.new }
+      list.each do |record|
+        at = left.index(record)
+        at.nil? ? out << record : left.delete_at(at)
+      end
+      out
+    end
+
     # `create` and `create!` of a has_many. Answers nothing: a record that was
     # not saved stays with this one, whose save then says why.
     # @api private
     def create_one__assoc(name, record, strict)
-      unload__assoc(name)
-      if link__assoc(name).link_kind == :through
+      show_rows__assoc(name)
+      link = link__assoc(name)
+      record.enlist__transaction!
+      if link.link_kind == :through
         together__assoc do
           strict ? record.save! : record.save
-          collection_add__assoc(name, record.id) if record.persisted?
+          if record.persisted?
+            collection_add__assoc(name, record.id)
+            pass__assoc(link, record)
+          end
           nil
         end
       else
         strict ? record.save! : record.save
+        pass__assoc(link, record) if record.persisted?
       end
-      hold__assoc(name, record) unless record.persisted?
+      hold_once__assoc(name, record) unless record.persisted?
+      nil
+    end
+
+    # Before a write at once: what includes loaded, and the list of an update
+    # that was undone, are not what the rows say; its new records still wait
+    # for the save.
+    def show_rows__assoc(name)
+      unload__assoc(name)
+      target = target__assoc(name)
+      target.end_assigned_target unless target.nil?
+      nil
+    end
+
+    # Notes a record that was written at once: if the open transaction is
+    # rolled back, the next save of this one has it to write.
+    def pass__assoc(link, record)
+      return nil if Cybertrain::DB.outside_app_transaction?
+
+      target = target_made__assoc(link.link_name)
+      target.pass_target(record, track__assoc(target), link.link_kind == :through)
       nil
     end
 
@@ -765,15 +919,18 @@ module Cybertrain
     # A through's new record that is invalid raises, as Rails' has it.
     # @api private
     def add_one__assoc(link, record)
-      unload__assoc(link.link_name)
+      record.refuse_destroyed__assoc(link.link_name)
+      show_rows__assoc(link.link_name)
       if link.link_kind == :through
         record.enlist__transaction!
         record.save! if record.unsaved__assoc? || record.has_changes_to_save?
         collection_add__assoc(link.link_name, record.id)
-        return true
+      else
+        link_child__assoc(link, record)
+        return false unless record.saved_held__assoc?(link.owned_columns)
       end
-      link_child__assoc(link, record)
-      record.saved_held__assoc?
+      pass__assoc(link, record)
+      true
     end
 
     # `<<`: a saved owner writes at once, all of them or none; one that is
@@ -786,7 +943,7 @@ module Cybertrain
         return nil
       end
       if records.size == 1 && link.link_kind == :many
-        hold__assoc(name, records[0]) unless add_one__assoc(link, records[0])
+        hold_once__assoc(name, records[0]) unless add_one__assoc(link, records[0])
         return nil
       end
       done = true
@@ -796,7 +953,7 @@ module Cybertrain
 
         nil
       end
-      records.each { |record| hold__assoc(name, record) } unless done
+      records.each { |record| hold_once__assoc(name, record) } unless done
       nil
     end
 
@@ -806,9 +963,9 @@ module Cybertrain
     # @api private
     def remove_many__assoc(link, rows, records, destroying)
       saved = records.select { |record| record.persisted? }
+      show_rows__assoc(link.link_name)
       target = target__assoc(link.link_name)
       records.each { |record| target.remove_target(record) } unless target.nil?
-      unload__assoc(link.link_name)
       return nil if saved.empty?
 
       if link.link_kind == :through
@@ -834,7 +991,14 @@ module Cybertrain
       else
         columns = { link.link_key => nil }
         columns[link.link_type] = nil unless link.link_type == ""
-        count = rows.update_all(columns)
+        begin
+          count = rows.update_all(columns)
+        rescue Cybertrain::DB::Error => e
+          raise e if link.link_null
+
+          raise Cybertrain::DB::Error, "#{e.message}: no record can leave #{link.link_name} without a " \
+                                       "#{link.link_key}; write dependent: :destroy or :delete_all on that has_many"
+        end
       end
       count_rows__assoc(link.link_name, -count) unless count == 0
       count
@@ -849,19 +1013,20 @@ module Cybertrain
 
     # update and update! with an association among the attributes, whose rows
     # its writer writes at once: a save that says no undoes that too, and the
-    # record keeps what it was given for its next save. Inside a transaction
-    # of the application that is left to it, as in Rails.
+    # record keeps the lists it was given: they are shown, and its next save
+    # adds what is new in them. Inside a transaction of the application that
+    # is left to it, as in Rails.
     def update_rows__assoc?(attrs, strict)
-      before = @assigned__assoc
-      noted = { "" => Array.new(0) { Model.new } }
-      @assigned__assoc = noted
+      if Cybertrain::DB.in_transaction?
+        assign_attributes(attrs)
+        return strict ? save! : save
+      end
+
+      state = state_made__assoc
+      noted = { "" => AssociationTarget.new }
+      state.note_state!(noted)
       saved = false
       begin
-        if Cybertrain::DB.in_transaction?
-          assign_attributes(attrs)
-          return strict ? save! : save
-        end
-
         enlist__transaction!
         Cybertrain::DB.transaction(immediate: true) do |_c|
           assign_attributes(attrs)
@@ -871,8 +1036,8 @@ module Cybertrain
           nil
         end
       ensure
-        @assigned__assoc = before
-        keep_assigned__assoc(noted) unless saved || Cybertrain::DB.in_transaction?
+        state.note_state!(nil)
+        keep_lists__assoc(noted) unless saved
       end
       saved
     end
@@ -889,34 +1054,24 @@ module Cybertrain
       found
     end
 
-    def note_list__assoc(name, list)
-      noted = @assigned__assoc
-      noted[name] = list unless noted.nil?
+    def note_list__assoc(name, list, current)
+      state = @state__assoc
+      noted = state.nil? ? nil : state.state_noted
+      return nil if noted.nil?
+
+      target = AssociationTarget.new
+      target.replace_target(list, list.reject { |record| current.include?(record) }, true)
+      noted[name] = target
       nil
     end
 
-    def note_assigned__assoc(name, old) = note_list__assoc(name, [old])
-
-    def keep_assigned__assoc(noted)
-      noted.each do |name, list|
+    def keep_lists__assoc(noted)
+      noted.each do |name, target|
         next if name == ""
 
-        link = link__assoc(name)
-        target = target_made__assoc(name)
-        if link.link_kind == :one
-          list.each { |old| target.replace_one_target(old) }
-        else
-          target.replace_target(list, false, true)
-        end
+        linked__assoc!
+        state_made__assoc.state_targets[name] = target
       end
-      nil
-    end
-
-    # The list of an update that was undone, through the writer.
-    def write_assigned__assoc(name, target)
-      list = target.target_records
-      write_attribute(name.to_sym, list)
-      target_made__assoc(name).written_target(list, tracked__transaction?)
       nil
     end
 

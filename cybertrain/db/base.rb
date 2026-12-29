@@ -556,7 +556,8 @@ module Cybertrain
       conn = current.connection_at(current.held_index)
       conn.durable! if durable
       @savepoint_serial += 1
-      name = "cybertrain_sp_#{@savepoint_serial}"
+      serial = @savepoint_serial
+      name = "cybertrain_sp_#{serial}"
       conn.begin!
       value = nil
       rolled_back = false
@@ -569,10 +570,12 @@ module Cybertrain
         rescue StandardError => e
           conn.exec_script("ROLLBACK TO SAVEPOINT #{name}")
           conn.exec_script("RELEASE SAVEPOINT #{name}")
+          run_savepoint_rollback_hooks(serial)
           raise e
         end
         conn.exec_script("ROLLBACK TO SAVEPOINT #{name}") if rolled_back
         conn.exec_script("RELEASE SAVEPOINT #{name}")
+        run_savepoint_rollback_hooks(serial) if rolled_back
       ensure
         conn.commit!
       end
@@ -580,6 +583,28 @@ module Cybertrain
     end
 
     @savepoint_serial = 0
+
+    # The number of the last savepoint: what is noted with it was written in
+    # the savepoint n or after it when it is n or more.
+    # @api private
+    def self.savepoint_serial = @savepoint_serial
+
+    # Registers a block that a `requires_new: true` transaction calls after
+    # it was rolled back to, with its number, inside the transaction that
+    # goes on: Model puts the records written in it back.
+    # @return [nil]
+    # @api private
+    def self.after_savepoint_rollback(&block)
+      SAVEPOINT_ROLLBACK_HOOKS << block
+      nil
+    end
+
+    SAVEPOINT_ROLLBACK_HOOKS = []
+
+    def self.run_savepoint_rollback_hooks(serial)
+      SAVEPOINT_ROLLBACK_HOOKS.each { |hook| hook.call(serial) }
+      nil
+    end
 
     # A DB.transaction opened directly inside a transactional test's
     # transaction (D165): a SAVEPOINT standing in for an outermost

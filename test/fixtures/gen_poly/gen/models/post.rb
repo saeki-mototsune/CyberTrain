@@ -228,7 +228,7 @@ class Post < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
-    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :comments then self.comments = value if records_value__assoc?(value)
     when :note then self.note = value if parent_value__assoc?(value)
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
@@ -413,35 +413,21 @@ class Post < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_note(attrs = {}, &blk)
-    old = self.note
-    record = new_note__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("note", old, record, false)
-    note_preload!(record)
-    record
-  end
+  def build_note(attrs = {}, &blk) = make_note__assoc(attrs, blk, "build")
 
-  def create_note(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.note
-    record = new_note__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("note", old, record, false)
-    note_preload!(record)
-    record
-  end
+  def create_note(attrs = {}, &blk) = make_note__assoc(attrs, blk, "create")
 
-  def create_note!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_note!(attrs = {}, &blk) = make_note__assoc(attrs, blk, "create!")
+
+  def make_note__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.note
     record = new_note__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("note", old, record, false)
     note_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -546,7 +532,7 @@ class Post < Cybertrain::Model
   end
 
   def comment_ids=(value)
-    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.comments.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

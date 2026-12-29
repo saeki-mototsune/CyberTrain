@@ -210,7 +210,7 @@ class LedgerAccount < Cybertrain::Model
     when :balance
       @balance = Cybertrain::ExactDecimal.cast(value, 2)
       malformed_input__cast("balance", @balance.nil? && !Cybertrain::Cast.absent?(value))
-    when :ledger_entries then self.ledger_entries.replace(value) if records_value__assoc?(value)
+    when :ledger_entries then self.ledger_entries = value if records_value__assoc?(value)
     when :ledger_entry_ids then self.ledger_entry_ids = value
     else unknown_attribute__write!(name)
     end
@@ -448,7 +448,7 @@ class LedgerAccount < Cybertrain::Model
   end
 
   def ledger_entry_ids=(value)
-    self.ledger_entries.replace(LedgerEntryRelation.new("ledger_entries").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.ledger_entries.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

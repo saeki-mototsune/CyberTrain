@@ -14,7 +14,7 @@ module Cybertrain
       # write_attribute's arms: `comments_attributes` (either spelling).
       def self.write_arms(nested)
         src = +""
-        nested.each { |n| src << "    when :#{n.name}_attributes then assign_#{n.name}_attributes__nested(value)\n" }
+        nested.each { |n| src << "    when :#{n.name}_attributes then self.#{n.name}_attributes = value\n" }
         src
       end
 
@@ -59,7 +59,7 @@ module Cybertrain
       end
 
       def self.many_assigner(model, n, plan)
-        src = +"  def assign_#{n.name}_attributes__nested(value)\n"
+        src = +"  def #{n.name}_attributes=(value)\n"
         src << "    Cybertrain::Model.nested_entries(value).each do |attrs|\n"
         src << "      id = Cybertrain::Model.nested_id(attrs)\n"
         src << "      if id == 0\n"
@@ -81,7 +81,7 @@ module Cybertrain
       # as Rails' build_profile: a form that is refused has changed nothing.
       def self.one_assigner(model, n, plan)
         name = n.name
-        src = +"  def assign_#{name}_attributes__nested(value)\n"
+        src = +"  def #{name}_attributes=(value)\n"
         src << "    attrs = Cybertrain::Model.nested_single(value)\n"
         src << "    id = Cybertrain::Model.nested_id(attrs)\n"
         src << "    rec = self.#{name}\n"

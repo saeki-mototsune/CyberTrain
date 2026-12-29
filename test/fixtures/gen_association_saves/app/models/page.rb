@@ -17,5 +17,10 @@ class Page
 
   def sections = super.order(:body)
 
+  def sections=(list)
+    SAVES << "sections="
+    super
+  end
+
   def build_heading(text) = sections.build(body: text)
 end

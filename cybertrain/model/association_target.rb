@@ -32,25 +32,135 @@ module Cybertrain
     end
 
     def saves_changed? = @link_autosave == :all
+
+    # The columns of the other record that the save of this one writes.
+    def owned_columns
+      return "" unless @link_kind == :many || @link_kind == :one
+
+      @link_type == "" ? @link_key : "#{@link_key},#{@link_type}"
+    end
+  end
+
+  # What a record knows of its associations' save: made by the first use
+  # (Model#state__assoc), as most records are only read.
+  # @api private
+  class AssociationState
+    # state_owned are the columns (comma-separated) that the record which is
+    # saving or validating this one writes: its key, and its type.
+    attr_reader :state_targets, :state_dues, :state_marked, :state_saving, :state_validating, :state_asking,
+                :state_owned, :state_noted
+
+    def initialize
+      @state_targets = { "" => AssociationTarget.new }
+      @state_targets.delete("")
+      @state_dues = Array.new(0) { AssociationDue.new(Model.new, "") }
+      @state_marked = false
+      @state_saving = false
+      @state_validating = false
+      @state_asking = false
+      @state_owned = ""
+      @state_noted = nil
+    end
+
+    # Forgets what is held; a save that is running goes on.
+    def forget_state!
+      @state_targets = @state_targets.reject { |_name, _target| true }
+      @state_marked = false
+      nil
+    end
+
+    def mark_state!
+      @state_marked = true
+      nil
+    end
+
+    def saving_state!(saving)
+      @state_saving = saving
+      nil
+    end
+
+    def validating_state!(validating)
+      @state_validating = validating
+      nil
+    end
+
+    def asking_state!(asking)
+      @state_asking = asking
+      nil
+    end
+
+    def owned_state!(columns)
+      @state_owned = columns
+      nil
+    end
+
+    # The lists that the update which is running has written, by the name of
+    # the association; nil outside of one.
+    def note_state!(noted)
+      @state_noted = noted
+      nil
+    end
+
+    def add_due(record, name)
+      @state_dues << AssociationDue.new(record, name)
+      nil
+    end
+
+    def take_dues
+      out = @state_dues
+      @state_dues = Array.new(0) { AssociationDue.new(Model.new, "") }
+      out
+    end
+  end
+
+  # A write of an open transaction: the savepoint it was in, and what its
+  # record had done in the transaction before (Model.enlist_transaction_record).
+  # @api private
+  class TransactionStep
+    attr_reader :step_savepoint, :step_before
+
+    def initialize(savepoint, before)
+      @step_savepoint = savepoint
+      @step_before = before
+    end
+  end
+
+  # What waits for the row of a record that is being saved: `due_record`
+  # needs its id for its association `due_name`.
+  # @api private
+  class AssociationDue
+    attr_reader :due_record, :due_name
+
+    def initialize(record, name)
+      @due_record = record
+      @due_name = name
+    end
   end
 
   # The records a record holds for one association.
   # @api private
   class AssociationTarget
     # target_unlinked are those of target_records that the database does not
-    # know as this record's yet, though they may have a row; target_linked
-    # those this transaction linked; target_replaced the has_one records to
-    # remove at the save, target_removed those it has removed.
-    attr_reader :target_records, :target_unlinked, :target_linked, :target_replaced, :target_removed
+    # know as this record's yet, though they may have a row.
+    attr_reader :target_records, :target_unlinked
 
     def initialize
       @target_records = Array.new(0) { Model.new }
       @target_unlinked = Array.new(0) { Model.new }
+      # What the open transaction has done, for its rollback, each with the
+      # savepoint it was in (DB.savepoint_serial): the records it linked and
+      # those it wrote that are not held; and the has_one records it removed.
       @target_linked = Array.new(0) { Model.new }
-      @target_replaced = Array.new(0) { Model.new }
+      @target_linked_at = Array.new(0) { 0 }
+      @target_passing = Array.new(0) { Model.new }
+      @target_passing_at = Array.new(0) { 0 }
+      @target_linking = false
       @target_removed = Array.new(0) { Model.new }
+      @target_removed_at = Array.new(0) { 0 }
+      # The has_one records to remove at the save.
+      @target_replaced = Array.new(0) { Model.new }
       @target_assigned = false
-      @target_written = false
+      @target_tracked = false
       @target_busy = false
       @target_version = 0
     end
@@ -59,8 +169,8 @@ module Cybertrain
     # them.
     attr_reader :target_version
 
-    # Whether the records are all there are: given by an update that was
-    # rolled back, which the next save writes.
+    # Whether the records are what is shown of the association: the list of
+    # an update that was undone, until the next save or write.
     def target_assigned? = @target_assigned
     def target_busy? = @target_busy
 
@@ -92,15 +202,33 @@ module Cybertrain
     def remove_target(record)
       @target_records = @target_records.reject { |rec| rec == record }
       @target_unlinked = @target_unlinked.reject { |rec| rec == record }
+      i = @target_passing.size - 1
+      while i >= 0
+        if @target_passing[i] == record
+          @target_passing.delete_at(i)
+          @target_passing_at.delete_at(i)
+        end
+        i -= 1
+      end
       @target_version += 1
       nil
     end
 
-    # The records become this list; `assigned` when the rows are still others.
+    # The records become this list, `unlinked` those of it to link;
+    # `assigned` when the rows are others.
     def replace_target(records, unlinked, assigned)
       @target_records = records
-      @target_unlinked = unlinked ? records.dup : Array.new(0) { Model.new }
+      @target_unlinked = unlinked
       @target_assigned = assigned
+      @target_version += 1
+      nil
+    end
+
+    # The rows are shown again, with the records that wait for the save.
+    def end_assigned_target
+      return nil unless @target_assigned
+
+      @target_assigned = false
       @target_version += 1
       nil
     end
@@ -122,13 +250,32 @@ module Cybertrain
 
     def unlinked_target?(record) = AssociationTarget.held_in?(@target_unlinked, record)
 
-    # The rows say it now of these; `tracked` when a rollback may take that
-    # back.
-    def link_targets(records, tracked)
+    # Whether the save has a row to write for the record, its own or the one
+    # that links it.
+    def pending_target?(record) = record.unsaved__assoc? || unlinked_target?(record)
+
+    # The rows say it now of these; `at` is the open transaction's
+    # savepoint, -1 without one.
+    def link_targets(records, at)
       return nil if @target_unlinked.empty?
 
       @target_unlinked = @target_unlinked.reject { |rec| AssociationTarget.held_in?(records, rec) }
-      @target_linked += records if tracked
+      return nil if at < 0
+
+      records.each do |record|
+        @target_linked << record
+        @target_linked_at << at
+      end
+      nil
+    end
+
+    # Written at once and not held; a rollback makes it one of the records
+    # that wait, as Rails has it in its list. `linking` is whether a row
+    # beside its own links it (a through).
+    def pass_target(record, at, linking)
+      @target_linking = linking
+      @target_passing << record
+      @target_passing_at << at
       nil
     end
 
@@ -138,31 +285,58 @@ module Cybertrain
     end
 
     # The has_one records to remove, which this save does.
-    def take_replaced(tracked)
+    def take_replaced(at)
       out = @target_replaced
-      @target_removed += out if tracked
+      unless at < 0
+        out.each do |old|
+          @target_removed << old
+          @target_removed_at << at
+        end
+      end
       @target_replaced = Array.new(0) { Model.new }
       out
     end
 
-    # The rows are these records now, which an undone update gave.
-    def written_target(records, tracked)
-      replace_target(records, false, false)
-      @target_written = tracked
+    def target_tracked? = @target_tracked
+
+    def track_target!
+      @target_tracked = true
       nil
     end
 
-    # The end of the transaction: after a rollback the save has it all to do
-    # again.
-    def settle_target(committed)
-      unless committed
-        @target_unlinked = @target_linked + @target_unlinked
-        @target_replaced = @target_removed + @target_replaced
-        @target_assigned = true if @target_written
-      end
-      @target_written = false
+    # The end of the transaction: what it wrote stays.
+    def commit_target
+      @target_tracked = false
       @target_linked = Array.new(0) { Model.new }
+      @target_linked_at = Array.new(0) { 0 }
       @target_removed = Array.new(0) { Model.new }
+      @target_removed_at = Array.new(0) { 0 }
+      @target_passing = Array.new(0) { Model.new }
+      @target_passing_at = Array.new(0) { 0 }
+      nil
+    end
+
+    # What was written since the savepoint `at` is undone (0: all of it):
+    # the next save has it to do again.
+    def undo_target(at)
+      while !@target_linked_at.empty? && @target_linked_at[@target_linked_at.size - 1] >= at
+        @target_linked_at.pop
+        @target_unlinked = [@target_linked.pop] + @target_unlinked
+      end
+      while !@target_removed_at.empty? && @target_removed_at[@target_removed_at.size - 1] >= at
+        @target_removed_at.pop
+        @target_replaced = [@target_removed.pop] + @target_replaced
+      end
+      from = @target_passing_at.size
+      from -= 1 while from > 0 && @target_passing_at[from - 1] >= at
+      i = from
+      while i < @target_passing.size
+        add_target(@target_passing[i], @target_linking)
+        i += 1
+      end
+      @target_passing = @target_passing.take(from)
+      @target_passing_at = @target_passing_at.take(from)
+      @target_version += 1
       nil
     end
   end

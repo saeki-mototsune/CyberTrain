@@ -373,8 +373,8 @@ class Note < ApplicationRecord
     when :creator_id then @creator_id = Cybertrain::Cast.int_or_nil(value)
     when :writer then self.writer = value if parent_value__assoc?(value)
     when :creator then self.creator = value if parent_value__assoc?(value)
-    when :tags then self.tags.replace(value) if records_value__assoc?(value)
-    when :marks then self.marks.replace(value) if records_value__assoc?(value)
+    when :tags then self.tags = value if records_value__assoc?(value)
+    when :marks then self.marks = value if records_value__assoc?(value)
     when :tag_ids then self.tag_ids = value
     when :mark_ids then self.mark_ids = value
     else unknown_attribute__write!(name)
@@ -606,27 +606,18 @@ class Note < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_writer(attrs = {}, &blk)
-    record = new_writer__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.writer = record
-    record
-  end
+  def build_writer(attrs = {}, &blk) = make_writer__assoc(attrs, blk, "build")
 
-  def create_writer(attrs = {}, &blk)
-    record = new_writer__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.writer = record
-    record
-  end
+  def create_writer(attrs = {}, &blk) = make_writer__assoc(attrs, blk, "create")
 
-  def create_writer!(attrs = {}, &blk)
+  def create_writer!(attrs = {}, &blk) = make_writer__assoc(attrs, blk, "create!")
+
+  def make_writer__assoc(attrs, blk, how)
     record = new_writer__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.writer = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -672,27 +663,18 @@ class Note < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_creator(attrs = {}, &blk)
-    record = new_creator__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.creator = record
-    record
-  end
+  def build_creator(attrs = {}, &blk) = make_creator__assoc(attrs, blk, "build")
 
-  def create_creator(attrs = {}, &blk)
-    record = new_creator__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.creator = record
-    record
-  end
+  def create_creator(attrs = {}, &blk) = make_creator__assoc(attrs, blk, "create")
 
-  def create_creator!(attrs = {}, &blk)
+  def create_creator!(attrs = {}, &blk) = make_creator__assoc(attrs, blk, "create!")
+
+  def make_creator__assoc(attrs, blk, how)
     record = new_creator__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.creator = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -838,7 +820,7 @@ class Note < ApplicationRecord
   end
 
   def tag_ids=(value)
-    self.tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.tags.replace_ids__assoc(value)
   end
 
   def mark_ids = self.marks.ids
@@ -848,7 +830,7 @@ class Note < ApplicationRecord
   end
 
   def mark_ids=(value)
-    self.marks.replace(MarkRelation.new("marks").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.marks.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

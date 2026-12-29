@@ -390,12 +390,12 @@ class VrGroup < ApplicationRecord
       @size = Cybertrain::Cast.int_or_nil(value)
       number_input__cast(:size, value, @size)
     when :type then @type = Cybertrain::Cast.str_or_nil(value)
-    when :vr_members_attributes then assign_vr_members_attributes__nested(value)
-    when :vr_card_attributes then assign_vr_card_attributes__nested(value)
-    when :vr_members then self.vr_members.replace(value) if records_value__assoc?(value)
-    when :vr_items then self.vr_items.replace(value) if records_value__assoc?(value)
+    when :vr_members_attributes then self.vr_members_attributes = value
+    when :vr_card_attributes then self.vr_card_attributes = value
+    when :vr_members then self.vr_members = value if records_value__assoc?(value)
+    when :vr_items then self.vr_items = value if records_value__assoc?(value)
     when :vr_card then self.vr_card = value if parent_value__assoc?(value)
-    when :vr_people then self.vr_people.replace(value) if records_value__assoc?(value)
+    when :vr_people then self.vr_people = value if records_value__assoc?(value)
     when :vr_member_ids then self.vr_member_ids = value
     when :vr_item_ids then self.vr_item_ids = value
     when :vr_person_ids then self.vr_person_ids = value
@@ -659,35 +659,21 @@ class VrGroup < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_vr_card(attrs = {}, &blk)
-    old = self.vr_card
-    record = new_vr_card__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("vr_card", old, record, false)
-    vr_card_preload!(record)
-    record
-  end
+  def build_vr_card(attrs = {}, &blk) = make_vr_card__assoc(attrs, blk, "build")
 
-  def create_vr_card(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.vr_card
-    record = new_vr_card__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("vr_card", old, record, false)
-    vr_card_preload!(record)
-    record
-  end
+  def create_vr_card(attrs = {}, &blk) = make_vr_card__assoc(attrs, blk, "create")
 
-  def create_vr_card!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_vr_card!(attrs = {}, &blk) = make_vr_card__assoc(attrs, blk, "create!")
+
+  def make_vr_card__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.vr_card
     record = new_vr_card__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("vr_card", old, record, false)
     vr_card_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -812,7 +798,7 @@ class VrGroup < ApplicationRecord
     found.nil? || found.marked_for_destruction? ? nil : found
   end
 
-  def assign_vr_members_attributes__nested(value)
+  def vr_members_attributes=(value)
     Cybertrain::Model.nested_entries(value).each do |attrs|
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
@@ -828,7 +814,7 @@ class VrGroup < ApplicationRecord
     nil
   end
 
-  def assign_vr_card_attributes__nested(value)
+  def vr_card_attributes=(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
     rec = self.vr_card
@@ -869,7 +855,7 @@ class VrGroup < ApplicationRecord
   end
 
   def vr_member_ids=(value)
-    self.vr_members.replace(VrMemberRelation.new("vr_members").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.vr_members.replace_ids__assoc(value)
   end
 
   def vr_item_ids = self.vr_items.ids
@@ -879,7 +865,7 @@ class VrGroup < ApplicationRecord
   end
 
   def vr_item_ids=(value)
-    self.vr_items.replace(VrItemRelation.new("vr_items").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.vr_items.replace_ids__assoc(value)
   end
 
   def vr_person_ids = self.vr_people.ids
@@ -889,7 +875,7 @@ class VrGroup < ApplicationRecord
   end
 
   def vr_person_ids=(value)
-    self.vr_people.replace(VrPersonRelation.new("vr_people").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.vr_people.replace_ids__assoc(value)
   end
 
   def add_vr_people__assoc(id)

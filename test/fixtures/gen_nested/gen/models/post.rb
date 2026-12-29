@@ -226,9 +226,9 @@ class Post < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
-    when :comments_attributes then assign_comments_attributes__nested(value)
-    when :summary_attributes then assign_summary_attributes__nested(value)
-    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :comments_attributes then self.comments_attributes = value
+    when :summary_attributes then self.summary_attributes = value
+    when :comments then self.comments = value if records_value__assoc?(value)
     when :summary then self.summary = value if parent_value__assoc?(value)
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
@@ -417,35 +417,21 @@ class Post < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_summary(attrs = {}, &blk)
-    old = self.summary
-    record = new_summary__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("summary", old, record, false)
-    summary_preload!(record)
-    record
-  end
+  def build_summary(attrs = {}, &blk) = make_summary__assoc(attrs, blk, "build")
 
-  def create_summary(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.summary
-    record = new_summary__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("summary", old, record, false)
-    summary_preload!(record)
-    record
-  end
+  def create_summary(attrs = {}, &blk) = make_summary__assoc(attrs, blk, "create")
 
-  def create_summary!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_summary!(attrs = {}, &blk) = make_summary__assoc(attrs, blk, "create!")
+
+  def make_summary__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.summary
     record = new_summary__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("summary", old, record, false)
     summary_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -523,7 +509,7 @@ class Post < Cybertrain::Model
     false
   end
 
-  def assign_comments_attributes__nested(value)
+  def comments_attributes=(value)
     Cybertrain::Model.nested_entries(value).each do |attrs|
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
@@ -540,7 +526,7 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def assign_summary_attributes__nested(value)
+  def summary_attributes=(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
     rec = self.summary
@@ -580,7 +566,7 @@ class Post < Cybertrain::Model
   end
 
   def comment_ids=(value)
-    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.comments.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

@@ -176,7 +176,7 @@ class Studio < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :films then self.films.replace(value) if records_value__assoc?(value)
+    when :films then self.films = value if records_value__assoc?(value)
     when :film_ids then self.film_ids = value
     else unknown_attribute__write!(name)
     end
@@ -384,7 +384,7 @@ class Studio < Cybertrain::Model
   end
 
   def film_ids=(value)
-    self.films.replace(FilmRelation.new("films").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.films.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

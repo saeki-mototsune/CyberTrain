@@ -30,4 +30,14 @@ ok   an owner without the value of primary_key: gives it to the child at the sav
 ok   a given id is kept, and the next one is another
 ok   super in a method of the model file reaches the generated reader and writer
 ok   the block of build and create
-32 tests, 216 assertions, 0 failures
+ok   a child that its owner saves still needs its other required parent
+ok   the save after an update that failed adds what is new in its list and removes no row
+ok   new and update call the model's own writers
+ok   a belongs_to whose inverse_of: names the has_many is held by the parent
+ok   a record that is being saved gets the key of each owner that its save leads to
+ok   a join row that waits for the row of a record is written once, after a save that was stopped too
+ok   a list read before the owner's save has its key after it
+ok   a savepoint that is rolled back to makes what was saved in it new again
+ok   a through takes a record as often as the list has it
+ok   a destroyed record cannot be added, nor one without dependent: leave a key that takes no NULL
+42 tests, 302 assertions, 0 failures

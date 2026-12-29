@@ -373,27 +373,18 @@ class Lid < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_crate(attrs = {}, &blk)
-    record = new_crate__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.crate = record
-    record
-  end
+  def build_crate(attrs = {}, &blk) = make_crate__assoc(attrs, blk, "build")
 
-  def create_crate(attrs = {}, &blk)
-    record = new_crate__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.crate = record
-    record
-  end
+  def create_crate(attrs = {}, &blk) = make_crate__assoc(attrs, blk, "create")
 
-  def create_crate!(attrs = {}, &blk)
+  def create_crate!(attrs = {}, &blk) = make_crate__assoc(attrs, blk, "create!")
+
+  def make_crate__assoc(attrs, blk, how)
     record = new_crate__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.crate = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

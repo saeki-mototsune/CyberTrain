@@ -3,6 +3,7 @@ require "cybertrain/storage"
 require "cybertrain/rich_text"
 class VrItemRelation < Cybertrain::Relation
   include Cybertrain::TypedRelation
+  include Cybertrain::TypedAssociation
 
   def record_from_row(row) = VrItem.from_row(row)
   def empty_records = Array.new(0) { VrItem.new }

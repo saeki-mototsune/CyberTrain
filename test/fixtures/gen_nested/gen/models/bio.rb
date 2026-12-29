@@ -418,27 +418,18 @@ class Bio < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_author(attrs = {}, &blk)
-    record = new_author__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.author = record
-    record
-  end
+  def build_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "build")
 
-  def create_author(attrs = {}, &blk)
-    record = new_author__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.author = record
-    record
-  end
+  def create_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create")
 
-  def create_author!(attrs = {}, &blk)
+  def create_author!(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create!")
+
+  def make_author__assoc(attrs, blk, how)
     record = new_author__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.author = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

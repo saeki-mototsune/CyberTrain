@@ -257,10 +257,8 @@ class Article < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :author then @author = Cybertrain::Cast.str_or_nil(value)
     when :comments_count then @comments_count = Cybertrain::Cast.int(value)
-    when :comments then self.comments.replace(value) if records_value__assoc?(value)
-    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :comments then self.comments = value if records_value__assoc?(value)
     when :comment_ids then self.comment_ids = value
-    when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -564,18 +562,10 @@ class Article < Cybertrain::Model
   end
 
   def comment_ids=(value)
-    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.comments.replace_ids__assoc(value)
   end
 
   def note_ids = self.notes.ids
-
-  def notes=(records)
-    self.notes.replace(records)
-  end
-
-  def note_ids=(value)
-    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
-  end
 
   def unload__assoc(name)
     case name

@@ -303,7 +303,7 @@ class Person < Cybertrain::Model
     when :nickname then @nickname = Cybertrain::Cast.str_or_nil(value)
     when :mentor_id then @mentor_id = Cybertrain::Cast.int_or_nil(value)
     when :mentor then self.mentor = value if parent_value__assoc?(value)
-    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :notes then self.notes = value if records_value__assoc?(value)
     when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end
@@ -594,27 +594,18 @@ class Person < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_mentor(attrs = {}, &blk)
-    record = new_mentor__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.mentor = record
-    record
-  end
+  def build_mentor(attrs = {}, &blk) = make_mentor__assoc(attrs, blk, "build")
 
-  def create_mentor(attrs = {}, &blk)
-    record = new_mentor__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.mentor = record
-    record
-  end
+  def create_mentor(attrs = {}, &blk) = make_mentor__assoc(attrs, blk, "create")
 
-  def create_mentor!(attrs = {}, &blk)
+  def create_mentor!(attrs = {}, &blk) = make_mentor__assoc(attrs, blk, "create!")
+
+  def make_mentor__assoc(attrs, blk, how)
     record = new_mentor__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.mentor = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -741,7 +732,7 @@ class Person < Cybertrain::Model
   end
 
   def note_ids=(value)
-    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.notes.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

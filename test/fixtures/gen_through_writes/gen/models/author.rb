@@ -226,7 +226,7 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
-    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :posts then self.posts = value if records_value__assoc?(value)
     when :profile then self.profile = value if parent_value__assoc?(value)
     when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
@@ -411,35 +411,21 @@ class Author < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_profile(attrs = {}, &blk)
-    old = self.profile
-    record = new_profile__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("profile", old, record, false)
-    profile_preload!(record)
-    record
-  end
+  def build_profile(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "build")
 
-  def create_profile(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.profile
-    record = new_profile__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("profile", old, record, false)
-    profile_preload!(record)
-    record
-  end
+  def create_profile(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "create")
 
-  def create_profile!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_profile!(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "create!")
+
+  def make_profile__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.profile
     record = new_profile__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("profile", old, record, false)
     profile_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -523,7 +509,7 @@ class Author < Cybertrain::Model
   end
 
   def post_ids=(value)
-    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.posts.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

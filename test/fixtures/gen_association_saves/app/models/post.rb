@@ -8,8 +8,16 @@ class Post
   has_many :taggings
   has_many :tags, through: :taggings
   has_and_belongs_to_many :labels
+  has_many :reviews
+  has_many :votes
+  accepts_nested_attributes_for :votes
   after_create { |post| SAVES << "after post" }
   after_commit { |post| SAVES << "commit post" }
 
   validates :title, presence: true
+
+  def votes_attributes=(value)
+    SAVES << "votes_attributes="
+    super
+  end
 end

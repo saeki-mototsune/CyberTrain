@@ -50,7 +50,7 @@ module Cybertrain
       def self.write_arms(table, plans)
         src = +""
         plans.each do |plan|
-          written = plan.kind == :has_many && AssociationWriteEmitter.kind_of(plan) != ""
+          written = plan.kind == :has_many && AssociationWriteEmitter.assigned?(plan)
           ids = written ? ids_name(plan, table, plans) : ""
           src << "    when :#{ids} then self.#{ids} = value\n" unless ids == ""
         end
@@ -68,7 +68,7 @@ module Cybertrain
           src << "  def #{ids} = self.#{plan.name}.ids\n\n" unless ids == ""
           next if AssociationWriteEmitter.kind_of(plan) == ""
 
-          src << writers(plan, ids)
+          src << writers(plan, ids) if plan.declared
           src << through_methods(plan) if plan.through?
         end
         src << through_hooks(plans)
@@ -79,16 +79,14 @@ module Cybertrain
         src
       end
 
-      # `comments=` and `comment_ids=`: an id that no record has raises
-      # RecordNotFound before anything is written, as in Rails.
+      # `comments=` and `comment_ids=`.
       def self.writers(plan, ids)
         n = plan.name
         src = +"  def #{n}=(records)\n    self.#{n}.replace(records)\n  end\n\n"
         return src if ids == ""
 
         src << "  def #{ids}=(value)\n"
-        src << "    self.#{n}.replace(#{plan.model}Relation.new(\"#{plan.target_table}\")" \
-               ".find_all__write(Cybertrain::Model.collection_ids(value)))\n  end\n\n"
+        src << "    self.#{n}.replace_ids__assoc(value)\n  end\n\n"
       end
 
       # The middle relation of a writable through, for this owner; with

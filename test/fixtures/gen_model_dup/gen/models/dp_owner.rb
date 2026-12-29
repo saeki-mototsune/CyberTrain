@@ -176,7 +176,7 @@ class DpOwner < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
-    when :dp_notes then self.dp_notes.replace(value) if records_value__assoc?(value)
+    when :dp_notes then self.dp_notes = value if records_value__assoc?(value)
     when :dp_note_ids then self.dp_note_ids = value
     else unknown_attribute__write!(name)
     end
@@ -384,7 +384,7 @@ class DpOwner < Cybertrain::Model
   end
 
   def dp_note_ids=(value)
-    self.dp_notes.replace(DpNoteRelation.new("dp_notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.dp_notes.replace_ids__assoc(value)
   end
 
   def unload__assoc(name)

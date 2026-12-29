@@ -44,16 +44,65 @@ module Cybertrain
       return -1 if target.nil? || rowless__assoc?(target)
 
       count = 0
-      target.target_records.each { |record| count += 1 if record.unsaved__assoc? }
+      target.target_records.each do |record|
+        # One that has a row may be linked by now.
+        return -1 if record.persisted? && target.unlinked_target?(record)
+
+        count += 1 if record.unsaved__assoc?
+      end
       count
     end
 
-    # Whether the list has a record that the rows do not say all of.
+    # Whether the target has a record that the rows do not say all of.
     # @api private
-    def self.beside_rows__assoc?(records)
+    def self.beside_rows__assoc?(target)
       beside = false
-      records.each { |rec| beside = true if rec.unsaved__assoc? || (rec.persisted? && rec.has_changes_to_save?) }
+      target.target_records.each do |rec|
+        beside = true if target.pending_target?(rec) || (rec.persisted? && rec.has_changes_to_save?)
+      end
       beside
+    end
+
+    # The owner has got its id since this was read from it: the conditions
+    # ask for that one, and not for the 0 there was.
+    # @api private
+    def rekey__assoc
+      return nil if @association_owners.empty?
+
+      owner = @association_owners[0]
+      return nil unless owner.persisted?
+
+      key = @waiting_key
+      at = @where_columns.index(key)
+      if at.nil?
+        raise ArgumentError, "#{owner.model_name}##{@association_name} was read before the #{owner.model_name} was " \
+                             "saved; read it again"
+      end
+      dot = key.index(".")
+      table = dot.nil? ? "" : key[0, dot].to_s
+      name = dot.nil? ? key : key[dot + 1, key.size].to_s
+      value = owner.id
+      link = owner.found_link__assoc(@association_name)
+      value = owner.read_attribute(link.link_primary.to_sym) unless link.nil? || link.link_kind == :through
+      own_terms__copy
+      first = 0
+      i = 0
+      while i < at
+        first += @where_bind_counts[i]
+        i += 1
+      end
+      rest = @binds.drop(first + @where_bind_counts[at])
+      @binds = @binds.take(first)
+      # value_term__where appends to the binds.
+      @wheres[at] = value_term__where(table == "" ? self : Relation.of_table__where(table), table, name, value)
+      @where_bind_counts[at] = @binds.size - first
+      Relation.append_binds(@binds, rest)
+      if @owner_keys.key?(name)
+        @owner_keys = @owner_keys.dup
+        @owner_keys[name] = value
+        @create_with[name] = value if @create_with.key?(name)
+      end
+      nil
     end
 
     # The link of this association, and its owner once it is one that can be
@@ -76,7 +125,7 @@ module Cybertrain
       owner = @association_owners[0]
       return nil unless owner.id == 0 && owner.unsaved__assoc?
 
-      @owner_keys.each { |name, value| record.write_attribute(name.to_sym, nil) if value == 0 }
+      @owner_keys.each { |name, _value| record.write_attribute(name.to_sym, nil) if name == @waiting_key }
       nil
     end
 
@@ -158,7 +207,7 @@ module Cybertrain
       return true if rowless__assoc?(target)
 
       held = target.target_records
-      @autosaved__assoc ? !held.empty? : Cybertrain::Relation.beside_rows__assoc?(held)
+      @autosaved__assoc ? !held.empty? : Cybertrain::Relation.beside_rows__assoc?(target)
     end
 
     # The rows, a held record in the place of its own, then the new ones.
@@ -176,9 +225,14 @@ module Cybertrain
         held = by_id.key?(row.id)
         read << row unless held
         out << (held ? by_id[row.id] : row)
+        by_id.delete(row.id) if held
       end
       target.target_records.each do |record|
-        out << record if !record.destroyed__record? && (rowless || record.unsaved__assoc?)
+        next if record.destroyed__record?
+
+        # One that waits for its row between may have got it since.
+        waits = record.unsaved__assoc? || (target.unlinked_target?(record) && by_id.key?(record.id))
+        out << record if rowless || waits
       end
       target.keep_rows_target(read) if @autosaved__assoc
       @held_version = target.target_version
@@ -224,6 +278,7 @@ module Cybertrain
     def made_attributes__assoc(attrs)
       check_writable__assoc(true)
       refuse_list__assoc(attrs)
+      rekey__assoc unless @waiting_key == ""
       h = Cybertrain::Cast.empty_hash
       create_with_attrs.each { |k, v| h[k] = v }
       PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
@@ -252,6 +307,7 @@ module Cybertrain
       owner = association_owner
       records = given__assoc([rec])
       unless association_through?
+        rekey__assoc unless @waiting_key == ""
         values = pushed_values__assoc
         records.each do |record|
           values.each { |k, v| record.write_attribute(k.to_sym, v) unless @owner_keys.key?(k) }
@@ -276,9 +332,97 @@ module Cybertrain
       @records_preloaded = false
       nil
     end
+
+    # What only the relation of an association has (TypedAssociation): of
+    # any other these say so.
+    # @api private
+    def refuse_association__assoc
+      written_link__assoc
+      raise ArgumentError, "#{record_class_name}: no has_many of a model leads to it; nothing to add to or take from"
+    end
+
+    def <<(_record) = refuse_association__assoc
+    def push(*_records) = refuse_association__assoc
+    def append(*_records) = refuse_association__assoc
+    def concat(*_records) = refuse_association__assoc
+    def delete(*_records) = refuse_association__assoc
+    def destroy(*_records) = refuse_association__assoc
+    def replace(_records) = refuse_association__assoc
+    def clear = refuse_association__assoc
   end
 
   module TypedRelation
+    # A new record with this relation's `where` equality values and
+    # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
+    # "x")` has its post_id, whatever attrs say of that. The owner of an
+    # association holds it: it is listed with the others, and saved with the
+    # owner. A block gets it.
+    def build(attrs = {}, &blk)
+      rec = made__assoc(attrs)
+      blk.call(rec) unless blk.nil?
+      hold_built__assoc(rec)
+      rec
+    end
+
+    # build, but for the owner's holding it.
+    def made__assoc(attrs)
+      rec = build_record(made_attributes__assoc(attrs))
+      own_made__assoc(rec)
+      rec
+    end
+
+    # build, then save; a has_many :through also writes the middle row.
+    # Answers the record, saved or not (its errors say why).
+    def create(attrs = {}, &blk)
+      rec = made__assoc(attrs)
+      blk.call(rec) unless blk.nil?
+      save_built__write(rec, false)
+      rec
+    end
+
+    # build, then save!.
+    def create!(attrs = {}, &blk)
+      rec = made__assoc(attrs)
+      blk.call(rec) unless blk.nil?
+      save_built__write(rec, true)
+      rec
+    end
+
+    # The rows are deleted by one statement: no callback runs. An
+    # association's own delete_all is TypedAssociation's.
+    def delete_all(dependent = nil)
+      raise ArgumentError, "delete_all takes no argument here: only that of an association does" unless dependent.nil?
+
+      delete_rows__write
+    end
+
+    # Loads the records and destroys each, so callbacks run.
+    def destroy_all = destroy_each__write(to_a)
+
+    def destroy_each__write(records)
+      i = 0
+      while i < records.size
+        records[i].destroy
+        i += 1
+      end
+      records
+    end
+
+    # From memory when preloaded (Rails' size on a loaded relation), else how
+    # many records to_a has: a select's carry their id, so distinct takes
+    # none of them away.
+    def size = records_preloaded? ? @preloaded.size : count_rows__sql
+    def empty? = records_preloaded? ? @preloaded.empty? : !exists?
+
+    # TypedAssociation's, for `autosave: true`.
+    # @api private
+    def keep_read__assoc(_records) = nil
+  end
+
+  # What the relations of a model have that a has_many leads to, beside
+  # TypedRelation: the others are compiled without it.
+  # @api private
+  module TypedAssociation
     # As base (Relation#records_preloaded?), and when the owner holds records
     # that the rows do not have: those are then the loaded ones, with the
     # rows'. Asked again after each record given to the owner.
@@ -328,6 +472,12 @@ module Cybertrain
       self
     end
 
+    # @api private
+    def keep_read__assoc(records)
+      keep_loaded__assoc(plain_rows__assoc(records)) if @autosaved__assoc
+      nil
+    end
+
     # The record of the association that has this id, held by the owner from
     # now on: nested attributes change it. nil without one.
     def nested_row__assoc(id)
@@ -345,42 +495,6 @@ module Cybertrain
         end
       end
       found.empty? ? nil : found[0]
-    end
-
-    # A new record with this relation's `where` equality values and
-    # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
-    # "x")` has its post_id, whatever attrs say of that. The owner of an
-    # association holds it: it is listed with the others, and saved with the
-    # owner. A block gets it.
-    def build(attrs = {}, &blk)
-      rec = made__assoc(attrs)
-      blk.call(rec) unless blk.nil?
-      hold_built__assoc(rec)
-      rec
-    end
-
-    # build, but for the owner's holding it.
-    def made__assoc(attrs)
-      rec = build_record(made_attributes__assoc(attrs))
-      own_made__assoc(rec)
-      rec
-    end
-
-    # build, then save; a has_many :through also writes the middle row.
-    # Answers the record, saved or not (its errors say why).
-    def create(attrs = {}, &blk)
-      rec = made__assoc(attrs)
-      blk.call(rec) unless blk.nil?
-      save_built__write(rec, false)
-      rec
-    end
-
-    # build, then save!.
-    def create!(attrs = {}, &blk)
-      rec = made__assoc(attrs)
-      blk.call(rec) unless blk.nil?
-      save_built__write(rec, true)
-      rec
     end
 
     # `post.comments << comment` (D152): sets the key and what the chain
@@ -434,6 +548,14 @@ module Cybertrain
       self
     end
 
+    # `post.comment_ids = ids`: an id that no record has raises
+    # RecordNotFound before anything is written, as in Rails.
+    # @api private
+    def replace_ids__assoc(value)
+      replace(same_relation.find_all__write(Cybertrain::Model.collection_ids(value)))
+      nil
+    end
+
     # `delete_all` of the association: its records lose their key, or go
     # with `dependent: :destroy` or `:delete_all`, by one statement without
     # callbacks; of a through the rows between go. Answers self.
@@ -454,29 +576,19 @@ module Cybertrain
       count
     end
 
-    # Loads the records and destroys each, so callbacks run. Of an
-    # association as its reader answers it, one that a callback keeps raises
-    # RecordNotDestroyed and all stay; of a through the rows between are
-    # destroyed, not the records.
+    # Of an association as its reader answers it, one that a callback keeps
+    # raises RecordNotDestroyed and all stay; of a through the rows between
+    # are destroyed, not the records.
     def destroy_all
       out = to_a
-      if @whole__assoc
-        remove_found__assoc(chained__copy, plain_rows__assoc(out), true)
-        association_owner.forget_target__assoc(@association_name)
-        return out
-      end
+      return destroy_each__write(out) unless @whole__assoc
 
-      i = 0
-      while i < out.size
-        out[i].destroy
-        i += 1
-      end
+      remove_found__assoc(chained__copy, plain_rows__assoc(out), true)
+      association_owner.forget_target__assoc(@association_name)
       out
     end
 
-    # From memory when preloaded (Rails' size on a loaded relation), else how
-    # many records to_a has: a select's carry their id, so distinct takes
-    # none of them away. The new ones that the owner holds count too.
+    # The new records that the owner holds count too.
     def size
       beside = beside_rows__assoc
       return count_rows__sql + beside if beside > 0

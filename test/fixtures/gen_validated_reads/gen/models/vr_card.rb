@@ -420,27 +420,18 @@ class VrCard < ApplicationRecord
     rel.made__assoc(attrs)
   end
 
-  def build_vr_group(attrs = {}, &blk)
-    record = new_vr_group__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.vr_group = record
-    record
-  end
+  def build_vr_group(attrs = {}, &blk) = make_vr_group__assoc(attrs, blk, "build")
 
-  def create_vr_group(attrs = {}, &blk)
-    record = new_vr_group__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.vr_group = record
-    record
-  end
+  def create_vr_group(attrs = {}, &blk) = make_vr_group__assoc(attrs, blk, "create")
 
-  def create_vr_group!(attrs = {}, &blk)
+  def create_vr_group!(attrs = {}, &blk) = make_vr_group__assoc(attrs, blk, "create!")
+
+  def make_vr_group__assoc(attrs, blk, how)
     record = new_vr_group__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.vr_group = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

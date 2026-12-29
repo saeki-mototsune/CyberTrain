@@ -346,35 +346,21 @@ class Message < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_entry(attrs = {}, &blk)
-    old = self.entry
-    record = new_entry__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("entry", old, record, false)
-    entry_preload!(record)
-    record
-  end
+  def build_entry(attrs = {}, &blk) = make_entry__assoc(attrs, blk, "build")
 
-  def create_entry(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.entry
-    record = new_entry__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("entry", old, record, false)
-    entry_preload!(record)
-    record
-  end
+  def create_entry(attrs = {}, &blk) = make_entry__assoc(attrs, blk, "create")
 
-  def create_entry!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_entry!(attrs = {}, &blk) = make_entry__assoc(attrs, blk, "create!")
+
+  def make_entry__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.entry
     record = new_entry__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("entry", old, record, false)
     entry_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

@@ -497,11 +497,11 @@ class User < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
-    when :posts then self.posts.replace(value) if records_value__assoc?(value)
-    when :edited then self.edited.replace(value) if records_value__assoc?(value)
-    when :apart then self.apart.replace(value) if records_value__assoc?(value)
+    when :posts then self.posts = value if records_value__assoc?(value)
+    when :edited then self.edited = value if records_value__assoc?(value)
+    when :apart then self.apart = value if records_value__assoc?(value)
     when :profile then self.profile = value if parent_value__assoc?(value)
-    when :pages then self.pages.replace(value) if records_value__assoc?(value)
+    when :pages then self.pages = value if records_value__assoc?(value)
     when :post_ids then self.post_ids = value
     when :edited_ids then self.edited_ids = value
     when :apart_ids then self.apart_ids = value
@@ -715,35 +715,21 @@ class User < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_profile(attrs = {}, &blk)
-    old = self.profile
-    record = new_profile__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    replace_one__assoc("profile", old, record, false)
-    profile_preload!(record)
-    record
-  end
+  def build_profile(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "build")
 
-  def create_profile(attrs = {}, &blk)
-    check_saved__assoc!
-    old = self.profile
-    record = new_profile__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    replace_one__assoc("profile", old, record, false)
-    profile_preload!(record)
-    record
-  end
+  def create_profile(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "create")
 
-  def create_profile!(attrs = {}, &blk)
-    check_saved__assoc!
+  def create_profile!(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "create!")
+
+  def make_profile__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
     old = self.profile
     record = new_profile__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     replace_one__assoc("profile", old, record, false)
     profile_preload!(record)
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 
@@ -895,7 +881,7 @@ class User < Cybertrain::Model
   end
 
   def post_ids=(value)
-    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.posts.replace_ids__assoc(value)
   end
 
   def edited_ids = self.edited.ids
@@ -905,7 +891,7 @@ class User < Cybertrain::Model
   end
 
   def edited_ids=(value)
-    self.edited.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.edited.replace_ids__assoc(value)
   end
 
   def apart_ids = self.apart.ids
@@ -915,7 +901,7 @@ class User < Cybertrain::Model
   end
 
   def apart_ids=(value)
-    self.apart.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.apart.replace_ids__assoc(value)
   end
 
   def page_ids = self.pages.ids
@@ -925,7 +911,7 @@ class User < Cybertrain::Model
   end
 
   def page_ids=(value)
-    self.pages.replace(PageRelation.new("pages").find_all__write(Cybertrain::Model.collection_ids(value)))
+    self.pages.replace_ids__assoc(value)
   end
 
   def comment_ids = self.comments.ids

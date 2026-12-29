@@ -340,10 +340,6 @@ class User < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :agent_tokens then self.agent_tokens.replace(value) if records_value__assoc?(value)
-    when :sessions then self.sessions.replace(value) if records_value__assoc?(value)
-    when :agent_token_ids then self.agent_token_ids = value
-    when :session_ids then self.session_ids = value
     when :password then self.password = value
     when :password_confirmation then self.password_confirmation = value
     else unknown_attribute__write!(name)
@@ -759,23 +755,7 @@ class User < Cybertrain::Model
 
   def agent_token_ids = self.agent_tokens.ids
 
-  def agent_tokens=(records)
-    self.agent_tokens.replace(records)
-  end
-
-  def agent_token_ids=(value)
-    self.agent_tokens.replace(AgentTokenRelation.new("agent_tokens").find_all__write(Cybertrain::Model.collection_ids(value)))
-  end
-
   def session_ids = self.sessions.ids
-
-  def sessions=(records)
-    self.sessions.replace(records)
-  end
-
-  def session_ids=(value)
-    self.sessions.replace(SessionRelation.new("sessions").find_all__write(Cybertrain::Model.collection_ids(value)))
-  end
 
   def unload__assoc(name)
     case name

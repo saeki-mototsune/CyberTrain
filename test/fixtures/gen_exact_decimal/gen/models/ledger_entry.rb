@@ -2,6 +2,7 @@
 require "cybertrain/exact_decimal"
 class LedgerEntryRelation < Cybertrain::Relation
   include Cybertrain::TypedRelation
+  include Cybertrain::TypedAssociation
 
   def record_from_row(row) = LedgerEntry.from_row(row)
   def empty_records = Array.new(0) { LedgerEntry.new }
@@ -627,27 +628,18 @@ class LedgerEntry < Cybertrain::Model
     rel.made__assoc(attrs)
   end
 
-  def build_ledger_account(attrs = {}, &blk)
-    record = new_ledger_account__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    self.ledger_account = record
-    record
-  end
+  def build_ledger_account(attrs = {}, &blk) = make_ledger_account__assoc(attrs, blk, "build")
 
-  def create_ledger_account(attrs = {}, &blk)
-    record = new_ledger_account__assoc(attrs)
-    blk.call(record) unless blk.nil?
-    record.save
-    self.ledger_account = record
-    record
-  end
+  def create_ledger_account(attrs = {}, &blk) = make_ledger_account__assoc(attrs, blk, "create")
 
-  def create_ledger_account!(attrs = {}, &blk)
+  def create_ledger_account!(attrs = {}, &blk) = make_ledger_account__assoc(attrs, blk, "create!")
+
+  def make_ledger_account__assoc(attrs, blk, how)
     record = new_ledger_account__assoc(attrs)
     blk.call(record) unless blk.nil?
-    saved = record.save
+    saved = how == "build" || record.save
     self.ledger_account = record
-    record.created__assoc!(saved)
+    record.created__assoc!(saved) if how == "create!"
     record
   end
 

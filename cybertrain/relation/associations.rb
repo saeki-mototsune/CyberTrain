@@ -191,6 +191,11 @@ module Cybertrain
     # includes does.
     # @api private
     def add_owner__assoc(table, as, column, value, kept)
+      waiting = false
+      case value
+      when 0 then waiting = !kept
+      end
+      @waiting_key = "#{as}.#{column}" if waiting
       if !kept && lifted__assoc?(as, column)
         case value
         when 0, Array then set_none
