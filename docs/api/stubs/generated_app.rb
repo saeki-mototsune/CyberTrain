@@ -73,13 +73,14 @@
 # migration, or `add_reference`): the table with the key gets a `belongs_to`
 # reader ({Comment#article}), the table it points to a `has_many` reader
 # ({#comments}). The app/models file can declare them too, to name them or
-# add options: {Cybertrain::Model.has_many has_many} (`dependent:`),
-# {Cybertrain::Model.has_one has_one} and
-# {Cybertrain::Model.belongs_to belongs_to} (`optional:`, `counter_cache:`),
-# with `class_name:` and `foreign_key:`; {Article.includes includes}
-# preloads them one level deep. A polymorphic pair is declared with
+# add a scope and options: {Cybertrain::Model.has_many has_many} (with
+# `through:` too), {Cybertrain::Model.has_one has_one},
+# {Cybertrain::Model.belongs_to belongs_to} and
+# {Cybertrain::Model.has_and_belongs_to_many has_and_belongs_to_many}, which
+# list the writers each gives; {Article.includes includes} preloads them, to
+# any depth. A polymorphic pair is declared with
 # `belongs_to ..., polymorphic: true` and `has_many ..., as:`
-# (docs/design.md D94). There is no `:through` association.
+# (docs/design.md D94).
 # @api public
 class Article < Cybertrain::Model
   # @!group Class methods (finders)
@@ -525,6 +526,10 @@ class Article < Cybertrain::Model
   # `empty?` answer from them without a query; `count` and `exists?` still
   # run SQL, and what a chain method (`where`, `order`, `limit`, ...) answers
   # queries as usual. {Cybertrain::Model#reload reload} forgets them.
+  #
+  # `build` makes a comment that {Cybertrain::Model#save the article's save}
+  # writes too, `create` and `<<` save it at once; `comments=` and
+  # `comment_ids=` need the `has_many` line.
   # @example
   #   <% @article.comments.each do |comment| %>
   #   @article.comments.where(approved: true).count
@@ -1259,9 +1264,9 @@ class Comment < Cybertrain::Model
 
   # Points the comment to an article: stores its id in `article_id` and keeps
   # the record, which {#article} then answers. nil clears the key. Also
-  # through `Comment.new(article: article)`, `create` and `update`. Save the
-  # article first: an unsaved one has the id 0, and saving the comment does
-  # not save it. `def article=` in app/models/comment.rb replaces it.
+  # through `Comment.new(article: article)`, `create` and `update`. An
+  # unsaved article is saved with the comment, before it. `def article=` in
+  # app/models/comment.rb replaces it, and reaches it with `super`.
   # @param record [Article, nil]
   # @raise [ArgumentError] for a record of another model
   # @api public

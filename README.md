@@ -67,7 +67,7 @@ reactions, search and a bot API, in one compiled binary.
   (`cybertrain new --database=mysql`, which several servers can share, see the
   [configuration guide](https://www.cybertrain.dev/guide/configuration.html#mysql)),
   with migrations; decimal, json, date and datetime columns;
-  declared associations, `has_many :through`, `has_one :through` and
+  declared associations, `has_many :through`, `has_and_belongs_to_many` and
   polymorphic ones, with nested `includes`, delegated types and single
   table inheritance ([guide](https://www.cybertrain.dev/guide/associations.html));
   Rails' validators, callbacks, scopes and enums; model concerns; encrypted columns; locking; bulk
@@ -185,7 +185,7 @@ file), in about a seventh of the memory, in the run of 2026-11-24
 | [Installing](https://www.cybertrain.dev/guide/install.html) | Requirements (Ruby with `fiddle` for the CRuby preview), the `cybertrain` command, how Spinel and the framework are installed |
 | [How it works](https://www.cybertrain.dev/guide/how-it-works.html) | Build-time code generation, interpreted views, the server, the development loop (the CRuby preview and the compiled binary that takes over), and a table of the differences from Rails |
 | [Models and the database](https://www.cybertrain.dev/guide/models.html) | Migrations, column types, queries, validations, encrypted columns, transactions, taking over a Rails database, MySQL |
-| [Associations and inheritance](https://www.cybertrain.dev/guide/associations.html) | `belongs_to`, `has_many`, `has_one`, through and polymorphic associations, delegated types, `includes`, nested attributes, single table inheritance |
+| [Associations and inheritance](https://www.cybertrain.dev/guide/associations.html) | `belongs_to`, `has_many`, `has_one`, through, `has_and_belongs_to_many` and polymorphic associations, delegated types, `includes`, nested attributes, single table inheritance |
 | [Attached files and rich text](https://www.cybertrain.dev/guide/attachments.html) | `has_one_attached` and `has_many_attached` on Rails' Active Storage tables, S3-compatible storage, `has_rich_text` |
 | [Requests](https://www.cybertrain.dev/guide/requests.html) | Routing, formats and `respond_to`, concerns, strong parameters, HTTP caching, cookies and the session, rate limiting, CSP, `force_ssl` and hosts, headers, query strings and request bodies |
 | [Authentication](https://www.cybertrain.dev/guide/authentication.html) | `generate authentication`: sign-in, sign-up or invite-only, password reset, confirmation, lockout, remember me, the account page, admin users |

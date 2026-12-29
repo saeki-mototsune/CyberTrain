@@ -23,7 +23,7 @@ what to write instead.
 
 | Name | In Rails | Here | Explained in | Pinned by |
 | --- | --- | --- | --- | --- |
-| `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same, with `Cybertrain::DB::Rollback`; the block gets the connection; a record saved in a savepoint that rolled back still gets `after_commit` when the outer transaction commits; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
+| `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same, with `Cybertrain::DB::Rollback`; the block gets the connection; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
 | `DB.with` inside `DB.transaction` | n/a | uses the transaction's connection on the same thread, so a `save`, a `Job.enqueue`, a `Stream.broadcast` and a `Cache.write` in the block commit or roll back with it | D20, D74; [example](#sql-in-a-transaction) | test/db_transaction_api.rb, test/jobs.rb |
 | A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
 | `page(n)` | Kaminari and will_paginate answer a new relation | narrows the relation it is called on and answers a page object; `dup` first to keep the whole. `keyset_page` does the same | models guide, "Pagination"; D270; [example](#pages) | test/relation_chain_copies.rb |
@@ -32,7 +32,10 @@ what to write instead.
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
 | An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
 | A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
-| `comment.article = article`, `Comment.new(article: article)` | saving the comment saves an unsaved article first | sets `article_id` and keeps the record, but there is no autosave: an unsaved article gives the key 0, which a required association refuses at the save. `new` and `update` ignore a value that is neither a record nor nil | associations guide, "Declaring associations"; D230; [example](#assigning-a-parent) | test/belongs_to_writer.rb |
+| `Comment.new(article: value)`, `update`, with a value that is no record | raises `ActiveRecord::AssociationTypeMismatch` | ignores it, so text a request sends under the name changes nothing; `comment.article = "x"` raises `ArgumentError` | associations guide, "Writing associations"; D230; [example](#assigning-a-parent) | test/belongs_to_writer.rb |
+| `article.comments << comment`, `article.comments.delete(comment)` | `<<` answers false when the comment is invalid, `delete` the comments it removed | `<<` answers the relation in either case, `delete` nil | associations guide, "Differences from Rails"; D152; [example](#adding-to-an-association) | test/model_association_writes.rb |
+| `save` with an invalid new `has_one` child or `belongs_to` parent, or an invalid child under `validate: false` | saves the record, answers true, and the other is not saved | answers false and writes nothing: "Cover is invalid" | associations guide, "Differences from Rails"; D272 | test/association_saves.rb |
+| `cover_attributes=` for a `has_one` with `dependent: :destroy` | destroys the cover it replaces | sets its key to NULL, or deletes the row when the column takes none; `article.cover = cover` follows `dependent:` | associations guide, "Nested attributes"; D151 | test/model_nested_attributes.rb |
 | `limit(5).sum(:x)`, `minimum`, `maximum`, `average` | every row: SQL cuts after the calculation | `sum`, `minimum` and `maximum` raise `ArgumentError`; `average` is that of the five | models guide, "Aggregates"; D270; [example](#calculations-of-a-window) | test/relation_calculations.rb |
 | `includes(:comments).pluck(:x)`, `sum`, `average` | joins the association, so a record counts once for each comment | `ArgumentError`, except for a `belongs_to`; `eager_load` joins, `preload` does not | models guide, "Aggregates"; D270; [example](#calculations-after-includes) | test/relation_calculations.rb |
 | `distinct.average(:x)` | the average of every row | `ArgumentError` | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb |
@@ -215,14 +218,27 @@ event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))
 ### Assigning a parent
 
 ```ruby
-# Rails: saves the article, then the comment
-comment = Comment.new(article: Article.new(title: "Hi"), body: "First")
-comment.save!
+# Rails: raises when params[:article] is text
+comment = Comment.new(article: params[:article], body: "First")
 
-# CyberTrain: save the parent first
-article = Article.create!(title: "Hi")
-comment = Comment.new(article: article, body: "First")
-comment.save!
+# CyberTrain: find the record, or give the key
+comment = Comment.new(article: Article.find(params[:article]), body: "First")
+comment = Comment.new(article_id: params[:article], body: "First")
+```
+
+### Adding to an association
+
+```ruby
+# Rails
+if article.comments << comment
+  redirect_to article
+end
+
+# CyberTrain: ask the record
+article.comments << comment
+if comment.persisted?
+  redirect_to article
+end
 ```
 
 ### Calculations of a window
