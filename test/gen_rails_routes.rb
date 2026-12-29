@@ -113,7 +113,6 @@ test "the generated file of all of it" do
   # A snapshot of the lines with something besides a path and an action.
   source = Cybertrain::Gen::RoutesEmitter.emit(RAILS_ROUTES)
   source.split("\n").each do |line|
-    line = line.sub("VersionConstraint.new(version: 2)", "VersionConstraint.new")
     puts line.strip if line.include?("router.add_action") && (!line.end_with?(" }") || line.include?(".check_request"))
   end
   assert source.include?("def flag_post_comment_path(post, comment, options = {})"), "def flag_post_comment_path(post, comment, options = {})"
@@ -352,9 +351,8 @@ end
 
 # --- constraints: none is lost ----------------------------------------------
 
-class StaffConstraint
-  def matches?(request) = request.header("x-staff") == "1"
-end
+# A compiled gen takes an object when the routes' files show `Name.new`.
+Cybertrain::Gen::RouteFiles.sources = ["test/fixtures/rails_routes/config/routes.rb"]
 
 def asked_lines(&block)
   Cybertrain::Routes.reset!
@@ -368,7 +366,7 @@ end
 test "a block with constraints inside member, collection and the rest keeps them" do
   asked_lines do
     resources :posts, only: [] do
-      member { constraints(StaffConstraint.new) { get "secret" } }
+      member { constraints(SeenConstraint.new) { get "secret" } }
       collection { constraints(subdomain: "a") { get "list" } }
       constraints(post_id: /\d+/) { get "deep"; resources :tags, only: :show }
     end
@@ -377,7 +375,7 @@ test "a block with constraints inside member, collection and the rest keeps them
       constraints(id: /[a-c]/) { get "/x/:id", to: "x#y" }
     end
     constraints(domain: /[a-z]+/) { get "/of/:domain", to: "x#y" }
-    constraints(StaffConstraint.new) { jobs_page "/jobs", before_action: :require_admin }
+    constraints(SeenConstraint.new) { jobs_page "/jobs", before_action: :require_admin }
   end
 end
 

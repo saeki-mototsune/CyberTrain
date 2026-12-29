@@ -41,6 +41,13 @@ config/routes.rb:2: constraints: the server makes its own Level and has to know 
 config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
 config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
 ok   an object that may be another is refused
+config/routes.rb:2: constraints: the server makes its own Listed and has to know what this one was given: write Listed.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Open and has to know what this one was given: write Open.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:4: constraints: the server makes its own Open and has to know what this one was given: write Open.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: an object of a class without a name, which the server cannot make: write the class as `class Name` in a file that config/app.rb requires too
+config/routes.rb:2: redirect: an object of a class without a name, which the server cannot make: write the class as `class Name` in a file that config/app.rb requires too
+router.add_action("GET", "/a", "a") .check_request { |ctx| Open.new.matches?(ctx.request) }
+ok   what an object is besides what it was given
 router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
 def self.route_block_1(params, req)
   "/b/#{params[:id]}"
@@ -149,4 +156,4 @@ ok   what is told, for it differs from CyberTrain 0.6
 /posts/:post_id/comments true  
 /posts/:id false  
 ok   an extension asked for inside another
-13 tests, 0 assertions, 0 failures
+14 tests, 0 assertions, 0 failures

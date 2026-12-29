@@ -530,6 +530,15 @@ test "routes with a block of the server's are drawn by CRuby" do
     "x = lambda { |request| request }" => true, "constraints(STRICT) do" => true, "constraints strict do" => true,
     "get \"/a\", constraints: strict" => true, "get \"/a\", :constraints => STRICT" => true,
     "get \"/a\", to: redirect(MOVE)" => true, "constraints(AdminOnly) do" => false, "constraints(Api::V1) do" => false,
+    "constraints(Foo.new 3) do" => true, "constraints(Foo[3]) do" => true, "constraints(Foo[low: 3]) do" => true,
+    "constraints(Foo::STRICT) do" => true, "constraints(Foo.strict) do" => true, "constraints(Foo.of(\"pro\")) do" => true,
+    "constraints((Foo.new 3)) do" => true, "constraints(Foo.new.with(plan: 1)) do" => true, "constraints(@strict) do" => true,
+    "constraints($strict) do" => true, "with_options(constraints: Foo::STRICT) do" => true,
+    "get \"/a\", to: redirect(Mover[1])" => true, "get \"/a\", to: redirect(Mover::NEWS)" => true,
+    "get \"/a\", constraints:\n Foo.new(3)" => true, "get \"/a\", constraints: Foo.new, to: \"b#c\"" => false,
+    "constraints(::Foo.new()) do" => false, "get \"/redirect\", to: \"redirect#show\"" => false,
+    "resource :redirect, only: :new" => false, "get \"/a\", to: redirect { \"/x\" }" => false,
+    "get \"/a\", to: redirect(Mover.new, status: 302)" => false,
     "constraints subdomain: \"a\" do" => false, "get \"/:a\", constraints: { a: /b/ }" => false }.each do |line, expected|
     write("#{APP}/config/routes.rb", "# routes\n  #{line}\n")
     assert_equal "#{line} #{expected}", "#{line} #{files.blocks?(APP)}"

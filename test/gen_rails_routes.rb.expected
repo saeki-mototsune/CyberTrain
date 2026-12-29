@@ -149,7 +149,7 @@ GET /e-end x#e e_end
 GET /f/g-g-end x#g g_g_end
 draw(:nowhere): there is no config/routes/nowhere.rb
 ok   a file drawn: any Ruby, and errors that name the file
-GET /posts/:id/secret StaffConstraint
+GET /posts/:id/secret SeenConstraint
 GET /posts/list subdomain=a
 GET /posts/:post_id/deep post_id=/\d+/0
 GET /posts/:post_id/tags/:id post_id=/\d+/0
@@ -157,12 +157,12 @@ GET /notes/:note_id/lines/:id host=h&id=/\d+/0&note_id=/\d+/0
 GET /notes/:id host=h&id=/\d+/0
 GET /x/:id host=h&id=/[a-c]/0
 GET /of/:domain domain=/[a-z]+/0
-GET /jobs StaffConstraint
-POST /jobs/retry_all StaffConstraint
-POST /jobs/discard_all StaffConstraint
-POST /jobs/:id/retry StaffConstraint
-POST /jobs/:id/discard StaffConstraint
-POST /jobs/:id/delete StaffConstraint
+GET /jobs SeenConstraint
+POST /jobs/retry_all SeenConstraint
+POST /jobs/discard_all SeenConstraint
+POST /jobs/:id/retry SeenConstraint
+POST /jobs/:id/discard SeenConstraint
+POST /jobs/:id/delete SeenConstraint
 note: constraints :id replaces the one around it, as in Rails: write both in one Regexp for both to hold
 note: the jobs page is behind the constraints around it, as any route (up to CyberTrain 0.6 it answered without them)
 ok   a block with constraints inside member, collection and the rest keeps them

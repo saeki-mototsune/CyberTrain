@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: b6bfb383d2b1b43f20f1ac0a705113d013771f159e947af149d2326ee09ec135
+source_sha256: 4fffccd19b6a7cdc05d3471ed8d3a73d6ebf8db2c73d118c262511318bb4921a
 ---
 # 请求
 
@@ -172,7 +172,7 @@ get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id
 - **对象**由服务器为每个请求创建。请把它直接写在调用中，`constraints(PlanConstraint.new(plan: "pro"))`，参数用字面量或应用的常量：存放在变量或常量中的对象会被 gen 拒绝，因为它无法知道那个对象得到了什么参数。
 - 上面两者用到的**类**也必须由服务器加载：放进 `lib/`，并在 `config/routes.rb` 和 `config/app.rb` 中都 require 它。没有后者，应用能构建，但该路由响应 500；`cybertrain check` 能发现它（`route-unloaded-class`）。
 
-只有由 Ruby 运行的 gen 才能读取 lambda、带参数的块或对象的参数。`cybertrain gen`、`test`、`server` 和 `check` 都这样运行它，对于这类路由，`cybertrain build` 也是如此。所以负责构建的机器需要在 PATH 中有 `ruby`（3.2 或更高），新应用的 Dockerfile 中已经有了。没有它时，遇到 lambda 或块，构建会停止；对象则在创建时不带参数，并有一条提示。构建好的二进制文件不需要 Ruby。
+只有由 Ruby 运行的 gen 才能读取 lambda、带参数的块或对象的参数。`cybertrain gen`、`test`、`server` 和 `check` 都这样运行它，对于这类路由，`cybertrain build` 也是如此。所以负责构建的机器需要在 PATH 中有 `ruby`（3.2 或更高），新应用的 Dockerfile 中已经有了。没有它时，构建会在那里停止；对象只接受不带参数的 `PlanConstraint.new`。构建好的二进制文件不需要 Ruby。
 
 ### `config/routes` 下的文件
 

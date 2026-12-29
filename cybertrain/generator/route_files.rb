@@ -284,23 +284,110 @@ module Cybertrain
       end
 
       # What of the routes' source a compiled gen has no way to read: a
-      # lambda, a block with arguments, a Method, what an object was given (by
-      # any name: `constraints(STRICT)`).
-      BLOCK = /->|\b(?:lambda|proc)\b|\bProc\.new\b|\.method\(|\.new\((?:[^)]|$)|
-               \b(?:redirect|direct|resolve)\b.*(?:\{|do)\s*\||
-               \b(?:constraints\b[\s(:=>]*|redirect[\s(]+)(?:[a-z_](?!\w*:(?!:))|[A-Z][A-Z0-9_]+\b(?!:))/x
+      # lambda, a block with arguments, a Method. And an object, by
+      # {given_lines}.
+      BLOCK = /->|\b(?:lambda|proc)\b|\bProc\.new\b|\.method\(|\b(?:redirect|direct|resolve)\b.*(?:\{|do)\s*\|/
 
-      # Whether config/routes.rb or a file it may draw has such a line: gen
-      # then has to be run by CRuby (Build.run_tool). A line that only looks
-      # like one costs nothing, for gen writes the same either way.
+      # What `constraints` and `redirect` may be given, and every gen draws
+      # it: a Hash, a text, the name of a class, and `Name.new` without
+      # arguments. An upper-case name (`STRICT`) is a constant that holds an
+      # object. What stands before it is the option's or the call's own.
+      GIVEN = /\A(?:["']?\s*:(?!:)|["']?\s*=>|\s*\(|[ \t]+)\s*
+               (?:[{"']|:?\w+\s*=>|\w+:(?!:)|
+                  (?:::)?(?:[A-Z]\w*::)*(?:[A-Z]\d*|[A-Z]\w*[a-z]\w*)(?:\.new(?:\(\s*\))?)?
+                  (?=\s*(?:[,)}\];]|do\b|if\b|unless\b)|[ \t]*(?:\#[^\n]*)?\n(?!\s*[.&])))/x
+      # Options that another file writes.
+      ELSEWHERE = /\*\*\s*(?:::)?[A-Z]/
+      # The class of such a `Name.new`.
+      MADE = /\A["']?\s*(?::|=>|\()?\s*(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\.new\b/
+
+      # Whether config/routes.rb or a file it may draw has something that
+      # only a gen run by CRuby can read (Build.run_tool). A line that only
+      # looks like it costs nothing where there is a Ruby, for gen writes the
+      # same either way.
       # @param root [String]
       # @return [Boolean]
       def self.blocks?(root)
-        files = Dir.glob("#{root}/#{DIR}/**/*.rb")
-        files << "#{root}/#{DIR}.rb" if File.file?("#{root}/#{DIR}.rb")
-        files.any? do |path|
-          File.read(path).split("\n").any? { |line| !line.lstrip.start_with?("#") && line.scrub.match?(BLOCK) }
+        paths_in(root).any? do |path|
+          text = code_of(path)
+          text.split("\n").any? { |line| line.match?(BLOCK) } ||
+            !doubtful_line(text, "constraints").zero? || !doubtful_line(text, "redirect").zero?
         end
+      end
+
+      def self.paths_in(root)
+        files = Dir.glob("#{root}/#{DIR}/**/*.rb").sort
+        files.unshift("#{root}/#{DIR}.rb") if File.file?("#{root}/#{DIR}.rb")
+        files
+      end
+
+      # A file's lines, those that are comments blank.
+      def self.code_of(path)
+        lines = File.read(path).force_encoding(Encoding::UTF_8).scrub.split("\n")
+        "#{lines.map { |line| line.lstrip.start_with?("#") ? "" : line }.join("\n")}\n"
+      end
+
+      # What stands behind each `word` (`constraints`, `redirect`) of a text,
+      # after the line it is on ("12\t"); not where it is part of a path, a
+      # target or a longer name.
+      def self.given_lines(text, word)
+        out = Array.new(0) { "" }
+        at = text.index(word)
+        until at.nil?
+          stop = at + word.size
+          before = at.zero? ? "" : text[at - 1, 1].to_s
+          after = text[stop, 1].to_s
+          named = before.match?(/\w/) || after.match?(/[\w?!]/)
+          written = word == "redirect" && (before.match?(/["'\/#:]/) || !after.match?(/[\s(,]/))
+          out << "#{text[0, at].to_s.count("\n") + 1}\t#{text[stop, 400]}" unless named || written
+          at = text.index(word, stop)
+        end
+        out
+      end
+
+      # The first line whose `word` is given what is not sure to be drawn as it
+      # is without a Ruby, 0 for none.
+      def self.doubtful_line(text, word)
+        given_lines(text, word).each do |given|
+          rest = given[given.index("\t").to_i + 1, given.size].to_s
+          next if rest.match?(GIVEN) || (word == "redirect" && rest.match?(/\A\s*do\b/))
+
+          return given.to_i
+        end
+        0
+      end
+
+      # Why a compiled gen cannot say that an object it has is `klass.new`,
+      # "" when it can: the files give `word` nothing else than what GIVEN
+      # says, no options from elsewhere (`**OPTIONS`), and `klass.new` is
+      # among it.
+      # @param klass [String]
+      # @param word [String] "constraints" or "redirect"
+      # @return [String]
+      def self.object_doubt(klass, word)
+        shown = false
+        sources.each do |path|
+          text = code_of(path)
+          line = doubtful_line(text, word)
+          line = text[0, text.index(ELSEWHERE).to_i].to_s.count("\n") + 1 if line.zero? && text.match?(ELSEWHERE)
+          return "#{path.delete_prefix("./")}:#{line}" unless line.zero?
+
+          given_lines(text, word).each do |given|
+            name = given[given.index("\t").to_i + 1, given.size].to_s[MADE, 1].to_s
+            shown = true if !name.empty? && (name == klass || klass.end_with?("::#{name}"))
+          end
+        end
+        shown ? "" : "#{DIR}.rb"
+      end
+
+      @sources = Array.new(0) { "" }
+
+      # The files the routes are read from, for {object_doubt}: those of the
+      # application gen runs in, or what a test says.
+      def self.sources = @sources.empty? ? paths_in(".") : @sources
+
+      def self.sources=(paths)
+        @sources = paths
       end
 
       # Whether this program is gen.

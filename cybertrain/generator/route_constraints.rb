@@ -67,23 +67,30 @@ module Cybertrain
       # its own object of a constraint or a redirect.
       def object_source(object, where)
         klass = object.class.name.to_s
-        return "#{klass}.new" unless RouteClosures.given_something?(object)
-
-        # The calls that led here, which name the line of config/routes.rb.
-        frames = RUBY_ENGINE == "ruby" ? caller_locations(2) : Array.new(0) { "" }
         place = where.delete_suffix(":")
-        made = RouteClosures.object_text(object, frames, where.end_with?("constraints:") ? "constraints" : "")
-        return made unless made.empty?
-
+        if klass.empty?
+          raise ArgumentError, "#{place}: an object of a class without a name, which the server cannot make: write the " \
+                               "class as `class Name` in a file that config/app.rb requires too"
+        end
         if RUBY_ENGINE == "ruby"
+          return "#{klass}.new" unless RouteClosures.given_something?(object)
+
+          # The calls that led here, which name the line of config/routes.rb.
+          option = where.end_with?("constraints:") ? "constraints" : ""
+          made = RouteClosures.object_text(object, caller_locations(1), option)
+          return made unless made.empty?
+
           raise ArgumentError, "#{place}: the server makes its own #{klass} and has to know what this one was given: " \
                                "write #{klass}.new(...) as the argument itself, one such call to a line, with only " \
                                "literals and constants in it that config/routes.rb does not define"
         end
-        RouteClosures.refuse_loss(klass, where)
-        Cybertrain::Routes.record_notice("#{place}: the server makes its own #{klass} with #{klass}.new; what this " \
-                                         "one was given is not in it")
-        "#{klass}.new"
+        # It cannot be asked what it was given, and a route with another
+        # object's text would be open to others.
+        doubt = RouteFiles.object_doubt(klass, where.start_with?("redirect") ? "redirect" : "constraints")
+        return "#{klass}.new" if doubt.empty?
+
+        raise ArgumentError, "#{place}: a compiled gen cannot read what #{klass} was given (#{doubt}): run `cybertrain " \
+                             "gen` with a ruby (3.2 or later) on PATH"
       end
 
       def module_name(given, where)

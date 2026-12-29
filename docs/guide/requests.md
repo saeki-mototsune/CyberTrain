@@ -266,8 +266,8 @@ Only a gen that Ruby runs can read a lambda, a block with arguments or the
 arguments of an object. `cybertrain gen`, `test`, `server` and `check` run it
 so, and `cybertrain build` does for such routes. So the machine that builds
 needs a `ruby` (3.2 or later) on its PATH, as the Dockerfile of a new
-application has. Without one the build stops at a lambda or a block, and an
-object is made without its arguments, with a note. The built binary needs none.
+application has. Without one the build stops there; of the objects it takes only
+`PlanConstraint.new`, without arguments. The built binary needs none.
 
 ### Files under `config/routes`
 

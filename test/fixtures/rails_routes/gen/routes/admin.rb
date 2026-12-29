@@ -47,7 +47,7 @@ namespace :office do
   scope constraints: SeenConstraint.new do
     get 'seen', to: 'seen#index', defaults: { depth: 3, admin: false, kind: :short }
   end
-  constraints VersionConstraint.new(version: 2) do
+  constraints VersionConstraint.new do
     get "seen", to: "seen#second", as: "second_seen"
   end
   floors = { up: "ascend", down: "descend" }.map { |word, action| [word, action] }

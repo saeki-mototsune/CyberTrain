@@ -11,7 +11,8 @@ module Cybertrain
     # `redirect { |params| ... }`, `direct(:x) { |record| ... }`,
     # `ApiConstraints.new(version: 1)`). RoutesEmitter writes a closure as a
     # method of Gen::Routes. Only a gen that CRuby runs, which is what
-    # `cybertrain gen` starts, has the lines: a compiled one refuses.
+    # `cybertrain gen` starts, has the lines: a compiled one refuses, but for
+    # an object that RouteFiles.object_doubt knows was given nothing.
     module RouteClosures
       # A closure's parameters and its body, or why it cannot be a method.
       class Text
@@ -27,7 +28,6 @@ module Cybertrain
       NO_LINES = "a compiled gen cannot read a block of config/routes.rb; run `cybertrain gen` (every cybertrain " \
                  "command does when there is a Ruby; a running `cybertrain server --compiled` once it is started " \
                  "again)".freeze
-      NO_ARGUMENTS = "a compiled gen cannot read from config/routes.rb; run `cybertrain gen`".freeze
       SIMPLE_PARAMS = /\A[a-z_][A-Za-z0-9_]*(?:\s*,\s*[a-z_][A-Za-z0-9_]*)*\z/
       # config/routes.rb, a file it draws and gen's copy of one.
       ROUTES_FILE = /(?:\A|\/)(?:config|gen)\/routes(?:\/.*)?(?:\.rb)?\z/
@@ -240,28 +240,23 @@ module Cybertrain
         out
       end
 
-      # A gen without the source of config/routes.rb does not write `X.new`
-      # over the `X.new(...)` one that has it wrote: the route would be open
-      # to others.
-      def self.refuse_loss(klass, where)
-        written = File.file?("gen/routes.rb") ? File.read("gen/routes.rb") : ""
-        return nil unless written.include?(" #{klass}.new(")
-
-        raise ArgumentError, "#{where.delete_suffix(":")}: gen/routes.rb has what #{klass} is given, which " \
-                             "#{NO_ARGUMENTS}"
-      end
-
-      # Whether a new object of its class would lack what this one was given:
-      # it holds something, or its class asks for arguments.
+      # Whether a new object of its class may lack what this one has: it holds
+      # something, its class asks for arguments or is a kind of Ruby's own
+      # (`Set[...]`), or it was given methods of its own. Only a CRuby gen
+      # asks.
       def self.given_something?(object)
-        return true unless object.instance_variables.empty?
-        return false unless RUBY_ENGINE == "ruby"
-
         if RUBY_ENGINE == "ruby"
-          asked = object.class.instance_method(:initialize).arity
-          return object.is_a?(Struct) || object.is_a?(Data) || asked > 0 || asked < -1
+          klass = object.class
+          of_ruby = klass.ancestors.take_while { |own| own != Object }.any? do |own|
+            own.is_a?(Class) && !own.name.nil? && Object.const_source_location(own.name).to_a.empty?
+          end
+          asked = klass.instance_method(:initialize).arity
+          return true if of_ruby || !object.instance_variables.empty? || asked > 0 || asked < -1
+
+          extended = object.singleton_class.ancestors.take_while { |own| own != klass }.size > 1
+          return extended || !object.singleton_methods(false).empty?
         end
-        false
+        true
       end
 
       # The text `Name.new(...)` that made `object`, which one call of

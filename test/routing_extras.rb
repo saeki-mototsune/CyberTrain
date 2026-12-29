@@ -19,7 +19,16 @@ def dispatch_extra(router, method, target, headers = {})
   ctx
 end
 
+# The file of routes that a compiled gen looks for `AdminOnly.new` in.
+ROUTES_TEXT = "#{Dir.tmpdir}/cybertrain-#{Process.pid}-routes.rb"
+
+def routes_text(text)
+  File.write(ROUTES_TEXT, text)
+  Cybertrain::Gen::RouteFiles.sources = [ROUTES_TEXT]
+end
+
 def draw_extras
+  routes_text("constraints(AdminOnly.new) do |c|\n")
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw do
     concern :commentable do |c|
@@ -168,12 +177,54 @@ test "Request#host, #domain and #subdomain" do
   assert_equal "", ip.domain
 end
 
-# As a compiled gen does, which has not the source of config/routes.rb.
-test "a constraint's arguments that gen/routes.rb has are not written away" do
-  Dir.chdir("test/fixtures/drawn_routes") do
-    puts assert_raises("ArgumentError") { Cybertrain::Gen::RouteClosures.refuse_loss("LevelConstraint", "constraints:") }
-    assert Cybertrain::Gen::RouteClosures.refuse_loss("AdminOnly", "constraints:").nil?
+# A compiled gen cannot ask an object what it was given: it takes one when
+# all that the routes' files give is `Name.new`.
+def doubt_of(line, klass = "Level", word = "constraints")
+  routes_text("# constraints(Level.new(9))\nx = 1\n#{line}\n")
+  Cybertrain::Gen::RouteFiles.object_doubt(klass, word).delete_prefix(ROUTES_TEXT)
+end
+
+test "what a compiled gen knows an object was given" do
+  ["constraints(Level.new) do", "constraints Level.new do", "scope constraints: Level.new() do",
+   "get \"/a\", :constraints => ::Level.new", "constraints(Level.new) { |map| map.get :a }",
+   "constraints(subdomain: \"a\") { get :a, constraints: Level.new }",
+   "constraints Admin do\n  constraints: Level.new, # why\n  to: x",
+   "get \"/a\", to: redirect(target), constraints: Level.new"].each do |line|
+    assert_equal "#{line}: ", "#{line}: #{doubt_of(line)}"
   end
+  ["(Level.new 3)", "Level.new 3", "Level.new(low: 3)", "Level[3]", "Level::STRICT", "Level.strict", "Level.of(\"pro\")",
+   "((Level.new 3))", "Level.new.with(plan: 1)", "Level.new\n  .with(3)", "@strict", "$strict", "strict", "STRICT",
+   "a ? Level.new : Level.new(3)", "\n  Level.new(3)", "[Level.new(3)].first"].each do |given|
+    line = "scope(constraints: Level.new) { get :a }; get :b, constraints: #{given}"
+    assert_equal "#{given} :3", "#{given} #{doubt_of(line)}"
+  end
+  # Another object than the files show, or options of another file.
+  assert_equal "config/routes.rb", doubt_of("constraints(Level.new) { get :a }", "Tier")
+  assert_equal "", doubt_of("constraints(Level.new) { get :a }", "Api::Level")
+  assert_equal ":4", doubt_of("constraints(Level.new) { get :a }\nscope(**Shared::OPTIONS) { }")
+  assert_equal "", doubt_of("get \"/redirect\", to: redirect(Mover.new, status: 302)", "Mover", "redirect")
+  ["Mover[1]", "Mover::NEWS", "Mover.new(1)", "target"].each do |given|
+    line = "get \"/a\", to: redirect(Mover.new); get \"/b\", to: redirect(#{given})"
+    assert_equal "#{given} :3", "#{given} #{doubt_of(line, "Mover", "redirect")}"
+  end
+  File.delete(ROUTES_TEXT)
+end
+
+class Tier
+  def initialize(low = 0) = (@low = low)
+  def matches?(request) = request.port >= @low
+end
+
+test "an object that the routes' files do not show is refused" do
+  # Not this file's: neither gen, compiled or under Ruby, may write Tier.new.
+  routes_text("constraints(AdminOnly.new) do |c|\n")
+  tiers = [Tier.new(3)]
+  message = assert_raises("ArgumentError") do
+    Cybertrain::Routes.draw { constraints(tiers[0]) { get "/a", to: "a#b" } }
+  end
+  assert_includes message, "constraints: "
+  assert_includes message, "Tier"
+  File.delete(ROUTES_TEXT)
 end
 
 Cybertrain::Test.run!

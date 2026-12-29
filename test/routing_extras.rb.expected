@@ -6,6 +6,6 @@ ok   a glob matches one or more segments, splits the format and keeps dots
 ok   a segment constraint decides the match
 ok   request checks: subdomain and a constraint object
 ok   Request#host, #domain and #subdomain
-constraints: gen/routes.rb has what LevelConstraint is given, which a compiled gen cannot read from config/routes.rb; run `cybertrain gen`
-ok   a constraint's arguments that gen/routes.rb has are not written away
-9 tests, 48 assertions, 0 failures
+ok   what a compiled gen knows an object was given
+ok   an object that the routes' files do not show is refused
+10 tests, 82 assertions, 0 failures

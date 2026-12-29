@@ -98,6 +98,28 @@ test "an object that may be another is refused" do
   end
 end
 
+# Neither has something in an instance variable or asks for an argument.
+class Listed < Array
+  def matches?(request) = include?(request.host)
+end
+
+module Shut
+  def matches?(_request) = false
+end
+
+class Open
+  def matches?(_request) = true
+end
+
+test "what an object is besides what it was given" do
+  drawn 'constraints(Listed["a"]) { get "/a", to: "x#y" }'
+  drawn 'constraints(Open.new.extend(Shut)) { get "/a", to: "x#y" }'
+  drawn "guard = Open.new\ndef guard.matches?(_request) = false\nconstraints(guard) { get \"/a\", to: \"x#y\" }"
+  drawn 'constraints(Class.new { def matches?(_request) = true }.new) { get "/a", to: "x#y" }'
+  drawn 'get "/a", to: redirect(Class.new { def call(_params, _request) = "/b" }.new)'
+  drawn 'constraints(Open.new) { get "/a", to: "x#y" }'
+end
+
 test "blocks of redirect, direct and resolve" do
   drawn 'get "/a/:id", to: redirect { |params, req| "/b/#{params[:id]}" }'
   drawn 'get "/a/:id", to: redirect(status: 302) { |params| "/b/#{params[:id]}" }'

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: b6bfb383d2b1b43f20f1ac0a705113d013771f159e947af149d2326ee09ec135
+source_sha256: 4fffccd19b6a7cdc05d3471ed8d3a73d6ebf8db2c73d118c262511318bb4921a
 ---
 # リクエスト
 
@@ -172,7 +172,7 @@ get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id
 - **オブジェクト**は、サーバーがリクエストごとに作ります。`constraints(PlanConstraint.new(plan: "pro"))` のように、呼び出しの中に、リテラルかアプリケーションの定数を使って書きます。変数や定数に入れたオブジェクトは、何を渡されたかを gen が知れないので拒否します。
 - **クラス**は、どちらから使うものもサーバーが読み込む必要があります。`lib/` に置き、`config/routes.rb` と `config/app.rb` の両方で require します。後者がないと、ビルドは通りますが、そのルートは 500 を返します。`cybertrain check` が見つけます（`route-unloaded-class`）。
 
-ラムダ、引数のあるブロック、オブジェクトの引数を読めるのは、Ruby が動かす gen だけです。`cybertrain gen`、`test`、`server`、`check` は Ruby で gen を動かし、`cybertrain build` もこのようなルートではそうします。そのため、ビルドするマシンの PATH には `ruby`（3.2 以降）が必要です。新しいアプリケーションの Dockerfile には入っています。ない場合、ラムダやブロックがあるとビルドは止まり、オブジェクトは注意の表示とともに引数なしで作られます。ビルドしたバイナリに Ruby は要りません。
+ラムダ、引数のあるブロック、オブジェクトの引数を読めるのは、Ruby が動かす gen だけです。`cybertrain gen`、`test`、`server`、`check` は Ruby で gen を動かし、`cybertrain build` もこのようなルートではそうします。そのため、ビルドするマシンの PATH には `ruby`（3.2 以降）が必要です。新しいアプリケーションの Dockerfile には入っています。ない場合、ビルドはそこで止まります。オブジェクトで通るのは、引数のない `PlanConstraint.new` だけです。ビルドしたバイナリに Ruby は要りません。
 
 ### `config/routes` のファイル
 

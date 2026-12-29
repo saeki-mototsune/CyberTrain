@@ -12,7 +12,7 @@ class InsideOnly
 end
 
 class VersionConstraint
-  def initialize(version:)
+  def initialize(version: 2)
     @version = version
   end
 

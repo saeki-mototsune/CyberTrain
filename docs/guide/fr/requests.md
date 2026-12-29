@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: b6bfb383d2b1b43f20f1ac0a705113d013771f159e947af149d2326ee09ec135
+source_sha256: 4fffccd19b6a7cdc05d3471ed8d3a73d6ebf8db2c73d118c262511318bb4921a
 ---
 # Requêtes
 
@@ -172,7 +172,7 @@ Le serveur n’exécute pas `config/routes.rb`&nbsp;; gen copie donc ceci dans `
 - **Un objet** est créé par le serveur à chaque requête. Écrivez-le dans l’appel même, `constraints(PlanConstraint.new(plan: "pro"))`, avec des littéraux ou des constantes de votre application&nbsp;: gen refuse un objet que tient une variable ou une constante, car il ne peut pas savoir ce que celui-ci a reçu.
 - **Une classe** que l’un ou l’autre nomme doit aussi être chargée par le serveur&nbsp;: placez-la dans `lib/`, et chargez-la par un require dans `config/routes.rb` et dans `config/app.rb`. Sans le second, l’application se construit et la route répond 500&nbsp;; `cybertrain check` le trouve (`route-unloaded-class`).
 
-Seul un gen que Ruby exécute peut lire une lambda, un bloc à arguments ou les arguments d’un objet. `cybertrain gen`, `test`, `server` et `check` l’exécutent ainsi, et `cybertrain build` aussi pour de telles routes. La machine qui construit a donc besoin d’un `ruby` (3.2 ou plus récent) dans son PATH, comme en a un le Dockerfile d’une nouvelle application. Sans lui, la construction s’arrête sur une lambda ou un bloc, et un objet est créé sans ses arguments, avec une note. Le binaire construit n’en a pas besoin.
+Seul un gen que Ruby exécute peut lire une lambda, un bloc à arguments ou les arguments d’un objet. `cybertrain gen`, `test`, `server` et `check` l’exécutent ainsi, et `cybertrain build` aussi pour de telles routes. La machine qui construit a donc besoin d’un `ruby` (3.2 ou plus récent) dans son PATH, comme en a un le Dockerfile d’une nouvelle application. Sans lui, la construction s’arrête là&nbsp;; des objets, elle n’accepte que `PlanConstraint.new`, sans arguments. Le binaire construit n’en a pas besoin.
 
 ### Fichiers sous `config/routes`
 

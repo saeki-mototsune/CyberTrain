@@ -769,12 +769,12 @@ module Cybertrain
       # (`Billing.method(:open?)`), or a lambda.
       #
       # routes.rb runs in gen, not in the server, so gen writes down what the
-      # server asks: `Api.new(version: 1)` as it stands in the file, when its
-      # arguments are constants and literals (else `Api.new`, and gen says
-      # so), and a lambda as a method: one that reads a variable around it, or
-      # calls a method of this file, is refused. The
-      # same Hash or object is the `constraints:` option of get, match,
-      # resources and the others (D155).
+      # server asks: `Api.new(version: 1)` as it stands in the call, with
+      # literals and constants (any other object is refused, and one with
+      # arguments also by a gen that no Ruby runs), and a lambda as a method:
+      # one that reads a variable around it, or calls a method of this file,
+      # is refused. The same Hash or object is the `constraints:` option of
+      # get, match, resources and the others (D155).
       # @example
       #   constraints(subdomain: "admin") do |admin|
       #     admin.resources :reports
