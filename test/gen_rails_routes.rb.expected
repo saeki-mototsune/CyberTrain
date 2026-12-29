@@ -197,6 +197,7 @@ note: resource :box: except: names :index, which is none of its actions; Rails r
 note: post_root_path is gone (it was /posts/:post_id up to CyberTrain 0.6; no route is there now); post_root_url likewise
 note: c_path is gone (it was /c up to CyberTrain 0.6; that path has no helper now; give its route an as:); c_url likewise
 ok   roots, slashes, and what is told of them
+ok   internal: is Rails' own mark, no parameter of the action
 GET /session/avatar avatar
 GET /session session
 GET /avatar 
@@ -249,4 +250,4 @@ Rails.env: gen has an environment only inside the routes' draw block
 ok   Rails.env outside the draw block is refused
 route name 'x' is /b in one environment and /a in another; the generated x_path can be one of them (pass as:)
 ok   one name for two paths in two environments is refused
-36 tests, 941 assertions, 0 failures
+37 tests, 943 assertions, 0 failures

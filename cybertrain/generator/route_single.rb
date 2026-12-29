@@ -183,6 +183,10 @@ module Cybertrain
         case value
         when String, Symbol, Integer, Float, true, false, nil
           return nil if name == "anchor" && value == true
+          # Rails' own mark of the routes it adds itself: it only hides them
+          # from `rails routes`.
+          return nil if name == "internal"
+
           raise ArgumentError, "#{where}: anchor: is not available; write the rest of the path as *path" if name == "anchor"
 
           if name == "via"

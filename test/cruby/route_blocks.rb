@@ -34,7 +34,11 @@ def drawn(body)
       return puts(e.message.gsub("#{root}/", ""))
     end
   end
-  lines = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs).lines.map(&:strip)
+  begin
+    lines = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs).lines.map(&:strip)
+  rescue ArgumentError => e
+    return puts(e.message.sub(%r{\A/\S*/(?=config/)}, ""))
+  end
   shown = lines.select { |line| line.match?(/check_request|redirect_|def self\.(route_block|direct)/) }
   shown.each { |line| puts line.sub(/\{ \|ctx\| \w+Controller.*?\}\s\}/, "") }
   lines.each_cons(2) { |line, after| puts "  #{after}" if line.match?(/def self\.(route_block|direct)/) }
@@ -99,6 +103,9 @@ test "blocks of redirect, direct and resolve" do
   drawn 'get "/a/:id", to: redirect(status: 302) { |params| "/b/#{params[:id]}" }'
   drawn "get \"/a\", to: \"a#b\"\ndirect(:b) { |thing, options| a_path(options.merge(id: thing.id)) }"
   drawn "get \"/a\", to: \"a#b\"\nresolve(\"Thing\") { |thing, options| a_path(options) }"
+  # A helper no route has is no path_for of Gen::Routes'.
+  drawn "get \"/a\", to: \"a#b\"\nresolve(\"Thing\") { |thing, options| polymorphic_url(thing.owner, options) }"
+  drawn "get \"/a\", to: \"a#b\"\ndirect(:b) { |thing| route_for(:c, thing) }"
 end
 
 # Rails' redirect takes what answers `call`.

@@ -51,6 +51,8 @@ def self.direct_b(thing, options = {})
   path_for("a_path", [], options.merge(id: thing.id))
 def self.direct_resolved__thing(thing, options = {})
   path_for("a_path", [], options)
+config/routes.rb:3: the block calls the helper of a route named polymorphic, and there is none; name a route (route_for :name, record), or write a helper method in app/helpers
+config/routes.rb:3: the block calls the helper of a route named c, and there is none; name a route (route_for :name, record), or write a helper method in app/helpers
 ok   blocks of redirect, direct and resolve
 router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.new("b").call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 302) }
 router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }

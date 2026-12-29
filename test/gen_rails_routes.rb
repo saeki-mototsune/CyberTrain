@@ -430,6 +430,13 @@ test "roots, slashes, and what is told of them" do
   Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
 end
 
+test "internal: is Rails' own mark, no parameter of the action" do
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw { get "/about", to: "pages#about", internal: true }
+  assert_equal "", Cybertrain::Routes.notices.join
+  assert_equal "", Cybertrain::Routes.specs.first.defaults_source
+end
+
 # --- the argument of a concern and of with_options ----------------------------
 
 # Rails' names, and what gen says of the helpers that were others: a link of

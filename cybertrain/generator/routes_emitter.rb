@@ -48,6 +48,7 @@ module Cybertrain
         out << "      router\n"
         out << "    end\n"
         out << "\n"
+        check_blocks(named)
         out << closures_source
         out << path_for_source(named)
         out << "  end\n"
@@ -192,6 +193,20 @@ module Cybertrain
           pairs << [key, route]
         end
         pairs
+      end
+
+      # A block of `direct` or `resolve` calls a helper by its name, which must
+      # be a route's: Gen::Routes.path_for would raise at the first link.
+      def self.check_blocks(named)
+        directs = Cybertrain::Routes.direct_names
+        Cybertrain::Routes.helper_blocks.each do |_, block|
+          called = block.block_source[/\Apath_for\("(\w+)_path"/, 1].to_s
+          next if called.empty? || directs.include?(called) || named.any? { |s| s.helper_name == called }
+
+          raise ArgumentError, "#{block.block_place}: the block calls the helper of a route named #{called}, and there is " \
+                               "none; name a route (route_for :name, record), or write a helper method in app/helpers"
+        end
+        nil
       end
 
       # config/routes.rb's lambdas and blocks, each a method.
