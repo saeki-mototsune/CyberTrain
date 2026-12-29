@@ -10,7 +10,7 @@ require_relative "routes/single"
 module Cybertrain
   module Gen
     class Mapper
-      def route_files_stamp = "fa7e0d1777806e2c"
+      def route_files_stamp = "062b95537aa11164"
 
       def draw_route_file(name)
         case name

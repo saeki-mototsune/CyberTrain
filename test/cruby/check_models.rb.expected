@@ -15,6 +15,7 @@ ok   a String of the request is a JOIN clause
 ok   a comparison with nothing sent allows any other text
 ok   a key a record has no attribute for
 ok   silent: queries in every form they may have
+ok   a relation as a list of its records
 ok   silent: batches, writes, ends of dates and conditions of a joined table, as Rails spells them
 ok   silent: enums, a subclass, a concern, a store, an attribute, a scope on a scope
 ok   silent: a value that may be more than one thing, or is asked what it is
@@ -22,4 +23,4 @@ ok   silent: another class of a model's name, a method defined while it runs, a 
 ok   silent: a class body's other ways to define a method, and a class extended from outside
 ok   still judged beside another class of a model's name
 ok   silent: a migration, which has the tables of its time, and test/
-24 tests, 138 assertions, 0 failures
+25 tests, 150 assertions, 0 failures

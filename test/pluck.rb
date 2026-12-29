@@ -2,10 +2,10 @@ require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
 
-# Relation#pluck and #pick over two or more columns (docs/design.md D44),
-# each cell cast by the column's type (column_type): an integer an
-# Integer, a float or decimal a Float, a boolean true/false, a datetime a
-# UTC Time, a date a Date, anything else the String stored; NULL is nil.
+# Relation#pluck and #pick (docs/design.md D44), each cell cast by the
+# column's type (column_type): an integer an Integer, a float or decimal a
+# Float, a boolean true/false, a datetime a UTC Time, a date a Date, a json
+# text what it says, anything else the String stored; NULL is nil.
 # SQLite is FFI, so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 #
@@ -123,7 +123,7 @@ def seed_readings
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
   r1 = Cybertrain::Cast.binds("a", 1.0, 9.99, 1, T0, "2026-10-01", "{\"x\":1}", "first", 3)
   r2 = Cybertrain::Cast.binds("a", 2.0, 0.5, 0, T1, "2026-10-02", nil, nil, 3)
-  r3 = Cybertrain::Cast.binds("b", 1.5, nil, nil, T2, nil, "[1,2]", "third", 7)
+  r3 = Cybertrain::Cast.binds("b", 1.5, nil, nil, T2, nil, [1, 2], "third", 7)
   Cybertrain::DB.with do |c|
     c.exec_script("DELETE FROM readings; DELETE FROM sqlite_sequence;")
     c.execute(sql, r1)
@@ -149,9 +149,9 @@ end
 test "pluck: every column type cast, NULL as nil" do
   seed_readings
   rows = PluckReading.order("id").pluck(:id, :kind, :value, :price, :flag, :observed_at, :day, :meta, :note, :views)
-  assert_equal [1, "a", 1.0, 9.99, true, T0, D1, "{\"x\":1}", "first", 3], rows[0]
+  assert_equal [1, "a", 1.0, 9.99, true, T0, D1, { "x" => 1 }, "first", 3], rows[0]
   assert_equal [2, "a", 2.0, 0.5, false, T1, D2, nil, nil, 3], rows[1]
-  assert_equal [3, "b", 1.5, nil, nil, T2, nil, "[1,2]", "third", 7], rows[2]
+  assert_equal [3, "b", 1.5, nil, nil, T2, nil, [1, 2], "third", 7], rows[2]
   assert rows[0][0].is_a?(Integer)
   assert rows[0][3].is_a?(Float)
   assert rows[0][6].is_a?(Date)
@@ -167,13 +167,12 @@ test "pluck: honours where, limit, offset and String column names" do
   assert_equal 0, PluckReading.where(kind: "z").pluck(:id, :kind).size
 end
 
-test "pluck: one column or none raises, naming the typed readers" do
+test "pluck: one column is a flat Array, none raises" do
   seed_readings
-  message = assert_raises("ArgumentError") { PluckReading.pluck(:id) }
-  assert_includes message, "pluck_int"
-  assert_equal "pluck takes two or more columns; use pluck_str, pluck_int, pluck_float or ids for one", message
+  assert_equal [1, 2, 3], PluckReading.order("id").pluck(:id)
+  assert_equal [T0, T1, T2], PluckReading.order("id").pluck(:observed_at)
   empty = assert_raises("ArgumentError") { PluckReading.pluck }
-  assert_includes empty, "two or more columns"
+  assert_equal "pluck: name at least one column", empty
   bad = assert_raises("ArgumentError") { PluckReading.pluck(:id, "value; DROP TABLE readings") }
   assert_includes bad, "is not a column name"
 end
@@ -191,13 +190,13 @@ test "pick: the first row's cells, nil when nothing matches" do
   assert_equal [3, "b"], PluckReading.where(kind: "b").pick(:id, :kind)
   assert_nil PluckReading.where(kind: "z").pick(:id, :value)
   assert_nil PluckReading.none.pick(:id, :value)
-  assert_nil PluckReading.limit(0).pick(:id, :value)
+  # Its own limit takes the place of the relation's, as in Rails.
+  assert_equal [1, 1.0], PluckReading.order("id").limit(0).pick(:id, :value)
   # pick does not leave a limit on the relation it was called on.
   rel = PluckReading.order("id")
   assert_equal [1, "a"], rel.pick(:id, :kind)
   assert_equal 3, rel.pluck(:id, :kind).size
-  message = assert_raises("ArgumentError") { PluckReading.pick(:id) }
-  assert_includes message, "pluck_int"
+  assert_equal 1, rel.pick(:id)
 end
 
 Cybertrain::Test.run!

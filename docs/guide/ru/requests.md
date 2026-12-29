@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
+source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 ---
 # Запросы
 
@@ -169,7 +169,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | HTML; текст экранируется, если это не безопасная String (`Cybertrain::Html.safe`) |
 | `render turbo_stream: ...` | [элементы Turbo Stream](#formats-and-respond_to) |
 
-Каждый вызов принимает также `status:`, `content_type:` и `location:`. `render_to_string` принимает то же самое и возвращает текст, после чего действие ещё может рендерить. `render json:` вызывает ошибку для объекта без `as_json`.
+Каждый вызов принимает также `status:`, `content_type:` и `location:`. `render_to_string` принимает то же самое и возвращает текст, после чего действие ещё может рендерить. `render json:` вызывает ошибку для объекта, у которого нет ни `as_json`, ни `to_json`. Для записи выводится то, что возвращает собственный `as_json` модели, в том числе внутри Hash, списка или `include:`. Собственный `to_json` используется для записи, которую передали прямо в `render json:`, а внутри них — если своего `as_json` у модели нет.
 
 `inline:`, `file:`, `variants:`, `callback:` и `nothing:` вызывают ошибку, которая говорит, что писать вместо них; [`cybertrain check`](check.md#what-an-action-answers-with) находит их раньше. Страницу из `public/` отправляет `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
 
@@ -200,7 +200,7 @@ self.content_type = :csv
 
 `head` отправляет статус и заголовки без тела; `x_total:` — это заголовок `X-Total`. `response.headers`, или `headers`, читает и пишет без учёта регистра, а nil удаляет заголовок. Статус и тип содержимого, заданные до `render`, сохраняются, но `html:` — всегда HTML. Чтобы задать тип по имени, пишите `self.content_type =`; `response.content_type =` принимает текст, `"text/csv"`, а Symbol там gen отклоняет.
 
-Дизайн: [docs/design.md](../design.md) D270.
+Дизайн: [docs/design.md](../design.md) D271.
 
 ## Форматы и `respond_to`
 
@@ -235,6 +235,20 @@ render json: @message, only: [:id, :body], methods: :edited,
              include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
+
+У relation тоже есть оба метода, для списка его записей. `render json:` записывает записи
+и relation внутри Hash или списка, и его опции действуют на каждую из них. `only:` выбирает
+и ключи Hash, поэтому в этом случае передавайте `as_json` записей:
+
+```ruby
+render json: { messages: @messages, page: 1 }, except: :token
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
+`{ messages: @messages }.to_json`, `[@message].to_json` и `JSON.generate` вызывают
+`ArgumentError`, если в них есть запись или relation: опции туда не доходят, и столбец,
+названный в `except:`, был бы показан. Пишите `render json:` или
+`{ messages: @messages.as_json(except: :token) }.to_json`.
 
 В `render json:` `only: []` означает «ни одного столбца», так что `methods:` может стоять один. `@message.as_json(only: [])`, вызванный сам по себе, записывает все столбцы.
 

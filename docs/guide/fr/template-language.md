@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 14f1cdb000cbf97b365ed9653e02beac307851871e0c5590924947ea6c96185f
+source_sha256: 4ac8cef2826133458b583c64ea40cd0de7c20860c9807a86c88480de007ebee1
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -204,7 +204,7 @@ Un appel avec receveur peut prendre un bloc, `{ |x| expr }` ou `do |x| ... end`,
 - Deux paramètres déstructurent un élément d’Array, comme le fait `each` (`pairs.map { |a, b| a }`).
 - La `sum` d’un Array vide vaut `0`&nbsp;; des Integers donnent un Integer, un Float n’importe où donne un Float (additionné avec la même compensation que Ruby, donc `[0.1, 0.2, 0.3].sum` vaut `0.6`)&nbsp;; les Strings sont refusées (`"sum: use join for Strings"`), comme tout ce qui n’est pas un nombre.
 - `sort_by`, `min_by`, `max_by` (et `sort`, `min`, `max` sans bloc) comparent comme `<` (nombres, Strings, Times&nbsp;; `"comparison of String with Integer failed"` sinon). `sort_by` est stable&nbsp;: les clés égales gardent leur ordre. `min_by`/`max_by` d’un Array vide valent `nil`.
-- `group_by` renvoie un Hash de chaque clé **sous forme de String** (tout Hash de template a des clés String&nbsp;: `:fruit` et `"fruit"` forment un seul groupe) vers les éléments qui ont cette clé, dans l’ordre de première apparition.
+- `group_by` renvoie un Hash de chaque clé **sous forme de String** (`:fruit` et `"fruit"` forment un seul groupe) vers les éléments qui ont cette clé, dans l’ordre de première apparition.
 - `each`, `each_with_index` et `each_slice` prennent leur bloc dans une balise `<% %>` ([Boucles](#loops))&nbsp;; `items.each { |x| x }` est une `SyntaxError`.
 - Un bloc sur une méthode de `FormBuilder` ou de `Page` est refusé de la même façon (`"FormBuilder#label takes no block"`), et les méthodes d’Array sans bloc ne prennent pas d’argument (`nums.sum(10)` donne `"wrong number of arguments for 'sum'"`).
 - Si un bloc lève une exception, ses paramètres et ses variables locales sont restaurés avant que l’erreur ne quitte l’appel.
@@ -239,7 +239,7 @@ Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s` (renvoie `""`) | |
 
-L’indexation (`x[key]`) est une production distincte de la grammaire ([Expressions](#expressions)), pas un appel `.[]`&nbsp;: `Array`/`String` prennent un index entier, `Hash` fait correspondre n’importe quelle clé par son `to_s` (`h[:k]` et `h["k"]` sont la même entrée), `Errors` par symbole, `Params` par `to_s`.
+L’indexation (`x[key]`) est une production distincte de la grammaire ([Expressions](#expressions)), pas un appel `.[]`&nbsp;: `Array`/`String` prennent un index entier, `Hash` prend un Symbol par son texte (`h[:k]` et `h["k"]` sont la même entrée) et toute autre clé telle quelle, puis par son texte (`counts[article.id]` trouve la clé `1`, celle de `group(:article_id).count`, et la clé `"1"`), `Errors` par symbole, `Params` par `to_s`.
 
 Affichage (`<%= %>`/interpolation) au-delà du `to_s` ci-dessus&nbsp;: un `Array` s’affiche comme une liste à la manière d’inspect — `[1, "a", nil]` rend le texte `[1, "a", nil]` (puis est échappé, les guillemets deviennent donc `&quot;`)&nbsp;; un `Hash` se rabat sur le `Hash#to_s` de Ruby&nbsp;; un `Cybertrain::Model` s’affiche `#<Post id: 7>` (jamais ses attributs)&nbsp;; tout le reste s’affiche via son propre `to_s`. Une méthode non listée sur l’un de ces types est une `RuntimeError` (`"undefined method 'first' for Time"`). La division/le modulo d’un `Integer` par zéro donne `"divided by 0"`&nbsp;; la division d’un `Float` suit plutôt l’IEEE-754 (`Infinity`/`NaN`, sans erreur)&nbsp;; le modulo d’un `Float` par zéro est laissé à `Float#%` (CRuby lève `ZeroDivisionError`).
 

@@ -284,6 +284,13 @@ test "String, Integer, Float, Array and Hash methods" do
   assert_equal "true true false 42", render("<%= s.include?('Hi') %> <%= s.strip.start_with?('Hi') %> <%= s.end_with?('x') %> <%= '42'.to_i %>", env)
   assert_equal "3 2 2|1|3 true false", render("<%= list.first %> <%= list.last %> <%= list.reverse.join('|') %> <%= list.include?(2) %> <%= e.any? %>", env)
   assert_equal "v v true 1 d", render("<%= h['k'] %> <%= h[:k] %> <%= h.key?(:k) %> <%= h.size %> <%= h.fetch('z', 'd') %>", env)
+  counts = { 1 => 5, nil => 2, "7" => 3, ["a", true] => 4 }
+  assert_equal "5 5 3 9 true false|2",
+               render("<%= n[1] %> <%= n.fetch(1) %> <%= n[7] %> <%= n.fetch(8, 9) %> <%= n.key?(1) %> <%= n.key?(8) %>|<%= n[none] %>",
+                      with(with(env, "n", counts), "none", nil))
+  assert_equal "true 5,false 4,", render("<% n.select { |k, v| v > 3 }.each do |k, v| %><%= k == 1 %> <%= v %>,<% end %>", with(env, "n", counts))
+  assert_equal "true 2,false 3,", render("<% n.reject { |k, v| v > 3 }.each do |k, v| %><%= k.nil? %> <%= v %>,<% end %>", with(env, "n", counts))
+  assert_equal "5|a", render("<%= n.filter { |k, v| v > 3 }[1] %>|<%= n.select { |k, v| v == 4 }.keys.first.first %>", with(env, "n", counts))
   assert_equal "true 5 3.0 3", render("<%= 0.zero? %> <%= -5.abs %> <%= 2.5.round.to_f %> <%= 2.6.floor + 1 %>", env)
   assert_equal "true false", render("<%= e.empty? %> <%= s.blank? %>", env)
 end

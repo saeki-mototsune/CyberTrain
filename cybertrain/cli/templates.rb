@@ -733,14 +733,15 @@ module Cybertrain
 
           Models
 
-          - Relation methods change the receiver and return it. Branch from a
-            shared base with `base.dup.where(...)`.
+          - Relation methods answer a new relation and leave the receiver as it
+            was, as in Rails: `posts = posts.where(...)`. `cybertrain check` names
+            a call whose answer nothing uses.
           - `Model.transaction { |conn| ... }` returns the block's value;
             `raise Cybertrain::DB::Rollback` rolls back quietly; nested calls
             join the outer one unless `requires_new: true` (a savepoint).
-          - Typed queries: `pluck_int`, `pluck_str`, `pluck_float`,
-            `maximum_int`, `sum_float_by`, ... instead of `pluck`, `maximum`,
-            `sum`.
+          - `pluck`, `sum`, `maximum` and `group(:status).count` are Rails'.
+            `group` is read with a calculation, not for rows. Where the compiler
+            needs one type: `pluck_int`, `pluck_str`, `maximum_int`, ...
           - `where`, `order`, `merge`, the finders and the batches are
             written as in Rails. A Date on a datetime column is midnight in
             UTC. `includes` never joins: `eager_load` does.
@@ -1926,7 +1927,7 @@ module Cybertrain
         file_type__file file_disposition__file
         run_action run_around run_one run_chain__callbacks write_as_text__callbacks run_before__callbacks run_around__callbacks
         run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
-        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
+        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks log_replaced__callbacks replace_answer__callbacks
         render_to_string answer__render deny__render helper_render__render html_in_layout__render layout_for__render
         location_text__render once_only__render! partial_answer__render partial_format__render type_empty__render
         headers status content_type media_type location response_body

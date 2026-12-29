@@ -27,7 +27,7 @@
 # once, which no program of test/ shows (docs/design.md D266). Before any of
 # it, Spinel's own phase takes the new application as it is, and with
 # `require "cybertrain"`, a Symbol in the session and the zlib package
-# (spikes/NOTES.md rule 136), and the C compiler reads what it wrote.
+# (spikes/NOTES.md rule 142), and the C compiler reads what it wrote.
 #
 # Then `cybertrain db migrate`, and `cybertrain test --compiled` must exit 0 with
 # exactly EXPECTED_TESTS tests and 0 failures, every test file reported;

@@ -238,7 +238,8 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
   assert_includes agents, "- `gen/`: **generated, never edit by hand.**"
   # The Rails habits that do not compile or mean something else.
   assert_includes agents, "`before_action { head :ok }`) becomes a method of the model or the\n  controller"
-  assert_includes agents, "`base.dup.where(...)`"
+  assert_includes agents, "`posts = posts.where(...)`"
+  assert_nil agents.index("base.dup")
   assert_includes agents, "use `button_to`"
   assert_includes agents, "both** files"
   # A pass under CRuby is the loop's, not the end of a change.

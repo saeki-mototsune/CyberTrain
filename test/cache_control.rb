@@ -18,7 +18,7 @@ require_relative "fixtures/gen_app/app/models/comment"
 require_relative "fixtures/gen_app/app/models/post"
 
 # Rails' forms of fresh_when, stale? and expires_in, the directives of
-# response.cache_control, and what an ETag stands for (docs/design.md D270).
+# response.cache_control, and what an ETag stands for (docs/design.md D271).
 # test/http_caching.rb has the conditional request itself. SQLite is FFI, so
 # the snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
@@ -49,6 +49,9 @@ class CacheFormsController < Cybertrain::Controller
     when "nil record" then fresh_when Post.find_by(title: "none")
     when "relation" then fresh_when(Post.where("views >= ?", 1).order(:id))
     when "relation one" then fresh_when(Post.where("views >= ?", 2).order(:id))
+    when "relation select" then fresh_when(Post.where("views >= ?", 1).select(:published_on))
+    when "relation distinct" then fresh_when(Post.where("views >= ?", 1).select(:id, :title).distinct)
+    when "relation limit" then fresh_when(Post.order(:id).limit(1))
     when "list" then fresh_when(Post.where("views >= ?", 1).order(:id).to_a)
     when "parts" then fresh_when etag: [post, "u1"], last_modified: at, public: true, template: false
     when "parts u2" then fresh_when etag: [post, "u2"], last_modified: at, public: true, template: false
@@ -192,6 +195,21 @@ test "a relation is a count and a time, and its rows are not loaded" do
   refute tag == more
   Post.order(:id).to_a[1].update(title: "B2")
   refute more == tag_of("relation")
+end
+
+test "a relation that selects columns counts its records, not their values" do
+  seed_posts
+  newest = Cybertrain::Request.http_date(Post.order(:id).to_a[1].updated_at)
+  # No post has a published_on: count alone would answer 0.
+  tag = tag_of("relation select")
+  assert_equal newest, show("relation select").header("Last-Modified")
+  several = tag_of("relation distinct")
+  assert_equal newest, show("relation distinct").header("Last-Modified")
+  one = tag_of("relation limit")
+  Post.create(title: "C", views: 3)
+  refute tag == tag_of("relation select")
+  refute several == tag_of("relation distinct")
+  assert_equal one, tag_of("relation limit")
 end
 
 test "a list of records changes with each of them" do

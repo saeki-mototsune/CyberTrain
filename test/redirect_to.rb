@@ -5,7 +5,7 @@ require "cybertrain/cache"
 require "cybertrain/rails_names"
 
 # Where `redirect_to` goes and what it takes, `url_for`, `polymorphic_url`
-# and the host of a `*_url` (docs/design.md D270). The route helpers,
+# and the host of a `*_url` (docs/design.md D271). The route helpers,
 # run_callback and the models are hand-written in the shape the generator
 # emits.
 #

@@ -330,89 +330,15 @@ module Cybertrain
         words = enums.map { |e| Inflector.pluralize(e.enum_attr) } + CLASS_WORDS
         names = info.scopes.map { |sc| sc.name }
         others = class_methods.reject { |name| names.include?(name) || words.include?(name) }
-        others = others.reject { |name| ModelScan.reserved_scope_name?(name) }
+        others = others.reject { |name| ModelScan.class_and_relation?(name) }
         info.scopes.map do |sc|
           copy = ScopeInfo.new(sc.file, sc.name, sc.params, sc.body, sc.line)
           copy.assign_scope_shape(sc.scope_args, sc.scope_optional?, sc.scope_returns?)
           locals = locals_of(sc)
           copy.assign_scope_code(on_class(sc, sc.params, words, locals, others, info.class_name),
                                  on_class(sc, sc.body, words, locals, others, info.class_name), sc.scope_owner)
-          on_copies(copy, locals)
           copy
         end
-      end
-
-      # Chain methods of a relation, which change it (docs/design.md D72).
-      CHAIN_WORDS = %w[where rewhere excluding without or merge invert_where order reorder reverse_order in_order_of
-                       order_sql limit offset distinct lock joins left_outer_joins left_joins having_sql select includes
-                       preload eager_load unscope none where_sql where_like where_between].freeze
-
-      # Writes `dup.` before each call the scope's code makes on its relation,
-      # and for `self` and `all`: a chain method changes its receiver, and
-      # `where(a).or(where(b))` would be one relation in both places. A scope
-      # that makes one call, once, and answers it needs none.
-      def self.on_copies(scope, locals)
-        calls = Array.new(0) { "" }
-        params = copied(scope, scope.params, locals, calls)
-        body = copied(scope, scope.body, locals, calls)
-        return nil if calls.size < 2 && !calls.include?("all") && !scope.scope_optional?
-
-        scope.assign_scope_code(params, body, scope.scope_owner)
-        nil
-      end
-
-      # `text` with those copies; `calls` gets what they are of, twice a
-      # local's, which may be the relation another line goes on with.
-      def self.copied(scope, text, locals, calls)
-        tokens = LiftTokens.new(scope.file, text)
-        out = +""
-        at = 0
-        chars = text.chars
-        # The last token of what may run more than once: a block, a loop, an
-        # inner lambda.
-        again = repeats_line?(tokens) ? tokens.token_words.size : -1
-        tokens.token_words.each_with_index do |w, k|
-          again = [again, tokens.close_of(k)].max if %w[do { while until for].include?(w) && tokens.branch?(k)
-          seen = calls.size
-          if w == "self" && tokens.keyword?(k)
-            out << chars[at, tokens.from_of(k) - at].join << "dup"
-            at = tokens.to_of(k)
-          elsif assigned_local?(tokens, k) && CHAIN_WORDS.include?(tokens.word(k + 2))
-            out << chars[at, tokens.to_of(k + 1) - at].join << "dup" << tokens.word(k + 1)
-            at = tokens.to_of(k + 1)
-            calls << w
-          elsif ConcernMethods.name?(tokens, k) && !locals.include?(w) && !ClosureLift::KERNEL_CALLS.include?(w)
-            out << chars[at, tokens.from_of(k) - at].join << (w == "all" ? "dup" : "dup.")
-            at = w == "all" ? tokens.to_of(k) : tokens.from_of(k)
-          else
-            next
-          end
-          calls << w
-          calls << w if seen + 1 == calls.size && k <= again
-        end
-        out << chars[at, chars.size - at].join
-        out
-      end
-
-      # Whether the code has a `r = where(...) while more`.
-      def self.repeats_line?(tokens)
-        tokens.token_words.each_with_index do |w, k|
-          return true if %w[while until].include?(w) && tokens.keyword?(k) && tokens.close_of(k) < 0
-        end
-        false
-      end
-
-      # Whether token k is a local the code gives a value, no constant alone,
-      # with a call on it.
-      def self.assigned_local?(tokens, k)
-        return false unless ConcernMethods.name?(tokens, k) && [".", "&."].include?(tokens.word(k + 1))
-
-        tokens.token_words.each_with_index do |w, i|
-          next unless w == tokens.word(k) && tokens.word(i + 1) == "=" && tokens.word(i - 1) != "."
-
-          return !ConcernMethods.constant?(tokens.word(i + 2)) || tokens.word(i + 3) == "."
-        end
-        false
       end
 
       def self.locals_of(scope)
@@ -430,6 +356,11 @@ module Cybertrain
         tokens.token_words.each_with_index do |w, k|
           next unless ConcernMethods.name?(tokens, k) && !locals.include?(w)
 
+          if others.include?(w) && ModelScan::LIST_NAMES.include?(w)
+            raise ArgumentError, "#{scope.file}:#{scope.line}: scope :#{scope.name} calls #{w}, a method of the class, " \
+                                 "but in a scope that is the relation's own #{w}, which reads its records; write " \
+                                 "#{class_name}.#{w}, or give the method another name"
+          end
           if others.include?(w)
             raise ArgumentError, "#{scope.file}:#{scope.line}: scope :#{scope.name} calls #{w}, a method of the class, " \
                                  "which Rails runs within the relation's conditions; make #{w} a scope, or write " \

@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
+source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 ---
 # Requêtes
 
@@ -172,7 +172,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | du HTML&nbsp;; le texte est échappé, sauf s’il est une String sûre (`Cybertrain::Html.safe`) |
 | `render turbo_stream: ...` | [des éléments Turbo Stream](#formats-and-respond_to) |
 
-Chacun prend aussi `status:`, `content_type:` et `location:`. `render_to_string` prend les mêmes arguments et renvoie le texte, et l’action peut encore faire son rendu. `render json:` lève une erreur pour un objet qui n’a pas de `as_json`.
+Chacun prend aussi `status:`, `content_type:` et `location:`. `render_to_string` prend les mêmes arguments et renvoie le texte, et l’action peut encore faire son rendu. `render json:` lève une erreur pour un objet qui n’a ni `as_json` ni `to_json`. Pour un enregistrement, il écrit ce que renvoie le `as_json` propre au modèle, y compris dans un Hash, une liste ou un `include:`. Un `to_json` propre au modèle sert pour l’enregistrement donné directement à `render json:`, et aussi à l’intérieur des autres si le modèle n’a pas son propre `as_json`.
 
 `inline:`, `file:`, `variants:`, `callback:` et `nothing:` lèvent une erreur qui dit quoi écrire&nbsp;; [`cybertrain check`](check.md#what-an-action-answers-with) les trouve avant cela. Une page de `public/` s’envoie avec `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
 
@@ -203,7 +203,7 @@ self.content_type = :csv
 
 `head` envoie un statut et des en-têtes, sans corps&nbsp;; `x_total:` est l’en-tête `X-Total`. `response.headers`, ou `headers`, lit et écrit sans tenir compte de la casse, et nil retire un en-tête. Un statut ou un type de contenu posé avant `render` reste, sauf que `html:` est toujours du HTML. Pour écrire un type par son nom, utilisez `self.content_type =`&nbsp;; `response.content_type =` prend le texte, `"text/csv"`, et gen y refuse un Symbol.
 
-Conception&nbsp;: [docs/design.md](../design.md) D270.
+Conception&nbsp;: [docs/design.md](../design.md) D271.
 
 ## Formats et `respond_to`
 
@@ -239,6 +239,21 @@ render json: @message, only: [:id, :body], methods: :edited,
              include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
+
+Une relation a ces deux méthodes aussi, pour la liste de ses enregistrements.
+`render json:` écrit les enregistrements et les relations dans un Hash ou une liste, et
+ses options valent pour chacun d’eux. `only:` choisit aussi les clés du Hash&nbsp;: donnez
+alors le `as_json` des enregistrements&nbsp;:
+
+```ruby
+render json: { messages: @messages, page: 1 }, except: :token
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
+`{ messages: @messages }.to_json`, `[@message].to_json` et `JSON.generate` lèvent
+`ArgumentError` quand ils contiennent un enregistrement ou une relation&nbsp;: les options
+n’arrivent pas jusque-là, et une colonne que nomme `except:` serait montrée. Écrivez
+`render json:`, ou `{ messages: @messages.as_json(except: :token) }.to_json`.
 
 Dans `render json:`, `only: []` veut dire aucune colonne, si bien que `methods:` peut rester seul. `@message.as_json(only: [])`, appelé seul, écrit toutes les colonnes.
 

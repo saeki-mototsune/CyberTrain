@@ -1,5 +1,5 @@
 # Cybertrain::RenderJson -- the text of `render json:` (docs/design.md
-# D270): what Rails' `to_json` writes for a record, a relation, a list, the
+# D271): what Rails' `to_json` writes for a record, a relation, a list, the
 # errors of a record, and Hashes that hold them.
 require "json"
 require "date"
@@ -23,6 +23,9 @@ module Cybertrain
     attr_reader :json_include
     # @return [Object] true, a name, or nil
     attr_reader :json_root
+    # Those that were given, as they were written, for a model's own as_json.
+    # @return [Hash{Symbol => Object}]
+    attr_reader :json_given
 
     def initialize(only, except, methods, include, root)
       @json_only = Model.json_only__render(only)
@@ -30,6 +33,11 @@ module Cybertrain
       @json_methods = Model.json_names(methods)
       @json_include = include
       @json_root = root
+      given = { only: only }
+      given[:except] = except
+      given[:methods] = methods
+      given[:include] = include
+      @json_given = Model.json_options__render(given, {})
     end
   end
 
@@ -45,7 +53,23 @@ module Cybertrain
       end
       return JSON.generate(value) if options.nil? && json_ready?(value)
 
-      JSON.generate(json_plain(value, options))
+      JSON.generate(json_top(value, options))
+    end
+
+    # The object that `render json:` was given itself, which Rails asks for
+    # to_json; what stands in it, for as_json (docs/design.md D271).
+    def self.json_top(value, options)
+      case value
+      when nil, true, false, Numeric, Symbol, Time, Date, Hash, Array, Relation, Errors, Params, ZonedTime
+        return json_plain(value, options)
+      when Model
+        return json_plain(value, options) unless Model.own_json__render?(value, :to_json)
+
+        return json_rooted(value, json_own(value, options), options)
+      end
+      return json_plain(value, options) unless Model.own_json__render?(value, :to_json)
+
+      json_plain(JSON.parse(Model.to_json_of__render(value)), options)
     end
 
     # Whether JSON.generate writes the value as it should already, so that
@@ -92,6 +116,8 @@ module Cybertrain
       when Errors then json_errors(value)
       when Time then Cast.iso8601(value)
       when ZonedTime then Cast.iso8601(value.to_time)
+      # Before Date, whose subclass it is.
+      when DateTime then value.strftime("%Y-%m-%dT%H:%M:%S.%L%:z")
       when Date then value.strftime("%Y-%m-%d")
       when Params then json_hash(value.to_h, options)
       when Hash then json_hash(value, options)
@@ -102,12 +128,14 @@ module Cybertrain
       end
     end
 
-    # What is none of JSON's values: an object's own as_json first, as Rails
-    # calls it, then what Rails writes for Ruby's classes. An own to_json is
-    # written in a list or a Hash too, where Rails would write the object's
-    # instance variables.
+    # What is none of JSON's values: an object's own as_json; then its own
+    # to_json, where Rails would write the object's instance variables; then
+    # what Rails writes for Ruby's classes.
     def self.json_object(value, options)
-      return json_plain(value.as_json, nil) if value.respond_to?(:as_json)
+      return json_plain(Model.as_json_of__render(value), nil) if value.respond_to?(:as_json)
+      if Model.own_json__render?(value, :to_json)
+        return json_plain(JSON.parse(Model.to_json_of__render(value)), options)
+      end
 
       case value
       when Exception then return value.message
@@ -116,11 +144,6 @@ module Cybertrain
       # A Set too, not named here: Spinel compiles its Set into a program that
       # names it, which made that of test/render_json.rb three times as large.
       when Enumerable then return json_each(value, options)
-      end
-      if value.respond_to?(:to_json)
-        text = "#{value.to_json}"
-        # Every object has a to_json with the json library, which writes to_s.
-        return JSON.parse(text) unless text == JSON.generate("#{value}")
       end
       message = "render json: cannot write a #{value.class.name}: give it as a Hash, a list, " \
                 "a record or text, or define as_json"
@@ -158,18 +181,41 @@ module Cybertrain
       out
     end
 
-    # Through as_json, which the application may have written itself.
+    # Through as_json, which the application may have written itself. Rails
+    # asks a record in a list or a Hash for nothing else; without an own
+    # as_json an own to_json counts too, or the columns that it leaves out
+    # would go out (docs/design.md D271).
     def self.json_record(record, options)
-      return json_fields(record.as_json) if options.nil?
+      return json_rooted(record, json_own(record, options), options) if Model.own_to_json__render?(record)
+      return json_shaped(Model.as_json_of__render(record)) if options.nil?
 
-      fields = json_fields(record.as_json(only: options.json_only, except: options.json_except,
-                                          methods: options.json_methods, include: options.json_include))
+      shown = if Model.own_json__render?(record, :as_json)
+                record.as_json_with__render(options.json_given)
+              else
+                record.json_with(options.json_only, options.json_except, options.json_methods, options.json_include)
+              end
+      json_rooted(record, json_shaped(shown), options)
+    end
+
+    def self.json_rooted(record, fields, options)
+      return fields if options.nil?
+
       root = json_root_name(record, options.json_root)
       root.empty? ? fields : { root => fields }
     end
 
-    def self.json_fields(hash)
-      json_ready?(hash) ? hash : json_hash(hash, nil)
+    # By the record's own to_json.
+    def self.json_own(record, options)
+      shown = JSON.parse(Model.to_json_of__render(record))
+      return json_plain(shown, nil) if options.nil?
+
+      json_plain(record.json_shown__render(shown, options.json_only, options.json_except, options.json_methods,
+                                           options.json_include), nil)
+    end
+
+    # What an as_json answers, as JSON.generate writes it.
+    def self.json_shaped(value)
+      json_ready?(value) ? value : json_plain(value, nil)
     end
 
     def self.json_root_name(record, root)

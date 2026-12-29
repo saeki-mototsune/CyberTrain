@@ -2,13 +2,17 @@ require "cybertrain/db"
 require "cybertrain/test"
 require "cybertrain/controller"
 require "cybertrain/rails_names"
+require "stringio"
 
-# One answer an action (docs/design.md D270): what raises DoubleRenderError,
+# One answer an action (docs/design.md D271): what raises DoubleRenderError,
 # what Rails lets through, and the response's accessors. run_callback is
 # hand-written in the shape the generator emits.
 #
 # cybertrain/controller links SQLite through FFI, so the snapshot comes from
 # the compiled binary (spikes/NOTES.md rule 23).
+
+# The exceptions whose handler raises are logged, with the time.
+Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 
 class DoubleTrouble < StandardError
 end

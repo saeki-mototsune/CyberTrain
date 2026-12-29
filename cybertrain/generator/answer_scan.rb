@@ -67,7 +67,7 @@ module Cybertrain
       # `response.content_type = :json`. Spinel reads spinel-http's own
       # content_type= beside the framework's, and a Symbol there makes every
       # header a value of any class: a small application does not build
-      # (D270). The controller's writer names the type first.
+      # (D271). The controller's writer names the type first.
       # The response of another object (`client.response`) is its own.
       TYPE_SYMBOL = /(?<![\w.@:$])(?:self\.)?response\.content_type\s*=\s*(:\w+)/
       TYPED = "response.content_type"
@@ -87,15 +87,17 @@ module Cybertrain
 
       # What a respond_to block's formats answer (FormatCollector's methods).
       # A type the application registered in Rails has none, and Spinel builds
-      # `format.api_v1 { ... }` into a line that raises when it runs (D270).
+      # `format.api_v1 { ... }` into a line that raises when it runs (D271).
       FORMAT_METHODS = %w[any all html text js css ics csv vcf vtt md png jpeg gif bmp tiff svg webp mpeg mp3 ogg m4a
                           webm mp4 otf ttf woff woff2 xml rss atom yaml multipart_form url_encoded_form json pdf zip
                           gzip turbo_stream matched_format matched_without_block].freeze
+      # What every object has.
+      OBJECT_METHODS = %w[tap then yield_self itself inspect to_s freeze dup clone hash class object_id display].freeze
       RESPONDS = "respond_to"
       RESPOND_BLOCK = /(?<![\w.@:$])respond_to(?:\s*\(\s*\))?\s*(do|\{)\s*\|\s*(\w+)\s*\|/
 
       # Rails asks a controller for the options of its every URL; here nothing
-      # does (D270), so the method would be one that never runs.
+      # does (D271), so the method would be one that never runs.
       URL_OPTIONS = "default_url_options"
       URL_OPTIONS_MADE = /(?<![\w.@:$])def\s+default_url_options\b(?!=)/
       URL_OPTIONS_READ = /(?:(?<![\w@$.])|(?<=self\.)|(?<=controller\.))default_url_options\b(?!\s*=(?![=~]))/
@@ -224,7 +226,7 @@ module Cybertrain
       end
 
       def self.check_format(file, n, type)
-        return nil if FORMAT_METHODS.include?(type)
+        return nil if FORMAT_METHODS.include?(type) || OBJECT_METHODS.include?(type)
 
         raise ArgumentError, "#{file}:#{n + 1}: respond_to has no format #{type}: a type of the application's own " \
                              "(Mime::Type.register) is not to be had. Answer format.json, or read " \

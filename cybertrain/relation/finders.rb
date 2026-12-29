@@ -22,7 +22,7 @@ module Cybertrain
 
     # A row, by the relation's order if it has one: `take`.
     def any_row__find
-      return nil if @none || @limit == 0
+      return nil if no_rows__sql?
 
       pick_row(@order, @offset)
     end
@@ -38,6 +38,9 @@ module Cybertrain
     end
 
     def ordered__find? = @order != ""
+
+    # Whether a limit or an offset cuts the relation.
+    def cut__find? = @limit >= 0 || @offset > 0
 
     def unwindow__find
       @limit = -1
@@ -97,8 +100,11 @@ module Cybertrain
   module TypedRelation
     # The record of an id; for several (`find(1, 2)`, `find([1, 2])`) an
     # Array of the records in the order of the ids, or of the relation when
-    # it has one. RecordNotFound when one is missing.
-    def find(id, *more)
+    # it has one. RecordNotFound when one is missing. With a block, the
+    # first record it is true for, or nil.
+    def find(id = nil, *more, &blk)
+      return to_a.detect(&blk) unless blk.nil?
+
       case id
       when Array
         raise ArgumentError, "find takes ids or one Array of them" unless more.empty?
@@ -141,7 +147,7 @@ module Cybertrain
 
       find_beside__write(ids, names) if names.size > ids.size
 
-      rel = copied__write
+      rel = chained__copy
       sorted = ordered__find?
       asked = ids_in_window__find(ids)
       rel.unwindow__find unless sorted
@@ -164,7 +170,7 @@ module Cybertrain
     # Raises for ids of which some no row can have (`names` has them all,
     # `ids` the others).
     def find_beside__write(ids, names)
-      rel = copied__write
+      rel = chained__copy
       rel.unwindow__find
       there = rel.where(id: ids).ids.map { |id| id.to_s }
       lost = names.reject { |name| there.include?(name) }
@@ -179,9 +185,7 @@ module Cybertrain
         raise ArgumentError, "take: the count must not be negative" if count < 0
         return to_a.take(count) if records_preloaded?
 
-        rel = copied__write
-        rel.set_limit(count)
-        return rel.to_a
+        return limit(count).to_a
       end
       return first if records_preloaded?
 
@@ -195,7 +199,19 @@ module Cybertrain
     def first! = found__write!(first)
     def last! = found__write!(last)
     def second = nth__write(1)
+    def second! = found__write!(nth__write(1))
     def third = nth__write(2)
+    def third! = found__write!(nth__write(2))
+    def fourth = nth__write(3)
+    def fourth! = found__write!(nth__write(3))
+    def fifth = nth__write(4)
+    def fifth! = found__write!(nth__write(4))
+    def forty_two = nth__write(41)
+    def forty_two! = found__write!(nth__write(41))
+    def second_to_last = nth_from_last__find(2)
+    def second_to_last! = found__write!(nth_from_last__find(2))
+    def third_to_last = nth_from_last__find(3)
+    def third_to_last! = found__write!(nth_from_last__find(3))
 
     def nth__write(index)
       if records_preloaded?
@@ -209,6 +225,51 @@ module Cybertrain
       load_one(row)
     end
 
+    # The record `place` from the end of the relation's window, the last at 1.
+    def nth_from_last__find(place)
+      unless records_preloaded? || cut__find?
+        rel = chained__copy
+        rel.set_reversed__order
+        return rel.nth__write(place - 1)
+      end
+      found = in_order__find
+      place > found.size ? nil : found[found.size - place]
+    end
+
+    # What `first(count)` answers. As in Rails, no more than the relation's
+    # own limit leaves, and none for a negative count.
+    def first_records__find(count)
+      return empty_records if count < 1
+      return to_a.take(count) if records_preloaded?
+
+      rel = chained__copy
+      rel.set_order(:id) unless ordered__find?
+      rel.set_limit(count) if @limit < 0 || count < @limit
+      rel.to_a
+    end
+
+    # What `last(count)` answers: of a window its last records, which loads
+    # the window.
+    def last_records__find(count)
+      raise ArgumentError, "last: the count must not be negative" if count < 0
+      return in_order__find.last(count) if records_preloaded? || cut__find?
+
+      rel = chained__copy
+      rel.set_reversed__order
+      rel.set_limit(count)
+      rel.to_a.reverse
+    end
+
+    # The records by the relation's order, by id when it has none; the
+    # preloaded ones as they are.
+    def in_order__find
+      return to_a if records_preloaded? || ordered__find?
+
+      rel = chained__copy
+      rel.set_order(:id)
+      rel.to_a
+    end
+
     def found__write!(rec)
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if rec.nil?
 
@@ -218,9 +279,9 @@ module Cybertrain
     # The one record there is: RecordNotFound without one,
     # SoleRecordExceeded with several.
     def sole
-      rel = copied__write
+      rel = chained__copy
       rel.set_limit(2) if @limit < 0 || @limit > 2
-      rel.order(:id) unless ordered__find?
+      rel.set_order(:id) unless ordered__find?
       found = records_preloaded? ? @preloaded : rel.to_a
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if found.empty?
       raise Cybertrain::SoleRecordExceeded, "Wanted only one #{record_class_name}" if found.size > 1
@@ -230,13 +291,6 @@ module Cybertrain
 
     def find_sole_by(cond, *binds) = where(cond, *binds).sole
 
-    # This relation's chain on another object, without preloaded records.
-    def copied__write
-      rel = same_relation
-      copy_chain_to(rel)
-      rel
-    end
-
     # --- find or create -----------------------------------------------------
     #
     # A new record starts with the relation's own equality conditions and
@@ -244,7 +298,7 @@ module Cybertrain
 
     def find_or_initialize_by(cond, &blk)
       given = Cybertrain::Relation.check_attributes__find("find_or_initialize_by", cond)
-      rec = copied__write.find_by(given)
+      rec = find_by(given)
       return rec unless rec.nil?
 
       made = build_given_id__write(given)
@@ -273,7 +327,7 @@ module Cybertrain
     # (create_or_find__write).
     def find_or_create_by(cond, &blk)
       given = Cybertrain::Relation.check_attributes__find("find_or_create_by", cond)
-      rec = copied__write.find_by(given)
+      rec = find_by(given)
       return rec unless rec.nil?
 
       create_or_find__write(given, false, blk)
@@ -281,7 +335,7 @@ module Cybertrain
 
     def find_or_create_by!(cond, &blk)
       given = Cybertrain::Relation.check_attributes__find("find_or_create_by!", cond)
-      rec = copied__write.find_by(given)
+      rec = find_by(given)
       return rec unless rec.nil?
 
       create_or_find__write(given, true, blk)
@@ -318,7 +372,7 @@ module Cybertrain
       end
       return rec unless lost
 
-      copied__write.where(cond).lock.first!
+      where(cond).lock.first!
     end
 
     # Saves what build made; a has_many :through also writes the middle row.

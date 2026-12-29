@@ -307,6 +307,9 @@ class FilmRelation < Cybertrain::Relation
     end
     nil
   end
+
+  def light = (select(:id, :title))
+  def light_of(year) = ((where(year: year).select(:title) if year) || dup)
 end
 Cybertrain::Relation.model_table__where("films", FilmRelation.new("films"))
 
@@ -600,6 +603,8 @@ class Film < Cybertrain::Model
   end
 
   def self.all = FilmRelation.new("films")
+  def self.light = all.light
+  def self.light_of(year) = all.light_of(year)
 
   COLUMN_TYPES = {
     "id" => :integer,
@@ -729,12 +734,18 @@ class Film < Cybertrain::Model
     end
   end
 
-  def call_view_method(name) = nil
+  def call_view_method(name)
+    case name
+    when :caption then self.caption
+    else nil
+    end
+  end
 
   def attribute_or_method?(name)
     case name
     when :id, :studio_id, :title, :year then true
     when :studio, :critiques, :castings, :posters, :genres then true
+    when :caption then true
     else false
     end
   end
@@ -742,13 +753,13 @@ class Film < Cybertrain::Model
   def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
     rel = FilmRelation.new("films")
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 

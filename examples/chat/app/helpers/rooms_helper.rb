@@ -10,7 +10,7 @@ module RoomsHelper
 
       names = Array.new(0) { "" }
       me = ""
-      room.users.to_a.sort_by { |u| u.name.to_s }.each do |user|
+      room.users.sort_by { |u| u.name.to_s }.each do |user|
         if user.id == viewer_id(viewer)
           me = user.name.to_s
         else
@@ -49,7 +49,7 @@ module RoomsHelper
       order = Array.new(0) { "" }
       names = { "" => Array.new(0) { "" } }
       names.delete("")
-      message.boosts.to_a.each do |boost|
+      message.boosts.each do |boost|
         key = boost.content.to_s
         unless names.key?(key)
           order << key

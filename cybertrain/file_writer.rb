@@ -1,5 +1,5 @@
 # Cybertrain::FileWriter -- a part of a file as the body of a streaming
-# response (docs/design.md D270): read from the disk a piece at a time while
+# response (docs/design.md D271): read from the disk a piece at a time while
 # it is sent, so that a large file does not go through the memory. A stream
 # has no length (spinel-http sends it chunked); a file's is known, and a
 # browser's progress bar and a player need it, so the two classes of

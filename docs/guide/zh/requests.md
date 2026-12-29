@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 98481b8bc2793d39f42f755e4a893cfb832f36b606dcc1ceca141662e830e007
+source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 ---
 # 请求
 
@@ -164,7 +164,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | HTML；除非是安全的 String（`Cybertrain::Html.safe`），否则文本会被转义 |
 | `render turbo_stream: ...` | [Turbo Stream 元素](#formats-and-respond_to) |
 
-每种写法都接受 `status:`、`content_type:` 和 `location:`。`render_to_string` 接受同样的参数并返回文本，之后动作仍可渲染。对没有 `as_json` 的对象，`render json:` 会抛出异常。
+每种写法都接受 `status:`、`content_type:` 和 `location:`。`render_to_string` 接受同样的参数并返回文本，之后动作仍可渲染。对既没有 `as_json` 也没有 `to_json` 的对象，`render json:` 会抛出异常。对记录，它写出模型自己的 `as_json` 返回的内容，在 Hash、列表或 `include:` 中也是如此。模型自己的 `to_json` 用于直接传给 `render json:` 的记录；如果模型没有自己的 `as_json`，在那些位置中也用它。
 
 `inline:`、`file:`、`variants:`、`callback:` 和 `nothing:` 会抛出异常，并说明应该写什么；[`cybertrain check`](check.md#what-an-action-answers-with) 在运行之前就能发现它们。要发送 `public/` 中的页面，请写 `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`。
 
@@ -195,7 +195,7 @@ self.content_type = :csv
 
 `head` 只发送状态码和响应头，不发送响应体；`x_total:` 是 `X-Total` 头。`response.headers`（也可写 `headers`）读写时不区分大小写，赋值 nil 会移除该头。在 `render` 之前设置的状态码和内容类型会保留，但 `html:` 始终是 HTML。按名称写类型请用 `self.content_type =`；`response.content_type =` 接受 `"text/csv"` 这样的文本，给它 Symbol 会被 gen 拒绝。
 
-设计说明：[docs/design.md](../design.md) D270。
+设计说明：[docs/design.md](../design.md) D271。
 
 ## 格式与 `respond_to`
 
@@ -227,6 +227,15 @@ render json: @message, only: [:id, :body], methods: :edited,
              include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
+
+relation 也有这两个方法，给出其记录的列表。`render json:` 会写出 Hash 或列表中的记录和 relation，它的选项对其中每一条都有效。`only:` 也会选择 Hash 的键，所以这时请给出记录的 `as_json`：
+
+```ruby
+render json: { messages: @messages, page: 1 }, except: :token
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
+`{ messages: @messages }.to_json`、`[@message].to_json` 和 `JSON.generate` 中有记录或 relation 时会抛出 `ArgumentError`：选项传不到那里，`except:` 指名的列就会显示出来。请用 `render json:`，或写 `{ messages: @messages.as_json(except: :token) }.to_json`。
 
 在 `render json:` 中，`only: []` 表示不写任何列，因此可以只写 `methods:`。单独调用 `@message.as_json(only: [])` 会写出所有列。
 

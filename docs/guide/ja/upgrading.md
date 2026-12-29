@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
+source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
 ---
 # アップグレード
 
@@ -296,14 +296,19 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 ### 0.6.1 から：アクションの応答
 
-`render`、`redirect_to`、`head`、`fresh_when`、`send_file` と URL ヘルパーは、Rails と同じものを取るようになりました（[応答する](requests.md#answering)）。移したあとに `cybertrain check` を実行してください。行を見てわかるものなら、次のうち別ホストへのリダイレクトと 2 つ目の応答を見つけます。ほかは自分で探してください。
+`render`、`redirect_to`、`head`、`fresh_when`、`send_file` と URL ヘルパーは、Rails と同じものを取るようになりました（[応答する](requests.md#answering)）。移したあとに `cybertrain check` を実行してください。行を見てわかるものなら、次のうち別ホストへのリダイレクト、2 つ目の応答、全員を通してしまうガードを見つけます。ほかは自分で探してください。
 
 <!-- list: points -->
 - **別のホストへのリダイレクトは** `ActionController::Redirecting::UnsafeRedirectError` **を発生させます。** パスでも URL でもないテキストも同じです。決済ページのように、サイトの外へ出るつもりのリダイレクトには `allow_other_host: true` を付けてください。
 - **cybertrain-oauth を使うアプリケーションにもこのオプションが必要です。** ないと、サインインのたびに例外になります。その行はジェネレーターがアプリケーションに書いたものなので、手で加えてください。`app/controllers/oauth_controller.rb` で `authorize_url_for` を渡している `redirect_to` に、`status: :see_other` と並べて `allow_other_host: true` を書きます。
 - **2 つ目の応答は `AbstractController::DoubleRenderError` を発生させます。** これまでは 1 つ目を置き換えていました。1 つ目の後に `return` を書いてください。描画を済ませたアクションのために応答する `rescue_from` ハンドラーは、自分の `render` の前に `self.response_body = nil` と書きます。
+- **応答するメソッドは true を返します。** `render`、`redirect_to`、`head` などは、これまで nil を返していました。`require_admin` が `redirect_to` で終わっていると、`return unless require_admin` は、`require_admin` が追い返した相手に対しても先へ進むようになります。そのメソッドの最後を `false` にするか、`require_admin` の次の行に `return if performed?` と書いてください。`cybertrain check` が警告します（`answer-is-true`）。
+- **`render :name` と `render partial:` は、`respond_to` がなくてもリクエストのフォーマットに従います。** `show.html.erb` の隣に `show.json.erb` があると、JSON のリクエストに `render :show` は後者で応答します。これまではページでした。`formats: :html` と書けばページのままです。
+- **`render json:` の中の時刻は `2026-01-02T03:04:05.000Z` と書かれます。** Hash の中では、これまで `2026-01-02 03:04:05 UTC` でした。API の利用者に知らせてください。
+- **モデルに自分で書いた `as_json` が使われる場面が増えました。** フレームワークの `to_json`（`user.to_json`）と、`include:` の中のレコードでも使われます。これまではどちらもカラムを読んでいました。`as_json` が省くカラムに頼っていた API からは、そのカラムがなくなります。
 - **アクションとページの中の `*_url` は、`Cybertrain.url_root` を設定していなければリクエストのホストで始まります。** これまでは `http://localhost:3000` でした。このホストはクライアントが送ったものなので、本番では `Cybertrain.url_root` か `CYBERTRAIN_HOSTS` を設定してください。統合テストでのホストは `www.example.com` です。
 - **`redirect_back` は、ポートを見ずにホストを比べます。** 同じホストの別のポートの `Referer` にも従うようになりました。
+- **`/x.md` へのリクエストのフォーマットは `:md` です。** これまでは未知のフォーマットでした。
 - **`format.json { render plain: text }` は `application/json` として送られます。** ほかのフォーマットも同様です。これまでは `text/plain` でした。`format.xml` と `format.svg` では、クライアントが書いたものを `render xml:` や `render body:` に渡す前にエスケープしてください。
 - **`host:`、`protocol:`、`port:`、`only_path:`、`params:` は URL ヘルパーのオプションになりました。** これまではクエリに書かれていました。その名前のパラメーターが必要なら `params: { host: "x" }` と書いてください。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:`、`script_name:` は例外になります。
 - **String のキーはクエリのパラメーターです。** `posts_path("format" => "json")` は `/posts?format=json` です。これまでは `/posts.json` でした。`direct` と `resolve` のブロックや自分で書いたリゾルバーは、Symbol のキーを受け取ります。
@@ -377,7 +382,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 6. **Date と datetime のカラム。** 検索のメソッドや writer に渡した Date は UTC の 0 時になります。以前の条件は日付のテキストと比べていて、保存されたどの日時とも等しくならず、`update` は Date を拒んでいました。`Time.zone` の一日を指すなら、その 0 時である `time.beginning_of_day` を渡してください。date のカラムに渡した Time は、その日付になります。
 7. **素の writer に渡した、日付として読めないテキスト**（`event.held_on = params[:held_on]`）は、NULL として保存されていましたが、`update` と同じくレコードを無効にします。`save` が返す false を処理するか、NULL のままでよければ `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` と書きます。
 8. **`?` に渡した Array**（`where("id IN (?)", ids)`）は、例外ではなく値のリストになります。値ごとに `?` を並べているコードはそのまま動きます。`where("title = ?", value)` に誤って渡した Array は、拒まれるとは限らなくなりました。`ArgumentError` を当てにした `rescue` やテストがないか確かめてください。
-9. **スコープに付けられなくなった名前。** 新しいクエリメソッドと同じ名前のスコープ、`enum` のラベル、モデルの concern の `class_methods` のメソッドがあると、`spin run gen` が止まります：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。スコープやメソッドは、呼び出し側とともに名前を変えてください。enum には `prefix:` か `suffix:` を付けてください。
+9. **スコープに付けられなくなった名前。** 新しいクエリメソッドと同じ名前のスコープ、`enum` のラベル、モデルの concern の `class_methods` のメソッドがあると、`spin run gen` が止まります：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。スコープには、計算の名前（`group`、`having`、`sum`、`minimum`、`maximum`、`calculate`）も、`filter`、`index`、`sample`、`records` のような[一覧](models.md#the-records-as-a-list)のメソッドの名前も付けられません。スコープやメソッドは、呼び出し側とともに名前を変えてください。enum には `prefix:` か `suffix:` を付けてください。
 10. **`or` のあとの `build` と `create`** には、両側に共通する条件だけが入ります。`article.comments` では、続けて書いた `where(article_id: ...)` よりも記事のキーが優先されます。
 11. **MySQL の `lock.first`、`lock.find`、`lock.find_by`** は行をロックするようになりました。以前ロックしていたのは `to_a` だけです。ロックを取る順序が違うトランザクションがないか確かめてください。
 12. **Array の中の nil。** `where(year: [2001, nil])` は年のない行にも一致するようになりました。`where.not(year: [2001, nil])` は、何にも一致しませんでしたが、それ以外の年を持つ行に一致します。とくに `delete_all`、`destroy_all`、`update_all` で終わる呼び出しを確かめ、nil を意図していないところは `years.compact` と書いてください。
@@ -388,6 +393,44 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
 18. **STI のサブクラスに対する一括書き込み。** `Admin.insert_all(rows)` と `Admin.upsert_all(rows)` は、`type` を書いていない行の `type` に `Admin` を書き込むようになりました。`insert` と `upsert` も同じです。以前の `insert_all` は nil のままにしていたので、`Admin.all` はその行を見つけませんでした。`upsert_all` は衝突した行にも `type` を書き込みます（`update_only:` に含めなければ書き込みません）。そのため、別のクラスの既存の行は `Admin` に変わります。以前は元の `type` のままでした。`conflict:` を渡した `upsert` が変えるのは、`update:` に書いたものだけです。`type` のない行を書くなら、テーブルのモデルに対して呼んでください（`User.insert_all`）。
 19. **一括書き込みの `normalizes`。** `insert_all`、`upsert_all`、`insert`、`upsert` は、`save` と同じく正規化した値を保存するようになりました。以前は渡された値をそのまま保存していました。以前に書いた行には、`where` では見つからない値が残っている場合があります。`User.normalize_value_for` を使って書き直してください。
+
+### 0.6.1 から：リレーションと計算
+
+**つなぐメソッドは新しいリレーションを返し**、Rails と同じく、呼び出したリレーションはそのまま残します（[つなぐと新しいリレーションになる](models.md#a-chain-answers-a-new-relation)）。0.6.1 では、呼び出したリレーション自体を変更していました。そのため、返り値をどこでも使わない呼び出しは、以前はリレーションを絞っていましたが、今は何もしません：
+
+```ruby
+articles = Article.recent
+articles.where(draft: false) unless signed_in?   # 今は下書きも表示される
+```
+
+このような行は、見せてはならない行を隠していることが多いので、何よりも先に探してください。`cybertrain check` は `relation-result-unused` として報告し、書くべき行 `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません。`test/` とマイグレーション、クラスに対するクエリだけの行（`Article.where(...)`）も調べません。リレーションを受け取って絞るメソッドと、それを呼ぶ行は、自分で読んでください：
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # 警告：check には scope が何か分からない
+  scope                       # 下書きも入ったまま
+end
+
+visible(articles)             # 報告されない
+```
+
+メソッドは絞ったリレーションを返す必要があり、ここでは `scope.where(draft: false)` を最後の行にします。呼び出し側はその返り値を使う必要があります：`articles = visible(articles)`。このような引数に対する `where`、`rewhere`、`excluding`、`where_sql` には、チェーンにほかのメソッドがあっても警告が出ますが、`order` や `limit` などだけのチェーンには何も出ません。
+
+つなぐ前の `dup` は要らなくなりましたが、残しても構いません。`page` と `keyset_page` は、今も呼び出したリレーション自体を絞ります。
+
+`pluck(:id)`、`sum(:views)`、`maximum(:views)`、`group(:state).count`、`having` は、Rails と同じに動くようになりました（[集計](models.md#aggregates)）。`pluck_int`、`sum_int`、`count_by` などの型付きの読み出しは残っています。次の点は `cybertrain check` が報告しないので、名前で検索し、テストを実行して確かめてください。
+
+<!-- list: points -->
+- **`pluck` と `pick` は、暗号化されたカラムを復号します。** 以前は保存された暗号文を返しました。平文がログや書き出しに入らないか確かめてください。暗号文は `pluck_str` が返します。
+- **json カラムの `pluck` と `pick` のセルは値です**：Hash、Array、nil で、テキストではなくなりました。`JSON.parse` を外してください。
+- **`has_many` か `has_one` を `includes` したあとの `pluck` と `average`** は `ArgumentError` になります。`with_attached_*` のあとも同じです。`includes` の代わりに `preload` と書くか、スコープに含まれているなら呼び出しの前に `unscope(:includes)` を付けてください。
+- **`distinct.average(:views)` は例外になります。** 以前は異なる値の平均でした：それには `average_sql("DISTINCT views")` と書き、すべての行の平均なら `distinct` を外してください。
+- **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。複数のカラムの `select` のあとの `distinct.count` は例外になります。`count(:all)` と書いてください。
+- **リレーションの `==` はレコードを比べます。** 別のリレーションや Array と、レコードとその並びを比べ、そのために読み込みます。以前は同じオブジェクトのときだけ true でした：それには `equal?` と書いてください。
+- **`a.or(b)` は、a が結合していないものを b が結合していると例外になります。** Rails と同じです。以前は、b の条件を結合なしのまま a の行に当てていました。結合は両方に書いてください。
+- **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
+- **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
+- **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。
 
 ### 0.6.1 から：モデルの宣言
 
@@ -411,6 +454,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **本体が二つ以上のクエリを作るか、何度も走るブロックの中でクエリを作るスコープは、先にリレーションを絞らなくなりました。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` は、どちらかに合う行を返します。これまでは、一つめに合い、かつどちらかに合う行でした。
 - **クエリのあとで nil を返すスコープ**（`find_by(...)`、`where(...).first`）は、スコープの前のリレーションを返します。
 - ラベルが定数で、その定数を二度設定するか、分岐の中で設定するか、（どの名前を通してでも）その場で変える enum は gen を止めます。定数は一度だけ設定してください。
+- リレーションには一覧のメソッドがあり、`join` と `cycle` もその一つです。そのため、スコープにも、スコープを作る enum のラベルにも、その[名前](models.md#the-records-as-a-list)は使えません。
 - `validates!` はモデルのメソッドになったので、スコープの名前には使えません。
 
 バリデーション：

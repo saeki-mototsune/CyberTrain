@@ -1,5 +1,5 @@
 ---
-source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
+source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -68,7 +68,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unknown-column` | ошибка | запрос, называющий столбец или ассоциацию, которых у модели нет |
 | `model-unassignable-key` | ошибка | ключ в `new`, `create` или `update`, который не принимает ни столбец, ни метод записи |
 | `params-name-on-value` | ошибка | значение или список, который возвращает `params.expect`, принят за Hash: у него спрашивают имя, `params.expect(:id)["id"]`, или его передают как атрибуты, `Post.create(params.expect(:title))` |
-| `query-unsupported` | ошибка | запрос, записанный так, что его метод откажет |
+| `query-unsupported` | ошибка | запрос, записанный так, что его метод откажет, или скоуп после `group` |
+| `relation-result-unused` | ошибка | метод цепочки на relation, ответ которого никто не использует: `posts.where(draft: false)` отдельной строкой; предупреждение, если значение может быть чем-то другим |
 | `i18n-missing-key` | ошибка | перевод, которого нет ни в одном словаре |
 | `i18n-missing-argument` | ошибка | перевод, для `%{name}` которого вызов не даёт значения |
 | `gen-refused` | ошибка | объявление, которое генератор не принимает |
@@ -79,6 +80,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |
 | `json-empty-only` | предупреждение | `as_json(only: [])` или `to_json(only: [])`: они выводят все столбцы |
+| `answer-is-true` | предупреждение | `return unless require_admin`, `return if !require_admin` или `require_admin or return`, когда этот метод приложения заканчивается на `redirect_to`, `render` или `head`, которые возвращают true: действие продолжается |
 | `n-plus-one` | предупреждение | ассоциация или запрос, читаемые по разу для каждой записи списка |
 | `index-foreign-key` | предупреждение | `belongs_to`, у столбца которого нет индекса |
 | `index-uniqueness` | предупреждение | проверка `uniqueness` без уникального индекса |
@@ -218,9 +220,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```ruby app/controllers/articles_controller.rb
 @latest = Article.recnt.first
-@titles = Article.recent.map { |article| article.title }
+@titles = Article.recent.titles
 @hello = Article.find_by(titel: "Hello")
-@names = Article.pluck(:title)
+@counts = Article.group(:title).recent.count
 @draft = Article.new(titel: "Draft")
 @others = Article.recent.limit(5)
 ```
@@ -233,9 +235,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```text вывод — cybertrain check
 Article has no class method "recnt" [model-undefined-method]
-a relation of Article has no method "map" [model-undefined-method]
+a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-pluck takes two or more columns [query-unsupported]
+recent after group: what group answers has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
@@ -250,6 +252,18 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `Article.order(:titel).count` считает, не глядя на порядок, а `Article.where(titel: [])` не находит ни одной строки, не глядя на столбец. Исключения не будет, поэтому неверное имя в таком запросе — предупреждение, а в сообщении сказано, почему ничего не ломается.
 Если недостающий столбец назван в миграции, которой ещё нет в `db/schema.rb`, первой строкой `fix:` идёт команда `cybertrain db migrate`. Миграции и `test/` эти правила не проверяют.
+
+Метод цепочки возвращает новый relation, а тот, на котором он вызван, оставляет прежним ([Цепочка возвращает новый relation](models.md#a-chain-answers-a-new-relation)). Поэтому в этом действии условие теряется, и страница показывает черновики:
+
+```ruby app/controllers/articles_controller.rb
+articles = Article.recent
+articles.where(draft: false) unless signed_in?
+@articles = articles.to_a
+```
+
+`relation-result-unused` находит вторую строку, и его `fix:` — `articles = articles.where(...)`. Правило молчит там, где ответ может быть использован: в конце метода, который не действие и не колбэк, и в конце блока или ветви, значение которых может понадобиться. Блок `tap` оно проверяет: его значение никто не получает.
+
+Это ошибка, если известно, что значение — relation. Для значения, о котором ничего не известно, например параметра метода, `where`, `rewhere`, `excluding` или `where_sql` с потерянным ответом — предупреждение, в том числе в более длинной цепочке, например `scope.where(...).order(:id)`; о цепочке без этих методов не сообщается. Сообщение тогда говорит: «if scope is a relation, it stays as it was». Предупреждения нет, если у класса приложения есть метод с таким именем или если значение может приходить из класса или метода, который проверка не читает, как параметр блока в `client.search do |q|`. Вызов внутри `each` неизвестного значения — тоже предупреждение. Переменная, которая в одной ветви relation, а в другой Array или nil, даёт ошибку, кроме методов, которые есть и у Array, например `select` и `reverse`. Не сообщается и о `where(...) if name` без получателя в методе класса модели, как и о запросе к классу самом по себе, `Article.where(...)`. Для потерянного `lock` `fix:` — это `articles.lock.to_a`, который берёт блокировку. В шаблоне такая строка — это `template-unknown-method`, потому что relation там не отвечает ни на один метод.
 
 ### Запросы в цикле и индексы
 
@@ -270,7 +284,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` указывает на место чтения и называет место, где создан список; исправление, `.includes(:comments)`, пишется там ([Предзагрузка через `includes`](associations.md#preloading-with-includes)). Правило следует за списком через переменные экземпляра, шаблоны, партиалы, компоненты, хелперы и методы самих моделей. Исправление является правкой, только если каждая запись списка доходит до чтения всей ассоциации. Если условие может отсеять часть записей или Ruby читает лишь часть (`article.comments.size`, `first`, `limit(3)`), загрузка всего может стоить больше, чем сберегает: тогда `fix:` — это подсказка, например один запрос для всех записей (`count_by`) или кеш счётчика. Правило молчит о чтении, которое выбирает условие на саму запись, если список загружает ассоциацию, если буквальный предел списка не больше пяти или предел не удаётся прочитать, внутри кешируемого фрагмента (`cache`), если за списком нельзя проследить и если запрос стоит рядом с записью в том же цикле. `count`, `exists?` и `pluck` обращаются к базе данных, даже когда ассоциация загружена: используйте там `size`, `empty?` или `to_a`.
+`n-plus-one` указывает на место чтения и называет место, где создан список; исправление, `.includes(:comments)`, пишется там ([Предзагрузка через `includes`](associations.md#preloading-with-includes)). Правило следует за списком через переменные экземпляра, шаблоны, партиалы, компоненты, хелперы и методы самих моделей. Исправление является правкой, только если каждая запись списка доходит до чтения всей ассоциации. Если условие может отсеять часть записей или Ruby читает лишь часть (`article.comments.size`, `first`, `limit(3)`), загрузка всего может стоить больше, чем сберегает: тогда `fix:` — это подсказка, например один запрос для всех записей (`count_by`) или кеш счётчика. Правило молчит о чтении, которое выбирает условие на саму запись, если список загружает ассоциацию, если буквальный предел списка не больше пяти или предел не удаётся прочитать, внутри кешируемого фрагмента (`cache`), если за списком нельзя проследить и если запрос стоит рядом с записью в том же цикле. `count`, `exists?`, `ids` и `sum(:column)` обращаются к базе данных, даже когда ассоциация загружена: используйте там `size`, `empty?` или `to_a`.
 
 Индекс учитывается, если его первый столбец — тот, о котором спрашивают, создан ли он миграцией через `add_index` или на SQL. Исправление — строка для новой миграции. На MySQL `index-foreign-key` молчит: внешние ключи она индексирует сама. `index-order-limit` смотрит только на даты и время — порядок растущего списка. Если таблица останется маленькой, скажите об этом в комментарии ([Отключение правила](#switching-a-rule-off)).
 

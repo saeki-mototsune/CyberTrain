@@ -1,6 +1,6 @@
 # Cybertrain::CacheControl -- the Cache-Control an action builds up, from
 # `response.cache_control`, `expires_in`, `no_store` and `fresh_when`
-# (docs/design.md D270). The directives are joined and put over a header that
+# (docs/design.md D271). The directives are joined and put over a header that
 # was there before as Rails does it (ActionDispatch::Http::Cache::Response).
 # Rails writes the header when the answer is sent; here each change writes it,
 # so that it can be read at once, and a Cache-Control the action writes itself

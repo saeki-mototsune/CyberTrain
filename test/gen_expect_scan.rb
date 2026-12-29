@@ -207,7 +207,7 @@ test "a request.format read as the Symbol it was is refused (D266)" do
   end
 end
 
-test "a Symbol given to response.content_type is refused, and what to write passes (D270)" do
+test "a Symbol given to response.content_type is refused, and what to write passes (D271)" do
   says = "app/controllers/x.rb:3: response.content_type takes text here, for Spinel's sake: write self.content_type = :json"
   assert_equal says, answer_refusal("response.content_type = :json")
   assert_equal says, answer_refusal("self.response.content_type=:json if x")
@@ -217,7 +217,7 @@ test "a Symbol given to response.content_type is refused, and what to write pass
   end
 end
 
-test "ActionController::Live is refused with the stream to write (D270)" do
+test "ActionController::Live is refused with the stream to write (D271)" do
   says = "app/controllers/x.rb:3: an answer is not written while the action runs here: write stream { |out| "
   assert_includes answer_refusal("response.stream.write(\"a\")"), says
   assert_includes answer_refusal("sse = SSE.new(response.stream)"), says
@@ -447,7 +447,7 @@ rescue ArgumentError => e
   e.message
 end
 
-test "a respond_to format of the application's own is refused (D270)" do
+test "a respond_to format of the application's own is refused (D271)" do
   says = "respond_to has no format api_v1: a type of the application's own (Mime::Type.register) is not to be had. " \
          "Answer format.json, or read request.headers[\"Accept\"] before respond_to"
   ["    respond_to do |format|\n      format.html\n      format.api_v1 { head :ok }\n    end",
@@ -468,6 +468,10 @@ test "every format respond_to has, and what is none, is left alone" do
    "    respond_to do |format|\n      format.html\n    end\n    formats.each { |format| format.build { 1 } }",
    "    thing.respond_to { |format| format.odd { } }", "    x if thing.respond_to?(:format)",
    "    respond_to :html, :json"].each { |text| assert_equal "", format_refusal(text) }
+  # What every object has is no format.
+  ["tap { |f| f.html }", "then { 1 }", "inspect", "freeze"].each do |call|
+    assert_equal "", format_refusal("    respond_to do |format|\n      format.#{call}\n      format.html\n    end")
+  end
   # The block's end, and a block in it with a parameter of the same name.
   ["    respond_to { |f| f.html }; f.close", "    respond_to do |f| f.html end; f.close",
    "    respond_to { |f| f.html { xs.each { |f| f.flush } } }",
@@ -494,7 +498,7 @@ rescue ArgumentError => e
   e.message.sub(%r{\A.*(?=/\w+\.rb:\d)}, "")
 end
 
-test "default_url_options in a controller or a concern is refused (D270)" do
+test "default_url_options in a controller or a concern is refused (D271)" do
   made = "  def default_url_options\n    { host: Current.request_host }.compact_blank\n  end\n"
   says = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own scheme and host " \
          "already. For one host whatever the request, write Cybertrain.url_root = \"https://example.com\" in " \

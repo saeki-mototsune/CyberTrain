@@ -1,6 +1,6 @@
 # Cybertrain::EtagKey -- the text that `fresh_when`'s and `stale?`'s ETag is
 # made from, and the Last-Modified of what they are given (docs/design.md
-# D270): a String, a record, a relation, a list of any of them. HttpCache
+# D271): a String, a record, a relation, a list of any of them. HttpCache
 # makes the header of it.
 #
 # Module functions with names of this module's own (spikes/NOTES.md rules 10,
@@ -128,7 +128,8 @@ module Cybertrain
     def self.relation_version(relation)
       return list_version(relation.to_a) if relation.records_preloaded?
 
-      count = relation.count
+      # The records: count is that of a selected column, without its NULLs.
+      count = relation.count_rows__sql
       newest = -1
       if count > 0 && relation.column_type("updated_at") != :unknown
         at = relation.maximum_time(:updated_at)

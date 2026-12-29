@@ -1,5 +1,5 @@
 ---
-source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
+source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -68,7 +68,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
 | `params-name-on-value` | エラー | `params.expect` が返す値やリストを Hash として扱うもの：名前を尋ねる `params.expect(:id)["id"]` と、属性として渡す `Post.create(params.expect(:title))` |
-| `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー |
+| `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー、または `group` のあとのスコープ |
+| `relation-result-unused` | エラー | リレーションに対するつなぐメソッドで、返り値がどこでも使われないもの：それだけで一行の `posts.where(draft: false)`。値が別のものかもしれないときは警告 |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
 | `i18n-missing-argument` | エラー | テキストの `%{name}` に、呼び出しが値を渡していない翻訳 |
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
@@ -79,6 +80,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
 | `redirect-other-host` | 警告 | 別のホストの URL を渡し、`allow_other_host: true` のない `redirect_to`。`redirect_to "articles"` のように、パスでも URL でもないテキストはエラー |
 | `json-empty-only` | 警告 | すべてのカラムを書き出す `as_json(only: [])` と `to_json(only: [])` |
+| `answer-is-true` | 警告 | `return unless require_admin`、`return if !require_admin`、`require_admin or return` のうち、アプリケーションのそのメソッドが、true を返す `redirect_to`、`render`、`head` で終わるもの。アクションは先へ進む |
 | `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
 | `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
 | `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |
@@ -218,9 +220,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```ruby app/controllers/articles_controller.rb
 @latest = Article.recnt.first
-@titles = Article.recent.map { |article| article.title }
+@titles = Article.recent.titles
 @hello = Article.find_by(titel: "Hello")
-@names = Article.pluck(:title)
+@counts = Article.group(:title).recent.count
 @draft = Article.new(titel: "Draft")
 @others = Article.recent.limit(5)
 ```
@@ -233,9 +235,9 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 
 ```text 出力 — cybertrain check
 Article has no class method "recnt" [model-undefined-method]
-a relation of Article has no method "map" [model-undefined-method]
+a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-pluck takes two or more columns [query-unsupported]
+recent after group: what group answers has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
@@ -250,6 +252,18 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `Article.order(:titel).count` は並び順を見ずに数え、`Article.where(titel: [])` は列を見ずに 0 行になります。どちらも例外にはならないので、こうしたクエリーの中の間違った名前は警告になり、失敗しない理由がメッセージに出ます。
 足りないカラムを、`db/schema.rb` にまだないマイグレーションが挙げているときは、最初の `fix:` がコマンド `cybertrain db migrate` になります。マイグレーションと `test/` は、これらの規則の対象外です。
+
+つなぐメソッドは新しいリレーションを返し、呼び出したリレーションはそのまま残します（[つなぐと新しいリレーションになる](models.md#a-chain-answers-a-new-relation)）。そのため、次のアクションでは条件が失われ、ページに下書きが表示されます：
+
+```ruby app/controllers/articles_controller.rb
+articles = Article.recent
+articles.where(draft: false) unless signed_in?
+@articles = articles.to_a
+```
+
+`relation-result-unused` は二行目を見つけ、`fix:` に `articles = articles.where(...)` を示します。返り値が使われるかもしれない箇所では何も言いません：アクションでもコールバックでもないメソッドの終わりと、値が使われうるブロックや分岐の終わりです。`tap` のブロックは、その値を誰も受け取らないので調べます。
+
+値がリレーションだと分かっていればエラーです。メソッドの引数のように何か分からない値に対しては、返り値が使われない `where`、`rewhere`、`excluding`、`where_sql` は、`scope.where(...).order(:id)` のような長いチェーンの中でも警告になります。このどれも含まないチェーンは報告しません。そのときのメッセージは「if scope is a relation, it stays as it was」です。アプリケーションのクラスにその名前のメソッドがあるときや、値が check の読まないクラスやメソッドから来るかもしれないとき（`client.search do |q|` のブロックの引数など）は、警告も出ません。何か分からない値の `each` の中の呼び出しも警告です。分岐によってリレーションになったり Array や nil になったりする変数はエラーです。ただし `select` や `reverse` のように Array にもあるメソッドは除きます。モデルのクラスメソッドの中で、レシーバーなしに書いた `where(...) if name` も、クラスに対するクエリだけの行 `Article.where(...)` も報告しません。返り値が使われない `lock` の `fix:` は、ロックを取る `articles.lock.to_a` です。テンプレートでは、リレーションがどのメソッドにも応えないので、このような行は `template-unknown-method` になります。
 
 ### ループの中のクエリーとインデックス
 
@@ -270,7 +284,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`pluck` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。
+`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`ids`、`sum(:column)` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。
 
 インデックスは、尋ねるカラムが先頭のカラムであれば数えます。マイグレーションが `add_index` で作ったか SQL で作ったかは問いません。修正として示すのは、新しいマイグレーションに書く行です。MySQL は外部キーに自分でインデックスを付けるので、`index-foreign-key` は何も言いません。`index-order-limit` が見るのは、増えていくリストの順序である日付と時刻だけです。小さいままのテーブルなら、そのことをコメントに書いてください（[規則を無効にする](#switching-a-rule-off)）。
 

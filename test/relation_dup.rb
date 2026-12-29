@@ -7,8 +7,10 @@ require_relative "support/schema_tables"
 
 # Relation#dup (issue #188, design D72) on the compiled fixture models,
 # loaded as test/includes.rb loads them: a copy of the same generated class
-# that shares no chain state with its source, in either direction. One test
-# per piece of state a Relation holds (cybertrain/relation.rb#initialize:
+# that shares no chain state with its source, in either direction. A chain
+# method works on such a copy (test/relation_chain_copies.rb has them all);
+# dup itself is for `page`, which narrows the relation, and for code written
+# before. One test per piece of state a Relation holds (cybertrain/relation.rb#initialize:
 # @wheres and @binds, @order, @limit, @offset, @distinct, @none, @having
 # and @having_binds, @includes, @records_preloaded; the subclass's
 # @preloaded). SQLite is FFI, so the snapshot comes from the compiled
@@ -41,13 +43,13 @@ end
 
 def titles(rel) = rel.to_a.map { |p| p.title }
 
-test "without dup the chain methods change the receiver (the documented behaviour, unchanged)" do
+test "the chain methods need no dup: they leave the receiver as it was" do
   seed_posts
   base = Post.where("views >= ?", 2)
   same = base.order(title: :desc).limit(1)
   assert_equal ["D"], titles(same)
-  assert_equal ["D"], titles(base)
-  assert_equal base.to_sql, same.to_sql
+  assert_equal ["B", "C", "D"], titles(base.order(:title))
+  assert base.to_sql != same.to_sql
 end
 
 test "queries branched from one base with dup do not affect each other or the base" do
@@ -70,7 +72,7 @@ test "a copy is unaffected by what the source does afterwards" do
   base = Post.where(views: 3)
   copy = base.dup
   copy_sql = copy.to_sql
-  base.where(title: "C").order(title: :desc).limit(1).offset(0).distinct
+  base.page(1, per: 1)
   assert_equal copy_sql, copy.to_sql
   assert_equal 1, copy.binds.size
   assert_equal ["C", "D"], titles(copy.order(title: :asc))
@@ -95,13 +97,13 @@ end
 test "where terms and binds are copied: Hash, Array, Range, nil, where.not, where_sql, where_like, where_between" do
   seed_posts
   base = Post.where(views: [2, 3]).where(views: 1..3).where(body: nil).where.not(title: "B")
-  base.where_sql("views > ?", [0]).where_like(:title, "C").where_between(:views, 3, nil)
+  base = base.where_sql("views > ?", [0]).where_like(:title, "C").where_between(:views, 3, nil)
   copy = base.dup
   assert_equal base.to_sql, copy.to_sql
   assert_equal base.binds.size, copy.binds.size
   assert_equal 8, copy.binds.size
   assert_equal ["C"], titles(copy)
-  copy.where(title: "nope")
+  copy = copy.where(title: "nope")
   assert_equal 9, copy.binds.size
   assert_equal 8, base.binds.size
   assert_equal ["C"], titles(base)
@@ -126,12 +128,12 @@ test "order, order_sql, limit and offset are copied and then independent" do
   copy = base.dup
   assert_equal base.to_sql, copy.to_sql
   assert_equal ["C", "B"], titles(copy)
-  copy.reorder("views").order_sql("title DESC").limit(1).offset(0)
+  copy = copy.reorder("views").order_sql("title DESC").limit(1).offset(0)
   assert_equal ["A"], titles(copy)
   assert_equal ["C", "B"], titles(base)
   raw = Post.order_sql("lower(title) DESC")
   kept = raw.dup
-  raw.reorder("title")
+  raw = raw.reorder("title")
   assert_equal ["D", "C", "B", "A"], titles(kept)
   assert_equal ["A", "B", "C", "D"], titles(raw)
 end
@@ -154,7 +156,7 @@ test "having_sql and its binds are copied and then independent" do
   base = Post.where("views >= ?", 1).having_sql("COUNT(*) > ?", [1])
   copy = base.dup
   assert_equal({ "3" => 2 }, copy.count_by(:views))
-  copy.having_sql("COUNT(*) > ?", [5])
+  copy = copy.having_sql("COUNT(*) > ?", [5])
   assert_equal({ "3" => 2 }, base.count_by(:views))
   assert copy.count_by(:views).empty?
   plain = Post.where("views >= ?", 1)
@@ -179,7 +181,7 @@ test "includes names are copied and then independent" do
   assert_equal 4, statements - before
   # Nor does an include added to the source after the copy reach the copy.
   copy = base.dup
-  base.includes(:comments)
+  base = base.includes(:comments)
   before = statements
   copy.to_a
   assert_equal 1, statements - before
@@ -202,7 +204,7 @@ test "a copy keeps the table its source was built for, not the schema's" do
   assert_equal archived.to_sql, copy.to_sql
 end
 
-test "a copy of a preloaded association answers from its own Array of the same records" do
+test "a copy of a preloaded association answers from memory, with the same records" do
   seed_posts
   post = Post.where(title: "A").includes(:comments).to_a[0]
   before = statements
@@ -213,19 +215,20 @@ test "a copy of a preloaded association answers from its own Array of the same r
   first = copy.first
   assert_equal "a1", first.nil? ? "-" : first.body
   assert_equal 0, statements - before
-  # A chain method on the copy drops the copy's preload only.
+  # A chain method queries, and neither the copy nor its source does.
   assert_equal ["a2"], copy.where(body: "a2").to_a.map { |c| c.body }
   assert_equal 1, statements - before
   assert_equal 2, comments.size
   assert_equal 2, post.comments.size
   assert_equal 1, statements - before
-  # And one on the source leaves a copy taken before it preloaded.
+  # And a page of the source leaves a copy taken before it preloaded.
   kept = comments.dup
-  comments.limit(1)
+  comments.page(1, per: 1)
+  before = statements
   assert_equal 2, kept.size
-  assert_equal 1, statements - before
+  assert_equal 0, statements - before
   assert_equal 1, comments.size
-  assert_equal 2, statements - before
+  assert_equal 1, statements - before
 end
 
 Cybertrain::Test.run!

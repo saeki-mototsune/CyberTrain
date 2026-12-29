@@ -27,8 +27,9 @@ end
 
 - `has_many` returns the children's relation, so it chains:
   `@article.comments.where(approved: true).count`,
-  `@article.comments.find(params[:id])`. Add `.to_a` for an Array; templates
-  iterate it as one.
+  `@article.comments.find(params[:id])`. It answers a list's methods too
+  (`map`, `first(3)`, [The records as a list](models.md#the-records-as-a-list));
+  add `.to_a` for an Array. Templates iterate it as one.
 - Writing a `has_many`, as Rails': `@article.comments.build(body: "x")`,
   `create` and `create!` start from the article's key (from any relation's
   `where` equality values: `Article.where(draft: true).build`), as do
@@ -273,7 +274,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)` (and `preload`, the same) runs one more query per
+`includes(*names)` (and `preload`, the same for loading) runs one more query per
 association when the records load (`Comment.where(article_id: ids)` for a
 `has_many` or `has_one`, the parents by id for a `belongs_to`; two for a
 [through association](#through-associations)), so a loop
@@ -281,10 +282,17 @@ over `article.comments` or `comment.article` runs no query of its own. A
 record with no children gets an empty list and a missing parent is nil, with
 no further query. `first`, `last`, `find`, `find_by` and `find_by!` preload
 for the record they load, and `find_each` for each batch. On a preloaded `has_many`, `to_a`, `each`, `first`, `last`,
-`size` and `empty?` answer from memory (the children in id order); `count`
-and `exists?` still query, and a chain method (`where`, `order`, ...) drops
-the preload and queries as usual. A preloaded child does not have its
+`size` and `empty?` answer from memory (the children in id order), and so do
+`map`, `select { }` and the other methods of a list, and `pluck` of plain
+columns. `count`, `ids`, `exists?` and `sum(:stars)` still query. So does what a
+chain method (`where`, `order`, ...) answers; `article.comments` itself keeps its
+records. A preloaded child does not have its
 parent set (`comment.article` reads it, or preload it too, below).
+
+`preload` and `includes` differ in calculations, as in Rails, where `includes`
+joins the table then: `Article.includes(:comments).pluck(:id)` raises, and
+`Article.preload(:comments).pluck(:id)` does not
+([Aggregates](models.md#aggregates)).
 
 `eager_load(*names)` is `includes` with a LEFT OUTER JOIN of each association,
 for a condition or an order on its table:
@@ -308,7 +316,7 @@ per chunk of ids, for a level with more ids than SQLite binds in one
 statement): the comments of every article, then the authors of every one of
 those comments.
 A level with nothing to load (no comments, or only nil parents) runs none.
-A second `includes` on the same relation adds to the first. A name that is
+A second `includes` in a chain adds to the first. A name that is
 not an association of the model at that level raises `ArgumentError`
 (`unknown association nope for Comment`) when `includes` is called, before
 any query; the check is at run time, not by the generator

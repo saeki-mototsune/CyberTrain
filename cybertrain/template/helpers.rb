@@ -83,9 +83,6 @@ module Cybertrain
         # helpers then raise Views::OutsideRequest. A plain nil controller
         # (unit tests) keeps answering "" and empty values.
         @outside_request = false
-        # The options of a url_for or route call that has none (link_to's
-        # href, a form's action): a template's keywords Hash, typed empty.
-        # Never mutated.
         # cycle's state, name => values and position, for this render.
         @cycles = { "" => TextCycle.new(Array.new(0) { "" }) }
         @cycles.delete("")

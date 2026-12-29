@@ -260,7 +260,12 @@ class RbAlbumRelation < Cybertrain::Relation
     nil
   end
 
-  def with_attached_sleeve = (add_include(:sleeve_attachment); self)
+  def with_attached_sleeve
+    rel = chained__copy
+    rel.add_include(:sleeve_attachment)
+    rel.add_included__calc(["sleeve_attachment"])
+    rel
+  end
 end
 Cybertrain::Relation.model_table__where("rb_albums", RbAlbumRelation.new("rb_albums"))
 
@@ -716,13 +721,13 @@ class RbAlbum < Cybertrain::Model
   def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
     rel = RbAlbumRelation.new("rb_albums")
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 

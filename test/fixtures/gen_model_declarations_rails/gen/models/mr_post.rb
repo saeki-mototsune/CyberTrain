@@ -40,29 +40,29 @@ class MrPostRelation < Cybertrain::Relation
   def ranked(least = MrRanked::LEAST) = (where("views >= ?", least))
   def popular(least = MrPost::POPULAR) = (where("views >= ?", least))
   def in_words = (where(title: MrPost::WORDS))
-  def sorted_by(sort) = ((case sort; when "views" then dup.order(views: :desc); when "title"; dup.order(:title); end) || self)
-  def titled(title) = ((dup.where(title: title) if title) || self)
-  def between__scope(least, most: nil, slugged: false) = (found = dup.where("views >= ?", least); found = found.dup.where("views <= ?", most) if most; return found unless slugged; found.dup.where.not(slug: nil))
-  def between(least, most: nil, slugged: false) = between__scope(least, most: most, slugged: slugged) || self
-  def searched__scope(word) = (return dup.none if word.nil?; return if word == ""; like = "%#{MrPost.sanitize_sql_like(word)}%"; dup.where("title LIKE ? ESCAPE '\\'", like))
-  def searched(word) = searched__scope(word) || self
+  def sorted_by(sort) = ((case sort; when "views" then order(views: :desc); when "title"; order(:title); end) || dup)
+  def titled(title) = ((where(title: title) if title) || dup)
+  def between__scope(least, most: nil, slugged: false) = (found = where("views >= ?", least); found = found.where("views <= ?", most) if most; return found unless slugged; found.where.not(slug: nil))
+  def between(least, most: nil, slugged: false) = between__scope(least, most: most, slugged: slugged) || dup
+  def searched__scope(word) = (return none if word.nil?; return if word == ""; like = "%#{MrPost.sanitize_sql_like(word)}%"; where("title LIKE ? ESCAPE '\\'", like))
+  def searched(word) = searched__scope(word) || dup
   def hot(sort, least: 10) = (popular(least).sorted_by(sort).titled(nil))
-  def first_by(column) = ((dup.order(column).first) || self)
+  def first_by(column) = ((order(column).first) || dup)
   def tagged(*titles) = (where(title: titles))
   def having_all(**columns) = (where(columns))
-  def mine?(views) = ((views && dup.where(views: views)) || self)
-  def everything = (self)
+  def mine?(views) = ((views && where(views: views)) || dup)
+  def everything = (dup)
   def small_pages = (limit(ApplicationRecord::PAGE))
-  def cheap_or_named(title) = ((dup.where("views < 10").or(dup.where(title: title))) || self)
-  def either = ((dup.popular(1000).or(dup.in_words)) || self)
-  def in_parts = ((low = dup.where(views: 5); high = dup.where(views: 500); both = low.dup.or(high); high.count == 1 ? both : low) || self)
-  def as_many_as(title) = (dup.where(views: dup.where(title: title).select(:views)))
-  def any_or_all(title) = (dup.where(title: title).exists? ? dup.where(title: title) : dup)
-  def named(title) = ((dup.find_by(title: title)) || self)
-  def unless_any(title) = ((dup.where(title: title).exists? ? dup.where(views: 0) : nil) || self)
-  def unchanged = (dup)
-  def titled_any(titles) = ((titles.map { |t| dup.where(title: t) }.reduce(:or)) || self)
-  def titled_each(titles) = ((found = dup.none; while (title = titles.shift); found = found.dup.or(dup.where(title: title)); end; found) || self)
+  def cheap_or_named(title) = ((where("views < 10").or(where(title: title))) || dup)
+  def either = ((popular(1000).or(in_words)) || dup)
+  def in_parts = ((low = where(views: 5); high = where(views: 500); both = low.or(high); high.count == 1 ? both : low) || dup)
+  def as_many_as(title) = (where(views: where(title: title).select(:views)))
+  def any_or_all(title) = (where(title: title).exists? ? where(title: title) : self)
+  def named(title) = ((find_by(title: title)) || dup)
+  def unless_any(title) = ((where(title: title).exists? ? where(views: 0) : nil) || dup)
+  def unchanged = (all)
+  def titled_any(titles) = ((titles.map { |t| where(title: t) }.reduce(:or)) || dup)
+  def titled_each(titles) = ((found = none; while (title = titles.shift); found = found.or(where(title: title)); end; found) || dup)
 end
 Cybertrain::Relation.model_table__where("mr_posts", MrPostRelation.new("mr_posts"))
 
@@ -508,13 +508,13 @@ class MrPost < ApplicationRecord
   def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
     rel = MrPostRelation.new("mr_posts")
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 
@@ -567,29 +567,29 @@ class MrNoteRelation < Cybertrain::Relation
   def ranked(least = MrRanked::LEAST) = (where("views >= ?", least))
   def popular(least = MrPost::POPULAR) = (where("views >= ?", least))
   def in_words = (where(title: MrPost::WORDS))
-  def sorted_by(sort) = ((case sort; when "views" then dup.order(views: :desc); when "title"; dup.order(:title); end) || self)
-  def titled(title) = ((dup.where(title: title) if title) || self)
-  def between__scope(least, most: nil, slugged: false) = (found = dup.where("views >= ?", least); found = found.dup.where("views <= ?", most) if most; return found unless slugged; found.dup.where.not(slug: nil))
-  def between(least, most: nil, slugged: false) = between__scope(least, most: most, slugged: slugged) || self
-  def searched__scope(word) = (return dup.none if word.nil?; return if word == ""; like = "%#{MrPost.sanitize_sql_like(word)}%"; dup.where("title LIKE ? ESCAPE '\\'", like))
-  def searched(word) = searched__scope(word) || self
+  def sorted_by(sort) = ((case sort; when "views" then order(views: :desc); when "title"; order(:title); end) || dup)
+  def titled(title) = ((where(title: title) if title) || dup)
+  def between__scope(least, most: nil, slugged: false) = (found = where("views >= ?", least); found = found.where("views <= ?", most) if most; return found unless slugged; found.where.not(slug: nil))
+  def between(least, most: nil, slugged: false) = between__scope(least, most: most, slugged: slugged) || dup
+  def searched__scope(word) = (return none if word.nil?; return if word == ""; like = "%#{MrPost.sanitize_sql_like(word)}%"; where("title LIKE ? ESCAPE '\\'", like))
+  def searched(word) = searched__scope(word) || dup
   def hot(sort, least: 10) = (popular(least).sorted_by(sort).titled(nil))
-  def first_by(column) = ((dup.order(column).first) || self)
+  def first_by(column) = ((order(column).first) || dup)
   def tagged(*titles) = (where(title: titles))
   def having_all(**columns) = (where(columns))
-  def mine?(views) = ((views && dup.where(views: views)) || self)
-  def everything = (self)
+  def mine?(views) = ((views && where(views: views)) || dup)
+  def everything = (dup)
   def small_pages = (limit(ApplicationRecord::PAGE))
-  def cheap_or_named(title) = ((dup.where("views < 10").or(dup.where(title: title))) || self)
-  def either = ((dup.popular(1000).or(dup.in_words)) || self)
-  def in_parts = ((low = dup.where(views: 5); high = dup.where(views: 500); both = low.dup.or(high); high.count == 1 ? both : low) || self)
-  def as_many_as(title) = (dup.where(views: dup.where(title: title).select(:views)))
-  def any_or_all(title) = (dup.where(title: title).exists? ? dup.where(title: title) : dup)
-  def named(title) = ((dup.find_by(title: title)) || self)
-  def unless_any(title) = ((dup.where(title: title).exists? ? dup.where(views: 0) : nil) || self)
-  def unchanged = (dup)
-  def titled_any(titles) = ((titles.map { |t| dup.where(title: t) }.reduce(:or)) || self)
-  def titled_each(titles) = ((found = dup.none; while (title = titles.shift); found = found.dup.or(dup.where(title: title)); end; found) || self)
+  def cheap_or_named(title) = ((where("views < 10").or(where(title: title))) || dup)
+  def either = ((popular(1000).or(in_words)) || dup)
+  def in_parts = ((low = where(views: 5); high = where(views: 500); both = low.or(high); high.count == 1 ? both : low) || dup)
+  def as_many_as(title) = (where(views: where(title: title).select(:views)))
+  def any_or_all(title) = (where(title: title).exists? ? where(title: title) : self)
+  def named(title) = ((find_by(title: title)) || dup)
+  def unless_any(title) = ((where(title: title).exists? ? where(views: 0) : nil) || dup)
+  def unchanged = (all)
+  def titled_any(titles) = ((titles.map { |t| where(title: t) }.reduce(:or)) || dup)
+  def titled_each(titles) = ((found = none; while (title = titles.shift); found = found.or(where(title: title)); end; found) || dup)
   def short = (where("length(title) <= ?", MrNote::SHORT))
   def famous(least: MrPost::POPULAR) = (short.where("views >= ?", least))
 end

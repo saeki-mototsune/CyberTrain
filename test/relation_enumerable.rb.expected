@@ -1,0 +1,21 @@
+ok   each method of relation/records.rb answers what Rails' relation does
+ok   an association answers them, without a query when it is preloaded
+ok   first, last and take with a count answer an Array in the relation's order
+ok   the records by their place, and the bang forms raise without one
+ok   select, find and count take columns, ids or a block
+ok   what select of columns answers has a relation's own finders
+ok   a scope or a class method that ends in select answers a relation
+ok   a second to_a asks again, as nothing is kept; == compares the records
+ok   == of relations held as anything, and in an Array; as a Hash's key each is itself alone
+ok   a scope that answers nil is another relation, which a page does not cut
+ok   include? asks by the id, once
+ok   as_json and to_json take a record's options
+ok   a record or a relation inside another value is refused as JSON, which could not leave a column out
+ok   to_json of a record or a relation itself takes its options by name or in a Hash
+ok   none and limit(0) ask no query
+ok   a list method that needs a block raises without one
+ok   first(n) and last(n) sort by the id when the relation has no order
+ok   blocks: return, break, next, numbered parameters, one in another
+ok   a method that takes a relation or an Array calls the same names on both
+ok   records are the same key by class and id
+20 tests, 272 assertions, 0 failures

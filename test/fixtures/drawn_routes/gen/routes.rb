@@ -65,8 +65,6 @@ module Gen
       Cybertrain::Gen.action_route__routes("drawn\#even", "/kind/:id")
       Cybertrain::Gen.action_route__routes("drawn\#some", "/verb")
       Cybertrain::Gen.drawn_route__routes("drawn\#file", "/pair/*path/x/*rest/y", Cybertrain::Gen::DrawnPath.new("/pair/*path/x/*rest/y", "drawn#file"))
-      Cybertrain::Gen.action_route__routes("\#", "/secure")
-      Cybertrain::Gen.action_route__routes("\#", "/hosted")
       router
     end
 

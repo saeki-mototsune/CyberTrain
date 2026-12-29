@@ -3,7 +3,7 @@ require "cybertrain/test"
 require "cybertrain/controller"
 
 # The formats `respond_to` takes, the type of what each answers, and its
-# lists (docs/design.md D270); test/controller_formats.rb has the choice of
+# lists (docs/design.md D271); test/controller_formats.rb has the choice of
 # the format through the whole stack.
 #
 # cybertrain/controller links SQLite through FFI, so the snapshot comes from

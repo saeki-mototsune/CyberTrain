@@ -47,7 +47,7 @@ module Cybertrain
 
         # `link_to "x", { action: :index, "host" => "a.example" }`: a key
         # written as text names an action, its segments and its parameters,
-        # never the host, where Rails takes it for one (docs/design.md D270).
+        # never the host, where Rails takes it for one (docs/design.md D271).
         def self.address(findings, source, call)
           return unless call.name.start_with?("link_to", "button_to")
 

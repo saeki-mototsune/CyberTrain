@@ -67,7 +67,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `model-unknown-column` | error | a query that names a column or an association the model does not have |
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
 | `params-name-on-value` | error | the value or the list that `params.expect` answers taken for a Hash: asked for a name, `params.expect(:id)["id"]`, or given as attributes, `Post.create(params.expect(:title))` |
-| `query-unsupported` | error | a query written in a way its method refuses |
+| `query-unsupported` | error | a query written in a way its method refuses, or a scope behind `group` |
+| `relation-result-unused` | error | a chain method on a relation whose answer nothing uses: `posts.where(draft: false)` as a line of its own; a warning where the value may be something else |
 | `i18n-missing-key` | error | a translation that no dictionary has |
 | `i18n-missing-argument` | error | a translation whose `%{name}` the call does not give |
 | `gen-refused` | error | a declaration the generator does not accept |
@@ -78,6 +79,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |
 | `redirect-other-host` | warning | `redirect_to` with the URL of another host and no `allow_other_host: true`; an error for text that is neither a path nor a URL, `redirect_to "articles"` |
 | `json-empty-only` | warning | `as_json(only: [])` or `to_json(only: [])`, which writes every column |
+| `answer-is-true` | warning | `return unless require_admin`, `return if !require_admin` or `require_admin or return` where that method of the application ends in a `redirect_to`, a `render` or a `head`, which are true: the action goes on |
 | `n-plus-one` | warning | an association or a query read once for each record of a list |
 | `index-foreign-key` | warning | a `belongs_to` whose column has no index |
 | `index-uniqueness` | warning | a `uniqueness` validation without a unique index |
@@ -217,9 +219,9 @@ Only the locales of `config.i18n_available_locales` count. A regional locale (`p
 
 ```ruby app/controllers/articles_controller.rb
 @latest = Article.recnt.first
-@titles = Article.recent.map { |article| article.title }
+@titles = Article.recent.titles
 @hello = Article.find_by(titel: "Hello")
-@names = Article.pluck(:title)
+@counts = Article.group(:title).recent.count
 @draft = Article.new(titel: "Draft")
 @others = Article.recent.limit(5)
 ```
@@ -232,9 +234,9 @@ Only the locales of `config.i18n_available_locales` count. A regional locale (`p
 
 ```text output — cybertrain check
 Article has no class method "recnt" [model-undefined-method]
-a relation of Article has no method "map" [model-undefined-method]
+a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-pluck takes two or more columns [query-unsupported]
+recent after group: what group answers has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
@@ -249,6 +251,18 @@ A call in a `begin` whose `rescue` takes the error is a warning, and one that re
 
 `Article.order(:titel).count` counts without looking at the order, and `Article.where(titel: [])` matches no row without looking at the column. Nothing raises there, so a name that is wrong in such a query is a warning, and the message says why nothing fails.
 When a migration that `db/schema.rb` does not have yet names the missing column, the first `fix:` is the command `cybertrain db migrate`. Migrations and `test/` are not judged by these rules.
+
+A chain method answers a new relation and leaves the one it is called on as it was ([A chain answers a new relation](models.md#a-chain-answers-a-new-relation)). So in this action the condition is lost, and the page shows the drafts:
+
+```ruby app/controllers/articles_controller.rb
+articles = Article.recent
+articles.where(draft: false) unless signed_in?
+@articles = articles.to_a
+```
+
+`relation-result-unused` finds the second line, and its `fix:` is `articles = articles.where(...)`. It says nothing where something may use the answer: at the end of a method that is no action or callback, and of a block or of a branch whose value may be used. It follows the block of `tap`, whose value nobody gets.
+
+It is an error where the value is known to be a relation. On a value it does not know, such as the parameter of a method, a dropped `where`, `rewhere`, `excluding` or `where_sql` is a warning, also in a longer chain such as `scope.where(...).order(:id)`; a chain without any of them is not reported. The message then says "if scope is a relation, it stays as it was". There is no warning where a class of the application has a method of that name, or where the value may come from a class or a method the check does not read, as the parameter of the block in `client.search do |q|` does. A call inside the `each` of an unknown value is a warning too. A variable that is a relation in one branch and an Array or nil in another gives an error, except for the methods an Array has as well, such as `select` and `reverse`. A `where(...) if name` without a receiver, in a class method of the model, is not reported either, nor is a query alone on a class, `Article.where(...)`. For a dropped `lock` the `fix:` is `articles.lock.to_a`, which takes the lock. In a template such a line is a `template-unknown-method`, since a relation answers no method there.
 
 ### Queries in a loop, and indexes
 
@@ -269,7 +283,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` stands at the read and names the place where the list is made; the repair, `.includes(:comments)`, belongs there ([Preloading with `includes`](associations.md#preloading-with-includes)). It follows the list through instance variables, templates, partials, components, helpers and the models' own methods. The repair is an edit only where every record of the list comes to a read of the whole association. Where a condition may keep some of them from it, or Ruby reads a part (`article.comments.size`, `first`, `limit(3)`), loading everything can cost more than it saves: the `fix:` is then a hint, such as one query for all the records (`count_by`) or a counter cache. The rule is silent for a read that a condition on the record itself picks, when the list loads the association, for a list whose literal limit is at most five or whose limit it cannot read, in a cached fragment (`cache`), for a list it cannot follow, and for a query beside a write in the same loop. `count`, `exists?` and `pluck` ask the database even when the association is loaded: use `size`, `empty?` or `to_a` there.
+`n-plus-one` stands at the read and names the place where the list is made; the repair, `.includes(:comments)`, belongs there ([Preloading with `includes`](associations.md#preloading-with-includes)). It follows the list through instance variables, templates, partials, components, helpers and the models' own methods. The repair is an edit only where every record of the list comes to a read of the whole association. Where a condition may keep some of them from it, or Ruby reads a part (`article.comments.size`, `first`, `limit(3)`), loading everything can cost more than it saves: the `fix:` is then a hint, such as one query for all the records (`count_by`) or a counter cache. The rule is silent for a read that a condition on the record itself picks, when the list loads the association, for a list whose literal limit is at most five or whose limit it cannot read, in a cached fragment (`cache`), for a list it cannot follow, and for a query beside a write in the same loop. `count`, `exists?`, `ids` and `sum(:column)` ask the database even when the association is loaded: use `size`, `empty?` or `to_a` there.
 
 An index counts when its first column is the one asked for, whether a migration made it with `add_index` or with SQL. The fix is the line for a new migration. `index-foreign-key` is silent on MySQL, which indexes foreign keys itself. `index-order-limit` looks at dates and times only, the order of a list that grows. For a table that stays small, say so in a comment ([Switching a rule off](#switching-a-rule-off)).
 

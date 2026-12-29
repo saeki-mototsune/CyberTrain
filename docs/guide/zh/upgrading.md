@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
+source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
 ---
 # 升级
 
@@ -296,14 +296,19 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 ### 从 0.6.1：动作的响应
 
-`render`、`redirect_to`、`head`、`fresh_when`、`send_file` 和 URL 辅助方法现在接受与 Rails 中相同的写法（[响应](requests.md#answering)）。迁移之后请运行 `cybertrain check`：凡是从代码行能看出的，它会找出以下各项中的跨主机重定向和第二次响应。其余的请自己查找。
+`render`、`redirect_to`、`head`、`fresh_when`、`send_file` 和 URL 辅助方法现在接受与 Rails 中相同的写法（[响应](requests.md#answering)）。迁移之后请运行 `cybertrain check`：凡是从代码行能看出的，它会找出以下各项中的跨主机重定向、第二次响应，以及会放行所有人的防护。其余的请自己查找。
 
 <!-- list: points -->
 - **重定向到其他主机会抛出** `ActionController::Redirecting::UnsafeRedirectError`，既不是路径也不是 URL 的文本也是如此。本来就要离开网站的重定向（例如去支付页面）请加上 `allow_other_host: true`。
 - **使用 cybertrain-oauth 的应用也需要这个选项**，否则每次登录都会抛出异常。这一行是生成器写进你的应用的，所以请手动添加：在 `app/controllers/oauth_controller.rb` 中，给带有 `authorize_url_for` 的 `redirect_to` 在 `status: :see_other` 旁边加上 `allow_other_host: true`。
 - **第二次响应会抛出 `AbstractController::DoubleRenderError`**；以前它会取代第一次。请在第一次之后写 `return`。如果 `rescue_from` 处理器要替已经渲染过的动作响应，请在它自己的 `render` 之前写 `self.response_body = nil`。
+- **做出响应的方法返回 true**：`render`、`redirect_to`、`head` 等以前返回 nil。如果 `require_admin` 以 `redirect_to` 结尾，那么对于被它拒绝的访问者，`return unless require_admin` 现在会继续执行。请让该方法以 `false` 结尾，或者先写 `require_admin`，再写 `return if performed?`。`cybertrain check` 会发出警告（`answer-is-true`）。
+- **没有 `respond_to` 时，`render :name` 和 `render partial:` 也遵循请求的格式。** 如果 `show.html.erb` 旁边有 `show.json.erb`，对 JSON 请求，`render :show` 会用后者响应；以前是页面。写 `formats: :html` 则仍是页面。
+- **`render json:` 中的时间写作 `2026-01-02T03:04:05.000Z`**；以前在 Hash 中是 `2026-01-02 03:04:05 UTC`。请告知使用你的 API 的人。
+- **模型自己的 `as_json` 会在更多地方使用**：框架的 `to_json`（`user.to_json`）和 `include:` 中的记录都会用它；以前两者都读取列。如果 API 依赖你的 `as_json` 省去的列，那里不再有这一列。
 - **没有设置 `Cybertrain.url_root` 时，动作和页面中的 `*_url` 以请求的主机开头**；以前以 `http://localhost:3000` 开头。这个主机是客户端发送的，所以在生产环境中请设置 `Cybertrain.url_root` 或 `CYBERTRAIN_HOSTS`。在集成测试中，这个主机是 `www.example.com`。
 - **`redirect_back` 比较主机时不看端口。** 同一主机其他端口上的 `Referer` 现在也会被跟随。
+- **对 `/x.md` 的请求，格式是 `:md`**；以前是未知格式。
 - **`format.json { render plain: text }` 以 `application/json` 发送**，其他格式同理；以前是 `text/plain`。在 `format.xml` 和 `format.svg` 中，把客户端写的内容交给 `render xml:` 或 `render body:` 之前请先转义。
 - **`host:`、`protocol:`、`port:`、`only_path:` 和 `params:` 现在是 URL 辅助方法的选项**；以前它们被写进查询字符串。需要这种名称的参数时，请写 `params: { host: "x" }`。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:` 和 `script_name:` 会抛出异常。
 - **String 键是查询参数**：`posts_path("format" => "json")` 是 `/posts?format=json`；以前是 `/posts.json`。`direct` 和 `resolve` 的块以及你自己的解析器得到的是 Symbol 键。
@@ -377,7 +382,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 6. **Date 与 datetime 列。** 传给查找方法或写入方法的 Date 是 UTC 的零点。原来的条件比较的是日期文本，它不等于任何存储的日期时间，而 `update` 会拒绝 Date。要表示 `Time.zone` 中的一天，请传入它的零点 `time.beginning_of_day`。传给 date 列的 Time 取其日期。
 7. **通过直接的 writer 赋入的、不是日期的文本**（`event.held_on = params[:held_on]`）会使记录无效，与 `update` 一样；原来它被存为 NULL。请处理 `save` 返回的 false，或写 `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` 以保持 NULL。
 8. **传给 `?` 的 Array**（`where("id IN (?)", ids)`）是值的列表，而原来会抛出异常。为每个值写一个 `?` 的代码仍然可用。误传给 `where("title = ?", value)` 的 Array 不一定再被拒绝：请检查那些 `rescue` 或测试依赖 `ArgumentError` 的调用。
-9. **scope 不能再使用的名字。** 如果 scope、`enum` 的标签或模型 concern 的 `class_methods` 中的方法与某个新的查询方法同名，`spin run gen` 会停下：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。请重命名该 scope 或方法及其调用处；对 enum 请加上 `prefix:` 或 `suffix:`。
+9. **scope 不能再使用的名字。** 如果 scope、`enum` 的标签或模型 concern 的 `class_methods` 中的方法与某个新的查询方法同名，`spin run gen` 会停下：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。scope 也不能与计算方法（`group`、`having`、`sum`、`minimum`、`maximum`、`calculate`）同名，也不能与[列表](models.md#the-records-as-a-list)的方法（如 `filter`、`index`、`sample` 或 `records`）同名。请重命名该 scope 或方法及其调用处；对 enum 请加上 `prefix:` 或 `suffix:`。
 10. **`or` 之后的 `build` 和 `create`** 只带有两边共同的条件。在 `article.comments` 上，文章的键优先于链中的 `where(article_id: ...)`。
 11. **MySQL：`lock.first`、`lock.find` 和 `lock.find_by`** 现在会锁住该行；原来只有 `to_a` 加锁。请检查以不同顺序加锁的事务。
 12. **Array 中的 nil。** `where(year: [2001, nil])` 现在也匹配没有年份的行；`where.not(year: [2001, nil])` 原来什么都不匹配，现在匹配年份为其他值的行。请特别检查以 `delete_all`、`destroy_all` 或 `update_all` 结尾的调用；不想包含 nil 时写 `years.compact`。
@@ -388,6 +393,44 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 17. **`select` 未加载的 date 或 datetime 列**，赋值后（`event.held_on = day`）即视为已写入：`save` 现在会保存它，原来则保持该列不变。
 18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
 19. **批量写入中的 `normalizes`。** `insert_all`、`upsert_all`、`insert` 和 `upsert` 现在与 `save` 一样保存规范化后的值，原来则原样保存。以前由它们写入的行可能含有 `where` 找不到的值：请用 `User.normalize_value_for` 重新写入。
+
+### 从 0.6.1：relation 与计算
+
+**串联方法返回一个新的 relation**，与 Rails 一样，被调用的那个保持原样（[串联得到新的 relation](models.md#a-chain-answers-a-new-relation)）。0.6.1 改变的是被调用的那个。所以，返回值没有被使用的调用，以前会收窄 relation，现在什么也不做：
+
+```ruby
+articles = Article.recent
+articles.where(draft: false) unless signed_in?   # 现在会显示草稿
+```
+
+请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声。它也不检查 `test/` 和迁移，以及单独对类的查询（`Article.where(...)`）。所以，接收 relation 并收窄它的方法，以及调用它们的行，请自己阅读：
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # 警告：check 不知道 scope 是什么
+  scope                       # 草稿也还在
+end
+
+visible(articles)             # 不会被报告
+```
+
+方法必须返回收窄后的 relation，这里就是把 `scope.where(draft: false)` 作为最后一行，调用处也必须使用这个返回值：`articles = visible(articles)`。对这样的参数，`where`、`rewhere`、`excluding` 和 `where_sql` 会得到警告，链中有其他方法时也一样；只有 `order`、`limit` 等时则不会有任何提示。
+
+串联之前的 `dup` 不再需要，留着也可以。`page` 和 `keyset_page` 仍然收窄被调用的 relation 自身。
+
+`pluck(:id)`、`sum(:views)`、`maximum(:views)`、`group(:state).count` 和 `having` 现在与 Rails 的行为相同（[聚合](models.md#aggregates)）。`pluck_int`、`sum_int`、`count_by` 等带类型的读取方法仍然保留。以下各点 `cybertrain check` 不会报告，请搜索这些名字，并运行测试。
+
+<!-- list: points -->
+- **`pluck` 和 `pick` 会解密加密列。** 以前返回的是存储的密文。请确认明文不会进入日志或导出文件；密文由 `pluck_str` 返回。
+- **`pluck` 和 `pick` 中 json 列的单元格是值**：Hash、Array 或 nil，不再是文本。请去掉 `JSON.parse`。
+- **对 `has_many` 或 `has_one` 用了 `includes` 之后，`pluck` 和 `average` 会抛出** `ArgumentError`，在 `with_attached_*` 之后也一样。请用 `preload` 代替 `includes`；如果它写在 scope 里，请在调用之前加 `unscope(:includes)`。
+- **`distinct.average(:views)` 会抛出异常。** 以前它是不同值的平均：要这个结果请写 `average_sql("DISTINCT views")`；要所有行的平均，请去掉 `distinct`。
+- **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。`select` 多列之后的 `distinct.count` 会抛出异常：请写 `count(:all)`。
+- **relation 的 `==` 比较记录**：与另一个 relation 或 Array 比较记录及其顺序，并加载它们。以前只有同一个对象才为 true：要那样比较请写 `equal?`。
+- **b 连接了 a 没有连接的表时，`a.or(b)` 会抛出异常**，与 Rails 一样。以前会在没有该连接的情况下，把 b 的条件用于 a 的行。请在两边都写上连接。
+- **Hash 或 Array 中的记录或 relation 在 `to_json` 和 `JSON.generate` 时会抛出异常**：`{ article: @article }.to_json`。请写会将其写出的 `render json: { article: @article }`，或写 `{ article: @article.as_json }.to_json`，有不该显示的列时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
+- **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
+- **模板中 Hash 的 `select` 和 `reject` 保留原来的键**；以前每个键都变成 String。查找时（`counts[article.id]`），先按键的原样、再按其文本查找。
 
 ### 从 0.6.1：模型的声明
 
@@ -411,6 +454,7 @@ scope 与枚举：
 - **主体中有不止一个查询，或在会运行多次的块中有查询的 scope，不再先收窄 relation。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` 给出满足任意一个条件的行；以前给出的是满足第一个条件、并且满足两者之一的行。
 - **在查询之后返回 nil 的 scope**（`find_by(...)`、`where(...).first`）给出 scope 之前的 relation。
 - 标签是常量、而该常量设置了两次、在分支中设置或（无论通过哪个名字）就地修改的枚举，会让 gen 停下。请只设置一次。
+- relation 现在有列表的方法，其中包括 `join` 和 `cycle`，所以 scope 以及会生成 scope 的 enum 标签都不能用它们的[名字](models.md#the-records-as-a-list)。
 - `validates!` 现在是模型的方法，所以 scope 不能用这个名字。
 
 校验：

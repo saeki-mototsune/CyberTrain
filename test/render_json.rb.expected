@@ -4,8 +4,15 @@ ok   records inside Hashes and lists, and the options on the way down
 ok   only:, except:, methods:, include: and root:
 ok   only: [] is no column, at every depth
 ok   a column that the model's own as_json leaves out stays out
+ok   a model's own to_json is what goes out, wherever the record stands
+ok   a model's own to_json in include:, and with render's options
+ok   an own to_json that includes its own class ends there, as an include: of Rails does
+ok   to_json goes through the model's own as_json
+ok   of two that disagree, to_json at the top and as_json inside, as in Rails
+ok   def to_json(options = {}) and def to_json(options)
+ok   a column or a Struct's member named method, class or hash
 ok   a record's errors
 ok   an exception, a Range, a Struct and an Enumerable are written as Rails writes them
 render json: cannot write a DoubleJson: give it as a Hash, a list, a record or text, or define as_json
 ok   an object writes its own as_json or to_json, and is refused without either
-9 tests, 85 assertions, 0 failures
+16 tests, 145 assertions, 0 failures

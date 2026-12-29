@@ -39,5 +39,6 @@ ok   send_data's type and disposition
 ok   a conditional request
 ok   a range
 ok   a large file is read while it is sent, with its length
+ok   an error after the file has none of the file's headers
 ok   HEAD has the headers and no byte
-15 tests, 99 assertions, 0 failures
+16 tests, 131 assertions, 0 failures

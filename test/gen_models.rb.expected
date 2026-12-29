@@ -67,6 +67,7 @@ ok   scopes_for picks the scopes of one model
 ok   a scope that is no lambda with a body raises
 ok   a scope named like a Relation method raises
 ok   every class delegation and generated Relation method is a name a scope may not take
+ok   a scope may not take a name a relation has as a list, and a class method may
 ok   a scope local or call inside a method body, or not followed by a Symbol, is plain code
 ok   def_opens_body? tells a method with a body from endless and one-line ones
 ok   a repeated scope raises
@@ -80,7 +81,7 @@ ok   code in a class_name, a foreign_key or an association name is refused
 ok   a declared has_many returns the model's Relation; read_association turns it into an Array
 ok   a declared belongs_to caches its parent keyed by the foreign key; a nullable key answers nil without a query
 ok   a declared has_one reads the preload cache, else queries by the owner's id
-ok   includes checks each name by a case over the associations; preload is the same; the class delegates both
+ok   includes and preload check each name by a case over the associations; the class delegates both
 ok   to_a, first, last, size and empty? answer from the preloaded records; to_a preloads each included name
 ok   a has_many reader is created preloaded from its cache; includes fills the cache grouped by key, chunked
 ok   includes of a has_one indexes the lowest-id child per key; every record gets its child or nil
@@ -130,4 +131,4 @@ ok   uniqueness on a column the model encrypts is refused at generation, with th
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
 ok   accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)
 ok   attributes API: the generated methods and the refused declarations (D154)
-132 tests, 1236 assertions, 0 failures
+133 tests, 1287 assertions, 0 failures

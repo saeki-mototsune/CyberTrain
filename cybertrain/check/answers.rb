@@ -21,10 +21,12 @@ module Cybertrain
             sources.each { |source| names.read(source) }
             own = names.of_controllers
             hosts = own_hosts(sources)
+            guards = guards(own)
             sources.each do |source|
               if source.file.match?(CONTROLLERS)
                 source.tree.accept(Lines.new(@findings, source, own, hosts))
                 source.tree.accept(Sequences.new(@findings, source, own))
+                source.tree.accept(Guards.new(@findings, source, guards))
               end
               next if names.defined?(:as_json) || !source.file.start_with?("app/")
 
@@ -33,6 +35,32 @@ module Cybertrain
           end
 
           private
+
+          # The calls of a method that surely answers true, by node: where all
+          # that the class or concern takes methods from was read, by every
+          # definition a controller may have of the name.
+          def guards(own)
+            classes = @app.classes
+            sure = Hash.new { |all, name| all[name] = answers_true?(classes, name, own) }
+            classes.calls.each_with_object({}.compare_by_identity) do |call, found|
+              next unless call.own? && call.owner && call.source.file.match?(CONTROLLERS)
+
+              name = call.name.to_s
+              next if classes.chain(call.owner).method(name).nil? || !sure[name] || !classes.settled?(call.owner)
+
+              found[call.node] = true
+            end
+          end
+
+          def answers_true?(classes, name, own)
+            return false if classes.object_methods.include?(name) || classes.unsure.include?(name)
+
+            owners = classes.owners.each_value.select do |owner|
+              owner.methods.key?(name) && (owner.kind == :module || classes.controller?(owner))
+            end
+            nodes = owners.map { |owner| owner.methods[name].node }
+            nodes.any? && nodes.all? { |node| node.is_a?(Prism::DefNode) && Guards.answers?(node, own) }
+          end
 
           # Every host named in config/: the application's own may be among
           # them, whatever sets it.
@@ -123,6 +151,109 @@ module Cybertrain
                                              "a Hash of what is meant")])
             end
             super
+          end
+        end
+
+        # `return unless require_admin`, where require_admin ends in a
+        # redirect_to: that is true, so the action goes on for whom it turned
+        # away. It was nil up to 0.6.1. Only where the line leaves for a false
+        # value: one that goes on for it may mean what the method answers now.
+        class Guards < Prism::Visitor
+          ANSWERS = %i[render redirect_to redirect_back redirect_back_or_to redirect_to_blob head send_data send_file
+                       send_blob stream request_http_basic_authentication request_http_token_authentication].freeze
+
+          # Whether every way out of the method answers true, one at least by
+          # an answer it gives: one with false, nil or a value not known may
+          # tell its callers something.
+          def self.answers?(node, own)
+            ways = ends(node.body, own) + returns(node.body, own)
+            ways.include?(:answer) && (ways - %i[answer true]).empty?
+          end
+
+          def self.answer?(node, own)
+            node.is_a?(Prism::CallNode) && node.receiver.nil? && ANSWERS.include?(node.name) && !own.include?(node.name)
+          end
+
+          # What the value of a piece of code may be: :answer, :true or :other.
+          def self.ends(node, own)
+            case node
+            when Prism::IfNode then ends(node.statements, own) + ends(following(node), own)
+            when Prism::UnlessNode then ends(node.statements, own) + ends(otherwise(node), own)
+            when Prism::CaseNode then (node.conditions + [otherwise(node)]).flat_map { |each| ends(each, own) }
+            when Prism::ElseNode, Prism::WhenNode then ends(node.statements, own)
+            when Prism::ParenthesesNode then ends(node.body, own)
+            when Prism::StatementsNode then ends(node.body.last, own)
+            when Prism::BeginNode then ends(node.else_clause || node.statements, own) + rescued(node.rescue_clause, own)
+            when Prism::TrueNode then [:true]
+            # Where the method is left, returns has the value.
+            when Prism::ReturnNode then []
+            else [answer?(node, own) ? :answer : :other]
+            end
+          end
+
+          def self.rescued(clause, own)
+            clause.nil? ? [] : ends(clause.statements, own) + rescued(following(clause), own)
+          end
+
+          # The `elsif`, `else` or next `rescue`, whose name depends on Prism's
+          # version.
+          def self.otherwise(node) = node.respond_to?(:else_clause) ? node.else_clause : node.consequent
+          def self.following(node) = node.respond_to?(:subsequent) ? node.subsequent : node.consequent
+
+          # The same of every `return`. An answer in a block may be another
+          # method's (define_method).
+          def self.returns(node, own, block: false)
+            return [] if node.nil? || node.is_a?(Prism::DefNode) || node.is_a?(Prism::LambdaNode)
+
+            block ||= node.is_a?(Prism::BlockNode)
+            found = node.compact_child_nodes.flat_map { |each| returns(each, own, block: block) }
+            return found unless node.is_a?(Prism::ReturnNode)
+
+            given = node.arguments&.arguments.to_a
+            ways = given.size == 1 ? ends(given.first, own) : [:other]
+            found + (block ? ways - [:answer] : ways)
+          end
+
+          def initialize(findings, source, calls)
+            super()
+            @findings = findings
+            @source = source
+            @calls = calls
+          end
+
+          def visit_unless_node(node)
+            guard(node.predicate) if leaves?(node)
+            super
+          end
+
+          def visit_if_node(node)
+            turned = node.predicate
+            turned = turned.body.body.first if turned.is_a?(Prism::ParenthesesNode) && turned.body
+            guard(turned.receiver) if turned.is_a?(Prism::CallNode) && turned.name == :! && leaves?(node)
+            super
+          end
+
+          def visit_or_node(node)
+            guard(node.left) if node.right.is_a?(Prism::ReturnNode)
+            super
+          end
+
+          private
+
+          # `return`, alone in the branch.
+          def leaves?(node)
+            body = node.statements&.body.to_a
+            body.size == 1 && body.first.is_a?(Prism::ReturnNode)
+          end
+
+          def guard(node)
+            node = node.body.body.first if node.is_a?(Prism::ParenthesesNode) && node.body.is_a?(Prism::StatementsNode)
+            return unless @calls.key?(node) && node.block.nil?
+
+            @findings.add(GUARD, @source.span(node.message_loc),
+                          "#{node.name} answers true once it has rendered or redirected, so the action goes on",
+                          fixes: [Fix.hint("write #{node.name}, then return if performed?, " \
+                                           "or make it a before_action")])
           end
         end
 

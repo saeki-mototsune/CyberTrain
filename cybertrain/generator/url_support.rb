@@ -83,7 +83,7 @@ module Cybertrain
     end
 
     # The routes of each action, "articles#show" => its patterns, one per
-    # line in the order drawn, for `url_for(action: :show, id: 1)` (D270):
+    # line in the order drawn, for `url_for(action: :show, id: 1)` (D271):
     # registered by Gen::Routes.build.
     NO_SEGMENTS = { "" => "" }
     NO_SEGMENTS.delete("")
