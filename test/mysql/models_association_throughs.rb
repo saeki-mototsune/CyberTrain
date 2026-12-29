@@ -216,7 +216,7 @@ end
 # The message for an association of a table that a through brought.
 def again(table, through)
   "joins: #{table} is already in the query, on the way of #{through}: leave the join out, conditions may name " \
-    "#{table}, or write the way itself as one nested join, joins(#{table}: ...)"
+    "#{table}"
 end
 
 test "joins of a through shares no join: the table between has an alias where the query has it" do
@@ -239,7 +239,7 @@ test "a table that a LEFT OUTER JOIN brought is not joined again by a through" d
   # Rails joins the through first, so that its taggings has the name and the
   # left one the alias.
   text = "joins: taggings is already in the query by a LEFT OUTER JOIN, and is on the way of Post#tags, whose join a " \
-         "condition on taggings would mean; leave one of the two out"
+         "condition on taggings would mean; leave the LEFT OUTER JOIN out"
   assert_equal text, assert_raises("ArgumentError") { Post.left_joins(:taggings).joins(:tags) }
   assert_equal text, assert_raises("ArgumentError") { Post.eager_load(:taggings).joins(:tags) }
   assert_equal text, assert_raises("ArgumentError") { Post.where.missing(:taggings).joins(:tags) }
@@ -267,8 +267,10 @@ test "a through and the nested join of the same way: LEFT OUTER JOINs are shared
                assert_raises("ArgumentError") { User.left_joins(posts: :comments).left_joins(:comments_on) }
   text = "joins: tags is already in the query, joined in the same way; leave one of the two out"
   assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).joins(:tags) }
-  assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).left_joins(:tags) }
   assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).where.associated(:tags) }
+  # Without the INNER JOIN there would be more rows.
+  text = text.sub("one of the two", "the LEFT OUTER JOIN")
+  assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).left_joins(:tags) }
   assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).where.missing(:tags) }
   text = text.sub("tags", "taggings")
   assert_equal text, assert_raises("ArgumentError") { Post.left_joins(:tags).joins(nested) }

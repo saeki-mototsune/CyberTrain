@@ -319,13 +319,17 @@ module Cybertrain
 
     # The same association joined twice, by its own name and by a through or
     # as INNER and as LEFT OUTER JOIN: where Rails joins both, the rows of the
-    # one repeat.
+    # one repeat. Of the two kinds the LEFT OUTER JOIN is to go: without the
+    # INNER one there would be more rows.
     def self.refuse_same__assoc(joins, join, table)
       head = " JOIN #{Relation.quote_ident(table)} ON "
       on = Relation.condition_of__assoc(join)
-      return nil unless joins.any? { |other| other.include?(head) && Relation.condition_of__assoc(other) == on }
+      same = joins.find { |other| other.include?(head) && Relation.condition_of__assoc(other) == on }
+      return nil if same.nil?
 
-      raise ArgumentError, "joins: #{table} is already in the query, joined in the same way; leave one of the two out"
+      left = " LEFT OUTER JOIN "
+      which = same.start_with?(left) == join.start_with?(left) ? "one of the two" : "the LEFT OUTER JOIN"
+      raise ArgumentError, "joins: #{table} is already in the query, joined in the same way; leave #{which} out"
     end
 
     # Rails puts the INNER JOINs first: the through's join then has the
@@ -335,7 +339,7 @@ module Cybertrain
       return nil if at < 0 || !joins[at].start_with?(" LEFT OUTER JOIN ")
 
       raise ArgumentError, "joins: #{table} is already in the query by a LEFT OUTER JOIN, and is on the way of " \
-                           "#{name}, whose join a condition on #{table} would mean; leave one of the two out"
+                           "#{name}, whose join a condition on #{table} would mean; leave the LEFT OUTER JOIN out"
     end
 
     # A table that a through brought is no other association's: Rails joins it
@@ -347,8 +351,7 @@ module Cybertrain
       at = way.index("/*").to_i + 2
       through = way[at, way.index(":#{table}*/ ").to_i - at].to_s
       raise ArgumentError, "joins: #{table} is already in the query, on the way of #{through}: leave the join out, " \
-                           "conditions may name #{table}, or write the way itself as one nested join, " \
-                           "joins(#{table}: ...)"
+                           "conditions may name #{table}"
     end
 
     def self.free_name__assoc(name, taken)
