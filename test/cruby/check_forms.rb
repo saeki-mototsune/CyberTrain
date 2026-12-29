@@ -212,12 +212,12 @@ end
 test "a form without the level the action requires" do
   app = CheckApp.of("blog", "app/views/comments/_form.html.erb" => ["model: [@article, comment]", "model: [@article, comment], scope: :note"])
   assert_equal ["app/views/comments/_form.html.erb:2 warning form-missing-scope: comments#create requires comment " \
-                "(app/controllers/comments_controller.rb:58), and this form sends note[...] alone: it is answered 400"], app.findings
+                "(app/controllers/comments_controller.rb:57), and this form sends note[...] alone: it is answered 400"], app.findings
   assert_silent app.repair
 
   app = CheckApp.of("blog", "app/views/comments/_form.html.erb" => ["form_with(model: [@article, comment])",
                                                                     "form_with(url: article_comments_path(@article))"])
-  assert_equal ["comments#create requires comment (app/controllers/comments_controller.rb:58), and this form sends " \
+  assert_equal ["comments#create requires comment (app/controllers/comments_controller.rb:57), and this form sends " \
                 "no comment[...]: it is answered 400"], app.report.findings.map(&:message)
 end
 
@@ -237,7 +237,7 @@ test "a level sent as one value: only expect answers it 400" do
   { level => 500, "params.expect(comment: [:commenter, :body])" => 400 }.each do |text, status|
     app = CheckApp.of("blog", form)
     app.change("app/controllers/comments_controller.rb", ->(old) { old.sub(/^  def comment_params\n.*?^  end/m) { "  def comment_params\n    #{text}\n  end" } })
-    assert_equal ["comments#create requires comment (app/controllers/comments_controller.rb:58), and this form sends " \
+    assert_equal ["comments#create requires comment (app/controllers/comments_controller.rb:57), and this form sends " \
                   "no comment[...]: it is answered #{status}"], app.report.findings.select { |found| found.rule == "form-missing-scope" }.map(&:message)
   end
 end
