@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: fcf98ccc684fe93cca8da65f3e840eb14ef3ac960d5f28fa5b930363ad81fe10
+source_sha256: ffe4e321fbfc7739a7fc69a84ec59498b261c9729166da8028871548f9052362
 ---
 # 升级
 
@@ -311,6 +311,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **没有斜杠的 `redirect("new")` 会转到 `/new`**，无论当前在哪个页面。
 - **`with_options do |o|` 的选项只对在 `o` 上的调用有效。**
 - **`member`、`collection`、`new` 和 `on:` 互相嵌套会被拒绝。** 请并列书写。
+- **辅助方法保留请求路径中的可选段**（在 `scope "(:locale)"` 之下是 `/ja`），因此含有链接的 `cache` 块需要把它放进键里：`<% cache [params[:locale], @article] do %>`（[片段缓存](background-and-operations.md#fragment-caching)）。
 - 命名空间中 `get "/"` 的辅助方法给出 `/admin`，以前是 `/admin/`。其他辅助方法的名称都不变；Rails 的名称不同时，两个都可以使用。
 
 ### 从 0.6.1：动作的响应

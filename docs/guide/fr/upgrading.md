@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: fcf98ccc684fe93cca8da65f3e840eb14ef3ac960d5f28fa5b930363ad81fe10
+source_sha256: ffe4e321fbfc7739a7fc69a84ec59498b261c9729166da8028871548f9052362
 ---
 # Mise à jour
 
@@ -335,6 +335,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **Un `redirect("new")` sans barre oblique mène à `/new`**, quelle que soit la page.
 - **Les options de `with_options do |o|` n’atteignent que les appels faits sur `o`.**
 - **`member`, `collection`, `new` et `on:` l’un dans l’autre sont refusés.** Écrivez-les côte à côte.
+- **Un helper garde un segment optionnel du chemin de la requête**, `/ja` sous `scope "(:locale)"`&nbsp;; un bloc `cache` avec des liens en a donc besoin dans sa clé&nbsp;: `<% cache [params[:locale], @article] do %>` ([Mise en cache de fragments](background-and-operations.md#fragment-caching)).
 - Le helper de `get "/"` dans un namespace donne `/admin`&nbsp;; il donnait `/admin/`. Tous les autres helpers gardent leur nom&nbsp;; là où Rails en a un autre, les deux existent.
 
 ### Depuis 0.6.1&nbsp;: ce qu’une action répond

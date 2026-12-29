@@ -624,6 +624,10 @@ else now. Run `cybertrain gen` after the move and read each line that starts wit
 - **The options of `with_options do |o|` reach the calls made on `o` alone.**
 - **`member`, `collection`, `new` and `on:` inside one another are refused.** Write
   them side by side.
+- **A helper keeps an optional segment of the request's path**, `/ja` under
+  `scope "(:locale)"`, so a `cache` block with links needs it in the key:
+  `<% cache [params[:locale], @article] do %>`
+  ([Fragment caching](background-and-operations.md#fragment-caching)).
 - The helper of `get "/"` in a namespace gives `/admin`; it was `/admin/`. Every
   other helper keeps its name; where Rails has another, there are both.
 

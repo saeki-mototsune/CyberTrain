@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: fcf98ccc684fe93cca8da65f3e840eb14ef3ac960d5f28fa5b930363ad81fe10
+source_sha256: ffe4e321fbfc7739a7fc69a84ec59498b261c9729166da8028871548f9052362
 ---
 # アップグレード
 
@@ -311,6 +311,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **スラッシュのない `redirect("new")` は**、どのページからでも `/new` へ移ります。
 - **`with_options do |o|` のオプションは、`o` への呼び出しにだけ届きます。**
 - **`member`、`collection`、`new`、`on:` を互いの中に書くと拒否されます。** 並べて書いてください。
+- **ヘルパーはリクエストのパスの省略可能なセグメントを保ちます**（`scope "(:locale)"` の中なら `/ja`）。リンクのある `cache` ブロックは、キーにそれを入れてください：`<% cache [params[:locale], @article] do %>`（[フラグメントキャッシュ](background-and-operations.md#fragment-caching)）。
 - 名前空間の中の `get "/"` のヘルパーは `/admin` を返します。以前は `/admin/` でした。ほかのヘルパーの名前はそのままで、Rails の名前が違うところでは両方が使えます。
 
 ### 0.6.1 から：アクションの応答
