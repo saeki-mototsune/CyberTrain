@@ -3493,17 +3493,18 @@ module Cybertrain
     # (those of its last save, when it saved more than once).
     # @api private
     def restore__transaction(action, entered_new, before)
+      gone = action == "destroy" || action == Model::ROW_GONE
       if before != ""
         # Undone to a savepoint after an earlier write, which stays.
-        undone = action == "destroy" && before != "destroy"
+        undone = gone && before != "destroy" && before != Model::ROW_GONE
         @persisted = true if undone
         @destroyed__record = false if undone
-        changes_rolled_back__dirty unless action == "destroy"
+        changes_rolled_back__dirty unless gone
         @action__transaction = before
         @enlists__transaction = true
       elsif entered_new
         undo_create__transaction
-      elsif action == "destroy" || action == Model::ROW_GONE
+      elsif gone
         @persisted = true
         @destroyed__record = false
       elsif action == "update"
