@@ -199,8 +199,9 @@ test "an inverse_of: that is not there, or does not lead back, is refused" do
                        "has_one :post, foreign_key: :user_id, inverse_of: :editor")
 end
 
-# Rails asks a belongs_to's `inverse_of:` only for a has_one, and compares no
-# keys: gen takes such a line, and it does nothing.
+# Rails compares no keys there: it puts the record in the has_one that the line
+# names, and since the defaults of 6.1 (has_many_inversing) in the has_many. gen
+# takes the line, and it does nothing.
 test "a belongs_to's inverse_of: that does not lead back is without effect" do
   assert_equal [], inverses("belongs_to :user, inverse_of: :posts", "", "has_many :posts, foreign_key: :editor_id")
   assert_equal [], inverses("belongs_to :user, inverse_of: :post", "", "has_one :post, foreign_key: :editor_id")

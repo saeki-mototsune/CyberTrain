@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 50d7da39a8789eb71c776d11cbc6dd113fdaf8f9b82ef240bf003d31f59e8955
+source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
 ---
 # Ассоциации и наследование
 
@@ -651,5 +651,8 @@ user.can_moderate? if user.is_a?(Admin)
 - `eager_load`, `joins` и `where.missing` не дают второго имени таблице,
   которая уже есть в запросе: ассоциация модели с самой собой вызывает там
   ошибку, но работает в читателе и в `includes`.
+- `inverse_of:` у `belongs_to` не действует, если у названной ассоциации другой
+  ключ. Rails всё равно помещает запись в эту ассоциацию, поэтому сохранение
+  родителя сохраняет и её.
 - `:destroy_async`, `strict_loading:`, `query_constraints:`, колбэки ассоциации
   (`before_add:`) и блок с методами после неё отклоняются.

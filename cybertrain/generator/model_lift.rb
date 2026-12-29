@@ -47,10 +47,12 @@ module Cybertrain
       # with Cybertrain::Model's).
       RECORD_METHODS = %w[as_json assign_attributes attribute_changed? attribute_missing?
                           attribute_previously_changed? attributes cache_key
-                          cache_key_with_version cache_version changed? changes clone decrement decrement! destroy
-                          destroy! display dup eql? equal? errors extend freeze frozen? generate_token_for
-                          has_changes_to_save? hash id increment increment! inspect instance_of? instance_variable_get
-                          instance_variable_set invalid? is_a? itself kind_of? lock! method methods model_name
+                          cache_key_with_version cache_version changed? changed_for_autosave? changes clone
+                          decrement decrement! destroy destroy! destroyed? display dup eql? equal? errors extend
+                          freeze frozen? generate_token_for has_changes_to_save? hash id
+                          increment increment! inspect instance_of? instance_variable_get
+                          instance_variable_set invalid? is_a? itself kind_of? lock! mark_for_destruction
+                          marked_for_destruction? method methods model_name
                           new_record? nil? object_id persisted? public_send read_attribute
                           regenerate_secure_token reload respond_to? save save!
                           saved_change_to_attribute? saved_changes? send tap to_json to_param to_s toggle toggle! touch

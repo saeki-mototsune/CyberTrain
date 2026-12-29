@@ -992,7 +992,8 @@ module Cybertrain
       # The association of `model` that `inverse_of:` names; raises
       # ModelScan::Error when there is none, or it does not lead back. nil
       # for a belongs_to whose other side does not: Rails compares no keys
-      # there, so such a line runs, and here it has no effect.
+      # there and puts the record in that association; here the line has no
+      # effect.
       def self.named_inverse(validated, plan, model, all)
         info = plan.declaration
         at = "#{info.file}:#{info.line}: #{info.kind} :#{plan.name}: "
@@ -1391,7 +1392,7 @@ module Cybertrain
         return nil if own.nil?
 
         unread = unread_module(own)
-        return nil if unread == "" || MODEL_METHODS.include?(name)
+        return nil if unread == "" || no_predicate?(name)
 
         candidates = predicate_candidates(validated.source_table, own)
         column = candidates.find { |c| "#{ModelNaming.reader_name(c.name)}?" == name }
@@ -1530,7 +1531,7 @@ module Cybertrain
         named = predicate_names(model, infos)
         predicate_candidates(table, own).each do |c|
           name = "#{ModelNaming.reader_name(c.name)}?"
-          next if MODEL_METHODS.include?(name) || own.callback_source.source_methods.include?(name)
+          next if no_predicate?(name) || own.callback_source.source_methods.include?(name)
 
           out << c if c.type == :boolean || named.include?(name)
         end
@@ -1590,8 +1591,14 @@ module Cybertrain
       # The public methods of Cybertrain::Model that a callback or a
       # condition may name and that Ident does not hold (a column cannot end
       # in ? or !).
-      MODEL_METHODS = %w[new_record? persisted? valid? invalid? changed? has_changes_to_save? saved_changes? save!
+      MODEL_METHODS = %w[new_record? persisted? destroyed? marked_for_destruction? changed_for_autosave? valid?
+                         invalid? changed? has_changes_to_save? saved_changes? save!
                          destroy! reload lock! validate! touch frozen? nil?].freeze
+
+      # Whether gen writes no predicate of this name, since the model has the
+      # method. A column `destroyed` has one: the framework asks
+      # destroyed__record?.
+      def self.no_predicate?(name) = name != "destroyed?" && MODEL_METHODS.include?(name)
 
       # Refuses a skip_callback of a callback that no line of chain
       # declares, unless it has `raise:`.

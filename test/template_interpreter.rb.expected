@@ -31,4 +31,4 @@ ok   helpers get args, kwargs and blocks
 ok   escaping vs raw
 ok   nil prints nothing
 ok   yield reads the layout content slots
-33 tests, 138 assertions, 0 failures
+33 tests, 139 assertions, 0 failures

@@ -1528,7 +1528,7 @@ module Cybertrain
     # 1), so a record answers a template by name, and these four hooks are
     # everything the template layer (Template::Interpreter#model_method,
     # FormBuilder.record_value) asks of a model besides id, persisted?,
-    # new_record?, to_param and errors:
+    # new_record?, destroyed?, to_param and errors:
     #
     #   read_attribute(name)       a column's value (`:id` too)
     #   read_association(name)     an association's record, or a has_many's records as an Array

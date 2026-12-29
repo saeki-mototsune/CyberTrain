@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 50d7da39a8789eb71c776d11cbc6dd113fdaf8f9b82ef240bf003d31f59e8955
+source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
 ---
 # 关联与继承
 
@@ -444,4 +444,5 @@ user.can_moderate? if user.is_a?(Admin)
 - 无效的新 `has_one` 子记录、无效的新父记录，以及 `validate: false` 的 `has_many` 中无效的子记录，都会使 `save` 返回 false。Rails 会保存该记录，并一声不响地丢弃另一个。
 - 关联没有 `new`：请写 `build`。`build` 和 `create` 接受一个 Hash，不接受 Hash 的列表：`list.each { |attributes| post.comments.build(attributes) }`。
 - `eager_load`、`joins` 和 `where.missing` 不会给已在查询中的表另起名字：自引用关联在那里会抛出异常，而在读方法和 `includes` 中可以使用。
+- 如果 `belongs_to` 的 `inverse_of:` 所指的关联使用另一个键，它就不起作用。Rails 仍会把记录放进那个关联，所以保存父记录时也会保存它。
 - 不接受 `:destroy_async`、`strict_loading:`、`query_constraints:`、关联的回调（`before_add:`），以及关联后面定义方法的块。

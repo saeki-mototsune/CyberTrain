@@ -663,5 +663,8 @@ available (`docs/design.md` D273 has the reasons):
 - `eager_load`, `joins` and `where.missing` give no second name to a table that
   is in the query: a self-referential association raises there, and works in the
   reader and in `includes`.
+- The `inverse_of:` of a `belongs_to` has no effect when the association it names
+  has another key. Rails puts the record in that association all the same, so
+  saving the parent saves it.
 - `:destroy_async`, `strict_loading:`, `query_constraints:`, the callbacks of an
   association (`before_add:`) and a block of methods after it are refused.

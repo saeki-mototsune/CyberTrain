@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 50d7da39a8789eb71c776d11cbc6dd113fdaf8f9b82ef240bf003d31f59e8955
+source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
 ---
 # Associations et héritage
 
@@ -685,6 +685,9 @@ disent non disponible (`docs/design.md` D273 en donne les raisons)&nbsp;:
 - `eager_load`, `joins` et `where.missing` ne donnent pas de second nom à une
   table déjà dans la requête&nbsp;: une association d’un modèle avec lui-même y
   lève une erreur, et fonctionne dans le lecteur et dans `includes`.
+- L’`inverse_of:` d’un `belongs_to` est sans effet quand l’association qu’il
+  nomme a une autre clé. Rails y place quand même l’enregistrement, si bien
+  qu’enregistrer le parent l’enregistre aussi.
 - `:destroy_async`, `strict_loading:`, `query_constraints:`, les callbacks
   d’une association (`before_add:`) et un bloc de méthodes après elle sont
   refusés.

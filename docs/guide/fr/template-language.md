@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 4ac8cef2826133458b583c64ea40cd0de7c20860c9807a86c88480de007ebee1
+source_sha256: 2c4d3c8a3227a94b134f9ca9024a90b799ffff1bed77cb530d39d39a1ff2a68f
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -247,7 +247,7 @@ Affichage (`<%= %>`/interpolation) au-delà du `to_s` ci-dessus&nbsp;: un `Array
 
 Une sous-classe de `Cybertrain::Model` (un `Post`, un `Note` générés, ...) résout un nom nu dans cet ordre (`Interpreter#model_method`)&nbsp;:
 
-1. Cinq méthodes intégrées, toujours disponibles&nbsp;: `id`, `persisted?`, `new_record?`, `to_param` (`id.to_s`), `errors` (un `Errors`, [Table des méthodes par type](#per-type-method-table)).
+1. Six méthodes intégrées, toujours disponibles&nbsp;: `id`, `persisted?`, `new_record?`, `destroyed?`, `to_param` (`id.to_s`), `errors` (un `Errors`, [Table des méthodes par type](#per-type-method-table)).
 2. `read_attribute(:name)` — une colonne générée.
 3. `read_association(:name)` — un `has_many`, un `has_one` ou un `belongs_to` généré.
 4. `call_view_method(:name)` — un `def` sans argument écrit à la main que le générateur de modèles a trouvé dans `app/models/**/*.rb` (jamais d’arité).

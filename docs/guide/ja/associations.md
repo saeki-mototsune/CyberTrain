@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 50d7da39a8789eb71c776d11cbc6dd113fdaf8f9b82ef240bf003d31f59e8955
+source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
 ---
 # 関連付けと継承
 
@@ -444,4 +444,5 @@ user.can_moderate? if user.is_a?(Admin)
 - 不正な新しい `has_one` の子、不正な新しい親、`validate: false` の `has_many` の不正な子があると、`save` は false を返します。Rails はレコードを保存し、もう一方を何も言わずに捨てます。
 - 関連付けに `new` はありません。`build` と書いてください。`build` と `create` が受け取るのは一つの Hash で、Hash の一覧ではありません：`list.each { |attributes| post.comments.build(attributes) }`。
 - `eager_load`、`joins`、`where.missing` は、すでにクエリにあるテーブルに別名を付けません。自分自身を参照する関連付けはそこでは例外になり、リーダーと `includes` では使えます。
+- `belongs_to` の `inverse_of:` は、名指した関連付けのキーが違うときは効果がありません。Rails はそれでもレコードをその関連付けに入れるので、親を保存するとそのレコードも保存されます。
 - `:destroy_async`、`strict_loading:`、`query_constraints:`、関連付けのコールバック（`before_add:`）、関連付けのあとにメソッドを書くブロックは拒まれます。
