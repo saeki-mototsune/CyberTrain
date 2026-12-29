@@ -1,5 +1,5 @@
 ---
-source_sha256: 66110cb48cb109b0dea2193aaad1ff1de7ca6f8fce5b7eaf4887f3795bcd2c17
+source_sha256: 2bdcfcf3fccc5350230343bce04f04a969635c71a5caf8f4f72d01e08fdcd780
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -138,7 +138,7 @@ cybertrain generate scaffold article title:string body:text
 
 ```ruby config/routes.rb
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
   resources :articles
   # jobs_page "/admin/jobs", before_action: :require_admin
@@ -312,7 +312,7 @@ cybertrain db migrate    # スキャフォールドが comments テーブルの�
 > Rails ガイドではコメントを記事の下にネストしています。
 
 ```ruby config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
 
   resources :articles do

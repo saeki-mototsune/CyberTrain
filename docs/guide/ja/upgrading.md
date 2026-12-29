@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: ffe4e321fbfc7739a7fc69a84ec59498b261c9729166da8028871548f9052362
+source_sha256: f57628ee41244ad69670f5da50f4013b1adebdf807922b8cef0a31e925a54a88
 ---
 # アップグレード
 
@@ -92,7 +92,7 @@ git diff gen/
 ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 ```
 
 続けて、ジェネレーターを実行します：
@@ -200,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.4" }
 ```
 
 次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：
@@ -215,7 +215,7 @@ require "cybertrain/generator/agent"
 require "cybertrain/agent"
 ```
 
-このパッケージの古いバージョンがあるアプリケーションは、`v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.1 では、scaffold が今書く `params.expect(:id)` のところで gen が止まります。
+このパッケージの古いバージョンがあるアプリケーションは、`v0.1.4` に上げる必要があります。`spin.toml` に `ref = "v0.1.4"` と書き、`cybertrain spin lock` を実行してください。0.1.1 では、scaffold が今書く `params.expect(:id)` のところで gen が止まります。
 
 この機能をやめるときは、ルートから `agent:` をすべて取り除いて `spin run gen` を実行します。`gen/agent.rb` は、`bin/gen.rb` にもう行がなくても削除されます。トークンのモデルは `Cybertrain::Agent` を名指しするので、それがアプリケーションにある間は、パッケージとその行を残してください。`bin/gen.rb` の行は、パッケージより先に取り除きます。
 
@@ -249,10 +249,10 @@ require "cybertrain/generator/mailbox"
 ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 ```
 
-`spin.toml` でこのパッケージが古いバージョンのアプリケーションは、このバージョンと一緒に `v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
+`spin.toml` でこのパッケージが古いバージョンのアプリケーションは、このバージョンと一緒に `v0.1.4` に上げる必要があります。`spin.toml` に `ref = "v0.1.4"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
 
 古いジェネレーターが書いたコードはそのまま残り、このバージョンでは、アップロードされたファイルをパスワードとして受け取ることがあります。そのときのパスワードは、ファイルの名前とサイズを表すテキストで、他人が推測できます。ファイルを送れるのは、そのパスワードを設定する本人だけです。前と同じオプションで `cybertrain generate authentication` をもう一度実行し、表示されるコンサーン `Authentication` とコントローラーの差分を、まとめて適用してください。
 
@@ -296,7 +296,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 ### 0.6.1 から：ルート
 
-`config/routes.rb` は Rails と同じものを取り（[ルーティング](requests.md#routing)）、`do |articles|` を含めて 0.6 の行もそのまま使えます。いくつかの行は、前と違うルートを引くようになりました。移行したら `cybertrain gen` を実行し、`note:` で始まる行をすべて読んでください。前のパスやヘルパーが書かれています。次のものを探してください：
+`config/routes.rb` は Rails と同じものを取り（[ルーティング](requests.md#routing)）、`do |articles|` を含めて 0.6 の行もそのまま使えます。1行目の `Cybertrain::Routes.draw do` も同じです。`cybertrain new` は今、Rails の `Rails.application.routes.draw do` を書きます。cybertrain-authentication と cybertrain-agent の生成器は、`v0.1.4` からこの行を受け付けます。いくつかの行は、前と違うルートを引くようになりました。移行したら `cybertrain gen` を実行し、`note:` で始まる行をすべて読んでください。前のパスやヘルパーが書かれています。次のものを探してください：
 
 <!-- list: points -->
 - **制約は、それが取る "/" や "." を越えて続きます。** `constraints: { id: /[^.]+/ }` を付けた `/posts/:id` は、下に書いたルートより先に `/posts/1/edit` を取ります。`/.+/` は拡張子も取ります。拡張子を除いた 1 つのセグメントなら `/[^\/.]+/` と書きます。
@@ -744,7 +744,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

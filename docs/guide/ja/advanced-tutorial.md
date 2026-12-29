@@ -1,5 +1,5 @@
 ---
-source_sha256: 19de5e00a501b0d284b799d3ca9d3bf5ec67ede2f11afcb4eecd719fba50c74a
+source_sha256: ced9a590149b84c433af6c7e8cec7f533990c12a0f2da4f44a372d40ec5b7a2c
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -358,7 +358,7 @@ $ curl http://127.0.0.1:3000/articles.json
 ジェネレーターはパッケージ cybertrain-authentication にあります。追加して、実行します：
 
 ```shell ターミナル — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 cybertrain generate authentication
 cybertrain db migrate    # users と sessions のテーブルを作る
 ```

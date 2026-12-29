@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
+source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
 ---
 # Запросы
 
@@ -23,7 +23,7 @@ Rails.application.routes.draw do
 end
 ```
 
-`Cybertrain::Routes.draw do`, который пишет `cybertrain new`, означает то же самое. Блок может и принимать маппер как аргумент: `resources :articles do |articles|`, а затем `articles.resources :comments`.
+Эту первую строку пишет `cybertrain new`. `Cybertrain::Routes.draw do`, которую он писал раньше, означает то же самое. Блок может и принимать маппер как аргумент: `resources :articles do |articles|`, а затем `articles.resources :comments`.
 
 Этот файл — Ruby, поэтому цикл по списку рисует маршрут для каждого элемента, а `def` может хранить общее для нескольких маршрутов. `Rails.env` внутри блока рисует маршрут только для некоторых окружений:
 

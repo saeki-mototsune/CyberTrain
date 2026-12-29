@@ -211,7 +211,7 @@ file, [step 18](advanced-tutorial.md#attachments)); the default is `string`. The
 
 ```ruby config/routes.rb
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
   resources :articles
   # jobs_page "/admin/jobs", before_action: :require_admin
@@ -447,7 +447,7 @@ step replaces.
 > Rails' guide nests comments under articles.
 
 ```ruby config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
 
   resources :articles do

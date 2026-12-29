@@ -213,7 +213,7 @@ cybertrain generate scaffold note title:string body:text
 トップページをノート一覧にします。`config/routes.rb`:
 
 ```ruby
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "notes#index"
   resources :notes
 end

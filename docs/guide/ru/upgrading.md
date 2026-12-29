@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: ffe4e321fbfc7739a7fc69a84ec59498b261c9729166da8028871548f9052362
+source_sha256: f57628ee41244ad69670f5da50f4013b1adebdf807922b8cef0a31e925a54a88
 ---
 # Обновление
 
@@ -113,7 +113,7 @@ git diff gen/
 Код, который генератор записал в `app/`, `config/` и `test/`, принадлежит приложению, и `spin run gen` его не трогает. Генератор, который умеет привести такой код в актуальное состояние, запускают в приложении ещё раз. Сегодня это `generate authentication` — в приложении, где он использован. Этот генератор находится в пакете cybertrain-authentication; если пакета в приложении ещё нет, сначала добавьте его:
 
 ```shell терминал — каталог приложения
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 ```
 
 Затем запустите генератор:
@@ -221,7 +221,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml (фрагмент)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.4" }
 ```
 
 затем его строку в `bin/gen.rb`, под `require "cybertrain/generator"`:
@@ -236,7 +236,7 @@ require "cybertrain/generator/agent"
 require "cybertrain/agent"
 ```
 
-Приложение с более старой версией пакета должно перейти на `v0.1.2`: напишите `ref = "v0.1.2"` в `spin.toml` и выполните `cybertrain spin lock`. С 0.1.1 gen останавливается на `params.expect(:id)`, который теперь пишет scaffold.
+Приложение с более старой версией пакета должно перейти на `v0.1.4`: напишите `ref = "v0.1.4"` в `spin.toml` и выполните `cybertrain spin lock`. С 0.1.1 gen останавливается на `params.expect(:id)`, который теперь пишет scaffold.
 
 Чтобы отказаться от этого доступа, уберите из маршрутов все `agent:` и запустите `spin run gen`: он удалит `gen/agent.rb`, даже если строки в `bin/gen.rb` уже нет. Модели токенов называют `Cybertrain::Agent`, поэтому, пока они есть в приложении, оставьте пакет и его строки. Строку в `bin/gen.rb` убирайте раньше пакета.
 
@@ -270,10 +270,10 @@ require "cybertrain/generator/mailbox"
 Прежде чем запускать генератор, в первый раз или повторно (с `--force`, с `--confirmable` или для перехода с 0.4), добавьте пакет:
 
 ```shell терминал — каталог приложения
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 ```
 
-Приложение, у которого в `spin.toml` этот пакет более старой версии, должно вместе с этой версией перейти на `v0.1.2`: напишите там `ref = "v0.1.2"` и выполните `cybertrain spin lock`. gen отвергает `resume_session`, который генерирует 0.1.0 ([Значения сессии сохраняют тип](#from-061-params-session-cookies-and-the-request)).
+Приложение, у которого в `spin.toml` этот пакет более старой версии, должно вместе с этой версией перейти на `v0.1.4`: напишите там `ref = "v0.1.4"` и выполните `cybertrain spin lock`. gen отвергает `resume_session`, который генерирует 0.1.0 ([Значения сессии сохраняют тип](#from-061-params-session-cookies-and-the-request)).
 
 Код, который написал прежний генератор, остаётся как есть, и с этой версией он может принять загруженный файл за пароль: паролем тогда становится текст с именем и размером файла, который могут угадать другие. Отправить такой файл может только тот, кто задаёт пароль. Запустите `cybertrain generate authentication` ещё раз с прежними параметрами и примените вместе диффы, которые он выведет для концерна `Authentication` и контроллеров.
 
@@ -317,7 +317,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 ### С 0.6.1: маршруты
 
-`config/routes.rb` принимает то же, что и в Rails ([Маршрутизация](requests.md#routing)), и строки для 0.6 остаются верными, включая `do |articles|`. Некоторые теперь рисуют другое. После перехода запустите `cybertrain gen` и прочтите каждую строку, которая начинается с `note:`: в ней назван прежний путь или хелпер. Ищите вот что:
+`config/routes.rb` принимает то же, что и в Rails ([Маршрутизация](requests.md#routing)), и строки для 0.6 остаются верными, включая `do |articles|`. Верной остаётся и первая, `Cybertrain::Routes.draw do`; `cybertrain new` теперь пишет строку Rails, `Rails.application.routes.draw do`, которую генераторы cybertrain-authentication и cybertrain-agent принимают начиная с `v0.1.4`. Некоторые строки теперь рисуют другое. После перехода запустите `cybertrain gen` и прочтите каждую строку, которая начинается с `note:`: в ней назван прежний путь или хелпер. Ищите вот что:
 
 <!-- list: points -->
 - **Ограничение продолжается за "/" и ".", если их берёт.** С `constraints: { id: /[^.]+/ }` маршрут `/posts/:id` забирает `/posts/1/edit` раньше маршрута, стоящего ниже, а `/.+/` забирает расширение. Для одного сегмента без расширения пишите `/[^\/.]+/`.
@@ -926,7 +926,7 @@ StandardError` тоже его принимает, как принимает л�
 
 Запустите `cybertrain generate authentication` ещё раз в приложении, сгенерированном 0.4 ([Запустите генераторы ещё раз](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
 
 <!-- list: points -->
 - Блок 0.4 в `ApplicationController` становится строкой `include Authentication`. `--force` заменяет его, только если он ровно такой, каким его написал 0.4.

@@ -1,5 +1,5 @@
 ---
-source_sha256: 19de5e00a501b0d284b799d3ca9d3bf5ec67ede2f11afcb4eecd719fba50c74a
+source_sha256: ced9a590149b84c433af6c7e8cec7f533990c12a0f2da4f44a372d40ec5b7a2c
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -478,7 +478,7 @@ Le générateur est dans le paquet cybertrain-authentication. Ajoutez-le et
 lancez-le&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 cybertrain generate authentication
 cybertrain db migrate    # crée les tables users et sessions
 ```

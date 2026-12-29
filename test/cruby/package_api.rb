@@ -108,7 +108,7 @@ test "CLI::Scaffold: the routes' file and a migration's" do
     assert_equal "db/migrate/20260101000000_create_users.rb", CLI::Scaffold.migration_file(root, "_create_users.rb")
     assert_equal "db/migrate/20270101000000_create_sessions.rb", CLI::Scaffold.migration_file(root, "_create_sessions.rb")
     File.write("#{root}/config/routes.rb", "")
-    assert_includes assert_raises("InvalidArgument") { CLI::Scaffold.require_routes!(root) }, "has no `Cybertrain::Routes.draw do` line"
+    assert_includes assert_raises("InvalidArgument") { CLI::Scaffold.require_routes!(root) }, "has no `Rails.application.routes.draw do` line"
     File.delete("#{root}/config/routes.rb")
     assert_includes assert_raises("InvalidArgument") { CLI::Scaffold.require_routes!(root) }, "run this inside a cybertrain app"
   end

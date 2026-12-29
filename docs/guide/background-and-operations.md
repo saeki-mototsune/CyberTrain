@@ -283,7 +283,7 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
 
 ```ruby
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 end
 ```

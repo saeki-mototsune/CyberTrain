@@ -1,5 +1,5 @@
 ---
-source_sha256: 66110cb48cb109b0dea2193aaad1ff1de7ca6f8fce5b7eaf4887f3795bcd2c17
+source_sha256: 2bdcfcf3fccc5350230343bce04f04a969635c71a5caf8f4f72d01e08fdcd780
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -138,7 +138,7 @@ cybertrain generate scaffold article title:string body:text
 
 ```ruby config/routes.rb
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
   resources :articles
   # jobs_page "/admin/jobs", before_action: :require_admin
@@ -312,7 +312,7 @@ cybertrain db migrate    # 脚手架已为 comments 表写好了迁移
 > Rails 指南把评论嵌套在文章之下。
 
 ```ruby config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
 
   resources :articles do
