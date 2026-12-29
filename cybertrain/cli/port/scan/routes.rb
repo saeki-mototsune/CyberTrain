@@ -357,7 +357,16 @@ module Cybertrain
 
         # The server makes a method of a lambda or a block.
         def closure(node, block)
-          note("routes.closure", node) unless plain_parameters?(block.parameters) && !outer?(block.body)
+          unnamed = block.parameters.nil? && it?(block.body)
+          note("routes.closure", node) if unnamed || !plain_parameters?(block.parameters) || outer?(block.body)
+        end
+
+        # `it` of the block itself, which some versions of Prism read as a call.
+        def it?(node)
+          return false if node.nil? || node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode)
+          return true if node.is_a?(Prism::CallNode) && node.name == :it && node.variable_call?
+
+          node.compact_child_nodes.any? { |child| it?(child) }
         end
 
         def plain_parameters?(given)
@@ -368,7 +377,8 @@ module Cybertrain
         end
 
         # Whether a block has something from the lines around it that the
-        # server would not: a variable or a method of config/routes.rb.
+        # server would not: a variable, a method or a constant of
+        # config/routes.rb.
         def outer?(body) = outer_variable?(body, 0) || outer_state?(body)
 
         # `@x`, `@@x` and `$x` are nil in the server, whatever the file gave
@@ -383,6 +393,8 @@ module Cybertrain
           return false if node.nil?
           return true if node.class.name.match?(OUTER_NODES) && !node.name.to_s.match?(OWN_GLOBALS)
           return true if node.is_a?(Prism::CallNode) && outer_call?(node)
+          return true if @objects.routes_constant?(node)
+          return outer_state?(node.parent) if node.is_a?(Prism::ConstantPathNode)
 
           node.compact_child_nodes.any? { |child| outer_state?(child) }
         end

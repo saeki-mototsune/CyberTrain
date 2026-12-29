@@ -276,8 +276,9 @@ The server does not run `config/routes.rb`, so gen copies these into
 <!-- list: points -->
 - **A lambda or a block** (`constraints`, `redirect`, `direct`, `resolve`)
   becomes a method. gen refuses one that reads a variable of the lines around
-  it, `@name` and `$name` too, or calls a method that `config/routes.rb` defines:
-  the server has none of them. Write the value in the block.
+  it, `@name` and `$name` too, or that calls a method or reads a constant which
+  `config/routes.rb` defines: the server has none of them. Write the value in the
+  block, or define the constant in a file that `config/app.rb` requires too.
 - **An object** is made by the server for each request. Write it in the call
   itself, `constraints(PlanConstraint.new(plan: "pro"))`, with literals or
   constants of your application: gen refuses one that a variable or a constant

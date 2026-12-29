@@ -46,6 +46,7 @@ config/routes.rb:2: constraints: the server makes its own Open and has to know w
 config/routes.rb:4: constraints: the server makes its own Open and has to know what this one was given: write Open.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
 config/routes.rb:2: constraints: an object of a class without a name, which the server cannot make: write the class as `class Name` in a file that config/app.rb requires too
 config/routes.rb:2: redirect: an object of a class without a name, which the server cannot make: write the class as `class Name` in a file that config/app.rb requires too
+config/routes.rb:2: constraints: Single.new is private, and the server makes its own Single: write a module with the method instead, and give its name
 router.add_action("GET", "/a", "a") .check_request { |ctx| Open.new.matches?(ctx.request) }
 ok   what an object is besides what it was given
 router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
@@ -89,9 +90,33 @@ constraints: config/routes.rb:2: the block calls later?, a method of config/rout
 constraints: config/routes.rb:3: the block calls made?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
 constraints: config/routes.rb:3: the block reads names, a variable of the lines around it, which the server does not have; write its value in the block
 constraints: config/routes.rb:3: the block calls instance_variable_get, which finds other things in the server; write the value in the block
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads Doors::SHUT, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:2: the block reads LATER, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+redirect: config/routes.rb:3: the block reads NEWS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
 redirect: config/routes.rb:3: the block reads @to, a variable of the lines around it, which the server does not have; write its value in the block
 direct :b: config/routes.rb:4: the block reads @to, a variable of the lines around it, which the server does not have; write its value in the block
 ok   what a block has from the lines around it and the server has not
+constraints: config/routes.rb:2: the block reads it, and as a method of the server it has to name its parameters: ->(request) { ... }
+constraints: config/routes.rb:2: the block reads _1, and as a method of the server it has to name its parameters: ->(request) { ... }
+constraints: config/routes.rb:2: the block reads _2, and as a method of the server it has to name its parameters: ->(request) { ... }
+constraints: config/routes.rb:2: the block reads it, and as a method of the server it has to name its parameters: ->(request) { ... }
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  %w[a].any? { _1 == request.host }
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(it)
+  it.ssl?
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1 }
+def self.route_block_1
+  %w[a].none? { _1 == "a" }
+ok   a block has to name its parameters
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  request.host == Tenant.name && Tenant::HOSTS.include?(request.host)
 router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
 def self.route_block_1(request)
   host = request.host; host == "b"
@@ -156,4 +181,4 @@ ok   what is told, for it differs from CyberTrain 0.6
 /posts/:post_id/comments true  
 /posts/:id false  
 ok   an extension asked for inside another
-14 tests, 0 assertions, 0 failures
+15 tests, 0 assertions, 0 failures

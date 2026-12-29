@@ -34,6 +34,16 @@ module Cybertrain
           end
         end
 
+        # Whether the node reads a constant of config/routes.rb or a file it
+        # draws: gen alone runs those, and the server has no such constant.
+        def routes_constant?(node)
+          return false unless node.is_a?(Prism::ConstantReadNode) ||
+                              (node.is_a?(Prism::ConstantPathNode) && node.parent.nil?)
+
+          @routes_constants ||= @source.files(*ROUTE_FILES).flat_map { |file| constants_in(@source.ruby(file)) }
+          @routes_constants.include?(node.slice.delete_prefix("::").to_sym)
+        end
+
         private
 
         # `Name.new`, with arguments or without.
@@ -114,18 +124,27 @@ module Cybertrain
         def plain?(node)
           case node
           when *PLAIN then true
-          when Prism::ConstantReadNode then !routes_constant?(node.name)
+          when Prism::ConstantReadNode then !routes_constant?(node)
           when Prism::ArrayNode, Prism::HashNode, Prism::KeywordHashNode then node.elements.all? { |each| plain?(each) }
           when Prism::AssocNode then plain?(node.key) && plain?(node.value)
           else false
           end
         end
 
-        # gen alone runs config/routes.rb: the server has no such constant.
-        def routes_constant?(name)
-          @routes_constants ||= @source.files(*ROUTE_FILES).flat_map { |file| nodes(file) }
-                                       .select { |node| written?(node) }.map(&:name)
-          @routes_constants.include?(name)
+        # The constants a file defines outside its classes and modules, and
+        # these, unless the application has a file of that name.
+        def constants_in(node)
+          return [] if node.nil?
+          return own_class(node) if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+
+          (written?(node) ? [node.name] : []) + node.compact_child_nodes.flat_map { |child| constants_in(child) }
+        end
+
+        def own_class(node)
+          return [] unless node.constant_path.is_a?(Prism::ConstantReadNode)
+
+          path = Inflector.underscore(node.name.to_s)
+          @source.files("app/*/#{path}.rb", "app/*/concerns/#{path}.rb", "lib/**/#{path}.rb").empty? ? [node.name] : []
         end
       end
     end

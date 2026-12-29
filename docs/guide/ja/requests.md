@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: c2db8a75e24ef195b7b2264cae183c87be783f525d965572c5b5e9773fc4f77c
+source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
 ---
 # リクエスト
 
@@ -178,7 +178,7 @@ get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id
 サーバーは `config/routes.rb` を実行しないので、gen が次のものを `gen/routes.rb` に写します：
 
 <!-- list: points -->
-- **ラムダとブロック**（`constraints`、`redirect`、`direct`、`resolve`）はメソッドになります。まわりの行の変数（`@name` や `$name` も）を読むものと、`config/routes.rb` で定義したメソッドを呼ぶものは、サーバーにそれらがないので gen が拒否します。値はブロックの中に書いてください。
+- **ラムダとブロック**（`constraints`、`redirect`、`direct`、`resolve`）はメソッドになります。まわりの行の変数（`@name` や `$name` も）を読むものと、`config/routes.rb` で定義したメソッドを呼ぶものや定数を読むものは、サーバーにそれらがないので gen が拒否します。値はブロックの中に書くか、定数を `config/app.rb` も require するファイルで定義してください。
 - **オブジェクト**は、サーバーがリクエストごとに作ります。`constraints(PlanConstraint.new(plan: "pro"))` のように、呼び出しの中に、リテラルかアプリケーションの定数を使って書きます。変数や定数に入れたオブジェクトは、何を渡されたかを gen が知れないので拒否します。
 - **クラス**は、どちらから使うものもサーバーが読み込む必要があります。`lib/` に置き、`config/routes.rb` と `config/app.rb` の両方で require します。後者がないと、ビルドは通りますが、そのルートは 500 を返します。`cybertrain check` が見つけます（`route-unloaded-class`）。
 

@@ -29,9 +29,13 @@ def drawn(body)
     Dir.mkdir("#{root}/config")
     File.write("#{root}/config/routes.rb", "Rails.application.routes.draw do\n#{body}\nend\n")
     begin
+      # Ruby warns of a constant given again, and 3.3 of `it`.
+      verbose, $VERBOSE = $VERBOSE, nil
       load "#{root}/config/routes.rb"
     rescue ArgumentError => e
       return puts(e.message.gsub("#{root}/", ""))
+    ensure
+      $VERBOSE = verbose
     end
   end
   begin
@@ -48,6 +52,7 @@ end
 class Tenant
   def initialize(name, version: 1) = (@name, @version = name, version)
   def matches?(request) = request.host == @name
+  HOSTS = %w[a].freeze
   def self.ours?(request) = request.host == "ours"
 end
 
@@ -111,12 +116,18 @@ class Open
   def matches?(_request) = true
 end
 
+class Single < Open
+  private_class_method :new
+  def self.instance = new
+end
+
 test "what an object is besides what it was given" do
   drawn 'constraints(Listed["a"]) { get "/a", to: "x#y" }'
   drawn 'constraints(Open.new.extend(Shut)) { get "/a", to: "x#y" }'
   drawn "guard = Open.new\ndef guard.matches?(_request) = false\nconstraints(guard) { get \"/a\", to: \"x#y\" }"
   drawn 'constraints(Class.new { def matches?(_request) = true }.new) { get "/a", to: "x#y" }'
   drawn 'get "/a", to: redirect(Class.new { def call(_params, _request) = "/b" }.new)'
+  drawn 'constraints(Single.instance) { get "/a", to: "x#y" }'
   drawn 'constraints(Open.new) { get "/a", to: "x#y" }'
 end
 
@@ -171,12 +182,28 @@ test "what a block has from the lines around it and the server has not" do
   drawn "define_singleton_method(:made?) { true }\nconstraints(->(request) { !made? }) #{route}"
   drawn "names = %w[a]\nconstraints(->(request) do\n  <<~TEXT.include?(request.host)\n    \#{names}\n  TEXT\nend) #{route}"
   drawn "@locked = true\nconstraints(->(request) { !instance_variable_get(:@locked) }) #{route}"
+  ["HOSTS.none?(request.host)", "!defined?(HOSTS)", "!defined?(::HOSTS)", "HOSTS.any? { |host| host == request.host }"].each do |asked|
+    drawn "HOSTS = %w[a]\nconstraints(->(request) { #{asked} }) #{route}"
+  end
+  drawn "class Doors; SHUT = true; end\nconstraints(->(request) { !Doors::SHUT }) #{route}"
+  drawn "constraints(->(request) { !defined?(LATER) }) #{route}\nend\nLATER = true\nbegin"
+  drawn "NEWS = \"/b\"\nget \"/a\", to: redirect { |params| NEWS }"
   drawn "@to = \"/b\"\nget \"/a\", to: redirect { |params| @to }"
   drawn "@to = \"/b\"\nget \"/a\", to: \"a#b\"\ndirect(:b) { |thing| a_path(to: @to) }"
 end
 
+test "a block has to name its parameters" do
+  ["lambda { it.ssl? }", "lambda { _1.ssl? }", "lambda { !_2.ssl? && _1 }", "-> { [it].any? { |one| one.ssl? } }"].each do |given|
+    drawn "constraints(#{given}) { get \"/x\", to: \"x#y\" }"
+  end
+  drawn 'constraints(->(request) { %w[a].any? { _1 == request.host } }) { get "/x", to: "x#y" }'
+  drawn 'constraints(->(it) { it.ssl? }) { get "/x", to: "x#y" }'
+  drawn 'constraints(-> { %w[a].none? { _1 == "a" } }) { get "/x", to: "x#y" }'
+end
+
 test "what only looks like it" do
   route = '{ get "/x", to: "x#y" }'
+  drawn "constraints(->(request) { request.host == Tenant.name && Tenant::HOSTS.include?(request.host) }) #{route}"
   drawn "def host = \"a\"\nconstraints(->(request) { host = request.host; host == \"b\" }) #{route}"
   drawn "def host = \"a\"\nconstraints(->(request) { request.host.match(/(b)/) && $1 == \"b\" && $~ && $stdout }) #{route}"
   drawn "class Guard; def self.host = \"a\"; end\nconstraints(->(request) { request.host == '@x $y host' }) #{route}"

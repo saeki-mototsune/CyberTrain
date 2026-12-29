@@ -66,8 +66,10 @@ module Cybertrain
           write: "`concern :commentable do |options| ... end`"
         define "routes.closure", :rewrite, :S, doc: "cybertrain/generator/route_closures.rb",
           found: "a lambda or a block of the routes that reads a variable (`x`, `@x`, `$x`) of the lines around it, " \
-                 "calls a method of `config/routes.rb`, takes more than plain parameters, or is made of `&:name`",
-          write: "the value itself in the block, and `|params, request|`: it becomes a method of the server"
+                 "calls a method or reads a constant of `config/routes.rb`, takes more than plain named " \
+                 "parameters, or is made of `&:name`",
+          write: "the value itself in the block, and `|params, request|`: it becomes a method of the server; a constant " \
+                 "can move to a file that `config/app.rb` requires too"
         define "routes.encoded_pattern", :rewrite, :S, doc: "cybertrain/cli/port/scan/encoded_text.rb",
           found: "a route that asks for `%40` or another encoded character",
           write: "the character itself, `/@.*/`",

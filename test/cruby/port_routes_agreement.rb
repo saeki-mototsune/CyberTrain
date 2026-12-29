@@ -62,6 +62,15 @@ module RoutesAgreement
     constraints(File.method(:exist?)) { get "a", to: "a#b" }
     hosts = ["a"]\n  constraints(->(r) { hosts.include?(r.host) }) { get "a", to: "a#b" } #> closure
     hosts = ["a"]\n  ours = lambda { |r| hosts.include?(r.host) }\n  get "a", to: "a#b", constraints: ours #> closure
+    HOSTS = %w[a]\n  constraints(->(r) { HOSTS.include?(r.host) }) { get "a", to: "a#b" } #> closure
+    HOSTS = %w[a]\n  constraints(->(r) { !defined?(::HOSTS) }) { get "a", to: "a#b" } #> closure
+    HOSTS = %w[a]\n  hosts = HOSTS\n  constraints(host: HOSTS.first) { get "a", to: "a#b" }
+    HOSTS = %w[a]\n  constraints(->(r) { r.host == "HOSTS" || r.host == Level::HOSTS }) { get "a", to: "a#b" }
+    NEWS = "/b"\n  get "a", to: redirect { |p, _r| NEWS } #> closure
+    constraints(lambda { it.ssl? }) { get "a", to: "a#b" } #> closure
+    constraints(lambda { _1.ssl? }) { get "a", to: "a#b" } #> closure
+    constraints(->(r) { %w[a].any? { _1 == r.host } }) { get "a", to: "a#b" }
+    constraints(->(it) { it.ssl? }) { get "a", to: "a#b" }
     @open = false\n  constraints(->(r) { !@open }) { get "a", to: "a#b" } #> closure
     $open = false\n  constraints(->(r) { !$open }) { get "a", to: "a#b" } #> closure
     constraints(->(r) { @hits ||= 1 }) { get "a", to: "a#b" } #> closure
@@ -205,11 +214,14 @@ module RoutesAgreement
 
   def self.gen_draws?
     Cybertrain::Routes.reset!
+    verbose, $VERBOSE = $VERBOSE, nil
     load File.expand_path("config/routes.rb")
     Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs)
     true
   rescue ArgumentError
     false
+  ensure
+    $VERBOSE = verbose
   end
 end
 

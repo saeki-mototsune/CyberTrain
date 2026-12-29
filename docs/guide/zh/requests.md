@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: c2db8a75e24ef195b7b2264cae183c87be783f525d965572c5b5e9773fc4f77c
+source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
 ---
 # 请求
 
@@ -178,7 +178,7 @@ get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id
 服务器不运行 `config/routes.rb`，所以 gen 把下面这些抄进 `gen/routes.rb`：
 
 <!-- list: points -->
-- **lambda 或块**（`constraints`、`redirect`、`direct`、`resolve`）会成为方法。读取周围各行的变量（包括 `@name` 和 `$name`），或者调用 `config/routes.rb` 中定义的方法，都会被 gen 拒绝，因为服务器没有这些。请把值写在块里。
+- **lambda 或块**（`constraints`、`redirect`、`direct`、`resolve`）会成为方法。读取周围各行的变量（包括 `@name` 和 `$name`），或者调用 `config/routes.rb` 中定义的方法、读取其中定义的常量，都会被 gen 拒绝，因为服务器没有这些。请把值写在块里，或者把常量定义在 `config/app.rb` 也 require 的文件中。
 - **对象**由服务器为每个请求创建。请把它直接写在调用中，`constraints(PlanConstraint.new(plan: "pro"))`，参数用字面量或应用的常量：存放在变量或常量中的对象会被 gen 拒绝，因为它无法知道那个对象得到了什么参数。
 - 上面两者用到的**类**也必须由服务器加载：放进 `lib/`，并在 `config/routes.rb` 和 `config/app.rb` 中都 require 它。没有后者，应用能构建，但该路由响应 500；`cybertrain check` 能发现它（`route-unloaded-class`）。
 
