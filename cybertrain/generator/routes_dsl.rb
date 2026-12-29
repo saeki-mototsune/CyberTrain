@@ -1142,6 +1142,11 @@ module Cybertrain
     @blocks.delete("")
     # What gen says about the routes when it has drawn them (D272).
     @notices = Array.new(0) { "" }
+    # The objects given to `constraints` and `redirect` in a compiled gen, and
+    # what each is ({count_object}); those from before the block being drawn.
+    @objects = []
+    @object_kinds = Array.new(0) { "" }
+    @objects_before = 0
     # Whether the routes are being drawn once more, for another environment.
     @repeated = false
 
@@ -1160,6 +1165,7 @@ module Cybertrain
 
       before = @specs.dup
       jobs = @jobs_page
+      @objects_before = @objects.size
       names = Gen::DrawnEnv.names
       Gen::DrawnEnv.start(names[0])
       mapper = Gen::Mapper.new(@specs)
@@ -1209,6 +1215,7 @@ module Cybertrain
         @specs.clear
         before.each { |spec| @specs << spec }
         Gen::DrawnEnv.start(name)
+        forget_objects
         mapper = Gen::Mapper.new(@specs)
         mapper.instance_eval(&block)
         mapper.settle_names
@@ -1238,6 +1245,7 @@ module Cybertrain
       # Copies: a route drawn now may take the name of one of before.
       before.each { |spec| @specs << spec.dup }
       failure = ""
+      forget_objects
       begin
         mapper = Gen::Mapper.new(@specs)
         mapper.draw_as_before
@@ -1345,6 +1353,27 @@ module Cybertrain
     def self.closures = @closures
     def self.helper_blocks = @blocks
 
+    # How many different objects of a kind ("constraints Level") the routes
+    # have been given, this one among them. They are kept, so that none
+    # begins where another was.
+    # @return [Integer]
+    def self.count_object(object, kind)
+      unless @objects.any? { |known| known.equal?(object) }
+        @objects << object
+        @object_kinds << kind
+      end
+      @object_kinds.count(kind)
+    end
+
+    # Before the block is drawn again: the objects are made again too.
+    def self.forget_objects
+      while @object_kinds.size > @objects_before
+        @objects.pop
+        @object_kinds.pop
+      end
+      nil
+    end
+
     # The name of the method that holds a closure; one of the same text is one.
     def self.record_closure(text)
       at = @closures.index do |known|
@@ -1386,6 +1415,8 @@ module Cybertrain
       @closures.clear
       @blocks.clear
       @notices.clear
+      @objects.clear
+      @object_kinds.clear
       nil
     end
   end

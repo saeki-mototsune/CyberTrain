@@ -73,6 +73,10 @@ module Cybertrain
                                "class as `class Name` in a file that config/app.rb requires too"
         end
         if RUBY_ENGINE == "ruby"
+          unless object.class.respond_to?(:new)
+            raise ArgumentError, "#{place}: #{klass}.new is private, and the server makes its own #{klass}: write a " \
+                                 "module with the method instead, and give its name"
+          end
           return "#{klass}.new" unless RouteClosures.given_something?(object)
 
           # The calls that led here, which name the line of config/routes.rb.
@@ -86,9 +90,11 @@ module Cybertrain
         end
         # It cannot be asked what it was given, and a route with another
         # object's text would be open to others.
-        doubt = RouteFiles.object_doubt(klass, where.start_with?("redirect") ? "redirect" : "constraints")
+        word = where.start_with?("redirect") ? "redirect" : "constraints"
+        doubt = RouteFiles.object_doubt(klass, word, Cybertrain::Routes.count_object(object, "#{word} #{klass}"))
         return "#{klass}.new" if doubt.empty?
 
+        RouteFiles.ask_ruby
         raise ArgumentError, "#{place}: a compiled gen cannot read what #{klass} was given (#{doubt}): run `cybertrain " \
                              "gen` with a ruby (3.2 or later) on PATH"
       end

@@ -51,7 +51,7 @@ TOOL = Cybertrain::CLI::ToolBinary
 # answer, else "yes" or "no".
 class CliToolBinaryStubRunner < Cybertrain::CLI::Build::Runner
   attr_reader :steps, :had_binary
-  attr_accessor :fail_build, :edit, :fresh, :interpreter
+  attr_accessor :fail_build, :edit, :fresh, :interpreter, :by_ruby, :asks
 
   def initialize
     @steps = Array.new(0) { "" }
@@ -60,7 +60,11 @@ class CliToolBinaryStubRunner < Cybertrain::CLI::Build::Runner
     @edit = ""
     @fresh = ""
     @interpreter = ""
+    @by_ruby = ""
+    @asks = false
   end
+
+  def gen_by_ruby(root) = @by_ruby
 
   # "" for the compiled gen; else the command that runs it interpreted.
   def gen_interpreter(root)
@@ -69,6 +73,10 @@ class CliToolBinaryStubRunner < Cybertrain::CLI::Build::Runner
 
   def run_step(root, command)
     @steps << command
+    if @asks && command.start_with?("./build/bin/gen")
+      File.write("#{root}/build/gen-asks-ruby", "")
+      return false
+    end
     ["gen", "db"].each do |tool|
       next unless command == "SPIN_DEBUG=1 spin build #{tool}"
 
@@ -536,6 +544,9 @@ test "routes with a block of the server's are drawn by CRuby" do
     "constraints($strict) do" => true, "with_options(constraints: Foo::STRICT) do" => true,
     "get \"/a\", to: redirect(Mover[1])" => true, "get \"/a\", to: redirect(Mover::NEWS)" => true,
     "get \"/a\", constraints:\n Foo.new(3)" => true, "get \"/a\", constraints: Foo.new, to: \"b#c\"" => false,
+    "constraints(Foo.new do |foo|" => true, "scope constraints: Foo.new do" => false,
+    "constraints(Strict) { }; Strict = Foo.new(3)" => true, "constraints(Strict) { }\n Strict = Foo.new(3)" => true,
+    "get \"/a\", to:redirect(Mover.new(3))" => true, "get \"/a\", to: :redirect, via: :get" => false,
     "constraints(::Foo.new()) do" => false, "get \"/redirect\", to: \"redirect#show\"" => false,
     "resource :redirect, only: :new" => false, "get \"/a\", to: redirect { \"/x\" }" => false,
     "get \"/a\", to: redirect(Mover.new, status: 302)" => false,
@@ -563,6 +574,21 @@ test "routes with a block of the server's are drawn by CRuby" do
   runner.fail_build = true
   assert !Cybertrain::CLI::Build.run_tool(APP, "gen", "", runner), "no gen"
   File.delete("#{APP}/config/routes/api.rb")
+  # An object that no line shows: the compiled gen asks for a Ruby.
+  write("#{APP}/config/routes.rb", "scope(Shared.options) do\n")
+  Cybertrain::CLI::Templates.mkdir_p("#{APP}/build")
+  runner = CliToolBinaryStubRunner.new
+  runner.fresh = "yes"
+  runner.asks = true
+  runner.by_ruby = "ruby -I'/fw' bin/gen.rb"
+  assert Cybertrain::CLI::Build.run_tool(APP, "gen", "--embed-views", runner)
+  assert_equal ["fresh? gen", "./build/bin/gen --embed-views", "ruby -I'/fw' bin/gen.rb --embed-views"], runner.steps
+  runner = CliToolBinaryStubRunner.new
+  runner.fresh = "yes"
+  runner.asks = true
+  assert !Cybertrain::CLI::Build.run_tool(APP, "gen", "", runner), "no Ruby"
+  assert_equal ["fresh? gen", "./build/bin/gen"], runner.steps
+  assert !File.exist?("#{APP}/build/gen-asks-ruby"), "asked once"
   write("#{APP}/config/routes.rb", "# routes\n")
 end
 

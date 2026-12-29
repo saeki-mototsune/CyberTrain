@@ -8,4 +8,5 @@ ok   request checks: subdomain and a constraint object
 ok   Request#host, #domain and #subdomain
 ok   what a compiled gen knows an object was given
 ok   an object that the routes' files do not show is refused
-10 tests, 82 assertions, 0 failures
+ok   an object more than the routes' files show is refused, and the same one twice is one
+11 tests, 99 assertions, 0 failures

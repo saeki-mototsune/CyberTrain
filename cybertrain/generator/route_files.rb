@@ -286,7 +286,7 @@ module Cybertrain
       # What of the routes' source a compiled gen has no way to read: a
       # lambda, a block with arguments, a Method. And an object, by
       # {given_lines}.
-      BLOCK = /->|\b(?:lambda|proc)\b|\bProc\.new\b|\.method\(|\b(?:redirect|direct|resolve)\b.*(?:\{|do)\s*\|/
+      BLOCK = /->|\b(?:lambda|proc)\b|\bProc\.new\b|\.method\(|\b(?:redirect|direct|resolve)\b.*(?:\{|do)\s*\||\b_1\b/
 
       # What `constraints` and `redirect` may be given, and every gen draws
       # it: a Hash, a text, the name of a class, and `Name.new` without
@@ -296,6 +296,13 @@ module Cybertrain
                (?:[{"']|:?\w+\s*=>|\w+:(?!:)|
                   (?:::)?(?:[A-Z]\w*::)*(?:[A-Z]\d*|[A-Z]\w*[a-z]\w*)(?:\.new(?:\(\s*\))?)?
                   (?=\s*(?:[,)}\];]|do\b|if\b|unless\b)|[ \t]*(?:\#[^\n]*)?\n(?!\s*[.&])))/x
+      # `(Name.new do`, whose block is the object's and says what it holds.
+      # After an option it is so only inside a call's parentheses: in `scope
+      # constraints: Name.new do` it is the scope's.
+      BLOCK_OF_OBJECT = /\A(\s*\(|["']?\s*(?:=>|:(?!:)))\s*(?:::)?[A-Z][\w:]*\.new(?:\(\s*\))?\s*do\b/
+      # `Strict = `: such a name may hold an object, however it is written.
+      ASSIGNED = /(?:\A|;)\s*((?:[A-Z]\w*::)*[A-Z]\w*)\s*=(?![=~>])/
+      NAMED = /\A["']?\s*(?::|=>|\()?\s*(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)(?!\w|::|\.new\b)/
       # Options that another file writes.
       ELSEWHERE = /\*\*\s*(?:::)?[A-Z]/
       # The class of such a `Name.new`.
@@ -308,11 +315,24 @@ module Cybertrain
       # @param root [String]
       # @return [Boolean]
       def self.blocks?(root)
-        paths_in(root).any? do |path|
-          text = code_of(path)
+        texts = paths_in(root).map { |path| code_of(path) }
+        held = assigned(texts)
+        texts.any? do |text|
           text.split("\n").any? { |line| line.match?(BLOCK) } ||
-            !doubtful_line(text, "constraints").zero? || !doubtful_line(text, "redirect").zero?
+            !doubtful_line(text, "constraints", held).zero? || !doubtful_line(text, "redirect", held).zero?
         end
+      end
+
+      # The constants that the texts define with `=`.
+      def self.assigned(texts)
+        out = Array.new(0) { "" }
+        texts.each do |text|
+          text.split("\n").each do |line|
+            name = line[ASSIGNED, 1].to_s
+            out << name unless name.empty?
+          end
+        end
+        out
       end
 
       def self.paths_in(root)
@@ -328,8 +348,8 @@ module Cybertrain
       end
 
       # What stands behind each `word` (`constraints`, `redirect`) of a text,
-      # after the line it is on ("12\t"); not where it is part of a path, a
-      # target or a longer name.
+      # after the line it is on ("12\t", "12(\t" in a call's parentheses); not
+      # where it is part of a path, a target or a longer name.
       def self.given_lines(text, word)
         out = Array.new(0) { "" }
         at = text.index(word)
@@ -338,19 +358,45 @@ module Cybertrain
           before = at.zero? ? "" : text[at - 1, 1].to_s
           after = text[stop, 1].to_s
           named = before.match?(/\w/) || after.match?(/[\w?!]/)
-          written = word == "redirect" && (before.match?(/["'\/#:]/) || !after.match?(/[\s(,]/))
-          out << "#{text[0, at].to_s.count("\n") + 1}\t#{text[stop, 400]}" unless named || written
+          # `to:redirect(...)` is a call, `:redirect` a name.
+          written = word == "redirect" &&
+                    (before.match?(/["'\/#]/) || (before == ":" && after != "(") || !after.match?(/[\s(,]/))
+          unless named || written
+            above = text[0, at].to_s
+            out << "#{above.count("\n") + 1}#{"(" if in_call?(above)}\t#{text[stop, 400]}"
+          end
           at = text.index(word, stop)
         end
         out
       end
 
+      # Whether the statement that a text ends in has a parenthesis open.
+      def self.in_call?(text)
+        lines = "#{text} ".split("\n")
+        open = 0
+        at = lines.size - 1
+        while at >= 0
+          open += lines[at].count("(") - lines[at].count(")")
+          return true if open > 0
+
+          at -= 1
+          break unless at >= 0 && lines[at].match?(/[,(]\s*\z/)
+        end
+        false
+      end
+
       # The first line whose `word` is given what is not sure to be drawn as it
       # is without a Ruby, 0 for none.
-      def self.doubtful_line(text, word)
+      # @param held [Array<String>] the constants that may hold an object
+      def self.doubtful_line(text, word, held)
         given_lines(text, word).each do |given|
-          rest = given[given.index("\t").to_i + 1, given.size].to_s
-          next if rest.match?(GIVEN) || (word == "redirect" && rest.match?(/\A\s*do\b/))
+          tab = given.index("\t").to_i
+          rest = given[tab + 1, given.size].to_s
+          own = rest[BLOCK_OF_OBJECT, 1].to_s
+          name = "::#{rest[NAMED, 1]}"
+          known = rest.match?(GIVEN) && held.none? { |other| name.end_with?("::#{other}") } &&
+                  (own.empty? || (!own.include?("(") && given[tab - 1, 1] != "("))
+          next if known || (word == "redirect" && rest.match?(/\A\s*do\b/))
 
           return given.to_i
         end
@@ -360,24 +406,47 @@ module Cybertrain
       # Why a compiled gen cannot say that an object it has is `klass.new`,
       # "" when it can: the files give `word` nothing else than what GIVEN
       # says, no options from elsewhere (`**OPTIONS`), and `klass.new` is
-      # among it.
+      # written as often as there are objects of it: one more comes from a
+      # place that they do not show (`scope Shared.options`).
       # @param klass [String]
       # @param word [String] "constraints" or "redirect"
+      # @param objects [Integer] how many of the class gen was given so far
       # @return [String]
-      def self.object_doubt(klass, word)
-        shown = false
-        sources.each do |path|
-          text = code_of(path)
-          line = doubtful_line(text, word)
+      def self.object_doubt(klass, word, objects)
+        shown = 0
+        texts = sources.map { |path| code_of(path) }
+        held = assigned(texts)
+        sources.each_with_index do |path, i|
+          text = texts[i]
+          line = doubtful_line(text, word, held)
           line = text[0, text.index(ELSEWHERE).to_i].to_s.count("\n") + 1 if line.zero? && text.match?(ELSEWHERE)
           return "#{path.delete_prefix("./")}:#{line}" unless line.zero?
 
           given_lines(text, word).each do |given|
-            name = given[given.index("\t").to_i + 1, given.size].to_s[MADE, 1].to_s
-            shown = true if !name.empty? && (name == klass || klass.end_with?("::#{name}"))
+            shown += 1 if given[given.index("\t").to_i + 1, given.size].to_s[MADE, 1].to_s == klass
           end
         end
-        shown ? "" : "#{DIR}.rb"
+        shown >= objects ? "" : "#{DIR}.rb"
+      end
+
+      # Written by a compiled gen that refuses an object: Build.run_tool then
+      # runs gen under CRuby, which can ask it.
+      ASKS_RUBY = "build/gen-asks-ruby".freeze
+
+      def self.ask_ruby
+        File.write(ASKS_RUBY, "") if in_gen? && Dir.exist?("build")
+        nil
+      end
+
+      # Whether gen has just asked for a Ruby, which it is asked once.
+      # @param root [String]
+      # @return [Boolean]
+      def self.asked_ruby?(root)
+        path = "#{root}/#{ASKS_RUBY}"
+        return false unless File.file?(path)
+
+        File.delete(path)
+        true
       end
 
       @sources = Array.new(0) { "" }

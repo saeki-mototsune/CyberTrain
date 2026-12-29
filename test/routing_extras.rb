@@ -179,9 +179,9 @@ end
 
 # A compiled gen cannot ask an object what it was given: it takes one when
 # all that the routes' files give is `Name.new`.
-def doubt_of(line, klass = "Level", word = "constraints")
+def doubt_of(line, klass = "Level", word = "constraints", objects = 1)
   routes_text("# constraints(Level.new(9))\nx = 1\n#{line}\n")
-  Cybertrain::Gen::RouteFiles.object_doubt(klass, word).delete_prefix(ROUTES_TEXT)
+  Cybertrain::Gen::RouteFiles.object_doubt(klass, word, objects).delete_prefix(ROUTES_TEXT)
 end
 
 test "what a compiled gen knows an object was given" do
@@ -189,20 +189,32 @@ test "what a compiled gen knows an object was given" do
    "get \"/a\", :constraints => ::Level.new", "constraints(Level.new) { |map| map.get :a }",
    "constraints(subdomain: \"a\") { get :a, constraints: Level.new }",
    "constraints Admin do\n  constraints: Level.new, # why\n  to: x",
-   "get \"/a\", to: redirect(target), constraints: Level.new"].each do |line|
+   "get \"/a\", to: redirect(target), constraints: Level.new", "get(\"/a\"); scope constraints: Level.new do",
+   "scope \"/a\",\n  constraints: Level.new do", "constraints(LevelTwo) { get :b, constraints: Level.new }\nLevel2 = 1"].each do |line|
     assert_equal "#{line}: ", "#{line}: #{doubt_of(line)}"
   end
   ["(Level.new 3)", "Level.new 3", "Level.new(low: 3)", "Level[3]", "Level::STRICT", "Level.strict", "Level.of(\"pro\")",
    "((Level.new 3))", "Level.new.with(plan: 1)", "Level.new\n  .with(3)", "@strict", "$strict", "strict", "STRICT",
-   "a ? Level.new : Level.new(3)", "\n  Level.new(3)", "[Level.new(3)].first"].each do |given|
+   "a ? Level.new : Level.new(3)", "Strict; Strict = Level.new(3)", "Level::Strict\n  Strict = new(3)",
+   "Level::Strict\nLevel::Strict = 1", "\n  Level.new(3)", "[Level.new(3)].first"].each do |given|
     line = "scope(constraints: Level.new) { get :a }; get :b, constraints: #{given}"
     assert_equal "#{given} :3", "#{given} #{doubt_of(line)}"
   end
+  # A block of the object's own.
+  ["constraints(Level.new do |l|", "constraints (Level.new() do |l|", "scope(constraints: Level.new do |l|",
+   "scope(\"/a\",\n  :constraints => Level.new do |l|"].each do |line|
+    assert_equal "#{line} true", "#{line} #{doubt_of(line).match?(/\A:[34]\z/)}"
+  end
   # Another object than the files show, or options of another file.
   assert_equal "config/routes.rb", doubt_of("constraints(Level.new) { get :a }", "Tier")
-  assert_equal "", doubt_of("constraints(Level.new) { get :a }", "Api::Level")
+  assert_equal "config/routes.rb", doubt_of("constraints(Level.new) { get :a }", "Api::Level")
+  assert_equal "", doubt_of("constraints(Api::Level.new) { get :a }", "Api::Level")
+  assert_equal "", doubt_of("constraints(Level.new) { get :a, constraints: Level.new }", "Level", "constraints", 2)
+  assert_equal "config/routes.rb",
+               doubt_of("constraints(Level.new) { get :a }\nget :b, Shared::OPTS", "Level", "constraints", 2)
   assert_equal ":4", doubt_of("constraints(Level.new) { get :a }\nscope(**Shared::OPTIONS) { }")
   assert_equal "", doubt_of("get \"/redirect\", to: redirect(Mover.new, status: 302)", "Mover", "redirect")
+  assert_equal ":3", doubt_of("get \"/a\", to: redirect(Mover.new); get \"/b\", to:redirect(Mover.new(3))", "Mover", "redirect")
   ["Mover[1]", "Mover::NEWS", "Mover.new(1)", "target"].each do |given|
     line = "get \"/a\", to: redirect(Mover.new); get \"/b\", to: redirect(#{given})"
     assert_equal "#{given} :3", "#{given} #{doubt_of(line, "Mover", "redirect")}"
@@ -224,6 +236,36 @@ test "an object that the routes' files do not show is refused" do
   end
   assert_includes message, "constraints: "
   assert_includes message, "Tier"
+  File.delete(ROUTES_TEXT)
+end
+
+def drawn_with(text, &block)
+  routes_text(text)
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw(&block)
+  ""
+rescue ArgumentError => e
+  e.message
+end
+
+# What another file writes: the text says `Tier.new` once, and gen is given two.
+module SharedTier
+  def self.made = Tier.new(3)
+end
+
+test "an object more than the routes' files show is refused, and the same one twice is one" do
+  text = "constraints(Tier.new) { }\nget \"/b\", SharedTier.opts\n"
+  message = drawn_with(text) do
+    constraints(Tier.new) { get "/a", to: "x#y" }
+    scope(constraints: SharedTier.made) { get "/b", to: "x#y" }
+  end
+  assert_includes message, "constraints: "
+  assert_includes message, "given"
+  message = drawn_with(text) do
+    resources :a, :b, constraints: Tier.new, only: :index
+  end
+  # Drawn a second time to compare the helpers: still one object.
+  assert_equal "", RUBY_ENGINE == "ruby" ? "" : message
   File.delete(ROUTES_TEXT)
 end
 
