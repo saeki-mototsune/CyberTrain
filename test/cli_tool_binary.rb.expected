@@ -32,4 +32,4 @@ run:  cd dist && ./shop migrate && ./shop
 ok   build, test and server after db migrate run gen as it is, until a file gen is compiled from changes
 warning: gen/views.rb and gen/public.rb still hold what was embedded; run spin run gen
 ok   cybertrain build stops at a gen that cannot be built, and still restores the embedded tables
-20 tests, 242 assertions, 0 failures
+20 tests, 251 assertions, 0 failures
