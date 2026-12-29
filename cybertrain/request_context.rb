@@ -76,17 +76,33 @@ module Cybertrain
     # asked before the Router has put them together, and gets them put
     # together for itself.
     # @return [Params]
-    # @raise [QueryInvalid] when they cannot be read (a 400 unless rescued)
+    # @raise [QueryInvalid] when they cannot be read (a 400 unless rescued):
+    #   on each read, as `params` of the controller
     # @api public
     def params
       context = @context__request
-      return context.params unless context.nil? || context.params.empty?
+      return sent_params__request.dup if context.nil?
+
+      context.check_params__request
+      return context.params unless context.params.empty?
+
+      out = sent_params__request.dup
+      context.fill_path_params__routes(out)
+      out
+    end
+
+    # The query string's parameters and the body's over them, put together
+    # once however many constraints ask; who hands them on copies them.
+    # @api private
+    def sent_params__request
+      sent = @sent_params__request
+      return sent unless sent.nil?
 
       out = query_parameters
       Query.parse_valid(out, utf8_body) if form?
       Multipart.fill(out, multipart_form) if multipart?
       JsonBody.fill(out, self) if json?
-      context.fill_path_params__routes(out) unless context.nil?
+      @sent_params__request = out
       out
     end
 

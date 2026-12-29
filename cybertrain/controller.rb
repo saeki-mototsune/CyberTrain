@@ -1443,22 +1443,8 @@ module Cybertrain
     # @raise [QueryInvalid] for a JSON body the router could not take
     # @api public
     def params
-      unless @ctx.params_error_class.empty?
-        Controller.raise_params_error(@ctx.params_error_class, @ctx.params_error_message)
-      end
+      @ctx.check_params__request
       @params
-    end
-
-    # Raises the JSON body's error the Router kept (Context#params_error_class),
-    # as its own class: one `when` a class (NOTES rules 47 and 54).
-    def self.raise_params_error(class_name, message)
-      case class_name
-      when "Cybertrain::QueryMalformed" then raise QueryMalformed, message
-      when "Cybertrain::QueryTooDeep" then raise QueryTooDeep, message
-      when "Cybertrain::QueryTooMany" then raise QueryTooMany, message
-      when "Cybertrain::QueryLimitExceeded" then raise QueryLimitExceeded, message
-      else raise QueryInvalid, message
-      end
     end
 
     # The action being run, by its route name: `"show"`, and `"new"` for

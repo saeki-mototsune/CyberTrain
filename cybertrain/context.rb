@@ -36,8 +36,9 @@ module Cybertrain
     attr_accessor :forgery_failed
     # A JSON body that the Router could not take into params (JsonBody
     # raised a QueryInvalid): the exception's class name and message, `""`
-    # when the body parsed or there was none. Controller#params raises it,
-    # where the action's rescue_from sees it (docs/design.md D162).
+    # when the body parsed or there was none. Controller#params and
+    # Request#params raise it (#check_params__request), where the action's
+    # rescue_from sees it (docs/design.md D162).
     attr_accessor :params_error_class, :params_error_message
     # The AgentCall of a request a program makes for a user, set by what
     # sends it to the Router; nil for a browser's.
@@ -64,6 +65,21 @@ module Cybertrain
       @agent_call = nil
       @taken_route = nil
       request.context__request = self
+    end
+
+    # Raises the JSON body's error the Router kept, as its own class: one
+    # `when` a class (NOTES rules 47 and 54).
+    # @api private
+    def check_params__request
+      message = @params_error_message
+      case @params_error_class
+      when "" then nil
+      when "Cybertrain::QueryMalformed" then raise QueryMalformed, message
+      when "Cybertrain::QueryTooDeep" then raise QueryTooDeep, message
+      when "Cybertrain::QueryTooMany" then raise QueryTooMany, message
+      when "Cybertrain::QueryLimitExceeded" then raise QueryLimitExceeded, message
+      else raise QueryInvalid, message
+      end
     end
 
     # Puts what the route gives into out: its defaults, the extension of the

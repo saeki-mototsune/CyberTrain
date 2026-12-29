@@ -308,6 +308,50 @@ test "params and session while a route's constraint is asked" do
   assert_raises(Cybertrain::QueryInvalid) { router.call(bad) }
 end
 
+test "request.params in an action raises the error of a JSON body that cannot be read" do
+  type = { "content-type" => "application/json" }
+  said = Array.new(0) { "" }
+  router = Cybertrain::Router.new
+  router.post("/a/:id") do |c|
+    2.times do
+      said << "read #{c.request.params[:q]}"
+    rescue Cybertrain::QueryMalformed => e
+      said << e.message
+    end
+    c.response.body = "handled"
+  end
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("POST", "/a/1?q=2", type, "{"))
+  router.call(ctx)
+  assert_equal ["request body is not valid JSON", "request body is not valid JSON"], said
+  assert_equal "handled", ctx.response.body
+  router.call(Cybertrain::Context.new(Cybertrain::Request.new("POST", "/a/1?q=2", type, "{\"q\":3}")))
+  assert_equal "read 3", said.last
+end
+
+test "the constraints of several routes read a body that is put together once" do
+  type = { "content-type" => "application/json" }
+  seen = Array.new(0) { "" }
+  router = Cybertrain::Router.new
+  router.post("/a/:id") { |c| c.response.body = "one" }.check_request do |c|
+    asked = c.request.params
+    seen << "#{asked[:id]} #{asked[:slug].inspect} #{asked[:user][:name]}"
+    asked[:user][:name] = "changed"
+    asked[:extra] = "1"
+    false
+  end
+  router.post("/a/:slug") { |c| c.response.body = "two #{c.params[:user][:name]}" }.check_request do |c|
+    asked = c.request.params
+    seen << "#{asked[:id]} #{asked[:slug]} #{asked[:user][:name]} #{asked[:extra].inspect}"
+    true
+  end
+  request = Cybertrain::Request.new("POST", "/a/x", type, "{\"id\":5,\"user\":{\"name\":\"ann\"}}")
+  ctx = Cybertrain::Context.new(request)
+  router.call(ctx)
+  assert_equal ["x nil ann", "5 x ann nil"], seen
+  assert_equal "two ann", ctx.response.body
+  assert request.sent_params__request.equal?(request.sent_params__request), "put together once"
+end
+
 test "path_parameters, filtered_parameters and cookies come from the request's context" do
   r = rails_request({ "cookie" => "theme=dark; n=a%20b" }, target: "/articles/3?password=p&user[token]=t&page=2")
   assert r.path_parameters.empty?
