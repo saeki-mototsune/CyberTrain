@@ -1,8 +1,8 @@
 ---
-source_sha256: f87ac2e64b70e4a7eb7512250ee575d152391641130344e9cb0d65297e5427f1
-description: "cybertrain generate にジェネレータを追加する gem を書き、spin パッケージと組にする方法。登録に使うファイル名、基底クラス、対応するバージョン、見つけ方。"
+source_sha256: b5cb0327eaf6d10ac85a3dff1f65f99a32f8aadc21a781de489b32a8debbdc6f
+description: "spin パッケージか gem から cybertrain generate にジェネレータを追加する方法。登録に使うファイル名、基底クラス、対応するバージョン、見つけ方。"
 ---
-# gem のジェネレータ
+# spin パッケージと gem のジェネレータ
 
 `cybertrain generate NAME` は、アプリケーションの spin パッケージとインストールされた gem が持つジェネレータも実行します。このページは、それを使う人と書く人のためのものです。書く場合は、生成されるファイルが呼び出すコードを持つ spin パッケージと組にするのが普通です。
 
@@ -60,7 +60,7 @@ cybertrain generate payments LineItem
 
 ## 二つのパッケージ
 
-アプリケーションは Spinel がコンパイルし、`cybertrain` コマンドは Ruby で動きます。そのため CyberTrain 向けのライブラリは二つの部分からなります。リポジトリは一つでも二つでもかまいません。
+アプリケーションは Spinel がコンパイルし、`cybertrain` コマンドは Ruby で動きます。そのため、ジェネレータを gem に置く CyberTrain 向けのライブラリは二つの部分からなります。リポジトリは一つでも二つでもかまいません。
 
 | | `spinel-my-lib` | `my-gem` |
 |---|---|---|
