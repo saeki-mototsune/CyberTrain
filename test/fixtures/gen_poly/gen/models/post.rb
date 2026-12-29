@@ -175,6 +175,9 @@ class Post < Cybertrain::Model
     @title
   end
 
+  association_link__assoc("comments", :many, "commentable_id", back: "commentable", null: false, dependent: :destroy, type: "commentable_type", type_value: "Post")
+  association_link__assoc("note", :one, "notable_id", back: "notable", dependent: :nullify, type: "notable_type", type_value: "Post", validate: false)
+
   def initialize(attrs = {})
     super()
     @title = ""
@@ -225,6 +228,9 @@ class Post < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :note then self.note = value if parent_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -386,15 +392,86 @@ class Post < Cybertrain::Model
 
   def note
     return @note_record if @note_loaded
+    return nil if @id == 0
 
     found = Note.find_by(notable_type: "Post", notable_id: @id)
     found.notable_preload!(self) unless found.nil?
     found
   end
 
+  def note=(record)
+    raise ArgumentError, "note= takes Note (or nil)" unless record.nil? || record.is_a?(Note)
+
+    replace_one__assoc("note", self.note, record, true)
+    note_preload!(record)
+  end
+
+  def new_note__assoc(attrs)
+    rel = NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id)
+    rel.association_owner!(self, "note", false)
+    rel.association_inverse!("notable")
+    rel.made__assoc(attrs)
+  end
+
+  def build_note(attrs = {}, &blk)
+    old = self.note
+    record = new_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("note", old, record, false)
+    note_preload!(record)
+    record
+  end
+
+  def create_note(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.note
+    record = new_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("note", old, record, false)
+    note_preload!(record)
+    record
+  end
+
+  def create_note!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.note
+    record = new_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("note", old, record, false)
+    note_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_note
+    reset_note
+    self.note
+  end
+
+  def reset_note
+    @note_loaded = false
+    @note_record = nil
+    nil
+  end
+
   def note_preload!(found)
     @note_record = found
     @note_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "note" then @note_loaded ? @note_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "note" then note_preload!(record) if record.nil? || record.is_a?(Note)
+    end
     nil
   end
 
@@ -464,13 +541,17 @@ class Post < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).where(id: id).destroy_all
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

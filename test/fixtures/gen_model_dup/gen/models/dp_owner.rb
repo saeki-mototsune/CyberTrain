@@ -128,6 +128,8 @@ class DpOwner < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("dp_notes", :many, "dp_owner_id", back: "dp_owner")
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -174,6 +176,8 @@ class DpOwner < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
+    when :dp_notes then self.dp_notes.replace(value) if records_value__assoc?(value)
+    when :dp_note_ids then self.dp_note_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -375,13 +379,17 @@ class DpOwner < Cybertrain::Model
 
   def dp_note_ids = self.dp_notes.ids
 
-  def collection_delete__assoc(name, id)
+  def dp_notes=(records)
+    self.dp_notes.replace(records)
+  end
+
+  def dp_note_ids=(value)
+    self.dp_notes.replace(DpNoteRelation.new("dp_notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "dp_notes"
-      DpNoteRelation.new("dp_notes").where(dp_owner_id: @id).where(id: id).update_all(dp_owner_id: nil)
-      @dp_notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "dp_notes" then @dp_notes_preloaded = nil
     end
     nil
   end

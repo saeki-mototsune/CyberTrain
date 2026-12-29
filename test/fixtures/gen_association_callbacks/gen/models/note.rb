@@ -286,6 +286,11 @@ class Note < ApplicationRecord
     @creator_id
   end
 
+  association_link__assoc("writer", :parent, "writer_id", validate: false)
+  association_link__assoc("creator", :parent, "creator_id", validate: false)
+  association_link__assoc("tags", :many, "note_id", back: "note", dependent: :destroy)
+  association_link__assoc("marks", :many, "note_id", back: "note", dependent: :destroy)
+
   def initialize(attrs = {})
     super()
     @title = nil
@@ -368,6 +373,10 @@ class Note < ApplicationRecord
     when :creator_id then @creator_id = Cybertrain::Cast.int_or_nil(value)
     when :writer then self.writer = value if parent_value__assoc?(value)
     when :creator then self.creator = value if parent_value__assoc?(value)
+    when :tags then self.tags.replace(value) if records_value__assoc?(value)
+    when :marks then self.marks.replace(value) if records_value__assoc?(value)
+    when :tag_ids then self.tag_ids = value
+    when :mark_ids then self.mark_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -575,8 +584,8 @@ class Note < ApplicationRecord
 
   def writer
     require_attribute!("writer_id")
+    return @writer_record if @writer_loaded && @writer_loaded_key == Cybertrain::Cast.int(@writer_id)
     return nil if @writer_id.nil?
-    return @writer_record if @writer_loaded && @writer_loaded_key == @writer_id
 
     @writer_record = Writer.find_by(id: @writer_id)
     @writer_loaded = true
@@ -587,8 +596,49 @@ class Note < ApplicationRecord
   def writer=(record)
     raise ArgumentError, "writer= takes Writer (or nil)" unless record.nil? || record.is_a?(Writer)
 
-    write_attribute(:writer_id, record.nil? ? nil : record.id)
+    write_attribute(:writer_id, record.nil? || record.id == 0 ? nil : record.id)
     writer_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_writer__assoc(attrs)
+    rel = WriterRelation.new("writers")
+    rel.made__assoc(attrs)
+  end
+
+  def build_writer(attrs = {}, &blk)
+    record = new_writer__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.writer = record
+    record
+  end
+
+  def create_writer(attrs = {}, &blk)
+    record = new_writer__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.writer = record
+    record
+  end
+
+  def create_writer!(attrs = {}, &blk)
+    record = new_writer__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.writer = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_writer
+    reset_writer
+    self.writer
+  end
+
+  def reset_writer
+    @writer_loaded = false
+    @writer_record = nil
+    nil
   end
 
   def writer_preload!(found)
@@ -600,8 +650,8 @@ class Note < ApplicationRecord
 
   def creator
     require_attribute!("creator_id")
+    return @creator_record if @creator_loaded && @creator_loaded_key == Cybertrain::Cast.int(@creator_id)
     return nil if @creator_id.nil?
-    return @creator_record if @creator_loaded && @creator_loaded_key == @creator_id
 
     @creator_record = Writer.find_by(id: @creator_id)
     @creator_loaded = true
@@ -612,8 +662,49 @@ class Note < ApplicationRecord
   def creator=(record)
     raise ArgumentError, "creator= takes Writer (or nil)" unless record.nil? || record.is_a?(Writer)
 
-    write_attribute(:creator_id, record.nil? ? nil : record.id)
+    write_attribute(:creator_id, record.nil? || record.id == 0 ? nil : record.id)
     creator_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_creator__assoc(attrs)
+    rel = WriterRelation.new("writers")
+    rel.made__assoc(attrs)
+  end
+
+  def build_creator(attrs = {}, &blk)
+    record = new_creator__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.creator = record
+    record
+  end
+
+  def create_creator(attrs = {}, &blk)
+    record = new_creator__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.creator = record
+    record
+  end
+
+  def create_creator!(attrs = {}, &blk)
+    record = new_creator__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.creator = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_creator
+    reset_creator
+    self.creator
+  end
+
+  def reset_creator
+    @creator_loaded = false
+    @creator_record = nil
+    nil
   end
 
   def creator_preload!(found)
@@ -648,6 +739,21 @@ class Note < ApplicationRecord
 
   def marks_preload!(records)
     @marks_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "writer" then @writer_loaded && @writer_loaded_key == Cybertrain::Cast.int(@writer_id) ? @writer_record : nil
+    when "creator" then @creator_loaded && @creator_loaded_key == Cybertrain::Cast.int(@creator_id) ? @creator_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "writer" then writer_preload!(record) if record.nil? || record.is_a?(Writer)
+    when "creator" then creator_preload!(record) if record.nil? || record.is_a?(Writer)
+    end
     nil
   end
 
@@ -727,18 +833,28 @@ class Note < ApplicationRecord
 
   def tag_ids = self.tags.ids
 
+  def tags=(records)
+    self.tags.replace(records)
+  end
+
+  def tag_ids=(value)
+    self.tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def mark_ids = self.marks.ids
 
-  def collection_delete__assoc(name, id)
+  def marks=(records)
+    self.marks.replace(records)
+  end
+
+  def mark_ids=(value)
+    self.marks.replace(MarkRelation.new("marks").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "tags"
-      TagRelation.new("tags").where(note_id: @id).where(id: id).destroy_all
-      @tags_preloaded = nil
-    when "marks"
-      MarkRelation.new("marks").where(note_id: @id).where(id: id).destroy_all
-      @marks_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "tags" then @tags_preloaded = nil
+    when "marks" then @marks_preloaded = nil
     end
     nil
   end

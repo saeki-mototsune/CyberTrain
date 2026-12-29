@@ -8,6 +8,7 @@ class LikeRelation < Cybertrain::Relation
   def same_relation = LikeRelation.new(@table)
   def build_record(attrs) = Like.new(attrs)
   def record_class_name = "Like"
+  def typed_record__assoc(record) = record.is_a?(Like) ? record : nil
   def check_include(path) = LikeRelation.check_include_path(path)
   def join_through(path, kind) = LikeRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -149,6 +150,7 @@ class Like < Cybertrain::Model
     @who
   end
 
+  association_link__assoc("comment", :parent, "comment_id", null: false, validate: false)
   validates_foreign_key :comment_id
 
   def initialize(attrs = {})
@@ -400,14 +402,68 @@ class Like < Cybertrain::Model
   def comment=(record)
     raise ArgumentError, "comment= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
 
-    write_attribute(:comment_id, record.nil? ? nil : record.id)
+    write_attribute(:comment_id, record.nil? || record.id == 0 ? nil : record.id)
     comment_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_comment__assoc(attrs)
+    rel = CommentRelation.new("comments")
+    rel.made__assoc(attrs)
+  end
+
+  def build_comment(attrs = {}, &blk)
+    record = new_comment__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.comment = record
+    record
+  end
+
+  def create_comment(attrs = {}, &blk)
+    record = new_comment__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.comment = record
+    record
+  end
+
+  def create_comment!(attrs = {}, &blk)
+    record = new_comment__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.comment = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_comment
+    reset_comment
+    self.comment
+  end
+
+  def reset_comment
+    @comment_loaded = false
+    @comment_record = nil
+    nil
   end
 
   def comment_preload!(found)
     @comment_record = found
     @comment_loaded = true
     @comment_loaded_key = @comment_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "comment" then @comment_loaded && @comment_loaded_key == @comment_id ? @comment_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "comment" then comment_preload!(record) if record.nil? || record.is_a?(Comment)
+    end
     nil
   end
 

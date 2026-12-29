@@ -8,6 +8,7 @@ class CommentRelation < Cybertrain::Relation
   def same_relation = CommentRelation.new(@table)
   def build_record(attrs) = Comment.new(attrs)
   def record_class_name = "Comment"
+  def typed_record__assoc(record) = record.is_a?(Comment) ? record : nil
   def check_include(path) = CommentRelation.check_include_path(path)
   def join_through(path, kind) = CommentRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -215,6 +216,7 @@ class Comment < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("commentable", :parent, "commentable_id", null: false, validate: false)
   validates_foreign_key :commentable_id
   validates_foreign_key :commentable_type
 
@@ -586,11 +588,11 @@ class Comment < Cybertrain::Model
   def commentable
     require_attribute!("commentable_type")
     require_attribute!("commentable_id")
+    return @commentable_record if @commentable_loaded && @commentable_loaded_key == @commentable_id && @commentable_loaded_type == Cybertrain::Cast.str(@commentable_type)
     return nil if @commentable_type.nil?
     type = Cybertrain::Cast.str(@commentable_type)
     key = @commentable_id
     return nil if type == ""
-    return @commentable_record if @commentable_loaded && @commentable_loaded_key == key && @commentable_loaded_type == type
 
     unless type == "Photo" || type == "Post"
       message = "commentable_type #{type.inspect} is not Photo or Post (the models that declare as: :commentable)"
@@ -626,6 +628,18 @@ class Comment < Cybertrain::Model
     @commentable_loaded = true
     @commentable_loaded_type = Cybertrain::Cast.str(@commentable_type)
     @commentable_loaded_key = Cybertrain::Cast.int(@commentable_id)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_commentable
+    reset_commentable
+    self.commentable
+  end
+
+  def reset_commentable
+    @commentable_loaded = false
+    @commentable_record = nil
     nil
   end
 
@@ -634,6 +648,24 @@ class Comment < Cybertrain::Model
     @commentable_loaded = true
     @commentable_loaded_type = Cybertrain::Cast.str(@commentable_type)
     @commentable_loaded_key = @commentable_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "commentable" then @commentable_loaded && @commentable_loaded_key == @commentable_id && @commentable_loaded_type == Cybertrain::Cast.str(@commentable_type) ? @commentable_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "commentable"
+      case record
+      when nil then commentable_preload!(record)
+      when Photo then commentable_preload!(record)
+      when Post then commentable_preload!(record)
+      end
+    end
     nil
   end
 

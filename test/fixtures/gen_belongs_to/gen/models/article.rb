@@ -185,6 +185,9 @@ class Article < Cybertrain::Model
     @comments_count
   end
 
+  association_link__assoc("comments", :many, "article_id", back: "article", null: false, dependent: :destroy, counter: "comments_count")
+  association_link__assoc("notes", :many, "article_id", back: "article", null: false, declared: false)
+
   def initialize(attrs = {})
     super()
     @title = nil
@@ -254,6 +257,10 @@ class Article < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :author then @author = Cybertrain::Cast.str_or_nil(value)
     when :comments_count then @comments_count = Cybertrain::Cast.int(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
+    when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -545,18 +552,28 @@ class Article < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def note_ids = self.notes.ids
 
-  def collection_delete__assoc(name, id)
+  def notes=(records)
+    self.notes.replace(records)
+  end
+
+  def note_ids=(value)
+    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(article_id: @id).where(id: id).destroy_all
-      @comments_preloaded = nil
-    when "notes"
-      NoteRelation.new("notes").where(article_id: @id).where(id: id).update_all(article_id: nil)
-      @notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
+    when "notes" then @notes_preloaded = nil
     end
     nil
   end

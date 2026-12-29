@@ -8,6 +8,7 @@ class RbDiscRelation < Cybertrain::Relation
   def same_relation = RbDiscRelation.new(@table)
   def build_record(attrs) = RbDisc.new(attrs)
   def record_class_name = "RbDisc"
+  def typed_record__assoc(record) = record.is_a?(RbDisc) ? record : nil
   def check_include(path) = RbDiscRelation.check_include_path(path)
   def join_through(path, kind) = RbDiscRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -149,6 +150,7 @@ class RbDisc < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("rb_crate", :parent, "rb_crate_id", null: false, validate: false)
   validates_foreign_key :rb_crate_id
 
   def initialize(attrs = {})
@@ -400,14 +402,68 @@ class RbDisc < Cybertrain::Model
   def rb_crate=(record)
     raise ArgumentError, "rb_crate= takes RbCrate (or nil)" unless record.nil? || record.is_a?(RbCrate)
 
-    write_attribute(:rb_crate_id, record.nil? ? nil : record.id)
+    write_attribute(:rb_crate_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_crate_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_rb_crate__assoc(attrs)
+    rel = RbCrateRelation.new("rb_crates")
+    rel.made__assoc(attrs)
+  end
+
+  def build_rb_crate(attrs = {}, &blk)
+    record = new_rb_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.rb_crate = record
+    record
+  end
+
+  def create_rb_crate(attrs = {}, &blk)
+    record = new_rb_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.rb_crate = record
+    record
+  end
+
+  def create_rb_crate!(attrs = {}, &blk)
+    record = new_rb_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.rb_crate = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_rb_crate
+    reset_rb_crate
+    self.rb_crate
+  end
+
+  def reset_rb_crate
+    @rb_crate_loaded = false
+    @rb_crate_record = nil
+    nil
   end
 
   def rb_crate_preload!(found)
     @rb_crate_record = found
     @rb_crate_loaded = true
     @rb_crate_loaded_key = @rb_crate_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "rb_crate" then @rb_crate_loaded && @rb_crate_loaded_key == @rb_crate_id ? @rb_crate_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "rb_crate" then rb_crate_preload!(record) if record.nil? || record.is_a?(RbCrate)
+    end
     nil
   end
 

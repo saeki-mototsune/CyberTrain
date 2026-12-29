@@ -10,6 +10,7 @@ class VrItemRelation < Cybertrain::Relation
   def same_relation = VrItemRelation.new(@table)
   def build_record(attrs) = VrItem.new(attrs)
   def record_class_name = "VrItem"
+  def typed_record__assoc(record) = record.is_a?(VrItem) ? record : nil
   def check_include(path) = VrItemRelation.check_include_path(path)
   def join_through(path, kind) = VrItemRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -226,6 +227,8 @@ class VrItem < ApplicationRecord
     require_attribute!("settings")
     Cybertrain::Cast.pending_json_text(@settings, @settings__json)
   end
+
+  association_link__assoc("about", :parent, "about_id", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -632,11 +635,11 @@ class VrItem < ApplicationRecord
   def about
     require_attribute!("about_type")
     require_attribute!("about_id")
+    return @about_record if @about_loaded && @about_loaded_key == Cybertrain::Cast.int(@about_id) && @about_loaded_type == Cybertrain::Cast.str(@about_type)
     return nil if @about_type.nil? || @about_id.nil?
     type = Cybertrain::Cast.str(@about_type)
     key = Cybertrain::Cast.int(@about_id)
     return nil if type == ""
-    return @about_record if @about_loaded && @about_loaded_key == key && @about_loaded_type == type
 
     unless type == "VrGroup"
       message = "about_type #{type.inspect} is not VrGroup (the models that declare as: :about)"
@@ -659,7 +662,7 @@ class VrItem < ApplicationRecord
       @about_id = nil
     when VrGroup
       @about_type = "VrGroup"
-      @about_id = record.id
+      @about_id = record.id == 0 ? nil : record.id
     else
       message = "about= takes VrGroup (or nil)"
       raise ArgumentError, message
@@ -668,6 +671,18 @@ class VrItem < ApplicationRecord
     @about_loaded = true
     @about_loaded_type = Cybertrain::Cast.str(@about_type)
     @about_loaded_key = Cybertrain::Cast.int(@about_id)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_about
+    reset_about
+    self.about
+  end
+
+  def reset_about
+    @about_loaded = false
+    @about_record = nil
     nil
   end
 
@@ -676,6 +691,23 @@ class VrItem < ApplicationRecord
     @about_loaded = true
     @about_loaded_type = Cybertrain::Cast.str(@about_type)
     @about_loaded_key = Cybertrain::Cast.int(@about_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "about" then @about_loaded && @about_loaded_key == Cybertrain::Cast.int(@about_id) && @about_loaded_type == Cybertrain::Cast.str(@about_type) ? @about_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "about"
+      case record
+      when nil then about_preload!(record)
+      when VrGroup then about_preload!(record)
+      end
+    end
     nil
   end
 

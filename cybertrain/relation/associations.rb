@@ -16,6 +16,7 @@ module Cybertrain
       take_parts__assoc(scope)
       scope.give_scope__assoc(self)
       @scope_values = scope.equalities__rewrite
+      @whole__assoc = !@association_owners.empty?
       nil
     end
 

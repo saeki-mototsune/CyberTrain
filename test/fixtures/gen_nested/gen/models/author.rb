@@ -126,6 +126,8 @@ class Author < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("bio", :one, "author_id", back: "author", null: false, autosave: :all)
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -135,13 +137,6 @@ class Author < Cybertrain::Model
     @name__saved_was = @name__was
     @bio_loaded = false
     @bio_record = nil
-    @busy__nested = false
-    @bio__nested = Array.new(0) { Bio.new }
-    @bio__nested_destroy = Array.new(0) { Bio.new }
-    @bio__nested_saved = nil
-    @bio__nested_destroyed = nil
-    @bio__nested_replaced = Array.new(0) { Bio.new }
-    @bio__nested_unlinked = nil
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -153,13 +148,6 @@ class Author < Cybertrain::Model
     @name__saved_was = @name__was
     @bio_loaded = false
     @bio_record = nil
-    @busy__nested = false
-    @bio__nested = Array.new(0) { Bio.new }
-    @bio__nested_destroy = Array.new(0) { Bio.new }
-    @bio__nested_saved = nil
-    @bio__nested_destroyed = nil
-    @bio__nested_replaced = Array.new(0) { Bio.new }
-    @bio__nested_unlinked = nil
     nil
   end
 
@@ -189,6 +177,7 @@ class Author < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
     when :bio_attributes then assign_bio_attributes__nested(value)
+    when :bio then self.bio = value if parent_value__assoc?(value)
     else unknown_attribute__write!(name)
     end
     nil
@@ -336,15 +325,91 @@ class Author < Cybertrain::Model
 
   def bio
     return @bio_record if @bio_loaded
+    return nil if @id == 0
 
     found = Bio.find_by(author_id: @id)
-    found.author_preload!(self) unless found.nil?
+    unless found.nil?
+      found.author_preload!(self)
+      linked__assoc!
+    end
+    bio_preload!(found)
     found
+  end
+
+  def bio=(record)
+    raise ArgumentError, "bio= takes Bio (or nil)" unless record.nil? || record.is_a?(Bio)
+
+    replace_one__assoc("bio", self.bio, record, true)
+    bio_preload!(record)
+  end
+
+  def new_bio__assoc(attrs)
+    rel = BioRelation.new("bios").where(author_id: @id)
+    rel.association_owner!(self, "bio", false)
+    rel.association_inverse!("author")
+    rel.made__assoc(attrs)
+  end
+
+  def build_bio(attrs = {}, &blk)
+    old = self.bio
+    record = new_bio__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("bio", old, record, false)
+    bio_preload!(record)
+    record
+  end
+
+  def create_bio(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.bio
+    record = new_bio__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("bio", old, record, false)
+    bio_preload!(record)
+    record
+  end
+
+  def create_bio!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.bio
+    record = new_bio__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("bio", old, record, false)
+    bio_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_bio
+    reset_bio
+    self.bio
+  end
+
+  def reset_bio
+    @bio_loaded = false
+    @bio_record = nil
+    nil
   end
 
   def bio_preload!(found)
     @bio_record = found
     @bio_loaded = true
+    linked__assoc! unless found.nil?
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "bio" then @bio_loaded ? @bio_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "bio" then bio_preload!(record) if record.nil? || record.is_a?(Bio)
+    end
     nil
   end
 
@@ -392,97 +457,17 @@ class Author < Cybertrain::Model
   def assign_bio_attributes__nested(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
-    current = @id == 0 ? Array.new(0) { Bio.new } : BioRelation.new("bios").where(author_id: @id).to_a
-    if id != 0
-      if current.empty? || current[0].id != id
-        Cybertrain::Model.nested_not_found!("Bio", id, "Author", @id)
-      end
-      rec = current[0]
-      rec.author_preload!(self)
+    rec = self.bio
+    if !rec.nil? && (id == 0 || rec.id == id)
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-      @bio__nested.clear
-      @bio__nested << rec
       return nil
     end
+    Cybertrain::Model.nested_not_found!("Bio", id, "Author", @id) if id != 0
     return nil if Cybertrain::Model.nested_destroy?(attrs)
-    unless current.empty?
-      rec = current[0]
-      rec.author_preload!(self)
-      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-      @bio__nested.clear
-      @bio__nested << rec
-      return nil
-    end
-    rec = Bio.new(Cybertrain::Model.nested_assignable(attrs))
-    rec.nested_owned__nested!
-    rec.write_attribute(:author_id, @id)
-    rec.author_preload!(self)
-    @bio__nested.clear
-    @bio__nested << rec
-    current.each { |old| @bio__nested_replaced << old }
-    nil
-  end
 
-  def nested_pending__nested?
-    !@bio__nested.empty? || !@bio__nested_destroy.empty?
-  end
-
-  def validate_nested__nested(context)
-    return nil if @busy__nested
-
-    @busy__nested = true
-    begin
-      @bio__nested.each { |rec| Cybertrain::Model.nested_errors(self, "bio", rec) unless rec.valid? }
-    ensure
-      @busy__nested = false
-    end
-    nil
-  end
-
-  def save_nested__nested
-    return true if @busy__nested
-
-    @busy__nested = true
-    saved = false
-    begin
-      saved = save_each__nested
-    ensure
-      @busy__nested = false
-    end
-    saved
-  end
-
-  def save_each__nested
-    @bio__nested_replaced.each do |old|
-      old.enlist__transaction!
-      old.destroy!
-    end
-    @bio__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy
-    end
-    @bio__nested.each do |rec|
-      rec.write_attribute(:author_id, @id)
-      rec.author_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @bio__nested_saved = @bio__nested_saved.nil? ? @bio__nested : @bio__nested_saved + @bio__nested if tracked__transaction?
-    @bio__nested = Array.new(0) { Bio.new }
-    @bio__nested_destroyed = @bio__nested_destroyed.nil? ? @bio__nested_destroy : @bio__nested_destroyed + @bio__nested_destroy if tracked__transaction?
-    @bio__nested_destroy = Array.new(0) { Bio.new }
-    @bio__nested_unlinked = @bio__nested_unlinked.nil? ? @bio__nested_replaced : @bio__nested_unlinked + @bio__nested_replaced if tracked__transaction?
-    @bio__nested_replaced = Array.new(0) { Bio.new }
-    @bio_loaded = false
-    true
-  end
-
-  def settle_nested__nested(committed)
-    @bio__nested = @bio__nested_saved + @bio__nested unless committed || @bio__nested_saved.nil?
-    @bio__nested_saved = nil
-    @bio__nested_destroy = @bio__nested_destroyed + @bio__nested_destroy unless committed || @bio__nested_destroyed.nil?
-    @bio__nested_destroyed = nil
-    @bio__nested_replaced = @bio__nested_unlinked + @bio__nested_replaced unless committed || @bio__nested_unlinked.nil?
-    @bio__nested_unlinked = nil
+    made = new_bio__assoc(Cybertrain::Model.nested_assignable(attrs))
+    hold_one__assoc("bio", rec, made)
+    bio_preload!(made)
     nil
   end
 
@@ -495,7 +480,7 @@ class Author < Cybertrain::Model
 
   def nested_records__nested(name)
     case name
-    when "bio" then @bio__nested.empty? ? (@id == 0 ? @bio__nested : BioRelation.new("bios").where(author_id: @id).to_a) : @bio__nested
+    when "bio" then self.bio.nil? ? nil : [self.bio]
     else nil
     end
   end

@@ -8,6 +8,7 @@ class PageRelation < Cybertrain::Relation
   def same_relation = PageRelation.new(@table)
   def build_record(attrs) = Page.new(attrs)
   def record_class_name = "Page"
+  def typed_record__assoc(record) = record.is_a?(Page) ? record : nil
   def check_include(path) = PageRelation.check_include_path(path)
   def join_through(path, kind) = PageRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -262,6 +263,10 @@ class Page < Cybertrain::Model
     @path
   end
 
+  association_link__assoc("site", :parent, "domain", primary: "domain", validate: false)
+  association_link__assoc("user", :parent, "user_id", validate: false)
+  association_link__assoc("visits", :many, "page_id", back: "page")
+
   def initialize(attrs = {})
     super()
     @domain = nil
@@ -343,6 +348,8 @@ class Page < Cybertrain::Model
     when :path then @path = Cybertrain::Cast.str_or_nil(value)
     when :site then self.site = value if parent_value__assoc?(value)
     when :user then self.user = value if parent_value__assoc?(value)
+    when :visits then self.visits.replace(value) if records_value__assoc?(value)
+    when :visit_ids then self.visit_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -550,8 +557,8 @@ class Page < Cybertrain::Model
 
   def site
     require_attribute!("domain")
-    return nil if @domain.nil?
     return @site_record if @site_loaded && @site_loaded_key == Cybertrain::Cast.str(@domain)
+    return nil if @domain.nil?
 
     @site_record = Site.find_by(domain: @domain)
     @site_loaded = true
@@ -564,6 +571,47 @@ class Page < Cybertrain::Model
 
     write_attribute(:domain, record.nil? ? nil : record.domain)
     site_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_site__assoc(attrs)
+    rel = SiteRelation.new("sites")
+    rel.made__assoc(attrs)
+  end
+
+  def build_site(attrs = {}, &blk)
+    record = new_site__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.site = record
+    record
+  end
+
+  def create_site(attrs = {}, &blk)
+    record = new_site__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.site = record
+    record
+  end
+
+  def create_site!(attrs = {}, &blk)
+    record = new_site__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.site = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_site
+    reset_site
+    self.site
+  end
+
+  def reset_site
+    @site_loaded = false
+    @site_record = nil
+    nil
   end
 
   def site_preload!(found)
@@ -575,8 +623,8 @@ class Page < Cybertrain::Model
 
   def user
     require_attribute!("user_id")
+    return @user_record if @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id)
     return nil if @user_id.nil?
-    return @user_record if @user_loaded && @user_loaded_key == @user_id
 
     @user_record = User.find_by(id: @user_id)
     @user_loaded = true
@@ -587,8 +635,49 @@ class Page < Cybertrain::Model
   def user=(record)
     raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
@@ -609,6 +698,21 @@ class Page < Cybertrain::Model
 
   def visits_preload!(records)
     @visits_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "site" then @site_loaded && @site_loaded_key == Cybertrain::Cast.str(@domain) ? @site_record : nil
+    when "user" then @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id) ? @user_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "site" then site_preload!(record) if record.nil? || record.is_a?(Site)
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    end
     nil
   end
 
@@ -660,13 +764,17 @@ class Page < Cybertrain::Model
 
   def visit_ids = self.visits.ids
 
-  def collection_delete__assoc(name, id)
+  def visits=(records)
+    self.visits.replace(records)
+  end
+
+  def visit_ids=(value)
+    self.visits.replace(VisitRelation.new("visits").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "visits"
-      VisitRelation.new("visits").where(page_id: @id).where(id: id).update_all(page_id: nil)
-      @visits_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "visits" then @visits_preloaded = nil
     end
     nil
   end

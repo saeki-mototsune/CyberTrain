@@ -8,6 +8,7 @@ class UserRelation < Cybertrain::Relation
   def same_relation = UserRelation.new(@table)
   def build_record(attrs) = User.new(attrs)
   def record_class_name = "User"
+  def typed_record__assoc(record) = record.is_a?(User) ? record : nil
   def check_include(path) = UserRelation.check_include_path(path)
   def join_through(path, kind) = UserRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -448,6 +449,12 @@ class User < ApplicationRecord
     save!
   end
 
+  association_link__assoc("memberships", :many, "user_id", back: "user", null: false, dependent: :delete_all)
+  association_link__assoc("webhook", :one, "user_id", back: "user", null: false, dependent: :delete_all, validate: false)
+  association_link__assoc("boosts", :many, "user_id", back: "user", null: false, declared: false)
+  association_link__assoc("messages", :many, "user_id", back: "user", null: false, declared: false)
+  association_link__assoc("sessions", :many, "user_id", back: "user", null: false, declared: false)
+
   def initialize(attrs = {})
     super()
     @email_address = ""
@@ -598,6 +605,15 @@ class User < ApplicationRecord
     when :name then @name = Cybertrain::Cast.str(value)
     when :bot_token then @bot_token = Cybertrain::Cast.str_or_nil(value)
     when :role then role__enum_assign(value)
+    when :memberships then self.memberships.replace(value) if records_value__assoc?(value)
+    when :webhook then self.webhook = value if parent_value__assoc?(value)
+    when :boosts then self.boosts.replace(value) if records_value__assoc?(value)
+    when :messages then self.messages.replace(value) if records_value__assoc?(value)
+    when :sessions then self.sessions.replace(value) if records_value__assoc?(value)
+    when :membership_ids then self.membership_ids = value
+    when :boost_ids then self.boost_ids = value
+    when :message_ids then self.message_ids = value
+    when :session_ids then self.session_ids = value
     when :password then self.password = value
     when :password_confirmation then self.password_confirmation = value
     else unknown_attribute__write!(name)
@@ -1063,10 +1079,68 @@ class User < ApplicationRecord
 
   def webhook
     return @webhook_record if @webhook_loaded
+    return nil if @id == 0
 
     found = Webhook.find_by(user_id: @id)
     found.user_preload!(self) unless found.nil?
     found
+  end
+
+  def webhook=(record)
+    raise ArgumentError, "webhook= takes Webhook (or nil)" unless record.nil? || record.is_a?(Webhook)
+
+    replace_one__assoc("webhook", self.webhook, record, true)
+    webhook_preload!(record)
+  end
+
+  def new_webhook__assoc(attrs)
+    rel = WebhookRelation.new("webhooks").where(user_id: @id)
+    rel.association_owner!(self, "webhook", false)
+    rel.association_inverse!("user")
+    rel.made__assoc(attrs)
+  end
+
+  def build_webhook(attrs = {}, &blk)
+    old = self.webhook
+    record = new_webhook__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("webhook", old, record, false)
+    webhook_preload!(record)
+    record
+  end
+
+  def create_webhook(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.webhook
+    record = new_webhook__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("webhook", old, record, false)
+    webhook_preload!(record)
+    record
+  end
+
+  def create_webhook!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.webhook
+    record = new_webhook__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("webhook", old, record, false)
+    webhook_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_webhook
+    reset_webhook
+    self.webhook
+  end
+
+  def reset_webhook
+    @webhook_loaded = false
+    @webhook_record = nil
+    nil
   end
 
   def webhook_preload!(found)
@@ -1114,6 +1188,19 @@ class User < ApplicationRecord
 
   def sessions_preload!(records)
     @sessions_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "webhook" then @webhook_loaded ? @webhook_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "webhook" then webhook_preload!(record) if record.nil? || record.is_a?(Webhook)
+    end
     nil
   end
 
@@ -1204,28 +1291,50 @@ class User < ApplicationRecord
 
   def membership_ids = self.memberships.ids
 
+  def memberships=(records)
+    self.memberships.replace(records)
+  end
+
+  def membership_ids=(value)
+    self.memberships.replace(MembershipRelation.new("memberships").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def boost_ids = self.boosts.ids
+
+  def boosts=(records)
+    self.boosts.replace(records)
+  end
+
+  def boost_ids=(value)
+    self.boosts.replace(BoostRelation.new("boosts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def message_ids = self.messages.ids
 
+  def messages=(records)
+    self.messages.replace(records)
+  end
+
+  def message_ids=(value)
+    self.messages.replace(MessageRelation.new("messages").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def session_ids = self.sessions.ids
 
-  def collection_delete__assoc(name, id)
+  def sessions=(records)
+    self.sessions.replace(records)
+  end
+
+  def session_ids=(value)
+    self.sessions.replace(SessionRelation.new("sessions").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "memberships"
-      MembershipRelation.new("memberships").where(user_id: @id).where(id: id).delete_all
-      @memberships_preloaded = nil
-    when "boosts"
-      BoostRelation.new("boosts").where(user_id: @id).where(id: id).update_all(user_id: nil)
-      @boosts_preloaded = nil
-    when "messages"
-      MessageRelation.new("messages").where(user_id: @id).where(id: id).update_all(user_id: nil)
-      @messages_preloaded = nil
-    when "sessions"
-      SessionRelation.new("sessions").where(user_id: @id).where(id: id).update_all(user_id: nil)
-      @sessions_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "memberships" then @memberships_preloaded = nil
+    when "boosts" then @boosts_preloaded = nil
+    when "messages" then @messages_preloaded = nil
+    when "sessions" then @sessions_preloaded = nil
     end
     nil
   end

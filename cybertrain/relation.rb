@@ -154,6 +154,14 @@ module Cybertrain
       @association_owners = Relation.no_owners__assoc
       @association_name = ""
       @association_through = false
+      # Whether this is the association itself and no query made from it, so
+      # that the records its owner holds are listed too; which of them this
+      # relation has read (AssociationTarget#target_version); and whether the
+      # owner keeps what is read (`autosave: true`).
+      @whole__assoc = false
+      @held_version = -1
+      @held_merged = false
+      @autosaved__assoc = false
       # The belongs_to by which its records lead back to the owner, "" for
       # none.
       @inverse_name = ""
@@ -182,6 +190,8 @@ module Cybertrain
       super
       other.share_terms__copy unless other.frozen?
       share_terms__copy
+      @whole__assoc = false
+      @autosaved__assoc = false
     end
 
     def share_terms__copy
@@ -217,9 +227,15 @@ module Cybertrain
       @association_owners = owners
       @association_name = name
       @association_through = through
+      @whole__assoc = true
       @owner_keys = @create_with.dup
       nil
     end
+
+    # Of a model that an association leads to, the generated Relation's: the
+    # record when it is one of its model, else nil.
+    # @api private
+    def typed_record__assoc(_record) = nil
 
     # The owner is what its records' belongs_to `name` answers, without a
     # query (Rails' inverse_of).
@@ -1520,6 +1536,7 @@ module Cybertrain
     end
 
     def drop_preloaded
+      @held_merged = false
       @records_preloaded = false
       nil
     end
@@ -1821,7 +1838,10 @@ module Cybertrain
     #   Comment.where(article_id: article.id).delete_all
     # @return [Integer] the number of rows deleted
     # @api public
-    def delete_all
+    def delete_all = delete_rows__write
+
+    # @api private
+    def delete_rows__write
       return 0 if @none
 
       sql = +"DELETE FROM #{Relation.quote_ident(@table)}"
@@ -2272,6 +2292,12 @@ module Cybertrain
     def ids
       return Array.new(0) { 0 } if @none
 
+      # What the owner holds in place of rows (`tag_ids=` of an unsaved one).
+      target = held_target__assoc
+      if !target.nil? && rowless__assoc?(target)
+        return target.target_records.select { |record| record.persisted? }.map { |record| record.id }
+      end
+
       id = OWN + Relation.quote_ident("id")
       columns = "#{id} AS v"
       sql = select_sql(columns, order_or_id, @limit, @offset)
@@ -2396,6 +2422,7 @@ require "cybertrain/relation/keyset"
 require "cybertrain/relation/order"
 require "cybertrain/relation/rewrite"
 require "cybertrain/relation/typed"
+require "cybertrain/relation/association_writes"
 require "cybertrain/relation/finders"
 require "cybertrain/relation/records"
 require "cybertrain/relation/batches"

@@ -8,6 +8,7 @@ class NoteRelation < Cybertrain::Relation
   def same_relation = NoteRelation.new(@table)
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
+  def typed_record__assoc(record) = record.is_a?(Note) ? record : nil
   def check_include(path) = NoteRelation.check_include_path(path)
   def join_through(path, kind) = NoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -149,6 +150,7 @@ class Note < Cybertrain::Model
     @body
   end
 
+  association_link__assoc("account", :parent, "account_id", null: false, validate: false)
   validates_foreign_key :account_id
 
   def initialize(attrs = {})
@@ -400,14 +402,68 @@ class Note < Cybertrain::Model
   def account=(record)
     raise ArgumentError, "account= takes Account (or nil)" unless record.nil? || record.is_a?(Account)
 
-    write_attribute(:account_id, record.nil? ? nil : record.id)
+    write_attribute(:account_id, record.nil? || record.id == 0 ? nil : record.id)
     account_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_account__assoc(attrs)
+    rel = AccountRelation.new("accounts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_account(attrs = {}, &blk)
+    record = new_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.account = record
+    record
+  end
+
+  def create_account(attrs = {}, &blk)
+    record = new_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.account = record
+    record
+  end
+
+  def create_account!(attrs = {}, &blk)
+    record = new_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.account = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_account
+    reset_account
+    self.account
+  end
+
+  def reset_account
+    @account_loaded = false
+    @account_record = nil
+    nil
   end
 
   def account_preload!(found)
     @account_record = found
     @account_loaded = true
     @account_loaded_key = @account_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "account" then @account_loaded && @account_loaded_key == @account_id ? @account_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "account" then account_preload!(record) if record.nil? || record.is_a?(Account)
+    end
     nil
   end
 

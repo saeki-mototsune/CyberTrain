@@ -128,6 +128,8 @@ class Letter < ApplicationRecord
     @body
   end
 
+  association_link__assoc("envelope", :one, "content_id", back: "content", dependent: :destroy, type: "content_type", type_value: "Letter", validate: false)
+
   def initialize(attrs = {})
     super()
     @body = nil
@@ -176,6 +178,7 @@ class Letter < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
+    when :envelope then self.envelope = value if parent_value__assoc?(value)
     else unknown_attribute__write!(name)
     end
     nil
@@ -323,15 +326,86 @@ class Letter < ApplicationRecord
 
   def envelope
     return @envelope_record if @envelope_loaded
+    return nil if @id == 0
 
     found = Envelope.find_by(content_type: "Letter", content_id: @id)
     found.content_preload!(self) unless found.nil?
     found
   end
 
+  def envelope=(record)
+    raise ArgumentError, "envelope= takes Envelope (or nil)" unless record.nil? || record.is_a?(Envelope)
+
+    replace_one__assoc("envelope", self.envelope, record, true)
+    envelope_preload!(record)
+  end
+
+  def new_envelope__assoc(attrs)
+    rel = EnvelopeRelation.new("envelopes").where(content_type: "Letter", content_id: @id)
+    rel.association_owner!(self, "envelope", false)
+    rel.association_inverse!("content")
+    rel.made__assoc(attrs)
+  end
+
+  def build_envelope(attrs = {}, &blk)
+    old = self.envelope
+    record = new_envelope__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("envelope", old, record, false)
+    envelope_preload!(record)
+    record
+  end
+
+  def create_envelope(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.envelope
+    record = new_envelope__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("envelope", old, record, false)
+    envelope_preload!(record)
+    record
+  end
+
+  def create_envelope!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.envelope
+    record = new_envelope__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("envelope", old, record, false)
+    envelope_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_envelope
+    reset_envelope
+    self.envelope
+  end
+
+  def reset_envelope
+    @envelope_loaded = false
+    @envelope_record = nil
+    nil
+  end
+
   def envelope_preload!(found)
     @envelope_record = found
     @envelope_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "envelope" then @envelope_loaded ? @envelope_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "envelope" then envelope_preload!(record) if record.nil? || record.is_a?(Envelope)
+    end
     nil
   end
 

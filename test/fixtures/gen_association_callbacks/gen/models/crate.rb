@@ -222,6 +222,10 @@ class Crate < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("bottles", :many, "crate_id", dependent: :destroy)
+  association_link__assoc("lid", :one, "crate_id", back: "crate", dependent: :nullify, validate: false)
+  association_link__assoc("seal", :one, "crate_id", back: "crate", dependent: :delete_all, validate: false)
+
   def initialize(attrs = {})
     super()
     @lock_version = 0
@@ -288,6 +292,10 @@ class Crate < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :bottles then self.bottles.replace(value) if records_value__assoc?(value)
+    when :lid then self.lid = value if parent_value__assoc?(value)
+    when :seal then self.seal = value if parent_value__assoc?(value)
+    when :bottle_ids then self.bottle_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -478,10 +486,68 @@ class Crate < ApplicationRecord
 
   def lid
     return @lid_record if @lid_loaded
+    return nil if @id == 0
 
     found = Lid.find_by(crate_id: @id)
     found.crate_preload!(self) unless found.nil?
     found
+  end
+
+  def lid=(record)
+    raise ArgumentError, "lid= takes Lid (or nil)" unless record.nil? || record.is_a?(Lid)
+
+    replace_one__assoc("lid", self.lid, record, true)
+    lid_preload!(record)
+  end
+
+  def new_lid__assoc(attrs)
+    rel = LidRelation.new("lids").where(crate_id: @id)
+    rel.association_owner!(self, "lid", false)
+    rel.association_inverse!("crate")
+    rel.made__assoc(attrs)
+  end
+
+  def build_lid(attrs = {}, &blk)
+    old = self.lid
+    record = new_lid__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("lid", old, record, false)
+    lid_preload!(record)
+    record
+  end
+
+  def create_lid(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.lid
+    record = new_lid__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("lid", old, record, false)
+    lid_preload!(record)
+    record
+  end
+
+  def create_lid!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.lid
+    record = new_lid__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("lid", old, record, false)
+    lid_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_lid
+    reset_lid
+    self.lid
+  end
+
+  def reset_lid
+    @lid_loaded = false
+    @lid_record = nil
+    nil
   end
 
   def lid_preload!(found)
@@ -492,15 +558,88 @@ class Crate < ApplicationRecord
 
   def seal
     return @seal_record if @seal_loaded
+    return nil if @id == 0
 
     found = Seal.find_by(crate_id: @id)
     found.crate_preload!(self) unless found.nil?
     found
   end
 
+  def seal=(record)
+    raise ArgumentError, "seal= takes Seal (or nil)" unless record.nil? || record.is_a?(Seal)
+
+    replace_one__assoc("seal", self.seal, record, true)
+    seal_preload!(record)
+  end
+
+  def new_seal__assoc(attrs)
+    rel = SealRelation.new("seals").where(crate_id: @id)
+    rel.association_owner!(self, "seal", false)
+    rel.association_inverse!("crate")
+    rel.made__assoc(attrs)
+  end
+
+  def build_seal(attrs = {}, &blk)
+    old = self.seal
+    record = new_seal__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("seal", old, record, false)
+    seal_preload!(record)
+    record
+  end
+
+  def create_seal(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.seal
+    record = new_seal__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("seal", old, record, false)
+    seal_preload!(record)
+    record
+  end
+
+  def create_seal!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.seal
+    record = new_seal__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("seal", old, record, false)
+    seal_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_seal
+    reset_seal
+    self.seal
+  end
+
+  def reset_seal
+    @seal_loaded = false
+    @seal_record = nil
+    nil
+  end
+
   def seal_preload!(found)
     @seal_record = found
     @seal_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "lid" then @lid_loaded ? @lid_record : nil
+    when "seal" then @seal_loaded ? @seal_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "lid" then lid_preload!(record) if record.nil? || record.is_a?(Lid)
+    when "seal" then seal_preload!(record) if record.nil? || record.is_a?(Seal)
+    end
     nil
   end
 
@@ -572,13 +711,17 @@ class Crate < ApplicationRecord
 
   def bottle_ids = self.bottles.ids
 
-  def collection_delete__assoc(name, id)
+  def bottles=(records)
+    self.bottles.replace(records)
+  end
+
+  def bottle_ids=(value)
+    self.bottles.replace(BottleRelation.new("bottles").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "bottles"
-      BottleRelation.new("bottles").where(crate_id: @id).where(id: id).destroy_all
-      @bottles_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "bottles" then @bottles_preloaded = nil
     end
     nil
   end

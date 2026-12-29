@@ -128,6 +128,8 @@ class Critic < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("critiques", :many, "critic_id", back: "critic", null: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -174,6 +176,8 @@ class Critic < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :critiques then self.critiques.replace(value) if records_value__assoc?(value)
+    when :critique_ids then self.critique_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -375,13 +379,17 @@ class Critic < Cybertrain::Model
 
   def critique_ids = self.critiques.ids
 
-  def collection_delete__assoc(name, id)
+  def critiques=(records)
+    self.critiques.replace(records)
+  end
+
+  def critique_ids=(value)
+    self.critiques.replace(CritiqueRelation.new("critiques").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "critiques"
-      CritiqueRelation.new("critiques").where(critic_id: @id).where(id: id).update_all(critic_id: nil)
-      @critiques_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "critiques" then @critiques_preloaded = nil
     end
     nil
   end

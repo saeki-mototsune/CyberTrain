@@ -8,6 +8,7 @@ class NoteRelation < Cybertrain::Relation
   def same_relation = NoteRelation.new(@table)
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
+  def typed_record__assoc(record) = record.is_a?(Note) ? record : nil
   def check_include(path) = NoteRelation.check_include_path(path)
   def join_through(path, kind) = NoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -149,6 +150,7 @@ class Note < Cybertrain::Model
     @body
   end
 
+  association_link__assoc("person", :parent, "person_id", null: false, validate: false)
   validates_foreign_key :person_id
 
   def initialize(attrs = {})
@@ -400,14 +402,68 @@ class Note < Cybertrain::Model
   def person=(record)
     raise ArgumentError, "person= takes Person (or nil)" unless record.nil? || record.is_a?(Person)
 
-    write_attribute(:person_id, record.nil? ? nil : record.id)
+    write_attribute(:person_id, record.nil? || record.id == 0 ? nil : record.id)
     person_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_person__assoc(attrs)
+    rel = PersonRelation.new("people")
+    rel.made__assoc(attrs)
+  end
+
+  def build_person(attrs = {}, &blk)
+    record = new_person__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.person = record
+    record
+  end
+
+  def create_person(attrs = {}, &blk)
+    record = new_person__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.person = record
+    record
+  end
+
+  def create_person!(attrs = {}, &blk)
+    record = new_person__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.person = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_person
+    reset_person
+    self.person
+  end
+
+  def reset_person
+    @person_loaded = false
+    @person_record = nil
+    nil
   end
 
   def person_preload!(found)
     @person_record = found
     @person_loaded = true
     @person_loaded_key = @person_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "person" then @person_loaded && @person_loaded_key == @person_id ? @person_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "person" then person_preload!(record) if record.nil? || record.is_a?(Person)
+    end
     nil
   end
 

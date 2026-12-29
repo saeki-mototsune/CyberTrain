@@ -185,6 +185,8 @@ class Lock < Cybertrain::Model
     @spare_id
   end
 
+  association_link__assoc("token", :parent, "token_id", validate: false)
+  association_link__assoc("spare", :parent, "spare_id", validate: false)
   validates_foreign_key :token_id
 
   def initialize(attrs = {})
@@ -431,8 +433,8 @@ class Lock < Cybertrain::Model
 
   def token
     require_attribute!("token_id")
+    return @token_record if @token_loaded && @token_loaded_key == Cybertrain::Cast.int(@token_id)
     return nil if @token_id.nil?
-    return @token_record if @token_loaded && @token_loaded_key == @token_id
 
     @token_record = Token.find_by(id: @token_id)
     @token_loaded = true
@@ -443,8 +445,49 @@ class Lock < Cybertrain::Model
   def token=(record)
     raise ArgumentError, "token= takes Token (or nil)" unless record.nil? || record.is_a?(Token)
 
-    write_attribute(:token_id, record.nil? ? nil : record.id)
+    write_attribute(:token_id, record.nil? || record.id == 0 ? nil : record.id)
     token_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_token__assoc(attrs)
+    rel = TokenRelation.new("tokens")
+    rel.made__assoc(attrs)
+  end
+
+  def build_token(attrs = {}, &blk)
+    record = new_token__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.token = record
+    record
+  end
+
+  def create_token(attrs = {}, &blk)
+    record = new_token__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.token = record
+    record
+  end
+
+  def create_token!(attrs = {}, &blk)
+    record = new_token__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.token = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_token
+    reset_token
+    self.token
+  end
+
+  def reset_token
+    @token_loaded = false
+    @token_record = nil
+    nil
   end
 
   def token_preload!(found)
@@ -456,8 +499,8 @@ class Lock < Cybertrain::Model
 
   def spare
     require_attribute!("spare_id")
+    return @spare_record if @spare_loaded && @spare_loaded_key == Cybertrain::Cast.int(@spare_id)
     return nil if @spare_id.nil?
-    return @spare_record if @spare_loaded && @spare_loaded_key == @spare_id
 
     @spare_record = Token.find_by(id: @spare_id)
     @spare_loaded = true
@@ -468,14 +511,70 @@ class Lock < Cybertrain::Model
   def spare=(record)
     raise ArgumentError, "spare= takes Token (or nil)" unless record.nil? || record.is_a?(Token)
 
-    write_attribute(:spare_id, record.nil? ? nil : record.id)
+    write_attribute(:spare_id, record.nil? || record.id == 0 ? nil : record.id)
     spare_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_spare__assoc(attrs)
+    rel = TokenRelation.new("tokens")
+    rel.made__assoc(attrs)
+  end
+
+  def build_spare(attrs = {}, &blk)
+    record = new_spare__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.spare = record
+    record
+  end
+
+  def create_spare(attrs = {}, &blk)
+    record = new_spare__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.spare = record
+    record
+  end
+
+  def create_spare!(attrs = {}, &blk)
+    record = new_spare__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.spare = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_spare
+    reset_spare
+    self.spare
+  end
+
+  def reset_spare
+    @spare_loaded = false
+    @spare_record = nil
+    nil
   end
 
   def spare_preload!(found)
     @spare_record = found
     @spare_loaded = true
     @spare_loaded_key = Cybertrain::Cast.int(@spare_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "token" then @token_loaded && @token_loaded_key == Cybertrain::Cast.int(@token_id) ? @token_record : nil
+    when "spare" then @spare_loaded && @spare_loaded_key == Cybertrain::Cast.int(@spare_id) ? @spare_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "token" then token_preload!(record) if record.nil? || record.is_a?(Token)
+    when "spare" then spare_preload!(record) if record.nil? || record.is_a?(Token)
+    end
     nil
   end
 

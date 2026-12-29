@@ -8,6 +8,7 @@ class CommentRelation < Cybertrain::Relation
   def same_relation = CommentRelation.new(@table)
   def build_record(attrs) = Comment.new(attrs)
   def record_class_name = "Comment"
+  def typed_record__assoc(record) = record.is_a?(Comment) ? record : nil
   def check_include(path) = CommentRelation.check_include_path(path)
   def join_through(path, kind) = CommentRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -247,6 +248,9 @@ class Comment < Cybertrain::Model
     @body
   end
 
+  association_link__assoc("article", :parent, "article_id", null: false, validate: false)
+  association_link__assoc("author", :parent, "author_id", validate: false)
+  association_link__assoc("likes", :many, "comment_id", back: "comment", null: false)
   validates_foreign_key :article_id
 
   def initialize(attrs = {})
@@ -329,6 +333,8 @@ class Comment < Cybertrain::Model
     when :body then @body = Cybertrain::Cast.str(value)
     when :article then self.article = value if parent_value__assoc?(value)
     when :author then self.author = value if parent_value__assoc?(value)
+    when :likes then self.likes.replace(value) if records_value__assoc?(value)
+    when :like_ids then self.like_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -547,8 +553,49 @@ class Comment < Cybertrain::Model
   def article=(record)
     raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
 
-    write_attribute(:article_id, record.nil? ? nil : record.id)
+    write_attribute(:article_id, record.nil? || record.id == 0 ? nil : record.id)
     article_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_article__assoc(attrs)
+    rel = ArticleRelation.new("articles")
+    rel.made__assoc(attrs)
+  end
+
+  def build_article(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.article = record
+    record
+  end
+
+  def create_article(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.article = record
+    record
+  end
+
+  def create_article!(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.article = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_article
+    reset_article
+    self.article
+  end
+
+  def reset_article
+    @article_loaded = false
+    @article_record = nil
+    nil
   end
 
   def article_preload!(found)
@@ -560,8 +607,8 @@ class Comment < Cybertrain::Model
 
   def author
     require_attribute!("author_id")
+    return @author_record if @author_loaded && @author_loaded_key == Cybertrain::Cast.int(@author_id)
     return nil if @author_id.nil?
-    return @author_record if @author_loaded && @author_loaded_key == @author_id
 
     @author_record = Author.find_by(id: @author_id)
     @author_loaded = true
@@ -572,8 +619,49 @@ class Comment < Cybertrain::Model
   def author=(record)
     raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
 
-    write_attribute(:author_id, record.nil? ? nil : record.id)
+    write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_author__assoc(attrs)
+    rel = AuthorRelation.new("authors")
+    rel.made__assoc(attrs)
+  end
+
+  def build_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.author = record
+    record
+  end
+
+  def create_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.author = record
+    record
+  end
+
+  def create_author!(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.author = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_author
+    reset_author
+    self.author
+  end
+
+  def reset_author
+    @author_loaded = false
+    @author_record = nil
+    nil
   end
 
   def author_preload!(found)
@@ -594,6 +682,21 @@ class Comment < Cybertrain::Model
 
   def likes_preload!(records)
     @likes_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "article" then @article_loaded && @article_loaded_key == @article_id ? @article_record : nil
+    when "author" then @author_loaded && @author_loaded_key == Cybertrain::Cast.int(@author_id) ? @author_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "article" then article_preload!(record) if record.nil? || record.is_a?(Article)
+    when "author" then author_preload!(record) if record.nil? || record.is_a?(Author)
+    end
     nil
   end
 
@@ -645,13 +748,17 @@ class Comment < Cybertrain::Model
 
   def like_ids = self.likes.ids
 
-  def collection_delete__assoc(name, id)
+  def likes=(records)
+    self.likes.replace(records)
+  end
+
+  def like_ids=(value)
+    self.likes.replace(LikeRelation.new("likes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "likes"
-      LikeRelation.new("likes").where(comment_id: @id).where(id: id).update_all(comment_id: nil)
-      @likes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "likes" then @likes_preloaded = nil
     end
     nil
   end

@@ -8,6 +8,7 @@ class PostRelation < Cybertrain::Relation
   def same_relation = PostRelation.new(@table)
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
+  def typed_record__assoc(record) = record.is_a?(Post) ? record : nil
   def check_include(path) = PostRelation.check_include_path(path)
   def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -240,6 +241,8 @@ class Post < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("blog", :parent, "blog_id", null: false, validate: false)
+  association_link__assoc("comments", :many, "post_id", back: "post", null: false)
   validates_foreign_key :blog_id
   model_concern_insert_at(0)
   after_save { |record| record.touch_parents__touch }
@@ -380,6 +383,8 @@ class Post < Cybertrain::Model
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :blog then self.blog = value if parent_value__assoc?(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -748,8 +753,49 @@ class Post < Cybertrain::Model
   def blog=(record)
     raise ArgumentError, "blog= takes Blog (or nil)" unless record.nil? || record.is_a?(Blog)
 
-    write_attribute(:blog_id, record.nil? ? nil : record.id)
+    write_attribute(:blog_id, record.nil? || record.id == 0 ? nil : record.id)
     blog_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_blog__assoc(attrs)
+    rel = BlogRelation.new("blogs")
+    rel.made__assoc(attrs)
+  end
+
+  def build_blog(attrs = {}, &blk)
+    record = new_blog__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.blog = record
+    record
+  end
+
+  def create_blog(attrs = {}, &blk)
+    record = new_blog__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.blog = record
+    record
+  end
+
+  def create_blog!(attrs = {}, &blk)
+    record = new_blog__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.blog = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_blog
+    reset_blog
+    self.blog
+  end
+
+  def reset_blog
+    @blog_loaded = false
+    @blog_record = nil
+    nil
   end
 
   def blog_preload!(found)
@@ -770,6 +816,19 @@ class Post < Cybertrain::Model
 
   def comments_preload!(records)
     @comments_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "blog" then @blog_loaded && @blog_loaded_key == @blog_id ? @blog_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "blog" then blog_preload!(record) if record.nil? || record.is_a?(Blog)
+    end
     nil
   end
 
@@ -834,13 +893,17 @@ class Post < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

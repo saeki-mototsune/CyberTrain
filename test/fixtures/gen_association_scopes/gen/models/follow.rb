@@ -8,6 +8,7 @@ class FollowRelation < Cybertrain::Relation
   def same_relation = FollowRelation.new(@table)
   def build_record(attrs) = Follow.new(attrs)
   def record_class_name = "Follow"
+  def typed_record__assoc(record) = record.is_a?(Follow) ? record : nil
   def check_include(path) = FollowRelation.check_include_path(path)
   def join_through(path, kind) = FollowRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -185,6 +186,8 @@ class Follow < ApplicationRecord
     @followed_id
   end
 
+  association_link__assoc("follower", :parent, "follower_id", null: false, validate: false)
+  association_link__assoc("followed", :parent, "followed_id", null: false, validate: false)
   validates_foreign_key :follower_id
   validates_foreign_key :followed_id
 
@@ -443,8 +446,49 @@ class Follow < ApplicationRecord
   def follower=(record)
     raise ArgumentError, "follower= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:follower_id, record.nil? ? nil : record.id)
+    write_attribute(:follower_id, record.nil? || record.id == 0 ? nil : record.id)
     follower_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_follower__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_follower(attrs = {}, &blk)
+    record = new_follower__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.follower = record
+    record
+  end
+
+  def create_follower(attrs = {}, &blk)
+    record = new_follower__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.follower = record
+    record
+  end
+
+  def create_follower!(attrs = {}, &blk)
+    record = new_follower__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.follower = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_follower
+    reset_follower
+    self.follower
+  end
+
+  def reset_follower
+    @follower_loaded = false
+    @follower_record = nil
+    nil
   end
 
   def follower_preload!(found)
@@ -467,14 +511,70 @@ class Follow < ApplicationRecord
   def followed=(record)
     raise ArgumentError, "followed= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:followed_id, record.nil? ? nil : record.id)
+    write_attribute(:followed_id, record.nil? || record.id == 0 ? nil : record.id)
     followed_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_followed__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_followed(attrs = {}, &blk)
+    record = new_followed__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.followed = record
+    record
+  end
+
+  def create_followed(attrs = {}, &blk)
+    record = new_followed__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.followed = record
+    record
+  end
+
+  def create_followed!(attrs = {}, &blk)
+    record = new_followed__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.followed = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_followed
+    reset_followed
+    self.followed
+  end
+
+  def reset_followed
+    @followed_loaded = false
+    @followed_record = nil
+    nil
   end
 
   def followed_preload!(found)
     @followed_record = found
     @followed_loaded = true
     @followed_loaded_key = @followed_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "follower" then @follower_loaded && @follower_loaded_key == @follower_id ? @follower_record : nil
+    when "followed" then @followed_loaded && @followed_loaded_key == @followed_id ? @followed_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "follower" then follower_preload!(record) if record.nil? || record.is_a?(User)
+    when "followed" then followed_preload!(record) if record.nil? || record.is_a?(User)
+    end
     nil
   end
 

@@ -103,14 +103,11 @@ test "an option with the value Rails has without it is taken" do
 end
 
 test "an option gen does not follow is refused with what to write" do
-  assert_equal "has_one :cover: validate: is not supported (only validate: false): write validates_associated :cover",
-               line_error("has_one :cover, validate: true")
-  assert_equal "has_many :comments: validate: is not supported (only validate: true): gen's has_many keeps no records " \
-               "to leave out of the validation; remove it", line_error("has_many :comments, validate: false")
+  assert_equal "has_one :cover: validate: takes true or false (got :yes)", line_error("has_one :cover, validate: :yes")
   assert_equal "has_many :comments: strict_loading: is not supported (only strict_loading: false): a reader always " \
                "queries; load the records with includes(:comments)", line_error("has_many :comments, strict_loading: true")
-  assert_equal "belongs_to :user: autosave: is not supported (only autosave: false): save the records themselves, or " \
-               "write accepts_nested_attributes_for :user", line_error("belongs_to :user, autosave: true")
+  assert_equal "belongs_to :user: autosave: takes true or false (got \"all\")",
+               line_error("belongs_to :user, autosave: \"all\"")
   assert_equal "has_many :comments: source_type: needs through:", line_error("has_many :comments, source_type: \"Post\"")
   assert_equal "has_many :comments: extend: is not supported: write the methods as scopes or class methods of the " \
                "other model", line_error("has_many :comments, extend: Finders")

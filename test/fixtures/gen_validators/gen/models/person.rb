@@ -204,6 +204,9 @@ class Person < Cybertrain::Model
     @mentor_id
   end
 
+  association_link__assoc("mentor", :parent, "mentor_id", validate: false)
+  association_link__assoc("notes", :many, "person_id", back: "person", null: false)
+
   def initialize(attrs = {})
     super()
     @first_name = nil
@@ -300,6 +303,8 @@ class Person < Cybertrain::Model
     when :nickname then @nickname = Cybertrain::Cast.str_or_nil(value)
     when :mentor_id then @mentor_id = Cybertrain::Cast.int_or_nil(value)
     when :mentor then self.mentor = value if parent_value__assoc?(value)
+    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -567,8 +572,8 @@ class Person < Cybertrain::Model
 
   def mentor
     require_attribute!("mentor_id")
+    return @mentor_record if @mentor_loaded && @mentor_loaded_key == Cybertrain::Cast.int(@mentor_id)
     return nil if @mentor_id.nil?
-    return @mentor_record if @mentor_loaded && @mentor_loaded_key == @mentor_id
 
     @mentor_record = Person.find_by(id: @mentor_id)
     @mentor_loaded = true
@@ -579,8 +584,49 @@ class Person < Cybertrain::Model
   def mentor=(record)
     raise ArgumentError, "mentor= takes Person (or nil)" unless record.nil? || record.is_a?(Person)
 
-    write_attribute(:mentor_id, record.nil? ? nil : record.id)
+    write_attribute(:mentor_id, record.nil? || record.id == 0 ? nil : record.id)
     mentor_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_mentor__assoc(attrs)
+    rel = PersonRelation.new("people")
+    rel.made__assoc(attrs)
+  end
+
+  def build_mentor(attrs = {}, &blk)
+    record = new_mentor__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.mentor = record
+    record
+  end
+
+  def create_mentor(attrs = {}, &blk)
+    record = new_mentor__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.mentor = record
+    record
+  end
+
+  def create_mentor!(attrs = {}, &blk)
+    record = new_mentor__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.mentor = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_mentor
+    reset_mentor
+    self.mentor
+  end
+
+  def reset_mentor
+    @mentor_loaded = false
+    @mentor_record = nil
+    nil
   end
 
   def mentor_preload!(found)
@@ -601,6 +647,19 @@ class Person < Cybertrain::Model
 
   def notes_preload!(records)
     @notes_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "mentor" then @mentor_loaded && @mentor_loaded_key == Cybertrain::Cast.int(@mentor_id) ? @mentor_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "mentor" then mentor_preload!(record) if record.nil? || record.is_a?(Person)
+    end
     nil
   end
 
@@ -677,13 +736,17 @@ class Person < Cybertrain::Model
 
   def note_ids = self.notes.ids
 
-  def collection_delete__assoc(name, id)
+  def notes=(records)
+    self.notes.replace(records)
+  end
+
+  def note_ids=(value)
+    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "notes"
-      NoteRelation.new("notes").where(person_id: @id).where(id: id).update_all(person_id: nil)
-      @notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "notes" then @notes_preloaded = nil
     end
     nil
   end

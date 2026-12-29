@@ -148,6 +148,7 @@ class Badge < Cybertrain::Model
     @color
   end
 
+  association_link__assoc("event", :parent, "event_id", null: false, validate: false)
   validates_foreign_key :event_id
 
   def initialize(attrs = {})
@@ -403,15 +404,72 @@ class Badge < Cybertrain::Model
     if record.nil?
       @event_record.badge_preload!(nil) unless @event_record.nil?
     end
-    write_attribute(:event_id, record.nil? ? nil : record.id)
+    write_attribute(:event_id, record.nil? || record.id == 0 ? nil : record.id)
     event_preload!(record)
     record.badge_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_event__assoc(attrs)
+    rel = EventRelation.new("events")
+    rel.made__assoc(attrs)
+  end
+
+  def build_event(attrs = {}, &blk)
+    record = new_event__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.event = record
+    record
+  end
+
+  def create_event(attrs = {}, &blk)
+    record = new_event__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.event = record
+    record
+  end
+
+  def create_event!(attrs = {}, &blk)
+    record = new_event__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.event = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_event
+    reset_event
+    self.event
+  end
+
+  def reset_event
+    @event_loaded = false
+    @event_record = nil
+    nil
   end
 
   def event_preload!(found)
     @event_record = found
     @event_loaded = true
     @event_loaded_key = @event_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "event" then @event_loaded && @event_loaded_key == @event_id ? @event_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "event" then event_preload!(record) if record.nil? || record.is_a?(Event)
+    end
     nil
   end
 

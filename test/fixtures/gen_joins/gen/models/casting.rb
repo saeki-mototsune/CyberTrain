@@ -8,6 +8,7 @@ class CastingRelation < Cybertrain::Relation
   def same_relation = CastingRelation.new(@table)
   def build_record(attrs) = Casting.new(attrs)
   def record_class_name = "Casting"
+  def typed_record__assoc(record) = record.is_a?(Casting) ? record : nil
   def check_include(path) = CastingRelation.check_include_path(path)
   def join_through(path, kind) = CastingRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -193,6 +194,8 @@ class Casting < Cybertrain::Model
     @genre_id
   end
 
+  association_link__assoc("film", :parent, "film_id", null: false, validate: false)
+  association_link__assoc("genre", :parent, "genre_id", null: false, validate: false)
   validates_foreign_key :film_id
   validates_foreign_key :genre_id
 
@@ -451,8 +454,49 @@ class Casting < Cybertrain::Model
   def film=(record)
     raise ArgumentError, "film= takes Film (or nil)" unless record.nil? || record.is_a?(Film)
 
-    write_attribute(:film_id, record.nil? ? nil : record.id)
+    write_attribute(:film_id, record.nil? || record.id == 0 ? nil : record.id)
     film_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_film__assoc(attrs)
+    rel = FilmRelation.new("films")
+    rel.made__assoc(attrs)
+  end
+
+  def build_film(attrs = {}, &blk)
+    record = new_film__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.film = record
+    record
+  end
+
+  def create_film(attrs = {}, &blk)
+    record = new_film__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.film = record
+    record
+  end
+
+  def create_film!(attrs = {}, &blk)
+    record = new_film__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.film = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_film
+    reset_film
+    self.film
+  end
+
+  def reset_film
+    @film_loaded = false
+    @film_record = nil
+    nil
   end
 
   def film_preload!(found)
@@ -475,14 +519,70 @@ class Casting < Cybertrain::Model
   def genre=(record)
     raise ArgumentError, "genre= takes Genre (or nil)" unless record.nil? || record.is_a?(Genre)
 
-    write_attribute(:genre_id, record.nil? ? nil : record.id)
+    write_attribute(:genre_id, record.nil? || record.id == 0 ? nil : record.id)
     genre_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_genre__assoc(attrs)
+    rel = GenreRelation.new("genres")
+    rel.made__assoc(attrs)
+  end
+
+  def build_genre(attrs = {}, &blk)
+    record = new_genre__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.genre = record
+    record
+  end
+
+  def create_genre(attrs = {}, &blk)
+    record = new_genre__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.genre = record
+    record
+  end
+
+  def create_genre!(attrs = {}, &blk)
+    record = new_genre__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.genre = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_genre
+    reset_genre
+    self.genre
+  end
+
+  def reset_genre
+    @genre_loaded = false
+    @genre_record = nil
+    nil
   end
 
   def genre_preload!(found)
     @genre_record = found
     @genre_loaded = true
     @genre_loaded_key = @genre_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "film" then @film_loaded && @film_loaded_key == @film_id ? @film_record : nil
+    when "genre" then @genre_loaded && @genre_loaded_key == @genre_id ? @genre_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "film" then film_preload!(record) if record.nil? || record.is_a?(Film)
+    when "genre" then genre_preload!(record) if record.nil? || record.is_a?(Genre)
+    end
     nil
   end
 

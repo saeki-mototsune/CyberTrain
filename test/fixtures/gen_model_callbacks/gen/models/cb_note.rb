@@ -8,6 +8,7 @@ class CbNoteRelation < Cybertrain::Relation
   def same_relation = CbNoteRelation.new(@table)
   def build_record(attrs) = build_owned__assoc(CbNote.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)
   def record_class_name = "CbNote"
+  def typed_record__assoc(record) = record.is_a?(CbNote) ? record : nil
   def check_include(path) = CbNoteRelation.check_include_path(path)
   def join_through(path, kind) = CbNoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -149,6 +150,8 @@ class CbNote < Cybertrain::Model
     require_attribute!("cb_post_id")
     @cb_post_id
   end
+
+  association_link__assoc("cb_post", :parent, "cb_post_id", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -389,8 +392,8 @@ class CbNote < Cybertrain::Model
 
   def cb_post
     require_attribute!("cb_post_id")
+    return @cb_post_record if @cb_post_loaded && @cb_post_loaded_key == Cybertrain::Cast.int(@cb_post_id)
     return nil if @cb_post_id.nil?
-    return @cb_post_record if @cb_post_loaded && @cb_post_loaded_key == @cb_post_id
 
     @cb_post_record = CbPost.find_by(id: @cb_post_id)
     @cb_post_loaded = true
@@ -401,14 +404,68 @@ class CbNote < Cybertrain::Model
   def cb_post=(record)
     raise ArgumentError, "cb_post= takes CbPost (or nil)" unless record.nil? || record.is_a?(CbPost)
 
-    write_attribute(:cb_post_id, record.nil? ? nil : record.id)
+    write_attribute(:cb_post_id, record.nil? || record.id == 0 ? nil : record.id)
     cb_post_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_cb_post__assoc(attrs)
+    rel = CbPostRelation.new("cb_posts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_cb_post(attrs = {}, &blk)
+    record = new_cb_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.cb_post = record
+    record
+  end
+
+  def create_cb_post(attrs = {}, &blk)
+    record = new_cb_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.cb_post = record
+    record
+  end
+
+  def create_cb_post!(attrs = {}, &blk)
+    record = new_cb_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.cb_post = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_cb_post
+    reset_cb_post
+    self.cb_post
+  end
+
+  def reset_cb_post
+    @cb_post_loaded = false
+    @cb_post_record = nil
+    nil
   end
 
   def cb_post_preload!(found)
     @cb_post_record = found
     @cb_post_loaded = true
     @cb_post_loaded_key = Cybertrain::Cast.int(@cb_post_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "cb_post" then @cb_post_loaded && @cb_post_loaded_key == Cybertrain::Cast.int(@cb_post_id) ? @cb_post_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "cb_post" then cb_post_preload!(record) if record.nil? || record.is_a?(CbPost)
+    end
     nil
   end
 

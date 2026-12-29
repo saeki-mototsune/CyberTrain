@@ -128,6 +128,8 @@ class Studio < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("films", :many, "studio_id", back: "studio")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -174,6 +176,8 @@ class Studio < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :films then self.films.replace(value) if records_value__assoc?(value)
+    when :film_ids then self.film_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -375,13 +379,17 @@ class Studio < Cybertrain::Model
 
   def film_ids = self.films.ids
 
-  def collection_delete__assoc(name, id)
+  def films=(records)
+    self.films.replace(records)
+  end
+
+  def film_ids=(value)
+    self.films.replace(FilmRelation.new("films").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "films"
-      FilmRelation.new("films").where(studio_id: @id).where(id: id).update_all(studio_id: nil)
-      @films_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "films" then @films_preloaded = nil
     end
     nil
   end

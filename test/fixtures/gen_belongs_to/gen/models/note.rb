@@ -8,6 +8,7 @@ class NoteRelation < Cybertrain::Relation
   def same_relation = NoteRelation.new(@table)
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
+  def typed_record__assoc(record) = record.is_a?(Note) ? record : nil
   def check_include(path) = NoteRelation.check_include_path(path)
   def join_through(path, kind) = NoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -200,6 +201,8 @@ class Note < Cybertrain::Model
     @text
   end
 
+  association_link__assoc("article", :parent, "article_id", null: false, validate: false)
+  association_link__assoc("owner", :parent, "owner_id", validate: false)
   validates_foreign_key :article_id
   validates_foreign_key :owner_id
 
@@ -500,8 +503,49 @@ class Note < Cybertrain::Model
   def article=(record)
     raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
 
-    write_attribute(:article_id, record.nil? ? nil : record.id)
+    write_attribute(:article_id, record.nil? || record.id == 0 ? nil : record.id)
     article_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_article__assoc(attrs)
+    rel = ArticleRelation.new("articles")
+    rel.made__assoc(attrs)
+  end
+
+  def build_article(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.article = record
+    record
+  end
+
+  def create_article(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.article = record
+    record
+  end
+
+  def create_article!(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.article = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_article
+    reset_article
+    self.article
+  end
+
+  def reset_article
+    @article_loaded = false
+    @article_record = nil
+    nil
   end
 
   def article_preload!(found)
@@ -513,8 +557,8 @@ class Note < Cybertrain::Model
 
   def owner
     require_attribute!("owner_id")
-    return nil if @owner_id.nil?
     return @owner_record if @owner_loaded && @owner_loaded_key == Cybertrain::Cast.str(@owner_id)
+    return nil if @owner_id.nil?
 
     @owner_record = User.find_by(id: @owner_id)
     @owner_loaded = true
@@ -525,14 +569,70 @@ class Note < Cybertrain::Model
   def owner=(record)
     raise ArgumentError, "owner= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:owner_id, record.nil? ? nil : record.id)
+    write_attribute(:owner_id, record.nil? || record.id == 0 ? nil : record.id)
     owner_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_owner__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_owner(attrs = {}, &blk)
+    record = new_owner__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.owner = record
+    record
+  end
+
+  def create_owner(attrs = {}, &blk)
+    record = new_owner__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.owner = record
+    record
+  end
+
+  def create_owner!(attrs = {}, &blk)
+    record = new_owner__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.owner = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_owner
+    reset_owner
+    self.owner
+  end
+
+  def reset_owner
+    @owner_loaded = false
+    @owner_record = nil
+    nil
   end
 
   def owner_preload!(found)
     @owner_record = found
     @owner_loaded = true
     @owner_loaded_key = Cybertrain::Cast.str(@owner_id).dup
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "article" then @article_loaded && @article_loaded_key == @article_id ? @article_record : nil
+    when "owner" then @owner_loaded && @owner_loaded_key == Cybertrain::Cast.str(@owner_id) ? @owner_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "article" then article_preload!(record) if record.nil? || record.is_a?(Article)
+    when "owner" then owner_preload!(record) if record.nil? || record.is_a?(User)
+    end
     nil
   end
 

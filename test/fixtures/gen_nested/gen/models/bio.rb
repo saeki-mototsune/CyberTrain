@@ -148,6 +148,7 @@ class Bio < Cybertrain::Model
     @text
   end
 
+  association_link__assoc("author", :parent, "author_id", null: false, validate: false)
   validates_foreign_key :author_id
 
   def initialize(attrs = {})
@@ -403,15 +404,72 @@ class Bio < Cybertrain::Model
     if record.nil?
       @author_record.bio_preload!(nil) unless @author_record.nil?
     end
-    write_attribute(:author_id, record.nil? ? nil : record.id)
+    write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
     record.bio_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_author__assoc(attrs)
+    rel = AuthorRelation.new("authors")
+    rel.made__assoc(attrs)
+  end
+
+  def build_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.author = record
+    record
+  end
+
+  def create_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.author = record
+    record
+  end
+
+  def create_author!(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.author = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_author
+    reset_author
+    self.author
+  end
+
+  def reset_author
+    @author_loaded = false
+    @author_record = nil
+    nil
   end
 
   def author_preload!(found)
     @author_record = found
     @author_loaded = true
     @author_loaded_key = @author_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "author" then @author_loaded && @author_loaded_key == @author_id ? @author_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "author" then author_preload!(record) if record.nil? || record.is_a?(Author)
+    end
     nil
   end
 

@@ -8,6 +8,7 @@ class AuthorRelation < Cybertrain::Relation
   def same_relation = AuthorRelation.new(@table)
   def build_record(attrs) = Author.new(attrs)
   def record_class_name = "Author"
+  def typed_record__assoc(record) = record.is_a?(Author) ? record : nil
   def check_include(path) = AuthorRelation.check_include_path(path)
   def join_through(path, kind) = AuthorRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -190,6 +191,8 @@ class Author < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("posts", :many, "author_id", back: "author")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -238,6 +241,8 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -456,15 +461,19 @@ class Author < Cybertrain::Model
 
   def post_ids = self.posts.ids
 
+  def posts=(records)
+    self.posts.replace(records)
+  end
+
+  def post_ids=(value)
+    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def unload__assoc(name)
     case name
-    when "posts"
-      PostRelation.new("posts").where(author_id: @id).where(id: id).update_all(author_id: nil)
-      @posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "posts" then @posts_preloaded = nil
     end
     nil
   end

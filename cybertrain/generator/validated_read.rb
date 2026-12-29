@@ -61,7 +61,7 @@ module Cybertrain
         arms = +""
         names.each do |name|
           plan = own.include?(name) ? nil : validated.plans.find { |p| p.name == name }
-          text = plan.nil? ? "" : association_method(plan, validated)
+          text = plan.nil? ? "" : association_method(plan)
           after << "\n#{text}" unless text == ""
           read = text == "" ? "self.#{reader_of(validated, name)}" : "#{name}_validated__rule"
           arms << "    when :#{name} then #{read}\n"
@@ -77,54 +77,29 @@ module Cybertrain
         src
       end
 
-      # What a rule reads of the association, "" for its plain reader: of a
-      # belongs_to, which keeps its record. A new record has no children in
-      # the database, and those that nested attributes gave are not there yet.
-      def self.association_method(plan, validated)
+      # What a rule reads of the association, "" for its plain reader. One that
+      # saves its records' changes leaves out those marked for destruction,
+      # as Rails' presence and length do.
+      def self.association_method(plan)
         return "" if plan.kind == :belongs_to
+        return child_method(plan) unless plan.kind == :has_many && !plan.singular?
+        return "" unless plan.saves_changed?
 
-        nested = validated.nested.any? { |n| n.name == plan.name }
-        return children_method(plan, nested) if plan.kind == :has_many && !plan.singular?
-
-        child_method(plan, nested)
-      end
-
-      def self.children_method(plan, nested)
         n = plan.name
-        new = plan.through? && plan.through_path.owner_key != "" ? "" : " if @id == 0 && @#{n}_preloaded.nil?"
-        return "" if new == "" && !nested
-
-        src = +"  def #{n}_validated__rule\n    rel = self.#{n}\n"
-        src << "    rel.preloaded(Array.new(0) { #{plan.model}.new })#{new}\n" unless new == ""
-        if CollectionEmitter.writable_through?(plan)
-          # Those given to a new record (`tag_ids=`, `<<`) are saved with it.
-          src << "    unless @#{n}__ids_pending.empty?\n"
-          src << "      given = #{plan.model}Relation.new(\"#{plan.target_table}\").where(id: @#{n}__ids_pending).to_a\n"
-          src << "      rel.preloaded(@#{n}__ids_replace ? given : rel.to_a + given)\n"
-          src << "    end\n"
-        end
-        if nested
-          src << "    return rel if @#{n}__nested.empty? && @#{n}__nested_destroy.empty?\n\n"
-          src << "    given = @#{n}__nested + @#{n}__nested_destroy\n"
-          src << "    rel.preloaded(rel.to_a.reject { |rec| given.any? { |g| g.id == rec.id } } + @#{n}__nested)\n"
-        end
-        src << "    rel\n  end\n"
-        src
+        "  def #{n}_validated__rule\n    rel = self.#{n}\n" \
+          "    rel.preloaded(rel.to_a.reject { |rec| rec.marked_for_destruction? })\n  end\n"
       end
 
       # The record of a has_one, which its reader finds anew at each call,
       # kept for the other rules of the validation.
-      def self.child_method(plan, nested)
+      def self.child_method(plan)
         n = plan.name
         src = +"  def #{n}_validated__rule\n"
-        if nested
-          src << "    return @#{n}__nested[0] unless @#{n}__nested.empty?\n"
-          src << "    return nil unless @#{n}__nested_destroy.empty?\n"
+        if plan.saves_changed?
+          src << "    found = self.#{n}\n    found.nil? || found.marked_for_destruction? ? nil : found\n  end\n"
+          return src
         end
         src << "    return kept_value__rule(:#{n}) if keeps_value__rule?(:#{n})\n\n"
-        unless plan.singular?
-          src << "    return nil if @id == 0 && !@#{n}_loaded\n\n"
-        end
         src << "    keep_value__rule(:#{n}, self.#{n})\n"
         src << "  end\n"
         src

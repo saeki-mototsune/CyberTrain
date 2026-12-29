@@ -195,6 +195,9 @@ class Profile < Cybertrain::Model
     @bio
   end
 
+  association_link__assoc("user", :parent, "user_id", validate: false)
+  association_link__assoc("badge", :one, "owner_id", back: "owner", type: "owner_type", type_value: "Profile", validate: false)
+
   def initialize(attrs = {})
     super()
     @user_id = nil
@@ -260,6 +263,7 @@ class Profile < Cybertrain::Model
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
     when :bio then @bio = Cybertrain::Cast.str_or_nil(value)
     when :user then self.user = value if parent_value__assoc?(value)
+    when :badge then self.badge = value if parent_value__assoc?(value)
     else unknown_attribute__write!(name)
     end
     nil
@@ -437,8 +441,8 @@ class Profile < Cybertrain::Model
 
   def user
     require_attribute!("user_id")
+    return @user_record if @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id)
     return nil if @user_id.nil?
-    return @user_record if @user_loaded && @user_loaded_key == @user_id
 
     @user_record = User.find_by(id: @user_id)
     @user_loaded = true
@@ -453,9 +457,53 @@ class Profile < Cybertrain::Model
     if record.nil?
       @user_record.profile_preload!(nil) unless @user_record.nil?
     end
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
     record.profile_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
@@ -467,15 +515,88 @@ class Profile < Cybertrain::Model
 
   def badge
     return @badge_record if @badge_loaded
+    return nil if @id == 0
 
     found = Badge.find_by(owner_type: "Profile", owner_id: @id)
     found.owner_preload!(self) unless found.nil?
     found
   end
 
+  def badge=(record)
+    raise ArgumentError, "badge= takes Badge (or nil)" unless record.nil? || record.is_a?(Badge)
+
+    replace_one__assoc("badge", self.badge, record, true)
+    badge_preload!(record)
+  end
+
+  def new_badge__assoc(attrs)
+    rel = BadgeRelation.new("badges").where(owner_type: "Profile", owner_id: @id)
+    rel.association_owner!(self, "badge", false)
+    rel.association_inverse!("owner")
+    rel.made__assoc(attrs)
+  end
+
+  def build_badge(attrs = {}, &blk)
+    old = self.badge
+    record = new_badge__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("badge", old, record, false)
+    badge_preload!(record)
+    record
+  end
+
+  def create_badge(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.badge
+    record = new_badge__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("badge", old, record, false)
+    badge_preload!(record)
+    record
+  end
+
+  def create_badge!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.badge
+    record = new_badge__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("badge", old, record, false)
+    badge_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_badge
+    reset_badge
+    self.badge
+  end
+
+  def reset_badge
+    @badge_loaded = false
+    @badge_record = nil
+    nil
+  end
+
   def badge_preload!(found)
     @badge_record = found
     @badge_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "user" then @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id) ? @user_record : nil
+    when "badge" then @badge_loaded ? @badge_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    when "badge" then badge_preload!(record) if record.nil? || record.is_a?(Badge)
+    end
     nil
   end
 

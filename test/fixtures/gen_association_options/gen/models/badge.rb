@@ -200,6 +200,7 @@ class Badge < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("owner", :parent, "owner_id", validate: false)
   validates_foreign_key :owner_id
   validates_foreign_key :owner_type
 
@@ -485,11 +486,11 @@ class Badge < Cybertrain::Model
   def owner
     require_attribute!("owner_type")
     require_attribute!("owner_id")
+    return @owner_record if @owner_loaded && @owner_loaded_key == Cybertrain::Cast.int(@owner_id) && @owner_loaded_type == Cybertrain::Cast.str(@owner_type)
     return nil if @owner_type.nil? || @owner_id.nil?
     type = Cybertrain::Cast.str(@owner_type)
     key = Cybertrain::Cast.int(@owner_id)
     return nil if type == ""
-    return @owner_record if @owner_loaded && @owner_loaded_key == key && @owner_loaded_type == type
 
     unless type == "Post" || type == "Profile"
       message = "owner_type #{type.inspect} is not Post or Profile (the models that declare as: :owner)"
@@ -517,10 +518,10 @@ class Badge < Cybertrain::Model
       @owner_id = nil
     when Post
       @owner_type = "Post"
-      @owner_id = record.id
+      @owner_id = record.id == 0 ? nil : record.id
     when Profile
       @owner_type = "Profile"
-      @owner_id = record.id
+      @owner_id = record.id == 0 ? nil : record.id
     else
       message = "owner= takes Post or Profile (or nil)"
       raise ArgumentError, message
@@ -539,6 +540,21 @@ class Badge < Cybertrain::Model
     when Post then record.badge_preload!(self)
     when Profile then record.badge_preload!(self)
     end
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+    nil
+  end
+
+  def reload_owner
+    reset_owner
+    self.owner
+  end
+
+  def reset_owner
+    @owner_loaded = false
+    @owner_record = nil
     nil
   end
 
@@ -547,6 +563,24 @@ class Badge < Cybertrain::Model
     @owner_loaded = true
     @owner_loaded_type = Cybertrain::Cast.str(@owner_type)
     @owner_loaded_key = Cybertrain::Cast.int(@owner_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "owner" then @owner_loaded && @owner_loaded_key == Cybertrain::Cast.int(@owner_id) && @owner_loaded_type == Cybertrain::Cast.str(@owner_type) ? @owner_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "owner"
+      case record
+      when nil then owner_preload!(record)
+      when Post then owner_preload!(record)
+      when Profile then owner_preload!(record)
+      end
+    end
     nil
   end
 

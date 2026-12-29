@@ -39,7 +39,10 @@ module Cybertrain
       # only its subclasses define (ModelValidation.check_callbacks);
       # source_deferred_conditions: those of its `validates` lines' if: and
       # unless:; source_queries: the names ending in `?` in the class body
-      # and in the methods gen makes of its closures (`if: -> { title? }`).
+      # and in the methods gen makes of its closures (`if: -> { title? }`);
+      # source_supers: the methods that call super, and source_writers those
+      # like `title=`, both with their `=`.
+      attr_reader :source_supers, :source_writers
       attr_reader :source_decls, :source_methods, :source_includes, :source_deferred, :source_deferred_conditions,
                   :source_queries
 
@@ -47,6 +50,8 @@ module Cybertrain
         @source_deferred = Array.new(0) { "" }
         @source_deferred_conditions = Array.new(0) { "" }
         @source_queries = Array.new(0) { "" }
+        @source_supers = Array.new(0) { "" }
+        @source_writers = Array.new(0) { "" }
         @source_decls = ModelCallbackDecl.none
         @source_methods = Array.new(0) { "" }
         @source_includes = Array.new(0) { "" }
@@ -75,6 +80,8 @@ module Cybertrain
         other.source_methods.each { |m| @source_methods << m unless @source_methods.include?(m) }
         other.source_includes.each { |m| @source_includes << m unless @source_includes.include?(m) }
         other.source_queries.each { |m| @source_queries << m unless @source_queries.include?(m) }
+        other.source_supers.each { |m| @source_supers << m unless @source_supers.include?(m) }
+        other.source_writers.each { |m| @source_writers << m unless @source_writers.include?(m) }
         @open = true if other.open_source?
         nil
       end
@@ -164,6 +171,7 @@ module Cybertrain
         in_lifted = false
         # Of a method of that block, -1 for none.
         in_singleton = -1
+        method = ""
         while i < to && i < view.codes.size
           code = view.codes[i].to_s.strip
           indent = SourceText.indent_of(view.codes[i].to_s)
@@ -178,6 +186,12 @@ module Cybertrain
           end
           if in_lifted || (in_method < 0 && !code.start_with?("def ")) || code.match?(ModelLift::RESERVED)
             note_queries(out, view.lines[i].to_s)
+          end
+          found = in_method < 0 ? code.match(/(?:\A|\s)def\s+([^\s(;=]+=?)/) : nil
+          method = found[1].to_s unless found.nil?
+          out.source_writers << method if !found.nil? && method.end_with?("=") && in_class_methods < 0
+          if method != "" && in_class_methods < 0 && code.match?(/(?:\A|[^.:\w@])super\b(?!:)/)
+            out.source_supers << method unless out.source_supers.include?(method)
           end
           if in_method >= 0
             in_lifted = false if indent <= in_method && SourceText.closing_end?(code)

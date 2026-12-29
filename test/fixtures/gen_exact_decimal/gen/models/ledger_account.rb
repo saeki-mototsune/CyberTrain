@@ -150,6 +150,8 @@ class LedgerAccount < Cybertrain::Model
   validates :balance, numericality: { greater_than: -10000000000000000, less_than: 10000000000000000 }
   model_concern_insert_done
 
+  association_link__assoc("ledger_entries", :many, "ledger_account_id", back: "ledger_account", null: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -208,6 +210,8 @@ class LedgerAccount < Cybertrain::Model
     when :balance
       @balance = Cybertrain::ExactDecimal.cast(value, 2)
       malformed_input__cast("balance", @balance.nil? && !Cybertrain::Cast.absent?(value))
+    when :ledger_entries then self.ledger_entries.replace(value) if records_value__assoc?(value)
+    when :ledger_entry_ids then self.ledger_entry_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -439,13 +443,17 @@ class LedgerAccount < Cybertrain::Model
 
   def ledger_entry_ids = self.ledger_entries.ids
 
-  def collection_delete__assoc(name, id)
+  def ledger_entries=(records)
+    self.ledger_entries.replace(records)
+  end
+
+  def ledger_entry_ids=(value)
+    self.ledger_entries.replace(LedgerEntryRelation.new("ledger_entries").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "ledger_entries"
-      LedgerEntryRelation.new("ledger_entries").where(ledger_account_id: @id).where(id: id).update_all(ledger_account_id: nil)
-      @ledger_entries_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "ledger_entries" then @ledger_entries_preloaded = nil
     end
     nil
   end

@@ -167,6 +167,7 @@ class Webhook < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("user", :parent, "user_id", null: false, validate: false)
   validates_foreign_key :user_id
 
   def initialize(attrs = {})
@@ -508,15 +509,72 @@ class Webhook < ApplicationRecord
     if record.nil?
       @user_record.webhook_preload!(nil) unless @user_record.nil?
     end
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
     record.webhook_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
     @user_record = found
     @user_loaded = true
     @user_loaded_key = @user_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "user" then @user_loaded && @user_loaded_key == @user_id ? @user_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    end
     nil
   end
 

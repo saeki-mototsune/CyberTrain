@@ -8,6 +8,7 @@ class NoteRelation < Cybertrain::Relation
   def same_relation = NoteRelation.new(@table)
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
+  def typed_record__assoc(record) = record.is_a?(Note) ? record : nil
   def check_include(path) = NoteRelation.check_include_path(path)
   def join_through(path, kind) = NoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -195,6 +196,8 @@ class Note < Cybertrain::Model
     require_attribute!("notable_id")
     @notable_id
   end
+
+  association_link__assoc("notable", :parent, "notable_id", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -478,11 +481,11 @@ class Note < Cybertrain::Model
   def notable
     require_attribute!("notable_type")
     require_attribute!("notable_id")
+    return @notable_record if @notable_loaded && @notable_loaded_key == Cybertrain::Cast.int(@notable_id) && @notable_loaded_type == Cybertrain::Cast.str(@notable_type)
     return nil if @notable_type.nil? || @notable_id.nil?
     type = Cybertrain::Cast.str(@notable_type)
     key = Cybertrain::Cast.int(@notable_id)
     return nil if type == ""
-    return @notable_record if @notable_loaded && @notable_loaded_key == key && @notable_loaded_type == type
 
     unless type == "Photo" || type == "Post"
       message = "notable_type #{type.inspect} is not Photo or Post (the models that declare as: :notable)"
@@ -506,10 +509,10 @@ class Note < Cybertrain::Model
       @notable_id = nil
     when Photo
       @notable_type = "Photo"
-      @notable_id = record.id
+      @notable_id = record.id == 0 ? nil : record.id
     when Post
       @notable_type = "Post"
-      @notable_id = record.id
+      @notable_id = record.id == 0 ? nil : record.id
     else
       message = "notable= takes Photo or Post (or nil)"
       raise ArgumentError, message
@@ -518,6 +521,18 @@ class Note < Cybertrain::Model
     @notable_loaded = true
     @notable_loaded_type = Cybertrain::Cast.str(@notable_type)
     @notable_loaded_key = Cybertrain::Cast.int(@notable_id)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_notable
+    reset_notable
+    self.notable
+  end
+
+  def reset_notable
+    @notable_loaded = false
+    @notable_record = nil
     nil
   end
 
@@ -526,6 +541,24 @@ class Note < Cybertrain::Model
     @notable_loaded = true
     @notable_loaded_type = Cybertrain::Cast.str(@notable_type)
     @notable_loaded_key = Cybertrain::Cast.int(@notable_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "notable" then @notable_loaded && @notable_loaded_key == Cybertrain::Cast.int(@notable_id) && @notable_loaded_type == Cybertrain::Cast.str(@notable_type) ? @notable_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "notable"
+      case record
+      when nil then notable_preload!(record)
+      when Photo then notable_preload!(record)
+      when Post then notable_preload!(record)
+      end
+    end
     nil
   end
 

@@ -128,6 +128,8 @@ class RbCrate < Cybertrain::Model
     @label
   end
 
+  association_link__assoc("rb_discs", :many, "rb_crate_id", back: "rb_crate", null: false, autosave: :all)
+
   def initialize(attrs = {})
     super()
     @label = ""
@@ -136,11 +138,6 @@ class RbCrate < Cybertrain::Model
     @label__was = @label
     @label__saved_was = @label__was
     @rb_discs_preloaded = nil
-    @busy__nested = false
-    @rb_discs__nested = Array.new(0) { RbDisc.new }
-    @rb_discs__nested_destroy = Array.new(0) { RbDisc.new }
-    @rb_discs__nested_saved = nil
-    @rb_discs__nested_destroyed = nil
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -151,11 +148,6 @@ class RbCrate < Cybertrain::Model
     @label__was = ""
     @label__saved_was = @label__was
     @rb_discs_preloaded = nil
-    @busy__nested = false
-    @rb_discs__nested = Array.new(0) { RbDisc.new }
-    @rb_discs__nested_destroy = Array.new(0) { RbDisc.new }
-    @rb_discs__nested_saved = nil
-    @rb_discs__nested_destroyed = nil
     nil
   end
 
@@ -185,6 +177,8 @@ class RbCrate < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :label then @label = Cybertrain::Cast.str(value)
     when :rb_discs_attributes then assign_rb_discs_attributes__nested(value)
+    when :rb_discs then self.rb_discs.replace(value) if records_value__assoc?(value)
+    when :rb_disc_ids then self.rb_disc_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -334,9 +328,9 @@ class RbCrate < Cybertrain::Model
     rel = RbDiscRelation.new("rb_discs").where(rb_crate_id: @id)
     rel.association_owner!(self, "rb_discs", false)
     rel.association_inverse!("rb_crate")
-    return rel if @rb_discs_preloaded.nil?
+    return rel.autosaved__assoc if @rb_discs_preloaded.nil?
 
-    rel.preloaded(@rb_discs_preloaded)
+    rel.preloaded(@rb_discs_preloaded).autosaved__assoc
   end
 
   def rb_discs_preload!(records)
@@ -389,79 +383,14 @@ class RbCrate < Cybertrain::Model
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
         next if Cybertrain::Model.nested_destroy?(attrs)
-        rec = RbDisc.new(Cybertrain::Model.nested_assignable(attrs))
-        rec.nested_owned__nested!
-        rec.write_attribute(:rb_crate_id, @id)
-        rec.rb_crate_preload!(self)
-        @rb_discs__nested << rec
-      else
-        found = @id == 0 ? Array.new(0) { RbDisc.new } : RbDiscRelation.new("rb_discs").where(rb_crate_id: @id).where(id: id).to_a
-        Cybertrain::Model.nested_not_found!("RbDisc", id, "RbCrate", @id) if found.empty?
-        rec = found[0]
-        rec.rb_crate_preload!(self)
-        if Cybertrain::Model.nested_destroy?(attrs)
-          @rb_discs__nested_destroy << rec
-          next
-        end
-        rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-        @rb_discs__nested << rec
+        self.rb_discs.build(Cybertrain::Model.nested_assignable(attrs))
+        next
       end
+      rec = self.rb_discs.nested_row__assoc(id)
+      Cybertrain::Model.nested_not_found!("RbDisc", id, "RbCrate", @id) if rec.nil?
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
+      rec.mark_for_destruction if Cybertrain::Model.nested_destroy?(attrs)
     end
-    nil
-  end
-
-  def nested_pending__nested?
-    !@rb_discs__nested.empty? || !@rb_discs__nested_destroy.empty?
-  end
-
-  def validate_nested__nested(context)
-    return nil if @busy__nested
-
-    @busy__nested = true
-    begin
-      @rb_discs__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_discs", rec) unless rec.valid? }
-    ensure
-      @busy__nested = false
-    end
-    nil
-  end
-
-  def save_nested__nested
-    return true if @busy__nested
-
-    @busy__nested = true
-    saved = false
-    begin
-      saved = save_each__nested
-    ensure
-      @busy__nested = false
-    end
-    saved
-  end
-
-  def save_each__nested
-    @rb_discs__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy!
-    end
-    @rb_discs__nested.each do |rec|
-      rec.write_attribute(:rb_crate_id, @id)
-      rec.rb_crate_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @rb_discs__nested_saved = @rb_discs__nested_saved.nil? ? @rb_discs__nested : @rb_discs__nested_saved + @rb_discs__nested if tracked__transaction?
-    @rb_discs__nested = Array.new(0) { RbDisc.new }
-    @rb_discs__nested_destroyed = @rb_discs__nested_destroyed.nil? ? @rb_discs__nested_destroy : @rb_discs__nested_destroyed + @rb_discs__nested_destroy if tracked__transaction?
-    @rb_discs__nested_destroy = Array.new(0) { RbDisc.new }
-    @rb_discs_preloaded = nil
-    true
-  end
-
-  def settle_nested__nested(committed)
-    @rb_discs__nested = @rb_discs__nested_saved + @rb_discs__nested unless committed || @rb_discs__nested_saved.nil?
-    @rb_discs__nested_saved = nil
-    @rb_discs__nested_destroy = @rb_discs__nested_destroyed + @rb_discs__nested_destroy unless committed || @rb_discs__nested_destroyed.nil?
-    @rb_discs__nested_destroyed = nil
     nil
   end
 
@@ -474,20 +403,24 @@ class RbCrate < Cybertrain::Model
 
   def nested_records__nested(name)
     case name
-    when "rb_discs" then @rb_discs__nested.empty? ? self.rb_discs.to_a : @rb_discs__nested
+    when "rb_discs" then self.rb_discs.to_a
     else nil
     end
   end
 
   def rb_disc_ids = self.rb_discs.ids
 
-  def collection_delete__assoc(name, id)
+  def rb_discs=(records)
+    self.rb_discs.replace(records)
+  end
+
+  def rb_disc_ids=(value)
+    self.rb_discs.replace(RbDiscRelation.new("rb_discs").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "rb_discs"
-      RbDiscRelation.new("rb_discs").where(rb_crate_id: @id).where(id: id).update_all(rb_crate_id: nil)
-      @rb_discs_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "rb_discs" then @rb_discs_preloaded = nil
     end
     nil
   end

@@ -8,6 +8,7 @@ class UserRelation < Cybertrain::Relation
   def same_relation = UserRelation.new(@table)
   def build_record(attrs) = User.new(attrs)
   def record_class_name = "User"
+  def typed_record__assoc(record) = record.is_a?(User) ? record : nil
   def check_include(path) = UserRelation.check_include_path(path)
   def join_through(path, kind) = UserRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -1143,6 +1144,18 @@ class User < ApplicationRecord
     @active
   end
 
+  association_link__assoc("posts", :many, "user_id", back: "user")
+  association_link__assoc("starred_posts", :many, "user_id", back: "user")
+  association_link__assoc("follows", :many, "follower_id", null: false)
+  association_link__assoc("named_follows", :many, "follower_id", null: false)
+  association_link__assoc("incoming", :many, "followed_id", null: false)
+  association_link__assoc("likes", :many, "user_id", back: "user")
+  association_link__assoc("followed", :through, "")
+  association_link__assoc("named_followed", :through, "")
+  association_link__assoc("followers", :through, "")
+  association_link__assoc("liked_posts", :through, "")
+  association_link__assoc("liked_long", :through, "")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -1171,26 +1184,6 @@ class User < ApplicationRecord
     @followers_preloaded = nil
     @liked_posts_preloaded = nil
     @liked_long_preloaded = nil
-    @followed__ids_pending = Array.new(0) { 0 }
-    @followed__ids_replace = false
-    @followed__ids_undone = nil
-    @followed__ids_undone_replace = false
-    @named_followed__ids_pending = Array.new(0) { 0 }
-    @named_followed__ids_replace = false
-    @named_followed__ids_undone = nil
-    @named_followed__ids_undone_replace = false
-    @followers__ids_pending = Array.new(0) { 0 }
-    @followers__ids_replace = false
-    @followers__ids_undone = nil
-    @followers__ids_undone_replace = false
-    @liked_posts__ids_pending = Array.new(0) { 0 }
-    @liked_posts__ids_replace = false
-    @liked_posts__ids_undone = nil
-    @liked_posts__ids_undone_replace = false
-    @liked_long__ids_pending = Array.new(0) { 0 }
-    @liked_long__ids_replace = false
-    @liked_long__ids_undone = nil
-    @liked_long__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -1220,26 +1213,6 @@ class User < ApplicationRecord
     @followers_preloaded = nil
     @liked_posts_preloaded = nil
     @liked_long_preloaded = nil
-    @followed__ids_pending = Array.new(0) { 0 }
-    @followed__ids_replace = false
-    @followed__ids_undone = nil
-    @followed__ids_undone_replace = false
-    @named_followed__ids_pending = Array.new(0) { 0 }
-    @named_followed__ids_replace = false
-    @named_followed__ids_undone = nil
-    @named_followed__ids_undone_replace = false
-    @followers__ids_pending = Array.new(0) { 0 }
-    @followers__ids_replace = false
-    @followers__ids_undone = nil
-    @followers__ids_undone_replace = false
-    @liked_posts__ids_pending = Array.new(0) { 0 }
-    @liked_posts__ids_replace = false
-    @liked_posts__ids_undone = nil
-    @liked_posts__ids_undone_replace = false
-    @liked_long__ids_pending = Array.new(0) { 0 }
-    @liked_long__ids_replace = false
-    @liked_long__ids_undone = nil
-    @liked_long__ids_undone_replace = false
     nil
   end
 
@@ -1273,11 +1246,28 @@ class User < ApplicationRecord
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :active then @active = Cybertrain::Cast.bool(value)
-    when :followed_ids then assign_followed_ids__assoc(value)
-    when :named_followed_ids then assign_named_followed_ids__assoc(value)
-    when :follower_ids then assign_follower_ids__assoc(value)
-    when :liked_post_ids then assign_liked_post_ids__assoc(value)
-    when :liked_long_ids then assign_liked_long_ids__assoc(value)
+    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :starred_posts then self.starred_posts.replace(value) if records_value__assoc?(value)
+    when :follows then self.follows.replace(value) if records_value__assoc?(value)
+    when :named_follows then self.named_follows.replace(value) if records_value__assoc?(value)
+    when :incoming then self.incoming.replace(value) if records_value__assoc?(value)
+    when :likes then self.likes.replace(value) if records_value__assoc?(value)
+    when :followed then self.followed.replace(value) if records_value__assoc?(value)
+    when :named_followed then self.named_followed.replace(value) if records_value__assoc?(value)
+    when :followers then self.followers.replace(value) if records_value__assoc?(value)
+    when :liked_posts then self.liked_posts.replace(value) if records_value__assoc?(value)
+    when :liked_long then self.liked_long.replace(value) if records_value__assoc?(value)
+    when :post_ids then self.post_ids = value
+    when :starred_post_ids then self.starred_post_ids = value
+    when :follow_ids then self.follow_ids = value
+    when :named_follow_ids then self.named_follow_ids = value
+    when :incoming_ids then self.incoming_ids = value
+    when :like_ids then self.like_ids = value
+    when :followed_ids then self.followed_ids = value
+    when :named_followed_ids then self.named_followed_ids = value
+    when :follower_ids then self.follower_ids = value
+    when :liked_post_ids then self.liked_post_ids = value
+    when :liked_long_ids then self.liked_long_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -1787,15 +1777,63 @@ class User < ApplicationRecord
 
   def post_ids = self.posts.ids
 
+  def posts=(records)
+    self.posts.replace(records)
+  end
+
+  def post_ids=(value)
+    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def starred_post_ids = self.starred_posts.ids
+
+  def starred_posts=(records)
+    self.starred_posts.replace(records)
+  end
+
+  def starred_post_ids=(value)
+    self.starred_posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def follow_ids = self.follows.ids
 
+  def follows=(records)
+    self.follows.replace(records)
+  end
+
+  def follow_ids=(value)
+    self.follows.replace(FollowRelation.new("follows").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def named_follow_ids = self.named_follows.ids
+
+  def named_follows=(records)
+    self.named_follows.replace(records)
+  end
+
+  def named_follow_ids=(value)
+    self.named_follows.replace(FollowRelation.new("follows").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def incoming_ids = self.incoming.ids
 
+  def incoming=(records)
+    self.incoming.replace(records)
+  end
+
+  def incoming_ids=(value)
+    self.incoming.replace(FollowRelation.new("follows").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def like_ids = self.likes.ids
+
+  def likes=(records)
+    self.likes.replace(records)
+  end
+
+  def like_ids=(value)
+    self.likes.replace(LikeRelation.new("likes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def comments_on_ids = self.comments_on.ids
 
@@ -1805,38 +1843,14 @@ class User < ApplicationRecord
 
   def active_tag_ids = self.active_tags.ids
 
-  def followed_ids
-    return @followed__ids_pending.dup if @id == 0 || @followed__ids_replace
+  def followed_ids = self.followed.ids
 
-    self.followed.ids
+  def followed=(records)
+    self.followed.replace(records)
   end
 
   def followed_ids=(value)
-    assign_followed_ids__assoc(value)
-  end
-
-  def assign_followed_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @followed__ids_pending = wanted
-      @followed__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_followed__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_followed__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_followed__assoc(wanted)
-    current = FollowRelation.new("follows").where(follower_id: @id).pluck_int(:followed_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    FollowRelation.new("follows").where(follower_id: @id).where(followed_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_followed__assoc(x) unless current.include?(x) }
-    @followed_preloaded = nil
-    nil
+    self.followed.replace(UserRelation.new("users").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_followed__assoc(id)
@@ -1848,46 +1862,31 @@ class User < ApplicationRecord
     nil
   end
 
+  def unlink_followed__assoc(ids, destroying)
+    rows = FollowRelation.new("follows").where(follower_id: @id).where(followed_id: ids)
+    @followed_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def followed_post_ids = self.followed_posts.ids
 
   def followed_further_ids = self.followed_further.ids
 
-  def named_followed_ids
-    return @named_followed__ids_pending.dup if @id == 0 || @named_followed__ids_replace
+  def named_followed_ids = self.named_followed.ids
 
-    self.named_followed.ids
+  def named_followed=(records)
+    self.named_followed.replace(records)
   end
 
   def named_followed_ids=(value)
-    assign_named_followed_ids__assoc(value)
-  end
-
-  def assign_named_followed_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @named_followed__ids_pending = wanted
-      @named_followed__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_named_followed__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_named_followed__assoc(wanted) }
-    end
-    nil
+    self.named_followed.replace(UserRelation.new("users").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_named_followed__assoc
     FollowRelation.new("follows").scoped__assoc(FollowRelation.new("follows").named_follows_of_user__assoc).where(follower_id: @id)
-  end
-
-  def replace_named_followed__assoc(wanted)
-    current = middle_named_followed__assoc.pluck_int(:followed_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_named_followed__assoc.where(followed_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_named_followed__assoc(x) unless current.include?(x) }
-    @named_followed_preloaded = nil
-    nil
   end
 
   def add_named_followed__assoc(id)
@@ -1898,40 +1897,25 @@ class User < ApplicationRecord
     nil
   end
 
+  def unlink_named_followed__assoc(ids, destroying)
+    rows = middle_named_followed__assoc.where(followed_id: ids)
+    @named_followed_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def named_further_ids = self.named_further.ids
 
-  def follower_ids
-    return @followers__ids_pending.dup if @id == 0 || @followers__ids_replace
+  def follower_ids = self.followers.ids
 
-    self.followers.ids
+  def followers=(records)
+    self.followers.replace(records)
   end
 
   def follower_ids=(value)
-    assign_follower_ids__assoc(value)
-  end
-
-  def assign_follower_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @followers__ids_pending = wanted
-      @followers__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_followers__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_followers__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_followers__assoc(wanted)
-    current = FollowRelation.new("follows").where(followed_id: @id).pluck_int(:follower_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    FollowRelation.new("follows").where(followed_id: @id).where(follower_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_followers__assoc(x) unless current.include?(x) }
-    @followers_preloaded = nil
-    nil
+    self.followers.replace(UserRelation.new("users").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_followers__assoc(id)
@@ -1943,42 +1927,27 @@ class User < ApplicationRecord
     nil
   end
 
-  def liked_post_ids
-    return @liked_posts__ids_pending.dup if @id == 0 || @liked_posts__ids_replace
+  def unlink_followers__assoc(ids, destroying)
+    rows = FollowRelation.new("follows").where(followed_id: @id).where(follower_id: ids)
+    @followers_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.liked_posts.ids
+    count = rows.delete_all
+    count
+  end
+
+  def liked_post_ids = self.liked_posts.ids
+
+  def liked_posts=(records)
+    self.liked_posts.replace(records)
   end
 
   def liked_post_ids=(value)
-    assign_liked_post_ids__assoc(value)
-  end
-
-  def assign_liked_post_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @liked_posts__ids_pending = wanted
-      @liked_posts__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_liked_posts__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_liked_posts__assoc(wanted) }
-    end
-    nil
+    self.liked_posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_liked_posts__assoc
     LikeRelation.new("likes").where(user_id: @id).where(likeable_type: "Post")
-  end
-
-  def replace_liked_posts__assoc(wanted)
-    current = middle_liked_posts__assoc.pluck_int(:likeable_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_liked_posts__assoc.where(likeable_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_liked_posts__assoc(x) unless current.include?(x) }
-    @liked_posts_preloaded = nil
-    nil
   end
 
   def add_liked_posts__assoc(id)
@@ -1989,44 +1958,28 @@ class User < ApplicationRecord
     nil
   end
 
-  def liked_long_ids
-    return @liked_long__ids_pending.dup if @id == 0 || @liked_long__ids_replace
+  def unlink_liked_posts__assoc(ids, destroying)
+    rows = middle_liked_posts__assoc.where(likeable_id: ids)
+    @liked_posts_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.liked_long.ids
+    count = rows.delete_all
+    count
+  end
+
+  def liked_long_ids = self.liked_long.ids
+
+  def liked_long=(records)
+    self.liked_long.replace(records)
   end
 
   def liked_long_ids=(value)
-    assign_liked_long_ids__assoc(value)
-  end
-
-  def assign_liked_long_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @liked_long__ids_pending = wanted
-      @liked_long__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_liked_long__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_liked_long__assoc(wanted) }
-    end
-    nil
+    self.liked_long.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_liked_long__assoc
     LikeRelation.new("likes").where(user_id: @id).where(likeable_type: "Post")
       .where(PostRelation.new("posts").liked_long_of_user__assoc.middle_values__assoc("likes"))
-  end
-
-  def replace_liked_long__assoc(wanted)
-    @liked_long_preloaded = nil
-    current = self.liked_long.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_liked_long__assoc.where(likeable_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_liked_long__assoc(x) unless current.include?(x) }
-    @liked_long_preloaded = nil
-    nil
   end
 
   def add_liked_long__assoc(id)
@@ -2037,199 +1990,51 @@ class User < ApplicationRecord
     nil
   end
 
+  def unlink_liked_long__assoc(ids, destroying)
+    rows = middle_liked_long__assoc.where(likeable_id: ids)
+    @liked_long_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "followed"
-      if @id == 0
-        @followed__ids_pending << id unless @followed__ids_pending.include?(id)
-      else
-        add_followed__assoc(id)
-      end
-    when "named_followed"
-      if @id == 0
-        @named_followed__ids_pending << id unless @named_followed__ids_pending.include?(id)
-      else
-        add_named_followed__assoc(id)
-      end
-    when "followers"
-      if @id == 0
-        @followers__ids_pending << id unless @followers__ids_pending.include?(id)
-      else
-        add_followers__assoc(id)
-      end
-    when "liked_posts"
-      if @id == 0
-        @liked_posts__ids_pending << id unless @liked_posts__ids_pending.include?(id)
-      else
-        add_liked_posts__assoc(id)
-      end
-    when "liked_long"
-      if @id == 0
-        @liked_long__ids_pending << id unless @liked_long__ids_pending.include?(id)
-      else
-        add_liked_long__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "followed" then add_followed__assoc(id)
+    when "named_followed" then add_named_followed__assoc(id)
+    when "followers" then add_followers__assoc(id)
+    when "liked_posts" then add_liked_posts__assoc(id)
+    when "liked_long" then add_liked_long__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "posts"
-      PostRelation.new("posts").where(user_id: @id).where(id: id).update_all(user_id: nil)
-      @posts_preloaded = nil
-    when "starred_posts"
-      PostRelation.new("posts").where(user_id: @id).scoped__assoc(PostRelation.new("posts").starred_posts_of_user__assoc).where(id: id).update_all(user_id: nil)
-      @starred_posts_preloaded = nil
-    when "follows"
-      FollowRelation.new("follows").where(follower_id: @id).where(id: id).update_all(follower_id: nil)
-      @follows_preloaded = nil
-    when "named_follows"
-      FollowRelation.new("follows").where(follower_id: @id).scoped__assoc(FollowRelation.new("follows").named_follows_of_user__assoc).where(id: id).update_all(follower_id: nil)
-      @named_follows_preloaded = nil
-    when "incoming"
-      FollowRelation.new("follows").where(followed_id: @id).where(id: id).update_all(followed_id: nil)
-      @incoming_preloaded = nil
-    when "likes"
-      LikeRelation.new("likes").where(user_id: @id).where(id: id).update_all(user_id: nil)
-      @likes_preloaded = nil
-    when "followed"
-      if @id == 0
-        @followed__ids_pending.delete(id)
-      else
-        FollowRelation.new("follows").where(follower_id: @id).where(followed_id: id).delete_all
-      end
-      @followed_preloaded = nil
-    when "named_followed"
-      if @id == 0
-        @named_followed__ids_pending.delete(id)
-      else
-        middle_named_followed__assoc.where(followed_id: id).delete_all
-      end
-      @named_followed_preloaded = nil
-    when "followers"
-      if @id == 0
-        @followers__ids_pending.delete(id)
-      else
-        FollowRelation.new("follows").where(followed_id: @id).where(follower_id: id).delete_all
-      end
-      @followers_preloaded = nil
-    when "liked_posts"
-      if @id == 0
-        @liked_posts__ids_pending.delete(id)
-      else
-        middle_liked_posts__assoc.where(likeable_id: id).delete_all
-      end
-      @liked_posts_preloaded = nil
-    when "liked_long"
-      if @id == 0
-        @liked_long__ids_pending.delete(id)
-      else
-        middle_liked_long__assoc.where(likeable_id: id).delete_all
-      end
-      @liked_long_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "followed" then unlink_followed__assoc(ids, destroying)
+    when "named_followed" then unlink_named_followed__assoc(ids, destroying)
+    when "followers" then unlink_followers__assoc(ids, destroying)
+    when "liked_posts" then unlink_liked_posts__assoc(ids, destroying)
+    when "liked_long" then unlink_liked_long__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @followed__ids_replace || !@followed__ids_pending.empty? || @named_followed__ids_replace || !@named_followed__ids_pending.empty? || @followers__ids_replace || !@followers__ids_pending.empty? || @liked_posts__ids_replace || !@liked_posts__ids_pending.empty? || @liked_long__ids_replace || !@liked_long__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @followed__ids_replace
-      replace_followed__assoc(@followed__ids_pending)
-    else
-      @followed__ids_pending.each { |x| add_followed__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "posts" then @posts_preloaded = nil
+    when "starred_posts" then @starred_posts_preloaded = nil
+    when "follows" then @follows_preloaded = nil
+    when "named_follows" then @named_follows_preloaded = nil
+    when "incoming" then @incoming_preloaded = nil
+    when "likes" then @likes_preloaded = nil
+    when "followed" then @followed_preloaded = nil
+    when "named_followed" then @named_followed_preloaded = nil
+    when "followers" then @followers_preloaded = nil
+    when "liked_posts" then @liked_posts_preloaded = nil
+    when "liked_long" then @liked_long_preloaded = nil
     end
-    if tracked__transaction?
-      @followed__ids_undone = @followed__ids_undone.nil? ? @followed__ids_pending : @followed__ids_undone + @followed__ids_pending
-      @followed__ids_undone_replace = true if @followed__ids_replace
-    end
-    @followed__ids_pending = Array.new(0) { 0 }
-    @followed__ids_replace = false
-    if @named_followed__ids_replace
-      replace_named_followed__assoc(@named_followed__ids_pending)
-    else
-      @named_followed__ids_pending.each { |x| add_named_followed__assoc(x) }
-    end
-    if tracked__transaction?
-      @named_followed__ids_undone = @named_followed__ids_undone.nil? ? @named_followed__ids_pending : @named_followed__ids_undone + @named_followed__ids_pending
-      @named_followed__ids_undone_replace = true if @named_followed__ids_replace
-    end
-    @named_followed__ids_pending = Array.new(0) { 0 }
-    @named_followed__ids_replace = false
-    if @followers__ids_replace
-      replace_followers__assoc(@followers__ids_pending)
-    else
-      @followers__ids_pending.each { |x| add_followers__assoc(x) }
-    end
-    if tracked__transaction?
-      @followers__ids_undone = @followers__ids_undone.nil? ? @followers__ids_pending : @followers__ids_undone + @followers__ids_pending
-      @followers__ids_undone_replace = true if @followers__ids_replace
-    end
-    @followers__ids_pending = Array.new(0) { 0 }
-    @followers__ids_replace = false
-    if @liked_posts__ids_replace
-      replace_liked_posts__assoc(@liked_posts__ids_pending)
-    else
-      @liked_posts__ids_pending.each { |x| add_liked_posts__assoc(x) }
-    end
-    if tracked__transaction?
-      @liked_posts__ids_undone = @liked_posts__ids_undone.nil? ? @liked_posts__ids_pending : @liked_posts__ids_undone + @liked_posts__ids_pending
-      @liked_posts__ids_undone_replace = true if @liked_posts__ids_replace
-    end
-    @liked_posts__ids_pending = Array.new(0) { 0 }
-    @liked_posts__ids_replace = false
-    if @liked_long__ids_replace
-      replace_liked_long__assoc(@liked_long__ids_pending)
-    else
-      @liked_long__ids_pending.each { |x| add_liked_long__assoc(x) }
-    end
-    if tracked__transaction?
-      @liked_long__ids_undone = @liked_long__ids_undone.nil? ? @liked_long__ids_pending : @liked_long__ids_undone + @liked_long__ids_pending
-      @liked_long__ids_undone_replace = true if @liked_long__ids_replace
-    end
-    @liked_long__ids_pending = Array.new(0) { 0 }
-    @liked_long__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @followed__ids_undone.nil?
-      @followed__ids_pending = @followed__ids_undone + @followed__ids_pending unless committed
-      @followed__ids_replace = true if @followed__ids_undone_replace && !committed
-    end
-    @followed__ids_undone = nil
-    @followed__ids_undone_replace = false
-    unless @named_followed__ids_undone.nil?
-      @named_followed__ids_pending = @named_followed__ids_undone + @named_followed__ids_pending unless committed
-      @named_followed__ids_replace = true if @named_followed__ids_undone_replace && !committed
-    end
-    @named_followed__ids_undone = nil
-    @named_followed__ids_undone_replace = false
-    unless @followers__ids_undone.nil?
-      @followers__ids_pending = @followers__ids_undone + @followers__ids_pending unless committed
-      @followers__ids_replace = true if @followers__ids_undone_replace && !committed
-    end
-    @followers__ids_undone = nil
-    @followers__ids_undone_replace = false
-    unless @liked_posts__ids_undone.nil?
-      @liked_posts__ids_pending = @liked_posts__ids_undone + @liked_posts__ids_pending unless committed
-      @liked_posts__ids_replace = true if @liked_posts__ids_undone_replace && !committed
-    end
-    @liked_posts__ids_undone = nil
-    @liked_posts__ids_undone_replace = false
-    unless @liked_long__ids_undone.nil?
-      @liked_long__ids_pending = @liked_long__ids_undone + @liked_long__ids_pending unless committed
-      @liked_long__ids_replace = true if @liked_long__ids_undone_replace && !committed
-    end
-    @liked_long__ids_undone = nil
-    @liked_long__ids_undone_replace = false
     nil
   end
 

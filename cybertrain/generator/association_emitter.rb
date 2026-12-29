@@ -4,6 +4,7 @@ require "cybertrain/ident"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/collection_emitter"
+require "cybertrain/generator/association_write_emitter"
 
 module Cybertrain
   module Gen
@@ -82,19 +83,24 @@ module Cybertrain
           # are not.
           inverse += "    rel = rel.scoped__assoc(#{scope_call(plan)})\n" if plan.scoped__assoc? && !plan.through?
           inverse += read_only_line(plan) unless through || !plan.through?
+          kept = plan.saves_changed? ? ".autosaved__assoc" : ""
           return "  def #{n}\n#{guard}    rel = #{rel}\n    rel.association_owner!(self, \"#{n}\", #{through})\n#{inverse}" \
-                 "    return rel if @#{n}_preloaded.nil?\n\n    rel.preloaded(@#{n}_preloaded)\n  end\n"
+                 "    return rel#{kept} if @#{n}_preloaded.nil?\n\n    rel.preloaded(@#{n}_preloaded)#{kept}\n  end\n"
         end
         if plan.kind == :has_one
           back = plan.inverse_belongs_to
           find = "#{plan.model}.find_by(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})\n"
           find = "#{children_relation(plan)}.first\n" if plan.scoped__assoc?
-          src = +"  def #{n}\n    return @#{n}_record if @#{n}_loaded\n\n"
+          src = +"  def #{n}\n    return @#{n}_record if @#{n}_loaded\n"
+          src << "    return nil if @id == 0\n\n"
           src << "    require_attribute!(\"#{plan.primary_key}\")\n" unless plan.primary_key == "id"
+          # `autosave: true` saves what was read of it.
+          return src << autosaved_one(plan, find, back) if plan.saves_changed? && !plan.inverse_early?
           return src << "    " << find << "  end\n" if back == ""
           if plan.inverse_early?
-            return src << "    rel = #{children_relation(plan)}\n    rel.association_owner!(self, \"#{n}\", false)\n" \
-                          "    rel.association_inverse!(\"#{back}\")\n    rel.first\n  end\n"
+            src << "    rel = #{children_relation(plan)}\n    rel.association_owner!(self, \"#{n}\", false)\n" \
+                   "    rel.association_inverse!(\"#{back}\")\n"
+            return src << (plan.saves_changed? ? autosaved_one(plan, "rel.first\n", "") : "    rel.first\n  end\n")
           end
 
           return src << "    found = " << find << "    found.#{back}_preload!(self) unless found.nil?\n    found\n  end\n"
@@ -105,9 +111,9 @@ module Cybertrain
         # The key is read from its ivar: a record whose select left it out
         # raises, as its reader does (issue #358).
         src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
+        # Before the key's nil: a parent that is not saved yet has none.
+        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{AssociationWriteEmitter.asked_key(plan)}\n"
         src << "    return nil if #{key}.nil?\n" if plan.fk_null
-        asked = plan.fk_integer ? key : "Cybertrain::Cast.str(#{key})"
-        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{asked}\n"
         src << "\n"
         found = "#{plan.model}.find_by(#{plan.primary_key}: #{key})"
         if plan.scoped__assoc?
@@ -118,6 +124,7 @@ module Cybertrain
         src << "    @#{n}_loaded = true\n"
         src << "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n"
         src << inverse_ones(plan, "@#{n}_record", "    ")
+        src << "    linked__assoc! unless @#{n}_record.nil?\n" if plan.saves_changed?
         src << "    @#{n}_record\n"
         src << "  end\n"
         src << "\n"
@@ -161,8 +168,8 @@ module Cybertrain
       # article` stores the record's id through write_attribute, which casts
       # it to the key's column (nil becomes NULL, or 0 in a NOT NULL key),
       # and fills the reader's cache as includes does. Another model's
-      # record raises ArgumentError. An unsaved record stores id 0 (there is
-      # no autosave).
+      # record raises ArgumentError. An unsaved record has no id to store:
+      # the key is nil until the save of this record, which saves it first.
       def self.belongs_to_writer(plan)
         n = plan.name
         src = +"  def #{n}=(record)\n"
@@ -170,11 +177,29 @@ module Cybertrain
                "unless record.nil? || record.is_a?(#{plan.model})\n"
         src << "\n"
         src << inverse_ones_left(plan)
-        src << "    write_attribute(:#{plan.foreign_key}, record.nil? ? nil : record.#{reader_name(plan.primary_key)})\n"
+        none = plan.primary_key == "id" ? "record.nil? || record.id == 0" : "record.nil?"
+        src << "    write_attribute(:#{plan.foreign_key}, #{none} ? nil : record.#{reader_name(plan.primary_key)})\n"
         src << "    #{n}_preload!(record)\n"
         src << inverse_ones(plan, "record", "    ")
+        src << linked_parent(plan)
         src << "  end\n"
         src
+      end
+
+      # The save of either then looks at the other: an unsaved parent is
+      # saved first, and a parent whose has_one this record is saves it.
+      def self.linked_parent(plan)
+        return "    linked__assoc! unless record.nil?\n" if plan.saves_changed? && plan.inverse_ones.empty?
+        return "    linked__assoc! unless record.nil? || record.persisted?\n" if plan.inverse_ones.empty?
+
+        "    unless record.nil?\n      linked__assoc!\n      record.linked__assoc!\n    end\n"
+      end
+
+      def self.autosaved_one(plan, find, back)
+        n = plan.name
+        src = +"    found = #{find}    unless found.nil?\n"
+        src << "      found.#{back}_preload!(self)\n" unless back == ""
+        src << "      linked__assoc!\n    end\n    #{n}_preload!(found)\n    found\n  end\n"
       end
 
       # `<name>_preload!(value)`, which the Relation's preload_association
@@ -185,8 +210,9 @@ module Cybertrain
       # the type and the key it was read for.
       def self.association_preload_setter(plan)
         n = plan.name
+        linked = plan.saves_changed? ? "    linked__assoc! unless found.nil?\n" : ""
         if plan.polymorphic?
-          return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n" \
+          return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n#{linked}" \
                  "    @#{n}_loaded_type = Cybertrain::Cast.str(#{ivar_name(plan.type_column)})\n" \
                  "    @#{n}_loaded_key = #{key_expr(plan, ivar_name(plan.foreign_key))}\n    nil\n  end\n"
         end
@@ -194,10 +220,10 @@ module Cybertrain
           return "  def #{n}_preload!(records)\n    @#{n}_preloaded = records\n    nil\n  end\n"
         end
         if plan.kind == :has_one
-          return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n    nil\n  end\n"
+          return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n#{linked}    nil\n  end\n"
         end
 
-        "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n" \
+        "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n#{linked}" \
           "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n    nil\n  end\n"
       end
 
@@ -941,9 +967,10 @@ module Cybertrain
         src = +"  def #{n}\n"
         src << "    require_attribute!(\"#{plan.type_column}\")\n"
         src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
+        held = "@#{n}_loaded && @#{n}_loaded_key == #{AssociationWriteEmitter.asked_key(plan)}"
+        src << "    return @#{n}_record if #{held} && @#{n}_loaded_type == Cybertrain::Cast.str(#{type_iv})\n"
         src << polymorphic_locals(plan, "    ", type_iv, ivar_name(plan.foreign_key))
         src << "    return nil if type == \"\"\n"
-        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == key && @#{n}_loaded_type == type\n"
         src << "\n"
         src << "    unless #{plan.targets.map { |t| "type == \"#{t}\"" }.join(" || ")}\n"
         src << "      message = \"#{plan.type_column} \#{type.inspect} is not #{target_list(plan, "or")} " \
@@ -958,6 +985,7 @@ module Cybertrain
         src << "    @#{n}_loaded_key = key\n"
         src << "    @#{n}_loaded_type = type\n"
         src << inverse_ones(plan, "@#{n}_record", "    ")
+        src << "    linked__assoc! unless @#{n}_record.nil?\n" if plan.saves_changed?
         src << "    @#{n}_record\n"
         src << "  end\n"
         src
@@ -974,8 +1002,8 @@ module Cybertrain
       # A polymorphic belongs_to's writer (D94): `comment.commentable = post`
       # stores the record's class name and id (Rails' `commentable_type`
       # and `commentable_id`) and caches the record; nil clears both. A
-      # record of no target raises ArgumentError. An unsaved record stores
-      # id 0 (save the parent first: there is no autosave).
+      # record of no target raises ArgumentError. An unsaved record is
+      # saved, and its id stored, by the save of this one.
       def self.polymorphic_writer(plan)
         n = plan.name
         type_iv = ivar_name(plan.type_column)
@@ -988,7 +1016,7 @@ module Cybertrain
         plan.targets.each do |t|
           src << "    when #{t}\n"
           src << "      #{type_iv} = \"#{t}\"\n"
-          src << "      #{key_iv} = record.id\n"
+          src << "      #{key_iv} = record.id#{plan.fk_null ? " == 0 ? nil : record.id" : ""}\n"
         end
         src << "    else\n"
         src << "      message = \"#{n}= takes #{target_list(plan, "or")} (or nil)\"\n"
@@ -1000,6 +1028,7 @@ module Cybertrain
         src << "    @#{n}_loaded_type = Cybertrain::Cast.str(#{type_iv})\n"
         src << "    @#{n}_loaded_key = Cybertrain::Cast.int(#{key_iv})\n"
         src << inverse_ones(plan, "record", "    ")
+        src << linked_parent(plan)
         src << "    nil\n"
         src << "  end\n"
         src
@@ -1255,7 +1284,7 @@ module Cybertrain
       # blank); counter_cache registers five callbacks, touch: four, each a
       # block calling the generated method.
       def self.emit_association_rules(plans)
-        src = +""
+        src = +AssociationWriteEmitter.link_lines(plans)
         plans.each do |plan|
           next unless plan.declared && plan.kind == :belongs_to && !plan.optional
 

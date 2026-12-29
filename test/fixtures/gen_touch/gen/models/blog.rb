@@ -147,6 +147,8 @@ class Blog < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("posts", :many, "blog_id", back: "blog", null: false)
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -219,6 +221,8 @@ class Blog < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -480,13 +484,17 @@ class Blog < Cybertrain::Model
 
   def post_ids = self.posts.ids
 
-  def collection_delete__assoc(name, id)
+  def posts=(records)
+    self.posts.replace(records)
+  end
+
+  def post_ids=(value)
+    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "posts"
-      PostRelation.new("posts").where(blog_id: @id).where(id: id).update_all(blog_id: nil)
-      @posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "posts" then @posts_preloaded = nil
     end
     nil
   end

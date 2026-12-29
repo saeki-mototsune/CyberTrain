@@ -144,6 +144,7 @@ class Seal < ApplicationRecord
     @crate_id
   end
 
+  association_link__assoc("crate", :parent, "crate_id", validate: false)
   validates_foreign_key :crate_id
 
   def initialize(attrs = {})
@@ -343,8 +344,8 @@ class Seal < ApplicationRecord
 
   def crate
     require_attribute!("crate_id")
+    return @crate_record if @crate_loaded && @crate_loaded_key == Cybertrain::Cast.int(@crate_id)
     return nil if @crate_id.nil?
-    return @crate_record if @crate_loaded && @crate_loaded_key == @crate_id
 
     @crate_record = Crate.find_by(id: @crate_id)
     @crate_loaded = true
@@ -359,15 +360,72 @@ class Seal < ApplicationRecord
     if record.nil?
       @crate_record.seal_preload!(nil) unless @crate_record.nil?
     end
-    write_attribute(:crate_id, record.nil? ? nil : record.id)
+    write_attribute(:crate_id, record.nil? || record.id == 0 ? nil : record.id)
     crate_preload!(record)
     record.seal_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_crate__assoc(attrs)
+    rel = CrateRelation.new("crates")
+    rel.made__assoc(attrs)
+  end
+
+  def build_crate(attrs = {}, &blk)
+    record = new_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.crate = record
+    record
+  end
+
+  def create_crate(attrs = {}, &blk)
+    record = new_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.crate = record
+    record
+  end
+
+  def create_crate!(attrs = {}, &blk)
+    record = new_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.crate = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_crate
+    reset_crate
+    self.crate
+  end
+
+  def reset_crate
+    @crate_loaded = false
+    @crate_record = nil
+    nil
   end
 
   def crate_preload!(found)
     @crate_record = found
     @crate_loaded = true
     @crate_loaded_key = Cybertrain::Cast.int(@crate_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "crate" then @crate_loaded && @crate_loaded_key == Cybertrain::Cast.int(@crate_id) ? @crate_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "crate" then crate_preload!(record) if record.nil? || record.is_a?(Crate)
+    end
     nil
   end
 

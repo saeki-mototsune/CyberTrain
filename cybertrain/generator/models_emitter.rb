@@ -15,6 +15,7 @@ require "cybertrain/generator/nested_emitter"
 require "cybertrain/generator/collection_emitter"
 require "cybertrain/generator/attributes_emitter"
 require "cybertrain/generator/validated_read"
+require "cybertrain/generator/super_emitter"
 
 module Cybertrain
   module Gen
@@ -96,7 +97,8 @@ module Cybertrain
         src << "require \"cybertrain/exact_decimal\"\n" unless exact_columns(table).empty?
         src << emit_relation(model, table, scopes + validated.association_scopes, plans, encrypted, enums,
                              validated.locking_column, validated.normalizes, validated.attachments, Array.new(0) { "" },
-                             validated.attribute_aliases, validated.callback_source.declares_event?(:initialize))
+                             validated.attribute_aliases, validated.callback_source.declares_event?(:initialize),
+                             validated.listed?)
         src << "\n"
         src << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,
                                validated.virtual_readers, validated.nested, validated)
@@ -136,6 +138,7 @@ module Cybertrain
         keys = emit_custom_validation_keys(validated.custom_validations)
         src << "\n" << keys unless keys == ""
         src << "end\n"
+        src = SuperEmitter.apply(src, validated)
         validated.sti_subclasses.each { |sub| src << emit_sti_subclass(validated, sub) }
         src
       end
@@ -235,7 +238,7 @@ module Cybertrain
                              validated.locking_column, normalizes,
                              validated.attachments, sub.chain,
                              sub.sti_lines_above.attribute_aliases + sub.sti_lines.attribute_aliases,
-                             sub.sti_initializes?)
+                             sub.sti_initializes?, validated.listed?)
         src << "\n"
         src << "class #{name} < #{sub.parent}\n"
         src << "  extend Cybertrain::RelationDelegation\n"
@@ -592,10 +595,12 @@ module Cybertrain
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",
                              normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none,
-                             chain = Array.new(0) { "" }, aliases = AttributesScan.no_aliases, initializes = false)
+                             chain = Array.new(0) { "" }, aliases = AttributesScan.no_aliases, initializes = false,
+                             listed = false)
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
-        src << emit_typed_relation_hooks(model, chain, initializes && plans.any? { |plan| plan.inverse_read? })
+        src << emit_typed_relation_hooks(model, chain, initializes && plans.any? { |plan| plan.inverse_read? },
+                                         listed)
         src << emit_exact_relation(table)
         # The records `preloaded` keeps (includes, docs/design.md D47), seeded
         # with the model's type (NOTES rule 9).
@@ -640,7 +645,8 @@ module Cybertrain
       # `chain`: an STI subclass's class names, its table's model first
       # (D164); empty for a table's model. `owned`: whether what build makes
       # has after_initialize callbacks and may have an owner for them to see.
-      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" }, owned = false)
+      # `listed`: whether a has_many leads to the model.
+      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" }, owned = false, listed = false)
         src = +"  include Cybertrain::TypedRelation\n"
         src << "\n"
         src << "  def record_from_row(row) = #{model}.from_row(row)\n"
@@ -651,6 +657,7 @@ module Cybertrain
         made = "build_owned__assoc(#{model}.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)" if owned
         src << "  def build_record(attrs) = #{made}\n"
         src << "  def record_class_name = \"#{model}\"\n"
+        src << "  def typed_record__assoc(record) = record.is_a?(#{model}) ? record : nil\n" if listed
         unless chain.empty?
           src << "  def record_class_names__where = [#{chain.map { |n| "\"#{n}\"" }.join(", ")}]\n"
           src << "  def whole_table__rewrite = #{model}.all\n"
@@ -790,11 +797,9 @@ module Cybertrain
 
       # The ivars of what the record is associated with or has waiting for
       # its save: `initialize` sets them, and `dup` sets them again.
-      def self.related_ivars(plans, nested, validated)
+      def self.related_ivars(plans, validated)
         src = +""
         plans.each { |plan| src << association_ivars(plan) }
-        src << NestedEmitter.ivars(nested, plans)
-        src << CollectionEmitter.ivars(plans)
         unless validated.nil?
           src << AttachmentEmitter.ivars(validated.attachments)
           src << RichTextEmitter.ivars(validated.rich_texts)
@@ -937,7 +942,7 @@ module Cybertrain
         end
         virtuals.each { |n| src << "    @#{n} = nil\n" }
         src << DirtyEmitter.initialize_source(table)
-        related = related_ivars(plans, nested, validated)
+        related = related_ivars(plans, validated)
         src << related
         src << AttributesEmitter.ivars(model, lines.attribute_decls, normalizes)
         src << SecurePasswordEmitter.ivars(validated.secure_passwords) unless validated.nil?
@@ -1028,6 +1033,7 @@ module Cybertrain
         end
         virtuals.each { |n| src << "    when :#{n} then @#{n} = Cybertrain::Cast.str_or_nil(value)\n" }
         src << NestedEmitter.write_arms(nested)
+        src << AssociationWriteEmitter.write_arms(plans)
         src << CollectionEmitter.write_arms(table, plans)
         src << AttributesEmitter.write_arms(model, lines, numbers)
         src << RichTextEmitter.write_arms(validated.rich_texts) unless validated.nil?
@@ -1249,10 +1255,12 @@ module Cybertrain
         plans.each do |plan|
           plan.notes.each { |note| src << "  #{note}\n" }
           src << association_reader(plan)
+          src << AssociationWriteEmitter.one_methods(plan)
           src << "\n"
           src << association_preload_setter(plan)
           src << "\n"
         end
+        src << AssociationWriteEmitter.one_hooks(plans)
         src << emit_destroy_dependents(plans)
         src << emit_parents(plans)
         src << emit_hidden_parents(plans)

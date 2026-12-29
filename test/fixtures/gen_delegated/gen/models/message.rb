@@ -127,6 +127,8 @@ class Message < Cybertrain::Model
     @subject
   end
 
+  association_link__assoc("entry", :one, "entryable_id", back: "entryable", null: false, type: "entryable_type", type_value: "Message", validate: false)
+
   def initialize(attrs = {})
     super()
     @subject = ""
@@ -175,6 +177,7 @@ class Message < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :subject then @subject = Cybertrain::Cast.str(value)
+    when :entry then self.entry = value if parent_value__assoc?(value)
     else unknown_attribute__write!(name)
     end
     nil
@@ -322,15 +325,86 @@ class Message < Cybertrain::Model
 
   def entry
     return @entry_record if @entry_loaded
+    return nil if @id == 0
 
     found = Entry.find_by(entryable_type: "Message", entryable_id: @id)
     found.entryable_preload!(self) unless found.nil?
     found
   end
 
+  def entry=(record)
+    raise ArgumentError, "entry= takes Entry (or nil)" unless record.nil? || record.is_a?(Entry)
+
+    replace_one__assoc("entry", self.entry, record, true)
+    entry_preload!(record)
+  end
+
+  def new_entry__assoc(attrs)
+    rel = EntryRelation.new("entries").where(entryable_type: "Message", entryable_id: @id)
+    rel.association_owner!(self, "entry", false)
+    rel.association_inverse!("entryable")
+    rel.made__assoc(attrs)
+  end
+
+  def build_entry(attrs = {}, &blk)
+    old = self.entry
+    record = new_entry__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("entry", old, record, false)
+    entry_preload!(record)
+    record
+  end
+
+  def create_entry(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.entry
+    record = new_entry__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("entry", old, record, false)
+    entry_preload!(record)
+    record
+  end
+
+  def create_entry!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.entry
+    record = new_entry__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("entry", old, record, false)
+    entry_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_entry
+    reset_entry
+    self.entry
+  end
+
+  def reset_entry
+    @entry_loaded = false
+    @entry_record = nil
+    nil
+  end
+
   def entry_preload!(found)
     @entry_record = found
     @entry_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "entry" then @entry_loaded ? @entry_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "entry" then entry_preload!(record) if record.nil? || record.is_a?(Entry)
+    end
     nil
   end
 

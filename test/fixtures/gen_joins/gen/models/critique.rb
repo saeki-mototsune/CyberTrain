@@ -8,6 +8,7 @@ class CritiqueRelation < Cybertrain::Relation
   def same_relation = CritiqueRelation.new(@table)
   def build_record(attrs) = Critique.new(attrs)
   def record_class_name = "Critique"
+  def typed_record__assoc(record) = record.is_a?(Critique) ? record : nil
   def check_include(path) = CritiqueRelation.check_include_path(path)
   def join_through(path, kind) = CritiqueRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -204,6 +205,8 @@ class Critique < Cybertrain::Model
     @approved
   end
 
+  association_link__assoc("film", :parent, "film_id", null: false, validate: false)
+  association_link__assoc("critic", :parent, "critic_id", null: false, validate: false)
   validates_foreign_key :film_id
   validates_foreign_key :critic_id
 
@@ -542,8 +545,49 @@ class Critique < Cybertrain::Model
   def film=(record)
     raise ArgumentError, "film= takes Film (or nil)" unless record.nil? || record.is_a?(Film)
 
-    write_attribute(:film_id, record.nil? ? nil : record.id)
+    write_attribute(:film_id, record.nil? || record.id == 0 ? nil : record.id)
     film_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_film__assoc(attrs)
+    rel = FilmRelation.new("films")
+    rel.made__assoc(attrs)
+  end
+
+  def build_film(attrs = {}, &blk)
+    record = new_film__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.film = record
+    record
+  end
+
+  def create_film(attrs = {}, &blk)
+    record = new_film__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.film = record
+    record
+  end
+
+  def create_film!(attrs = {}, &blk)
+    record = new_film__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.film = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_film
+    reset_film
+    self.film
+  end
+
+  def reset_film
+    @film_loaded = false
+    @film_record = nil
+    nil
   end
 
   def film_preload!(found)
@@ -566,14 +610,70 @@ class Critique < Cybertrain::Model
   def critic=(record)
     raise ArgumentError, "critic= takes Critic (or nil)" unless record.nil? || record.is_a?(Critic)
 
-    write_attribute(:critic_id, record.nil? ? nil : record.id)
+    write_attribute(:critic_id, record.nil? || record.id == 0 ? nil : record.id)
     critic_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_critic__assoc(attrs)
+    rel = CriticRelation.new("critics")
+    rel.made__assoc(attrs)
+  end
+
+  def build_critic(attrs = {}, &blk)
+    record = new_critic__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.critic = record
+    record
+  end
+
+  def create_critic(attrs = {}, &blk)
+    record = new_critic__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.critic = record
+    record
+  end
+
+  def create_critic!(attrs = {}, &blk)
+    record = new_critic__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.critic = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_critic
+    reset_critic
+    self.critic
+  end
+
+  def reset_critic
+    @critic_loaded = false
+    @critic_record = nil
+    nil
   end
 
   def critic_preload!(found)
     @critic_record = found
     @critic_loaded = true
     @critic_loaded_key = @critic_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "film" then @film_loaded && @film_loaded_key == @film_id ? @film_record : nil
+    when "critic" then @critic_loaded && @critic_loaded_key == @critic_id ? @critic_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "film" then film_preload!(record) if record.nil? || record.is_a?(Film)
+    when "critic" then critic_preload!(record) if record.nil? || record.is_a?(Critic)
+    end
     nil
   end
 

@@ -8,6 +8,7 @@ class MdPostRelation < Cybertrain::Relation
   def same_relation = MdPostRelation.new(@table)
   def build_record(attrs) = MdPost.new(attrs)
   def record_class_name = "MdPost"
+  def typed_record__assoc(record) = record.is_a?(MdPost) ? record : nil
   def check_include(path) = MdPostRelation.check_include_path(path)
   def join_through(path, kind) = MdPostRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -322,6 +323,8 @@ class MdPost < Cybertrain::Model
     save!
   end
 
+  association_link__assoc("md_author", :parent, "md_author_id", validate: false)
+  association_link__assoc("md_remarks", :many, "md_post_id", back: "md_post", null: false, dependent: :destroy)
   model_concern_insert_at(0)
   after_create { |record| record.counter_cache_created }
   before_update { |record| record.counter_cache_was }
@@ -459,6 +462,8 @@ class MdPost < Cybertrain::Model
       malformed_input__cast("settings", (@settings.nil? || @settings.empty?) && Cybertrain::Cast.malformed_json?(value))
     when :md_author_id then @md_author_id = Cybertrain::Cast.int_or_nil(value)
     when :md_author then self.md_author = value if parent_value__assoc?(value)
+    when :md_remarks then self.md_remarks.replace(value) if records_value__assoc?(value)
+    when :md_remark_ids then self.md_remark_ids = value
     when :theme then self.theme = value
     when :lang then self.lang = value
     else unknown_attribute__write!(name)
@@ -852,8 +857,8 @@ class MdPost < Cybertrain::Model
 
   def md_author
     require_attribute!("md_author_id")
+    return @md_author_record if @md_author_loaded && @md_author_loaded_key == Cybertrain::Cast.int(@md_author_id)
     return nil if @md_author_id.nil?
-    return @md_author_record if @md_author_loaded && @md_author_loaded_key == @md_author_id
 
     @md_author_record = MdAuthor.find_by(id: @md_author_id)
     @md_author_loaded = true
@@ -864,8 +869,49 @@ class MdPost < Cybertrain::Model
   def md_author=(record)
     raise ArgumentError, "md_author= takes MdAuthor (or nil)" unless record.nil? || record.is_a?(MdAuthor)
 
-    write_attribute(:md_author_id, record.nil? ? nil : record.id)
+    write_attribute(:md_author_id, record.nil? || record.id == 0 ? nil : record.id)
     md_author_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_md_author__assoc(attrs)
+    rel = MdAuthorRelation.new("md_authors")
+    rel.made__assoc(attrs)
+  end
+
+  def build_md_author(attrs = {}, &blk)
+    record = new_md_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.md_author = record
+    record
+  end
+
+  def create_md_author(attrs = {}, &blk)
+    record = new_md_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.md_author = record
+    record
+  end
+
+  def create_md_author!(attrs = {}, &blk)
+    record = new_md_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.md_author = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_md_author
+    reset_md_author
+    self.md_author
+  end
+
+  def reset_md_author
+    @md_author_loaded = false
+    @md_author_record = nil
+    nil
   end
 
   def md_author_preload!(found)
@@ -886,6 +932,19 @@ class MdPost < Cybertrain::Model
 
   def md_remarks_preload!(records)
     @md_remarks_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "md_author" then @md_author_loaded && @md_author_loaded_key == Cybertrain::Cast.int(@md_author_id) ? @md_author_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "md_author" then md_author_preload!(record) if record.nil? || record.is_a?(MdAuthor)
+    end
     nil
   end
 
@@ -1008,13 +1067,17 @@ class MdPost < Cybertrain::Model
 
   def md_remark_ids = self.md_remarks.ids
 
-  def collection_delete__assoc(name, id)
+  def md_remarks=(records)
+    self.md_remarks.replace(records)
+  end
+
+  def md_remark_ids=(value)
+    self.md_remarks.replace(MdRemarkRelation.new("md_remarks").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "md_remarks"
-      MdRemarkRelation.new("md_remarks").where(md_post_id: @id).where(id: id).destroy_all
-      @md_remarks_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "md_remarks" then @md_remarks_preloaded = nil
     end
     nil
   end

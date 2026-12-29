@@ -133,6 +133,8 @@ class MdAuthor < Cybertrain::Model
     @md_posts_count
   end
 
+  association_link__assoc("md_posts", :many, "md_author_id", back: "md_author", dependent: :nullify, counter: "md_posts_count")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -189,6 +191,8 @@ class MdAuthor < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :md_posts_count then @md_posts_count = Cybertrain::Cast.int(value)
+    when :md_posts then self.md_posts.replace(value) if records_value__assoc?(value)
+    when :md_post_ids then self.md_post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -430,13 +434,17 @@ class MdAuthor < Cybertrain::Model
 
   def md_post_ids = self.md_posts.ids
 
-  def collection_delete__assoc(name, id)
+  def md_posts=(records)
+    self.md_posts.replace(records)
+  end
+
+  def md_post_ids=(value)
+    self.md_posts.replace(MdPostRelation.new("md_posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "md_posts"
-      MdPostRelation.new("md_posts").where(md_author_id: @id).where(id: id).update_all(md_author_id: nil)
-      @md_posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "md_posts" then @md_posts_preloaded = nil
     end
     nil
   end

@@ -8,6 +8,7 @@ class VrPersonRelation < Cybertrain::Relation
   def same_relation = VrPersonRelation.new(@table)
   def build_record(attrs) = VrPerson.new(attrs)
   def record_class_name = "VrPerson"
+  def typed_record__assoc(record) = record.is_a?(VrPerson) ? record : nil
   def check_include(path) = VrPersonRelation.check_include_path(path)
   def join_through(path, kind) = VrPersonRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -129,6 +130,8 @@ class VrPerson < ApplicationRecord
     @name
   end
 
+  association_link__assoc("vr_members", :many, "vr_person_id", back: "vr_person")
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -175,6 +178,8 @@ class VrPerson < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
+    when :vr_members then self.vr_members.replace(value) if records_value__assoc?(value)
+    when :vr_member_ids then self.vr_member_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -389,13 +394,17 @@ class VrPerson < ApplicationRecord
 
   def vr_member_ids = self.vr_members.ids
 
-  def collection_delete__assoc(name, id)
+  def vr_members=(records)
+    self.vr_members.replace(records)
+  end
+
+  def vr_member_ids=(value)
+    self.vr_members.replace(VrMemberRelation.new("vr_members").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "vr_members"
-      VrMemberRelation.new("vr_members").where(vr_person_id: @id).where(id: id).update_all(vr_person_id: nil)
-      @vr_members_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "vr_members" then @vr_members_preloaded = nil
     end
     nil
   end

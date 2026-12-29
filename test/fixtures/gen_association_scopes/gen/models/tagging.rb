@@ -8,6 +8,7 @@ class TaggingRelation < Cybertrain::Relation
   def same_relation = TaggingRelation.new(@table)
   def build_record(attrs) = Tagging.new(attrs)
   def record_class_name = "Tagging"
+  def typed_record__assoc(record) = record.is_a?(Tagging) ? record : nil
   def check_include(path) = TaggingRelation.check_include_path(path)
   def join_through(path, kind) = TaggingRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -259,6 +260,10 @@ class Tagging < ApplicationRecord
     require_attribute!("place")
     @place
   end
+
+  association_link__assoc("post", :parent, "post_id", validate: false)
+  association_link__assoc("tag", :parent, "tag_id", validate: false)
+  association_link__assoc("shown_tag", :parent, "tag_id", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -591,8 +596,8 @@ class Tagging < ApplicationRecord
 
   def post
     require_attribute!("post_id")
+    return @post_record if @post_loaded && @post_loaded_key == Cybertrain::Cast.int(@post_id)
     return nil if @post_id.nil?
-    return @post_record if @post_loaded && @post_loaded_key == @post_id
 
     @post_record = Post.find_by(id: @post_id)
     @post_loaded = true
@@ -603,8 +608,49 @@ class Tagging < ApplicationRecord
   def post=(record)
     raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
 
-    write_attribute(:post_id, record.nil? ? nil : record.id)
+    write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_post__assoc(attrs)
+    rel = PostRelation.new("posts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_post(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.post = record
+    record
+  end
+
+  def create_post(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.post = record
+    record
+  end
+
+  def create_post!(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.post = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_post
+    reset_post
+    self.post
+  end
+
+  def reset_post
+    @post_loaded = false
+    @post_record = nil
+    nil
   end
 
   def post_preload!(found)
@@ -616,8 +662,8 @@ class Tagging < ApplicationRecord
 
   def tag
     require_attribute!("tag_id")
+    return @tag_record if @tag_loaded && @tag_loaded_key == Cybertrain::Cast.int(@tag_id)
     return nil if @tag_id.nil?
-    return @tag_record if @tag_loaded && @tag_loaded_key == @tag_id
 
     @tag_record = Tag.find_by(id: @tag_id)
     @tag_loaded = true
@@ -628,8 +674,49 @@ class Tagging < ApplicationRecord
   def tag=(record)
     raise ArgumentError, "tag= takes Tag (or nil)" unless record.nil? || record.is_a?(Tag)
 
-    write_attribute(:tag_id, record.nil? ? nil : record.id)
+    write_attribute(:tag_id, record.nil? || record.id == 0 ? nil : record.id)
     tag_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_tag__assoc(attrs)
+    rel = TagRelation.new("tags")
+    rel.made__assoc(attrs)
+  end
+
+  def build_tag(attrs = {}, &blk)
+    record = new_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.tag = record
+    record
+  end
+
+  def create_tag(attrs = {}, &blk)
+    record = new_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.tag = record
+    record
+  end
+
+  def create_tag!(attrs = {}, &blk)
+    record = new_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.tag = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_tag
+    reset_tag
+    self.tag
+  end
+
+  def reset_tag
+    @tag_loaded = false
+    @tag_record = nil
+    nil
   end
 
   def tag_preload!(found)
@@ -641,8 +728,8 @@ class Tagging < ApplicationRecord
 
   def shown_tag
     require_attribute!("tag_id")
+    return @shown_tag_record if @shown_tag_loaded && @shown_tag_loaded_key == Cybertrain::Cast.int(@tag_id)
     return nil if @tag_id.nil?
-    return @shown_tag_record if @shown_tag_loaded && @shown_tag_loaded_key == @tag_id
 
     @shown_tag_record = TagRelation.new("tags").where(id: @tag_id).scoped__assoc(TagRelation.new("tags").shown_tag_of_tagging__assoc).first
     @shown_tag_loaded = true
@@ -653,14 +740,72 @@ class Tagging < ApplicationRecord
   def shown_tag=(record)
     raise ArgumentError, "shown_tag= takes Tag (or nil)" unless record.nil? || record.is_a?(Tag)
 
-    write_attribute(:tag_id, record.nil? ? nil : record.id)
+    write_attribute(:tag_id, record.nil? || record.id == 0 ? nil : record.id)
     shown_tag_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_shown_tag__assoc(attrs)
+    rel = TagRelation.new("tags").scoped__assoc(TagRelation.new("tags").shown_tag_of_tagging__assoc)
+    rel.made__assoc(attrs)
+  end
+
+  def build_shown_tag(attrs = {}, &blk)
+    record = new_shown_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.shown_tag = record
+    record
+  end
+
+  def create_shown_tag(attrs = {}, &blk)
+    record = new_shown_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.shown_tag = record
+    record
+  end
+
+  def create_shown_tag!(attrs = {}, &blk)
+    record = new_shown_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.shown_tag = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_shown_tag
+    reset_shown_tag
+    self.shown_tag
+  end
+
+  def reset_shown_tag
+    @shown_tag_loaded = false
+    @shown_tag_record = nil
+    nil
   end
 
   def shown_tag_preload!(found)
     @shown_tag_record = found
     @shown_tag_loaded = true
     @shown_tag_loaded_key = Cybertrain::Cast.int(@tag_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "post" then @post_loaded && @post_loaded_key == Cybertrain::Cast.int(@post_id) ? @post_record : nil
+    when "tag" then @tag_loaded && @tag_loaded_key == Cybertrain::Cast.int(@tag_id) ? @tag_record : nil
+    when "shown_tag" then @shown_tag_loaded && @shown_tag_loaded_key == Cybertrain::Cast.int(@tag_id) ? @shown_tag_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "post" then post_preload!(record) if record.nil? || record.is_a?(Post)
+    when "tag" then tag_preload!(record) if record.nil? || record.is_a?(Tag)
+    when "shown_tag" then shown_tag_preload!(record) if record.nil? || record.is_a?(Tag)
+    end
     nil
   end
 

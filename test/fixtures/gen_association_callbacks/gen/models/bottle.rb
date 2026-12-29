@@ -8,6 +8,7 @@ class BottleRelation < Cybertrain::Relation
   def same_relation = BottleRelation.new(@table)
   def build_record(attrs) = Bottle.new(attrs)
   def record_class_name = "Bottle"
+  def typed_record__assoc(record) = record.is_a?(Bottle) ? record : nil
   def check_include(path) = BottleRelation.check_include_path(path)
   def join_through(path, kind) = BottleRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -137,6 +138,7 @@ class Bottle < ApplicationRecord
     @crate_id
   end
 
+  association_link__assoc("crate", :parent, "crate_id", validate: false)
   model_concern_insert_at(0)
   after_save { |record| record.touch_parents__touch }
   after_update { |record| record.touch_moved__touch }
@@ -341,8 +343,8 @@ class Bottle < ApplicationRecord
 
   def crate
     require_attribute!("crate_id")
+    return @crate_record if @crate_loaded && @crate_loaded_key == Cybertrain::Cast.int(@crate_id)
     return nil if @crate_id.nil?
-    return @crate_record if @crate_loaded && @crate_loaded_key == @crate_id
 
     @crate_record = Crate.find_by(id: @crate_id)
     @crate_loaded = true
@@ -353,14 +355,68 @@ class Bottle < ApplicationRecord
   def crate=(record)
     raise ArgumentError, "crate= takes Crate (or nil)" unless record.nil? || record.is_a?(Crate)
 
-    write_attribute(:crate_id, record.nil? ? nil : record.id)
+    write_attribute(:crate_id, record.nil? || record.id == 0 ? nil : record.id)
     crate_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_crate__assoc(attrs)
+    rel = CrateRelation.new("crates")
+    rel.made__assoc(attrs)
+  end
+
+  def build_crate(attrs = {}, &blk)
+    record = new_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.crate = record
+    record
+  end
+
+  def create_crate(attrs = {}, &blk)
+    record = new_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.crate = record
+    record
+  end
+
+  def create_crate!(attrs = {}, &blk)
+    record = new_crate__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.crate = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_crate
+    reset_crate
+    self.crate
+  end
+
+  def reset_crate
+    @crate_loaded = false
+    @crate_record = nil
+    nil
   end
 
   def crate_preload!(found)
     @crate_record = found
     @crate_loaded = true
     @crate_loaded_key = Cybertrain::Cast.int(@crate_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "crate" then @crate_loaded && @crate_loaded_key == Cybertrain::Cast.int(@crate_id) ? @crate_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "crate" then crate_preload!(record) if record.nil? || record.is_a?(Crate)
+    end
     nil
   end
 

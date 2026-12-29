@@ -8,6 +8,7 @@ class FilmRelation < Cybertrain::Relation
   def same_relation = FilmRelation.new(@table)
   def build_record(attrs) = Film.new(attrs)
   def record_class_name = "Film"
+  def typed_record__assoc(record) = record.is_a?(Film) ? record : nil
   def check_include(path) = FilmRelation.check_include_path(path)
   def join_through(path, kind) = FilmRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -362,6 +363,12 @@ class Film < Cybertrain::Model
     @year
   end
 
+  association_link__assoc("studio", :parent, "studio_id", validate: false)
+  association_link__assoc("critiques", :many, "film_id", back: "film", null: false)
+  association_link__assoc("castings", :many, "film_id", back: "film", null: false)
+  association_link__assoc("posters", :many, "showable_id", back: "showable", null: false, type: "showable_type", type_value: "Film")
+  association_link__assoc("genres", :through, "")
+
   def initialize(attrs = {})
     super()
     @studio_id = nil
@@ -382,10 +389,6 @@ class Film < Cybertrain::Model
     @castings_preloaded = nil
     @posters_preloaded = nil
     @genres_preloaded = nil
-    @genres__ids_pending = Array.new(0) { 0 }
-    @genres__ids_replace = false
-    @genres__ids_undone = nil
-    @genres__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -406,10 +409,6 @@ class Film < Cybertrain::Model
     @castings_preloaded = nil
     @posters_preloaded = nil
     @genres_preloaded = nil
-    @genres__ids_pending = Array.new(0) { 0 }
-    @genres__ids_replace = false
-    @genres__ids_undone = nil
-    @genres__ids_undone_replace = false
     nil
   end
 
@@ -449,7 +448,14 @@ class Film < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str(value)
     when :year then @year = Cybertrain::Cast.int_or_nil(value)
     when :studio then self.studio = value if parent_value__assoc?(value)
-    when :genre_ids then assign_genre_ids__assoc(value)
+    when :critiques then self.critiques.replace(value) if records_value__assoc?(value)
+    when :castings then self.castings.replace(value) if records_value__assoc?(value)
+    when :posters then self.posters.replace(value) if records_value__assoc?(value)
+    when :genres then self.genres.replace(value) if records_value__assoc?(value)
+    when :critique_ids then self.critique_ids = value
+    when :casting_ids then self.casting_ids = value
+    when :poster_ids then self.poster_ids = value
+    when :genre_ids then self.genre_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -659,8 +665,8 @@ class Film < Cybertrain::Model
 
   def studio
     require_attribute!("studio_id")
+    return @studio_record if @studio_loaded && @studio_loaded_key == Cybertrain::Cast.int(@studio_id)
     return nil if @studio_id.nil?
-    return @studio_record if @studio_loaded && @studio_loaded_key == @studio_id
 
     @studio_record = Studio.find_by(id: @studio_id)
     @studio_loaded = true
@@ -671,8 +677,49 @@ class Film < Cybertrain::Model
   def studio=(record)
     raise ArgumentError, "studio= takes Studio (or nil)" unless record.nil? || record.is_a?(Studio)
 
-    write_attribute(:studio_id, record.nil? ? nil : record.id)
+    write_attribute(:studio_id, record.nil? || record.id == 0 ? nil : record.id)
     studio_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_studio__assoc(attrs)
+    rel = StudioRelation.new("studios")
+    rel.made__assoc(attrs)
+  end
+
+  def build_studio(attrs = {}, &blk)
+    record = new_studio__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.studio = record
+    record
+  end
+
+  def create_studio(attrs = {}, &blk)
+    record = new_studio__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.studio = record
+    record
+  end
+
+  def create_studio!(attrs = {}, &blk)
+    record = new_studio__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.studio = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_studio
+    reset_studio
+    self.studio
+  end
+
+  def reset_studio
+    @studio_loaded = false
+    @studio_record = nil
+    nil
   end
 
   def studio_preload!(found)
@@ -738,6 +785,19 @@ class Film < Cybertrain::Model
     nil
   end
 
+  def held_one__assoc(name)
+    case name
+    when "studio" then @studio_loaded && @studio_loaded_key == Cybertrain::Cast.int(@studio_id) ? @studio_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "studio" then studio_preload!(record) if record.nil? || record.is_a?(Studio)
+    end
+    nil
+  end
+
   def reset_association_caches
     @studio_loaded = false
     @studio_record = nil
@@ -795,42 +855,42 @@ class Film < Cybertrain::Model
 
   def critique_ids = self.critiques.ids
 
+  def critiques=(records)
+    self.critiques.replace(records)
+  end
+
+  def critique_ids=(value)
+    self.critiques.replace(CritiqueRelation.new("critiques").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def casting_ids = self.castings.ids
+
+  def castings=(records)
+    self.castings.replace(records)
+  end
+
+  def casting_ids=(value)
+    self.castings.replace(CastingRelation.new("castings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def poster_ids = self.posters.ids
 
-  def genre_ids
-    return @genres__ids_pending.dup if @id == 0 || @genres__ids_replace
+  def posters=(records)
+    self.posters.replace(records)
+  end
 
-    self.genres.ids
+  def poster_ids=(value)
+    self.posters.replace(PosterRelation.new("posters").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def genre_ids = self.genres.ids
+
+  def genres=(records)
+    self.genres.replace(records)
   end
 
   def genre_ids=(value)
-    assign_genre_ids__assoc(value)
-  end
-
-  def assign_genre_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @genres__ids_pending = wanted
-      @genres__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_genres__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_genres__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_genres__assoc(wanted)
-    current = CastingRelation.new("castings").where(film_id: @id).pluck_int(:genre_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    CastingRelation.new("castings").where(film_id: @id).where(genre_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_genres__assoc(x) unless current.include?(x) }
-    @genres_preloaded = nil
-    nil
+    self.genres.replace(GenreRelation.new("genres").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_genres__assoc(id)
@@ -842,70 +902,36 @@ class Film < Cybertrain::Model
     nil
   end
 
+  def unlink_genres__assoc(ids, destroying)
+    rows = CastingRelation.new("castings").where(film_id: @id).where(genre_id: ids)
+    @genres_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "genres"
-      if @id == 0
-        @genres__ids_pending << id unless @genres__ids_pending.include?(id)
-      else
-        add_genres__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "genres" then add_genres__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "critiques"
-      CritiqueRelation.new("critiques").where(film_id: @id).where(id: id).update_all(film_id: nil)
-      @critiques_preloaded = nil
-    when "castings"
-      CastingRelation.new("castings").where(film_id: @id).where(id: id).update_all(film_id: nil)
-      @castings_preloaded = nil
-    when "posters"
-      PosterRelation.new("posters").where(showable_type: "Film", showable_id: @id).where(id: id).update_all(showable_id: nil, showable_type: nil)
-      @posters_preloaded = nil
-    when "genres"
-      if @id == 0
-        @genres__ids_pending.delete(id)
-      else
-        CastingRelation.new("castings").where(film_id: @id).where(genre_id: id).delete_all
-      end
-      @genres_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "genres" then unlink_genres__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @genres__ids_replace || !@genres__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @genres__ids_replace
-      replace_genres__assoc(@genres__ids_pending)
-    else
-      @genres__ids_pending.each { |x| add_genres__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "critiques" then @critiques_preloaded = nil
+    when "castings" then @castings_preloaded = nil
+    when "posters" then @posters_preloaded = nil
+    when "genres" then @genres_preloaded = nil
     end
-    if tracked__transaction?
-      @genres__ids_undone = @genres__ids_undone.nil? ? @genres__ids_pending : @genres__ids_undone + @genres__ids_pending
-      @genres__ids_undone_replace = true if @genres__ids_replace
-    end
-    @genres__ids_pending = Array.new(0) { 0 }
-    @genres__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @genres__ids_undone.nil?
-      @genres__ids_pending = @genres__ids_undone + @genres__ids_pending unless committed
-      @genres__ids_replace = true if @genres__ids_undone_replace && !committed
-    end
-    @genres__ids_undone = nil
-    @genres__ids_undone_replace = false
     nil
   end
 end

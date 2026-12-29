@@ -8,6 +8,7 @@ class UserRelation < Cybertrain::Relation
   def same_relation = UserRelation.new(@table)
   def build_record(attrs) = User.new(attrs)
   def record_class_name = "User"
+  def typed_record__assoc(record) = record.is_a?(User) ? record : nil
   def check_include(path) = UserRelation.check_include_path(path)
   def join_through(path, kind) = UserRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -385,6 +386,11 @@ class User < ApplicationRecord
     @name
   end
 
+  association_link__assoc("posts", :many, "user_id", back: "user")
+  association_link__assoc("friends", :through, "")
+  association_link__assoc("groups", :through, "")
+  association_link__assoc("led_groups", :through, "")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -397,18 +403,6 @@ class User < ApplicationRecord
     @groups_preloaded = nil
     @led_groups_preloaded = nil
     @tags_preloaded = nil
-    @friends__ids_pending = Array.new(0) { 0 }
-    @friends__ids_replace = false
-    @friends__ids_undone = nil
-    @friends__ids_undone_replace = false
-    @groups__ids_pending = Array.new(0) { 0 }
-    @groups__ids_replace = false
-    @groups__ids_undone = nil
-    @groups__ids_undone_replace = false
-    @led_groups__ids_pending = Array.new(0) { 0 }
-    @led_groups__ids_replace = false
-    @led_groups__ids_undone = nil
-    @led_groups__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -423,18 +417,6 @@ class User < ApplicationRecord
     @groups_preloaded = nil
     @led_groups_preloaded = nil
     @tags_preloaded = nil
-    @friends__ids_pending = Array.new(0) { 0 }
-    @friends__ids_replace = false
-    @friends__ids_undone = nil
-    @friends__ids_undone_replace = false
-    @groups__ids_pending = Array.new(0) { 0 }
-    @groups__ids_replace = false
-    @groups__ids_undone = nil
-    @groups__ids_undone_replace = false
-    @led_groups__ids_pending = Array.new(0) { 0 }
-    @led_groups__ids_replace = false
-    @led_groups__ids_undone = nil
-    @led_groups__ids_undone_replace = false
     nil
   end
 
@@ -463,9 +445,14 @@ class User < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :friend_ids then assign_friend_ids__assoc(value)
-    when :group_ids then assign_group_ids__assoc(value)
-    when :led_group_ids then assign_led_group_ids__assoc(value)
+    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :friends then self.friends.replace(value) if records_value__assoc?(value)
+    when :groups then self.groups.replace(value) if records_value__assoc?(value)
+    when :led_groups then self.led_groups.replace(value) if records_value__assoc?(value)
+    when :post_ids then self.post_ids = value
+    when :friend_ids then self.friend_ids = value
+    when :group_ids then self.group_ids = value
+    when :led_group_ids then self.led_group_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -732,30 +719,22 @@ class User < ApplicationRecord
 
   def post_ids = self.posts.ids
 
-  def friend_ids
-    return @friends__ids_pending.dup if @id == 0 || @friends__ids_replace
+  def posts=(records)
+    self.posts.replace(records)
+  end
 
-    self.friends.ids
+  def post_ids=(value)
+    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def friend_ids = self.friends.ids
+
+  def friends=(records)
+    self.friends.replace(records)
   end
 
   def friend_ids=(value)
-    assign_friend_ids__assoc(value)
-  end
-
-  def assign_friend_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    UserRelation.new("users").find(wanted) unless wanted.empty?
-    if @id == 0
-      @friends__ids_pending = wanted
-      @friends__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_friends__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_friends__assoc(wanted) }
-    end
-    nil
+    self.friends.replace(UserRelation.new("users").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_friends__assoc
@@ -764,45 +743,27 @@ class User < ApplicationRecord
     values
   end
 
-  def replace_friends__assoc(wanted)
-    current = Cybertrain::Relation.join_rows__assoc("friendships", middle_friends__assoc).pluck_int(:friend_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    Cybertrain::Relation.join_rows__assoc("friendships", middle_friends__assoc, "friend_id", gone).delete_all unless gone.empty?
-    wanted.each { |x| add_friends__assoc(x) unless current.include?(x) }
-    @friends_preloaded = nil
-    nil
-  end
-
   def add_friends__assoc(id)
     Cybertrain::Relation.add_join_row__assoc("friendships", middle_friends__assoc, "friend_id", id, "")
     @friends_preloaded = nil
     nil
   end
 
-  def group_ids
-    return @groups__ids_pending.dup if @id == 0 || @groups__ids_replace
+  def unlink_friends__assoc(ids, destroying)
+    rows = Cybertrain::Relation.join_rows__assoc("friendships", middle_friends__assoc, "friend_id", ids)
+    @friends_preloaded = nil
+    count = rows.delete_all
+    count
+  end
 
-    self.groups.ids
+  def group_ids = self.groups.ids
+
+  def groups=(records)
+    self.groups.replace(records)
   end
 
   def group_ids=(value)
-    assign_group_ids__assoc(value)
-  end
-
-  def assign_group_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    GroupRelation.new("groups").find(wanted) unless wanted.empty?
-    if @id == 0
-      @groups__ids_pending = wanted
-      @groups__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_groups__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_groups__assoc(wanted) }
-    end
-    nil
+    self.groups.replace(GroupRelation.new("groups").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_groups__assoc
@@ -811,45 +772,27 @@ class User < ApplicationRecord
     values
   end
 
-  def replace_groups__assoc(wanted)
-    current = Cybertrain::Relation.join_rows__assoc("members", middle_groups__assoc).pluck_int(:group_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    Cybertrain::Relation.join_rows__assoc("members", middle_groups__assoc, "group_id", gone).delete_all unless gone.empty?
-    wanted.each { |x| add_groups__assoc(x) unless current.include?(x) }
-    @groups_preloaded = nil
-    nil
-  end
-
   def add_groups__assoc(id)
     Cybertrain::Relation.add_join_row__assoc("members", middle_groups__assoc, "group_id", id, "created_at,updated_at")
     @groups_preloaded = nil
     nil
   end
 
-  def led_group_ids
-    return @led_groups__ids_pending.dup if @id == 0 || @led_groups__ids_replace
+  def unlink_groups__assoc(ids, destroying)
+    rows = Cybertrain::Relation.join_rows__assoc("members", middle_groups__assoc, "group_id", ids)
+    @groups_preloaded = nil
+    count = rows.delete_all
+    count
+  end
 
-    self.led_groups.ids
+  def led_group_ids = self.led_groups.ids
+
+  def led_groups=(records)
+    self.led_groups.replace(records)
   end
 
   def led_group_ids=(value)
-    assign_led_group_ids__assoc(value)
-  end
-
-  def assign_led_group_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    GroupRelation.new("groups").find(wanted) unless wanted.empty?
-    if @id == 0
-      @led_groups__ids_pending = wanted
-      @led_groups__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_led_groups__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_led_groups__assoc(wanted) }
-    end
-    nil
+    self.led_groups.replace(GroupRelation.new("groups").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_led_groups__assoc
@@ -859,78 +802,45 @@ class User < ApplicationRecord
     values
   end
 
-  def replace_led_groups__assoc(wanted)
-    @led_groups_preloaded = nil
-    current = self.led_groups.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    Cybertrain::Relation.join_rows__assoc("members", middle_led_groups__assoc, "group_id", gone).delete_all unless gone.empty?
-    wanted.each { |x| add_led_groups__assoc(x) unless current.include?(x) }
-    @led_groups_preloaded = nil
-    nil
-  end
-
   def add_led_groups__assoc(id)
     Cybertrain::Relation.add_join_row__assoc("members", middle_led_groups__assoc, "group_id", id, "created_at,updated_at")
     @led_groups_preloaded = nil
     nil
   end
 
+  def unlink_led_groups__assoc(ids, destroying)
+    rows = Cybertrain::Relation.join_rows__assoc("members", middle_led_groups__assoc, "group_id", ids)
+    @led_groups_preloaded = nil
+    count = rows.delete_all
+    count
+  end
+
   def tag_ids = self.tags.ids
 
   def collection_add__assoc(name, id)
     case name
-    when "friends"
-      if @id == 0
-        @friends__ids_pending << id unless @friends__ids_pending.include?(id)
-      else
-        add_friends__assoc(id)
-      end
-    when "groups"
-      if @id == 0
-        @groups__ids_pending << id unless @groups__ids_pending.include?(id)
-      else
-        add_groups__assoc(id)
-      end
-    when "led_groups"
-      if @id == 0
-        @led_groups__ids_pending << id unless @led_groups__ids_pending.include?(id)
-      else
-        add_led_groups__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "friends" then add_friends__assoc(id)
+    when "groups" then add_groups__assoc(id)
+    when "led_groups" then add_led_groups__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "posts"
-      PostRelation.new("posts").where(user_id: @id).where(id: id).update_all(user_id: nil)
-      @posts_preloaded = nil
-    when "friends"
-      if @id == 0
-        @friends__ids_pending.delete(id)
-      else
-        Cybertrain::Relation.join_rows__assoc("friendships", middle_friends__assoc, "friend_id", id).delete_all
-      end
-      @friends_preloaded = nil
-    when "groups"
-      if @id == 0
-        @groups__ids_pending.delete(id)
-      else
-        Cybertrain::Relation.join_rows__assoc("members", middle_groups__assoc, "group_id", id).delete_all
-      end
-      @groups_preloaded = nil
-    when "led_groups"
-      if @id == 0
-        @led_groups__ids_pending.delete(id)
-      else
-        Cybertrain::Relation.join_rows__assoc("members", middle_led_groups__assoc, "group_id", id).delete_all
-      end
-      @led_groups_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "friends" then unlink_friends__assoc(ids, destroying)
+    when "groups" then unlink_groups__assoc(ids, destroying)
+    when "led_groups" then unlink_led_groups__assoc(ids, destroying)
+    else 0
+    end
+  end
+
+  def unload__assoc(name)
+    case name
+    when "posts" then @posts_preloaded = nil
+    when "friends" then @friends_preloaded = nil
+    when "groups" then @groups_preloaded = nil
+    when "led_groups" then @led_groups_preloaded = nil
     end
     nil
   end
@@ -938,69 +848,6 @@ class User < ApplicationRecord
   def delete_join_rows__assoc
     Cybertrain::Relation.join_rows__assoc("friendships", { "user_id" => @id }).delete_all
     Cybertrain::Relation.join_rows__assoc("members", { "user_id" => @id }).delete_all
-    nil
-  end
-
-  def collections_pending__assoc?
-    @friends__ids_replace || !@friends__ids_pending.empty? || @groups__ids_replace || !@groups__ids_pending.empty? || @led_groups__ids_replace || !@led_groups__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @friends__ids_replace
-      replace_friends__assoc(@friends__ids_pending)
-    else
-      @friends__ids_pending.each { |x| add_friends__assoc(x) }
-    end
-    if tracked__transaction?
-      @friends__ids_undone = @friends__ids_undone.nil? ? @friends__ids_pending : @friends__ids_undone + @friends__ids_pending
-      @friends__ids_undone_replace = true if @friends__ids_replace
-    end
-    @friends__ids_pending = Array.new(0) { 0 }
-    @friends__ids_replace = false
-    if @groups__ids_replace
-      replace_groups__assoc(@groups__ids_pending)
-    else
-      @groups__ids_pending.each { |x| add_groups__assoc(x) }
-    end
-    if tracked__transaction?
-      @groups__ids_undone = @groups__ids_undone.nil? ? @groups__ids_pending : @groups__ids_undone + @groups__ids_pending
-      @groups__ids_undone_replace = true if @groups__ids_replace
-    end
-    @groups__ids_pending = Array.new(0) { 0 }
-    @groups__ids_replace = false
-    if @led_groups__ids_replace
-      replace_led_groups__assoc(@led_groups__ids_pending)
-    else
-      @led_groups__ids_pending.each { |x| add_led_groups__assoc(x) }
-    end
-    if tracked__transaction?
-      @led_groups__ids_undone = @led_groups__ids_undone.nil? ? @led_groups__ids_pending : @led_groups__ids_undone + @led_groups__ids_pending
-      @led_groups__ids_undone_replace = true if @led_groups__ids_replace
-    end
-    @led_groups__ids_pending = Array.new(0) { 0 }
-    @led_groups__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @friends__ids_undone.nil?
-      @friends__ids_pending = @friends__ids_undone + @friends__ids_pending unless committed
-      @friends__ids_replace = true if @friends__ids_undone_replace && !committed
-    end
-    @friends__ids_undone = nil
-    @friends__ids_undone_replace = false
-    unless @groups__ids_undone.nil?
-      @groups__ids_pending = @groups__ids_undone + @groups__ids_pending unless committed
-      @groups__ids_replace = true if @groups__ids_undone_replace && !committed
-    end
-    @groups__ids_undone = nil
-    @groups__ids_undone_replace = false
-    unless @led_groups__ids_undone.nil?
-      @led_groups__ids_pending = @led_groups__ids_undone + @led_groups__ids_pending unless committed
-      @led_groups__ids_replace = true if @led_groups__ids_undone_replace && !committed
-    end
-    @led_groups__ids_undone = nil
-    @led_groups__ids_undone_replace = false
     nil
   end
 end

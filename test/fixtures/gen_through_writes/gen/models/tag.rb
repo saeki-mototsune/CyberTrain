@@ -8,6 +8,7 @@ class TagRelation < Cybertrain::Relation
   def same_relation = TagRelation.new(@table)
   def build_record(attrs) = Tag.new(attrs)
   def record_class_name = "Tag"
+  def typed_record__assoc(record) = record.is_a?(Tag) ? record : nil
   def check_include(path) = TagRelation.check_include_path(path)
   def join_through(path, kind) = TagRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -128,6 +129,8 @@ class Tag < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("taggings", :many, "tag_id", back: "tag", null: false, declared: false)
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -174,6 +177,8 @@ class Tag < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
+    when :taggings then self.taggings.replace(value) if records_value__assoc?(value)
+    when :tagging_ids then self.tagging_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -375,13 +380,17 @@ class Tag < Cybertrain::Model
 
   def tagging_ids = self.taggings.ids
 
-  def collection_delete__assoc(name, id)
+  def taggings=(records)
+    self.taggings.replace(records)
+  end
+
+  def tagging_ids=(value)
+    self.taggings.replace(TaggingRelation.new("taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "taggings"
-      TaggingRelation.new("taggings").where(tag_id: @id).where(id: id).update_all(tag_id: nil)
-      @taggings_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "taggings" then @taggings_preloaded = nil
     end
     nil
   end

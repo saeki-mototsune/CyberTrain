@@ -124,10 +124,12 @@ test "a has_one is its record, asked for once in a validation" do
   assert_equal NONE, faults(member, :card)
   group.assign_attributes(vr_card_attributes: { id: card.id, _destroy: "1" })
   assert_equal ["Vr card is needed", "Vr card is reserved"], faults(group, :card)
-  # Another validation looks again.
+  # Nested attributes save its changes, so the club keeps it until reload.
   other = VrClub.find(group.id)
   assert_equal NONE, faults(other, :card)
   card.destroy
+  assert_equal NONE, faults(other, :card)
+  other.reload
   assert_equal ["Vr card is needed", "Vr card is reserved"], faults(other, :card)
 end
 

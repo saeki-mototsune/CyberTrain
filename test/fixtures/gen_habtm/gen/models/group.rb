@@ -8,6 +8,7 @@ class GroupRelation < Cybertrain::Relation
   def same_relation = GroupRelation.new(@table)
   def build_record(attrs) = Group.new(attrs)
   def record_class_name = "Group"
+  def typed_record__assoc(record) = record.is_a?(Group) ? record : nil
   def check_include(path) = GroupRelation.check_include_path(path)
   def join_through(path, kind) = GroupRelation.join_path(path, kind, join_fragments, join_table_names)
 

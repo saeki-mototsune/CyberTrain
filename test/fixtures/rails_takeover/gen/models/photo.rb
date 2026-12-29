@@ -196,6 +196,9 @@ class Photo < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("comments", :many, "commentable_id", back: "commentable", null: false, type: "commentable_type", type_value: "Photo")
+  association_link__assoc("mentions", :many, "subject_id", back: "subject", type: "subject_type", type_value: "Photo")
+
   def initialize(attrs = {})
     super()
     @url = ""
@@ -270,6 +273,10 @@ class Photo < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :mentions then self.mentions.replace(value) if records_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
+    when :mention_ids then self.mention_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -547,18 +554,28 @@ class Photo < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def mention_ids = self.mentions.ids
 
-  def collection_delete__assoc(name, id)
+  def mentions=(records)
+    self.mentions.replace(records)
+  end
+
+  def mention_ids=(value)
+    self.mentions.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(commentable_type: "Photo", commentable_id: @id).where(id: id).update_all(commentable_id: nil, commentable_type: nil)
-      @comments_preloaded = nil
-    when "mentions"
-      CommentRelation.new("comments").where(subject_type: "Photo", subject_id: @id).where(id: id).update_all(subject_id: nil, subject_type: nil)
-      @mentions_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
+    when "mentions" then @mentions_preloaded = nil
     end
     nil
   end

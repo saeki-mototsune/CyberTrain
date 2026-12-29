@@ -19,6 +19,7 @@ module Cybertrain
   #     def same_relation = PostRelation.new(@table)
   #     def build_record(attrs) = Post.new(attrs)
   #     def record_class_name = "Post"
+  #     def typed_record__assoc(rec) = rec.is_a?(Post) ? rec : nil
   #     def check_include(path) = PostRelation.check_include_path(path)
   #     def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
   #
@@ -275,6 +276,13 @@ module Cybertrain
         return copy
       end
 
+      out = loaded_rows__assoc
+      keep_loaded__assoc(out) if @autosaved__assoc
+      out
+    end
+
+    # The records of the query, whatever else is loaded.
+    def loaded_rows__assoc
       out = empty_records
       return out if no_rows__sql?
 
@@ -326,80 +334,6 @@ module Cybertrain
       rec
     end
 
-    # A new record with this relation's `where` equality values and
-    # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
-    # "x")` has its post_id.
-    def build(attrs = {})
-      check_writable__assoc(true)
-      h = Cybertrain::Cast.empty_hash
-      create_with_attrs.each { |k, v| h[k] = v }
-      PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
-      rec = build_record(h)
-      set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
-      rec
-    end
-
-    # build, then save; a has_many :through also writes the middle row.
-    # Answers the record, saved or not (its errors say why).
-    def create(attrs = {})
-      check_writable__assoc
-      rec = build(attrs)
-      association_owner.collection_add__assoc(association_name, rec.id) if rec.save && association_through?
-      rec
-    end
-
-    # build, then save!.
-    def create!(attrs = {})
-      check_writable__assoc
-      rec = build(attrs)
-      rec.save!
-      association_owner.collection_add__assoc(association_name, rec.id) if association_through?
-      rec
-    end
-
-    # `post.comments << comment` (D152): sets the key and what
-    # the chain says, and saves the record; `post.tags << tag` saves a new tag
-    # and writes the middle row (on the owner's save when the owner is new).
-    # Answers self.
-    def <<(rec)
-      check_writable__assoc
-      owner = association_owner
-      if association_through?
-        rec.save! if rec.new_record?
-        owner.collection_add__assoc(association_name, rec.id)
-        return self
-      end
-      if owner.new_record?
-        raise ArgumentError, "#{association_name} <<: the #{owner.model_name} is not saved yet; save it first"
-      end
-
-      pushed_values__assoc.each { |k, v| rec.write_attribute(k.to_sym, v) }
-      set_inverse__assoc(rec, owner, @inverse_name) unless @inverse_name == ""
-      rec.save
-      self
-    end
-
-    # `post.comments.delete(comment)` (D152): the owner's dependent:
-    # strategy for a has_many (destroy, delete, else the key set to NULL);
-    # the middle rows for a has_many :through. Answers nil (Rails answers
-    # the records; NOTES rule 34 keeps one return type per name).
-    def delete(rec)
-      check_writable__assoc
-      association_owner.collection_delete__assoc(association_name, rec.id)
-      nil
-    end
-
-    # Loads the records and destroys each, so callbacks run.
-    def destroy_all
-      out = to_a
-      i = 0
-      while i < out.size
-        out[i].destroy
-        i += 1
-      end
-      out
-    end
-
     # The children `includes` loaded into the owner, for
     # destroy_dependent__assoc.
     # @api private
@@ -414,6 +348,7 @@ module Cybertrain
     # record too (Model#destroy), as in Rails.
     # @api private
     def destroy_dependent__assoc(key)
+      part__assoc!
       out = to_a
       unless @preloaded.empty?
         at = {}
@@ -463,12 +398,6 @@ module Cybertrain
 
     # @api private
     def collection_size__rule = size
-    # From memory when preloaded (Rails' size on a loaded relation), else how
-    # many records to_a has: a select's carry their id, so distinct takes
-    # none of them away.
-    def size = records_preloaded? ? @preloaded.size : count_rows__sql
-    def empty? = records_preloaded? ? @preloaded.empty? : !exists?
-
     # `Post.exists?(5)`, `Post.exists?(slug: "x")`, `Post.exists?(["slug =
     # ?", "x"])`: exists? of the relation with that id or those conditions
     # added, as Rails.

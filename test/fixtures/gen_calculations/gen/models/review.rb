@@ -8,6 +8,7 @@ class ReviewRelation < Cybertrain::Relation
   def same_relation = ReviewRelation.new(@table)
   def build_record(attrs) = Review.new(attrs)
   def record_class_name = "Review"
+  def typed_record__assoc(record) = record.is_a?(Review) ? record : nil
   def check_include(path) = ReviewRelation.check_include_path(path)
   def join_through(path, kind) = ReviewRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -160,6 +161,7 @@ class Review < Cybertrain::Model
     @title
   end
 
+  association_link__assoc("book", :parent, "book_id", null: false, validate: false)
   validates_foreign_key :book_id
 
   def initialize(attrs = {})
@@ -491,14 +493,68 @@ class Review < Cybertrain::Model
   def book=(record)
     raise ArgumentError, "book= takes Book (or nil)" unless record.nil? || record.is_a?(Book)
 
-    write_attribute(:book_id, record.nil? ? nil : record.id)
+    write_attribute(:book_id, record.nil? || record.id == 0 ? nil : record.id)
     book_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_book__assoc(attrs)
+    rel = BookRelation.new("books")
+    rel.made__assoc(attrs)
+  end
+
+  def build_book(attrs = {}, &blk)
+    record = new_book__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.book = record
+    record
+  end
+
+  def create_book(attrs = {}, &blk)
+    record = new_book__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.book = record
+    record
+  end
+
+  def create_book!(attrs = {}, &blk)
+    record = new_book__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.book = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_book
+    reset_book
+    self.book
+  end
+
+  def reset_book
+    @book_loaded = false
+    @book_record = nil
+    nil
   end
 
   def book_preload!(found)
     @book_record = found
     @book_loaded = true
     @book_loaded_key = @book_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "book" then @book_loaded && @book_loaded_key == @book_id ? @book_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "book" then book_preload!(record) if record.nil? || record.is_a?(Book)
+    end
     nil
   end
 

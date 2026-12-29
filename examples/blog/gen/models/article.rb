@@ -180,6 +180,8 @@ class Article < ApplicationRecord
     @cover_checksum
   end
 
+  association_link__assoc("comments", :many, "article_id", back: "article", null: false, dependent: :destroy)
+
   def initialize(attrs = {})
     super()
     @title = nil
@@ -317,6 +319,8 @@ class Article < ApplicationRecord
     when :cover_content_type then @cover_content_type = Cybertrain::Cast.str(value)
     when :cover_byte_size then @cover_byte_size = Cybertrain::Cast.int(value)
     when :cover_checksum then @cover_checksum = Cybertrain::Cast.str(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
     when :cover_file then self.cover_file = value
     else unknown_attribute__write!(name)
     end
@@ -785,13 +789,17 @@ class Article < ApplicationRecord
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(article_id: @id).where(id: id).destroy_all
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

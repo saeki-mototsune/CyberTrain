@@ -8,6 +8,7 @@ class VisitRelation < Cybertrain::Relation
   def same_relation = VisitRelation.new(@table)
   def build_record(attrs) = Visit.new(attrs)
   def record_class_name = "Visit"
+  def typed_record__assoc(record) = record.is_a?(Visit) ? record : nil
   def check_include(path) = VisitRelation.check_include_path(path)
   def join_through(path, kind) = VisitRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -150,6 +151,7 @@ class Visit < Cybertrain::Model
     @agent
   end
 
+  association_link__assoc("page", :parent, "page_id", validate: false)
   validates_foreign_key :page_id
 
   def initialize(attrs = {})
@@ -390,8 +392,8 @@ class Visit < Cybertrain::Model
 
   def page
     require_attribute!("page_id")
+    return @page_record if @page_loaded && @page_loaded_key == Cybertrain::Cast.int(@page_id)
     return nil if @page_id.nil?
-    return @page_record if @page_loaded && @page_loaded_key == @page_id
 
     @page_record = Page.find_by(id: @page_id)
     @page_loaded = true
@@ -402,14 +404,68 @@ class Visit < Cybertrain::Model
   def page=(record)
     raise ArgumentError, "page= takes Page (or nil)" unless record.nil? || record.is_a?(Page)
 
-    write_attribute(:page_id, record.nil? ? nil : record.id)
+    write_attribute(:page_id, record.nil? || record.id == 0 ? nil : record.id)
     page_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_page__assoc(attrs)
+    rel = PageRelation.new("pages")
+    rel.made__assoc(attrs)
+  end
+
+  def build_page(attrs = {}, &blk)
+    record = new_page__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.page = record
+    record
+  end
+
+  def create_page(attrs = {}, &blk)
+    record = new_page__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.page = record
+    record
+  end
+
+  def create_page!(attrs = {}, &blk)
+    record = new_page__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.page = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_page
+    reset_page
+    self.page
+  end
+
+  def reset_page
+    @page_loaded = false
+    @page_record = nil
+    nil
   end
 
   def page_preload!(found)
     @page_record = found
     @page_loaded = true
     @page_loaded_key = Cybertrain::Cast.int(@page_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "page" then @page_loaded && @page_loaded_key == Cybertrain::Cast.int(@page_id) ? @page_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "page" then page_preload!(record) if record.nil? || record.is_a?(Page)
+    end
     nil
   end
 

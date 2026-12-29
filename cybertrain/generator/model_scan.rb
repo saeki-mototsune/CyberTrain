@@ -485,7 +485,7 @@ module Cybertrain
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
                   :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types,
                   :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method, :association_scopes,
-                  :source_type, :join_table, :association_foreign_key
+                  :source_type, :join_table, :association_foreign_key, :autosave, :validate
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -512,6 +512,15 @@ module Cybertrain
         @inverse_use = :automatic
         @default_method = ""
         @association_scopes = Array.new(0) { ScopeInfo.new("", "", "", "", 0) }
+        @autosave = ""
+        @validate = ""
+      end
+
+      # `autosave:` and `validate:` as the line has them, "" without.
+      def set_saves(autosave, validate)
+        @autosave = autosave
+        @validate = validate
+        nil
       end
 
       def scoped__assoc? = !@association_scopes.empty?
@@ -637,6 +646,12 @@ module Cybertrain
         after_initialize skip_callback chosen_records__transaction note_include__callbacks unique_records__transaction
         run_before_commit_callbacks__transaction add_line__callbacks framework_line__callbacks build_owned__assoc loaded_before__assoc
         dependent_line__assoc dependent_parent_line__assoc default_line__assoc
+        association_line__assoc association_link__assoc written_link__assoc held_target__assoc hold_built__assoc
+        append clear concat push replace autosaved__assoc beside_rows__assoc create_owned__assoc
+        delete_association__assoc delete_rows__write given__assoc keep_loaded__assoc loaded_rows__assoc made__assoc
+        merge_held__assoc nested_row__assoc no_links__assoc part__assoc! push__assoc refuse_list__assoc
+        refuse_type__assoc remove__assoc remove_found__assoc rowless__assoc? typed_record__assoc
+        uncount_rows__assoc unkeyed__assoc whole__assoc?
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
         inherit_declarations__callbacks primary_abstract_class abstract_class=
@@ -2229,6 +2244,8 @@ module Cybertrain
         as_name = ""
         touch = ""
         default_method = ""
+        autosave = ""
+        validate = ""
         inverse = ""
         inverse_use = :automatic
         seen = Array.new(0) { "" }
@@ -2281,6 +2298,11 @@ module Cybertrain
             optional = value == "false" if key == "required"
             counter_cache = value == "true" if key == "counter_cache"
             polymorphic = value == "true" if key == "polymorphic"
+          elsif key == "autosave" || key == "validate"
+            raise Error, what + "#{key}: takes true or false (got #{value})" unless value == "true" || value == "false"
+
+            autosave = value if key == "autosave"
+            validate = value if key == "validate"
           elsif key == "touch"
             if value == "true" || value == "false"
               touch = value == "true" ? "true" : ""
@@ -2369,6 +2391,7 @@ module Cybertrain
         info.set_join_table(join_table, association_foreign_key)
         info.set_inverse_of(inverse, inverse_use)
         info.set_default_method(default_method)
+        info.set_saves(autosave, validate)
         if lambda_size > 0
           if polymorphic
             raise Error, what + "a scope is not read with polymorphic: true; write it as a scope of each parent"

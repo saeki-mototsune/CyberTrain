@@ -236,6 +236,10 @@ class Shelf < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("books", :many, "shelf_id", back: "shelf", dependent: :destroy, counter: "books_count")
+  association_link__assoc("labels", :many, "shelf_id", back: "shelf")
+  association_link__assoc("label", :one, "shelf_id", back: "shelf", validate: false)
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -311,6 +315,11 @@ class Shelf < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :books then self.books.replace(value) if records_value__assoc?(value)
+    when :labels then self.labels.replace(value) if records_value__assoc?(value)
+    when :label then self.label = value if parent_value__assoc?(value)
+    when :book_ids then self.book_ids = value
+    when :label_ids then self.label_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -546,6 +555,7 @@ class Shelf < ApplicationRecord
 
   def label
     return @label_record if @label_loaded
+    return nil if @id == 0
 
     rel = LabelRelation.new("labels").where(shelf_id: @id)
     rel.association_owner!(self, "label", false)
@@ -553,9 +563,79 @@ class Shelf < ApplicationRecord
     rel.first
   end
 
+  def label=(record)
+    raise ArgumentError, "label= takes Label (or nil)" unless record.nil? || record.is_a?(Label)
+
+    replace_one__assoc("label", self.label, record, true)
+    label_preload!(record)
+  end
+
+  def new_label__assoc(attrs)
+    rel = LabelRelation.new("labels").where(shelf_id: @id)
+    rel.association_owner!(self, "label", false)
+    rel.association_inverse!("shelf")
+    rel.made__assoc(attrs)
+  end
+
+  def build_label(attrs = {}, &blk)
+    old = self.label
+    record = new_label__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("label", old, record, false)
+    label_preload!(record)
+    record
+  end
+
+  def create_label(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.label
+    record = new_label__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("label", old, record, false)
+    label_preload!(record)
+    record
+  end
+
+  def create_label!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.label
+    record = new_label__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("label", old, record, false)
+    label_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_label
+    reset_label
+    self.label
+  end
+
+  def reset_label
+    @label_loaded = false
+    @label_record = nil
+    nil
+  end
+
   def label_preload!(found)
     @label_record = found
     @label_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "label" then @label_loaded ? @label_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "label" then label_preload!(record) if record.nil? || record.is_a?(Label)
+    end
     nil
   end
 
@@ -620,18 +700,28 @@ class Shelf < ApplicationRecord
 
   def book_ids = self.books.ids
 
+  def books=(records)
+    self.books.replace(records)
+  end
+
+  def book_ids=(value)
+    self.books.replace(BookRelation.new("books").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def label_ids = self.labels.ids
 
-  def collection_delete__assoc(name, id)
+  def labels=(records)
+    self.labels.replace(records)
+  end
+
+  def label_ids=(value)
+    self.labels.replace(LabelRelation.new("labels").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "books"
-      BookRelation.new("books").where(shelf_id: @id).where(id: id).destroy_all
-      @books_preloaded = nil
-    when "labels"
-      LabelRelation.new("labels").where(shelf_id: @id).where(id: id).update_all(shelf_id: nil)
-      @labels_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "books" then @books_preloaded = nil
+    when "labels" then @labels_preloaded = nil
     end
     nil
   end

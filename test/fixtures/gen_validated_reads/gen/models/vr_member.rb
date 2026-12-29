@@ -8,6 +8,7 @@ class VrMemberRelation < Cybertrain::Relation
   def same_relation = VrMemberRelation.new(@table)
   def build_record(attrs) = VrMember.new(attrs)
   def record_class_name = "VrMember"
+  def typed_record__assoc(record) = record.is_a?(VrMember) ? record : nil
   def check_include(path) = VrMemberRelation.check_include_path(path)
   def join_through(path, kind) = VrMemberRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -267,6 +268,9 @@ class VrMember < ApplicationRecord
     require_attribute!("role")
     @role
   end
+
+  association_link__assoc("vr_group", :parent, "vr_group_id", validate: false)
+  association_link__assoc("vr_person", :parent, "vr_person_id", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -556,8 +560,8 @@ class VrMember < ApplicationRecord
 
   def vr_group
     require_attribute!("vr_group_id")
+    return @vr_group_record if @vr_group_loaded && @vr_group_loaded_key == Cybertrain::Cast.int(@vr_group_id)
     return nil if @vr_group_id.nil?
-    return @vr_group_record if @vr_group_loaded && @vr_group_loaded_key == @vr_group_id
 
     @vr_group_record = VrGroup.find_by(id: @vr_group_id)
     @vr_group_loaded = true
@@ -568,8 +572,49 @@ class VrMember < ApplicationRecord
   def vr_group=(record)
     raise ArgumentError, "vr_group= takes VrGroup (or nil)" unless record.nil? || record.is_a?(VrGroup)
 
-    write_attribute(:vr_group_id, record.nil? ? nil : record.id)
+    write_attribute(:vr_group_id, record.nil? || record.id == 0 ? nil : record.id)
     vr_group_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_vr_group__assoc(attrs)
+    rel = VrGroupRelation.new("vr_groups")
+    rel.made__assoc(attrs)
+  end
+
+  def build_vr_group(attrs = {}, &blk)
+    record = new_vr_group__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.vr_group = record
+    record
+  end
+
+  def create_vr_group(attrs = {}, &blk)
+    record = new_vr_group__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.vr_group = record
+    record
+  end
+
+  def create_vr_group!(attrs = {}, &blk)
+    record = new_vr_group__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.vr_group = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_vr_group
+    reset_vr_group
+    self.vr_group
+  end
+
+  def reset_vr_group
+    @vr_group_loaded = false
+    @vr_group_record = nil
+    nil
   end
 
   def vr_group_preload!(found)
@@ -581,8 +626,8 @@ class VrMember < ApplicationRecord
 
   def vr_person
     require_attribute!("vr_person_id")
+    return @vr_person_record if @vr_person_loaded && @vr_person_loaded_key == Cybertrain::Cast.int(@vr_person_id)
     return nil if @vr_person_id.nil?
-    return @vr_person_record if @vr_person_loaded && @vr_person_loaded_key == @vr_person_id
 
     @vr_person_record = VrPerson.find_by(id: @vr_person_id)
     @vr_person_loaded = true
@@ -593,8 +638,49 @@ class VrMember < ApplicationRecord
   def vr_person=(record)
     raise ArgumentError, "vr_person= takes VrPerson (or nil)" unless record.nil? || record.is_a?(VrPerson)
 
-    write_attribute(:vr_person_id, record.nil? ? nil : record.id)
+    write_attribute(:vr_person_id, record.nil? || record.id == 0 ? nil : record.id)
     vr_person_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_vr_person__assoc(attrs)
+    rel = VrPersonRelation.new("vr_people")
+    rel.made__assoc(attrs)
+  end
+
+  def build_vr_person(attrs = {}, &blk)
+    record = new_vr_person__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.vr_person = record
+    record
+  end
+
+  def create_vr_person(attrs = {}, &blk)
+    record = new_vr_person__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.vr_person = record
+    record
+  end
+
+  def create_vr_person!(attrs = {}, &blk)
+    record = new_vr_person__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.vr_person = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_vr_person
+    reset_vr_person
+    self.vr_person
+  end
+
+  def reset_vr_person
+    @vr_person_loaded = false
+    @vr_person_record = nil
+    nil
   end
 
   def vr_person_preload!(found)
@@ -613,8 +699,33 @@ class VrMember < ApplicationRecord
     rel.preloaded(@vr_card_preloaded).first
   end
 
+  def reload_vr_card
+    reset_vr_card
+    self.vr_card
+  end
+
+  def reset_vr_card
+    @vr_card_preloaded = nil
+    nil
+  end
+
   def vr_card_preload!(records)
     @vr_card_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "vr_group" then @vr_group_loaded && @vr_group_loaded_key == Cybertrain::Cast.int(@vr_group_id) ? @vr_group_record : nil
+    when "vr_person" then @vr_person_loaded && @vr_person_loaded_key == Cybertrain::Cast.int(@vr_person_id) ? @vr_person_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "vr_group" then vr_group_preload!(record) if record.nil? || record.is_a?(VrGroup)
+    when "vr_person" then vr_person_preload!(record) if record.nil? || record.is_a?(VrPerson)
+    end
     nil
   end
 

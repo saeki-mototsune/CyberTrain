@@ -220,6 +220,10 @@ class Author < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("profile", :one, "author_id", back: "author", null: false, validate: false)
+  association_link__assoc("articles", :many, "author_id", back: "author", null: false)
+  association_link__assoc("comments", :many, "author_id", back: "author", null: false, declared: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -272,6 +276,11 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :profile then self.profile = value if parent_value__assoc?(value)
+    when :articles then self.articles.replace(value) if records_value__assoc?(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :article_ids then self.article_ids = value
+    when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -419,10 +428,68 @@ class Author < Cybertrain::Model
 
   def profile
     return @profile_record if @profile_loaded
+    return nil if @id == 0
 
     found = Profile.find_by(author_id: @id)
     found.author_preload!(self) unless found.nil?
     found
+  end
+
+  def profile=(record)
+    raise ArgumentError, "profile= takes Profile (or nil)" unless record.nil? || record.is_a?(Profile)
+
+    replace_one__assoc("profile", self.profile, record, true)
+    profile_preload!(record)
+  end
+
+  def new_profile__assoc(attrs)
+    rel = ProfileRelation.new("profiles").where(author_id: @id)
+    rel.association_owner!(self, "profile", false)
+    rel.association_inverse!("author")
+    rel.made__assoc(attrs)
+  end
+
+  def build_profile(attrs = {}, &blk)
+    old = self.profile
+    record = new_profile__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("profile", old, record, false)
+    profile_preload!(record)
+    record
+  end
+
+  def create_profile(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.profile
+    record = new_profile__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("profile", old, record, false)
+    profile_preload!(record)
+    record
+  end
+
+  def create_profile!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.profile
+    record = new_profile__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("profile", old, record, false)
+    profile_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_profile
+    reset_profile
+    self.profile
+  end
+
+  def reset_profile
+    @profile_loaded = false
+    @profile_record = nil
+    nil
   end
 
   def profile_preload!(found)
@@ -456,6 +523,19 @@ class Author < Cybertrain::Model
 
   def comments_preload!(records)
     @comments_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "profile" then @profile_loaded ? @profile_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "profile" then profile_preload!(record) if record.nil? || record.is_a?(Profile)
+    end
     nil
   end
 
@@ -506,18 +586,28 @@ class Author < Cybertrain::Model
 
   def article_ids = self.articles.ids
 
+  def articles=(records)
+    self.articles.replace(records)
+  end
+
+  def article_ids=(value)
+    self.articles.replace(ArticleRelation.new("articles").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "articles"
-      ArticleRelation.new("articles").where(author_id: @id).where(id: id).update_all(author_id: nil)
-      @articles_preloaded = nil
-    when "comments"
-      CommentRelation.new("comments").where(author_id: @id).where(id: id).update_all(author_id: nil)
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "articles" then @articles_preloaded = nil
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

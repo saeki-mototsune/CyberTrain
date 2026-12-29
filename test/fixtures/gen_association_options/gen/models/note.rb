@@ -8,6 +8,7 @@ class NoteRelation < Cybertrain::Relation
   def same_relation = NoteRelation.new(@table)
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
+  def typed_record__assoc(record) = record.is_a?(Note) ? record : nil
   def check_include(path) = NoteRelation.check_include_path(path)
   def join_through(path, kind) = NoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -168,6 +169,7 @@ class Note < Cybertrain::Model
     @text
   end
 
+  association_link__assoc("about", :parent, "about_key", validate: false)
   validates_foreign_key :about_key
   validates_foreign_key :about_kind
 
@@ -453,11 +455,11 @@ class Note < Cybertrain::Model
   def about
     require_attribute!("about_kind")
     require_attribute!("about_key")
+    return @about_record if @about_loaded && @about_loaded_key == Cybertrain::Cast.int(@about_key) && @about_loaded_type == Cybertrain::Cast.str(@about_kind)
     return nil if @about_kind.nil? || @about_key.nil?
     type = Cybertrain::Cast.str(@about_kind)
     key = Cybertrain::Cast.int(@about_key)
     return nil if type == ""
-    return @about_record if @about_loaded && @about_loaded_key == key && @about_loaded_type == type
 
     unless type == "Post"
       message = "about_kind #{type.inspect} is not Post (the models that declare as: :about)"
@@ -480,7 +482,7 @@ class Note < Cybertrain::Model
       @about_key = nil
     when Post
       @about_kind = "Post"
-      @about_key = record.id
+      @about_key = record.id == 0 ? nil : record.id
     else
       message = "about= takes Post (or nil)"
       raise ArgumentError, message
@@ -489,6 +491,18 @@ class Note < Cybertrain::Model
     @about_loaded = true
     @about_loaded_type = Cybertrain::Cast.str(@about_kind)
     @about_loaded_key = Cybertrain::Cast.int(@about_key)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_about
+    reset_about
+    self.about
+  end
+
+  def reset_about
+    @about_loaded = false
+    @about_record = nil
     nil
   end
 
@@ -497,6 +511,23 @@ class Note < Cybertrain::Model
     @about_loaded = true
     @about_loaded_type = Cybertrain::Cast.str(@about_kind)
     @about_loaded_key = Cybertrain::Cast.int(@about_key)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "about" then @about_loaded && @about_loaded_key == Cybertrain::Cast.int(@about_key) && @about_loaded_type == Cybertrain::Cast.str(@about_kind) ? @about_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "about"
+      case record
+      when nil then about_preload!(record)
+      when Post then about_preload!(record)
+      end
+    end
     nil
   end
 

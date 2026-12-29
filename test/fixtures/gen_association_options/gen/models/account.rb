@@ -176,6 +176,9 @@ class Account < Cybertrain::Model
     @number
   end
 
+  association_link__assoc("invoices", :many, "account_number", primary: "number", back: "account")
+  association_link__assoc("invoice", :one, "account_number", primary: "number", back: "account", validate: false)
+
   def initialize(attrs = {})
     super()
     @number = nil
@@ -225,6 +228,9 @@ class Account < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :number then @number = Cybertrain::Cast.int_or_nil(value)
+    when :invoices then self.invoices.replace(value) if records_value__assoc?(value)
+    when :invoice then self.invoice = value if parent_value__assoc?(value)
+    when :invoice_ids then self.invoice_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -387,6 +393,7 @@ class Account < Cybertrain::Model
 
   def invoice
     return @invoice_record if @invoice_loaded
+    return nil if @id == 0
 
     require_attribute!("number")
     found = Invoice.find_by(account_number: @number.nil? ? Cybertrain::Cast.empty_array : @number)
@@ -394,9 +401,79 @@ class Account < Cybertrain::Model
     found
   end
 
+  def invoice=(record)
+    raise ArgumentError, "invoice= takes Invoice (or nil)" unless record.nil? || record.is_a?(Invoice)
+
+    replace_one__assoc("invoice", self.invoice, record, true)
+    invoice_preload!(record)
+  end
+
+  def new_invoice__assoc(attrs)
+    rel = InvoiceRelation.new("invoices").where(account_number: @number.nil? ? Cybertrain::Cast.empty_array : @number)
+    rel.association_owner!(self, "invoice", false)
+    rel.association_inverse!("account")
+    rel.made__assoc(attrs)
+  end
+
+  def build_invoice(attrs = {}, &blk)
+    old = self.invoice
+    record = new_invoice__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("invoice", old, record, false)
+    invoice_preload!(record)
+    record
+  end
+
+  def create_invoice(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.invoice
+    record = new_invoice__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("invoice", old, record, false)
+    invoice_preload!(record)
+    record
+  end
+
+  def create_invoice!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.invoice
+    record = new_invoice__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("invoice", old, record, false)
+    invoice_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_invoice
+    reset_invoice
+    self.invoice
+  end
+
+  def reset_invoice
+    @invoice_loaded = false
+    @invoice_record = nil
+    nil
+  end
+
   def invoice_preload!(found)
     @invoice_record = found
     @invoice_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "invoice" then @invoice_loaded ? @invoice_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "invoice" then invoice_preload!(record) if record.nil? || record.is_a?(Invoice)
+    end
     nil
   end
 
@@ -445,13 +522,17 @@ class Account < Cybertrain::Model
 
   def invoice_ids = self.invoices.ids
 
-  def collection_delete__assoc(name, id)
+  def invoices=(records)
+    self.invoices.replace(records)
+  end
+
+  def invoice_ids=(value)
+    self.invoices.replace(InvoiceRelation.new("invoices").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "invoices"
-      InvoiceRelation.new("invoices").where(account_number: @number.nil? ? Cybertrain::Cast.empty_array : @number).where(id: id).update_all(account_number: nil)
-      @invoices_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "invoices" then @invoices_preloaded = nil
     end
     nil
   end

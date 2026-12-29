@@ -240,6 +240,8 @@ class Post < Cybertrain::Model
   validates :price, numericality: { greater_than: -100000000, less_than: 100000000 }, allow_nil: true
   model_concern_insert_done
 
+  association_link__assoc("comments", :many, "post_id", back: "post", null: false, dependent: :destroy, counter: "comments_count")
+
   def initialize(attrs = {})
     super()
     @title = ""
@@ -416,6 +418,8 @@ class Post < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -981,13 +985,17 @@ class Post < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).destroy_all
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

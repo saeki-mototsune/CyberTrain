@@ -176,6 +176,9 @@ class Author < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("books", :many, "author_id", back: "author")
+  association_link__assoc("marks", :many, "markable_id", back: "markable", null: false, type: "markable_type", type_value: "Author")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -224,6 +227,10 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :books then self.books.replace(value) if records_value__assoc?(value)
+    when :marks then self.marks.replace(value) if records_value__assoc?(value)
+    when :book_ids then self.book_ids = value
+    when :mark_ids then self.mark_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -441,18 +448,28 @@ class Author < Cybertrain::Model
 
   def book_ids = self.books.ids
 
+  def books=(records)
+    self.books.replace(records)
+  end
+
+  def book_ids=(value)
+    self.books.replace(BookRelation.new("books").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def mark_ids = self.marks.ids
 
-  def collection_delete__assoc(name, id)
+  def marks=(records)
+    self.marks.replace(records)
+  end
+
+  def mark_ids=(value)
+    self.marks.replace(MarkRelation.new("marks").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "books"
-      BookRelation.new("books").where(author_id: @id).where(id: id).update_all(author_id: nil)
-      @books_preloaded = nil
-    when "marks"
-      MarkRelation.new("marks").where(markable_type: "Author", markable_id: @id).where(id: id).update_all(markable_id: nil, markable_type: nil)
-      @marks_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "books" then @books_preloaded = nil
+    when "marks" then @marks_preloaded = nil
     end
     nil
   end

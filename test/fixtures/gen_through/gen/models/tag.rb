@@ -8,6 +8,7 @@ class TagRelation < Cybertrain::Relation
   def same_relation = TagRelation.new(@table)
   def build_record(attrs) = Tag.new(attrs)
   def record_class_name = "Tag"
+  def typed_record__assoc(record) = record.is_a?(Tag) ? record : nil
   def check_include(path) = TagRelation.check_include_path(path)
   def join_through(path, kind) = TagRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -190,6 +191,9 @@ class Tag < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("taggings", :many, "tag_id", back: "tag", null: false, declared: false)
+  association_link__assoc("posts", :through, "")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -199,10 +203,6 @@ class Tag < Cybertrain::Model
     @name__saved_was = @name__was
     @taggings_preloaded = nil
     @posts_preloaded = nil
-    @posts__ids_pending = Array.new(0) { 0 }
-    @posts__ids_replace = false
-    @posts__ids_undone = nil
-    @posts__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -214,10 +214,6 @@ class Tag < Cybertrain::Model
     @name__saved_was = @name__was
     @taggings_preloaded = nil
     @posts_preloaded = nil
-    @posts__ids_pending = Array.new(0) { 0 }
-    @posts__ids_replace = false
-    @posts__ids_undone = nil
-    @posts__ids_undone_replace = false
     nil
   end
 
@@ -246,7 +242,10 @@ class Tag < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :post_ids then assign_post_ids__assoc(value)
+    when :taggings then self.taggings.replace(value) if records_value__assoc?(value)
+    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :tagging_ids then self.tagging_ids = value
+    when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -464,38 +463,22 @@ class Tag < Cybertrain::Model
 
   def tagging_ids = self.taggings.ids
 
-  def post_ids
-    return @posts__ids_pending.dup if @id == 0 || @posts__ids_replace
+  def taggings=(records)
+    self.taggings.replace(records)
+  end
 
-    self.posts.ids
+  def tagging_ids=(value)
+    self.taggings.replace(TaggingRelation.new("taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def post_ids = self.posts.ids
+
+  def posts=(records)
+    self.posts.replace(records)
   end
 
   def post_ids=(value)
-    assign_post_ids__assoc(value)
-  end
-
-  def assign_post_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @posts__ids_pending = wanted
-      @posts__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_posts__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_posts__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_posts__assoc(wanted)
-    current = TaggingRelation.new("taggings").where(tag_id: @id).pluck_int(:post_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    TaggingRelation.new("taggings").where(tag_id: @id).where(post_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_posts__assoc(x) unless current.include?(x) }
-    @posts_preloaded = nil
-    nil
+    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_posts__assoc(id)
@@ -507,64 +490,34 @@ class Tag < Cybertrain::Model
     nil
   end
 
+  def unlink_posts__assoc(ids, destroying)
+    rows = TaggingRelation.new("taggings").where(tag_id: @id).where(post_id: ids)
+    @posts_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "posts"
-      if @id == 0
-        @posts__ids_pending << id unless @posts__ids_pending.include?(id)
-      else
-        add_posts__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "posts" then add_posts__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "taggings"
-      TaggingRelation.new("taggings").where(tag_id: @id).where(id: id).update_all(tag_id: nil)
-      @taggings_preloaded = nil
-    when "posts"
-      if @id == 0
-        @posts__ids_pending.delete(id)
-      else
-        TaggingRelation.new("taggings").where(tag_id: @id).where(post_id: id).delete_all
-      end
-      @posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "posts" then unlink_posts__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @posts__ids_replace || !@posts__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @posts__ids_replace
-      replace_posts__assoc(@posts__ids_pending)
-    else
-      @posts__ids_pending.each { |x| add_posts__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "taggings" then @taggings_preloaded = nil
+    when "posts" then @posts_preloaded = nil
     end
-    if tracked__transaction?
-      @posts__ids_undone = @posts__ids_undone.nil? ? @posts__ids_pending : @posts__ids_undone + @posts__ids_pending
-      @posts__ids_undone_replace = true if @posts__ids_replace
-    end
-    @posts__ids_pending = Array.new(0) { 0 }
-    @posts__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @posts__ids_undone.nil?
-      @posts__ids_pending = @posts__ids_undone + @posts__ids_pending unless committed
-      @posts__ids_replace = true if @posts__ids_undone_replace && !committed
-    end
-    @posts__ids_undone = nil
-    @posts__ids_undone_replace = false
     nil
   end
 end

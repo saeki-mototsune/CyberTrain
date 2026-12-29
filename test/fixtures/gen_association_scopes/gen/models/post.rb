@@ -8,6 +8,7 @@ class PostRelation < Cybertrain::Relation
   def same_relation = PostRelation.new(@table)
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
+  def typed_record__assoc(record) = record.is_a?(Post) ? record : nil
   def check_include(path) = PostRelation.check_include_path(path)
   def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -1968,6 +1969,40 @@ class Post < ApplicationRecord
     @comments_count
   end
 
+  association_link__assoc("kept_comments", :many, "post_id", back: "post", dependent: :destroy, counter: "comments_count")
+  association_link__assoc("user", :parent, "user_id", validate: false)
+  association_link__assoc("active_user", :parent, "user_id", validate: false)
+  association_link__assoc("comments", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("latest", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("shown", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("best", :many, "post_id", back: "post", counter: "comments_count", autosave: :all)
+  association_link__assoc("first_two", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("good", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("by_active", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("with_users", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("either", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("quoted", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("here_or_by", :many, "post_id", back: "post", counter: "comments_count")
+  association_link__assoc("hidden", :many, "post_id", back: "post", dependent: :nullify, counter: "comments_count")
+  association_link__assoc("kind_reviews", :many, "post_id", dependent: :destroy)
+  association_link__assoc("rude_reviews", :many, "post_id", dependent: :destroy)
+  association_link__assoc("top", :one, "post_id", back: "post", validate: false)
+  association_link__assoc("hidden_one", :one, "post_id", back: "post", dependent: :delete_all, validate: false)
+  association_link__assoc("taggings", :many, "post_id", back: "post")
+  association_link__assoc("active_taggings", :many, "post_id", back: "post")
+  association_link__assoc("likes", :many, "likeable_id", back: "likeable", type: "likeable_type", type_value: "Post")
+  association_link__assoc("tags", :through, "")
+  association_link__assoc("active_tags", :through, "")
+  association_link__assoc("shown_tags", :through, "")
+  association_link__assoc("named_tags", :through, "")
+  association_link__assoc("placed_tags", :through, "")
+  association_link__assoc("once_tags", :through, "")
+  association_link__assoc("other_tags", :through, "")
+  association_link__assoc("every_tag", :through, "")
+  association_link__assoc("any_tags", :through, "")
+  association_link__assoc("freed_tags", :through, "")
+  association_link__assoc("likers", :through, "")
+
   def initialize(attrs = {})
     super()
     @title = ""
@@ -2024,55 +2059,6 @@ class Post < ApplicationRecord
     @freed_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
-    @busy__nested = false
-    @best__nested = Array.new(0) { Comment.new }
-    @best__nested_destroy = Array.new(0) { Comment.new }
-    @best__nested_saved = nil
-    @best__nested_destroyed = nil
-    @tags__ids_pending = Array.new(0) { 0 }
-    @tags__ids_replace = false
-    @tags__ids_undone = nil
-    @tags__ids_undone_replace = false
-    @active_tags__ids_pending = Array.new(0) { 0 }
-    @active_tags__ids_replace = false
-    @active_tags__ids_undone = nil
-    @active_tags__ids_undone_replace = false
-    @shown_tags__ids_pending = Array.new(0) { 0 }
-    @shown_tags__ids_replace = false
-    @shown_tags__ids_undone = nil
-    @shown_tags__ids_undone_replace = false
-    @named_tags__ids_pending = Array.new(0) { 0 }
-    @named_tags__ids_replace = false
-    @named_tags__ids_undone = nil
-    @named_tags__ids_undone_replace = false
-    @placed_tags__ids_pending = Array.new(0) { 0 }
-    @placed_tags__ids_replace = false
-    @placed_tags__ids_undone = nil
-    @placed_tags__ids_undone_replace = false
-    @once_tags__ids_pending = Array.new(0) { 0 }
-    @once_tags__ids_replace = false
-    @once_tags__ids_undone = nil
-    @once_tags__ids_undone_replace = false
-    @other_tags__ids_pending = Array.new(0) { 0 }
-    @other_tags__ids_replace = false
-    @other_tags__ids_undone = nil
-    @other_tags__ids_undone_replace = false
-    @every_tag__ids_pending = Array.new(0) { 0 }
-    @every_tag__ids_replace = false
-    @every_tag__ids_undone = nil
-    @every_tag__ids_undone_replace = false
-    @any_tags__ids_pending = Array.new(0) { 0 }
-    @any_tags__ids_replace = false
-    @any_tags__ids_undone = nil
-    @any_tags__ids_undone_replace = false
-    @freed_tags__ids_pending = Array.new(0) { 0 }
-    @freed_tags__ids_replace = false
-    @freed_tags__ids_undone = nil
-    @freed_tags__ids_undone_replace = false
-    @likers__ids_pending = Array.new(0) { 0 }
-    @likers__ids_replace = false
-    @likers__ids_undone = nil
-    @likers__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -2128,55 +2114,6 @@ class Post < ApplicationRecord
     @freed_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
-    @busy__nested = false
-    @best__nested = Array.new(0) { Comment.new }
-    @best__nested_destroy = Array.new(0) { Comment.new }
-    @best__nested_saved = nil
-    @best__nested_destroyed = nil
-    @tags__ids_pending = Array.new(0) { 0 }
-    @tags__ids_replace = false
-    @tags__ids_undone = nil
-    @tags__ids_undone_replace = false
-    @active_tags__ids_pending = Array.new(0) { 0 }
-    @active_tags__ids_replace = false
-    @active_tags__ids_undone = nil
-    @active_tags__ids_undone_replace = false
-    @shown_tags__ids_pending = Array.new(0) { 0 }
-    @shown_tags__ids_replace = false
-    @shown_tags__ids_undone = nil
-    @shown_tags__ids_undone_replace = false
-    @named_tags__ids_pending = Array.new(0) { 0 }
-    @named_tags__ids_replace = false
-    @named_tags__ids_undone = nil
-    @named_tags__ids_undone_replace = false
-    @placed_tags__ids_pending = Array.new(0) { 0 }
-    @placed_tags__ids_replace = false
-    @placed_tags__ids_undone = nil
-    @placed_tags__ids_undone_replace = false
-    @once_tags__ids_pending = Array.new(0) { 0 }
-    @once_tags__ids_replace = false
-    @once_tags__ids_undone = nil
-    @once_tags__ids_undone_replace = false
-    @other_tags__ids_pending = Array.new(0) { 0 }
-    @other_tags__ids_replace = false
-    @other_tags__ids_undone = nil
-    @other_tags__ids_undone_replace = false
-    @every_tag__ids_pending = Array.new(0) { 0 }
-    @every_tag__ids_replace = false
-    @every_tag__ids_undone = nil
-    @every_tag__ids_undone_replace = false
-    @any_tags__ids_pending = Array.new(0) { 0 }
-    @any_tags__ids_replace = false
-    @any_tags__ids_undone = nil
-    @any_tags__ids_undone_replace = false
-    @freed_tags__ids_pending = Array.new(0) { 0 }
-    @freed_tags__ids_replace = false
-    @freed_tags__ids_undone = nil
-    @freed_tags__ids_undone_replace = false
-    @likers__ids_pending = Array.new(0) { 0 }
-    @likers__ids_replace = false
-    @likers__ids_undone = nil
-    @likers__ids_undone_replace = false
     nil
   end
 
@@ -2223,17 +2160,66 @@ class Post < ApplicationRecord
     when :user then self.user = value if parent_value__assoc?(value)
     when :active_user then self.active_user = value if parent_value__assoc?(value)
     when :best_attributes then assign_best_attributes__nested(value)
-    when :tag_ids then assign_tag_ids__assoc(value)
-    when :active_tag_ids then assign_active_tag_ids__assoc(value)
-    when :shown_tag_ids then assign_shown_tag_ids__assoc(value)
-    when :named_tag_ids then assign_named_tag_ids__assoc(value)
-    when :placed_tag_ids then assign_placed_tag_ids__assoc(value)
-    when :once_tag_ids then assign_once_tag_ids__assoc(value)
-    when :other_tag_ids then assign_other_tag_ids__assoc(value)
-    when :every_tag_ids then assign_every_tag_ids__assoc(value)
-    when :any_tag_ids then assign_any_tag_ids__assoc(value)
-    when :freed_tag_ids then assign_freed_tag_ids__assoc(value)
-    when :liker_ids then assign_liker_ids__assoc(value)
+    when :kept_comments then self.kept_comments.replace(value) if records_value__assoc?(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :latest then self.latest.replace(value) if records_value__assoc?(value)
+    when :shown then self.shown.replace(value) if records_value__assoc?(value)
+    when :best then self.best.replace(value) if records_value__assoc?(value)
+    when :first_two then self.first_two.replace(value) if records_value__assoc?(value)
+    when :good then self.good.replace(value) if records_value__assoc?(value)
+    when :by_active then self.by_active.replace(value) if records_value__assoc?(value)
+    when :with_users then self.with_users.replace(value) if records_value__assoc?(value)
+    when :either then self.either.replace(value) if records_value__assoc?(value)
+    when :quoted then self.quoted.replace(value) if records_value__assoc?(value)
+    when :here_or_by then self.here_or_by.replace(value) if records_value__assoc?(value)
+    when :hidden then self.hidden.replace(value) if records_value__assoc?(value)
+    when :kind_reviews then self.kind_reviews.replace(value) if records_value__assoc?(value)
+    when :rude_reviews then self.rude_reviews.replace(value) if records_value__assoc?(value)
+    when :top then self.top = value if parent_value__assoc?(value)
+    when :hidden_one then self.hidden_one = value if parent_value__assoc?(value)
+    when :taggings then self.taggings.replace(value) if records_value__assoc?(value)
+    when :active_taggings then self.active_taggings.replace(value) if records_value__assoc?(value)
+    when :likes then self.likes.replace(value) if records_value__assoc?(value)
+    when :tags then self.tags.replace(value) if records_value__assoc?(value)
+    when :active_tags then self.active_tags.replace(value) if records_value__assoc?(value)
+    when :shown_tags then self.shown_tags.replace(value) if records_value__assoc?(value)
+    when :named_tags then self.named_tags.replace(value) if records_value__assoc?(value)
+    when :placed_tags then self.placed_tags.replace(value) if records_value__assoc?(value)
+    when :once_tags then self.once_tags.replace(value) if records_value__assoc?(value)
+    when :other_tags then self.other_tags.replace(value) if records_value__assoc?(value)
+    when :every_tag then self.every_tag.replace(value) if records_value__assoc?(value)
+    when :any_tags then self.any_tags.replace(value) if records_value__assoc?(value)
+    when :freed_tags then self.freed_tags.replace(value) if records_value__assoc?(value)
+    when :likers then self.likers.replace(value) if records_value__assoc?(value)
+    when :kept_comment_ids then self.kept_comment_ids = value
+    when :comment_ids then self.comment_ids = value
+    when :latest_ids then self.latest_ids = value
+    when :shown_ids then self.shown_ids = value
+    when :best_ids then self.best_ids = value
+    when :first_two_ids then self.first_two_ids = value
+    when :good_ids then self.good_ids = value
+    when :by_active_ids then self.by_active_ids = value
+    when :with_user_ids then self.with_user_ids = value
+    when :either_ids then self.either_ids = value
+    when :quoted_ids then self.quoted_ids = value
+    when :here_or_by_ids then self.here_or_by_ids = value
+    when :hidden_ids then self.hidden_ids = value
+    when :kind_review_ids then self.kind_review_ids = value
+    when :rude_review_ids then self.rude_review_ids = value
+    when :tagging_ids then self.tagging_ids = value
+    when :active_tagging_ids then self.active_tagging_ids = value
+    when :like_ids then self.like_ids = value
+    when :tag_ids then self.tag_ids = value
+    when :active_tag_ids then self.active_tag_ids = value
+    when :shown_tag_ids then self.shown_tag_ids = value
+    when :named_tag_ids then self.named_tag_ids = value
+    when :placed_tag_ids then self.placed_tag_ids = value
+    when :once_tag_ids then self.once_tag_ids = value
+    when :other_tag_ids then self.other_tag_ids = value
+    when :every_tag_ids then self.every_tag_ids = value
+    when :any_tag_ids then self.any_tag_ids = value
+    when :freed_tag_ids then self.freed_tag_ids = value
+    when :liker_ids then self.liker_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -2486,8 +2472,8 @@ class Post < ApplicationRecord
 
   def user
     require_attribute!("user_id")
+    return @user_record if @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id)
     return nil if @user_id.nil?
-    return @user_record if @user_loaded && @user_loaded_key == @user_id
 
     @user_record = User.find_by(id: @user_id)
     @user_loaded = true
@@ -2498,8 +2484,49 @@ class Post < ApplicationRecord
   def user=(record)
     raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
@@ -2511,8 +2538,8 @@ class Post < ApplicationRecord
 
   def active_user
     require_attribute!("user_id")
+    return @active_user_record if @active_user_loaded && @active_user_loaded_key == Cybertrain::Cast.int(@user_id)
     return nil if @user_id.nil?
-    return @active_user_record if @active_user_loaded && @active_user_loaded_key == @user_id
 
     @active_user_record = UserRelation.new("users").where(id: @user_id).scoped__assoc(UserRelation.new("users").active_user_of_post__assoc).first
     @active_user_loaded = true
@@ -2523,8 +2550,49 @@ class Post < ApplicationRecord
   def active_user=(record)
     raise ArgumentError, "active_user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     active_user_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_active_user__assoc(attrs)
+    rel = UserRelation.new("users").scoped__assoc(UserRelation.new("users").active_user_of_post__assoc)
+    rel.made__assoc(attrs)
+  end
+
+  def build_active_user(attrs = {}, &blk)
+    record = new_active_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.active_user = record
+    record
+  end
+
+  def create_active_user(attrs = {}, &blk)
+    record = new_active_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.active_user = record
+    record
+  end
+
+  def create_active_user!(attrs = {}, &blk)
+    record = new_active_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.active_user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_active_user
+    reset_active_user
+    self.active_user
+  end
+
+  def reset_active_user
+    @active_user_loaded = false
+    @active_user_record = nil
+    nil
   end
 
   def active_user_preload!(found)
@@ -2583,9 +2651,9 @@ class Post < ApplicationRecord
     rel.association_owner!(self, "best", false)
     rel.association_inverse!("post")
     rel = rel.scoped__assoc(CommentRelation.new("comments").best_of_post__assoc)
-    return rel if @best_preloaded.nil?
+    return rel.autosaved__assoc if @best_preloaded.nil?
 
-    rel.preloaded(@best_preloaded)
+    rel.preloaded(@best_preloaded).autosaved__assoc
   end
 
   def best_preload!(records)
@@ -2743,10 +2811,68 @@ class Post < ApplicationRecord
 
   def top
     return @top_record if @top_loaded
+    return nil if @id == 0
 
     found = CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").top_of_post__assoc).first
     found.post_preload!(self) unless found.nil?
     found
+  end
+
+  def top=(record)
+    raise ArgumentError, "top= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
+
+    replace_one__assoc("top", self.top, record, true)
+    top_preload!(record)
+  end
+
+  def new_top__assoc(attrs)
+    rel = CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").top_of_post__assoc)
+    rel.association_owner!(self, "top", false)
+    rel.association_inverse!("post")
+    rel.made__assoc(attrs)
+  end
+
+  def build_top(attrs = {}, &blk)
+    old = self.top
+    record = new_top__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("top", old, record, false)
+    top_preload!(record)
+    record
+  end
+
+  def create_top(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.top
+    record = new_top__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("top", old, record, false)
+    top_preload!(record)
+    record
+  end
+
+  def create_top!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.top
+    record = new_top__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("top", old, record, false)
+    top_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_top
+    reset_top
+    self.top
+  end
+
+  def reset_top
+    @top_loaded = false
+    @top_record = nil
+    nil
   end
 
   def top_preload!(found)
@@ -2757,10 +2883,68 @@ class Post < ApplicationRecord
 
   def hidden_one
     return @hidden_one_record if @hidden_one_loaded
+    return nil if @id == 0
 
     found = CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").hidden_one_of_post__assoc).first
     found.post_preload!(self) unless found.nil?
     found
+  end
+
+  def hidden_one=(record)
+    raise ArgumentError, "hidden_one= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
+
+    replace_one__assoc("hidden_one", self.hidden_one, record, true)
+    hidden_one_preload!(record)
+  end
+
+  def new_hidden_one__assoc(attrs)
+    rel = CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").hidden_one_of_post__assoc)
+    rel.association_owner!(self, "hidden_one", false)
+    rel.association_inverse!("post")
+    rel.made__assoc(attrs)
+  end
+
+  def build_hidden_one(attrs = {}, &blk)
+    old = self.hidden_one
+    record = new_hidden_one__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("hidden_one", old, record, false)
+    hidden_one_preload!(record)
+    record
+  end
+
+  def create_hidden_one(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.hidden_one
+    record = new_hidden_one__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("hidden_one", old, record, false)
+    hidden_one_preload!(record)
+    record
+  end
+
+  def create_hidden_one!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.hidden_one
+    record = new_hidden_one__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("hidden_one", old, record, false)
+    hidden_one_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_hidden_one
+    reset_hidden_one
+    self.hidden_one
+  end
+
+  def reset_hidden_one
+    @hidden_one_loaded = false
+    @hidden_one_record = nil
+    nil
   end
 
   def hidden_one_preload!(found)
@@ -2960,6 +3144,16 @@ class Post < ApplicationRecord
     rel.preloaded(@last_tag_preloaded).first
   end
 
+  def reload_last_tag
+    reset_last_tag
+    self.last_tag
+  end
+
+  def reset_last_tag
+    @last_tag_preloaded = nil
+    nil
+  end
+
   def last_tag_preload!(records)
     @last_tag_preloaded = records
     nil
@@ -2976,6 +3170,25 @@ class Post < ApplicationRecord
 
   def likers_preload!(records)
     @likers_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "user" then @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id) ? @user_record : nil
+    when "active_user" then @active_user_loaded && @active_user_loaded_key == Cybertrain::Cast.int(@user_id) ? @active_user_record : nil
+    when "top" then @top_loaded ? @top_record : nil
+    when "hidden_one" then @hidden_one_loaded ? @hidden_one_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    when "active_user" then active_user_preload!(record) if record.nil? || record.is_a?(User)
+    when "top" then top_preload!(record) if record.nil? || record.is_a?(Comment)
+    when "hidden_one" then hidden_one_preload!(record) if record.nil? || record.is_a?(Comment)
+    end
     nil
   end
 
@@ -3121,75 +3334,13 @@ class Post < ApplicationRecord
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
         next if Cybertrain::Model.nested_destroy?(attrs)
-        rec = CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").best_of_post__assoc).build(Cybertrain::Model.nested_assignable(attrs))
-        rec.nested_owned__nested!
-        rec.write_attribute(:post_id, @id)
-        rec.post_preload!(self)
-        @best__nested << rec
-      else
-        found = @id == 0 ? Array.new(0) { Comment.new } : CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").best_of_post__assoc).where(id: id).to_a
-        Cybertrain::Model.nested_not_found!("Comment", id, "Post", @id) if found.empty?
-        rec = found[0]
-        rec.post_preload!(self)
-        rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-        @best__nested << rec
+        self.best.build(Cybertrain::Model.nested_assignable(attrs))
+        next
       end
+      rec = self.best.nested_row__assoc(id)
+      Cybertrain::Model.nested_not_found!("Comment", id, "Post", @id) if rec.nil?
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
     end
-    nil
-  end
-
-  def nested_pending__nested?
-    !@best__nested.empty? || !@best__nested_destroy.empty?
-  end
-
-  def validate_nested__nested(context)
-    return nil if @busy__nested
-
-    @busy__nested = true
-    begin
-      @best__nested.each { |rec| Cybertrain::Model.nested_errors(self, "best", rec) unless rec.valid? }
-    ensure
-      @busy__nested = false
-    end
-    nil
-  end
-
-  def save_nested__nested
-    return true if @busy__nested
-
-    @busy__nested = true
-    saved = false
-    begin
-      saved = save_each__nested
-    ensure
-      @busy__nested = false
-    end
-    saved
-  end
-
-  def save_each__nested
-    @best__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy!
-    end
-    @best__nested.each do |rec|
-      rec.write_attribute(:post_id, @id)
-      rec.post_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @best__nested_saved = @best__nested_saved.nil? ? @best__nested : @best__nested_saved + @best__nested if tracked__transaction?
-    @best__nested = Array.new(0) { Comment.new }
-    @best__nested_destroyed = @best__nested_destroyed.nil? ? @best__nested_destroy : @best__nested_destroyed + @best__nested_destroy if tracked__transaction?
-    @best__nested_destroy = Array.new(0) { Comment.new }
-    @best_preloaded = nil
-    true
-  end
-
-  def settle_nested__nested(committed)
-    @best__nested = @best__nested_saved + @best__nested unless committed || @best__nested_saved.nil?
-    @best__nested_saved = nil
-    @best__nested_destroy = @best__nested_destroyed + @best__nested_destroy unless committed || @best__nested_destroyed.nil?
-    @best__nested_destroyed = nil
     nil
   end
 
@@ -3202,79 +3353,199 @@ class Post < ApplicationRecord
 
   def nested_records__nested(name)
     case name
-    when "best" then @best__nested.empty? ? self.best.to_a : @best__nested
+    when "best" then self.best.to_a
     else nil
     end
   end
 
   def kept_comment_ids = self.kept_comments.ids
 
+  def kept_comments=(records)
+    self.kept_comments.replace(records)
+  end
+
+  def kept_comment_ids=(value)
+    self.kept_comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def comment_ids = self.comments.ids
+
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def latest_ids = self.latest.ids
 
+  def latest=(records)
+    self.latest.replace(records)
+  end
+
+  def latest_ids=(value)
+    self.latest.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def shown_ids = self.shown.ids
+
+  def shown=(records)
+    self.shown.replace(records)
+  end
+
+  def shown_ids=(value)
+    self.shown.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def best_ids = self.best.ids
 
+  def best=(records)
+    self.best.replace(records)
+  end
+
+  def best_ids=(value)
+    self.best.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def first_two_ids = self.first_two.ids
+
+  def first_two=(records)
+    self.first_two.replace(records)
+  end
+
+  def first_two_ids=(value)
+    self.first_two.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def good_ids = self.good.ids
 
+  def good=(records)
+    self.good.replace(records)
+  end
+
+  def good_ids=(value)
+    self.good.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def by_active_ids = self.by_active.ids
+
+  def by_active=(records)
+    self.by_active.replace(records)
+  end
+
+  def by_active_ids=(value)
+    self.by_active.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def with_user_ids = self.with_users.ids
 
+  def with_users=(records)
+    self.with_users.replace(records)
+  end
+
+  def with_user_ids=(value)
+    self.with_users.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def either_ids = self.either.ids
+
+  def either=(records)
+    self.either.replace(records)
+  end
+
+  def either_ids=(value)
+    self.either.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def quoted_ids = self.quoted.ids
 
+  def quoted=(records)
+    self.quoted.replace(records)
+  end
+
+  def quoted_ids=(value)
+    self.quoted.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def here_or_by_ids = self.here_or_by.ids
+
+  def here_or_by=(records)
+    self.here_or_by.replace(records)
+  end
+
+  def here_or_by_ids=(value)
+    self.here_or_by.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def hidden_ids = self.hidden.ids
 
+  def hidden=(records)
+    self.hidden.replace(records)
+  end
+
+  def hidden_ids=(value)
+    self.hidden.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def kind_review_ids = self.kind_reviews.ids
+
+  def kind_reviews=(records)
+    self.kind_reviews.replace(records)
+  end
+
+  def kind_review_ids=(value)
+    self.kind_reviews.replace(ReviewRelation.new("reviews").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def rude_review_ids = self.rude_reviews.ids
 
+  def rude_reviews=(records)
+    self.rude_reviews.replace(records)
+  end
+
+  def rude_review_ids=(value)
+    self.rude_reviews.replace(ReviewRelation.new("reviews").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def tagging_ids = self.taggings.ids
+
+  def taggings=(records)
+    self.taggings.replace(records)
+  end
+
+  def tagging_ids=(value)
+    self.taggings.replace(TaggingRelation.new("taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
 
   def active_tagging_ids = self.active_taggings.ids
 
+  def active_taggings=(records)
+    self.active_taggings.replace(records)
+  end
+
+  def active_tagging_ids=(value)
+    self.active_taggings.replace(TaggingRelation.new("taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def like_ids = self.likes.ids
 
-  def tag_ids
-    return @tags__ids_pending.dup if @id == 0 || @tags__ids_replace
+  def likes=(records)
+    self.likes.replace(records)
+  end
 
-    self.tags.ids
+  def like_ids=(value)
+    self.likes.replace(LikeRelation.new("likes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def tag_ids = self.tags.ids
+
+  def tags=(records)
+    self.tags.replace(records)
   end
 
   def tag_ids=(value)
-    assign_tag_ids__assoc(value)
-  end
-
-  def assign_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @tags__ids_pending = wanted
-      @tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_tags__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_tags__assoc(wanted)
-    current = TaggingRelation.new("taggings").where(post_id: @id).pluck_int(:tag_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_tags__assoc(x) unless current.include?(x) }
-    @tags_preloaded = nil
-    nil
+    self.tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_tags__assoc(id)
@@ -3286,42 +3557,27 @@ class Post < ApplicationRecord
     nil
   end
 
-  def active_tag_ids
-    return @active_tags__ids_pending.dup if @id == 0 || @active_tags__ids_replace
+  def unlink_tags__assoc(ids, destroying)
+    rows = TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: ids)
+    @tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.active_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def active_tag_ids = self.active_tags.ids
+
+  def active_tags=(records)
+    self.active_tags.replace(records)
   end
 
   def active_tag_ids=(value)
-    assign_active_tag_ids__assoc(value)
-  end
-
-  def assign_active_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @active_tags__ids_pending = wanted
-      @active_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_active_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_active_tags__assoc(wanted) }
-    end
-    nil
+    self.active_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_active_tags__assoc
     TaggingRelation.new("taggings").scoped__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc).where(post_id: @id)
-  end
-
-  def replace_active_tags__assoc(wanted)
-    current = middle_active_tags__assoc.pluck_int(:tag_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_active_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_active_tags__assoc(x) unless current.include?(x) }
-    @active_tags_preloaded = nil
-    nil
   end
 
   def add_active_tags__assoc(id)
@@ -3332,38 +3588,23 @@ class Post < ApplicationRecord
     nil
   end
 
-  def shown_tag_ids
-    return @shown_tags__ids_pending.dup if @id == 0 || @shown_tags__ids_replace
+  def unlink_active_tags__assoc(ids, destroying)
+    rows = middle_active_tags__assoc.where(tag_id: ids)
+    @active_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.shown_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def shown_tag_ids = self.shown_tags.ids
+
+  def shown_tags=(records)
+    self.shown_tags.replace(records)
   end
 
   def shown_tag_ids=(value)
-    assign_shown_tag_ids__assoc(value)
-  end
-
-  def assign_shown_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @shown_tags__ids_pending = wanted
-      @shown_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_shown_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_shown_tags__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_shown_tags__assoc(wanted)
-    current = TaggingRelation.new("taggings").where(post_id: @id).pluck_int(:tag_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_shown_tags__assoc(x) unless current.include?(x) }
-    @shown_tags_preloaded = nil
-    nil
+    self.shown_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_shown_tags__assoc(id)
@@ -3375,44 +3616,28 @@ class Post < ApplicationRecord
     nil
   end
 
-  def named_tag_ids
-    return @named_tags__ids_pending.dup if @id == 0 || @named_tags__ids_replace
+  def unlink_shown_tags__assoc(ids, destroying)
+    rows = TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: ids)
+    @shown_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.named_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def named_tag_ids = self.named_tags.ids
+
+  def named_tags=(records)
+    self.named_tags.replace(records)
   end
 
   def named_tag_ids=(value)
-    assign_named_tag_ids__assoc(value)
-  end
-
-  def assign_named_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @named_tags__ids_pending = wanted
-      @named_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_named_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_named_tags__assoc(wanted) }
-    end
-    nil
+    self.named_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_named_tags__assoc
     TaggingRelation.new("taggings").where(post_id: @id)
       .where(TagRelation.new("tags").named_tags_of_post__assoc.middle_values__assoc("taggings"))
-  end
-
-  def replace_named_tags__assoc(wanted)
-    @named_tags_preloaded = nil
-    current = self.named_tags.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_named_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_named_tags__assoc(x) unless current.include?(x) }
-    @named_tags_preloaded = nil
-    nil
   end
 
   def add_named_tags__assoc(id)
@@ -3423,44 +3648,28 @@ class Post < ApplicationRecord
     nil
   end
 
-  def placed_tag_ids
-    return @placed_tags__ids_pending.dup if @id == 0 || @placed_tags__ids_replace
+  def unlink_named_tags__assoc(ids, destroying)
+    rows = middle_named_tags__assoc.where(tag_id: ids)
+    @named_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.placed_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def placed_tag_ids = self.placed_tags.ids
+
+  def placed_tags=(records)
+    self.placed_tags.replace(records)
   end
 
   def placed_tag_ids=(value)
-    assign_placed_tag_ids__assoc(value)
-  end
-
-  def assign_placed_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @placed_tags__ids_pending = wanted
-      @placed_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_placed_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_placed_tags__assoc(wanted) }
-    end
-    nil
+    self.placed_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_placed_tags__assoc
     TaggingRelation.new("taggings").where(post_id: @id)
       .where(TagRelation.new("tags").placed_tags_of_post__assoc.middle_values__assoc("taggings"))
-  end
-
-  def replace_placed_tags__assoc(wanted)
-    @placed_tags_preloaded = nil
-    current = self.placed_tags.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_placed_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_placed_tags__assoc(x) unless current.include?(x) }
-    @placed_tags_preloaded = nil
-    nil
   end
 
   def add_placed_tags__assoc(id)
@@ -3471,44 +3680,28 @@ class Post < ApplicationRecord
     nil
   end
 
-  def once_tag_ids
-    return @once_tags__ids_pending.dup if @id == 0 || @once_tags__ids_replace
+  def unlink_placed_tags__assoc(ids, destroying)
+    rows = middle_placed_tags__assoc.where(tag_id: ids)
+    @placed_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.once_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def once_tag_ids = self.once_tags.ids
+
+  def once_tags=(records)
+    self.once_tags.replace(records)
   end
 
   def once_tag_ids=(value)
-    assign_once_tag_ids__assoc(value)
-  end
-
-  def assign_once_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @once_tags__ids_pending = wanted
-      @once_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_once_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_once_tags__assoc(wanted) }
-    end
-    nil
+    self.once_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_once_tags__assoc
     TaggingRelation.new("taggings").where(post_id: @id)
       .where(TagRelation.new("tags").once_tags_of_post__assoc.middle_values__assoc("taggings"))
-  end
-
-  def replace_once_tags__assoc(wanted)
-    @once_tags_preloaded = nil
-    current = self.once_tags.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_once_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_once_tags__assoc(x) unless current.include?(x) }
-    @once_tags_preloaded = nil
-    nil
   end
 
   def add_once_tags__assoc(id)
@@ -3519,44 +3712,28 @@ class Post < ApplicationRecord
     nil
   end
 
-  def other_tag_ids
-    return @other_tags__ids_pending.dup if @id == 0 || @other_tags__ids_replace
+  def unlink_once_tags__assoc(ids, destroying)
+    rows = middle_once_tags__assoc.where(tag_id: ids)
+    @once_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.other_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def other_tag_ids = self.other_tags.ids
+
+  def other_tags=(records)
+    self.other_tags.replace(records)
   end
 
   def other_tag_ids=(value)
-    assign_other_tag_ids__assoc(value)
-  end
-
-  def assign_other_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @other_tags__ids_pending = wanted
-      @other_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_other_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_other_tags__assoc(wanted) }
-    end
-    nil
+    self.other_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_other_tags__assoc
     TaggingRelation.new("taggings").where(post_id: @id)
       .where(TagRelation.new("tags").other_tags_of_post__assoc(self).middle_values__assoc("taggings"))
-  end
-
-  def replace_other_tags__assoc(wanted)
-    @other_tags_preloaded = nil
-    current = self.other_tags.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_other_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_other_tags__assoc(x) unless current.include?(x) }
-    @other_tags_preloaded = nil
-    nil
   end
 
   def add_other_tags__assoc(id)
@@ -3567,44 +3744,28 @@ class Post < ApplicationRecord
     nil
   end
 
-  def every_tag_ids
-    return @every_tag__ids_pending.dup if @id == 0 || @every_tag__ids_replace
+  def unlink_other_tags__assoc(ids, destroying)
+    rows = middle_other_tags__assoc.where(tag_id: ids)
+    @other_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.every_tag.ids
+    count = rows.delete_all
+    count
+  end
+
+  def every_tag_ids = self.every_tag.ids
+
+  def every_tag=(records)
+    self.every_tag.replace(records)
   end
 
   def every_tag_ids=(value)
-    assign_every_tag_ids__assoc(value)
-  end
-
-  def assign_every_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @every_tag__ids_pending = wanted
-      @every_tag__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_every_tag__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_every_tag__assoc(wanted) }
-    end
-    nil
+    self.every_tag.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_every_tag__assoc
     TaggingRelation.new("taggings").where(post_id: @id)
       .where(TagRelation.new("tags").every_tag_of_post__assoc.middle_values__assoc("taggings"))
-  end
-
-  def replace_every_tag__assoc(wanted)
-    @every_tag_preloaded = nil
-    current = self.every_tag.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_every_tag__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_every_tag__assoc(x) unless current.include?(x) }
-    @every_tag_preloaded = nil
-    nil
   end
 
   def add_every_tag__assoc(id)
@@ -3615,44 +3776,28 @@ class Post < ApplicationRecord
     nil
   end
 
-  def any_tag_ids
-    return @any_tags__ids_pending.dup if @id == 0 || @any_tags__ids_replace
+  def unlink_every_tag__assoc(ids, destroying)
+    rows = middle_every_tag__assoc.where(tag_id: ids)
+    @every_tag_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.any_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def any_tag_ids = self.any_tags.ids
+
+  def any_tags=(records)
+    self.any_tags.replace(records)
   end
 
   def any_tag_ids=(value)
-    assign_any_tag_ids__assoc(value)
-  end
-
-  def assign_any_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @any_tags__ids_pending = wanted
-      @any_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_any_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_any_tags__assoc(wanted) }
-    end
-    nil
+    self.any_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_any_tags__assoc
     TaggingRelation.new("taggings").where(post_id: @id)
       .where(TagRelation.new("tags").any_tags_of_post__assoc.middle_values__assoc("taggings"))
-  end
-
-  def replace_any_tags__assoc(wanted)
-    @any_tags_preloaded = nil
-    current = self.any_tags.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_any_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_any_tags__assoc(x) unless current.include?(x) }
-    @any_tags_preloaded = nil
-    nil
   end
 
   def add_any_tags__assoc(id)
@@ -3663,44 +3808,28 @@ class Post < ApplicationRecord
     nil
   end
 
-  def freed_tag_ids
-    return @freed_tags__ids_pending.dup if @id == 0 || @freed_tags__ids_replace
+  def unlink_any_tags__assoc(ids, destroying)
+    rows = middle_any_tags__assoc.where(tag_id: ids)
+    @any_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.freed_tags.ids
+    count = rows.delete_all
+    count
+  end
+
+  def freed_tag_ids = self.freed_tags.ids
+
+  def freed_tags=(records)
+    self.freed_tags.replace(records)
   end
 
   def freed_tag_ids=(value)
-    assign_freed_tag_ids__assoc(value)
-  end
-
-  def assign_freed_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @freed_tags__ids_pending = wanted
-      @freed_tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_freed_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_freed_tags__assoc(wanted) }
-    end
-    nil
+    self.freed_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_freed_tags__assoc
     TaggingRelation.new("taggings").scoped__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc).where(post_id: @id)
       .where(TagRelation.new("tags").freed_tags_of_post__assoc.middle_values__assoc("taggings"))
-  end
-
-  def replace_freed_tags__assoc(wanted)
-    @freed_tags_preloaded = nil
-    current = self.freed_tags.ids
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_freed_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_freed_tags__assoc(x) unless current.include?(x) }
-    @freed_tags_preloaded = nil
-    nil
   end
 
   def add_freed_tags__assoc(id)
@@ -3711,42 +3840,27 @@ class Post < ApplicationRecord
     nil
   end
 
-  def liker_ids
-    return @likers__ids_pending.dup if @id == 0 || @likers__ids_replace
+  def unlink_freed_tags__assoc(ids, destroying)
+    rows = middle_freed_tags__assoc.where(tag_id: ids)
+    @freed_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.likers.ids
+    count = rows.delete_all
+    count
+  end
+
+  def liker_ids = self.likers.ids
+
+  def likers=(records)
+    self.likers.replace(records)
   end
 
   def liker_ids=(value)
-    assign_liker_ids__assoc(value)
-  end
-
-  def assign_liker_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @likers__ids_pending = wanted
-      @likers__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_likers__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_likers__assoc(wanted) }
-    end
-    nil
+    self.likers.replace(UserRelation.new("users").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def middle_likers__assoc
     LikeRelation.new("likes").where(likeable_type: "Post", likeable_id: @id)
-  end
-
-  def replace_likers__assoc(wanted)
-    current = middle_likers__assoc.pluck_int(:user_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    middle_likers__assoc.where(user_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_likers__assoc(x) unless current.include?(x) }
-    @likers_preloaded = nil
-    nil
   end
 
   def add_likers__assoc(id)
@@ -3757,415 +3871,81 @@ class Post < ApplicationRecord
     nil
   end
 
+  def unlink_likers__assoc(ids, destroying)
+    rows = middle_likers__assoc.where(user_id: ids)
+    @likers_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "tags"
-      if @id == 0
-        @tags__ids_pending << id unless @tags__ids_pending.include?(id)
-      else
-        add_tags__assoc(id)
-      end
-    when "active_tags"
-      if @id == 0
-        @active_tags__ids_pending << id unless @active_tags__ids_pending.include?(id)
-      else
-        add_active_tags__assoc(id)
-      end
-    when "shown_tags"
-      if @id == 0
-        @shown_tags__ids_pending << id unless @shown_tags__ids_pending.include?(id)
-      else
-        add_shown_tags__assoc(id)
-      end
-    when "named_tags"
-      if @id == 0
-        @named_tags__ids_pending << id unless @named_tags__ids_pending.include?(id)
-      else
-        add_named_tags__assoc(id)
-      end
-    when "placed_tags"
-      if @id == 0
-        @placed_tags__ids_pending << id unless @placed_tags__ids_pending.include?(id)
-      else
-        add_placed_tags__assoc(id)
-      end
-    when "once_tags"
-      if @id == 0
-        @once_tags__ids_pending << id unless @once_tags__ids_pending.include?(id)
-      else
-        add_once_tags__assoc(id)
-      end
-    when "other_tags"
-      if @id == 0
-        @other_tags__ids_pending << id unless @other_tags__ids_pending.include?(id)
-      else
-        add_other_tags__assoc(id)
-      end
-    when "every_tag"
-      if @id == 0
-        @every_tag__ids_pending << id unless @every_tag__ids_pending.include?(id)
-      else
-        add_every_tag__assoc(id)
-      end
-    when "any_tags"
-      if @id == 0
-        @any_tags__ids_pending << id unless @any_tags__ids_pending.include?(id)
-      else
-        add_any_tags__assoc(id)
-      end
-    when "freed_tags"
-      if @id == 0
-        @freed_tags__ids_pending << id unless @freed_tags__ids_pending.include?(id)
-      else
-        add_freed_tags__assoc(id)
-      end
-    when "likers"
-      if @id == 0
-        @likers__ids_pending << id unless @likers__ids_pending.include?(id)
-      else
-        add_likers__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "tags" then add_tags__assoc(id)
+    when "active_tags" then add_active_tags__assoc(id)
+    when "shown_tags" then add_shown_tags__assoc(id)
+    when "named_tags" then add_named_tags__assoc(id)
+    when "placed_tags" then add_placed_tags__assoc(id)
+    when "once_tags" then add_once_tags__assoc(id)
+    when "other_tags" then add_other_tags__assoc(id)
+    when "every_tag" then add_every_tag__assoc(id)
+    when "any_tags" then add_any_tags__assoc(id)
+    when "freed_tags" then add_freed_tags__assoc(id)
+    when "likers" then add_likers__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "kept_comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).destroy_all
-      @kept_comments_preloaded = nil
-    when "comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
-      @comments_preloaded = nil
-    when "latest"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").latest_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @latest_preloaded = nil
-    when "shown"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").shown_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @shown_preloaded = nil
-    when "best"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").best_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @best_preloaded = nil
-    when "first_two"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").first_two_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @first_two_preloaded = nil
-    when "good"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").good_of_post__assoc(self)).where(id: id).update_all(post_id: nil)
-      @good_preloaded = nil
-    when "by_active"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").by_active_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @by_active_preloaded = nil
-    when "with_users"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").with_users_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @with_users_preloaded = nil
-    when "either"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").either_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @either_preloaded = nil
-    when "quoted"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").quoted_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @quoted_preloaded = nil
-    when "here_or_by"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").here_or_by_of_post__assoc(self)).where(id: id).update_all(post_id: nil)
-      @here_or_by_preloaded = nil
-    when "hidden"
-      CommentRelation.new("comments").where(post_id: @id).scoped__assoc(CommentRelation.new("comments").hidden_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @hidden_preloaded = nil
-    when "kind_reviews"
-      ReviewRelation.new("reviews").where(post_id: @id).where(id: id).destroy_all
-      @kind_reviews_preloaded = nil
-    when "rude_reviews"
-      ReviewRelation.new("reviews").where(post_id: @id).scoped__assoc(ReviewRelation.new("reviews").rude_reviews_of_post__assoc).where(id: id).destroy_all
-      @rude_reviews_preloaded = nil
-    when "taggings"
-      TaggingRelation.new("taggings").where(post_id: @id).where(id: id).update_all(post_id: nil)
-      @taggings_preloaded = nil
-    when "active_taggings"
-      TaggingRelation.new("taggings").where(post_id: @id).scoped__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc).where(id: id).update_all(post_id: nil)
-      @active_taggings_preloaded = nil
-    when "likes"
-      LikeRelation.new("likes").where(likeable_type: "Post", likeable_id: @id).where(id: id).update_all(likeable_id: nil, likeable_type: nil)
-      @likes_preloaded = nil
-    when "tags"
-      if @id == 0
-        @tags__ids_pending.delete(id)
-      else
-        TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: id).delete_all
-      end
-      @tags_preloaded = nil
-    when "active_tags"
-      if @id == 0
-        @active_tags__ids_pending.delete(id)
-      else
-        middle_active_tags__assoc.where(tag_id: id).delete_all
-      end
-      @active_tags_preloaded = nil
-    when "shown_tags"
-      if @id == 0
-        @shown_tags__ids_pending.delete(id)
-      else
-        TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: id).delete_all
-      end
-      @shown_tags_preloaded = nil
-    when "named_tags"
-      if @id == 0
-        @named_tags__ids_pending.delete(id)
-      else
-        middle_named_tags__assoc.where(tag_id: id).delete_all
-      end
-      @named_tags_preloaded = nil
-    when "placed_tags"
-      if @id == 0
-        @placed_tags__ids_pending.delete(id)
-      else
-        middle_placed_tags__assoc.where(tag_id: id).delete_all
-      end
-      @placed_tags_preloaded = nil
-    when "once_tags"
-      if @id == 0
-        @once_tags__ids_pending.delete(id)
-      else
-        middle_once_tags__assoc.where(tag_id: id).delete_all
-      end
-      @once_tags_preloaded = nil
-    when "other_tags"
-      if @id == 0
-        @other_tags__ids_pending.delete(id)
-      else
-        middle_other_tags__assoc.where(tag_id: id).delete_all
-      end
-      @other_tags_preloaded = nil
-    when "every_tag"
-      if @id == 0
-        @every_tag__ids_pending.delete(id)
-      else
-        middle_every_tag__assoc.where(tag_id: id).delete_all
-      end
-      @every_tag_preloaded = nil
-    when "any_tags"
-      if @id == 0
-        @any_tags__ids_pending.delete(id)
-      else
-        middle_any_tags__assoc.where(tag_id: id).delete_all
-      end
-      @any_tags_preloaded = nil
-    when "freed_tags"
-      if @id == 0
-        @freed_tags__ids_pending.delete(id)
-      else
-        middle_freed_tags__assoc.where(tag_id: id).delete_all
-      end
-      @freed_tags_preloaded = nil
-    when "likers"
-      if @id == 0
-        @likers__ids_pending.delete(id)
-      else
-        middle_likers__assoc.where(user_id: id).delete_all
-      end
-      @likers_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "tags" then unlink_tags__assoc(ids, destroying)
+    when "active_tags" then unlink_active_tags__assoc(ids, destroying)
+    when "shown_tags" then unlink_shown_tags__assoc(ids, destroying)
+    when "named_tags" then unlink_named_tags__assoc(ids, destroying)
+    when "placed_tags" then unlink_placed_tags__assoc(ids, destroying)
+    when "once_tags" then unlink_once_tags__assoc(ids, destroying)
+    when "other_tags" then unlink_other_tags__assoc(ids, destroying)
+    when "every_tag" then unlink_every_tag__assoc(ids, destroying)
+    when "any_tags" then unlink_any_tags__assoc(ids, destroying)
+    when "freed_tags" then unlink_freed_tags__assoc(ids, destroying)
+    when "likers" then unlink_likers__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @tags__ids_replace || !@tags__ids_pending.empty? || @active_tags__ids_replace || !@active_tags__ids_pending.empty? || @shown_tags__ids_replace || !@shown_tags__ids_pending.empty? || @named_tags__ids_replace || !@named_tags__ids_pending.empty? || @placed_tags__ids_replace || !@placed_tags__ids_pending.empty? || @once_tags__ids_replace || !@once_tags__ids_pending.empty? || @other_tags__ids_replace || !@other_tags__ids_pending.empty? || @every_tag__ids_replace || !@every_tag__ids_pending.empty? || @any_tags__ids_replace || !@any_tags__ids_pending.empty? || @freed_tags__ids_replace || !@freed_tags__ids_pending.empty? || @likers__ids_replace || !@likers__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @tags__ids_replace
-      replace_tags__assoc(@tags__ids_pending)
-    else
-      @tags__ids_pending.each { |x| add_tags__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "kept_comments" then @kept_comments_preloaded = nil
+    when "comments" then @comments_preloaded = nil
+    when "latest" then @latest_preloaded = nil
+    when "shown" then @shown_preloaded = nil
+    when "best" then @best_preloaded = nil
+    when "first_two" then @first_two_preloaded = nil
+    when "good" then @good_preloaded = nil
+    when "by_active" then @by_active_preloaded = nil
+    when "with_users" then @with_users_preloaded = nil
+    when "either" then @either_preloaded = nil
+    when "quoted" then @quoted_preloaded = nil
+    when "here_or_by" then @here_or_by_preloaded = nil
+    when "hidden" then @hidden_preloaded = nil
+    when "kind_reviews" then @kind_reviews_preloaded = nil
+    when "rude_reviews" then @rude_reviews_preloaded = nil
+    when "taggings" then @taggings_preloaded = nil
+    when "active_taggings" then @active_taggings_preloaded = nil
+    when "likes" then @likes_preloaded = nil
+    when "tags" then @tags_preloaded = nil
+    when "active_tags" then @active_tags_preloaded = nil
+    when "shown_tags" then @shown_tags_preloaded = nil
+    when "named_tags" then @named_tags_preloaded = nil
+    when "placed_tags" then @placed_tags_preloaded = nil
+    when "once_tags" then @once_tags_preloaded = nil
+    when "other_tags" then @other_tags_preloaded = nil
+    when "every_tag" then @every_tag_preloaded = nil
+    when "any_tags" then @any_tags_preloaded = nil
+    when "freed_tags" then @freed_tags_preloaded = nil
+    when "likers" then @likers_preloaded = nil
     end
-    if tracked__transaction?
-      @tags__ids_undone = @tags__ids_undone.nil? ? @tags__ids_pending : @tags__ids_undone + @tags__ids_pending
-      @tags__ids_undone_replace = true if @tags__ids_replace
-    end
-    @tags__ids_pending = Array.new(0) { 0 }
-    @tags__ids_replace = false
-    if @active_tags__ids_replace
-      replace_active_tags__assoc(@active_tags__ids_pending)
-    else
-      @active_tags__ids_pending.each { |x| add_active_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @active_tags__ids_undone = @active_tags__ids_undone.nil? ? @active_tags__ids_pending : @active_tags__ids_undone + @active_tags__ids_pending
-      @active_tags__ids_undone_replace = true if @active_tags__ids_replace
-    end
-    @active_tags__ids_pending = Array.new(0) { 0 }
-    @active_tags__ids_replace = false
-    if @shown_tags__ids_replace
-      replace_shown_tags__assoc(@shown_tags__ids_pending)
-    else
-      @shown_tags__ids_pending.each { |x| add_shown_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @shown_tags__ids_undone = @shown_tags__ids_undone.nil? ? @shown_tags__ids_pending : @shown_tags__ids_undone + @shown_tags__ids_pending
-      @shown_tags__ids_undone_replace = true if @shown_tags__ids_replace
-    end
-    @shown_tags__ids_pending = Array.new(0) { 0 }
-    @shown_tags__ids_replace = false
-    if @named_tags__ids_replace
-      replace_named_tags__assoc(@named_tags__ids_pending)
-    else
-      @named_tags__ids_pending.each { |x| add_named_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @named_tags__ids_undone = @named_tags__ids_undone.nil? ? @named_tags__ids_pending : @named_tags__ids_undone + @named_tags__ids_pending
-      @named_tags__ids_undone_replace = true if @named_tags__ids_replace
-    end
-    @named_tags__ids_pending = Array.new(0) { 0 }
-    @named_tags__ids_replace = false
-    if @placed_tags__ids_replace
-      replace_placed_tags__assoc(@placed_tags__ids_pending)
-    else
-      @placed_tags__ids_pending.each { |x| add_placed_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @placed_tags__ids_undone = @placed_tags__ids_undone.nil? ? @placed_tags__ids_pending : @placed_tags__ids_undone + @placed_tags__ids_pending
-      @placed_tags__ids_undone_replace = true if @placed_tags__ids_replace
-    end
-    @placed_tags__ids_pending = Array.new(0) { 0 }
-    @placed_tags__ids_replace = false
-    if @once_tags__ids_replace
-      replace_once_tags__assoc(@once_tags__ids_pending)
-    else
-      @once_tags__ids_pending.each { |x| add_once_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @once_tags__ids_undone = @once_tags__ids_undone.nil? ? @once_tags__ids_pending : @once_tags__ids_undone + @once_tags__ids_pending
-      @once_tags__ids_undone_replace = true if @once_tags__ids_replace
-    end
-    @once_tags__ids_pending = Array.new(0) { 0 }
-    @once_tags__ids_replace = false
-    if @other_tags__ids_replace
-      replace_other_tags__assoc(@other_tags__ids_pending)
-    else
-      @other_tags__ids_pending.each { |x| add_other_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @other_tags__ids_undone = @other_tags__ids_undone.nil? ? @other_tags__ids_pending : @other_tags__ids_undone + @other_tags__ids_pending
-      @other_tags__ids_undone_replace = true if @other_tags__ids_replace
-    end
-    @other_tags__ids_pending = Array.new(0) { 0 }
-    @other_tags__ids_replace = false
-    if @every_tag__ids_replace
-      replace_every_tag__assoc(@every_tag__ids_pending)
-    else
-      @every_tag__ids_pending.each { |x| add_every_tag__assoc(x) }
-    end
-    if tracked__transaction?
-      @every_tag__ids_undone = @every_tag__ids_undone.nil? ? @every_tag__ids_pending : @every_tag__ids_undone + @every_tag__ids_pending
-      @every_tag__ids_undone_replace = true if @every_tag__ids_replace
-    end
-    @every_tag__ids_pending = Array.new(0) { 0 }
-    @every_tag__ids_replace = false
-    if @any_tags__ids_replace
-      replace_any_tags__assoc(@any_tags__ids_pending)
-    else
-      @any_tags__ids_pending.each { |x| add_any_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @any_tags__ids_undone = @any_tags__ids_undone.nil? ? @any_tags__ids_pending : @any_tags__ids_undone + @any_tags__ids_pending
-      @any_tags__ids_undone_replace = true if @any_tags__ids_replace
-    end
-    @any_tags__ids_pending = Array.new(0) { 0 }
-    @any_tags__ids_replace = false
-    if @freed_tags__ids_replace
-      replace_freed_tags__assoc(@freed_tags__ids_pending)
-    else
-      @freed_tags__ids_pending.each { |x| add_freed_tags__assoc(x) }
-    end
-    if tracked__transaction?
-      @freed_tags__ids_undone = @freed_tags__ids_undone.nil? ? @freed_tags__ids_pending : @freed_tags__ids_undone + @freed_tags__ids_pending
-      @freed_tags__ids_undone_replace = true if @freed_tags__ids_replace
-    end
-    @freed_tags__ids_pending = Array.new(0) { 0 }
-    @freed_tags__ids_replace = false
-    if @likers__ids_replace
-      replace_likers__assoc(@likers__ids_pending)
-    else
-      @likers__ids_pending.each { |x| add_likers__assoc(x) }
-    end
-    if tracked__transaction?
-      @likers__ids_undone = @likers__ids_undone.nil? ? @likers__ids_pending : @likers__ids_undone + @likers__ids_pending
-      @likers__ids_undone_replace = true if @likers__ids_replace
-    end
-    @likers__ids_pending = Array.new(0) { 0 }
-    @likers__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @tags__ids_undone.nil?
-      @tags__ids_pending = @tags__ids_undone + @tags__ids_pending unless committed
-      @tags__ids_replace = true if @tags__ids_undone_replace && !committed
-    end
-    @tags__ids_undone = nil
-    @tags__ids_undone_replace = false
-    unless @active_tags__ids_undone.nil?
-      @active_tags__ids_pending = @active_tags__ids_undone + @active_tags__ids_pending unless committed
-      @active_tags__ids_replace = true if @active_tags__ids_undone_replace && !committed
-    end
-    @active_tags__ids_undone = nil
-    @active_tags__ids_undone_replace = false
-    unless @shown_tags__ids_undone.nil?
-      @shown_tags__ids_pending = @shown_tags__ids_undone + @shown_tags__ids_pending unless committed
-      @shown_tags__ids_replace = true if @shown_tags__ids_undone_replace && !committed
-    end
-    @shown_tags__ids_undone = nil
-    @shown_tags__ids_undone_replace = false
-    unless @named_tags__ids_undone.nil?
-      @named_tags__ids_pending = @named_tags__ids_undone + @named_tags__ids_pending unless committed
-      @named_tags__ids_replace = true if @named_tags__ids_undone_replace && !committed
-    end
-    @named_tags__ids_undone = nil
-    @named_tags__ids_undone_replace = false
-    unless @placed_tags__ids_undone.nil?
-      @placed_tags__ids_pending = @placed_tags__ids_undone + @placed_tags__ids_pending unless committed
-      @placed_tags__ids_replace = true if @placed_tags__ids_undone_replace && !committed
-    end
-    @placed_tags__ids_undone = nil
-    @placed_tags__ids_undone_replace = false
-    unless @once_tags__ids_undone.nil?
-      @once_tags__ids_pending = @once_tags__ids_undone + @once_tags__ids_pending unless committed
-      @once_tags__ids_replace = true if @once_tags__ids_undone_replace && !committed
-    end
-    @once_tags__ids_undone = nil
-    @once_tags__ids_undone_replace = false
-    unless @other_tags__ids_undone.nil?
-      @other_tags__ids_pending = @other_tags__ids_undone + @other_tags__ids_pending unless committed
-      @other_tags__ids_replace = true if @other_tags__ids_undone_replace && !committed
-    end
-    @other_tags__ids_undone = nil
-    @other_tags__ids_undone_replace = false
-    unless @every_tag__ids_undone.nil?
-      @every_tag__ids_pending = @every_tag__ids_undone + @every_tag__ids_pending unless committed
-      @every_tag__ids_replace = true if @every_tag__ids_undone_replace && !committed
-    end
-    @every_tag__ids_undone = nil
-    @every_tag__ids_undone_replace = false
-    unless @any_tags__ids_undone.nil?
-      @any_tags__ids_pending = @any_tags__ids_undone + @any_tags__ids_pending unless committed
-      @any_tags__ids_replace = true if @any_tags__ids_undone_replace && !committed
-    end
-    @any_tags__ids_undone = nil
-    @any_tags__ids_undone_replace = false
-    unless @freed_tags__ids_undone.nil?
-      @freed_tags__ids_pending = @freed_tags__ids_undone + @freed_tags__ids_pending unless committed
-      @freed_tags__ids_replace = true if @freed_tags__ids_undone_replace && !committed
-    end
-    @freed_tags__ids_undone = nil
-    @freed_tags__ids_undone_replace = false
-    unless @likers__ids_undone.nil?
-      @likers__ids_pending = @likers__ids_undone + @likers__ids_pending unless committed
-      @likers__ids_replace = true if @likers__ids_undone_replace && !committed
-    end
-    @likers__ids_undone = nil
-    @likers__ids_undone_replace = false
     nil
   end
 end

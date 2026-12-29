@@ -8,6 +8,7 @@ class MdRemarkRelation < Cybertrain::Relation
   def same_relation = MdRemarkRelation.new(@table)
   def build_record(attrs) = MdRemark.new(attrs)
   def record_class_name = "MdRemark"
+  def typed_record__assoc(record) = record.is_a?(MdRemark) ? record : nil
   def check_include(path) = MdRemarkRelation.check_include_path(path)
   def join_through(path, kind) = MdRemarkRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -149,6 +150,7 @@ class MdRemark < Cybertrain::Model
     @md_post_id
   end
 
+  association_link__assoc("md_post", :parent, "md_post_id", null: false, validate: false)
   validates_foreign_key :md_post_id
 
   def initialize(attrs = {})
@@ -400,14 +402,68 @@ class MdRemark < Cybertrain::Model
   def md_post=(record)
     raise ArgumentError, "md_post= takes MdPost (or nil)" unless record.nil? || record.is_a?(MdPost)
 
-    write_attribute(:md_post_id, record.nil? ? nil : record.id)
+    write_attribute(:md_post_id, record.nil? || record.id == 0 ? nil : record.id)
     md_post_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_md_post__assoc(attrs)
+    rel = MdPostRelation.new("md_posts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_md_post(attrs = {}, &blk)
+    record = new_md_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.md_post = record
+    record
+  end
+
+  def create_md_post(attrs = {}, &blk)
+    record = new_md_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.md_post = record
+    record
+  end
+
+  def create_md_post!(attrs = {}, &blk)
+    record = new_md_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.md_post = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_md_post
+    reset_md_post
+    self.md_post
+  end
+
+  def reset_md_post
+    @md_post_loaded = false
+    @md_post_record = nil
+    nil
   end
 
   def md_post_preload!(found)
     @md_post_record = found
     @md_post_loaded = true
     @md_post_loaded_key = @md_post_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "md_post" then @md_post_loaded && @md_post_loaded_key == @md_post_id ? @md_post_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "md_post" then md_post_preload!(record) if record.nil? || record.is_a?(MdPost)
+    end
     nil
   end
 

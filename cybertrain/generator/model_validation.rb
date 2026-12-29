@@ -71,6 +71,44 @@ module Cybertrain
         @inverse_early = false
         @inverse_ones = Array.new(0) { ["", ""] }
         @scope_method = ""
+        @nested = false
+        @own_counter = ""
+        @target_counter = ""
+      end
+
+      # Whether accepts_nested_attributes_for names it, which makes it save
+      # the changed records too, as `autosave: true` does.
+      def nested!
+        @nested = true
+        nil
+      end
+
+      # What a save of this record saves of the others (AssociationLink#
+      # link_autosave).
+      def saves
+        return :all if @nested || @declaration.autosave == "true"
+
+        @declaration.autosave == "false" ? :none : :new
+      end
+
+      def saves_changed? = saves == :all
+
+      # Whether they are validated with this record: Rails' defaults.
+      def validates?
+        return @declaration.validate == "true" unless @declaration.validate == ""
+
+        @kind == :has_many || saves_changed?
+      end
+
+      # Of a has_many: this table's counter_cache column of the children, or
+      # of the rows between of a through, whose target has its own
+      # (ModelValidation.link_counters).
+      attr_reader :own_counter, :target_counter
+
+      def set_counters(own, target)
+        @own_counter = own
+        @target_counter = target
+        nil
       end
 
       # For a has_many or has_one: the children's belongs_to that leads
@@ -595,7 +633,19 @@ module Cybertrain
         @rule_calls = RuleCall.none
         @validated_reads = Array.new(0) { "" }
         @association_scopes = ModelValidation.no_scopes
+        @listed = false
       end
+
+      # Whether a has_many leads to this model or to an STI subclass of it:
+      # its Relation then takes records given to the owner.
+      def listed? = @listed
+
+      def listed!
+        @listed = true
+        nil
+      end
+
+      def sti_subclass?(name) = @sti_subclasses.any? { |sub| sub.name == name }
 
       # The scopes of the associations of all models that lead to this one,
       # methods of its Relation alone.
@@ -787,9 +837,43 @@ module Cybertrain
         out.each do |validated|
           assign_inverses(validated, out) unless validated.nested.empty?
           link_inverses(validated, out)
+          link_counters(validated, out)
           give_association_scopes(validated, out, infos)
         end
         out
+      end
+
+      # Finds the counter_cache columns that a DELETE or UPDATE of a
+      # has_many's rows, whose callbacks do not run, has to move, and marks
+      # the models that a has_many leads to.
+      def self.link_counters(validated, all)
+        validated.plans.each do |plan|
+          next if plan.kind != :has_many || plan.singular?
+
+          all.each { |other| other.listed! if other.model == plan.model || other.sti_subclass?(plan.model) }
+          if plan.through?
+            path = plan.through_path
+            next unless CollectionEmitter.writable_through?(plan)
+
+            plan.set_counters(counter_over(path.middle_model, path.middle_key, all),
+                              counter_over(path.middle_model, path.middle_link, all))
+          else
+            plan.set_counters(counter_over(plan.model, plan.foreign_key, all), "")
+          end
+        end
+        nil
+      end
+
+      # The counter_cache column of the belongs_to of `model` over the key.
+      def self.counter_over(model, key, all)
+        all.each do |validated|
+          next unless validated.model == model
+
+          validated.plans.each do |plan|
+            return plan.counter_column if plan.kind == :belongs_to && plan.foreign_key == key && plan.counter_cache
+          end
+        end
+        ""
       end
 
       # Gives the scope of each association to the model it leads to, whose
@@ -828,6 +912,7 @@ module Cybertrain
         end
         all.each do |validated|
           link_inverses(validated, all)
+          link_counters(validated, all)
           give_association_scopes(validated, all, infos)
         end
         one
@@ -1588,6 +1673,7 @@ module Cybertrain
         validated.assign_secure_tokens(secure_token_columns(model, table, infos))
         validated.assign_locking_column(locking_column_of(model, table, infos))
         validated.assign_nested(nested_of(model, plans, infos))
+        validated.nested.each { |n| plans.each { |plan| plan.nested! if plan.declared && plan.name == n.name } }
         validated.assign_virtual_attributes(virtual_attributes(model, table, infos, plans, false),
                                             virtual_attributes(model, table, infos, plans, true))
         validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))

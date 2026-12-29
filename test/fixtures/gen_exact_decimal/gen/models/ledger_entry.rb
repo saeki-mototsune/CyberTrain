@@ -9,6 +9,7 @@ class LedgerEntryRelation < Cybertrain::Relation
   def same_relation = LedgerEntryRelation.new(@table)
   def build_record(attrs) = LedgerEntry.new(attrs)
   def record_class_name = "LedgerEntry"
+  def typed_record__assoc(record) = record.is_a?(LedgerEntry) ? record : nil
   def check_include(path) = LedgerEntryRelation.check_include_path(path)
   def join_through(path, kind) = LedgerEntryRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -197,6 +198,7 @@ class LedgerEntry < Cybertrain::Model
   validates :legacy, numericality: { greater_than: -100000000, less_than: 100000000 }, allow_nil: true
   model_concern_insert_done
 
+  association_link__assoc("ledger_account", :parent, "ledger_account_id", null: false, validate: false)
   validates_foreign_key :ledger_account_id
 
   def initialize(attrs = {})
@@ -615,14 +617,68 @@ class LedgerEntry < Cybertrain::Model
   def ledger_account=(record)
     raise ArgumentError, "ledger_account= takes LedgerAccount (or nil)" unless record.nil? || record.is_a?(LedgerAccount)
 
-    write_attribute(:ledger_account_id, record.nil? ? nil : record.id)
+    write_attribute(:ledger_account_id, record.nil? || record.id == 0 ? nil : record.id)
     ledger_account_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_ledger_account__assoc(attrs)
+    rel = LedgerAccountRelation.new("ledger_accounts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_ledger_account(attrs = {}, &blk)
+    record = new_ledger_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.ledger_account = record
+    record
+  end
+
+  def create_ledger_account(attrs = {}, &blk)
+    record = new_ledger_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.ledger_account = record
+    record
+  end
+
+  def create_ledger_account!(attrs = {}, &blk)
+    record = new_ledger_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.ledger_account = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_ledger_account
+    reset_ledger_account
+    self.ledger_account
+  end
+
+  def reset_ledger_account
+    @ledger_account_loaded = false
+    @ledger_account_record = nil
+    nil
   end
 
   def ledger_account_preload!(found)
     @ledger_account_record = found
     @ledger_account_loaded = true
     @ledger_account_loaded_key = @ledger_account_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "ledger_account" then @ledger_account_loaded && @ledger_account_loaded_key == @ledger_account_id ? @ledger_account_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "ledger_account" then ledger_account_preload!(record) if record.nil? || record.is_a?(LedgerAccount)
+    end
     nil
   end
 

@@ -173,6 +173,9 @@ class Author < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("posts", :many, "author_id", back: "author")
+  association_link__assoc("profile", :one, "author_id", back: "author", null: false, validate: false)
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -223,6 +226,9 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
+    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :profile then self.profile = value if parent_value__assoc?(value)
+    when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -384,15 +390,86 @@ class Author < Cybertrain::Model
 
   def profile
     return @profile_record if @profile_loaded
+    return nil if @id == 0
 
     found = Profile.find_by(author_id: @id)
     found.author_preload!(self) unless found.nil?
     found
   end
 
+  def profile=(record)
+    raise ArgumentError, "profile= takes Profile (or nil)" unless record.nil? || record.is_a?(Profile)
+
+    replace_one__assoc("profile", self.profile, record, true)
+    profile_preload!(record)
+  end
+
+  def new_profile__assoc(attrs)
+    rel = ProfileRelation.new("profiles").where(author_id: @id)
+    rel.association_owner!(self, "profile", false)
+    rel.association_inverse!("author")
+    rel.made__assoc(attrs)
+  end
+
+  def build_profile(attrs = {}, &blk)
+    old = self.profile
+    record = new_profile__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("profile", old, record, false)
+    profile_preload!(record)
+    record
+  end
+
+  def create_profile(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.profile
+    record = new_profile__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("profile", old, record, false)
+    profile_preload!(record)
+    record
+  end
+
+  def create_profile!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.profile
+    record = new_profile__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("profile", old, record, false)
+    profile_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_profile
+    reset_profile
+    self.profile
+  end
+
+  def reset_profile
+    @profile_loaded = false
+    @profile_record = nil
+    nil
+  end
+
   def profile_preload!(found)
     @profile_record = found
     @profile_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "profile" then @profile_loaded ? @profile_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "profile" then profile_preload!(record) if record.nil? || record.is_a?(Profile)
+    end
     nil
   end
 
@@ -441,13 +518,17 @@ class Author < Cybertrain::Model
 
   def post_ids = self.posts.ids
 
-  def collection_delete__assoc(name, id)
+  def posts=(records)
+    self.posts.replace(records)
+  end
+
+  def post_ids=(value)
+    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "posts"
-      PostRelation.new("posts").where(author_id: @id).where(id: id).update_all(author_id: nil)
-      @posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "posts" then @posts_preloaded = nil
     end
     nil
   end

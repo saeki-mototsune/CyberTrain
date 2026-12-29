@@ -8,6 +8,7 @@ class LikeRelation < Cybertrain::Relation
   def same_relation = LikeRelation.new(@table)
   def build_record(attrs) = Like.new(attrs)
   def record_class_name = "Like"
+  def typed_record__assoc(record) = record.is_a?(Like) ? record : nil
   def check_include(path) = LikeRelation.check_include_path(path)
   def join_through(path, kind) = LikeRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -219,6 +220,9 @@ class Like < ApplicationRecord
     require_attribute!("likeable_id")
     @likeable_id
   end
+
+  association_link__assoc("user", :parent, "user_id", validate: false)
+  association_link__assoc("likeable", :parent, "likeable_id", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -507,8 +511,8 @@ class Like < ApplicationRecord
 
   def user
     require_attribute!("user_id")
+    return @user_record if @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id)
     return nil if @user_id.nil?
-    return @user_record if @user_loaded && @user_loaded_key == @user_id
 
     @user_record = User.find_by(id: @user_id)
     @user_loaded = true
@@ -519,8 +523,49 @@ class Like < ApplicationRecord
   def user=(record)
     raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
@@ -533,11 +578,11 @@ class Like < ApplicationRecord
   def likeable
     require_attribute!("likeable_type")
     require_attribute!("likeable_id")
+    return @likeable_record if @likeable_loaded && @likeable_loaded_key == Cybertrain::Cast.int(@likeable_id) && @likeable_loaded_type == Cybertrain::Cast.str(@likeable_type)
     return nil if @likeable_type.nil? || @likeable_id.nil?
     type = Cybertrain::Cast.str(@likeable_type)
     key = Cybertrain::Cast.int(@likeable_id)
     return nil if type == ""
-    return @likeable_record if @likeable_loaded && @likeable_loaded_key == key && @likeable_loaded_type == type
 
     unless type == "Post"
       message = "likeable_type #{type.inspect} is not Post (the models that declare as: :likeable)"
@@ -560,7 +605,7 @@ class Like < ApplicationRecord
       @likeable_id = nil
     when Post
       @likeable_type = "Post"
-      @likeable_id = record.id
+      @likeable_id = record.id == 0 ? nil : record.id
     else
       message = "likeable= takes Post (or nil)"
       raise ArgumentError, message
@@ -569,6 +614,18 @@ class Like < ApplicationRecord
     @likeable_loaded = true
     @likeable_loaded_type = Cybertrain::Cast.str(@likeable_type)
     @likeable_loaded_key = Cybertrain::Cast.int(@likeable_id)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_likeable
+    reset_likeable
+    self.likeable
+  end
+
+  def reset_likeable
+    @likeable_loaded = false
+    @likeable_record = nil
     nil
   end
 
@@ -577,6 +634,25 @@ class Like < ApplicationRecord
     @likeable_loaded = true
     @likeable_loaded_type = Cybertrain::Cast.str(@likeable_type)
     @likeable_loaded_key = Cybertrain::Cast.int(@likeable_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "user" then @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id) ? @user_record : nil
+    when "likeable" then @likeable_loaded && @likeable_loaded_key == Cybertrain::Cast.int(@likeable_id) && @likeable_loaded_type == Cybertrain::Cast.str(@likeable_type) ? @likeable_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    when "likeable"
+      case record
+      when nil then likeable_preload!(record)
+      when Post then likeable_preload!(record)
+      end
+    end
     nil
   end
 

@@ -114,15 +114,14 @@ test "nil is NULL in a nullable key and 0 in a NOT NULL one, which is then inval
   assert_equal ["Article can't be blank"], c.errors.full_messages
 end
 
-test "an unsaved record stores 0: there is no autosave" do
+test "an unsaved record is saved first, and gives the key then" do
   a = Article.new(title: "new")
   c = Comment.new(article: a)
   assert_equal 0, c.article_id
   assert_equal "new", c.article.title
-  refute c.save
-  a.save!
-  c.article = a
   assert c.save
+  assert a.persisted?
+  assert_equal a.id, Comment.find(c.id).article_id
 end
 
 test "a record of another model raises, and changes nothing" do
@@ -225,18 +224,21 @@ test "includes fills a string key's cache: the reader does not ask again" do
   assert_equal "renamed", Comment.find(c.id).sponsor.name
 end
 
-test "an unsaved record on an optional association is saved as 0" do
+test "an unsaved record on an optional association has no key until it is saved" do
   c = Comment.new(article: article("one"), author: User.new(name: "new"))
+  assert_nil c.writer_id
   assert c.save
-  assert_equal 0, Comment.find(c.id).writer_id
+  assert_equal "new", User.find(Comment.find(c.id).writer_id.to_i).name
 end
 
-test "a required key in a string column refuses an unsaved record's id" do
+test "a required key in a string column is that of the record saved before" do
   n = Note.new(article: article("one"), owner: User.new(name: "new"))
-  assert_equal "0", n.owner_id
-  refute n.save
-  assert_equal ["Owner can't be blank"], n.errors.full_messages
+  assert_equal "", n.owner_id.to_s
+  assert n.save
+  assert_equal "new", User.find(n.owner_id.to_i).name
+  assert_equal n.owner.id.to_s, Note.find(n.id).owner_id
   assert n.update(owner: user("ann"))
+  refute Note.new(article: article("one")).save
 end
 
 test "a counter cache follows the record written" do

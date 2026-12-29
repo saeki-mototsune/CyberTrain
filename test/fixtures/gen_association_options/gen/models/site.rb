@@ -8,6 +8,7 @@ class SiteRelation < Cybertrain::Relation
   def same_relation = SiteRelation.new(@table)
   def build_record(attrs) = Site.new(attrs)
   def record_class_name = "Site"
+  def typed_record__assoc(record) = record.is_a?(Site) ? record : nil
   def check_include(path) = SiteRelation.check_include_path(path)
   def join_through(path, kind) = SiteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -201,6 +202,8 @@ class Site < Cybertrain::Model
     @domain
   end
 
+  association_link__assoc("pages", :many, "domain", primary: "domain", back: "site", dependent: :nullify)
+
   def initialize(attrs = {})
     super()
     @domain = nil
@@ -249,6 +252,8 @@ class Site < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :domain then @domain = Cybertrain::Cast.str_or_nil(value)
+    when :pages then self.pages.replace(value) if records_value__assoc?(value)
+    when :page_ids then self.page_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -479,15 +484,19 @@ class Site < Cybertrain::Model
 
   def page_ids = self.pages.ids
 
+  def pages=(records)
+    self.pages.replace(records)
+  end
+
+  def page_ids=(value)
+    self.pages.replace(PageRelation.new("pages").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def visit_ids = self.visits.ids
 
-  def collection_delete__assoc(name, id)
+  def unload__assoc(name)
     case name
-    when "pages"
-      PageRelation.new("pages").where(domain: @domain.nil? ? Cybertrain::Cast.empty_array : @domain).where(id: id).update_all(domain: nil)
-      @pages_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "pages" then @pages_preloaded = nil
     end
     nil
   end

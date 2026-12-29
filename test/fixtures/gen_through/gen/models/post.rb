@@ -8,6 +8,7 @@ class PostRelation < Cybertrain::Relation
   def same_relation = PostRelation.new(@table)
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
+  def typed_record__assoc(record) = record.is_a?(Post) ? record : nil
   def check_include(path) = PostRelation.check_include_path(path)
   def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -434,6 +435,12 @@ class Post < Cybertrain::Model
     @author_id
   end
 
+  association_link__assoc("author", :parent, "author_id", validate: false)
+  association_link__assoc("taggings", :many, "post_id", back: "post", null: false, dependent: :destroy)
+  association_link__assoc("comments", :many, "post_id", back: "post", null: false, declared: false)
+  association_link__assoc("tags", :through, "")
+  association_link__assoc("labels", :through, "")
+
   def initialize(attrs = {})
     super()
     @title = ""
@@ -452,14 +459,6 @@ class Post < Cybertrain::Model
     @tags_preloaded = nil
     @labels_preloaded = nil
     @co_posts_preloaded = nil
-    @tags__ids_pending = Array.new(0) { 0 }
-    @tags__ids_replace = false
-    @tags__ids_undone = nil
-    @tags__ids_undone_replace = false
-    @labels__ids_pending = Array.new(0) { 0 }
-    @labels__ids_replace = false
-    @labels__ids_undone = nil
-    @labels__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -479,14 +478,6 @@ class Post < Cybertrain::Model
     @tags_preloaded = nil
     @labels_preloaded = nil
     @co_posts_preloaded = nil
-    @tags__ids_pending = Array.new(0) { 0 }
-    @tags__ids_replace = false
-    @tags__ids_undone = nil
-    @tags__ids_undone_replace = false
-    @labels__ids_pending = Array.new(0) { 0 }
-    @labels__ids_replace = false
-    @labels__ids_undone = nil
-    @labels__ids_undone_replace = false
     nil
   end
 
@@ -521,8 +512,14 @@ class Post < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str(value)
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :author then self.author = value if parent_value__assoc?(value)
-    when :tag_ids then assign_tag_ids__assoc(value)
-    when :label_ids then assign_label_ids__assoc(value)
+    when :taggings then self.taggings.replace(value) if records_value__assoc?(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :tags then self.tags.replace(value) if records_value__assoc?(value)
+    when :labels then self.labels.replace(value) if records_value__assoc?(value)
+    when :tagging_ids then self.tagging_ids = value
+    when :comment_ids then self.comment_ids = value
+    when :tag_ids then self.tag_ids = value
+    when :label_ids then self.label_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -700,8 +697,8 @@ class Post < Cybertrain::Model
 
   def author
     require_attribute!("author_id")
+    return @author_record if @author_loaded && @author_loaded_key == Cybertrain::Cast.int(@author_id)
     return nil if @author_id.nil?
-    return @author_record if @author_loaded && @author_loaded_key == @author_id
 
     @author_record = Author.find_by(id: @author_id)
     @author_loaded = true
@@ -712,8 +709,49 @@ class Post < Cybertrain::Model
   def author=(record)
     raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
 
-    write_attribute(:author_id, record.nil? ? nil : record.id)
+    write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_author__assoc(attrs)
+    rel = AuthorRelation.new("authors")
+    rel.made__assoc(attrs)
+  end
+
+  def build_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.author = record
+    record
+  end
+
+  def create_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.author = record
+    record
+  end
+
+  def create_author!(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.author = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_author
+    reset_author
+    self.author
+  end
+
+  def reset_author
+    @author_loaded = false
+    @author_record = nil
+    nil
   end
 
   def author_preload!(found)
@@ -795,6 +833,19 @@ class Post < Cybertrain::Model
     nil
   end
 
+  def held_one__assoc(name)
+    case name
+    when "author" then @author_loaded && @author_loaded_key == Cybertrain::Cast.int(@author_id) ? @author_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "author" then author_preload!(record) if record.nil? || record.is_a?(Author)
+    end
+    nil
+  end
+
   def destroy_dependents__assoc(name)
     case name
     when "taggings"
@@ -860,40 +911,32 @@ class Post < Cybertrain::Model
 
   def tagging_ids = self.taggings.ids
 
+  def taggings=(records)
+    self.taggings.replace(records)
+  end
+
+  def tagging_ids=(value)
+    self.taggings.replace(TaggingRelation.new("taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def comment_ids = self.comments.ids
 
-  def tag_ids
-    return @tags__ids_pending.dup if @id == 0 || @tags__ids_replace
+  def comments=(records)
+    self.comments.replace(records)
+  end
 
-    self.tags.ids
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def tag_ids = self.tags.ids
+
+  def tags=(records)
+    self.tags.replace(records)
   end
 
   def tag_ids=(value)
-    assign_tag_ids__assoc(value)
-  end
-
-  def assign_tag_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @tags__ids_pending = wanted
-      @tags__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_tags__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_tags__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_tags__assoc(wanted)
-    current = TaggingRelation.new("taggings").where(post_id: @id).pluck_int(:tag_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_tags__assoc(x) unless current.include?(x) }
-    @tags_preloaded = nil
-    nil
+    self.tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_tags__assoc(id)
@@ -905,38 +948,23 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def label_ids
-    return @labels__ids_pending.dup if @id == 0 || @labels__ids_replace
+  def unlink_tags__assoc(ids, destroying)
+    rows = TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: ids)
+    @tags_preloaded = nil
+    return rows.destroy_all.size if destroying
 
-    self.labels.ids
+    count = rows.delete_all
+    count
+  end
+
+  def label_ids = self.labels.ids
+
+  def labels=(records)
+    self.labels.replace(records)
   end
 
   def label_ids=(value)
-    assign_label_ids__assoc(value)
-  end
-
-  def assign_label_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @labels__ids_pending = wanted
-      @labels__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_labels__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_labels__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_labels__assoc(wanted)
-    current = TaggingRelation.new("taggings").where(post_id: @id).pluck_int(:tag_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_labels__assoc(x) unless current.include?(x) }
-    @labels_preloaded = nil
-    nil
+    self.labels.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_labels__assoc(id)
@@ -948,99 +976,40 @@ class Post < Cybertrain::Model
     nil
   end
 
+  def unlink_labels__assoc(ids, destroying)
+    rows = TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: ids)
+    @labels_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def co_post_ids = self.co_posts.ids
 
   def collection_add__assoc(name, id)
     case name
-    when "tags"
-      if @id == 0
-        @tags__ids_pending << id unless @tags__ids_pending.include?(id)
-      else
-        add_tags__assoc(id)
-      end
-    when "labels"
-      if @id == 0
-        @labels__ids_pending << id unless @labels__ids_pending.include?(id)
-      else
-        add_labels__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "tags" then add_tags__assoc(id)
+    when "labels" then add_labels__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "taggings"
-      TaggingRelation.new("taggings").where(post_id: @id).where(id: id).destroy_all
-      @taggings_preloaded = nil
-    when "comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
-      @comments_preloaded = nil
-    when "tags"
-      if @id == 0
-        @tags__ids_pending.delete(id)
-      else
-        TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: id).delete_all
-      end
-      @tags_preloaded = nil
-    when "labels"
-      if @id == 0
-        @labels__ids_pending.delete(id)
-      else
-        TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: id).delete_all
-      end
-      @labels_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "tags" then unlink_tags__assoc(ids, destroying)
+    when "labels" then unlink_labels__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @tags__ids_replace || !@tags__ids_pending.empty? || @labels__ids_replace || !@labels__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @tags__ids_replace
-      replace_tags__assoc(@tags__ids_pending)
-    else
-      @tags__ids_pending.each { |x| add_tags__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "taggings" then @taggings_preloaded = nil
+    when "comments" then @comments_preloaded = nil
+    when "tags" then @tags_preloaded = nil
+    when "labels" then @labels_preloaded = nil
     end
-    if tracked__transaction?
-      @tags__ids_undone = @tags__ids_undone.nil? ? @tags__ids_pending : @tags__ids_undone + @tags__ids_pending
-      @tags__ids_undone_replace = true if @tags__ids_replace
-    end
-    @tags__ids_pending = Array.new(0) { 0 }
-    @tags__ids_replace = false
-    if @labels__ids_replace
-      replace_labels__assoc(@labels__ids_pending)
-    else
-      @labels__ids_pending.each { |x| add_labels__assoc(x) }
-    end
-    if tracked__transaction?
-      @labels__ids_undone = @labels__ids_undone.nil? ? @labels__ids_pending : @labels__ids_undone + @labels__ids_pending
-      @labels__ids_undone_replace = true if @labels__ids_replace
-    end
-    @labels__ids_pending = Array.new(0) { 0 }
-    @labels__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @tags__ids_undone.nil?
-      @tags__ids_pending = @tags__ids_undone + @tags__ids_pending unless committed
-      @tags__ids_replace = true if @tags__ids_undone_replace && !committed
-    end
-    @tags__ids_undone = nil
-    @tags__ids_undone_replace = false
-    unless @labels__ids_undone.nil?
-      @labels__ids_pending = @labels__ids_undone + @labels__ids_pending unless committed
-      @labels__ids_replace = true if @labels__ids_undone_replace && !committed
-    end
-    @labels__ids_undone = nil
-    @labels__ids_undone_replace = false
     nil
   end
 end

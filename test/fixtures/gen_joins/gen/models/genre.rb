@@ -8,6 +8,7 @@ class GenreRelation < Cybertrain::Relation
   def same_relation = GenreRelation.new(@table)
   def build_record(attrs) = Genre.new(attrs)
   def record_class_name = "Genre"
+  def typed_record__assoc(record) = record.is_a?(Genre) ? record : nil
   def check_include(path) = GenreRelation.check_include_path(path)
   def join_through(path, kind) = GenreRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -128,6 +129,8 @@ class Genre < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("castings", :many, "genre_id", back: "genre", null: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -174,6 +177,8 @@ class Genre < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :castings then self.castings.replace(value) if records_value__assoc?(value)
+    when :casting_ids then self.casting_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -375,13 +380,17 @@ class Genre < Cybertrain::Model
 
   def casting_ids = self.castings.ids
 
-  def collection_delete__assoc(name, id)
+  def castings=(records)
+    self.castings.replace(records)
+  end
+
+  def casting_ids=(value)
+    self.castings.replace(CastingRelation.new("castings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "castings"
-      CastingRelation.new("castings").where(genre_id: @id).where(id: id).update_all(genre_id: nil)
-      @castings_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "castings" then @castings_preloaded = nil
     end
     nil
   end

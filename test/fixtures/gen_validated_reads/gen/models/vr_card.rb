@@ -150,6 +150,8 @@ class VrCard < ApplicationRecord
     @code
   end
 
+  association_link__assoc("vr_group", :parent, "vr_group_id", validate: false)
+
   def initialize(attrs = {})
     super()
     @vr_group_id = nil
@@ -388,8 +390,8 @@ class VrCard < ApplicationRecord
 
   def vr_group
     require_attribute!("vr_group_id")
+    return @vr_group_record if @vr_group_loaded && @vr_group_loaded_key == Cybertrain::Cast.int(@vr_group_id)
     return nil if @vr_group_id.nil?
-    return @vr_group_record if @vr_group_loaded && @vr_group_loaded_key == @vr_group_id
 
     @vr_group_record = VrGroup.find_by(id: @vr_group_id)
     @vr_group_loaded = true
@@ -404,15 +406,72 @@ class VrCard < ApplicationRecord
     if record.nil?
       @vr_group_record.vr_card_preload!(nil) unless @vr_group_record.nil?
     end
-    write_attribute(:vr_group_id, record.nil? ? nil : record.id)
+    write_attribute(:vr_group_id, record.nil? || record.id == 0 ? nil : record.id)
     vr_group_preload!(record)
     record.vr_card_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_vr_group__assoc(attrs)
+    rel = VrGroupRelation.new("vr_groups")
+    rel.made__assoc(attrs)
+  end
+
+  def build_vr_group(attrs = {}, &blk)
+    record = new_vr_group__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.vr_group = record
+    record
+  end
+
+  def create_vr_group(attrs = {}, &blk)
+    record = new_vr_group__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.vr_group = record
+    record
+  end
+
+  def create_vr_group!(attrs = {}, &blk)
+    record = new_vr_group__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.vr_group = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_vr_group
+    reset_vr_group
+    self.vr_group
+  end
+
+  def reset_vr_group
+    @vr_group_loaded = false
+    @vr_group_record = nil
+    nil
   end
 
   def vr_group_preload!(found)
     @vr_group_record = found
     @vr_group_loaded = true
     @vr_group_loaded_key = Cybertrain::Cast.int(@vr_group_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "vr_group" then @vr_group_loaded && @vr_group_loaded_key == Cybertrain::Cast.int(@vr_group_id) ? @vr_group_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "vr_group" then vr_group_preload!(record) if record.nil? || record.is_a?(VrGroup)
+    end
     nil
   end
 

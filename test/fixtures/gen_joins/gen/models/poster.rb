@@ -8,6 +8,7 @@ class PosterRelation < Cybertrain::Relation
   def same_relation = PosterRelation.new(@table)
   def build_record(attrs) = Poster.new(attrs)
   def record_class_name = "Poster"
+  def typed_record__assoc(record) = record.is_a?(Poster) ? record : nil
   def check_include(path) = PosterRelation.check_include_path(path)
   def join_through(path, kind) = PosterRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -168,6 +169,7 @@ class Poster < Cybertrain::Model
     @showable_id
   end
 
+  association_link__assoc("showable", :parent, "showable_id", null: false, validate: false)
   validates_foreign_key :showable_id
   validates_foreign_key :showable_type
 
@@ -453,11 +455,11 @@ class Poster < Cybertrain::Model
   def showable
     require_attribute!("showable_type")
     require_attribute!("showable_id")
+    return @showable_record if @showable_loaded && @showable_loaded_key == @showable_id && @showable_loaded_type == Cybertrain::Cast.str(@showable_type)
     return nil if @showable_type.nil?
     type = Cybertrain::Cast.str(@showable_type)
     key = @showable_id
     return nil if type == ""
-    return @showable_record if @showable_loaded && @showable_loaded_key == key && @showable_loaded_type == type
 
     unless type == "Film"
       message = "showable_type #{type.inspect} is not Film (the models that declare as: :showable)"
@@ -489,6 +491,18 @@ class Poster < Cybertrain::Model
     @showable_loaded = true
     @showable_loaded_type = Cybertrain::Cast.str(@showable_type)
     @showable_loaded_key = Cybertrain::Cast.int(@showable_id)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_showable
+    reset_showable
+    self.showable
+  end
+
+  def reset_showable
+    @showable_loaded = false
+    @showable_record = nil
     nil
   end
 
@@ -497,6 +511,23 @@ class Poster < Cybertrain::Model
     @showable_loaded = true
     @showable_loaded_type = Cybertrain::Cast.str(@showable_type)
     @showable_loaded_key = @showable_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "showable" then @showable_loaded && @showable_loaded_key == @showable_id && @showable_loaded_type == Cybertrain::Cast.str(@showable_type) ? @showable_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "showable"
+      case record
+      when nil then showable_preload!(record)
+      when Film then showable_preload!(record)
+      end
+    end
     nil
   end
 

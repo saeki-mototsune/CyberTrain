@@ -8,6 +8,7 @@ class BoostRelation < Cybertrain::Relation
   def same_relation = BoostRelation.new(@table)
   def build_record(attrs) = Boost.new(attrs)
   def record_class_name = "Boost"
+  def typed_record__assoc(record) = record.is_a?(Boost) ? record : nil
   def check_include(path) = BoostRelation.check_include_path(path)
   def join_through(path, kind) = BoostRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -218,6 +219,8 @@ class Boost < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("message", :parent, "message_id", null: false, validate: false)
+  association_link__assoc("user", :parent, "user_id", null: false, validate: false)
   validates_foreign_key :message_id
   validates_foreign_key :user_id
 
@@ -603,8 +606,49 @@ class Boost < ApplicationRecord
   def message=(record)
     raise ArgumentError, "message= takes Message (or nil)" unless record.nil? || record.is_a?(Message)
 
-    write_attribute(:message_id, record.nil? ? nil : record.id)
+    write_attribute(:message_id, record.nil? || record.id == 0 ? nil : record.id)
     message_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_message__assoc(attrs)
+    rel = MessageRelation.new("messages")
+    rel.made__assoc(attrs)
+  end
+
+  def build_message(attrs = {}, &blk)
+    record = new_message__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.message = record
+    record
+  end
+
+  def create_message(attrs = {}, &blk)
+    record = new_message__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.message = record
+    record
+  end
+
+  def create_message!(attrs = {}, &blk)
+    record = new_message__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.message = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_message
+    reset_message
+    self.message
+  end
+
+  def reset_message
+    @message_loaded = false
+    @message_record = nil
+    nil
   end
 
   def message_preload!(found)
@@ -627,14 +671,70 @@ class Boost < ApplicationRecord
   def user=(record)
     raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
     @user_record = found
     @user_loaded = true
     @user_loaded_key = @user_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "message" then @message_loaded && @message_loaded_key == @message_id ? @message_record : nil
+    when "user" then @user_loaded && @user_loaded_key == @user_id ? @user_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "message" then message_preload!(record) if record.nil? || record.is_a?(Message)
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    end
     nil
   end
 

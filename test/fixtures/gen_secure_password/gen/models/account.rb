@@ -157,6 +157,8 @@ class Account < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("notes", :many, "account_id", back: "account", null: false)
+
   def initialize(attrs = {})
     super()
     @email_address = ""
@@ -263,6 +265,8 @@ class Account < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :note_ids then self.note_ids = value
     when :password then self.password = Cybertrain::Cast.str_or_nil(value)
     when :password_confirmation then self.password_confirmation = Cybertrain::Cast.str_or_nil(value)
     when :password_challenge then self.password_challenge = Cybertrain::Cast.str_or_nil(value)
@@ -697,13 +701,17 @@ class Account < Cybertrain::Model
 
   def note_ids = self.notes.ids
 
-  def collection_delete__assoc(name, id)
+  def notes=(records)
+    self.notes.replace(records)
+  end
+
+  def note_ids=(value)
+    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "notes"
-      NoteRelation.new("notes").where(account_id: @id).where(id: id).update_all(account_id: nil)
-      @notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "notes" then @notes_preloaded = nil
     end
     nil
   end

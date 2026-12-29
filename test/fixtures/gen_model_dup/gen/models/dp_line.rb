@@ -8,6 +8,7 @@ class DpLineRelation < Cybertrain::Relation
   def same_relation = DpLineRelation.new(@table)
   def build_record(attrs) = DpLine.new(attrs)
   def record_class_name = "DpLine"
+  def typed_record__assoc(record) = record.is_a?(DpLine) ? record : nil
   def check_include(path) = DpLineRelation.check_include_path(path)
   def join_through(path, kind) = DpLineRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -149,6 +150,7 @@ class DpLine < Cybertrain::Model
     @text
   end
 
+  association_link__assoc("dp_note", :parent, "dp_note_id", null: false, validate: false)
   validates_foreign_key :dp_note_id
 
   def initialize(attrs = {})
@@ -400,14 +402,68 @@ class DpLine < Cybertrain::Model
   def dp_note=(record)
     raise ArgumentError, "dp_note= takes DpNote (or nil)" unless record.nil? || record.is_a?(DpNote)
 
-    write_attribute(:dp_note_id, record.nil? ? nil : record.id)
+    write_attribute(:dp_note_id, record.nil? || record.id == 0 ? nil : record.id)
     dp_note_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_dp_note__assoc(attrs)
+    rel = DpNoteRelation.new("dp_notes")
+    rel.made__assoc(attrs)
+  end
+
+  def build_dp_note(attrs = {}, &blk)
+    record = new_dp_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.dp_note = record
+    record
+  end
+
+  def create_dp_note(attrs = {}, &blk)
+    record = new_dp_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.dp_note = record
+    record
+  end
+
+  def create_dp_note!(attrs = {}, &blk)
+    record = new_dp_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.dp_note = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_dp_note
+    reset_dp_note
+    self.dp_note
+  end
+
+  def reset_dp_note
+    @dp_note_loaded = false
+    @dp_note_record = nil
+    nil
   end
 
   def dp_note_preload!(found)
     @dp_note_record = found
     @dp_note_loaded = true
     @dp_note_loaded_key = @dp_note_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "dp_note" then @dp_note_loaded && @dp_note_loaded_key == @dp_note_id ? @dp_note_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "dp_note" then dp_note_preload!(record) if record.nil? || record.is_a?(DpNote)
+    end
     nil
   end
 

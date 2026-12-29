@@ -163,6 +163,8 @@ class User < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("notes", :many, "user_id", back: "user", null: false)
+
   def initialize(attrs = {})
     super()
     @type = nil
@@ -269,6 +271,8 @@ class User < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -598,13 +602,17 @@ class User < Cybertrain::Model
 
   def note_ids = self.notes.ids
 
-  def collection_delete__assoc(name, id)
+  def notes=(records)
+    self.notes.replace(records)
+  end
+
+  def note_ids=(value)
+    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "notes"
-      NoteRelation.new("notes").where(user_id: @id).where(id: id).update_all(user_id: nil)
-      @notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "notes" then @notes_preloaded = nil
     end
     nil
   end

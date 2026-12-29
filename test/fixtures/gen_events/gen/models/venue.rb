@@ -128,6 +128,8 @@ class Venue < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("events", :many, "venue_id", back: "venue", null: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -174,6 +176,8 @@ class Venue < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :events then self.events.replace(value) if records_value__assoc?(value)
+    when :event_ids then self.event_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -375,13 +379,17 @@ class Venue < Cybertrain::Model
 
   def event_ids = self.events.ids
 
-  def collection_delete__assoc(name, id)
+  def events=(records)
+    self.events.replace(records)
+  end
+
+  def event_ids=(value)
+    self.events.replace(EventRelation.new("events").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "events"
-      EventRelation.new("events").where(venue_id: @id).where(id: id).update_all(venue_id: nil)
-      @events_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "events" then @events_preloaded = nil
     end
     nil
   end

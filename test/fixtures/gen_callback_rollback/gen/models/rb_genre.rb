@@ -8,6 +8,7 @@ class RbGenreRelation < Cybertrain::Relation
   def same_relation = RbGenreRelation.new(@table)
   def build_record(attrs) = RbGenre.new(attrs)
   def record_class_name = "RbGenre"
+  def typed_record__assoc(record) = record.is_a?(RbGenre) ? record : nil
   def check_include(path) = RbGenreRelation.check_include_path(path)
   def join_through(path, kind) = RbGenreRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -128,6 +129,8 @@ class RbGenre < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("rb_taggings", :many, "rb_genre_id", back: "rb_genre", null: false, declared: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -174,6 +177,8 @@ class RbGenre < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :rb_taggings then self.rb_taggings.replace(value) if records_value__assoc?(value)
+    when :rb_tagging_ids then self.rb_tagging_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -375,13 +380,17 @@ class RbGenre < Cybertrain::Model
 
   def rb_tagging_ids = self.rb_taggings.ids
 
-  def collection_delete__assoc(name, id)
+  def rb_taggings=(records)
+    self.rb_taggings.replace(records)
+  end
+
+  def rb_tagging_ids=(value)
+    self.rb_taggings.replace(RbTaggingRelation.new("rb_taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "rb_taggings"
-      RbTaggingRelation.new("rb_taggings").where(rb_genre_id: @id).where(id: id).update_all(rb_genre_id: nil)
-      @rb_taggings_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "rb_taggings" then @rb_taggings_preloaded = nil
     end
     nil
   end

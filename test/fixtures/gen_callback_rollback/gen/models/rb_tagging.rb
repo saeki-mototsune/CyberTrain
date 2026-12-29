@@ -8,6 +8,7 @@ class RbTaggingRelation < Cybertrain::Relation
   def same_relation = RbTaggingRelation.new(@table)
   def build_record(attrs) = RbTagging.new(attrs)
   def record_class_name = "RbTagging"
+  def typed_record__assoc(record) = record.is_a?(RbTagging) ? record : nil
   def check_include(path) = RbTaggingRelation.check_include_path(path)
   def join_through(path, kind) = RbTaggingRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -193,6 +194,8 @@ class RbTagging < Cybertrain::Model
     @rb_genre_id
   end
 
+  association_link__assoc("rb_album", :parent, "rb_album_id", null: false, validate: false)
+  association_link__assoc("rb_genre", :parent, "rb_genre_id", null: false, validate: false)
   validates_foreign_key :rb_album_id
   validates_foreign_key :rb_genre_id
 
@@ -451,8 +454,49 @@ class RbTagging < Cybertrain::Model
   def rb_album=(record)
     raise ArgumentError, "rb_album= takes RbAlbum (or nil)" unless record.nil? || record.is_a?(RbAlbum)
 
-    write_attribute(:rb_album_id, record.nil? ? nil : record.id)
+    write_attribute(:rb_album_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_album_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_rb_album__assoc(attrs)
+    rel = RbAlbumRelation.new("rb_albums")
+    rel.made__assoc(attrs)
+  end
+
+  def build_rb_album(attrs = {}, &blk)
+    record = new_rb_album__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.rb_album = record
+    record
+  end
+
+  def create_rb_album(attrs = {}, &blk)
+    record = new_rb_album__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.rb_album = record
+    record
+  end
+
+  def create_rb_album!(attrs = {}, &blk)
+    record = new_rb_album__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.rb_album = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_rb_album
+    reset_rb_album
+    self.rb_album
+  end
+
+  def reset_rb_album
+    @rb_album_loaded = false
+    @rb_album_record = nil
+    nil
   end
 
   def rb_album_preload!(found)
@@ -475,14 +519,70 @@ class RbTagging < Cybertrain::Model
   def rb_genre=(record)
     raise ArgumentError, "rb_genre= takes RbGenre (or nil)" unless record.nil? || record.is_a?(RbGenre)
 
-    write_attribute(:rb_genre_id, record.nil? ? nil : record.id)
+    write_attribute(:rb_genre_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_genre_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_rb_genre__assoc(attrs)
+    rel = RbGenreRelation.new("rb_genres")
+    rel.made__assoc(attrs)
+  end
+
+  def build_rb_genre(attrs = {}, &blk)
+    record = new_rb_genre__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.rb_genre = record
+    record
+  end
+
+  def create_rb_genre(attrs = {}, &blk)
+    record = new_rb_genre__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.rb_genre = record
+    record
+  end
+
+  def create_rb_genre!(attrs = {}, &blk)
+    record = new_rb_genre__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.rb_genre = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_rb_genre
+    reset_rb_genre
+    self.rb_genre
+  end
+
+  def reset_rb_genre
+    @rb_genre_loaded = false
+    @rb_genre_record = nil
+    nil
   end
 
   def rb_genre_preload!(found)
     @rb_genre_record = found
     @rb_genre_loaded = true
     @rb_genre_loaded_key = @rb_genre_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "rb_album" then @rb_album_loaded && @rb_album_loaded_key == @rb_album_id ? @rb_album_record : nil
+    when "rb_genre" then @rb_genre_loaded && @rb_genre_loaded_key == @rb_genre_id ? @rb_genre_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "rb_album" then rb_album_preload!(record) if record.nil? || record.is_a?(RbAlbum)
+    when "rb_genre" then rb_genre_preload!(record) if record.nil? || record.is_a?(RbGenre)
+    end
     nil
   end
 

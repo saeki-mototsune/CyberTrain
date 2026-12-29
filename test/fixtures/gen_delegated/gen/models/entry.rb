@@ -189,6 +189,7 @@ class Entry < Cybertrain::Model
     @title
   end
 
+  association_link__assoc("entryable", :parent, "entryable_id", null: false, validate: false)
   validates_foreign_key :entryable_id
   validates_foreign_key :entryable_type
 
@@ -476,11 +477,11 @@ class Entry < Cybertrain::Model
   def entryable
     require_attribute!("entryable_type")
     require_attribute!("entryable_id")
+    return @entryable_record if @entryable_loaded && @entryable_loaded_key == @entryable_id && @entryable_loaded_type == Cybertrain::Cast.str(@entryable_type)
     return nil if @entryable_type.nil?
     type = Cybertrain::Cast.str(@entryable_type)
     key = @entryable_id
     return nil if type == ""
-    return @entryable_record if @entryable_loaded && @entryable_loaded_key == key && @entryable_loaded_type == type
 
     unless type == "Message" || type == "Comment"
       message = "entryable_type #{type.inspect} is not Message or Comment (the models that declare as: :entryable)"
@@ -516,6 +517,7 @@ class Entry < Cybertrain::Model
     @entryable_loaded = true
     @entryable_loaded_type = Cybertrain::Cast.str(@entryable_type)
     @entryable_loaded_key = Cybertrain::Cast.int(@entryable_id)
+    linked__assoc! unless record.nil? || record.persisted?
     nil
   end
 
@@ -545,11 +547,40 @@ class Entry < Cybertrain::Model
 
   def comment_id = comment? ? @entryable_id : nil
 
+  def reload_entryable
+    reset_entryable
+    self.entryable
+  end
+
+  def reset_entryable
+    @entryable_loaded = false
+    @entryable_record = nil
+    nil
+  end
+
   def entryable_preload!(found)
     @entryable_record = found
     @entryable_loaded = true
     @entryable_loaded_type = Cybertrain::Cast.str(@entryable_type)
     @entryable_loaded_key = @entryable_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "entryable" then @entryable_loaded && @entryable_loaded_key == @entryable_id && @entryable_loaded_type == Cybertrain::Cast.str(@entryable_type) ? @entryable_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "entryable"
+      case record
+      when nil then entryable_preload!(record)
+      when Message then entryable_preload!(record)
+      when Comment then entryable_preload!(record)
+      end
+    end
     nil
   end
 

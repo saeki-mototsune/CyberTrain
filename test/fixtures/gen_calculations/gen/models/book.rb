@@ -8,6 +8,7 @@ class BookRelation < Cybertrain::Relation
   def same_relation = BookRelation.new(@table)
   def build_record(attrs) = Book.new(attrs)
   def record_class_name = "Book"
+  def typed_record__assoc(record) = record.is_a?(Book) ? record : nil
   def check_include(path) = BookRelation.check_include_path(path)
   def join_through(path, kind) = BookRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -365,6 +366,9 @@ class Book < Cybertrain::Model
   validates :price, numericality: { greater_than: -1000000, less_than: 1000000 }, allow_nil: true
   model_concern_insert_done
 
+  association_link__assoc("author", :parent, "author_id", validate: false)
+  association_link__assoc("reviews", :many, "book_id", back: "book", null: false)
+
   def initialize(attrs = {})
     super()
     @author_id = nil
@@ -534,6 +538,8 @@ class Book < Cybertrain::Model
       malformed_input__cast("meta", (@meta.nil? || @meta.empty?) && Cybertrain::Cast.malformed_json?(value))
     when :secret then @secret = Cybertrain::Cast.str_or_nil(value)
     when :author then self.author = value if parent_value__assoc?(value)
+    when :reviews then self.reviews.replace(value) if records_value__assoc?(value)
+    when :review_ids then self.review_ids = value
     when :name then write_attribute(:title, value)
     else unknown_attribute__write!(name)
     end
@@ -1041,8 +1047,8 @@ class Book < Cybertrain::Model
 
   def author
     require_attribute!("author_id")
+    return @author_record if @author_loaded && @author_loaded_key == Cybertrain::Cast.int(@author_id)
     return nil if @author_id.nil?
-    return @author_record if @author_loaded && @author_loaded_key == @author_id
 
     @author_record = Author.find_by(id: @author_id)
     @author_loaded = true
@@ -1053,8 +1059,49 @@ class Book < Cybertrain::Model
   def author=(record)
     raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
 
-    write_attribute(:author_id, record.nil? ? nil : record.id)
+    write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_author__assoc(attrs)
+    rel = AuthorRelation.new("authors")
+    rel.made__assoc(attrs)
+  end
+
+  def build_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.author = record
+    record
+  end
+
+  def create_author(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.author = record
+    record
+  end
+
+  def create_author!(attrs = {}, &blk)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.author = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_author
+    reset_author
+    self.author
+  end
+
+  def reset_author
+    @author_loaded = false
+    @author_record = nil
+    nil
   end
 
   def author_preload!(found)
@@ -1075,6 +1122,19 @@ class Book < Cybertrain::Model
 
   def reviews_preload!(records)
     @reviews_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "author" then @author_loaded && @author_loaded_key == Cybertrain::Cast.int(@author_id) ? @author_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "author" then author_preload!(record) if record.nil? || record.is_a?(Author)
+    end
     nil
   end
 
@@ -1135,13 +1195,17 @@ class Book < Cybertrain::Model
 
   def review_ids = self.reviews.ids
 
-  def collection_delete__assoc(name, id)
+  def reviews=(records)
+    self.reviews.replace(records)
+  end
+
+  def review_ids=(value)
+    self.reviews.replace(ReviewRelation.new("reviews").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "reviews"
-      ReviewRelation.new("reviews").where(book_id: @id).where(id: id).update_all(book_id: nil)
-      @reviews_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "reviews" then @reviews_preloaded = nil
     end
     nil
   end

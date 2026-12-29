@@ -8,6 +8,7 @@ class LabelRelation < Cybertrain::Relation
   def same_relation = LabelRelation.new(@table)
   def build_record(attrs) = Label.new(attrs)
   def record_class_name = "Label"
+  def typed_record__assoc(record) = record.is_a?(Label) ? record : nil
   def check_include(path) = LabelRelation.check_include_path(path)
   def join_through(path, kind) = LabelRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -158,6 +159,7 @@ class Label < ApplicationRecord
     @shelf_id
   end
 
+  association_link__assoc("shelf", :parent, "shelf_id", validate: false)
   model_concern_insert_at(0)
   after_save { |record| record.touch_parents__touch }
   after_update { |record| record.touch_moved__touch }
@@ -403,8 +405,8 @@ class Label < ApplicationRecord
 
   def shelf
     require_attribute!("shelf_id")
+    return @shelf_record if @shelf_loaded && @shelf_loaded_key == Cybertrain::Cast.int(@shelf_id)
     return nil if @shelf_id.nil?
-    return @shelf_record if @shelf_loaded && @shelf_loaded_key == @shelf_id
 
     @shelf_record = Shelf.find_by(id: @shelf_id)
     @shelf_loaded = true
@@ -419,15 +421,72 @@ class Label < ApplicationRecord
     if record.nil?
       @shelf_record.label_preload!(nil) unless @shelf_record.nil?
     end
-    write_attribute(:shelf_id, record.nil? ? nil : record.id)
+    write_attribute(:shelf_id, record.nil? || record.id == 0 ? nil : record.id)
     shelf_preload!(record)
     record.label_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_shelf__assoc(attrs)
+    rel = ShelfRelation.new("shelves")
+    rel.made__assoc(attrs)
+  end
+
+  def build_shelf(attrs = {}, &blk)
+    record = new_shelf__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.shelf = record
+    record
+  end
+
+  def create_shelf(attrs = {}, &blk)
+    record = new_shelf__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.shelf = record
+    record
+  end
+
+  def create_shelf!(attrs = {}, &blk)
+    record = new_shelf__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.shelf = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_shelf
+    reset_shelf
+    self.shelf
+  end
+
+  def reset_shelf
+    @shelf_loaded = false
+    @shelf_record = nil
+    nil
   end
 
   def shelf_preload!(found)
     @shelf_record = found
     @shelf_loaded = true
     @shelf_loaded_key = Cybertrain::Cast.int(@shelf_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "shelf" then @shelf_loaded && @shelf_loaded_key == Cybertrain::Cast.int(@shelf_id) ? @shelf_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "shelf" then shelf_preload!(record) if record.nil? || record.is_a?(Shelf)
+    end
     nil
   end
 

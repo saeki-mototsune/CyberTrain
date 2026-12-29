@@ -8,6 +8,7 @@ class ReviewRelation < Cybertrain::Relation
   def same_relation = ReviewRelation.new(@table)
   def build_record(attrs) = Review.new(attrs)
   def record_class_name = "Review"
+  def typed_record__assoc(record) = record.is_a?(Review) ? record : nil
   def check_include(path) = ReviewRelation.check_include_path(path)
   def join_through(path, kind) = ReviewRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -210,6 +211,8 @@ class Review < ApplicationRecord
     @body
   end
 
+  association_link__assoc("user", :parent, "user_id", validate: false)
+  association_link__assoc("post", :parent, "post_id", validate: false)
   validates_foreign_key :user_id
 
   def initialize(attrs = {})
@@ -497,8 +500,8 @@ class Review < ApplicationRecord
 
   def user
     require_attribute!("user_id")
+    return @user_record if @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id)
     return nil if @user_id.nil?
-    return @user_record if @user_loaded && @user_loaded_key == @user_id
 
     @user_record = UserRelation.new("users").where(id: @user_id).scoped__assoc(UserRelation.new("users").user_of_review__assoc).first
     @user_loaded = true
@@ -509,8 +512,49 @@ class Review < ApplicationRecord
   def user=(record)
     raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users").scoped__assoc(UserRelation.new("users").user_of_review__assoc)
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
@@ -522,8 +566,8 @@ class Review < ApplicationRecord
 
   def post
     require_attribute!("post_id")
+    return @post_record if @post_loaded && @post_loaded_key == Cybertrain::Cast.int(@post_id)
     return nil if @post_id.nil?
-    return @post_record if @post_loaded && @post_loaded_key == @post_id
 
     @post_record = PostRelation.new("posts").where(id: @post_id).scoped__assoc(PostRelation.new("posts").post_of_review__assoc).first
     @post_loaded = true
@@ -534,14 +578,70 @@ class Review < ApplicationRecord
   def post=(record)
     raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
 
-    write_attribute(:post_id, record.nil? ? nil : record.id)
+    write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_post__assoc(attrs)
+    rel = PostRelation.new("posts").scoped__assoc(PostRelation.new("posts").post_of_review__assoc)
+    rel.made__assoc(attrs)
+  end
+
+  def build_post(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.post = record
+    record
+  end
+
+  def create_post(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.post = record
+    record
+  end
+
+  def create_post!(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.post = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_post
+    reset_post
+    self.post
+  end
+
+  def reset_post
+    @post_loaded = false
+    @post_record = nil
+    nil
   end
 
   def post_preload!(found)
     @post_record = found
     @post_loaded = true
     @post_loaded_key = Cybertrain::Cast.int(@post_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "user" then @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id) ? @user_record : nil
+    when "post" then @post_loaded && @post_loaded_key == Cybertrain::Cast.int(@post_id) ? @post_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    when "post" then post_preload!(record) if record.nil? || record.is_a?(Post)
+    end
     nil
   end
 

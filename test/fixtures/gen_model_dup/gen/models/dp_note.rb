@@ -8,6 +8,7 @@ class DpNoteRelation < Cybertrain::Relation
   def same_relation = DpNoteRelation.new(@table)
   def build_record(attrs) = build_owned__assoc(DpNote.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)
   def record_class_name = "DpNote"
+  def typed_record__assoc(record) = record.is_a?(DpNote) ? record : nil
   def check_include(path) = DpNoteRelation.check_include_path(path)
   def join_through(path, kind) = DpNoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -365,6 +366,9 @@ class DpNote < Cybertrain::Model
     save!
   end
 
+  association_link__assoc("dp_owner", :parent, "dp_owner_id", validate: false)
+  association_link__assoc("dp_lines", :many, "dp_note_id", back: "dp_note", null: false, autosave: :all)
+
   def initialize(attrs = {})
     super()
     @type = nil
@@ -414,11 +418,6 @@ class DpNote < Cybertrain::Model
     @dp_owner_loaded_key = 0
     @dp_owner_record = nil
     @dp_lines_preloaded = nil
-    @busy__nested = false
-    @dp_lines__nested = Array.new(0) { DpLine.new }
-    @dp_lines__nested_destroy = Array.new(0) { DpLine.new }
-    @dp_lines__nested_saved = nil
-    @dp_lines__nested_destroyed = nil
     @shade = nil
     assign_attributes(attrs) unless attrs.empty?
     run_initialized__callbacks unless attrs.equal?(Cybertrain::Model::NO_ATTRIBUTES)
@@ -474,11 +473,6 @@ class DpNote < Cybertrain::Model
     @dp_owner_loaded_key = 0
     @dp_owner_record = nil
     @dp_lines_preloaded = nil
-    @busy__nested = false
-    @dp_lines__nested = Array.new(0) { DpLine.new }
-    @dp_lines__nested_destroy = Array.new(0) { DpLine.new }
-    @dp_lines__nested_saved = nil
-    @dp_lines__nested_destroyed = nil
     nil
   end
 
@@ -587,6 +581,8 @@ class DpNote < Cybertrain::Model
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :dp_owner then self.dp_owner = value if parent_value__assoc?(value)
     when :dp_lines_attributes then assign_dp_lines_attributes__nested(value)
+    when :dp_lines then self.dp_lines.replace(value) if records_value__assoc?(value)
+    when :dp_line_ids then self.dp_line_ids = value
     when :shade then @shade = Cybertrain::Cast.str_or_nil(value)
     when :hint then self.hint = value
     else unknown_attribute__write!(name)
@@ -1154,8 +1150,8 @@ class DpNote < Cybertrain::Model
 
   def dp_owner
     require_attribute!("dp_owner_id")
+    return @dp_owner_record if @dp_owner_loaded && @dp_owner_loaded_key == Cybertrain::Cast.int(@dp_owner_id)
     return nil if @dp_owner_id.nil?
-    return @dp_owner_record if @dp_owner_loaded && @dp_owner_loaded_key == @dp_owner_id
 
     @dp_owner_record = DpOwner.find_by(id: @dp_owner_id)
     @dp_owner_loaded = true
@@ -1166,8 +1162,49 @@ class DpNote < Cybertrain::Model
   def dp_owner=(record)
     raise ArgumentError, "dp_owner= takes DpOwner (or nil)" unless record.nil? || record.is_a?(DpOwner)
 
-    write_attribute(:dp_owner_id, record.nil? ? nil : record.id)
+    write_attribute(:dp_owner_id, record.nil? || record.id == 0 ? nil : record.id)
     dp_owner_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_dp_owner__assoc(attrs)
+    rel = DpOwnerRelation.new("dp_owners")
+    rel.made__assoc(attrs)
+  end
+
+  def build_dp_owner(attrs = {}, &blk)
+    record = new_dp_owner__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.dp_owner = record
+    record
+  end
+
+  def create_dp_owner(attrs = {}, &blk)
+    record = new_dp_owner__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.dp_owner = record
+    record
+  end
+
+  def create_dp_owner!(attrs = {}, &blk)
+    record = new_dp_owner__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.dp_owner = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_dp_owner
+    reset_dp_owner
+    self.dp_owner
+  end
+
+  def reset_dp_owner
+    @dp_owner_loaded = false
+    @dp_owner_record = nil
+    nil
   end
 
   def dp_owner_preload!(found)
@@ -1181,13 +1218,26 @@ class DpNote < Cybertrain::Model
     rel = DpLineRelation.new("dp_lines").where(dp_note_id: @id)
     rel.association_owner!(self, "dp_lines", false)
     rel.association_inverse!("dp_note")
-    return rel if @dp_lines_preloaded.nil?
+    return rel.autosaved__assoc if @dp_lines_preloaded.nil?
 
-    rel.preloaded(@dp_lines_preloaded)
+    rel.preloaded(@dp_lines_preloaded).autosaved__assoc
   end
 
   def dp_lines_preload!(records)
     @dp_lines_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "dp_owner" then @dp_owner_loaded && @dp_owner_loaded_key == Cybertrain::Cast.int(@dp_owner_id) ? @dp_owner_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "dp_owner" then dp_owner_preload!(record) if record.nil? || record.is_a?(DpOwner)
+    end
     nil
   end
 
@@ -1256,75 +1306,13 @@ class DpNote < Cybertrain::Model
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
         next if Cybertrain::Model.nested_destroy?(attrs)
-        rec = DpLine.new(Cybertrain::Model.nested_assignable(attrs))
-        rec.nested_owned__nested!
-        rec.write_attribute(:dp_note_id, @id)
-        rec.dp_note_preload!(self)
-        @dp_lines__nested << rec
-      else
-        found = @id == 0 ? Array.new(0) { DpLine.new } : DpLineRelation.new("dp_lines").where(dp_note_id: @id).where(id: id).to_a
-        Cybertrain::Model.nested_not_found!("DpLine", id, "DpNote", @id) if found.empty?
-        rec = found[0]
-        rec.dp_note_preload!(self)
-        rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-        @dp_lines__nested << rec
+        self.dp_lines.build(Cybertrain::Model.nested_assignable(attrs))
+        next
       end
+      rec = self.dp_lines.nested_row__assoc(id)
+      Cybertrain::Model.nested_not_found!("DpLine", id, "DpNote", @id) if rec.nil?
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
     end
-    nil
-  end
-
-  def nested_pending__nested?
-    !@dp_lines__nested.empty? || !@dp_lines__nested_destroy.empty?
-  end
-
-  def validate_nested__nested(context)
-    return nil if @busy__nested
-
-    @busy__nested = true
-    begin
-      @dp_lines__nested.each { |rec| Cybertrain::Model.nested_errors(self, "dp_lines", rec) unless rec.valid? }
-    ensure
-      @busy__nested = false
-    end
-    nil
-  end
-
-  def save_nested__nested
-    return true if @busy__nested
-
-    @busy__nested = true
-    saved = false
-    begin
-      saved = save_each__nested
-    ensure
-      @busy__nested = false
-    end
-    saved
-  end
-
-  def save_each__nested
-    @dp_lines__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy!
-    end
-    @dp_lines__nested.each do |rec|
-      rec.write_attribute(:dp_note_id, @id)
-      rec.dp_note_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @dp_lines__nested_saved = @dp_lines__nested_saved.nil? ? @dp_lines__nested : @dp_lines__nested_saved + @dp_lines__nested if tracked__transaction?
-    @dp_lines__nested = Array.new(0) { DpLine.new }
-    @dp_lines__nested_destroyed = @dp_lines__nested_destroyed.nil? ? @dp_lines__nested_destroy : @dp_lines__nested_destroyed + @dp_lines__nested_destroy if tracked__transaction?
-    @dp_lines__nested_destroy = Array.new(0) { DpLine.new }
-    @dp_lines_preloaded = nil
-    true
-  end
-
-  def settle_nested__nested(committed)
-    @dp_lines__nested = @dp_lines__nested_saved + @dp_lines__nested unless committed || @dp_lines__nested_saved.nil?
-    @dp_lines__nested_saved = nil
-    @dp_lines__nested_destroy = @dp_lines__nested_destroyed + @dp_lines__nested_destroy unless committed || @dp_lines__nested_destroyed.nil?
-    @dp_lines__nested_destroyed = nil
     nil
   end
 
@@ -1337,20 +1325,24 @@ class DpNote < Cybertrain::Model
 
   def nested_records__nested(name)
     case name
-    when "dp_lines" then @dp_lines__nested.empty? ? self.dp_lines.to_a : @dp_lines__nested
+    when "dp_lines" then self.dp_lines.to_a
     else nil
     end
   end
 
   def dp_line_ids = self.dp_lines.ids
 
-  def collection_delete__assoc(name, id)
+  def dp_lines=(records)
+    self.dp_lines.replace(records)
+  end
+
+  def dp_line_ids=(value)
+    self.dp_lines.replace(DpLineRelation.new("dp_lines").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "dp_lines"
-      DpLineRelation.new("dp_lines").where(dp_note_id: @id).where(id: id).update_all(dp_note_id: nil)
-      @dp_lines_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "dp_lines" then @dp_lines_preloaded = nil
     end
     nil
   end
@@ -1392,6 +1384,7 @@ class DpCardRelation < Cybertrain::Relation
   def same_relation = DpCardRelation.new(@table)
   def build_record(attrs) = build_owned__assoc(DpCard.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)
   def record_class_name = "DpCard"
+  def typed_record__assoc(record) = record.is_a?(DpCard) ? record : nil
   def record_class_names__where = ["DpNote", "DpCard"]
   def whole_table__rewrite = DpCard.all
   def check_include(path) = DpCardRelation.check_include_path(path)

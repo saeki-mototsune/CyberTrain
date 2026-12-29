@@ -8,6 +8,7 @@ class InvoiceRelation < Cybertrain::Relation
   def same_relation = InvoiceRelation.new(@table)
   def build_record(attrs) = Invoice.new(attrs)
   def record_class_name = "Invoice"
+  def typed_record__assoc(record) = record.is_a?(Invoice) ? record : nil
   def check_include(path) = InvoiceRelation.check_include_path(path)
   def join_through(path, kind) = InvoiceRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -158,6 +159,8 @@ class Invoice < Cybertrain::Model
     require_attribute!("label")
     @label
   end
+
+  association_link__assoc("account", :parent, "account_number", primary: "number", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -397,8 +400,8 @@ class Invoice < Cybertrain::Model
 
   def account
     require_attribute!("account_number")
+    return @account_record if @account_loaded && @account_loaded_key == Cybertrain::Cast.int(@account_number)
     return nil if @account_number.nil?
-    return @account_record if @account_loaded && @account_loaded_key == @account_number
 
     @account_record = Account.find_by(number: @account_number)
     @account_loaded = true
@@ -411,12 +414,66 @@ class Invoice < Cybertrain::Model
 
     write_attribute(:account_number, record.nil? ? nil : record.number)
     account_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_account__assoc(attrs)
+    rel = AccountRelation.new("accounts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_account(attrs = {}, &blk)
+    record = new_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.account = record
+    record
+  end
+
+  def create_account(attrs = {}, &blk)
+    record = new_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.account = record
+    record
+  end
+
+  def create_account!(attrs = {}, &blk)
+    record = new_account__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.account = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_account
+    reset_account
+    self.account
+  end
+
+  def reset_account
+    @account_loaded = false
+    @account_record = nil
+    nil
   end
 
   def account_preload!(found)
     @account_record = found
     @account_loaded = true
     @account_loaded_key = Cybertrain::Cast.int(@account_number)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "account" then @account_loaded && @account_loaded_key == Cybertrain::Cast.int(@account_number) ? @account_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "account" then account_preload!(record) if record.nil? || record.is_a?(Account)
+    end
     nil
   end
 

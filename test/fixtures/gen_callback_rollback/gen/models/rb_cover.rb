@@ -148,6 +148,7 @@ class RbCover < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("rb_album", :parent, "rb_album_id", null: false, validate: false)
   validates_foreign_key :rb_album_id
 
   def initialize(attrs = {})
@@ -403,15 +404,72 @@ class RbCover < Cybertrain::Model
     if record.nil?
       @rb_album_record.rb_cover_preload!(nil) unless @rb_album_record.nil?
     end
-    write_attribute(:rb_album_id, record.nil? ? nil : record.id)
+    write_attribute(:rb_album_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_album_preload!(record)
     record.rb_cover_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_rb_album__assoc(attrs)
+    rel = RbAlbumRelation.new("rb_albums")
+    rel.made__assoc(attrs)
+  end
+
+  def build_rb_album(attrs = {}, &blk)
+    record = new_rb_album__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.rb_album = record
+    record
+  end
+
+  def create_rb_album(attrs = {}, &blk)
+    record = new_rb_album__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.rb_album = record
+    record
+  end
+
+  def create_rb_album!(attrs = {}, &blk)
+    record = new_rb_album__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.rb_album = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_rb_album
+    reset_rb_album
+    self.rb_album
+  end
+
+  def reset_rb_album
+    @rb_album_loaded = false
+    @rb_album_record = nil
+    nil
   end
 
   def rb_album_preload!(found)
     @rb_album_record = found
     @rb_album_loaded = true
     @rb_album_loaded_key = @rb_album_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "rb_album" then @rb_album_loaded && @rb_album_loaded_key == @rb_album_id ? @rb_album_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "rb_album" then rb_album_preload!(record) if record.nil? || record.is_a?(RbAlbum)
+    end
     nil
   end
 

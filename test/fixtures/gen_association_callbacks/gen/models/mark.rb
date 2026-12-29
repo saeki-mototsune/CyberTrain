@@ -8,6 +8,7 @@ class MarkRelation < Cybertrain::Relation
   def same_relation = MarkRelation.new(@table)
   def build_record(attrs) = Mark.new(attrs)
   def record_class_name = "Mark"
+  def typed_record__assoc(record) = record.is_a?(Mark) ? record : nil
   def check_include(path) = MarkRelation.check_include_path(path)
   def join_through(path, kind) = MarkRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -145,6 +146,7 @@ class Mark < ApplicationRecord
     @note_id
   end
 
+  association_link__assoc("note", :parent, "note_id", validate: false)
   validates_foreign_key :note_id
 
   def initialize(attrs = {})
@@ -344,8 +346,8 @@ class Mark < ApplicationRecord
 
   def note
     require_attribute!("note_id")
+    return @note_record if @note_loaded && @note_loaded_key == Cybertrain::Cast.int(@note_id)
     return nil if @note_id.nil?
-    return @note_record if @note_loaded && @note_loaded_key == @note_id
 
     @note_record = Note.find_by(id: @note_id)
     @note_loaded = true
@@ -356,14 +358,68 @@ class Mark < ApplicationRecord
   def note=(record)
     raise ArgumentError, "note= takes Note (or nil)" unless record.nil? || record.is_a?(Note)
 
-    write_attribute(:note_id, record.nil? ? nil : record.id)
+    write_attribute(:note_id, record.nil? || record.id == 0 ? nil : record.id)
     note_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_note__assoc(attrs)
+    rel = NoteRelation.new("notes")
+    rel.made__assoc(attrs)
+  end
+
+  def build_note(attrs = {}, &blk)
+    record = new_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.note = record
+    record
+  end
+
+  def create_note(attrs = {}, &blk)
+    record = new_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.note = record
+    record
+  end
+
+  def create_note!(attrs = {}, &blk)
+    record = new_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.note = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_note
+    reset_note
+    self.note
+  end
+
+  def reset_note
+    @note_loaded = false
+    @note_record = nil
+    nil
   end
 
   def note_preload!(found)
     @note_record = found
     @note_loaded = true
     @note_loaded_key = Cybertrain::Cast.int(@note_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "note" then @note_loaded && @note_loaded_key == Cybertrain::Cast.int(@note_id) ? @note_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "note" then note_preload!(record) if record.nil? || record.is_a?(Note)
+    end
     nil
   end
 

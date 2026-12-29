@@ -8,6 +8,7 @@ class PostRelation < Cybertrain::Relation
   def same_relation = PostRelation.new(@table)
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
+  def typed_record__assoc(record) = record.is_a?(Post) ? record : nil
   def check_include(path) = PostRelation.check_include_path(path)
   def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -391,6 +392,13 @@ class Post < Cybertrain::Model
     @editor_id
   end
 
+  association_link__assoc("user", :parent, "user_id", validate: false)
+  association_link__assoc("creator", :parent, "creator_id", validate: false)
+  association_link__assoc("editor", :parent, "editor_id", validate: false)
+  association_link__assoc("comments", :many, "post_id", back: "post", null: false)
+  association_link__assoc("notes", :many, "about_key", back: "about", type: "about_kind", type_value: "Post")
+  association_link__assoc("badge", :one, "owner_id", back: "owner", dependent: :delete_all, type: "owner_type", type_value: "Post", validate: false)
+
   def initialize(attrs = {})
     super()
     @title = nil
@@ -494,6 +502,11 @@ class Post < Cybertrain::Model
     when :user then self.user = value if parent_value__assoc?(value)
     when :creator then self.creator = value if parent_value__assoc?(value)
     when :editor then self.editor = value if parent_value__assoc?(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :badge then self.badge = value if parent_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
+    when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -731,8 +744,8 @@ class Post < Cybertrain::Model
 
   def user
     require_attribute!("user_id")
+    return @user_record if @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id)
     return nil if @user_id.nil?
-    return @user_record if @user_loaded && @user_loaded_key == @user_id
 
     @user_record = User.find_by(id: @user_id)
     @user_loaded = true
@@ -743,8 +756,49 @@ class Post < Cybertrain::Model
   def user=(record)
     raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.user = record
+    record
+  end
+
+  def create_user(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.user = record
+    record
+  end
+
+  def create_user!(attrs = {}, &blk)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.user = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
@@ -756,8 +810,8 @@ class Post < Cybertrain::Model
 
   def creator
     require_attribute!("creator_id")
+    return @creator_record if @creator_loaded && @creator_loaded_key == Cybertrain::Cast.int(@creator_id)
     return nil if @creator_id.nil?
-    return @creator_record if @creator_loaded && @creator_loaded_key == @creator_id
 
     @creator_record = User.find_by(id: @creator_id)
     @creator_loaded = true
@@ -768,8 +822,49 @@ class Post < Cybertrain::Model
   def creator=(record)
     raise ArgumentError, "creator= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:creator_id, record.nil? ? nil : record.id)
+    write_attribute(:creator_id, record.nil? || record.id == 0 ? nil : record.id)
     creator_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_creator__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_creator(attrs = {}, &blk)
+    record = new_creator__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.creator = record
+    record
+  end
+
+  def create_creator(attrs = {}, &blk)
+    record = new_creator__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.creator = record
+    record
+  end
+
+  def create_creator!(attrs = {}, &blk)
+    record = new_creator__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.creator = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_creator
+    reset_creator
+    self.creator
+  end
+
+  def reset_creator
+    @creator_loaded = false
+    @creator_record = nil
+    nil
   end
 
   def creator_preload!(found)
@@ -781,8 +876,8 @@ class Post < Cybertrain::Model
 
   def editor
     require_attribute!("editor_id")
+    return @editor_record if @editor_loaded && @editor_loaded_key == Cybertrain::Cast.int(@editor_id)
     return nil if @editor_id.nil?
-    return @editor_record if @editor_loaded && @editor_loaded_key == @editor_id
 
     @editor_record = User.find_by(id: @editor_id)
     @editor_loaded = true
@@ -793,8 +888,49 @@ class Post < Cybertrain::Model
   def editor=(record)
     raise ArgumentError, "editor= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:editor_id, record.nil? ? nil : record.id)
+    write_attribute(:editor_id, record.nil? || record.id == 0 ? nil : record.id)
     editor_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_editor__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_editor(attrs = {}, &blk)
+    record = new_editor__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.editor = record
+    record
+  end
+
+  def create_editor(attrs = {}, &blk)
+    record = new_editor__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.editor = record
+    record
+  end
+
+  def create_editor!(attrs = {}, &blk)
+    record = new_editor__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.editor = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_editor
+    reset_editor
+    self.editor
+  end
+
+  def reset_editor
+    @editor_loaded = false
+    @editor_record = nil
+    nil
   end
 
   def editor_preload!(found)
@@ -834,15 +970,92 @@ class Post < Cybertrain::Model
 
   def badge
     return @badge_record if @badge_loaded
+    return nil if @id == 0
 
     found = Badge.find_by(owner_type: "Post", owner_id: @id)
     found.owner_preload!(self) unless found.nil?
     found
   end
 
+  def badge=(record)
+    raise ArgumentError, "badge= takes Badge (or nil)" unless record.nil? || record.is_a?(Badge)
+
+    replace_one__assoc("badge", self.badge, record, true)
+    badge_preload!(record)
+  end
+
+  def new_badge__assoc(attrs)
+    rel = BadgeRelation.new("badges").where(owner_type: "Post", owner_id: @id)
+    rel.association_owner!(self, "badge", false)
+    rel.association_inverse!("owner")
+    rel.made__assoc(attrs)
+  end
+
+  def build_badge(attrs = {}, &blk)
+    old = self.badge
+    record = new_badge__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("badge", old, record, false)
+    badge_preload!(record)
+    record
+  end
+
+  def create_badge(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.badge
+    record = new_badge__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("badge", old, record, false)
+    badge_preload!(record)
+    record
+  end
+
+  def create_badge!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.badge
+    record = new_badge__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("badge", old, record, false)
+    badge_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_badge
+    reset_badge
+    self.badge
+  end
+
+  def reset_badge
+    @badge_loaded = false
+    @badge_record = nil
+    nil
+  end
+
   def badge_preload!(found)
     @badge_record = found
     @badge_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "user" then @user_loaded && @user_loaded_key == Cybertrain::Cast.int(@user_id) ? @user_record : nil
+    when "creator" then @creator_loaded && @creator_loaded_key == Cybertrain::Cast.int(@creator_id) ? @creator_record : nil
+    when "editor" then @editor_loaded && @editor_loaded_key == Cybertrain::Cast.int(@editor_id) ? @editor_record : nil
+    when "badge" then @badge_loaded ? @badge_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    when "creator" then creator_preload!(record) if record.nil? || record.is_a?(User)
+    when "editor" then editor_preload!(record) if record.nil? || record.is_a?(User)
+    when "badge" then badge_preload!(record) if record.nil? || record.is_a?(Badge)
+    end
     nil
   end
 
@@ -923,18 +1136,28 @@ class Post < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def note_ids = self.notes.ids
 
-  def collection_delete__assoc(name, id)
+  def notes=(records)
+    self.notes.replace(records)
+  end
+
+  def note_ids=(value)
+    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
-      @comments_preloaded = nil
-    when "notes"
-      NoteRelation.new("notes").where(about_kind: "Post", about_key: @id).where(id: id).update_all(about_key: nil, about_kind: nil)
-      @notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
+    when "notes" then @notes_preloaded = nil
     end
     nil
   end

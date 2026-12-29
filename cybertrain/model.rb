@@ -641,6 +641,7 @@ module Cybertrain
                       validate: true, autosave: false, strict_loading: false, index_errors: false,
                       disable_joins: false, counter_cache: false)
       dependent_line__assoc(name) unless dependent.nil?
+      association_line__assoc(name, :many)
       nil
     end
 
@@ -677,7 +678,10 @@ module Cybertrain
     # @api public
     def self.has_and_belongs_to_many(name, scope = nil, class_name: nil, join_table: nil, foreign_key: nil,
                                      association_foreign_key: nil, validate: true, autosave: false,
-                                     strict_loading: false) = nil
+                                     strict_loading: false)
+      association_line__assoc(name, :many)
+      nil
+    end
 
     # Declares that each record has at most one child: `has_one :profile`
     # reads `Profile.find_by(user_id: id)` (nil when there is none). Read as
@@ -715,6 +719,7 @@ module Cybertrain
                      validate: false, autosave: false, strict_loading: false, disable_joins: false, touch: false,
                      required: false)
       dependent_line__assoc(name) unless dependent.nil?
+      association_line__assoc(name, :one)
       nil
     end
 
@@ -799,6 +804,7 @@ module Cybertrain
                         autosave: false, strict_loading: false)
       dependent_parent_line__assoc(name) unless dependent.nil?
       default_line__assoc(name) unless default.nil?
+      association_line__assoc(name, :parent)
       nil
     end
 
@@ -820,6 +826,7 @@ module Cybertrain
     # @api public
     def self.delegated_type(name, types:, dependent: nil, optional: false)
       dependent_parent_line__assoc(name) unless dependent.nil?
+      association_line__assoc(name, :parent)
       nil
     end
 
@@ -1532,16 +1539,6 @@ module Cybertrain
     # valid?, but not :create or :update, which are the record's own (Rails).
     # @api private
     def associated_context__rule(context) = context == :create || context == :update ? nil : context
-    # The hooks gen writes for `accepts_nested_attributes_for` (D151);
-    # these answer for a model without it.
-    # @api private
-    def validate_nested__nested(context) = nil
-    # @api private
-    def nested_pending__nested? = false
-    # @api private
-    # Whether each was saved: false when a callback of one stopped it.
-    # @api private
-    def save_nested__nested = true
     # The hooks gen writes for has_one_attached / has_many_attached
     # (cybertrain/storage, D166): the files assigned before a save are
     # attached after it, a destroy purges the record's files, and
@@ -1571,33 +1568,18 @@ module Cybertrain
     # @api private
     def nested_records__nested(name) = nil
     # The end of a transaction this record was saved in: what the save
-    # wrote besides the row (nested records, a through's middle rows,
-    # attachments, rich texts) is to be written again after a rollback.
-    # @api private
-    def settle_nested__nested(committed) = nil
-    # @api private
-    def settle_collections__assoc(committed) = nil
+    # wrote besides the row (attachments, rich texts; settle_targets__assoc
+    # for associations) is to be written again after a rollback.
     # @api private
     def settle_attachments__storage(committed) = nil
     # @api private
     def settle_rich_texts__text(committed) = nil
-    # The hooks gen writes for writing associations (D152): `<<` and
-    # `delete` on an association's relation, and the middle rows a new
-    # record's has_many :through writes when it is saved.
+    # What gen writes for a has_many :through that is written (D152): the row
+    # between this record and the one with the id.
     # @api private
     def collection_add__assoc(name, id)
       raise ArgumentError, "#{model_name} has no association #{name} to add to"
     end
-
-    # @api private
-    def collection_delete__assoc(name, id)
-      raise ArgumentError, "#{model_name} has no association #{name} to delete from"
-    end
-
-    # @api private
-    def collections_pending__assoc? = false
-    # @api private
-    def save_collections__assoc = nil
 
     # Whether write_attribute hands a value given under a belongs_to's name
     # to its writer (docs/design.md D230): a record, which the writer
@@ -1605,6 +1587,17 @@ module Cybertrain
     # ignored as an unknown name's value is.
     # @api private
     def parent_value__assoc?(value) = value.nil? || value.is_a?(Cybertrain::Model)
+
+    # The same of a has_many's: a list of records. Without a list there is
+    # nothing it could mean, so nil is not ignored.
+    # @api private
+    def records_value__assoc?(value)
+      case value
+      when nil, Cybertrain::Relation then true
+      when Array then value.all? { |given| given.is_a?(Cybertrain::Model) }
+      else false
+      end
+    end
 
     # Calls block number index of the model's `validates_each` calls (the
     # :each Validator's rule).
@@ -1713,7 +1706,9 @@ module Cybertrain
     def initialize
       @id = 0
       @persisted = false
-      @kept_id__write = false
+      # The id a new record was given, which a rollback leaves it.
+      @kept_id__write = 0
+      @destroyed__record = false
       # Made on first use: a page that lists loaded records never validates
       # them, and an Errors (with its Hash and seed Array) per record was a
       # few dozen allocations per request.
@@ -1731,9 +1726,18 @@ module Cybertrain
       # another record took this one with it ("" for none).
       @destroying__callbacks = false
       @destroyed_by__assoc = ""
-      # Built through a parent's nested attributes (D151): its foreign key
-      # is the parent's to fill in at the save.
-      @nested_owned__nested = false
+      # Associations (cybertrain/model/association_writes.rb): the records
+      # held for has_manys, nil until there is one; whether this record or
+      # one it belongs with was given and is to be saved with the other;
+      # whether it is to be destroyed; and what is running.
+      @targets__assoc = nil
+      @linked__assoc = false
+      @marked__assoc = false
+      @saving__assoc = false
+      @validating__assoc = false
+      @asking__assoc = false
+      @owned__assoc = false
+      @assigned__assoc = nil
       # The columns whose last assigned value was malformed, and those whose
       # stored cell could not be read (D188).
       @malformed_names__cast = Model::NO_COLUMNS
@@ -1744,17 +1748,6 @@ module Cybertrain
       @kept_values__rule = nil
       @unreadable_names__cast = Model::NO_COLUMNS
     end
-
-    # Marks a record built through a parent's `<name>_attributes` (D151):
-    # validation leaves its foreign key to the parent's save.
-    # @api private
-    def nested_owned__nested!
-      @nested_owned__nested = true
-      nil
-    end
-
-    # @api private
-    def nested_owned__nested? = @nested_owned__nested
 
     # Whether the belongs_to over `_key` has a scope and shows no parent for
     # a key that is not saved yet; of a model with one, the generated class's.
@@ -2005,7 +1998,8 @@ module Cybertrain
         @malformed_rejected__cast = false
       end
       @id = 0
-      @kept_id__write = false
+      @kept_id__write = 0
+      @destroyed__record = false
       @errors = nil
       @validation_context = nil
       @kept_values__rule = nil
@@ -2016,7 +2010,11 @@ module Cybertrain
       @enlists__transaction = false
       @destroying__callbacks = false
       @destroyed_by__assoc = ""
-      @nested_owned__nested = false
+      forget_targets__assoc
+      @saving__assoc = false
+      @validating__assoc = false
+      @asking__assoc = false
+      @owned__assoc = false
       start_copy__record
       copied__callbacks
       @persisted = false
@@ -2108,14 +2106,6 @@ module Cybertrain
       nil
     end
 
-    # Has the INSERT write this new record's id, which it leaves to the
-    # database otherwise (Relation#build_given_id__write).
-    # @api private
-    def keep_id__write
-      @kept_id__write = true
-      nil
-    end
-
     def mark_persisted!
       @persisted = true
       nil
@@ -2128,10 +2118,20 @@ module Cybertrain
       @persisted
     end
 
-    # @return [Boolean] the opposite of {#persisted?}
+    # @return [Boolean] whether {#destroy} or {#destroy!} removed the record's
+    #   row
+    # @api public
+    def destroyed? = @destroyed__record
+
+    # {#destroyed?}, which a column `destroyed` has another answer to.
+    # @api private
+    def destroyed__record? = @destroyed__record
+
+    # @return [Boolean] whether the record has no row yet; false for one that
+    #   {#destroy} removed, as in Rails
     # @api public
     def new_record?
-      !@persisted
+      !@persisted && !@destroyed__record
     end
 
     # The id as a String, what route helpers put in a URL (`"0"` for a new
@@ -2226,7 +2226,7 @@ module Cybertrain
       end
       run_custom_validations(ctx)
       @kept_values__rule = nil
-      validate_nested__nested(ctx)
+      validate_unlined__assoc(ctx)
       add_malformed_errors__cast
       errors.empty?
     end
@@ -2285,21 +2285,16 @@ module Cybertrain
     # What a save came to: :saved, :invalid, or :stopped by a callback.
     # @api private
     def save_outcome__callbacks(context, validate)
+      # As in Rails, a destroyed record is not saved again.
+      return :stopped if @destroyed__record
+
       table = callbacks_of_record
+      # With others that were given to it, in one transaction (D152).
+      return linked_outcome__assoc(table, context, validate) if @linked__assoc
       return save_with_callbacks(table, context, validate) if table.transactional_callbacks?
       return :invalid if validate && !valid?(context)
 
-      pending = nested_pending__nested? || collections_pending__assoc?
-      return write_outcome__callbacks(table) unless pending
-
-      # The nested records are written in the parent's transaction (D151):
-      # a child that fails rolls the parent's row back too, and both are put
-      # back as they were.
-      enlist__transaction!
-      return write_outcome__callbacks(table) if Cybertrain::DB.in_transaction?
-
-      upload_attachments__storage
-      transaction_outcome__callbacks(false) { write_outcome__callbacks(table) }
+      write_outcome__callbacks(table)
     end
 
     # The block's outcome, in a transaction rolled back unless it is :saved.
@@ -2348,6 +2343,9 @@ module Cybertrain
 
     # @api private
     def write_outcome__callbacks(table)
+      # A callback may give it one to save with it.
+      return linked_write__assoc(table) if @linked__assoc || table.transactional_callbacks?
+
       run_event__callbacks(table, :save) == :done ? :saved : :stopped
     end
 
@@ -2583,6 +2581,8 @@ module Cybertrain
     # @raise [ForbiddenAttributesError] for parameters nothing permitted
     # @api public
     def update(attrs)
+      return update_rows__assoc?(attrs, false) if @persisted && writes_rows__assoc?(attrs)
+
       assign_attributes(attrs)
       save
     end
@@ -2596,6 +2596,8 @@ module Cybertrain
     # @raise [UnknownAttributeError] for a name the model has no writer for
     # @api public
     def update!(attrs)
+      return update_rows__assoc?(attrs, true) if @persisted && writes_rows__assoc?(attrs)
+
       assign_attributes(attrs)
       save!
     end
@@ -2834,6 +2836,8 @@ module Cybertrain
       statement = statement_name__sql("Destroy")
       Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
       @persisted = false
+      @destroyed__record = true
+      note_write__transaction(Model::ROW_GONE)
       nil
     end
 
@@ -2926,16 +2930,18 @@ module Cybertrain
       reset_attributes__attribute
       @missing_columns = Model::NO_COLUMNS
       reset_association_caches
+      forget_targets__assoc
       loaded__callbacks
       self
     end
 
     # Records are equal when they are the same model and the same saved row.
-    # Two unsaved records are never equal, not even a record to itself.
+    # An unsaved record is equal to itself alone.
     # @param other [Object]
     # @return [Boolean]
     # @api public
     def ==(other)
+      return true if equal?(other)
       return false unless other.is_a?(Model)
       @id != 0 && @id == other.id && model_name == other.model_name
     end
@@ -3152,8 +3158,7 @@ module Cybertrain
 
     # @api private
     def settle__transaction(committed)
-      settle_nested__nested(committed)
-      settle_collections__assoc(committed)
+      settle_targets__assoc(committed)
       settle_attachments__storage(committed)
       settle_rich_texts__text(committed)
       nil
@@ -3190,10 +3195,12 @@ module Cybertrain
     def restore__transaction(action, entered_new)
       if entered_new
         @persisted = false
-        @id = 0
+        @destroyed__record = false
+        @id = @kept_id__write
         changes_rolled_back__dirty
       elsif action == "destroy" || action == Model::ROW_GONE
         @persisted = true
+        @destroyed__record = false
       elsif action == "update"
         changes_rolled_back__dirty
       end
@@ -3259,14 +3266,13 @@ module Cybertrain
     end
 
     def save_body__callbacks(table)
+      save_unlined__assoc(true)
       written = run_event__callbacks(table, @persisted ? :update : :create)
       return :refused if written == :refused
 
       # Not without a row: an around_create that did not yield.
       if @persisted
-        return :refused unless save_nested__nested
-
-        save_collections__assoc
+        save_unlined__assoc(false)
         save_attachments__storage
         save_rich_texts__text
       end
@@ -3314,6 +3320,7 @@ module Cybertrain
       end
       stale_unless_one__lock(deleted, lock, was, "destroy") unless lock == ""
       @persisted = false
+      @destroyed__record = true
       purge_attachments__storage
       delete_rich_texts__text
       note_write__transaction(deleted == 0 ? Model::ROW_GONE : "destroy")
@@ -3327,7 +3334,10 @@ module Cybertrain
       write_attribute(:created_at, now) if column?("created_at") && read_attribute(:created_at).nil?
       write_attribute(:updated_at, now) if column?("updated_at") && read_attribute(:updated_at).nil?
       row = to_row
-      kept = @kept_id__write && @id != 0
+      # The id it was given, as Rails keeps it; the database makes one for
+      # the others.
+      kept = @id != 0
+      @kept_id__write = @id
       row["id"] = @id if kept
       marks = Array.new(row.size) { "?" }
       columns = row.keys.map { |k| Cybertrain::DB::Dialect.quote_ident(k) }
@@ -3346,7 +3356,6 @@ module Cybertrain
         c.last_insert_id
       end
       @id = new_id unless kept
-      @kept_id__write = false
       @persisted = true
       @malformed_names__cast = Model::NO_COLUMNS
       @number_inputs__cast = NumberInput::NONE
@@ -3451,6 +3460,8 @@ require "cybertrain/model/bulk_writes"
 require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
+require "cybertrain/model/association_target"
+require "cybertrain/model/association_writes"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 

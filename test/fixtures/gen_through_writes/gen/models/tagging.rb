@@ -8,6 +8,7 @@ class TaggingRelation < Cybertrain::Relation
   def same_relation = TaggingRelation.new(@table)
   def build_record(attrs) = Tagging.new(attrs)
   def record_class_name = "Tagging"
+  def typed_record__assoc(record) = record.is_a?(Tagging) ? record : nil
   def check_include(path) = TaggingRelation.check_include_path(path)
   def join_through(path, kind) = TaggingRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -193,6 +194,8 @@ class Tagging < Cybertrain::Model
     @tag_id
   end
 
+  association_link__assoc("post", :parent, "post_id", null: false, validate: false)
+  association_link__assoc("tag", :parent, "tag_id", null: false, validate: false)
   validates_foreign_key :post_id
   validates_foreign_key :tag_id
 
@@ -451,8 +454,49 @@ class Tagging < Cybertrain::Model
   def post=(record)
     raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
 
-    write_attribute(:post_id, record.nil? ? nil : record.id)
+    write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_post__assoc(attrs)
+    rel = PostRelation.new("posts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_post(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.post = record
+    record
+  end
+
+  def create_post(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.post = record
+    record
+  end
+
+  def create_post!(attrs = {}, &blk)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.post = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_post
+    reset_post
+    self.post
+  end
+
+  def reset_post
+    @post_loaded = false
+    @post_record = nil
+    nil
   end
 
   def post_preload!(found)
@@ -475,14 +519,70 @@ class Tagging < Cybertrain::Model
   def tag=(record)
     raise ArgumentError, "tag= takes Tag (or nil)" unless record.nil? || record.is_a?(Tag)
 
-    write_attribute(:tag_id, record.nil? ? nil : record.id)
+    write_attribute(:tag_id, record.nil? || record.id == 0 ? nil : record.id)
     tag_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_tag__assoc(attrs)
+    rel = TagRelation.new("tags")
+    rel.made__assoc(attrs)
+  end
+
+  def build_tag(attrs = {}, &blk)
+    record = new_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.tag = record
+    record
+  end
+
+  def create_tag(attrs = {}, &blk)
+    record = new_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.tag = record
+    record
+  end
+
+  def create_tag!(attrs = {}, &blk)
+    record = new_tag__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.tag = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_tag
+    reset_tag
+    self.tag
+  end
+
+  def reset_tag
+    @tag_loaded = false
+    @tag_record = nil
+    nil
   end
 
   def tag_preload!(found)
     @tag_record = found
     @tag_loaded = true
     @tag_loaded_key = @tag_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "post" then @post_loaded && @post_loaded_key == @post_id ? @post_record : nil
+    when "tag" then @tag_loaded && @tag_loaded_key == @tag_id ? @tag_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "post" then post_preload!(record) if record.nil? || record.is_a?(Post)
+    when "tag" then tag_preload!(record) if record.nil? || record.is_a?(Tag)
+    end
     nil
   end
 

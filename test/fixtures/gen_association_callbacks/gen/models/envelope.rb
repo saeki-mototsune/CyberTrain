@@ -156,6 +156,7 @@ class Envelope < ApplicationRecord
     @content_id
   end
 
+  association_link__assoc("content", :parent, "content_id", validate: false)
   validates_foreign_key :content_id
   validates_foreign_key :content_type
 
@@ -400,11 +401,11 @@ class Envelope < ApplicationRecord
   def content
     require_attribute!("content_type")
     require_attribute!("content_id")
+    return @content_record if @content_loaded && @content_loaded_key == Cybertrain::Cast.int(@content_id) && @content_loaded_type == Cybertrain::Cast.str(@content_type)
     return nil if @content_type.nil? || @content_id.nil?
     type = Cybertrain::Cast.str(@content_type)
     key = Cybertrain::Cast.int(@content_id)
     return nil if type == ""
-    return @content_record if @content_loaded && @content_loaded_key == key && @content_loaded_type == type
 
     unless type == "Letter"
       message = "content_type #{type.inspect} is not Letter (the models that declare as: :content)"
@@ -427,7 +428,7 @@ class Envelope < ApplicationRecord
       @content_id = nil
     when Letter
       @content_type = "Letter"
-      @content_id = record.id
+      @content_id = record.id == 0 ? nil : record.id
     else
       message = "content= takes Letter (or nil)"
       raise ArgumentError, message
@@ -436,6 +437,18 @@ class Envelope < ApplicationRecord
     @content_loaded = true
     @content_loaded_type = Cybertrain::Cast.str(@content_type)
     @content_loaded_key = Cybertrain::Cast.int(@content_id)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_content
+    reset_content
+    self.content
+  end
+
+  def reset_content
+    @content_loaded = false
+    @content_record = nil
     nil
   end
 
@@ -444,6 +457,23 @@ class Envelope < ApplicationRecord
     @content_loaded = true
     @content_loaded_type = Cybertrain::Cast.str(@content_type)
     @content_loaded_key = Cybertrain::Cast.int(@content_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "content" then @content_loaded && @content_loaded_key == Cybertrain::Cast.int(@content_id) && @content_loaded_type == Cybertrain::Cast.str(@content_type) ? @content_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "content"
+      case record
+      when nil then content_preload!(record)
+      when Letter then content_preload!(record)
+      end
+    end
     nil
   end
 

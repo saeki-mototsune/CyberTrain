@@ -8,6 +8,7 @@ class SlotRelation < Cybertrain::Relation
   def same_relation = SlotRelation.new(@table)
   def build_record(attrs) = Slot.new(attrs)
   def record_class_name = "Slot"
+  def typed_record__assoc(record) = record.is_a?(Slot) ? record : nil
   def check_include(path) = SlotRelation.check_include_path(path)
   def join_through(path, kind) = SlotRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -158,6 +159,7 @@ class Slot < Cybertrain::Model
     @minutes
   end
 
+  association_link__assoc("event", :parent, "event_id", null: false, validate: false)
   validates_foreign_key :event_id
 
   def initialize(attrs = {})
@@ -451,14 +453,68 @@ class Slot < Cybertrain::Model
   def event=(record)
     raise ArgumentError, "event= takes Event (or nil)" unless record.nil? || record.is_a?(Event)
 
-    write_attribute(:event_id, record.nil? ? nil : record.id)
+    write_attribute(:event_id, record.nil? || record.id == 0 ? nil : record.id)
     event_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_event__assoc(attrs)
+    rel = EventRelation.new("events")
+    rel.made__assoc(attrs)
+  end
+
+  def build_event(attrs = {}, &blk)
+    record = new_event__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.event = record
+    record
+  end
+
+  def create_event(attrs = {}, &blk)
+    record = new_event__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.event = record
+    record
+  end
+
+  def create_event!(attrs = {}, &blk)
+    record = new_event__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.event = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_event
+    reset_event
+    self.event
+  end
+
+  def reset_event
+    @event_loaded = false
+    @event_record = nil
+    nil
   end
 
   def event_preload!(found)
     @event_record = found
     @event_loaded = true
     @event_loaded_key = @event_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "event" then @event_loaded && @event_loaded_key == @event_id ? @event_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "event" then event_preload!(record) if record.nil? || record.is_a?(Event)
+    end
     nil
   end
 

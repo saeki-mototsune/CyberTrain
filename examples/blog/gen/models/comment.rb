@@ -8,6 +8,7 @@ class CommentRelation < Cybertrain::Relation
   def same_relation = CommentRelation.new(@table)
   def build_record(attrs) = Comment.new(attrs)
   def record_class_name = "Comment"
+  def typed_record__assoc(record) = record.is_a?(Comment) ? record : nil
   def check_include(path) = CommentRelation.check_include_path(path)
   def join_through(path, kind) = CommentRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -174,6 +175,7 @@ class Comment < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("article", :parent, "article_id", null: false, validate: false)
   validates_foreign_key :article_id
 
   def initialize(attrs = {})
@@ -552,14 +554,68 @@ class Comment < ApplicationRecord
   def article=(record)
     raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
 
-    write_attribute(:article_id, record.nil? ? nil : record.id)
+    write_attribute(:article_id, record.nil? || record.id == 0 ? nil : record.id)
     article_preload!(record)
+    linked__assoc! unless record.nil? || record.persisted?
+  end
+
+  def new_article__assoc(attrs)
+    rel = ArticleRelation.new("articles")
+    rel.made__assoc(attrs)
+  end
+
+  def build_article(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    self.article = record
+    record
+  end
+
+  def create_article(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    self.article = record
+    record
+  end
+
+  def create_article!(attrs = {}, &blk)
+    record = new_article__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    self.article = record
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_article
+    reset_article
+    self.article
+  end
+
+  def reset_article
+    @article_loaded = false
+    @article_record = nil
+    nil
   end
 
   def article_preload!(found)
     @article_record = found
     @article_loaded = true
     @article_loaded_key = @article_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "article" then @article_loaded && @article_loaded_key == @article_id ? @article_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "article" then article_preload!(record) if record.nil? || record.is_a?(Article)
+    end
     nil
   end
 

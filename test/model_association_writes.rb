@@ -63,7 +63,7 @@ test "build and create on an association start from its key, and on any where it
   assert built.new_record?
   made = post.comments.create(body: "c")
   assert made.persisted?
-  assert_equal ["c"], post.comments.to_a.map { |c| c.body.to_s }
+  assert_equal ["c", "b"], post.comments.to_a.map { |c| c.body.to_s }
   bad = post.comments.create(body: "")
   refute bad.persisted?
   assert_equal ["Body can't be blank"], bad.errors.full_messages
@@ -85,8 +85,6 @@ test "<< on a has_many sets the key and saves; delete follows dependent:" do
   assert_equal [n.id], post.note_ids
   post.notes.delete(n)
   assert_nil Note.find(n.id).post_id
-  msg = assert_raises("ArgumentError") { Post.new(title: "x").comments << Comment.new(body: "y") }
-  assert_equal "comments <<: the Post is not saved yet; save it first", msg
 end
 
 test "tag_ids= on a saved post writes the taggings at once: removes, keeps, adds" do

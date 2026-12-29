@@ -303,6 +303,8 @@ class Shop < Cybertrain::Model
   validates :reserve, numericality: { greater_than: -1.0e+20, less_than: 1.0e+20 }, allow_nil: true
   model_concern_insert_done
 
+  association_link__assoc("posts", :many, "shop_id", back: "shop", null: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -581,6 +583,8 @@ class Shop < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :posts then self.posts.replace(value) if records_value__assoc?(value)
+    when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -1390,13 +1394,17 @@ class Shop < Cybertrain::Model
 
   def post_ids = self.posts.ids
 
-  def collection_delete__assoc(name, id)
+  def posts=(records)
+    self.posts.replace(records)
+  end
+
+  def post_ids=(value)
+    self.posts.replace(PostRelation.new("posts").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "posts"
-      PostRelation.new("posts").where(shop_id: @id).where(id: id).update_all(shop_id: nil)
-      @posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "posts" then @posts_preloaded = nil
     end
     nil
   end

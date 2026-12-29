@@ -277,6 +277,10 @@ class Room < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("memberships", :many, "room_id", back: "room", null: false, dependent: :delete_all)
+  association_link__assoc("messages", :many, "room_id", back: "room", null: false, dependent: :delete_all, counter: "messages_count")
+  association_link__assoc("users", :through, "")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -302,10 +306,6 @@ class Room < ApplicationRecord
     @memberships_preloaded = nil
     @messages_preloaded = nil
     @users_preloaded = nil
-    @users__ids_pending = Array.new(0) { 0 }
-    @users__ids_replace = false
-    @users__ids_undone = nil
-    @users__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -329,10 +329,6 @@ class Room < ApplicationRecord
     @memberships_preloaded = nil
     @messages_preloaded = nil
     @users_preloaded = nil
-    @users__ids_pending = Array.new(0) { 0 }
-    @users__ids_replace = false
-    @users__ids_undone = nil
-    @users__ids_undone_replace = false
     nil
   end
 
@@ -395,7 +391,12 @@ class Room < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :user_ids then assign_user_ids__assoc(value)
+    when :memberships then self.memberships.replace(value) if records_value__assoc?(value)
+    when :messages then self.messages.replace(value) if records_value__assoc?(value)
+    when :users then self.users.replace(value) if records_value__assoc?(value)
+    when :membership_ids then self.membership_ids = value
+    when :message_ids then self.message_ids = value
+    when :user_ids then self.user_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -807,40 +808,32 @@ class Room < ApplicationRecord
 
   def membership_ids = self.memberships.ids
 
+  def memberships=(records)
+    self.memberships.replace(records)
+  end
+
+  def membership_ids=(value)
+    self.memberships.replace(MembershipRelation.new("memberships").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def message_ids = self.messages.ids
 
-  def user_ids
-    return @users__ids_pending.dup if @id == 0 || @users__ids_replace
+  def messages=(records)
+    self.messages.replace(records)
+  end
 
-    self.users.ids
+  def message_ids=(value)
+    self.messages.replace(MessageRelation.new("messages").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def user_ids = self.users.ids
+
+  def users=(records)
+    self.users.replace(records)
   end
 
   def user_ids=(value)
-    assign_user_ids__assoc(value)
-  end
-
-  def assign_user_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @users__ids_pending = wanted
-      @users__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_users__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_users__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_users__assoc(wanted)
-    current = MembershipRelation.new("memberships").where(room_id: @id).pluck_int(:user_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    MembershipRelation.new("memberships").where(room_id: @id).where(user_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_users__assoc(x) unless current.include?(x) }
-    @users_preloaded = nil
-    nil
+    self.users.replace(UserRelation.new("users").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_users__assoc(id)
@@ -852,67 +845,35 @@ class Room < ApplicationRecord
     nil
   end
 
+  def unlink_users__assoc(ids, destroying)
+    rows = MembershipRelation.new("memberships").where(room_id: @id).where(user_id: ids)
+    @users_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "users"
-      if @id == 0
-        @users__ids_pending << id unless @users__ids_pending.include?(id)
-      else
-        add_users__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "users" then add_users__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "memberships"
-      MembershipRelation.new("memberships").where(room_id: @id).where(id: id).delete_all
-      @memberships_preloaded = nil
-    when "messages"
-      MessageRelation.new("messages").where(room_id: @id).where(id: id).delete_all
-      @messages_preloaded = nil
-    when "users"
-      if @id == 0
-        @users__ids_pending.delete(id)
-      else
-        MembershipRelation.new("memberships").where(room_id: @id).where(user_id: id).delete_all
-      end
-      @users_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "users" then unlink_users__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @users__ids_replace || !@users__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @users__ids_replace
-      replace_users__assoc(@users__ids_pending)
-    else
-      @users__ids_pending.each { |x| add_users__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "memberships" then @memberships_preloaded = nil
+    when "messages" then @messages_preloaded = nil
+    when "users" then @users_preloaded = nil
     end
-    if tracked__transaction?
-      @users__ids_undone = @users__ids_undone.nil? ? @users__ids_pending : @users__ids_undone + @users__ids_pending
-      @users__ids_undone_replace = true if @users__ids_replace
-    end
-    @users__ids_pending = Array.new(0) { 0 }
-    @users__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @users__ids_undone.nil?
-      @users__ids_pending = @users__ids_undone + @users__ids_pending unless committed
-      @users__ids_replace = true if @users__ids_undone_replace && !committed
-    end
-    @users__ids_undone = nil
-    @users__ids_undone_replace = false
     nil
   end
 end

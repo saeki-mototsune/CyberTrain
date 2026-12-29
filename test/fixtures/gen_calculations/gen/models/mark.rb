@@ -8,6 +8,7 @@ class MarkRelation < Cybertrain::Relation
   def same_relation = MarkRelation.new(@table)
   def build_record(attrs) = Mark.new(attrs)
   def record_class_name = "Mark"
+  def typed_record__assoc(record) = record.is_a?(Mark) ? record : nil
   def check_include(path) = MarkRelation.check_include_path(path)
   def join_through(path, kind) = MarkRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -168,6 +169,7 @@ class Mark < Cybertrain::Model
     @count_all
   end
 
+  association_link__assoc("markable", :parent, "markable_id", null: false, validate: false)
   validates_foreign_key :markable_id
   validates_foreign_key :markable_type
 
@@ -452,11 +454,11 @@ class Mark < Cybertrain::Model
   def markable
     require_attribute!("markable_type")
     require_attribute!("markable_id")
+    return @markable_record if @markable_loaded && @markable_loaded_key == @markable_id && @markable_loaded_type == Cybertrain::Cast.str(@markable_type)
     return nil if @markable_type.nil?
     type = Cybertrain::Cast.str(@markable_type)
     key = @markable_id
     return nil if type == ""
-    return @markable_record if @markable_loaded && @markable_loaded_key == key && @markable_loaded_type == type
 
     unless type == "Author"
       message = "markable_type #{type.inspect} is not Author (the models that declare as: :markable)"
@@ -488,6 +490,18 @@ class Mark < Cybertrain::Model
     @markable_loaded = true
     @markable_loaded_type = Cybertrain::Cast.str(@markable_type)
     @markable_loaded_key = Cybertrain::Cast.int(@markable_id)
+    linked__assoc! unless record.nil? || record.persisted?
+    nil
+  end
+
+  def reload_markable
+    reset_markable
+    self.markable
+  end
+
+  def reset_markable
+    @markable_loaded = false
+    @markable_record = nil
     nil
   end
 
@@ -496,6 +510,23 @@ class Mark < Cybertrain::Model
     @markable_loaded = true
     @markable_loaded_type = Cybertrain::Cast.str(@markable_type)
     @markable_loaded_key = @markable_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "markable" then @markable_loaded && @markable_loaded_key == @markable_id && @markable_loaded_type == Cybertrain::Cast.str(@markable_type) ? @markable_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "markable"
+      case record
+      when nil then markable_preload!(record)
+      when Author then markable_preload!(record)
+      end
+    end
     nil
   end
 

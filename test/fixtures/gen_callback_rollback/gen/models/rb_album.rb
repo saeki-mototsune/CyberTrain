@@ -310,6 +310,11 @@ class RbAlbum < Cybertrain::Model
     @stock
   end
 
+  association_link__assoc("rb_tracks", :many, "rb_album_id", back: "rb_album", null: false, dependent: :destroy, autosave: :all)
+  association_link__assoc("rb_cover", :one, "rb_album_id", back: "rb_album", null: false, autosave: :all)
+  association_link__assoc("rb_taggings", :many, "rb_album_id", back: "rb_album", null: false)
+  association_link__assoc("rb_genres", :through, "")
+
   def initialize(attrs = {})
     super()
     @title = ""
@@ -328,21 +333,6 @@ class RbAlbum < Cybertrain::Model
     @rb_cover_record = nil
     @rb_taggings_preloaded = nil
     @rb_genres_preloaded = nil
-    @busy__nested = false
-    @rb_tracks__nested = Array.new(0) { RbTrack.new }
-    @rb_tracks__nested_destroy = Array.new(0) { RbTrack.new }
-    @rb_tracks__nested_saved = nil
-    @rb_tracks__nested_destroyed = nil
-    @rb_cover__nested = Array.new(0) { RbCover.new }
-    @rb_cover__nested_destroy = Array.new(0) { RbCover.new }
-    @rb_cover__nested_saved = nil
-    @rb_cover__nested_destroyed = nil
-    @rb_cover__nested_replaced = Array.new(0) { RbCover.new }
-    @rb_cover__nested_unlinked = nil
-    @rb_genres__ids_pending = Array.new(0) { 0 }
-    @rb_genres__ids_replace = false
-    @rb_genres__ids_undone = nil
-    @rb_genres__ids_undone_replace = false
     @sleeve__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @sleeve__assigned = false
     @sleeve__undone = nil
@@ -368,21 +358,6 @@ class RbAlbum < Cybertrain::Model
     @rb_cover_record = nil
     @rb_taggings_preloaded = nil
     @rb_genres_preloaded = nil
-    @busy__nested = false
-    @rb_tracks__nested = Array.new(0) { RbTrack.new }
-    @rb_tracks__nested_destroy = Array.new(0) { RbTrack.new }
-    @rb_tracks__nested_saved = nil
-    @rb_tracks__nested_destroyed = nil
-    @rb_cover__nested = Array.new(0) { RbCover.new }
-    @rb_cover__nested_destroy = Array.new(0) { RbCover.new }
-    @rb_cover__nested_saved = nil
-    @rb_cover__nested_destroyed = nil
-    @rb_cover__nested_replaced = Array.new(0) { RbCover.new }
-    @rb_cover__nested_unlinked = nil
-    @rb_genres__ids_pending = Array.new(0) { 0 }
-    @rb_genres__ids_replace = false
-    @rb_genres__ids_undone = nil
-    @rb_genres__ids_undone_replace = false
     @sleeve__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @sleeve__assigned = false
     @sleeve__undone = nil
@@ -430,7 +405,13 @@ class RbAlbum < Cybertrain::Model
     when :stock then @stock = Cybertrain::Cast.int_or_nil(value)
     when :rb_tracks_attributes then assign_rb_tracks_attributes__nested(value)
     when :rb_cover_attributes then assign_rb_cover_attributes__nested(value)
-    when :rb_genre_ids then assign_rb_genre_ids__assoc(value)
+    when :rb_tracks then self.rb_tracks.replace(value) if records_value__assoc?(value)
+    when :rb_cover then self.rb_cover = value if parent_value__assoc?(value)
+    when :rb_taggings then self.rb_taggings.replace(value) if records_value__assoc?(value)
+    when :rb_genres then self.rb_genres.replace(value) if records_value__assoc?(value)
+    when :rb_track_ids then self.rb_track_ids = value
+    when :rb_tagging_ids then self.rb_tagging_ids = value
+    when :rb_genre_ids then self.rb_genre_ids = value
     when :notes then self.notes = Cybertrain::Cast.str(value)
     when :sleeve then self.sleeve = Cybertrain::Storage.attachable_of(value)
     else unknown_attribute__write!(name)
@@ -642,9 +623,9 @@ class RbAlbum < Cybertrain::Model
     rel = RbTrackRelation.new("rb_tracks").where(rb_album_id: @id)
     rel.association_owner!(self, "rb_tracks", false)
     rel.association_inverse!("rb_album")
-    return rel if @rb_tracks_preloaded.nil?
+    return rel.autosaved__assoc if @rb_tracks_preloaded.nil?
 
-    rel.preloaded(@rb_tracks_preloaded)
+    rel.preloaded(@rb_tracks_preloaded).autosaved__assoc
   end
 
   def rb_tracks_preload!(records)
@@ -654,15 +635,78 @@ class RbAlbum < Cybertrain::Model
 
   def rb_cover
     return @rb_cover_record if @rb_cover_loaded
+    return nil if @id == 0
 
     found = RbCover.find_by(rb_album_id: @id)
-    found.rb_album_preload!(self) unless found.nil?
+    unless found.nil?
+      found.rb_album_preload!(self)
+      linked__assoc!
+    end
+    rb_cover_preload!(found)
     found
+  end
+
+  def rb_cover=(record)
+    raise ArgumentError, "rb_cover= takes RbCover (or nil)" unless record.nil? || record.is_a?(RbCover)
+
+    replace_one__assoc("rb_cover", self.rb_cover, record, true)
+    rb_cover_preload!(record)
+  end
+
+  def new_rb_cover__assoc(attrs)
+    rel = RbCoverRelation.new("rb_covers").where(rb_album_id: @id)
+    rel.association_owner!(self, "rb_cover", false)
+    rel.association_inverse!("rb_album")
+    rel.made__assoc(attrs)
+  end
+
+  def build_rb_cover(attrs = {}, &blk)
+    old = self.rb_cover
+    record = new_rb_cover__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    replace_one__assoc("rb_cover", old, record, false)
+    rb_cover_preload!(record)
+    record
+  end
+
+  def create_rb_cover(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.rb_cover
+    record = new_rb_cover__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    record.save
+    replace_one__assoc("rb_cover", old, record, false)
+    rb_cover_preload!(record)
+    record
+  end
+
+  def create_rb_cover!(attrs = {}, &blk)
+    check_saved__assoc!
+    old = self.rb_cover
+    record = new_rb_cover__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = record.save
+    replace_one__assoc("rb_cover", old, record, false)
+    rb_cover_preload!(record)
+    record.created__assoc!(saved)
+    record
+  end
+
+  def reload_rb_cover
+    reset_rb_cover
+    self.rb_cover
+  end
+
+  def reset_rb_cover
+    @rb_cover_loaded = false
+    @rb_cover_record = nil
+    nil
   end
 
   def rb_cover_preload!(found)
     @rb_cover_record = found
     @rb_cover_loaded = true
+    linked__assoc! unless found.nil?
     nil
   end
 
@@ -691,6 +735,19 @@ class RbAlbum < Cybertrain::Model
 
   def rb_genres_preload!(records)
     @rb_genres_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "rb_cover" then @rb_cover_loaded ? @rb_cover_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "rb_cover" then rb_cover_preload!(record) if record.nil? || record.is_a?(RbCover)
+    end
     nil
   end
 
@@ -849,23 +906,13 @@ class RbAlbum < Cybertrain::Model
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
         next if Cybertrain::Model.nested_destroy?(attrs)
-        rec = RbTrack.new(Cybertrain::Model.nested_assignable(attrs))
-        rec.nested_owned__nested!
-        rec.write_attribute(:rb_album_id, @id)
-        rec.rb_album_preload!(self)
-        @rb_tracks__nested << rec
-      else
-        found = @id == 0 ? Array.new(0) { RbTrack.new } : RbTrackRelation.new("rb_tracks").where(rb_album_id: @id).where(id: id).to_a
-        Cybertrain::Model.nested_not_found!("RbTrack", id, "RbAlbum", @id) if found.empty?
-        rec = found[0]
-        rec.rb_album_preload!(self)
-        if Cybertrain::Model.nested_destroy?(attrs)
-          @rb_tracks__nested_destroy << rec
-          next
-        end
-        rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-        @rb_tracks__nested << rec
+        self.rb_tracks.build(Cybertrain::Model.nested_assignable(attrs))
+        next
       end
+      rec = self.rb_tracks.nested_row__assoc(id)
+      Cybertrain::Model.nested_not_found!("RbTrack", id, "RbAlbum", @id) if rec.nil?
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
+      rec.mark_for_destruction if Cybertrain::Model.nested_destroy?(attrs)
     end
     nil
   end
@@ -873,112 +920,18 @@ class RbAlbum < Cybertrain::Model
   def assign_rb_cover_attributes__nested(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
-    current = @id == 0 ? Array.new(0) { RbCover.new } : RbCoverRelation.new("rb_covers").where(rb_album_id: @id).to_a
-    if id != 0
-      if current.empty? || current[0].id != id
-        Cybertrain::Model.nested_not_found!("RbCover", id, "RbAlbum", @id)
-      end
-      rec = current[0]
-      rec.rb_album_preload!(self)
-      if Cybertrain::Model.nested_destroy?(attrs)
-        @rb_cover__nested_destroy << rec
-        return nil
-      end
+    rec = self.rb_cover
+    if !rec.nil? && id != 0 && rec.id == id
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-      @rb_cover__nested.clear
-      @rb_cover__nested << rec
+      rec.mark_for_destruction if Cybertrain::Model.nested_destroy?(attrs)
       return nil
     end
+    Cybertrain::Model.nested_not_found!("RbCover", id, "RbAlbum", @id) if id != 0
     return nil if Cybertrain::Model.nested_destroy?(attrs)
-    rec = RbCover.new(Cybertrain::Model.nested_assignable(attrs))
-    rec.nested_owned__nested!
-    rec.write_attribute(:rb_album_id, @id)
-    rec.rb_album_preload!(self)
-    @rb_cover__nested.clear
-    @rb_cover__nested << rec
-    current.each { |old| @rb_cover__nested_replaced << old }
-    nil
-  end
 
-  def nested_pending__nested?
-    !@rb_tracks__nested.empty? || !@rb_tracks__nested_destroy.empty? || !@rb_cover__nested.empty? || !@rb_cover__nested_destroy.empty?
-  end
-
-  def validate_nested__nested(context)
-    return nil if @busy__nested
-
-    @busy__nested = true
-    begin
-      @rb_tracks__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_tracks", rec) unless rec.valid? }
-      @rb_cover__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_cover", rec) unless rec.valid? }
-    ensure
-      @busy__nested = false
-    end
-    nil
-  end
-
-  def save_nested__nested
-    return true if @busy__nested
-
-    @busy__nested = true
-    saved = false
-    begin
-      saved = save_each__nested
-    ensure
-      @busy__nested = false
-    end
-    saved
-  end
-
-  def save_each__nested
-    @rb_tracks__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy!
-    end
-    @rb_tracks__nested.each do |rec|
-      rec.write_attribute(:rb_album_id, @id)
-      rec.rb_album_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @rb_tracks__nested_saved = @rb_tracks__nested_saved.nil? ? @rb_tracks__nested : @rb_tracks__nested_saved + @rb_tracks__nested if tracked__transaction?
-    @rb_tracks__nested = Array.new(0) { RbTrack.new }
-    @rb_tracks__nested_destroyed = @rb_tracks__nested_destroyed.nil? ? @rb_tracks__nested_destroy : @rb_tracks__nested_destroyed + @rb_tracks__nested_destroy if tracked__transaction?
-    @rb_tracks__nested_destroy = Array.new(0) { RbTrack.new }
-    @rb_tracks_preloaded = nil
-    @rb_cover__nested_replaced.each do |old|
-      old.enlist__transaction!
-      old.destroy!
-    end
-    @rb_cover__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy
-    end
-    @rb_cover__nested.each do |rec|
-      rec.write_attribute(:rb_album_id, @id)
-      rec.rb_album_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @rb_cover__nested_saved = @rb_cover__nested_saved.nil? ? @rb_cover__nested : @rb_cover__nested_saved + @rb_cover__nested if tracked__transaction?
-    @rb_cover__nested = Array.new(0) { RbCover.new }
-    @rb_cover__nested_destroyed = @rb_cover__nested_destroyed.nil? ? @rb_cover__nested_destroy : @rb_cover__nested_destroyed + @rb_cover__nested_destroy if tracked__transaction?
-    @rb_cover__nested_destroy = Array.new(0) { RbCover.new }
-    @rb_cover__nested_unlinked = @rb_cover__nested_unlinked.nil? ? @rb_cover__nested_replaced : @rb_cover__nested_unlinked + @rb_cover__nested_replaced if tracked__transaction?
-    @rb_cover__nested_replaced = Array.new(0) { RbCover.new }
-    @rb_cover_loaded = false
-    true
-  end
-
-  def settle_nested__nested(committed)
-    @rb_tracks__nested = @rb_tracks__nested_saved + @rb_tracks__nested unless committed || @rb_tracks__nested_saved.nil?
-    @rb_tracks__nested_saved = nil
-    @rb_tracks__nested_destroy = @rb_tracks__nested_destroyed + @rb_tracks__nested_destroy unless committed || @rb_tracks__nested_destroyed.nil?
-    @rb_tracks__nested_destroyed = nil
-    @rb_cover__nested = @rb_cover__nested_saved + @rb_cover__nested unless committed || @rb_cover__nested_saved.nil?
-    @rb_cover__nested_saved = nil
-    @rb_cover__nested_destroy = @rb_cover__nested_destroyed + @rb_cover__nested_destroy unless committed || @rb_cover__nested_destroyed.nil?
-    @rb_cover__nested_destroyed = nil
-    @rb_cover__nested_replaced = @rb_cover__nested_unlinked + @rb_cover__nested_replaced unless committed || @rb_cover__nested_unlinked.nil?
-    @rb_cover__nested_unlinked = nil
+    made = new_rb_cover__assoc(Cybertrain::Model.nested_assignable(attrs))
+    hold_one__assoc("rb_cover", rec, made)
+    rb_cover_preload!(made)
     nil
   end
 
@@ -992,48 +945,40 @@ class RbAlbum < Cybertrain::Model
 
   def nested_records__nested(name)
     case name
-    when "rb_tracks" then @rb_tracks__nested.empty? ? self.rb_tracks.to_a : @rb_tracks__nested
-    when "rb_cover" then @rb_cover__nested.empty? ? (@id == 0 ? @rb_cover__nested : RbCoverRelation.new("rb_covers").where(rb_album_id: @id).to_a) : @rb_cover__nested
+    when "rb_tracks" then self.rb_tracks.to_a
+    when "rb_cover" then self.rb_cover.nil? ? nil : [self.rb_cover]
     else nil
     end
   end
 
   def rb_track_ids = self.rb_tracks.ids
 
+  def rb_tracks=(records)
+    self.rb_tracks.replace(records)
+  end
+
+  def rb_track_ids=(value)
+    self.rb_tracks.replace(RbTrackRelation.new("rb_tracks").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def rb_tagging_ids = self.rb_taggings.ids
 
-  def rb_genre_ids
-    return @rb_genres__ids_pending.dup if @id == 0 || @rb_genres__ids_replace
+  def rb_taggings=(records)
+    self.rb_taggings.replace(records)
+  end
 
-    self.rb_genres.ids
+  def rb_tagging_ids=(value)
+    self.rb_taggings.replace(RbTaggingRelation.new("rb_taggings").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def rb_genre_ids = self.rb_genres.ids
+
+  def rb_genres=(records)
+    self.rb_genres.replace(records)
   end
 
   def rb_genre_ids=(value)
-    assign_rb_genre_ids__assoc(value)
-  end
-
-  def assign_rb_genre_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @rb_genres__ids_pending = wanted
-      @rb_genres__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_rb_genres__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_rb_genres__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_rb_genres__assoc(wanted)
-    current = RbTaggingRelation.new("rb_taggings").where(rb_album_id: @id).pluck_int(:rb_genre_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    RbTaggingRelation.new("rb_taggings").where(rb_album_id: @id).where(rb_genre_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_rb_genres__assoc(x) unless current.include?(x) }
-    @rb_genres_preloaded = nil
-    nil
+    self.rb_genres.replace(RbGenreRelation.new("rb_genres").find_all__write(Cybertrain::Model.collection_ids(value)))
   end
 
   def add_rb_genres__assoc(id)
@@ -1045,67 +990,35 @@ class RbAlbum < Cybertrain::Model
     nil
   end
 
+  def unlink_rb_genres__assoc(ids, destroying)
+    rows = RbTaggingRelation.new("rb_taggings").where(rb_album_id: @id).where(rb_genre_id: ids)
+    @rb_genres_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "rb_genres"
-      if @id == 0
-        @rb_genres__ids_pending << id unless @rb_genres__ids_pending.include?(id)
-      else
-        add_rb_genres__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "rb_genres" then add_rb_genres__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "rb_tracks"
-      RbTrackRelation.new("rb_tracks").where(rb_album_id: @id).where(id: id).destroy_all
-      @rb_tracks_preloaded = nil
-    when "rb_taggings"
-      RbTaggingRelation.new("rb_taggings").where(rb_album_id: @id).where(id: id).update_all(rb_album_id: nil)
-      @rb_taggings_preloaded = nil
-    when "rb_genres"
-      if @id == 0
-        @rb_genres__ids_pending.delete(id)
-      else
-        RbTaggingRelation.new("rb_taggings").where(rb_album_id: @id).where(rb_genre_id: id).delete_all
-      end
-      @rb_genres_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "rb_genres" then unlink_rb_genres__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @rb_genres__ids_replace || !@rb_genres__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @rb_genres__ids_replace
-      replace_rb_genres__assoc(@rb_genres__ids_pending)
-    else
-      @rb_genres__ids_pending.each { |x| add_rb_genres__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "rb_tracks" then @rb_tracks_preloaded = nil
+    when "rb_taggings" then @rb_taggings_preloaded = nil
+    when "rb_genres" then @rb_genres_preloaded = nil
     end
-    if tracked__transaction?
-      @rb_genres__ids_undone = @rb_genres__ids_undone.nil? ? @rb_genres__ids_pending : @rb_genres__ids_undone + @rb_genres__ids_pending
-      @rb_genres__ids_undone_replace = true if @rb_genres__ids_replace
-    end
-    @rb_genres__ids_pending = Array.new(0) { 0 }
-    @rb_genres__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @rb_genres__ids_undone.nil?
-      @rb_genres__ids_pending = @rb_genres__ids_undone + @rb_genres__ids_pending unless committed
-      @rb_genres__ids_replace = true if @rb_genres__ids_undone_replace && !committed
-    end
-    @rb_genres__ids_undone = nil
-    @rb_genres__ids_undone_replace = false
     nil
   end
 

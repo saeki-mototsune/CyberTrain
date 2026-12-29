@@ -146,13 +146,13 @@ test "an invalid or stopped save leaves no file behind" do
   assert_equal "x", album.sleeve.download
 end
 
-test "a nested record a callback stops stops the parent: false, or RecordNotSaved, and nothing written" do
+test "a nested record a callback stops stops the parent: false, or RecordInvalid as in Rails, and nothing written" do
   clean_slate
   album = RbAlbum.new(title: "a", rb_tracks_attributes: [{ name: "ok" }, { name: "stop" }])
   refute album.save
   assert album.new_record?
   assert_equal 0, RbAlbum.count + RbTrack.count
-  assert_raises(Cybertrain::RecordNotSaved) { album.save! }
+  assert_raises(Cybertrain::RecordInvalid) { album.save! }
   assert_equal 0, RbAlbum.count + RbTrack.count
   refute RbAlbum.new(title: "a", rb_cover_attributes: { name: "stop" }).save
   assert_equal 0, RbAlbum.count + RbCover.count

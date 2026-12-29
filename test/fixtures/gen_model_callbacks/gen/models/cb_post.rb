@@ -153,6 +153,8 @@ class CbPost < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("cb_notes", :many, "cb_post_id", back: "cb_post", dependent: :destroy)
+
   def initialize(attrs = {})
     super()
     @title = ""
@@ -253,6 +255,8 @@ class CbPost < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :cb_notes then self.cb_notes.replace(value) if records_value__assoc?(value)
+    when :cb_note_ids then self.cb_note_ids = value
     when :halting then self.halting = value
     else unknown_attribute__write!(name)
     end
@@ -593,13 +597,17 @@ class CbPost < Cybertrain::Model
 
   def cb_note_ids = self.cb_notes.ids
 
-  def collection_delete__assoc(name, id)
+  def cb_notes=(records)
+    self.cb_notes.replace(records)
+  end
+
+  def cb_note_ids=(value)
+    self.cb_notes.replace(CbNoteRelation.new("cb_notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "cb_notes"
-      CbNoteRelation.new("cb_notes").where(cb_post_id: @id).where(id: id).destroy_all
-      @cb_notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "cb_notes" then @cb_notes_preloaded = nil
     end
     nil
   end

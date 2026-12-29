@@ -177,6 +177,9 @@ class Photo < Cybertrain::Model
     @url
   end
 
+  association_link__assoc("comments", :many, "commentable_id", back: "commentable", null: false, type: "commentable_type", type_value: "Photo")
+  association_link__assoc("notes", :many, "notable_id", back: "notable", dependent: :delete_all, type: "notable_type", type_value: "Photo")
+
   def initialize(attrs = {})
     super()
     @url = ""
@@ -225,6 +228,10 @@ class Photo < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :url then @url = Cybertrain::Cast.str(value)
+    when :comments then self.comments.replace(value) if records_value__assoc?(value)
+    when :notes then self.notes.replace(value) if records_value__assoc?(value)
+    when :comment_ids then self.comment_ids = value
+    when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -456,18 +463,28 @@ class Photo < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace(CommentRelation.new("comments").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
   def note_ids = self.notes.ids
 
-  def collection_delete__assoc(name, id)
+  def notes=(records)
+    self.notes.replace(records)
+  end
+
+  def note_ids=(value)
+    self.notes.replace(NoteRelation.new("notes").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(commentable_type: "Photo", commentable_id: @id).where(id: id).update_all(commentable_id: nil, commentable_type: nil)
-      @comments_preloaded = nil
-    when "notes"
-      NoteRelation.new("notes").where(notable_type: "Photo", notable_id: @id).where(id: id).delete_all
-      @notes_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
+    when "notes" then @notes_preloaded = nil
     end
     nil
   end
