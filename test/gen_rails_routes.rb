@@ -5,6 +5,7 @@ require "cybertrain/generator"
 # config/routes.rb as a Rails application writes it (docs/design.md D272).
 # test/fixtures/rails_routes holds the forms and Rails 8.1.1's own table of
 # them (script/compare-routes --table); this program compares, without Rails.
+# cybertrain-test: standalone -- a bundle moves the requires of the fixture's routes above the Dir.chdir they need (D143)
 
 # As bin/gen.rb does: the files draw names, then config/routes.rb; gen stands
 # in the application's directory.
