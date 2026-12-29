@@ -450,6 +450,76 @@ test "a comparison with nothing sent allows any other text" do
   assert_equal lines.map { "where takes a String for SQL: the request can write any here" }, request_sql(lines).map(&:message)
 end
 
+# --- association-keeps-rows and query-ambiguous-column -----------------------------------
+
+# Rows between articles and samples that have a column of both, and comments
+# that need their article.
+BETWEEN = {
+  "db/schema.rb" => ["  s.add_index", <<~RUBY.chomp],
+    s.create_table "shelves" do |t|
+      t.string "name"
+      t.datetime "added_at"
+    end
+    s.create_table "placings" do |t|
+      t.integer "article_id"
+      t.integer "shelf_id"
+      t.datetime "added_at"
+    end
+
+    s.add_index
+  RUBY
+  "app/models/placing.rb" => "class Placing\n  belongs_to :article\n  belongs_to :shelf\nend\n",
+  "app/models/shelf.rb" => <<~RUBY,
+    class Shelf
+      scope :fresh, ->(day) { where("added_at > ?", day).order(:name) }
+      scope :named, -> { where("name <> '' AND shelves.added_at > 0") }
+    end
+  RUBY
+  "app/models/article.rb" => ["  has_many :comments, dependent: :destroy", <<~RUBY.chomp]
+    has_many :comments
+      has_many :placings
+      has_many :shelves, through: :placings
+  RUBY
+}.freeze
+
+test "rows taken off a has_many without dependent:, whose key takes no NULL" do
+  app = probe(["Article.first.comments.delete_all", "Article.first.comments.clear",
+               "Article.first.comments.delete(Comment.first)"], BETWEEN)
+  found = %w[delete_all clear delete].each_with_index.map do |name, at|
+    "#{PROBE}:#{at + 2} warning association-keeps-rows: comments.#{name} sets comments.article_id to NULL, " \
+      "which the column does not take"
+  end
+  assert_equal found, app.findings
+  silent = ["Article.first.comments.where(body: \"x\").delete_all", "Article.first.comments.destroy_all",
+            "Article.first.placings.delete_all", "Article.first.shelves.clear", "Comment.delete_all"]
+  assert_equal [], probe(silent, BETWEEN).findings
+  assert_equal [], probe(["Article.first.comments.delete_all"]).findings
+end
+
+test "a column of SQL text that the table between has too" do
+  found = "added_at is a column of shelves and of placings, which this through joins"
+  assert_found("query-ambiguous-column", [
+    ["Article.first.shelves.where(\"added_at > ?\", 1).to_a", found],
+    ["Article.first.shelves.order(:name).where([\"name = ? AND ADDED_AT > 1\", \"x\"]).to_a", found],
+    ["Article.first.shelves.where.not(\"added_at > 1\").to_a", found],
+    ["Article.first.shelves.exists?(\"id > 3\")", found.sub("added_at", "id")],
+    ["Article.first.shelves.fresh(1).to_a", found]
+  ], BETWEEN)
+end
+
+test "silent: text whose columns are one table's, or are not on a through" do
+  assert_equal [], probe([
+    "Article.first.shelves.where(\"shelves.added_at > ? AND name = 'added_at'\", 1).to_a",
+    "Article.first.shelves.where(\"name = :added_at\", added_at: 1).to_a",
+    "Article.first.shelves.where(\"shelves.id IN (SELECT id FROM shelves WHERE added_at > 1)\").to_a",
+    "Article.first.shelves.named.order(:added_at).pluck(:added_at)",
+    "Article.first.shelves.order(\"added_at DESC\").to_a",
+    "Article.first.placings.where(\"added_at > 1\").to_a",
+    "Shelf.fresh(1).where(\"added_at > 1\").to_a"
+  ], BETWEEN).findings
+  assert_equal [], probe(["Article.first.labels.where(\"id > 1\").to_a"], TAGGED).findings
+end
+
 # --- model-unassignable-key ------------------------------------------------------------------
 
 test "a key a record has no attribute for" do
