@@ -208,4 +208,5 @@ ok   a glob and a first segment never name a host
 /f_(:p)_v(:q): 157 the same, 0 raised, 43 another reading
 /n/:a(/:b(/:c)): 126 the same, 6 raised, 68 another reading
 ok   what the router reads of a helper's path is what the helper was given
-15 tests, 3279 assertions, 0 failures
+ok   a constraint without anchors, which only Ruby code makes, sees the whole of its segment
+16 tests, 3281 assertions, 0 failures

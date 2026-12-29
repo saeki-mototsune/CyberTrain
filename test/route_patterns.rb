@@ -221,4 +221,14 @@ test "what the router reads of a helper's path is what the helper was given" do
   end
 end
 
+test "a constraint without anchors, which only Ruby code makes, sees the whole of its segment" do
+  route = Cybertrain::Route.new("GET", "/a/:x/:y", "", ->(ctx) { ctx.nil? }, false).constrain("x", /\d/)
+  found = ["/a/1.5/2", "/a/1/2.5"].map do |path|
+    params = route.match("GET", segments_of(path))
+    params.nil? ? "none" : "#{params["x"]} #{params["y"]}"
+  end
+  assert_equal "1.5 2, 1 2.5", found.join(", ")
+  assert_nil route.match("GET", segments_of("/a/b.c/2"))
+end
+
 Cybertrain::Test.run!

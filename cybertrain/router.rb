@@ -165,7 +165,7 @@ module Cybertrain
 
     # Makes the Regexp a path is matched with as one text.
     def compile_text
-      @by_spans = @asked_names.empty? && @drawn.several_values?
+      @by_spans = @asked_names.empty? && @constraint_names.empty? && @drawn.several_values?
       extension = @takes_format ? RoutePattern::EXTENSION : ""
       if @some_formats
         src = @format_pattern.source
