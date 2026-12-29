@@ -2310,6 +2310,10 @@ module Cybertrain
       Cybertrain.url_root_or__routes("#{@request.protocol}#{@request.host_with_port}")
     end
 
+    # What a path helper takes over from the path of this request.
+    # @api private
+    def recall__routes = Cybertrain::Gen.recall_of__routes(@ctx.recalled_segments)
+
     # Turns the request's host off for what outlives the request (the fragment
     # of a `cache` block); answers how it was before.
     # @api private
@@ -3698,7 +3702,7 @@ module Cybertrain
       case target
       when nil
         Cybertrain::Gen.action_path__routes(Cybertrain::Gen::NO_SEGMENTS, controller_path, @action_name,
-                                            @ctx.route_params)
+                                            @ctx.recalled_segments)
       when Hash then action_path__redirect(target, "")
       when Model, Array, Symbol then Views.helpers_builder.call(self).record_path__render(target)
       else raise ArgumentError, "url_for cannot build a URL from #{target.class.name}"
@@ -3707,7 +3711,7 @@ module Cybertrain
 
     # `skipped`: `redirect_to`'s own `status:`, which is no parameter there.
     def action_path__redirect(target, skipped)
-      Cybertrain::Gen.action_path__routes(target, controller_path, @action_name, @ctx.route_params, skipped)
+      Cybertrain::Gen.action_path__routes(target, controller_path, @action_name, @ctx.recalled_segments, skipped)
     end
 
     # The Content-Type of an answer without a body: the one given or set, else

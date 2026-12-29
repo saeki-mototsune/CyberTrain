@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 4fffccd19b6a7cdc05d3471ed8d3a73d6ebf8db2c73d118c262511318bb4921a
+source_sha256: 395f20dc26e00ca4ac01a5de796126a46d04e9776471e4d8d16fa28330902ec8
 ---
 # Requêtes
 
@@ -102,6 +102,14 @@ get "/files/*path", to: "files#show", as: :file                    # params[:pat
 ```
 
 La première route qui correspond répond, dans l’ordre du fichier. Un glob laisse l’extension au format&nbsp;: `/files/a/b.json` donne "a/b" et json. Le helper d’un tel chemin prend ses segments dans l’ordre ou par leur nom (`archive_path(year: 2026, month: "05")`) et omet une partie facultative dont le segment n’est pas donné. Un segment nécessaire qui manque, ou une valeur à laquelle la route ne correspondrait pas, lève `ArgumentError`. Le helper d’un chemin fait de segments entiers les prend seulement dans l’ordre&nbsp;: `post_path(3)`, pas `post_path(id: 3)`.
+
+```ruby
+scope "(:locale)", locale: /en|fr/ do
+  resources :articles
+end
+```
+
+`article_path(3)` a une valeur pour chaque segment dont le chemin a besoin et remplit donc ceux-là&nbsp;: `/articles/3`. `article_path("fr", 3)` et `article_path(3, locale: "fr")` donnent `/fr/articles/3`. Dans une action et dans une page, la partie facultative garde la valeur de la requête elle-même, comme dans Rails&nbsp;: sur `/fr/articles`, `article_path(3)`, `link_to`, `form_with` et `redirect_to` avec un enregistrement, et `url_for` avec une action donnent `/fr/articles/3`, et `locale: nil` omet la partie. C’est le motif parmi les options du scope (`locale: /en|fr/`) qui le demande&nbsp;; sans lui, ou avec le motif dans `constraints:`, un helper ne garde la partie que devant un autre segment facultatif qui est donné. Un mail, un job et la console n’ont pas de requête&nbsp;: donnez-y la langue.
 
 ### Valeurs par défaut
 

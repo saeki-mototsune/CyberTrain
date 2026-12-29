@@ -54,6 +54,43 @@ No route matches {action: "nick", controller: "drawn"}, missing required keys: [
 No route matches {action: "nick", controller: "drawn", nick: "Ann"}, possible unmatched constraints: [:nick]
 No route matches {action: "archive", controller: "drawn", year: "2024"}, missing required keys: [:month]
 ok   the helpers write what the routes take
+200 /ja/drawn_articles/4
+/en/drawn_articles/4
+/drawn_articles/4
+http://www.example.com/ja/drawn_articles/4
+/ja/drawn_articles
+/about
+http://www.example.com/ja/drawn_articles
+http://www.example.com/ja/drawn_articles/4
+http://www.example.com/ja/drawn_articles/9
+/en/drawn_articles/4
+/drawn_articles/4/edit
+200 /drawn_articles/4
+/en/drawn_articles/4
+/drawn_articles/4
+http://www.example.com/drawn_articles/4
+/drawn_articles
+/about
+http://www.example.com/drawn_articles
+http://www.example.com/drawn_articles/4
+http://www.example.com/drawn_articles/9
+/en/drawn_articles/4
+/drawn_articles/4/edit
+302 /ja/drawn_articles/4
+302 /drawn_articles/4
+200 <a href="/ja/drawn_articles/4">one</a>
+<a href="/ja/drawn_articles/4">path</a>
+<a href="/en/drawn_articles/4">in English</a>
+<a href="/ja/drawn_articles">all</a>
+<a href="http://www.example.com/ja/drawn_articles/4">url</a>
+<form action="/ja/drawn_articles/4" method="post"><input type="hidden" name="_method" value="patch"></form>
+200 <a href="/drawn_articles/4">one</a>
+<a href="/drawn_articles/4">path</a>
+<a href="/en/drawn_articles/4">in English</a>
+<a href="/drawn_articles">all</a>
+<a href="http://www.example.com/drawn_articles/4">url</a>
+<form action="/drawn_articles/4" method="post"><input type="hidden" name="_method" value="patch"></form>
+ok   a part of the path that the request's own page fills
 /@x/9.png?size=big
 /list
 /list/4
@@ -62,4 +99,4 @@ ok   the helpers write what the routes take
 /archive/2024-05
 No route goes to drawn#archive without its segments (year:, month:)
 ok   a url by its action
-15 tests, 49 assertions, 0 failures
+16 tests, 51 assertions, 0 failures

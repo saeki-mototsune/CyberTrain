@@ -24,7 +24,16 @@ module Cybertrain
         @takes_format = true
         @asked_names = Array.new(0) { "" }
         @asked_patterns = Array.new(0) { /x/ }
+        @carried = Array.new(0) { "" }
+        known = DrawnPath.optional_names
+        (@names - @required).each { |name| known << name unless known.include?(name) }
       end
+
+      @optional_names = Array.new(0) { "" }
+
+      # The optional segments of all routes, the ones a helper may take from
+      # the request (Gen.recall_of__routes).
+      def self.optional_names = @optional_names
 
       # As Route's: a default, one that is nothing, a constraint.
       def with_param(name, value)
@@ -41,6 +50,14 @@ module Cybertrain
         self
       end
 
+      # An optional segment that the options of the scope name (`scope
+      # "(:locale)", locale: /en|ja/`): without a value it keeps the one the
+      # request's own path has, as in Rails.
+      def carry(name)
+        @carried << name
+        self
+      end
+
       def constrain(name, pattern)
         @asked_names << name
         @asked_patterns << pattern
@@ -48,8 +65,11 @@ module Cybertrain
       end
 
       # The path for a helper's arguments, a Hash among them read as options.
+      # @param recall [Hash{String => String}] the segments of the request's
+      #   route, of which the optional ones are taken; a template's come in
+      #   options, under :_recall
       # @return [String]
-      def drawn_path(args, options)
+      def drawn_path(args, options, recall = NO_SEGMENTS)
         Gen.refuse_value__routes(options)
         count = args.size
         count -= 1 while count > 0 && args[count - 1].nil?
@@ -63,10 +83,13 @@ module Cybertrain
           i += 1
         end
         options.each { |key, value| rest[key] = value }
+        own = Gen.recall_among__routes(rest)
+        own = recall if own.empty?
         values = { "" => "" }
         values.delete("")
         values_by_name(rest, values)
         values_in_order(args, count, values)
+        values_of_request(values, own) unless own.empty?
         # An option that says what the default does is no query parameter.
         taken = @names.dup
         rest.each do |key, value|
@@ -81,35 +104,59 @@ module Cybertrain
         Gen.path_with__routes(write_path(values, @takes_format && !rest[:format].nil?), rest, taken, false)
       end
 
-      # The names of an action's Hash (`url_for action: :show, id: 1`) this
-      # path has a place for, nil when it lacks one it needs.
-      def names_met(rest, recall)
+      # How many of its segments an action's Hash (`url_for action: :show,
+      # id: 1`) and the request have a value for, by which one of an action's
+      # paths is chosen, as Rails does; -1 when it lacks one it needs.
+      def values_met(rest, recall)
         met = @required.all? do |name|
           rest.key?(name) ? !rest[name].nil? : recall.key?(name) || !default_of(name).empty?
         end
-        met ? @names.select { |name| rest.key?(name) || @required.include?(name) } : nil
+        return -1 unless met
+
+        @names.count { |name| rest.key?(name) ? !rest[name].nil? : recall.key?(name) || @required.include?(name) }
       end
 
       def segment_names = @names
 
-      # The path of an action's Hash; what it lacks is the request's own,
-      # an optional part only before one that is given.
+      # The path of an action's Hash; what it lacks is the request's own, an
+      # optional part only when it is carried, or before one that is given or
+      # carried (Rails' Journey::Formatter#extract_parameterized_parts).
       def path_from(rest, recall)
         values = { "" => "" }
         values.delete("")
         kept = false
         @names.reverse_each do |name|
-          kept = true if rest.key?(name) && !rest[name].nil?
+          kept = true if rest.key?(name) && (!rest[name].nil? || recall.key?(name))
+          kept = true if @carried.include?(name) && recall.key?(name)
           if rest.key?(name)
             values[name] = Gen.param(rest[name]) unless rest[name].nil?
           elsif recall.key?(name) && (kept || @required.include?(name))
             values[name] = recall[name].to_s
           end
+          # An action's Hash brings no default into an optional part.
+          values[name] = "" unless values.key?(name) || @required.include?(name)
         end
         write_path(values, false)
       end
 
       private
+
+      # The same for a helper, whose route's defaults are among what it is
+      # given. A segment it needs is not taken from the request: a helper of
+      # whole segments does not either.
+      def values_of_request(values, recall)
+        kept = false
+        @names.reverse_each do |name|
+          if values.key?(name) || @default_names.include?(name)
+            said = values.key?(name) ? values[name].to_s : default_of(name)
+            kept = true if !said.empty? || recall.key?(name)
+          elsif !@required.include?(name) && recall.key?(name)
+            kept = true if @carried.include?(name)
+            values[name] = recall[name].to_s if kept
+          end
+        end
+        nil
+      end
 
       def default_of(name)
         at = @default_names.index(name)
@@ -128,7 +175,10 @@ module Cybertrain
         nil
       end
 
-      # Fewer values than segments: those with a default are passed over.
+      # Fewer values than segments: those with a default are passed over, and
+      # so are the optional ones when there is a value for each of the others
+      # (`article_path(4)` in `scope "(:locale)"`, where Rails needs a
+      # default_url_options for it).
       def values_in_order(args, count, values)
         given = Array.new(0) { 0 }
         i = 0
@@ -136,11 +186,12 @@ module Cybertrain
           given << i unless args[i].is_a?(Hash)
           i += 1
         end
-        places = @names
-        if given.size < places.count { |name| name != "format" }
+        places = @names.reject { |name| values.key?(name) }
+        if given.size < @names.count { |name| name != "format" }
           places = places.reject { |name| @default_names.include?(name) }
+          needed = places.select { |name| @required.include?(name) }
+          places = needed if needed.size == given.size
         end
-        places = places.reject { |name| values.key?(name) }
         given.each_with_index do |at, n|
           break if n >= places.size
 
@@ -201,6 +252,38 @@ module Cybertrain
         end
         raise ArgumentError, message
       end
+    end
+
+    # The segments of the request's route that a helper may take over: none
+    # when no route has such a segment, so most applications pay nothing.
+    # @param segments [Hash{String => String}] Context#recalled_segments
+    # @return [Hash{String => String}]
+    def self.recall_of__routes(segments)
+      DrawnPath.optional_names.any? { |name| segments.key?(name) } ? segments : NO_SEGMENTS
+    end
+
+    # A template's options with the segments of the request in them, for the
+    # helper that a route's name finds.
+    def self.with_recall__routes(options, recall)
+      return options if recall.empty?
+
+      out = NO_OPTIONS.dup
+      options.each { |key, value| out[key] = value }
+      out[:_recall] = recall
+      out
+    end
+
+    # Takes them out again.
+    # @return [Hash{String => String}]
+    def self.recall_among__routes(options)
+      out = { "" => "" }
+      out.delete("")
+      given = options[:_recall]
+      case given
+      when Hash then given.each { |key, value| out["#{key}"] = "#{value}" }
+      end
+      options.delete(:_recall)
+      out
     end
 
     # The options among a helper's arguments, for the parts of an address.

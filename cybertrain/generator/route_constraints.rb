@@ -331,6 +331,10 @@ module Cybertrain
         spec.constraint_source = calls
         spec.request_check_source = RouteScope.joined(condition, scope.scope_condition, " && ")
         spec.defaults_source = "#{spec.defaults_source}#{scope.scope_default_calls.join}"
+        optional = RoutePattern.new(spec.pattern)
+        optional = optional.segment_names - optional.required_names
+        carried = scope.scope_carried.select { |name| optional.include?(name) }
+        spec.carried_source = carried.map { |name| ".carry(#{name.inspect})" }.join
         spec.format_source = "" unless spec.takes_format
         nil
       end

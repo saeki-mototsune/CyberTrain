@@ -58,6 +58,13 @@ module Cybertrain
         out << "    def url_base__routes\n"
         out << "      Cybertrain.url_root\n"
         out << "    end\n"
+        if named.any? { |s| s.recalls? }
+          out << "\n"
+          out << "    # The segments of the request's route; a controller and its views have some.\n"
+          out << "    def recall__routes\n"
+          out << "      Cybertrain::Gen::NO_SEGMENTS\n"
+          out << "    end\n"
+        end
         out << "\n" unless named.empty? && Cybertrain::Routes.direct_names.empty?
         named.each_with_index do |s, i|
           out << "\n" if i > 0
@@ -86,6 +93,7 @@ module Cybertrain
             copy = RouteSpec.new(s.verb, s.pattern, s.controller, s.action, name, "", s.helper_args.join(","))
             copy.constraint_source = s.constraint_source
             copy.defaults_source = s.defaults_source
+            copy.carried_source = s.carried_source
             copy.takes_format = s.takes_format
             named << copy
           end
@@ -301,7 +309,7 @@ module Cybertrain
         params = "(#{(names.map { |name| "#{name} = nil" } + ["#{opts} = {}"]).join(", ")})"
         out = +""
         out << "    def #{spec.helper_name}_path#{params}\n"
-        out << "      ::Gen::Routes::PATH_#{spec.helper_name}.drawn_path(#{list}, #{opts})\n"
+        out << "      ::Gen::Routes::PATH_#{spec.helper_name}.drawn_path(#{list}, #{opts}#{spec.recalls? ? ", recall__routes" : ""})\n"
         out << "    end\n"
         out << "\n"
         out << "    def #{spec.helper_name}_url#{params}\n"

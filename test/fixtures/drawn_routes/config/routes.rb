@@ -60,6 +60,11 @@ Rails.application.routes.draw do
   get "/whole/:name", to: redirect { |params, _request| "https://#{params[:name]}.example.com/" }
   get "(/:locale)/old/:page", to: redirect("/%{locale}/%{page}")
 
+  # --- a part of the path that the request's own page fills
+  scope "(:locale)", locale: /en|ja/ do
+    resources :drawn_articles, only: [:index, :show, :edit]
+  end
+
   # --- helpers of blocks
   direct(:homepage) { "https://example.com/" }
   direct(:profile) { |nick, options| nick_path(nick, options) }

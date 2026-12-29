@@ -1,0 +1,6 @@
+<%= link_to "one", article %>
+<%= link_to "path", drawn_article_path(article) %>
+<%= link_to "in English", drawn_article_path(article, locale: "en") %>
+<%= link_to "all", drawn_articles_path %>
+<%= link_to "url", drawn_article_url(article) %>
+<%= form_with model: article do |form| %><% end %>

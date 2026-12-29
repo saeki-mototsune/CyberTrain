@@ -66,6 +66,15 @@ module Cybertrain
       request.context__request = self
     end
 
+    # The segments of the request's path and its route's defaults, what a path
+    # helper may take over (Rails' recall).
+    # @return [Hash{String => String}]
+    # @api private
+    def recalled_segments
+      route = @taken_route
+      route.nil? ? @route_params : route.recalled(@route_params)
+    end
+
     # This request's CSP nonce: 16 bytes from SecureRandom, strict Base64,
     # made on first use and the same for the rest of the request (the
     # header and every `csp_meta_tag` / `javascript_tag(nonce: true)` of

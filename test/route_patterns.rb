@@ -150,6 +150,35 @@ test "defaults: fewer arguments pass over them, a part at the end is left out" d
   puts written(plain, ["a"], { format: "json" })
 end
 
+LOCALE = Cybertrain::Gen::DrawnPath.new("(/:locale)/articles/:id", "articles#show").constrain("locale", /\A(?:en|ja)\z/).carry("locale")
+
+test "a value for each segment a path needs, and none for the optional one" do
+  assert_equal "/articles/4", written(LOCALE, [4])
+  assert_equal "/ja/articles/4", written(LOCALE, ["ja", 4])
+  assert_equal "/ja/articles/4", written(LOCALE, [4], { locale: "ja" })
+  assert_equal "/articles/4?page=2", written(LOCALE, [4], { page: 2 })
+  nested = Cybertrain::Gen::DrawnPath.new("(/:locale)/articles/:article_id/comments/:id", "comments#show")
+  assert_equal "/articles/4/comments/5", written(nested, [4, 5])
+  assert_equal "/en/articles/4/comments/5", written(nested, ["en", 4, 5])
+  # Not a value for each: the order of the path, as before.
+  about = Cybertrain::Gen::DrawnPath.new("(/:locale)/about", "pages#about")
+  assert_equal "/ja/about", written(about, ["ja"])
+end
+
+test "a segment of the request's own path" do
+  ja = { "locale" => "ja", "id" => "9" }
+  assert_equal "/ja/articles/4", LOCALE.drawn_path([4], {}, ja)
+  assert_equal "/en/articles/4", LOCALE.drawn_path([4], { locale: "en" }, ja)
+  assert_equal "/articles/4", LOCALE.drawn_path([4], { locale: nil }, {})
+  # As Rails: what the path needs is not taken from the request here.
+  assert_raises("ArgumentError") { LOCALE.drawn_path([], {}, ja) }
+  # Without the scope's own option only before a segment that is given.
+  plain = Cybertrain::Gen::DrawnPath.new("(/:locale)/about(/:page)", "pages#about")
+  assert_equal "/about", plain.drawn_path([], {}, ja)
+  assert_equal "/ja/about/2", plain.drawn_path([], { page: 2 }, ja)
+  assert_equal "/ja/articles/4", LOCALE.drawn_path([4], { _recall: ja })
+end
+
 test "a glob and a first segment never name a host" do
   any = Cybertrain::Gen::DrawnPath.new("/(*any)", "a#b")
   puts written(any, ["/evil.example/x"]), written(any, ["a/b c"]), written(any, ["//"]), written(any, [])

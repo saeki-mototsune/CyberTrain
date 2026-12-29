@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 4fffccd19b6a7cdc05d3471ed8d3a73d6ebf8db2c73d118c262511318bb4921a
+source_sha256: 395f20dc26e00ca4ac01a5de796126a46d04e9776471e4d8d16fa28330902ec8
 ---
 # 请求
 
@@ -102,6 +102,14 @@ get "/files/*path", to: "files#show", as: :file                    # /files/a/b 
 ```
 
 按文件中的次序，由第一条匹配的路由响应。通配段把扩展名留给格式：`/files/a/b.json` 得到 "a/b" 和 json。这类路径的辅助方法按次序或按名称接收各段（`archive_path(year: 2026, month: "05")`），没有给出段的可选部分会省略。缺少必需的段，或给出路由不会匹配的值，会抛出 `ArgumentError`。只由完整的段组成的路径，其辅助方法只按次序接收：写 `post_path(3)`，不写 `post_path(id: 3)`。
+
+```ruby
+scope "(:locale)", locale: /en|fr/ do
+  resources :articles
+end
+```
+
+`article_path(3)` 给出的值与路径必需的段数相同，因此填入这些段：`/articles/3`。`article_path("fr", 3)` 和 `article_path(3, locale: "fr")` 是 `/fr/articles/3`。在动作和页面中，可选部分与 Rails 一样保留请求自身的值：在 `/fr/articles` 上，`article_path(3)`、接收记录的 `link_to`、`form_with` 和 `redirect_to`，以及接收动作的 `url_for` 都给出 `/fr/articles/3`，而 `locale: nil` 省略该部分。这由写在作用域选项中的模式（`locale: /en|fr/`）决定；没有模式，或模式写在 `constraints:` 中时，只有后面另一个可选段有值，辅助方法才保留该部分。邮件、任务和控制台没有请求，请在那里给出语言。
 
 ### 默认值
 

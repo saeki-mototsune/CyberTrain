@@ -135,17 +135,21 @@ module Cybertrain
       wanted = action if wanted.empty? && rest["controller"].nil?
       wanted = "index" if wanted.empty?
       named = rest["controller"].nil? ? controller : Gen.relative_controller(rest["controller"].to_s, controller)
+      # As Rails: the action's own page keeps its id, and with it what the
+      # path has before it.
+      own = rest["controller"].nil? && wanted == action && !rest.key?("id") && recall.key?("id")
+      rest["id"] = recall["id"] if own
       patterns = @action_routes["#{named}##{wanted}"].to_s.split("\n")
       best = ""
       most = -1
       patterns.each do |pattern|
         drawn = @drawn_paths[pattern]
         unless drawn.nil?
-          met = drawn.names_met(rest, recall)
-          next if met.nil? || met.size <= most
+          met = drawn.values_met(rest, recall)
+          next if met <= most
 
           best = pattern
-          most = met.size
+          most = met
           next
         end
         names = Gen.segment_names(pattern)
@@ -417,8 +421,9 @@ module Cybertrain
     end
 
     NO_NAMES = Array.new(0) { "" }.freeze
-    # The options of a `*_url` that a path has no place for.
-    URL_PARTS = %w[host protocol port only_path].freeze
+    # The options of a `*_url` that a path has no place for, and the
+    # request's segments ({with_recall__routes}), under Rails' name.
+    URL_PARTS = %w[host protocol port only_path _recall].freeze
     REFUSED_OPTIONS = %w[subdomain domain tld_length trailing_slash script_name original_script_name].freeze
 
     # An option that Rails keeps for the address, which has no meaning here;

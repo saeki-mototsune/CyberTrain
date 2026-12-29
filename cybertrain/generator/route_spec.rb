@@ -36,6 +36,9 @@ module Cybertrain
       # Regexp literal, "" for any. And the parameters its `defaults:` give
       # it, as the calls that set them ("" for none), D272.
       attr_accessor :format_source, :defaults_source
+      # The segments among its optional ones that the options of a scope name,
+      # as DrawnPath's calls ("" for none).
+      attr_accessor :carried_source
       # The tool a program calls the route as (`"articles_list"`), "" for a
       # route `agent:` does not open.
       attr_accessor :agent_tool
@@ -61,6 +64,7 @@ module Cybertrain
         @request_check_source = ""
         @format_source = ""
         @defaults_source = ""
+        @carried_source = ""
         @agent_tool = ""
         @second_name = ""
         @wished_name = ""
@@ -90,7 +94,15 @@ module Cybertrain
       # The DrawnPath, as gen/routes.rb makes it.
       def drawn_path_source
         "Cybertrain::Gen::DrawnPath.new(#{@pattern.inspect}, #{"#{@controller}##{@action}".inspect})" \
-          "#{@constraint_source}#{@defaults_source}#{@takes_format ? "" : ".without_format"}"
+          "#{@constraint_source}#{@defaults_source}#{@carried_source}#{@takes_format ? "" : ".without_format"}"
+      end
+
+      # Whether its helpers may take a segment from the request's own path.
+      def recalls?
+        return false unless drawn_path?
+
+        drawn = RoutePattern.new(@pattern)
+        drawn.segment_names.size > drawn.required_names.size
       end
 
       # The controller method that implements the action.

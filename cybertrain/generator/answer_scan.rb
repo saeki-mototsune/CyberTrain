@@ -103,8 +103,8 @@ module Cybertrain
       URL_OPTIONS_READ = /(?:(?<![\w@$.])|(?<=self\.)|(?<=controller\.))default_url_options\b(?!\s*=(?![=~]))/
       UNASKED_OPTIONS = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own " \
                         "scheme and host already. For one host whatever the request, write Cybertrain.url_root = " \
-                        "\"https://example.com\" in config/app.rb; for a parameter of every address, such as " \
-                        "locale:, give it to the helpers that need it"
+                        "\"https://example.com\" in config/app.rb. In scope \"(:locale)\", locale: /en|fr/ the " \
+                        "helpers keep the request's locale; give any other parameter to the helpers that need it"
       # A controller or a concern: a class of its own there may ask for its own.
       CONTROLLER_FILE = %r{(?:\A|/)controllers/(?:.*_controller\.rb\z|(?:.*/)?concerns/)}
 

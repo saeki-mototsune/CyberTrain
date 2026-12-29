@@ -186,6 +186,8 @@ ok   a value more than the path has
 No route matches {action: "b", controller: "a", locale: "en"}, missing required keys: [:id]
 /@a?format=json
 ok   defaults: fewer arguments pass over them, a part at the end is left out
+ok   a value for each segment a path needs, and none for the optional one
+ok   a segment of the request's own path
 /evil.example/x
 /a/b%20c
 /
@@ -209,4 +211,4 @@ ok   a glob and a first segment never name a host
 /n/:a(/:b(/:c)): 126 the same, 6 raised, 68 another reading
 ok   what the router reads of a helper's path is what the helper was given
 ok   a constraint without anchors, which only Ruby code makes, sees the whole of its segment
-16 tests, 3281 assertions, 0 failures
+18 tests, 3295 assertions, 0 failures

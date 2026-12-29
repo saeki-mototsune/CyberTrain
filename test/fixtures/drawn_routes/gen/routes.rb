@@ -9,6 +9,9 @@ module Gen
     PATH_list = Cybertrain::Gen::DrawnPath.new("/list(/:page)", "drawn#list").with_param("page", "1").with_param("kind", "all")
     PATH_about = Cybertrain::Gen::DrawnPath.new("(/:locale)/about", "drawn#about").constrain("locale", /\A(?:en|ja)\z/)
     PATH_always = Cybertrain::Gen::DrawnPath.new("/always.:format", "drawn#always").constrain("format", /\A(?:.+)\z/).without_format
+    PATH_drawn_articles = Cybertrain::Gen::DrawnPath.new("(/:locale)/drawn_articles", "drawn_articles#index").constrain("locale", /\A(?:en|ja)\z/).carry("locale")
+    PATH_edit_drawn_article = Cybertrain::Gen::DrawnPath.new("(/:locale)/drawn_articles/:id/edit", "drawn_articles#edit").constrain("locale", /\A(?:en|ja)\z/).carry("locale")
+    PATH_drawn_article = Cybertrain::Gen::DrawnPath.new("(/:locale)/drawn_articles/:id", "drawn_articles#show").constrain("locale", /\A(?:en|ja)\z/).carry("locale")
 
     def self.build(router)
       router.add_action("GET", "/", "root") { |ctx| DrawnController.new(ctx).process(:index) { |c| c.index } }
@@ -44,6 +47,9 @@ module Gen
       router.add_action("GET", "/raw/*to", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_6(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
       router.add_action("GET", "/whole/:name", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_7(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
       router.add_action("GET", "(/:locale)/old/:page", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/%{locale}/%{page}", 301) }
+      router.add_action("GET", "(/:locale)/drawn_articles", "drawn_articles") { |ctx| DrawnArticlesController.new(ctx).process(:index) { |c| c.index } }.constrain("locale", /\A(?:en|ja)\z/)
+      router.add_action("GET", "(/:locale)/drawn_articles/:id/edit", "edit_drawn_article") { |ctx| DrawnArticlesController.new(ctx).process(:edit) { |c| c.edit } }.constrain("locale", /\A(?:en|ja)\z/)
+      router.add_action("GET", "(/:locale)/drawn_articles/:id", "drawn_article") { |ctx| DrawnArticlesController.new(ctx).process(:show) { |c| c.show } }.constrain("locale", /\A(?:en|ja)\z/)
       router.add_action("GET", "/up", "rails_health_check") { |ctx| Cybertrain::HealthCheck.answer__routes(ctx) }
       Cybertrain::Gen.action_route__routes("drawn\#index", "/")
       Cybertrain::Gen.drawn_route__routes("drawn\#nick", "/@:nick", Cybertrain::Gen::DrawnPath.new("/@:nick", "drawn#nick").constrain("nick", /\A(?:[a-z][a-z0-9_]*)\z/))
@@ -65,6 +71,9 @@ module Gen
       Cybertrain::Gen.action_route__routes("drawn\#even", "/kind/:id")
       Cybertrain::Gen.action_route__routes("drawn\#some", "/verb")
       Cybertrain::Gen.drawn_route__routes("drawn\#file", "/pair/*path/x/*rest/y", Cybertrain::Gen::DrawnPath.new("/pair/*path/x/*rest/y", "drawn#file"))
+      Cybertrain::Gen.drawn_route__routes("drawn_articles\#index", "(/:locale)/drawn_articles", Cybertrain::Gen::DrawnPath.new("(/:locale)/drawn_articles", "drawn_articles#index").constrain("locale", /\A(?:en|ja)\z/).carry("locale"))
+      Cybertrain::Gen.drawn_route__routes("drawn_articles\#edit", "(/:locale)/drawn_articles/:id/edit", Cybertrain::Gen::DrawnPath.new("(/:locale)/drawn_articles/:id/edit", "drawn_articles#edit").constrain("locale", /\A(?:en|ja)\z/).carry("locale"))
+      Cybertrain::Gen.drawn_route__routes("drawn_articles\#show", "(/:locale)/drawn_articles/:id", Cybertrain::Gen::DrawnPath.new("(/:locale)/drawn_articles/:id", "drawn_articles#show").constrain("locale", /\A(?:en|ja)\z/).carry("locale"))
       router
     end
 
@@ -103,7 +112,7 @@ module Gen
       "https://#{params[:name]}.example.com/"
     end
 
-    # test/fixtures/drawn_routes/config/routes.rb:65
+    # test/fixtures/drawn_routes/config/routes.rb:70
     def self.direct_profile(nick, options = {})
       path_for("nick_path", [nick], options)
     end
@@ -155,6 +164,12 @@ module Gen
       when "secure_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/secure", options), options)
       when "hosted_path" then Cybertrain::Gen.with_options("/hosted", options)
       when "hosted_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/hosted", options), options)
+      when "drawn_articles_path" then PATH_drawn_articles.drawn_path(args, options)
+      when "drawn_articles_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_drawn_articles.drawn_path(args, options), options)
+      when "edit_drawn_article_path" then PATH_edit_drawn_article.drawn_path(args, options)
+      when "edit_drawn_article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_edit_drawn_article.drawn_path(args, options), options)
+      when "drawn_article_path" then PATH_drawn_article.drawn_path(args, options)
+      when "drawn_article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, PATH_drawn_article.drawn_path(args, options), options)
       when "rails_health_check_path" then Cybertrain::Gen.with_options("/up", options)
       when "rails_health_check_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/up", options), options)
       when "homepage_path", "homepage_url" then Cybertrain::Gen.with_options("https://example.com/", options)
@@ -174,6 +189,11 @@ module Gen
     # What a *_url starts with; a controller and its views answer the request's own.
     def url_base__routes
       Cybertrain.url_root
+    end
+
+    # The segments of the request's route; a controller and its views have some.
+    def recall__routes
+      Cybertrain::Gen::NO_SEGMENTS
     end
 
     def root_path(options = {})
@@ -209,7 +229,7 @@ module Gen
     end
 
     def list_path(page = nil, options = {})
-      ::Gen::Routes::PATH_list.drawn_path([page], options)
+      ::Gen::Routes::PATH_list.drawn_path([page], options, recall__routes)
     end
 
     def list_url(page = nil, options = {})
@@ -217,7 +237,7 @@ module Gen
     end
 
     def about_path(locale = nil, options = {})
-      ::Gen::Routes::PATH_about.drawn_path([locale], options)
+      ::Gen::Routes::PATH_about.drawn_path([locale], options, recall__routes)
     end
 
     def about_url(locale = nil, options = {})
@@ -350,6 +370,30 @@ module Gen
 
     def hosted_url(options = {})
       Cybertrain::Gen.full_url__routes(url_base__routes, hosted_path(options), options)
+    end
+
+    def drawn_articles_path(locale = nil, options = {})
+      ::Gen::Routes::PATH_drawn_articles.drawn_path([locale], options, recall__routes)
+    end
+
+    def drawn_articles_url(locale = nil, options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, drawn_articles_path(locale, options), Cybertrain::Gen.options_among__routes([locale], options))
+    end
+
+    def edit_drawn_article_path(locale = nil, drawn_article = nil, options = {})
+      ::Gen::Routes::PATH_edit_drawn_article.drawn_path([locale, drawn_article], options, recall__routes)
+    end
+
+    def edit_drawn_article_url(locale = nil, drawn_article = nil, options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_drawn_article_path(locale, drawn_article, options), Cybertrain::Gen.options_among__routes([locale, drawn_article], options))
+    end
+
+    def drawn_article_path(locale = nil, drawn_article = nil, options = {})
+      ::Gen::Routes::PATH_drawn_article.drawn_path([locale, drawn_article], options, recall__routes)
+    end
+
+    def drawn_article_url(locale = nil, drawn_article = nil, options = {})
+      Cybertrain::Gen.full_url__routes(url_base__routes, drawn_article_path(locale, drawn_article, options), Cybertrain::Gen.options_among__routes([locale, drawn_article], options))
     end
 
     def rails_health_check_path(options = {})

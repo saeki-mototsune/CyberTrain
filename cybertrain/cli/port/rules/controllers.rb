@@ -218,7 +218,8 @@ module Cybertrain
         define "controllers.url_options", :rewrite, :S, doc: "cybertrain/generator/answer_scan.rb",
           found: "`def default_url_options`",
           write: "delete it (gen refuses it): `*_url` has the request's own host already; `Cybertrain.url_root` in " \
-                 "config/app.rb is one for the application, and any other option goes into each call"
+                 "config/app.rb is one for the application; a path helper keeps the request's `locale` in " \
+                 "`scope \"(:locale)\", locale: /en|fr/`; any other option goes into each call"
         define "controllers.url_option", :rewrite, :S, doc: "cybertrain/generator/url_support.rb",
           found: "`subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` or `script_name:` of a path or URL helper",
           write: "`host: \"api.example.com\"`; a parameter of that name is `params: { domain: \"...\" }`"

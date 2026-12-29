@@ -82,6 +82,10 @@ module Cybertrain
       attr_accessor :scope_condition
       # `defaults:`, the names and the calls that set them.
       attr_accessor :scope_default_names, :scope_default_calls
+      # The names of the patterns among its options (`scope "(:locale)",
+      # locale: /en|ja/`), which a path keeps from the request (Rails'
+      # scope_options).
+      attr_accessor :scope_carried
       # `format:` of a scope: "" none given, "any", "none" or a Regexp literal.
       # And the format of a route without an extension, "" for the request's.
       attr_accessor :scope_format, :scope_format_name
@@ -115,6 +119,7 @@ module Cybertrain
         @scope_condition = ""
         @scope_default_names = Array.new(0) { "" }
         @scope_default_calls = Array.new(0) { "" }
+        @scope_carried = Array.new(0) { "" }
         @scope_format = ""
         @scope_format_name = ""
         @scope_only = ""
@@ -149,6 +154,7 @@ module Cybertrain
         out.scope_asked_places = @scope_asked_places
         out.scope_default_names = @scope_default_names
         out.scope_default_calls = @scope_default_calls
+        out.scope_carried = @scope_carried
         out.scope_format = @scope_format
         out.scope_format_name = @scope_format_name
         out.scope_only = @scope_only
@@ -206,6 +212,11 @@ module Cybertrain
 
       def add_path_word(action, word)
         @scope_path_names = "#{action}\t#{word}\n#{@scope_path_names}"
+        nil
+      end
+
+      def carry_segment(name)
+        @scope_carried += [name] unless @scope_carried.include?(name)
         nil
       end
 

@@ -134,7 +134,10 @@ module Cybertrain
           when "only", "except", "format", "constraints" then nil
           else
             # `id: /\d+/`: a segment's pattern among the options.
-            add_named_constraint(scope, name, value, where.strip) if value.is_a?(Regexp)
+            if value.is_a?(Regexp)
+              add_named_constraint(scope, name, value, where.strip)
+              scope.carry_segment(name)
+            end
           end
         end
         unless kept.include?("only")

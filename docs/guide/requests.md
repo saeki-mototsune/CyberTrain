@@ -142,6 +142,23 @@ A needed segment that is missing, or a value that the route would not match,
 raises `ArgumentError`. The helper of a path of whole segments takes them in
 their order only: `post_path(3)`, not `post_path(id: 3)`.
 
+```ruby
+scope "(:locale)", locale: /en|fr/ do
+  resources :articles
+end
+```
+
+`article_path(3)` has a value for each segment the path needs, so it fills
+those: `/articles/3`. `article_path("fr", 3)` and `article_path(3, locale:
+"fr")` are `/fr/articles/3`. In an action and in a page the part keeps the
+request's own value, as in Rails: on `/fr/articles`, `article_path(3)`,
+`link_to`, `form_with` and `redirect_to` with a record, and `url_for` with an
+action give `/fr/articles/3`, and `locale: nil` leaves the part out. The scope
+says so with the pattern among its options (`locale: /en|fr/`); without it, or
+with the pattern in `constraints:`, a helper keeps the part only before another
+optional segment that is given. A mail, a job and the console have no request,
+so give the locale there.
+
 ### Defaults
 
 ```ruby

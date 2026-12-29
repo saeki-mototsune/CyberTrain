@@ -190,7 +190,8 @@ module Cybertrain
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
         outputs << ["gen/views.rb", views]
-        outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules)]
+        recalls = RoutesEmitter.named_routes(Cybertrain::Routes.specs).any? { |spec| spec.recalls? }
+        outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules, recalls)]
         outputs << ["gen/components.rb", ComponentsEmitter.emit(ComponentScan.scan_dir("#{root}/app/components"))]
         outputs << ["gen/jobs.rb", JobsEmitter.emit(JobScan.scan_dir("#{root}/app/jobs"))]
         # gen/mailers.rb only while app/mailers has a mailer class (D98); a

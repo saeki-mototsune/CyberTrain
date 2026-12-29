@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 4fffccd19b6a7cdc05d3471ed8d3a73d6ebf8db2c73d118c262511318bb4921a
+source_sha256: 395f20dc26e00ca4ac01a5de796126a46d04e9776471e4d8d16fa28330902ec8
 ---
 # リクエスト
 
@@ -102,6 +102,14 @@ get "/files/*path", to: "files#show", as: :file                    # /files/a/b 
 ```
 
 ファイルの順で、最初に一致したルートが応答します。グロブは拡張子をフォーマットに残します。`/files/a/b.json` は "a/b" と json です。このようなパスのヘルパーは、セグメントを順番に、または名前で取り（`archive_path(year: 2026, month: "05")`）、セグメントが渡されない省略可能な部分は書きません。必要なセグメントがないとき、またはルートが一致しない値のときは `ArgumentError` になります。区切り全体のセグメントだけのパスのヘルパーは、順番でだけ取ります。`post_path(id: 3)` ではなく `post_path(3)` です。
+
+```ruby
+scope "(:locale)", locale: /en|fr/ do
+  resources :articles
+end
+```
+
+`article_path(3)` は、パスに必要なセグメントの数だけ値があるので、それらを埋めて `/articles/3` になります。`article_path("fr", 3)` と `article_path(3, locale: "fr")` は `/fr/articles/3` です。アクションとページの中では、Rails と同じく、省略可能な部分はリクエスト自身の値を保ちます。`/fr/articles` では、`article_path(3)`、レコードを渡した `link_to`・`form_with`・`redirect_to`、アクションを渡した `url_for` が `/fr/articles/3` になり、`locale: nil` ならその部分を書きません。それを決めるのは、スコープのオプションに書いたパターン（`locale: /en|fr/`）です。パターンがないとき、または `constraints:` の中にあるときは、後ろに省略可能なセグメントの値が渡された場合にだけ、ヘルパーはその部分を保ちます。メール、ジョブ、コンソールにはリクエストがないので、そこではロケールを渡してください。
 
 ### 既定値
 

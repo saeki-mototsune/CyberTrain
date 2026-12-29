@@ -50,9 +50,51 @@ class DrawnController < Cybertrain::Controller
   def even = render(plain: "even #{params[:id]}")
 end
 
+class DrawnArticle < Cybertrain::Model
+  def initialize(id)
+    super()
+    set_id(id)
+    mark_persisted! if id > 0
+  end
+
+  def model_name = "DrawnArticle"
+
+  def read_attribute(name)
+    case name
+    when :id then @id
+    end
+  end
+end
+
+class DrawnArticlesController < Cybertrain::Controller
+  def index = redirect_to(DrawnArticle.new(4))
+
+  def show
+    one = DrawnArticle.new(4)
+    lines = [drawn_article_path(one), drawn_article_path(one, locale: "en"), drawn_article_path(one, locale: nil),
+             drawn_article_url(one), drawn_articles_path, about_path, url_for(action: :index), url_for(one),
+             url_for(action: :show), polymorphic_path(one, locale: "en"), edit_polymorphic_path(one, locale: nil)]
+    render(plain: lines.join("\n"))
+  end
+
+  def edit = render(:edit, layout: false, locals: { "article" => DrawnArticle.new(4) })
+end
+
+class DrawnHelpers < Cybertrain::Template::Helpers
+  include ::Gen::UrlHelpers
+
+  def url_base__routes = request_base__routes
+  def recall__routes = request_recall__routes
+  def path_of(record) = url_for(record)
+end
+
 class Helpers
   include ::Gen::UrlHelpers
 end
+
+Cybertrain::Views.configure("test/fixtures/views/drawn_routes", cache: true)
+Cybertrain::Views.url_resolver = Gen::Routes.url_resolver
+Cybertrain::Views.helpers_builder = lambda { |controller| DrawnHelpers.new(controller) }
 
 def client
   Cybertrain::Test::Client.new(Gen::Routes.build(Cybertrain::Router.new))
@@ -170,6 +212,16 @@ test "the helpers write what the routes take" do
   puts assert_raises("ArgumentError") { h.nick_path }
   puts assert_raises("ArgumentError") { h.nick_path("Ann") }
   puts assert_raises("ArgumentError") { h.archive_path(2024) }
+end
+
+test "a part of the path that the request's own page fills" do
+  puts asked("/ja/drawn_articles/9"), asked("/drawn_articles/9")
+  puts asked("/ja/drawn_articles"), asked("/drawn_articles")
+  puts asked("/ja/drawn_articles/9/edit"), asked("/drawn_articles/9/edit")
+  # No request: a mail, a job, the console.
+  assert_equal ["/drawn_articles/4", "/ja/drawn_articles/4"],
+               [Helpers.new.drawn_article_path(4), Helpers.new.drawn_article_path(4, locale: "ja")]
+  assert_equal "/drawn_articles/4", DrawnHelpers.new(nil).path_of(DrawnArticle.new(4))
 end
 
 test "a url by its action" do

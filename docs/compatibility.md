@@ -75,6 +75,7 @@ what to write instead.
 | A lambda, a block or an object in `config/routes.rb` | a closure, or the object itself, in the server | gen copies its source: refused when it reads a variable around it (`@x` and `$x` too) or calls a method of the file, or when the object is not made in the call; its class is required in `config/app.rb` too; the machine that builds needs a Ruby | requests guide, "Lambdas, blocks and objects"; D272; [example](#objects-and-lambdas-in-routes) | test/cruby/route_blocks.rb, test/drawn_routes.rb |
 | `redirect { \|params, request\| ... }` in a route | goes where the text says, `//other.example` too | a path of this host or a whole address; `//other.example` raises `UnsafeRedirectError` | requests guide, "Redirects and query strings"; D272; [example](#objects-and-lambdas-in-routes) | test/drawn_routes.rb |
 | `post_path(id: 3)` | fills the segment | segments are positional, `post_path(3)`, and keywords go to the query; only the helper of an optional or a partial segment takes names | requests guide, "Paths and their helpers"; D272; [example](#helpers-of-routes) | test/gen_routes.rb, test/drawn_routes.rb |
+| `article_path(4)` in `scope "(:locale)"` | fills the locale, and raises for want of the id, unless `default_url_options` gives a locale | a value for each segment the path needs fills those; the locale is the request's own, as in Rails, or is given | requests guide, "Paths and their helpers"; D272; [example](#helpers-of-routes) | test/route_patterns.rb, test/drawn_routes.rb |
 | `defaults: { page: 1 }` of a route | `params[:page]` is 1 | `params[:page]` is "1", as all that a path gives | requests guide, "Defaults"; D272; [example](#helpers-of-routes) | test/drawn_routes.rb |
 | `format:` on `resources` | holds for the routes in its block too | `format: false` and `true` hold for its own routes alone; write it on the nested ones | requests guide, "Formats and `respond_to`"; D272; [example](#helpers-of-routes) | test/cruby/route_blocks.rb |
 | `mount`, `to:` with a Rack application, `devise_for`, `authenticate`, `rails/pwa` | an engine, an application or a gem answers | refused by gen, with the line | requests guide, "What gen refuses"; D272; [example](#mounted-applications) | test/cruby/route_blocks.rb |
@@ -680,11 +681,14 @@ get "/go/:host", to: redirect { |params, _request| "https://#{params[:host]}" }
 ```ruby
 # Rails
 post_path(id: 3)
+def default_url_options = { locale: I18n.locale }        # scope "(:locale)", locale: /en|fr/
 get "/news", to: "news#index", defaults: { page: 1 }     # params[:page] + 1
 resources(:posts, format: false) { resources :comments }
 
 # CyberTrain
 post_path(3)
+article_path(4)                                          # /fr/articles/4 on a page below /fr
+article_path(4, locale: I18n.locale)                     # where there is no request
 get "/news", to: "news#index", defaults: { page: 1 }     # params[:page].to_i + 1
 resources(:posts, format: false) { resources :comments, format: false }
 ```

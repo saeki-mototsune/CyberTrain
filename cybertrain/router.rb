@@ -110,6 +110,19 @@ module Cybertrain
       self
     end
 
+    # The segments of a request with the defaults beside them, of which a path
+    # helper takes what it is not given (Context#recalled_segments).
+    # @api private
+    def recalled(segments)
+      return segments if @default_names.empty?
+
+      out = segments.dup
+      @default_names.each_with_index do |name, i|
+        out[name] = @default_values[i] if @default_kept[i] && !out.key?(name)
+      end
+      out
+    end
+
     # Puts the defaults into params, over what the client sent; extension is
     # the path's own, "" for none.
     def fill_defaults(params, extension)
