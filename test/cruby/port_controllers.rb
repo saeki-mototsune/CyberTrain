@@ -112,6 +112,13 @@ FILES = {
       get "z13", to: "tags#index", constraints: { session: true } #= constraint_request
       get "z14", to: "tags#index", constraints: { subdomain: ->(name) { name == "a" } } #= constraint_request
       get "z15", to: "tags#index", anchor: false #= anchor
+      constraints(Strict.new(ENV["LEVEL"])) { get "z16", to: "tags#index" } #= constraint_object
+      get "z17", to: redirect(subdomain: "old") #= redirect_option
+      get "z18", to: "tags#merged?" #= name
+      get "z19/:action", controller: "tags" #= computed_action
+      get "z20/:tagId", to: "tags#index" #= segment_name
+      resources :tags, only: [:latest] #= only
+      concern :taggable, Strict.new #= concern
       direct(:away, host: "example.com") { "https://example.com/" } #= direct
       direct(:near) { |post| [post, post.id] } #= direct
       resolve("Note") { |note, options| polymorphic_url(note.owner, options) } #= resolve
@@ -335,6 +342,7 @@ FILES = {
       helper :all
       helper "tags", TagsHelper, BadgesHelper
 
+      def merged? = head(:ok)
       def index
         @tags = Tag.order(:name) #= relation_ivar
         @unseen = Tag.order(:name)

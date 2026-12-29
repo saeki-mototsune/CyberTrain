@@ -72,6 +72,9 @@ GET /%40me tags#index
 GET /z13 tags#index
 GET /z14 tags#index
 GET /z15 tags#index
+GET /z16 tags#index
+GET /z17 #
+GET /z18 tags#merged?
 GET /v tags#print
 GET /w tags#gone (undefined)
 GET /pins pins#index
@@ -79,7 +82,7 @@ GET /pins/:id/edit pins#edit (undefined)
 GET /pins/:id pins#show (undefined)
 GET /x lost#index (undefined)
 GET /y gem_backed#anything
-unread: 14
+unread: 16
 ok   expands the routes
 ok   answers the same twice
 ok   both sides of a ternary are addresses

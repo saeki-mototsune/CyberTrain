@@ -40,9 +40,33 @@ module Cybertrain
           found: "a constraint's or a redirect's class that Rails loads by its name",
           write: "`require_relative` its file in `config/app.rb` and in `config/routes.rb`: gen runs the routes' file, " \
                  "and the server, which does not, needs the class too"
+        define "routes.constraint_object", :rewrite, :S, doc: "cybertrain/generator/route_closures.rb",
+          found: "an object of `constraints` or `redirect` that a variable, a constant or a method hands on, or that " \
+                 "is given more than literals and constants, `Level.new(ENV[\"LEVEL\"])`",
+          write: "`constraints(Level.new(3))`: the server makes its own object, so the call has to say what it is " \
+                 "given; what depends on the machine is read in `matches?`"
+        define "routes.redirect_option", :rewrite, :S, doc: routing,
+          found: "`subdomain:`, `params:` or another option of `redirect` but `path:`, `host:`, `protocol:`, `port:` " \
+                 "and `status:`",
+          write: "`redirect { |params, request| \"https://api.example.com\#{request.path}\" }`"
+        define "routes.name", :rewrite, :S, doc: dsl,
+          found: "a controller or an action whose name is not lower-case letters, digits and `_`: `\"posts#merged?\"`",
+          write: "`get \"merged\", to: \"posts#merged\"`, and the method by that name"
+        define "routes.computed_action", :rewrite, :M, doc: dsl,
+          found: "`:controller` or `:action` in a path",
+          write: "a route for each action: each is called by its name"
+        define "routes.segment_name", :rewrite, :S, doc: dsl,
+          found: "a segment with a capital letter, `:postId`",
+          write: "`:post_id`, and `params[:post_id]` in the action"
+        define "routes.only", :rewrite, :S, doc: dsl,
+          found: "an action in `only:` that `resources` does not draw",
+          write: "take it out of `only:`; `get :preview, on: :member` draws another action"
+        define "routes.concern", :rewrite, :S, doc: dsl,
+          found: "a concern given as an object",
+          write: "`concern :commentable do |options| ... end`"
         define "routes.closure", :rewrite, :S, doc: "cybertrain/generator/route_closures.rb",
           found: "a lambda or a block of the routes that reads a variable (`x`, `@x`, `$x`) of the lines around it, " \
-                 "calls a method of `config/routes.rb`, or takes more than plain parameters",
+                 "calls a method of `config/routes.rb`, takes more than plain parameters, or is made of `&:name`",
           write: "the value itself in the block, and `|params, request|`: it becomes a method of the server"
         define "routes.encoded_pattern", :rewrite, :S, doc: "cybertrain/cli/port/scan/encoded_text.rb",
           found: "a route that asks for `%40` or another encoded character",
@@ -53,7 +77,8 @@ module Cybertrain
                  "with a lambda as its value",
           write: "`constraints ->(request) { ... } do`, or a class with `matches?(request)`"
         define "routes.direct", :rewrite, :M, doc: dsl,
-          found: "`direct` with options, or whose block is more than one text or one call of a route's helper",
+          found: "`direct` with options, or whose block is more than one text or one call of the helper of a route " \
+                 "there is",
           write: "`direct(:profile) { |user, options| route_for :user, user, options }`, or a method in `app/helpers`"
         define "routes.resolve", :rewrite, :M, doc: dsl,
           found: "`resolve` for several models, or whose block is more than a route's name or one call of its helper",
@@ -79,7 +104,7 @@ module Cybertrain
           write: "`config/routes.rb` runs when the application is built, not when it starts: only a condition on " \
                  "`Rails.env` is asked by the server"
         define "routes.anchor", :rewrite, :S, doc: dsl,
-          found: "`anchor: false`",
+          found: "`anchor: false` of a route, or `anchor:` of `scope` and `resources`",
           write: "the rest of the path as a segment: `\"/files/*path\"`"
         define "routes.unread", :check, :S, doc: dsl,
           found: "a routing call this report cannot expand",

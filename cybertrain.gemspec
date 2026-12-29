@@ -128,6 +128,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/port/scan/models.rb",
     "cybertrain/cli/port/scan/names.rb",
     "cybertrain/cli/port/scan/queries.rb",
+    "cybertrain/cli/port/scan/route_objects.rb",
     "cybertrain/cli/port/scan/routes.rb",
     "cybertrain/cli/port/scan/ruby.rb",
     "cybertrain/cli/port/scan/schema_reader.rb",

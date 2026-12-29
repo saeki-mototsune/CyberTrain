@@ -1,5 +1,6 @@
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/scan/encoded_text"
+require "cybertrain/cli/port/scan/route_objects"
 require "cybertrain/generator/inflector"
 require "cybertrain/route_pattern"
 
@@ -59,6 +60,11 @@ module Cybertrain
         # Options of one route that are neither a default nor a segment's pattern.
         ROUTE_OPTIONS = %w[to as via on controller action format constraints defaults path only anchor internal].freeze
 
+        REDIRECT_OPTIONS = %w[path host protocol port status].freeze
+        # The names gen can call, as Gen::Mapper has them.
+        CONTROLLER_PATTERN = %r{\A[a-z_][a-z0-9_]*(?:/[a-z_][a-z0-9_]*)*\z}
+        ACTION_PATTERN = /\A[a-z_][a-z0-9_]*\z/
+
         # Concerns that use one another twice each double with every level.
         MAX_CONCERNS = 10_000
 
@@ -71,6 +77,7 @@ module Cybertrain
           @unread = 0
           @concerns = {}
           @variables = {} # name => the node it was given
+          @objects = RouteObjects.new(source, @variables)
           @open_concerns = [] # those being expanded
           @expanded = 0
           @drawn_files = []
@@ -176,7 +183,7 @@ module Cybertrain
           when "root" then root(node, scope)
           when *SINGLE then single(node, scope)
           when *SCOPES then send(:"in_#{name}", node, scope)
-          when "concern" then @concerns[Ast.literal(Ast.positional(node).first)] = node.block
+          when "concern" then concern(node)
           when "concerns" then concerns(Ast.positional(node), node, scope)
           when "draw" then draw_file(node, scope)
           when "mount" then give_up(node, "routes.mount")
@@ -209,6 +216,7 @@ module Cybertrain
           return give_up(node, "routes.unread") if names.empty? || names.any?(&:nil?)
 
           options = Ast.keywords(node)
+          note("routes.anchor", node) if options.key?("anchor")
           common_options(node, options)
           options.each_value { |value| segment_pattern(node, value) }
           options_scope = scope_with(outer_scope(scope), options)
@@ -267,6 +275,7 @@ module Cybertrain
           except = option_names(node, options["except"])
           return nil if only == :computed || except == :computed
 
+          note("routes.only", node) if only && (only - all).any?
           all = all & only if only
           except ? all - except : all
         end
@@ -298,6 +307,8 @@ module Cybertrain
         def pairs(hash) = hash.elements.grep(Prism::AssocNode)
 
         def constraint(node, value)
+          return note("routes.constraint_object", node) if @objects.lost?(value)
+
           case value
           when Prism::HashNode, Prism::KeywordHashNode
             pairs(value).each { |pair| named_constraint(node, Ast.key(pair.key), pair.value) }
@@ -327,13 +338,18 @@ module Cybertrain
 
         # `Name.new(...)`, `Name.method(:x)`, `proc { }`, `method(:x)`.
         def given_constraint(node, value)
-          if %i[lambda proc].include?(value.name) && value.receiver.nil? && Ast.block?(value)
+          if %i[lambda proc].include?(value.name) && value.receiver.nil? && value.block.is_a?(Prism::BlockArgumentNode)
+            note("routes.closure", node)
+          elsif %i[lambda proc].include?(value.name) && value.receiver.nil? && Ast.block?(value)
             closure(node, value.block)
             beside = node.block.is_a?(Prism::BlockNode) && value.name == :proc &&
                      node.block.location.start_line == value.block.location.start_line
             note("routes.constraint_lambda", node) if beside
+          elsif value.name == :to_proc && value.receiver.is_a?(Prism::SymbolNode) then note("routes.closure", node)
           elsif value.receiver.nil?
             note("routes.constraint_lambda", node) if value.name == :method
+          elsif value.name == :method && value.receiver.is_a?(Prism::CallNode)
+            note("routes.constraint_lambda", node)
           else
             loaded_class(node, value.receiver)
           end
@@ -424,6 +440,8 @@ module Cybertrain
 
         def single(node, scope)
           paths, options, rocket = path_arguments(node)
+          return give_up(node) if paths.count { |path| !path.nil? && !segments_named?(node, path) }.positive?
+
           return give_up(node, "routes.unread") if paths.empty? || paths.any?(&:nil?)
 
           single_options(node, options) unless provided?(node, rocket || options["to"])
@@ -484,10 +502,10 @@ module Cybertrain
           return "#{scope.controller}##{action}" if action
 
           word = path.delete_prefix("/").delete_suffix("(.:format)")
-          if word.match?(%r{\A[-\w]+/[-\w/]+\z})
+          if word.match?(%r{\A[-\w]+/[-\w/]+[?!]?\z})
             return word.sub(%r{/([^/]*)\z}, '#\1').tr("-", "_")
           end
-          return nil unless word.match?(/\A[-\w]+\z/) && scope.controller
+          return nil unless word.match?(/\A[-\w]+[?!]?\z/) && scope.controller
 
           "#{scope.controller}##{word.tr("-", "_")}"
         end
@@ -532,9 +550,11 @@ module Cybertrain
 
         def redirect_route(node, verb, path, target)
           closure(node, target.block) if Ast.block?(target)
+          note("routes.redirect_option", node) if (Ast.keywords(target).keys - REDIRECT_OPTIONS).any?
           given = Ast.positional(target).first
-          given = given.receiver if given.is_a?(Prism::CallNode)
-          loaded_class(node, given)
+          if @objects.lost?(given) then note("routes.constraint_object", node)
+          else loaded_class(node, given.is_a?(Prism::CallNode) ? given.receiver : given)
+          end
           add(node, verb, path, "", "")
         end
 
@@ -544,7 +564,19 @@ module Cybertrain
         end
 
         def add(node, verb, path, controller, action)
+          segments_named?(node, path)
+          called = controller.empty? || (controller.match?(CONTROLLER_PATTERN) && action.to_s.match?(ACTION_PATTERN))
+          note("routes.name", node) unless called
           @routes << Route.new(verb: verb, path: path, controller: controller, action: action, node: node, file: @file)
+        end
+
+        # Whether gen takes the segments of the path: it calls each action by
+        # its name, so none can be one.
+        def segments_named?(node, path)
+          names = path.scan(/[:*](\w+)/).flatten
+          note("routes.computed_action", node) if names.intersect?(%w[controller action])
+          note("routes.segment_name", node) if names.any? { |name| !name.match?(/\A[a-z_][a-z0-9_]*\z/) }
+          names.all? { |name| name.match?(/\A[a-z_][a-z0-9_]*\z/) && !%w[controller action].include?(name) }
         end
 
         # --- Scopes
@@ -554,6 +586,7 @@ module Cybertrain
           return give_up(node, "routes.unread") unless name
 
           options = Ast.keywords(node)
+          note("routes.anchor", node) if options.key?("anchor")
           scope = outer_scope(scope)
           path = join(scope.path, options["path"] ? Ast.literal(options["path"]).to_s : name)
           mod = options["module"] ? Ast.literal(options["module"]) : name
@@ -567,6 +600,7 @@ module Cybertrain
           return give_up(node, "routes.unread") if words.any?(&:nil?)
 
           words << Ast.literal(options["path"]) if options["path"]
+          note("routes.anchor", node) if options.key?("anchor")
           common_options(node, options)
           path = join(scope.path, *words.compact)
           inside(node, scope_with(scope, options).with(path: path))
@@ -635,10 +669,24 @@ module Cybertrain
 
         # --- The rest
 
+        def concern(node)
+          name, object = Ast.positional(node)
+          # Only an object: a call may answer a lambda.
+          made = object.is_a?(Prism::CallNode) && object.name == :new ? object.receiver : object
+          return @concerns[Ast.literal(name)] = node.block if node.block || !constant_name?(made)
+
+          note("routes.concern", node)
+          @concerns[Ast.literal(name)] = :object
+        end
+
+        def constant_name?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+
         def concerns(names, node, scope)
           names.flat_map { |name| list(name) }.each do |name|
             name = Ast.literal(name)
             block = @concerns[name]
+            next give_up(node) if block == :object
+
             readable = block.is_a?(Prism::BlockNode) && !@open_concerns.include?(name) && @expanded < MAX_CONCERNS
             next give_up(node, "routes.unread") unless readable
 
@@ -664,19 +712,44 @@ module Cybertrain
         # `direct` and `resolve` draw no route. Their block is to answer a text,
         # a route's name, or one call of a route's helper.
         def computed_url(node)
-          give_up(node, Ast.block?(node) && url_block?(node) ? nil : "routes.#{node.name}")
+          give_up(node, Ast.block?(node) && url_block?(node) && !unknown_helper?(node) ? nil : "routes.#{node.name}")
+        end
+
+        # Whether the block calls a helper that no route can have: none of the
+        # words of its name stands in the files of the routes.
+        def unknown_helper?(node)
+          call = node.block.body.body.first
+          return false unless route_call?(call)
+
+          name = call.name == :route_for ? Ast.literal(Ast.positional(call).first) : call.name.to_s.sub(/_(?:path|url)\z/, "")
+          words = name.split("_").reject(&:empty?)
+          words.any? && words.none? { |word| word_of_routes?(word, node) }
+        end
+
+        def word_of_routes?(word, node)
+          @routes_text ||= @source.files(*RouteObjects::ROUTE_FILES).map { |file| @source.text(file) }.join("\n")
+          text = @routes_text.sub(node.slice, "")
+          [word, Inflector.pluralize(word), Inflector.singularize(word)].any? { |each| text.match?(/#{Regexp.escape(each)}/i) }
         end
 
         def url_block?(node)
           block = node.block
           return false if block.body.nil? || Ast.positional(node).size > 1 || Ast.keywords(node).any?
-          return constant_target?(node, block.body.body) if block.parameters.nil?
+          if block.parameters.nil?
+            return constant_target?(node, block.body.body) || (node.name == :direct && plain_call?(block.body.body))
+          end
           return false if !plain_parameters?(block.parameters) || outer?(block.body)
 
           return true if node.name == :resolve && block.body.slice.match?(RESOLVED)
 
           body = block.body.body
           body.size == 1 && (route_call?(body.first) || block.body.slice.match?(/\A"[^"\n]*"\z/))
+        end
+
+        # A block without arguments runs in gen: a helper of literals.
+        def plain_call?(body)
+          body.size == 1 && route_call?(body.first) &&
+            body.first.arguments&.arguments.to_a.none? { |value| Ast.calls(value).any? || outer_state?(value) }
         end
 
         # `route_for :name, ...`, `name_path(...)`: a helper no route has, as

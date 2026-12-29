@@ -114,6 +114,61 @@ module RoutesAgreement
     resolve("C") { |c, options| polymorphic_url(c.a, options) } #> resolve
     get "a/:id", to: "a#b", as: :a\n  resolve("C") { |c, options| options[:x] = 1; route_for(:a, c.a, options) } #> resolve
     resource :a\n  resolve("A", "B") { [:a] } #> resolve
+    constraints(Level.new(3)) { get "a", to: "a#b" }
+    get "a", to: "a#b", constraints: Level.new(low: -3, "x" => [1.5, :b, nil], y: %w[a b], z: /x/i, k: Float::INFINITY)
+    constraints(::Level.new(Strict)) { get "a", to: "a#b" }
+    strict = Level.new(3)\n  constraints(strict) { get "a", to: "a#b" } #> constraint_object
+    strict = Level.new(3)\n  get "a", to: "a#b", constraints: strict #> constraint_object
+    get "a", to: "a#b", constraints: Level::STRICT #> constraint_object
+    constraints(Level.strict) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new(3).freeze) { get "a", to: "a#b" } #> constraint_object
+    constraints((Level.new(3))) { get "a", to: "a#b" } #> constraint_object
+    constraints Level.new 3 do\n    get "a", to: "a#b"\n  end #> constraint_object
+    constraints(Level.new(ENV["X"])) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new(1 + 2)) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new("#{1}")) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new(1..2)) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new(*[3])) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new { 3 }) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new(Level.new(3))) { get "a", to: "a#b" } #> constraint_object
+    n = 3\n  constraints(Level.new(n)) { get "a", to: "a#b" } #> constraint_object
+    constraints(Class.new { def matches?(request) = true }.new) { get "a", to: "a#b" } #> constraint_object
+    constraints(Level.new(3).method(:matches?)) { get "a", to: "a#b" } #> constraint_lambda
+    strict = Strict\n  constraints(strict) { get "a", to: "a#b" }
+    constraints(lambda(&:ssl?)) { get "a", to: "a#b" } #> closure
+    get "a", to: "a#b", constraints: :ssl?.to_proc #> closure
+    get "a", to: redirect(Level.new(3), status: 302)
+    level = Level.new(3)\n  get "a", to: redirect(level) #> constraint_object
+    get "a", to: redirect(Level::STRICT) #> constraint_object
+    get "a", to: redirect(Level.strict) #> constraint_object
+    get "a", to: redirect(Level.new(ENV["X"])) #> constraint_object
+    get "a", to: redirect(ENV["X"] || "/b")
+    get "a", to: redirect(path: "/x", host: "h.example", protocol: "https", port: 1, status: 302)
+    get "a", to: redirect(subdomain: "x") #> redirect_option
+    get "a", to: redirect("/b", params: { x: 1 }) #> redirect_option
+    get "a", to: "a#merged?" #> name
+    resources(:posts) { get :merged?, on: :member } #> name
+    get "a", to: "a#showAll" #> name
+    get "a", to: "Admin::A#b" #> name
+    resources "my-posts" #> name
+    get "a/:controller" #> computed_action
+    get ":controller(/:action(/:id))" #> computed_action
+    scope("/:action") { get "a", to: "a#b" } #> computed_action
+    get "a/:postId", to: "a#b" #> segment_name
+    resources :posts, param: :Slug #> segment_name
+    resources :posts, only: [:index, :foo] #> only
+    resource :post, only: :index #> only
+    resources :posts, except: :foo
+    scope(only: :foo) { resources :posts }
+    concern :c, Strict.new\n  resources(:posts) { concerns :c } #> concern
+    scope(anchor: false) { get "a", to: "a#b" } #> anchor
+    resources :posts, anchor: false #> anchor
+    get "a", to: "a#b", anchor: true
+    direct(:p) { |x| nope_path(x) } #> direct
+    direct(:p) { route_for(:nope) } #> direct
+    root "a#b"\n  direct(:p) { |x| root_path(x) }
+    resources :people\n  direct(:p) { |x| person_path(x) }
+    get "a", to: "a#b", as: :a\n  direct(:p) { a_path }
     draw(:extra)
     resources :posts\n  resources :posts
     mount Rack::App => "/x" #> mount
@@ -133,11 +188,14 @@ module RoutesAgreement
 
   FILES = { "config/routes/extra.rb" => "get \"/extra\", to: \"a#b\"\n",
             "app/constraints/strict.rb" => "class Strict\n  def matches?(request) = true\n  def call(params, request) = \"/\"\n" \
-                                           "  def self.matches?(request) = true\nend\n" }.freeze
+                                           "  def self.matches?(request) = true\nend\n",
+            "app/models/level.rb" => "class Level\n  def initialize(*given, **named) = (@given = given; @named = named)\n" \
+                                     "  def matches?(request) = true\n  def call(params, request) = \"/\"\n" \
+                                     "  def self.strict = new(3)\n  STRICT ||= new(3)\nend\n" }.freeze
 
   # Whether gen draws them, and the rules the report has for them.
   def self.answers(lines)
-    source = "require_relative \"../app/constraints/strict\"\nRails.application.routes.draw do\n  #{lines}\nend\n"
+    source = "require_relative \"../app/constraints/strict\"\nrequire_relative \"../app/models/level\"\nRails.application.routes.draw do\n  #{lines}\nend\n"
     PortMarks.with_application(FILES.merge("config/routes.rb" => source)) do |application|
       rules = []
       Cybertrain::CLI::Port::RouteMap.new(application) { |id, *| rules << id }.expand
