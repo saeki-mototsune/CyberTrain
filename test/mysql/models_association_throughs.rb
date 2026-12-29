@@ -248,6 +248,33 @@ test "a table that a LEFT OUTER JOIN brought is not joined again by a through" d
   assert_equal ["a"], titled(Post.joins(:taggings).left_joins(:tags).where(taggings: { place: 1 }).where(id: a.id))
 end
 
+test "a through and the nested join of the same way: LEFT OUTER JOINs are shared, an INNER JOIN is refused" do
+  seed
+  nested = { taggings: :tag }
+  assert_equal [9, 9], [Post.left_joins(nested).left_joins(:tags).count, Post.left_joins(:tags).left_joins(nested).count]
+  assert_equal ["a", "c"], titled(Post.left_joins(nested).left_joins(:tags).where(tags: { name: "x" }))
+  assert_equal ["d"], titled(Post.left_joins(nested).where.missing(:tags))
+  assert_equal ["d"], titled(Post.where.missing(:tags).left_joins(nested))
+  assert_equal ["a", "c"], titled(Post.left_joins(nested).eager_load(:tags).where(tags: { name: "x" }))
+  assert_equal ["a", "c"], titled(Post.eager_load(:tags).left_joins(nested).where(tags: { name: "x" }))
+  # A through over a through shares its first table alone: a post with n
+  # taggings comes n * n times, each user without a post once.
+  expected = User.where.missing(:posts).count
+  Post.where.not(user_id: nil).to_a.each { |post| expected += [post.taggings.count, 1].max**2 }
+  assert_equal expected, User.left_joins(posts: :taggings).left_joins(:tags).count
+  # Rails joins both, which repeats the rows of the one.
+  assert_equal "joins: comments is already in the query, joined in the same way; leave one of the two out",
+               assert_raises("ArgumentError") { User.left_joins(posts: :comments).left_joins(:comments_on) }
+  text = "joins: tags is already in the query, joined in the same way; leave one of the two out"
+  assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).joins(:tags) }
+  assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).left_joins(:tags) }
+  assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).where.associated(:tags) }
+  assert_equal text, assert_raises("ArgumentError") { Post.joins(nested).where.missing(:tags) }
+  text = text.sub("tags", "taggings")
+  assert_equal text, assert_raises("ArgumentError") { Post.left_joins(:tags).joins(nested) }
+  assert_equal text, assert_raises("ArgumentError") { Post.eager_load(:tags).joins(:taggings) }
+end
+
 test "a scope that unscopes the owner's key, or a condition of the source's scope" do
   a = seed
   assert_equal "a a w x x x y y", sorted(a.every_tag)
@@ -263,6 +290,9 @@ test "includes refuses a scope that unscopes a condition of the association betw
          "includes keeps and its reader does not; read freed_tags of each record"
   assert_equal text, assert_raises("ArgumentError") { Post.includes(:freed_tags).to_a }
   assert_equal text, assert_raises("ArgumentError") { Post.eager_load(:freed_tags).to_a }
+  assert_equal "x x y", sorted(a.freed_other_tags)
+  assert_equal text.gsub("freed_tags", "freed_other_tags"),
+               assert_raises("ArgumentError") { Post.includes(:freed_other_tags).to_a }
 end
 
 test "a scope on the way that names its table raises where the way has it twice" do

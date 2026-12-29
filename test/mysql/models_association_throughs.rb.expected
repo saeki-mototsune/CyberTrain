@@ -7,6 +7,7 @@ ok   source_type: reads one model of a polymorphic source
 ok   eager_load gives a record of a through once, at any depth and beside includes
 ok   joins of a through shares no join: the table between has an alias where the query has it
 ok   a table that a LEFT OUTER JOIN brought is not joined again by a through
+ok   a through and the nested join of the same way: LEFT OUTER JOINs are shared, an INNER JOIN is refused
 ok   a scope that unscopes the owner's key, or a condition of the source's scope
 ok   includes refuses a scope that unscopes a condition of the association between
 ok   a scope on the way that names its table raises where the way has it twice
@@ -15,4 +16,4 @@ ok   the order, the conditions and pluck may name the table between
 ok   what is written there gets the values of the scopes, and only their rows are taken away
 ok   a through with source_type: or as: writes the type
 ok   a through whose rows between cannot be written is only read: nothing is saved
-17 tests, 126 assertions, 0 failures
+18 tests, 150 assertions, 0 failures

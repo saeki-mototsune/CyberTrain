@@ -180,6 +180,7 @@ class TagRelation < Cybertrain::Relation
   def every_tag_of_post__assoc = (unscope(where: :post_id))
   def any_tags_of_post__assoc = (unscope(where: :hidden))
   def freed_tags_of_post__assoc = (unscope(where: :active))
+  def freed_other_tags_of_post__assoc(post) = (unscope(where: :active).where.not(name: post.title))
   def last_tag_of_post__assoc = (order(name: :desc))
   def shown_tag_of_tagging__assoc = (where(hidden: false))
 end

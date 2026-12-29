@@ -60,6 +60,7 @@ class PostRelation < Cybertrain::Relation
     when "every_tag" then TagRelation.check_include_path(rest) unless rest == ""
     when "any_tags" then TagRelation.check_include_path(rest) unless rest == ""
     when "freed_tags" then TagRelation.check_include_path(rest) unless rest == ""
+    when "freed_other_tags" then TagRelation.check_include_path(rest) unless rest == ""
     when "last_tag" then TagRelation.check_include_path(rest) unless rest == ""
     when "likers" then UserRelation.check_include_path(rest) unless rest == ""
     else raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Post"
@@ -101,6 +102,7 @@ class PostRelation < Cybertrain::Relation
     when "every_tag" then add_include(:every_tag)
     when "any_tags" then add_include(:any_tags)
     when "freed_tags" then add_include(:freed_tags)
+    when "freed_other_tags" then add_include(:freed_other_tags)
     when "last_tag" then add_include(:last_tag)
     when "likers" then add_include(:likers)
     end
@@ -284,6 +286,8 @@ class PostRelation < Cybertrain::Relation
       end
       return "tags" if rest == ""
       return TagRelation.join_path(rest, kind, joins, tables)
+    when "freed_other_tags"
+      raise ArgumentError, "joins: the association scope 'freed_other_tags' of Post is instance dependent (the scope block takes an argument), and a join has no such record; write the condition in the query"
     when "last_tag"
       unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#last_tag")
         way = Array.new(0) { "" }
@@ -379,6 +383,14 @@ class PostRelation < Cybertrain::Relation
     rel
   end
 
+  def self.through_freed_other_tags__assoc(owner)
+    rel = TagRelation.new("tags")
+    rel.join_step__assoc("taggings", "taggings", Cybertrain::Relation.join_on("tags", "id", "taggings", "tag_id"))
+    rel = rel.scoped__assoc(TagRelation.new("tags").freed_other_tags_of_post__assoc(owner))
+    rel.take_step_scope__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc, "taggings")
+    rel
+  end
+
   def self.through_last_tag__assoc
     rel = TagRelation.new("tags")
     rel.join_step__assoc("taggings", "taggings", Cybertrain::Relation.join_on("tags", "id", "taggings", "tag_id"))
@@ -442,6 +454,7 @@ class PostRelation < Cybertrain::Relation
     when "every_tag" then "tags"
     when "any_tags" then "tags"
     when "freed_tags" then "tags"
+    when "freed_other_tags" then "tags"
     when "last_tag" then "tags"
     when "likers" then "users"
     else super
@@ -673,6 +686,8 @@ class PostRelation < Cybertrain::Relation
       preload_any_tags__assoc(records, step)
     when :freed_tags
       preload_freed_tags__assoc(records, step)
+    when :freed_other_tags
+      preload_freed_other_tags__assoc(records, step)
     when :last_tag
       preload_last_tag__assoc(records, step)
     when :likers
@@ -1699,6 +1714,7 @@ class PostRelation < Cybertrain::Relation
     loaded = Array.new(0) { Tag.new }
     i = 0
     while i < records.size
+      PostRelation.through_other_tags__assoc(records[i]).check_way_scope__assoc("other_tags")
       found = records[i].other_tags.to_a
       found.each { |rec| loaded << rec }
       records[i].other_tags_preload!(found)
@@ -1840,6 +1856,21 @@ class PostRelation < Cybertrain::Relation
       i += 1
     end
     subs = nested_include_paths("freed_tags")
+    TagRelation.new("tags").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_freed_other_tags__assoc(records, step)
+    loaded = Array.new(0) { Tag.new }
+    i = 0
+    while i < records.size
+      PostRelation.through_freed_other_tags__assoc(records[i]).check_way_scope__assoc("freed_other_tags")
+      found = records[i].freed_other_tags.to_a
+      found.each { |rec| loaded << rec }
+      records[i].freed_other_tags_preload!(found)
+      i += 1
+    end
+    subs = nested_include_paths("freed_other_tags")
     TagRelation.new("tags").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
@@ -2001,6 +2032,7 @@ class Post < ApplicationRecord
   association_link__assoc("every_tag", :through, "")
   association_link__assoc("any_tags", :through, "")
   association_link__assoc("freed_tags", :through, "")
+  association_link__assoc("freed_other_tags", :through, "")
   association_link__assoc("likers", :through, "")
 
   def initialize(attrs = {})
@@ -2057,6 +2089,7 @@ class Post < ApplicationRecord
     @every_tag_preloaded = nil
     @any_tags_preloaded = nil
     @freed_tags_preloaded = nil
+    @freed_other_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
@@ -2112,6 +2145,7 @@ class Post < ApplicationRecord
     @every_tag_preloaded = nil
     @any_tags_preloaded = nil
     @freed_tags_preloaded = nil
+    @freed_other_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
     nil
@@ -2190,6 +2224,7 @@ class Post < ApplicationRecord
     when :every_tag then self.every_tag.replace(value) if records_value__assoc?(value)
     when :any_tags then self.any_tags.replace(value) if records_value__assoc?(value)
     when :freed_tags then self.freed_tags.replace(value) if records_value__assoc?(value)
+    when :freed_other_tags then self.freed_other_tags.replace(value) if records_value__assoc?(value)
     when :likers then self.likers.replace(value) if records_value__assoc?(value)
     when :kept_comment_ids then self.kept_comment_ids = value
     when :comment_ids then self.comment_ids = value
@@ -2219,6 +2254,7 @@ class Post < ApplicationRecord
     when :every_tag_ids then self.every_tag_ids = value
     when :any_tag_ids then self.any_tag_ids = value
     when :freed_tag_ids then self.freed_tag_ids = value
+    when :freed_other_tag_ids then self.freed_other_tag_ids = value
     when :liker_ids then self.liker_ids = value
     else unknown_attribute__write!(name)
     end
@@ -3136,6 +3172,20 @@ class Post < ApplicationRecord
     nil
   end
 
+  # has_many :freed_other_tags, through: :active_taggings, source: :tag (Tagging#tag)
+  def freed_other_tags
+    rel = PostRelation.through_freed_other_tags__assoc(self).owned__assoc("taggings", "taggings", "post_id", @id)
+    rel.association_owner!(self, "freed_other_tags", true)
+    return rel if @freed_other_tags_preloaded.nil?
+
+    rel.preloaded(@freed_other_tags_preloaded)
+  end
+
+  def freed_other_tags_preload!(records)
+    @freed_other_tags_preloaded = records
+    nil
+  end
+
   # has_many :last_tag, through: :taggings, source: :tag (Tagging#tag)
   def last_tag
     rel = PostRelation.through_last_tag__assoc.owned__assoc("taggings", "taggings", "post_id", @id)
@@ -3273,6 +3323,7 @@ class Post < ApplicationRecord
     @every_tag_preloaded = nil
     @any_tags_preloaded = nil
     @freed_tags_preloaded = nil
+    @freed_other_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
     nil
@@ -3314,6 +3365,7 @@ class Post < ApplicationRecord
     when :every_tag then self.every_tag.to_a
     when :any_tags then self.any_tags.to_a
     when :freed_tags then self.freed_tags.to_a
+    when :freed_other_tags then self.freed_other_tags.to_a
     when :last_tag then self.last_tag
     when :likers then self.likers.to_a
     else nil
@@ -3325,7 +3377,7 @@ class Post < ApplicationRecord
   def attribute_or_method?(name)
     case name
     when :id, :title, :user_id, :least, :comments_count then true
-    when :kept_comments, :user, :active_user, :comments, :latest, :shown, :best, :first_two, :good, :by_active, :with_users, :either, :quoted, :here_or_by, :hidden, :kind_reviews, :rude_reviews, :top, :hidden_one, :taggings, :active_taggings, :likes, :tags, :active_tags, :shown_tags, :named_tags, :placed_tags, :once_tags, :other_tags, :every_tag, :any_tags, :freed_tags, :last_tag, :likers then true
+    when :kept_comments, :user, :active_user, :comments, :latest, :shown, :best, :first_two, :good, :by_active, :with_users, :either, :quoted, :here_or_by, :hidden, :kind_reviews, :rude_reviews, :top, :hidden_one, :taggings, :active_taggings, :likes, :tags, :active_tags, :shown_tags, :named_tags, :placed_tags, :once_tags, :other_tags, :every_tag, :any_tags, :freed_tags, :freed_other_tags, :last_tag, :likers then true
     else false
     end
   end
@@ -3868,6 +3920,38 @@ class Post < ApplicationRecord
     count
   end
 
+  def freed_other_tag_ids = self.freed_other_tags.ids
+
+  def freed_other_tags=(records)
+    self.freed_other_tags.replace(records)
+  end
+
+  def freed_other_tag_ids=(value)
+    self.freed_other_tags.replace(TagRelation.new("tags").find_all__write(Cybertrain::Model.collection_ids(value)))
+  end
+
+  def middle_freed_other_tags__assoc
+    TaggingRelation.new("taggings").scoped__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc).where(post_id: @id)
+      .where(TagRelation.new("tags").freed_other_tags_of_post__assoc(self).middle_values__assoc("taggings"))
+  end
+
+  def add_freed_other_tags__assoc(id)
+    row = middle_freed_other_tags__assoc.build
+    row.write_attribute(:tag_id, id)
+    row.save!
+    @freed_other_tags_preloaded = nil
+    nil
+  end
+
+  def unlink_freed_other_tags__assoc(ids, destroying)
+    rows = middle_freed_other_tags__assoc.where(tag_id: ids)
+    @freed_other_tags_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def liker_ids = self.likers.ids
 
   def likers=(records)
@@ -3911,6 +3995,7 @@ class Post < ApplicationRecord
     when "every_tag" then add_every_tag__assoc(id)
     when "any_tags" then add_any_tags__assoc(id)
     when "freed_tags" then add_freed_tags__assoc(id)
+    when "freed_other_tags" then add_freed_other_tags__assoc(id)
     when "likers" then add_likers__assoc(id)
     end
     nil
@@ -3928,6 +4013,7 @@ class Post < ApplicationRecord
     when "every_tag" then unlink_every_tag__assoc(ids, destroying)
     when "any_tags" then unlink_any_tags__assoc(ids, destroying)
     when "freed_tags" then unlink_freed_tags__assoc(ids, destroying)
+    when "freed_other_tags" then unlink_freed_other_tags__assoc(ids, destroying)
     when "likers" then unlink_likers__assoc(ids, destroying)
     else 0
     end
@@ -3963,6 +4049,7 @@ class Post < ApplicationRecord
     when "every_tag" then @every_tag_preloaded = nil
     when "any_tags" then @any_tags_preloaded = nil
     when "freed_tags" then @freed_tags_preloaded = nil
+    when "freed_other_tags" then @freed_other_tags_preloaded = nil
     when "likers" then @likers_preloaded = nil
     end
     nil

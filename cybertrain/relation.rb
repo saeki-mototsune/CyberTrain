@@ -1288,7 +1288,10 @@ module Cybertrain
       return table if Relation.joined__assoc?(joins, clause)
 
       Relation.refuse_way__assoc(joins, table)
-      Relation.refuse_join__rewrite(table) if tables.include?(table)
+      if tables.include?(table)
+        Relation.refuse_same__assoc(joins, clause, table)
+        Relation.refuse_join__rewrite(table)
+      end
 
       joins << clause
       tables << table

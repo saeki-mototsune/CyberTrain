@@ -913,6 +913,10 @@ module Cybertrain
         src << "      i = 0\n"
         src << "      while i < records.size\n"
         keyed = plan.through? ? "" : ".keyed__assoc"
+        if plan.through? && plan.through_path.scoped_steps?
+          src << "        #{plan.through_path.path_owner}Relation.#{through_method(plan)}(records[i])" \
+                 ".check_way_scope__assoc(\"#{plan.name}\")\n"
+        end
         src << "        found = records[i].#{n}#{many ? "#{keyed}.to_a" : ""}\n"
         if many
           src << "        found.each { |rec| loaded << rec }\n"

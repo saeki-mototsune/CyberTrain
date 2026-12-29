@@ -85,14 +85,20 @@ module Cybertrain
     # offset, or a through whose own scope takes a condition off on its way.
     # @api private
     def check_preload__assoc(name)
-      if @way_unscoped
-        raise ArgumentError, "includes: the scope of #{name} unscopes a condition of the association it goes " \
-                             "through, which Rails' includes keeps and its reader does not; read #{name} of each record"
-      end
+      check_way_scope__assoc(name)
       return nil unless @limit >= 0 || @offset > 0
 
       raise ArgumentError, "includes: the scope of #{name} has a limit or an offset, which one query for several " \
                            "records would count over all of them; read #{name} of each record"
+    end
+
+    # @api private
+    def check_way_scope__assoc(name)
+      if @way_unscoped
+        raise ArgumentError, "includes: the scope of #{name} unscopes a condition of the association it goes " \
+                             "through, which Rails' includes keeps and its reader does not; read #{name} of each record"
+      end
+      nil
     end
 
     # The ON of a join that follows an association with this scope: `on` and
@@ -253,8 +259,9 @@ module Cybertrain
     # `passed` the table they start from and one for each. A table on the way
     # that the query has already gets an alias; the last, whose name the
     # conditions go by, cannot. As in Rails an INNER JOIN is shared with no
-    # other association, so a comment names whose it is, and a LEFT OUTER
-    # JOIN is with one that joins the same.
+    # other association, so a comment names whose it is, and of LEFT OUTER
+    # JOINs the first is, with one that joins the same. The last of two is
+    # shared here when it finds one row by its id, which repeats nothing.
     # @api private
     def self.add_way__assoc(name, kind, joins, tables, way, passed)
       list = Array.new(0) { "" }
@@ -266,8 +273,13 @@ module Cybertrain
       while i < list.size
         table = passed[i + 1]
         last = i == list.size - 1
-        unless outer && !last && joins.include?(list[i])
+        shared = outer && (i == 0 || (list.size == 2 && Relation.by_id__assoc?(list[i], table)))
+        unless shared && Relation.joined__assoc?(joins, list[i])
           if tables.include?(table) || names.include?(table)
+            # Of two throughs Rails shares some LEFT OUTER JOINs and repeats
+            # others.
+            throughs = joins.select { |join| join.start_with?(kind) && join.include?(" ON /*") }
+            Relation.refuse_same__assoc(last ? joins : throughs, way[i], table) if last || outer
             Relation.refuse_join__rewrite(table) if last
 
             Relation.refuse_outer__assoc(name, joins, tables, table) unless outer
@@ -276,7 +288,7 @@ module Cybertrain
             table = as
           end
           mark = " ON /*#{name}#{":#{table}" unless last}*/ "
-          marked = list[i].include?(mark) || (outer && !last)
+          marked = list[i].include?(mark) || shared
           fresh << (marked ? list[i] : list[i].sub(" ON ", mark))
           names << table
         end
@@ -285,6 +297,30 @@ module Cybertrain
       fresh.each { |join| joins << join }
       names.each { |table| tables << table }
       nil
+    end
+
+    # Whether the join finds the row of `table` by its id.
+    def self.by_id__assoc?(join, table)
+      name = Relation.quote_ident(table)
+      Relation.condition_of__assoc(join).start_with?("#{name}.#{Relation.quote_ident("id")} = ")
+    end
+
+    # The ON of a join without the comments that name associations.
+    def self.condition_of__assoc(join)
+      on = join[join.index(" ON ").to_i + 4, join.size].to_s
+      on = on[on.index("*/ ").to_i + 3, on.size].to_s while on.start_with?("/*")
+      on
+    end
+
+    # The same association joined twice, by its own name and by a through or
+    # as INNER and as LEFT OUTER JOIN: where Rails joins both, the rows of the
+    # one repeat.
+    def self.refuse_same__assoc(joins, join, table)
+      head = " JOIN #{Relation.quote_ident(table)} ON "
+      on = Relation.condition_of__assoc(join)
+      return nil unless joins.any? { |other| other.include?(head) && Relation.condition_of__assoc(other) == on }
+
+      raise ArgumentError, "joins: #{table} is already in the query, joined in the same way; leave one of the two out"
     end
 
     # Rails puts the INNER JOINs first: the through's join then has the

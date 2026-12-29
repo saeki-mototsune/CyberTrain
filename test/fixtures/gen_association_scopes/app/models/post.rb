@@ -42,6 +42,9 @@ class Post < ApplicationRecord
   has_many :every_tag, -> { unscope(where: :post_id) }, through: :taggings, source: :tag
   has_many :any_tags, -> { unscope(where: :hidden) }, through: :taggings, source: :shown_tag
   has_many :freed_tags, -> { unscope(where: :active) }, through: :active_taggings, source: :tag
+  has_many :freed_other_tags, ->(post) {
+    unscope(where: :active).where.not(name: post.title)
+  }, through: :active_taggings, source: :tag
   has_one :last_tag, -> { order(name: :desc) }, through: :taggings, source: :tag
 
   has_many :likes, as: :likeable
