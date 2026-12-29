@@ -716,10 +716,9 @@ module Cybertrain
 
           Controllers and routes
 
-          - Nested routes take the mapper:
-            `resources :posts do |posts| posts.resources :comments end`.
-            A constraint is a Hash or an object with `matches?`, not a lambda;
-            there is no `mount`.
+          - `config/routes.rb` is as in Rails, but runs when the application is
+            built: `config/app.rb` requires a constraint's class too. There is
+            no `mount`.
           - Session values keep their JSON type; store a record's id, not the record.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
           - An API that authenticates its callers itself skips CSRF with
