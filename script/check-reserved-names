@@ -165,7 +165,10 @@ require "cybertrain/generator/models_emitter"
 # Relation, typed.rb holds TypedRelation, which every generated Relation
 # includes, and RelationDelegation, which every model class extends
 # (docs/design.md D137).
-relation_source = %w[relation.rb relation/aggregates.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
+relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb].map do |f|
+  # CalculatedColumn and GroupedRelation, in the same files, are no Relation.
+  File.read(File.expand_path("../cybertrain/#{f}", __dir__)).sub(/^  class (?:CalculatedColumn|GroupedRelation)\n.*?^  end\n/m, "")
+end.join("\n")
 emitter_source = File.read(File.expand_path("../cybertrain/generator/models_emitter.rb", __dir__))
 scope_names = relation_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten
 scope_names.concat(relation_source.scan(/^\s*attr_reader\s+((?::\w+\s*,?\s*)+)/).flatten.join(" ").scan(/:(\w+)/).flatten)
@@ -198,6 +201,14 @@ end
 scope_names.concat(source.scan(/^\s*def\s+self\.([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 scope_names = scope_names.uniq.sort
 scopes_missing = scope_names - Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES
+# relation/records.rb reads a relation as a list. The model class does not
+# answer its methods, so their names are a list of their own (LIST_NAMES),
+# which a class method may use and a scope may not.
+records_source = File.read(File.expand_path("../cybertrain/relation/records.rb", __dir__))
+list_names = records_source.scan(/^\s*def\s+([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten.uniq
+abort "check-reserved-names: cybertrain/relation/records.rb defines no method" if list_names.empty?
+list_missing = list_names - Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES - Cybertrain::Gen::ModelScan::LIST_NAMES
+list_missing.concat(Cybertrain::Gen::ModelScan::LIST_NAMES - list_names)
 
 # A macro of model.rb that does nothing (`def self.scope(name, body) = nil`)
 # means only what gen reads from its line, so Gen::ModelScan::MACROS must
@@ -293,9 +304,10 @@ NAME_HOMES = {
   # PermittedParams' select, update and replace answer itself or a copy, as
   # Hash's do (a Rails controller's permitted parameters are one);
   # test/params_rails.rb compiles them beside Relation's and Model's.
-  # RequestHeaders' select is a Hash's too.
+  # RequestHeaders' select is a Hash's too. GroupedRelation's only raises;
+  # test/relation_calculations.rb compiles it.
   "select" => %w[cybertrain/relation/typed.rb cybertrain/test/system.rb cybertrain/permitted_params.rb
-                 cybertrain/request_headers.rb],
+                 cybertrain/request_headers.rb cybertrain/relation/grouped.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile
@@ -518,7 +530,9 @@ NAME_HOMES = {
   # (the wall clock's, an Integer), beside the builtin Time#hour / #day.
   "hour" => %w[cybertrain/durations.rb cybertrain/zoned_time.rb],
   "day" => %w[cybertrain/durations.rb cybertrain/zoned_time.rb],
-  "min" => %w[cybertrain/zoned_time.rb],
+  # ZonedTime#min (the minute, an Integer) and Relation#min (a record),
+  # beside Array#min: their receivers never meet.
+  "min" => %w[cybertrain/zoned_time.rb cybertrain/relation/records.rb],
   "sec" => %w[cybertrain/zoned_time.rb],
   "month" => %w[cybertrain/zoned_time.rb],
   "year" => %w[cybertrain/zoned_time.rb],
@@ -770,7 +784,7 @@ program_files.each do |file, rel|
   end
 end
 
-if typed_wrong.empty? && typed_problems.empty? && missing.empty? && twice.empty? && hooks_missing.empty? && actions_missing.empty? && helpers_missing.empty? && scopes_missing.empty? &&
+if typed_wrong.empty? && typed_problems.empty? && missing.empty? && twice.empty? && hooks_missing.empty? && actions_missing.empty? && helpers_missing.empty? && scopes_missing.empty? && list_missing.empty? &&
    macros_missing.empty? && jobs_missing.empty? && mailers_missing.empty? && homeless.empty? && home_rows_missing.empty? && fixtures_missing.empty?
   puts "check-reserved-names: #{names.size} Model names, all reserved or noted (#{advisory.size} advisory Object names, #{private_hooks.size} private hooks reserved); #{action_names.size} controller methods refused as attachment names; #{helper_names.size} template helper names refused as app helper names; #{scope_names.size} Relation and model class methods refused as scope names; #{job_names.size} generated job class methods refused as job class methods; #{mailer_instance.size + mailer_class.size} mailer methods refused as action names; #{NAME_HOMES.size} shared method names defined only in their homes; #{fixture_taken.size} test harness names refused as fixture accessors; #{typed.size} column names typed like their framework methods"
 else
@@ -808,6 +822,10 @@ else
     warn "check-reserved-names: a model's Relation or class already has #{scopes_missing.map(&:inspect).join(", ")} " \
          "(cybertrain/relation.rb, relation/aggregates.rb, relation/keyset.rb, relation/order.rb, relation/rewrite.rb, relation/typed.rb, relation/finders.rb, relation/batches.rb, model.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb or what models_emitter.rb generates) but " \
          "Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES (cybertrain/generator/model_scan.rb) does not refuse it as a scope name; add it"
+  end
+  unless list_missing.empty?
+    warn "check-reserved-names: #{list_missing.map(&:inspect).join(", ")}: cybertrain/relation/records.rb and " \
+         "Cybertrain::Gen::ModelScan::LIST_NAMES (cybertrain/generator/model_scan.rb) do not agree; make them the same"
   end
   unless helpers_missing.empty?
     warn "check-reserved-names: the template helpers define or answer #{helpers_missing.map(&:inspect).join(", ")} " \

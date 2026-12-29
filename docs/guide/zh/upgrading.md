@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 1f0bd25357147f1a23de668a92e07404567f00a58b0cf50edfbec15bf2829341
+source_sha256: 3de609808de893c8fa012e9814221c5521048dff9a30d1454c58a374bee304f0
 ---
 # 升级
 
@@ -358,7 +358,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 6. **Date 与 datetime 列。** 传给查找方法或写入方法的 Date 是 UTC 的零点。原来的条件比较的是日期文本，它不等于任何存储的日期时间，而 `update` 会拒绝 Date。要表示 `Time.zone` 中的一天，请传入它的零点 `time.beginning_of_day`。传给 date 列的 Time 取其日期。
 7. **通过直接的 writer 赋入的、不是日期的文本**（`event.held_on = params[:held_on]`）会使记录无效，与 `update` 一样；原来它被存为 NULL。请处理 `save` 返回的 false，或写 `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` 以保持 NULL。
 8. **传给 `?` 的 Array**（`where("id IN (?)", ids)`）是值的列表，而原来会抛出异常。为每个值写一个 `?` 的代码仍然可用。误传给 `where("title = ?", value)` 的 Array 不一定再被拒绝：请检查那些 `rescue` 或测试依赖 `ArgumentError` 的调用。
-9. **scope 不能再使用的名字。** 如果 scope、`enum` 的标签或模型 concern 的 `class_methods` 中的方法与某个新的查询方法同名，`spin run gen` 会停下：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。请重命名该 scope 或方法及其调用处；对 enum 请加上 `prefix:` 或 `suffix:`。
+9. **scope 不能再使用的名字。** 如果 scope、`enum` 的标签或模型 concern 的 `class_methods` 中的方法与某个新的查询方法同名，`spin run gen` 会停下：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。scope 也不能与计算方法（`group`、`having`、`sum`、`minimum`、`maximum`、`calculate`）同名，也不能与[列表](models.md#the-records-as-a-list)的方法（如 `filter`、`index`、`sample` 或 `records`）同名。请重命名该 scope 或方法及其调用处；对 enum 请加上 `prefix:` 或 `suffix:`。
 10. **`or` 之后的 `build` 和 `create`** 只带有两边共同的条件。在 `article.comments` 上，文章的键优先于链中的 `where(article_id: ...)`。
 11. **MySQL：`lock.first`、`lock.find` 和 `lock.find_by`** 现在会锁住该行；原来只有 `to_a` 加锁。请检查以不同顺序加锁的事务。
 12. **Array 中的 nil。** `where(year: [2001, nil])` 现在也匹配没有年份的行；`where.not(year: [2001, nil])` 原来什么都不匹配，现在匹配年份为其他值的行。请特别检查以 `delete_all`、`destroy_all` 或 `update_all` 结尾的调用；不想包含 nil 时写 `years.compact`。
@@ -369,6 +369,44 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 17. **`select` 未加载的 date 或 datetime 列**，赋值后（`event.held_on = day`）即视为已写入：`save` 现在会保存它，原来则保持该列不变。
 18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
 19. **批量写入中的 `normalizes`。** `insert_all`、`upsert_all`、`insert` 和 `upsert` 现在与 `save` 一样保存规范化后的值，原来则原样保存。以前由它们写入的行可能含有 `where` 找不到的值：请用 `User.normalize_value_for` 重新写入。
+
+### 从 0.6.1：relation 与计算
+
+**串联方法返回一个新的 relation**，与 Rails 一样，被调用的那个保持原样（[串联得到新的 relation](models.md#a-chain-answers-a-new-relation)）。0.6.1 改变的是被调用的那个。所以，返回值没有被使用的调用，以前会收窄 relation，现在什么也不做：
+
+```ruby
+articles = Article.recent
+articles.where(draft: false) unless signed_in?   # 现在会显示草稿
+```
+
+请最先查找这样的行，因为它们往往用来不让人看到不该看的行。`cybertrain check` 以 `relation-result-unused` 报告它们，并给出应写的那一行 `articles = articles.where(...)`。返回值可能被使用的地方，它不出声。它也不检查 `test/` 和迁移，以及单独对类的查询（`Article.where(...)`）。所以，接收 relation 并收窄它的方法，以及调用它们的行，请自己阅读：
+
+```ruby
+def visible(scope)
+  scope.where(draft: false)   # 警告：check 不知道 scope 是什么
+  scope                       # 草稿也还在
+end
+
+visible(articles)             # 不会被报告
+```
+
+方法必须返回收窄后的 relation，这里就是把 `scope.where(draft: false)` 作为最后一行，调用处也必须使用这个返回值：`articles = visible(articles)`。对这样的参数，`where`、`rewhere`、`excluding` 和 `where_sql` 会得到警告，链中有其他方法时也一样；只有 `order`、`limit` 等时则不会有任何提示。
+
+串联之前的 `dup` 不再需要，留着也可以。`page` 和 `keyset_page` 仍然收窄被调用的 relation 自身。
+
+`pluck(:id)`、`sum(:views)`、`maximum(:views)`、`group(:state).count` 和 `having` 现在与 Rails 的行为相同（[聚合](models.md#aggregates)）。`pluck_int`、`sum_int`、`count_by` 等带类型的读取方法仍然保留。以下各点 `cybertrain check` 不会报告，请搜索这些名字，并运行测试。
+
+<!-- list: points -->
+- **`pluck` 和 `pick` 会解密加密列。** 以前返回的是存储的密文。请确认明文不会进入日志或导出文件；密文由 `pluck_str` 返回。
+- **`pluck` 和 `pick` 中 json 列的单元格是值**：Hash、Array 或 nil，不再是文本。请去掉 `JSON.parse`。
+- **对 `has_many` 或 `has_one` 用了 `includes` 之后，`pluck` 和 `average` 会抛出** `ArgumentError`，在 `with_attached_*` 之后也一样。请用 `preload` 代替 `includes`；如果它写在 scope 里，请在调用之前加 `unscope(:includes)`。
+- **`distinct.average(:views)` 会抛出异常。** 以前它是不同值的平均：要这个结果请写 `average_sql("DISTINCT views")`；要所有行的平均，请去掉 `distinct`。
+- **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。`select` 多列之后的 `distinct.count` 会抛出异常：请写 `count(:all)`。
+- **relation 的 `==` 比较记录**：与另一个 relation 或 Array 比较记录及其顺序，并加载它们。以前只有同一个对象才为 true：要那样比较请写 `equal?`。
+- **b 连接了 a 没有连接的表时，`a.or(b)` 会抛出异常**，与 Rails 一样。以前会在没有该连接的情况下，把 b 的条件用于 a 的行。请在两边都写上连接。
+- **Hash 或 Array 中的记录或 relation 在 `to_json` 时会抛出异常**：`{ article: @article }.to_json`。请写 `{ article: @article.as_json }`，有不该显示的列时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
+- **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
+- **模板中 Hash 的 `select` 和 `reject` 保留原来的键**；以前每个键都变成 String。查找时（`counts[article.id]`），先按键的原样、再按其文本查找。
 
 ### 从 0.6.1：模型的声明
 
@@ -392,6 +430,7 @@ scope 与枚举：
 - **主体中有不止一个查询，或在会运行多次的块中有查询的 scope，不再先收窄 relation。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` 给出满足任意一个条件的行；以前给出的是满足第一个条件、并且满足两者之一的行。
 - **在查询之后返回 nil 的 scope**（`find_by(...)`、`where(...).first`）给出 scope 之前的 relation。
 - 标签是常量、而该常量设置了两次、在分支中设置或（无论通过哪个名字）就地修改的枚举，会让 gen 停下。请只设置一次。
+- relation 现在有列表的方法，其中包括 `join` 和 `cycle`，所以 scope 以及会生成 scope 的 enum 标签都不能用它们的[名字](models.md#the-records-as-a-list)。
 - `validates!` 现在是模型的方法，所以 scope 不能用这个名字。
 
 校验：

@@ -91,7 +91,14 @@ module Cybertrain
           @uses
         end
 
-        # How many calls are on a value of which nothing is known.
+        # Those on a value of which nothing is known.
+        # @return [Array<Use>]
+        def unknown
+          read_uses if @uses.nil?
+          @unknown
+        end
+
+        # How many calls are on such a value, or on nil alone.
         def unknown_uses
           read_uses if @uses.nil?
           @unknown_uses
@@ -317,6 +324,7 @@ module Cybertrain
 
         def read_uses
           @unknown_uses = 0
+          @unknown = []
           @uses = @classes.calls.filter_map do |call|
             next if call.source.file.start_with?("db/migrate/")
 
@@ -329,7 +337,11 @@ module Cybertrain
             place = Place.new(call.owner, false, self_of(call.owner, :record), nil) if in_closure?(call)
             on = implicit ? implicit_type(call, place) : type_of(call.node.receiver, place)
             next if on.nil?
-            next (@unknown_uses += 1) && nil if on.unknown? || on.present.nothing?
+            if on.unknown? || on.present.nothing?
+              @unknown_uses += 1
+              @unknown << Use.new(call, place, on, implicit) if on.unknown?
+              next
+            end
 
             Use.new(call, place, on.present, implicit)
           end

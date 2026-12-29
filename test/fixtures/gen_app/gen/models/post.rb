@@ -40,6 +40,7 @@ class PostRelation < Cybertrain::Relation
   def binary_column?(name) = column_type(name) == :binary
 
   def encrypted_column?(name) = name == "secret_note"
+  def decrypted_cell__calc(_name, cell) = Cybertrain::Crypto.decrypt_or_nil(Cybertrain::Cast.str_or_nil(cell))
 
   def self.check_include_path(path)
     rest = Cybertrain::Relation.path_rest(path)
@@ -943,13 +944,13 @@ class Post < Cybertrain::Model
       raise ArgumentError, "uniqueness on an encrypted column (#{attr}) is not supported"
     end
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 

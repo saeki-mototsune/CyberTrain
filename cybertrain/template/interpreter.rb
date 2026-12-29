@@ -860,7 +860,7 @@ module Cybertrain
           when Integer then return recv[key]
           end
           fail_at(node, "no implicit conversion of #{type_name(key)} into Integer")
-        when Hash then return recv[hash_key(key)]
+        when Hash then return recv[key_in(recv, key)]
         when Cybertrain::Errors then return recv[symbol_key(key)]
         when Cybertrain::Params then return recv[hash_key(key)]
         when String
@@ -879,6 +879,16 @@ module Cybertrain
         when String then key
         when Symbol then key.name
         else to_s_value(key)
+        end
+      end
+
+      # The key of `h` that `key` finds: itself where the Hash is keyed by
+      # what the columns hold (group(:article_id).count), else its text.
+      def key_in(h, key)
+        case key
+        when String then key
+        when Symbol then key.name
+        else h.key?(key) ? key : to_s_value(key)
         end
       end
 
@@ -1096,7 +1106,7 @@ module Cybertrain
           out = {}
           keep.each do |pair|
             case pair
-            when Array then out[hash_key(pair[0])] = pair[1]
+            when Array then out[pair[0]] = pair[1]
             end
           end
           out
@@ -1419,13 +1429,13 @@ module Cybertrain
         case sym
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
-          h[hash_key(args[0])]
+          h[key_in(h, args[0])]
         when :key?
           fail_at(node, "wrong number of arguments for 'key?'") if args.empty?
-          h.key?(hash_key(args[0]))
+          h.key?(key_in(h, args[0]))
         when :fetch
           fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
-          key = hash_key(args[0])
+          key = key_in(h, args[0])
           return h[key] if h.key?(key)
           return args[1] if args.size > 1
           fail_at(node, "key not found: #{inspect_value(args[0])}")

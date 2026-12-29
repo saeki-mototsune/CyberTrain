@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
+source_sha256: dce49128f4d61cbfa4589d975aae9aa182031f01ca98af80d6e29339faa41749
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -204,7 +204,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 - パラメーターが 2 つなら、`each` と同じく Array の要素を分解します（`pairs.map { |a, b| a }`）。
 - 空の Array の `sum` は `0` です。Integer の合計は Integer で、どこかに Float があれば Float になります（Ruby と同じ補正付きで足されるので、`[0.1, 0.2, 0.3].sum` は `0.6` です）。String は拒否され（`"sum: use join for Strings"`）、数値でないものもすべて同様です。
 - `sort_by`、`min_by`、`max_by`（とブロックなしの `sort`、`min`、`max`）は `<` と同じように比較します（数値、String、Time。それ以外は `"comparison of String with Integer failed"`）。`sort_by` は安定で、等しいキーは順序を保ちます。空の Array の `min_by`/`max_by` は `nil` です。
-- `group_by` は、**String にした**各キー（テンプレートの Hash はすべて String のキーです：`:fruit` と `"fruit"` は 1 つのグループ）から、そのキーを持つ要素への Hash を、最初に現れた順で返します。
+- `group_by` は、**String にした**各キー（`:fruit` と `"fruit"` は 1 つのグループ）から、そのキーを持つ要素への Hash を、最初に現れた順で返します。
 - `each`、`each_with_index`、`each_slice` は、ブロックを `<% %>` タグで取ります（[ループ](#loops)）。`items.each { |x| x }` は `SyntaxError` です。
 - `FormBuilder` や `Page` のメソッドへのブロックも同じように拒否され（`"FormBuilder#label takes no block"`）、ブロックなしの Array のメソッドは引数を取りません（`nums.sum(10)` は `"wrong number of arguments for 'sum'"`）。
 - ブロックが例外を出した場合、エラーが呼び出しから出ていく前に、そのパラメーターとローカル変数は元に戻されます。
@@ -239,7 +239,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s`（`""` を返す） | |
 
-インデックス（`x[key]`）は `.[]` の呼び出しではなく、独立した文法の規則です（[式](#expressions)）：`Array`/`String` は整数のインデックスを取り、`Hash` は任意のキーをその `to_s` で照合し（`h[:k]` と `h["k"]` は同じエントリー）、`Errors` はシンボルで、`Params` は `to_s` で照合します。
+インデックス（`x[key]`）は `.[]` の呼び出しではなく、独立した文法の規則です（[式](#expressions)）：`Array`/`String` は整数のインデックスを取り、`Hash` は Symbol をそのテキストで照合し（`h[:k]` と `h["k"]` は同じエントリー）、ほかのキーはまずそのまま、次にそのテキストで照合し（`counts[article.id]` は、`group(:article_id).count` が持つキー `1` も、キー `"1"` も見つけます）、`Errors` はシンボルで、`Params` は `to_s` で照合します。
 
 上の `to_s` 以外の出力（`<%= %>` や式展開）：`Array` は inspect のようなリストとして出力されます — `[1, "a", nil]` はテキスト `[1, "a", nil]` をレンダリングします（その後エスケープされるので、引用符は `&quot;` になります）。`Hash` は Ruby 自身の `Hash#to_s` にフォールバックします。`Cybertrain::Model` は `#<Post id: 7>` と出力されます（属性は決して出力されません）。それ以外は自身の `to_s` で出力されます。上記のどの型でも、一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）です。`Integer` のゼロによる除算・剰余は `"divided by 0"` です。`Float` の除算は代わりに IEEE-754 に従います（`Infinity`/`NaN` で、エラーにはなりません）。`Float` のゼロによる剰余は `Float#%` に任されます（CRuby では `ZeroDivisionError` を出します）。
 

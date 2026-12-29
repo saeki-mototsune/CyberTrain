@@ -249,7 +249,8 @@ synchronization or repeat side effects just to work around inference.
 The rules are numbered in the order they were found. By topic:
 
 - Dynamic dispatch and blocks: 1, 2, 6, 26, 30, 31, 40, 42, 67, 68, 69, 77, 82, 88,
-  90, 92, 93, 95, 97, 103, 111, 113
+  90, 92, 93, 95, 97, 103, 111, 113, 136,
+  137, 138, 139
 - A method name shared by unrelated classes, or with a builtin: 10, 34, 41,
   43, 51, 62, 66 (second paragraph), 87, 105, 106, 121
 - Typing of ivars, locals, containers and return values: 3, 4, 5, 7, 9, 11,
@@ -1881,14 +1882,11 @@ decision, and 77 explicitly retires a workaround.
     `dup` method in the class, on Spinel 2026.11.04.7026, and is a shallow
     copy: the new object has its own Integer, Boolean and String slots
     (assigning `@limit` on one leaves the other), but an Array ivar is the
-    same Array in both, so `copy.where(...)` on a `rel.dup` appended to
-    the source's `@wheres` and `@binds` as well. Nothing warns. A class
-    whose instances are meant to be copied defines `dup` itself, building
-    a new instance and filling the new instance's own Arrays element by
-    element (the generated `<Model>Relation#dup`, design D72); such an
-    override compiles and is dispatched on the static type (issue #188,
-    2026-11-11, seen by removing the generated method under
-    `test/relation_dup.rb`: seven of twelve tests fail).
+    same Array in both, so an append to one is seen in the other. Nothing warns. A class
+    whose instances are meant to be copied never appends to an Array it may
+    share: it replaces the Array, or copies it before the first write, and
+    learns of the copy in `initialize_copy` (`Cybertrain::Relation`, design
+    D72). The shallow copy itself is one allocation.
     Not a Spinel item (docs/spinel-feedback.md 1.4): ordinary Ruby; kept as
     the record the code cites.
 
@@ -2593,7 +2591,65 @@ decision, and 77 explicitly retires a workaround.
      D267).
      Kept until docs/spinel-feedback.md BP is closed.
 
-136. The `[]` of a framework class must not answer the bare result of a call
+136. A method that hands its own block on (`def map(&blk) = to_a.map(&blk)`)
+     is typed at each call: the block's parameter is the item, the answer
+     is what the block gives, `break` and `return` leave as in Ruby, and
+     without a block the enumerator comes out. So a class that is a list of
+     something forwards to its Array and writes no loop of its own. Two
+     things do not cross the method: the enumerator of `lazy` (the program
+     is refused; found 2026-12-28,
+     rechecks/2026.12.26.20500/bq_lazy_out_of_a_method.rb), and `to_set`,
+     which works but compiles Ruby's Set into the program though nothing
+     calls the method. Such a method is best a base class's when its
+     answer does not depend on the subclass: a module's is compiled once
+     for each class that includes it (rule 5).
+     Kept until docs/spinel-feedback.md BQ is closed.
+
+137. `find(id)` of a value that may be an Array or an object with a `find`
+     of its own can be compiled as Enumerable's, which answers an
+     Enumerator: when the method that gives the value takes the object from
+     a local variable whose type is found late (`rel = chained__copy; ...;
+     rel`). One `return` of a plain `X.new` in that method, never taken,
+     is enough for the class to be known: TypedRelation#select has it
+     (found 2026-12-28;
+     rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb).
+     Kept until docs/spinel-feedback.md BR is closed.
+
+138. A `to_json` that json is to call for an object inside a Hash or an
+     Array takes `(state = nil)`, `(*)` or `(state = nil, **options)`. With
+     keywords by name after a parameter (`(state = nil, only: nil)`) it is
+     passed over without a word and the object's `to_s` is written, where
+     CRuby calls it: a test on CRuby does not show it. What it is given
+     there is a JSON::State, on both, without the options the caller gave
+     the Hash; Model#to_json raises for one (docs/design.md D137), and has
+     `**options` so that it is called and does (found 2026-12-28;
+     rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb).
+     Kept until docs/spinel-feedback.md BS is closed.
+
+139. A method that only a module has is not called on a value the compiler
+     takes for an object of a class without the module, such as the base
+     class of those that include it: the C does not compile ("implicit
+     declaration of function 'sp_TypedRelation_to_a'"), where CRuby raises
+     NoMethodError if the line runs at all. It depends on the program, not
+     on the line: Relation's `Relation.of_table__where(table).where(...)
+     .to_a` compiled wherever gen's models fill MODEL_TABLES, and not where
+     hand-written ones leave it empty. So Relation calls a method that it
+     has itself, one that does nothing, and TypedRelation's takes its place
+     (add_records__calc, cybertrain/relation/grouped.rb; found 2026-12-28;
+     rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb).
+     Kept until docs/spinel-feedback.md BT is closed.
+
+141. No `next` in the block of `String#each_line`, `each_char` or
+     `each_byte` where that loop stands directly in a block that is kept and
+     called later, as a test's is, or in a lambda: it ends the outer block,
+     without a word, and a test's assertions behind the loop do not run.
+     Write `text.lines.each`, or an `if` in place of the `next`. In a method,
+     inside an `each` and in a block that is called at once, `next` is right
+     (found 2026-12-28; rechecks/2026.12.26.20500/
+     bv_next_in_each_line_of_a_kept_block.rb).
+     Kept until docs/spinel-feedback.md BV is closed.
+
+142. The `[]` of a framework class must not answer the bare result of a call
      whose name another class may define (found 2026-12-28 on
      2026.12.26.20500). The json package has `opts[:as_json].to_proc`, and
      Spinel looks for a Symbol in what every `[]` of the program answers,

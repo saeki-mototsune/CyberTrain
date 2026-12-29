@@ -95,9 +95,15 @@ module Cybertrain
 
       # --- relations ----------------------------------------------------
 
-      # The chain methods change the relation and return it, as the
-      # generated ones do; the record methods go through records_builder.
+      CHAIN_METHODS = [:where, :where_sql, :where_like, :order, :order_sql, :limit, :offset, :page]
+
+      # The chain methods answer a new relation, as the generated ones do;
+      # the record methods go through records_builder.
       def relation_call(rel, sym, name, args, kwargs)
+        if CHAIN_METHODS.include?(sym)
+          rel = rel.dup
+          rel.drop_preloaded
+        end
         case sym
         when :all then rel
         when :where

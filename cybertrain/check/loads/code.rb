@@ -16,9 +16,11 @@ module Cybertrain
         # The relation's methods that change nothing about which rows it has.
         SAME = %w[all dup itself freeze readonly tap to_a to_ary load reload].freeze
         # Array methods that give some of the items, in some order.
-        SOME = %w[select filter reject sort sort_by reverse compact uniq shuffle rotate take_while drop_while drop
-                  dup itself freeze each to_a each_with_index reverse_each uniq].freeze
-        ONE = %w[first last find detect min_by max_by sample pop shift [] at min max].freeze
+        SOME = %w[entries records to_ary compact_blank each_entry find_all select filter reject sort sort_by
+                  reverse compact uniq shuffle rotate take_while drop_while drop dup itself freeze each to_a
+                  each_with_index reverse_each].freeze
+        ONE = %w[first last second third fourth fifth second_to_last third_to_last find detect min_by max_by sample
+                 pop shift [] at min max].freeze
         LOOPS = Types::Results::ITEM_BLOCKS
         # What runs a block once, where it stands.
         ONCE = %i[respond_to transaction with_lock tap then yield_self
@@ -29,7 +31,7 @@ module Cybertrain
         # Those of an Array that may stop before the last item, and those that
         # give some of the items by what the block says of each.
         STOPS = %w[find detect any? all? none? find_index take_while].freeze
-        PICKS = %w[select filter reject take_while drop_while].freeze
+        PICKS = %w[select filter find_all reject take_while drop_while].freeze
         # Writes that a Hash or a String has too.
         SHARED = %w[<< delete].freeze
         RECORD_SELF = Types::Results::RECORD_SELF
@@ -639,20 +641,23 @@ module Cybertrain
           given, named = arguments(node)
           return scope(list, name, given, named) if @models.scope?(list.model, name)
 
-          list.query &&= asking(list.query, list.model, node, name) unless PLAIN_ENDS.include?(name)
-          # What it was given to load may go, or come from the other relation.
-          list.source.open = true if %w[merge unscope].include?(name)
-          return conditions(list, node, name, given, named) if Types::Framework.chained.include?(name)
           # Another relation of the model's: it asks for nothing yet.
           return nil if name == "unscoped"
-          return list.dup if name == "dup"
-          return list if name == "all"
+          return @loads.chained(list) if %w[all dup].include?(name)
+
+          # `page` narrows the relation itself; every other method leaves it.
+          chained = Types::Framework.chained.include?(name) && !(name == "select" && node.block)
+          list = chained ? @loads.chained(list) : list.dup unless %w[page keyset_page].include?(name)
+          list.query &&= asking(list.query, list.model, node, name) unless plain_end?(name)
+          return conditions(list, node, name, given, named) if chained
 
           batches = %w[find_each find_in_batches in_batches].include?(name)
           return batched(list, node) if batches
 
           ends(list, node, name, at, given, named)
         end
+
+        def plain_end?(name) = PLAIN_ENDS.include?(name) || Types::Framework.listing.include?(name)
 
         def relation_method?(model, name) = Types::Framework.chained.include?(name) || @models.scope?(model, name)
 
@@ -729,6 +734,8 @@ module Cybertrain
         def ends(list, node, name, at, given, named)
           return page(list, named, at) if %w[page keyset_page].include?(name)
 
+          return in_memory(list, node, name, at, given) if in_memory?(name, node)
+
           type = @types.result(Types.of(:relation, list.model), name)
           one = !type.unknown? && type.only&.kind == :record
           if one
@@ -738,12 +745,24 @@ module Cybertrain
 
             return @loads.stranger(list.model, at)
           end
-          if %w[to_a each map select reject sort_by].include?(name) || LOOPS.include?(name) && node.block
-            found = @loads.rows(list, name, at, whole: !STOPS.include?(name))
-            return node.block ? on_array(found, node, name, at) : found
-          end
+          return @loads.rows(list, name, at) if %w[to_a each].include?(name)
+
           @loads.ask(list, name, at) unless type.unknown?
           nil
+        end
+
+        # Whether the call reads the records and does with them what an Array
+        # does: `map`, `reverse`, `any? { }`, `first(3)`.
+        def in_memory?(name, node)
+          return true if Types::Framework.listing.include?(name)
+          return LOOPS.include?(name) if node.block
+
+          %w[first last take].include?(name) && !node.arguments.nil?
+        end
+
+        def in_memory(list, node, name, at, given)
+          part = node.block ? STOPS.include?(name) : Loads::PARTS.include?(name)
+          on_array(@loads.rows(list, name, at, whole: !part), node, name, at, given)
         end
 
         # The record that `first`, `find` or `find_by` of a relation gives,
@@ -776,6 +795,7 @@ module Cybertrain
 
         # An association that is given `includes` asks again, loaded or not.
         def preload(list, node)
+          list = @loads.chained(list)
           @loads.narrow(list) if list.own
           paths = paths(node.arguments&.arguments.to_a)
           if paths.nil? then list.source.open = true
@@ -812,6 +832,8 @@ module Cybertrain
           pairs = node.arguments&.arguments.to_a.last
           if name == "where" && pairs.is_a?(Prism::KeywordHashNode) && one_row?(pairs) then list.small = true end
           @loads.narrow(list) unless list.own.nil?
+          # What it was given to load may go, or come from the other relation.
+          list.source.open = true if %w[merge unscope].include?(name)
           list
         end
 
@@ -836,29 +858,36 @@ module Cybertrain
         def scope(list, name, given, named)
           declared = @models.scope(list.model, name)
           body = declared&.arguments&.[](1)
-          before = list.source.pre.size
+          list = @loads.chained(list)
           # An enum's: a condition gen writes, on a column of few values.
           list.query = nil if declared.nil?
           if body.is_a?(Prism::LambdaNode) && !@stack.any? { |each| each.equal?(body) } && @stack.size < MOST_DEEP
             @stack.push(body)
+            found = nil
             within(Frame.new(list, declared.owner, false, {}, {}, nil, declared.source, [], 0, nil)) do
               parameters(body.parameters&.parameters, given, named) if body.parameters.is_a?(Prism::BlockParametersNode)
-              read(body.body)
+              found = read(body.body)
             end
             @stack.pop
+            if found.is_a?(List) && found.model == list.model then list = found
+            elsif found != NONE
+              # What it does is not followed.
+              @loads.narrow(list) if list.own
+              list.source.open = true
+            end
+          elsif list.own then @loads.narrow(list)
           end
           by(list, given, named)
-          # A scope of `includes` alone leaves the rows the same.
-          loads_only = list.source.pre.size > before &&
-                       body.body.slice.match?(/\A\s*(?:includes|preload)\([^()]*\)\s*\z/)
-          @loads.narrow(list) if !loads_only && list.own
           list
         end
 
         # --- an Array -------------------------------------------------------------------------
 
-        def on_array(list, node, name, at)
-          return some(list, node, name) if %w[first last take sample].include?(name) && node.arguments
+        # @param given [Array, nil] the arguments' values, when they are read
+        def on_array(list, node, name, at, given = nil)
+          if %w[first last take sample].include?(name) && node.arguments
+            return some(list, given || arguments(node).first)
+          end
           return on_groups(Groups.new(list), node, name) if name == "each_slice"
 
           if node.block
@@ -869,7 +898,7 @@ module Cybertrain
             when "index_by", "to_h" then return nil
             when "partition" then return nil
             end
-          else
+          elsif given.nil?
             arguments(node)
           end
           return Rec.new(list.model, list.source, list.path, nil) if ONE.include?(name)
@@ -881,8 +910,7 @@ module Cybertrain
         end
 
         # `first(3)`.
-        def some(list, node, _name)
-          given, = arguments(node)
+        def some(list, given)
           count = given.first
           list.dup.tap do |copy|
             copy.small ||= !count.is_a?(Number) || count.value <= FEW

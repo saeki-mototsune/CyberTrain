@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 85334362afce2dc7b3f98622191023bf0d5b49e6238c4d80e0388c8e0f76aa33
+source_sha256: 485f9ac8a5e4c955a2f2ed7696c12ae4e7d6dacbe440b9fe193e3d353f3ddce1
 ---
 # Requêtes
 
@@ -167,6 +167,17 @@ tableau&nbsp;:
 render json: @message.as_json(only: [:id, :body], methods: :edited,
                               include: { user: { only: [:id, :name] } })
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
+```
+
+Une relation a ces deux méthodes aussi, pour la liste de ses enregistrements. Dans un
+autre Hash ou un Array, le `to_json` d’un enregistrement ou d’une relation lève
+`ArgumentError`, là où Rails écrit toutes les colonnes&nbsp;: les options n’arrivent pas
+jusque-là, et une colonne que nomme `except:` serait donc montrée. De même pour
+`render json: @message` lui-même&nbsp;: donnez `@message.as_json`. Dans une autre valeur,
+donnez aussi son `as_json`&nbsp;:
+
+```ruby
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 ```
 
 Le collecteur (`Cybertrain::FormatCollector`) a `html`, `json`, `turbo_stream`, `csv`, `xml`, `text` et `any`. La première déclaration qui correspond exécute son bloc aussitôt, si bien que le bloc voit les variables d’instance de l’action&nbsp;; une déclaration sans bloc rend le template de l’action pour ce format (`show.html.erb` dans le layout, `show.turbo_stream.erb` sans). Quand aucune ne correspond, la réponse est `406 Not Acceptable`. `any` correspond à tout format sauf `:unknown`. Turbo soumet un formulaire en demandant `text/vnd.turbo-stream.html, text/html`&nbsp;: une telle requête a le format `:turbo_stream`, et une action sans `format.turbo_stream` répond par son `format.html`, comme dans Rails (une extension `.turbo_stream` ne demande que ce format). Le même repli couvre tout `Accept` qui liste `text/html` ou `*/*` à côté d’un format autre que html&nbsp;: un client qui envoie `application/json, text/plain, */*` à une action qui n’a qu’un template html reçoit le html, pas une 406. Le repli exécute le bloc une seconde fois, pour html, donc une instruction du bloc autre que les lignes `format.` s’exécute deux fois&nbsp;: gardez dans le bloc les seules lignes `format.`. Une entrée avec `q=0` refuse son type&nbsp;: `application/json, text/html;q=0` ne reçoit pas de html, qu’il y ait `*/*` à côté ou non.

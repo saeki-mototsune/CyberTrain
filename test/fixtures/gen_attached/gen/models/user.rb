@@ -59,8 +59,18 @@ class UserRelation < Cybertrain::Relation
     nil
   end
 
-  def with_attached_avatar = (add_include(:avatar_attachment); self)
-  def with_attached_photos = (add_include(:photos_attachments); self)
+  def with_attached_avatar
+    rel = chained__copy
+    rel.add_include(:avatar_attachment)
+    rel.add_included__calc(["avatar_attachment"])
+    rel
+  end
+  def with_attached_photos
+    rel = chained__copy
+    rel.add_include(:photos_attachments)
+    rel.add_included__calc(["photos_attachments"])
+    rel
+  end
 end
 Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 
@@ -319,13 +329,13 @@ class User < Cybertrain::Model
   def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
     rel = UserRelation.new("users")
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 

@@ -190,7 +190,7 @@ test "preload takes the same nested forms; dup and a second includes keep and ad
   assert_equal 3, statements - before
   assert_equal 4, comment_authors(articles).size
   rel = Article.order(id: :asc).includes(comments: :author)
-  rel.includes(comments: :likes)
+  rel = rel.includes(comments: :likes)
   copy = rel.dup
   before = statements
   articles = copy.to_a

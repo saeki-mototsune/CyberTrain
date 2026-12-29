@@ -115,6 +115,8 @@ module Cybertrain
         inner = value.subquery_sql__where
         Relation.append_binds(out, value.subquery_binds__where)
         inner
+      when GroupedRelation
+        raise ArgumentError, "where: a grouped relation is no value of a placeholder; give it the values"
       when Range
         raise ArgumentError, "where: a Range is no value of a placeholder; compare its two ends"
       when SqlLiteral

@@ -8,9 +8,9 @@ module Cybertrain
         # but nothing raises.
         class Unasked
           # The relation's methods that ask without its order.
-          UNORDERED = %w[count size empty? exists? any? none? many? page find_each find_in_batches in_batches delete_all delete_by update_all update_all_sql
+          UNORDERED = %w[count size empty? exists? any? none? one? many? length include? member? exclude? blank? present? page find_each find_in_batches in_batches delete_all delete_by update_all update_all_sql
                          increment update_counters touch_all].to_set.freeze
-          SUMMARY = /\A(?:count_by|sum_|minimum_|maximum_|average)/
+          SUMMARY = /\A(?:count_by|sum_|minimum|maximum|average)/
           # Those of them that pick the rows of a window by it.
           WRITING = %w[delete_all delete_by update_all update_all_sql increment update_counters touch_all].freeze
           # What is compared only with an order's or a condition's column.
@@ -30,6 +30,24 @@ module Cybertrain
           # @return [String, nil] nil when the database is asked for the column
           def reason(value)
             nothing(value) || emptied || (ends if ORDERS.include?(@use.name) || CONDITIONS.include?(@use.name))
+          end
+
+          # Whether a `group` may follow, whose calculation an order can go
+          # by: one does, a scope that may have one, or nothing that ends the
+          # chain here.
+          def grouped?
+            after.any? { |call| call.name == :group || scope?(call.name.to_s) } ||
+              after.all? { |call| Types::Framework.chained.include?(call.name.to_s) }
+          end
+
+          # The first scope called on what `group` answers, nil for none.
+          def scope_on_group
+            after.each do |call|
+              name = call.name.to_s
+              return call if scope?(name)
+              return nil unless call.name == :group || Types::Framework.chained.include?(name)
+            end
+            nil
           end
 
           private

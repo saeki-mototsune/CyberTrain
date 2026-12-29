@@ -150,8 +150,18 @@ class VrItemRelation < Cybertrain::Relation
     nil
   end
 
-  def with_attached_cover = (add_include(:cover_attachment); self)
-  def with_attached_scans = (add_include(:scans_attachments); self)
+  def with_attached_cover
+    rel = chained__copy
+    rel.add_include(:cover_attachment)
+    rel.add_included__calc(["cover_attachment"])
+    rel
+  end
+  def with_attached_scans
+    rel = chained__copy
+    rel.add_include(:scans_attachments)
+    rel.add_included__calc(["scans_attachments"])
+    rel
+  end
 end
 Cybertrain::Relation.model_table__where("vr_items", VrItemRelation.new("vr_items"))
 
@@ -703,13 +713,13 @@ class VrItem < ApplicationRecord
   def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
     rel = VrItemRelation.new("vr_items")
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 
@@ -799,13 +809,13 @@ class VrItem < ApplicationRecord
   def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
     rel = VrItemRelation.new("vr_items")
     if case_sensitive || value.nil?
-      rel.where({ attr => value })
+      rel = rel.where({ attr => value })
     else
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
-      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+      rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    scopes.each { |name| rel.where({ name => scope_value__rule(name) }) }
-    rel.where.not(id: exclude_id) unless exclude_id == 0
+    scopes.each { |name| rel = rel.where({ name => scope_value__rule(name) }) }
+    rel = rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: defe8828cf1b5a8d450b563f990fe45563a06ae2876fdf9f5aee2c4e87a2c8b3
+source_sha256: d8f2dea903b0bddc41fcfb3a1e271743519744699dc25698e73aa075a1fed1e9
 ---
 # 关联与继承
 
@@ -24,7 +24,7 @@ class Comment < ApplicationRecord
 end
 ```
 
-- `has_many` 返回子记录的 relation，因此可以串联：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。需要 Array 时加 `.to_a`；模板会把它当作 Array 迭代。
+- `has_many` 返回子记录的 relation，因此可以串联：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。它也能响应列表的方法（`map`、`first(3)`，见[把记录当作列表](models.md#the-records-as-a-list)）；需要 Array 时加 `.to_a`。模板会把它当作 Array 迭代。
 - 与 Rails 一样可以写入 `has_many`：`@article.comments.build(body: "x")`、`create` 和 `create!` 从文章的键开始（对任何 relation 则取其 `where` 的等值条件：`Article.where(draft: true).build`），`find_or_create_by` 和 `first_or_create` 也是如此；`@article.comments << comment` 设置键并保存评论；`@article.comments.delete(comment)` 在 `dependent: :destroy` 时销毁它，`:delete_all` 时删除它，否则把它的键设为 NULL；`@article.comment_ids` 读取 id。与 Rails 的不同：对尚未保存的文章使用 `<<` 会抛出 `ArgumentError`（Rails 会等到它保存），评论无效时 `<<` 也返回 relation，`delete` 返回 nil（`docs/design.md` D152）。
 - `has_one` 读取一个子记录（有多个时取 id 最小的），没有时为 nil；它取代外键本来会产生的 `has_many`。
 - `belongs_to` 读取父记录并记住它，直到外键改变或 `reload`。与 Rails 一样，它也可以写入：`comment.article = article`（以及 `Comment.new(article: article)`、`create`、`update`）设置外键并记住该记录，nil 清空外键；其他模型的记录会抛出 `ArgumentError`。请先保存父记录：与 Rails 不同，保存评论不会保存父记录，而未保存的父记录 id 为 0，有 `optional: true` 时这个 0 会原样存入该行。来自请求的属性中，`article` 下的文本会被忽略；请 permit `article_id`。查询条件也接受记录：`where(article: article)`，还可以是文章的 Array 或文章的 relation（[条件与查找](models.md#conditions-and-finders)）。模型文件中的 `def article=` 会取代生成的写方法（`docs/design.md` D230）。
@@ -165,7 +165,9 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（以及等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为两次），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。`first`、`last`、`find`、`find_by` 和 `find_by!` 为所加载的那一条记录预加载，`find_each` 则为每一批预加载。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序）；`count` 和 `exists?` 仍然查询，串联方法（`where`、`order` 等）会丢弃预加载，照常查询。预加载的子记录不会设置其父记录（`comment.article` 会去读取，也可以像下面那样一并预加载）。
+`includes(*names)`（以及在加载方面等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为两次），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。`first`、`last`、`find`、`find_by` 和 `find_by!` 为所加载的那一条记录预加载，`find_each` 则为每一批预加载。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序），`map`、`select { }` 等列表的方法以及对普通列的 `pluck` 也一样。`count`、`ids`、`exists?` 和 `sum(:stars)` 仍然查询。串联方法（`where`、`order` 等）所返回的 relation 也会查询；`article.comments` 自身仍保有它的记录。预加载的子记录不会设置其父记录（`comment.article` 会去读取，也可以像下面那样一并预加载）。
+
+`preload` 与 `includes` 在计算上不同，正如 Rails 的 `includes` 在那里会连接该表：`Article.includes(:comments).pluck(:id)` 会抛出异常，而 `Article.preload(:comments).pluck(:id)` 不会（[聚合](models.md#aggregates)）。
 
 `eager_load(*names)` 是 `includes` 再加上对每个关联的 LEFT OUTER JOIN，用于以该表为条件或排序：`Article.eager_load(:comments).where(comments: { approved: true })`。每篇文章只加载一次，它的 `comments` 是全部评论；Rails 在这里只加载匹配的那些。`includes` 本身从不连接，加上 `references` 也不会。嵌套的名字只预加载而不连接，多态 `belongs_to` 会抛出异常。
 
@@ -178,7 +180,7 @@ Article.includes(:author, comments: { author: :profile })  # 五次
 Comment.preload(article: { author: :profile })             # 四次
 ```
 
-每一层多一次查询，与上一层的记录数无关（若某层的 id 多于 SQLite 一条语句可绑定的数量，则每一批 id 一次）：先是所有文章的评论，再是这些评论的所有作者。没有可加载内容的层（没有评论，或父记录全为 nil）不执行查询。对同一个 relation 再次调用 `includes` 会追加到前一次之上。在该层模型中不是关联的名字，会在调用 `includes` 时、任何查询之前抛出 `ArgumentError`（`unknown association nope for Comment`）；检查发生在运行时，而不是由生成器进行（`docs/design.md` D95）。在多态 `belongs_to` 之下，每种父类型多一次查询，且路径必须是 `as:` 声明的每种类型的关联。[through 关联](#through-associations)与其他关联一样可以嵌套，该层为两次查询。
+每一层多一次查询，与上一层的记录数无关（若某层的 id 多于 SQLite 一条语句可绑定的数量，则每一批 id 一次）：先是所有文章的评论，再是这些评论的所有作者。没有可加载内容的层（没有评论，或父记录全为 nil）不执行查询。串联中的第二个 `includes` 会追加到第一个之上。在该层模型中不是关联的名字，会在调用 `includes` 时、任何查询之前抛出 `ArgumentError`（`unknown association nope for Comment`）；检查发生在运行时，而不是由生成器进行（`docs/design.md` D95）。在多态 `belongs_to` 之下，每种父类型多一次查询，且路径必须是 `as:` 声明的每种类型的关联。[through 关联](#through-associations)与其他关联一样可以嵌套，该层为两次查询。
 
 ## 嵌套属性
 

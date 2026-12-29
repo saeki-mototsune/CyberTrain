@@ -560,12 +560,12 @@ module Cybertrain
         average sum_float_sql minimum_float_sql maximum_float_sql average_sql sum_int_by sum_float_by
         minimum_int_by minimum_float_by minimum_time_by maximum_int_by maximum_float_by maximum_time_by average_by
         aggregate_expr aggregate_arg grouped_by grouped_cell int_totals float_totals int_cells float_cells
-        time_cells cell_rows refuse_having select_from_sql having_sql
+        time_cells refuse_having select_from_sql having_sql
         add_include includes_names records_preloaded? mark_records_preloaded drop_preloaded preload_association
-        copy_chain_to take_chain take_having take_select set_select select missing_columns record_columns_sql load_record
+        set_select select missing_columns record_columns_sql load_record
         load_one preload_included
         statement_name__sql
-        add_nested_include nested_include_paths take_nested_includes include_path preload_nested
+        add_nested_include nested_include_paths include_path preload_nested
         includes preload preloaded empty? any? none? many?
         where not where_sql where_like where_between or order order_sql limit offset distinct none to_a each
         first last find_by find_by! find find_or_create_by find_or_initialize_by destroy_all find_each size
@@ -589,10 +589,10 @@ module Cybertrain
         validates_length_of validates_numericality_of validates_presence_of validates_size_of validates_uniqueness_of
         model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
         custom_validation_keys after_touch update_counters increment_counter decrement_counter touch_names touch_all?
-        set_lock take_lock locking_column__lock locking_column locking_column= locking_enabled? with_lock lock! lock
+        set_lock locking_column__lock locking_column locking_column= locking_enabled? with_lock lock! lock
         joins left_outer_joins left_joins missing associated add_join_specs add_presence_joins join_through
-        join_fragments join_table_names add_join join_on join_type take_joins own_column qualify join_path
-        keyset_page take_keyset keyset_cursor_text keyset_terms check_keyset_column check_keyset_values keyset_values
+        join_fragments join_table_names add_join join_on join_type own_column qualify join_path
+        keyset_page keyset_cursor_text keyset_terms check_keyset_column check_keyset_values keyset_values
         keyset_ids_term keyset_rows keyset_beyond keyset_select
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_given bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
@@ -607,7 +607,7 @@ module Cybertrain
         exact_scale_of exact_decimal_column exact_cell exact_keys grouped_exact check_not_exact check_exact_sql
         add_conditions__where add_conditions_not__where add_condition__where add_joined__where add_association__where
         add_polymorphic__where add_polymorphic_list__where add_term__where fold_terms__where clear_terms__where
-        take_terms__where where_columns__where where_bind_counts__where value_term__where list_term__where
+        where_columns__where where_bind_counts__where value_term__where list_term__where
         range_end__where association_key__where association_type__where association_targets__where
         association_target__where association_table__where of_table__where model_table__where cut_terms__where
         typed_value__where record_class_names__where
@@ -615,33 +615,59 @@ module Cybertrain
         check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
         add_eager_joins__rewrite add_excluded__rewrite add_excluding__rewrite add_merge__rewrite add_order_hash__order
         add_order_terms__order add_order_words__order add_orders__order append_order__order cell_sql__pluck
-        cell_type__pluck check_excluded__rewrite clear_order__order common_column__where condition_binds__where
-        cut_joins__rewrite drop_joins__rewrite drop_terms__rewrite eager_load excluding give_merge__rewrite
+        check_excluded__rewrite clear_order__order common_column__where condition_binds__where
+        drop_joins__rewrite drop_terms__rewrite eager_load excluding give_merge__rewrite
         in_order_of invert_where joined_binds__order merge order_column__order order_joined__order
         order_primary__order order_term__order order_text__order references reorder reverse_order rewhere
         set_in_order_of__order set_inverted__rewrite set_reorder__order set_reversed__order set_rewhere__rewrite
         set_unscope__rewrite subquery_binds__where subquery_of__where take_merged_joins__rewrite
         take_merged_loads__rewrite take_merged_order__rewrite take_merged_rest__rewrite take_merged_terms__rewrite
-        take_merged_window__rewrite take_order__order unscope unscope_column__rewrite unscope_part__rewrite unscoped
+        take_merged_window__rewrite unscope unscope_column__rewrite unscope_part__rewrite unscoped
         whole_table__rewrite without write_binds__order
         add_eager_join__rewrite association_joins__rewrite check_joined_as__rewrite
         check_named_joins__rewrite drop_eager__rewrite from_sql__order merge_eager__rewrite named_joins__rewrite
-        ranked_sql__order record_cells__order? repeats_records__order? set_part__rewrite take_eager__rewrite
-        take_part__rewrite take_create_with__rewrite where_joins__where name_terms__where joined_names__where
+        ranked_sql__order record_cells__order? repeats_records__order? set_part__rewrite
+        take_part__rewrite where_joins__where name_terms__where joined_names__where
         advance__batch any_row__find batch_cursor__batch batch_records__batch bare__batch? bound__batch
         build_given_id__write each_with_index find_beside__write first_or_create__write map most_ids__batch walk_batches__batch warn_order__batch
-        condition__batch copied__write count_cells__sql counted_cell__sql create_or_find__write create_or_find_by
+        condition__batch count_cells__sql create_or_find__write create_or_find_by
         create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
         find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize
-        found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last!
+        found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last! locked_cells__sql
         literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch nth__write nth_row__find
         ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
-        skip__batch sole take take! take_owner__rewrite third touch_all unwindow__find update update_columns__sql
+        skip__batch sole take take! third touch_all unwindow__find update update_columns__sql
         update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
-        add_dotted__where grouped_records__sql
+        add_dotted__where grouped_records__sql no_rows__sql? check_json_options
         column_name__alias own_column__alias alias_attribute attr_readonly
+        add_eager_load__copy add_includes__copy add_preload__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
+        own_joins__copy own_terms__copy share_terms__copy
+        second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
+        third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
+        last_records__find in_order__find
+        add_having__calc add_included__calc add_records__calc alias__calc attribute__calc? calculate calculated__calc
+        check_includes__calc check_key_names__calc check_plucked__calc column__calc count_rows__sql counted_select__calc
+        every_row__calc? counts_once__calc? keep_loads__rewrite decrypted_cell__calc empty_cells empty_groups__calc
+        function__calc function_column__calc group having group_column__calc group_columns__calc group_records__calc
+        grouped__calc grouped_binds__calc grouped_sql__calc joined_column__calc joined_with__calc knows_columns__calc?
+        loaded_cells__calc maximum minimum named_column__calc names__calc no_rows__calc operation__calc plucked__calc
+        read_cell__calc refuse_column__calc repeated_include__calc sql_column__calc typed_cell
         hash inspect to_s then raise fail
       ]
+
+      # What reads a relation as a list of its records, the methods of
+      # cybertrain/relation/records.rb that RESERVED_SCOPE_NAMES does not
+      # have: a scope may not take these either, as in Rails. The model class
+      # does not answer them, so a class method may (`def self.filter`).
+      # script/check-reserved-names compares the list with that file.
+      LIST_NAMES = %w[
+        all? as_json blank? chunk_while collect collect_concat compact compact_blank cycle detect drop
+        drop_while each_cons each_entry each_slice each_with_object entries exclude? filter filter_map
+        find_all find_index flat_map group_by in_groups_of include? including index index_by index_with
+        inject intersect? join length max max_by member? min min_by minmax minmax_by partition presence
+        present? records reduce reject reverse reverse_each rindex rotate sample shuffle slice
+        slice_when sort sort_by take_while tally to_ary to_h to_json uniq zip
+      ].freeze
 
       # The macros of Cybertrain::Model gen reads; most do nothing at run
       # time, so one the scan passed over would be lost without a word.
@@ -699,9 +725,14 @@ module Cybertrain
         "validates_with" => "validates_with NameValidator"
       }.freeze
 
-      # Whether a scope may not be called `name`: RESERVED_SCOPE_NAMES, an
-      # Object method (Ident::SHADOWING_COLUMN_NAMES) or a Ruby keyword.
-      def self.reserved_scope_name?(name)
+      # Whether a scope may not be called `name`: a name of class_and_relation?
+      # or one a relation has as a list (LIST_NAMES).
+      def self.reserved_scope_name?(name) = LIST_NAMES.include?(name) || class_and_relation?(name)
+
+      # Whether the class and the relation of every model have `name`, or no
+      # method may: RESERVED_SCOPE_NAMES, an Object method
+      # (Ident::SHADOWING_COLUMN_NAMES) or a Ruby keyword.
+      def self.class_and_relation?(name)
         RESERVED_SCOPE_NAMES.include?(name) || Ident.shadowing_column?(name) || Ident.keyword?(name)
       end
 

@@ -8,7 +8,7 @@ class SearchesController < ApplicationController
     @results = []
     return nil if @query.empty?
 
-    room_ids = Membership.where(user_id: @current_user.id).pluck_int(:room_id)
+    room_ids = Membership.where(user_id: @current_user.id).pluck(:room_id)
     found = Message.where(room_id: room_ids).where_like(:body, @query).order(id: :desc)
                    .limit(LIMIT).includes(:user, :room).to_a
     # Those of direct rooms with the rooms' members, which name them.

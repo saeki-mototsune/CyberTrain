@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BP so far; the
-next is BQ) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BV so far; the
+next is BW) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -228,6 +228,11 @@ States:
 | BN | bug | 133 | open: `<<` on a subclass of Array as the last value of a block does not compile, and `in [first, *]` does not match a value whose type is known to be the subclass. `RequestList` defines `<<` and `deconstruct` itself (cybertrain/request_list.rb; test/params_rails.rb) |  |
 | BO | bug | 134 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. No workaround: no file of cybertrain/ opens `class Array` |  |
 | BP | bug | 135 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. `ActiveRecord::Base` and ApplicationRecord are classes, not aliases of Cybertrain::Model (cybertrain/active_record.rb, generator/model_bases.rb) |  |
+| BQ | constraint | 136 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. A relation has no `lazy`: `posts.to_a.lazy.map { }.first(3)`, in one expression, compiles (cybertrain/relation/records.rb) |  |
+| BR | bug | 137 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. TypedRelation#select has a `return same_relation` that is never taken, from which the type is known (cybertrain/relation/typed.rb) |  |
+| BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(state = nil, **options)` (cybertrain/model.rb, relation/records.rb) |  |
+| BT | bug | 139 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. Relation has an `add_records__calc` that does nothing, which TypedRelation's takes the place of (cybertrain/relation/grouped.rb, relation/typed.rb) |  |
+| BV | bug | 141 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. The framework's loops of this kind stand in methods, those of its tests in an `each` or have no `next` |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -564,6 +569,11 @@ closed as "Item register" defines it; a pass does not close an item.
 | BL | Half fixed: `--file-prefix-map` leaves the build machine's directory in the load path and in the two tables of a computed require, by which the program looks files up at run time. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb, rule 132). |
 | BO | An object of an Array held by a module's instance variable loses its class when the program opens `class Array`. |
 | BP | `class Post < Alias`, for a class opened before below the superclass's own name, raises TypeError. |
+| BQ | A method cannot answer `array.lazy`: the program is refused. |
+| BR | `find(id)` of a value that is an Array or an object with a `find` of its own calls Enumerable's for the object. |
+| BS | `JSON.generate` writes the `to_s` of an object whose `to_json` has named keywords after a parameter. |
+| BT | A module's method called on an object of a class that does not include the module: the C does not compile. |
+| BV | `next` in the block of `String#each_line`, `each_char` or `each_byte` ends the kept block or the lambda around it. |
 
 **Passes (run), workaround still in place.**
 
@@ -807,8 +817,10 @@ no fix that names it.
 - **BL** (rule 132): the text of a `warn` is mapped (matz/spinel#18730); the
   load path and the tables of a computed require are not, and nothing is
   asked for them: the program looks files up by them.
-- **BO** (rule 134) and **BP** (rule 135): found on 2026-12-27, reduced, not
-  yet searched for or reported upstream.
+- **BO** (rule 134) and **BP** (rule 135), found on 2026-12-27, **BQ**
+  (rule 136), **BR** (rule 137), **BS** (rule 138), **BT** (rule 139) and
+  **BV** (rule 141), found on 2026-12-28: reduced, not yet searched for or
+  reported upstream.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -1225,6 +1237,11 @@ this inventory", for the evidence needed to change a status.
 | 132 | Item BL: the text of a `warn` is mapped (matz/spinel#18730); the load path and the computed requires are not, and `cybertrain build --static` rewrites them. |
 | 134 | Item BO: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bo_array_opened.rb raises NoMethodError. |
 | 135 | Item BP: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bp_superclass_by_alias.rb raises TypeError. |
+| 136 | Item BQ: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bq_lazy_out_of_a_method.rb is refused. |
+| 137 | Item BR: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb prints an Enumerator. |
+| 138 | Item BS: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb prints `["to_s","post"]`. |
+| 139 | Item BT: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb does not compile. |
+| 141 | Item BV: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb prints the last of its four lines alone. |
 
 ### Run on 2026-12-22
 
@@ -4337,3 +4354,186 @@ places, or no superclass in the second, it prints `hello`.
   model's file has (rule 135, docs/design.md D267).
 - What would help: the check comparing the classes, not the names.
 - Program: spikes/rechecks/2026.12.26.20500/bp_superclass_by_alias.rb.
+
+### BQ. A lazy enumerator cannot leave the method that makes it
+
+```ruby
+class List
+  def to_a = [1, 2, 3]
+  def each_lazily = to_a.lazy
+end
+
+puts List.new.each_lazily.map { |x| x.to_s }.first(1).inspect
+```
+
+CRuby prints `["1"]`; Spinel refuses the program: "unsupported a lazy chain
+held in an instance, class or global variable or a constant (an
+Enumerator::Lazy is fused into the call that forces it; keep the chain in a
+local or force it where it is built)". `List.new.to_a.lazy.map { |x| x.to_s
+}.first(1)`, one expression, prints `["1"]`.
+
+- What CyberTrain does with it: a relation answers Enumerable's methods by
+  handing its block to the Array's (rule 136, docs/design.md D137), and
+  `lazy` is not among them.
+- What would help: the enumerator as a value, as `each_with_index` without a
+  block is one.
+- Program: spikes/rechecks/2026.12.26.20500/bq_lazy_out_of_a_method.rb.
+
+### BR. `find` of an object that may also be an Array is Enumerable's
+
+```ruby
+module Finders
+  def each(&blk) = [1, 2].each(&blk)
+  def find(id) = "found #{id}"
+  def copy = dup
+
+  def some(all)
+    return [1, 2] if all
+
+    rel = copy
+    rel
+  end
+end
+
+class List
+  include Finders
+end
+
+puts List.new.some(false).find(2)
+```
+
+CRuby prints `found 2`; the compiled program prints an Enumerator, what
+Enumerable#find answers without a block. The C calls that method with no test
+for the classes that define `find`; when `some` ends in `copy`, `dup` or
+`self`, or has one more `return List.new`, the test is there. `detect` does
+the same; `first`, `take`, `count`, `min`, `drop` and `include?` do not. A
+class method that answers the object (`def self.all = List.new`), given to a
+method that is given an Array elsewhere, shows it too.
+
+- What CyberTrain does with it: a relation's `select` answers a relation or an
+  Array, and has a `return same_relation` that is never taken (rule 137). An
+  application whose own method answers a relation or an Array writes
+  `find_by(id: id)`.
+- What would help: the test for the classes that define the method, whenever
+  the receiver is boxed.
+- Program: spikes/rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb.
+
+### BS. JSON passes over a `to_json` that has keywords by name
+
+```ruby
+require "json"
+
+class Named
+  def to_json(state = nil, only: nil) = "\"post\""
+  def to_s = "to_s"
+end
+
+class Splat
+  def to_json(state = nil, **options) = "\"post\""
+  def to_s = "to_s"
+end
+
+puts JSON.generate([Named.new, Splat.new])
+```
+
+CRuby prints `["post","post"]`; the compiled program prints `["to_s","post"]`,
+and `{ post: Named.new }.to_json` the same. `(*state, only: nil)` and `(state,
+only: nil)` are passed over too; `(state = nil)`, `(*)` and `(*state,
+**options)` are called. `(only: nil)` alone is called with the state and
+raises ArgumentError, as in CRuby.
+
+- What CyberTrain does with it: `Model#to_json` and `Relation#to_json` take
+  `**options`, so that they are called inside a Hash or an Array, and raise
+  there: the state has not the options, and a column to leave out would be
+  written (rule 138, docs/design.md D137).
+- What would help: calling every `to_json` that takes one argument, or an
+  error for one that does not.
+- Program: spikes/rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb.
+
+### BT. A module's method on an object of a class that does not include it
+
+```ruby
+module Listed
+  def where(name)
+    rel = copy
+    rel.name = name
+    rel
+  end
+
+  def copy = dup
+
+  def list
+    out = empty
+    out << name
+    out
+  end
+end
+
+class Base
+  def initialize(name) = @name = name
+  attr_accessor :name
+  def names(other) = Base.new(other).where("x").list
+end
+
+class Kid < Base
+  include Listed
+  def empty = Array.new(0) { "" }
+end
+
+puts Kid.new("a").where("b").list.inspect
+begin
+  puts Kid.new("a").names("k").inspect
+rescue NoMethodError
+  puts "no such method"
+end
+```
+
+CRuby prints `["b"]` and `no such method`. The C of the compiled program does
+not compile: "implicit declaration of function 'sp_Listed_list'" in
+`sp_Base_names`. The same without the chain, `Base.new(other).list`, compiles
+and raises NoMethodError as in CRuby.
+
+- What CyberTrain does with it: `Relation` has a method of the name that does
+  nothing, which the module's takes the place of (rule 139).
+- What would help: the NoMethodError that the shorter program raises.
+- Program: spikes/rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb.
+
+### BV. `next` in the block of `String#each_line` ends the kept block around it
+
+```ruby
+$kept = []
+def keep(&blk) = $kept << blk
+
+keep do
+  "a\nb\n".each_line { |line| next if line == "a\n" }
+  puts "after each_line"
+end
+keep do
+  "ab".each_char { |char| next if char == "a" }
+  puts "after each_char"
+end
+keep do
+  "ab".each_byte { |byte| next if byte == 97 }
+  puts "after each_byte"
+end
+keep do
+  "a\nb\n".lines.each { |line| next if line == "a\n" }
+  puts "lines.each is right"
+end
+
+$kept.each { |blk| blk.call }
+```
+
+CRuby prints the four lines. The compiled program prints `lines.each is right`
+alone: `next` in the inner block ends the outer one, without an error, so what
+stands behind the loop does not run. `each_line`, `each_char` and `each_byte` do
+so where they stand directly in a block that is kept and called later
+(`def keep(&blk) = $kept << blk`) or in a lambda. The same loop is right inside
+an `each` in that block, in a method, in a block that is called at once or
+yielded to, and at the top level, and so are `Array#each`, `times`, `scan` and
+`gsub` in the kept block.
+
+- What CyberTrain does with it: a loop over a String's lines or characters that
+  stands directly in a kept block, as a test's is, has no `next` (rule 141).
+- What would help: `next` ending the block that it stands in.
+- Program: spikes/rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb.

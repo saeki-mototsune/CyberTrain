@@ -7,17 +7,18 @@ module Cybertrain
       class Results
         RECORD = %w[new build create create! find_by! find_or_create_by find_or_create_by! find_or_initialize_by
                     create_or_find_by create_or_find_by! first_or_create first_or_create! first_or_initialize
-                    first! last! take! sole find_sole_by].freeze
-        MAYBE_RECORD = %w[first last second third find_by].freeze
+                    first! last! second! third! fourth! fifth! forty_two! second_to_last! third_to_last! take! sole
+                    find_sole_by].freeze
+        MAYBE_RECORD = %w[first last second third fourth fifth forty_two second_to_last third_to_last find_by].freeze
         RECORDS = %w[to_a destroy_all destroy_by].freeze
         # Those that hand the block the new record.
         MAKING = %w[find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by create_or_find_by!
                     first_or_create first_or_create! first_or_initialize].freeze
         # A relation's, and its model's class.
         QUERY = {
-          integer: %w[count size delete_all delete_by update_all update_all_sql increment update_counters touch_all
+          integer: %w[count size length delete_all delete_by update_all update_all_sql increment update_counters touch_all
                       sum_int],
-          float: %w[sum_float], bool: %w[exists? empty? any? none? many?],
+          float: %w[sum_float], bool: %w[exists? empty? any? none? one? many? include? member? exclude?],
           hash: %w[count_by count_by_sql sum_int_by sum_float_by]
         }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze
         # The kinds of value that are one id.
@@ -41,14 +42,17 @@ module Cybertrain
         ITEM = %w[first last sample min max pop shift find detect min_by max_by].freeze
         SAME = %w[select filter reject sort sort_by reverse take drop take_while drop_while uniq compact shuffle rotate
                   to_a each each_with_index dup itself freeze first last min max sample].freeze
+        # A relation's that an Array has not, or by another name.
+        LISTED = %w[entries records to_ary compact_blank find_all each_entry reverse_each - &].freeze
         # Those that hand each item to their block, as its first parameter.
-        ITEM_BLOCKS = %w[each map collect flat_map filter_map select filter reject find detect find_index sort_by min_by
-                         max_by group_by partition any? all? none? one? count sum each_with_index each_with_object to_h
-                         take_while drop_while uniq reverse_each each_entry].to_set.freeze
+        ITEM_BLOCKS = %w[each map collect flat_map collect_concat filter_map find_all many? index rindex
+                         index_by index_with minmax_by select filter reject find detect find_index sort_by
+                         min_by max_by group_by partition any? all? none? one? count sum each_with_index
+                         each_with_object to_h take_while drop_while uniq reverse_each each_entry].to_set.freeze
 
         # Those that give an Enumerator without a block.
         NEED_BLOCK = %w[each each_with_index map collect select filter reject find detect sort_by min_by max_by
-                        group_by take_while drop_while partition].to_set.freeze
+                        find_all each_entry reverse_each group_by take_while drop_while partition].to_set.freeze
 
         # Ruby's classes, by name and method.
         CONSTANTS = {
@@ -82,6 +86,7 @@ module Cybertrain
 
           on = @inference.type_of(node.receiver, place)
           return UNKNOWN if on.unknown? || on.present.nothing?
+          return on if name == "tap"
 
           Types.join(on.present.atoms.map { |atom| item(atom, name) })
         end
@@ -145,11 +150,17 @@ module Cybertrain
         def item(atom, name)
           case atom.kind
           when :array then ITEM_BLOCKS.include?(name) ? atom.of : UNKNOWN
-          when :relation then name == "each" ? Types.of(:record, atom.of) : of_query(atom, name)
-          when :class then of_query(atom, name)
-          when :record then %w[tap then].include?(name) ? Types.of(:record, atom.of) : UNKNOWN
+          when :relation, :class
+            listed?(name, atom) ? Types.of(:record, atom.of) : of_query(atom, name)
+          when :record then name == "then" ? Types.of(:record, atom.of) : UNKNOWN
           else UNKNOWN
           end
+        end
+
+        # Whether a relation, or a model's class that hands the name to `all`,
+        # gives each of its records to a block of the name.
+        def listed?(name, atom)
+          ITEM_BLOCKS.include?(name) && (atom.kind == :relation || Framework.delegated.include?(name))
         end
 
         def of_query(atom, name)
@@ -169,6 +180,9 @@ module Cybertrain
         end
 
         def relation(model, name, node, place)
+          record = Types.of(:record, model)
+          return in_memory(record, name, node, place) if in_memory?(name, node)
+          return Types.maybe(Types.of(:relation, model)) if name == "presence"
           return one_or_several(model, name, node, place) if %w[find take].include?(name)
           return Types.of(:relation, model) if Framework.chained.include?(name) || %w[all dup unscoped].include?(name)
           return Types.of(:record, model) if RECORD.include?(name)
@@ -179,6 +193,23 @@ module Cybertrain
           return Types.plain(:keyset_page) if name == "keyset_page"
 
           QUERY.key?(name) ? Types.plain(QUERY[name]) : UNKNOWN
+        end
+
+        # Whether a call on a relation is read from the Array of its records:
+        # `map { }`, `reverse`, `first(3)`, and `select` and `find` with a
+        # block.
+        def in_memory?(name, node)
+          return true if Framework.listing.include?(name)
+          return !node&.block.nil? if %w[select find].include?(name)
+
+          %w[first last].include?(name) && !node&.arguments.nil?
+        end
+
+        def in_memory(record, name, node, place)
+          return UNKNOWN if enumerator?(name, node)
+          return Types.array(record) if LISTED.include?(name)
+
+          array(record, name, node, place)
         end
 
         # `find(id)` and `take` give a record, `find(ids)`, `find(1, 2)` and
