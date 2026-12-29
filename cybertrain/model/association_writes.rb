@@ -757,8 +757,8 @@ module Cybertrain
       if !link.link_null
         why = " (it takes no NULL: write dependent: :destroy or :delete_all on that has_one)"
       elsif !old.errors.empty?
-        why = " (#{old.errors.full_messages.join(", ")}: write dependent: :destroy on that has_one, or optional: true " \
-              "on the belongs_to it needs)"
+        why = " (#{old.errors.full_messages.join(", ")}: write dependent: :destroy on that has_one, or " \
+              "optional: true on the belongs_to it needs)"
       end
       raise RecordNotSaved, "Failed to remove the existing associated #{link.link_name}. The record failed to save " \
                             "after its foreign key was set to nil#{why}."
