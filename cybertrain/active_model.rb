@@ -3,8 +3,13 @@
 # Rails' names (docs/design.md D267). gen/app.rb requires it when a file of
 # the application names one.
 require "cybertrain/cast"
+require "cybertrain/exception_lineage"
 require "cybertrain/model/record_errors"
+require "cybertrain/rails_error_names"
 require "cybertrain/validator"
+
+# As cybertrain/active_record does: an application may require this file alone.
+Cybertrain::RailsErrorNames::OWN.each { |name, own| Cybertrain::ExceptionLineage::OTHER_NAMES[name] = own }
 
 # Rails' namespace of the validations, as far as CyberTrain has it.
 # @api public
@@ -47,7 +52,8 @@ module ActiveModel
         when nil then nil
         when false then false
         when ::Integer then value != 0
-        when ::String, ::Symbol then value.to_s == "" ? nil : !FALSE_TEXTS.include?(value.to_s)
+        when ::String then value == "" ? nil : !FALSE_TEXTS.include?(value)
+        when ::Symbol then !FALSE_TEXTS.include?(value.to_s)
         else true
         end
       end
@@ -62,9 +68,20 @@ module ActiveModel
 
     # @api public
     class Float
+      # 1.0 for true, 0.0 for false, and "NaN", "Infinity" and "-Infinity"
+      # as the numbers they name.
       # @return [Float, nil]
       # @api public
-      def cast(value) = Cybertrain::Cast.float_or_nil(value)
+      def cast(value)
+        case value
+        when true then 1.0
+        when false then 0.0
+        when "NaN" then ::Float::NAN
+        when "Infinity" then ::Float::INFINITY
+        when "-Infinity" then -::Float::INFINITY
+        else Cybertrain::Cast.float_or_nil(value)
+        end
+      end
     end
 
     # @api public

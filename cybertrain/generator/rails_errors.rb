@@ -1,5 +1,7 @@
+require "cybertrain/generator/job_scan"
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
+require "cybertrain/generator/view_requires"
 require "cybertrain/rails_error_names"
 
 module Cybertrain
@@ -8,21 +10,30 @@ module Cybertrain
     # (docs/design.md D267): gen/app.rb requires the file of a name only for
     # an application that uses one, and a name of an exception CyberTrain has
     # not is refused, since `rescue` of a constant that is not there raises a
-    # NameError in the place of the error it was to take.
+    # NameError in the place of the error it was to take. So is an
+    # application's own definition of a name CyberTrain has, which would be a
+    # superclass mismatch.
     module RailsErrors
       NAMED = /(?<![\w:])(?:::)?(Active(?:Record|Model)::[A-Z]\w*)/
-      # What the two files define beside RailsErrorNames::OWN.
-      OTHERS = %w[ActiveRecord::Base ActiveModel::Validator ActiveModel::EachValidator ActiveModel::Type].freeze
+      # What the two files define beside RailsErrorNames::OWN, with the
+      # superclass a class is opened again by.
+      OTHERS = {
+        "ActiveRecord::Base" => "Cybertrain::Model", "ActiveModel::Validator" => "Cybertrain::RecordValidator",
+        "ActiveModel::EachValidator" => "Cybertrain::EachValidator", "ActiveModel::Type" => ""
+      }.freeze
+      # `RecordInvalid = `, and a class within the line of its module.
+      ASSIGNED = /\A(\s*)((?:[A-Z]\w*::)*[A-Z]\w*)\s*=(?![=~>])/
+      ONE_LINE = /\A\s*module\s+(Active(?:Record|Model))\s*;\s*class\s+([A-Z]\w*)\s*</
       # The files gen/app.rb loads, or that run after it.
       LOADED = "{app,config,lib,test,bin}/**/*.{rb,rake,erb}"
       # Those whose names are checked. What else lib/ holds may be loaded by
       # nothing.
-      CHECKED = ["app/**/*.rb", "config/**/*.rb", "lib/tasks/**/*.rake"].freeze
+      CHECKED = ["app/**/*.{rb,erb}", "config/**/*.rb", "lib/tasks/**/*.rake"].freeze
 
       CLOSED = "what cannot be connected to raises ActiveRecord::ConnectionNotEstablished"
-      TIMED_OUT = "a statement that ran out of its time raises ActiveRecord::StatementTimeout"
+      TIMED_OUT = "a statement that ran out of its time or was stopped raises ActiveRecord::StatementTimeout"
       ARGUMENT = "the call raises an ArgumentError"
-      OTHER = "rescue what the call raises here, or ActiveRecord::ActiveRecordError"
+      OTHER = "nothing raises it here; rescue what the call does raise, or raise a class of your own"
       # The exceptions of Rails that nothing raises here, and what to write.
       MISSING = {
         "ActiveRecord::QueryAborted" => TIMED_OUT,
@@ -39,14 +50,14 @@ module Cybertrain
         "ActiveRecord::StrictLoadingViolationError" => "a reader always queries",
         "ActiveRecord::AssociationTypeMismatch" => ARGUMENT,
         "ActiveRecord::UnknownAttributeReference" => ARGUMENT,
-        "ActiveRecord::IrreversibleOrderError" => ARGUMENT,
+        "ActiveRecord::IrreversibleOrderError" => "reverse_order turns any order around",
         "ActiveRecord::ConfigurationError" => OTHER,
         "ActiveRecord::AssociationNotFoundError" => OTHER,
         "ActiveRecord::AttributeAssignmentError" => OTHER,
         "ActiveRecord::MultiparameterAssignmentErrors" => OTHER,
         "ActiveRecord::PreparedStatementInvalid" => OTHER,
         "ActiveRecord::SerializationTypeMismatch" => OTHER,
-        "ActiveRecord::SubclassNotFound" => OTHER,
+        "ActiveRecord::SubclassNotFound" => "a row whose type names no subclass is read as the table's model",
         "ActiveRecord::UnknownPrimaryKey" => OTHER,
         "ActiveRecord::UnmodifiableRelation" => OTHER,
         "ActiveModel::RangeError" => "a number its column cannot hold raises ActiveRecord::RangeError on MySQL, and " \
@@ -74,7 +85,7 @@ module Cybertrain
       end
 
       # Whether cybertrain/active_record or active_model defines the name.
-      def self.ours?(name) = OTHERS.include?(name) || RailsErrorNames::OWN.key?(name)
+      def self.ours?(name) = OTHERS.key?(name) || RailsErrorNames::OWN.key?(name)
 
       # The names in a file, its Strings' too, but not its comments'.
       def self.names_in(path)
@@ -98,15 +109,17 @@ module Cybertrain
 
       def self.named?(source) = source.include?("ActiveRecord::") || source.include?("ActiveModel::")
 
-      # Raises for the first name of {MISSING} in the application's code,
-      # unless the application defines it, or the line asks `defined?`.
+      # Raises for what the application defines and CyberTrain has, and for
+      # the first name of {MISSING} in the application's code, unless the
+      # application defines it, or the line asks `defined?`.
       def self.check(root)
+        check_definitions(root)
         CHECKED.each do |glob|
           Dir.glob("#{root}/#{glob}").sort.each do |path|
             source = text_of(path)
             next unless named?(source)
 
-            SourceView.of(path, source).codes.each_with_index do |code, n|
+            codes_of(path, source).each_with_index do |code, n|
               next if code.include?("defined?")
 
               code.scan(NAMED).each do |found|
@@ -119,6 +132,70 @@ module Cybertrain
           end
         end
         nil
+      end
+
+      # The lines of a file as code alone; a template's outside its tags are
+      # blank.
+      def self.codes_of(path, source)
+        path.end_with?(".erb") ? CodeView.of(template_code(source)).codes : SourceView.of(path, source).codes
+      end
+
+      # The Ruby of a template's tags, each on its line.
+      def self.template_code(source)
+        out = +""
+        i = 0
+        while i < source.size
+          open = source.index("<%", i)
+          break if open.nil?
+
+          out << ("\n" * ViewRequires.newlines(source, i, open))
+          i = open + 3
+          next if source[open + 2] == "%"
+
+          close = ViewRequires.tag_end(source, open + 2)
+          close = source.size if close < 0
+          if source[open + 2] == "#"
+            out << ("\n" * ViewRequires.newlines(source, open, close))
+          else
+            out << source[open + 2, close - open - 2].to_s.sub(/\A[=-]+/, "") << ";"
+          end
+          i = close + 2
+        end
+        out
+      end
+
+      # Raises for a class or a constant of the application's that has a name
+      # of CyberTrain's. What opens CyberTrain's class again is none.
+      def self.check_definitions(root)
+        Dir.glob("#{root}/{app,config,lib}/**/*.rb").sort.each do |path|
+          source = text_of(path)
+          next unless source.include?("ActiveRecord") || source.include?("ActiveModel")
+
+          definitions(path, source).each do |d|
+            name = d.defined_name
+            parent = d.defined_super.delete_prefix("::")
+            next if !ours?(name) || parent == "" || parent == OTHERS.fetch(name, "")
+
+            raise ArgumentError, "#{path}:#{d.defined_line}: #{name}: remove this definition, CyberTrain has the name"
+          end
+        end
+        nil
+      end
+
+      # The classes of a file; a constant that is assigned one of the names,
+      # inside its module or not, is read as a class.
+      def self.definitions(path, source)
+        text = +""
+        short_names = (OTHERS.keys + RailsErrorNames::OWN.keys).map { |name| name.split("::").last.to_s }
+        CodeView.of(source).codes.zip(source.lines).each do |code, line|
+          named = code.to_s.match(ASSIGNED)
+          if named && short_names.include?(named[2].to_s.split("::").last.to_s)
+            text << "#{named[1]}class #{named[2]} < Assigned; end\n"
+          else
+            text << (code.to_s.match?(ONE_LINE) ? code.to_s.sub(ONE_LINE, "class \\1::\\2 <").chomp + "\n" : line.to_s)
+          end
+        end
+        JobScan.class_definitions(path, text)
       end
 
       # Why a name of {MISSING} is refused, "" for any other.

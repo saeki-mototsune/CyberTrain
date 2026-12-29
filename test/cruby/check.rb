@@ -318,12 +318,17 @@ test "an exception of Rails that CyberTrain has not: at its line, once; the name
   File.write(File.join(dir, "app/models/importer.rb"), service)
   assert_equal [0, []], json(dir).then { |status, report| [status, report["findings"]] }
   File.write(File.join(dir, "app/models/importer.rb"), service.sub("Deadlocked", "QueryCanceled"))
-  message = "CyberTrain has no ActiveRecord::QueryCanceled: a statement that ran out of its time raises " \
-            "ActiveRecord::StatementTimeout"
+  message = "CyberTrain has no ActiveRecord::QueryCanceled: a statement that ran out of its time or was " \
+            "stopped raises ActiveRecord::StatementTimeout"
   [[], ["--freshness"]].map { |args| Thread.new { json(dir, *args) } }.map(&:value).each do |status, report|
     assert_equal [1, [["gen-refused", "app/models/importer.rb", 9, message]]],
                  [status, report["findings"].map { |f| f.values_at("rule", "file", "line", "message") }]
   end
+  File.write(File.join(dir, "app/models/importer.rb"), "module ActiveRecord\n  class RecordNotFound < StandardError\n  end\nend\n")
+  status, report = json(dir)
+  assert_equal [1, ["gen-refused", "app/models/importer.rb", 2,
+                    "ActiveRecord::RecordNotFound: remove this definition, CyberTrain has the name"]],
+               [status, report["findings"].first.values_at("rule", "file", "line", "message")]
 end
 
 test "environment files that would never run: once, with the line to add" do

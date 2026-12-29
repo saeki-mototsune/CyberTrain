@@ -63,9 +63,13 @@ end
 test "an exception CyberTrain has not is refused, with what to write" do
   source = "class A\n  def run\n    work\n  rescue ActiveRecord::QueryCanceled\n    nil\n  end\nend\n"
   assert_equal "app/services/a.rb:4: CyberTrain has no ActiveRecord::QueryCanceled: a statement that ran out of its time " \
-               "raises ActiveRecord::StatementTimeout", refusal({ "app/services/a.rb" => source })
+               "or was stopped raises ActiveRecord::StatementTimeout", refusal({ "app/services/a.rb" => source })
   assert_equal "lib/tasks/a.rake:1: CyberTrain has no ActiveModel::ValidationError: a model's validate! raises " \
                "ActiveRecord::RecordInvalid", refusal({ "lib/tasks/a.rake" => "raise ActiveModel::ValidationError\n" })
+  assert_equal "app/views/a.html.erb:2: CyberTrain has no ActiveRecord::NoDatabaseError: what cannot be connected to raises " \
+               "ActiveRecord::ConnectionNotEstablished",
+               refusal({ "app/views/a.html.erb" => "<p>\n<% rescue ActiveRecord::NoDatabaseError %>\n" })
+  assert_equal "", refusal({ "app/views/a.html.erb" => "<p>ActiveRecord::NoDatabaseError</p>\n" })
   # A comment, a String, a guard, a name of the application's own; what
   # else lib/ holds may be loaded by nothing.
   assert_equal "", refusal({ "app/a.rb" => "# ActiveRecord::QueryCanceled\nputs \"ActiveRecord::QueryCanceled\"\n" })
@@ -74,6 +78,37 @@ test "an exception CyberTrain has not is refused, with what to write" do
   assert_equal "", refusal({ "app/a.rb" => source, "lib/b.rb" => "module ActiveRecord\n  class QueryCanceled < StandardError\n" \
                                                                   "  end\nend\n" })
   assert_equal "", refusal({ "lib/a.rb" => source })
+end
+
+OWN_DEFINITION = "remove this definition, CyberTrain has the name"
+
+test "the application's own definition of a name CyberTrain has is refused" do
+  use = "begin\n  work\nrescue ActiveRecord::RecordNotFound\n  nil\nend\n"
+  nested = "module ActiveRecord\n  class RecordNotFound < StandardError\n  end\nend\n"
+  assert_equal "config/initializers/names.rb:2: ActiveRecord::RecordNotFound: #{OWN_DEFINITION}",
+               refusal({ "app/a.rb" => use, "config/initializers/names.rb" => nested })
+  assert_equal "lib/names.rb:2: ActiveRecord::RecordNotFound: #{OWN_DEFINITION}", refusal({ "lib/names.rb" => nested })
+  assert_equal "app/a.rb:1: ActiveModel::StrictValidationFailed: #{OWN_DEFINITION}",
+               refusal({ "app/a.rb" => "class ActiveModel::StrictValidationFailed < StandardError; end\n" })
+  assert_equal "app/a.rb:3: ActiveRecord::RecordInvalid: #{OWN_DEFINITION}",
+               refusal({ "app/a.rb" => "module ActiveRecord\n  Other = 1\n  RecordInvalid = Cybertrain::RecordInvalid\nend\n" })
+  assert_equal "app/a.rb:1: ActiveRecord::RecordInvalid: #{OWN_DEFINITION}",
+               refusal({ "app/a.rb" => "ActiveRecord::RecordInvalid = Class.new(StandardError)\n" })
+  assert_equal "lib/a.rb:1: ActiveRecord::RecordNotFound: #{OWN_DEFINITION}",
+               refusal({ "lib/a.rb" => "module ActiveRecord; class RecordNotFound < StandardError; end; end\n" })
+  assert_equal "app/a.rb:1: ActiveRecord::Base: #{OWN_DEFINITION}",
+               refusal({ "app/a.rb" => "ActiveRecord::Base = Cybertrain::Model\n" })
+end
+
+test "what opens a class of CyberTrain's again, or only looks like a definition, is not refused" do
+  assert_equal "", refusal({ "app/a.rb" => "module ActiveRecord\n  class Base\n    def self.many = 1\n  end\nend\n" })
+  assert_equal "", refusal({ "app/a.rb" => "class ActiveRecord::Base < Cybertrain::Model\nend\n" })
+  assert_equal "", refusal({ "app/a.rb" => "module Shop\n  class RecordNotFound < StandardError\n  end\nend\n" \
+                                           "x = ActiveRecord::RecordNotFound\n" })
+  assert_equal "", refusal({ "app/a.rb" => "same = ActiveRecord::RecordNotFound == klass\n" })
+  assert_equal "", refusal({ "app/a.rb" => "module Shop\n  module ActiveRecord\n    class RecordNotFound < StandardError\n" \
+                                           "    end\n  end\nend\n" })
+  assert_equal "", refusal({ "app/a.rb" => "# module ActiveRecord\n#   RecordInvalid = 1\n" })
 end
 
 test "a name is of what exists or of what is refused, not of both" do
