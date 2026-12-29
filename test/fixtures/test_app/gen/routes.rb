@@ -8,18 +8,22 @@ module Gen
       router.add_action("POST", "/articles", "") { |ctx| ArticlesController.new(ctx).process(:create) { |c| c.create } }
       router.add_action("GET", "/articles/new", "new_article") { |ctx| ArticlesController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("GET", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
+      Cybertrain::Gen.action_route__routes("articles\#index", "/articles")
+      Cybertrain::Gen.action_route__routes("articles\#create", "/articles")
+      Cybertrain::Gen.action_route__routes("articles\#new", "/articles/new")
+      Cybertrain::Gen.action_route__routes("articles\#show", "/articles/:id")
       router
     end
 
-    # The helper named by a String, for templates: path_for("article_path", [article], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("article_path", [article], { page: 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "articles_path" then Cybertrain::Gen.with_options("/articles", options)
-      when "articles_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles", options)
+      when "articles_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles", options), options)
       when "new_article_path" then Cybertrain::Gen.with_options("/articles/new", options)
-      when "new_article_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/new", options)
+      when "new_article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/new", options), options)
       when "article_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "article_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}", options), options)
       else raise ArgumentError, "unknown route helper '#{name}'"
       end
     end
@@ -31,12 +35,17 @@ module Gen
   end
 
   module UrlHelpers
+    # What a *_url starts with; a controller and its views answer the request's own.
+    def url_base__routes
+      Cybertrain.url_root
+    end
+
     def articles_path(options = {})
       Cybertrain::Gen.with_options("/articles", options)
     end
 
     def articles_url(options = {})
-      Cybertrain.url_root + articles_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, articles_path(options), options)
     end
 
     def new_article_path(options = {})
@@ -44,7 +53,7 @@ module Gen
     end
 
     def new_article_url(options = {})
-      Cybertrain.url_root + new_article_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_article_path(options), options)
     end
 
     def article_path(article, options = {})
@@ -52,7 +61,7 @@ module Gen
     end
 
     def article_url(article, options = {})
-      Cybertrain.url_root + article_path(article, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, article_path(article, options), options)
     end
   end
 end

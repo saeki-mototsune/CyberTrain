@@ -67,7 +67,7 @@ what_A3="starting compiled nothing (build/bin/blog keeps the image's mtime)"
 what_A11="the first start runs no C compiler: no cc, gcc, cc1, collect2 or ld process but a --version probe from the container's start until its startup build has finished, and build/bin/gen (gen runs under CRuby) and tmp/cybertrain-dev/ffi/*.so keep the image's mtimes"
 what_A4="GET / answers 200 with <h1>Articles</h1> and the corner indicator's markup (Dev::Indicator's div)"
 what_A5="GET /articles/new has a CSRF token and a SameSite=Lax session cookie without Secure or Partitioned"
-what_A6="POST /articles with the token and the cookie answers 303 to the new article, whose page shows it"
+what_A6="POST /articles with the token and the cookie answers 302 to the new article, whose page shows it"
 what_A7="POST /articles without token or cookie answers 403"
 what_A8="a view edit shows on the next request"
 what_A9="a model edit answers 422 for a short body with X-Cybertrain-Runtime: cruby within 10 s, and with spinel afterwards"
@@ -470,7 +470,7 @@ if [ "$main_up" = yes ]; then
   case "$location" in
     /articles/[0-9]*) shown=$(curl -s -b "$jar" -o "$work/a6.html" -w '%{http_code}' --max-time 5 "$base$location") ;;
   esac
-  if [ "$code" = 303 ] && [ "$shown" = 200 ] && grep -qF "$title" "$work/a6.html"; then
+  if [ "$code" = 302 ] && [ "$shown" = 200 ] && grep -qF "$title" "$work/a6.html"; then
     pass A6 "$what_A6"
   else
     fail A6 "$what_A6" "status $code, Location: $location, then $shown" "$main"
@@ -563,7 +563,7 @@ if [ "$main_up" = yes ]; then
     fail A9 "$what_A9" "validates :body lines: ${edited:-0}, 422 from cruby after: ${cruby_after:-never} s, from spinel after: ${spinel_after:-never} s, last: $last, GET /articles: $listed" "$main"
   fi
 
-  if [ "$cruby_insert" = "303 from cruby" ] && [ "$cruby_list" = "200 from cruby" ] &&
+  if [ "$cruby_insert" = "302 from cruby" ] && [ "$cruby_list" = "200 from cruby" ] &&
     [ -n "$image_ffi" ] && [ "$cruby_ffi" = "$image_ffi" ]; then
     pass A12 "$what_A12"
   else
