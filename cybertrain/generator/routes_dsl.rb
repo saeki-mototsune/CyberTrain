@@ -294,7 +294,8 @@ module Cybertrain
         block = path if path.is_a?(Proc)
         return RedirectSpec.new("(by a block)", code, redirect_of_block(block, code)) unless block.nil?
         unless options.empty?
-          return RedirectSpec.new(text_option(options, :path), code, redirect_of_parts(options, code))
+          path = text_option(options, :path)
+          return RedirectSpec.new(path.empty? ? "(by its parts)" : path, code, redirect_of_parts(options, code))
         end
         return RedirectSpec.new("(by an object)", code, redirect_of_object(path, code)) unless path.is_a?(String)
 

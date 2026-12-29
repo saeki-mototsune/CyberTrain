@@ -527,7 +527,10 @@ test "routes with a block of the server's are drawn by CRuby" do
     "constraints Foo.method(:open?) do" => true, "get \"/a\", to: redirect(\"/b\")" => false,
     "get \"/a\", to: redirect(status: 302) { |params| params[:id] }" => true, "direct(:home) { \"/x\" }" => false,
     "direct :home do |options|" => true, "resolve(\"Cart\") { |cart, options| cart_path(options) }" => true,
-    "x = lambda { |request| request }" => true }.each do |line, expected|
+    "x = lambda { |request| request }" => true, "constraints(STRICT) do" => true, "constraints strict do" => true,
+    "get \"/a\", constraints: strict" => true, "get \"/a\", :constraints => STRICT" => true,
+    "get \"/a\", to: redirect(MOVE)" => true, "constraints(AdminOnly) do" => false, "constraints(Api::V1) do" => false,
+    "constraints subdomain: \"a\" do" => false, "get \"/:a\", constraints: { a: /b/ }" => false }.each do |line, expected|
     write("#{APP}/config/routes.rb", "# routes\n  #{line}\n")
     assert_equal "#{line} #{expected}", "#{line} #{files.blocks?(APP)}"
   end

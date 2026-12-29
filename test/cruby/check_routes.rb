@@ -47,8 +47,10 @@ test "a segment that may be missing needs no argument, and a block's helper has 
       get "/list/:kind(/:page)", to: "articles#index", as: :list
       get "/@:nick(/:tab)", to: "articles#index", as: :nick, defaults: { nick: "me" }
       direct(:latest) { |article, options| article_path(article, options) }
+      get "/secure", to: redirect(protocol: "https")
     end
   RUBY
+  assert_equal [], CheckApp.of("blog", routes).findings
   assert_equal [], page('<%= list_path("a") %><%= list_path("a", 2) %><%= nick_path %><%= latest_path(@article) %>', routes).findings
   assert_equal ["#{SHOW}:1 error route-helper-arguments: list_path needs 1 argument (kind), 0 given",
                 "#{SHOW}:1 error route-helper-arguments: latest_path needs 1 argument (article), 0 given"].sort,

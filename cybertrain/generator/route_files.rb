@@ -284,8 +284,11 @@ module Cybertrain
       end
 
       # What of the routes' source a compiled gen has no way to read: a
-      # lambda, a block with arguments, a Method, what an object was given.
-      BLOCK = /->|\b(?:lambda|proc)\b|\bProc\.new\b|\.method\(|\.new\((?:[^)]|$)|\b(?:redirect|direct|resolve)\b.*(?:\{|do)\s*\|/
+      # lambda, a block with arguments, a Method, what an object was given (by
+      # any name: `constraints(STRICT)`).
+      BLOCK = /->|\b(?:lambda|proc)\b|\bProc\.new\b|\.method\(|\.new\((?:[^)]|$)|
+               \b(?:redirect|direct|resolve)\b.*(?:\{|do)\s*\||
+               \b(?:constraints\b[\s(:=>]*|redirect[\s(]+)(?:[a-z_](?!\w*:(?!:))|[A-Z][A-Z0-9_]+\b(?!:))/x
 
       # Whether config/routes.rb or a file it may draw has such a line: gen
       # then has to be run by CRuby (Build.run_tool). A line that only looks

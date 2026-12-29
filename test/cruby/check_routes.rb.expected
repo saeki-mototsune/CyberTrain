@@ -14,4 +14,4 @@ ok   silent: what else answers a template's names
 ok   silent, in Ruby: whatever else could answer the name
 ok   a file that does not parse: silent, and said
 ok   silent, in Ruby: a local variable, defined?, a receiver, the framework's methods, and test/
-16 tests, 88 assertions, 0 failures
+16 tests, 89 assertions, 0 failures
