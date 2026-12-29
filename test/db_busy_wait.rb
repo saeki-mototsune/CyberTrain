@@ -137,7 +137,7 @@ test "a write gives up with database is locked after the wait limit" do
   message = ""
   begin
     DB.with { |c| c.execute("INSERT INTO events (who) VALUES (?)", ["waiter"]) }
-  rescue DB::Error => e
+  rescue DB::StatementTimeout => e
     message = e.message
   end
   waited = monotonic - started

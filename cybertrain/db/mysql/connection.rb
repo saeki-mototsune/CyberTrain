@@ -71,9 +71,9 @@ module Cybertrain
       # session.
       # @param target [String] mysql://USER[:PASSWORD]@HOST[:PORT][/DATABASE][?...]
       # @param create [Boolean] ignored (the SQLite Connection's parameter)
-      # @raise [Cybertrain::DB::Error] for a bad URL, a refused login or
-      #   session setting; DB::ConnectionLost when the server cannot be
-      #   reached (refused, unreachable, timed out, TLS failed)
+      # @raise [Cybertrain::DB::NotConnected] for a bad URL, a refused login
+      #   or session setting, and when the server cannot be reached (refused,
+      #   unreachable, timed out, TLS failed)
       def initialize(target, create: true)
         # The console's sandbox (#enter_sandbox!), and how many #begin!
         # levels are open inside its transaction.
@@ -83,8 +83,7 @@ module Cybertrain
         @db_name = Connection.database_label(target)
         @session = open_mysql_session(target.to_s)
       rescue SpinelMysql::Error => e
-        Connection.raise_as_db(e)
-        raise e # not reached: raise_as_db always raises
+        raise Cybertrain::DB::NotConnected, StaticBinary.tls_failure(e.message)
       end
 
       # The driver's session for target: #initialize opens it here, so a
@@ -147,7 +146,7 @@ module Cybertrain
       def run_statement_now(sql, binds, epoch)
         # Before the binds are made into the wire list, as the old
         # Connection checked it: a bind whose to_s raises must not hide it.
-        raise Cybertrain::DB::Error, "connection closed (sql: #{sql})" if @session.closed?
+        raise Cybertrain::DB::NotConnected, "connection closed (sql: #{sql})" if @session.closed?
         refuse_in_sandbox(sql) if @sandboxed
         @session.run_statement(sql, Connection.wire_binds(binds), epoch)
       rescue SpinelMysql::Error => e
@@ -169,13 +168,13 @@ module Cybertrain
       # The rows the last INSERT, UPDATE or DELETE changed (matched, for an
       # UPDATE: the session counts found rows, as SQLite does).
       def changes
-        raise Cybertrain::DB::Error, "connection closed (changes)" if @session.closed?
+        raise Cybertrain::DB::NotConnected, "connection closed (changes)" if @session.closed?
         @session.changes
       end
 
       # The AUTO_INCREMENT id of the last INSERT that made one.
       def last_insert_id
-        raise Cybertrain::DB::Error, "connection closed (last_insert_id)" if @session.closed?
+        raise Cybertrain::DB::NotConnected, "connection closed (last_insert_id)" if @session.closed?
         @session.last_insert_id
       end
 
@@ -184,7 +183,7 @@ module Cybertrain
       # (Dialect.cache_increment: its counter at -2**62 is insert id 0).
       # @return [nil]
       def forget_last_insert_id
-        raise Cybertrain::DB::Error, "connection closed (forget_last_insert_id)" if @session.closed?
+        raise Cybertrain::DB::NotConnected, "connection closed (forget_last_insert_id)" if @session.closed?
         @session.forget_last_insert_id
       end
 
@@ -193,7 +192,7 @@ module Cybertrain
       # @raise [Cybertrain::DB::Error] when the connection is closed
       # @api public
       def variable_limit
-        raise Cybertrain::DB::Error, "connection closed (variable_limit)" if @session.closed?
+        raise Cybertrain::DB::NotConnected, "connection closed (variable_limit)" if @session.closed?
         @session.variable_limit
       end
 
@@ -212,7 +211,7 @@ module Cybertrain
       # @raise [Cybertrain::DB::Error] when the connection is closed
       # @api public
       def in_transaction?
-        raise Cybertrain::DB::Error, "connection closed (in_transaction?)" if @session.closed?
+        raise Cybertrain::DB::NotConnected, "connection closed (in_transaction?)" if @session.closed?
         @session.in_transaction?
       end
 
@@ -248,6 +247,23 @@ module Cybertrain
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached
+      end
+
+      # What `isolation:` of a transaction may be.
+      ISOLATION_LEVELS = {
+        read_uncommitted: "READ UNCOMMITTED", read_committed: "READ COMMITTED",
+        repeatable_read: "REPEATABLE READ", serializable: "SERIALIZABLE"
+      }.freeze
+
+      # The isolation level of the next {#begin!}'s transaction alone.
+      # @return [nil]
+      # @api private
+      def isolate!(level)
+        name = ISOLATION_LEVELS.fetch(level, "")
+        raise ArgumentError, "unknown transaction isolation level: #{level.inspect}" if name == ""
+
+        exec_script("SET TRANSACTION ISOLATION LEVEL #{name}")
+        nil
       end
 
       # Ends one level opened by {#begin!}. A nested level only counts down;
@@ -299,7 +315,7 @@ module Cybertrain
       # @return [nil]
       # @api private
       def durable!
-        raise Cybertrain::DB::Error, "connection closed (durable!)" if @session.closed?
+        raise Cybertrain::DB::NotConnected, "connection closed (durable!)" if @session.closed?
         nil
       end
 
@@ -455,7 +471,8 @@ module Cybertrain
       end
 
       # Raises the driver's error `e` as cybertrain's class of the same
-      # name, with its message. `e` is raised again into the rescue ladder:
+      # name, with its message; an Error of the driver by the server's code
+      # (.raise_by_code). `e` is raised again into the rescue ladder:
       # exceptions are told apart by rescue clause (spikes/NOTES.md rule
       # 47), each class named in full (rule 70), the narrow ones first.
       # Errors are rare, so the second raise costs nothing that matters.
@@ -474,9 +491,29 @@ module Cybertrain
         rescue SpinelMysql::ConnectionLost => x
           raise Cybertrain::DB::ConnectionLost, StaticBinary.tls_failure(x.message)
         rescue SpinelMysql::Error => x
-          raise Cybertrain::DB::Error, StaticBinary.tls_failure(x.message)
+          Connection.raise_by_code(StaticBinary.tls_failure(x.message))
         end
         nil
+      end
+
+      # A server error as the driver ends its text, before the statement:
+      # "Column 'title' cannot be null (MySQL 1048, 23000) (sql: ...".
+      SERVER_CODE = /\(MySQL (\d+), \w+\)\z/
+
+      # Raises DB::Error, or its subclass for the server's code in message.
+      # @api private
+      def self.raise_by_code(message)
+        at = message.index(" (sql: ")
+        found = (at.nil? ? message : message[0, at].to_s).match(SERVER_CODE)
+        code = found.nil? ? 0 : found[1].to_i
+        case code
+        when 1048, 1364 then raise Cybertrain::DB::NotNullViolation, message
+        when 3819 then raise Cybertrain::DB::CheckViolation, message
+        when 1406 then raise Cybertrain::DB::ValueTooLong, message
+        when 1264 then raise Cybertrain::DB::ValueOutOfRange, message
+        when 1028, 3024 then raise Cybertrain::DB::StatementTimeout, message
+        end
+        raise Cybertrain::DB::Error, message
       end
     end
   end

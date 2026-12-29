@@ -363,15 +363,26 @@ test "unique_violation_class" do
   conn.execute("INSERT INTO ct_children VALUES (?, ?)", [1, 1])
   assert_equal true, failure(conn, "DELETE FROM ct_users WHERE id = ?", [1])
     .start_with?("Cybertrain::DB::ForeignKeyViolation: Cannot delete or update a parent row")
-  # Other server errors are DB::Error; the connection carries on after each.
+  # A server error without a class of its own is a DB::Error; the connection carries on after each.
   assert_equal "Cybertrain::DB::Error: Table 'cybertrain_test.ct_missing' doesn't exist (MySQL 1146, 42S02) (sql: SELECT * FROM ct_missing)",
                failure(conn, "SELECT * FROM ct_missing")
-  assert_equal "Cybertrain::DB::Error: Column 'email' cannot be null (MySQL 1048, 23000) (sql: #{sql})", failure(conn, sql, [9, nil])
+  assert_equal "Cybertrain::DB::NotNullViolation: Column 'email' cannot be null (MySQL 1048, 23000) (sql: #{sql})",
+               failure(conn, sql, [9, nil])
   script = "INSERT INTO ct_users VALUES (8, 'h@example.com'); INSERT INTO ct_users VALUES (8, 'i@example.com')"
   assert_equal "Duplicate entry '8' for key 'ct_users.PRIMARY' (MySQL 1062, 23000) (sql: #{script})",
                assert_raises("Cybertrain::DB::UniqueViolation") { conn.exec_script(script) }
-  assert_equal "Cybertrain::DB::Error: Data too long for column 'email' at row 1 (MySQL 1406, 22001) (sql: #{sql})",
+  assert_equal "Cybertrain::DB::ValueTooLong: Data too long for column 'email' at row 1 (MySQL 1406, 22001) (sql: #{sql})",
                failure(conn, sql, [10, "x" * 101])
+  assert_equal true, failure(conn, sql, [3_000_000_000, "j@example.com"])
+    .start_with?("Cybertrain::DB::ValueOutOfRange: Out of range value for column 'id' at row 1 (MySQL 1264, 22003)")
+  assert_equal true, failure(conn, "INSERT INTO ct_users (id) VALUES (?)", [11])
+    .start_with?("Cybertrain::DB::NotNullViolation: Field 'email' doesn't have a default value (MySQL 1364, HY000)")
+  conn.exec_script("ALTER TABLE ct_children ADD CONSTRAINT ct_children_small CHECK (id < 100)")
+  assert_equal true, failure(conn, "INSERT INTO ct_children VALUES (?, ?)", [100, 1])
+    .start_with?("Cybertrain::DB::CheckViolation: Check constraint 'ct_children_small' is violated. (MySQL 3819, HY000)")
+  assert_equal true, failure(conn, "SELECT /*+ MAX_EXECUTION_TIME(1) */ COUNT(*) FROM ct_users a, information_schema.columns b, " \
+                                   "information_schema.columns c", [])
+    .start_with?("Cybertrain::DB::StatementTimeout: ")
   assert_equal 4, count_rows(conn, "ct_users")
   conn.close
 end
@@ -479,12 +490,12 @@ end
 
 test "a refused login or an unreachable server never shows the password" do
   got = connect_failure(url_with("ssl_mode=disabled", "not-the-pw-xyzzy"))
-  assert_equal true, got.start_with?("Cybertrain::DB::Error: ")
+  assert_equal true, got.start_with?("Cybertrain::DB::NotConnected: ")
   assert_equal true, got.include?("Access denied for user 'root'")
   assert_equal false, got.include?("xyzzy")
   closed_port = connect_failure("mysql://root:not-the-pw-xyzzy@127.0.0.1:1/x?ssl_mode=disabled&connect_timeout=2")
-  assert_equal "Cybertrain::DB::ConnectionLost: 127.0.0.1:1: connection refused", closed_port
-  assert_equal "Cybertrain::DB::Error: MySQL URL: unknown ssl_mode 'none' (use verify or disabled)",
+  assert_equal "Cybertrain::DB::NotConnected: 127.0.0.1:1: connection refused", closed_port
+  assert_equal "Cybertrain::DB::NotConnected: MySQL URL: unknown ssl_mode 'none' (use verify or disabled)",
                connect_failure("mysql://root:not-the-pw-xyzzy@127.0.0.1/x?ssl_mode=none")
 end
 

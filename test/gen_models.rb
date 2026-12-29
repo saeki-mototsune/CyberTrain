@@ -2124,7 +2124,7 @@ test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, des
   comment = emit_for("comments")
   assert_lines(comment, ["def build_record(attrs) = Comment.new(attrs)",
                          "def record_class_name = \"Comment\""])
-  assert_includes TYPED_RELATION, "      raise Cybertrain::RecordNotFound, \"Couldn't find \#{record_class_name}\" if rec.nil?\n"
+  assert_includes TYPED_RELATION, "      raise Cybertrain::RecordNotFound.new(\"Couldn't find \#{record_class_name}\", record_class_name) if rec.nil?\n"
   assert_lines(TYPED_RELATION, ["def find_by!(cond, *binds)"])
   assert_lines(ASSOCIATION_WRITES, ["def destroy_all", "records[i].destroy"])
   assert_lines(FINDERS, ["def find_or_create_by(cond, &blk)", "def find_or_initialize_by(cond, &blk)", "made = build_given_id__write(given)", "made = Cybertrain::Cast.int_fits?(id) ? made__assoc(attrs) : nil"])

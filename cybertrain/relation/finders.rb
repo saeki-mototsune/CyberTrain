@@ -8,7 +8,7 @@ module Cybertrain
   # Raised by `sole` and `find_sole_by` when more than one record matches,
   # as Rails' ActiveRecord::SoleRecordExceeded.
   # @api public
-  class SoleRecordExceeded < StandardError
+  class SoleRecordExceeded < RecordError
   end
 
   class Relation
@@ -85,6 +85,9 @@ module Cybertrain
       conditions["id"]
     end
 
+    # `find`'s exception; `id` nil unless one id was asked for.
+    def self.not_found__find(model_name, message, id) = Cybertrain::RecordNotFound.new(message, model_name, "id", id)
+
     # Rails' message for the ids (as text) `find` did not find.
     def self.missing_ids__find(model_name, ids, found, lost)
       text = "Couldn't find all #{Inflector.pluralize(model_name)} with 'id': (#{ids.join(", ")}) (found #{found} results, but was " \
@@ -117,11 +120,17 @@ module Cybertrain
         more.each { |other| ids << other }
         return find_all__write(ids)
       end
-      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} without an ID" if id.nil?
+      if id.nil?
+        text = "Couldn't find #{record_class_name} without an ID"
+        raise Cybertrain::Relation.not_found__find(record_class_name, text, nil)
+      end
 
       row = Cybertrain::Relation.row_id__find(id)
       rec = row.nil? ? nil : where(id: row).first
-      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
+      if rec.nil?
+        text = "Couldn't find #{record_class_name} with id=#{id}"
+        raise Cybertrain::Relation.not_found__find(record_class_name, text, row)
+      end
       rec
     end
 
@@ -143,7 +152,10 @@ module Cybertrain
         names << name
         ids << id if fits
       end
-      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} without an ID" if names.empty?
+      if names.empty?
+        text = "Couldn't find #{record_class_name} without an ID"
+        raise Cybertrain::Relation.not_found__find(record_class_name, text, nil)
+      end
 
       find_beside__write(ids, names) if names.size > ids.size
 
@@ -158,8 +170,8 @@ module Cybertrain
       if at.size != asked.size
         # With an order and a window the query itself left some out.
         lost = ids.reject { |id| at.key?(id) || (sorted && asked.size < ids.size) }.map { |id| id.to_s }
-        raise Cybertrain::RecordNotFound,
-              Cybertrain::Relation.missing_ids__find(record_class_name, asked.map { |id| id.to_s }, at.size, lost)
+        text = Cybertrain::Relation.missing_ids__find(record_class_name, asked.map { |id| id.to_s }, at.size, lost)
+        raise Cybertrain::Relation.not_found__find(record_class_name, text, nil)
       end
       return found if sorted
 
@@ -174,8 +186,8 @@ module Cybertrain
       rel.unwindow__find
       there = rel.where(id: ids).ids.map { |id| id.to_s }
       lost = names.reject { |name| there.include?(name) }
-      raise Cybertrain::RecordNotFound,
-            Cybertrain::Relation.missing_ids__find(record_class_name, names, names.size - lost.size, lost)
+      text = Cybertrain::Relation.missing_ids__find(record_class_name, names, names.size - lost.size, lost)
+      raise Cybertrain::Relation.not_found__find(record_class_name, text, nil)
     end
 
     # A record, in no order but the relation's own; `take(n)` an Array of
@@ -271,7 +283,7 @@ module Cybertrain
     end
 
     def found__write!(rec)
-      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if rec.nil?
+      raise Cybertrain::RecordNotFound.new("Couldn't find #{record_class_name}", record_class_name) if rec.nil?
 
       rec
     end
@@ -283,7 +295,7 @@ module Cybertrain
       rel.set_limit(2) if @limit < 0 || @limit > 2
       rel.set_order(:id) unless ordered__find?
       found = records_preloaded? ? @preloaded : rel.to_a
-      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if found.empty?
+      found__write!(nil) if found.empty?
       raise Cybertrain::SoleRecordExceeded, "Wanted only one #{record_class_name}" if found.size > 1
 
       found[0]

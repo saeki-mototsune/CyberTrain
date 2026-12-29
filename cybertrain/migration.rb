@@ -5,6 +5,7 @@
 # that issues it is `cybertrain/db/migrator.rb`.
 require "cybertrain/schema"
 require "cybertrain/cast"
+require "cybertrain/db/error"
 
 module Cybertrain
   module Migration
@@ -16,7 +17,7 @@ module Cybertrain
     # is known, including an {Base#execute}); write `down` (and `up` where
     # `change` cannot run forward either) instead.
     # @api public
-    class IrreversibleMigration < StandardError
+    class IrreversibleMigration < RecordError
     end
 
     # One recorded migration step. `table` holds a String table name for

@@ -8,6 +8,7 @@ require "cybertrain/http/extra_faults"
 require "cybertrain/logger"
 require "cybertrain/validator"
 require "cybertrain/model/number_input"
+require "cybertrain/model/record_errors"
 require "cybertrain/relation"
 # A model concern (app/models/concerns) extends ActiveSupport::Concern.
 require "cybertrain/active_support"
@@ -15,59 +16,6 @@ require "cybertrain/generator/inflector"
 require "cybertrain/generator/inflector"
 
 module Cybertrain
-  # Raised by `find` and {Model#reload} when no row has the id. A
-  # controller answers it with a 404 (public/404.html) unless a `rescue_from`
-  # takes it.
-  # @api public
-  class RecordNotFound < StandardError
-  end
-
-  # Raised when a record loaded through `select(...)` is asked for a
-  # column the select left out: its reader, {Model#read_attribute}, or a
-  # belongs_to reader that needs the foreign key. The message is Rails'
-  # (`missing attribute 'title' for Post`).
-  # @api public
-  class MissingAttributeError < StandardError
-  end
-
-  # Raised when an attribute that {Model.attr_readonly} names is written on a
-  # saved record (ActiveRecord::ReadonlyAttributeError).
-  # @api public
-  class ReadonlyAttributeError < StandardError
-  end
-
-  # Raised when `new`, `create`, `update` or `assign_attributes` is given a
-  # name the model has no writer for, as Rails' UnknownAttributeError:
-  # "unknown attribute 'titel' for Post."
-  # @api public
-  class UnknownAttributeError < StandardError
-  end
-
-  # Raised by {Model#destroy!} when the record was not deleted.
-  # @api public
-  class RecordNotDestroyed < StandardError
-  end
-
-  # Raised by {Model#destroy} when the record has children under an
-  # association with `dependent: :restrict_with_exception`
-  # (ActiveRecord::DeleteRestrictionError): "Cannot delete record because of
-  # dependent comments".
-  # @api public
-  class DeleteRestrictionError < StandardError
-  end
-
-  # Raised by {Model#save!} (and `create!`, `update!`) when a callback
-  # stopped the save of a valid record: "Failed to save the record".
-  # @api public
-  class RecordNotSaved < StandardError
-  end
-
-  # Raised by {Model#save!} when validation fails; the message is
-  # `"Validation failed: "` plus the record's full messages.
-  # @api public
-  class RecordInvalid < StandardError
-  end
-
   # The {RecordInvalid} {Model#save!} raises when the record was given a
   # value its column cannot read: a date that is not one, text that is not
   # a JSON object (docs/design.md D188). Such a value comes from a request
@@ -1163,7 +1111,7 @@ module Cybertrain
     # @api private
     def self.nested_not_found!(child, id, parent, parent_id)
       msg = "Couldn't find #{child} with ID=#{id} for #{parent} with ID=#{parent_id}"
-      raise RecordNotFound, msg
+      raise RecordNotFound.new(msg, child, "id", id)
     end
 
     # Copies a child's errors to the parent as `<name>.<attribute>`.
@@ -1488,11 +1436,14 @@ module Cybertrain
     #   `synchronous = FULL` for this transaction only; ignored on MySQL:
     #   see {Cybertrain::DB.transaction})
     # @param requires_new [Boolean] a savepoint when nested
+    # @param isolation [Symbol, nil] the isolation level, on MySQL
+    #   ({Cybertrain::DB.transaction})
     # @yieldparam conn [Cybertrain::DB::Connection]
     # @return [Object, nil] the block's value
     # @api public
-    def self.transaction(immediate: false, durable: false, requires_new: false, &block)
-      Cybertrain::DB.transaction(immediate: immediate, durable: durable, requires_new: requires_new, &block)
+    def self.transaction(immediate: false, durable: false, requires_new: false, isolation: nil, &block)
+      Cybertrain::DB.transaction(immediate: immediate, durable: durable, requires_new: requires_new,
+                                 isolation: isolation, &block)
     end
 
     # --- hooks every generated subclass overrides ---------------------------
@@ -2143,11 +2094,14 @@ module Cybertrain
 
     # save! / validate!'s exception.
     def raise_invalid__cast
-      message = "Validation failed: #{errors.full_messages.join(", ")}"
-      raise MalformedInput, message if @malformed_rejected__cast
+      raise MalformedInput.new(self) if @malformed_rejected__cast
 
-      raise RecordInvalid, message
+      raise RecordInvalid.new(self)
     end
+
+    # {RecordInvalid}'s message.
+    # @api private
+    def invalid_message__cast = "Validation failed: #{errors.full_messages.join(", ")}"
 
     # A column whose cell was just written: readable, and what was assigned
     # to it is settled.
@@ -2440,7 +2394,7 @@ module Cybertrain
     def save!(context: nil, validate: true)
       outcome = save_outcome__callbacks(context, validate)
       raise_invalid__cast if outcome == :invalid
-      raise RecordNotSaved, "Failed to save the record" unless outcome == :saved
+      raise RecordNotSaved.new("Failed to save the record", self) unless outcome == :saved
 
       true
     end
@@ -2668,7 +2622,7 @@ module Cybertrain
     # @api private
     def unknown_attribute__write!(name)
       message = "unknown attribute '#{name}' for #{model_name}."
-      raise UnknownAttributeError, message
+      raise UnknownAttributeError.new(message, self, name.to_s)
     end
 
     # Writes the given columns straight to the row with one UPDATE of
@@ -2919,7 +2873,7 @@ module Cybertrain
       return true if destroyed__callbacks?(true)
 
       message = "Failed to destroy #{model_name} with id=#{@id}"
-      raise RecordNotDestroyed, message
+      raise RecordNotDestroyed.new(message, self)
     end
 
     # Re-reads every column from the database and forgets every
@@ -2983,7 +2937,7 @@ module Cybertrain
       id = @id
       statement = statement_name__sql("Load")
       found = Cybertrain::DB.with { |c| c.execute_models(sql, [id], statement) }
-      raise RecordNotFound, "Couldn't find #{model_name} with id=#{id}" if found.empty?
+      raise RecordNotFound.new("Couldn't find #{model_name} with id=#{id}", model_name, "id", id) if found.empty?
       @malformed_names__cast = Model::NO_COLUMNS
       @number_inputs__cast = NumberInput::NONE
       @unreadable_names__cast = Model::NO_COLUMNS

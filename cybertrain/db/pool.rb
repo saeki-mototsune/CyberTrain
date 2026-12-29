@@ -97,7 +97,7 @@ module Cybertrain
       # block a Proc, and test/db_sqlite.rb's `5.times do |i| DB.with { |c|
       # ... [i] ... } end` then stopped compiling (NOTES rule 68).
       def with
-        raise Error, "pool closed" if @closed
+        raise NotConnected, "pool closed" if @closed
         held = held_index
         if held >= 0
           yield @connections[held]
@@ -130,7 +130,7 @@ module Cybertrain
       # its block, passed on as a Proc, would reach `block.call` without the
       # class of the connection it receives (NOTES rule 69).
       def checkout_transaction
-        raise Error, "pool closed" if @closed
+        raise NotConnected, "pool closed" if @closed
         refuse_checkout if @reserved
         conn = @available.pop
         begin
@@ -306,7 +306,7 @@ module Cybertrain
       # after the open (a PRAGMA) closes its own handle, so a disk fault that
       # keeps failing here leaks nothing per checkout.
       def reopen(closed)
-        raise Error, "pool closed" if @closed
+        raise NotConnected, "pool closed" if @closed
         unless @reopenable
           raise Error, "the in-memory or temporary connection was closed (Connection#close inside a checkout); " \
                        "reopening it would start an empty database"
@@ -339,7 +339,7 @@ module Cybertrain
         end
         if shut
           fresh.close
-          raise Error, "pool closed"
+          raise NotConnected, "pool closed"
         end
         # Not reachable: every connection handed out comes from @connections.
         # If it ever happens the invariant is broken, so say so (closing

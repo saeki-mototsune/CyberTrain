@@ -151,6 +151,51 @@ test "throw :abort in before_save: nothing later runs, and what the callback wro
   end
 end
 
+# The exception the block raises; nil for none.
+def raised_error
+  yield
+  nil
+rescue Cybertrain::RecordError, NoMethodError => e
+  e
+end
+
+test "an exception carries the record, the model and the id, or the attribute, as Rails' does" do
+  reset_all
+  post = CbPost.new(title: "stop save")
+  assert raised_error { post.save! }.record.equal?(post)
+  late = CbPost.new(title: "late")
+  e = raised_error { late.save! }
+  assert e.record.equal?(late)
+  assert_equal ["Title is late"], e.record.errors.full_messages
+  assert_equal "late", raised_error { CbPost.create!(title: "late") }.record.title
+  # Raised by the application, with the record or with a message.
+  e = raised_error { raise Cybertrain::RecordInvalid.new(late) }
+  assert_equal "Validation failed: Title is late", e.message
+  assert e.record.equal?(late)
+  e = raised_error { raise Cybertrain::RecordInvalid, "no" }
+  assert_equal "no", e.message
+  assert_nil e.record
+  assert_equal "Record invalid", raised_error { raise Cybertrain::RecordInvalid }.message
+
+  kept = saved_post("keep", "trace")
+  assert raised_error { kept.destroy! }.record.equal?(kept)
+
+  e = raised_error { CbPost.find("99") }
+  assert_equal ["CbPost", "id", 99], [e.model, e.primary_key, e.id]
+  e = raised_error { CbPost.find(98, 99) }
+  assert_equal ["CbPost", "id"], [e.model, e.primary_key]
+  assert_nil e.id
+  e = raised_error { CbPost.find_by!(title: "none") }
+  assert_equal "CbPost", e.model
+  assert_nil e.primary_key
+  e = raised_error { raise Cybertrain::RecordNotFound }
+  assert_equal "Cybertrain::RecordNotFound", e.message
+  assert_nil e.model
+
+  e = raised_error { kept.assign_attributes({ "titel" => "x" }) }
+  assert_equal ["titel", kept.id], [e.attribute, e.record.id]
+end
+
 test "throw :abort in before_create or before_update, inside around_save: its rest runs, after_save does not" do
   reset_all
   post = CbPost.new(title: "stop create", body: "trace")

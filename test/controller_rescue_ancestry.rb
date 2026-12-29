@@ -191,7 +191,8 @@ test "the exception whose handler raises another is in the log" do
 end
 
 test "ExceptionLineage names a class's chain up to Exception" do
-  assert_equal "Cybertrain::DB::UniqueViolation < Cybertrain::DB::Error < StandardError < Exception",
+  assert_equal "Cybertrain::DB::UniqueViolation < Cybertrain::DB::KeyViolation < Cybertrain::DB::Error < Cybertrain::RecordError < " \
+               "StandardError < Exception",
                Cybertrain::ExceptionLineage.chain_names(Cybertrain::DB::UniqueViolation).join(" < ")
   assert_equal "Shop::BadQuantity < ArgumentError < StandardError < Exception",
                Cybertrain::ExceptionLineage.chain_names(Shop::BadQuantity).join(" < ")

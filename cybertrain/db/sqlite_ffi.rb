@@ -375,7 +375,9 @@ module Cybertrain
       ffi_const :ROW, 100
       ffi_const :DONE, 101
       # Extended result codes of SQLITE_CONSTRAINT (19): code | (n << 8).
+      ffi_const :CONSTRAINT_CHECK, 275
       ffi_const :CONSTRAINT_FOREIGNKEY, 787
+      ffi_const :CONSTRAINT_NOTNULL, 1299
       ffi_const :CONSTRAINT_PRIMARYKEY, 1555
       ffi_const :CONSTRAINT_UNIQUE, 2067
 

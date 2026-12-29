@@ -202,7 +202,7 @@ test "a ping that times out after an error inside a transaction closes the conne
   assert_nil conn.rollback!
   assert_equal :clean, conn.abandon_transaction!
   assert_equal 2, stream.chunks_left
-  assert_equal "Cybertrain::DB::Error: connection closed (sql: SELECT 1)", failure(conn, "SELECT 1")
+  assert_equal "Cybertrain::DB::NotConnected: connection closed (sql: SELECT 1)", failure(conn, "SELECT 1")
 end
 
 test "a ping that answers OK after an error inside a transaction keeps the connection" do
@@ -241,14 +241,14 @@ test "each of the driver's errors is raised as cybertrain's class of the same na
                "(sql: UPDATE t SET n = 1)", refused(1146, "42S02", "Table 'shop.t' doesn't exist")
 end
 
-test "a URL that does not parse is a DB::Error naming the fault, without the password" do
+test "a URL that does not parse is a DB::NotConnected naming the fault, without the password" do
   got = "nothing raised"
   begin
     Cybertrain::DB::Connection.new("mysql://app:s3cret-pw@db.internal:99999/shop")
   rescue Cybertrain::DB::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
-  assert got.start_with?("Cybertrain::DB::Error: MySQL URL: "), got
+  assert got.start_with?("Cybertrain::DB::NotConnected: MySQL URL: "), got
   assert !got.include?("s3cret-pw"), got
 end
 

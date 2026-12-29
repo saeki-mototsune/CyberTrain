@@ -712,8 +712,8 @@ module Cybertrain
         create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
         find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize
         found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last! locked_cells__sql
-        literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch nth__write nth_row__find
-        ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
+        literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch
+        not_found__find nth__write nth_row__find ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
         skip__batch sole take take! third touch_all unwindow__find update update_columns__sql
         update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
         add_dotted__where grouped_records__sql no_rows__sql? check_json_state

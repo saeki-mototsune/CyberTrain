@@ -210,9 +210,10 @@ module Cybertrain
       def find_record(rel, args, name)
         id = id_arg_at(args, 0, name)
         rec = record_matching(rel, id_hash(id))
-        raise Cybertrain::RecordNotFound, "Couldn't find #{Helpers.model_name_of(rel)} with id=#{id}" if rec.nil?
+        return rec unless rec.nil?
 
-        rec
+        model = Helpers.model_name_of(rel)
+        raise Cybertrain::RecordNotFound.new("Couldn't find #{model} with id=#{id}", model, "id", id)
       end
 
       def records(rel)

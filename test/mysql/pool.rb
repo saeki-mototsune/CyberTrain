@@ -152,6 +152,27 @@ test "transaction_lost_on_kill" do
   DB.disconnect
 end
 
+test "isolation: is the transaction's alone" do
+  reset_table("ct_pool_rows")
+  DB.connect(URL, size: 1)
+  other = connect
+  count = "SELECT COUNT(*) AS n FROM ct_pool_rows"
+  other.begin!
+  other.execute("INSERT INTO ct_pool_rows VALUES (?)", [1])
+  seen = [:read_uncommitted, :read_committed].map do |level|
+    DB.transaction(isolation: level) { |c| c.execute(count)[0]["n"] }
+  end
+  # The next one is at the server's own level again.
+  seen << DB.transaction { |c| c.execute(count)[0]["n"] }
+  assert_equal [1, 0, 0], seen
+  other.rollback!
+  other.close
+  assert_equal "unknown transaction isolation level: :snapshot",
+               assert_raises(ArgumentError) { DB.transaction(isolation: :snapshot) { |_c| nil } }
+  assert_raises(DB::IsolationError) { DB.transaction { DB.transaction(isolation: :serializable) { |_c| nil } } }
+  DB.disconnect
+end
+
 test "missing_database_url" do
   ENV["DATABASE_URL"] = ""
   config = Cybertrain::Config.new

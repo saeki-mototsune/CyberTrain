@@ -541,6 +541,20 @@ test "the number of a savepoint is the thread's own" do
   remove_lock_db
 end
 
+test "isolation: is refused on SQLite and inside a transaction, and nothing is written" do
+  connect_notes
+  message = assert_raises(DB::IsolationError) { DB.transaction(isolation: :serializable) { |c| add_note(c, "one") } }
+  assert_equal "SQLite cannot set a transaction's isolation level (:serializable): it is serializable", message
+  message = assert_raises(DB::IsolationError) do
+    DB.transaction { |_c| DbTransactionApiNote.transaction(isolation: :read_committed) { |d| add_note(d, "two") } }
+  end
+  assert_equal "cannot set transaction isolation in a nested transaction", message
+  assert_equal 0, note_count
+  DB.transaction { |c| add_note(c, "after") }
+  assert_equal 1, note_count
+  DB.disconnect
+end
+
 test "requires_new: true outermost is a plain transaction" do
   connect_notes
   DB.transaction(requires_new: true) { |c| add_note(c, "one") }
