@@ -1139,7 +1139,7 @@ module Cybertrain
     @closures = Array.new(0) { Gen::RouteClosures::Text.new("", "", "") }
     @blocks = { "" => Gen::HelperBlock.new(Array.new(0) { "" }, "", "", "") }
     @blocks.delete("")
-    # What gen says about the routes when it has drawn them (D271).
+    # What gen says about the routes when it has drawn them (D272).
     @notices = Array.new(0) { "" }
     # Whether the routes are being drawn once more, for another environment.
     @repeated = false
@@ -1225,7 +1225,7 @@ module Cybertrain
     end
 
     # Draws the block once more, as up to CyberTrain 0.6, and says which
-    # helpers give another path since, or are gone (D271). The table, the
+    # helpers give another path since, or are gone (D272). The table, the
     # jobs page and the notices stay as they are.
     def self.compare_helpers(before, jobs, &block)
       drawn = @specs.dup

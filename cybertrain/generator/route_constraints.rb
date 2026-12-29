@@ -4,7 +4,7 @@ require "cybertrain/generator/route_spec"
 module Cybertrain
   module Gen
     # What a route asks of a request besides its path (D155) and what it
-    # gives it (D271): `constraints:`, `format:` and `defaults:`.
+    # gives it (D272): `constraints:`, `format:` and `defaults:`.
     class Mapper
       # The request values a constraints Hash may name (D155).
       REQUEST_CONSTRAINTS = ["subdomain", "domain", "host"]

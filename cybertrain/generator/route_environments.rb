@@ -3,7 +3,7 @@ require "cybertrain/generator/route_spec"
 
 module Cybertrain
   module Gen
-    # Rails.env while config/routes.rb is drawn (D271). gen runs once for
+    # Rails.env while config/routes.rb is drawn (D272). gen runs once for
     # every environment the server may start in, so it has none of its own:
     # when the routes ask for it, gen draws them once for each environment
     # it knows and once for any other, and a route not drawn in all of them

@@ -1,7 +1,7 @@
 require "cybertrain/test"
 require "cybertrain/generator"
 
-# config/routes.rb as a Rails application writes it (docs/design.md D271).
+# config/routes.rb as a Rails application writes it (docs/design.md D272).
 # test/fixtures/rails_routes holds the forms and Rails 8.1.1's own table of
 # them (script/compare-routes --table); this program compares, without Rails.
 

@@ -835,7 +835,7 @@ test "redirect routes" do
   spec = Cybertrain::Routes.specs[0]
   assert_equal "/new", spec.redirect_location
   assert_equal 301, spec.redirect_code
-  # Rails' name (D271); a path with a segment gives none.
+  # Rails' name (D272); a path with a segment gives none.
   assert_equal "old", spec.name
   source = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs)
   assert_includes source, "      router.add_action(\"GET\", \"/old\", \"old\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/new\", 301) }\n"

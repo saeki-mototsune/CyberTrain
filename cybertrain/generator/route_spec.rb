@@ -34,7 +34,7 @@ module Cybertrain
       attr_accessor :constraint_source, :request_check_source
       # The extensions the route takes when not any (`format: "html"`): a
       # Regexp literal, "" for any. And the parameters its `defaults:` give
-      # it, as the calls that set them ("" for none), D271.
+      # it, as the calls that set them ("" for none), D272.
       attr_accessor :format_source, :defaults_source
       # The tool a program calls the route as (`"articles_list"`), "" for a
       # route `agent:` does not open.
@@ -116,7 +116,7 @@ module Cybertrain
 
       # A second name of the route's helper, "" for none: the one Rails
       # derives where CyberTrain's differs (`resource :profile do get :card
-      # end` has profile_card_path and card_profile_path), D271.
+      # end` has profile_card_path and card_profile_path), D272.
       def second_name
         @second_name
       end

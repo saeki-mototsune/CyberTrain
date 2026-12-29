@@ -157,7 +157,7 @@ module Cybertrain
 
     module Scaffold
       DRAW_LINE = "Cybertrain::Routes.draw do"
-      # The same line of a file written for Rails (docs/design.md D271).
+      # The same line of a file written for Rails (docs/design.md D272).
       RAILS_DRAW_LINE = "Rails.application.routes.draw do"
 
       # The line of source after which a route goes, "" for none.

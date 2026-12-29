@@ -160,7 +160,7 @@ module Cybertrain
       # is, so a later run whose sources match it again uses it.
       #
       # Routes with a lambda or a block that the server is to call are drawn
-      # by CRuby, fresh binary or not: only it reads their source (D271).
+      # by CRuby, fresh binary or not: only it reads their source (D272).
       def self.run_tool(root, tool, words, runner)
         # What `draw(:admin)` draws is built into gen.
         Gen::RouteFiles.sync(root) if tool == "gen"

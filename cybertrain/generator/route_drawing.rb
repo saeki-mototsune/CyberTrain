@@ -7,8 +7,8 @@ module Cybertrain
   module Gen
     # Draws what the methods of routes_dsl.rb are asked: scopes and resources
     # (single routes are in route_single.rb). Rails' Mapper (actionpack 8.1) step by step, so that
-    # paths, names and order come out the same (D271); what CyberTrain drew
-    # otherwise before D271 says so where it is.
+    # paths, names and order come out the same (D272); what CyberTrain drew
+    # otherwise before D272 says so where it is.
     class Mapper
       STANDARD_ACTIONS = ["index", "create", "new", "edit", "show", "update", "destroy"]
       # A singular resource has no index; Rails draws `new` before `show`.
@@ -229,7 +229,7 @@ module Cybertrain
         out
       end
 
-      # A pattern given in the block of `resources`: before D271 it held for
+      # A pattern given in the block of `resources`: before D272 it held for
       # `:id` alone, so that nested routes answered what they now do not.
       def notice_nested_param(base, resource)
         place = base.scope_asked_places[base.scope_asked_names.index(resource.resource_param).to_i]
@@ -275,7 +275,7 @@ module Cybertrain
         outer = nested_scope(outer) if outer.in_resource?
         outer.scope_shallow = false if options[:shallow] == false
         # `format: false` and `true` are the resource's own routes' alone,
-        # as before D271; a String or a Regexp is a scope's, as in Rails.
+        # as before D272; a String or a Regexp is a scope's, as in Rails.
         own_format = nil
         own_format = options[:format] if options[:format] == true || options[:format] == false
         kept = own_format.nil? ? RESOURCE_OPTIONS : RESOURCE_OPTIONS + ["format"]
@@ -320,7 +320,7 @@ module Cybertrain
         nested_scope(scope.scope_base)
       end
 
-      # Before D271 a resource in a member or a collection block was drawn as
+      # Before D272 a resource in a member or a collection block was drawn as
       # if it stood beside the block; Rails draws it under the block's path.
       # An application of before hears of it from gen: here of the path, from
       # Routes.compare_helpers of the helpers (in a singular resource only

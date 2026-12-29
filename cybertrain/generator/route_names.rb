@@ -5,7 +5,7 @@ module Cybertrain
   module Gen
     # The names of the routes: Rails' name_for_action, and beside it the
     # names CyberTrain derives where Rails leaves a route unnamed or, before
-    # D271, derived another.
+    # D272, derived another.
     class Mapper
       # A route name must work as the prefix of `def <name>_path`.
       NAME_PATTERN = /\A[a-z_][a-zA-Z0-9_]*\z/
@@ -108,7 +108,7 @@ module Cybertrain
           name_as_given(spec, scope, straight, name_word("#{given}"))
           return nil
         end
-        # A redirect had no name before D271, and takes none from a route.
+        # A redirect had no name before D272, and takes none from a route.
         unless spec.redirect_location.empty?
           spec.wish_name(rails_name(scope, word))
           return nil
@@ -141,7 +141,7 @@ module Cybertrain
         holder = @names[name]
         unless holder.nil?
           unless holder.yields_name?(name)
-            # `as: ""` asked for no name before D271: it takes none then.
+            # `as: ""` asked for no name before D272: it takes none then.
             return nil if word.empty? || @cursor.drawn_as_before
 
             raise ArgumentError, "route name '#{name}' is already in use (#{spec.verb} #{spec.pattern})"
@@ -154,7 +154,7 @@ module Cybertrain
       end
 
       # The name a word makes in CyberTrain: Rails', but for a route straight
-      # inside `resource :profile`, which was profile_card before D271 and
+      # inside `resource :profile`, which was profile_card before D272 and
       # keeps that name beside Rails' card_profile.
       def former_name(scope, straight, word)
         return composed_name(scope, word) unless straight
@@ -164,7 +164,7 @@ module Cybertrain
       end
 
       # The name of a route whose path has no word (`get "/"`), as before
-      # D271: the prefix and its "_"; Rails' own is wished for beside it.
+      # D272: the prefix and its "_"; Rails' own is wished for beside it.
       def wordless_name(scope, straight)
         return former_name(scope, true, "") if straight
 

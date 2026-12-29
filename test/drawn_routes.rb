@@ -7,7 +7,7 @@ require "cybertrain/middleware/health_check"
 require_relative "fixtures/drawn_routes/gen/routes"
 
 # A server's side of the single routes, patterns and blocks of
-# test/fixtures/drawn_routes/config/routes.rb (docs/design.md D271): what
+# test/fixtures/drawn_routes/config/routes.rb (docs/design.md D272): what
 # each route takes, the parameters it gives, and the paths its helpers write.
 
 # As config/routes.rb of the fixture defines them; an application has them

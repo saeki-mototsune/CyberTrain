@@ -4,7 +4,7 @@ require "open3"
 require "rbconfig"
 require "tmpdir"
 
-# The files `draw(:name)` draws (docs/design.md D271) in a gen that CRuby
+# The files `draw(:name)` draws (docs/design.md D272) in a gen that CRuby
 # runs, as `cybertrain gen`, the CRuby tests and the development server start
 # it: each run is a process of its own, so what one run left behind is seen.
 

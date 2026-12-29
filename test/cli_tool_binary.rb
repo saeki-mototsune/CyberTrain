@@ -518,7 +518,7 @@ test "a stale gen runs with the interpreter when there is one, and is not built"
   ENV["CYBERTRAIN_GEN"] = ""
 end
 
-# D271: a compiled gen has no source of a block to read, so CRuby runs gen
+# D272: a compiled gen has no source of a block to read, so CRuby runs gen
 # for such routes, though the binary is fresh.
 test "routes with a block of the server's are drawn by CRuby" do
   files = Cybertrain::Gen::RouteFiles

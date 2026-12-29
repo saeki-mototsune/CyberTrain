@@ -93,7 +93,7 @@ module Cybertrain
     # `defaults: { user_id: "me" }`: the parameter has this value whatever
     # the client sends for it; only the route's own segment of the name goes
     # before it. "format" is also the request's format where the path has no
-    # extension. Answers self (D271).
+    # extension. Answers self (D272).
     def with_param(name, value)
       @default_names << name
       @default_values << value
@@ -283,7 +283,7 @@ module Cybertrain
 
     # Whether a value that holds a "/" of its own ("a%2Fb") meets what the
     # route asks of its segment too: `/[^\/]+/` says that there is none, and an
-    # action may rely on it. In Rails the constraint sees "a%2Fb" (D271).
+    # action may rely on it. In Rails the constraint sees "a%2Fb" (D272).
     def asked_met?(name, value)
       at = @asked_names.index(name)
       at.nil? || @asked_patterns[at].match?(value)

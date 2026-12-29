@@ -448,7 +448,7 @@ test "route params and escaped output work in one program" do
   assert_equal "&lt;b&gt;", dispatch(router, "GET", "/tags/%3Cb%3E").response.body
 end
 
-# What format: and defaults: of config/routes.rb make of a route (D271).
+# What format: and defaults: of config/routes.rb make of a route (D272).
 def bound_router
   router = Cybertrain::Router.new
   show = ->(c) { c.response.body = "#{c.request.format_extension}|#{c.params[:id]}|#{c.params[:format]}|#{c.params[:user]}|#{c.params[:admin].inspect}" }

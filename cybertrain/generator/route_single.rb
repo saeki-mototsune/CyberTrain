@@ -261,7 +261,7 @@ module Cybertrain
         return given unless given.empty?
 
         if scope.in_method_scope? && CANONICAL_ACTIONS.include?(action)
-          # Before D271 it was at a path of its name.
+          # Before D272 it was at a path of its name.
           unless scope.scope_level == "new"
             return action if @cursor.drawn_as_before
 

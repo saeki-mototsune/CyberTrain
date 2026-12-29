@@ -4,7 +4,7 @@ require "tmpdir"
 
 # What of config/routes.rb only gen under CRuby can take, for it reads the
 # source: lambdas, blocks with arguments, Method objects and what a
-# constraint's object was given (docs/design.md D271); and where a refusal
+# constraint's object was given (docs/design.md D272); and where a refusal
 # says the line is.
 
 FIXTURE = "test/fixtures/drawn_routes"

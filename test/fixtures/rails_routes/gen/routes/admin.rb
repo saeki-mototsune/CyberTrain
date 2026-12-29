@@ -1,6 +1,6 @@
 class Cybertrain::Gen::Mapper; def draw_admin__file; # frozen_string_literal: true
 
-# Part of gen as config/routes.rb is, so any Ruby is good here (docs/design.md D271).
+# Part of gen as config/routes.rb is, so any Ruby is good here (docs/design.md D272).
 namespace :office do
   root "desks#index"
   resources :desks, only: [:index, :show] do # a comment, with "quotes"

@@ -5,7 +5,7 @@ require "tmpdir"
 module Cybertrain
   module Gen
     # The files `draw(:admin)` draws, config/routes/**/*.rb (docs/design.md
-    # D271). gen is compiled, so what it runs must be in it: gen/routes/**
+    # D272). gen is compiled, so what it runs must be in it: gen/routes/**
     # holds each file as a method of the Mapper, line for line, and
     # gen/route_files.rb requires them and calls the one a name asks for.
     # bin/gen.rb requires that file.
