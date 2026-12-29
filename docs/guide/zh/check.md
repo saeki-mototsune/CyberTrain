@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: 3ab682f7fdfe558550490f80b55c60f822f11d2a971359381c2055aee709b72c
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -60,6 +60,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-method` | 错误 | 模板中，值在那里没有的方法 |
 | `route-unknown-helper` | 错误 | 没有任何路由提供的 `_path` 或 `_url` 辅助方法 |
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
+| `route-unloaded-class` | 错误 | `config/routes.rb` 的约束、重定向或 `direct` 调用，但服务器没有任何文件加载的类 |
+| `route-encoded-pattern` | 警告 | 要求 `%40` 等编码字符的路由：路径是解码后再比较的 |
 | `route-missing-action` | 错误 | 指向不存在的控制器或动作的路由 |
 | `callback-undefined-method` | 错误 | 指定了控制器中没有的方法、或带有它不接受的选项的回调 |
 | `render-refused-option` | 错误 | Rails 的 `render` 有、而在这里会抛出异常的选项：`file:`、`inline:`、`variants:`、`callback:` 或 `nothing:` |

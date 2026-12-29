@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: 3ab682f7fdfe558550490f80b55c60f822f11d2a971359381c2055aee709b72c
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -60,6 +60,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-method` | エラー | テンプレートの中の、その値にないメソッド |
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
+| `route-unloaded-class` | エラー | `config/routes.rb` の制約・リダイレクト・`direct` が呼ぶのに、サーバーのどのファイルも読み込まないクラス |
+| `route-encoded-pattern` | 警告 | `%40` のようなエンコードされた文字を求めるルート（パスはデコードして比べます） |
 | `route-missing-action` | エラー | 存在しないコントローラーやアクションへのルート |
 | `callback-undefined-method` | エラー | コントローラーにないメソッドを指すか、受け取らないオプションを持つコールバック |
 | `render-refused-option` | エラー | Rails の `render` にあり、ここでは例外になるオプション：`file:`、`inline:`、`variants:`、`callback:`、`nothing:` |

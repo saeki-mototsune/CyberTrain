@@ -106,7 +106,15 @@ module Cybertrain
                 end
         url = keyword(node, "url")
         found = url ? to_url(url) : to_record(parts, key)
-        found.select { |spec| (verbs.include?(spec.verb) || spec.verb == "ANY") && spec.redirect_location.empty? }
+        verbs.flat_map { |each| answering(found, each) }.uniq.select { |spec| spec.redirect_location.empty? }
+      end
+
+      # The routes that may answer the verb, all of one path: the first, and
+      # those behind it as long as each asks something of the request.
+      def answering(specs, verb)
+        found = specs.select { |spec| spec.verb == verb || spec.verb == "ANY" }
+        sure = found.index { |spec| spec.request_check_source.empty? && spec.constraint_source.empty? }
+        sure ? found.first(sure + 1) : found
       end
 
       def to_url(url)
@@ -124,7 +132,7 @@ module Cybertrain
       # The routes of the pattern the name is of: only the first of a
       # resource's has it.
       def named(name)
-        @first ||= @specs.reverse.to_h { |each| [each.name, each] }
+        @first ||= @specs.reverse.flat_map { |each| each.helper_names.map { |given| [given, each] } }.to_h
         spec = @first[name]
         return [] if spec.nil? || @app.routes.direct_names.include?(name)
 

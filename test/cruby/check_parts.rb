@@ -224,6 +224,7 @@ test "every rule has a family, a name of its own and a severity" do
   assert_equal %w[gen-refused stale-lock stale-gen ruby-syntax template-syntax template-missing-partial
                   render-missing-template template-strict-locals template-component template-unknown-helper
                   template-helper-arguments route-unknown-helper route-helper-arguments
+                  route-unloaded-class route-encoded-pattern
                   route-missing-action callback-undefined-method callback-declared-again callback-after-order
                   csrf-unprotected-session request-format-symbol session-value-text
                   render-refused-option redirect-other-host answered-twice json-empty-only answer-is-true model-undefined-method model-unknown-column

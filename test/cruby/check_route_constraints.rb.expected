@@ -1,0 +1,9 @@
+ok   a constraint's class that only config/routes.rb requires
+ok   a class, a method, a lambda, a redirect's block and a helper's: once for each class
+ok   a class of config/routes.rb itself, and one of a directory gen/app.rb does not load
+ok   silent: a class the server requires, wherever it does
+ok   silent, and counted: files required by names that are not written, constants made by code
+ok   silent: code that may do without the class
+ok   a pattern of an encoded path: a warning
+ok   silent: a pattern that also takes the decoded text, or asks for a percent sign
+8 tests, 32 assertions, 0 failures

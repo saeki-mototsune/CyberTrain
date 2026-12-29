@@ -59,6 +59,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `template-unknown-method` | error | a method in a template that its value does not have there |
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
+| `route-unloaded-class` | error | a class a constraint, a redirect or `direct` of `config/routes.rb` calls, which no file of the server requires |
+| `route-encoded-pattern` | warning | a route that asks for `%40` or another encoded character: the path is compared decoded |
 | `route-missing-action` | error | a route to a controller or an action that does not exist |
 | `callback-undefined-method` | error | a callback that names a method the controller does not have, or has an option it does not take |
 | `render-refused-option` | error | an option of Rails' `render` that raises here: `file:`, `inline:`, `variants:`, `callback:` or `nothing:` |

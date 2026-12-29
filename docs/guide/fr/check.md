@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: 3ab682f7fdfe558550490f80b55c60f822f11d2a971359381c2055aee709b72c
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -60,6 +60,8 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `template-unknown-method` | erreur | une méthode, dans un template, que sa valeur n’y a pas |
 | `route-unknown-helper` | erreur | un helper `_path` ou `_url` qu’aucune route ne fournit |
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
+| `route-unloaded-class` | erreur | une classe qu’une contrainte, une redirection ou un `direct` de `config/routes.rb` appelle et qu’aucun fichier du serveur ne charge |
+| `route-encoded-pattern` | avertissement | une route qui demande `%40` ou un autre caractère encodé : le chemin est comparé décodé |
 | `route-missing-action` | erreur | une route vers un contrôleur ou une action qui n’existe pas |
 | `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas, ou qui a une option qu’il ne prend pas |
 | `render-refused-option` | erreur | une option du `render` de Rails qui lève une erreur ici&nbsp;: `file:`, `inline:`, `variants:`, `callback:` ou `nothing:` |
