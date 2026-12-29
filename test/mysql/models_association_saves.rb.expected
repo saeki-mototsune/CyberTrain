@@ -1,0 +1,33 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   build_ and the writer of a has_one on a new owner wait for its save
+ok   a has_one's new record saves with a saved owner, and an invalid one makes it invalid
+ok   a has_one writer on a saved owner saves at once, and the old record goes by dependent:
+ok   a has_one writer with an invalid record raises RecordNotSaved and keeps the old one
+ok   create_ and create_! of a has_one replace, reload_ reads again and reset_ forgets
+ok   a new parent is saved before the record, once for two children
+ok   the errors of a new parent make the record invalid; a changed saved one stays unsaved
+ok   build_, create_ and reload_ of a belongs_to
+ok   a new owner lists what is built and added, and saves it after itself
+ok   comments: in new, and = on a new owner
+ok   an invalid new child stops the save of its owner
+ok   build on a saved owner is listed after its rows and saved with it
+ok   build on an included association is listed too
+ok   the save of a child saves its new owner, each once
+ok   after a rollback both sides are new again and save again
+ok   clear, delete_all, delete and destroy_all go by dependent:
+ok   replace and = remove the others and add the new ones, in one transaction
+ok   a scoped association writes only the rows its scope shows
+ok   delete_all, destroy_all and clear of a through remove the join rows and count them off
+ok   those of a has_and_belongs_to_many remove the join rows alone
+ok   a new owner's tags wait for its save, new and saved ones
+ok   an update that fails leaves the join rows as they were
+ok   an id that no record has raises RecordNotFound
+ok   autosave: true saves changed records with the owner, and their errors are its own
+ok   mark_for_destruction with autosave: true destroys the record at the save
+ok   validate: false asks no child before the save, which an invalid one still stops
+ok   autosave: false saves no new child
+ok   an owner without the value of primary_key: gives it to the child at the save
+ok   a given id is kept, and the next one is another
+ok   super in a method of the model file reaches the generated reader and writer
+ok   the block of build and create
+32 tests, 216 assertions, 0 failures

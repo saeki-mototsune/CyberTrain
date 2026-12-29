@@ -264,7 +264,7 @@ test "what gen cannot follow is refused with the line and what to write" do
   assert_equal ":tags: after_add: is not supported: write has_many :tags, through: a model of the join table, with a " \
                "callback there", refused("has_and_belongs_to_many :tags, after_add: :note")
   assert_equal ":tags: unknown option primary_key: (has_and_belongs_to_many takes class_name:, join_table:, " \
-               "foreign_key:, association_foreign_key:)", refused("has_and_belongs_to_many :tags, primary_key: :title")
+               "foreign_key:, association_foreign_key:, autosave:, validate:)", refused("has_and_belongs_to_many :tags, primary_key: :title")
 end
 
 test "the default name of the join table is Rails'" do
