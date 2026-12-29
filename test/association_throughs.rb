@@ -89,7 +89,7 @@ def sorted(tags) = tags.to_a.map { |t| t.name }.sort.join(" ")
 def titles(posts) = posts.to_a.map { |p| p.title }.sort.join(" ")
 def bodies(comments) = comments.to_a.map { |c| c.body }.sort.join(" ")
 def posts = Post.order(:id).to_a
-def titled(posts) = posts.distinct.order(:id).pluck_str(:title)
+def titled(posts) = posts.distinct.order(:id).to_a.map { |p| p.title }
 def ann = User.find_by!(name: "ann")
 def named(name) = Tag.find_by!(name: name)
 
