@@ -128,8 +128,8 @@ module Cybertrain
       WRITES = %w[save save! create create! update update! update_attribute update_columns update_all update_all_sql
                   update_counters destroy destroy! destroy_all delete delete_all delete_by increment! decrement! toggle! touch
                   find_or_create_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
-                  first_or_create! destroy_by touch_all insert insert! upsert insert_all insert_all! upsert_all execute << attach purge transaction with_lock
-                  deliver_now deliver_later perform_later perform_now].to_set.freeze
+                  first_or_create! destroy_by touch_all insert insert! upsert insert_all insert_all! upsert_all
+                  execute << push append concat replace clear attach purge transaction with_lock deliver_now deliver_later perform_later perform_now].to_set.freeze
 
       # @return [Array<Found>]
       def found = @found.values

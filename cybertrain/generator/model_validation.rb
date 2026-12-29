@@ -848,6 +848,7 @@ module Cybertrain
       # the models that a has_many leads to.
       def self.link_counters(validated, all)
         validated.plans.each do |plan|
+          check_read_only_saves(plan) if plan.through? && plan.saves_changed?
           next if plan.kind != :has_many || plan.singular?
 
           all.each { |other| other.listed! if other.model == plan.model || other.sti_subclass?(plan.model) }
@@ -862,6 +863,14 @@ module Cybertrain
           end
         end
         nil
+      end
+
+      def self.check_read_only_saves(plan)
+        return if CollectionEmitter.writable_through?(plan)
+
+        info = plan.declaration
+        raise ModelScan::Error, "#{info.file}:#{info.line}: #{info.kind} :#{plan.name}: autosave: true of a through " \
+                                "that is only read; save the records themselves"
       end
 
       # The counter_cache column of the belongs_to of `model` over the key.

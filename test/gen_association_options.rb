@@ -102,6 +102,18 @@ test "an option with the value Rails has without it is taken" do
   end
 end
 
+test "autosave: and validate: say what a save of the owner does" do
+  user = validated("belongs_to :user", "", "has_many :posts, autosave: true\nhas_many :comments, validate: false")
+         .find { |m| m.model == "User" }
+  assert_equal [:all, :new], user.plans.map { |p| p.saves }
+  assert_equal [true, false], user.plans.map { |p| p.validates? }
+  post = validated("belongs_to :user, autosave: false\nhas_many :comments", "belongs_to :post").find { |m| m.model == "Post" }
+  assert_equal [[:none, false], [:new, true]], post.plans.map { |p| [p.saves, p.validates?] }
+  assert_equal "app/models/comment.rb:3: has_one :writer: autosave: true of a through that is only read; save the records " \
+               "themselves",
+               refused("belongs_to :user", "belongs_to :post\nhas_one :writer, through: :post, source: :user, autosave: true")
+end
+
 test "an option gen does not follow is refused with what to write" do
   assert_equal "has_one :cover: validate: takes true or false (got :yes)", line_error("has_one :cover, validate: :yes")
   assert_equal "has_many :comments: strict_loading: is not supported (only strict_loading: false): a reader always " \

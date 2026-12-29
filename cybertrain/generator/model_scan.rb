@@ -651,7 +651,7 @@ module Cybertrain
         delete_association__assoc delete_rows__write given__assoc keep_loaded__assoc loaded_rows__assoc made__assoc
         merge_held__assoc nested_row__assoc no_links__assoc part__assoc! push__assoc refuse_list__assoc
         refuse_type__assoc remove__assoc remove_found__assoc rowless__assoc? typed_record__assoc
-        uncount_rows__assoc unkeyed__assoc whole__assoc?
+        uncount_rows__assoc unkeyed__assoc
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
         inherit_declarations__callbacks primary_abstract_class abstract_class=

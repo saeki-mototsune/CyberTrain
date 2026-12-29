@@ -7,10 +7,8 @@
 # cybertrain/relation.rb.
 module Cybertrain
   class Relation
-    # Whether this is the association as its reader answers it.
-    # @api private
-    def whole__assoc? = @whole__assoc
-
+    # A query on the association, no longer the association as its reader
+    # answers it (@whole__assoc).
     # @api private
     def part__assoc!
       @whole__assoc = false
@@ -129,8 +127,11 @@ module Cybertrain
     # callbacks).
     # @api private
     def uncount_rows__assoc(column, ids)
+      # Not Array#tally: compiled, the ids of a relation have none.
+      times_of = { 0 => 0 }
+      ids.each { |id| times_of[id] = (times_of[id] || 0) + 1 }
       by = { 1 => Array.new(0) { 0 } }
-      ids.tally.each { |id, times| (by[times] ||= Array.new(0) { 0 }) << id }
+      times_of.each { |id, times| (by[times] ||= Array.new(0) { 0 }) << id unless id == 0 }
       by.each do |times, same|
         next if same.empty?
 

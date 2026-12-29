@@ -568,7 +568,23 @@ module Cybertrain
     # `dependent:` the database's foreign key decides (`on_delete:` in the
     # schema). A model, column or option that does not exist stops the
     # generator with the file and line. An option written with Rails' own
-    # default (`validate: true`, `autosave: false`) or nil says nothing.
+    # default (`strict_loading: false`) or nil says nothing.
+    #
+    # A record holds what is built on the association or added to it while
+    # one of the two is unsaved: `post.comments.build(body: "x")` is in
+    # `post.comments` after the rows, and `post.save` saves it after the
+    # post, in one transaction; a child that is not valid makes the post
+    # invalid ("Comments is invalid"). A child that was saved before and
+    # changed is saved with the post only with `autosave: true`, which also
+    # destroys those that {#mark_for_destruction} marked. `autosave: false`
+    # saves none. `validate: false` leaves the children out of the post's
+    # {#valid?}; one that does not save still stops its save.
+    #
+    # `post.comments << comment`, `create`, `post.comments = [...]` and
+    # `comment_ids = [...]` save at once when the post is saved. `delete`,
+    # `clear`, `delete_all` and `=` take rows off the post by `dependent:`
+    # (without it they set the key to NULL) and `destroy` and `destroy_all`
+    # destroy them. All of these reach only the rows that the scope shows.
     #
     # The children hold their owner: `post.comments.first.post` is the post
     # itself, without a query, also after `includes`, `build`, `create` and
@@ -600,8 +616,9 @@ module Cybertrain
     # under an alias; the other order raises.
     # The scopes of the associations on the way hold too. Either may be a
     # through itself; `source_type: "Post"` picks the model of a polymorphic
-    # source. A through of a has_many of join records is written with
-    # `tag_ids=`, `<<`, `create` and `delete`; any other is only read, and
+    # source. A through of a has_many of join records is written as any
+    # has_many, but that `delete`, `destroy_all` and the others remove the
+    # join records and never a tag; any other through is only read, and
     # writing it raises. It takes no `foreign_key:`, no `counter_cache:`
     # (that goes on the {.belongs_to}) and of `dependent:` only the
     # `:restrict_with_` ones.
@@ -634,6 +651,10 @@ module Cybertrain
     #   (inferred `<as>_type`)
     # @param inverse_of [Symbol, String, false, nil] the {.belongs_to} of the
     #   children that is given this record
+    # @param autosave [Boolean, nil] true saves changed children with the
+    #   record as new ones, false saves neither; new ones only without it
+    # @param validate [Boolean] whether the record is invalid with a child it
+    #   would save
     # @return [nil]
     # @api public
     def self.has_many(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
@@ -655,11 +676,12 @@ module Cybertrain
     #
     # `post.tags` is a Relation over Tag, joined with the table, so a tag
     # that stands there twice comes twice. `post.tags << tag`, `create`,
-    # `delete` and `post.tag_ids = [...]` write its rows, those of a new
-    # record when it is saved, and {#destroy} deletes the rows of the record
-    # first. Such a row has no validation and no callback, and only its
-    # created_at and updated_at are filled in: for more, give the table an id
-    # and a model and write `has_many :tags, through: :taggings`.
+    # `delete`, `clear`, `post.tags = [...]` and `post.tag_ids = [...]` write
+    # its rows and never delete a tag; those of a new record are written when
+    # it is saved, and {#destroy} deletes the rows of the record first.
+    # Such a row has no validation and no callback, and only its created_at
+    # and updated_at are filled in: for more, give the table an id and a model
+    # and write `has_many :tags, through: :taggings`.
     # @example
     #   has_and_belongs_to_many :tags
     #   has_and_belongs_to_many :shown_tags, -> { where(hidden: false) }, class_name: "Tag"
@@ -674,6 +696,8 @@ module Cybertrain
     #   (inferred `<singular of this table>_id`)
     # @param association_foreign_key [Symbol, String, nil] its column for the
     #   other's (inferred `tag_id`)
+    # @param autosave [Boolean, nil] as {.has_many}'s
+    # @param validate [Boolean] as {.has_many}'s
     # @return [nil]
     # @api public
     def self.has_and_belongs_to_many(name, scope = nil, class_name: nil, join_table: nil, foreign_key: nil,
@@ -691,6 +715,17 @@ module Cybertrain
     # The two records hold each other (`inverse_of:`, as {.has_many}'s):
     # `user.profile.user` is the user itself, and `profile.user.profile` the
     # profile.
+    #
+    # `user.profile = profile` saves the profile at once when the user is
+    # saved, and the one before goes by `dependent:` (without it its key
+    # becomes NULL); one that does not save raises {RecordNotSaved} and
+    # leaves the one before. nil takes it off. `user.build_profile(bio: "x")`
+    # answers a new one that `user.save` saves, `user.create_profile` (and
+    # `create_profile!`) a saved one; `user.reload_profile` reads it again
+    # and `user.reset_profile` forgets it. A new user saves its profile after
+    # itself, and is invalid with one that is ("Profile is invalid"). Of a
+    # has_one with `through:` there are only the reader, `reload_` and
+    # `reset_`.
     # @example
     #   has_one :profile, dependent: :destroy
     #   has_one :last_comment, -> { order(id: :desc) }, class_name: "Comment"
@@ -712,6 +747,8 @@ module Cybertrain
     #   this model leads to (D152), as {.has_many}'s through:
     # @param source [Symbol, nil] that association's name, with through:
     # @param source_type [String, nil] as {.has_many}'s
+    # @param autosave [Boolean, nil] as {.has_many}'s
+    # @param validate [Boolean] true validates a changed child too
     # @return [nil]
     # @api public
     def self.has_one(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
@@ -730,8 +767,14 @@ module Cybertrain
     #
     # `record.author = author` (also `new(author: author)`) stores the
     # author's id in `author_id` and keeps the record; nil clears the key,
-    # and another model's record raises ArgumentError. Save the author
-    # first: an unsaved one has the id 0 (docs/design.md D230).
+    # and another model's record raises ArgumentError. An unsaved author
+    # leaves the key nil until this record's {#save}, which saves the author
+    # first, in the same transaction; one that is not valid makes this
+    # record invalid ("Author is invalid"). A saved and changed author is
+    # saved with this record only with `autosave: true`.
+    # `record.build_author(name: "x")`, `create_author` and `create_author!`
+    # make one and assign it, `reload_author` reads it again and
+    # `reset_author` forgets it.
     #
     # Unless `optional: true`, the record is invalid while the key is nil
     # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}). With
@@ -786,6 +829,9 @@ module Cybertrain
     #   type column (inferred `<name>_type`)
     # @param inverse_of [Symbol, String, false, nil] the parent's {.has_one}
     #   that is given this record; a {.has_many} keeps none
+    # @param autosave [Boolean, nil] true saves a changed parent with the
+    #   record, false not even a new one
+    # @param validate [Boolean] true validates a saved parent too
     # @param default [Proc, nil] what the record belongs to when nothing says
     # @param dependent [Symbol, nil] `:destroy` or `:delete`
     # @param required [Boolean] the opposite of `optional:`
@@ -964,8 +1010,8 @@ module Cybertrain
     # Rails' `accepts_nested_attributes_for :comments, allow_destroy: true,
     # reject_if: :all_blank` (`update_only: true` for a has_one): `spin run
     # gen` reads the line and writes `comments_attributes` handling into the
-    # model (D151), so it does nothing at run time. A has_many or has_one
-    # only; `reject_if:` takes only `:all_blank`.
+    # model (D151), so it does nothing at run time. The association then
+    # saves as with `autosave: true`. A has_many or has_one only; `reject_if:` takes only `:all_blank`.
     # @param names [Array<Symbol>]
     # @return [nil]
     # @api public

@@ -1,5 +1,6 @@
 ok   the options are read, nil ones as not given
 ok   an option with the value Rails has without it is taken
+ok   autosave: and validate: say what a save of the owner does
 ok   an option gen does not follow is refused with what to write
 ok   default: becomes a method, whatever the lambda is written as
 ok   the automatic inverse is the one Rails finds
@@ -14,4 +15,4 @@ ok   the checked-in gen of gen_association_callbacks matches the emitters (fixtu
 ok   what a default:, a dependent: and an after_initialize generate
 ok   an association is a callback of its concern with dependent: or default: alone
 ok   a line without the options generates what it did
-16 tests, 136 assertions, 0 failures
+17 tests, 139 assertions, 0 failures

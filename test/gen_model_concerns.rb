@@ -62,10 +62,11 @@ test "validates from a model concern runs at the include's position" do
   assert post.valid?
   # Post: the generated range of the decimal price (D73), title presence,
   # include Visible (body length), title uniqueness
-  # and length, views numericality.
+  # and length, views numericality; then what its has_many :comments
+  # validates.
   rules = Cybertrain::Model.validators_for("Post").map { |v| "#{v.attr}:#{v.kind}" }
   assert_equal ["price:numericality", "title:presence", "body:length", "title:uniqueness", "title:length",
-                "views:numericality"], rules
+                "views:numericality", "comments:association"], rules
   generated = File.read("#{FIXTURE}/gen/concerns.rb")
   assert_includes generated, "class Post\n  def self.summary(...) = Visible.summary(...)\n\n" \
                              "  # Visible (include Visible at app/models/post.rb:4)\n  model_concern_insert_at(1, \"Visible\")\n" \

@@ -182,6 +182,28 @@ TAGGED = {
   RUBY
 }.freeze
 
+test "what an association line lets write is known, also over a reader of the application's own" do
+  assert_silent([
+    "Article.first.comments.clear",
+    "Article.first.comments.replace([Comment.new]).size",
+    "Article.first.comments.push(Comment.new, Comment.new)",
+    "Article.first.comments.destroy(Comment.first)",
+    "Article.first.comments = [Comment.new]",
+    "Article.first.comment_ids = [1]",
+    "Article.first.build_sample(word: \"x\").word",
+    "Article.first.create_sample!(word: \"x\").shout",
+    "Article.first.reload_sample&.word",
+    "Article.first.reset_sample",
+    "Article.first.sample = Sample.new",
+    "Sample.new.build_article(title: \"x\").title",
+    "Sample.first.mark_for_destruction"
+  ], SAMPLE.merge("app/models/article.rb" => [
+    "  before_validation :validate_cover_upload\n",
+    "  has_one :sample\n  before_validation :validate_cover_upload\n" \
+    "  def comments = super\n  def build_sample(attrs = {}) = super\n"
+  ]))
+end
+
 test "a has_and_belongs_to_many, a nested through and the tables between are known" do
   assert_silent([
     "Article.includes(:labels, :shown_labels, :near).order(:id).to_a",
