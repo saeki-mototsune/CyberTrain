@@ -160,7 +160,7 @@ module Cybertrain
     # would hand this visitor's session to the next one. An action that
     # changes the session on such a page asks for that cookie; a refresh is
     # nobody's request, so it waits. Without a Cache-Control the framework
-    # has sent no validator to cache by (HttpCache.set_validators sets both).
+    # has sent no validator to cache by (Controller#fresh_when sets both).
     def shared_cacheable?(response)
       value = response.header("Cache-Control").to_s
       return false if value.empty?

@@ -36,6 +36,9 @@ module Cybertrain
     # scanned parents or its concerns is refused before this stage
     # (ControllerValidation, docs/design.md D218).
     #
+    # One with `etag` lines gets etag_text__cache(name) the same way
+    # (etag_source).
+    #
     # A controller with `layout` lines (or whose concerns' `included`
     # blocks have them, counted at the `include` line) gets
     # controller_layout(action): the last declaration, as in Rails, or
@@ -60,7 +63,8 @@ module Cybertrain
                     condition_source(v.callback_conditions) +
                     layout_source(info, infos, concerns) +
                     helper_methods_source(v.helper_method_defs) +
-                    rate_limit_source(v.rate_limit_key_methods, v.rate_limit_condition_methods)
+                    rate_limit_source(v.rate_limit_key_methods, v.rate_limit_condition_methods) +
+                    etag_source(v.etag_methods)
           out << class_source(info, visible_ivars(info, infos, concerns),
                               callbacks_with_concerns(info, infos, concerns), helpers,
                               class_methods_of(info, infos, concerns), v.exception_handlers)
@@ -337,6 +341,22 @@ module Cybertrain
           out << "    end\n"
           out << "  end\n"
         end
+        out
+      end
+
+      # The controller's etag_text__cache ("" when neither it nor its
+      # concerns have an `etag` line): a `case` over the methods, each arm the
+      # text of what the method answers, then `super`.
+      def self.etag_source(names)
+        return "" if names.empty?
+
+        out = +"\n"
+        out << "  def etag_text__cache(name)\n"
+        out << "    case name\n"
+        names.each { |n| out << "    when :#{n} then Cybertrain::EtagKey.etag_part(#{n})\n" }
+        out << "    else super\n"
+        out << "    end\n"
+        out << "  end\n"
         out
       end
 

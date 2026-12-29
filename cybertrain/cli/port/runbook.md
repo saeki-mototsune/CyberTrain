@@ -119,9 +119,10 @@ together.
 Two things the replay cannot show, as it runs in the test environment on
 `localhost:3000`:
 
-- `*_url` starts with `Cybertrain.url_root`, `http://localhost:3000` unless
-  `config/app.rb` sets it, and not with the request's host. Ask for the address
-  in production, and set it in `config/environments/production.rb`.
+- `*_url` in an action or a page has the request's host, but in a mail, a job
+  and a broadcast it starts with `Cybertrain.url_root`, `http://localhost:3000`
+  unless it is set. Ask for the address in production, and set it in
+  `config/environments/production.rb`.
 - In production an error that is answered as plain text or without a body gets
   `public/<status>.html`, also when JSON was asked for: answer those in the
   action. A form without a valid CSRF token is answered 403, where Rails

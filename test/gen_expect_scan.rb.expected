@@ -6,6 +6,8 @@ ok   the value of params.expect as a record's attributes is refused: it was a Ha
 ok   what takes the value of params.expect is left alone
 ok   a method of the application's own takes what it likes
 ok   a request.format read as the Symbol it was is refused (D266)
+ok   a Symbol given to response.content_type is refused, and what to write passes (D271)
+ok   ActionController::Live is refused with the stream to write (D271)
 ok   a request.format read as the object it is passes
 ok   a request.format that may be right, whatever the rest of the application does, passes
 ok   a session value asked what only a String has is refused
@@ -13,4 +15,7 @@ ok   a session value read as what it is passes
 ok   a session value that is guarded, or a variable given another, passes
 ok   a session value of which the stores do not surely say what it is passes
 ok   the whole application says what the session holds
-15 tests, 330 assertions, 0 failures
+ok   a respond_to format of the application's own is refused (D271)
+ok   every format respond_to has, and what is none, is left alone
+ok   default_url_options in a controller or a concern is refused (D271)
+20 tests, 437 assertions, 0 failures

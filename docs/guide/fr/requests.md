@@ -1,10 +1,10 @@
 ---
-description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 485f9ac8a5e4c955a2f2ed7696c12ae4e7d6dacbe440b9fe193e3d353f3ddce1
+description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
+source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 ---
 # Requêtes
 
-Ce qu’un contrôleur reçoit d’une requête et ce que le framework vérifie avant de l’exécuter&nbsp;: les routes et leurs formats, `respond_to`, les concerns et `helper_method`, les paramètres forts, les téléchargements et le cache HTTP, les cookies et la session chiffrée, la limitation du débit et l’adresse du client derrière un proxy, l’identifiant de requête, la Content Security Policy, `force_ssl` et le contrôle des hôtes, les en-têtes paramétrés, et la façon dont les chaînes de requête et les corps de requête sont analysés et bornés.
+Ce qu’un contrôleur reçoit d’une requête et ce que le framework vérifie avant de l’exécuter, puis ce qu’il répond&nbsp;: les routes et leurs formats, `render` et `redirect_to`, `respond_to`, les concerns et `helper_method`, les paramètres forts, les téléchargements et le cache HTTP, les cookies et la session chiffrée, la limitation du débit et l’adresse du client derrière un proxy, l’identifiant de requête, la Content Security Policy, `force_ssl` et le contrôle des hôtes, les en-têtes paramétrés, et la façon dont les chaînes de requête et les corps de requête sont analysés et bornés.
 
 ## Routage
 
@@ -60,7 +60,13 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 
 Les arguments mot-clé d’un helper de chemin vont dans la chaîne de requête, dans l’ordre donné et échappés&nbsp;: `article_path(a, page: 2)` vaut `/articles/3?page=2`, une valeur nil omet sa clé, un Array donne `key[]=v` par élément et une valeur Hash lève `ArgumentError`. `format: :json` ajoute l’extension (`/articles/3.json`) et `anchor: "c4"` le fragment (`#c4`, en dernier). Les mots-clés ne remplissent jamais un segment de chemin&nbsp;: les segments sont des arguments positionnels (`post_path(3)`, pas `post_path(id: 3)`). `url_for("/x", format: :csv)` ajoute les mêmes options à une String.
 
-`redirect_back(fallback_location: root_path)` redirige vers le `Referer` de la requête, ou vers `fallback_location` quand il n’y en a pas&nbsp;; comme dans Rails 7, un Referer sur un autre hôte mène aussi au repli, sauf si l’appel dit `allow_other_host: true`. Un Referer est sur cet hôte quand c’est un chemin local ou quand son hôte et son port après `http://` / `https://` sont l’en-tête `Host` de la requête. `redirect_back_or_to(root_path)` est la même méthode avec le repli en premier argument, et toutes deux prennent `status:` (302 par défaut). Conception&nbsp;: [docs/design.md](../design.md) D149.
+Seul un Symbol nomme une option&nbsp;; une clé String est toujours un paramètre de la requête. `params: { host: "x" }` écrit un paramètre qui porte le nom d’une option.
+
+Un helper `*_url` prend aussi `host:`, `protocol:`, `port:` et `only_path:`&nbsp;: `article_url(a, host: "a.example")`. `subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` et `script_name:` lèvent une erreur.
+
+Dans une action et dans une page, `*_url` commence par le schéma et l’hôte de la requête. Dans un mail, un job, une diffusion et le fragment qu’un bloc `cache` enregistre, il n’y a pas de tel hôte, et l’URL commence par `Cybertrain.url_root`&nbsp;: `http://localhost:3000`, sauf si `config/app.rb` le définit. Une fois défini, chaque `*_url` commence par lui. L’hôte d’une requête est ce que le client a écrit&nbsp;: définissez donc `Cybertrain.url_root` en production, ou dites avec `CYBERTRAIN_HOSTS` quels hôtes sont les vôtres ([Hôtes](#content-security-policy-force_ssl-and-hosts)). Sinon, un lien qu’une action place dans un mail ou dans une table peut mener à un hôte choisi par un inconnu.
+
+`url_for`, `link_to`, `form_with` et `redirect_to` prennent plus que du texte&nbsp;: un enregistrement, une liste comme `[:admin, @article]` ou `[@article, :comments]`, le nom d’une route (`:articles`), ou une action, `{ action: :index, page: 2 }`, où le contrôleur et les segments qui manquent sont ceux de la requête. `polymorphic_path(@article)`, `edit_polymorphic_path(@article)` et leurs `_url` donnent le même chemin par un nom. À la place d’une classe, écrivez le Symbol. Un Hash écrit dans l’appel prend les options ci-dessus, `{ action: :index, host: "a.example" }`&nbsp;; dans un Hash venu d’une variable, ou sous une clé String, `host` est un paramètre.
 
 ### Globs et contraintes
 
@@ -134,6 +140,71 @@ sans arguments : un bloc `direct` répond une String et un bloc `resolve` un
 nom de route (`:basket` ou `[:basket]`). Rails les appelle à chaque URL avec
 l'enregistrement et les options. Conception : [docs/design.md](../design.md) D155.
 
+## Répondre
+
+```ruby
+def create
+  @article = Article.new(article_params)
+  if @article.save
+    redirect_to @article, notice: "Article was created."
+  else
+    render :new, status: :unprocessable_content
+  end
+end
+```
+
+Une action qui ne dit rien rend son propre template. Celle qui appelle `render`, `redirect_to`, `head`, `send_data` ou `send_file` répond ainsi, une seule fois&nbsp;: une seconde réponse lève `AbstractController::DoubleRenderError`, y compris dans le gestionnaire `rescue_from` d’une action qui avait déjà fait son rendu. Aucun de ces appels ne termine l’action. Quand du code suit, écrivez `return`&nbsp;:
+
+```ruby
+redirect_to(articles_path, alert: "Not yours.") and return unless mine?
+```
+
+`performed?` dit si l’action a répondu, et `self.response_body = nil` retire la réponse, pour un gestionnaire qui en envoie une autre.
+
+### `render`
+
+| Vous écrivez | Ce qui est envoyé |
+| --- | --- |
+| `render :edit`, `render "articles/edit"`, `render action: "edit"`, `render template: "articles/edit"` | un template dans le layout&nbsp;; avec `layout: "print"` dans un autre, avec `layout: false` sans layout, avec `formats: :json` le fichier `edit.json.erb` |
+| `render @article`, `render @articles`, `render partial: "form", locals: { article: @article }` | des partials, sans layout&nbsp;; `partial:` prend aussi `collection:`, `as:`, `object:` et `spacer_template:` |
+| `render json: @article, only: [:id, :title]` | le JSON d’un enregistrement, d’une relation, d’une liste, d’un Hash ou de `@article.errors`, avec les options de `as_json` et `root:` |
+| `render plain: text`, `body:`, `xml:`, `js:` | le texte, sous ce type |
+| `render html: text` | du HTML&nbsp;; le texte est échappé, sauf s’il est une String sûre (`Cybertrain::Html.safe`) |
+| `render turbo_stream: ...` | [des éléments Turbo Stream](#formats-and-respond_to) |
+
+Chacun prend aussi `status:`, `content_type:` et `location:`. `render_to_string` prend les mêmes arguments et renvoie le texte, et l’action peut encore faire son rendu. `render json:` lève une erreur pour un objet qui n’a ni `as_json` ni `to_json`. Pour un enregistrement, il écrit ce que renvoie le `as_json` propre au modèle, y compris dans un Hash, une liste ou un `include:`. Un `to_json` propre au modèle sert pour l’enregistrement donné directement à `render json:`, et aussi à l’intérieur des autres si le modèle n’a pas son propre `as_json`.
+
+`inline:`, `file:`, `variants:`, `callback:` et `nothing:` lèvent une erreur qui dit quoi écrire&nbsp;; [`cybertrain check`](check.md#what-an-action-answers-with) les trouve avant cela. Une page de `public/` s’envoie avec `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
+
+### `redirect_to`
+
+```ruby
+redirect_to @article, notice: "Saved."
+redirect_to articles_path, status: :see_other
+redirect_to({ action: :index }, flash: { error: "No such article." })
+redirect_to "https://pay.example.com/start", allow_other_host: true
+redirect_back_or_to root_path
+```
+
+Le statut est 302 sauf si `status:` en donne un autre. `notice:`, `alert:` et `flash:` placent un message dans le flash pour la page suivante. Un nom à vous devient une option après `add_flash_types :success` dans la classe&nbsp;; tout autre nom lève une erreur.
+
+Une redirection vers un autre hôte lève `ActionController::Redirecting::UnsafeRedirectError`, sauf si l’appel dit `allow_other_host: true`. Ainsi, `redirect_to params[:return_to]` ne peut pas envoyer un visiteur sur le site de quelqu’un d’autre, tandis qu’un chemin ou une URL de cet hôte fonctionne. `url_from(params[:return_to])` renvoie le même texte, ou nil quand il mène ailleurs&nbsp;: `redirect_to url_from(params[:return_to]) || root_path`. L’hôte d’un `Cybertrain.url_root` défini compte comme celui de l’application.
+
+`redirect_back(fallback_location: root_path)` redirige vers le `Referer` de la requête, ou vers `fallback_location` quand il n’y en a pas ou qu’il est sur un autre hôte. Avec `allow_other_host: true`, elle suit aussi un tel `Referer`. Seul l’hôte est comparé, pas le port. `redirect_back_or_to(root_path)` est la même méthode avec le repli en premier argument, et toutes deux prennent les options de `redirect_to`.
+
+### `head` et la réponse
+
+```ruby
+head :created, location: @article, x_total: 3
+response.headers["X-Robots-Tag"] = "noindex"
+response.status = 202
+self.content_type = :csv
+```
+
+`head` envoie un statut et des en-têtes, sans corps&nbsp;; `x_total:` est l’en-tête `X-Total`. `response.headers`, ou `headers`, lit et écrit sans tenir compte de la casse, et nil retire un en-tête. Un statut ou un type de contenu posé avant `render` reste, sauf que `html:` est toujours du HTML. Pour écrire un type par son nom, utilisez `self.content_type =`&nbsp;; `response.content_type =` prend le texte, `"text/csv"`, et gen y refuse un Symbol.
+
+Conception&nbsp;: [docs/design.md](../design.md) D271.
+
 ## Formats et `respond_to`
 
 Chaque route accepte une extension facultative sur son dernier segment&nbsp;: `/articles/3.json` donne `params[:id] == "3"` et `request.format == :json`. Dans une route qui prend un format, un segment dynamique ne capture jamais de `.` (le défaut de Rails), donc `/articles/3.json.bak` est une 404. Une route dont un segment contient un point pour sa propre raison indique `format: false` (sur `get` et les autres verbes, `resources`, `resource` et `root`)&nbsp;:
@@ -151,36 +222,46 @@ def show
   @article = Article.find(params[:id])
   respond_to do |format|
     format.html
-    format.json { render json: @article.as_json }
+    format.json { render json: @article }
     format.turbo_stream
   end
 end
 ```
 
-`as_json` et `to_json` prennent les options de Rails&nbsp;: `only:` et
+`render json:`, `as_json` et `to_json` prennent les options de Rails&nbsp;: `only:` et
 `except:` choisissent les colonnes, `methods:` ajoute des méthodes de vue
 sans argument du modèle, et `include:` ajoute des associations (un Symbol, un
 Array, ou un Hash des options propres à chaque association), un has_many en
 tableau&nbsp;:
 
 ```ruby
-render json: @message.as_json(only: [:id, :body], methods: :edited,
-                              include: { user: { only: [:id, :name] } })
+render json: @message, only: [:id, :body], methods: :edited,
+             include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
-Une relation a ces deux méthodes aussi, pour la liste de ses enregistrements. Dans un
-autre Hash ou un Array, le `to_json` d’un enregistrement ou d’une relation lève
-`ArgumentError`, là où Rails écrit toutes les colonnes&nbsp;: les options n’arrivent pas
-jusque-là, et une colonne que nomme `except:` serait donc montrée. De même pour
-`render json: @message` lui-même&nbsp;: donnez `@message.as_json`. Dans une autre valeur,
-donnez aussi son `as_json`&nbsp;:
+Une relation a ces deux méthodes aussi, pour la liste de ses enregistrements.
+`render json:` écrit les enregistrements et les relations dans un Hash ou une liste, et
+ses options valent pour chacun d’eux. `only:` choisit aussi les clés du Hash&nbsp;: donnez
+alors le `as_json` des enregistrements&nbsp;:
 
 ```ruby
+render json: { messages: @messages, page: 1 }, except: :token
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 ```
 
-Le collecteur (`Cybertrain::FormatCollector`) a `html`, `json`, `turbo_stream`, `csv`, `xml`, `text` et `any`. La première déclaration qui correspond exécute son bloc aussitôt, si bien que le bloc voit les variables d’instance de l’action&nbsp;; une déclaration sans bloc rend le template de l’action pour ce format (`show.html.erb` dans le layout, `show.turbo_stream.erb` sans). Quand aucune ne correspond, la réponse est `406 Not Acceptable`. `any` correspond à tout format sauf `:unknown`. Turbo soumet un formulaire en demandant `text/vnd.turbo-stream.html, text/html`&nbsp;: une telle requête a le format `:turbo_stream`, et une action sans `format.turbo_stream` répond par son `format.html`, comme dans Rails (une extension `.turbo_stream` ne demande que ce format). Le même repli couvre tout `Accept` qui liste `text/html` ou `*/*` à côté d’un format autre que html&nbsp;: un client qui envoie `application/json, text/plain, */*` à une action qui n’a qu’un template html reçoit le html, pas une 406. Le repli exécute le bloc une seconde fois, pour html, donc une instruction du bloc autre que les lignes `format.` s’exécute deux fois&nbsp;: gardez dans le bloc les seules lignes `format.`. Une entrée avec `q=0` refuse son type&nbsp;: `application/json, text/html;q=0` ne reçoit pas de html, qu’il y ait `*/*` à côté ou non.
+`{ messages: @messages }.to_json`, `[@message].to_json` et `JSON.generate` lèvent
+`ArgumentError` quand ils contiennent un enregistrement ou une relation&nbsp;: les options
+n’arrivent pas jusque-là, et une colonne que nomme `except:` serait montrée. Écrivez
+`render json:`, ou `{ messages: @messages.as_json(except: :token) }.to_json`.
+
+Dans `render json:`, `only: []` veut dire aucune colonne, si bien que `methods:` peut rester seul. `@message.as_json(only: [])`, appelé seul, écrit toutes les colonnes.
+
+L’argument du bloc a une méthode pour chaque type que Rails enregistre&nbsp;: `html`, `json`, `turbo_stream`, `csv`, `xml`, `rss`, `js`, `pdf`, `text` et les autres, ainsi que `any`, seul ou avec des noms (`format.any(:xml, :rss)`). gen refuse tout autre nom. `respond_to :html, :json` déclare des formats sans bloc, pour une action dont les templates existent. La première déclaration qui correspond exécute son bloc aussitôt, si bien que le bloc voit les variables d’instance de l’action&nbsp;; une déclaration sans bloc rend le template de l’action pour ce format (`show.html.erb` dans le layout, `show.turbo_stream.erb` sans). Quand aucune ne correspond, la réponse est `406 Not Acceptable`. `any` correspond à tout format sauf `:unknown`.
+
+Ce que le bloc envoie a le type de son format&nbsp;: `format.json { render plain: text }` donne `application/json`. Un texte brut reste `text/plain` là où un navigateur pourrait y exécuter un script, dans `format.html`, `turbo_stream`, `xml`, `svg`, `rss` et `atom`. `render xml:` et `render body:` partent sous le type du format&nbsp;: échappez ce qu’un client a écrit avant de l’y mettre.
+
+Turbo soumet un formulaire en demandant `text/vnd.turbo-stream.html, text/html`&nbsp;: une telle requête a le format `:turbo_stream`, et une action sans `format.turbo_stream` répond par son `format.html`, comme dans Rails (une extension `.turbo_stream` ne demande que ce format). Le même repli couvre tout `Accept` qui liste `text/html` ou `*/*` à côté d’un format autre que html&nbsp;: un client qui envoie `application/json, text/plain, */*` à une action qui n’a qu’un template html reçoit le html, pas une 406. Le repli exécute le bloc une seconde fois, pour html, donc une instruction du bloc autre que les lignes `format.` s’exécute deux fois&nbsp;: gardez dans le bloc les seules lignes `format.`. Une entrée avec `q=0` refuse son type&nbsp;: `application/json, text/html;q=0` ne reçoit pas de html, qu’il y ait `*/*` à côté ou non.
 
 Une réponse dont le format vient de `Accept` (pas d’extension, un en-tête `Accept` envoyé) porte `Vary: Accept`, fusionné dans le `Vary` que l’action a posé, pour qu’un navigateur ou un cache ne serve jamais le html d’une URL à une requête de son JSON ou de son Turbo Stream&nbsp;; un chemin avec extension n’en reçoit pas. L’en-tête vient avec le rendu, comme dans Rails&nbsp;: chaque `render`, le rendu implicite, `respond_to` et son 406, et le 304 de `fresh_when`&nbsp;; `head` et `redirect_to` n’en ajoutent pas. Le code qui s’exécute après le rendu peut le retirer. Un contrôleur dont les actions répondent dans un seul format quel que soit `Accept` (une API JSON) peut le supprimer dans un `after_action`, et un `after_action` dans `ApplicationController` le supprime pour toute l’application&nbsp;:
 
@@ -325,7 +406,14 @@ Deux écritures demandent de l’attention. Un Array que vous tirez d’une list
 
 ## Téléchargements, cache HTTP et codes de statut
 
-`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` répond avec les octets et un `Content-Disposition` qui porte le nom à la fois entre guillemets et sous la forme `filename*` de la RFC 5987, si bien que les accents et les guillemets survivent&nbsp;; `disposition: "inline"` l’affiche dans le navigateur. Il envoie les octets sous le `type` donné, il sert donc aux données que l’application a produites&nbsp;; un fichier envoyé par un utilisateur passe par `send_blob`, qui ne laisse jamais un navigateur l’exécuter.
+`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` répond avec les octets et un `Content-Disposition` qui porte le nom à la fois entre guillemets et sous la forme `filename*` de la RFC 5987, si bien que les accents et les guillemets survivent&nbsp;; `disposition: "inline"` l’affiche dans le navigateur. Sans `type:`, le type est celui de l’extension du nom de fichier. Les octets partent sous ce type, il sert donc aux données que l’application a produites&nbsp;; un fichier envoyé par un utilisateur passe par `send_blob`, qui ne laisse jamais un navigateur l’exécuter.
+
+`send_file "storage/reports/2026.pdf"` envoie un fichier du disque, morceau par morceau s’il est gros, avec un `ETag` et `Last-Modified`&nbsp;; il répond aux requêtes `Range` et conditionnelles. Il prend les options de `send_data`, et lève `ActionController::MissingFile` pour un chemin qui n’est pas un fichier lisible. **Il envoie tout fichier que le processus peut lire**&nbsp;: ne lui donnez jamais un chemin venu de la requête. Nommez le répertoire et cherchez le fichier&nbsp;:
+
+```ruby
+report = Report.find(params[:id])
+send_file "storage/reports/#{report.id}.pdf", filename: "#{report.title}.pdf"
+```
 
 `Cybertrain::Csv.generate` construit le CSV d’un export à partir de lignes (des Array), avec les guillemets et les fins de ligne CRLF de la RFC 4180&nbsp;:
 
@@ -346,19 +434,19 @@ Cette protection suppose un fichier lu avec la virgule comme séparateur. Un tab
 ```ruby
 def show
   @post = Post.find(params[:id])
-  fresh_when etag: @post, last_modified: @post.updated_at
+  fresh_when @post
 end
 
 def feed
   @posts = Post.order(created_at: :desc).limit(20).to_a
-  return unless stale?(etag: @posts.first)
-  expires_in 300, public: true
+  expires_in 5.minutes, public: true, stale_while_revalidate: 1.hour
+  render :feed if stale?(@posts)
 end
 ```
 
-`fresh_when` pose un `ETag` faible (tiré d’une String, ou de la table, du `to_param` et du `updated_at` d’un enregistrement) et `Last-Modified`, et répond `304 Not Modified` quand le `If-None-Match` de la requête (ou, sans lui, `If-Modified-Since`) montre que le client a la version actuelle&nbsp;; `stale?` fait de même et renvoie si l’action doit faire son rendu. Seuls GET et HEAD reçoivent une 304. `Cache-Control` vaut `max-age=0, private, must-revalidate` (`public` avec `public: true`) sauf si `expires_in seconds` a d’abord posé `max-age=<seconds>`. Il n’y a pas d’ETag automatique sur les autres réponses, sauf pour les fichiers qu’envoient `send_blob` et l’URL d’une pièce jointe, qui répondent aussi aux plages d’octets ([Fichiers attachés](attachments.md#attached-files)). `If-None-Match: *` correspond à ce que l’action a validé, un `ETag` ou seulement un `Last-Modified`.
+`fresh_when` pose un `ETag` faible et `Last-Modified`, et répond `304 Not Modified` quand le `If-None-Match` de la requête (ou, sans lui, `If-Modified-Since`) montre que le client a la version actuelle. Il prend un enregistrement, une relation ou une liste, ou bien `etag:` (un texte, ou une liste de parties comme `[@post, current_user]`), `strong_etag:`, `last_modified:`, `public:` et `cache_control:`. Une relation coûte deux requêtes SQL, pour le nombre et pour le `updated_at` le plus récent, et n’est pas chargée. Un template ne peut pas parcourir une relation&nbsp;: une page qui la liste a donc besoin de `.to_a`, comme ci-dessus. `stale?` fait de même et renvoie si l’action doit faire son rendu. Seuls GET et HEAD reçoivent une 304. `Cache-Control` vaut `max-age=0, private, must-revalidate` (`public` avec `public: true`) sauf si `expires_in` a posé une autre durée. `expires_in` prend `public:`, `must_revalidate:`, `stale_while_revalidate:`, `stale_if_error:` et `immutable:`&nbsp;; `no_store` interdit de garder la réponse, `expires_now` la fait redemander à chaque fois, `http_cache_forever(public: true) { ... }` sert à une adresse dont la réponse ne change jamais, et `response.cache_control` contient les directives. Il n’y a pas d’ETag automatique sur les autres réponses, sauf pour les fichiers qu’envoient `send_blob` et l’URL d’une pièce jointe, qui répondent aussi aux plages d’octets ([Fichiers attachés](attachments.md#attached-files)). `If-None-Match: *` correspond à ce que l’action a validé, un `ETag` ou seulement un `Last-Modified`.
 
-L’ETag est fait de la clé que vous donnez, du format de la requête et d’une empreinte du build (les empreintes des assets et l’import map, et les vues dans un binaire `cybertrain build`)&nbsp;: le html et le JSON d’une même URL n’en partagent donc jamais, et un déploiement qui change les assets ou les vues fait revalider tous les clients. Deux conséquences. En développement, sans `--embed-views`, les templates sont lus sur le disque et ne sont pas dans l’empreinte&nbsp;: une modification de vue peut encore recevoir une `304` jusqu’à ce qu’un enregistrement change ou que la page soit rechargée sans sa copie en cache. Et la clé nomme ce que la page montre, pas qui la voit&nbsp;: un contenu qui diffère selon l’utilisateur doit mettre l’utilisateur dans la clé (`etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`), sinon il est montré à la mauvaise personne. Ne rendez pas `public` une page qui porte un nonce CSP (`content_security_policy` avec nonces, `javascript_importmap_tags`)&nbsp;: un cache partagé donne à chaque visiteur la même page, donc le même nonce, qui ne protège alors plus rien.
+L’ETag est fait de la clé que vous donnez, du format de la requête et d’une empreinte du build (les empreintes des assets et l’import map, et les vues dans un binaire `cybertrain build`)&nbsp;: le html et le JSON d’une même URL n’en partagent donc jamais, et un déploiement qui change les assets ou les vues fait revalider tous les clients. Deux conséquences. En développement, sans `--embed-views`, les templates sont lus sur le disque et ne sont pas dans l’empreinte&nbsp;: une modification de vue peut encore recevoir une `304` jusqu’à ce qu’un enregistrement change ou que la page soit rechargée sans sa copie en cache. Et la clé nomme ce que la page montre, pas qui la voit&nbsp;: un contenu qui diffère selon l’utilisateur doit mettre l’utilisateur dans la clé, sinon il est montré à la mauvaise personne. La ligne `etag { current_user&.id }` dans la classe ajoute cette valeur à chaque ETag du contrôleur et de ses sous-classes. Ne rendez pas `public` une page qui porte un nonce CSP (`content_security_policy` avec nonces, `javascript_importmap_tags`)&nbsp;: un cache partagé donne à chaque visiteur la même page, donc le même nonce, qui ne protège alors plus rien.
 
 `status:` et `head` acceptent tous les symboles de Rack (`:unauthorized`, `:payment_required`, `:unprocessable_content`, `:too_many_requests`, …, avec les anciens `:unprocessable_entity` et `:payload_too_large` comme alias), et les phrases de statut sont celles de la RFC 9110 (413 "Content Too Large", 422 "Unprocessable Content").
 
@@ -561,7 +649,7 @@ Chaque réponse porte aussi `Permissions-Policy: camera=(), microphone=(), geolo
 
 `CYBERTRAIN_FORCE_SSL=1` (`config.force_ssl`) redirige http vers https, en 301 pour GET et HEAD et en 307 pour le reste, et ajoute `Strict-Transport-Security: max-age=63072000; includeSubDomains` aux réponses https. Derrière un proxy qui termine TLS, une requête est https quand elle dit `X-Forwarded-Proto: https`, un en-tête lu quoi que dise `trusted_proxy` (un client qui le falsifie ne saute que sa propre redirection). `request.base_url` ne le croit que d’un proxy de confiance&nbsp;: définissez donc aussi `CYBERTRAIN_TRUSTED_PROXY` ou `CYBERTRAIN_TRUSTED_PROXIES`, sinon les URL que l’application construit restent en http. La redirection prend son hôte dans un `Host` bien formé (un `Host` mal formé donne une 400), et un GET ou HEAD http du chemin de santé n’est jamais redirigé. Avec `force_ssl`, la session et le cookie jar écrivent des cookies `Secure`.
 
-Le contrôle des hôtes étend la garde de développement&nbsp;: `CYBERTRAIN_HOSTS` (des noms d’hôte séparés par des virgules, sans schéma, port ni joker) est ajouté à `allowed_hosts`, après les noms du loopback, dans tous les environnements. Le développement contrôle toujours&nbsp;; la production et les tests ne contrôlent que si `CYBERTRAIN_HOSTS` est défini. Un `Host` refusé répond 403 `Blocked host` et est journalisé&nbsp;; un GET ou HEAD du chemin de santé passe quel que soit le Host, si bien qu’un répartiteur de charge qui sonde par adresse atteint toujours le contrôle de santé.
+Le contrôle des hôtes étend la garde de développement&nbsp;: `CYBERTRAIN_HOSTS` (des noms d’hôte séparés par des virgules, sans schéma, port ni joker) est ajouté à `allowed_hosts`, après les noms du loopback, dans tous les environnements. Le développement contrôle toujours&nbsp;; la production et les tests ne contrôlent que si `CYBERTRAIN_HOSTS` est défini. Un `Host` refusé répond 403 `Blocked host` et est journalisé&nbsp;; un GET ou HEAD du chemin de santé passe quel que soit le Host, si bien qu’un répartiteur de charge qui sonde par adresse atteint toujours le contrôle de santé. Définissez-la en production, ou `Cybertrain.url_root`&nbsp;: sans l’une ni l’autre, un helper `*_url` dans une action écrit l’hôte que le client a envoyé, quel qu’il soit.
 
 ## En-têtes paramétrés
 

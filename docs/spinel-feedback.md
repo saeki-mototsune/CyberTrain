@@ -230,7 +230,7 @@ States:
 | BP | bug | 135 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. `ActiveRecord::Base` and ApplicationRecord are classes, not aliases of Cybertrain::Model (cybertrain/active_record.rb, generator/model_bases.rb) |  |
 | BQ | constraint | 136 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. A relation has no `lazy`: `posts.to_a.lazy.map { }.first(3)`, in one expression, compiles (cybertrain/relation/records.rb) |  |
 | BR | bug | 137 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. TypedRelation#select has a `return same_relation` that is never taken, from which the type is known (cybertrain/relation/typed.rb) |  |
-| BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(state = nil, **options)` (cybertrain/model.rb, relation/records.rb) |  |
+| BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(options = nil, **given)` (cybertrain/model.rb, relation/records.rb) |  |
 | BT | bug | 139 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. Relation has an `add_records__calc` that does nothing, which TypedRelation's takes the place of (cybertrain/relation/grouped.rb, relation/typed.rb) |  |
 | BV | bug | 141 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. The framework's loops of this kind stand in methods, those of its tests in an `each` or have no `next` |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
@@ -4443,7 +4443,7 @@ only: nil)` are passed over too; `(state = nil)`, `(*)` and `(*state,
 raises ArgumentError, as in CRuby.
 
 - What CyberTrain does with it: `Model#to_json` and `Relation#to_json` take
-  `**options`, so that they are called inside a Hash or an Array, and raise
+  `**given`, so that they are called inside a Hash or an Array, and raise
   there: the state has not the options, and a column to leave out would be
   written (rule 138, docs/design.md D137).
 - What would help: calling every `to_json` that takes one argument, or an

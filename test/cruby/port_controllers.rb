@@ -7,6 +7,7 @@ require "tmpdir"
 require "fileutils"
 require "prism"
 require "cybertrain/cli/port/scan/controllers"
+require "cybertrain/generator/answer_scan"
 
 # The routes and controllers part of the report on a Rails application
 # (cybertrain/cli/port/scan/controllers.rb), on a small application written
@@ -116,7 +117,9 @@ FILES = {
       allow_browser versions: { ie: false }, block: :gone
       allow_browser versions: { ie: false }, block: -> { head :ok }
       stale_when_importmap_changes #= importmap_etag
-      etag { current_user } #= etag_block
+      etag { current_user }
+      etag { it } #= callback_block
+      add_flash_types :success
       protect_from_forgery with: :exception, prepend: true
       protect_from_forgery with: :null_session, if: -> { request.format == :json }
       protect_from_forgery with: SignInAgain #= csrf
@@ -314,7 +317,7 @@ FILES = {
       def show = super #= super
 
       def edit
-        send_file "a.png" #= send_file
+        send_file "a.png"
       end
 
       def update
@@ -339,23 +342,27 @@ FILES = {
       end
 
       def index
-        fresh_when @posts #= fresh_positional
-        fresh_when etag: [@post, @user] #= fresh_etag
-        fresh_when etag: @post, template: false #= fresh_option
+        fresh_when @posts
+        fresh_when etag: [@post, @user]
+        fresh_when etag: @post, template: false
         fresh_when etag: @post, public: true
         expires_in 60, public: true
-        expires_in 60, stale_while_revalidate: 60 #= expires_option
-        no_store #= no_store
+        expires_in 60, stale_while_revalidate: 60
+        no_store
       end
 
       def create
         respond_to do |format|
           format.html { redirect_to post_path(@post) }
           format.json { head :created }
-          format.pdf { head :ok } #= format
-          format.any(:xml, :csv) { head :ok } #= format_any_list
+          format.pdf { head :ok }
+          format.any(:xml, :csv) { head :ok }
           format.html.phone { head :ok } #= variant
+          format.js { head :ok }
+          format.all { head :ok }
+          format.api_v1 { head :ok } #= format
         end
+        respond_to :html, :json
         respond_to do |format| #= write_in_respond_to
           if @post.save
             format.html { redirect_to post_path(@post) }
@@ -364,50 +371,78 @@ FILES = {
       end
 
       def show
-        redirect_to post_path(@post), notice: "Saved" #= redirect_flash
+        redirect_to post_path(@post), notice: "Saved"
         redirect_to post_path(@post), status: :see_other
-        redirect_to @post #= redirect_record
-        redirect_to @post.author #= redirect_value
-        redirect_to action: :index #= redirect_hash
-        redirect_to "https://example.com", allow_other_host: true #= redirect_host
-        redirect_to params[:back] #= redirect_unchecked
+        redirect_to @post
+        redirect_to @post.author
+        redirect_to action: :index
+        redirect_to "https://example.com", allow_other_host: true
+        redirect_to params[:back]
         redirect_to post_path(params[:id])
-        redirect_to post_url(@post) #= redirect_url_host
+        redirect_to post_url(@post)
         redirect_to checkout_url
         redirect_back fallback_location: posts_path, allow_other_host: false
-        link = post_url(@post) #= url_host
+        redirect_to @post, alert: "No", success: "Yes", flash: { error: "No" }
+        redirect_to @post, error: "No" #= redirect_option
+        redirect_to [:edit, @post]
+        redirect_to Post #= polymorphic
+        redirect_to [:admin, Post] #= polymorphic
+        redirect_to ["admin", @post] #= polymorphic
+        link = post_url(@post)
         main_app.root_path #= main_app
-        polymorphic_path(@post) #= polymorphic
-        url_for(@post) #= polymorphic
+        polymorphic_path(@post)
+        url_for(@post)
+        url_for(action: :index)
+        polymorphic_url([:edit, @post])
+        polymorphic_path([@post, Comment]) #= polymorphic
+        post_url(@post, host: "a.example", only_path: false)
+        post_url(@post, script_name: nil, trailing_slash: false)
+        post_url(@post, subdomain: "a") #= url_option
         link
       end
 
       def update
         render :show, status: :ok
-        render :show, location: post_path(@post) #= render_location
-        render action: "edit" #= render_action
+        render :show, location: post_path(@post)
+        render action: "edit"
         render "tags/show"
-        render template: "tags/show" #= render_template
-        render "/srv/page" #= render_template
-        render :show, formats: :json #= render_formats
-        render xml: @post.to_xml #= render_kind
-        render layout: false #= render_nothing_named
-        render @post #= render_object
+        render template: "tags/show"
+        render "/srv/page" #= render_file
+        render file: "/srv/page" #= render_file
+        render inline: "<%= 1 %>" #= render_inline
+        render :show, variants: :phone #= variant
+        render :show, handlers: :erb #= render_option
+        render :show, formats: :json
+        render xml: @post.to_xml
+        render layout: false
+        render @post
+        render PostComponent.new(@post) #= render_object
         render :show, notice: "Saved" #= render_option
-        render json: @post.errors #= render_errors
-        render json: @post #= render_json_value
+        render json: @post, only: [:id], root: true
+        render json: @post, serializer: PostSerializer #= render_option
+        render json: @post.errors
+        render json: @post
         render json: { id: @post.id }
-        render_to_string(:show) #= render_to_string
-        self.response_body = "" #= response_body
-        self.status = 404 #= response_status
-        head :ok, x_total: "3" #= head_header
+        render_to_string(:show)
+        render_to_body(:show) #= render_to_body
+        self.response_body = ""
+        self.status = 404
+        head :ok, x_total: "3"
       end
 
       def edit
-        response.headers["X-A"] = "1" #= response_header
-        headers["X-A"] = "1" #= response_header
+        response.headers["X-A"] = "1"
+        headers["X-A"] = "1"
         response.set_header("X-A", "1")
-        response.media_type #= response_method
+        response.media_type
+        response.headers.merge!("X-A" => "1")
+        response.headers.reverse_merge!("X-A" => "1") #= response_method
+        headers.update("X-A" => "1") #= response_method
+        response.request #= response_method
+        response.content_type = "text/csv"
+        response.content_type = :csv #= response_type
+        self.content_type = :csv
+        response.cache_control.replace(no_store: true)
         response.status = 201
         turbo_stream.refresh #= turbo_stream_action
         turbo_stream.replace("post", partial: "posts/post")
@@ -531,7 +566,9 @@ FILES = {
         head :bad_request
       rescue ActionController::UnfilteredParameters, ActiveModel::ForbiddenAttributesError
         head :bad_request
-      rescue ActionController::MissingFile #= http_error
+      rescue ActionController::MissingFile, ActionController::Redirecting::UnsafeRedirectError
+        head :bad_request
+      rescue ActionController::UrlGenerationError #= http_error
         head :bad_request
       rescue ActiveRecord::StatementInvalid #= database_error
         head :conflict
@@ -716,13 +753,13 @@ def draw(lines) = { "config/routes.rb" => "Rails.application.routes.draw do\n#{l
 test "both sides of a ternary are addresses" do
   found, = rules_in("app/controllers/a_controller.rb" => <<~'RUBY')
     class AController < ApplicationController
-      def a = redirect_to(@x ? "/" : params[:back])
-      def b = redirect_to(@x ? "/" : (@y ? "/b" : root_url))
+      def a = redirect_to(@x ? [:admin, Post] : params[:back])
+      def b = redirect_to(@x ? "/" : (@y ? "/b" : Post))
       def c = redirect_to(("/" if @x))
       def d = session.[]=()
     end
   RUBY
-  assert_equal ["2 controllers.redirect_unchecked", "3 controllers.redirect_url_host"], found.drop(1)
+  assert_equal ["2 controllers.polymorphic", "3 controllers.polymorphic"], found.drop(1)
 end
 
 test "a concern that uses itself, or others twice at every level, ends" do
@@ -773,7 +810,8 @@ test "the methods the scan knows are those the framework's objects have" do
   scan = Cybertrain::CLI::Port::ControllerScan
   { REQUEST_HAS: Cybertrain::Request, SESSION_HAS: Cybertrain::Session, FLASH_HAS: Cybertrain::Flash,
     COOKIES_HAVE: Cybertrain::CookieJar, PARAMS_HAS: Cybertrain::Params, FORMATS_HAVE: Cybertrain::MimeType,
-    ENV_HAS: Cybertrain::RequestEnv }.each do |list, type|
+    ENV_HAS: Cybertrain::RequestEnv, RESPONSE_HAS: Cybertrain::Response,
+    RESPONSE_HEADERS_HAVE: Cybertrain::ResponseHeaders }.each do |list, type|
     known = scan.const_get(list)
     assert_equal [list, []], [list, known - type.public_instance_methods]
     # A method added to one of them goes into its list, unless it is the
@@ -781,6 +819,9 @@ test "the methods the scan knows are those the framework's objects have" do
     puts "#{type} also has #{(type.public_instance_methods(false) - known - scan::OBJECT).sort.join(" ")}"
   end
   assert_equal [], Cybertrain::RequestEnv::SERVER_KEYS - scan::ENV_KEYS
+  formats = Cybertrain::Gen::AnswerScan::FORMAT_METHODS.map(&:to_sym)
+  assert_equal %i[matched_format matched_without_block], formats - scan::FORMATS
+  assert_equal [], scan::FORMATS - formats
 end
 
 Cybertrain::Test.run!

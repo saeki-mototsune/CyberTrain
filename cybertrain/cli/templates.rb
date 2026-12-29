@@ -1922,15 +1922,23 @@ module Cybertrain
         ctx request response params action_name rescued_exception session flash
         initialize process run_callback call_helper_method default_render view_assigns view_env
         controller_path controller_layout render_template render redirect_to head send_blob redirect_to_blob send_data fresh_when expires_in stream
+        send_file expires_now no_store must_understand http_cache_forever etag_text__cache validate__cache
+        file_type__file file_disposition__file
         run_action run_around run_one run_chain__callbacks write_as_text__callbacks run_before__callbacks run_around__callbacks
         run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
-        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
-        render_partial send_html string_keys json_body logger
+        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks log_replaced__callbacks replace_answer__callbacks
+        render_to_string answer__render deny__render helper_render__render html_in_layout__render layout_for__render
+        location_text__render once_only__render! partial_answer__render partial_format__render type_empty__render
+        headers status content_type media_type location response_body
+        json_body logger
         safe_redirect_path apply_validators validator_key validator_time strip_weak
-        respond_to head_not_acceptable send_rendered format_template_path apply_vary_accept
+        respond_to head_not_acceptable format_template_path apply_vary_accept
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
         authenticate_with_http_basic authenticate_or_request_with_http_basic request_http_basic_authentication
         http_basic_authenticate_or_request_with redirect_back redirect_back_or_to
+        url_for url_from polymorphic_path polymorphic_url url_base__routes lasting_urls__routes flash_type__redirect?
+        edit_polymorphic_path edit_polymorphic_url new_polymorphic_path new_polymorphic_url
+        address_path__redirect action_path__redirect redirect_text__redirect
         reset_session notice alert flash_text__flash
 
         apply_rate_limit rate_limit_key
@@ -2192,28 +2200,25 @@ module Cybertrain
             def create
               @#{s} = #{res.class_name}.new(#{s}_params)
               if @#{s}.save
-                flash[:notice] = "#{human} was successfully created."
-                redirect_to #{s}_path(@#{s}), status: :see_other
+                redirect_to @#{s}, notice: "#{human} was successfully created."
               else
-                render :new, status: :unprocessable_entity
+                render :new, status: :unprocessable_content
               end
             end
 
             # PATCH/PUT /#{p}/1
             def update
               if @#{s}.update(#{s}_params)
-                flash[:notice] = "#{human} was successfully updated."
-                redirect_to #{s}_path(@#{s}), status: :see_other
+                redirect_to @#{s}, notice: "#{human} was successfully updated.", status: :see_other
               else
-                render :edit, status: :unprocessable_entity
+                render :edit, status: :unprocessable_content
               end
             end
 
             # DELETE /#{p}/1
             def destroy
               @#{s}.destroy
-              flash[:notice] = "#{human} was successfully destroyed."
-              redirect_to #{res.index_helper}_path, status: :see_other
+              redirect_to #{res.index_helper}_path, notice: "#{human} was successfully destroyed.", status: :see_other
             end
 
             private

@@ -1,0 +1,113 @@
+ok   redirect_to takes a record, a list, a route's name, a path and a URL
+ok   redirect_to takes an action
+ok   redirect_to's status: and messages
+ok   a view reads the types add_flash_types added
+refused :back: redirect_to :back is gone from Rails: write redirect_back_or_to(root_path)
+refused nil: redirect_to takes a path or a URL as a String, a record or an action, got NilClass
+refused nothing: redirect_to takes a path or a URL as a String, a record or an action, got NilClass
+refused number: redirect_to takes a path or a URL as a String, a record or an action, got Integer
+refused empty list: redirect_to takes a path or a URL as a String, a record or an action, got Array
+refused option: redirect_to has no option success: (for a message, flash: { success: ... } or add_flash_types :success; for a parameter of the page, success: in its path helper)
+refused flash text: redirect_to's flash: is a Hash, flash: { error: "..." }
+refused no route: No route goes to redirects#nope
+refused no segment: No route goes to redirects#file without its segments (path:)
+refused trailing: a path or URL helper has no option trailing_slash: here (no route ends in one); for a query parameter write params: { trailing_slash: ... }
+ok   what redirect_to refuses says what to write
+ok   redirect_to goes to no other host unless allow_other_host: true
+ok   allow_other_host: true sends no line break and no bare word either
+ok   redirect_to goes to this host, whatever its port, scheme or letters
+ok   a Host header that is no name makes no host this one
+ok   url_from takes text alone
+ok   redirect_back_or_to takes redirect_to's options
+http://example.test:3000/posts/5
+http://example.test:3000/admin/posts/5
+http://example.test:3000/redirects
+/redirects
+/as/is
+http://example.test:3000/redirects
+https://h.test:8080/redirects
+/posts/5.json
+http://example.test:3000/admin/posts/5
+/posts?page=1
+http://example.test:3000/posts/5
+/posts/5
+http://example.test:81/posts/5?a=1
+http://example.test:3000/posts/5
+/posts/5
+/users/3/redirects/3
+http://example.test:3000/users/3/redirects/3
+/posts/5
+/users/3/redirects/9?page=2
+/admin/posts/5
+http://example.test:3000/posts/5#c
+/posts
+https://x.test:3000/posts/5
+ok   url_for, polymorphic_url and a *_url answer the request's host in a controller and a view
+https://req.example:4000/posts/5
+http://req.example:81/posts/5
+http://x.example:4000/posts/5
+http://x.example:9/posts/5?page=2#c
+/posts/5
+//req.example:4000/posts/5
+https://help.example/
+http://x.example:4000/redirects
+/redirects
+/redirects?status=open
+http://req.example:4000/redirects.json
+/posts/5/edit
+/posts/5/comments/new?page=1
+https://req.example:4000/admin/posts/5/edit
+/posts/new
+ok   a template's *_url changes the request's own address, not the default one
+<a href="/redirects?a=1">a</a>
+<form class="button_to" method="post" action="/redirects?a=1"><button type="submit">a</button></form>
+<form action="/redirects?a=1" method="post"></form>
+<a href="https://req.example:4000/redirects">a</a>
+/posts/5.json
+http://x.y:4000/posts/5
+<a href="http://x.y:4000/redirects">a</a>
+<a href="http://x.y:4000/redirects.json?page=2#c">a</a>
+<a href="http://x.y:4000/redirects">a</a>
+<a href="http://x.y:4000/redirects">a</a>
+<a href="http://req.example:81/redirects">a</a>
+https://req.example:4000/admin/posts/5/edit
+http://x.y:4000/redirects
+/redirects
+false
+<a href="/redirects?host=evil.example&amp;protocol=javascript">a</a>
+<a href="http://x.y:4000/redirects?host=evil.example">a</a>
+<a href="/redirects?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false">a</a>
+<a href="http://x.y:4000/redirects?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false">a</a>
+<a href="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1">a</a>
+<a href="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1">a</a>
+<form class="button_to" method="post" action="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1"><button type="submit">a</button></form>
+<form action="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1" method="post"></form>
+http://req.example:4000/posts/5?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false
+/posts/5?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false
+http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1
+ok   the Symbols of a Hash written in a template are the options of an address, a client's keys never
+ok   a segment of a path is no host
+ok   url_for keeps status:, which redirect_to alone takes out
+http://req.example:4000/posts?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+/posts?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+http://req.example:4000/posts/5?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+http://req.example:4000/posts/5/edit?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
+http://req.example:4000/redirects?host=evil.example&protocol=javascript&port=1&domain=x&page=2
+/redirects?host=evil.example&protocol=javascript&port=1&domain=x&page=2
+ok   a request's own parameters are query parameters of a helper, never its host
+/posts/5/edit
+/admin/posts/5/edit.json
+/posts/new
+/posts/new
+/posts/5/comments/new?page=1
+https://req.example:4000/posts/5/edit
+http://req.example:4000/posts/new
+/posts/5/edit
+http://req.example:4000/posts/5/comments/new#c
+ok   edit_polymorphic_path, new_polymorphic_path and action:
+ok   port:, a page's own scheme and options that ask for nothing
+ok   bytes that are no text are no host of this site
+ok   a cached fragment, and what answers no request, keep Cybertrain.url_root
+ok   a Host header that is no name is in no URL
+ok   Cybertrain.url_root, once set, is every URL's, and its host this application's
+23 tests, 348 assertions, 0 failures

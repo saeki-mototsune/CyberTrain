@@ -447,9 +447,9 @@ class ArticlesController < ApplicationController
   def create
     @article = Article.new(article_params)
     if @article.save
-      redirect_to article_path(@article), status: :see_other
+      redirect_to @article, notice: "Article was created."
     else
-      render :new, status: :unprocessable_entity
+      render :new, status: :unprocessable_content
     end
   end
 end
@@ -573,9 +573,8 @@ earlier writes. `--full` prints everything the report cuts.
   CYBERTRAIN_TEST_CLOCK=1`, and pass its address as `--url`. That one uses the
   files and the mail server it is set up with.
 - Only the database is copied: files that Active Storage keeps are not.
-- Links that `*_url` writes start with `Cybertrain.url_root`,
-  `http://localhost:3000` unless the application sets it. Recorded on another
-  port, they differ.
+- When the application sets `Cybertrain.url_root`, every link that `*_url`
+  writes starts with it. Recorded on another host or port, they differ.
 - A request that Rails refused for its CSRF token is not sent, as the test
   environment does not ask for one. Leave it out of the recording when your
   application handles the refusal itself (`rescue_from`, `:null_session`).

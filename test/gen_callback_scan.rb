@@ -91,7 +91,7 @@ test "a name gen cannot see is refused with its line and what to write" do
   assert_includes refusal_of("  public_send :rescue_from, Gone, with: :a\n"), "2: #{sent}"
   assert_includes refusal_of("  before_action :a, if: CHECK\n"), "2: if: of before_action takes a method's name as a Symbol, a lambda"
   assert_includes refusal_of("  before_action :a, unless: \"b?\"\n"), "2: unless: of before_action takes"
-  assert_includes refusal_of("  etag { user.id }\n"), "2: etag in a controller's class body is not supported"
+  assert_includes refusal_of("  etag user.id\n"), "2: etag takes a block: etag { current_user&.id }"
   assert_includes refusal_of("  before_action :a; skip_before_action :b\n"), "2: gen reads skip_before_action only at the start"
 end
 

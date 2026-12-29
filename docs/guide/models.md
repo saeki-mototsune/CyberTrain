@@ -834,7 +834,7 @@ messages name what to write:
 | `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`, or `to_a.group_by(&:state)` for the records |
 | `group(:state).recent` (no such method) | the scope first: `recent.group(:state)` |
-| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
 | `articles.lazy`, `to_set`, `load`, `reload` (no such method) | [The records as a list](#the-records-as-a-list) |
 
 ## Scopes

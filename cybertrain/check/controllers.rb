@@ -166,6 +166,15 @@ module Cybertrain
         Callback.new(nil, nil, nil, only, except, nil).applies?(action) != false
       end
 
+      # Whether an `add_flash_types` line of a controller may name it: a view
+      # reads such a message by its name. true too when a line is not literal.
+      def flash_type?(name)
+        @flash_types ||= @all.flat_map { |controller| declarations(controller) }.uniq
+                             .select { |declared| declared.name == :add_flash_types }
+                             .flat_map { |declared| declared.arguments.map { |node| Classes.literal(node) } }.uniq
+        @flash_types.include?(name) || @flash_types.include?(nil)
+      end
+
       # The helper methods (`helper_method :x`) a controller answers its
       # templates, by name, each with the signature gen checks a call by:
       # Hash{String => Gen::HelperDef}. nil for one gen did not read.

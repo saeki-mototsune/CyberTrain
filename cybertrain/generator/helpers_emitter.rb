@@ -23,6 +23,8 @@ module Cybertrain
         out << "  include ::Gen::UrlHelpers\n"
         modules.each { |m| out << "  include ::#{m.name}\n" }
         out << "\n"
+        out << "  def url_base__routes = request_base__routes\n"
+        out << "\n"
         out << "  def app_helper_call(name, args, kwargs, block, interp, env)\n"
         defs = HelperScan.no_helper_defs
         modules.each { |m| m.defs.each { |d| defs << d } }

@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: cfcf4fc64aa1172406bd81027053013bf8235dacea09e892f4e5a8b1fe3fd11e
+source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
 ---
 # Modèles et base de données
 
@@ -888,7 +888,7 @@ la plupart des messages disent quoi écrire&nbsp;:
 | `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`, ou `to_a.group_by(&:state)` pour les enregistrements |
 | `group(:state).recent` (cette méthode n’existe pas) | le scope d’abord&nbsp;: `recent.group(:state)` |
-| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
 | `articles.lazy`, `to_set`, `load`, `reload` (ces méthodes n’existent pas) | [Les enregistrements comme une liste](#the-records-as-a-list) |
 
 ## Scopes

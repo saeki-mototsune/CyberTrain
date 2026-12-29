@@ -32,6 +32,9 @@ Cybertrain::Routes.draw do
   resources :form_kids, only: [:new, :create]
   resources :old_forms, only: [:new]
   resources :hooks, only: [:create]
+  get "/etags", to: "etags#index"
+  get "/etags/bare", to: "etags#bare"
+  get "/etag_kids", to: "etag_kids#index"
   %w[opened opened_every opened_some opened_else opened_none].each do |name|
     get "/#{name}", to: "#{name}#index"
     get "/#{name}/show", to: "#{name}#show"

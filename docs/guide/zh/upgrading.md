@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 3de609808de893c8fa012e9814221c5521048dff9a30d1454c58a374bee304f0
+source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
 ---
 # 升级
 
@@ -290,9 +290,33 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **块以控制器自身的身份运行。** 只写名称来调用类方法的块需要改为 `self.class.per_page`。`{ |c| c.do_thing }` 的行为与以前相同。
 - **只有一个参数的 `rescue_from` 块得到的是错误**，而不是控制器。`{ |c, e| ... }` 的行为与以前相同。`with:` 指定的方法如果有参数，也会得到错误。
 - concern 的 `class_methods` 中声明回调的方法以前不起作用，现在会在调用它的控制器中声明这些回调。请确认这是你想要的。
-- gen 现在会拒绝以前略过的写法：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、既不是 Symbol 也不是 lambda 的 `if:`、类体中的 `etag`、concern 中写在 `included do` 之外的声明，以及没有相应方法的 `layout :name` 和 `allow_browser block: :name`。请逐个写出名称，或写成方法。
+- gen 现在会拒绝以前略过的写法：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、既不是 Symbol 也不是 lambda 的 `if:`、既没有块也没有方法名的 `etag`、concern 中写在 `included do` 之外的声明，以及没有相应方法的 `layout :name` 和 `allow_browser block: :name`。请逐个写出名称，或写成方法。
 - `def new_action` 仍然有效。不要在一个类中同时定义它和 `def new`，也不要自己定义 `verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?` 或 `verified_request?`：没有代码会调用它们，所以 gen 会拒绝。
 - `ActionController` 和 `Rails` 现在是框架的模块。如果你自己的类或模块用了其中的名称，请改名。
+
+### 从 0.6.1：动作的响应
+
+`render`、`redirect_to`、`head`、`fresh_when`、`send_file` 和 URL 辅助方法现在接受与 Rails 中相同的写法（[响应](requests.md#answering)）。迁移之后请运行 `cybertrain check`：凡是从代码行能看出的，它会找出以下各项中的跨主机重定向、第二次响应，以及会放行所有人的防护。其余的请自己查找。
+
+<!-- list: points -->
+- **重定向到其他主机会抛出** `ActionController::Redirecting::UnsafeRedirectError`，既不是路径也不是 URL 的文本也是如此。本来就要离开网站的重定向（例如去支付页面）请加上 `allow_other_host: true`。
+- **使用 cybertrain-oauth 的应用也需要这个选项**，否则每次登录都会抛出异常。这一行是生成器写进你的应用的，所以请手动添加：在 `app/controllers/oauth_controller.rb` 中，给带有 `authorize_url_for` 的 `redirect_to` 在 `status: :see_other` 旁边加上 `allow_other_host: true`。
+- **第二次响应会抛出 `AbstractController::DoubleRenderError`**；以前它会取代第一次。请在第一次之后写 `return`。如果 `rescue_from` 处理器要替已经渲染过的动作响应，请在它自己的 `render` 之前写 `self.response_body = nil`。
+- **做出响应的方法返回 true**：`render`、`redirect_to`、`head` 等以前返回 nil。如果 `require_admin` 以 `redirect_to` 结尾，那么对于被它拒绝的访问者，`return unless require_admin` 现在会继续执行。请让该方法以 `false` 结尾，或者先写 `require_admin`，再写 `return if performed?`。`cybertrain check` 会发出警告（`answer-is-true`）。
+- **没有 `respond_to` 时，`render :name` 和 `render partial:` 也遵循请求的格式。** 如果 `show.html.erb` 旁边有 `show.json.erb`，对 JSON 请求，`render :show` 会用后者响应；以前是页面。写 `formats: :html` 则仍是页面。
+- **`render json:` 中的时间写作 `2026-01-02T03:04:05.000Z`**；以前在 Hash 中是 `2026-01-02 03:04:05 UTC`。请告知使用你的 API 的人。
+- **模型自己的 `as_json` 会在更多地方使用**：框架的 `to_json`（`user.to_json`）和 `include:` 中的记录都会用它；以前两者都读取列。如果 API 依赖你的 `as_json` 省去的列，那里不再有这一列。
+- **没有设置 `Cybertrain.url_root` 时，动作和页面中的 `*_url` 以请求的主机开头**；以前以 `http://localhost:3000` 开头。这个主机是客户端发送的，所以在生产环境中请设置 `Cybertrain.url_root` 或 `CYBERTRAIN_HOSTS`。在集成测试中，这个主机是 `www.example.com`。
+- **`redirect_back` 比较主机时不看端口。** 同一主机其他端口上的 `Referer` 现在也会被跟随。
+- **对 `/x.md` 的请求，格式是 `:md`**；以前是未知格式。
+- **`format.json { render plain: text }` 以 `application/json` 发送**，其他格式同理；以前是 `text/plain`。在 `format.xml` 和 `format.svg` 中，把客户端写的内容交给 `render xml:` 或 `render body:` 之前请先转义。
+- **`host:`、`protocol:`、`port:`、`only_path:` 和 `params:` 现在是 URL 辅助方法的选项**；以前它们被写进查询字符串。需要这种名称的参数时，请写 `params: { host: "x" }`。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:` 和 `script_name:` 会抛出异常。
+- **String 键是查询参数**：`posts_path("format" => "json")` 是 `/posts?format=json`；以前是 `/posts.json`。`direct` 和 `resolve` 的块以及你自己的解析器得到的是 Symbol 键。
+- **在 `render` 之前设置的状态码和内容类型会保留**；以前 `render` 会写入 200 和它自己的类型。`head :no_content` 不发送 `Content-Type`。
+- **`response.headers` 是一个对象，不是 Hash。** 它可以像 Hash 一样读写，且不区分大小写。需要 Hash 的地方请调用 `to_h`。
+- **记录的 ETag 会改变一次**，因此客户端会把每个页面重新加载一次。现在 `updated_at` 精确到微秒。
+- **没有 `type:` 的 `send_data` 从文件名得出类型**；以前是 `application/octet-stream`。`expires_in` 之后的 `fresh_when public: true` 现在是 public，以前是 private。
+- gen 会拒绝没有代码调用的 `def default_url_options`、`response.content_type = :json`（请写 `self.content_type = :json`）、Rails 没有注册的 `format.`，以及 `response.stream`。它也不允许把 `polymorphic_path`、`polymorphic_url` 及其 `edit_`、`new_` 形式用作你自己的辅助方法名称。
 
 ### 从 0.6.1：params、会话、cookie 与请求
 
@@ -404,7 +428,7 @@ visible(articles)             # 不会被报告
 - **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。`select` 多列之后的 `distinct.count` 会抛出异常：请写 `count(:all)`。
 - **relation 的 `==` 比较记录**：与另一个 relation 或 Array 比较记录及其顺序，并加载它们。以前只有同一个对象才为 true：要那样比较请写 `equal?`。
 - **b 连接了 a 没有连接的表时，`a.or(b)` 会抛出异常**，与 Rails 一样。以前会在没有该连接的情况下，把 b 的条件用于 a 的行。请在两边都写上连接。
-- **Hash 或 Array 中的记录或 relation 在 `to_json` 时会抛出异常**：`{ article: @article }.to_json`。请写 `{ article: @article.as_json }`，有不该显示的列时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
+- **Hash 或 Array 中的记录或 relation 在 `to_json` 和 `JSON.generate` 时会抛出异常**：`{ article: @article }.to_json`。请写会将其写出的 `render json: { article: @article }`，或写 `{ article: @article.as_json }.to_json`，有不该显示的列时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
 - **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
 - **模板中 Hash 的 `select` 和 `reject` 保留原来的键**；以前每个键都变成 String。查找时（`counts[article.id]`），先按键的原样、再按其文本查找。
 

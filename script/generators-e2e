@@ -35,7 +35,7 @@
 # gen/ fresh. The built binary is then migrated and served on a free port,
 # and the post scaffold's attachment taken through it as a browser would:
 # the form is multipart with the file input; a POST with the form's CSRF
-# token and cookie is a 303 to the new post, one without the token a 403;
+# token and cookie is a 302 to the new post, one without the token a 403;
 # the download is the same bytes with the headers send_blob sets
 # (content-type, nosniff, a sandboxing CSP, content-disposition); a post
 # that does not exist has no file; the file is under storage/uploads.
@@ -251,7 +251,7 @@ cookie=$(grep -i '^set-cookie:' "$WORK/new.h" | sed 's/^[^:]*: *//; s/;.*//' | h
 [ -n "$cookie" ] || fail "GET /posts/new: no session cookie"
 token=$(sed -n 's/.*name="authenticity_token" value="\([0-9a-f]*\)".*/\1/p' "$WORK/new.html" | head -n 1)
 [ -n "$token" ] || fail "GET /posts/new: no authenticity_token"
-expect_equal "POST /posts (multipart, with the token)" "303 $base/posts/1" \
+expect_equal "POST /posts (multipart, with the token)" "302 $base/posts/1" \
   "$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -b "$cookie" \
      -F "authenticity_token=$token" -F "post[title]=Hello" -F "post[cover]=@$PIXEL;type=image/png" "$base/posts")"
 # Without the token the multipart form is refused like any other.

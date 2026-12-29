@@ -1,0 +1,26 @@
+<%= link_to "a", { action: :index, params: { a: 1 } } %>
+<%= button_to "a", { action: :index, params: { a: 1 } } %>
+<%= form_with(url: { action: :index, params: { a: 1 } }) do |f| %><% end %>
+<%= link_to "a", { action: :index, protocol: "https", only_path: false } %>
+<%= polymorphic_path(@post, { format: :json }) %>
+<%= polymorphic_url(@post, { host: "x.y" }) %>
+<%= link_to "a", { action: :index, host: "x.y" } %>
+<%= link_to "a", { :action => :index, :host => "x.y", page: 2, format: :json, anchor: "c" } %>
+<%= link_to "a", true ? { action: :index, host: "x.y" } : @post %>
+<%= link_to_if true, "a", { action: :index, host: "x.y" } %>
+<%= link_to_unless false, "a", { action: :index, port: 81, only_path: false } %>
+<%= edit_polymorphic_url([:admin, @post], { protocol: "https" }) %>
+<%= url_for({ action: :index, host: "x.y", only_path: nil }) %>
+<%= url_for({ action: :index, host: nil }) %>
+<%= current_page?({ action: :index }) %>
+<%= link_to "a", { "action" => "index", "host" => "evil.example", "protocol" => "javascript" } %>
+<%= link_to "a", { action: :index, "host" => "evil.example", host: "x.y" } %>
+<%= link_to "a", { action: :index, params: @asked } %>
+<%= link_to "a", { action: :index, host: "x.y", params: @asked } %>
+<%= link_to "a", @asked %>
+<%= link_to "a", @asked || { action: :index } %>
+<%= button_to "a", @asked %>
+<%= form_with(url: @asked) do |f| %><% end %>
+<%= polymorphic_url(@post, @asked) %>
+<%= polymorphic_path(@post, @asked) %>
+<%= url_for(@asked) %>

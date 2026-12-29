@@ -6,46 +6,43 @@
 # Controller is the facade (`fresh_when`, `stale?`, `expires_in`, and the
 # Vary it adds when it renders, D159); it hands its request and response here
 # and answers the 304 itself. Nothing in this file names a controller, a
-# callback or a template (docs/design.md D70).
+# callback or a template (docs/design.md D70). What an ETag stands for is
+# EtagKey's (cybertrain/etag_key.rb).
 #
 # Module functions over a Request and a Response, with names of this
 # module's own (spikes/NOTES.md rules 10, 34, 41).
 require "digest"
-require "cybertrain/assets"
+require "cybertrain/cache_control"
+require "cybertrain/clock"
 require "cybertrain/http/request"
+require "cybertrain/key"
 require "cybertrain/request_format"
-require "cybertrain/generator/inflector"
 
 module Cybertrain
   # @api private
   module HttpCache
-    # Sets the ETag, Last-Modified and (unless one is already set, by
-    # {.lifetime}) Cache-Control headers of fresh_when and stale?.
+    # Sets the ETag and Last-Modified headers of fresh_when and stale?.
     # @param request [Request]
     # @param response [Response]
-    # @param etag [String, Model, nil]
-    # @param last_modified [Time, nil]
-    # @param public [Boolean] let shared caches store it
+    # @param key [String] the text the ETag stands for, "" for no ETag
+    # @param strong [Boolean] an ETag without `W/`
+    # @param build [String] the build digest, "" to leave it out
+    # @param stamp [Integer] the Last-Modified in epoch seconds, -1 for none
     # @param html_fallback [Boolean] whether the request, of another format,
     #   is also answered in HTML when the action has nothing for its own
     #   (Rendering.accepts_html?, which the caller asks: this file names
     #   no template)
     # @return [nil]
-    # @raise [ArgumentError] for an `etag` that is neither a String nor a record
-    def self.set_validators(request, response, etag, last_modified, public, html_fallback)
-      key = etag_key(etag)
+    def self.set_validators(request, response, key, strong, build, stamp, html_fallback)
       unless key.empty?
         # The representation and the build digest too (see
         # Controller#fresh_when): "\0" never occurs in a format or a hex
         # digest, so the parts cannot run together.
-        keyed = "#{key}\0#{representation(request.format_symbol__request, html_fallback)}\0#{Assets.build_digest}"
-        response.set_header("ETag", "W/\"#{Digest::SHA256.hexdigest(keyed).byteslice(0, 32)}\"")
+        keyed = "#{key}\0#{representation(request.format_symbol__request, html_fallback)}\0#{build}"
+        tag = "\"#{Digest::SHA256.hexdigest(keyed).byteslice(0, 32)}\""
+        response.set_header("ETag", strong ? tag : "W/#{tag}")
       end
-      stamp = modified_stamp(last_modified)
       response.set_header("Last-Modified", Request.http_date(Time.at(stamp).utc)) if stamp >= 0
-      if response.header("Cache-Control").nil?
-        response.set_header("Cache-Control", public ? "max-age=0, public, must-revalidate" : "max-age=0, private, must-revalidate")
-      end
       nil
     end
 
@@ -76,13 +73,32 @@ module Cybertrain
       stamp >= 0 && stamp <= since
     end
 
-    # `Cache-Control: max-age=<seconds>, private` (`public` when asked).
+    # What expires_in says: its options are the directives, any other name one
+    # more of them, as text (`"s-maxage": 60`). A Date too, which a cache
+    # counts the age from.
     # @param response [Response]
     # @param seconds [Integer]
-    # @param public [Boolean]
+    # @param options [Hash{Symbol, String => Object}]
     # @return [nil]
-    def self.lifetime(response, seconds, public)
-      response.set_header("Cache-Control", "max-age=#{seconds.to_i}, #{public ? "public" : "private"}")
+    def self.lifetime(response, seconds, options)
+      said = { "max_age" => [seconds, nil, true][0], "public" => nil, "must_revalidate" => nil,
+               "stale_while_revalidate" => nil, "stale_if_error" => nil, "immutable" => nil }
+      extras = Array.new(0) { "" }
+      options.each do |key, value|
+        name = Key.string_of(key)
+        if name == "private"
+          next
+        elsif name != "max_age" && said.key?(name)
+          said[name] = value
+        else
+          extras << "#{name}=#{value}"
+        end
+      end
+      control = response.cache_control
+      control.delete(:no_store)
+      control.merge!(said)
+      control[:extras] = extras
+      response.set_header("Date", Request.http_date(Clock.now)) if response.header("Date").nil?
       nil
     end
 
@@ -134,31 +150,6 @@ module Cybertrain
     # @return [String]
     def self.representation(format, html_fallback)
       html_fallback ? "#{format}+html" : "#{format}"
-    end
-
-    # The text an ETag is made from: a String as given, a record as
-    # "posts/1-<updated_at epoch>", "" for nil; anything else is an
-    # ArgumentError.
-    def self.etag_key(value)
-      case value
-      when String then value.to_s
-      when nil then ""
-      when Model
-        name = Inflector.pluralize(Inflector.underscore(value.model_name))
-        at = Cast.time_or_nil(value.read_attribute(:updated_at))
-        at.nil? ? "#{name}/#{value.to_param}" : "#{name}/#{value.to_param}-#{at.to_i}"
-      else
-        message = "etag: must be a String or a record, got #{value.class}"
-        raise ArgumentError, message
-      end
-    end
-
-    # A Last-Modified value as epoch seconds, -1 for none.
-    def self.modified_stamp(value)
-      case value
-      when Time then value.to_i
-      else -1
-      end
     end
 
     # Whether the If-None-Match list is, or has an entry, `*`: an entry

@@ -572,7 +572,7 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   them in the controller that calls them. See that you want them.
 - gen refuses what it passed over before: `before_action(*NAMES)`,
   `before_action(&:check)`, `send(:before_action, ...)`, an `if:` that is no
-  Symbol or lambda, `etag` in the class body, a concern's declaration outside
+  Symbol or lambda, `etag` with neither a block nor a method's name, a concern's declaration outside
   `included do`, and a `layout :name` or `allow_browser block: :name` with no
   such method. Write the names out, or a method.
 - `def new_action` stays valid. Do not define both it and `def new` in a class,
@@ -581,6 +581,75 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   them, since nothing calls them.
 - `ActionController` and `Rails` are modules of the framework now. Rename a
   class or module of your own with one of these names.
+
+### From 0.6.1: what an action answers with
+
+`render`, `redirect_to`, `head`, `fresh_when`, `send_file` and the URL helpers
+take what they take in Rails ([Answering](requests.md#answering)). Run
+`cybertrain check` after the move: where the lines show them, it finds a
+redirect to another host, a second answer and a guard that lets everyone on.
+Look for the others yourself.
+
+<!-- list: points -->
+- **A redirect to another host raises**
+  `ActionController::Redirecting::UnsafeRedirectError`, and so does text that is
+  neither a path nor a URL. Add `allow_other_host: true` where the redirect is
+  meant to leave the site, as to a payment page.
+- **An application with cybertrain-oauth needs that option too**, or every
+  sign-in raises. The generator wrote the line into your application, so add it
+  by hand: in `app/controllers/oauth_controller.rb`, the `redirect_to` with
+  `authorize_url_for` gets `allow_other_host: true` beside `status: :see_other`.
+- **A second answer raises `AbstractController::DoubleRenderError`**; it replaced
+  the first. Write `return` after the first. A `rescue_from` handler that
+  answers for an action which had rendered writes `self.response_body = nil`
+  before its own `render`.
+- **What answers is true**: `render`, `redirect_to`, `head` and the others
+  answered nil. `return unless require_admin` goes on now for the visitor whom
+  `require_admin` turned away, if that method ends in `redirect_to`. Let it end
+  in `false`, or write `require_admin` and then `return if performed?`.
+  `cybertrain check` warns (`answer-is-true`).
+- **`render :name` and `render partial:` follow the request's format** without a
+  `respond_to` too. With `show.json.erb` beside `show.html.erb`, `render :show`
+  answers a request for JSON with the first; it was the page. `formats: :html`
+  keeps the page.
+- **A time in `render json:` is written `2026-01-02T03:04:05.000Z`**; in a Hash
+  it was `2026-01-02 03:04:05 UTC`. Tell those who read your API.
+- **A model's own `as_json` is used more often**: by the `to_json` of the
+  framework, `user.to_json`, and for a record in an `include:`, which both read
+  the columns. An API that relied on a column your `as_json` leaves out no longer
+  has it there.
+- **`*_url` in an action and in a page starts with the request's host** while
+  `Cybertrain.url_root` is not set; it started with `http://localhost:3000`. In
+  production set `Cybertrain.url_root`, or `CYBERTRAIN_HOSTS`, since the host is
+  what the client sent. In an integration test the
+  host is `www.example.com`.
+- **`redirect_back` compares the host without the port.** A `Referer` on another
+  port of the same host is followed now.
+- **A request for `/x.md` has the format `:md`**; it had none that is known.
+- **`format.json { render plain: text }` is sent as `application/json`**, and the
+  other formats likewise; it was `text/plain`. In `format.xml` and `format.svg`,
+  escape what a client wrote before `render xml:` or `render body:`.
+- **`host:`, `protocol:`, `port:`, `only_path:` and `params:` are options of the
+  URL helpers**; they were written into the query. For a parameter with such a
+  name write `params: { host: "x" }`. `subdomain:`, `domain:`, `tld_length:`,
+  `trailing_slash:` and `script_name:` raise.
+- **A String key is a query parameter**: `posts_path("format" => "json")` is
+  `/posts?format=json`; it was `/posts.json`. A `direct` or `resolve` block and a
+  resolver of your own get Symbol keys.
+- **A status or a content type set before `render` stays**; `render` put 200 and
+  its own type there. `head :no_content` sends no `Content-Type`.
+- **`response.headers` is an object, no Hash.** It reads and writes as one, in
+  any case. Where you need a Hash, call `to_h`.
+- **The ETag of a record changes once**, so clients load each page anew once. It
+  now counts `updated_at` to the microsecond.
+- **`send_data` without `type:` takes the type from the filename**; it was
+  `application/octet-stream`. `expires_in` followed by
+  `fresh_when public: true` is public now, and private before.
+- gen refuses `def default_url_options` that nothing calls,
+  `response.content_type = :json` (write `self.content_type = :json`), a
+  `format.` that Rails does not register, and `response.stream`. It refuses
+  `polymorphic_path`, `polymorphic_url` and their `edit_` and `new_` forms as
+  names of your own helpers too.
 
 ### From 0.6.1: params, session, cookies and the request
 
@@ -892,10 +961,11 @@ work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
   that, write `equal?`.
 - **`a.or(b)` raises when b joins what a does not**, as in Rails. It put b's
   conditions on a's rows without the join. Write the joins on both.
-- **A record or a relation inside a Hash or an Array raises in `to_json`**:
-  `{ article: @article }.to_json`. Write `{ article: @article.as_json }`, with
-  `only:` or `except:` where a column must not be shown
-  ([Formats and `respond_to`](requests.md#formats-and-respond_to)).
+- **A record or a relation inside a Hash or an Array raises in `to_json`**, and in
+  `JSON.generate`: `{ article: @article }.to_json`. Write
+  `render json: { article: @article }`, which writes it, or
+  `{ article: @article.as_json }.to_json`, with `only:` or `except:` where a column
+  must not be shown ([Formats and `respond_to`](requests.md#formats-and-respond_to)).
 - **Two records of the same row are the same** as keys of a Hash and for `uniq`,
   `-`, `&` and `|`, as they were for `==`. Where each copy counts, write
   `uniq(&:object_id)` or `{}.compare_by_identity`.

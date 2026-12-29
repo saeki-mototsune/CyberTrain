@@ -142,6 +142,7 @@ module Cybertrain
         ["Cybertrain::DB::Deadlock", "db/error"],
         ["Cybertrain::DB::LockTimeout", "db/error"],
         ["Cybertrain::DB::ConnectionLost", "db/error"],
+        ["Cybertrain::DoubleRenderError", "controller"],
         ["Cybertrain::Encryptor::Error", "encryptor"],
         ["Cybertrain::ForbiddenAttributesError", "permitted_params"],
         ["Cybertrain::HttpClient::Error", "http_client"],
@@ -167,6 +168,7 @@ module Cybertrain
         ["Cybertrain::Migration::IrreversibleMigration", "migration"],
         ["Cybertrain::MalformedInput", "model"],
         ["Cybertrain::MissingAttributeError", "model"],
+        ["Cybertrain::MissingFile", "controller"],
         ["Cybertrain::MissingTemplate", "rendering"],
         ["Cybertrain::MultipartHeaderTooLarge", "http/multipart_form"],
         ["Cybertrain::MultipartMalformed", "http/multipart_form"],
@@ -207,6 +209,7 @@ module Cybertrain
         ["Cybertrain::UnknownAttributeError", "model"],
         ["Cybertrain::UnknownCallback", "controller"],
         ["Cybertrain::UnknownFormat", "controller"],
+        ["Cybertrain::UnsafeRedirectError", "redirect_target"],
         ["Cybertrain::UnsupportedMediaType", "http/multipart_form"],
         ["Cybertrain::Views::NoRoutes", "views"],
         ["Cybertrain::Views::OutsideRequest", "template/interpreter"],
@@ -243,8 +246,8 @@ module Cybertrain
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
         "migration", "model", "model/secure_password", "pagination", "params", "permitted_params",
-        "relation/finders",
-        "rendering", "session", "stale_object_error", "template/ast", "template/engine", "template/interpreter",
+        "redirect_target", "relation/finders", "rendering", "session", "stale_object_error",
+        "template/ast", "template/engine", "template/interpreter",
         "validator", "views"
       ]
 

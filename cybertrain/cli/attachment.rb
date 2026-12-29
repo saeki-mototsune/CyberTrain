@@ -1224,7 +1224,7 @@ module Cybertrain
           assert_difference(-> { <<Model>>.count }, 1) do
             create_<<model>>(fixture_file_upload("<<field>>.png", "image/png"))
           end
-          assert_response :see_other
+          assert_response :redirect
           record = <<Model>>.last
           assert record.<<field>>_attached?
           assert_equal "<<field>>.png", record.<<field>>_filename
@@ -1251,10 +1251,10 @@ module Cybertrain
         test "HTML and SVG bytes are refused even when named .png and declared image/png" do
           assert_no_difference(-> { <<Model>>.count }) do
             create_<<model>>(file_named("x.png", "image/png", HTML_BYTES))
-            assert_response :unprocessable_entity
+            assert_response :unprocessable_content
             assert_includes response.body, "<<Field>> must be a PNG, JPEG, GIF or WebP image"
             create_<<model>>(file_named("logo.png", "image/png", SVG_BYTES))
-            assert_response :unprocessable_entity
+            assert_response :unprocessable_content
           end
           assert_equal 0, Dir.glob("tmp/test_uploads/*/*").size
         end
@@ -1264,7 +1264,7 @@ module Cybertrain
       TEST_ANY_TYPE = <<~'RUBY'
         test "any file is accepted, stored as a download and never served inline" do
           create_<<model>>(file_named("page.html", "text/html", HTML_BYTES))
-          assert_response :see_other
+          assert_response :redirect
           record = <<Model>>.last
           assert_equal "application/octet-stream", record.<<field>>_content_type
           get "/<<plural>>/#{record.id}/<<field>>"
@@ -1285,13 +1285,13 @@ module Cybertrain
           assert_no_difference(-> { <<Model>>.count }) do
             create_<<model>>(file_named("big.png", "image/png", big))
           end
-          assert_response :unprocessable_entity
+          assert_response :unprocessable_content
           assert_includes response.body, "<<Field>> is too large (maximum is 2 MB)"
         end
 
         test "the client's filename is a display name: it never reaches the disk path" do
           create_<<model>>(file_named("../../evil.png", "image/png", PNG_BYTES))
-          assert_response :see_other
+          assert_response :redirect
           record = <<Model>>.last
           assert_equal "evil.png", record.<<field>>_filename
           key = record.<<field>>_key
@@ -1309,7 +1309,7 @@ module Cybertrain
           record = <<Model>>.last
           old_key = record.<<field>>_key
           update_<<model>>(record, file_named("two.png", "image/png", PNG_BYTES))
-          assert_response :see_other
+          assert_response :redirect
           record = <<Model>>.find(record.id)
           new_key = record.<<field>>_key
           refute new_key == old_key, "the key changes with the file"
@@ -1319,7 +1319,7 @@ module Cybertrain
           assert_difference(-> { <<Model>>.count }, -1) do
             delete "/<<plural>>/#{record.id}"
           end
-          assert_response :see_other
+          assert_response :redirect
           refute Cybertrain::BlobStore.exist?(new_key), "the destroyed record's blob is deleted"
         end
 
@@ -1353,7 +1353,7 @@ module Cybertrain
           record = <<Model>>.last
           key = record.<<field>>_key
           update_<<model>>(record, file_named("", "application/octet-stream", ""))
-          assert_response :see_other
+          assert_response :redirect
           record = <<Model>>.find(record.id)
           assert_equal key, record.<<field>>_key
           assert Cybertrain::BlobStore.exist?(key)

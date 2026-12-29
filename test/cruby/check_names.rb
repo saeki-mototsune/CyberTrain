@@ -191,6 +191,15 @@ test "an option the helper does not read" do
   assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= link_to \"All\", articles_path, rel: \"x\" %>")
 end
 
+test "the host of an address, under a key written as text" do
+  app = show("<%= link_to \"All\", { controller: \"articles\", action: \"index\", \"host\" => \"a.example\" } %>")
+  assert_equal ["link_to takes \"host\" for a parameter of the page, ?host=..."], app.report.findings.map(&:message)
+  assert_equal ["write the key as a Symbol, host: ..."], app.report.findings.first.fixes.map(&:description)
+  assert_silent show("<%= link_to \"All\", { controller: \"articles\", action: \"index\", host: \"a.example\" } %>")
+  assert_silent show("<%= link_to \"All\", url_for(controller: \"articles\", action: \"index\", host: \"a.example\") %>" \
+                     "<%= link_to \"All\", { controller: \"articles\", action: \"index\", page: 2, anchor: \"x\" } %>")
+end
+
 test "what is said of an option holds where it runs" do
   source = "<p id=\"p\"><%= link_to \"All\", articles_path, rel: \"nofollow\", title: \"x\" %><%= pluralize(2, \"ox\", plural: \"oxen\") %></p>"
   app = show(source)

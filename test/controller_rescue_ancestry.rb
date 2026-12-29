@@ -153,6 +153,43 @@ test "exact: true takes its class and lets a subclass through" do
   assert_equal "plain runtime", msg
 end
 
+class RenderedController < Cybertrain::Controller
+  def controller_path = "rendered"
+  rescue_from StandardError, with: :oops
+  rescue_from Shop::Backordered, with: :again
+
+  def run_callback(name)
+    case name
+    when :oops then render(plain: "sorry", status: 500)
+    when :again then raise(rescued_exception)
+    else super
+    end
+  end
+
+  def half(kind)
+    render plain: "half"
+    Raising.raise_kind(kind)
+  end
+end
+
+test "the exception whose handler raises another is in the log" do
+  sink = StringIO.new
+  saved = Cybertrain.logger
+  Cybertrain.logger = Cybertrain::Logger.new(sink)
+  assert_raises("Cybertrain::DoubleRenderError") do
+    RenderedController.new(ctx).process(:half) { |x| x.half(:runtime) }
+  end
+  assert_includes sink.string, "ERROR RuntimeError: plain runtime (its rescue_from handler raised "
+  assert_includes sink.string, "DoubleRenderError, raised at "
+  assert_includes sink.string, "controller_rescue_ancestry.rb:"
+  # One that raises the same again has not hidden it.
+  sink = StringIO.new
+  Cybertrain.logger = Cybertrain::Logger.new(sink)
+  assert_raises("Shop::Backordered") { RenderedController.new(ctx).process(:half) { |x| x.half(:backordered) } }
+  assert_equal "", sink.string
+  Cybertrain.logger = saved
+end
+
 test "ExceptionLineage names a class's chain up to Exception" do
   assert_equal "Cybertrain::DB::UniqueViolation < Cybertrain::DB::Error < StandardError < Exception",
                Cybertrain::ExceptionLineage.chain_names(Cybertrain::DB::UniqueViolation).join(" < ")

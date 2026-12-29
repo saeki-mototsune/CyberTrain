@@ -2680,64 +2680,174 @@ module Cybertrain
     # argless method of the model), and `include:` adds each association
     # named, as JSON in turn: a belongs_to or has_one as an object (null
     # when there is none), a has_many as an array. `include:` takes a
-    # Symbol, an Array of Symbols, or a Hash of association names to the
-    # same options for that association (`include: { user: { only: [:id,
-    # :name] } }`). Names may be Symbols or Strings.
+    # Symbol, a Hash of association names to the same options for that
+    # association (`include: { user: { only: [:id, :name] } }`), or an Array
+    # of Symbols and such Hashes. Names may be Symbols or Strings. An empty
+    # `only:` of as_json itself is all columns, so that a model's own as_json
+    # may hand on its default `only: []`; in an `include:`, and in `render
+    # json:`, `only: []` is none, as in Rails.
     # @example
     #   message.as_json(only: [:id, :body], include: { user: { only: [:id, :name] } })
     #   # => {"id" => 1, "body" => "Hi", "user" => {"id" => 3, "name" => "Ann"}}
+    # @param options [Hash, nil] the options below as one Hash, for the `super(options.merge(...))` of a
+    #   model's own `def as_json(options = {})`; there `only: []` is none. With keywords beside it, both
+    #   hide and both add
     # @param only [Array<Symbol, String>, Symbol] columns to keep (all when empty)
     # @param except [Array<Symbol, String>, Symbol] columns to drop
     # @param methods [Array<Symbol, String>, Symbol] view methods to add
-    # @param include [Symbol, Array<Symbol>, Hash{Symbol => Hash}] associations to add
+    # @param include [Symbol, Array<Symbol, Hash>, Hash{Symbol => Hash}] associations to add
     # @return [Hash{String => Object}]
     # @raise [ArgumentError] for a method or an association the model does not have
     # @api public
-    def as_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
-                include: Model::NO_JSON_NAMES)
-      json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include)
+    def as_json(options = nil, only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES,
+                methods: Model::NO_JSON_NAMES, include: Model::NO_JSON_NAMES)
+      unless options.nil?
+        raise ArgumentError, "as_json takes a Hash of options, not #{options.class.name}" unless options.is_a?(Hash)
+
+        given = { only: only }
+        given[:except] = except
+        given[:methods] = methods
+        given[:include] = include
+        asked = Model.json_options__render(options, given)
+        return json_with(Model.json_only__render(asked[:only]), Model.json_names(asked[:except]),
+                         Model.json_names(asked[:methods]), asked[:include])
+      end
+
+      kept = Model.json_names(only)
+      # `super(only: only & [:id, :name])` with nothing left: no column, where
+      # `only:` was asked for. Without, it may be the model's own default.
+      kept << "" if kept.empty? && only.is_a?(Array) && !only.equal?(NO_JSON_NAMES) && json_only_asked__render?
+      json_with(kept, Model.json_names(except), Model.json_names(methods), include)
     end
 
-    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`
-    # (`render json: @article` raises, as inside another value); takes
-    # {#as_json}'s options, by name. A record inside a Hash or an
-    # Array goes in as its as_json: `{ article: @article.as_json }.to_json`.
-    # @param state [nil] what Ruby's json gives to a record it finds inside
-    #   another value, which raises
+    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
+    # takes {#as_json}'s options, as keywords or as a Hash, and asks the
+    # model's own as_json where there is one, as in Rails. What that holds is
+    # written as `render json:` writes it. A record inside a Hash or an Array
+    # goes in as its as_json, `{ article: @article.as_json }.to_json`, or by
+    # `render json: { article: @article }`.
     # @return [String]
-    # @raise [ArgumentError] for a record inside another value or given to
-    #   `render json:`, for the options in a Hash of their own, and for one
-    #   {#as_json} does not have
+    # @raise [ArgumentError] for a record inside another value that to_json or
+    #   JSON.generate writes, and for a keyword {#as_json} does not have
     # @api public
-    def to_json(state = nil, **options)
-      Model.check_json_options(state, options)
-      JSON.generate(json_with(Model.json_names(options[:only]), Model.json_names(options[:except]),
-                              Model.json_names(options[:methods]), options[:include]))
+    def to_json(options = nil, **given)
+      Model.check_json_state(options)
+      shown = json_asked__render(Model.json_options__render(options, given), given)
+      JSON.generate(shown)
     end
 
-    # Refuses what would write a column that the caller left out:
-    # `to_json({ except: [:token] })`, a name misspelt, and a record inside
-    # another value, `{ user: user }.to_json(except: [:token])`: json gives it
-    # a state of its own and not the options. to_json takes `**options` and
-    # not each by its name, or Spinel's json would not call it there and write
-    # `"#<User>"` (spikes/NOTES.md rule 138).
+    # What Ruby's json gives to a record or a relation that it finds inside
+    # another value is a state of its own, without the options of the caller:
+    # `{ user: user }.to_json(except: [:token])` would show the token. An own
+    # to_json that hands the state on to super ends here too. to_json takes
+    # `**given` and not each option by its name, or Spinel's json would not
+    # call it there and write `"#<User>"` (spikes/NOTES.md rule 138).
     # @api private
-    def self.check_json_options(state, options)
-      if state.is_a?(Hash)
-        raise ArgumentError, "to_json takes its options by name, without the braces: to_json(only: [:id])"
-      end
-      unless state.nil?
-        raise ArgumentError, "to_json: a record or a relation inside another value, or given to `render json:`, does " \
-                             "not get the options, so it could show a column that except: names; give its as_json: " \
-                             "render json: post.as_json(except: [:token]), { posts: posts.as_json }.to_json"
-      end
+    def self.check_json_state(options)
+      return nil if options.nil? || options.is_a?(Hash)
 
-      options.each_key do |name|
-        next if %i[only except methods include].include?(name)
+      raise ArgumentError, "to_json: a record or a relation inside another value does not get the options, so it could " \
+                           "show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or " \
+                           "write it with render json: { posts: posts }"
+    end
+
+    # The record for JSON.generate: by its own as_json, else its columns.
+    # `given`: the options that were written as keywords.
+    # @api private
+    def json_asked__render(asked, given)
+      return RenderJson.json_shaped(as_json_with__render(asked)) if Model.own_json__render?(self, :as_json)
+
+      given.each_key do |name|
+        next if JSON_OPTION_NAMES.include?("#{name}")
 
         raise ArgumentError, "to_json: unknown option #{name}: (only:, except:, methods: and include: are)"
       end
-      nil
+      shown = json_with(Model.json_names(asked[:only]), Model.json_names(asked[:except]),
+                        Model.json_names(asked[:methods]), asked[:include])
+      # Columns alone are plain, and an infinite one raises.
+      asked.key?(:methods) || asked.key?(:include) ? RenderJson.json_shaped(shown) : shown
+    end
+
+    # The same for one of a list, where an own to_json counts too.
+    # @api private
+    def json_listed__render(asked, given)
+      return json_asked__render(asked, given) unless Model.own_to_json__render?(self)
+
+      shown = json_shown__render(JSON.parse(Model.to_json_of__render(self)), Model.json_names(asked[:only]),
+                                 Model.json_names(asked[:except]), Model.json_names(asked[:methods]), asked[:include])
+      RenderJson.json_shaped(shown)
+    end
+
+    # The options that as_json and to_json know.
+    JSON_OPTION_NAMES = %w[only except methods include].freeze
+
+    # An own as_json, given the options that were asked for and no other: one
+    # it was not asked for would take the place of the model's own
+    # (`super({ only: [:id] }.merge(options))`).
+    # @api private
+    def as_json_with__render(asked)
+      return Model.as_json_of__render(self) if asked.empty?
+      return as_json(**asked) unless asked.key?(:only)
+
+      outer = Thread.current[:cybertrain_json_only]
+      Thread.current[:cybertrain_json_only] = self
+      begin
+        as_json(**asked)
+      ensure
+        Thread.current[:cybertrain_json_only] = outer
+      end
+    end
+
+    # Whether this very record's own as_json is running with an `only:` from
+    # render json: or to_json.
+    # @api private
+    def json_only_asked__render? = equal?(Thread.current[:cybertrain_json_only])
+
+    # The options of a Hash and of the keywords beside it as one Hash with
+    # Symbols for keys, without the empty ones. Of an option in both, neither
+    # is dropped: `only:` is what both keep, the others are added up.
+    # @api private
+    def self.json_options__render(options, given)
+      asked = { only: nil }
+      asked.delete(:only)
+      unless options.nil?
+        options.each do |key, value|
+          name = "#{key}".to_sym
+          # Written in a Hash, `only: []` is no column.
+          value = [""] if name == :only && value.is_a?(Array) && value.empty?
+          asked[name] = value unless json_unset__render?(value)
+        end
+      end
+      given.each do |name, value|
+        next if json_unset__render?(value)
+
+        asked[name] = asked.key?(name) ? json_both__render(name, asked[name], value) : value
+      end
+      asked
+    end
+
+    # @api private
+    def self.json_unset__render?(value)
+      case value
+      when nil then true
+      when Array, Hash then value.empty?
+      else false
+      end
+    end
+
+    # @api private
+    def self.json_both__render(name, first, second)
+      case name
+      when :only
+        kept = json_names(first) & json_names(second)
+        kept.empty? ? [""] : kept
+      when :except, :methods then json_names(first) + json_names(second)
+      when :include
+        out = []
+        [first, second].each { |each| each.is_a?(Array) ? each.each { |item| out << item } : out << each }
+        out
+      else second
+      end
     end
 
     # The empty default of as_json's options.
@@ -2749,9 +2859,19 @@ module Cybertrain
     def self.json_names(value)
       out = Array.new(0) { "" }
       case value
-      when Array then value.each { |v| out << v.to_s }
-      when Symbol, String then out << value.to_s
+      when Array then value.each { |v| out << "#{v}" }
+      when Symbol, String then out << "#{value}"
       end
+      out
+    end
+
+    # {.json_names} of an `only:` that was written: `[]` is no column, as in
+    # Rails, where json_with takes an empty list for no such option and would
+    # write every column.
+    # @api private
+    def self.json_only__render(value)
+      out = json_names(value)
+      out << "" if value.is_a?(Array) && out.empty?
       out
     end
 
@@ -2789,41 +2909,159 @@ module Cybertrain
       end
       case include
       when Hash
-        include.each { |name, opts| out[name.to_s] = association_json(name.to_s, opts) }
+        include.each { |name, opts| association_json(out, name.to_s, opts) }
+      when Array
+        include.each do |name|
+          case name
+          when Hash then name.each { |inner, opts| association_json(out, inner.to_s, opts) }
+          else association_json(out, name.to_s, nil)
+          end
+        end
       else
-        Model.json_names(include).each { |name| out[name] = association_json(name, nil) }
+        Model.json_names(include).each { |name| association_json(out, name, nil) }
       end
       out
     end
 
-    # One included association as JSON: its record's as_json (opts, a Hash
+    # Whether the application wrote the value's as_json or to_json (`name`):
+    # in its class, a superclass or a module. Every object has a to_json from
+    # the json library. Not by `value.method(name)`: a column or a member of a
+    # Struct may be named `method`, or `class`.
+    # @api private
+    def self.own_json__render?(value, name)
+      kind = value.class
+      kind = Kernel.instance_method(:class).bind(value).call unless kind.is_a?(Class)
+      # Nor `kind.ancestors`: Spinel refuses to build it in a program one of
+      # whose classes has an `ancestors` of its own that takes arguments.
+      Module.instance_method(:ancestors).bind(kind).call.each do |owner|
+        written = "#{owner}"
+        return false if written == "Cybertrain::Model" || written == "Object"
+        next if written.start_with?("JSON::") || written.start_with?("ActiveSupport::")
+        return true if owner.method_defined?(name, false)
+      end
+      false
+    end
+
+    # The value's own to_json, given an empty Hash of options as Rails gives
+    # one, which `def to_json(options)` and `options.merge(...)` ask for; none
+    # where it takes keywords or nothing.
+    # @api private
+    def self.to_json_of__render(value)
+      "#{value.to_json({})}"
+    rescue ArgumentError => e
+      raise unless takes_no_hash__render?(e)
+
+      "#{value.to_json}"
+    end
+
+    # The value's own as_json, the same way.
+    # @api private
+    def self.as_json_of__render(value)
+      value.as_json({})
+    rescue ArgumentError => e
+      raise unless takes_no_hash__render?(e)
+
+      value.as_json
+    end
+
+    # @api private
+    def self.takes_no_hash__render?(error)
+      error.message.start_with?("wrong number of arguments (given 1, expected 0")
+    end
+
+    # Whether a record that stands in other JSON is written by its own
+    # to_json: only without an own as_json, which Rails asks for there.
+    # @api private
+    def self.own_to_json__render?(record)
+      !own_json__render?(record, :as_json) && own_json__render?(record, :to_json)
+    end
+
+    # `shown`, which is what the model's own as_json or to_json answers, takes
+    # the place of the columns, so that one it leaves out goes nowhere: `only:`
+    # and `except:` choose among its keys, `methods:` and `include:` add.
+    # @return [Object] a Hash, or what else it answers
+    # @api private
+    def json_shown__render(shown, only, except, methods, include)
+      case shown
+      when Hash
+        out = {}
+        shown.each do |key, value|
+          name = "#{key}"
+          next unless only.empty? || only.include?(name)
+
+          out[name] = value unless except.include?(name)
+        end
+        return out if methods.empty? && include.nil?
+
+        no_column = Array.new(0) { "" }
+        no_column << ""
+        json_with(no_column, Array.new(0) { "" }, methods, include).each { |key, value| out[key] = value }
+        return out
+      end
+      shown
+    end
+
+    # Puts one included association into out as JSON: its record (opts, a Hash
     # of as_json's options, or nil), an Array of them, or nil.
     # @api private
-    def association_json(name, opts)
+    def association_json(out, name, opts)
       only = Array.new(0) { "" }
       except = Array.new(0) { "" }
       methods = Array.new(0) { "" }
       nested = nil
       if opts.is_a?(Hash)
-        only = Model.json_names(opts[:only])
+        only = Model.json_only__render(opts[:only])
         except = Model.json_names(opts[:except])
         methods = Model.json_names(opts[:methods])
         nested = opts[:include]
       end
       value = read_association(name.to_sym)
       case value
-      when Model then value.json_with(only, except, methods, nested)
+      when Model
+        out[name] = value.json_included__render(only, except, methods, nested) unless value.json_running__render?
       when Array
         list = []
-        value.each { |r| list << r.json_with(only, except, methods, nested) if r.is_a?(Model) }
-        list
+        value.each do |r|
+          next if !r.is_a?(Model) || r.json_running__render?
+
+          list << r.json_included__render(only, except, methods, nested)
+        end
+        out[name] = list if value.empty? || !list.empty?
       when nil
         unless attribute_or_method?(name.to_sym)
           message = "as_json: #{model_name} has no association #{name}"
           raise ArgumentError, message
         end
-        nil
+        out[name] = nil
       end
+      nil
+    end
+
+    # Whether the record stands inside what an own as_json or to_json of its
+    # class included: a post's own as_json includes the author, whose own
+    # includes the posts. Rails ends there, since an `include:` of its own asks
+    # neither method; here the association back is left out.
+    # @api private
+    def json_running__render?
+      "#{Thread.current[:cybertrain_own_json]}".include?(" #{self.class.name} ")
+    end
+
+    # A record in an `include:`: by its own as_json, else its own to_json,
+    # else its columns.
+    # @api private
+    def json_included__render(only, except, methods, include)
+      written = Model.own_json__render?(self, :as_json)
+      text = !written && Model.own_json__render?(self, :to_json)
+      return json_with(only, except, methods, include) unless written || text
+
+      outer = "#{Thread.current[:cybertrain_own_json]}"
+      Thread.current[:cybertrain_own_json] = "#{outer} #{self.class.name} "
+      begin
+        shown = text ? JSON.parse(Model.to_json_of__render(self)) : Model.as_json_of__render(self)
+      ensure
+        Thread.current[:cybertrain_own_json] = outer
+      end
+      json_shown__render(shown, only, except, methods, include)
     end
 
     # --- after_commit / after_rollback (D139), for Model.run_transaction_callbacks
@@ -3152,6 +3390,7 @@ require "cybertrain/model/bulk_writes"
 require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
+require "cybertrain/render_json"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 

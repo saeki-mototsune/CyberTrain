@@ -1,5 +1,5 @@
 ---
-source_sha256: 9655c16d15f5dd3329ca36420f7e025955fad864a47b87f82b855f59ecbc738d
+source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -62,6 +62,8 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
 | `route-missing-action` | erreur | une route vers un contrôleur ou une action qui n’existe pas |
 | `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas, ou qui a une option qu’il ne prend pas |
+| `render-refused-option` | erreur | une option du `render` de Rails qui lève une erreur ici&nbsp;: `file:`, `inline:`, `variants:`, `callback:` ou `nothing:` |
+| `answered-twice` | erreur | un second `render`, `redirect_to`, `head` ou semblable après le premier, sans `return`&nbsp;; un avertissement si un appel entre les deux peut quitter l’action |
 | `model-undefined-method` | erreur | une méthode qu’un modèle, un enregistrement ou une relation n’a pas |
 | `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
@@ -76,6 +78,9 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `query-request-sql` | avertissement | une valeur de la requête comme condition d’une requête SQL, qui est alors du texte SQL&nbsp;: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, aussi par une variable locale ou une méthode, `joins(params[:j])`, et `where(params.list(:ids))`, qui lève une erreur&nbsp;; une erreur pour `find_by(params.expect(:title))` si `title` est une colonne |
 | `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
 | `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
+| `redirect-other-host` | avertissement | `redirect_to` avec l’URL d’un autre hôte et sans `allow_other_host: true`&nbsp;; une erreur pour un texte qui n’est ni un chemin ni une URL, `redirect_to "articles"` |
+| `json-empty-only` | avertissement | `as_json(only: [])` ou `to_json(only: [])`, qui écrit toutes les colonnes |
+| `answer-is-true` | avertissement | `return unless require_admin`, `return if !require_admin` ou `require_admin or return` quand cette méthode de l’application finit par un `redirect_to`, un `render` ou un `head`, qui valent true&nbsp;: l’action continue |
 | `n-plus-one` | avertissement | une association ou une requête lue une fois pour chaque enregistrement d’une liste |
 | `index-foreign-key` | avertissement | un `belongs_to` dont la colonne n’a pas d’index |
 | `index-uniqueness` | avertissement | une validation `uniqueness` sans index unique |
@@ -165,6 +170,28 @@ before_action names set_artcle, which ArticlesController does not define [callba
 `resources` trace une route vers chacune de sept actions, et chacune a besoin de sa méthode dans le contrôleur&nbsp;: un template seul ne suffit pas. Écartez avec `only:` ou `except:` les actions que le contrôleur n’a pas. Un callback est ici [`before_action` ou l’un de ses semblables](requests.md#callbacks), leur `if:` et leur `unless:`, ou le `with:` d’un `rescue_from` ou d’un `rate_limit`.
 
 Un nom déclaré de nouveau remplace la ligne précédente, comme dans Rails&nbsp;: `before_action :check, only: :edit` suivi de `before_action :check, only: :update` laisse donc `edit` sans contrôle, et `callback-declared-again` nomme les actions perdues. Écrivez une seule ligne, `only: [:edit, :update]`.
+
+### Ce que répond une action
+
+```ruby app/controllers/articles_controller.rb
+redirect_to articles_path unless @article.title
+render :edit
+```
+
+```ruby app/controllers/shops_controller.rb
+return redirect_to("https://example.com/shop") if params[:old]
+render file: "public/shop.html"
+```
+
+```text sortie — cybertrain check
+render raises: redirect_to has answered already (line 40) [answered-twice]
+redirect_to raises for example.com unless the request came to that host [redirect-other-host]
+render file: raises: it is not supported [render-refused-option]
+```
+
+Une action répond une seule fois, et aucun de ces appels ne la termine. `redirect_to ... if` suivi de `render` lève une erreur chaque fois que la condition est remplie&nbsp;: écrivez `redirect_to(articles_path) and return if ...`, ou un `return` sur sa propre ligne ([Répondre](requests.md#answering)). `answered-twice` regarde les lignes d’une même méthode, et la branche d’un `if` ou d’un `case` qui les précède. Elle ne voit ni une réponse donnée dans une méthode que l’action appelle, ni le `render` d’un `rescue_from` après celui de l’action.
+
+`redirect-other-host` ne peut pas savoir à quel hôte arrive une requête&nbsp;: c’est donc un avertissement, et elle ne dit rien d’un hôte que nomme un fichier de `config/`. Ajoutez `allow_other_host: true` à une redirection qui doit quitter le site.
 
 ### Traductions
 

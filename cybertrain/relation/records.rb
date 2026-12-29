@@ -157,17 +157,22 @@ module Cybertrain
     def compact = to_a
     def compact_blank = to_a
 
-    # Each record's as_json, with its options.
-    def as_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
-                include: Model::NO_JSON_NAMES)
-      to_a.map { |rec| rec.as_json(only: only, except: except, methods: methods, include: include) }
+    # Each record's as_json, its model's own too, with the options given.
+    def as_json(options = nil, **given)
+      unless options.nil? || options.is_a?(Hash)
+        raise ArgumentError, "as_json takes a Hash of options, not #{options.class.name}"
+      end
+
+      asked = Model.json_options__render(options, given)
+      to_a.map { |rec| rec.as_json_with__render(asked) }
     end
 
-    # As Model#to_json: `{ posts: posts }.to_json` raises.
-    def to_json(state = nil, **options)
-      Model.check_json_options(state, options)
-      JSON.generate(as_json(only: options[:only], except: options[:except], methods: options[:methods],
-                            include: options[:include]))
+    # As Model#to_json: `{ posts: posts }.to_json` raises. A record is written
+    # as `render json:` writes it in a list, by its own as_json or to_json.
+    def to_json(options = nil, **given)
+      Model.check_json_state(options)
+      asked = Model.json_options__render(options, given)
+      JSON.generate(to_a.map { |rec| rec.json_listed__render(asked, given) })
     end
   end
 

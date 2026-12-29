@@ -28,6 +28,7 @@ end
 def sample_post
   post = HttpCachingPost.new
   post.set_id(7)
+  post.mark_persisted!
   post
 end
 
@@ -63,7 +64,7 @@ class HttpCachingPagesController < Cybertrain::Controller
   end
 
   def badetag
-    fresh_when etag: 42
+    fresh_when etag: Object.new
   end
 
   def check
@@ -146,7 +147,8 @@ test "fresh_when answers 304 to a matching If-None-Match" do
 end
 
 test "etag: a record is keyed by table, id and updated_at" do
-  want = tag_of("posts/7-#{STAMP}")
+  assert_equal "posts/7-20231114221320000000", sample_post.cache_key_with_version
+  want = tag_of(sample_post.cache_key_with_version)
   res = CLIENT.get("/record")
   assert_equal want, res.header("ETag")
   assert_equal 304, CLIENT.get("/record", { "If-None-Match" => want }).status
@@ -230,9 +232,9 @@ test "the ETag depends on the request's format: a Turbo or JSON fetch never reva
   html = CLIENT.get("/record", { "Accept" => "text/html" }).header("ETag")
   stream = CLIENT.get("/record", { "Accept" => "text/vnd.turbo-stream.html, text/html" }).header("ETag")
   json = CLIENT.get("/record", { "Accept" => "application/json" }).header("ETag")
-  assert_equal tag_of("posts/7-#{STAMP}"), html
-  assert_equal tag_of("posts/7-#{STAMP}", "turbo_stream+html"), stream
-  assert_equal tag_of("posts/7-#{STAMP}", "json"), json
+  assert_equal tag_of(sample_post.cache_key_with_version), html
+  assert_equal tag_of(sample_post.cache_key_with_version, "turbo_stream+html"), stream
+  assert_equal tag_of(sample_post.cache_key_with_version, "json"), json
   refute html == stream
   refute html == json
   # the browser revalidating its cached HTML for a stream fetch gets a 200
@@ -291,10 +293,10 @@ test "a 304 the action rendered with a body sends no body" do
   refute raw.downcase.include?("content-length:")
 end
 
-test "an etag that is neither a String nor a record is an ArgumentError" do
+test "an etag of an object without a cache_key is an ArgumentError" do
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/badetag", { "host" => "example.test" }, ""))
   msg = assert_raises("ArgumentError") { HttpCachingPagesController.new(ctx).process(:badetag) { |c| c.badetag } }
-  assert_includes msg, "etag: must be a String or a record"
+  assert_includes msg, "etag: must be a String, a record, a relation, a list of them or an object with a cache_key, got Object"
 end
 
 test "Cache-Control from fresh_when and expires_in" do

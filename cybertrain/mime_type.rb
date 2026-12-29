@@ -101,6 +101,7 @@ module Cybertrain
     def csv? = @symbol == :csv
     def vcf? = @symbol == :vcf
     def vtt? = @symbol == :vtt
+    def md? = @symbol == :md
     def png? = @symbol == :png
     def jpeg? = @symbol == :jpeg
     def gif? = @symbol == :gif
@@ -153,6 +154,7 @@ module Cybertrain
       when :csv then "text/csv"
       when :vcf then "text/vcard"
       when :vtt then "text/vtt"
+      when :md then "text/markdown"
       when :png then "image/png"
       when :jpeg then "image/jpeg"
       when :gif then "image/gif"
@@ -197,6 +199,7 @@ module Cybertrain
       when "text/csv" then :csv
       when "text/vcard" then :vcf
       when "text/vtt" then :vtt
+      when "text/markdown" then :md
       when "image/png" then :png
       when "image/jpeg" then :jpeg
       when "image/gif" then :gif

@@ -20,7 +20,7 @@ class PortSetupTest < Cybertrain::Test::Case
 
         def index
           @orders = Order.all
-          fresh_when @orders
+          helpers.dom_id(@orders)
         end
       end
     RUBY
@@ -101,7 +101,7 @@ class PortSetupTest < Cybertrain::Test::Case
     apps(rails: more) do
       setup_port
       sheet = text("port/resources/orders.md")
-      assert_match(/^## What to change\n.*^\| `fresh_when.* \| app\/controllers\/orders_controller.rb:6 \| .* \| S \|$/m, sheet)
+      assert_match(/^## What to change\n.*^\| `helpers.* \| app\/controllers\/orders_controller.rb:6 \| .* \| S \|$/m, sheet)
       assert_match(/^- \[ \] \d+\. \[sessions\].*, at the switch/, text("port/progress.md"))
       assert_includes text("port/progress.md"), "\nIn this order. *At the switch* is for"
       assert_match(%r{^## In no sheet\n.*^- lib/tasks/: orders.rake$}m, text("port/resources/shared.md"))

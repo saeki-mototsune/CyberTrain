@@ -43,6 +43,7 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= "a\n\t\"b\"" %><%= 'a\u' %>
   <%= link_to "Show", article_path(@article), class: "x", data: { turbo_frame: "_top" } %>
   <%= link_to("Show", @article) %>
+  <%= link_to "All", { action: :index } %><%= url_for(action: "index", page: 2) %><%= url_for(page: 2) %>
   <%= button_to "Delete", @article, method: :delete, data: { turbo_confirm: "Sure?" } %>
   <%= image_tag "a.png", alt: "A", size: 20 %>
   <%= tag.a "x", href: "/", target: "_blank", data: { a: "b" } %>
@@ -130,7 +131,6 @@ HITS = {
   "views.field_tag" => "<%= button_tag \"x\" %>",
   "views.asset_url" => "<%= image_url(\"a.png\") %>",
   "views.media_tag" => "<%= video_tag \"a.mp4\" %>",
-  "views.polymorphic" => "<%= polymorphic_path(@article) %>",
   "views.turbo_tag" => "<% turbo_exempts_page_from_cache %>",
   "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",

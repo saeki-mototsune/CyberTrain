@@ -196,8 +196,9 @@ module Cybertrain
               when :partial
                 next found[:computed] << site if site.records || site.name.nil?
 
-                RenderSites.partial_keys(site.name, @sites.dirs_of(site)).uniq
-                           .each { |key| (found[:partial][key] ||= []) << site }
+                dirs = @sites.dirs_of(site)
+                (RenderSites.partial_keys(site.name, dirs) | @sites.format_files(site, dirs))
+                  .each { |key| (found[:partial][key] ||= []) << site }
               end
             end
             found

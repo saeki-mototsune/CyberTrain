@@ -15,6 +15,13 @@ class ApplicationController
   concern_insert_done
 end
 
+class EtagsController
+  # Tenanted (include Tenanted at app/controllers/etags_controller.rb:4)
+  concern_insert_at(0, 0, 0)
+  etag :etag_l6__tenanted
+  concern_insert_done
+end
+
 class FormsController
   # Noted (include Noted at app/controllers/forms_controller.rb:9)
   concern_insert_at(2, 0, 1)

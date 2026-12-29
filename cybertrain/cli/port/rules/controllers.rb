@@ -183,9 +183,6 @@ module Cybertrain
         define "controllers.importmap_etag", :rewrite, :S, doc: routing,
           found: "`stale_when_importmap_changes`",
           write: "delete: ETags already include the build"
-        define "controllers.etag_block", :rewrite, :S, doc: controller,
-          found: "`etag { ... }`",
-          write: "put its value in the String given to `fresh_when etag:`"
         define "controllers.callback_condition", :rewrite, :S, doc: controller,
           found: "`if:` or `unless:` of a callback with a String or an object",
           write: "a method's name as a Symbol, a lambda, or an Array of them"
@@ -270,122 +267,53 @@ module Cybertrain
           write: "save first, then `respond_to`",
           silent: "the block can run twice, and so can the write"
         define "controllers.format", :rewrite, :M, doc: "cybertrain/format_collector.rb",
-          found: "`format.js`, `format.pdf` and other formats",
-          write: "`return export if request.format == :pdf` before `respond_to`, which takes html, json, " \
-                 "turbo_stream, csv, xml, text and any"
-        define "controllers.format_any_list", :rewrite, :S, doc: "cybertrain/format_collector.rb",
-          found: "`format.any(:a, :b)`",
-          write: "one declaration for each format"
+          found: "a format the application registered, `format.api_v1`",
+          write: "`format.json`, or `request.headers[\"Accept\"]` read before `respond_to`: gen refuses a format " \
+                 "that is none of Rails' own"
         define "controllers.variant", :unsupported, :M, doc: "cybertrain/request_format.rb",
-          found: "a request's or a format's variant",
+          found: "a request's, a format's or a `render`'s variant",
           write: "choose the template in the action: `render :show_phone`"
-        define "controllers.redirect_flash", :rewrite, :S, doc: controller,
-          found: "`redirect_to ..., notice:` / `alert:`",
-          write: "`flash[:notice] = \"...\"`, then `redirect_to`; keep the line's `status:` as it is"
-        define "controllers.redirect_record", :rewrite, :S, doc: controller,
-          found: "`redirect_to @record`",
-          write: "`redirect_to article_path(@article)`"
-        define "controllers.redirect_value", :check, :S, doc: controller,
-          found: "`redirect_to` a local variable or an attribute",
-          write: "a String stays as it is; a record needs its path helper"
-        define "controllers.redirect_hash", :rewrite, :S, doc: controller,
-          found: "`redirect_to action:`",
-          write: "the path helper"
-        define "controllers.redirect_host", :rewrite, :S, doc: controller,
-          found: "`redirect_to ..., allow_other_host:`",
-          write: "drop the option: no redirect checks the host"
-        define "controllers.redirect_unchecked", :check, :S, doc: controller,
-          found: "a redirect to an address from the request or the session",
-          write: "`redirect_to safe_redirect_path(params[:return_to], root_path)`",
-          silent: "Rails refuses another host by default, `redirect_to` here does not"
-        define "controllers.redirect_url_host", :rewrite, :S, doc: "cybertrain/generator/url_support.rb",
-          found: "`*_url` in redirects",
-          write: "`Cybertrain.url_root = \"https://...\"` in config/app.rb, or `*_path`",
-          silent: "the host is `Cybertrain.url_root`, not the request's"
-        define "controllers.url_host", :rewrite, :S, doc: "cybertrain/generator/url_support.rb",
-          found: "`*_url` elsewhere in controllers",
-          write: "`Cybertrain.url_root = \"https://...\"` in config/app.rb",
-          silent: "the host is `Cybertrain.url_root`, not the request's"
+        define "controllers.redirect_option", :rewrite, :S, doc: "cybertrain/redirect_target.rb",
+          found: "an option `redirect_to` does not have, `success:` without `add_flash_types`",
+          write: "`flash: { success: \"...\" }`, or `add_flash_types :success` in the controller: Rails drops the " \
+                 "option without a word, here it raises"
         define "controllers.main_app", :rewrite, :S, doc: differences,
           found: "`main_app.`",
           write: "the path helper without it: there are no engines"
         define "controllers.polymorphic", :rewrite, :S, doc: routing,
-          found: "`polymorphic_path`, `polymorphic_url` or `url_for` in a controller",
-          write: "the path helper, or `request.path` and a query String"
-        define "controllers.url_options", :rewrite, :S, doc: "cybertrain/generator/url_support.rb",
-          found: "`default_url_options`",
-          write: "`Cybertrain.url_root` in config/app.rb, one for the application; any other option at each call"
-        define "controllers.render_location", :rewrite, :M, doc: controller,
-          found: "`render :show, location: @article`",
-          write: "`response.set_header(\"Location\", article_url(@article))`, then `render`",
-          silent: "the host of `article_url` is `Cybertrain.url_root`, not the request's"
-        define "controllers.render_action", :rewrite, :S, doc: controller,
-          found: "`render action:`",
-          write: "`render :name`"
-        define "controllers.render_template", :rewrite, :M, doc: controller,
-          found: "`render template:` and `render file:`",
-          write: "`render \"comments/index\"`, a template by its path below app/views; a file outside it is read " \
-                 "with `File.read` and given to `render html:`"
-        define "controllers.render_formats", :rewrite, :S, doc: controller,
-          found: "`render formats:` / `variants:`",
-          write: "a template named for the format, `show.html.erb`, and `content_type:`"
-        define "controllers.render_kind", :rewrite, :M, doc: controller,
-          found: "`render inline:`, `body:`, `xml:` or `js:`",
-          write: "`render plain: text, content_type: \"...\"`, or a template"
-        define "controllers.render_nothing_named", :rewrite, :S, doc: controller,
-          found: "`render` that names no template",
-          write: "`render :index` with the same options, or no line at all"
+          found: "a class, a String or a Hash in what a redirect or `polymorphic_path` is given: `[:admin, Post]`",
+          write: "the path helper, `admin_posts_path`: records, lists of them and Symbols are taken"
+        define "controllers.url_options", :rewrite, :S, doc: "cybertrain/generator/answer_scan.rb",
+          found: "`def default_url_options`",
+          write: "delete it (gen refuses it): `*_url` has the request's own host already; `Cybertrain.url_root` in " \
+                 "config/app.rb is one for the application, and any other option goes into each call"
+        define "controllers.url_option", :rewrite, :S, doc: "cybertrain/generator/url_support.rb",
+          found: "`subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` or `script_name:` of a path or URL helper",
+          write: "`host: \"api.example.com\"`; a parameter of that name is `params: { domain: \"...\" }`"
+        define "controllers.render_file", :rewrite, :S, doc: "cybertrain/render_options.rb",
+          found: "`render file:`, or a template by an absolute path",
+          write: "`render html: Cybertrain::Html.safe(File.read(\"public/404.html\")), layout: false`, or `send_file`; " \
+                 "`render template: \"comments/index\"` is a template by its path below app/views"
+        define "controllers.render_inline", :rewrite, :M, doc: "cybertrain/render_options.rb",
+          found: "`render inline:`, `callback:` or `nothing:`",
+          write: "a template in a file for `inline:`, JSON and a CORS header for JSONP, `head :ok` for `nothing:`"
         define "controllers.render_object", :rewrite, :S, doc: controller,
-          found: "`render @record`, a component or `collection:` in a controller",
-          write: "`render partial: \"name\", locals: { ... }`; a list goes in a template"
+          found: "a component given to `render` in a controller",
+          write: "a template that renders it, or a partial"
         define "controllers.render_option", :rewrite, :S, doc: controller,
-          found: "an option `render` does not take",
-          write: "`status:`, `content_type:`, `locals:` and `layout:` are the options; set the rest on `response`"
-        define "controllers.render_errors", :rewrite, :S, doc: "cybertrain/rendering.rb",
-          found: "`render json: @article.errors`",
-          write: "a Hash of the same shape: `{ \"title\" => @article.errors[:title] }`, without the attributes that have no message",
-          silent: "the body is not the errors"
-        define "controllers.render_json_value", :check, :S, doc: "cybertrain/rendering.rb",
-          found: "`render json:` with an object",
-          write: "`@article.as_json(only: [...])` for a record, a Hash for any other object",
-          silent: "only Hashes, Arrays, Strings and numbers become JSON"
-        define "controllers.render_to_string", :unsupported, :M, doc: "docs/guide/realtime.md",
-          found: "`render_to_string`",
-          write: "a broadcast takes `partial:` and `locals:`; an ETag takes a key made from the records"
-        define "controllers.response_body", :unsupported, :M, doc: controller,
-          found: "`self.response_body =`",
-          write: "`render html:` or `render plain:`"
-        define "controllers.response_status", :rewrite, :S, doc: controller,
-          found: "`self.status =` / `self.content_type =`",
-          write: "`response.status =` / `response.content_type =`, or the option of `render`"
-        define "controllers.head_header", :rewrite, :S, doc: controller,
-          found: "`head` with a header other than `location:`",
-          write: "`response.set_header(\"X-Name\", value)`, then `head`"
-        define "controllers.send_file", :unsupported, :M, doc: controller,
-          found: "`send_file`",
-          write: "`send_blob` or `redirect_to_blob` for an attachment, a file in `public/`, or " \
-                 "`send_data(File.binread(path), ...)`"
-        define "controllers.fresh_positional", :rewrite, :S, doc: controller,
-          found: "`fresh_when @article` / `stale?(@article)`",
-          write: "`fresh_when etag: @article, last_modified: @article.updated_at`"
-        define "controllers.fresh_etag", :rewrite, :S, doc: controller,
-          found: "`etag:` with an Array",
-          write: "one String made from its parts: `\"\#{@board.id}-\#{@board.updated_at.to_i}-\#{user.id}\"`"
-        define "controllers.fresh_option", :rewrite, :S, doc: controller,
-          found: "`fresh_when` with `template:`, `strong_etag:` or `cache_control:`",
-          write: "`etag:`, `last_modified:` and `public:` are the options; drop the others"
-        define "controllers.expires_option", :rewrite, :S, doc: controller,
-          found: "`expires_in ..., stale_while_revalidate:` and other directives",
-          write: "`response.set_header(\"Cache-Control\", \"public, max-age=300, stale-while-revalidate=604800\")`"
-        define "controllers.no_store", :rewrite, :S, doc: controller,
-          found: "`no_store` / `http_cache_forever`",
-          write: "`response.set_header(\"Cache-Control\", \"no-store\")`, or `expires_in 1.year, public: true`"
-        define "controllers.response_header", :rewrite, :S, doc: controller,
-          found: "`response.headers[\"X\"] =` / `headers[\"X\"] =`",
-          write: "`response.set_header(\"X-Name\", value)`, and `response.drop_header` to remove one"
-        define "controllers.response_method", :rewrite, :S, doc: controller,
-          found: "a method `response` does not have",
-          write: "`response.header(\"name\")`, `set_header`, `status` and `body` are what it has"
+          found: "an option `render` does not take, such as a serializer's",
+          write: "`render json: @post, only: [...], methods: [...], include: ...` (as_json's options), a Hash, or an " \
+                 "`as_json` of the model's own; `render csv:` and other renderers are `send_data` or `body:`"
+        define "controllers.render_to_body", :rewrite, :S, doc: controller,
+          found: "`render_to_body`",
+          write: "`render_to_string`, with `render`'s arguments"
+        define "controllers.response_method", :rewrite, :S, doc: "cybertrain/response_headers.rb",
+          found: "a method `response` or its `headers` do not have",
+          write: "`response.status`, `body`, `headers[\"X-Name\"]`, `cache_control` and `set_header` are among what it " \
+                 "has; ask anything else of the headers of `response.headers.to_h`"
+        define "controllers.response_type", :rewrite, :S, doc: "cybertrain/generator/answer_scan.rb",
+          found: "`response.content_type =` with a Symbol",
+          write: "`self.content_type = :json`: gen refuses the Symbol on `response`"
         define "controllers.turbo_stream_action", :rewrite, :S, doc: "docs/guide/realtime.md",
           found: "a `turbo_stream` action other than Turbo's own seven",
           write: "`replace`, `update`, `append`, `prepend`, `before`, `after` or `remove`"
@@ -458,8 +386,8 @@ module Cybertrain
         define "controllers.http_error", :rewrite, :S, doc: "cybertrain/rails_names.rb",
           found: "an error of `ActionController` that does not exist here",
           write: "`BadRequest`, `ParameterMissing`, `UnfilteredParameters`, `RoutingError`, `UnknownFormat`, " \
-                 "`InvalidAuthenticityToken` and `TooManyRequests` exist; for another, " \
-                 "`render plain: \"...\", status: :bad_request`"
+                 "`InvalidAuthenticityToken`, `TooManyRequests`, `MissingFile` and `Redirecting::UnsafeRedirectError` exist; " \
+                 "for another, `render plain: \"...\", status: :bad_request`"
         define "controllers.database_error", :rewrite, :S, doc: "cybertrain/db/error.rb",
           found: "another error of Active Record",
           write: "`Cybertrain::DB::Error` or one of its subclasses, `Cybertrain::StaleObjectError`"

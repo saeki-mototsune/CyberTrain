@@ -64,6 +64,50 @@ module Cybertrain
       # Where another branch of the method starts, or it ends.
       TURNS = /\A\s*(?:def\s|end\b|else\b|elsif\b|when\b|in\s|ensure\b)/
 
+      # `response.content_type = :json`. Spinel reads spinel-http's own
+      # content_type= beside the framework's, and a Symbol there makes every
+      # header a value of any class: a small application does not build
+      # (D271). The controller's writer names the type first.
+      # The response of another object (`client.response`) is its own.
+      TYPE_SYMBOL = /(?<![\w.@:$])(?:self\.)?response\.content_type\s*=\s*(:\w+)/
+      TYPED = "response.content_type"
+
+      # ActionController::Live writes while the action runs; here an answer is
+      # sent once it has returned, so an action that waits would send nothing.
+      LIVE = /(?<![\w.@:$])(?:self\.)?response\.stream(?![\w?!=(]|\s*=)/
+      LIVE_INCLUDED = /\A\s*include(?:\s+|\s*\()(?:[^#]*,\s*)?(?:::)?ActionController::Live(?![\w:])/
+      # Where `response` is bound to something else, beside what
+      # SessionStores.own? sees: a rescue, a pattern, a `for`, and parameters
+      # on lines of their own.
+      RESPONSE_BOUND = /=>\s*response\b|\b(?:for|in)\b.*\bresponse\b(?!\.)|(?<!\|)\|[^|]*\bresponse\b|
+                        \bresponse\s*(?:,[^|]*)?\|(?!\|)|\A\s*(?:[*&]?\w+:?\s*,\s*)*[*&]?response\s*(?:[,)]|\z)/x
+      LIVE_NAMES = /response\.stream|ActionController::Live/
+      LIVED = "an answer is not written while the action runs here: write stream { |out| out.write(\"...\") }, whose " \
+              "block runs once the action has returned (include ActionController::Live and response.stream.close go)"
+
+      # What a respond_to block's formats answer (FormatCollector's methods).
+      # A type the application registered in Rails has none, and Spinel builds
+      # `format.api_v1 { ... }` into a line that raises when it runs (D271).
+      FORMAT_METHODS = %w[any all html text js css ics csv vcf vtt md png jpeg gif bmp tiff svg webp mpeg mp3 ogg m4a
+                          webm mp4 otf ttf woff woff2 xml rss atom yaml multipart_form url_encoded_form json pdf zip
+                          gzip turbo_stream matched_format matched_without_block].freeze
+      # What every object has.
+      OBJECT_METHODS = %w[tap then yield_self itself inspect to_s freeze dup clone hash class object_id display].freeze
+      RESPONDS = "respond_to"
+      RESPOND_BLOCK = /(?<![\w.@:$])respond_to(?:\s*\(\s*\))?\s*(do|\{)\s*\|\s*(\w+)\s*\|/
+
+      # Rails asks a controller for the options of its every URL; here nothing
+      # does (D271), so the method would be one that never runs.
+      URL_OPTIONS = "default_url_options"
+      URL_OPTIONS_MADE = /(?<![\w.@:$])def\s+default_url_options\b(?!=)/
+      URL_OPTIONS_READ = /(?:(?<![\w@$.])|(?<=self\.)|(?<=controller\.))default_url_options\b(?!\s*=(?![=~]))/
+      UNASKED_OPTIONS = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own " \
+                        "scheme and host already. For one host whatever the request, write Cybertrain.url_root = " \
+                        "\"https://example.com\" in config/app.rb; for a parameter of every address, such as " \
+                        "locale:, give it to the helpers that need it"
+      # A controller or a concern: a class of its own there may ask for its own.
+      CONTROLLER_FILE = %r{(?:\A|/)controllers/(?:.*_controller\.rb\z|(?:.*/)?concerns/)}
+
       # Raises ArgumentError ("<file>:<line>: ...") at the first of them.
       # @param app [String] the application's app/ directory
       # @param records [Array<String>] its model classes
@@ -83,7 +127,110 @@ module Cybertrain
         files.each_with_index do |path, i|
           check_source(path, texts[i].to_s, stores) if path[app.size, path.size].to_s.match?(REQUEST_DIRS)
         end
+        inside = files.each_index.select { |i| files[i].to_s.start_with?("#{app}/") }
+        unless inside.any? { |i| calls_url_options?(files[i].to_s, texts[i].to_s) }
+          inside.each { |i| check_url_options(files[i].to_s, texts[i].to_s) }
+        end
+        # An application that adds methods to the class has its own formats.
+        unless texts.any? { |text| text.include?("FormatCollector") }
+          files.each_with_index do |path, i|
+            check_formats(path, texts[i].to_s) if path[app.size, path.size].to_s.match?(REQUEST_DIRS)
+          end
+        end
         nil
+      end
+
+      # Refuses a format no respond_to block has.
+      def self.check_formats(file, source)
+        return nil unless source.include?(RESPONDS)
+
+        view = SourceView.of(file, source)
+        return nil if SessionStores.own?(view, RESPONDS)
+
+        view.codes.each_with_index do |code, n|
+          m = code.match(RESPOND_BLOCK)
+          next if m.nil?
+
+          name = m[2].to_s
+          rest = m.post_match
+          own_scope(rest, m[1].to_s, name).scan(/(?<![\w.@:$])#{name}\.([a-z]\w*)\s*(?:[{;}]|do\b|\z)/) do |found|
+            check_format(file, n, found[0].to_s)
+          end
+          next unless rest.strip.empty?
+
+          check_format_lines(file, view.codes, n, name)
+        end
+        nil
+      end
+
+      # The lines of the block that starts on line `n`, up to its end.
+      def self.check_format_lines(file, codes, n, name)
+        indent = SourceText.indent_of(codes[n].to_s)
+        k = n + 1
+        while k < codes.size
+          line = codes[k].to_s
+          deep = SourceText.indent_of(line)
+          break if !line.strip.empty? && deep <= indent
+          return nil if line.match?(/(?<![\w.@:$])#{name}\s*(?:,[^=]*)?=(?![=~>])|\bfor\b.*\b#{name}\b.*\bin\b/)
+
+          if line.match?(taken_again(name))
+            # The name is another's up to the end of that block.
+            k += 1
+            k += 1 while k < codes.size && (codes[k].to_s.strip.empty? || SourceText.indent_of(codes[k].to_s) > deep)
+            next
+          end
+          declared = line.match(/\A\s*#{name}\.([a-z]\w*)\s*(?:\{|do\b|\z)/)
+          check_format(file, k, declared[1].to_s) unless declared.nil?
+          k += 1
+        end
+        nil
+      end
+
+      # `do |f|`, `{ |x, f|`, `->(f)`: a block whose parameter has the name.
+      def self.taken_again(name) = /(?:\bdo|\{)\s*\|[^|]*\b#{name}\b[^|]*\||->\s*\(?[^{()]*\b#{name}\b|\bdef\b/
+
+      # What of the line after `respond_to { |format|` is in that block, and
+      # before another block takes the name.
+      def self.own_scope(rest, opener, name)
+        own = rest
+        if opener == "do"
+          own = rest.split(/\bend\b/).first.to_s
+        else
+          close = SourceText.matching_close("{#{rest}", "{", "}")
+          own = rest[0, close - 1].to_s if close > 0
+        end
+        again = own.index(taken_again(name))
+        again.nil? ? own : own[0, again].to_s
+      end
+
+      # Whether a controller or a helper reads its own default_url_options:
+      # not another object's (`Rails.application.routes.default_url_options`),
+      # nor a class's.
+      def self.calls_url_options?(file, source)
+        return false unless source.valid_encoding? && source.include?(URL_OPTIONS) && file.match?(REQUEST_DIRS)
+
+        SourceView.of(file, source).codes.any? do |code|
+          code.match?(URL_OPTIONS_READ) && !code.match?(/\bdef\s+(?:self\.)?default_url_options\b/)
+        end
+      end
+
+      def self.check_url_options(file, source)
+        return nil unless source.include?(URL_OPTIONS) && file.match?(CONTROLLER_FILE)
+
+        SourceView.of(file, source).codes.each_with_index do |code, n|
+          next unless code.match?(URL_OPTIONS_MADE)
+
+          raise ArgumentError, "#{file}:#{n + 1}: #{UNASKED_OPTIONS}"
+        end
+        nil
+      end
+
+      def self.check_format(file, n, type)
+        return nil if FORMAT_METHODS.include?(type) || OBJECT_METHODS.include?(type)
+
+        raise ArgumentError, "#{file}:#{n + 1}: respond_to has no format #{type}: a type of the application's own " \
+                             "(Mime::Type.register) is not to be had. Answer format.json, or read " \
+                             "request.headers[\"Accept\"] before respond_to"
       end
 
       # Notes a file's stores; of one that cannot be read, that it may have some.
@@ -102,18 +249,31 @@ module Cybertrain
       # @param stores [SessionStores] what the application stores
       def self.check_source(file, source, stores)
         return nil unless file.match?(REQUEST_DIRS)
-        return nil unless source.include?(FORMAT) || source.include?(SESSION)
+        return nil unless source.include?(FORMAT) || source.include?(SESSION) || source.include?(TYPED) ||
+                          source.match?(LIVE_NAMES)
 
         view = SourceView.of(file, source)
         formats = source.include?(FORMAT) && !SessionStores.own?(view, "request")
         sessions = source.include?(SESSION) && !SessionStores.own?(view, SESSION)
+        answers = source.include?(TYPED) || source.match?(LIVE_NAMES)
+        ours = answers && !SessionStores.own?(view, "response") &&
+               view.codes.none? { |code| code.match?(RESPONSE_BOUND) }
+        types = ours && source.include?(TYPED)
         view.codes.each_with_index do |code, n|
-          says = ""
-          says = refusal(view, n) if formats && code.include?(FORMAT)
+          says = types ? type_refusal(code) : ""
+          says = LIVED if says == "" && ((ours && code.match?(LIVE)) || code.match?(LIVE_INCLUDED))
+          says = refusal(view, n) if says == "" && formats && code.include?(FORMAT)
           says = session_refusal(view, n, stores) if says == "" && sessions && code.include?(SESSION)
           raise ArgumentError, "#{file}:#{n + 1}: #{says}" unless says == ""
         end
         nil
+      end
+
+      def self.type_refusal(code)
+        typed = code.match(TYPE_SYMBOL)
+        return "" if typed.nil?
+
+        "response.content_type takes text here, for Spinel's sake: write self.content_type = #{typed[1]}"
       end
 
       def self.refusal(view, n)

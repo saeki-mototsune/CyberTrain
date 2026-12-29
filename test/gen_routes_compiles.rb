@@ -109,7 +109,7 @@ test "nested routes reach the nested controller" do
 end
 
 test "custom get route and Cybertrain.url_root" do
-  assert_equal "about / http://localhost:3000/about", client.get("/about").body
+  assert_equal "about / http://www.example.com/about", client.get("/about").body
   Cybertrain.url_root = "https://blog.example"
   assert_equal "about / https://blog.example/about", client.get("/about").body
   Cybertrain.url_root = "http://localhost:3000"
@@ -179,7 +179,7 @@ test "a Hash value is refused" do
 end
 
 test "path_for takes the template's keywords" do
-  assert_equal "/posts/7.json?page=2#c", Gen::Routes.path_for("post_path", ["7"], { "page" => 2, "format" => "json", "anchor" => "c" })
+  assert_equal "/posts/7.json?page=2#c", Gen::Routes.path_for("post_path", ["7"], { page: 2, format: "json", anchor: "c" })
   assert_equal "http://localhost:3000/posts?q=a+b", Gen::Routes.path_for("posts_url", [], { "q" => "a b" })
   assert_equal "/posts/7?page=3", Gen::Routes.url_resolver.call("post_path", ["7"], { "page" => 3 })
 end

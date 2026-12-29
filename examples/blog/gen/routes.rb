@@ -42,56 +42,91 @@ module Gen
       router.add_action("POST", "/admin/jobs/:id/retry", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry) { |c| c.retry_action } }
       router.add_action("POST", "/admin/jobs/:id/discard", "") { |ctx| CybertrainJobsController.new(ctx).process(:discard) { |c| c.discard_action } }
       router.add_action("POST", "/admin/jobs/:id/delete", "") { |ctx| CybertrainJobsController.new(ctx).process(:delete) { |c| c.delete_action } }
+      Cybertrain::Gen.action_route__routes("articles\#cover", "/articles/:id/cover")
+      Cybertrain::Gen.action_route__routes("sessions\#create", "/session")
+      Cybertrain::Gen.action_route__routes("sessions\#new", "/session/new")
+      Cybertrain::Gen.action_route__routes("sessions\#destroy", "/session")
+      Cybertrain::Gen.action_route__routes("passwords\#create", "/passwords")
+      Cybertrain::Gen.action_route__routes("passwords\#new", "/passwords/new")
+      Cybertrain::Gen.action_route__routes("passwords\#edit", "/passwords/:token/edit")
+      Cybertrain::Gen.action_route__routes("passwords\#update", "/passwords/:token")
+      Cybertrain::Gen.action_route__routes("accounts\#edit", "/account/edit")
+      Cybertrain::Gen.action_route__routes("accounts\#update", "/account")
+      Cybertrain::Gen.action_route__routes("accounts\#destroy", "/account")
+      Cybertrain::Gen.action_route__routes("agent_tokens\#index", "/account/agent_tokens")
+      Cybertrain::Gen.action_route__routes("agent_tokens\#create", "/account/agent_tokens")
+      Cybertrain::Gen.action_route__routes("agent_tokens\#destroy", "/account/agent_tokens/:id")
+      Cybertrain::Gen.action_route__routes("setup\#new", "/setup")
+      Cybertrain::Gen.action_route__routes("setup\#create", "/setup")
+      Cybertrain::Gen.action_route__routes("desktop\#quit", "/quit")
+      Cybertrain::Gen.action_route__routes("articles\#index", "/")
+      Cybertrain::Gen.action_route__routes("comments\#create", "/articles/:article_id/comments")
+      Cybertrain::Gen.action_route__routes("comments\#destroy", "/articles/:article_id/comments/:id")
+      Cybertrain::Gen.action_route__routes("articles\#index", "/articles")
+      Cybertrain::Gen.action_route__routes("articles\#create", "/articles")
+      Cybertrain::Gen.action_route__routes("articles\#new", "/articles/new")
+      Cybertrain::Gen.action_route__routes("articles\#edit", "/articles/:id/edit")
+      Cybertrain::Gen.action_route__routes("articles\#show", "/articles/:id")
+      Cybertrain::Gen.action_route__routes("articles\#update", "/articles/:id")
+      Cybertrain::Gen.action_route__routes("articles\#destroy", "/articles/:id")
+      Cybertrain::Gen.action_route__routes("admin/articles\#index", "/admin/articles")
+      Cybertrain::Gen.action_route__routes("admin/articles\#destroy", "/admin/articles/:id")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#index", "/admin/jobs")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#retry_all", "/admin/jobs/retry_all")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#discard_all_failed", "/admin/jobs/discard_all")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#retry", "/admin/jobs/:id/retry")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#discard", "/admin/jobs/:id/discard")
+      Cybertrain::Gen.action_route__routes("cybertrain_jobs\#delete", "/admin/jobs/:id/delete")
       router
     end
 
-    # The helper named by a String, for templates: path_for("admin_article_path", [article], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("admin_article_path", [article], { page: 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "article_cover_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/cover", options)
-      when "article_cover_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/cover", options)
+      when "article_cover_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/cover", options), options)
       when "session_path" then Cybertrain::Gen.with_options("/session", options)
-      when "session_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/session", options)
+      when "session_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/session", options), options)
       when "new_session_path" then Cybertrain::Gen.with_options("/session/new", options)
-      when "new_session_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/session/new", options)
+      when "new_session_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/session/new", options), options)
       when "passwords_path" then Cybertrain::Gen.with_options("/passwords", options)
-      when "passwords_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords", options)
+      when "passwords_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords", options), options)
       when "new_password_path" then Cybertrain::Gen.with_options("/passwords/new", options)
-      when "new_password_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords/new", options)
+      when "new_password_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords/new", options), options)
       when "edit_password_path" then Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}/edit", options)
-      when "edit_password_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}/edit", options)
+      when "edit_password_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}/edit", options), options)
       when "password_path" then Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "password_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "password_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/passwords/#{Cybertrain::Gen.segment(args[0])}", options), options)
       when "edit_account_path" then Cybertrain::Gen.with_options("/account/edit", options)
-      when "edit_account_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account/edit", options)
+      when "edit_account_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/account/edit", options), options)
       when "account_path" then Cybertrain::Gen.with_options("/account", options)
-      when "account_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account", options)
+      when "account_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/account", options), options)
       when "account_agent_tokens_path" then Cybertrain::Gen.with_options("/account/agent_tokens", options)
-      when "account_agent_tokens_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account/agent_tokens", options)
+      when "account_agent_tokens_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/account/agent_tokens", options), options)
       when "account_agent_token_path" then Cybertrain::Gen.with_options("/account/agent_tokens/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "account_agent_token_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account/agent_tokens/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "account_agent_token_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/account/agent_tokens/#{Cybertrain::Gen.segment(args[0])}", options), options)
       when "setup_path" then Cybertrain::Gen.with_options("/setup", options)
-      when "setup_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/setup", options)
+      when "setup_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/setup", options), options)
       when "quit_path" then Cybertrain::Gen.with_options("/quit", options)
-      when "quit_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/quit", options)
+      when "quit_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/quit", options), options)
       when "root_path" then Cybertrain::Gen.with_options("/", options)
-      when "root_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/", options)
+      when "root_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/", options), options)
       when "article_comments_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/comments", options)
-      when "article_comments_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/comments", options)
+      when "article_comments_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/comments", options), options)
       when "article_comment_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/comments/#{Cybertrain::Gen.segment(args[1])}", options)
-      when "article_comment_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/comments/#{Cybertrain::Gen.segment(args[1])}", options)
+      when "article_comment_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/comments/#{Cybertrain::Gen.segment(args[1])}", options), options)
       when "articles_path" then Cybertrain::Gen.with_options("/articles", options)
-      when "articles_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles", options)
+      when "articles_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles", options), options)
       when "new_article_path" then Cybertrain::Gen.with_options("/articles/new", options)
-      when "new_article_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/new", options)
+      when "new_article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/new", options), options)
       when "edit_article_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/edit", options)
-      when "edit_article_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/edit", options)
+      when "edit_article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/edit", options), options)
       when "article_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "article_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}", options), options)
       when "admin_articles_path" then Cybertrain::Gen.with_options("/admin/articles", options)
-      when "admin_articles_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/articles", options)
+      when "admin_articles_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/articles", options), options)
       when "admin_article_path" then Cybertrain::Gen.with_options("/admin/articles/#{Cybertrain::Gen.segment(args[0])}", options)
-      when "admin_article_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/articles/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "admin_article_url" then Cybertrain::Gen.full_url__routes(Cybertrain.url_root, Cybertrain::Gen.with_options("/admin/articles/#{Cybertrain::Gen.segment(args[0])}", options), options)
       else raise ArgumentError, "unknown route helper '#{name}'"
       end
     end
@@ -103,12 +138,17 @@ module Gen
   end
 
   module UrlHelpers
+    # What a *_url starts with; a controller and its views answer the request's own.
+    def url_base__routes
+      Cybertrain.url_root
+    end
+
     def article_cover_path(article, options = {})
       Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(article)}/cover", options)
     end
 
     def article_cover_url(article, options = {})
-      Cybertrain.url_root + article_cover_path(article, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, article_cover_path(article, options), options)
     end
 
     def session_path(options = {})
@@ -116,7 +156,7 @@ module Gen
     end
 
     def session_url(options = {})
-      Cybertrain.url_root + session_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, session_path(options), options)
     end
 
     def new_session_path(options = {})
@@ -124,7 +164,7 @@ module Gen
     end
 
     def new_session_url(options = {})
-      Cybertrain.url_root + new_session_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_session_path(options), options)
     end
 
     def passwords_path(options = {})
@@ -132,7 +172,7 @@ module Gen
     end
 
     def passwords_url(options = {})
-      Cybertrain.url_root + passwords_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, passwords_path(options), options)
     end
 
     def new_password_path(options = {})
@@ -140,7 +180,7 @@ module Gen
     end
 
     def new_password_url(options = {})
-      Cybertrain.url_root + new_password_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_password_path(options), options)
     end
 
     def edit_password_path(password, options = {})
@@ -148,7 +188,7 @@ module Gen
     end
 
     def edit_password_url(password, options = {})
-      Cybertrain.url_root + edit_password_path(password, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_password_path(password, options), options)
     end
 
     def password_path(password, options = {})
@@ -156,7 +196,7 @@ module Gen
     end
 
     def password_url(password, options = {})
-      Cybertrain.url_root + password_path(password, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, password_path(password, options), options)
     end
 
     def edit_account_path(options = {})
@@ -164,7 +204,7 @@ module Gen
     end
 
     def edit_account_url(options = {})
-      Cybertrain.url_root + edit_account_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_account_path(options), options)
     end
 
     def account_path(options = {})
@@ -172,7 +212,7 @@ module Gen
     end
 
     def account_url(options = {})
-      Cybertrain.url_root + account_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, account_path(options), options)
     end
 
     def account_agent_tokens_path(options = {})
@@ -180,7 +220,7 @@ module Gen
     end
 
     def account_agent_tokens_url(options = {})
-      Cybertrain.url_root + account_agent_tokens_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, account_agent_tokens_path(options), options)
     end
 
     def account_agent_token_path(agent_token, options = {})
@@ -188,7 +228,7 @@ module Gen
     end
 
     def account_agent_token_url(agent_token, options = {})
-      Cybertrain.url_root + account_agent_token_path(agent_token, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, account_agent_token_path(agent_token, options), options)
     end
 
     def setup_path(options = {})
@@ -196,7 +236,7 @@ module Gen
     end
 
     def setup_url(options = {})
-      Cybertrain.url_root + setup_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, setup_path(options), options)
     end
 
     def quit_path(options = {})
@@ -204,7 +244,7 @@ module Gen
     end
 
     def quit_url(options = {})
-      Cybertrain.url_root + quit_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, quit_path(options), options)
     end
 
     def root_path(options = {})
@@ -212,7 +252,7 @@ module Gen
     end
 
     def root_url(options = {})
-      Cybertrain.url_root + root_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, root_path(options), options)
     end
 
     def article_comments_path(article, options = {})
@@ -220,7 +260,7 @@ module Gen
     end
 
     def article_comments_url(article, options = {})
-      Cybertrain.url_root + article_comments_path(article, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, article_comments_path(article, options), options)
     end
 
     def article_comment_path(article, comment, options = {})
@@ -228,7 +268,7 @@ module Gen
     end
 
     def article_comment_url(article, comment, options = {})
-      Cybertrain.url_root + article_comment_path(article, comment, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, article_comment_path(article, comment, options), options)
     end
 
     def articles_path(options = {})
@@ -236,7 +276,7 @@ module Gen
     end
 
     def articles_url(options = {})
-      Cybertrain.url_root + articles_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, articles_path(options), options)
     end
 
     def new_article_path(options = {})
@@ -244,7 +284,7 @@ module Gen
     end
 
     def new_article_url(options = {})
-      Cybertrain.url_root + new_article_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_article_path(options), options)
     end
 
     def edit_article_path(article, options = {})
@@ -252,7 +292,7 @@ module Gen
     end
 
     def edit_article_url(article, options = {})
-      Cybertrain.url_root + edit_article_path(article, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_article_path(article, options), options)
     end
 
     def article_path(article, options = {})
@@ -260,7 +300,7 @@ module Gen
     end
 
     def article_url(article, options = {})
-      Cybertrain.url_root + article_path(article, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, article_path(article, options), options)
     end
 
     def admin_articles_path(options = {})
@@ -268,7 +308,7 @@ module Gen
     end
 
     def admin_articles_url(options = {})
-      Cybertrain.url_root + admin_articles_path(options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_articles_path(options), options)
     end
 
     def admin_article_path(article, options = {})
@@ -276,7 +316,7 @@ module Gen
     end
 
     def admin_article_url(article, options = {})
-      Cybertrain.url_root + admin_article_path(article, options)
+      Cybertrain::Gen.full_url__routes(url_base__routes, admin_article_path(article, options), options)
     end
   end
 end
