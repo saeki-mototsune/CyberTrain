@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 7dc9c953dcd85e4b7249168f10891f5f32a63f5a4b8f9465e032afca409765f4
+source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
 ---
 # 関連付けと継承
 
@@ -436,7 +436,7 @@ user.can_moderate? if user.is_a?(Admin)
 
 ## Rails との違い
 
-上の各節で「ない」と書いたもののほかに、読み書きで違うところです（理由は `docs/design.md` D272）：
+上の各節で「ない」と書いたもののほかに、読み書きで違うところです（理由は `docs/design.md` D273）：
 
 - 関連付けは、`includes` で読み込んだとき以外はレコードを持ちません。読むたびにクエリを実行し、関連付けに `reload` はありません。`autosave: true` かネストした属性があれば、読んだオブジェクトを持ち続けます。
 - `delete` は nil を、`<<` はリレーションを返します。レコードが不正なときも同じです。

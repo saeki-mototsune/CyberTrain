@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 7dc9c953dcd85e4b7249168f10891f5f32a63f5a4b8f9465e032afca409765f4
+source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
 ---
 # 关联与继承
 
@@ -436,7 +436,7 @@ user.can_moderate? if user.is_a?(Admin)
 
 ## 与 Rails 的不同
 
-除上面各节已说明不提供的内容之外，读写上的不同如下（理由见 `docs/design.md` D272）：
+除上面各节已说明不提供的内容之外，读写上的不同如下（理由见 `docs/design.md` D273）：
 
 - 除非由 `includes` 加载，关联不保存记录：每次读取都重新查询，它也没有 `reload`。使用 `autosave: true` 或嵌套属性时，读到的对象会保留。
 - `delete` 返回 nil，`<<` 返回 relation，记录无效时也是如此。

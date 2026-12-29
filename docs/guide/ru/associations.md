@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 7dc9c953dcd85e4b7249168f10891f5f32a63f5a4b8f9465e032afca409765f4
+source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
 ---
 # Ассоциации и наследование
 
@@ -631,7 +631,7 @@ user.can_moderate? if user.is_a?(Admin)
 ## Отличия от Rails
 
 Что читается или пишется иначе, помимо того, что в разделах выше названо
-недоступным (причины — в `docs/design.md` D272):
+недоступным (причины — в `docs/design.md` D273):
 
 - Ассоциация не хранит записей, если их не загрузил `includes`: каждое чтение
   снова делает запрос, и `reload` у неё нет. С `autosave: true` или вложенными

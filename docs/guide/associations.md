@@ -642,7 +642,7 @@ user.can_moderate? if user.is_a?(Admin)
 ## Differences from Rails
 
 What reads or writes differently, beside what the sections above say is not
-available (`docs/design.md` D272 has the reasons):
+available (`docs/design.md` D273 has the reasons):
 
 - An association keeps no records unless `includes` loaded them: each read
   queries again, and there is no `reload` on it. With `autosave: true`,

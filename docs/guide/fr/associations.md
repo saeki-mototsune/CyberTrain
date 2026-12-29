@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 7dc9c953dcd85e4b7249168f10891f5f32a63f5a4b8f9465e032afca409765f4
+source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
 ---
 # Associations et héritage
 
@@ -661,7 +661,7 @@ user.can_moderate? if user.is_a?(Admin)
 ## Différences avec Rails
 
 Ce qui se lit ou s’écrit autrement, en plus de ce que les sections ci-dessus
-disent non disponible (`docs/design.md` D272 en donne les raisons)&nbsp;:
+disent non disponible (`docs/design.md` D273 en donne les raisons)&nbsp;:
 
 - Une association ne garde aucun enregistrement, sauf si `includes` les a
   chargés&nbsp;: chaque lecture refait la requête, et elle n’a pas de `reload`.
