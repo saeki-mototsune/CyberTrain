@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
+source_sha256: 6144fcf5b2acd48f27781d5519f52380116b05800086159baaec8d21b9035d9c
 ---
 # Associations et héritage
 
@@ -144,9 +144,10 @@ comment.build_article(title: "New")            # saved with the comment
   (`delete_all` et `clear` les suppriment, sans callbacks), `:delete_all` les
   supprime, et sans `dependent:` leur clé passe à NULL. Quand la colonne
   n’accepte pas NULL, une erreur est levée&nbsp;;
-  [`cybertrain check`](check.md) signale un tel appel. Seules les lignes dans
-  le scope de l’association partent ou perdent leur clé. `destroy` et
-  `destroy_all` détruisent toujours.
+  [`cybertrain check`](check.md) signale un tel `delete`, `delete_all` ou
+  `clear`, mais pas `=` ni `comment_ids=`. Seules les lignes dans le scope de
+  l’association partent ou perdent leur clé. `destroy` et `destroy_all`
+  détruisent toujours.
 - Un id qu’aucune ligne ne porte lève `Cybertrain::RecordNotFound`, avant toute
   écriture.
 - `=` et `comment_ids=` existent pour un `has_many` déclaré. Celui qui vient
@@ -190,11 +191,12 @@ article.save            # one article and two comments, or nothing
 - Un nouvel enfant invalide rend l’article invalide («&nbsp;Comments is
   invalid&nbsp;»).
 - Les nouveaux enregistrements sont toujours écrits, les modifiés seulement
-  avec `autosave: true`. Les erreurs sont alors sous `comments.body`, et
-  `mark_for_destruction` marque un enfant que le prochain `save` détruit.
-  `autosave: false` n’écrit ni les uns ni les autres.
-- `@article.changed_for_autosave?` dit si un `save` écrirait quelque chose,
-  enfants compris.
+  avec `autosave: true`. Les erreurs sont alors dans
+  `errors[:"comments.body"]`, et `mark_for_destruction` marque un enfant que le
+  prochain `save` détruit. `autosave: false` n’écrit ni les uns ni les autres.
+- `@article.changed_for_autosave?` dit si l’enregistrement est nouveau ou
+  modifié, ou si l’est un enfant d’une association avec `autosave: true` ou des
+  attributs imbriqués.
 
 ```ruby
 class Article < ApplicationRecord
@@ -502,13 +504,13 @@ enfant reçoit une liste vide et un parent manquant vaut nil, sans autre
 requête. `first`, `last`, `find`, `find_by` et `find_by!` préchargent pour
 l’enregistrement qu’ils chargent, et `find_each` pour chaque lot. Sur un
 `has_many` préchargé, `to_a`, `each`, `first`, `last`, `size` et `empty?`
-répondent depuis la mémoire (les enfants dans l’ordre des id), et de même
-`map`, `select { }` et les autres méthodes d’une liste, ainsi que `pluck` de
-colonnes simples. `count`, `ids`, `exists?` et `sum(:stars)` interrogent
-toujours la base. La relation que répond une méthode de chaînage (`where`,
-`order`, ...) le fait aussi&nbsp;; `article.comments` garde ses
-enregistrements. Un enfant préchargé tient son parent&nbsp;: `comment.article`
-n’exécute donc aucune requête.
+répondent depuis la mémoire (les enfants dans l’ordre des id, ou dans celui de
+l’association), et de même `map`, `select { }` et les autres méthodes d’une
+liste, ainsi que `pluck` de colonnes simples. `count`, `ids`, `exists?` et
+`sum(:stars)` interrogent toujours la base. La relation que répond une méthode
+de chaînage (`where`, `order`, ...) le fait aussi&nbsp;; `article.comments`
+garde ses enregistrements. Un enfant préchargé tient son parent&nbsp;:
+`comment.article` n’exécute donc aucune requête.
 
 `preload` et `includes` diffèrent dans les calculs, comme dans Rails, où `includes`
 joint alors la table&nbsp;: `Article.includes(:comments).pluck(:id)` lève une erreur, et
@@ -669,11 +671,14 @@ disent non disponible (`docs/design.md` D273 en donne les raisons)&nbsp;:
   sont gardés.
 - `delete` répond nil, et `<<` la relation, même quand un enregistrement est
   invalide.
+- `pluck` et `comment_ids` ne comptent pas les enfants construits et non
+  enregistrés. Rails les compte une fois la liste chargée.
 - Un nouvel enfant `has_one` invalide, un nouveau parent invalide et un enfant
   invalide d’un `has_many` avec `validate: false` font répondre false à `save`.
   Rails enregistre l’enregistrement et abandonne l’autre sans un mot.
-- `build` et `create` d’une association prennent un seul Hash, pas une
-  liste&nbsp;: `list.each { |attributes| post.comments.build(attributes) }`.
+- Une association n’a pas de `new`&nbsp;: écrivez `build`. Celui-ci et `create`
+  prennent un seul Hash, pas une liste&nbsp;:
+  `list.each { |attributes| post.comments.build(attributes) }`.
 - `eager_load`, `joins` et `where.missing` ne donnent pas de second nom à une
   table déjà dans la requête&nbsp;: une association d’un modèle avec lui-même y
   lève une erreur, et fonctionne dans le lecteur et dans `includes`.

@@ -127,10 +127,11 @@ comment.build_article(title: "New")            # saved with the comment
 - `delete`, `delete_all`, `clear`, and the records that `=` and `comment_ids=`
   leave out follow `dependent:`. `:destroy` destroys them (`delete_all` and
   `clear` delete them, without callbacks), `:delete_all` deletes them, and
-  without `dependent:` their key is set to NULL. When the column takes no NULL, that
-  raises; [`cybertrain check`](check.md) reports such a call. The rows go, or
-  lose their key, only within the association's scope. `destroy` and
-  `destroy_all` always destroy.
+  without `dependent:` their key is set to NULL. When the column takes no NULL,
+  that raises; [`cybertrain check`](check.md) reports such a `delete`,
+  `delete_all` or `clear`, but not `=` and `comment_ids=`. The rows go, or lose
+  their key, only within the association's scope. `destroy` and `destroy_all`
+  always destroy.
 - An id that no row has raises `Cybertrain::RecordNotFound`, before anything
   is written.
 - `=` and `comment_ids=` are there for a declared `has_many`. One that comes from
@@ -169,10 +170,10 @@ article.save            # one article and two comments, or nothing
   `comment_ids` ask the database and leave it out.
 - An invalid new child makes the article invalid ("Comments is invalid").
 - New records are saved always, changed ones only with `autosave: true`. Then
-  the errors stand under `comments.body`, and `mark_for_destruction` marks a
-  child that the next save destroys. `autosave: false` saves neither.
-- `@article.changed_for_autosave?` says whether a save would write anything,
-  the children counted in.
+  the errors are in `errors[:"comments.body"]`, and `mark_for_destruction`
+  marks a child that the next save destroys. `autosave: false` saves neither.
+- `@article.changed_for_autosave?` says whether the record is new or changed,
+  or a child of an association with `autosave: true` or nested attributes is.
 
 ```ruby
 class Article < ApplicationRecord
@@ -457,19 +458,20 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)` (and `preload`, the same for loading) runs one more query per
-association when the records load (`Comment.where(article_id: ids)` for a
+`includes(*names)` (and `preload`, the same for loading) runs one more query
+per association when the records load (`Comment.where(article_id: ids)` for a
 `has_many` or `has_one`, the parents by id for a `belongs_to`, a join for a
-[through association](#through-associations)), so a loop
-over `article.comments` or `comment.article` runs no query of its own. A
-record with no children gets an empty list and a missing parent is nil, with
-no further query. `first`, `last`, `find`, `find_by` and `find_by!` preload
-for the record they load, and `find_each` for each batch. On a preloaded
-`has_many`, `to_a`, `each`, `first`, `last`, `size` and `empty?` answer from memory (the children in id order), and so do
-`map`, `select { }` and the other methods of a list, and `pluck` of plain
-columns. `count`, `ids`, `exists?` and `sum(:stars)` still query. So does what a
-chain method (`where`, `order`, ...) answers; `article.comments` itself keeps its
-records. A preloaded child holds its parent, so `comment.article` runs no query.
+[through association](#through-associations)), so a loop over
+`article.comments` or `comment.article` runs no query of its own. A record with
+no children gets an empty list and a missing parent is nil, with no further
+query. `first`, `last`, `find`, `find_by` and `find_by!` preload for the record
+they load, and `find_each` for each batch. On a preloaded `has_many`, `to_a`,
+`each`, `first`, `last`, `size` and `empty?` answer from memory (the children
+in id order, or in the association's own), and so do `map`, `select { }` and
+the other methods of a list, and `pluck` of plain columns. `count`, `ids`,
+`exists?` and `sum(:stars)` still query. So does what a chain method (`where`,
+`order`, ...) answers; `article.comments` itself keeps its records. A preloaded
+child holds its parent, so `comment.article` runs no query.
 
 `preload` and `includes` differ in calculations, as in Rails, where `includes`
 joins the table then: `Article.includes(:comments).pluck(:id)` raises, and
@@ -645,13 +647,16 @@ What reads or writes differently, beside what the sections above say is not
 available (`docs/design.md` D273 has the reasons):
 
 - An association keeps no records unless `includes` loaded them: each read
-  queries again, and there is no `reload` on it. With `autosave: true`,
-  or nested attributes, the objects you read are kept.
+  queries again, and there is no `reload` on it. With `autosave: true`, or
+  nested attributes, the objects you read are kept.
 - `delete` answers nil, and `<<` the relation, also when a record is invalid.
+- `pluck` and `comment_ids` leave out children that are built and not saved.
+  Rails counts them in once the list is loaded.
 - An invalid new `has_one` child, a new parent that is invalid, and an invalid
   child of a `has_many` with `validate: false` make `save` answer false. Rails
   saves the record and drops the other without a word.
-- `build` and `create` of an association take one Hash, not a list of them:
+- An association has no `new`: write `build`. That and `create` take one Hash,
+  not a list of them:
   `list.each { |attributes| post.comments.build(attributes) }`.
 - `eager_load`, `joins` and `where.missing` give no second name to a table that
   is in the query: a self-referential association raises there, and works in the

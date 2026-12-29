@@ -1030,18 +1030,19 @@ but some calls now do what they do in Rails. These concern the rows that are
 kept and deleted, so go through them first:
 
 1. **`article.comments.delete_all` keeps the rows** and sets their key to NULL
-   when the `has_many` is declared without `dependent:`. It deleted them. Write
-   `dependent: :delete_all` on the association, or
-   `Comment.where(article: article).delete_all`. Where the column takes no NULL the
-   call raises, and `cybertrain check` reports it as `association-keeps-rows`.
-   For a `has_many` from a foreign key alone it still deletes.
+   when the `has_many` is declared without `dependent:` or with `:nullify`. It
+   deleted them. Write `dependent: :delete_all` on the association, or
+   `Comment.where(article: article).delete_all`. Where the column takes no NULL
+   the call raises, and `cybertrain check` reports it as
+   `association-keeps-rows`. For a `has_many` from a foreign key alone it still
+   deletes.
 2. **`post.tags.delete_all` and `destroy_all` on a through** remove the taggings.
    They deleted the tags. Where you mean the tags, write
    `Tag.where(id: post.tag_ids).delete_all`.
 3. **A `has_one` with `dependent:` acts on the one record it reads**, whether
    it destroys, deletes or nullifies. It took every row with the key. When
-   there can be more, declare the `has_many` too, with the same `dependent:`,
-   above the `has_one`; else the rows stay, and with a foreign key in the
+   there can be more, declare the `has_many` with the `dependent:`, and take it
+   off the `has_one`; else the rows stay, and with a foreign key in the
    database `destroy` raises.
 4. **`dependent:` runs at the association's line**, among the `before_destroy`
    callbacks. It ran after all of them. A callback below the line, which counts
@@ -1057,8 +1058,12 @@ These change what is read:
 <!-- list: points -->
 - **A through repeats a record** for each middle row that leads to it, in the
   rows, `size`, `count`, the ids and `includes`. It answered each once. Write
-  `post.tags.distinct`, or `has_many :tags, -> { distinct }, through: :taggings`,
-  where two middle rows may lead to one record.
+  `post.tags.distinct`, or
+  `has_many :tags, -> { distinct }, through: :taggings`, where two middle rows
+  may lead to one record.
+- **A through without an order comes in the order the database finds the middle
+  rows**, not by id, and so does what `includes` loads. Write `order(:id)`
+  where the order or `limit` counts.
 - **SQL text on a through names its tables.** `post.tags.where("created_at > ?", day)`
   raises "ambiguous column name" when both tables have the column: write
   `tags.created_at`, also in a scope of Tag. `cybertrain check` reports it as
@@ -1072,9 +1077,11 @@ These change what is read:
   relation does not. Write `Tag.where(...).or(Tag.where(id: post.tag_ids))`. The
   other way round, `post.tags.or(...)` answers only tags of the post.
 - **A built child is in the list.** After `article.comments.build`,
-  `article.comments` lists the new comment behind the saved ones, `size` counts it, and
-  `article.save` saves it. For the empty form of a page, write
-  `Comment.new(article: article)`.
+  `article.comments` lists the new comment behind the saved ones, `size` counts
+  it, and `article.save` saves it; when it is invalid, `save` answers false
+  ("Comments is invalid"). `find_or_initialize_by` and `first_or_initialize` on
+  `article.comments` do the same with a new one. For the empty form of a page,
+  write `Comment.new(article: article)`.
 - `fields_for :comments` lists the saved comments and the new ones, not only
   those that were assigned.
 
@@ -1121,11 +1128,10 @@ And these change what is saved:
 - `tag_ids=` writes a middle row for each time an id is given; it dropped the
   repeats.
 
-gen now refuses a scope named `append`, `push`, `concat`, `clear` or `replace`,
-and one whose body calls `readonly` or `create_with`: rename the first, and write
-the second in the query. A test that loads `gen/models` without `app/models` has
-no `dependent:`: require the model's file. In the SQL log, the join of a through
-has a comment with its name (`/*Post#tags*/`).
+gen now refuses a scope named `append`, `push`, `concat`, `clear` or `replace`:
+rename it. A test that loads `gen/models` without `app/models` has no
+`dependent:`: require the model's file. In the SQL log, the join of the middle
+table of a through has a comment with both names (`/*Post#tags:taggings*/`).
 
 ### From 0.6.1: model declarations
 

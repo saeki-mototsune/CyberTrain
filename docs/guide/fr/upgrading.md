@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 6d1888fd28bf5f279d93667f0e836fedeeba087025c6c4076a87276281f506da
+source_sha256: b0c7c4cc55dbca92210925668305017ea6df9dd7799f9e82f9a4824ed3d968da
 ---
 # Mise à jour
 
@@ -499,8 +499,8 @@ qu’ils font dans Rails. Ceux-ci touchent aux lignes gardées et
 supprimées&nbsp;; commencez donc par eux&nbsp;:
 
 1. **`article.comments.delete_all` garde les lignes** et met leur clé à NULL
-   quand le `has_many` est déclaré sans `dependent:`. Il les supprimait.
-   Écrivez `dependent: :delete_all` sur l’association, ou
+   quand le `has_many` est déclaré sans `dependent:` ou avec `:nullify`. Il les
+   supprimait. Écrivez `dependent: :delete_all` sur l’association, ou
    `Comment.where(article: article).delete_all`. Là où la colonne n’accepte pas
    NULL, l’appel lève une erreur, et `cybertrain check` le signale sous le nom
    `association-keeps-rows`. Pour un `has_many` issu d’une clé étrangère seule,
@@ -510,10 +510,10 @@ supprimées&nbsp;; commencez donc par eux&nbsp;:
    écrivez `Tag.where(id: post.tag_ids).delete_all`.
 3. **Un `has_one` avec `dependent:` agit sur le seul enregistrement qu’il
    lit**, qu’il détruise, supprime ou mette à NULL. Il prenait toutes les
-   lignes portant la clé. Quand il peut y en avoir plusieurs, déclarez aussi le
-   `has_many`, avec le même `dependent:`, au-dessus du `has_one`&nbsp;; sinon
-   les lignes restent, et avec une clé étrangère dans la base `destroy` lève
-   une erreur.
+   lignes portant la clé. Quand il peut y en avoir plusieurs, déclarez le
+   `has_many` avec le `dependent:`, et retirez celui-ci du `has_one`&nbsp;;
+   sinon les lignes restent, et avec une clé étrangère dans la base `destroy`
+   lève une erreur.
 4. **`dependent:` s’exécute à la ligne de l’association**, parmi les callbacks
    `before_destroy`. Il s’exécutait après eux tous. Un callback placé sous
    cette ligne, qui compte ou copie les enfants, ne les trouve plus&nbsp;:
@@ -533,6 +533,9 @@ Ceux-ci changent ce qui est lu&nbsp;:
   chacun une seule fois. Écrivez `post.tags.distinct`, ou
   `has_many :tags, -> { distinct }, through: :taggings`, là où deux lignes
   intermédiaires peuvent mener au même enregistrement.
+- **Un through sans ordre arrive dans l’ordre où la base trouve les lignes
+  intermédiaires**, et non par id, et de même ce que charge `includes`. Écrivez
+  `order(:id)` là où l’ordre ou `limit` compte.
 - **Le texte SQL sur un through nomme ses tables.**
   `post.tags.where("created_at > ?", day)` lève «&nbsp;ambiguous column
   name&nbsp;» quand les deux tables ont la colonne&nbsp;: écrivez
@@ -551,8 +554,11 @@ Ceux-ci changent ce qui est lu&nbsp;:
   `post.tags.or(...)` ne répond que des tags du billet.
 - **Un enfant construit est dans la liste.** Après `article.comments.build`,
   `article.comments` donne le nouveau commentaire à la suite de ceux qui sont
-  enregistrés, `size` le compte, et `article.save` l’enregistre. Pour le
-  formulaire vide d’une page, écrivez `Comment.new(article: article)`.
+  enregistrés, `size` le compte, et `article.save` l’enregistre&nbsp;; s’il est
+  invalide, `save` répond false («&nbsp;Comments is invalid&nbsp;»).
+  `find_or_initialize_by` et `first_or_initialize` sur `article.comments` font
+  de même avec un nouveau commentaire. Pour le formulaire vide d’une page,
+  écrivez `Comment.new(article: article)`.
 - `fields_for :comments` donne les commentaires enregistrés et les nouveaux,
   pas seulement ceux qui ont été affectés.
 
@@ -605,11 +611,10 @@ Et ceux-ci changent ce qui est enregistré&nbsp;:
   écartait les répétitions.
 
 gen refuse maintenant un scope nommé `append`, `push`, `concat`, `clear` ou
-`replace`, et un scope dont le corps appelle `readonly` ou `create_with`&nbsp;:
-renommez les premiers, et écrivez les seconds dans la requête. Un test qui
-charge `gen/models` sans `app/models` n’a pas de `dependent:`&nbsp;: faites un
-require du fichier du modèle. Dans le journal SQL, la jointure d’un through
-porte un commentaire avec son nom (`/*Post#tags*/`).
+`replace`&nbsp;: renommez-le. Un test qui charge `gen/models` sans `app/models`
+n’a pas de `dependent:`&nbsp;: faites un require du fichier du modèle. Dans le
+journal SQL, la jointure de la table intermédiaire d’un through porte un
+commentaire avec les deux noms (`/*Post#tags:taggings*/`).
 
 ### Depuis 0.6.1&nbsp;: déclarations des modèles
 

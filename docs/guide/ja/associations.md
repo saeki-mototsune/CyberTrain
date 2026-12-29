@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
+source_sha256: 6144fcf5b2acd48f27781d5519f52380116b05800086159baaec8d21b9035d9c
 ---
 # 関連付けと継承
 
@@ -95,7 +95,7 @@ comment.build_article(title: "New")            # saved with the comment
 ```
 
 - `build` は、どのリレーションでも、親のキーとリレーションの等号の値から始まります（`Article.where(draft: true).build`）。`create`、`find_or_create_by`、`first_or_create` も同じです。
-- `delete`、`delete_all`、`clear` と、`=` や `comment_ids=` から外れたレコードは、`dependent:` に従います。`:destroy` は destroy し（`delete_all` と `clear` はコールバックなしで削除します）、`:delete_all` は削除し、`dependent:` がなければキーを NULL にします。カラムが NULL を許さないと例外になります。そういう呼び出しは [`cybertrain check`](check.md) が知らせます。行が消えたりキーを失ったりするのは、関連付けのスコープの中だけです。`destroy` と `destroy_all` は必ず destroy します。
+- `delete`、`delete_all`、`clear` と、`=` や `comment_ids=` から外れたレコードは、`dependent:` に従います。`:destroy` は destroy し（`delete_all` と `clear` はコールバックなしで削除します）、`:delete_all` は削除し、`dependent:` がなければキーを NULL にします。カラムが NULL を許さないと例外になります。そういう `delete`、`delete_all`、`clear` は [`cybertrain check`](check.md) が知らせます。`=` と `comment_ids=` は知らせません。行が消えたりキーを失ったりするのは、関連付けのスコープの中だけです。`destroy` と `destroy_all` は必ず destroy します。
 - 行のない id は、何かを書く前に `Cybertrain::RecordNotFound` を上げます。
 - `=` と `comment_ids=` があるのは、宣言した `has_many` です。外部キーだけから来るものにはどちらもなく、その `delete_all` は行を削除します。
 - リクエストから来た属性では、`article` の下のテキストは無視されます。`article_id` を permit してください。
@@ -126,8 +126,8 @@ article.save            # one article and two comments, or nothing
 
 - build した子は、保存済みの子と一緒に一覧に入ります（`each`、`size`、`any?`）。記事がすでに保存されていても同じです。`count`、`pluck`、`comment_ids` はデータベースに尋ねるので、含みません。
 - 新しい子が不正なら、記事も不正になります（「Comments is invalid」）。
-- 新しいレコードは必ず保存され、変更したレコードは `autosave: true` のときだけ保存されます。そのときエラーは `comments.body` に入り、`mark_for_destruction` は次の保存で destroy する子に印を付けます。`autosave: false` はどちらも保存しません。
-- `@article.changed_for_autosave?` は、保存で何か書くかどうかを、子も含めて答えます。
+- 新しいレコードは必ず保存され、変更したレコードは `autosave: true` のときだけ保存されます。そのときエラーは `errors[:"comments.body"]` に入り、`mark_for_destruction` は次の保存で destroy する子に印を付けます。`autosave: false` はどちらも保存しません。
+- `@article.changed_for_autosave?` は、レコードが新しいか変更されているか、または `autosave: true` やネストした属性のある関連付けの子がそうであるかを答えます。
 
 ```ruby
 class Article < ApplicationRecord
@@ -335,7 +335,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（と、読み込みについては同じ `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら結合を一回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。`first`、`last`、`find`、`find_by`、`find_by!` は読み込んだ一件のレコードについて、`find_each` は一括ごとに先読みします。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`map`、`select { }` などの一覧のメソッドと、ふつうのカラムの `pluck` も同じです。`count`、`ids`、`exists?`、`sum(:stars)` はクエリを実行します。つなぐメソッド（`where`、`order` など）が返すリレーションもクエリしますが、`article.comments` 自体は先読みしたレコードを持ち続けます。先読みした子は親を持っているので、`comment.article` はクエリを実行しません。
+`includes(*names)`（と、読み込みについては同じ `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら結合を一回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。`first`、`last`、`find`、`find_by`、`find_by!` は読み込んだ一件のレコードについて、`find_each` は一括ごとに先読みします。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順か、関連付け自身の順）、`map`、`select { }` などの一覧のメソッドと、ふつうのカラムの `pluck` も同じです。`count`、`ids`、`exists?`、`sum(:stars)` はクエリを実行します。つなぐメソッド（`where`、`order` など）が返すリレーションもクエリしますが、`article.comments` 自体は先読みしたレコードを持ち続けます。先読みした子は親を持っているので、`comment.article` はクエリを実行しません。
 
 `preload` と `includes` は計算で違いが出ます。Rails の `includes` がそこでテーブルを結合するのと同じです：`Article.includes(:comments).pluck(:id)` は例外になり、`Article.preload(:comments).pluck(:id)` はなりません（[集計](models.md#aggregates)）。
 
@@ -440,7 +440,8 @@ user.can_moderate? if user.is_a?(Admin)
 
 - 関連付けは、`includes` で読み込んだとき以外はレコードを持ちません。読むたびにクエリを実行し、関連付けに `reload` はありません。`autosave: true` かネストした属性があれば、読んだオブジェクトを持ち続けます。
 - `delete` は nil を、`<<` はリレーションを返します。レコードが不正なときも同じです。
+- `pluck` と `comment_ids` は、build しただけでまだ保存していない子を含みません。Rails は、一覧を読み込んだあとではそれも含めます。
 - 不正な新しい `has_one` の子、不正な新しい親、`validate: false` の `has_many` の不正な子があると、`save` は false を返します。Rails はレコードを保存し、もう一方を何も言わずに捨てます。
-- 関連付けの `build` と `create` が受け取るのは一つの Hash で、Hash の一覧ではありません：`list.each { |attributes| post.comments.build(attributes) }`。
+- 関連付けに `new` はありません。`build` と書いてください。`build` と `create` が受け取るのは一つの Hash で、Hash の一覧ではありません：`list.each { |attributes| post.comments.build(attributes) }`。
 - `eager_load`、`joins`、`where.missing` は、すでにクエリにあるテーブルに別名を付けません。自分自身を参照する関連付けはそこでは例外になり、リーダーと `includes` では使えます。
 - `:destroy_async`、`strict_loading:`、`query_constraints:`、関連付けのコールバック（`before_add:`）、関連付けのあとにメソッドを書くブロックは拒まれます。

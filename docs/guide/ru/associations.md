@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
+source_sha256: 6144fcf5b2acd48f27781d5519f52380116b05800086159baaec8d21b9035d9c
 ---
 # Ассоциации и наследование
 
@@ -137,9 +137,10 @@ comment.build_article(title: "New")            # saved with the comment
   `=` и `comment_ids=`, следуют `dependent:`. `:destroy` уничтожает их
   (`delete_all` и `clear` удаляют, без колбэков), `:delete_all` удаляет, а без
   `dependent:` их ключ становится NULL. Если столбец не допускает NULL,
-  возникает ошибка; о таком вызове сообщает [`cybertrain check`](check.md).
-  Удаляются или теряют ключ только строки в пределах скоупа ассоциации.
-  `destroy` и `destroy_all` уничтожают всегда.
+  возникает ошибка; о таких `delete`, `delete_all` и `clear` сообщает
+  [`cybertrain check`](check.md), а об `=` и `comment_ids=` — нет. Удаляются
+  или теряют ключ только строки в пределах скоупа ассоциации. `destroy` и
+  `destroy_all` уничтожают всегда.
 - Id, которого нет ни у одной строки, вызывает `Cybertrain::RecordNotFound` до
   того, как что-либо записано.
 - `=` и `comment_ids=` есть у объявленного `has_many`. У того, что взят только
@@ -180,11 +181,11 @@ article.save            # one article and two comments, or nothing
   `comment_ids` спрашивают базу и его не учитывают.
 - Невалидный новый ребёнок делает невалидной и статью («Comments is invalid»).
 - Новые записи сохраняются всегда, изменённые — только с `autosave: true`.
-  Тогда ошибки стоят под `comments.body`, а `mark_for_destruction` помечает
-  ребёнка, которого уничтожит следующее сохранение. `autosave: false` не
-  сохраняет ни тех, ни других.
-- `@article.changed_for_autosave?` говорит, запишет ли сохранение что-нибудь,
-  считая и детей.
+  Тогда ошибки лежат в `errors[:"comments.body"]`, а `mark_for_destruction`
+  помечает ребёнка, которого уничтожит следующее сохранение. `autosave: false`
+  не сохраняет ни тех, ни других.
+- `@article.changed_for_autosave?` говорит, новая ли запись или изменённая, или
+  таков ребёнок ассоциации с `autosave: true` или вложенными атрибутами.
 
 ```ruby
 class Article < ApplicationRecord
@@ -481,12 +482,12 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 дальнейших запросов. `first`, `last`, `find`, `find_by` и `find_by!`
 предзагружают для загруженной ими записи, а `find_each` — для каждой пачки. У
 предзагруженного `has_many` `to_a`, `each`, `first`, `last`, `size` и `empty?`
-отвечают из памяти (дети в порядке id), как и `map`, `select { }` и другие
-методы списка и `pluck` обычных столбцов. `count`, `ids`, `exists?` и
-`sum(:stars)` по-прежнему обращаются к базе. Обращается к ней и relation,
-которым отвечает метод цепочки (`where`, `order`, ...); сам `article.comments`
-свои записи сохраняет. Предзагруженный ребёнок держит своего родителя, поэтому
-`comment.article` запросов не выполняет.
+отвечают из памяти (дети в порядке id или в порядке самой ассоциации), как и
+`map`, `select { }` и другие методы списка и `pluck` обычных столбцов. `count`,
+`ids`, `exists?` и `sum(:stars)` по-прежнему обращаются к базе. Обращается к
+ней и relation, которым отвечает метод цепочки (`where`, `order`, ...); сам
+`article.comments` свои записи сохраняет. Предзагруженный ребёнок держит своего
+родителя, поэтому `comment.article` запросов не выполняет.
 
 `preload` и `includes` различаются в вычислениях, как в Rails, где `includes` тогда
 соединяет таблицу: `Article.includes(:comments).pluck(:id)` вызывает ошибку, а
@@ -637,11 +638,13 @@ user.can_moderate? if user.is_a?(Admin)
   снова делает запрос, и `reload` у неё нет. С `autosave: true` или вложенными
   атрибутами прочитанные объекты сохраняются.
 - `delete` отвечает nil, а `<<` — relation, в том числе когда запись невалидна.
+- `pluck` и `comment_ids` не учитывают построенных и ещё не сохранённых детей.
+  Rails учитывает их, когда список уже загружен.
 - Невалидный новый ребёнок `has_one`, невалидный новый родитель и невалидный
   ребёнок `has_many` с `validate: false` заставляют `save` ответить false.
   Rails сохраняет запись, а другую молча отбрасывает.
-- `build` и `create` у ассоциации принимают один Hash, а не их список:
-  `list.each { |attributes| post.comments.build(attributes) }`.
+- У ассоциации нет `new`: пишите `build`. Он и `create` принимают один Hash, а
+  не их список: `list.each { |attributes| post.comments.build(attributes) }`.
 - `eager_load`, `joins` и `where.missing` не дают второго имени таблице,
   которая уже есть в запросе: ассоциация модели с самой собой вызывает там
   ошибку, но работает в читателе и в `includes`.

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 25853c7c7f895f35360d553acdf55069efe1e5c768b78d8707b3de199a103577
+source_sha256: 6144fcf5b2acd48f27781d5519f52380116b05800086159baaec8d21b9035d9c
 ---
 # 关联与继承
 
@@ -95,7 +95,7 @@ comment.build_article(title: "New")            # saved with the comment
 ```
 
 - `build` 从父记录的键和 relation 的等值条件开始，对任何 relation 都是如此（`Article.where(draft: true).build`）；`create`、`find_or_create_by` 和 `first_or_create` 也一样。
-- `delete`、`delete_all`、`clear`，以及被 `=` 和 `comment_ids=` 排除在外的记录，都按 `dependent:` 处理。`:destroy` 销毁它们（`delete_all` 和 `clear` 则直接删除，不运行回调），`:delete_all` 删除它们，没有 `dependent:` 时把它们的键设为 NULL。如果该列不允许 NULL，就会抛出异常；[`cybertrain check`](check.md) 会报告这样的调用。只有关联的作用域之内的行才会被删除或失去键。`destroy` 和 `destroy_all` 总是销毁。
+- `delete`、`delete_all`、`clear`，以及被 `=` 和 `comment_ids=` 排除在外的记录，都按 `dependent:` 处理。`:destroy` 销毁它们（`delete_all` 和 `clear` 则直接删除，不运行回调），`:delete_all` 删除它们，没有 `dependent:` 时把它们的键设为 NULL。如果该列不允许 NULL，就会抛出异常；[`cybertrain check`](check.md) 会报告这样的 `delete`、`delete_all` 和 `clear`，但不报告 `=` 和 `comment_ids=`。只有关联的作用域之内的行才会被删除或失去键。`destroy` 和 `destroy_all` 总是销毁。
 - 没有对应行的 id 会在写入任何内容之前抛出 `Cybertrain::RecordNotFound`。
 - `=` 和 `comment_ids=` 只提供给声明过的 `has_many`。仅来自外键的 `has_many` 没有这两个方法，它的 `delete_all` 会删除行。
 - 来自请求的属性中，`article` 下的文本会被忽略；请 permit `article_id`。
@@ -126,8 +126,8 @@ article.save            # one article and two comments, or nothing
 
 - 构建出来的子记录与已保存的子记录同在列表中（`each`、`size`、`any?`），文章此前已经保存过时也是如此。`count`、`pluck` 和 `comment_ids` 查询数据库，不包含它。
 - 无效的新子记录会使文章无效（“Comments is invalid”）。
-- 新记录总会保存，修改过的记录只有在 `autosave: true` 时才保存。此时错误记在 `comments.body` 下，`mark_for_destruction` 则标记一个子记录，由下一次保存销毁。`autosave: false` 两者都不保存。
-- `@article.changed_for_autosave?` 告诉你保存是否会写入内容，子记录也计算在内。
+- 新记录总会保存，修改过的记录只有在 `autosave: true` 时才保存。此时错误记在 `errors[:"comments.body"]` 中，`mark_for_destruction` 则标记一个子记录，由下一次保存销毁。`autosave: false` 两者都不保存。
+- `@article.changed_for_autosave?` 告诉你该记录是否为新记录或已修改，或者带有 `autosave: true` 或嵌套属性的关联中是否有这样的子记录。
 
 ```ruby
 class Article < ApplicationRecord
@@ -335,7 +335,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（以及在加载方面等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为一次连接），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。`first`、`last`、`find`、`find_by` 和 `find_by!` 为所加载的那一条记录预加载，`find_each` 则为每一批预加载。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序），`map`、`select { }` 等列表的方法以及对普通列的 `pluck` 也一样。`count`、`ids`、`exists?` 和 `sum(:stars)` 仍然查询。串联方法（`where`、`order` 等）所返回的 relation 也会查询；`article.comments` 自身仍保有它的记录。预加载的子记录持有其父记录，所以 `comment.article` 不执行查询。
+`includes(*names)`（以及在加载方面等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为一次连接），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。`first`、`last`、`find`、`find_by` 和 `find_by!` 为所加载的那一条记录预加载，`find_each` 则为每一批预加载。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序，或按关联自己的顺序），`map`、`select { }` 等列表的方法以及对普通列的 `pluck` 也一样。`count`、`ids`、`exists?` 和 `sum(:stars)` 仍然查询。串联方法（`where`、`order` 等）所返回的 relation 也会查询；`article.comments` 自身仍保有它的记录。预加载的子记录持有其父记录，所以 `comment.article` 不执行查询。
 
 `preload` 与 `includes` 在计算上不同，正如 Rails 的 `includes` 在那里会连接该表：`Article.includes(:comments).pluck(:id)` 会抛出异常，而 `Article.preload(:comments).pluck(:id)` 不会（[聚合](models.md#aggregates)）。
 
@@ -440,7 +440,8 @@ user.can_moderate? if user.is_a?(Admin)
 
 - 除非由 `includes` 加载，关联不保存记录：每次读取都重新查询，它也没有 `reload`。使用 `autosave: true` 或嵌套属性时，读到的对象会保留。
 - `delete` 返回 nil，`<<` 返回 relation，记录无效时也是如此。
+- `pluck` 和 `comment_ids` 不包含已构建但尚未保存的子记录。Rails 在列表加载之后会把它们计算在内。
 - 无效的新 `has_one` 子记录、无效的新父记录，以及 `validate: false` 的 `has_many` 中无效的子记录，都会使 `save` 返回 false。Rails 会保存该记录，并一声不响地丢弃另一个。
-- 关联的 `build` 和 `create` 接受一个 Hash，不接受 Hash 的列表：`list.each { |attributes| post.comments.build(attributes) }`。
+- 关联没有 `new`：请写 `build`。`build` 和 `create` 接受一个 Hash，不接受 Hash 的列表：`list.each { |attributes| post.comments.build(attributes) }`。
 - `eager_load`、`joins` 和 `where.missing` 不会给已在查询中的表另起名字：自引用关联在那里会抛出异常，而在读方法和 `includes` 中可以使用。
 - 不接受 `:destroy_async`、`strict_loading:`、`query_constraints:`、关联的回调（`before_add:`），以及关联后面定义方法的块。

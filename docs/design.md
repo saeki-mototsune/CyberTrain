@@ -2815,7 +2815,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Left as they were: an association's relation keeps no rows (D72, D270), so a second read queries again; a touch and a count are two UPDATEs.
 - Measured, compiled, on SQLite in memory, in the median of runs that vary by more: creating 1,000 records takes up to 8 % longer, and so does loading 1,000 comments. The binary of examples/blog grows by 2.3 %, most of it the save, the validation and the writers in `Model`.
 - Compatibility: [docs/guide/upgrading.md](guide/upgrading.md) has the calls that do something else; [docs/guide/associations.md](guide/associations.md#differences-from-rails) and [docs/compatibility.md](compatibility.md) what still differs from Rails.
-- Tests: test/association_options.rb, association_scopes.rb, association_throughs.rb, association_callbacks.rb, association_saves.rb, habtm.rb, gen_association_options.rb, their MySQL copies (test/mysql/models_association_*.rb, models_habtm.rb), test/cruby/port_gen_agreement.rb (gen and `port` agree on every form).
+- Tests: test/association_options.rb, association_scopes.rb, association_throughs.rb, association_callbacks.rb, association_saves.rb, habtm.rb, gen_association_options.rb, their MySQL copies (test/mysql/models_association_*.rb, models_habtm.rb), test/cruby/port_gen_agreement.rb (`port` names the declarations that gen refuses for their options, for `foreign_key: :id`, and for an `inverse_of:` that does not lead back).
 
 ## 5. Request flow
 
