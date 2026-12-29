@@ -23,75 +23,99 @@ FILES = {
   "app/helpers/tags_helper.rb" => "module TagsHelper\nend\n",
   "app/helpers/admin/badges_helper.rb" => "module Admin\n  module BadgesHelper\n  end\nend\n",
   "config/routes.rb" => <<~'RUBY',
-    Rails.application.routes.draw do #= draw
+    Rails.application.routes.draw do
       root "posts#index"
-      root to: "posts#index" #= root_to
-      get "up", to: "rails/health#show", as: :rails_health_check #= health
+      root to: "posts#index"
+      get "up", to: "rails/health#show", as: :rails_health_check
       get "manifest", to: "rails/pwa#manifest" #= pwa
       resources :posts do |posts|
         posts.resources :comments, only: [:index, :create]
       end
-      resources :tags, only: :index #= bare_only
-      resources :tags, only: ["show"] #= string_only
-      resources :tags, except: %i[new create edit update destroy show] #= duplicate
-      resources :news, only: [:index] do #= block_argument
-        collection do #= block_argument
+      resources :tags, only: :index
+      resources :tags, only: ["show"]
+      resources :tags, except: %i[new create edit update destroy show]
+      resources :news, only: [:index] do
+        collection do
           get :latest
         end
         get :preview, on: :member
-        get :fresh, on: :new #= new_scope
-        scope module: :news do #= scope_in_resources
+        get :fresh, on: :new
+        scope module: :news do
           resource :pin, only: [:create]
         end
-        namespace :admin do #= namespace_in_resources
+        namespace :admin do
           resources :tags, only: [:index]
         end
-        nested do #= nested
+        nested do
           resources :tags, only: [:edit]
         end
       end
-      get "a" => "tags#index" #= hash_rocket
-      get "b", to: "tags#index", as: :b #= symbol_name
+      get "a" => "tags#index"
+      get "b", to: "tags#index", as: :b
       get "c", to: "tags#index", as: "c"
-      resources :tags, :news, only: [:show] #= several_names duplicate
-      get "tags/index" #= implied_target
-      get "d", controller: "tags", action: "index" #= target_options
-      match "e", to: "tags#index", via: [:get, :post] #= match
-      get "f", to: "tags#index", format: "json" #= format
+      resources :tags, :news, only: [:show]
+      get "tags/index"
+      get "d", controller: "tags", action: "index"
+      match "e", to: "tags#index", via: [:get, :post]
+      get "f", to: "tags#index", format: "json"
       get "g", to: "tags#index", format: false
-      resources :photos, only: [:index], module: "admin" #= module_option
-      resources :tags, only: [:index], path: "labels" #= path_option
-      resources :tags, only: [:index], path: "labels2", as: "labels" #= path_option as_option
-      get "h", to: "tags#index", defaults: { format: "json" } #= defaults
-      resources :news, only: [], shallow: true #= shallow
-      controller :tags do #= controller_scope
-        get "i", action: :index #= target_options
+      resources :photos, only: [:index], module: "admin"
+      resources :tags, only: [:index], path: "labels"
+      resources :tags, only: [:index], path: "labels2", as: "labels"
+      get "h", to: "tags#index", defaults: { format: "json" }
+      resources :news, only: [], shallow: true
+      controller :tags do
+        get "i", action: :index
       end
-      get "j(/:page)", to: "tags#index" #= optional_segment
-      get "k/@:id", to: "tags#show" #= partial_segment
-      get "l/:id.png", to: "tags#show" #= segment_suffix
+      get "j(/:page)", to: "tags#index"
+      get "k/@:id", to: "tags#show"
+      get "l/:id.png", to: "tags#show"
       get "m/:id/*rest", to: "tags#show"
-      get "n", to: "tags#index", constraints: ->(request) { request.get? } #= constraint_lambda
-      get "o/:id", to: "tags#show", id: /\d+/ #= constraint_option
+      get "n", to: "tags#index", constraints: ->(request) { request.get? }
+      get "o/:id", to: "tags#show", id: /\d+/
       get "o2/:id", to: "tags#show", constraints: { id: /\d+/ }
-      get "p", to: "tags#index", constraints: { user_agent: /curl/ } #= constraint_request
+      get "p", to: "tags#index", constraints: { user_agent: /curl/ }
       get "p2", to: "tags#index", constraints: { subdomain: "api" }
       get "q", to: redirect("/tags")
-      get "r", to: redirect { |params, _| "/tags" } #= redirect
+      get "r", to: redirect { |params, _| "/tags" }
       direct(:help) { "https://example.com/help" }
-      direct(:post_file) { |post| route_for(:post, post) } #= direct
+      direct(:post_file) { |post| route_for(:post, post) }
       resolve("Post") { |post| [:tag, post] } #= resolve
-      draw :admin #= draw_file
+      draw :admin
       mount Sidekiq::Web, at: "/sidekiq" #= mount
       get "s", to: ->(env) { [200, {}, []] } #= rack_app
       devise_for :users #= devise
       authenticate :user do #= signed_in_scope
         get "t", to: "tags#index"
       end
-      if Rails.env.development? #= condition
+      if Rails.env.development?
         get "u", to: "tags#index"
       end
+      if Tenant.many? #= condition
+        get "u2", to: "tags#index"
+      end
+      %w[u3 u4].each { |name| get name, to: "tags#index" } #= unread
       tenant_routes "x" #= unread
+      get "z1" => "tags#index", "z2" => "tags#index" #= hash_rocket
+      get "z3", to: "tags#index", defaults: { kinds: ["a"] } #= defaults
+      get "z4", to: "tags#index", constraints: method(:open?) #= constraint_lambda
+      constraints(proc { |request| request.ssl? }) { get "z5", to: "tags#index" } #= constraint_lambda
+      get "z6", to: "tags#index", constraints: Tenant.method(:ours?)
+      constraints(Strict.new(1)) { get "z7", to: "tags#index" } #= constraint_class
+      get "z8/:id", to: redirect(Mover.new) #= constraint_class
+      hosts = %w[a b]
+      get "z9", to: "tags#index", constraints: ->(request) { hosts.include?(request.host) } #= closure
+      get "z10", to: redirect { |params, request, more: 1| "/tags" } #= closure
+      get "z11/:id", to: redirect { |params, _| %w[a].map { |word| word + params[:id] }.first }
+      get "z12/*rest", to: "tags#index", constraints: { rest: /%40.*/ } #= encoded_pattern
+      get "/%40me", to: "tags#index" #= encoded_pattern
+      get "z13", to: "tags#index", constraints: { session: true } #= constraint_request
+      get "z14", to: "tags#index", constraints: { subdomain: ->(name) { name == "a" } } #= constraint_request
+      get "z15", to: "tags#index", anchor: false #= anchor
+      direct(:away, host: "example.com") { "https://example.com/" } #= direct
+      direct(:near) { |post| [post, post.id] } #= direct
+      resolve("Note") { |note, options| polymorphic_url(note.owner, options) } #= resolve
+      resolve("Basket") { |basket, options| route_for(:post, basket, options) }
       get "v", to: "tags#print" #= template_only_action
       get "w", to: "tags#gone" #= undefined_action
       resources :pins, only: [:index, :show, :edit] #= undefined_action
@@ -198,6 +222,9 @@ FILES = {
       end
     end
   RUBY
+  "app/constraints/strict.rb" => "class Strict\nend\n",
+  "lib/mover.rb" => "class Mover\nend\n",
+  "app/models/tenant.rb" => "class Tenant\nend\n",
   "app/controllers/api_controller.rb" => "class ApiController < ActionController::API\nend\n",
   "app/controllers/metal_controller.rb" => "class MetalController < ActionController::Metal #= api_base\nend\n",
   "app/controllers/gem_backed_controller.rb" => <<~'RUBY',
@@ -772,11 +799,12 @@ test "a concern that uses itself, or others twice at every level, ends" do
   assert facts[:routes].size <= 10_000
 end
 
-test "a resource drawn twice is a duplicate, one that may not be drawn is none" do
-  assert_equal ["1 routes.draw", "3 routes.duplicate"],
-               rules_in(draw("resources :a, only: [:index]\nresources :a, only: [:index]")).first.grep_v(/missing/)
-  assert_equal ["1 routes.draw", "2 routes.condition"],
-               rules_in(draw("resources :a, only: [:index] if X\nresources :a, only: [:index]")).first.grep_v(/missing/)
+test "a condition on Rails.env alone is asked by the server" do
+  { "Rails.env.production? && !Rails.env.test?" => [], "(::Rails.env == \"staging\")" => [], "X" => ["2 routes.condition"],
+    "Rails.env.test? || X" => ["2 routes.condition"], "Rails.env" => ["2 routes.condition"] }.each do |given, found|
+    lines = rules_in(draw("resources :a, only: [:index] if #{given}\nresources :a, only: [:index]")).first
+    assert_equal [given, found], [given, lines.grep_v(/missing/)]
+  end
 end
 
 test "names that are not UTF-8" do

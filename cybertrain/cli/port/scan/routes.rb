@@ -1,4 +1,5 @@
 require "cybertrain/cli/port/source"
+require "cybertrain/cli/port/scan/encoded_text"
 require "cybertrain/generator/inflector"
 require "cybertrain/route_pattern"
 
@@ -7,13 +8,13 @@ module Cybertrain
     module Port
       # config/routes.rb expanded without running it: #routes is what Rails'
       # mapper would draw from the calls it can read. A call it cannot read
-      # adds to #unread, and never a route that may not exist. What CyberTrain
-      # writes another way goes to the block given to #initialize, as
-      # (rule id, path, node, text).
+      # adds to #unread, and never a route that may not exist. What CyberTrain's
+      # gen, which draws such a file as it is, refuses or cannot know goes to
+      # the block given to #initialize, as (rule id, path, node, text).
       class RouteMap
         # +path+ has no "(.:format)". +controller+ and +action+ are "" for a
         # redirect. +node+ and +file+ are the line that draws the route.
-        Route = Struct.new(:verb, :path, :controller, :action, :node, :file, :resource, keyword_init: true)
+        Route = Struct.new(:verb, :path, :controller, :action, :node, :file, keyword_init: true)
 
         # Where a call stands. +resource+ is the enclosing resource, whose
         # paths are relative to +path+ until a member, collection or nested
@@ -35,10 +36,26 @@ module Cybertrain
                   "update" => %w[PATCH PUT], "destroy" => %w[DELETE] }.freeze
         SINGLE = %w[get post patch put delete match].freeze
         SCOPES = %w[namespace scope constraints defaults controller shallow member collection new nested].freeze
-        # Calls that take a block of routes and need its argument in CyberTrain.
-        MAPPER_BLOCKS = %w[resources resource namespace scope constraints concern member collection].freeze
         SIGNED_IN = %w[authenticate authenticated unauthenticated devise_scope].freeze
-        REQUEST_CONSTRAINTS = %w[protocol ip remote_ip port method request_method user_agent format params].freeze
+        # What a constraint asks of the request by its name, and what gen
+        # refuses to ask it so: Gen::Mapper's lists (the gem has no Gen).
+        REQUEST_VALUES = %w[subdomain domain host authorization fullpath host_with_port ip media_type method
+                            original_fullpath original_url path port protocol query_string referer referrer remote_ip
+                            request_id request_method scheme script_name url user_agent uuid].freeze
+        REFUSED_VALUES = %w[accept accept_charset accept_encoding accept_language auth_type authority base_url body
+                            cache_control client_ip content_charset content_length content_mime_type content_type
+                            cookies env forwarded_authority forwarded_for forwarded_port from gateway_interface headers
+                            host_authority hostname if_modified_since if_none_match method_symbol negotiate
+                            optional_port origin parameters params path_info path_parameters path_translated port_string
+                            pragma query_parameters raw_host_with_port raw_post raw_request_method remote_addr
+                            remote_host remote_ident remote_user request_method_symbol request_parameters
+                            server_authority server_name server_port server_protocol server_software session
+                            standard_port subdomains variant version x_csrf_token x_forwarded_for x_forwarded_host
+                            x_request_id formats].freeze
+        # The directories of app/ the server loads by itself.
+        LOADED = %r{\Aapp/(?:helpers|components|validators|models|jobs|mailers|controllers)/}
+        # A `resolve` block that names a route, [:basket, options].
+        RESOLVED = /\A\[?\s*:[a-z_]\w*\s*(?:,\s*(?:options|opts)\s*)?\]?\z/
         # Options of one route that are neither a default nor a segment's pattern.
         ROUTE_OPTIONS = %w[to as via on controller action format constraints defaults path only anchor internal].freeze
 
@@ -53,9 +70,9 @@ module Cybertrain
           @routes = []
           @unread = 0
           @concerns = {}
+          @variables = {} # name => the node it was given
           @open_concerns = [] # those being expanded
           @expanded = 0
-          @drawn = Hash.new(0) # [verb, path] of resources => how many
           @drawn_files = []
         end
 
@@ -66,7 +83,6 @@ module Cybertrain
           Ast.calls(@source.ruby(file)).each do |call|
             next unless call.name == :draw && Ast.block?(call) && call.receiver&.slice.to_s.end_with?("routes")
 
-            note("routes.draw", call) if call.receiver.slice.end_with?("Rails.application.routes")
             top = Scope.new(path: "", modules: [], level: :top, shallow: false, shallow_path: "", names: {})
             @source.guard(file) { walk(call.block.body, top) }
           end
@@ -89,6 +105,7 @@ module Cybertrain
           when Prism::ParenthesesNode then walk(node.body, scope)
           when Prism::BeginNode then walk(node.statements, scope)
           when Prism::CallNode then call(node, scope)
+          when Prism::LocalVariableWriteNode then @variables[node.name] = node.value
           when Prism::IfNode, Prism::UnlessNode, Prism::CaseNode, Prism::WhileNode, Prism::ForNode, Prism::AndNode,
                Prism::OrNode
             maybe(node) { node.compact_child_nodes.each { |child| branch(child, scope) } }
@@ -111,11 +128,35 @@ module Cybertrain
           before = @unread
           yield
           dropped = @routes.slice!(drawn..)
-          dropped.each { |route| @drawn[[route.verb, route.path]] -= 1 if route.resource }
           lines = dropped.map { |route| [route.file, route.node.location.start_line] }.uniq
           @unread += lines.size
-          note("routes.condition", node) unless lines.empty?
+          note("routes.condition", node) unless lines.empty? || drawn_as_written?(node)
           @unread += 1 if @unread == before && Ast.calls(node).any? { |c| routing?(c) }
+        end
+
+        # What gen draws right: for each environment what stands under a
+        # condition on Rails.env, a loop over what is written there, and
+        # with_options, whose lines only this report cannot expand.
+        def drawn_as_written?(node)
+          case node
+          when Prism::IfNode, Prism::UnlessNode then environment?(node.predicate)
+          when Prism::CallNode
+            node.name == :with_options || (node.receiver.is_a?(Prism::ArrayNode) && Ast.calls(node.receiver).empty?)
+          else false
+          end
+        end
+
+        def environment?(node)
+          case node
+          when Prism::ParenthesesNode then node.body&.body&.size == 1 && environment?(node.body.body.first)
+          when Prism::AndNode, Prism::OrNode then environment?(node.left) && environment?(node.right)
+          when Prism::CallNode
+            return environment?(node.receiver) if node.name == :!
+
+            node.receiver&.slice.to_s.delete_prefix("::") == "Rails.env" &&
+              node.arguments&.arguments.to_a.all? { |value| Ast.literal(value) }
+          else false
+          end
         end
 
         def routing?(call)
@@ -130,7 +171,6 @@ module Cybertrain
           end
 
           name = node.name.to_s
-          block_argument(node, scope)
           case name
           when "resources", "resource" then resources(node, scope)
           when "root" then root(node, scope)
@@ -145,16 +185,6 @@ module Cybertrain
           when *SIGNED_IN then wrapper(node, scope, "routes.signed_in_scope")
           else unknown(node, scope)
           end
-        end
-
-        # A nested block's calls go through its argument in CyberTrain. The
-        # calls that are gone there anyway are reported as such.
-        def block_argument(node, scope)
-          return unless MAPPER_BLOCKS.include?(node.name.to_s) && Ast.block?(node)
-          return if node.block.parameters || node.block.body.nil?
-          return if (scope.in_resource? || scope.level == :nested) && %w[scope namespace].include?(node.name.to_s)
-
-          note("routes.block_argument", node)
         end
 
         def unknown(node, scope)
@@ -179,8 +209,8 @@ module Cybertrain
           return give_up(node, "routes.unread") if names.empty? || names.any?(&:nil?)
 
           options = Ast.keywords(node)
-          note("routes.several_names", node) if names.size > 1
-          resource_options(node, options)
+          common_options(node, options)
+          options.each_value { |value| segment_pattern(node, value) }
           options_scope = scope_with(outer_scope(scope), options)
           names.each { |name| resource(node, name, options, options_scope) }
         end
@@ -217,10 +247,7 @@ module Cybertrain
           inner = scope.with(resource: own, controller: own.controller, level: singleton ? :resource : :resources)
           walk(node.block.body, inner) if Ast.block?(node)
           concerns(list(options["concerns"]), node, inner) if options["concerns"]
-          before = @routes.size
           actions.each { |action| standard(node, action, inner) }
-          own = @routes[before..].map { |route| [route.verb, route.path] }.tally
-          note("routes.duplicate", node) if own.any? { |drawn, times| @drawn[drawn] > times }
         end
 
         def standard(node, action, scope)
@@ -231,7 +258,7 @@ module Cybertrain
                  when "edit" then join(shallow_base(scope), own.member, scope.names["edit"] || "edit")
                  else join(shallow_base(scope), own.member)
                  end
-          VERBS[action].each { |verb| add(node, verb, path, qualified(scope, own.controller), action, resource: true) }
+          VERBS[action].each { |verb| add(node, verb, path, qualified(scope, own.controller), action) }
         end
 
         # The actions `only:` and `except:` leave; nil when they are computed.
@@ -247,47 +274,99 @@ module Cybertrain
         def option_names(node, value)
           case value
           when nil, Prism::NilNode then nil
-          when Prism::SymbolNode
-            note("routes.bare_only", node)
-            [Ast.literal(value)]
-          when Prism::StringNode, Prism::ArrayNode
+          when Prism::SymbolNode, Prism::StringNode, Prism::ArrayNode
             elements = value.is_a?(Prism::ArrayNode) ? value.elements : [value]
-            return :computed unless elements.all? { |e| Ast.literal(e) }
-
-            note("routes.string_only", node) if elements.any?(Prism::StringNode)
-            elements.map { |e| Ast.literal(e) }
+            elements.all? { |e| Ast.literal(e) } ? elements.map { |e| Ast.literal(e) } : :computed
           else :computed
           end
         end
 
-        def resource_options(node, options)
-          note("routes.module_option", node) if options["module"]
-          note("routes.path_option", node) if options["path"] || options["path_names"]
-          note("routes.as_option", node) if options["as"]
-          note("routes.shallow", node) if options["shallow"]
-          note("routes.defaults", node) if options["defaults"]
-          common_options(node, options)
-          options.each_value do |value|
-            note("routes.constraint_option", node) if value.is_a?(Prism::RegularExpressionNode)
-          end
-        end
-
-        # `constraints:` and `format:`, which every routing call takes.
+        # `constraints:` and `defaults:`, which every routing call takes.
         def common_options(node, options)
           constraint(node, options["constraints"]) if options["constraints"]
-          format = options["format"]
-          note("routes.format", node) unless [NilClass, Prism::FalseNode, Prism::TrueNode].include?(format.class)
+          defaults(node, options["defaults"])
         end
+
+        # A default is one text.
+        def collection?(node) = node.is_a?(Prism::HashNode) || node.is_a?(Prism::ArrayNode)
+
+        def defaults(node, value)
+          values = value.is_a?(Prism::HashNode) || value.is_a?(Prism::KeywordHashNode) ? pairs(value).map(&:value) : []
+          note("routes.defaults", node) if values.any? { |each| collection?(each) }
+        end
+
+        def pairs(hash) = hash.elements.grep(Prism::AssocNode)
 
         def constraint(node, value)
           case value
           when Prism::HashNode, Prism::KeywordHashNode
-            keys = value.elements.grep(Prism::AssocNode).map { |pair| Ast.key(pair.key) }
-            note("routes.constraint_request", node) if (keys & REQUEST_CONSTRAINTS).any?
-          when Prism::LambdaNode then note("routes.constraint_lambda", node)
-          when Prism::CallNode
-            note("routes.constraint_lambda", node) if %i[lambda proc method].include?(value.name)
+            pairs(value).each { |pair| named_constraint(node, Ast.key(pair.key), pair.value) }
+          when Prism::LambdaNode then closure(node, value)
+          when Prism::CallNode then given_constraint(node, value)
+          when Prism::ConstantReadNode, Prism::ConstantPathNode then loaded_class(node, value)
+          when Prism::LocalVariableReadNode
+            given = @variables[value.name]
+            constraint(node, given) if given.is_a?(Prism::LambdaNode) || given.is_a?(Prism::CallNode)
           end
+        end
+
+        def named_constraint(node, name, value)
+          pattern = value.is_a?(Prism::RegularExpressionNode)
+          computed = value.is_a?(Prism::LambdaNode)
+          anchored = pattern && value.unescaped.match?(/\A(?:\^|\\A)|(?:\$|\\[zZ])\z/)
+          refused = REFUSED_VALUES.include?(name) && (!pattern || anchored)
+          note("routes.constraint_request", node) if refused || computed
+          segment_pattern(node, value) unless REQUEST_VALUES.include?(name)
+        end
+
+        def segment_pattern(node, value)
+          return unless value.is_a?(Prism::RegularExpressionNode)
+
+          note("routes.encoded_pattern", node) if EncodedText.in_regexp(value.unescaped)
+        end
+
+        # `Name.new(...)`, `Name.method(:x)`, `proc { }`, `method(:x)`.
+        def given_constraint(node, value)
+          if %i[lambda proc].include?(value.name) && value.receiver.nil? && Ast.block?(value)
+            closure(node, value.block)
+            beside = node.block.is_a?(Prism::BlockNode) && value.name == :proc &&
+                     node.block.location.start_line == value.block.location.start_line
+            note("routes.constraint_lambda", node) if beside
+          elsif value.receiver.nil?
+            note("routes.constraint_lambda", node) if value.name == :method
+          else
+            loaded_class(node, value.receiver)
+          end
+        end
+
+        # The server makes a method of a lambda or a block.
+        def closure(node, block)
+          note("routes.closure", node) unless plain_parameters?(block.parameters) && !outer_variable?(block.body, 0)
+        end
+
+        def plain_parameters?(given)
+          return true if given.nil?
+          return false unless given.is_a?(Prism::BlockParametersNode) && given.locals.empty?
+
+          given.parameters.nil? || given.parameters.compact_child_nodes.all?(Prism::RequiredParameterNode)
+        end
+
+        def outer_variable?(node, level)
+          return false if node.nil? || node.is_a?(Prism::DefNode)
+          return true if node.is_a?(Prism::LocalVariableReadNode) && node.depth > level
+
+          level += 1 if node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode)
+          node.compact_child_nodes.any? { |child| outer_variable?(child, level) }
+        end
+
+        # A class of the application's that Rails loads by its name. Here the
+        # server loads what config/app.rb requires, and app/.
+        def loaded_class(node, constant)
+          return unless constant.is_a?(Prism::ConstantReadNode) || constant.is_a?(Prism::ConstantPathNode)
+
+          path = Inflector.underscore(constant.slice.delete_prefix("::"))
+          found = @source.files("app/*/#{path}.rb") + @source.files("app/*/concerns/#{path}.rb") + @source.files("lib/**/#{path}.rb")
+          note("routes.constraint_class", node, constant.slice) if found.any? && found.none?(LOADED)
         end
 
         # --- One route
@@ -295,9 +374,7 @@ module Cybertrain
         def root(node, scope)
           options = Ast.keywords(node)
           target = Ast.positional(node).first || options["to"]
-          note("routes.root_to", node) if options["to"]
           common_options(node, options)
-          note("routes.defaults", node) if options["defaults"]
           to_target(node, "GET", scope.path.empty? ? "/" : scope.path, target, scope)
         end
 
@@ -305,10 +382,7 @@ module Cybertrain
           paths, options, rocket = path_arguments(node)
           return give_up(node, "routes.unread") if paths.empty? || paths.any?(&:nil?)
 
-          unless provided?(node, rocket || options["to"])
-            single_options(node, options, rocket)
-            note("routes.several_names", node) if paths.size > 1
-          end
+          single_options(node, options) unless provided?(node, rocket || options["to"])
           verbs = node.name == :match ? list(options["via"]).map { |v| Ast.literal(v).to_s } : [node.name.to_s]
           verbs = verbs.map(&:upcase)
           verbs = ["ANY"] if verbs.empty? || verbs == ["ALL"]
@@ -320,11 +394,11 @@ module Cybertrain
           end
         end
 
-        # Whether Rails itself has the controller: such a line is deleted, so
-        # nothing else about it is worth a finding.
+        # Whether Rails itself has the controller: nothing else about such a line
+        # is worth a finding.
         def provided?(node, target)
           case Ast.literal(target)
-          when %r{\A/?rails/health#} then note("routes.health", node) || true
+          when %r{\A/?rails/health#} then true
           when %r{\A/?rails/pwa#} then note("routes.pwa", node) || true
           else false
           end
@@ -345,33 +419,18 @@ module Cybertrain
           [[path], options, pair.value]
         end
 
-        def single_options(node, options, rocket)
-          note("routes.hash_rocket", node) if rocket
-          note("routes.match", node) if node.name == :match
-          note("routes.symbol_name", node) if [Prism::SymbolNode, Prism::NilNode].include?(options["as"].class)
-          note("routes.target_options", node) if options["controller"] || options["action"]
-          note("routes.new_scope", node) if Ast.literal(options["on"]) == "new"
+        def single_options(node, options)
+          last = node.arguments&.arguments&.last
+          written = last.is_a?(Prism::KeywordHashNode) ? pairs(last) : []
+          strings = written.count { |pair| pair.key.is_a?(Prism::StringNode) }
+          note("routes.hash_rocket", node) if strings > 1
+          note("routes.anchor", node) if options["anchor"].is_a?(Prism::FalseNode)
           common_options(node, options)
           rest = options.reject { |key, _| ROUTE_OPTIONS.include?(key) }.values
-          note("routes.constraint_option", node) if rest.any?(Prism::RegularExpressionNode)
-          path_arguments(node).first.each { |path| segments(node, path) }
-          return unless options["defaults"] || rest.any? { |value| !value.is_a?(Prism::RegularExpressionNode) }
-
-          note("routes.defaults", node)
-        end
-
-        # What a dynamic segment may look like: `:name` alone, one `*name`.
-        def segments(node, path)
-          drawn = RoutePattern.new(path.delete_suffix("(.:format)"))
-          note("routes.optional_segment", node) if drawn.kinds.include?(RoutePattern::OPEN)
-          drawn.kinds.each_with_index do |kind, i|
-            next unless [RoutePattern::SEGMENT, RoutePattern::GLOB].include?(kind)
-
-            before = i.positive? && drawn.kinds[i - 1] == RoutePattern::TEXT ? drawn.texts[i - 1] : "/"
-            after = drawn.kinds[i + 1] == RoutePattern::TEXT ? drawn.texts[i + 1] : "/"
-            note("routes.partial_segment", node) unless before.end_with?("/")
-            note("routes.segment_suffix", node) unless after.start_with?("/")
-          end
+          rest.each { |value| segment_pattern(node, value) }
+          note("routes.defaults", node) if rest.any? { |value| collection?(value) }
+          paths = path_arguments(node).first
+          note("routes.encoded_pattern", node) if paths.any? { |path| EncodedText.in_text(path) }
         end
 
         # The target of a route that names none: the path's words, as Rails
@@ -382,12 +441,10 @@ module Cybertrain
 
           word = path.delete_prefix("/").delete_suffix("(.:format)")
           if word.match?(%r{\A[-\w]+/[-\w/]+\z})
-            note("routes.implied_target", node)
             return word.sub(%r{/([^/]*)\z}, '#\1').tr("-", "_")
           end
           return nil unless word.match?(/\A[-\w]+\z/) && scope.controller
 
-          note("routes.implied_target", node) if !scope.resource || word.include?("-")
           "#{scope.controller}##{word.tr("-", "_")}"
         end
 
@@ -430,7 +487,10 @@ module Cybertrain
         end
 
         def redirect_route(node, verb, path, target)
-          note("routes.redirect", node) if target.block || Ast.literal(Ast.positional(target).first).nil?
+          closure(node, target.block) if Ast.block?(target)
+          given = Ast.positional(target).first
+          given = given.receiver if given.is_a?(Prism::CallNode)
+          loaded_class(node, given)
           add(node, verb, path, "", "")
         end
 
@@ -439,10 +499,8 @@ module Cybertrain
           add(node, verb, path, "", "")
         end
 
-        def add(node, verb, path, controller, action, resource: false)
-          @routes << Route.new(verb: verb, path: path, controller: controller, action: action, node: node, file: @file,
-                               resource: resource)
-          @drawn[[verb, path]] += 1 if resource
+        def add(node, verb, path, controller, action)
+          @routes << Route.new(verb: verb, path: path, controller: controller, action: action, node: node, file: @file)
         end
 
         # --- Scopes
@@ -451,11 +509,7 @@ module Cybertrain
           name = Ast.literal(Ast.positional(node).first)
           return give_up(node, "routes.unread") unless name
 
-          note("routes.namespace_in_resources", node) if scope.in_resource?
           options = Ast.keywords(node)
-          note("routes.path_option", node) if options["path"]
-          note("routes.shallow", node) if options["shallow"]
-          note("routes.module_option", node) if options["module"]
           scope = outer_scope(scope)
           path = join(scope.path, options["path"] ? Ast.literal(options["path"]).to_s : name)
           mod = options["module"] ? Ast.literal(options["module"]) : name
@@ -469,20 +523,9 @@ module Cybertrain
           return give_up(node, "routes.unread") if words.any?(&:nil?)
 
           words << Ast.literal(options["path"]) if options["path"]
-          note("routes.scope_in_resources", node) if scope.in_resource? || scope.level == :nested
-          note("routes.defaults", node) if options["defaults"] || extra_options?(options)
-          note("routes.shallow", node) if options["shallow"]
-          note("routes.path_option", node) if options["path_names"]
-          note("routes.controller_scope", node) if options["controller"]
           common_options(node, options)
           path = join(scope.path, *words.compact)
           inside(node, scope_with(scope, options).with(path: path))
-        end
-
-        def extra_options?(options)
-          known = %w[path module as constraints controller defaults format shallow shallow_path shallow_prefix path_names
-                     only except via]
-          options.except(*known).values.any? { |value| !value.is_a?(Prism::RegularExpressionNode) }
         end
 
         def in_constraints(node, scope)
@@ -493,22 +536,19 @@ module Cybertrain
         end
 
         def in_defaults(node, scope)
-          note("routes.defaults", node)
+          defaults(node, node.arguments&.arguments&.last)
           inside(node, scope)
         end
 
         def in_controller(node, scope)
-          note("routes.controller_scope", node)
           inside(node, scope.with(controller: Ast.literal(Ast.positional(node).first)))
         end
 
         def in_shallow(node, scope)
-          note("routes.shallow", node)
           inside(node, scope.with(shallow: true))
         end
 
         def in_nested(node, scope)
-          note("routes.nested", node)
           inside(node, scope.in_resource? ? nested_scope(scope) : scope)
         end
 
@@ -527,7 +567,6 @@ module Cybertrain
         def in_new(node, scope)
           return give_up(node, "routes.unread") unless scope.resource
 
-          note("routes.new_scope", node)
           inside(node, scope.with(path: join(scope.path, scope.resource.path, "new"), level: :new))
         end
 
@@ -569,7 +608,6 @@ module Cybertrain
         def draw_file(node, scope)
           name = Ast.literal(Ast.positional(node).first)
           file = "config/routes/#{name}.rb"
-          note("routes.draw_file", node)
           return give_up(node) if name.nil? || !@source.exist?(file) || @drawn_files.include?(file)
 
           outer = @file
@@ -579,15 +617,37 @@ module Cybertrain
           @file = outer
         end
 
-        # `direct` and `resolve` draw no route. One whose block only answers a
-        # literal is written the same in CyberTrain.
+        # `direct` and `resolve` draw no route. Their block is to answer a text,
+        # a route's name, or one call of a route's helper.
         def computed_url(node)
-          body = Ast.block?(node) ? node.block.body&.body : nil
-          literal = body&.size == 1 && node.block.parameters.nil? && constant_target?(node, body.first)
-          give_up(node, literal ? nil : "routes.#{node.name}")
+          give_up(node, Ast.block?(node) && url_block?(node) ? nil : "routes.#{node.name}")
         end
 
-        def constant_target?(node, value)
+        def url_block?(node)
+          block = node.block
+          return false if block.body.nil? || Ast.positional(node).size > 1 || Ast.keywords(node).any?
+          return constant_target?(node, block.body.body) if block.parameters.nil?
+          return false if !plain_parameters?(block.parameters) || outer_variable?(block.body, 0)
+
+          return true if node.name == :resolve && block.body.slice.match?(RESOLVED)
+
+          body = block.body.body
+          body.size == 1 && (route_call?(body.first) || block.body.slice.match?(/\A"[^"\n]*"\z/))
+        end
+
+        # `route_for :name, ...`, `name_path(...)`: a helper no route has, as
+        # the polymorphic ones, is none.
+        def route_call?(call)
+          return false unless call.is_a?(Prism::CallNode) && call.receiver.nil? && call.block.nil?
+          return Ast.positional(call).first.is_a?(Prism::SymbolNode) if call.name == :route_for
+
+          call.name.match?(/\A[a-z_]\w*_(?:path|url)\z/) && !call.name.match?(/polymorphic_(?:path|url)\z/)
+        end
+
+        def constant_target?(node, body)
+          return false unless body.size == 1
+
+          value = body.first
           return value.is_a?(Prism::StringNode) if node.name == :direct
 
           value.is_a?(Prism::SymbolNode) ||

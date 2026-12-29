@@ -122,6 +122,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/port/scan/controllers.rb",
     "cybertrain/cli/port/scan/database.rb",
     "cybertrain/cli/port/scan/declaration_forms.rb",
+    "cybertrain/cli/port/scan/encoded_text.rb",
     "cybertrain/cli/port/scan/leftovers.rb",
     "cybertrain/cli/port/scan/model_index.rb",
     "cybertrain/cli/port/scan/models.rb",
