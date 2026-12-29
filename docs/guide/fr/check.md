@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: d9279668ae3569dd864b8d4b238d6ac3bb97dfc37eceea397bf4a947112acc37
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -70,12 +70,14 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `params-name-on-value` | erreur | la valeur ou la liste que renvoie `params.expect` prise pour un Hash&nbsp;: on lui demande un nom, `params.expect(:id)["id"]`, ou on la donne comme attributs, `Post.create(params.expect(:title))` |
 | `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse, ou un scope après `group` |
 | `relation-result-unused` | erreur | une méthode de chaînage sur une relation, dont rien n’utilise la réponse&nbsp;: `posts.where(draft: false)` seul sur sa ligne&nbsp;; un avertissement là où la valeur peut être autre chose |
+| `query-ambiguous-column` | erreur | du texte SQL sur un through ou un `has_and_belongs_to_many` qui nomme, sans sa table, une colonne que deux des tables jointes possèdent&nbsp;: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
 | `i18n-missing-argument` | erreur | une traduction dont l’appel ne donne pas le `%{name}` |
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
 | `stale-lock` | erreur | `spin.lock` n’est pas ce qu’écrit `cybertrain spin lock` |
 | `stale-gen` | erreur | un fichier de `gen/` n’est pas ce qu’écrit le générateur |
 | `query-request-sql` | avertissement | une valeur de la requête comme condition d’une requête SQL, qui est alors du texte SQL&nbsp;: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, aussi par une variable locale ou une méthode, `joins(params[:j])`, et `where(params.list(:ids))`, qui lève une erreur&nbsp;; une erreur pour `find_by(params.expect(:title))` si `title` est une colonne |
+| `association-keeps-rows` | avertissement | `delete_all`, `clear` ou `delete` sur un `has_many` sans `dependent:`, qui met la clé à NULL, là où la colonne n’accepte pas NULL |
 | `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
 | `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
 | `redirect-other-host` | avertissement | `redirect_to` avec l’URL d’un autre hôte et sans `allow_other_host: true`&nbsp;; une erreur pour un texte qui n’est ni un chemin ni une URL, `redirect_to "articles"` |

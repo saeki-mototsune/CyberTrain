@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: d9279668ae3569dd864b8d4b238d6ac3bb97dfc37eceea397bf4a947112acc37
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -70,12 +70,14 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `params-name-on-value` | ошибка | значение или список, который возвращает `params.expect`, принят за Hash: у него спрашивают имя, `params.expect(:id)["id"]`, или его передают как атрибуты, `Post.create(params.expect(:title))` |
 | `query-unsupported` | ошибка | запрос, записанный так, что его метод откажет, или скоуп после `group` |
 | `relation-result-unused` | ошибка | метод цепочки на relation, ответ которого никто не использует: `posts.where(draft: false)` отдельной строкой; предупреждение, если значение может быть чем-то другим |
+| `query-ambiguous-column` | ошибка | текст SQL у through или `has_and_belongs_to_many`, который называет без таблицы столбец, имеющийся у двух из соединённых таблиц: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | ошибка | перевод, которого нет ни в одном словаре |
 | `i18n-missing-argument` | ошибка | перевод, для `%{name}` которого вызов не даёт значения |
 | `gen-refused` | ошибка | объявление, которое генератор не принимает |
 | `stale-lock` | ошибка | `spin.lock` не такой, каким его записывает `cybertrain spin lock` |
 | `stale-gen` | ошибка | файл в `gen/` не такой, каким его записывает генератор |
 | `query-request-sql` | предупреждение | значение из запроса как условие запроса к базе, то есть текст SQL: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, в том числе через локальную переменную или метод, `joins(params[:j])`, а также `where(params.list(:ids))`, который вызывает ошибку; `find_by(params.expect(:title))` — ошибка, если `title` — столбец |
+| `association-keeps-rows` | предупреждение | `delete_all`, `clear` или `delete` у `has_many` без `dependent:`: ключ ставится в NULL, а столбец не допускает NULL |
 | `request-format-symbol` | предупреждение | `request.format`, то есть объект, использован как Symbol или имя через локальную переменную или внутри String: `"export.#{request.format}"` |
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |

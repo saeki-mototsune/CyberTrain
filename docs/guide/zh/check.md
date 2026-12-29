@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: d9279668ae3569dd864b8d4b238d6ac3bb97dfc37eceea397bf4a947112acc37
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -70,12 +70,14 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `params-name-on-value` | 错误 | 把 `params.expect` 返回的值或列表当作 Hash：向它询问名字，如 `params.expect(:id)["id"]`，或作为属性传入，如 `Post.create(params.expect(:title))` |
 | `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询，或写在 `group` 之后的 scope |
 | `relation-result-unused` | 错误 | 对 relation 调用的串联方法，其返回值没有被使用：单独成行的 `posts.where(draft: false)`；值可能是别的东西时为警告 |
+| `query-ambiguous-column` | 错误 | through 或 `has_and_belongs_to_many` 上的 SQL 文本，使用了所连接的表中有两个都有的列，却没有写表名：`post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
 | `i18n-missing-argument` | 错误 | 文本中有 `%{name}`，而调用没有给出值的翻译 |
 | `gen-refused` | 错误 | 生成器不接受的声明 |
 | `stale-lock` | 错误 | `spin.lock` 不是 `cybertrain spin lock` 会写出的内容 |
 | `stale-gen` | 错误 | `gen/` 中的某个文件不是生成器会写出的内容 |
 | `query-request-sql` | 警告 | 请求中的值直接作为查询条件，会被当作 SQL 文本：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`，经局部变量或方法传递的也算，还有 `joins(params[:j])`，以及会抛出异常的 `where(params.list(:ids))`；当 `title` 是列时，`find_by(params.expect(:title))` 是错误 |
+| `association-keeps-rows` | 警告 | 在没有 `dependent:` 的 `has_many` 上调用 `delete_all`、`clear` 或 `delete`：它会把键设为 NULL，而该列不允许 NULL |
 | `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
 | `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
 | `redirect-other-host` | 警告 | `redirect_to` 给出另一台主机的 URL，却没有 `allow_other_host: true`；既不是路径也不是 URL 的文本（`redirect_to "articles"`）是错误 |

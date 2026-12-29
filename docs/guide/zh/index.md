@@ -1,5 +1,5 @@
 ---
-source_sha256: efe872e2af6a69575ee9fb430f2b5906a6c001581922700ac7d031a9a187e1a4
+source_sha256: 07442c144630ee6415212cf4e171ee789d1147fe45790f9c0190da019f9c5824
 title: 指南
 description: "CyberTrain 指南：逐步构建博客的教程、进阶教程，以及从模型到测试的框架各领域指南。"
 ---
@@ -13,7 +13,7 @@ CyberTrain 文档中 API 参考之外的全部内容：一步步构建博客的�
 - [**安装**](install.md) — 环境要求、`cybertrain` 命令、Spinel 与框架的安装方式
 - [**工作原理**](how-it-works.md) — 构建时代码生成、应用按需 require 的可选子系统、解释执行的视图、服务器、通过 FFI 使用的 SQLite、开发循环，以及与 Rails 的差异表
 - [**模型与数据库**](models.md) — 迁移、列类型、查询、校验、变更追踪、加密列、事务、接管 Rails 数据库、MySQL
-- [**关联与继承**](associations.md) — 由外键或声明得到的 `belongs_to`、`has_many` 与 `has_one`，through 与多态关联，delegated type，`includes`，嵌套属性，单表继承
+- [**关联与继承**](associations.md) — 由外键或声明得到的 `belongs_to`、`has_many` 与 `has_one`，作用域，把父记录与子记录一起保存，through、`has_and_belongs_to_many` 与多态关联，delegated type，`includes`，嵌套属性，单表继承
 - [**附加文件与富文本**](attachments.md) — 使用 Rails Active Storage 表的 `has_one_attached` 与 `has_many_attached`，磁盘或 S3 兼容存储，配合 Trix 的 `has_rich_text`
 - [**请求**](requests.md) — 路由、格式与 `respond_to`、concern、强参数、HTTP 缓存、cookie 与加密的会话、`Current`、HTTP Basic 认证、限流、Content Security Policy、`force_ssl` 与主机检查、请求头、查询字符串与请求体
 - [**认证**](authentication.md) — `generate authentication`：登录、开放注册或仅限邀请、密码重置、确认、锁定、保持登录、账户页面、管理员用户

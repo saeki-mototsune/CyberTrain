@@ -69,12 +69,14 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `params-name-on-value` | error | the value or the list that `params.expect` answers taken for a Hash: asked for a name, `params.expect(:id)["id"]`, or given as attributes, `Post.create(params.expect(:title))` |
 | `query-unsupported` | error | a query written in a way its method refuses, or a scope behind `group` |
 | `relation-result-unused` | error | a chain method on a relation whose answer nothing uses: `posts.where(draft: false)` as a line of its own; a warning where the value may be something else |
+| `query-ambiguous-column` | error | SQL text on a through or a `has_and_belongs_to_many` that names a column two of the joined tables have, without its table: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | error | a translation that no dictionary has |
 | `i18n-missing-argument` | error | a translation whose `%{name}` the call does not give |
 | `gen-refused` | error | a declaration the generator does not accept |
 | `stale-lock` | error | `spin.lock` is not what `cybertrain spin lock` writes |
 | `stale-gen` | error | a file of `gen/` is not what the generator writes |
 | `query-request-sql` | warning | a value of the request as a query's condition, which is SQL text: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, through a local variable or a method too, `joins(params[:j])`, and `where(params.list(:ids))`, which raises; an error for `find_by(params.expect(:title))` where `title` is a column |
+| `association-keeps-rows` | warning | `delete_all`, `clear` or `delete` on a `has_many` without `dependent:`, which sets the key to NULL, where the column takes no NULL |
 | `request-format-symbol` | warning | `request.format`, an object, used as a Symbol or a name through a local variable or in a String, `"export.#{request.format}"` |
 | `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |
 | `redirect-other-host` | warning | `redirect_to` with the URL of another host and no `allow_other_host: true`; an error for text that is neither a path nor a URL, `redirect_to "articles"` |

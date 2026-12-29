@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
+source_sha256: 1f73b746f644159a21a7a9539d72eebf96527269e2b49f10068e04f0731518e1
 ---
 # アップグレード
 
@@ -431,6 +431,44 @@ visible(articles)             # 報告されない
 - **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
 - **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。
+
+### 0.6.1 から：関連付け
+
+関連付けは Rails のオプションを受け取り、スコープ、`has_and_belongs_to_many`、`inverse_of:` が使えるようになりました。`save` は親と子をまとめて書きます（[関連付けと継承](associations.md)）。既存の宣言はそのままですが、いくつかの呼び出しは Rails と同じ動きに変わりました。次の項目は、どの行が残り、どの行が消えるかに関わるので、最初に確かめてください：
+
+1. **`article.comments.delete_all` は行を残し**、`dependent:` なしで宣言した `has_many` ではキーを NULL にします。以前は行を削除していました。関連付けに `dependent: :delete_all` を書くか、`Comment.where(article: article).delete_all` と書いてください。カラムが NULL を許さないと呼び出しは例外になり、`cybertrain check` が `association-keeps-rows` として知らせます。外部キーだけから来る `has_many` では、今も削除します。
+2. **through の `post.tags.delete_all` と `destroy_all`** が消すのは tagging です。以前はタグを消していました。タグを消したいところでは `Tag.where(id: post.tag_ids).delete_all` と書いてください。
+3. **`dependent:` 付きの `has_one` が destroy するのは、読んだ一件だけです。** 以前は、そのキーを持つすべての行を destroy していました。複数ありうるときは、`has_one` より上に、同じ `dependent:` で `has_many` も宣言してください。そうしないと行が残り、データベースに外部キーがあれば `destroy` は例外になります。
+4. **`dependent:` は関連付けの行の位置で実行され**、`before_destroy` コールバックの並びに入ります。以前は、すべてのコールバックのあとでした。その行より下で子を数えたり写したりするコールバックからは、子がもう見えません。`has_many` より上に移すか、`prepend: true` を書いてください。`delegated_type` の `dependent: :destroy` は、その行自身の DELETE のあとで実行されます。
+5. **ネストしたフォームで子を移せます**：`comments_attributes` の項目に `id` と `article_id` があると、コメントはその記事に移ります。以前はキーを無視していました。その項目の `permit` の一覧から `article_id` を外してください。
+
+次の項目は、読む結果が変わります：
+
+<!-- list: points -->
+- **through は、レコードにたどり着く中間の行ごとに、同じレコードを繰り返します**。行、`size`、`count`、id、`includes` のどれでも同じです。以前は一度ずつでした。二つの中間の行が同じレコードにたどり着きうるところでは、`post.tags.distinct` か `has_many :tags, -> { distinct }, through: :taggings` と書いてください。
+- **through に渡す SQL テキストには、テーブル名を書きます。** 両方のテーブルにカラムがあると、`post.tags.where("created_at > ?", day)` は「ambiguous column name」で例外になります。`tags.created_at` と書いてください。Tag のスコープの中でも同じです。`cybertrain check` は `query-ambiguous-column` として知らせます。Hash の条件と `order(:created_at)` は、そのままでかまいません。
+- **中間テーブルはすでに結合されています。** `post.tags.joins(:taggings)` と `Post.joins(:tags, :taggings)` は「already in the query」で例外になり、through と並べた `left_joins`、`eager_load`、`where.missing` も同じです。`:taggings` を外してください。条件にはそのテーブルを書けます。
+- **`Tag.where(...).or(post.tags)` は例外になります**：`post.tags` は結合し、最初のリレーションはしないからです。`Tag.where(...).or(Tag.where(id: post.tag_ids))` と書いてください。逆向きの `post.tags.or(...)` は、その投稿のタグだけを返します。
+- **build した子は一覧に入ります。** `article.comments.build` のあと、`article.comments` は保存済みのコメントのうしろに新しいコメントを並べ、`size` はそれも数え、`article.save` はそれを保存します。ページの空のフォームには `Comment.new(article: article)` を使ってください。
+- `fields_for :comments` は、代入したものだけでなく、保存済みのコメントと新しいコメントを並べます。
+
+次の項目は、保存される内容が変わります：
+
+<!-- list: points -->
+- **まだ保存していない親は、子と一緒に保存されます**：`Comment.new(article: Article.new)` のキーは 0 ではなく nil で、`save` は両方を書きます。親が不正なら false を返します。
+- **与えた id が残ります**：`Comment.create(id: 77)` と `new(id: 5).save` は、その id で保存します。以前は捨てていました。ほかのレコードから写した属性からは `id` を外してください。
+- `tag_ids=` では、**行のない id が例外** `Cybertrain::RecordNotFound` **になります**。以前は、どこにもたどり着かない中間の行を書いていました。このとき何も書きません。
+- **false を返した `update(title: "", tag_ids: [...])` は、どの tagging も変えません。** 以前は、バリデーションの前に id を書いていました。
+- **自分で書いた `tag_ids=` や `comments_attributes=`、カラムのライターは**、`new`、`create`、`update` **から呼ばれます**。以前は呼ばれませんでした。app/models で `def ..=` を検索し、今も意図どおりに動くか確かめてください。
+- **読み取りだけの through への `create`、`<<`、`delete` は、何かを保存する前に例外になります**。
+- コールバックがネストした子を止めると、`save!` は `Cybertrain::RecordInvalid` を上げます。以前は `RecordNotSaved` でした。
+- `update_only: true` では、`_destroy` が真で id のない項目が、今の子を destroy します。
+- **子は親を持ちます**：`comment.article` を変えるコールバックは、手元のオブジェクトを変えます。そのオブジェクトを、カウンターのカラムを含まない `select` で読み込んでいた場合、コメントを作ると `Cybertrain::MissingAttributeError` になります。`select` にそのカラムを加えてください。
+- NULL のカウンターは 0 から数えます。数えると親の `lock_version` が進みます。親と一緒に消える子の分は、もう減らしません。
+- **destroy したレコードは新しいレコードではありません**：`new_record?` は false、`destroyed?` は true で、`save` は false を返します。以前は行をもう一度挿入していました。写しを残すには `record.dup` を保存してください。そういうレコードを `<<` に渡すと `FrozenError` になります。
+- ロールバックした `transaction(requires_new: true)` の中で保存したレコードは、新しいレコードに戻り、`after_rollback` が走ります。以前は、外側のトランザクションがコミットしたときに `after_commit` が走っていました。
+
+gen は、`append`、`push`、`concat`、`clear`、`replace` という名前のスコープと、中で `readonly` か `create_with` を呼ぶスコープを拒むようになりました。前者は名前を変え、後者はクエリの側に書いてください。`app/models` なしで `gen/models` を読み込むテストには `dependent:` がありません。モデルのファイルを require してください。SQL ログでは、through の結合にその名前のコメントが付きます（`/*Post#tags*/`）。
 
 ### 0.6.1 から：モデルの宣言
 

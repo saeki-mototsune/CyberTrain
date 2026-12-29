@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
+source_sha256: c9b13c0fcf769385b505330e98997d1598c5bd02786a947fc0f6b944ede2c530
 ---
 # Modèles et base de données
 
@@ -245,10 +245,11 @@ class BackfillSlugs < Cybertrain::Migration::Base
 end
 ```
 
-Les instructions de `dir.up` s’exécutent à la migration et celles de
-`dir.down` à l’annulation, chacune dans l’ordre écrit. Seul `execute` va dans
-les blocs. Non disponibles&nbsp;: `create_join_table`, `change_table`,
-`rename_index`, `add_timestamps`.
+Les instructions de `dir.up` s’exécutent à la migration et celles de `dir.down`
+à l’annulation, chacune dans l’ordre écrit. Seul `execute` va dans les blocs.
+Non disponibles&nbsp;: `create_join_table` (écrivez
+`create_table "posts_tags", id: false` avec un `t.references` de chaque côté),
+`change_table`, `rename_index`, `add_timestamps`.
 
 `cybertrain db status` liste chaque version&nbsp;; une version présente dans
 `schema_migrations` sans fichier sous `db/migrate` (une base qu’un autre outil
@@ -792,12 +793,10 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - Le bloc, les validations et les callbacks `before_*` s’exécutent pendant que ce
   verrou est tenu, et toutes les autres écritures les attendent. Faites un
   travail lent, comme un appel HTTP, avant cet appel ou après lui.
-- Cette insertion se fait dans un savepoint&nbsp;: une transaction qui l’entoure
-  continue quand l’insertion est refusée. Le savepoint annule aussi ce que le
-  bloc a enregistré, mais les callbacks `after_commit` des enregistrements que
-  le bloc a sauvegardés s’exécutent quand même à la validation de la transaction
-  extérieure, alors que leurs lignes n’existent plus. N’enregistrez pas dans ce
-  bloc un objet dont l’`after_commit` envoie quelque chose.
+- Cette insertion se fait dans un savepoint&nbsp;: une transaction qui
+  l’entoure continue quand l’insertion est refusée. Le savepoint annule aussi
+  ce que le bloc a enregistré&nbsp;: ces enregistrements redeviennent nouveaux,
+  et leur `after_rollback` s’exécute.
 - `update_columns` affecte les valeurs, puis exécute un seul UPDATE de ces
   colonnes&nbsp;: aucune validation, aucun callback, `updated_at` intact.
 
@@ -1091,7 +1090,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # existe aussi : sum_f
 
 ## Jointures (joins)
 
-`joins` et `left_outer_joins` prennent des noms d'associations, comme dans Rails, et écrivent la jointure à partir de l'association : un `belongs_to`, un `has_many` ou `has_one` (avec `as:`, le type aussi) et une association `through:` (deux jointures).
+`joins` et `left_outer_joins` prennent des noms d'associations, comme dans Rails, et écrivent la jointure à partir de l'association : un `belongs_to`, un `has_many` ou `has_one` (avec `as:`, le type aussi), une association `through:` (chaque table du chemin) et un `has_and_belongs_to_many`, chacun avec son scope.
 
 ```ruby
 Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
@@ -1524,15 +1523,18 @@ Les callbacks sont ceux de Rails et s’exécutent dans l’ordre de Rails&nbsp;
   exception dans `after_save` annule l’écriture. Sur SQLite, les callbacks
   s’exécutent pendant que le verrou d’écriture est tenu&nbsp;; confiez donc à un job un
   travail lent, comme un appel HTTP.
+- Les enfants d’une association avec `dependent:` partent à sa ligne, parmi les
+  callbacks `before_destroy`&nbsp;: écrivez au-dessus de cette ligne celui qui
+  les lit, ou donnez-lui `prepend: true` ([`dependent:` ou
+  `on_delete:`](associations.md#dependent-or-on_delete)).
 - Les callbacks d’un concern s’exécutent à la place de sa ligne `include`.
 - gen refuse un nom auquel rien ne répond dans le modèle&nbsp;: un callback mal
   orthographié se trouve avant la compilation.
 
-Différences avec Rails&nbsp;: `save` répond false quand un callback l’a arrêté, là où
-Rails répond nil dans certains cas&nbsp;; un objet callback est créé de nouveau à chaque
-appel&nbsp;; et les enfants `dependent:` passent après tous les `before_destroy`, quel
-que soit l’ordre des lignes. `set_callback`, `define_model_callbacks` et une liste
-de noms dans une constante (`before_save(*NAMES)`) n’existent pas.
+Différences avec Rails&nbsp;: `save` répond false quand un callback l’a arrêté,
+là où Rails répond nil dans certains cas&nbsp;; et un objet callback est créé
+de nouveau à chaque appel. `set_callback`, `define_model_callbacks` et une
+liste de noms dans une constante (`before_save(*NAMES)`) n’existent pas.
 
 ## Suivi des modifications (dirty tracking)
 
@@ -2005,7 +2007,6 @@ end
 En quoi elle diffère du `transaction` de Rails, et ce qu’il faut éviter&nbsp;:
 
 - L’exception est `Cybertrain::DB::Rollback`, pas `ActiveRecord::Rollback`. Comme dans Rails, levée dans un appel imbriqué sans `requires_new: true`, elle y est absorbée et n’annule rien.
-- Un enregistrement sauvegardé dans un savepoint annulé reçoit quand même ses callbacks `after_commit` quand la transaction externe fait son commit.
 - `c.transaction { }` sur le `c` passé au bloc renvoie nil, pas la valeur du bloc, et laisse sortir `Cybertrain::DB::Rollback`&nbsp;: imbriquez `DB.transaction`, ou utilisez la forme sans bloc ci-dessous.
 - Un `DB.transaction` appelé dans un bloc `DB.with` (qui n’est pas une transaction) emprunte une seconde connexion&nbsp;: avec un pool d’une seule connexion (`:memory:` compris), il attend alors indéfiniment. Ouvrez d’abord la transaction et faites le travail à l’intérieur.
 - Ne rattrapez pas une erreur de base de données dans le bloc pour continuer. Après «&nbsp;database or disk is full&nbsp;», une erreur d’E/S ou un délai d’attente de verrou dépassé, SQLite peut annuler toute la transaction de lui-même. Chaque instruction suivante du bloc lève alors `Cybertrain::DB::Error` («&nbsp;the enclosing transaction is no longer open&nbsp;») au lieu d’être validée seule, et la transaction lève une exception à la fin du bloc. Laissez l’erreur sortir du bloc et, si besoin, recommencez toute la transaction. Une transaction ouverte avec `c.exec_script("BEGIN")` est traitée de la même façon jusqu’à ce que `COMMIT`, `END` ou `ROLLBACK` la termine&nbsp;; ce `ROLLBACK` réussit alors sans rien faire, puisque SQLite a déjà annulé la transaction.
@@ -2038,7 +2039,7 @@ end
 | `after_rollback(on: ...)` | le ROLLBACK |
 | `before_commit(on: ...)` | avant le COMMIT, dans la transaction |
 
-Dans `Model.transaction`, les callbacks de chaque enregistrement écrit par le bloc s'exécutent après le `COMMIT` (ou `ROLLBACK`) le plus externe, dans l'ordre de première écriture des enregistrements, et pour chacun dans l'ordre de déclaration. Un enregistrement créé puis mis à jour dans la transaction exécute les callbacks de création, un enregistrement supprimé ceux de suppression, et une ligne enregistrée par deux instances les exécute une fois, sur la dernière instance enregistrée. Les changements enregistrés du dirty tracking (`saved_change_to_body?`) y sont lisibles. Un modèle sans callbacks n'envoie pas de `BEGIN` pour un enregistrement. Après un rollback, l'enregistrement est tel qu'avant la transaction : une création redevient un nouvel enregistrement (sans id, ses changements en attente), une mise à jour retrouve ses changements en attente, une suppression le laisse persisté. `update_columns`, `update_all` et `delete_all` n'exécutent aucun callback, comme dans Rails.
+Dans `Model.transaction`, les callbacks de chaque enregistrement écrit par le bloc s'exécutent après le `COMMIT` (ou `ROLLBACK`) le plus externe (ceux d’un `requires_new: true` annulé, juste après cette annulation), dans l'ordre de première écriture des enregistrements, et pour chacun dans l'ordre de déclaration. Un enregistrement créé puis mis à jour dans la transaction exécute les callbacks de création, un enregistrement supprimé ceux de suppression, et une ligne enregistrée par deux instances les exécute une fois, sur la dernière instance enregistrée. Les changements enregistrés du dirty tracking (`saved_change_to_body?`) y sont lisibles. Un modèle sans callbacks n'envoie pas de `BEGIN` pour un enregistrement. Après un rollback, l'enregistrement est tel qu'avant la transaction : une création redevient un nouvel enregistrement (sans id, ses changements en attente), une mise à jour retrouve ses changements en attente, une suppression le laisse persisté. `update_columns`, `update_all` et `delete_all` n'exécutent aucun callback, comme dans Rails.
 
 Différences avec Rails :
 
@@ -2209,18 +2210,20 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
    même pour `f`). Une colonne `time` est exportée en `t.text` et se lit comme
    la String que Rails a stockée, `2000-01-01 09:30:00`.
 6. Limites&nbsp;: une table dont la clé primaire n’est pas une colonne `id`
-   (une table de jointure) est exportée en `create_table "articles_tags",
-   id: false` et n’a pas de modèle (`spin run gen` affiche
+   (une table de jointure) est exportée en
+   `create_table "articles_tags", id: false` et n’a pas de modèle
+   (`spin run gen` affiche
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`)&nbsp;;
+   `has_and_belongs_to_many` lit et écrit une table de jointure sans modèle
+   ([has_and_belongs_to_many](associations.md#has_and_belongs_to_many))&nbsp;;
    une clé primaire `id` qui n’est pas un entier (`id: :uuid` ou `id: :string`
-   dans Rails) est exportée de la même façon, son `id` gardé comme une
-   colonne ordinaire sans PRIMARY KEY&nbsp;;
-   `ar_internal_metadata` est laissée telle quelle&nbsp;; une table dont le
-   `CREATE TABLE` contient ce que le schéma ne modélise pas ne peut pas être
-   modifiée avec les assistants qui reconstruisent ([Modifier une
-   table](#changing-a-table))&nbsp;; les colonnes que Rails a chiffrées sont
-   chiffrées à nouveau ([Chiffrer une colonne qui contient déjà du
-   texte](#encrypting-a-column-that-already-holds-text)).
+   dans Rails) est exportée de la même façon, son `id` gardé comme une colonne
+   ordinaire sans PRIMARY KEY&nbsp;; `ar_internal_metadata` est laissée telle
+   quelle&nbsp;; une table dont le `CREATE TABLE` contient ce que le schéma ne
+   modélise pas ne peut pas être modifiée avec les assistants qui
+   reconstruisent ([Modifier une table](#changing-a-table))&nbsp;; les colonnes
+   que Rails a chiffrées sont chiffrées à nouveau ([Chiffrer une colonne qui
+   contient déjà du texte](#encrypting-a-column-that-already-holds-text)).
 
 Écrivez ensuite `app/models/*.rb` avec les validations, les associations et
 les scopes qu’avaient les modèles Rails, sous les formes que montre cette

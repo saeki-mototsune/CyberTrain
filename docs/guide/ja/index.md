@@ -1,5 +1,5 @@
 ---
-source_sha256: efe872e2af6a69575ee9fb430f2b5906a6c001581922700ac7d031a9a187e1a4
+source_sha256: 07442c144630ee6415212cf4e171ee789d1147fe45790f9c0190da019f9c5824
 title: ガイド
 description: "CyberTrain のガイド一覧。ブログを一歩ずつ作るチュートリアル、応用チュートリアル、モデルからテストまでフレームワークの分野ごとのガイド。"
 ---
@@ -13,7 +13,7 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**インストール**](install.md) — 必要なもの、`cybertrain` コマンド、Spinel とフレームワークのインストールの仕組み
 - [**仕組み**](how-it-works.md) — ビルド時のコード生成、アプリが require する任意のサブシステム、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、開発ループ、Rails との違いの表
 - [**モデルとデータベース**](models.md) — マイグレーション、カラムの型、クエリ、バリデーション、変更の追跡、暗号化されたカラム、トランザクション、Rails のデータベースの引き継ぎ、MySQL
-- [**関連付けと継承**](associations.md) — 外部キーや宣言による `belongs_to`・`has_many`・`has_one`、through とポリモーフィックな関連付け、delegated type、`includes`、ネストした属性、単一テーブル継承
+- [**関連付けと継承**](associations.md) — 外部キーや宣言による `belongs_to`・`has_many`・`has_one`、スコープ、親と子をまとめた保存、through・`has_and_belongs_to_many`・ポリモーフィックな関連付け、delegated type、`includes`、ネストした属性、単一テーブル継承
 - [**添付ファイルとリッチテキスト**](attachments.md) — Rails の Active Storage のテーブルを使う `has_one_attached` と `has_many_attached`、ディスクまたは S3 互換ストレージ、Trix で編集する `has_rich_text`
 - [**リクエスト**](requests.md) — ルーティング、フォーマットと `respond_to`、コンサーン、Strong Parameters、HTTP キャッシュ、Cookie と暗号化されたセッション、`Current`、HTTP Basic 認証、レート制限、Content Security Policy、`force_ssl` とホストの確認、ヘッダー、クエリ文字列とリクエストボディ
 - [**認証**](authentication.md) — `generate authentication`：サインイン、サインアップか招待制、パスワードリセット、確認、ロックアウト、ログインしたままにする、アカウントページ、管理者ユーザー

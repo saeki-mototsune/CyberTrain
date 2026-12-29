@@ -105,8 +105,7 @@ Then broadcast from the action that changed something:
 
 ```ruby app/controllers/comments_controller.rb (excerpt)
 def create
-  @comment = Comment.new(comment_params)
-  @comment.article_id = @article.id
+  @comment = @article.comments.build(comment_params)
   if @comment.save
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            partial: "comments/comment", locals: { comment: @comment })

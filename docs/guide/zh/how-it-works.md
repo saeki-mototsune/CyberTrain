@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 44bc40dcfdc1103ca7e807a28561f425223de9b2260a5d92b14cb0e9357a8215
+source_sha256: 2fd30a643d2d5a0efefd538d2267ce01bac46291d09f29132d82e600ecf529d4
 ---
 # 工作原理
 
@@ -310,7 +310,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` 是一个 String 数组，按子串不区分大小写地匹配（不支持正则表达式或 lambda）；它作用于请求日志和开发时的错误页面（[过滤的参数](configuration.md#configuration-and-environment-variables)） |
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同，使用 `Cybertrain::DB::Rollback`；块会得到连接（[事务](models.md#transactions)） |
-| `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或声明，支持 `dependent:`、`counter_cache:`、可经由中间模型写入的一层 `has_many ... through:` 和只读的 `has_one ... through:`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)） |
+| `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或声明，支持 Rails 的选项和作用域、可经由中间模型写入的 `has_many ... through:`、只读的 `has_one ... through:`、`has_and_belongs_to_many`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)、[不同之处](associations.md#differences-from-rails)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`having` | 相同（[聚合](models.md#aggregates)、[分组](models.md#groups-group-and-having)）；另有写明类型的读取方法 `pluck_int`、`sum_float_by`（[带类型的读取方法](models.md#typed-readers)） |
 | `update_counters`、`increment!`、`upsert` | 前两个相同（[单列写入](models.md#single-column-writes-counters-and-touch)）；relation 另有 `increment(:col, by: n)`，`upsert` 的更新内容用 SQL 书写（[超出 `where` 的查询](models.md#querying-beyond-where)） |
 | `where`、`order`、`merge`、`find_or_create_by`、`find_each` 等查询方法 | 写法相同，只有[会抛出异常的写法](models.md#forms-that-raise)中的少数形式例外。串联会返回新的 relation（[串联得到新的 relation](models.md#a-chain-answers-a-new-relation)）；`page` 收窄被调用的那个 |

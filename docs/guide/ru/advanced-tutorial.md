@@ -1,5 +1,5 @@
 ---
-source_sha256: 19de5e00a501b0d284b799d3ca9d3bf5ec67ede2f11afcb4eecd719fba50c74a
+source_sha256: bc23bc8ebaceb80898f8e73a6b719e2889d7ba5db5ddb0c926b2103ff99f1901
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -212,8 +212,7 @@ require "cybertrain/streams"
 
 ```ruby app/controllers/comments_controller.rb (фрагмент)
   def create
-    @comment = Comment.new(comment_params)
-    @comment.article_id = @article.id
+    @comment = @article.comments.build(comment_params)
     unless @comment.save
       flash[:alert] = "Comment could not be saved: #{@comment.errors.full_messages.join(", ")}"
       redirect_to article_path(@article), status: :see_other
@@ -974,8 +973,8 @@ kamal deploy   # каждое следующее развёртывание
   (`undefined method 'titel' for Article`); столбец, в котором `nil`,
   выводится пустым.
 - Ассоциации выводятся из внешних ключей или объявлений, включая
-  одноуровневые `has_many :through` и `has_one :through`, полиморфный
-  `belongs_to`, delegated type и наследование с одной таблицей.
+  `has_many :through`, `has_and_belongs_to_many`, полиморфный `belongs_to`,
+  delegated type и наследование с одной таблицей.
 - Нет `mount`; JSON отдаётся через `render json:` (шаблонов
   JSON нет).
 - В модели, созданной скаффолдом, валидацию присутствия по умолчанию получает
