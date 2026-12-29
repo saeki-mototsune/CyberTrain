@@ -26,6 +26,7 @@ ok   autosave: true saves changed records with the owner, and their errors are i
 ok   mark_for_destruction with autosave: true destroys the record at the save
 ok   validate: false asks no child before the save, which an invalid one still stops
 ok   autosave: false saves no new child
+ok   autosave: false leaves a new parent unsaved, and a key that takes no NULL raises NotNullViolation
 ok   an owner without the value of primary_key: gives it to the child at the save
 ok   a given id is kept, and the next one is another
 ok   super in a method of the model file reaches the generated reader and writer
@@ -48,4 +49,4 @@ ok   new and update raise for a value that is no record of the association
 ok   an id that no record has raises in _ids=, whatever its form, and nothing changes
 ok   a new record given twice to a new owner gets one row between
 ok   a replaced has_one whose child requires its parent says what to write
-50 tests, 463 assertions, 0 failures
+51 tests, 468 assertions, 0 failures
