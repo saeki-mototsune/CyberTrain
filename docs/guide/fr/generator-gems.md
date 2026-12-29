@@ -1,8 +1,8 @@
 ---
-source_sha256: f87ac2e64b70e4a7eb7512250ee575d152391641130344e9cb0d65297e5427f1
-description: "Écrire un gem qui ajoute un générateur à cybertrain generate, et l’associer à un paquet spin : le nom de fichier qui l’enregistre, la classe de base, les versions prises en charge et la façon dont il est trouvé."
+source_sha256: b5cb0327eaf6d10ac85a3dff1f65f99a32f8aadc21a781de489b32a8debbdc6f
+description: "Ajouter un générateur à cybertrain generate depuis un paquet spin ou un gem : le nom de fichier, la classe de base, les versions et la recherche."
 ---
-# Générateurs venant de gems
+# Générateurs venant de paquets spin et de gems
 
 `cybertrain generate NAME` exécute aussi les générateurs que contiennent les paquets spin de l’application et les gems installés. Cette page explique comment en utiliser un, et comment en écrire un, en général avec un paquet spin qui contient le code qu’appellent les fichiers générés.
 
@@ -60,7 +60,7 @@ Les générateurs de la commande passent d’abord, puis ceux des paquets de l�
 
 ## Les deux paquets
 
-Une application est compilée par Spinel, et la commande `cybertrain` s’exécute sous Ruby&nbsp;: une bibliothèque pour CyberTrain a donc deux parties, publiées depuis un seul dépôt ou depuis deux&nbsp;:
+Une application est compilée par Spinel, et la commande `cybertrain` s’exécute sous Ruby&nbsp;: une bibliothèque pour CyberTrain dont le générateur est dans un gem a donc deux parties, publiées depuis un seul dépôt ou depuis deux&nbsp;:
 
 | | `spinel-my-lib` | `my-gem` |
 |---|---|---|
