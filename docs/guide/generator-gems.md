@@ -1,7 +1,7 @@
 ---
-description: "Write a gem that adds a generator to cybertrain generate, and pair it with a spin package: the file name that registers it, the base class, the versions it works with, and how it is found."
+description: "Add a generator to cybertrain generate from a spin package or a gem: the file name that registers it, the base class, the versions, and how it is found."
 ---
-# Generators from gems
+# Generators from spin packages and gems
 
 `cybertrain generate NAME` also runs generators that the application's spin packages and installed gems hold. This page is for using one, and for writing one, usually together with a spin package that holds the code the generated files call.
 
@@ -59,7 +59,7 @@ The command's own generators come first, then those of the application's package
 
 ## The two packages
 
-An application is compiled by Spinel, and the `cybertrain` command runs under Ruby, so a library for CyberTrain has two parts, released from one repository or two:
+An application is compiled by Spinel, and the `cybertrain` command runs under Ruby, so a library for CyberTrain whose generator is in a gem has two parts, released from one repository or two:
 
 | | `spinel-my-lib` | `my-gem` |
 |---|---|---|

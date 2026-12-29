@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 20e37bcd52b70a5e72608137722ef41347c308927d4e11f6d4d699bfed5f8b54
+source_sha256: 4ad47799fc9c5fcc4c08e911a765f7d6cdf81e42b51803a34e0f53c06d8d0545
 ---
 # Установка
 
@@ -164,7 +164,7 @@ cybertrain doctor
   ([Приём почты](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` с любым другим именем запускает генератор
   из пакета приложения или из установленного гема, а `cybertrain generate --help` перечисляет их все
-  ([Генераторы из гемов](generator-gems.md)).
+  ([Генераторы из пакетов spin и гемов](generator-gems.md)).
 - `cybertrain db migrate` выполняет генерацию, применяет ожидающие миграции и
   генерирует снова (`./build/bin/gen; ./build/bin/db migrate;
   ./build/bin/gen`, каждый сначала собирается, как описано выше);

@@ -1,8 +1,8 @@
 ---
-source_sha256: f87ac2e64b70e4a7eb7512250ee575d152391641130344e9cb0d65297e5427f1
-description: "编写一个为 cybertrain generate 添加生成器的 gem，并与 spin 包配对：用于注册的文件名、基类、适用的版本，以及命令如何找到它。"
+source_sha256: b5cb0327eaf6d10ac85a3dff1f65f99a32f8aadc21a781de489b32a8debbdc6f
+description: "通过 spin 包或 gem 为 cybertrain generate 添加生成器：用于注册的文件名、基类、适用的版本，以及命令如何找到它。"
 ---
-# 来自 gem 的生成器
+# 来自 spin 包和 gem 的生成器
 
 `cybertrain generate NAME` 也会运行应用的 spin 包和已安装的 gem 所带的生成器。本页说明如何使用这样的生成器，以及如何编写一个；编写时通常还会配一个 spin 包，存放生成的文件所调用的代码。
 
@@ -60,7 +60,7 @@ cybertrain generate payments LineItem
 
 ## 两个包
 
-应用由 Spinel 编译，而 `cybertrain` 命令在 Ruby 下运行，因此面向 CyberTrain 的库分为两部分，可以放在一个仓库中发布，也可以放在两个仓库中：
+应用由 Spinel 编译，而 `cybertrain` 命令在 Ruby 下运行，因此把生成器放在 gem 中的 CyberTrain 库分为两部分，可以放在一个仓库中发布，也可以放在两个仓库中：
 
 | | `spinel-my-lib` | `my-gem` |
 |---|---|---|

@@ -160,7 +160,7 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain generate NAME ...` with any other name runs a generator of
   one of the application's packages or of an installed gem, and `cybertrain
   generate --help` lists them all
-  ([Generators from gems](generator-gems.md)).
+  ([Generators from spin packages and gems](generator-gems.md)).
 - `cybertrain db migrate` generates, applies pending migrations, and
   generates again (`./build/bin/gen; ./build/bin/db migrate;
   ./build/bin/gen`, each built first as above);
