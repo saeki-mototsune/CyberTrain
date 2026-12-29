@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 68e812bdf83a0d79759152eb0102a9bfae3d1a97d8a02aa48a4a72a403afcc0d
+source_sha256: c402565025cd486efe2992931ecc94501e1bcf0de1fdb69163aeece63d73e84e
 ---
 # Mise à jour
 
@@ -604,7 +604,8 @@ Et ceux-ci changent ce qui est enregistré&nbsp;:
   un tel enregistrement lève `FrozenError`.
 - **Un enregistrement créé dans une transaction annulée redevient nouveau**, aussi
   dans un modèle sans callbacks. Il gardait son id, et le `save` suivant ne
-  mettait à jour aucune ligne.
+  mettait à jour aucune ligne. Un enregistrement supprimé dans cette transaction
+  est de nouveau sauvegardé, et `save` met à jour sa ligne.
 - Un enregistrement sauvegardé dans une `transaction(requires_new: true)`
   annulée redevient nouveau et reçoit `after_rollback`&nbsp;; il recevait
   `after_commit` au commit de la transaction externe.

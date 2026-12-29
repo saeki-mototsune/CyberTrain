@@ -116,8 +116,8 @@ module Cybertrain
   # What the open transaction of a thread has written: a record for each
   # write, with the savepoint it was in and what the record had done in the
   # transaction before; and the AssociationTargets it wrote from. Of a plain
-  # record, which has nothing to do at a commit, only its creation is here,
-  # apart from the others: there may be thousands.
+  # record, which has nothing to do at a commit, only its creation and its
+  # destroy are here, apart from the others: there may be thousands.
   # @api private
   class TransactionLog
     attr_reader :log_records, :log_befores, :log_targets
@@ -127,22 +127,23 @@ module Cybertrain
       @log_savepoints = Array.new(0) { 0 }
       @log_befores = Array.new(0) { "" }
       @log_targets = Array.new(0) { AssociationTarget.new }
-      @log_created = Array.new(0) { Model.new }
-      @log_created_at = Array.new(0) { 0 }
+      @log_plain = Array.new(0) { Model.new }
+      @log_plain_at = Array.new(0) { 0 }
     end
 
-    def log_create(record, savepoint)
-      @log_created << record
-      @log_created_at << savepoint
+    def log_plain(record, savepoint)
+      @log_plain << record
+      @log_plain_at << savepoint
       nil
     end
 
-    # Makes the records created since the savepoint `serial` new again.
-    def undo_created(serial)
-      while !@log_created_at.empty? && @log_created_at[@log_created_at.size - 1] >= serial
-        @log_created_at.pop
-        record = @log_created.pop
-        record.undo_create__transaction unless record.nil?
+    # Puts the plain records written since the savepoint `serial` back, the
+    # last write first.
+    def undo_plain(serial)
+      while !@log_plain_at.empty? && @log_plain_at[@log_plain_at.size - 1] >= serial
+        @log_plain_at.pop
+        record = @log_plain.pop
+        record.undo_plain__transaction unless record.nil?
       end
       nil
     end

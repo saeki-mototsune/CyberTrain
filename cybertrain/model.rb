@@ -1331,7 +1331,7 @@ module Cybertrain
       begin
         Model.end_records__transaction(undone.log_records, undone.log_befores, false)
       ensure
-        log.undo_created(serial)
+        log.undo_plain(serial)
       end
     end
 
@@ -1355,7 +1355,7 @@ module Cybertrain
       begin
         Model.end_records__transaction(log.log_records, Array.new(log.log_records.size) { "" }, committed)
       ensure
-        log.undo_created(0) unless committed
+        log.undo_plain(0) unless committed
       end
     end
 
@@ -3513,6 +3513,17 @@ module Cybertrain
       nil
     end
 
+    # Undoes the last write noted of a record without callbacks: its destroy
+    # when it is destroyed, else its creation.
+    # @api private
+    def undo_plain__transaction
+      return undo_create__transaction unless @destroyed__record
+
+      @persisted = true
+      @destroyed__record = false
+      nil
+    end
+
     # @api private
     def undo_create__transaction
       @persisted = false
@@ -3525,14 +3536,15 @@ module Cybertrain
     private
 
     # Enlists the record at each write, so the row's last writer is known; of
-    # a record without callbacks only the creation, which a rollback undoes.
+    # a record without callbacks only the creation and the destroy, which a
+    # rollback undoes.
     # Only inside DB.transaction, whose end runs the callbacks (a BEGIN sent
     # through Connection#begin! has no such end).
     def note_write__transaction(action)
       plain = !@enlists__transaction && !transactional_record__sti?
-      return nil if plain && action != "create"
+      return nil if plain && action == "update"
       return nil if Cybertrain::DB.outside_app_transaction?
-      return Model.log_made__transaction.log_create(self, Cybertrain::DB.savepoint_serial) if plain
+      return Model.log_made__transaction.log_plain(self, Cybertrain::DB.savepoint_serial) if plain
 
       before = @action__transaction
       if before == ""

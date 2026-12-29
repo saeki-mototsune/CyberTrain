@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 68e812bdf83a0d79759152eb0102a9bfae3d1a97d8a02aa48a4a72a403afcc0d
+source_sha256: c402565025cd486efe2992931ecc94501e1bcf0de1fdb69163aeece63d73e84e
 ---
 # アップグレード
 
@@ -488,7 +488,7 @@ visible(articles)             # 報告されない
 - **子は親を持ちます**：`comment.article` を変えるコールバックは、手元のオブジェクトを変えます。そのオブジェクトを、カウンターのカラムを含まない `select` で読み込んでいた場合、コメントを作ると `Cybertrain::MissingAttributeError` になります。`select` にそのカラムを加えてください。
 - NULL のカウンターは 0 から数えます。数えると親の `lock_version` が進みます。親と一緒に消える子の分は、もう減らしません。
 - **destroy したレコードは新しいレコードではありません**：`new_record?` は false、`destroyed?` は true で、`save` は false を返します。以前は行をもう一度挿入していました。写しを残すには `record.dup` を保存してください。そういうレコードを `<<` に渡すと `FrozenError` になります。
-- **ロールバックしたトランザクションの中で作ったレコードは、新しいレコードに戻ります。** コールバックのないモデルでも同じです。以前は id が残り、次の `save` はどの行も更新しませんでした。
+- **ロールバックしたトランザクションの中で作ったレコードは、新しいレコードに戻ります。** コールバックのないモデルでも同じです。以前は id が残り、次の `save` はどの行も更新しませんでした。その中で destroy したレコードは保存済みに戻り、`save` は元の行を更新します。
 - ロールバックした `transaction(requires_new: true)` の中で保存したレコードは、新しいレコードに戻り、`after_rollback` が走ります。以前は、外側のトランザクションがコミットしたときに `after_commit` が走っていました。
 - **`has_one` の子をネストしたフォームで置き換えると、`dependent:` に従います。** 以前は NULL にし、キーが NULL を許さなければ削除していました。`dependent:` がない場合、キーが NULL を許さないか、子の `belongs_to` が必須なら、save は `Cybertrain::RecordNotSaved` を出すようになりました。`dependent: :destroy` か、`belongs_to` に `optional: true` を書いてください。
 - `tag_ids=` は、id を渡した回数だけ中間の行を書きます。以前は重複を捨てていました。
