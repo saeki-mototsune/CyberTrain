@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: c9b13c0fcf769385b505330e98997d1598c5bd02786a947fc0f6b944ede2c530
+source_sha256: 66ccd7b5a8a95326612ce2b657a483c6b49c2d5ccfc02b374838b772f1d4014e
 ---
 # モデルとデータベース
 
@@ -910,7 +910,7 @@ Rails との違い：
 
 - その場で変えた String（`post.title << "!"`）は変更になりません。スナップショットが同じ String なので、`save` もそれを書きません。新しい String を代入してください（`post.title = post.title + "!"`）。json カラムの Hash をその場で変えたもの（`post.meta["k"] = 2`）は、Rails と同じく変更になります。
 - `title_changed?(from:, to:)` と `attribute_will_change!` はありません。
-- ロールバックされた保存（`transaction` の中での例外）は、保存済みの変更へ移した変更をそのまま残します。
+- コールバックのないモデルでは、ロールバックされた更新（`transaction` の中での例外）は、保存済みの変更へ移した変更をそのまま残します。
 - id も追跡し、新しいレコードの id は 0 です。作成の保存済みの変更は `[0, 5]` になります（Rails では `[nil, 5]`）。`update_columns` は、書いたカラムの保存済みの変更も忘れます。
 - これらのメソッドと同じ名前のカラムや関連付けは自分のリーダーを保ち、そのメソッドは生成されません。
 
@@ -1258,6 +1258,7 @@ Rails との違い:
 - バリデーションで失敗した `save` は `after_rollback` を走らせません（何も書いていないため）。
 - コールバックが走るのは `transaction` で開いたトランザクションだけです。`c.begin!` と `c.commit!` の間の save では走りません。
 - ROLLBACK の後、トランザクション中に2回以上保存したレコードで保存待ちに戻るのは、最後の save の変更だけです。
+- コールバックのないモデルでも、ロールバックで取り消された作成のレコードは新しいレコードに戻ります。更新や削除をしたレコードは、ブロックが残した状態のままです。
 - トランザクションそのものへのコールバック（`ActiveRecord.after_all_transactions_commit`）はありません。
 
 ## カラム名
@@ -1355,7 +1356,7 @@ Rails 8 のアプリケーションが作った SQLite のファイルは、そ�
 3. Rails の `db/migrate/*.rb` をテストのためにコピーします。`cybertrain test` は `db/migrate` だけからデータベースを作るからです。ファイル名はそのままにし、スーパークラスを `Cybertrain::Migration::Base` にします。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンは、再び実行されません。ここにファイルがないバージョンは実行もロールバックもされず、`db status` は `applied (no file)` と一覧します。
 4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`）、decimal（REAL のセル、整数値なら INTEGER のセルで、どちらも Float として読めます。有効数字 15 桁を超える値は、Rails が保存した時点ですでに Float に丸められています）、json（TEXT で、Hash として読めます）、ポリモーフィックのカラムの組、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
 5. 正しく読めるものの、条件で見つけるには一手間が要るもの（Rails でも同じです）：Rails の `insert_all` と `upsert_all` が自分で埋めるタイムスタンプは小数が三桁で（`2026-03-01 09:00:00.250`）、`where` に渡したどの Time とも等しくならないので、`cybertrain db normalize` を一度実行します。古い Rails が `t` / `f` として保存した真偽値は `where(active: true)` では見つからないので、SQL で書き直します（`UPDATE shops SET active = 1 WHERE active = 't'`、`f` も同様）。`time` カラムは `t.text` としてダンプされ、Rails が保存した文字列 `2000-01-01 09:30:00` として読めます。
-6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。`has_and_belongs_to_many` は、モデルがなくても結合テーブルを読み書きします（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
+6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`has_and_belongs_to_many` が使わないテーブルなら、`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。`has_and_belongs_to_many` は、モデルがなくても結合テーブルを読み書きします（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
 
 そのうえで、Rails のモデルにあったバリデーション、関連付け、スコープを、このページの形で `app/models/*.rb` に書きます。
 

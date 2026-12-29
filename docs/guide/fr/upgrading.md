@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: f37b7e732bb30dc323cf3a44ddd8127df343ff043df0c145a0034c80d966b3d5
+source_sha256: 2549e2c18582af9ab2d5f4d45716b37c15c01a159207d031b3cada8f62a920df
 ---
 # Mise à jour
 
@@ -571,9 +571,18 @@ Et ceux-ci changent ce qui est enregistré&nbsp;:
   false, `destroyed?` true, et `save` répond false, là où il insérait de
   nouveau la ligne. Pour garder une copie, enregistrez `record.dup`. `<<` avec
   un tel enregistrement lève `FrozenError`.
+- **Un enregistrement créé dans une transaction annulée redevient nouveau**, aussi
+  dans un modèle sans callbacks. Il gardait son id, et le `save` suivant ne
+  mettait à jour aucune ligne.
 - Un enregistrement sauvegardé dans une `transaction(requires_new: true)`
   annulée redevient nouveau et reçoit `after_rollback`&nbsp;; il recevait
   `after_commit` au commit de la transaction externe.
+- **L’enfant `has_one` qu’un formulaire imbriqué remplace suit `dependent:`.** Sa
+  clé passait à NULL, ou il était supprimé quand la clé n’accepte pas NULL. Dans
+  ce cas, sans `dependent:`, l’enregistrement lève maintenant
+  `Cybertrain::RecordNotSaved`&nbsp;: écrivez `dependent: :destroy`.
+- `tag_ids=` écrit une ligne intermédiaire chaque fois qu’un id est donné&nbsp;; il
+  écartait les répétitions.
 
 gen refuse maintenant un scope nommé `append`, `push`, `concat`, `clear` ou
 `replace`, et un scope dont le corps appelle `readonly` ou `create_with`&nbsp;:

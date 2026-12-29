@@ -1061,9 +1061,16 @@ And these change what is saved:
 - **A destroyed record is not new**: `new_record?` answers false, `destroyed?`
   true, and `save` answers false, where it inserted the row again. To keep a copy,
   save `record.dup`. `<<` with such a record raises `FrozenError`.
+- **A record created in a transaction that rolled back is new again** in a model
+  without callbacks too. It kept its id, and the next `save` updated no row.
 - A record saved in a `transaction(requires_new: true)` that rolled back is new
   again, and gets `after_rollback`; it got `after_commit` when the outer
   transaction committed.
+- **A `has_one` child that a nested form replaces goes by `dependent:`.** It was
+  set to NULL, or deleted where the key takes none. There, without `dependent:`,
+  the save now raises `Cybertrain::RecordNotSaved`: write `dependent: :destroy`.
+- `tag_ids=` writes a middle row for each time an id is given; it dropped the
+  repeats.
 
 gen now refuses a scope named `append`, `push`, `concat`, `clear` or `replace`,
 and one whose body calls `readonly` or `create_with`: rename the first, and write

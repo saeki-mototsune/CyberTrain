@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 417cab17c4a2b046d5adeac92422ddb542f35e06a763335f5ce6faa52922e3f4
+source_sha256: 7dc9c953dcd85e4b7249168f10891f5f32a63f5a4b8f9465e032afca409765f4
 ---
 # 关联与继承
 
@@ -383,7 +383,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。在子记录的规则和回调中，`post` 就是正在保存的帖子，带有它的新值。如果 `before_destroy` 阻止了标有 `_destroy` 的评论，保存会抛出 `Cybertrain::RecordNotDestroyed`，什么也不写入；对 `has_one` 的子记录则略过，子记录保留，与 Rails 相同。对于 `has_one`，新条目在保存帖子时替换当前子记录；`update_only: true` 则就地更新当前子记录。被替换的记录会保留，其键设为 NULL；该列不允许 NULL 时则被删除：与 Rails 不同，`dependent:` 对此不起作用。你自己定义的 `comments_attributes=` 会被调用，其中的 `super` 是生成的那个。
+`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。在子记录的规则和回调中，`post` 就是正在保存的帖子，带有它的新值。如果 `before_destroy` 阻止了标有 `_destroy` 的评论，保存会抛出 `Cybertrain::RecordNotDestroyed`，什么也不写入；对 `has_one` 的子记录则略过，子记录保留，与 Rails 相同。对于 `has_one`，新条目在保存帖子时替换当前子记录；`update_only: true` 则就地更新当前子记录。被替换的记录按 `has_one` 的 `dependent:` 处理，与 `post.cover = cover` 相同；没有 `dependent:` 时其键设为 NULL，该列不允许 NULL 时保存会抛出 `Cybertrain::RecordNotSaved`。你自己定义的 `comments_attributes=` 会被调用，其中的 `super` 是生成的那个。
 
 `permit` 接受带编号的形式，按给定的列表许可每个条目。`f.fields_for :comments` 为每条评论重复其块（正在赋值的那些，否则为已保存的；或作为第二个参数传入的记录），把字段命名为 `post[comments_attributes][0][body]`，并为已保存的记录加上隐藏的 `id` 字段。
 

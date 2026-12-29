@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: f37b7e732bb30dc323cf3a44ddd8127df343ff043df0c145a0034c80d966b3d5
+source_sha256: 2549e2c18582af9ab2d5f4d45716b37c15c01a159207d031b3cada8f62a920df
 ---
 # アップグレード
 
@@ -466,7 +466,10 @@ visible(articles)             # 報告されない
 - **子は親を持ちます**：`comment.article` を変えるコールバックは、手元のオブジェクトを変えます。そのオブジェクトを、カウンターのカラムを含まない `select` で読み込んでいた場合、コメントを作ると `Cybertrain::MissingAttributeError` になります。`select` にそのカラムを加えてください。
 - NULL のカウンターは 0 から数えます。数えると親の `lock_version` が進みます。親と一緒に消える子の分は、もう減らしません。
 - **destroy したレコードは新しいレコードではありません**：`new_record?` は false、`destroyed?` は true で、`save` は false を返します。以前は行をもう一度挿入していました。写しを残すには `record.dup` を保存してください。そういうレコードを `<<` に渡すと `FrozenError` になります。
+- **ロールバックしたトランザクションの中で作ったレコードは、新しいレコードに戻ります。** コールバックのないモデルでも同じです。以前は id が残り、次の `save` はどの行も更新しませんでした。
 - ロールバックした `transaction(requires_new: true)` の中で保存したレコードは、新しいレコードに戻り、`after_rollback` が走ります。以前は、外側のトランザクションがコミットしたときに `after_commit` が走っていました。
+- **`has_one` の子をネストしたフォームで置き換えると、`dependent:` に従います。** 以前は NULL にし、キーが NULL を許さなければ削除していました。キーが NULL を許さず `dependent:` もない場合、save は `Cybertrain::RecordNotSaved` を出すようになりました。`dependent: :destroy` と書いてください。
+- `tag_ids=` は、id を渡した回数だけ中間の行を書きます。以前は重複を捨てていました。
 
 gen は、`append`、`push`、`concat`、`clear`、`replace` という名前のスコープと、中で `readonly` か `create_with` を呼ぶスコープを拒むようになりました。前者は名前を変え、後者はクエリの側に書いてください。`app/models` なしで `gen/models` を読み込むテストには `dependent:` がありません。モデルのファイルを require してください。SQL ログでは、through の結合にその名前のコメントが付きます（`/*Post#tags*/`）。
 

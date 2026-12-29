@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: c9b13c0fcf769385b505330e98997d1598c5bd02786a947fc0f6b944ede2c530
+source_sha256: 66ccd7b5a8a95326612ce2b657a483c6b49c2d5ccfc02b374838b772f1d4014e
 ---
 # 模型与数据库
 
@@ -910,7 +910,7 @@ end
 
 - 就地修改的 String（`post.title << "!"`）不算变更：快照是同一个 String，所以 `save` 也不会写入它。请赋一个新的值（`post.title = post.title + "!"`）。就地修改 json 列的 Hash（`post.meta["k"] = 2`）则算变更，与 Rails 相同。
 - 没有 `title_changed?(from:, to:)` 和 `attribute_will_change!`。
-- 被回滚的保存（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
+- 在没有回调的模型中，被回滚的更新（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
 - id 也会被追踪，新记录的 id 为 0：创建时 id 的已保存变更是 `[0, 5]`（Rails 中为 `[nil, 5]`）。`update_columns` 还会忘记它所写列的已保存变更。
 - 与这些方法同名的列或关联保留自己的读取器，该方法不会生成。
 
@@ -1246,6 +1246,7 @@ end
 - 验证失败的 `save` 不运行 `after_rollback`（它没有写入任何内容）。
 - 只有用 `transaction` 打开的事务才会运行它们：在 `c.begin!` 和 `c.commit!` 之间的保存不运行任何回调。
 - 回滚之后，在事务中保存过多次的记录只有最后一次保存的变更重新待保存。
+- 在没有回调的模型中，回滚也会使它所创建的记录重新成为新记录；被更新或删除的记录保持块所留下的状态。
 - 没有事务本身的回调（`ActiveRecord.after_all_transactions_commit`）。
 
 ## 列名
@@ -1343,7 +1344,7 @@ Rails 8 应用创建的 SQLite 文件可以直接读取：
 3. 为了测试，复制 Rails 的 `db/migrate/*.rb`：`cybertrain test` 只用 `db/migrate` 建立它的数据库。保留文件名，并把超类改为 `Cybertrain::Migration::Base`。`schema_migrations`（两边是同一张表）中已有的 Rails 版本不会再次运行。在这里没有文件的版本既不运行也不回滚，`db status` 把它们列为 `applied (no file)`。
 4. 不需要转换的：日期时间（Rails 的格式就是存储格式）、布尔值（`1` / `0`）、decimal（REAL 单元格，整数值则为 INTEGER 单元格，两者都读作 Float；超过 15 位有效数字的值，Rails 在存储时就已舍入为 Float）、json（TEXT，读作 Hash）、多态列对，以及 Rails 写的类型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分索引、表达式索引和 `ON DELETE` 动作也会导出。
 5. 能正确读取、但要先处理一步条件才能找到的（在 Rails 中也一样）：Rails 的 `insert_all` 和 `upsert_all` 自行填入的时间戳只有三位小数（`2026-03-01 09:00:00.250`），不等于 `where` 中的任何 Time，所以要运行一次 `cybertrain db normalize`；旧版 Rails 存为 `t` / `f` 的布尔值会被 `where(active: true)` 漏掉，用 SQL 改写（`UPDATE shops SET active = 1 WHERE active = 't'`，`f` 同理）。`time` 列导出为 `t.text`，读作 Rails 存储的字符串 `2000-01-01 09:30:00`。
-6. 限制：主键不是 `id` 列的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；`has_and_belongs_to_many` 无需模型即可读写连接表（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）；不是整数的 `id` 主键（Rails 的 `id: :uuid` 或 `id: :string`）也同样导出，`id` 保留为没有 PRIMARY KEY 的普通列；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。
+6. 限制：主键不是 `id` 列的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（没有 `has_and_belongs_to_many` 使用它时，`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；`has_and_belongs_to_many` 无需模型即可读写连接表（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）；不是整数的 `id` 主键（Rails 的 `id: :uuid` 或 `id: :string`）也同样导出，`id` 保留为没有 PRIMARY KEY 的普通列；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。
 
 然后按本页所示的形式，在 `app/models/*.rb` 中写出 Rails 模型原有的校验、关联和 scope。
 

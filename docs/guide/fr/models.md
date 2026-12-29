@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: c9b13c0fcf769385b505330e98997d1598c5bd02786a947fc0f6b944ede2c530
+source_sha256: 66ccd7b5a8a95326612ce2b657a483c6b49c2d5ccfc02b374838b772f1d4014e
 ---
 # Modèles et base de données
 
@@ -1567,7 +1567,7 @@ Ce qui diffère de Rails&nbsp;:
 
 - Une String modifiée sur place (`post.title << "!"`) n’est pas une modification&nbsp;: l’instantané est la même String, donc `save` ne l’écrit pas non plus. Affectez-en une nouvelle (`post.title = post.title + "!"`). Le Hash d’une colonne json modifié sur place (`post.meta["k"] = 2`) en est une, comme dans Rails.
 - `title_changed?(from:, to:)` et `attribute_will_change!` ne sont pas disponibles.
-- Une sauvegarde annulée (une exception dans `transaction`) garde les modifications qu’elle avait déjà passées aux modifications sauvegardées.
+- Dans un modèle sans callbacks, une mise à jour annulée (une exception dans `transaction`) garde les modifications qu’elle avait déjà passées aux modifications sauvegardées.
 - L’id est suivi aussi, et celui d’un nouvel enregistrement vaut 0&nbsp;: la modification sauvegardée de l’id à la création est `[0, 5]` (Rails&nbsp;: `[nil, 5]`). `update_columns` oublie aussi la modification sauvegardée des colonnes qu’il écrit.
 - Une colonne ou une association nommée comme l’une de ces méthodes garde son propre lecteur, et la méthode n’est pas générée.
 
@@ -2047,6 +2047,7 @@ Différences avec Rails :
 - Un `save` qui échoue à la validation n'exécute pas `after_rollback` (il n'a rien écrit).
 - Seule une transaction ouverte avec `transaction` les exécute : un enregistrement entre `c.begin!` et `c.commit!` n'en exécute aucun.
 - Après un rollback, un enregistrement sauvegardé plusieurs fois dans la transaction n'a en attente que les changements de son dernier enregistrement.
+- Dans un modèle sans callbacks aussi, un rollback rend nouveaux les enregistrements qu’il avait créés ; un enregistrement mis à jour ou supprimé reste tel que le bloc l’a laissé.
 - Il n'y a pas de callbacks sur la transaction elle-même (`ActiveRecord.after_all_transactions_commit`).
 
 ## Noms de colonnes
@@ -2213,7 +2214,8 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
    (une table de jointure) est exportée en
    `create_table "articles_tags", id: false` et n’a pas de modèle
    (`spin run gen` affiche
-   `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`)&nbsp;;
+   `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`,
+   sauf si un `has_and_belongs_to_many` l’utilise)&nbsp;;
    `has_and_belongs_to_many` lit et écrit une table de jointure sans modèle
    ([has_and_belongs_to_many](associations.md#has_and_belongs_to_many))&nbsp;;
    une clé primaire `id` qui n’est pas un entier (`id: :uuid` ou `id: :string`

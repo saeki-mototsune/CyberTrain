@@ -556,8 +556,9 @@ values. When a `before_destroy` stops a comment marked `_destroy`, the save rais
 passed over and the child stays, as in Rails.
 For a `has_one`, a new entry replaces the current child when the post is saved;
 `update_only: true` updates the current child in place instead. The replaced
-one is kept with its key set to NULL, or deleted when the column takes none:
-unlike in Rails, `dependent:` has no say in it. A `comments_attributes=` of
+one goes by the `has_one`'s `dependent:`, as with `post.cover = cover`; without
+one its key is set to NULL, and where the column takes none the save raises
+`Cybertrain::RecordNotSaved`. A `comments_attributes=` of
 your own is called, and its `super` is the generated one.
 
 `permit` takes the indexed form, each entry against the list given.

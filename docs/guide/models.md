@@ -1572,8 +1572,8 @@ What differs from Rails:
   changed in place is one (`post.meta["k"] = 2`), as in Rails.
 - `title_changed?(from:, to:)` and `attribute_will_change!` are not
   available.
-- A save rolled back (a raise inside `transaction`) keeps the changes it
-  had moved to the saved changes.
+- An update rolled back (a raise inside `transaction`) keeps, in a model
+  without callbacks, the changes it had moved to the saved changes.
 - The id is tracked too, and a new record's is 0: a create's saved change
   of the id is `[0, 5]` (Rails: `[nil, 5]`). `update_columns` also forgets
   the saved change of the columns it writes.
@@ -2112,6 +2112,8 @@ Where it differs from Rails:
   `c.begin!` and `c.commit!` runs none.
 - After a rollback, a record saved more than once in the transaction has
   the changes of its last save pending, not all of them.
+- In a model without callbacks a rollback makes the records it created new
+  again too; one that it updated or destroyed stays as the block left it.
 - There are no callbacks on the transaction itself
   (`ActiveRecord.after_all_transactions_commit`).
 
@@ -2308,7 +2310,8 @@ A SQLite file that a Rails 8 application created can be read as it is:
 6. Limits: a table whose primary key is not an `id` column (a join table) is
    dumped as `create_table "articles_tags", id: false` and gets no model
    (`spin run gen` prints
-   `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`);
+   `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`
+   unless a `has_and_belongs_to_many` uses it);
    `has_and_belongs_to_many` reads and writes a join table without one
    ([has_and_belongs_to_many](associations.md#has_and_belongs_to_many)).
    An `id` primary key that is not an integer (Rails' `id: :uuid` or
