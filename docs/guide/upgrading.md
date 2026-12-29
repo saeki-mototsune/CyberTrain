@@ -989,10 +989,11 @@ kept and deleted, so go through them first:
 2. **`post.tags.delete_all` and `destroy_all` on a through** remove the taggings.
    They deleted the tags. Where you mean the tags, write
    `Tag.where(id: post.tag_ids).delete_all`.
-3. **A `has_one` with `dependent:` destroys the one record it reads.** It
-   destroyed every row with the key. When there can be more, declare the
-   `has_many` too, with the same `dependent:`, above the `has_one`; else the rows
-   stay, and with a foreign key in the database `destroy` raises.
+3. **A `has_one` with `dependent:` acts on the one record it reads**, whether
+   it destroys, deletes or nullifies. It took every row with the key. When
+   there can be more, declare the `has_many` too, with the same `dependent:`,
+   above the `has_one`; else the rows stay, and with a foreign key in the
+   database `destroy` raises.
 4. **`dependent:` runs at the association's line**, among the `before_destroy`
    callbacks. It ran after all of them. A callback below the line, which counts
    or copies the children, finds them gone: move it above the `has_many`, or
@@ -1016,7 +1017,8 @@ These change what is read:
 - **A middle table is joined already.** `post.tags.joins(:taggings)` and
   `Post.joins(:tags, :taggings)` raise "already in the query", and so do
   `left_joins`, `eager_load` and `where.missing` beside the through: leave
-  `:taggings` out. Conditions may name its table.
+  `:taggings` out. Conditions may name its table. `joins(taggings: :tag)`
+  beside `joins(:tags)` raises too: keep one of the two.
 - **`Tag.where(...).or(post.tags)` raises**: `post.tags` joins, and the first
   relation does not. Write `Tag.where(...).or(Tag.where(id: post.tag_ids))`. The
   other way round, `post.tags.or(...)` answers only tags of the post.

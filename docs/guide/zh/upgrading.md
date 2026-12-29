@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 1f73b746f644159a21a7a9539d72eebf96527269e2b49f10068e04f0731518e1
+source_sha256: f37b7e732bb30dc323cf3a44ddd8127df343ff043df0c145a0034c80d966b3d5
 ---
 # 升级
 
@@ -438,7 +438,7 @@ visible(articles)             # 不会被报告
 
 1. **`article.comments.delete_all` 会保留行**，在 `has_many` 声明时没有写 `dependent:` 的情况下把它们的键设为 NULL。以前它会删除这些行。请在关联上写 `dependent: :delete_all`，或写 `Comment.where(article: article).delete_all`。如果该列不允许 NULL，这个调用会抛出异常，`cybertrain check` 会以 `association-keeps-rows` 报告它。仅来自外键的 `has_many` 仍然删除行。
 2. **through 上的 `post.tags.delete_all` 和 `destroy_all`** 删除的是 tagging。以前它们删除标签。如果要删除的是标签，请写 `Tag.where(id: post.tag_ids).delete_all`。
-3. **带 `dependent:` 的 `has_one` 只销毁它读取的那一条记录。** 以前它会销毁带有该键的所有行。如果可能有多行，请在 `has_one` 之前同时声明 `has_many`，并使用相同的 `dependent:`；否则这些行会留下，而数据库中有外键时 `destroy` 会抛出异常。
+3. **带 `dependent:` 的 `has_one` 只作用于它读取的那一条记录**，无论是销毁、删除还是置为 NULL。以前它作用于带有该键的所有行。如果可能有多行，请在 `has_one` 之前同时声明 `has_many`，并使用相同的 `dependent:`；否则这些行会留下，而数据库中有外键时 `destroy` 会抛出异常。
 4. **`dependent:` 在关联所在的那一行运行**，与 `before_destroy` 回调按顺序排在一起。以前它在所有回调之后运行。写在这一行之后、统计或复制子记录的回调会发现它们已经不在了：请把它移到 `has_many` 之前，或写 `prepend: true`。`delegated_type` 的 `dependent: :destroy` 在该行自己的 DELETE 之后运行。
 5. **嵌套表单可以移动子记录**：`comments_attributes` 中带有 `id` 和 `article_id` 的条目会把评论移到那篇文章，而以前这个键会被忽略。请从该条目的 `permit` 列表中去掉 `article_id`。
 
@@ -447,7 +447,7 @@ visible(articles)             # 不会被报告
 <!-- list: points -->
 - **through 会重复一条记录**：每有一个中间行指向它就出现一次，在记录、`size`、`count`、id 和 `includes` 中都是如此。以前每条只返回一次。如果两个中间行可能指向同一条记录，请写 `post.tags.distinct`，或 `has_many :tags, -> { distinct }, through: :taggings`。
 - **through 上的 SQL 文本要写明表名。** 两个表都有该列时，`post.tags.where("created_at > ?", day)` 会抛出 “ambiguous column name”：请写 `tags.created_at`，在 Tag 的作用域中也一样。`cybertrain check` 会以 `query-ambiguous-column` 报告它。Hash 条件和 `order(:created_at)` 无需改动。
-- **中间表已经连接。** `post.tags.joins(:taggings)` 和 `Post.joins(:tags, :taggings)` 会抛出 “already in the query”，与 through 一起使用的 `left_joins`、`eager_load` 和 `where.missing` 也是如此：请去掉 `:taggings`。条件中可以使用它的表名。
+- **中间表已经连接。** `post.tags.joins(:taggings)` 和 `Post.joins(:tags, :taggings)` 会抛出 “already in the query”，与 through 一起使用的 `left_joins`、`eager_load` 和 `where.missing` 也是如此：请去掉 `:taggings`。条件中可以使用它的表名。`joins(taggings: :tag)` 与 `joins(:tags)` 一起使用也会抛出异常：两者只留一个。
 - **`Tag.where(...).or(post.tags)` 会抛出异常**：`post.tags` 有连接，而第一个 relation 没有。请写 `Tag.where(...).or(Tag.where(id: post.tag_ids))`。反过来，`post.tags.or(...)` 只返回该帖子的标签。
 - **构建出来的子记录会在列表中。** 在 `article.comments.build` 之后，`article.comments` 会把新评论列在已保存的评论之后，`size` 会计入它，`article.save` 会保存它。页面上的空表单请使用 `Comment.new(article: article)`。
 - `fields_for :comments` 会列出已保存的评论和新的评论，而不只是被赋值的那些。

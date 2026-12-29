@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 1f73b746f644159a21a7a9539d72eebf96527269e2b49f10068e04f0731518e1
+source_sha256: f37b7e732bb30dc323cf3a44ddd8127df343ff043df0c145a0034c80d966b3d5
 ---
 # Mise à jour
 
@@ -488,11 +488,12 @@ supprimées&nbsp;; commencez donc par eux&nbsp;:
 2. **`post.tags.delete_all` et `destroy_all` sur un through** suppriment les
    taggings. Ils supprimaient les tags. Si ce sont les tags que vous visez,
    écrivez `Tag.where(id: post.tag_ids).delete_all`.
-3. **Un `has_one` avec `dependent:` détruit le seul enregistrement qu’il lit.**
-   Il détruisait toutes les lignes portant la clé. Quand il peut y en avoir
-   plusieurs, déclarez aussi le `has_many`, avec le même `dependent:`,
-   au-dessus du `has_one`&nbsp;; sinon les lignes restent, et avec une clé
-   étrangère dans la base `destroy` lève une erreur.
+3. **Un `has_one` avec `dependent:` agit sur le seul enregistrement qu’il
+   lit**, qu’il détruise, supprime ou mette à NULL. Il prenait toutes les
+   lignes portant la clé. Quand il peut y en avoir plusieurs, déclarez aussi le
+   `has_many`, avec le même `dependent:`, au-dessus du `has_one`&nbsp;; sinon
+   les lignes restent, et avec une clé étrangère dans la base `destroy` lève
+   une erreur.
 4. **`dependent:` s’exécute à la ligne de l’association**, parmi les callbacks
    `before_destroy`. Il s’exécutait après eux tous. Un callback placé sous
    cette ligne, qui compte ou copie les enfants, ne les trouve plus&nbsp;:
@@ -522,6 +523,8 @@ Ceux-ci changent ce qui est lu&nbsp;:
   `Post.joins(:tags, :taggings)` lèvent «&nbsp;already in the query&nbsp;», de
   même que `left_joins`, `eager_load` et `where.missing` à côté du
   through&nbsp;: retirez `:taggings`. Les conditions peuvent nommer sa table.
+  `joins(taggings: :tag)` à côté de `joins(:tags)` lève aussi une erreur&nbsp;:
+  gardez l’un des deux.
 - **`Tag.where(...).or(post.tags)` lève une erreur**&nbsp;: `post.tags` fait
   une jointure, et pas la première relation. Écrivez
   `Tag.where(...).or(Tag.where(id: post.tag_ids))`. Dans l’autre sens,
