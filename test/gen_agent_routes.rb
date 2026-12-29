@@ -271,6 +271,43 @@ test "an earlier route that leaves some requests to a marked one does not hide i
   assert_equal ["GET /articles articles_list", "GET /articles/:id articles_get"], tool_lines
 end
 
+test "a tool's path is of whole segments; a glob, defaults and constraints are its route's" do
+  [["(/:locale)", "(/:locale)/articles"], ["/@:owner", "/@:owner/articles"]].each do |path, drawn|
+    Cybertrain::Routes.reset!
+    message = assert_raises("ArgumentError") do
+      Cybertrain::Routes.draw { scope(path) { |s| s.resources :articles, only: [:index], agent: true } }
+    end
+    assert_equal "resources :articles: agent: GET #{drawn} would be the tool articles_list, but the path of a tool is of " \
+                 "whole segments, none of which may be missing", message
+  end
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    scope("/in/*folder/all") { |s| s.resources :articles, only: [:index], agent: true, defaults: { kind: "a" } }
+  end
+  assert_equal ["GET /in/*folder/all/articles articles_list"], tool_lines
+  assert_includes emitted, ".with_param(\"kind\", \"a\").agent_tool = \"articles_list\"\n"
+end
+
+test "match and optional parts hide a tool as other routes do" do
+  ["/articles(/:id)", "(/:locale)/articles"].each do |path|
+    Cybertrain::Routes.reset!
+    message = assert_raises("ArgumentError") do
+      Cybertrain::Routes.draw do
+        match path, to: "pages#show", via: :all, as: "earlier"
+        resources :articles, only: [:index], agent: true
+      end
+    end
+    assert_includes message, "GET /articles would be the tool articles_list, but the earlier ANY "
+  end
+  # A route that takes only some of the paths hides none.
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    get "/@:name", to: "pages#show", as: "handle"
+    resources :articles, only: [:index, :show], agent: true
+  end
+  assert_equal ["GET /articles articles_list", "GET /articles/:id articles_get"], tool_lines
+end
+
 test "a concern's routes do not inherit agent:, and may have their own" do
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw do

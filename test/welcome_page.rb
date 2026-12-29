@@ -65,6 +65,9 @@ test "the application's routes are listed, those a browser can open as links" do
   router.get("/files/*path", "files") { |ctx| ctx.response.body = "" }
   router.get("/admin", "admin") { |ctx| ctx.response.body = "" }.check_request { |ctx| false }
   router.get("/a&b") { |ctx| ctx.response.body = "" }
+  router.get("/@:nick/:id.png", "picture") { |ctx| ctx.response.body = "" }
+  router.get("/list(/:page)", "list") { |ctx| ctx.response.body = "" }.with_param("page", "1")
+  router.add("ANY", "/any", "any") { |ctx| ctx.response.body = "" }
   body = welcome_request(router, welcome_config("development"), "GET", "/").body
   assert_includes body, "<td><code>GET</code></td><td><a href=\"/articles\"><code>/articles</code></a></td>"
   assert_includes body, "<td><code>POST</code></td><td><code>/articles</code></td>"
@@ -72,6 +75,10 @@ test "the application's routes are listed, those a browser can open as links" do
   assert_includes body, "<td><code>/files/*path</code></td>"
   assert_includes body, "<td><code>/admin</code></td>"
   assert_includes body, "<a href=\"/a&amp;b\"><code>/a&amp;b</code></a>"
+  # A path with parts to fill in or to leave out is text.
+  assert_includes body, "<td><code>/@:nick/:id.png</code></td>"
+  assert_includes body, "<td><code>/list(/:page)</code></td>"
+  assert_includes body, "<td><code>ANY</code></td><td><code>/any</code></td>"
   assert body.index("href=\"/\"").nil?
   assert body.index("generate scaffold").nil?
 end
