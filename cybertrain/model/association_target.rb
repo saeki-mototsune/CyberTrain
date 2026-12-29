@@ -14,10 +14,9 @@ module Cybertrain
     # none. link_autosave is :new (new records), :all (`autosave: true`:
     # changed ones too) or :none (`autosave: false`).
     attr_reader :link_name, :link_kind, :link_key, :link_primary, :link_back, :link_null, :link_dependent,
-                :link_type, :link_type_value, :link_autosave, :link_validate, :link_counter, :link_declared
+                :link_type, :link_type_value, :link_autosave, :link_validate, :link_declared
 
-    def initialize(name, kind, key, primary, back, null, dependent, type, type_value, autosave, validate, counter,
-                   declared)
+    def initialize(name, kind, key, primary, back, null, dependent, type, type_value, autosave, validate, declared)
       @link_name = name
       @link_kind = kind
       @link_key = key
@@ -29,7 +28,6 @@ module Cybertrain
       @link_type_value = type_value
       @link_autosave = autosave
       @link_validate = validate
-      @link_counter = counter
       @link_declared = declared
     end
 

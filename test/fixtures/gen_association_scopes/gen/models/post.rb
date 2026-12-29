@@ -1969,21 +1969,21 @@ class Post < ApplicationRecord
     @comments_count
   end
 
-  association_link__assoc("kept_comments", :many, "post_id", back: "post", dependent: :destroy, counter: "comments_count")
+  association_link__assoc("kept_comments", :many, "post_id", back: "post", dependent: :destroy)
   association_link__assoc("user", :parent, "user_id", validate: false)
   association_link__assoc("active_user", :parent, "user_id", validate: false)
-  association_link__assoc("comments", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("latest", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("shown", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("best", :many, "post_id", back: "post", counter: "comments_count", autosave: :all)
-  association_link__assoc("first_two", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("good", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("by_active", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("with_users", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("either", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("quoted", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("here_or_by", :many, "post_id", back: "post", counter: "comments_count")
-  association_link__assoc("hidden", :many, "post_id", back: "post", dependent: :nullify, counter: "comments_count")
+  association_link__assoc("comments", :many, "post_id", back: "post")
+  association_link__assoc("latest", :many, "post_id", back: "post")
+  association_link__assoc("shown", :many, "post_id", back: "post")
+  association_link__assoc("best", :many, "post_id", back: "post", autosave: :all)
+  association_link__assoc("first_two", :many, "post_id", back: "post")
+  association_link__assoc("good", :many, "post_id", back: "post")
+  association_link__assoc("by_active", :many, "post_id", back: "post")
+  association_link__assoc("with_users", :many, "post_id", back: "post")
+  association_link__assoc("either", :many, "post_id", back: "post")
+  association_link__assoc("quoted", :many, "post_id", back: "post")
+  association_link__assoc("here_or_by", :many, "post_id", back: "post")
+  association_link__assoc("hidden", :many, "post_id", back: "post", dependent: :nullify)
   association_link__assoc("kind_reviews", :many, "post_id", dependent: :destroy)
   association_link__assoc("rude_reviews", :many, "post_id", dependent: :destroy)
   association_link__assoc("top", :one, "post_id", back: "post", validate: false)
@@ -3188,6 +3188,25 @@ class Post < ApplicationRecord
     when "active_user" then active_user_preload!(record) if record.nil? || record.is_a?(User)
     when "top" then top_preload!(record) if record.nil? || record.is_a?(Comment)
     when "hidden_one" then hidden_one_preload!(record) if record.nil? || record.is_a?(Comment)
+    end
+    nil
+  end
+
+  def count_rows__assoc(name, by)
+    case name
+    when "kept_comments" then increment!(:comments_count, by)
+    when "comments" then increment!(:comments_count, by)
+    when "latest" then increment!(:comments_count, by)
+    when "shown" then increment!(:comments_count, by)
+    when "best" then increment!(:comments_count, by)
+    when "first_two" then increment!(:comments_count, by)
+    when "good" then increment!(:comments_count, by)
+    when "by_active" then increment!(:comments_count, by)
+    when "with_users" then increment!(:comments_count, by)
+    when "either" then increment!(:comments_count, by)
+    when "quoted" then increment!(:comments_count, by)
+    when "here_or_by" then increment!(:comments_count, by)
+    when "hidden" then increment!(:comments_count, by)
     end
     nil
   end

@@ -94,6 +94,6 @@ OTHERS = %w[find_all__write find_beside__write nth__write found__write! build_gi
             build_owned__assoc loaded_before__assoc scoped__assoc owned__assoc keyed__assoc new_records__assoc
             load_record load_one preloaded_inverse__assoc? collection_size__rule size empty? exists? any? none? one? many? length member?
             exclude? blank? present? presence add_records__calc
-            loaded_rows__assoc records_preloaded? merge_held__assoc autosaved__assoc keep_loaded__assoc
-            nested_row__assoc given__assoc made__assoc push__assoc push append concat destroy remove__assoc
-            remove_found__assoc replace clear delete_all]
+            loaded_rows__assoc records_preloaded? merge_held__assoc plain_rows__assoc typed_rows__assoc
+            autosaved__assoc nested_row__assoc made__assoc push append concat destroy remove__assoc replace clear
+            delete_all]

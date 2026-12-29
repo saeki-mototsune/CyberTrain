@@ -277,7 +277,7 @@ module Cybertrain
       end
 
       out = loaded_rows__assoc
-      keep_loaded__assoc(out) if @autosaved__assoc
+      keep_loaded__assoc(plain_rows__assoc(out)) if @autosaved__assoc
       out
     end
 

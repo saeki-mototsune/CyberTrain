@@ -236,7 +236,7 @@ class Shelf < ApplicationRecord
     @updated_at
   end
 
-  association_link__assoc("books", :many, "shelf_id", back: "shelf", dependent: :destroy, counter: "books_count")
+  association_link__assoc("books", :many, "shelf_id", back: "shelf", dependent: :destroy)
   association_link__assoc("labels", :many, "shelf_id", back: "shelf")
   association_link__assoc("label", :one, "shelf_id", back: "shelf", validate: false)
 
@@ -635,6 +635,13 @@ class Shelf < ApplicationRecord
   def give_one__assoc(name, record)
     case name
     when "label" then label_preload!(record) if record.nil? || record.is_a?(Label)
+    end
+    nil
+  end
+
+  def count_rows__assoc(name, by)
+    case name
+    when "books" then increment!(:books_count, by)
     end
     nil
   end

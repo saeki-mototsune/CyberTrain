@@ -1261,6 +1261,7 @@ module Cybertrain
           src << "\n"
         end
         src << AssociationWriteEmitter.one_hooks(plans)
+        src << AssociationWriteEmitter.count_hook(plans)
         src << emit_destroy_dependents(plans)
         src << emit_parents(plans)
         src << emit_hidden_parents(plans)

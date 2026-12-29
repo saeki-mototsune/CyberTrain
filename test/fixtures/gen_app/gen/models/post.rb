@@ -240,7 +240,7 @@ class Post < Cybertrain::Model
   validates :price, numericality: { greater_than: -100000000, less_than: 100000000 }, allow_nil: true
   model_concern_insert_done
 
-  association_link__assoc("comments", :many, "post_id", back: "post", null: false, dependent: :destroy, counter: "comments_count")
+  association_link__assoc("comments", :many, "post_id", back: "post", null: false, dependent: :destroy)
 
   def initialize(attrs = {})
     super()
@@ -910,6 +910,13 @@ class Post < Cybertrain::Model
 
   def comments_preload!(records)
     @comments_preloaded = records
+    nil
+  end
+
+  def count_rows__assoc(name, by)
+    case name
+    when "comments" then increment!(:comments_count, by)
+    end
     nil
   end
 

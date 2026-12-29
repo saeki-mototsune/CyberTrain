@@ -185,7 +185,7 @@ class Article < Cybertrain::Model
     @comments_count
   end
 
-  association_link__assoc("comments", :many, "article_id", back: "article", null: false, dependent: :destroy, counter: "comments_count")
+  association_link__assoc("comments", :many, "article_id", back: "article", null: false, dependent: :destroy)
   association_link__assoc("notes", :many, "article_id", back: "article", null: false, declared: false)
 
   def initialize(attrs = {})
@@ -491,6 +491,13 @@ class Article < Cybertrain::Model
 
   def notes_preload!(records)
     @notes_preloaded = records
+    nil
+  end
+
+  def count_rows__assoc(name, by)
+    case name
+    when "comments" then increment!(:comments_count, by)
+    end
     nil
   end
 

@@ -45,7 +45,6 @@ module Cybertrain
         if kind == "many" || kind == "one"
           src << ", dependent: :#{plan.dependent}" if %i[destroy delete_all nullify].include?(plan.dependent)
           src << ", type: \"#{plan.type_column}\", type_value: \"#{plan.type_value}\"" unless plan.type_value == ""
-          src << ", counter: \"#{plan.own_counter}\"" unless plan.own_counter == ""
         end
         src << ", autosave: :#{plan.saves}" unless plan.saves == :new
         src << ", validate: false" unless plan.validates?
@@ -79,6 +78,17 @@ module Cybertrain
           (["nil"] + plan.targets).each { |t| src << "      when #{t} then #{n}_preload!(record)\n" }
           src << "      end\n"
         end
+        src << "    end\n    nil\n  end\n\n"
+      end
+
+      # count_rows__assoc: this record's counter_cache column moves with rows
+      # whose callbacks do not run.
+      def self.count_hook(plans)
+        counted = plans.select { |plan| kind_of(plan) == "many" && plan.own_counter != "" }
+        return "" if counted.empty?
+
+        src = +"  def count_rows__assoc(name, by)\n    case name\n"
+        counted.each { |plan| src << "    when \"#{plan.name}\" then increment!(:#{plan.own_counter}, by)\n" }
         src << "    end\n    nil\n  end\n\n"
       end
 

@@ -134,7 +134,7 @@ class Tag < Cybertrain::Model
     @taggings_count
   end
 
-  association_link__assoc("taggings", :many, "tag_id", back: "tag", null: false, counter: "taggings_count")
+  association_link__assoc("taggings", :many, "tag_id", back: "tag", null: false)
 
   def initialize(attrs = {})
     super()
@@ -380,6 +380,13 @@ class Tag < Cybertrain::Model
 
   def taggings_preload!(records)
     @taggings_preloaded = records
+    nil
+  end
+
+  def count_rows__assoc(name, by)
+    case name
+    when "taggings" then increment!(:taggings_count, by)
+    end
     nil
   end
 

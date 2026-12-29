@@ -278,7 +278,7 @@ class Room < ApplicationRecord
   end
 
   association_link__assoc("memberships", :many, "room_id", back: "room", null: false, dependent: :delete_all)
-  association_link__assoc("messages", :many, "room_id", back: "room", null: false, dependent: :delete_all, counter: "messages_count")
+  association_link__assoc("messages", :many, "room_id", back: "room", null: false, dependent: :delete_all)
   association_link__assoc("users", :through, "")
 
   def initialize(attrs = {})
@@ -732,6 +732,13 @@ class Room < ApplicationRecord
 
   def users_preload!(records)
     @users_preloaded = records
+    nil
+  end
+
+  def count_rows__assoc(name, by)
+    case name
+    when "messages" then increment!(:messages_count, by)
+    end
     nil
   end
 

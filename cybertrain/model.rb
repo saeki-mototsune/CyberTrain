@@ -1640,7 +1640,10 @@ module Cybertrain
     def records_value__assoc?(value)
       case value
       when nil, Cybertrain::Relation then true
-      when Array then value.all? { |given| given.is_a?(Cybertrain::Model) }
+      when Array
+        records = true
+        value.each { |given| records = false unless given.is_a?(Cybertrain::Model) }
+        records
       else false
       end
     end

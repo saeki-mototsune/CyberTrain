@@ -43,13 +43,17 @@ module Cybertrain
       target = held_target__assoc
       return -1 if target.nil? || rowless__assoc?(target)
 
-      target.target_records.count { |record| record.unsaved__assoc? }
+      count = 0
+      target.target_records.each { |record| count += 1 if record.unsaved__assoc? }
+      count
     end
 
     # Whether the list has a record that the rows do not say all of.
     # @api private
     def self.beside_rows__assoc?(records)
-      records.any? { |record| record.unsaved__assoc? || (record.persisted? && record.has_changes_to_save?) }
+      beside = false
+      records.each { |rec| beside = true if rec.unsaved__assoc? || (rec.persisted? && rec.has_changes_to_save?) }
+      beside
     end
 
     # The link of this association, and its owner once it is one that can be
@@ -141,73 +145,49 @@ module Cybertrain
       end
       nil
     end
-  end
 
-  module TypedRelation
-    # As base (Relation#records_preloaded?), and when the owner holds records
-    # that the rows do not have: those are then the loaded ones, with the
-    # rows'. Asked again after each record given to the owner.
-    def records_preloaded?
-      return @records_preloaded unless @whole__assoc
+    # Whether the loaded records are to be made of what the owner holds: it
+    # has some that the rows do not have, or were given to it since.
+    # @api private
+    def held_unread__assoc?
+      return false unless @whole__assoc
 
       target = held_target__assoc
-      rowless = rowless__assoc?(target)
-      if target.nil?
-        return true if @records_preloaded
-        return false unless rowless
+      return !@records_preloaded && rowless__assoc?(nil) if target.nil?
+      return false if @records_preloaded && @held_version == target.target_version
+      return true if rowless__assoc?(target)
 
-        @preloaded = empty_records
-        mark_records_preloaded
-        return true
-      end
-      return true if @records_preloaded && @held_version == target.target_version
       held = target.target_records
-      beside = @autosaved__assoc ? !held.empty? : Cybertrain::Relation.beside_rows__assoc?(held)
-      return @records_preloaded unless rowless || beside
-
-      merge_held__assoc(target, rowless)
-      @held_version = target.target_version
-      @held_merged = true
-      mark_records_preloaded
-      true
+      @autosaved__assoc ? !held.empty? : Cybertrain::Relation.beside_rows__assoc?(held)
     end
 
     # The rows, a held record in the place of its own, then the new ones.
-    def merge_held__assoc(target, rowless)
-      rows = empty_records
-      rows = @records_preloaded ? @preloaded : loaded_rows__assoc unless rowless
+    # @api private
+    def merged_rows__assoc(rows, rowless)
+      out = Cybertrain::Relation.no_owners__assoc.dup
+      target = held_target__assoc
+      return out if target.nil?
+
       by_id = target.target_by_id
-      out = empty_records
       read = Cybertrain::Relation.no_owners__assoc.dup
       rows.each do |row|
         next unless row.persisted?
 
-        same = by_id.key?(row.id) ? typed_record__assoc(by_id[row.id]) : nil
-        read << row if same.nil?
-        out << (same.nil? ? row : same)
+        held = by_id.key?(row.id)
+        read << row unless held
+        out << (held ? by_id[row.id] : row)
       end
       target.target_records.each do |record|
-        rec = typed_record__assoc(record)
-        next if rec.nil? || rec.destroyed__record?
-
-        out << rec if rowless || rec.unsaved__assoc?
+        out << record if !record.destroyed__record? && (rowless || record.unsaved__assoc?)
       end
       target.keep_rows_target(read) if @autosaved__assoc
-      @preloaded = out
-      nil
+      @held_version = target.target_version
+      @held_merged = true
+      out
     end
 
-    # Of an association with `autosave: true`: the records that are read are
-    # kept in the owner, whose save writes their changes, as Rails does with
-    # its loaded target. The next read asks the database again, like that of
-    # any association here, and answers the kept record for its row.
+    # Those of the records that the owner does not hold yet, kept by it.
     # @api private
-    def autosaved__assoc
-      @autosaved__assoc = true
-      keep_loaded__assoc(@preloaded) if @records_preloaded
-      self
-    end
-
     def keep_loaded__assoc(records)
       return nil if records.empty?
 
@@ -217,6 +197,135 @@ module Cybertrain
       records.each { |rec| read << rec unless by_id.key?(rec.id) }
       target.keep_rows_target(read)
       nil
+    end
+
+    # The records given to a writer, one or several, each a record of this
+    # association's model.
+    # @api private
+    def given__assoc(records)
+      out = Cybertrain::Relation.no_owners__assoc.dup
+      records.each do |given|
+        case given
+        when Array then given__assoc(given).each { |record| out << record }
+        when Cybertrain::Relation then given__assoc(given.to_a).each { |record| out << record }
+        when Cybertrain::Model
+          refuse_type__assoc(given) if typed_record__assoc(given).nil?
+          out << given
+        else refuse_type__assoc(given)
+        end
+      end
+      out
+    end
+
+    # The attributes of a record built here: what the conditions say, then
+    # `attrs`, then the owner's keys, last, after an attribute that writes
+    # the key too (`post: other`).
+    # @api private
+    def made_attributes__assoc(attrs)
+      check_writable__assoc(true)
+      refuse_list__assoc(attrs)
+      h = Cybertrain::Cast.empty_hash
+      create_with_attrs.each { |k, v| h[k] = v }
+      PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
+      @owner_keys.each do |k, v|
+        h.delete(k)
+        h[k] = v
+      end
+      h
+    end
+
+    # A record that build has made, given its owner.
+    # @api private
+    def own_made__assoc(rec)
+      return nil if @association_owners.empty?
+
+      unkeyed__assoc(rec)
+      rec.give_one__assoc(@inverse_name, @association_owners[0]) unless @inverse_name == ""
+      nil
+    end
+
+    # `<<`: the key is set by the owner, which saves the records, and here
+    # what else the chain says.
+    # @api private
+    def push__assoc(rec)
+      check_writable__assoc
+      owner = association_owner
+      records = given__assoc([rec])
+      unless association_through?
+        values = pushed_values__assoc
+        records.each do |record|
+          values.each { |k, v| record.write_attribute(k.to_sym, v) unless @owner_keys.key?(k) }
+        end
+      end
+      owner.add_many__assoc(@association_name, records)
+    end
+
+    # delete and destroy: `rows` is the association's, narrowed to nothing.
+    # @api private
+    def remove_found__assoc(rows, records, destroying)
+      link = written_link__assoc
+      owner = association_owner
+      owner.together__assoc { owner.remove_many__assoc(link, rows, records, destroying) }
+      @records_preloaded = false
+      nil
+    end
+
+    # @api private
+    def replace_rows__assoc(rows, current, list)
+      association_owner.replace_many__assoc(@association_name, rows, current, list)
+      @records_preloaded = false
+      nil
+    end
+  end
+
+  module TypedRelation
+    # As base (Relation#records_preloaded?), and when the owner holds records
+    # that the rows do not have: those are then the loaded ones, with the
+    # rows'. Asked again after each record given to the owner.
+    def records_preloaded?
+      merge_held__assoc if held_unread__assoc?
+      @records_preloaded
+    end
+
+    def merge_held__assoc
+      rowless = rowless__assoc?(held_target__assoc)
+      rows = empty_records
+      rows = @records_preloaded ? @preloaded : loaded_rows__assoc unless rowless
+      @preloaded = typed_rows__assoc(merged_rows__assoc(plain_rows__assoc(rows), rowless))
+      mark_records_preloaded
+      nil
+    end
+
+    # The records as Model's, for the methods that are compiled once, and
+    # back.
+    def plain_rows__assoc(rows)
+      out = Cybertrain::Relation.no_owners__assoc.dup
+      i = 0
+      while i < rows.size
+        out << rows[i]
+        i += 1
+      end
+      out
+    end
+
+    def typed_rows__assoc(records)
+      out = empty_records
+      records.each do |record|
+        rec = typed_record__assoc(record)
+        out << rec unless rec.nil?
+      end
+      out
+    end
+
+    # Of an association with `autosave: true`: the records that are read are
+    # kept in the owner, whose save writes their changes, as Rails does with
+    # its loaded target. The next read asks the database again, like that of
+    # any association here, and answers the kept record for its row.
+    # @api private
+    def autosaved__assoc
+      @autosaved__assoc = true
+      keep_loaded__assoc(plain_rows__assoc(@preloaded)) if @records_preloaded
+      self
     end
 
     # The record of the association that has this id, held by the owner from
@@ -238,23 +347,6 @@ module Cybertrain
       found.empty? ? nil : found[0]
     end
 
-    # The records given to a writer, one or several, each a record of this
-    # association's model.
-    def given__assoc(records)
-      out = Cybertrain::Relation.no_owners__assoc.dup
-      records.each do |given|
-        case given
-        when Array then given__assoc(given).each { |record| out << record }
-        when Cybertrain::Relation then given__assoc(given.to_a).each { |record| out << record }
-        when Cybertrain::Model
-          refuse_type__assoc(given) if typed_record__assoc(given).nil?
-          out << given
-        else refuse_type__assoc(given)
-        end
-      end
-      out
-    end
-
     # A new record with this relation's `where` equality values and
     # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
     # "x")` has its post_id, whatever attrs say of that. The owner of an
@@ -269,25 +361,8 @@ module Cybertrain
 
     # build, but for the owner's holding it.
     def made__assoc(attrs)
-      check_writable__assoc(true)
-      refuse_list__assoc(attrs)
-      h = Cybertrain::Cast.empty_hash
-      create_with_attrs.each { |k, v| h[k] = v }
-      PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
-      # Last, after an attribute that writes the key too (`post: other`).
-      @owner_keys.each do |k, v|
-        h.delete(k)
-        h[k] = v
-      end
-      rec = build_record(h)
-      return rec if @association_owners.empty?
-
-      unkeyed__assoc(rec)
-      return rec if @inverse_name == ""
-
-      owner = @association_owners[0]
-      set_inverse__assoc(rec, owner, @inverse_name)
-      rec.give_one__assoc(@inverse_name, owner) if owner.unsaved__assoc?
+      rec = build_record(made_attributes__assoc(attrs))
+      own_made__assoc(rec)
       rec
     end
 
@@ -313,20 +388,8 @@ module Cybertrain
     # writes the middle row. Takes an Array of records too, which are saved
     # all or none. An unsaved owner holds them until its save. Answers self.
     def <<(rec)
-      check_writable__assoc
-      owner = association_owner
-      records = given__assoc([rec])
-      values = pushed_values__assoc
-      records.each { |record| push__assoc(record, values) }
-      owner.add_many__assoc(@association_name, records)
+      push__assoc(rec)
       self
-    end
-
-    # What the chain says, but for the owner's key, which its save or this
-    # write sets.
-    def push__assoc(record, values)
-      values.each { |k, v| record.write_attribute(k.to_sym, v) unless @owner_keys.key?(k) } unless association_through?
-      nil
     end
 
     def push(*records) = self << records
@@ -349,30 +412,15 @@ module Cybertrain
     def destroy(*records) = remove__assoc(records, true)
 
     def remove__assoc(given, destroying)
-      link = written_link__assoc
-      found = empty_records
+      records = Cybertrain::Relation.no_owners__assoc.dup
       given.each do |value|
         case value
-        when Integer, String then found << find(value)
-        else
-          given__assoc([value]).each do |record|
-            rec = typed_record__assoc(record)
-            found << rec unless rec.nil?
-          end
+        when Integer, String then records << find(value)
+        else given__assoc([value]).each { |record| records << record }
         end
       end
-      remove_found__assoc(link, found, destroying)
-      found
-    end
-
-    def remove_found__assoc(link, found, destroying)
-      owner = association_owner
-      records = Cybertrain::Relation.no_owners__assoc.dup
-      found.each { |rec| records << rec }
-      rows = chained__copy
-      owner.together__assoc { owner.remove_many__assoc(link, rows, records, destroying) }
-      @records_preloaded = false
-      nil
+      remove_found__assoc(chained__copy, records, destroying)
+      typed_rows__assoc(records)
     end
 
     # `post.comments = comments`: the records that are not in the list go as
@@ -381,11 +429,8 @@ module Cybertrain
     def replace(records)
       written_link__assoc
       list = given__assoc([records])
-      current = Cybertrain::Relation.no_owners__assoc.dup
-      owner = association_owner
-      loaded_rows__assoc.each { |rec| current << rec } unless owner.unsaved__assoc?
-      owner.replace_many__assoc(@association_name, chained__copy, current, list)
-      @records_preloaded = false
+      rows = association_owner.unsaved__assoc? ? empty_records : loaded_rows__assoc
+      replace_rows__assoc(chained__copy, plain_rows__assoc(rows), list)
       self
     end
 
@@ -416,7 +461,7 @@ module Cybertrain
     def destroy_all
       out = to_a
       if @whole__assoc
-        remove_found__assoc(written_link__assoc, out, true)
+        remove_found__assoc(chained__copy, plain_rows__assoc(out), true)
         association_owner.forget_target__assoc(@association_name)
         return out
       end

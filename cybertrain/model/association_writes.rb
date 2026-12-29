@@ -10,7 +10,7 @@ module Cybertrain
   class Model
     # model name => association name => what gen says of it.
     ASSOCIATION_LINKS = { "" => { "" => AssociationLink.new("", :many, "", "", "", true, :none, "", "", :new, true,
-                                                            "", true) } }
+                                                            true) } }
     # "Post:comments" => true, of the lines whose macro has run: those save
     # and validate at their place among the callbacks and rules, the others
     # (an association of a foreign key alone) after all of them.
@@ -19,10 +19,10 @@ module Cybertrain
     # Written by gen for each association of the model that can be written.
     # @api private
     def self.association_link__assoc(name, kind, key, primary: "id", back: "", null: true, dependent: :none, type: "",
-                                     type_value: "", autosave: :new, validate: true, counter: "", declared: true)
+                                     type_value: "", autosave: :new, validate: true, declared: true)
       links = (ASSOCIATION_LINKS[self.name] ||= Model.no_links__assoc)
       links[name] = AssociationLink.new(name, kind, key, primary, back, null, dependent, type, type_value, autosave,
-                                        validate, counter, declared)
+                                        validate, declared)
       nil
     end
 
@@ -215,9 +215,9 @@ module Cybertrain
       @asking__assoc = true
       found = false
       link_names__assoc([:many, :through, :one, :parent], false).each do |name|
-        next if found || !link__assoc(name).saves_changed?
+        next unless link__assoc(name).saves_changed?
 
-        found = held_records__assoc(name).any? { |record| record.changed_for_autosave? }
+        held_records__assoc(name).each { |record| found = true if !found && record.changed_for_autosave? }
       end
       @asking__assoc = false
       found
@@ -299,9 +299,11 @@ module Cybertrain
       return true if @owned__assoc
       return false unless @linked__assoc
 
-      link_names__assoc([:parent], false).any? do |name|
-        link__assoc(name).link_key == column && !held_one__assoc(name).nil?
+      to_come = false
+      link_names__assoc([:parent], false).each do |name|
+        to_come = true if link__assoc(name).link_key == column && !held_one__assoc(name).nil?
       end
+      to_come
     end
 
     # The rules of the associations whose lines have not run.
@@ -834,9 +836,14 @@ module Cybertrain
         columns[link.link_type] = nil unless link.link_type == ""
         count = rows.update_all(columns)
       end
-      increment!(link.link_counter, -count) unless link.link_counter == "" || count == 0
+      count_rows__assoc(link.link_name, -count) unless count == 0
       count
     end
+
+    # What gen writes for a model with a has_many whose rows a counter_cache
+    # of this one counts, which such a statement does not move.
+    # @api private
+    def count_rows__assoc(name, by) = nil
 
     # --- update -------------------------------------------------------------
 
@@ -871,13 +878,15 @@ module Cybertrain
     end
 
     def writes_rows__assoc?(attrs)
-      return false if model_names__sti.none? { |model| ASSOCIATION_LINKS.key?(model) }
-
       names = link_names__assoc([:many, :through, :one], false)
-      PermittedParams.assignable(attrs).any? do |key, _value|
+      return false if names.empty?
+
+      found = false
+      PermittedParams.assignable(attrs).each do |key, _value|
         name = Key.string_of(key)
-        names.include?(name) || (name.end_with?("_ids") && !column?(name))
+        found = true if names.include?(name) || (name.end_with?("_ids") && !column?(name))
       end
+      found
     end
 
     def note_list__assoc(name, list)

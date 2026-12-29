@@ -133,7 +133,7 @@ class MdAuthor < Cybertrain::Model
     @md_posts_count
   end
 
-  association_link__assoc("md_posts", :many, "md_author_id", back: "md_author", dependent: :nullify, counter: "md_posts_count")
+  association_link__assoc("md_posts", :many, "md_author_id", back: "md_author", dependent: :nullify)
 
   def initialize(attrs = {})
     super()
@@ -379,6 +379,13 @@ class MdAuthor < Cybertrain::Model
 
   def md_posts_preload!(records)
     @md_posts_preloaded = records
+    nil
+  end
+
+  def count_rows__assoc(name, by)
+    case name
+    when "md_posts" then increment!(:md_posts_count, by)
+    end
     nil
   end
 
