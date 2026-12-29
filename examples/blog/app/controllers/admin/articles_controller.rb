@@ -14,7 +14,7 @@ module Admin
 
     # DELETE /admin/articles/1 (its comments go first: dependent: :destroy)
     def destroy
-      article = Article.find(params[:id])
+      article = Article.find(params.expect(:id))
       article.destroy
       flash[:notice] = t(".deleted")
       redirect_to admin_articles_path, status: :see_other

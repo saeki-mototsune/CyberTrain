@@ -7,4 +7,5 @@ ok   CLI::Importmap: a pin
 ok   Generators::Base: the application's directory
 ok   Gen's source readers
 ok   Gen's controller, concern and model scans
-9 tests, 73 assertions, 0 failures
+ok   Gen's validated models of an application, read as gen reads them
+10 tests, 79 assertions, 0 failures

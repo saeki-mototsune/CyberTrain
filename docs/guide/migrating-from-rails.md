@@ -345,7 +345,7 @@ what does not, join tables and non-integer keys among them, is in
 Add the package cybertrain-authentication and run its generator:
 
 ```shell terminal — the CyberTrain application's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 

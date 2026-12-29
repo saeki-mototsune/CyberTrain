@@ -17,7 +17,7 @@ authentication` writes ([Authentication](authentication.md)). If yours has none,
 add it first:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -30,7 +30,7 @@ Agent access is the spin package
 to the application and run the generator it brings:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2
 cybertrain generate agent_tokens
 ```
 
@@ -178,14 +178,15 @@ messages.
 
 ### The arguments of a list
 
-`index` takes what its own body reads as `params[:name]`, and `page` when it
-calls `params.page_number`. Both are optional strings in the query (`GET
+`index` takes what its own body reads as `params[:name]`, `params["name"]`,
+`params.fetch(:name)` or `params.expect(:name)`, and `page` when it calls
+`params.page_number`. All are optional strings in the query (`GET
 /articles?page=2`). Any other name is a 422, so a misspelt filter is not
 silently ignored.
 
-Only that spelling is found. A filter read with `params.fetch(:sort)` or
-`params.permit(:q)`, or in a private method, is unknown to gen, and a program
-that sends it gets the 422: read it as `params[:sort]` in the action.
+Only those spellings are found. A filter read with `params.permit(:q)`, or in a
+private method, is unknown to gen, and a program that sends it gets the 422:
+read it as `params[:q]` in the action.
 
 A `params[:name]` in `create` or `update` is not found this way. Put the name
 in a `permit`, or the program cannot send it.
@@ -197,7 +198,7 @@ never guesses. When it cannot tell which names an action takes, it stops with
 the file and the line:
 
 ```text
-app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: [] and key: [...]
+app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: :name, key: [] and key: [...]
 ```
 
 Only the actions opened with `agent:` are read. These are the usual cases:
@@ -209,7 +210,8 @@ Only the actions opened with `agent:` are read. These are the usual cases:
 | `permit(:title, :body).except(:body)`, or `slice` and the like | a `permit` of what the action takes |
 | a `permit` under an `if`, or after `&&` | one `permit` for everyone, and a `before_action` that refuses |
 | two `permit`s in one action that differ | one list |
-| `permit` with a list in the list, `comments_attributes: [[:body]]` | `comments_attributes: [:body]`, for several records too |
+| a list of records that is not a `has_many`'s, `meta: [[:source]]` | `meta: [:source]`, for one object |
+| a value read by hand, `params[:article][:title]` | the name in the `permit`, and the value from what it answers |
 | `params` handed whole to another object, with no `permit` in sight | `params.expect(article: [...])`, and pass that |
 | a permitted name that the path has too (`:id`) | leave it out of the `permit` |
 | a `permit` in a `before_action`, or two methods away | in the action, or in a method it calls itself |
@@ -221,8 +223,8 @@ and at that line when the application does not have the package. Nothing is
 written then, and each message has the command that adds the package:
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
 ```
 
 The second comes from `cybertrain gen` and `cybertrain check`. `spin run gen`
