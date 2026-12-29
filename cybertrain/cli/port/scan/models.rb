@@ -2,6 +2,7 @@ require "prism"
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/models"
 require "cybertrain/cli/port/rules/ruby"
+require "cybertrain/cli/port/scan/association_forms"
 require "cybertrain/cli/port/scan/database"
 require "cybertrain/cli/port/scan/declaration_forms"
 require "cybertrain/cli/port/scan/model_index"
@@ -22,8 +23,7 @@ module Cybertrain
           "generates_token_for" => "models.token_key",
           "broadcasts" => "models.broadcasts", "broadcasts_to" => "models.broadcasts",
           "broadcasts_refreshes" => "models.broadcasts", "broadcasts_refreshes_to" => "models.broadcasts",
-          "has_and_belongs_to_many" => "models.many_to_many", "connects_to" => "database.second_database",
-          "establish_connection" => "database.second_database"
+          "connects_to" => "database.second_database", "establish_connection" => "database.second_database"
         }.freeze
 
         # `self.x = value` in a class body.
@@ -65,13 +65,6 @@ module Cybertrain
         KNOWN = (MACROS.keys + CALLBACKS + MISSING_CALLBACKS + TAKEN + PLAIN_RUBY + ModelIndex::ASSOCIATIONS).freeze
         ACTIVE_MODEL_MACROS = (%w[validates validate attribute normalizes] + CALLBACKS +
                                DeclarationForms::VALIDATES_OF).freeze
-
-        ASSOCIATION_OPTIONS = {
-          "belongs_to" => %w[class_name foreign_key optional counter_cache polymorphic touch],
-          "has_many" => %w[dependent class_name foreign_key through source as],
-          "has_one" => %w[dependent class_name foreign_key through source as]
-        }.freeze
-        DEPENDENT = %w[destroy delete delete_all nullify].freeze
 
         # Declarations that belong to a table's class, not to an STI subclass.
         BASE_ONLY = (ModelIndex::ASSOCIATIONS + ATTACHMENTS +
@@ -259,59 +252,33 @@ module Cybertrain
 
         # What a declaration that gen reads may say all the same.
         def known_forms(entry, call, name)
-          return association(entry, call, name) if ASSOCIATION_OPTIONS.key?(name)
+          return association(call, name) if ModelIndex::ASSOCIATIONS.include?(name)
           return attachment(call, name) if ATTACHMENTS.include?(name)
+          return nested_attributes(entry, call) if name == "accepts_nested_attributes_for"
 
           foreign = name == "validates" && (Ast.keywords(call).keys & ATTACHMENT_RULES).any?
           foreign && attached?(call) ? ["models.attachment_validation"] : []
         end
 
-        def lambda?(node)
-          node.is_a?(Prism::LambdaNode) || (node.is_a?(Prism::CallNode) && %i[lambda proc].include?(node.name))
-        end
-
         # --- associations
 
-        def association(entry, call, name)
+        def association(call, name)
           options = @index.options(call)
-          rules = association_options(options, name)
-          rules << "models.association_scope" if Ast.positional(call).drop(1).any? { |argument| lambda?(argument) }
-          rules << "models.association_extension" if call.block
-          rules << "models.polymorphic" if options["polymorphic"]&.slice == "true" && !answered?(call)
-          rules << "models.nested_through" if nested_through?(entry, options)
-          rules << "models.association_option" if rules.empty? && !association?(call, options)
+          rules = AssociationForms.new(call, options).refused
+          polymorphic = name == "belongs_to" && options["polymorphic"].is_a?(Prism::TrueNode)
+          rules << "models.polymorphic" if polymorphic && !answered?(call)
           rules
         end
 
-        def association_options(options, name)
-          unknown = (options.keys - ASSOCIATION_OPTIONS.fetch(name)).map do |key|
-            key == "default" ? "models.association_default" : "models.association_option"
+        # gen takes them for a has_many or has_one that is no through.
+        def nested_attributes(entry, call)
+          names = Ast.positional(call).filter_map { |argument| Ast.literal(argument) }
+          other = @index.all_calls(entry, *ModelIndex::ASSOCIATIONS).any? do |found|
+            names.include?(@index.first_name(found)) &&
+              (!%w[has_many has_one].include?(found.name.to_s) || @index.options(found).key?("through"))
           end
-          unknown + option_values(options)
+          other ? ["models.nested_attributes_option"] : []
         end
-
-        def option_values(options)
-          rules = []
-          dependent = options["dependent"]
-          rules << "models.association_restrict" if dependent && !DEPENDENT.include?(Ast.literal(dependent))
-          rules << "models.association_class" if options["class_name"]&.then { |node| namespaced_name?(node) }
-          rules << "models.association_option" if options["counter_cache"]&.then { |node| !literal_flag?(node) }
-          rules
-        end
-
-        # The name and the options written out, and none that do not go together.
-        def association?(call, options)
-          return false unless Ast.positional(call).first.is_a?(Prism::SymbolNode)
-          return false unless options.values.all? { |node| literal_flag?(node) || Ast.literal(node) }
-
-          apart = %w[dependent class_name foreign_key as] if options.key?("through")
-          apart = %w[touch class_name counter_cache] if options.key?("polymorphic")
-          ((apart || []) & options.keys).empty? && (options.key?("through") || !options.key?("source"))
-        end
-
-        def literal_flag?(node) = node.is_a?(Prism::TrueNode) || node.is_a?(Prism::FalseNode)
-
-        def namespaced_name?(node) = Ast.literal(node).nil? || Ast.literal(node).include?("::")
 
         # Some model declares the other side of the polymorphic association.
         def answered?(call)
@@ -319,14 +286,6 @@ module Cybertrain
             Ast.keywords(other)["as"]&.then { |node| Ast.literal(node) }
           end
           @answered.include?(@index.first_name(call))
-        end
-
-        def nested_through?(entry, options)
-          middle = options["through"] && Ast.literal(options["through"])
-          return false unless middle
-
-          through = @index.all_calls(entry, "has_many", "has_one").find { |call| @index.first_name(call) == middle }
-          !through.nil? && Ast.keywords(through).key?("through")
         end
 
         def attached?(call)

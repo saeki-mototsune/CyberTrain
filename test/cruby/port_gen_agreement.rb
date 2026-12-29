@@ -65,14 +65,45 @@ module Agreement
     has_secure_password :pin, validations: false
     has_secure_password reset_token: { expires_in: 60 } #> models.secure_password
     has_many(:comments, dependent: :destroy)
-    has_many :comments, dependent: :restrict_with_error #> models.association_restrict
-    has_many :comments, inverse_of: :post #> models.association_option
-    has_many :readers, through: :comments, class_name: "User" #> models.association_option
+    has_many :comments, dependent: :restrict_with_error
+    has_many :comments, dependent: nil, strict_loading: false
+    has_many :comments, dependent: :destroy_async #> models.association_async
+    has_many :comments, dependent: :delete #> models.association_option
+    has_many :comments, dependent: "destroy" #> models.association_option
+    has_many :comments, inverse_of: :post, primary_key: :slug, autosave: true, validate: false
+    has_many :comments, inverse_of: false
+    has_many :comments, strict_loading: true #> models.association_option
+    has_many :comments, before_add: :tidy #> models.association_option
+    has_many :comments, extend: Tidying #> models.association_option
+    has_many :comments, foreign_key: KEY #> models.association_option
+    has_many :comments, source: :user #> models.association_option
+    has_many :readers, through: :comments, class_name: "User"
+    has_many :readers, through: :comments, source: :author, source_type: "User"
+    has_many :readers, through: :comments, source_type: "Blog::User" #> models.association_class
+    has_many :readers, through: :comments, foreign_key: :reader_id #> models.association_option
+    has_many :readers, -> { distinct }, through: :comments, dependent: :restrict_with_exception
+    has_one :reader, through: :comments, inverse_of: :posts #> models.association_option
+    has_one :cover, as: :imageable, foreign_type: :imageable_kind, dependent: :delete
+    has_one :cover, touch: true #> models.association_option
+    has_one :cover, foreign_type: :imageable_kind #> models.association_option
+    has_and_belongs_to_many :tags
+    has_and_belongs_to_many :tags, -> { order(:name) }, join_table: :labels, association_foreign_key: "label_id"
+    has_and_belongs_to_many :tags, class_name: "Blog::Tag" #> models.association_class
+    has_and_belongs_to_many :tags, dependent: :destroy #> models.association_option
+    has_and_belongs_to_many :tags do\n    def names = map(&:name)\n  end #> models.association_extension
     has_many :comments, class_name: "::Comment" #> models.association_class
     has_many :comments, class_name: "Blog::Comment" #> models.association_class
-    has_many :comments, -> { order(:id) } #> models.association_scope
+    has_many :comments, -> { order(:id) }
+    has_many :comments, ->(post) { where(kind: post.group).order(:id) }, inverse_of: :post
+    has_many :comments, lambda { |post| where(kind: post.kind) }
+    has_many :comments, -> { visible.readonly } #> models.association_scope
+    has_many :comments, ->(post, kind) { where(kind: kind) } #> models.association_scope
+    has_many :comments, :newest #> models.association_option
     has_many "comments" #> models.association_option
-    belongs_to :user, default: -> { Current.user } #> models.association_default
+    belongs_to :user, default: -> { Current.user }
+    belongs_to :user, default: :me #> models.association_option
+    belongs_to :user, -> { active }, required: true, dependent: :destroy, touch: :seen_at
+    belongs_to :user, dependent: :nullify #> models.association_option
     belongs_to :user, counter_cache: :posts #> models.association_option
     accepts_nested_attributes_for :comments, reject_if: :all_blank
     accepts_nested_attributes_for :comments, limit: 3 #> models.nested_attributes_option
@@ -111,9 +142,10 @@ module Agreement
     scope :a, ->(*x, **y) { all }
     scope :a, ->((x, y)) { all } #> models.scope_shape
     scope "a", -> { all } #> models.scope_shape
-    with_options inverse_of: :post do\n    has_many :comments\n  end #> models.association_option
+    with_options inverse_of: :post do\n    has_many :comments\n  end
     with_options if: :draft? do |post|\n    post.validates :a, presence: true\n  end
     belongs_to :record, optional: SKIP #> models.association_option
+    with_options strict_loading: true do\n    has_many :comments\n  end #> models.association_option
     has_many :readers, through: :comments, dependent: :destroy #> models.association_option
     delegated_type :entry, types: %w[Note Link]
     delegated_type :entry, types: %w[Blog::Note] #> models.declaration_form

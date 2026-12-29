@@ -41,7 +41,8 @@ module Cybertrain
                doc: models
         define "database.migration_step", :rewrite, :M,
                found: "a migration step that is not offered (`change_table`, `create_join_table`, ...)",
-               write: "`add_column` and `add_index` for each, or `execute` with the SQL",
+               write: "`add_column` and `add_index` for each, or `execute` with the SQL; for a join table " \
+                      "`create_table ..., id: false` with a `t.references` for each side",
                doc: models, marks: false
         define "database.structure_sql", :rewrite, :S,
                found: "db/structure.sql",
@@ -68,8 +69,9 @@ module Cybertrain
                decide: "Convert the keys at the switch, or keep these tables in Rails",
                doc: models
         define "database.no_id", :rewrite, :M,
-               found: "a table without an `id` column (`id: false`, `primary_key:`)",
-               write: "it gets no model: reach it with `Cybertrain::DB.with`, or add an `id`",
+               found: "a table without an `id` column (`id: false`, `primary_key:`) that no " \
+                      "`has_and_belongs_to_many` reads",
+               write: "it gets no model: `has_and_belongs_to_many` for a join table, `Cybertrain::DB.with`, or an `id`",
                doc: models
         define "database.decimal", :check, :S,
                found: "a `decimal` column",
@@ -166,51 +168,45 @@ module Cybertrain
 
         # --- associations
         define "models.association_scope", :rewrite, :M,
-               found: "a scope lambda on an association",
-               write: "chain on the relation, in a method: `def latest_comments = comments.order(:id)`",
+               found: "an association whose scope has `group`, `readonly` or `create_with`, takes more than the " \
+                      "record, or stands on a polymorphic `belongs_to`",
+               write: "`-> { distinct }` for `group` by the id; a method that chains on the association, for the rest",
                doc: associations
         define "models.association_extension", :rewrite, :M,
                found: "a block of methods on an association",
-               write: "methods of the owner: `room.grant_to(users)`, not `room.memberships.grant_to(users)`",
+               write: "methods of the owner: `room.grant_to(users)`, not `room.memberships.grant_to(users)`; or " \
+                      "scopes of the other model",
                doc: associations
-        define "models.association_default", :rewrite, :S,
-               found: "`belongs_to ..., default:`",
-               write: "`before_validation(on: :create) { self.creator ||= Current.user }`",
-               doc: associations
-        define "models.association_restrict", :rewrite, :M,
-               found: "`dependent: :restrict_with_error`, `:restrict_with_exception`, `:destroy_async`",
-               write: "without `dependent:` a foreign key refuses the delete; a check in the action gives the message",
+        define "models.association_async", :rewrite, :M,
+               found: "`dependent: :destroy_async`",
+               write: "`dependent: :destroy`, or an `after_destroy_commit` that enqueues a job",
                doc: associations
         define "models.association_option", :rewrite, :S,
-               found: "an association option that is not offered (`inverse_of:`, `autosave:`, `primary_key:`, ...), " \
-                      "or not with the others (`class_name:` with `through:`)",
-               write: "drop it, or write a method for what it did; `cybertrain gen` names the options it takes",
+               found: "an association option that is not offered (`before_add:`, `extend:`, `strict_loading: true`), " \
+                      "with a value that is not written out, or not with the others (`dependent: :destroy` with " \
+                      "`through:`)",
+               write: "a callback in the other model, or a method for what it did; `cybertrain gen` says for each " \
+                      "line what to write",
                doc: associations
         define "models.association_class", :rewrite, :S,
                found: "`class_name:` with a namespace or a leading `::`",
                write: "the flat class name: `class_name: \"PushSubscription\"`",
                doc: "cybertrain/generator/model_scan.rb"
-        define "models.nested_through", :rewrite, :M,
-               found: "`has_many through:` an association that is itself a `through:`",
-               write: "a method: `Message.where(\"messages.room_id IN (SELECT room_id FROM memberships WHERE " \
-                      "user_id = ?)\", id)`",
-               doc: associations
         define "models.polymorphic", :rewrite, :M,
                found: "a polymorphic `belongs_to` that no model answers with `as:`",
                write: "`has_many ..., as: :record` or `has_one` in every model it can point to; the generator stops " \
                       "without one",
                doc: associations
-        define "models.many_to_many", :rewrite, :L,
-               found: "`has_and_belongs_to_many`",
-               write: "a join model with an `id` column, and `has_many ..., through:`",
+        define "models.delegated_type", :rewrite, :S,
+               found: "`entryable_class`, `build_entryable` of a `delegated_type`",
+               write: "`entryable_type`, which is the class name, and `self.entryable = Message.new(...)`: the save " \
+                      "writes both",
                doc: associations
         define "models.nested_attributes_option", :rewrite, :M,
-               found: "`accepts_nested_attributes_for` with a lambda, a method or `limit:`",
-               write: "`reject_if: :all_blank`, or drop the entries in the action",
-               doc: associations
-        define "models.association_builder", :rewrite, :S,
-               found: "`create_profile`, `build_profile` of a `has_one` or `belongs_to`",
-               write: "`Profile.create!(user_id: id, ...)`",
+               found: "`accepts_nested_attributes_for` with a lambda, a method or `limit:`, or for a `belongs_to` " \
+                      "or a `through:`",
+               write: "`reject_if: :all_blank`, or drop the entries in the action; `build_account(...)` for a " \
+                      "parent, which the save writes first",
                doc: associations
 
         # --- validations and callbacks
@@ -454,8 +450,9 @@ module Cybertrain
                doc: models
         define "models.error_class", :rewrite, :S,
                found: "an error class of Active Record",
-               write: "`Cybertrain::RecordNotFound`, `RecordInvalid`, `SoleRecordExceeded`, `StaleObjectError`, and " \
-                      "`Cybertrain::DB::UniqueViolation`, `Rollback`, `Deadlock`",
+               write: "`Cybertrain::RecordNotFound`, `RecordInvalid`, `RecordNotDestroyed`, " \
+                      "`DeleteRestrictionError`, `SoleRecordExceeded`, " \
+                      "`StaleObjectError`, and `Cybertrain::DB::UniqueViolation`, `Rollback`, `Deadlock`",
                doc: models
         define "models.type_cast", :rewrite, :S,
                found: "`ActiveModel::Type::Boolean.new.cast(value)`",

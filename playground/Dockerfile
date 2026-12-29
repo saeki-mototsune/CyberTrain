@@ -24,6 +24,7 @@ COPY exe/cybertrain /src/exe/
 COPY cybertrain/version.rb cybertrain/app_name.rb cybertrain/shell.rb cybertrain/spin_stamp.rb cybertrain/ident.rb cybertrain/feature_catalog.rb cybertrain/cli.rb cybertrain/crypto.rb cybertrain/test_files.rb cybertrain/licenses.rb cybertrain/static_parts.rb /src/cybertrain/
 COPY cybertrain/test/args.rb /src/cybertrain/test/
 COPY cybertrain/cli/ /src/cybertrain/cli/
+COPY cybertrain/generator/association_options.rb /src/cybertrain/generator/
 COPY cybertrain/generator/inflector.rb /src/cybertrain/generator/
 COPY cybertrain/generator/dialect.rb /src/cybertrain/generator/
 

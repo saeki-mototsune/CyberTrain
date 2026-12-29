@@ -52,7 +52,19 @@ PORT_DATABASE = {
       create_table "events", id: :uuid, force: :cascade do |t| #> database.key_type
         t.string "kind"
       end
-      create_table "posts_tags", id: false, force: :cascade do |t| #> database.no_id
+      create_table "events_posts", id: false, force: :cascade do |t| #> database.no_id
+        t.integer "post_id"
+      end
+      create_table "posts_users", id: false, force: :cascade do |t|
+        t.integer "post_id"
+      end
+      create_table "blog_labels_tags", id: false, force: :cascade do |t|
+        t.integer "tag_id"
+      end
+      create_table "blog_labels", force: :cascade do |t|
+        t.string "name"
+      end
+      create_table "fans", id: false, force: :cascade do |t|
         t.integer "post_id"
       end
       create_table "big_ones", id: :bigint, force: :cascade do |t|
@@ -103,6 +115,10 @@ PORT_DATABASE = {
   RUBY
   "app/models/post.rb" => <<~'RUBY',
     class Post < ApplicationRecord
+      has_and_belongs_to_many :users
+      has_and_belongs_to_many :blog_tags
+      has_and_belongs_to_many :fans, class_name: "User", join_table: "fans"
+
       def self.import(rows)
         transaction do #> database.immediate
           rows.each { |row| create!(row) }
@@ -142,35 +158,46 @@ PORT_DECLARATIONS = {
       named_by :title
 
       has_many :rooms
-      has_many :rooms_open, -> { where(open: true) }, class_name: "Room" #> models.association_scope
+      has_many :rooms_open, -> { where(open: true) }, class_name: "Room"
+      has_many :kinds, -> { group(:kind) }, class_name: "Room" #> models.association_scope models.group
       has_many :memberships do #> models.association_extension
         def x = 1
       end
       has_many :users, through: :memberships
-      has_many :posts, through: :users #> models.nested_through
+      has_many :posts, through: :users
       has_many :logs, dependent: :destroy
-      has_many :notes, dependent: :restrict_with_error #> models.association_restrict
-      has_many :tags, inverse_of: :account #> models.association_option
+      has_many :notes, dependent: :restrict_with_error
+      has_many :drafts, dependent: :destroy_async #> models.association_async
+      has_many :tags, inverse_of: :account
+      has_many :labels, before_add: :named #> models.association_option
       has_many :keys, class_name: "Api::Key" #> models.association_class
       has_many :decks, class_name: "::Card" #> models.association_class
-      has_many :guests, through: :memberships, class_name: "User" #> models.association_option
+      has_many :guests, through: :memberships, class_name: "User"
       with_options primary_key: :code do
-        has_many :codes #> models.association_option
+        has_many :codes
+        has_many :bars, through: :codes #> models.association_option
       end
       has_many :bills,
         dependent: :destroy
       has_many(:cards)
-      has_and_belongs_to_many :plans #> models.many_to_many
+      has_and_belongs_to_many :plans
+      delegated_type :item, types: %w[Card Note]
       has_one :profile
-      belongs_to :owner, class_name: "User", default: -> { Current.user } #> models.association_default
+      belongs_to :boss, counter_cache: true, primary_key: :code #> models.association_option
+      belongs_to :owner, class_name: "User", default: -> { Current.user }
       belongs_to :subject, polymorphic: true #> models.polymorphic
       belongs_to :record, polymorphic: true
       has_many :remarks, as: :record
       accepts_nested_attributes_for :logs, allow_destroy: true, reject_if: :all_blank
       accepts_nested_attributes_for :notes, reject_if: :empty_note? #> models.nested_attributes_option
+      accepts_nested_attributes_for :profile
+      accepts_nested_attributes_for :owner, :users #> models.nested_attributes_option
 
       def add
-        create_profile(name: "x") #> models.association_builder
+        create_profile(name: "x")
+        owner.reload_profile
+        build_item(name: "x") #> models.delegated_type
+        item_class.name #> models.delegated_type
         build_report
       end
 
@@ -741,7 +768,7 @@ end
 
 test "facts: tables, models, adapter and transactions" do
   _, facts = scan_application(PORT_DATABASE)
-  assert_equal 5, facts[:tables]
+  assert_equal 9, facts[:tables]
   assert_equal "sqlite3", facts[:adapter]
   assert_equal %w[action_text_rich_texts active_storage_blobs], facts[:framework_tables]
   assert_equal 3, facts[:transactions]

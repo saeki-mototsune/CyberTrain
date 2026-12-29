@@ -96,8 +96,25 @@ module Cybertrain
           return if KEY_TYPES.include?(table.key_type) && !table.options.key?("primary_key")
 
           rule = table.key_type.empty? || KEY_TYPES.include?(table.key_type) ? "database.no_id" : "database.key_type"
+          return if rule == "database.no_id" && join_tables.include?(table.name)
+
           hit(rule, table.path, table.line, "create_table #{table.name.inspect}")
         end
+
+        # The tables that a has_and_belongs_to_many reads, which need no `id`:
+        # the one it names, or those Rails names after its two sides.
+        def join_tables
+          @join_tables ||= @index.entries.flat_map { |entry| entry.calls("has_and_belongs_to_many") }.flat_map do |call|
+            named = Ast.keywords(call)["join_table"]
+            next [Ast.literal(named)] if named
+
+            other = @index.first_name(call).to_s
+            @schema.tables.keys.map { |name| join_name(*[name, other].sort) }
+          end
+        end
+
+        # A common beginning (`music_artists`, `music_records`) stands once.
+        def join_name(one, two) = "#{one}\0#{two}".sub(/\A(.*_)(.+)\0\1/, "\\1\\2_").tr("\0", "_")
 
         def column(table, column)
           rules = []

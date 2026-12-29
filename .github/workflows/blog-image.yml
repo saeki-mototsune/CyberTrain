@@ -48,6 +48,7 @@ on:
       - "cybertrain/crypto.rb"
       - "cybertrain/licenses.rb"
       - "cybertrain/static_parts.rb"
+      - "cybertrain/generator/association_options.rb"
       - "cybertrain/generator/inflector.rb"
       - "cybertrain/generator/dialect.rb"
   workflow_dispatch:

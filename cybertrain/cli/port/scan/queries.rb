@@ -141,8 +141,8 @@ module Cybertrain
         # The names that the application's declarations give a meaning.
         def names
           @attached = @index.association_names("has_one_attached", "has_many_attached")
-          singular = @index.association_names("has_one", "belongs_to")
-          @builders = singular.flat_map { |name| %W[create_#{name} create_#{name}! build_#{name} reload_#{name}] }
+          delegated = @index.association_names("delegated_type")
+          @delegated = delegated.flat_map { |name| %W[build_#{name} #{name}_class] }
           columns = @schema.tables.values.flat_map(&:columns).map(&:name)
           @scopes = @index.association_names("scope")
           definitions
@@ -696,7 +696,7 @@ module Cybertrain
           when BROADCAST then "models.broadcast" unless @methods.include?(name)
           when /_will_change!\z/ then "models.dirty"
           when /_changed\?\z|\Asaved_change_to_\w+\?\z/ then "models.dirty" if Ast.keywords(node).any?
-          when *@builders then "models.association_builder" if node.receiver || !@methods.include?(name)
+          when *@delegated then "models.delegated_type" if node.receiver || !@methods.include?(name)
           end
         end
 
