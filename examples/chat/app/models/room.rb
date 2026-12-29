@@ -34,14 +34,14 @@ class Room < ApplicationRecord
 
   # The membership of user in this room, created when there is none.
   def add_member(user)
-    Membership.find_or_create_by(room_id: id, user_id: user.id)
+    memberships.find_or_create_by(user: user)
   end
 
   # Keeps exactly these users (by id) as members; the creator is always kept.
   def set_members(user_ids, creator)
     keep = user_ids.map { |s| Cybertrain::Cast.int(s) }
     keep << creator.id
-    Membership.where(room_id: id).to_a.each do |m|
+    memberships.each do |m|
       m.destroy unless keep.include?(m.user_id)
     end
     User.where(id: keep).to_a.each { |user| add_member(user) }
@@ -49,7 +49,7 @@ class Room < ApplicationRecord
   end
 
   def member?(user)
-    Membership.where(room_id: id, user_id: user.id).exists?
+    memberships.exists?(user: user)
   end
 
   # The direct room between exactly these users, created when there is none.
@@ -59,8 +59,6 @@ class Room < ApplicationRecord
       member_ids = room.memberships.to_a.map { |m| m.user_id }.sort
       return room if member_ids == ids
     end
-    room = Room.create(kind: "direct", name: "")
-    users.each { |user| room.add_member(user) }
-    room
+    Room.create(kind: "direct", name: "", users: users.uniq)
   end
 end
