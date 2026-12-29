@@ -120,7 +120,7 @@ module Cybertrain
   # apart from the others: there may be thousands.
   # @api private
   class TransactionLog
-    attr_reader :log_records, :log_befores, :log_targets, :log_created
+    attr_reader :log_records, :log_befores, :log_targets
 
     def initialize
       @log_records = Array.new(0) { Model.new }
