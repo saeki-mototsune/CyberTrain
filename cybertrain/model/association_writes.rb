@@ -458,11 +458,11 @@ module Cybertrain
       end
       if parent.unsaved__assoc?
         # `autosave: false` leaves it, and a key that takes no NULL has
-        # nothing to hold.
+        # nothing to hold: what the INSERT would raise.
         if link.link_autosave == :none
           return nil if link.link_null
 
-          raise RecordNotSaved.new("Failed to save the record: its #{name} is not saved (autosave: false)", self)
+          raise DB::NotNullViolation, "Failed to save the record: its #{name} is not saved (autosave: false)"
         end
         return parent.wait_for_row__assoc(self, link) if parent.saving__assoc?
 
@@ -488,7 +488,7 @@ module Cybertrain
         message = "Failed to save the record: the save of its #{link.link_name} is running and has not written the " \
                   "row, and #{link.link_key} takes no NULL; save the #{record.model_name} first, which saves its " \
                   "#{link.link_name}, or save it in an after_ callback of #{model_name}"
-        raise RecordNotSaved.new(message, record)
+        raise DB::NotNullViolation, message
       end
       state_made__assoc.add_due(record, link.link_name)
       nil
