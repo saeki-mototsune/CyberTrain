@@ -96,6 +96,35 @@ module Cybertrain
     # @api private
     def scoped__assoc(scope) = (rel = chained__copy; rel.take_scope__assoc(scope); rel)
 
+    # This relation of a through, of one owner or several
+    # (Relation#add_owner__assoc).
+    # @api private
+    def owned__assoc(table, as, column, value)
+      rel = chained__copy
+      rel.add_owner__assoc(table, as, column, value)
+      rel
+    end
+
+    # The records of `rows` that `index` (by id) has not, loaded with what
+    # this relation includes and put there.
+    # @api private
+    def new_records__assoc(rows, index)
+      out = empty_records
+      missing = missing_columns(record_column_names)
+      i = 0
+      while i < rows.size
+        id = Cybertrain::Cast.int(rows[i]["id"])
+        unless index.key?(id)
+          rec = load_record(rows[i], missing)
+          index[id] = rec
+          out << rec
+        end
+        i += 1
+      end
+      preload_included(out)
+      out
+    end
+
     # In a scope's body: the relation the scope is called on.
     def all = dup
 
@@ -295,6 +324,7 @@ module Cybertrain
     # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
     # "x")` has its post_id.
     def build(attrs = {})
+      check_writable__assoc(true)
       h = Cybertrain::Cast.empty_hash
       create_with_attrs.each { |k, v| h[k] = v }
       PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
@@ -306,6 +336,7 @@ module Cybertrain
     # build, then save; a has_many :through also writes the middle row.
     # Answers the record, saved or not (its errors say why).
     def create(attrs = {})
+      check_writable__assoc
       rec = build(attrs)
       association_owner.collection_add__assoc(association_name, rec.id) if rec.save && association_through?
       rec
@@ -313,6 +344,7 @@ module Cybertrain
 
     # build, then save!.
     def create!(attrs = {})
+      check_writable__assoc
       rec = build(attrs)
       rec.save!
       association_owner.collection_add__assoc(association_name, rec.id) if association_through?
@@ -324,6 +356,7 @@ module Cybertrain
     # and writes the middle row (on the owner's save when the owner is new).
     # Answers self.
     def <<(rec)
+      check_writable__assoc
       owner = association_owner
       if association_through?
         rec.save! if rec.new_record?
@@ -345,6 +378,7 @@ module Cybertrain
     # the middle rows for a has_many :through. Answers nil (Rails answers
     # the records; NOTES rule 34 keeps one return type per name).
     def delete(rec)
+      check_writable__assoc
       association_owner.collection_delete__assoc(association_name, rec.id)
       nil
     end

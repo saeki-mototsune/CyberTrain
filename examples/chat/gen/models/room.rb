@@ -64,6 +64,12 @@ class RoomRelation < Cybertrain::Relation
     ""
   end
 
+  def self.through_users__assoc
+    rel = UserRelation.new("users")
+    rel.join_step__assoc("memberships", "memberships", Cybertrain::Relation.join_on("users", "id", "memberships", "user_id"))
+    rel
+  end
+
   def association_table__where(name)
     case name
     when "memberships" then "memberships"
@@ -159,70 +165,50 @@ class RoomRelation < Cybertrain::Relation
       subs = Cybertrain::Relation.paths_on__assoc(subs, "room")
       MessageRelation.new("messages").preload_nested(loaded, subs) unless subs.empty?
     when :users
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { User.new }
-      groups = { 0 => Array.new(0) { User.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { User.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = MembershipRelation.new("memberships").where(room_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].user_id
-          link = raw_link
-          owner = middles[j].room_id
-          unless links.key?(link)
-            links[link] = Array.new(0) { 0 }
-            targets << link
-          end
-          owners = links[link]
-          unless owners.nil?
-            owners << owner unless owners.include?(owner)
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = UserRelation.new("users").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].users_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("users")
-      UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
+      preload_users__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_users__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { User.new }
+    groups = { 0 => Array.new(0) { User.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { User.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = RoomRelation.through_users__assoc
+    index = { 0 => User.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("users")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("memberships", "memberships", "room_id", keys[start, step])
+      rows = part.owner_rows__assoc("memberships", "room_id", "memberships")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].users_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("users")
+    UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 
@@ -729,7 +715,7 @@ class Room < ApplicationRecord
 
   # has_many :users, through: :memberships, source: :user (Membership#user)
   def users
-    rel = UserRelation.new("users").where_sql(Cybertrain::Relation.through_sql("users", "id", "user_id", "memberships", "room_id"), [@id])
+    rel = RoomRelation.through_users__assoc.owned__assoc("memberships", "memberships", "room_id", @id)
     rel.association_owner!(self, "users", true)
     return rel if @users_preloaded.nil?
 

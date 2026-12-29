@@ -57,6 +57,12 @@ class TagRelation < Cybertrain::Relation
     ""
   end
 
+  def self.through_posts__assoc
+    rel = PostRelation.new("posts")
+    rel.join_step__assoc("taggings", "taggings", Cybertrain::Relation.join_on("posts", "id", "taggings", "post_id"))
+    rel
+  end
+
   def association_table__where(name)
     case name
     when "taggings" then "taggings"
@@ -111,70 +117,50 @@ class TagRelation < Cybertrain::Relation
       subs = Cybertrain::Relation.paths_on__assoc(subs, "tag")
       TaggingRelation.new("taggings").preload_nested(loaded, subs) unless subs.empty?
     when :posts
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { Post.new }
-      groups = { 0 => Array.new(0) { Post.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { Post.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = TaggingRelation.new("taggings").where(tag_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].post_id
-          link = raw_link
-          owner = middles[j].tag_id
-          unless links.key?(link)
-            links[link] = Array.new(0) { 0 }
-            targets << link
-          end
-          owners = links[link]
-          unless owners.nil?
-            owners << owner unless owners.include?(owner)
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = PostRelation.new("posts").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].posts_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("posts")
-      PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
+      preload_posts__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_posts__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Post.new }
+    groups = { 0 => Array.new(0) { Post.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Post.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = TagRelation.through_posts__assoc
+    index = { 0 => Post.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("posts")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("taggings", "taggings", "tag_id", keys[start, step])
+      rows = part.owner_rows__assoc("taggings", "tag_id", "taggings")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].posts_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("posts")
+    PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end
@@ -415,7 +401,7 @@ class Tag < Cybertrain::Model
 
   # has_many :posts, through: :taggings, source: :post (Tagging#post)
   def posts
-    rel = PostRelation.new("posts").where_sql(Cybertrain::Relation.through_sql("posts", "id", "post_id", "taggings", "tag_id"), [@id])
+    rel = TagRelation.through_posts__assoc.owned__assoc("taggings", "taggings", "tag_id", @id)
     rel.association_owner!(self, "posts", true)
     return rel if @posts_preloaded.nil?
 

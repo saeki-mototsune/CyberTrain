@@ -1,10 +1,10 @@
-# Cybertrain::Relation, continued: the relation of an association whose line
-# has a scope (`has_many :latest, -> { order(id: :desc) }`). The scope is a
+# Cybertrain::Relation, continued: the relations of associations. One whose
+# line has a scope (`has_many :latest, -> { order(id: :desc) }`): the scope is a
 # method of the generated Relation of the model it leads to, called on a new
 # relation; what that answers is then added to the keys of the owner, never
 # run on them: an `or` or an `unscope` in it would let other owners' records
-# in. Required at the end of cybertrain/relation.rb, as
-# relation/aggregates.rb is.
+# in. And a `through:`, which joins the tables on the way. Required at the
+# end of cybertrain/relation.rb, as relation/aggregates.rb is.
 module Cybertrain
   class Relation
     # Adds what the scope of an association answered, a relation of the same
@@ -64,6 +64,152 @@ module Cybertrain
 
       own = "#{Relation.quote_ident(@table)}."
       "/*#{name}*/ #{on} AND #{Model.literal_sql__sanitize(sql.gsub(OWN, own), @binds)}"
+    end
+
+    # --- through ------------------------------------------------------------
+
+    # Joins a table on the way of a through, as `as` when the way has it
+    # twice.
+    # @api private
+    def join_step__assoc(table, as, on)
+      own_joins__copy
+      name = Relation.quote_ident(as)
+      name = "#{Relation.quote_ident(table)} AS #{name}" unless as == table
+      @joins << " INNER JOIN #{name} ON #{on}"
+      @join_tables << as
+      nil
+    end
+
+    # Adds what the scope of an association on the way answered, a relation
+    # of the table joined as `as`: as in Rails its conditions and its order,
+    # not its limit.
+    # @api private
+    def take_step_scope__assoc(scope, as)
+      scope.give_step_scope__assoc(self, as)
+    end
+
+    def give_step_scope__assoc(target, as)
+      unless @joins.empty? || as == @table
+        raise ArgumentError, "through: a scope on the way joins other tables, and the way has #{@table} twice; " \
+                             "write that condition in the query"
+      end
+      own = "#{Relation.quote_ident(as)}."
+      wheres = @wheres.map { |sql| sql.gsub(OWN, own) }
+      columns = @where_columns.map { |name| name == "" || name.include?(".") ? name : "#{as}.#{name}" }
+      target.take_merged_joins__rewrite(@joins, @join_tables)
+      target.append_terms__rewrite(wheres, columns, @where_bind_counts, @where_joins.map { |_names| "" }, @binds,
+                                   Cast.empty_hash)
+      target.take_merged_order__rewrite(@order.gsub(OWN, own), @order_binds, NO_TEXTS, false)
+      target.set_none if @none
+      nil
+    end
+
+    # The condition that the way of a through starts at these owners: a
+    # value, or an Array of them, of the first table's key.
+    # @api private
+    def add_owner__assoc(table, as, column, value)
+      before = @binds.size
+      sql = value_term__where(Relation.of_table__where(table), as, column, value)
+      add_term__where(sql, "#{as}.#{column}", @binds.size - before)
+    end
+
+    # The rows of a through for several owners, each with the owner's key it
+    # was reached by as cybertrain_owner: in the order of the scopes, then of
+    # the ids of the tables `ways` (comma-separated) and the target's own.
+    # @api private
+    def owner_rows__assoc(as, column, ways)
+      if @rows_joined
+        raise ArgumentError, "includes: a scope of this through has an eager_load, which would load each record once " \
+                             "for all owners; write joins or includes in the scope"
+      end
+      order = Array.new(0) { "" }
+      order << @order unless @order == ""
+      # Rows that are equal but for these are one under distinct.
+      id = Relation.quote_ident("id")
+      ways.split(",").each { |way| order << "#{Relation.quote_ident(way)}.#{id}" } unless @distinct
+      order << OWN + id
+      owner = "#{Relation.quote_ident(as)}.#{Relation.quote_ident(column)} AS cybertrain_owner"
+      sql = select_sql("#{record_columns_sql}, #{owner}", order.join(", "), -1, 0)
+      Relation.select_models(sql, binds, statement_name__sql("Load"))
+    end
+
+    # Whether eager_load loads the through `name`: as in Rails each record
+    # once then.
+    # @api private
+    def eager_loaded__assoc?(name) = @eager_parts.include?(name)
+
+    # Whether joins has the way of the through `name` with its scope.
+    # @api private
+    def self.scope_joined__assoc?(joins, kind, name)
+      joins.any? { |join| join.start_with?(kind) && join.include?(" ON /*#{name}*/ ") }
+    end
+
+    # Puts the conditions of this scope, a through's own, on the last of
+    # `joins`, that of its table; `before` is how many there were before the
+    # way was joined.
+    # @api private
+    def scope_last_join__assoc(name, joins, before)
+      on = Relation.last_join_on__assoc(@table, joins, before)
+      Relation.replace_last_on__assoc(joins, joined_on__assoc(name, on))
+    end
+
+    # The same without a scope, and with `also`, a further condition.
+    # @api private
+    def self.name_last_join__assoc(name, table, joins, before, also = "")
+      Relation.replace_last_on__assoc(joins, "/*#{name}*/ #{Relation.last_join_on__assoc(table, joins, before)}#{also}")
+    end
+
+    # The ON of the last of `joins`, that of `table`; one that was there
+    # before is another association's.
+    def self.last_join_on__assoc(table, joins, before)
+      Relation.refuse_join__rewrite(table) if joins.size == before
+
+      last = joins[joins.size - 1]
+      last[last.index(" ON ").to_i + 4, last.size].to_s
+    end
+
+    def self.replace_last_on__assoc(joins, on)
+      last = joins[joins.size - 1]
+      joins[joins.size - 1] = last[0, last.index(" ON ").to_i + 4].to_s + on
+      nil
+    end
+
+    # What this scope of a through says that a column of the middle table is
+    # (`where(taggings: { active: true })`): the rows written there have it.
+    # @api private
+    def middle_values__assoc(table)
+      out = Cast.empty_hash
+      head = "#{table}."
+      at = 0
+      i = 0
+      while i < @wheres.size
+        column = @where_columns[i]
+        if column.start_with?(head)
+          name = column[head.size, column.size].to_s
+          quoted = "#{Relation.quote_ident(table)}.#{Relation.quote_ident(name)}"
+          out[name] = @binds[at] if @wheres[i] == "#{quoted} = ?"
+          out[name] = nil if @wheres[i] == "#{quoted} IS NULL"
+        end
+        at += @where_bind_counts[i]
+        i += 1
+      end
+      out
+    end
+
+    # Of a through whose records cannot be written: why, and whether build
+    # is refused too.
+    # @api private
+    def association_readonly!(reason, nested)
+      @readonly_reason = reason
+      @readonly_nested = nested
+      nil
+    end
+
+    # @api private
+    def check_writable__assoc(build = false)
+      return nil if @readonly_reason == "" || (build && !@readonly_nested)
+
+      raise ArgumentError, @readonly_reason
     end
 
     # Whether joins has `clause`: the same text, or a join of the same

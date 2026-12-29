@@ -3276,11 +3276,11 @@ end
 
 test "an unknown option, a wrong value or a repeated association raises with the file and line" do
   assert_equal "app/models/post.rb:3: has_one :cover: unknown option counter_cache: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, primary_key:, through:, source:, as:, foreign_type:, inverse_of:)", association_error("has_one :cover, counter_cache: true")
+               "class_name:, foreign_key:, primary_key:, through:, source:, source_type:, as:, foreign_type:, inverse_of:)", association_error("has_one :cover, counter_cache: true")
   assert_equal "app/models/post.rb:3: has_many :comments: counter_cache: is not supported (only counter_cache: " \
                "false): write counter_cache: true on the belongs_to that leads back", association_error("has_many :comments, counter_cache: true")
   assert_equal "app/models/post.rb:3: has_one :cover: unknown option optional: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, primary_key:, through:, source:, as:, foreign_type:, inverse_of:)", association_error("has_one :cover, optional: true")
+               "class_name:, foreign_key:, primary_key:, through:, source:, source_type:, as:, foreign_type:, inverse_of:)", association_error("has_one :cover, optional: true")
   assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option through: (belongs_to takes class_name:, " \
                "foreign_key:, primary_key:, optional:, required:, default:, dependent:, counter_cache:, polymorphic:, " \
                "foreign_type:, touch:, inverse_of:)", association_error("belongs_to :blog, through: :posts")

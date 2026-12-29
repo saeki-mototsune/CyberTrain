@@ -611,6 +611,7 @@ module Cybertrain
         src << emit_encrypted_column(encrypted)
         src << emit_includes(model, plans)
         src << emit_join_path(model, table, plans)
+        src << emit_throughs(plans) if chain.empty?
         src << emit_where_hooks(plans)
         src << emit_inverse_hook(plans)
         src << emit_preload_association(model, table, plans, AttachmentEmitter.preload_branches(attachments))

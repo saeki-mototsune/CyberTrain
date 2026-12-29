@@ -111,8 +111,7 @@ test "an option gen does not follow is refused with what to write" do
                "queries; load the records with includes(:comments)", line_error("has_many :comments, strict_loading: true")
   assert_equal "belongs_to :user: autosave: is not supported (only autosave: false): save the records themselves, or " \
                "write accepts_nested_attributes_for :user", line_error("belongs_to :user, autosave: true")
-  assert_equal "has_many :comments: source_type: is not supported: a through reads no polymorphic association; write a " \
-               "method with a query", line_error("has_many :comments, through: :x, source_type: \"Post\"")
+  assert_equal "has_many :comments: source_type: needs through:", line_error("has_many :comments, source_type: \"Post\"")
   assert_equal "has_many :comments: extend: is not supported: write the methods as scopes or class methods of the " \
                "other model", line_error("has_many :comments, extend: Finders")
   assert_equal "has_many :comments: after_add: is not supported: write a callback in the other model",

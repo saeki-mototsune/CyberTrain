@@ -24,5 +24,19 @@ class Post < ApplicationRecord
   has_one :top, -> { order(stars: :desc) }, class_name: "Comment"
   has_one :hidden_one, -> { hidden }, class_name: "Comment", dependent: :delete
 
+  has_many :taggings
+  has_many :active_taggings, -> { where(active: true).order(place: :desc) }, class_name: "Tagging"
+  has_many :tags, through: :taggings
+  has_many :active_tags, through: :active_taggings, source: :tag
+  has_many :shown_tags, through: :taggings, source: :shown_tag
+  has_many :named_tags, -> { where(hidden: false).order(name: :desc) }, through: :taggings, source: :tag
+  has_many :placed_tags, -> { where(taggings: { active: false, place: 9 }) }, through: :taggings, source: :tag
+  has_many :once_tags, -> { distinct }, through: :taggings, source: :tag
+  has_many :other_tags, ->(post) { where.not(name: post.title) }, through: :taggings, source: :tag
+  has_one :last_tag, -> { order(name: :desc) }, through: :taggings, source: :tag
+
+  has_many :likes, as: :likeable
+  has_many :likers, through: :likes, source: :user
+
   accepts_nested_attributes_for :best
 end

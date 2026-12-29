@@ -470,7 +470,7 @@ module Cybertrain
     # `optional` and `counter_cache` are belongs_to's (false elsewhere);
     # `through_name` and `source_name` are a has_many's `through:` and
     # `source:` ("" without them; docs/design.md D93), set after `new` by
-    # set_through. `polymorphic` is a
+    # set_through, and `source_type` its `source_type:`. `polymorphic` is a
     # belongs_to's `polymorphic: true`, `as_name` a has_many's or has_one's
     # `as:` ("" without it): docs/design.md D94, set by `polymorphic!`
     # after construction. `primary_key` and `foreign_type` are the options'
@@ -482,7 +482,8 @@ module Cybertrain
     class AssociationInfo
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
                   :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types,
-                  :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method, :association_scopes
+                  :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method, :association_scopes,
+                  :source_type
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -496,6 +497,7 @@ module Cybertrain
         @line = line
         @through_name = ""
         @source_name = ""
+        @source_type = ""
         @polymorphic = false
         @as_name = ""
         @touch = ""
@@ -551,9 +553,10 @@ module Cybertrain
         nil
       end
 
-      def set_through(through_name, source_name)
+      def set_through(through_name, source_name, source_type = "")
         @through_name = through_name
         @source_name = source_name
+        @source_type = source_type
         nil
       end
 
@@ -688,6 +691,9 @@ module Cybertrain
         add_eager_load__copy add_includes__copy add_preload__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
         add_keyed__where association_inverse! association_primary__where preloaded_inverse__assoc? set_inverse__assoc
         own_joins__copy own_terms__copy share_terms__copy append_terms__rewrite scoped__assoc
+        add_owner__assoc association_readonly! check_writable__assoc eager_loaded__assoc? give_step_scope__assoc
+        join_step__assoc middle_values__assoc new_records__assoc owned__assoc owner_rows__assoc
+        scope_last_join__assoc take_step_scope__assoc
         check_preload__assoc give_scope__assoc joined_on__assoc joined__assoc? pushed_values__assoc take_scope__assoc
         second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
         third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
@@ -2202,6 +2208,7 @@ module Cybertrain
         counter_cache = false
         through_name = ""
         source_name = ""
+        source_type = ""
         polymorphic = false
         as_name = ""
         touch = ""
@@ -2272,12 +2279,13 @@ module Cybertrain
             end
 
             as_name = text
-          elsif key == "class_name"
+          elsif key == "class_name" || key == "source_type"
             unless (value.start_with?(":") || quoted_literal?(value)) && constant_name?(text)
-              raise Error, what + "class_name: takes a model name (got #{value})"
+              raise Error, what + "#{key}: takes a model name (got #{value})"
             end
 
-            class_name = text
+            class_name = text if key == "class_name"
+            source_type = text if key == "source_type"
           elsif key == "default"
             default_method = text
           elsif key == "inverse_of" && value == "false"
@@ -2308,6 +2316,7 @@ module Cybertrain
           raise Error, what + "an association named #{name} is already declared #{where}"
         end
         raise Error, what + "source: needs through:" if source_name != "" && through_name == ""
+        raise Error, what + "source_type: needs through:" if source_type != "" && through_name == ""
         if through_name != ""
           # A through association reads its key and class from the
           # associations it goes through (docs/design.md D93).
@@ -2336,7 +2345,7 @@ module Cybertrain
         info = AssociationInfo.new(file, kind.to_sym, name, class_name, foreign_key, dependent, optional, counter_cache,
                                    lineno)
         info.polymorphic!(polymorphic, as_name)
-        info.set_through(through_name, source_name)
+        info.set_through(through_name, source_name, source_type)
         info.set_touch(touch)
         info.set_keys(primary_key, foreign_type)
         info.set_inverse_of(inverse, inverse_use)

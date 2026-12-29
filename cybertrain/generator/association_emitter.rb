@@ -80,7 +80,8 @@ module Cybertrain
           inverse = back == "" ? "" : "    rel.association_inverse!(\"#{back}\")\n"
           # After the owner's keys, which `<<` writes and the scope's values
           # are not.
-          inverse += "    rel = rel.scoped__assoc(#{scope_call(plan)})\n" if plan.scoped__assoc?
+          inverse += "    rel = rel.scoped__assoc(#{scope_call(plan)})\n" if plan.scoped__assoc? && !plan.through?
+          inverse += read_only_line(plan) unless through || !plan.through?
           return "  def #{n}\n#{guard}    rel = #{rel}\n    rel.association_owner!(self, \"#{n}\", #{through})\n#{inverse}" \
                  "    return rel if @#{n}_preloaded.nil?\n\n    rel.preloaded(@#{n}_preloaded)\n  end\n"
         end
@@ -293,6 +294,8 @@ module Cybertrain
           return src
         end
         if plan.through?
+          return src << scoped_through_join(model, plan) if plan.scoped__assoc? || plan.source_type?
+
           via = "#{plan.through_path.via}.#{plan.through_path.source_assoc}"
           src << "      return #{model}Relation.join_path(rest == \"\" ? \"#{via}\" : \"#{via}.\" + rest, kind, joins, tables)\n"
           return src
@@ -315,6 +318,40 @@ module Cybertrain
         end
         src << "      joined = Cybertrain::Relation.add_join(joins, tables, kind, \"#{target}\", #{on})\n"
         src << "      return joined if rest == \"\"\n"
+        src << "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
+        src
+      end
+
+      # The lines of join_branch for a through with a scope of its own, whose
+      # conditions the last join gets, or with a source_type:, whose source
+      # cannot be joined by its name; as in Rails the type is a condition of
+      # the join of the table that has it. A comment names each join that no
+      # other association may share.
+      def self.scoped_through_join(model, plan)
+        return "      #{owner_scope_refused(model, plan)}\n" if plan.owner_scoped__assoc?
+
+        path = plan.through_path
+        name = "#{model}##{plan.name}"
+        typed = plan.source_type?
+        way = typed ? path.via : "#{path.via}.#{path.source_assoc}"
+        src = +"      unless Cybertrain::Relation.scope_joined__assoc?(joins, kind, \"#{name}\")\n"
+        src << "        before = joins.size\n"
+        src << "        #{model}Relation.join_path(\"#{way}\", kind, joins, tables)\n"
+        if typed
+          middle = path.via_plans[0].target_table
+          step = path.steps.last
+          on = join_on(step.step_table, step.step_key, middle, step.step_from)
+          src << "        Cybertrain::Relation.name_last_join__assoc(\"#{name}.#{path.via}\", \"#{middle}\", joins, " \
+                 "before#{types_on(step.from_types, middle).sub(" + ", ", ")})\n"
+          src << "        Cybertrain::Relation.add_join(joins, tables, kind, \"#{step.step_table}\", #{on})\n"
+        end
+        src << if plan.scoped__assoc?
+                 "        #{scope_call(plan)}.scope_last_join__assoc(\"#{name}\", joins, before)\n"
+               else
+                 "        Cybertrain::Relation.name_last_join__assoc(\"#{name}\", \"#{plan.target_table}\", joins, before)\n"
+               end
+        src << "      end\n"
+        src << "      return \"#{plan.target_table}\" if rest == \"\"\n"
         src << "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
         src
       end
@@ -422,8 +459,8 @@ module Cybertrain
       # 9). "" without associations (the base stub).
       #
       # An association whose keys are text (`primary_key:`) has a method of
-      # its own: the others' locals are typed by Integer keys. So has one
-      # with a scope, a local of its model's Relation.
+      # its own: the others' locals are typed by Integer keys. So have one
+      # with a scope and a through, whose Relation is a local.
       def self.emit_preload_association(model, table, plans, attachment_branches = "")
         return "" if plans.empty? && attachment_branches.empty?
 
@@ -451,14 +488,12 @@ module Cybertrain
         src
       end
 
-      def self.text_keys?(plan) = plan.through? ? plan.through_path.text? : plan.text_key?
-
-      def self.own_preload?(plan) = text_keys?(plan) || plan.scoped__assoc?
+      def self.own_preload?(plan) = plan.through? || plan.text_key? || plan.scoped__assoc?
 
       def self.own_preload(name) = "preload_#{name}__assoc"
 
       def self.preload_body(plan, owners)
-        return preload_each(plan, owners) if plan.owner_scoped__assoc?
+        return preload_each(plan, owners) if plan.needs_owner__assoc?
         return preload_through(plan, owners) if plan.through?
         return preload_polymorphic_parents(plan, owners) if plan.polymorphic?
 
@@ -631,112 +666,148 @@ module Cybertrain
       end
 
       # The `<Model>Relation` of a `has_many ..., through:` (docs/design.md
-      # D93): the target rows whose link column is IN the middle rows'
-      # link column for this record's key, one subquery, so it chains
-      # (where, order, count, includes) like any Relation and answers each
-      # target once. The record's key is its id, or for a belongs_to via
-      # its foreign key (nil matches no row).
+      # D93): the target's rows joined with every table on the way, for this
+      # record's key: its id, or for a belongs_to via its foreign key (nil
+      # matches no row). As in Rails a target comes once for each row that
+      # leads to it, and the conditions and the order may name those tables.
       def self.through_relation(plan)
         path = plan.through_path
-        owner = path.owner_key == "" ? "@id" : ivar_name(path.owner_key)
-        names = [plan.target_table, path.target_link, path.middle_link, path.middle_table, path.middle_key]
-        sql = "Cybertrain::Relation.through_sql(#{names.map { |name| "\"#{name}\"" }.join(", ")})"
-        "#{plan.model}Relation.new(\"#{plan.target_table}\").where_sql(#{sql}, [#{owner}])"
+        step = path.steps[0]
+        key = path.owner_key == "" ? "@id" : ivar_name(path.owner_key)
+        key = "#{key}.nil? ? Cybertrain::Cast.empty_array : #{key}" if step.from_null
+        way = "#{path.path_owner}Relation.#{through_method(plan)}#{path.owner_scoped? ? "(self)" : ""}"
+        "#{way}.owned__assoc(\"#{step.step_table}\", \"#{step.joined_as}\", \"#{step.step_key}\", #{key})"
       end
 
-      # The `when` body for a has_many through: the records' distinct keys
-      # (their ids, or a belongs_to via's non-nil foreign keys), the middle
-      # rows `where(middle_key: keys)` giving, per link value, the owners
-      # that reach it, then the targets `where(target_link: links)` in id
-      # order appended to each of their owners' Arrays (so every target
-      # once per owner, as the reader answers). A record without a key gets
-      # an empty Array. Two queries per chunk of at most variable_limit
-      # values; past one chunk of links the order is by id within each.
+      def self.through_method(plan) = "through_#{plan.name}__assoc"
+
+      # A class method of the owner's Relation for each through: the target's
+      # Relation joined with the tables on the way, the scopes met there
+      # taken (its own order first, then that of the table next to the
+      # target), without the condition on the owner's key. The reader and
+      # the preload add that.
+      def self.emit_throughs(plans)
+        src = +""
+        plans.each do |plan|
+          next unless plan.through?
+
+          path = plan.through_path
+          steps = path.steps
+          src << "  def self.#{through_method(plan)}#{path.owner_scoped? ? "(owner)" : ""}\n"
+          src << "    rel = #{plan.model}Relation.new(\"#{plan.target_table}\")\n"
+          i = steps.size - 1
+          while i > 0
+            on = step_on(steps[i], steps[i - 1])
+            on += types_on(steps[0].key_types, steps[0].joined_as) if i == 1
+            before = steps[i - 1]
+            src << "    rel.join_step__assoc(\"#{before.step_table}\", \"#{before.joined_as}\", #{on})\n"
+            i -= 1
+          end
+          i = steps.size - 1
+          while i >= 0
+            step = steps[i]
+            step.step_scopes.reverse_each do |scope|
+              call = "#{scope.scope_model}Relation.new(\"#{scope.scope_table}\").#{scope.scope_method}" \
+                     "#{scope.with_owner ? "(owner)" : ""}"
+              src << if i == steps.size - 1
+                       "    rel = rel.scoped__assoc(#{call})\n"
+                     else
+                       "    rel.take_step_scope__assoc(#{call}, \"#{step.joined_as}\")\n"
+                     end
+            end
+            i -= 1
+          end
+          src << "    rel\n  end\n\n"
+        end
+        src
+      end
+
+      # What the row of `step` is joined on with that of the table before it,
+      # as the join of a belongs_to has it, and the types of both.
+      def self.step_on(step, before)
+        on = if step.step_parent?
+               join_on(step.joined_as, step.step_key, before.joined_as, step.step_from)
+             else
+               join_on(before.joined_as, step.step_from, step.joined_as, step.step_key)
+             end
+        on + types_on(step.key_types, step.joined_as) + types_on(step.from_types, before.joined_as)
+      end
+
+      def self.join_on(table, column, other, other_column)
+        "Cybertrain::Relation.join_on(\"#{table}\", \"#{column}\", \"#{other}\", \"#{other_column}\")"
+      end
+
+      def self.types_on(types, table)
+        parts = types.map do |column, value|
+          " + Cybertrain::Relation.join_type(\"#{table}\", \"#{column}\", \"#{value}\")"
+        end
+        parts.join
+      end
+
+      # The `when` body for a has_many through: one query per chunk of the
+      # records' keys (their ids, or a belongs_to via's non-nil foreign
+      # keys), whose rows are the targets with the key they were reached by.
+      # Each record gets its rows' targets in the scope's order, else in
+      # that of the ids on the way, as Rails, which loads the tables one by
+      # one; a target met again is the same object. A record without a key
+      # gets an empty Array.
       def self.preload_through(plan, owners)
         path = plan.through_path
+        step = path.steps[0]
         model = plan.model
-        by_fk = path.owner_key != ""
+        by_key = path.owner_key != ""
         text = path.text?
         seed = key_seed(text)
-        owner = by_fk || text ? match_key(text, path.owner_key_null, path.owner_key_integer, by_fk ? "raw" : "records[i].id") : "records[i].id"
+        owner = "records[i].id"
+        owner = match_key(text, step.from_null, step.from_integer, "raw") if by_key
+        none = "Array.new(0) { #{model}.new }"
+        # A has_one's reader takes the first by its order, else by its id.
+        ways = plan.singular? ? [] : path.steps[0, path.steps.size - 1].select { |s| s.step_model != "" }
         src = +"      keys = Array.new(0) { #{seed} }\n"
-        src << "      loaded = Array.new(0) { #{model}.new }\n"
-        src << "      groups = { #{seed} => Array.new(0) { #{model}.new } }\n"
+        src << "      loaded = #{none}\n"
+        src << "      groups = { #{seed} => #{none} }\n"
         src << "      groups.delete(#{seed})\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        src << "        raw = records[i].#{reader_name(path.owner_key)}\n" if by_fk
+        src << "        raw = records[i].#{reader_name(path.owner_key)}\n" if by_key
         body = +"key = #{owner}\n"
         body << "unless groups.key?(key)\n"
-        body << "  groups[key] = Array.new(0) { #{model}.new }\n"
+        body << "  groups[key] = #{none}\n"
         body << "  keys << key\n"
         body << "end\n"
-        src << unless_nil("raw", by_fk && path.owner_key_null, body, 8)
+        src << unless_nil("raw", by_key && step.from_null, body, 8)
         src << "        i += 1\n"
         src << "      end\n"
-        src << "      links = { #{seed} => Array.new(0) { #{seed} } }\n"
-        src << "      links.delete(#{seed})\n"
-        src << "      targets = Array.new(0) { #{seed} }\n"
+        src << "      way = #{path.path_owner}Relation.#{through_method(plan)}\n"
+        src << "      way.check_preload__assoc(\"#{plan.name}\")\n" if path.scoped_steps?
+        chunk = path.scoped_steps? ? "chunk" : "step"
+        src << "      keys.clear if way.no_rows__sql?\n" if path.scoped_steps?
+        src << "      chunk = step - way.binds.size\n" if path.scoped_steps?
+        src << "      index = { 0 => #{model}.new }\n"
+        src << "      index.delete(0)\n"
+        src << "      once = eager_loaded__assoc?(\"#{plan.name}\")\n"
         src << "      start = 0\n"
         src << "      while start < keys.size\n"
-        src << "        middles = #{path.middle_model}Relation.new(\"#{path.middle_table}\")" \
-               ".where(#{path.middle_key}: keys[start, step]).to_a\n"
+        src << "        part = way.owned__assoc(\"#{step.step_table}\", \"#{step.joined_as}\", \"#{step.step_key}\", " \
+               "keys[start, #{chunk}])\n"
+        src << "        rows = part.owner_rows__assoc(\"#{step.joined_as}\", \"#{step.step_key}\", " \
+               "\"#{ways.map { |s| s.joined_as }.join(",")}\")\n"
+        src << "        part.new_records__assoc(rows, index).each { |rec| loaded << rec }\n"
         src << "        j = 0\n"
-        src << "        while j < middles.size\n"
-        src << "          raw_link = middles[j].#{reader_name(path.middle_link)}\n"
-        body = +"link = #{match_key(text, path.middle_link_null, path.middle_link_integer, "raw_link")}\n"
-        body << "owner = #{match_key(text, path.middle_key_null, path.middle_key_integer, "middles[j].#{reader_name(path.middle_key)}")}\n"
-        body << "unless links.key?(link)\n"
-        body << "  links[link] = Array.new(0) { #{seed} }\n"
-        body << "  targets << link\n"
-        body << "end\n"
-        body << "owners = links[link]\n"
-        body << "unless owners.nil?\n"
-        body << "  owners << owner unless owners.include?(owner)\n"
-        body << "end\n"
-        src << unless_nil("raw_link", path.middle_link_null, body, 10)
+        src << "        while j < rows.size\n"
+        src << "          list = groups[Cybertrain::Cast.#{text ? "str" : "int"}(rows[j][\"cybertrain_owner\"])]\n"
+        src << "          found = index[Cybertrain::Cast.int(rows[j][\"id\"])]\n"
+        src << "          list << found unless list.nil? || found.nil? || (once && list.include?(found))\n"
         src << "          j += 1\n"
         src << "        end\n"
-        src << "        start += step\n"
-        src << "      end\n"
-        src << "      start = 0\n"
-        src << "      while start < targets.size\n"
-        src << "        found = #{model}Relation.new(\"#{plan.target_table}\").where(#{path.target_link}: targets[start, step])" \
-               ".order(id: :asc).to_a\n"
-        src << "        j = 0\n"
-        src << "        while j < found.size\n"
-        src << "          loaded << found[j]\n"
-        src << "          raw_target = found[j].#{reader_name(path.target_link)}\n"
-        body = +"owners = links[#{match_key(text, path.target_link_null, path.target_link_integer, "raw_target")}]\n"
-        body << "unless owners.nil?\n"
-        body << "  k = 0\n"
-        body << "  while k < owners.size\n"
-        body << "    list = groups[owners[k]]\n"
-        body << "    list << found[j] unless list.nil?\n"
-        body << "    k += 1\n"
-        body << "  end\n"
-        body << "end\n"
-        src << unless_nil("raw_target", path.target_link_null, body, 10)
-        src << "          j += 1\n"
-        src << "        end\n"
-        src << "        start += step\n"
+        src << "        start += #{chunk}\n"
         src << "      end\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        if by_fk
-          src << "        raw = records[i].#{reader_name(path.owner_key)}\n"
-          if path.owner_key_null
-            src << "        if raw.nil?\n"
-            src << "          records[i].#{plan.name}_preload!(Array.new(0) { #{model}.new })\n"
-            src << "        else\n"
-            src << "          records[i].#{plan.name}_preload!(groups[#{owner}])\n"
-            src << "        end\n"
-          else
-            src << "        records[i].#{plan.name}_preload!(groups[#{owner}])\n"
-          end
-        else
-          src << "        records[i].#{plan.name}_preload!(groups[#{owner}])\n"
-        end
+        src << "        raw = records[i].#{reader_name(path.owner_key)}\n" if by_key
+        given = "groups[#{owner}]"
+        given = "raw.nil? ? #{none} : #{given}" if by_key && step.from_null
+        src << "        records[i].#{plan.name}_preload!(#{given})\n"
         src << "        i += 1\n"
         src << "      end\n"
         src << preload_nested_tail(plan, owners)
@@ -760,6 +831,25 @@ module Cybertrain
         return keyed_children(plan) unless plan.scoped__assoc?
 
         "#{keyed_children(plan)}.scoped__assoc(#{scope_call(plan)})"
+      end
+
+      # The line by which the reader refuses the writes of a through whose
+      # middle rows cannot be written, with Rails' reason.
+      def self.read_only_line(plan)
+        path = plan.through_path
+        via = path.via_plans[0]
+        source = path.via_plans[1]
+        nested = path.steps.size > 2
+        text = "Cannot modify association '#{path.path_owner}##{plan.name}' because "
+        text += if nested
+                  "it goes through more than one other association"
+                elsif source.kind == :belongs_to
+                  "no #{via.model} of :#{via.name} is found by both ids alone"
+                else
+                  "the source reflection class '#{plan.model}' is associated to '#{via.model}' via :#{source.kind}"
+                end
+        text += "; write #{via.model}##{source.name} or the rows between"
+        "    rel.association_readonly!(\"#{text}\", #{nested})\n"
       end
 
       # The scope of the association alone: a method of a new relation of the

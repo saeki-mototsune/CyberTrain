@@ -19,4 +19,23 @@ Cybertrain::Schema.define(version: "20261229000000") do |s|
     t.integer "stars", null: false, default: "0"
     t.integer "status", null: false, default: "0"
   end
+  s.create_table "tags" do |t|
+    t.string "name", null: false
+    t.boolean "hidden", null: false, default: "0"
+  end
+  s.create_table "taggings" do |t|
+    t.integer "post_id"
+    t.integer "tag_id"
+    t.boolean "active", null: false, default: "1"
+    t.integer "place", null: false, default: "0"
+  end
+  s.create_table "follows" do |t|
+    t.integer "follower_id", null: false
+    t.integer "followed_id", null: false
+  end
+  s.create_table "likes" do |t|
+    t.integer "user_id"
+    t.string "likeable_type"
+    t.integer "likeable_id"
+  end
 end

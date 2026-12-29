@@ -30,6 +30,19 @@ class UserRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "posts" then PostRelation.check_include_path(rest) unless rest == ""
     when "starred_posts" then PostRelation.check_include_path(rest) unless rest == ""
+    when "follows" then FollowRelation.check_include_path(rest) unless rest == ""
+    when "incoming" then FollowRelation.check_include_path(rest) unless rest == ""
+    when "likes" then LikeRelation.check_include_path(rest) unless rest == ""
+    when "comments_on" then CommentRelation.check_include_path(rest) unless rest == ""
+    when "best_on" then CommentRelation.check_include_path(rest) unless rest == ""
+    when "tags" then TagRelation.check_include_path(rest) unless rest == ""
+    when "active_tags" then TagRelation.check_include_path(rest) unless rest == ""
+    when "followed" then UserRelation.check_include_path(rest) unless rest == ""
+    when "followed_posts" then PostRelation.check_include_path(rest) unless rest == ""
+    when "followed_further" then UserRelation.check_include_path(rest) unless rest == ""
+    when "followers" then UserRelation.check_include_path(rest) unless rest == ""
+    when "liked_posts" then PostRelation.check_include_path(rest) unless rest == ""
+    when "liked_long" then PostRelation.check_include_path(rest) unless rest == ""
     else raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for User"
     end
     nil
@@ -39,6 +52,19 @@ class UserRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "posts" then add_include(:posts)
     when "starred_posts" then add_include(:starred_posts)
+    when "follows" then add_include(:follows)
+    when "incoming" then add_include(:incoming)
+    when "likes" then add_include(:likes)
+    when "comments_on" then add_include(:comments_on)
+    when "best_on" then add_include(:best_on)
+    when "tags" then add_include(:tags)
+    when "active_tags" then add_include(:active_tags)
+    when "followed" then add_include(:followed)
+    when "followed_posts" then add_include(:followed_posts)
+    when "followed_further" then add_include(:followed_further)
+    when "followers" then add_include(:followers)
+    when "liked_posts" then add_include(:liked_posts)
+    when "liked_long" then add_include(:liked_long)
     end
     add_nested_include(path) if path.include?(".")
     nil
@@ -55,15 +81,144 @@ class UserRelation < Cybertrain::Relation
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "posts", PostRelation.new("posts").starred_posts_of_user__assoc.joined_on__assoc("User#starred_posts", Cybertrain::Relation.join_on("posts", "user_id", "users", "id")))
       return joined if rest == ""
       return PostRelation.join_path(rest, kind, joins, tables)
+    when "follows"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "follows", Cybertrain::Relation.join_on("follows", "follower_id", "users", "id"))
+      return joined if rest == ""
+      return FollowRelation.join_path(rest, kind, joins, tables)
+    when "incoming"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "follows", Cybertrain::Relation.join_on("follows", "followed_id", "users", "id"))
+      return joined if rest == ""
+      return FollowRelation.join_path(rest, kind, joins, tables)
+    when "likes"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "likes", Cybertrain::Relation.join_on("likes", "user_id", "users", "id"))
+      return joined if rest == ""
+      return LikeRelation.join_path(rest, kind, joins, tables)
+    when "comments_on"
+      return UserRelation.join_path(rest == "" ? "posts.comments" : "posts.comments." + rest, kind, joins, tables)
+    when "best_on"
+      return UserRelation.join_path(rest == "" ? "posts.best" : "posts.best." + rest, kind, joins, tables)
+    when "tags"
+      return UserRelation.join_path(rest == "" ? "posts.tags" : "posts.tags." + rest, kind, joins, tables)
+    when "active_tags"
+      return UserRelation.join_path(rest == "" ? "posts.active_tags" : "posts.active_tags." + rest, kind, joins, tables)
+    when "followed"
+      return UserRelation.join_path(rest == "" ? "follows.followed" : "follows.followed." + rest, kind, joins, tables)
+    when "followed_posts"
+      return UserRelation.join_path(rest == "" ? "followed.posts" : "followed.posts." + rest, kind, joins, tables)
+    when "followed_further"
+      return UserRelation.join_path(rest == "" ? "followed.followed" : "followed.followed." + rest, kind, joins, tables)
+    when "followers"
+      return UserRelation.join_path(rest == "" ? "incoming.follower" : "incoming.follower." + rest, kind, joins, tables)
+    when "liked_posts"
+      unless Cybertrain::Relation.scope_joined__assoc?(joins, kind, "User#liked_posts")
+        before = joins.size
+        UserRelation.join_path("likes", kind, joins, tables)
+        Cybertrain::Relation.name_last_join__assoc("User#liked_posts.likes", "likes", joins, before, Cybertrain::Relation.join_type("likes", "likeable_type", "Post"))
+        Cybertrain::Relation.add_join(joins, tables, kind, "posts", Cybertrain::Relation.join_on("posts", "id", "likes", "likeable_id"))
+        Cybertrain::Relation.name_last_join__assoc("User#liked_posts", "posts", joins, before)
+      end
+      return "posts" if rest == ""
+      return PostRelation.join_path(rest, kind, joins, tables)
+    when "liked_long"
+      unless Cybertrain::Relation.scope_joined__assoc?(joins, kind, "User#liked_long")
+        before = joins.size
+        UserRelation.join_path("likes", kind, joins, tables)
+        Cybertrain::Relation.name_last_join__assoc("User#liked_long.likes", "likes", joins, before, Cybertrain::Relation.join_type("likes", "likeable_type", "Post"))
+        Cybertrain::Relation.add_join(joins, tables, kind, "posts", Cybertrain::Relation.join_on("posts", "id", "likes", "likeable_id"))
+        PostRelation.new("posts").liked_long_of_user__assoc.scope_last_join__assoc("User#liked_long", joins, before)
+      end
+      return "posts" if rest == ""
+      return PostRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for User"
     end
     ""
+  end
+
+  def self.through_comments_on__assoc
+    rel = CommentRelation.new("comments")
+    rel.join_step__assoc("posts", "posts", Cybertrain::Relation.join_on("posts", "id", "comments", "post_id"))
+    rel
+  end
+
+  def self.through_best_on__assoc
+    rel = CommentRelation.new("comments")
+    rel.join_step__assoc("posts", "posts", Cybertrain::Relation.join_on("posts", "id", "comments", "post_id"))
+    rel = rel.scoped__assoc(CommentRelation.new("comments").best_of_post__assoc)
+    rel
+  end
+
+  def self.through_tags__assoc
+    rel = TagRelation.new("tags")
+    rel.join_step__assoc("taggings", "taggings", Cybertrain::Relation.join_on("tags", "id", "taggings", "tag_id"))
+    rel.join_step__assoc("posts", "posts", Cybertrain::Relation.join_on("posts", "id", "taggings", "post_id"))
+    rel
+  end
+
+  def self.through_active_tags__assoc
+    rel = TagRelation.new("tags")
+    rel.join_step__assoc("taggings", "taggings", Cybertrain::Relation.join_on("tags", "id", "taggings", "tag_id"))
+    rel.join_step__assoc("posts", "posts", Cybertrain::Relation.join_on("posts", "id", "taggings", "post_id"))
+    rel.take_step_scope__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc, "taggings")
+    rel
+  end
+
+  def self.through_followed__assoc
+    rel = UserRelation.new("users")
+    rel.join_step__assoc("follows", "follows", Cybertrain::Relation.join_on("users", "id", "follows", "followed_id"))
+    rel
+  end
+
+  def self.through_followed_posts__assoc
+    rel = PostRelation.new("posts")
+    rel.join_step__assoc("users", "users", Cybertrain::Relation.join_on("users", "id", "posts", "user_id"))
+    rel.join_step__assoc("follows", "follows", Cybertrain::Relation.join_on("users", "id", "follows", "followed_id"))
+    rel
+  end
+
+  def self.through_followed_further__assoc
+    rel = UserRelation.new("users")
+    rel.join_step__assoc("follows", "follows", Cybertrain::Relation.join_on("users", "id", "follows", "followed_id"))
+    rel.join_step__assoc("users", "followed_followed_further", Cybertrain::Relation.join_on("followed_followed_further", "id", "follows", "follower_id"))
+    rel.join_step__assoc("follows", "follows_followed_further", Cybertrain::Relation.join_on("followed_followed_further", "id", "follows_followed_further", "followed_id"))
+    rel
+  end
+
+  def self.through_followers__assoc
+    rel = UserRelation.new("users")
+    rel.join_step__assoc("follows", "follows", Cybertrain::Relation.join_on("users", "id", "follows", "follower_id"))
+    rel
+  end
+
+  def self.through_liked_posts__assoc
+    rel = PostRelation.new("posts")
+    rel.join_step__assoc("likes", "likes", Cybertrain::Relation.join_on("posts", "id", "likes", "likeable_id") + Cybertrain::Relation.join_type("likes", "likeable_type", "Post"))
+    rel
+  end
+
+  def self.through_liked_long__assoc
+    rel = PostRelation.new("posts")
+    rel.join_step__assoc("likes", "likes", Cybertrain::Relation.join_on("posts", "id", "likes", "likeable_id") + Cybertrain::Relation.join_type("likes", "likeable_type", "Post"))
+    rel = rel.scoped__assoc(PostRelation.new("posts").liked_long_of_user__assoc)
+    rel
   end
 
   def association_table__where(name)
     case name
     when "posts" then "posts"
     when "starred_posts" then "posts"
+    when "follows" then "follows"
+    when "incoming" then "follows"
+    when "likes" then "likes"
+    when "comments_on" then "comments"
+    when "best_on" then "comments"
+    when "tags" then "tags"
+    when "active_tags" then "tags"
+    when "followed" then "users"
+    when "followed_posts" then "posts"
+    when "followed_further" then "users"
+    when "followers" then "users"
+    when "liked_posts" then "posts"
+    when "liked_long" then "posts"
     else super
     end
   end
@@ -115,6 +270,132 @@ class UserRelation < Cybertrain::Relation
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     when :starred_posts
       preload_starred_posts__assoc(records, step)
+    when :follows
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { Follow.new }
+      groups = { 0 => Array.new(0) { Follow.new } }
+      groups.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        groups[records[i].id] = Array.new(0) { Follow.new }
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = FollowRelation.new("follows").where(follower_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = found[j].follower_id
+          list = groups[key]
+          unless list.nil?
+            list << found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].follows_preload!(groups[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("follows")
+      FollowRelation.new("follows").preload_nested(loaded, subs) unless subs.empty?
+    when :incoming
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { Follow.new }
+      groups = { 0 => Array.new(0) { Follow.new } }
+      groups.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        groups[records[i].id] = Array.new(0) { Follow.new }
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = FollowRelation.new("follows").where(followed_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = found[j].followed_id
+          list = groups[key]
+          unless list.nil?
+            list << found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].incoming_preload!(groups[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("incoming")
+      FollowRelation.new("follows").preload_nested(loaded, subs) unless subs.empty?
+    when :likes
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { Like.new }
+      groups = { 0 => Array.new(0) { Like.new } }
+      groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        groups[records[i].id] = Array.new(0) { Like.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = LikeRelation.new("likes").where(user_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = Cybertrain::Cast.int(found[j].user_id)
+          list = groups[key]
+          unless list.nil?
+            found[j].user_preload!(firsts[key])
+            list << found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].likes_preload!(groups[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("likes")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "user", "likes")
+      UserRelation.new("users").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "user")
+      LikeRelation.new("likes").preload_nested(loaded, subs) unless subs.empty?
+    when :comments_on
+      preload_comments_on__assoc(records, step)
+    when :best_on
+      preload_best_on__assoc(records, step)
+    when :tags
+      preload_tags__assoc(records, step)
+    when :active_tags
+      preload_active_tags__assoc(records, step)
+    when :followed
+      preload_followed__assoc(records, step)
+    when :followed_posts
+      preload_followed_posts__assoc(records, step)
+    when :followed_further
+      preload_followed_further__assoc(records, step)
+    when :followers
+      preload_followers__assoc(records, step)
+    when :liked_posts
+      preload_liked_posts__assoc(records, step)
+    when :liked_long
+      preload_liked_long__assoc(records, step)
     end
     nil
   end
@@ -158,6 +439,435 @@ class UserRelation < Cybertrain::Relation
     nil
   end
 
+  def preload_comments_on__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Comment.new }
+    groups = { 0 => Array.new(0) { Comment.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Comment.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_comments_on__assoc
+    index = { 0 => Comment.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("comments_on")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("posts", "posts", "user_id", keys[start, step])
+      rows = part.owner_rows__assoc("posts", "user_id", "posts")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].comments_on_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("comments_on")
+    CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_best_on__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Comment.new }
+    groups = { 0 => Array.new(0) { Comment.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Comment.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_best_on__assoc
+    way.check_preload__assoc("best_on")
+    keys.clear if way.no_rows__sql?
+    chunk = step - way.binds.size
+    index = { 0 => Comment.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("best_on")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("posts", "posts", "user_id", keys[start, chunk])
+      rows = part.owner_rows__assoc("posts", "user_id", "posts")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += chunk
+    end
+    i = 0
+    while i < records.size
+      records[i].best_on_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("best_on")
+    CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_tags__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Tag.new }
+    groups = { 0 => Array.new(0) { Tag.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Tag.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_tags__assoc
+    index = { 0 => Tag.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("tags")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("posts", "posts", "user_id", keys[start, step])
+      rows = part.owner_rows__assoc("posts", "user_id", "posts,taggings")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].tags_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("tags")
+    TagRelation.new("tags").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_active_tags__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Tag.new }
+    groups = { 0 => Array.new(0) { Tag.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Tag.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_active_tags__assoc
+    way.check_preload__assoc("active_tags")
+    keys.clear if way.no_rows__sql?
+    chunk = step - way.binds.size
+    index = { 0 => Tag.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("active_tags")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("posts", "posts", "user_id", keys[start, chunk])
+      rows = part.owner_rows__assoc("posts", "user_id", "posts,taggings")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += chunk
+    end
+    i = 0
+    while i < records.size
+      records[i].active_tags_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("active_tags")
+    TagRelation.new("tags").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_followed__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { User.new }
+    groups = { 0 => Array.new(0) { User.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { User.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_followed__assoc
+    index = { 0 => User.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("followed")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("follows", "follows", "follower_id", keys[start, step])
+      rows = part.owner_rows__assoc("follows", "follower_id", "follows")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].followed_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("followed")
+    UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_followed_posts__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Post.new }
+    groups = { 0 => Array.new(0) { Post.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Post.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_followed_posts__assoc
+    index = { 0 => Post.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("followed_posts")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("follows", "follows", "follower_id", keys[start, step])
+      rows = part.owner_rows__assoc("follows", "follower_id", "follows,users")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].followed_posts_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("followed_posts")
+    PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_followed_further__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { User.new }
+    groups = { 0 => Array.new(0) { User.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { User.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_followed_further__assoc
+    index = { 0 => User.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("followed_further")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("follows", "follows_followed_further", "follower_id", keys[start, step])
+      rows = part.owner_rows__assoc("follows_followed_further", "follower_id", "follows_followed_further,followed_followed_further,follows")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].followed_further_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("followed_further")
+    UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_followers__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { User.new }
+    groups = { 0 => Array.new(0) { User.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { User.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_followers__assoc
+    index = { 0 => User.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("followers")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("follows", "follows", "followed_id", keys[start, step])
+      rows = part.owner_rows__assoc("follows", "followed_id", "follows")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].followers_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("followers")
+    UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_liked_posts__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Post.new }
+    groups = { 0 => Array.new(0) { Post.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Post.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_liked_posts__assoc
+    index = { 0 => Post.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("liked_posts")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("likes", "likes", "user_id", keys[start, step])
+      rows = part.owner_rows__assoc("likes", "user_id", "likes")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].liked_posts_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("liked_posts")
+    PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_liked_long__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Post.new }
+    groups = { 0 => Array.new(0) { Post.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Post.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = UserRelation.through_liked_long__assoc
+    way.check_preload__assoc("liked_long")
+    keys.clear if way.no_rows__sql?
+    chunk = step - way.binds.size
+    index = { 0 => Post.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("liked_long")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("likes", "likes", "user_id", keys[start, chunk])
+      rows = part.owner_rows__assoc("likes", "user_id", "likes")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += chunk
+    end
+    i = 0
+    while i < records.size
+      records[i].liked_long_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("liked_long")
+    PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
   def active_user_of_post__assoc = (where(active: true))
 end
 Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
@@ -196,6 +906,35 @@ class User < ApplicationRecord
     @active__saved_was = @active__was
     @posts_preloaded = nil
     @starred_posts_preloaded = nil
+    @follows_preloaded = nil
+    @incoming_preloaded = nil
+    @likes_preloaded = nil
+    @comments_on_preloaded = nil
+    @best_on_preloaded = nil
+    @tags_preloaded = nil
+    @active_tags_preloaded = nil
+    @followed_preloaded = nil
+    @followed_posts_preloaded = nil
+    @followed_further_preloaded = nil
+    @followers_preloaded = nil
+    @liked_posts_preloaded = nil
+    @liked_long_preloaded = nil
+    @followed__ids_pending = Array.new(0) { 0 }
+    @followed__ids_replace = false
+    @followed__ids_undone = nil
+    @followed__ids_undone_replace = false
+    @followers__ids_pending = Array.new(0) { 0 }
+    @followers__ids_replace = false
+    @followers__ids_undone = nil
+    @followers__ids_undone_replace = false
+    @liked_posts__ids_pending = Array.new(0) { 0 }
+    @liked_posts__ids_replace = false
+    @liked_posts__ids_undone = nil
+    @liked_posts__ids_undone_replace = false
+    @liked_long__ids_pending = Array.new(0) { 0 }
+    @liked_long__ids_replace = false
+    @liked_long__ids_undone = nil
+    @liked_long__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -209,6 +948,35 @@ class User < ApplicationRecord
     @active__saved_was = @active__was
     @posts_preloaded = nil
     @starred_posts_preloaded = nil
+    @follows_preloaded = nil
+    @incoming_preloaded = nil
+    @likes_preloaded = nil
+    @comments_on_preloaded = nil
+    @best_on_preloaded = nil
+    @tags_preloaded = nil
+    @active_tags_preloaded = nil
+    @followed_preloaded = nil
+    @followed_posts_preloaded = nil
+    @followed_further_preloaded = nil
+    @followers_preloaded = nil
+    @liked_posts_preloaded = nil
+    @liked_long_preloaded = nil
+    @followed__ids_pending = Array.new(0) { 0 }
+    @followed__ids_replace = false
+    @followed__ids_undone = nil
+    @followed__ids_undone_replace = false
+    @followers__ids_pending = Array.new(0) { 0 }
+    @followers__ids_replace = false
+    @followers__ids_undone = nil
+    @followers__ids_undone_replace = false
+    @liked_posts__ids_pending = Array.new(0) { 0 }
+    @liked_posts__ids_replace = false
+    @liked_posts__ids_undone = nil
+    @liked_posts__ids_undone_replace = false
+    @liked_long__ids_pending = Array.new(0) { 0 }
+    @liked_long__ids_replace = false
+    @liked_long__ids_undone = nil
+    @liked_long__ids_undone_replace = false
     nil
   end
 
@@ -242,6 +1010,10 @@ class User < ApplicationRecord
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :active then @active = Cybertrain::Cast.bool(value)
+    when :followed_ids then assign_followed_ids__assoc(value)
+    when :follower_ids then assign_follower_ids__assoc(value)
+    when :liked_post_ids then assign_liked_post_ids__assoc(value)
+    when :liked_long_ids then assign_liked_long_ids__assoc(value)
     else unknown_attribute__write!(name)
     end
     nil
@@ -445,9 +1217,208 @@ class User < ApplicationRecord
     nil
   end
 
+  def follows
+    rel = FollowRelation.new("follows").where(follower_id: @id)
+    rel.association_owner!(self, "follows", false)
+    return rel if @follows_preloaded.nil?
+
+    rel.preloaded(@follows_preloaded)
+  end
+
+  def follows_preload!(records)
+    @follows_preloaded = records
+    nil
+  end
+
+  def incoming
+    rel = FollowRelation.new("follows").where(followed_id: @id)
+    rel.association_owner!(self, "incoming", false)
+    return rel if @incoming_preloaded.nil?
+
+    rel.preloaded(@incoming_preloaded)
+  end
+
+  def incoming_preload!(records)
+    @incoming_preloaded = records
+    nil
+  end
+
+  def likes
+    rel = LikeRelation.new("likes").where(user_id: @id)
+    rel.association_owner!(self, "likes", false)
+    rel.association_inverse!("user")
+    return rel if @likes_preloaded.nil?
+
+    rel.preloaded(@likes_preloaded)
+  end
+
+  def likes_preload!(records)
+    @likes_preloaded = records
+    nil
+  end
+
+  # has_many :comments_on, through: :posts, source: :comments (Post#comments)
+  def comments_on
+    rel = UserRelation.through_comments_on__assoc.owned__assoc("posts", "posts", "user_id", @id)
+    rel.association_owner!(self, "comments_on", false)
+    rel.association_readonly!("Cannot modify association 'User#comments_on' because the source reflection class 'Comment' is associated to 'Post' via :has_many; write Post#comments or the rows between", false)
+    return rel if @comments_on_preloaded.nil?
+
+    rel.preloaded(@comments_on_preloaded)
+  end
+
+  def comments_on_preload!(records)
+    @comments_on_preloaded = records
+    nil
+  end
+
+  # has_many :best_on, through: :posts, source: :best (Post#best)
+  def best_on
+    rel = UserRelation.through_best_on__assoc.owned__assoc("posts", "posts", "user_id", @id)
+    rel.association_owner!(self, "best_on", false)
+    rel.association_readonly!("Cannot modify association 'User#best_on' because the source reflection class 'Comment' is associated to 'Post' via :has_many; write Post#best or the rows between", false)
+    return rel if @best_on_preloaded.nil?
+
+    rel.preloaded(@best_on_preloaded)
+  end
+
+  def best_on_preload!(records)
+    @best_on_preloaded = records
+    nil
+  end
+
+  # has_many :tags, through: :posts, source: :tags (Post#tags)
+  def tags
+    rel = UserRelation.through_tags__assoc.owned__assoc("posts", "posts", "user_id", @id)
+    rel.association_owner!(self, "tags", false)
+    rel.association_readonly!("Cannot modify association 'User#tags' because it goes through more than one other association; write Post#tags or the rows between", true)
+    return rel if @tags_preloaded.nil?
+
+    rel.preloaded(@tags_preloaded)
+  end
+
+  def tags_preload!(records)
+    @tags_preloaded = records
+    nil
+  end
+
+  # has_many :active_tags, through: :posts, source: :active_tags (Post#active_tags)
+  def active_tags
+    rel = UserRelation.through_active_tags__assoc.owned__assoc("posts", "posts", "user_id", @id)
+    rel.association_owner!(self, "active_tags", false)
+    rel.association_readonly!("Cannot modify association 'User#active_tags' because it goes through more than one other association; write Post#active_tags or the rows between", true)
+    return rel if @active_tags_preloaded.nil?
+
+    rel.preloaded(@active_tags_preloaded)
+  end
+
+  def active_tags_preload!(records)
+    @active_tags_preloaded = records
+    nil
+  end
+
+  # has_many :followed, through: :follows, source: :followed (Follow#followed)
+  def followed
+    rel = UserRelation.through_followed__assoc.owned__assoc("follows", "follows", "follower_id", @id)
+    rel.association_owner!(self, "followed", true)
+    return rel if @followed_preloaded.nil?
+
+    rel.preloaded(@followed_preloaded)
+  end
+
+  def followed_preload!(records)
+    @followed_preloaded = records
+    nil
+  end
+
+  # has_many :followed_posts, through: :followed, source: :posts (User#posts)
+  def followed_posts
+    rel = UserRelation.through_followed_posts__assoc.owned__assoc("follows", "follows", "follower_id", @id)
+    rel.association_owner!(self, "followed_posts", false)
+    rel.association_readonly!("Cannot modify association 'User#followed_posts' because it goes through more than one other association; write User#posts or the rows between", true)
+    return rel if @followed_posts_preloaded.nil?
+
+    rel.preloaded(@followed_posts_preloaded)
+  end
+
+  def followed_posts_preload!(records)
+    @followed_posts_preloaded = records
+    nil
+  end
+
+  # has_many :followed_further, through: :followed, source: :followed (User#followed)
+  def followed_further
+    rel = UserRelation.through_followed_further__assoc.owned__assoc("follows", "follows_followed_further", "follower_id", @id)
+    rel.association_owner!(self, "followed_further", false)
+    rel.association_readonly!("Cannot modify association 'User#followed_further' because it goes through more than one other association; write User#followed or the rows between", true)
+    return rel if @followed_further_preloaded.nil?
+
+    rel.preloaded(@followed_further_preloaded)
+  end
+
+  def followed_further_preload!(records)
+    @followed_further_preloaded = records
+    nil
+  end
+
+  # has_many :followers, through: :incoming, source: :follower (Follow#follower)
+  def followers
+    rel = UserRelation.through_followers__assoc.owned__assoc("follows", "follows", "followed_id", @id)
+    rel.association_owner!(self, "followers", true)
+    return rel if @followers_preloaded.nil?
+
+    rel.preloaded(@followers_preloaded)
+  end
+
+  def followers_preload!(records)
+    @followers_preloaded = records
+    nil
+  end
+
+  # has_many :liked_posts, through: :likes, source: :likeable (Like#likeable)
+  def liked_posts
+    rel = UserRelation.through_liked_posts__assoc.owned__assoc("likes", "likes", "user_id", @id)
+    rel.association_owner!(self, "liked_posts", true)
+    return rel if @liked_posts_preloaded.nil?
+
+    rel.preloaded(@liked_posts_preloaded)
+  end
+
+  def liked_posts_preload!(records)
+    @liked_posts_preloaded = records
+    nil
+  end
+
+  # has_many :liked_long, through: :likes, source: :likeable (Like#likeable)
+  def liked_long
+    rel = UserRelation.through_liked_long__assoc.owned__assoc("likes", "likes", "user_id", @id)
+    rel.association_owner!(self, "liked_long", true)
+    return rel if @liked_long_preloaded.nil?
+
+    rel.preloaded(@liked_long_preloaded)
+  end
+
+  def liked_long_preload!(records)
+    @liked_long_preloaded = records
+    nil
+  end
+
   def reset_association_caches
     @posts_preloaded = nil
     @starred_posts_preloaded = nil
+    @follows_preloaded = nil
+    @incoming_preloaded = nil
+    @likes_preloaded = nil
+    @comments_on_preloaded = nil
+    @best_on_preloaded = nil
+    @tags_preloaded = nil
+    @active_tags_preloaded = nil
+    @followed_preloaded = nil
+    @followed_posts_preloaded = nil
+    @followed_further_preloaded = nil
+    @followers_preloaded = nil
+    @liked_posts_preloaded = nil
+    @liked_long_preloaded = nil
     nil
   end
 
@@ -455,6 +1426,19 @@ class User < ApplicationRecord
     case name
     when :posts then self.posts.to_a
     when :starred_posts then self.starred_posts.to_a
+    when :follows then self.follows.to_a
+    when :incoming then self.incoming.to_a
+    when :likes then self.likes.to_a
+    when :comments_on then self.comments_on.to_a
+    when :best_on then self.best_on.to_a
+    when :tags then self.tags.to_a
+    when :active_tags then self.active_tags.to_a
+    when :followed then self.followed.to_a
+    when :followed_posts then self.followed_posts.to_a
+    when :followed_further then self.followed_further.to_a
+    when :followers then self.followers.to_a
+    when :liked_posts then self.liked_posts.to_a
+    when :liked_long then self.liked_long.to_a
     else nil
     end
   end
@@ -464,7 +1448,7 @@ class User < ApplicationRecord
   def attribute_or_method?(name)
     case name
     when :id, :name, :active then true
-    when :posts, :starred_posts then true
+    when :posts, :starred_posts, :follows, :incoming, :likes, :comments_on, :best_on, :tags, :active_tags, :followed, :followed_posts, :followed_further, :followers, :liked_posts, :liked_long then true
     else false
     end
   end
@@ -491,6 +1475,224 @@ class User < ApplicationRecord
 
   def starred_post_ids = self.starred_posts.ids
 
+  def follow_ids = self.follows.ids
+
+  def incoming_ids = self.incoming.ids
+
+  def like_ids = self.likes.ids
+
+  def followed_ids
+    return @followed__ids_pending.dup if @id == 0 || @followed__ids_replace
+
+    self.followed.ids
+  end
+
+  def followed_ids=(value)
+    assign_followed_ids__assoc(value)
+  end
+
+  def assign_followed_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @followed__ids_pending = wanted
+      @followed__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_followed__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_followed__assoc(wanted) }
+    end
+    nil
+  end
+
+  def replace_followed__assoc(wanted)
+    current = FollowRelation.new("follows").where(follower_id: @id).pluck_int(:followed_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    FollowRelation.new("follows").where(follower_id: @id).where(followed_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_followed__assoc(x) unless current.include?(x) }
+    @followed_preloaded = nil
+    nil
+  end
+
+  def add_followed__assoc(id)
+    row = Follow.new
+    row.write_attribute(:follower_id, @id)
+    row.write_attribute(:followed_id, id)
+    row.save!
+    @followed_preloaded = nil
+    nil
+  end
+
+  def follower_ids
+    return @followers__ids_pending.dup if @id == 0 || @followers__ids_replace
+
+    self.followers.ids
+  end
+
+  def follower_ids=(value)
+    assign_follower_ids__assoc(value)
+  end
+
+  def assign_follower_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @followers__ids_pending = wanted
+      @followers__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_followers__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_followers__assoc(wanted) }
+    end
+    nil
+  end
+
+  def replace_followers__assoc(wanted)
+    current = FollowRelation.new("follows").where(followed_id: @id).pluck_int(:follower_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    FollowRelation.new("follows").where(followed_id: @id).where(follower_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_followers__assoc(x) unless current.include?(x) }
+    @followers_preloaded = nil
+    nil
+  end
+
+  def add_followers__assoc(id)
+    row = Follow.new
+    row.write_attribute(:followed_id, @id)
+    row.write_attribute(:follower_id, id)
+    row.save!
+    @followers_preloaded = nil
+    nil
+  end
+
+  def liked_post_ids
+    return @liked_posts__ids_pending.dup if @id == 0 || @liked_posts__ids_replace
+
+    self.liked_posts.ids
+  end
+
+  def liked_post_ids=(value)
+    assign_liked_post_ids__assoc(value)
+  end
+
+  def assign_liked_post_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @liked_posts__ids_pending = wanted
+      @liked_posts__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_liked_posts__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_liked_posts__assoc(wanted) }
+    end
+    nil
+  end
+
+  def middle_liked_posts__assoc
+    LikeRelation.new("likes").where(user_id: @id).where(likeable_type: "Post")
+  end
+
+  def replace_liked_posts__assoc(wanted)
+    current = middle_liked_posts__assoc.pluck_int(:likeable_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    middle_liked_posts__assoc.where(likeable_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_liked_posts__assoc(x) unless current.include?(x) }
+    @liked_posts_preloaded = nil
+    nil
+  end
+
+  def add_liked_posts__assoc(id)
+    row = middle_liked_posts__assoc.build
+    row.write_attribute(:likeable_id, id)
+    row.save!
+    @liked_posts_preloaded = nil
+    nil
+  end
+
+  def liked_long_ids
+    return @liked_long__ids_pending.dup if @id == 0 || @liked_long__ids_replace
+
+    self.liked_long.ids
+  end
+
+  def liked_long_ids=(value)
+    assign_liked_long_ids__assoc(value)
+  end
+
+  def assign_liked_long_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @liked_long__ids_pending = wanted
+      @liked_long__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_liked_long__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_liked_long__assoc(wanted) }
+    end
+    nil
+  end
+
+  def middle_liked_long__assoc
+    LikeRelation.new("likes").where(user_id: @id).where(likeable_type: "Post")
+      .where(PostRelation.new("posts").liked_long_of_user__assoc.middle_values__assoc("likes"))
+  end
+
+  def replace_liked_long__assoc(wanted)
+    @liked_long_preloaded = nil
+    current = self.liked_long.ids
+    gone = current.select { |x| !wanted.include?(x) }
+    middle_liked_long__assoc.where(likeable_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_liked_long__assoc(x) unless current.include?(x) }
+    @liked_long_preloaded = nil
+    nil
+  end
+
+  def add_liked_long__assoc(id)
+    row = middle_liked_long__assoc.build
+    row.write_attribute(:likeable_id, id)
+    row.save!
+    @liked_long_preloaded = nil
+    nil
+  end
+
+  def collection_add__assoc(name, id)
+    case name
+    when "followed"
+      if @id == 0
+        @followed__ids_pending << id unless @followed__ids_pending.include?(id)
+      else
+        add_followed__assoc(id)
+      end
+    when "followers"
+      if @id == 0
+        @followers__ids_pending << id unless @followers__ids_pending.include?(id)
+      else
+        add_followers__assoc(id)
+      end
+    when "liked_posts"
+      if @id == 0
+        @liked_posts__ids_pending << id unless @liked_posts__ids_pending.include?(id)
+      else
+        add_liked_posts__assoc(id)
+      end
+    when "liked_long"
+      if @id == 0
+        @liked_long__ids_pending << id unless @liked_long__ids_pending.include?(id)
+      else
+        add_liked_long__assoc(id)
+      end
+    else
+      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    end
+    nil
+  end
+
   def collection_delete__assoc(name, id)
     case name
     when "posts"
@@ -499,9 +1701,126 @@ class User < ApplicationRecord
     when "starred_posts"
       PostRelation.new("posts").where(user_id: @id).scoped__assoc(PostRelation.new("posts").starred_posts_of_user__assoc).where(id: id).update_all(user_id: nil)
       @starred_posts_preloaded = nil
+    when "follows"
+      FollowRelation.new("follows").where(follower_id: @id).where(id: id).update_all(follower_id: nil)
+      @follows_preloaded = nil
+    when "incoming"
+      FollowRelation.new("follows").where(followed_id: @id).where(id: id).update_all(followed_id: nil)
+      @incoming_preloaded = nil
+    when "likes"
+      LikeRelation.new("likes").where(user_id: @id).where(id: id).update_all(user_id: nil)
+      @likes_preloaded = nil
+    when "followed"
+      if @id == 0
+        @followed__ids_pending.delete(id)
+      else
+        FollowRelation.new("follows").where(follower_id: @id).where(followed_id: id).delete_all
+      end
+      @followed_preloaded = nil
+    when "followers"
+      if @id == 0
+        @followers__ids_pending.delete(id)
+      else
+        FollowRelation.new("follows").where(followed_id: @id).where(follower_id: id).delete_all
+      end
+      @followers_preloaded = nil
+    when "liked_posts"
+      if @id == 0
+        @liked_posts__ids_pending.delete(id)
+      else
+        middle_liked_posts__assoc.where(likeable_id: id).delete_all
+      end
+      @liked_posts_preloaded = nil
+    when "liked_long"
+      if @id == 0
+        @liked_long__ids_pending.delete(id)
+      else
+        middle_liked_long__assoc.where(likeable_id: id).delete_all
+      end
+      @liked_long_preloaded = nil
     else
       raise ArgumentError, "#{model_name} cannot delete from #{name}"
     end
+    nil
+  end
+
+  def collections_pending__assoc?
+    @followed__ids_replace || !@followed__ids_pending.empty? || @followers__ids_replace || !@followers__ids_pending.empty? || @liked_posts__ids_replace || !@liked_posts__ids_pending.empty? || @liked_long__ids_replace || !@liked_long__ids_pending.empty?
+  end
+
+  def save_collections__assoc
+    if @followed__ids_replace
+      replace_followed__assoc(@followed__ids_pending)
+    else
+      @followed__ids_pending.each { |x| add_followed__assoc(x) }
+    end
+    if tracked__transaction?
+      @followed__ids_undone = @followed__ids_undone.nil? ? @followed__ids_pending : @followed__ids_undone + @followed__ids_pending
+      @followed__ids_undone_replace = true if @followed__ids_replace
+    end
+    @followed__ids_pending = Array.new(0) { 0 }
+    @followed__ids_replace = false
+    if @followers__ids_replace
+      replace_followers__assoc(@followers__ids_pending)
+    else
+      @followers__ids_pending.each { |x| add_followers__assoc(x) }
+    end
+    if tracked__transaction?
+      @followers__ids_undone = @followers__ids_undone.nil? ? @followers__ids_pending : @followers__ids_undone + @followers__ids_pending
+      @followers__ids_undone_replace = true if @followers__ids_replace
+    end
+    @followers__ids_pending = Array.new(0) { 0 }
+    @followers__ids_replace = false
+    if @liked_posts__ids_replace
+      replace_liked_posts__assoc(@liked_posts__ids_pending)
+    else
+      @liked_posts__ids_pending.each { |x| add_liked_posts__assoc(x) }
+    end
+    if tracked__transaction?
+      @liked_posts__ids_undone = @liked_posts__ids_undone.nil? ? @liked_posts__ids_pending : @liked_posts__ids_undone + @liked_posts__ids_pending
+      @liked_posts__ids_undone_replace = true if @liked_posts__ids_replace
+    end
+    @liked_posts__ids_pending = Array.new(0) { 0 }
+    @liked_posts__ids_replace = false
+    if @liked_long__ids_replace
+      replace_liked_long__assoc(@liked_long__ids_pending)
+    else
+      @liked_long__ids_pending.each { |x| add_liked_long__assoc(x) }
+    end
+    if tracked__transaction?
+      @liked_long__ids_undone = @liked_long__ids_undone.nil? ? @liked_long__ids_pending : @liked_long__ids_undone + @liked_long__ids_pending
+      @liked_long__ids_undone_replace = true if @liked_long__ids_replace
+    end
+    @liked_long__ids_pending = Array.new(0) { 0 }
+    @liked_long__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @followed__ids_undone.nil?
+      @followed__ids_pending = @followed__ids_undone + @followed__ids_pending unless committed
+      @followed__ids_replace = true if @followed__ids_undone_replace && !committed
+    end
+    @followed__ids_undone = nil
+    @followed__ids_undone_replace = false
+    unless @followers__ids_undone.nil?
+      @followers__ids_pending = @followers__ids_undone + @followers__ids_pending unless committed
+      @followers__ids_replace = true if @followers__ids_undone_replace && !committed
+    end
+    @followers__ids_undone = nil
+    @followers__ids_undone_replace = false
+    unless @liked_posts__ids_undone.nil?
+      @liked_posts__ids_pending = @liked_posts__ids_undone + @liked_posts__ids_pending unless committed
+      @liked_posts__ids_replace = true if @liked_posts__ids_undone_replace && !committed
+    end
+    @liked_posts__ids_undone = nil
+    @liked_posts__ids_undone_replace = false
+    unless @liked_long__ids_undone.nil?
+      @liked_long__ids_pending = @liked_long__ids_undone + @liked_long__ids_pending unless committed
+      @liked_long__ids_replace = true if @liked_long__ids_undone_replace && !committed
+    end
+    @liked_long__ids_undone = nil
+    @liked_long__ids_undone_replace = false
     nil
   end
 

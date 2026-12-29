@@ -1,0 +1,11 @@
+ok   the scope of the association between holds, with its order; so do that of the source and its own
+ok   includes answers what the readers do, in one statement; one for each record when a scope takes it
+ok   eager_load has each record once, as in Rails
+ok   joins and where.missing take the scopes; a scope with the record is refused
+ok   a through over a through, on either side
+ok   source_type: reads one model of a polymorphic source
+ok   the order, the conditions and pluck may name the table between
+ok   what is written there gets the values of the scopes, and only their rows are taken away
+ok   a through with source_type: or as: writes the type
+ok   a through whose rows between cannot be written is only read: nothing is saved
+10 tests, 82 assertions, 0 failures

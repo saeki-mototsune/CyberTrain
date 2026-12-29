@@ -204,8 +204,10 @@ test "primary_key: through an association, both ways, and what keeps the record"
   assert_equal ["x"], site.visits.map { |v| v.agent.to_s }
   assert_equal [], other.visits.to_a.map { |v| v.agent.to_s }
   assert_equal [["x"], []], Site.includes(:visits).order(:id).map { |s| s.visits.map { |v| v.agent.to_s } }
-  assert_equal [site.id], ada.sites.ids
-  assert_equal [site.id], User.where(id: ada.id).includes(:sites).to_a[0].sites.map { |s| s.id }
+  # One for each of the two pages, as in Rails.
+  assert_equal [site.id, site.id], ada.sites.ids
+  assert_equal [site.id], ada.sites.distinct.ids
+  assert_equal [site.id, site.id], User.where(id: ada.id).includes(:sites).to_a[0].sites.map { |s| s.id }
   assert_equal [ada.id], User.joins(:sites).distinct.ids
   # The pages are let go before the visits are asked for, so none is left.
   assert Site.find(site.id).destroy

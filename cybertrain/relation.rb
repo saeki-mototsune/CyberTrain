@@ -158,6 +158,9 @@ module Cybertrain
       @owner_keys = NO_VALUES
       # The values of an association's scope, which `<<` does not write.
       @scope_values = NO_VALUES
+      # Why a through cannot be written, "" when it can.
+      @readonly_reason = ""
+      @readonly_nested = false
       # keyset_page (D196): whether the relation is narrowed to one already.
       @keyset_paged = false
     end
@@ -1934,15 +1937,6 @@ module Cybertrain
     # adapter's Cybertrain::DB::Dialect.quote_ident.
     def self.quote_ident(name)
       Cybertrain::DB::Dialect.quote_ident(name)
-    end
-
-    # The condition of a `has_many ..., through:` reader (docs/design.md
-    # D93): `target`'s rows whose `target_link` is a `middle_link` of the
-    # `middle` rows whose `middle_key` is the bind.
-    # @return [String]
-    def self.through_sql(target, target_link, middle_link, middle, middle_key)
-      "#{quote_ident(target)}.#{quote_ident(target_link)} IN (SELECT #{quote_ident(middle_link)} FROM " \
-        "#{quote_ident(middle)} WHERE #{quote_ident(middle_key)} = ?)"
     end
 
     # --- LIKE, pluck, aggregates and increment (issue #74) ------------------

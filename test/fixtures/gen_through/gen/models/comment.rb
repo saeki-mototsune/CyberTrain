@@ -61,6 +61,18 @@ class CommentRelation < Cybertrain::Relation
     ""
   end
 
+  def self.through_thread_comments__assoc
+    rel = CommentRelation.new("comments")
+    rel.join_step__assoc("posts", "posts", Cybertrain::Relation.join_on("posts", "id", "comments", "post_id"))
+    rel
+  end
+
+  def self.through_writers__assoc
+    rel = AuthorRelation.new("authors")
+    rel.join_step__assoc("posts", "posts", Cybertrain::Relation.join_on("authors", "id", "posts", "author_id"))
+    rel
+  end
+
   def association_key__where(name)
     case name
     when "post" then "post_id"
@@ -132,140 +144,98 @@ class CommentRelation < Cybertrain::Relation
       subs = nested_include_paths("post")
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     when :thread_comments
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { Comment.new }
-      groups = { 0 => Array.new(0) { Comment.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        raw = records[i].post_id
-        key = raw
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { Comment.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = PostRelation.new("posts").where(id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].id
-          link = raw_link
-          owner = middles[j].id
-          unless links.key?(link)
-            links[link] = Array.new(0) { 0 }
-            targets << link
-          end
-          owners = links[link]
-          unless owners.nil?
-            owners << owner unless owners.include?(owner)
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = CommentRelation.new("comments").where(post_id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].post_id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        raw = records[i].post_id
-        records[i].thread_comments_preload!(groups[raw])
-        i += 1
-      end
-      subs = nested_include_paths("thread_comments")
-      CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
+      preload_thread_comments__assoc(records, step)
     when :writers
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { Author.new }
-      groups = { 0 => Array.new(0) { Author.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        raw = records[i].post_id
-        key = raw
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { Author.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = PostRelation.new("posts").where(id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].author_id
-          unless raw_link.nil?
-            link = Cybertrain::Cast.int(raw_link)
-            owner = middles[j].id
-            unless links.key?(link)
-              links[link] = Array.new(0) { 0 }
-              targets << link
-            end
-            owners = links[link]
-            unless owners.nil?
-              owners << owner unless owners.include?(owner)
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = AuthorRelation.new("authors").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        raw = records[i].post_id
-        records[i].writers_preload!(groups[raw])
-        i += 1
-      end
-      subs = nested_include_paths("writers")
-      AuthorRelation.new("authors").preload_nested(loaded, subs) unless subs.empty?
+      preload_writers__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_thread_comments__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Comment.new }
+    groups = { 0 => Array.new(0) { Comment.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      raw = records[i].post_id
+      key = raw
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Comment.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = CommentRelation.through_thread_comments__assoc
+    index = { 0 => Comment.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("thread_comments")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("posts", "posts", "id", keys[start, step])
+      rows = part.owner_rows__assoc("posts", "id", "posts")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      raw = records[i].post_id
+      records[i].thread_comments_preload!(groups[raw])
+      i += 1
+    end
+    subs = nested_include_paths("thread_comments")
+    CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
+  def preload_writers__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Author.new }
+    groups = { 0 => Array.new(0) { Author.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      raw = records[i].post_id
+      key = raw
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Author.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = CommentRelation.through_writers__assoc
+    index = { 0 => Author.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("writers")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("posts", "posts", "id", keys[start, step])
+      rows = part.owner_rows__assoc("posts", "id", "posts")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      raw = records[i].post_id
+      records[i].writers_preload!(groups[raw])
+      i += 1
+    end
+    subs = nested_include_paths("writers")
+    AuthorRelation.new("authors").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end
@@ -562,8 +532,9 @@ class Comment < Cybertrain::Model
   # has_many :thread_comments, through: :post, source: :comments (Post#comments)
   def thread_comments
     require_attribute!("post_id")
-    rel = CommentRelation.new("comments").where_sql(Cybertrain::Relation.through_sql("comments", "post_id", "id", "posts", "id"), [@post_id])
+    rel = CommentRelation.through_thread_comments__assoc.owned__assoc("posts", "posts", "id", @post_id)
     rel.association_owner!(self, "thread_comments", false)
+    rel.association_readonly!("Cannot modify association 'Comment#thread_comments' because the source reflection class 'Comment' is associated to 'Post' via :has_many; write Post#comments or the rows between", false)
     return rel if @thread_comments_preloaded.nil?
 
     rel.preloaded(@thread_comments_preloaded)
@@ -577,8 +548,9 @@ class Comment < Cybertrain::Model
   # has_many :writers, through: :post, source: :author (Post#author)
   def writers
     require_attribute!("post_id")
-    rel = AuthorRelation.new("authors").where_sql(Cybertrain::Relation.through_sql("authors", "id", "author_id", "posts", "id"), [@post_id])
+    rel = CommentRelation.through_writers__assoc.owned__assoc("posts", "posts", "id", @post_id)
     rel.association_owner!(self, "writers", false)
+    rel.association_readonly!("Cannot modify association 'Comment#writers' because no Post of :post is found by both ids alone; write Post#author or the rows between", false)
     return rel if @writers_preloaded.nil?
 
     rel.preloaded(@writers_preloaded)

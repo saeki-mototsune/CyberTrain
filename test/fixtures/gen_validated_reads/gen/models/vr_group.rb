@@ -69,6 +69,12 @@ class VrGroupRelation < Cybertrain::Relation
     ""
   end
 
+  def self.through_vr_people__assoc
+    rel = VrPersonRelation.new("vr_people")
+    rel.join_step__assoc("vr_members", "vr_members", Cybertrain::Relation.join_on("vr_people", "id", "vr_members", "vr_person_id"))
+    rel
+  end
+
   def association_table__where(name)
     case name
     when "vr_members" then "vr_members"
@@ -204,72 +210,50 @@ class VrGroupRelation < Cybertrain::Relation
       subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrCardRelation.new("vr_cards").preload_nested(loaded, subs) unless subs.empty?
     when :vr_people
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { VrPerson.new }
-      groups = { 0 => Array.new(0) { VrPerson.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { VrPerson.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = VrMemberRelation.new("vr_members").where(vr_group_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].vr_person_id
-          unless raw_link.nil?
-            link = Cybertrain::Cast.int(raw_link)
-            owner = Cybertrain::Cast.int(middles[j].vr_group_id)
-            unless links.key?(link)
-              links[link] = Array.new(0) { 0 }
-              targets << link
-            end
-            owners = links[link]
-            unless owners.nil?
-              owners << owner unless owners.include?(owner)
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = VrPersonRelation.new("vr_people").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].vr_people_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("vr_people")
-      VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
+      preload_vr_people__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_vr_people__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { VrPerson.new }
+    groups = { 0 => Array.new(0) { VrPerson.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { VrPerson.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = VrGroupRelation.through_vr_people__assoc
+    index = { 0 => VrPerson.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("vr_people")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step])
+      rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].vr_people_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("vr_people")
+    VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end
@@ -676,7 +660,7 @@ class VrGroup < ApplicationRecord
 
   # has_many :vr_people, through: :vr_members, source: :vr_person (VrMember#vr_person)
   def vr_people
-    rel = VrPersonRelation.new("vr_people").where_sql(Cybertrain::Relation.through_sql("vr_people", "id", "vr_person_id", "vr_members", "vr_group_id"), [@id])
+    rel = VrGroupRelation.through_vr_people__assoc.owned__assoc("vr_members", "vr_members", "vr_group_id", @id)
     rel.association_owner!(self, "vr_people", true)
     return rel if @vr_people_preloaded.nil?
 
@@ -1262,72 +1246,50 @@ class VrClubRelation < Cybertrain::Relation
       subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrCardRelation.new("vr_cards").preload_nested(loaded, subs) unless subs.empty?
     when :vr_people
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { VrPerson.new }
-      groups = { 0 => Array.new(0) { VrPerson.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { VrPerson.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = VrMemberRelation.new("vr_members").where(vr_group_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].vr_person_id
-          unless raw_link.nil?
-            link = Cybertrain::Cast.int(raw_link)
-            owner = Cybertrain::Cast.int(middles[j].vr_group_id)
-            unless links.key?(link)
-              links[link] = Array.new(0) { 0 }
-              targets << link
-            end
-            owners = links[link]
-            unless owners.nil?
-              owners << owner unless owners.include?(owner)
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = VrPersonRelation.new("vr_people").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].vr_people_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("vr_people")
-      VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
+      preload_vr_people__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_vr_people__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { VrPerson.new }
+    groups = { 0 => Array.new(0) { VrPerson.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { VrPerson.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = VrGroupRelation.through_vr_people__assoc
+    index = { 0 => VrPerson.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("vr_people")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step])
+      rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].vr_people_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("vr_people")
+    VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end
@@ -1615,72 +1577,50 @@ class VrGangRelation < Cybertrain::Relation
       subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrCardRelation.new("vr_cards").preload_nested(loaded, subs) unless subs.empty?
     when :vr_people
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { VrPerson.new }
-      groups = { 0 => Array.new(0) { VrPerson.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { VrPerson.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = VrMemberRelation.new("vr_members").where(vr_group_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].vr_person_id
-          unless raw_link.nil?
-            link = Cybertrain::Cast.int(raw_link)
-            owner = Cybertrain::Cast.int(middles[j].vr_group_id)
-            unless links.key?(link)
-              links[link] = Array.new(0) { 0 }
-              targets << link
-            end
-            owners = links[link]
-            unless owners.nil?
-              owners << owner unless owners.include?(owner)
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = VrPersonRelation.new("vr_people").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].vr_people_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("vr_people")
-      VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
+      preload_vr_people__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_vr_people__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { VrPerson.new }
+    groups = { 0 => Array.new(0) { VrPerson.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { VrPerson.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = VrGroupRelation.through_vr_people__assoc
+    index = { 0 => VrPerson.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("vr_people")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step])
+      rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].vr_people_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("vr_people")
+    VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end

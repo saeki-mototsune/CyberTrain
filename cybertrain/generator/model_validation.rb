@@ -91,6 +91,12 @@ module Cybertrain
 
       def owner_scoped__assoc? = @declaration.owner_scoped__assoc?
 
+      # Whether what it reads takes this record: its scope, or one that a
+      # through meets.
+      def needs_owner__assoc? = through? ? @through_path.owner_scoped? : owner_scoped__assoc?
+
+      def source_type? = @declaration.source_type != ""
+
       # The method of the target's Relation that is the scope
       # (ModelValidation.give_association_scopes), "" without one.
       attr_reader :scope_method
@@ -206,85 +212,161 @@ module Cybertrain
       end
     end
 
+    # A table on the way of a through (ThroughPath): its rows whose
+    # `step_key` is the `step_from` of the table before it, the owner's for
+    # the first. `step_name` is the association that leads here,
+    # `step_model` its class ("" for the join table of a
+    # has_and_belongs_to_many). `joined_as` is the table's name, or an alias
+    # when the way comes through one table twice. Each column comes with
+    # whether it is nullable and an integer, for the casts of a preload.
+    class ThroughStep
+      attr_reader :step_name, :step_model, :step_table, :joined_as, :step_key, :key_null, :key_integer, :step_from,
+                  :from_null, :from_integer, :key_types, :from_types, :step_scopes
+
+      def initialize(name, model, table)
+        @step_name = name
+        @step_model = model
+        @step_table = table
+        @joined_as = table
+        @step_key = "id"
+        @key_null = false
+        @key_integer = true
+        @step_from = "id"
+        @from_null = false
+        @from_integer = true
+        @parent = false
+        @key_types = Array.new(0) { ["", ""] }
+        @from_types = Array.new(0) { ["", ""] }
+        @step_scopes = Array.new(0) { ThroughScope.new("", "", "", false) }
+      end
+
+      def set_step_key(column, null, integer)
+        @step_key = column
+        @key_null = null
+        @key_integer = integer
+        nil
+      end
+
+      def set_step_from(column, null, integer)
+        @step_from = column
+        @from_null = null
+        @from_integer = integer
+        nil
+      end
+
+      # Whether this table is the parent: the table before holds the key.
+      def step_parent? = @parent
+
+      def step_parent!
+        @parent = true
+        nil
+      end
+
+      # Whether its keys are matched as text: one of the two columns of a
+      # `primary_key:` holds no integers.
+      def step_text? = (@parent ? @step_key : @step_from) != "id" && !(@key_integer && @from_integer)
+
+      def step_scope?(owner) = @step_scopes.any? { |scope| scope.with_owner == owner }
+
+      # The same step in another way.
+      def step_copy
+        step = ThroughStep.new(@step_name, @step_model, @step_table)
+        step.set_step_key(@step_key, @key_null, @key_integer)
+        step.set_step_from(@step_from, @from_null, @from_integer)
+        step.step_parent! if @parent
+        @key_types.each { |type| step.key_types << type }
+        @from_types.each { |type| step.from_types << type }
+        @step_scopes.each { |scope| step.step_scopes << scope }
+        step
+      end
+
+      def join_as(name)
+        @joined_as = name
+        nil
+      end
+    end
+
+    # The scope of an association on the way, a method of the Relation of
+    # `scope_model`; `with_owner` when it takes the record that has the
+    # through.
+    class ThroughScope
+      attr_reader :scope_model, :scope_table, :scope_method, :with_owner
+
+      def initialize(model, table, method, with_owner)
+        @scope_model = model
+        @scope_table = table
+        @scope_method = method
+        @with_owner = with_owner
+      end
+    end
+
     # How a `has_many :x, through: :via` reaches its records (docs/design.md
-    # D93): the owner's key (`owner_key`, "" for its id: `via` is a has_many
-    # or has_one; else the foreign key a belongs_to `via` reads, or the
-    # `primary_key:` of a has_many or has_one), matched
-    # against `middle_key` on `middle_table` (the via's foreign key, or "id"),
-    # whose `middle_link` column (the source belongs_to's foreign key, or
-    # "id") is matched against `target_link` on the target table ("id", or
-    # the source has_many's foreign key). Each column comes with whether it
-    # is nullable and an integer, for the casts the preload writes.
+    # D93): `via_plans` are the association `via` of the model and the one of
+    # the middle model that it reads (`source_assoc`); `steps` every table on
+    # the way, the last the target's own. One of the two that is a through
+    # itself brings all its steps. `path_owner` is the model that has it.
     class ThroughPath
-      attr_reader :active, :via, :source_assoc, :middle_model, :middle_table, :owner_key, :owner_key_null,
-                  :owner_key_integer, :middle_key, :middle_key_null, :middle_key_integer, :middle_link,
-                  :middle_link_null, :middle_link_integer, :target_link, :target_link_null, :target_link_integer
+      attr_reader :via_plans, :steps, :path_owner
 
-      def initialize(via, source_assoc, middle_model, middle_table)
-        @active = via != ""
-        @via = via
-        @source_assoc = source_assoc
-        @middle_model = middle_model
-        @middle_table = middle_table
-        @owner_key = ""
-        @owner_key_null = false
-        @owner_key_integer = true
-        @middle_key = "id"
-        @middle_key_null = false
-        @middle_key_integer = true
-        @middle_link = "id"
-        @middle_link_null = false
-        @middle_link_integer = true
-        @target_link = "id"
-        @target_link_null = false
-        @target_link_integer = true
-        @text = false
+      def initialize(owner, via_plans, steps)
+        @path_owner = owner
+        @via_plans = via_plans
+        @steps = steps
       end
 
-      def self.none = ThroughPath.new("", "", "", "")
-
-      # Whether its keys are matched as text: a `primary_key:` is on the way
-      # and one of the columns holds no integers.
-      def text? = @text
-
-      def match_text!
-        @text = true
-        nil
+      def self.none
+        plans = Array.new(0) do
+          AssociationPlan.new(:has_many, "", "", "", "", false, false, :none, false, false, "", false,
+                              Array.new(0) { "" })
+        end
+        ThroughPath.new("", plans, Array.new(0) { ThroughStep.new("", "", "") })
       end
 
-      # A belongs_to via: the owner's foreign key, matched against the
-      # middle's id.
-      def set_owner_key(column, null, integer)
-        @owner_key = column
-        @owner_key_null = null
-        @owner_key_integer = integer
-        nil
-      end
+      def active = !@steps.empty?
 
-      # A has_many / has_one via: the middle's foreign key, matched against
-      # the owner's id.
-      def set_middle_key(column, null, integer)
-        @middle_key = column
-        @middle_key_null = null
-        @middle_key_integer = integer
-        nil
-      end
+      def via = @via_plans[0].name
 
-      # A belongs_to source: the middle's foreign key, matched against the
-      # target's id.
-      def set_middle_link(column, null, integer)
-        @middle_link = column
-        @middle_link_null = null
-        @middle_link_integer = integer
-        nil
-      end
+      def source_assoc = @via_plans[1].name
 
-      # A has_many / has_one source: the target's foreign key, matched
-      # against the middle's id.
-      def set_target_link(column, null, integer)
-        @target_link = column
-        @target_link_null = null
-        @target_link_integer = integer
+      # The owner's column that the first step is found by, "" for its id.
+      def owner_key = @steps[0].step_from == "id" ? "" : @steps[0].step_from
+
+      # Whether the owner's key is matched as text.
+      def text? = @steps[0].step_text?
+
+      # Of a way of two steps, by which rows of the middle are written: the
+      # model and the table, its column for the owner and the one for the
+      # target.
+      def middle_model = @steps[0].step_model
+
+      def middle_table = @steps[0].step_table
+
+      def middle_key = @steps[0].step_key
+
+      def middle_link = @steps[1].step_from
+
+      def scoped_steps? = @steps.any? { |step| !step.step_scopes.empty? }
+
+      # Whether a scope on the way takes the owner.
+      def owner_scoped? = @steps.any? { |step| step.step_scope?(true) }
+
+      # Gives each table a name of its own, the target's first, as Rails.
+      def name_tables(name)
+        used = [@steps.last.step_table]
+        i = @steps.size - 2
+        while i >= 0
+          step = @steps[i]
+          as = step.step_table
+          as = "#{step.step_name}_#{name}" if used.include?(as)
+          n = 2
+          while used.include?(as)
+            as = "#{step.step_name}_#{name}_#{n}"
+            n += 1
+          end
+          used << as
+          step.join_as(as)
+          i -= 1
+        end
         nil
       end
     end
@@ -2446,43 +2528,35 @@ module Cybertrain
         end
         return plans unless resolve_through
 
-        direct = plans.size
-        throughs.each { |a| plans << through_plan(definition, infos, places, a, plans, direct, throughs) }
+        direct = no_plans
+        plans.each { |plan| direct << plan }
+        throughs.each { |a| plans << through_plan(definition, infos, places, table, a, direct, Array.new(0) { "" }) }
         plans
       end
 
       # A `has_many :x, through: :via, source: :y` (docs/design.md D93),
-      # resolved against this model's first `direct` plans (`via`) and the
-      # middle model's (the source: `source:`, else the singular or the
-      # plural of `x`). One level: neither may be a through itself. The plan
-      # is a has_many over the source's model, with no foreign key of its
-      # own (declared_key? never matches it); its path says how to read it.
-      def self.through_plan(definition, infos, places, a, plans, direct, throughs)
+      # resolved against this model's associations (`via`) and the middle
+      # model's (the source: `source:`, else the singular or the plural of
+      # `x`), either of which may be a through itself. `direct` are this
+      # model's plans without the throughs, `seen` the throughs that led
+      # here. The plan is a has_many over the source's model, with no
+      # foreign key of its own (declared_key? never matches it); its path
+      # says how to read it.
+      def self.through_plan(definition, infos, places, table, a, direct, seen)
         at = "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: "
-        raise ModelScan::Error, at + "a scope with through: is not supported" if a.scoped__assoc?
-
-        throughs.each do |t|
-          next unless t.name == a.through_name
-
-          raise ModelScan::Error,
-            at + "through: :#{a.through_name} is itself a through association; only one level is " \
-                                       "supported"
+        model = ModelNaming.model_class_name(table.name)
+        way = seen + ["#{model}##{a.name}"]
+        if seen.include?(way.last)
+          raise ModelScan::Error, at + "it goes through itself (#{way.join(", ")}); name another association in " \
+                                       "through: or source:"
         end
-        # Index sentinels, not a nil local (NOTES rule 11).
-        at_via = -1
-        i = 0
-        while i < direct
-          at_via = i if at_via < 0 && plans[i].name == a.through_name
-          i += 1
-        end
-        raise ModelScan::Error, at + "through: :#{a.through_name} is not an association of this model" if at_via < 0
+        found = association_named(definition, infos, places, table, [a.through_name], direct, way)
+        raise ModelScan::Error, at + "through: :#{a.through_name} is not an association of this model" if found.empty?
 
-        via = plans[at_via]
-        # A polymorphic pair (D94) needs its type column in the subquery
-        # and a source_type: to name the target; neither is there.
-        if via.type_column != ""
-          raise ModelScan::Error, at + "through: :#{a.through_name} is a polymorphic association (D94); a through " \
-                                       "over one is not supported"
+        via = found[0]
+        if via.polymorphic?
+          raise ModelScan::Error, at + "through: :#{a.through_name} is a polymorphic belongs_to, whose records are of " \
+                                       "several models; go through an association of each"
         end
         middle = table_for_model(definition, via.model)
         if middle.nil?
@@ -2496,57 +2570,106 @@ module Cybertrain
           candidates << Inflector.singularize(a.name)
           candidates << a.name unless candidates.include?(a.name)
         end
-        associations_for(via.model, infos).each do |m|
-          next unless m.through_name != "" && candidates.include?(m.name)
-
-          raise ModelScan::Error, at + "the source #{via.model}##{m.name} is itself a through association; only one " \
-                                       "level is supported"
-        end
-        middle_plans = plans_of(middle, definition, infos, places, false)
-        at_source = -1
-        i = 0
-        while i < middle_plans.size
-          at_source = i if at_source < 0 && candidates.include?(middle_plans[i].name)
-          i += 1
-        end
-        if at_source < 0
+        found = association_named(definition, infos, places, middle, candidates,
+                                  plans_of(middle, definition, infos, places, false), way)
+        if found.empty?
           raise ModelScan::Error, at + "#{via.model} has no association #{candidates.join(" or ")} to read; set source:"
         end
 
-        source = middle_plans[at_source]
-        if source.type_column != ""
-          raise ModelScan::Error, at + "the source #{via.model}##{source.name} is a polymorphic association (D94); a " \
-                                       "through over one is not supported"
+        source = found[0]
+        target_model = source.model
+        target_table = source.target_table
+        if source.polymorphic?
+          if a.source_type == ""
+            raise ModelScan::Error, at + "the source #{via.model}##{source.name} is a polymorphic association; name the " \
+                                         "model to read with source_type:"
+          end
+          target = table_for_model(definition, a.source_type)
+          raise ModelScan::Error, at + "source_type: #{a.source_type} is not a model" if target.nil?
+
+          target_model = a.source_type
+          target_table = target.name
+        elsif a.source_type != ""
+          raise ModelScan::Error, at + "source_type: the source #{via.model}##{source.name} is not polymorphic; remove it"
         end
-        if a.class_name != "" && a.class_name != source.model
-          raise ModelScan::Error, at + "class_name: the source #{via.model}##{source.name} is a #{source.model}; " \
+        if a.class_name != "" && a.class_name != target_model
+          raise ModelScan::Error, at + "class_name: the source #{via.model}##{source.name} is a #{target_model}; " \
                                        "remove class_name: or set source:"
         end
-        path = ThroughPath.new(via.name, source.name, via.model, middle.name)
-        if via.kind == :belongs_to
-          path.set_owner_key(via.foreign_key, via.fk_null, via.fk_integer)
-          path.set_middle_key(via.primary_key, via.pk_null, via.pk_integer)
-        else
-          path.set_owner_key(via.primary_key, via.pk_null, via.pk_integer) unless via.primary_key == "id"
-          path.set_middle_key(via.foreign_key, via.fk_null, via.fk_integer)
+        steps = steps_of(via)
+        steps_of(source).each do |step|
+          if step.step_scope?(true)
+            raise ModelScan::Error, at + "the scope of the source #{via.model}##{source.name} takes the #{via.model} it " \
+                                         "is read from, and a through has only the #{model}; name a source without one"
+          end
+          steps << step
         end
-        if source.kind == :belongs_to
-          path.set_middle_link(source.foreign_key, source.fk_null, source.fk_integer)
-          path.set_target_link(source.primary_key, source.pk_null, source.pk_integer)
-        else
-          path.set_middle_link(source.primary_key, source.pk_null, source.pk_integer)
-          path.set_target_link(source.foreign_key, source.fk_null, source.fk_integer)
+        if a.source_type != ""
+          steps.pop
+          steps << source_type_step(source, target_model, target_table)
         end
-        path.match_text! if via.text_key? || source.text_key?
+        steps.last.step_scopes << through_scope(a, target_model, target_table, table) if a.scoped__assoc?
+        path = ThroughPath.new(model, [via, source], steps)
+        path.name_tables(a.name)
         notes = Array.new(0) { "" }
         notes << "# has_many :#{a.name}, through: :#{via.name}, source: :#{source.name} (#{via.model}##{source.name})"
         notes << ModelNaming.shadow_note("has_many reader", a.name) if Ident.shadowing_column?(a.name)
-        plan = AssociationPlan.new(:has_many, a.name, source.model, source.target_table, "", false, true, a.dependent,
+        plan = AssociationPlan.new(:has_many, a.name, target_model, target_table, "", false, true, a.dependent,
                                    true, false, "", true, notes)
         plan.set_through_path(path)
         plan.singular! if a.kind == :has_one
         plan.set_declaration(a)
+        plan.set_scope_method(scope_method_of(a, table))
         plan
+      end
+
+      # The plan of the first of `names` that is an association of the table's
+      # model, in an Array, empty for none: one of `direct`, its plans
+      # without the throughs, or a through.
+      def self.association_named(definition, infos, places, table, names, direct, way)
+        names.each do |name|
+          direct.each { |plan| return [plan] if plan.name == name }
+          associations_for(ModelNaming.model_class_name(table.name), infos).each do |a|
+            next unless a.through_name != "" && a.name == name
+
+            return [through_plan(definition, infos, places, table, a, direct, way)]
+          end
+        end
+        no_plans
+      end
+
+      # The steps of a through that go by this association.
+      def self.steps_of(plan)
+        return plan.through_path.steps.map { |step| step.step_copy } if plan.through?
+
+        step = ThroughStep.new(plan.name, plan.model, plan.target_table)
+        if plan.kind == :belongs_to
+          step.step_parent!
+          step.set_step_key(plan.primary_key, plan.pk_null, plan.pk_integer)
+          step.set_step_from(plan.foreign_key, plan.fk_null, plan.fk_integer)
+        else
+          step.set_step_key(plan.foreign_key, plan.fk_null, plan.fk_integer)
+          step.set_step_from(plan.primary_key, plan.pk_null, plan.pk_integer)
+          step.key_types << [plan.type_column, plan.type_value] if plan.type_value != ""
+        end
+        if plan.scoped__assoc?
+          step.step_scopes << ThroughScope.new(plan.model, plan.target_table, plan.scope_method,
+                                               plan.owner_scoped__assoc?)
+        end
+        [step]
+      end
+
+      # The step from a polymorphic belongs_to to the model of `source_type:`.
+      def self.source_type_step(source, model, table)
+        step = ThroughStep.new(source.name, model, table)
+        step.step_parent!
+        step.set_step_from(source.foreign_key, source.fk_null, source.fk_integer)
+        step.from_types << [source.type_column, model]
+        step
+      end
+
+      def self.through_scope(a, model, table, owner)
+        ThroughScope.new(model, table, scope_method_of(a, owner), a.owner_scoped__assoc?)
       end
 
       # Whether a declared association already covers the foreign key `col`:

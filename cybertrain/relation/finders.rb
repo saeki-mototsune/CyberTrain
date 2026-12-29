@@ -377,6 +377,7 @@ module Cybertrain
 
     # Saves what build made; a has_many :through also writes the middle row.
     def save_built__write(rec, strict)
+      check_writable__assoc
       strict ? rec.save! : rec.save
       association_owner.collection_add__assoc(association_name, rec.id) if association_through? && rec.persisted?
       nil

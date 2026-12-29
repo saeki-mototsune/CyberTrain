@@ -75,6 +75,12 @@ class FilmRelation < Cybertrain::Relation
     ""
   end
 
+  def self.through_genres__assoc
+    rel = GenreRelation.new("genres")
+    rel.join_step__assoc("castings", "castings", Cybertrain::Relation.join_on("genres", "id", "castings", "genre_id"))
+    rel
+  end
+
   def association_key__where(name)
     case name
     when "studio" then "studio_id"
@@ -270,70 +276,50 @@ class FilmRelation < Cybertrain::Relation
       subs = Cybertrain::Relation.paths_on__assoc(subs, "showable")
       PosterRelation.new("posters").preload_nested(loaded, subs) unless subs.empty?
     when :genres
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { Genre.new }
-      groups = { 0 => Array.new(0) { Genre.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { Genre.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = CastingRelation.new("castings").where(film_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].genre_id
-          link = raw_link
-          owner = middles[j].film_id
-          unless links.key?(link)
-            links[link] = Array.new(0) { 0 }
-            targets << link
-          end
-          owners = links[link]
-          unless owners.nil?
-            owners << owner unless owners.include?(owner)
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = GenreRelation.new("genres").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].genres_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("genres")
-      GenreRelation.new("genres").preload_nested(loaded, subs) unless subs.empty?
+      preload_genres__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_genres__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Genre.new }
+    groups = { 0 => Array.new(0) { Genre.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Genre.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = FilmRelation.through_genres__assoc
+    index = { 0 => Genre.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("genres")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("castings", "castings", "film_id", keys[start, step])
+      rows = part.owner_rows__assoc("castings", "film_id", "castings")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].genres_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("genres")
+    GenreRelation.new("genres").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 
@@ -733,7 +719,7 @@ class Film < Cybertrain::Model
 
   # has_many :genres, through: :castings, source: :genre (Casting#genre)
   def genres
-    rel = GenreRelation.new("genres").where_sql(Cybertrain::Relation.through_sql("genres", "id", "genre_id", "castings", "film_id"), [@id])
+    rel = FilmRelation.through_genres__assoc.owned__assoc("castings", "castings", "film_id", @id)
     rel.association_owner!(self, "genres", true)
     return rel if @genres_preloaded.nil?
 

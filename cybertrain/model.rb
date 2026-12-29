@@ -591,12 +591,16 @@ module Cybertrain
     # has_one or belongs_to) and reads the records an association of that
     # model leads to: `has_many :tags, through: :taggings` reads each
     # Tagging's `tag` (or `tags`; `source:` names it otherwise) as one
-    # Relation over Tag, with a subquery, so each tag comes once and it
-    # chains like any other. It takes no `foreign_key:` and of `dependent:`
-    # only the `:restrict_with_` ones, goes one level deep (neither association may be a
-    # through), and writes (`tag_ids=`, `<<`) through a has_many of join
-    # records only (docs/design.md D152). No scope lambda or
-    # `counter_cache:` (that goes on the {.belongs_to}).
+    # Relation over Tag, joined with `taggings`: `order(taggings: { id:
+    # :desc })` and `where(taggings: { ... })` work on it, and as in Rails a
+    # tag comes once for each tagging (`post.tags.distinct` has each once).
+    # The scopes of the associations on the way hold too. Either may be a
+    # through itself; `source_type: "Post"` picks the model of a polymorphic
+    # source. A through of a has_many of join records is written with
+    # `tag_ids=`, `<<`, `create` and `delete`; any other is only read, and
+    # writing it raises. It takes no `foreign_key:`, no `counter_cache:`
+    # (that goes on the {.belongs_to}) and of `dependent:` only the
+    # `:restrict_with_` ones.
     # @example
     #   has_many :comments, dependent: :destroy
     #   has_many :drafts, class_name: "Post", foreign_key: :author_id
@@ -615,6 +619,12 @@ module Cybertrain
     #   (inferred; with `inverse_of:`, that association's)
     # @param primary_key [Symbol, String, nil] the column of this table that
     #   the key holds the value of
+    # @param through [Symbol, nil] the association of this model that leads
+    #   to the records
+    # @param source [Symbol, nil] the association of the model between that
+    #   reads them, with `through:`
+    # @param source_type [String, nil] the model they are of, when that is a
+    #   polymorphic {.belongs_to}
     # @param as [Symbol, nil] the children's polymorphic {.belongs_to}
     # @param foreign_type [Symbol, String, nil] with `as:`, their type column
     #   (inferred `<as>_type`)
@@ -623,9 +633,9 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.has_many(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
-                      through: nil, source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: true,
-                      autosave: false, strict_loading: false, index_errors: false, disable_joins: false,
-                      counter_cache: false)
+                      through: nil, source: nil, source_type: nil, as: nil, foreign_type: nil, inverse_of: nil,
+                      validate: true, autosave: false, strict_loading: false, index_errors: false,
+                      disable_joins: false, counter_cache: false)
       dependent_line__assoc(name) unless dependent.nil?
       nil
     end
@@ -658,11 +668,13 @@ module Cybertrain
     # @param through [Symbol, nil] reads the one record an association of
     #   this model leads to (D152), as {.has_many}'s through:
     # @param source [Symbol, nil] that association's name, with through:
+    # @param source_type [String, nil] as {.has_many}'s
     # @return [nil]
     # @api public
     def self.has_one(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
-                     through: nil, source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: false,
-                     autosave: false, strict_loading: false, disable_joins: false, touch: false, required: false)
+                     through: nil, source: nil, source_type: nil, as: nil, foreign_type: nil, inverse_of: nil,
+                     validate: false, autosave: false, strict_loading: false, disable_joins: false, touch: false,
+                     required: false)
       dependent_line__assoc(name) unless dependent.nil?
       nil
     end

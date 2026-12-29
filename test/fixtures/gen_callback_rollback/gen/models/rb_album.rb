@@ -72,6 +72,12 @@ class RbAlbumRelation < Cybertrain::Relation
     ""
   end
 
+  def self.through_rb_genres__assoc
+    rel = RbGenreRelation.new("rb_genres")
+    rel.join_step__assoc("rb_taggings", "rb_taggings", Cybertrain::Relation.join_on("rb_genres", "id", "rb_taggings", "rb_genre_id"))
+    rel
+  end
+
   def association_table__where(name)
     case name
     when "rb_tracks" then "rb_tracks"
@@ -206,69 +212,7 @@ class RbAlbumRelation < Cybertrain::Relation
       subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_album")
       RbTaggingRelation.new("rb_taggings").preload_nested(loaded, subs) unless subs.empty?
     when :rb_genres
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { RbGenre.new }
-      groups = { 0 => Array.new(0) { RbGenre.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { RbGenre.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = RbTaggingRelation.new("rb_taggings").where(rb_album_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].rb_genre_id
-          link = raw_link
-          owner = middles[j].rb_album_id
-          unless links.key?(link)
-            links[link] = Array.new(0) { 0 }
-            targets << link
-          end
-          owners = links[link]
-          unless owners.nil?
-            owners << owner unless owners.include?(owner)
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = RbGenreRelation.new("rb_genres").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].rb_genres_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("rb_genres")
-      RbGenreRelation.new("rb_genres").preload_nested(loaded, subs) unless subs.empty?
+      preload_rb_genres__assoc(records, step)
     when :sleeve_attachment
       ids = Array.new(0) { 0 }
       records.each { |r| ids << r.id }
@@ -278,6 +222,48 @@ class RbAlbumRelation < Cybertrain::Relation
         r.sleeve_attachment_preload!(list) unless list.nil?
       end
     end
+    nil
+  end
+
+  def preload_rb_genres__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { RbGenre.new }
+    groups = { 0 => Array.new(0) { RbGenre.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { RbGenre.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = RbAlbumRelation.through_rb_genres__assoc
+    index = { 0 => RbGenre.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("rb_genres")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("rb_taggings", "rb_taggings", "rb_album_id", keys[start, step])
+      rows = part.owner_rows__assoc("rb_taggings", "rb_album_id", "rb_taggings")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].rb_genres_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("rb_genres")
+    RbGenreRelation.new("rb_genres").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 
@@ -689,7 +675,7 @@ class RbAlbum < Cybertrain::Model
 
   # has_many :rb_genres, through: :rb_taggings, source: :rb_genre (RbTagging#rb_genre)
   def rb_genres
-    rel = RbGenreRelation.new("rb_genres").where_sql(Cybertrain::Relation.through_sql("rb_genres", "id", "rb_genre_id", "rb_taggings", "rb_album_id"), [@id])
+    rel = RbAlbumRelation.through_rb_genres__assoc.owned__assoc("rb_taggings", "rb_taggings", "rb_album_id", @id)
     rel.association_owner!(self, "rb_genres", true)
     return rel if @rb_genres_preloaded.nil?
 

@@ -16,12 +16,21 @@ module Cybertrain
       # Whether a plan's middle rows can be written: a has_many through a
       # has_many (the middle's key is the owner's id) whose source is the
       # middle model's belongs_to (the middle's link column holds the
-      # target's id).
+      # target's id), neither of them a through.
       def self.writable_through?(plan)
         return false unless plan.kind == :has_many && plan.through? && !plan.singular?
 
+        steps = plan.through_path.steps
+        steps.size == 2 && !steps[0].step_parent? && steps[0].step_from == "id" && steps[1].step_parent? &&
+          steps[1].step_key == "id"
+      end
+
+      # Whether a middle row has nothing to say but its two keys.
+      def self.plain_middle?(plan)
         path = plan.through_path
-        path.owner_key == "" && path.middle_key != "id" && path.middle_link != "id" && path.target_link == "id"
+        steps = path.steps
+        !plan.scoped__assoc? && !path.via_plans[0].scoped__assoc? && steps[0].key_types.empty? &&
+          steps[1].from_types.empty?
       end
 
       # A plain has_many (no through:, not a has_one through).
@@ -90,7 +99,25 @@ module Cybertrain
       # The middle relation of a writable through, for this owner.
       def self.middle_rows(plan)
         path = plan.through_path
+        return "middle_#{plan.name}__assoc" unless plain_middle?(plan)
+
         "#{path.middle_model}Relation.new(\"#{path.middle_table}\").where(#{path.middle_key}: @id)"
+      end
+
+      # The middle rows when an association on the way has a scope or a type,
+      # or the through a scope that asks for values of theirs: those have
+      # them, and a row built from it gets them.
+      def self.middle_method(plan)
+        return "" if plain_middle?(plan)
+
+        path = plan.through_path
+        types = path.steps[1].from_types.map { |column, value| ".where(#{column}: \"#{value}\")" }.join
+        src = +"  def middle_#{plan.name}__assoc\n"
+        src << "    #{ModelsEmitter.children_relation(path.via_plans[0])}#{types}"
+        if plan.scoped__assoc?
+          src << "\n      .where(#{ModelsEmitter.scope_call(plan)}.middle_values__assoc(\"#{path.middle_table}\"))"
+        end
+        src << "\n  end\n\n"
       end
 
       def self.through_methods(plan, ids)
@@ -123,8 +150,14 @@ module Cybertrain
         end
         # The middle rows to remove are deleted, as Rails' through default;
         # the new ones are saved, so their callbacks run.
+        src << middle_method(plan)
         src << "  def replace_#{n}__assoc(wanted)\n"
-        src << "    current = #{middle_rows(plan)}.pluck_int(:#{path.middle_link})\n"
+        if plan.scoped__assoc?
+          src << "    @#{n}_preloaded = nil\n"
+          src << "    current = self.#{n}.ids\n"
+        else
+          src << "    current = #{middle_rows(plan)}.pluck_int(:#{path.middle_link})\n"
+        end
         src << "    gone = current.select { |x| !wanted.include?(x) }\n"
         src << "    #{middle_rows(plan)}.where(#{path.middle_link}: gone).delete_all unless gone.empty?\n"
         src << "    wanted.each { |x| add_#{n}__assoc(x) unless current.include?(x) }\n"
@@ -132,8 +165,12 @@ module Cybertrain
         src << "    nil\n"
         src << "  end\n\n"
         src << "  def add_#{n}__assoc(id)\n"
-        src << "    row = #{path.middle_model}.new\n"
-        src << "    row.write_attribute(:#{path.middle_key}, @id)\n"
+        if plain_middle?(plan)
+          src << "    row = #{path.middle_model}.new\n"
+          src << "    row.write_attribute(:#{path.middle_key}, @id)\n"
+        else
+          src << "    row = #{middle_rows(plan)}.build\n"
+        end
         src << "    row.write_attribute(:#{path.middle_link}, id)\n"
         src << "    row.save!\n"
         src << "    @#{n}_preloaded = nil\n"

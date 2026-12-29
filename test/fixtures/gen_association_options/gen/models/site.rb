@@ -57,6 +57,12 @@ class SiteRelation < Cybertrain::Relation
     ""
   end
 
+  def self.through_visits__assoc
+    rel = VisitRelation.new("visits")
+    rel.join_step__assoc("pages", "pages", Cybertrain::Relation.join_on("pages", "id", "visits", "page_id"))
+    rel
+  end
+
   def association_table__where(name)
     case name
     when "pages" then "pages"
@@ -140,47 +146,20 @@ class SiteRelation < Cybertrain::Relation
       end
       i += 1
     end
-    links = { "" => Array.new(0) { "" } }
-    links.delete("")
-    targets = Array.new(0) { "" }
+    way = SiteRelation.through_visits__assoc
+    index = { 0 => Visit.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("visits")
     start = 0
     while start < keys.size
-      middles = PageRelation.new("pages").where(domain: keys[start, step]).to_a
+      part = way.owned__assoc("pages", "pages", "domain", keys[start, step])
+      rows = part.owner_rows__assoc("pages", "domain", "pages")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
-      while j < middles.size
-        raw_link = middles[j].id
-        link = Cybertrain::Cast.str(raw_link)
-        owner = Cybertrain::Cast.str(middles[j].domain)
-        unless links.key?(link)
-          links[link] = Array.new(0) { "" }
-          targets << link
-        end
-        owners = links[link]
-        unless owners.nil?
-          owners << owner unless owners.include?(owner)
-        end
-        j += 1
-      end
-      start += step
-    end
-    start = 0
-    while start < targets.size
-      found = VisitRelation.new("visits").where(page_id: targets[start, step]).order(id: :asc).to_a
-      j = 0
-      while j < found.size
-        loaded << found[j]
-        raw_target = found[j].page_id
-        unless raw_target.nil?
-          owners = links[Cybertrain::Cast.str(raw_target)]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-        end
+      while j < rows.size
+        list = groups[Cybertrain::Cast.str(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
         j += 1
       end
       start += step
@@ -188,11 +167,7 @@ class SiteRelation < Cybertrain::Relation
     i = 0
     while i < records.size
       raw = records[i].domain
-      if raw.nil?
-        records[i].visits_preload!(Array.new(0) { Visit.new })
-      else
-        records[i].visits_preload!(groups[Cybertrain::Cast.str(raw)])
-      end
+      records[i].visits_preload!(raw.nil? ? Array.new(0) { Visit.new } : groups[Cybertrain::Cast.str(raw)])
       i += 1
     end
     subs = nested_include_paths("visits")
@@ -430,8 +405,9 @@ class Site < Cybertrain::Model
   # has_many :visits, through: :pages, source: :visits (Page#visits)
   def visits
     require_attribute!("domain")
-    rel = VisitRelation.new("visits").where_sql(Cybertrain::Relation.through_sql("visits", "page_id", "id", "pages", "domain"), [@domain])
+    rel = SiteRelation.through_visits__assoc.owned__assoc("pages", "pages", "domain", @domain.nil? ? Cybertrain::Cast.empty_array : @domain)
     rel.association_owner!(self, "visits", false)
+    rel.association_readonly!("Cannot modify association 'Site#visits' because the source reflection class 'Visit' is associated to 'Page' via :has_many; write Page#visits or the rows between", false)
     return rel if @visits_preloaded.nil?
 
     rel.preloaded(@visits_preloaded)
@@ -447,7 +423,7 @@ class Site < Cybertrain::Model
     when "pages"
       PageRelation.new("pages").where(domain: @domain.nil? ? Cybertrain::Cast.empty_array : @domain).update_all(domain: nil)
     when "visits"
-      dependents_refused__assoc("visits", false) if VisitRelation.new("visits").where_sql(Cybertrain::Relation.through_sql("visits", "page_id", "id", "pages", "domain"), [@domain]).exists?
+      dependents_refused__assoc("visits", false) if SiteRelation.through_visits__assoc.owned__assoc("pages", "pages", "domain", @domain.nil? ? Cybertrain::Cast.empty_array : @domain).exists?
     end
     nil
   end
