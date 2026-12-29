@@ -517,7 +517,9 @@ if [ "$main_up" = yes ]; then
   cruby_after=""
   spinel_after=""
   last="no answer"
-  deadline=$((SECONDS + 300))
+  # The rebuild takes about 200 s on a fast hosted runner and has taken 300 s
+  # on a slow one (436 s beside other work): the limit only ends one that hangs.
+  deadline=$((SECONDS + 600))
   while [ "$SECONDS" -lt "$deadline" ]; do
     rm -f "$work/a9.jar" "$work/a9.html" "$work/a9.head"
     probe=$(curl -s -c "$work/a9.jar" -o "$work/a9.html" -w '%{http_code}' --max-time 5 "$base/articles/new")
