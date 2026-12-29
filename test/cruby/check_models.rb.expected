@@ -2,6 +2,7 @@ ok   a method a class, a record, a relation or an Array of records does not have
 ok   in a model's own code, a controller's, a job's and a task's
 ok   one that is rescued is a warning, and one that expects NoMethodError nothing
 ok   a disable comment above each
+ok   a has_and_belongs_to_many, a nested through and the tables between are known
 ok   a column or an association the model does not have
 ok   with a migration that has not run, the first fix is to run it
 ok   a query written as its method refuses it
@@ -23,4 +24,4 @@ ok   silent: another class of a model's name, a method defined while it runs, a 
 ok   silent: a class body's other ways to define a method, and a class extended from outside
 ok   still judged beside another class of a model's name
 ok   silent: a migration, which has the tables of its time, and test/
-25 tests, 150 assertions, 0 failures
+26 tests, 151 assertions, 0 failures

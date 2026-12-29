@@ -196,6 +196,38 @@ module Cybertrain
       out
     end
 
+    # The rows of the join table of a has_and_belongs_to_many that have
+    # these values and, with `link`, one of the ids there. It has no model,
+    # so its values are bound as given.
+    # @api private
+    def self.join_rows__assoc(table, values, link = "", ids = 0)
+      rel = Relation.new(table)
+      rel.add_where(values)
+      unless link == ""
+        named = Cast.empty_hash
+        named[link] = ids
+        rel.add_where(named)
+      end
+      rel
+    end
+
+    # Writes one: `values`, the id `link` and the time in `stamps`, the names
+    # of its created_at and updated_at, comma-separated.
+    # @api private
+    def self.add_join_row__assoc(table, values, link, id, stamps)
+      row = Cast.empty_hash
+      values.each { |k, v| row[k] = v }
+      row[link] = id
+      now = Model.now_string
+      stamps.split(",").each { |name| row[name] = now }
+      binds = Cast.empty_binds
+      row.each { |_k, v| binds << Cast.to_sql(v) }
+      columns = row.keys.map { |name| Relation.quote_ident(name) }.join(", ")
+      marks = Array.new(row.size) { "?" }.join(", ")
+      Relation.execute_write("INSERT INTO #{Relation.quote_ident(table)} (#{columns}) VALUES (#{marks})", binds, "")
+      nil
+    end
+
     # Of a through whose records cannot be written: why, and whether build
     # is refused too.
     # @api private

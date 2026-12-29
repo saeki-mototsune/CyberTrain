@@ -305,13 +305,17 @@ module Cybertrain
     # the middle model that it reads (`source_assoc`); `steps` every table on
     # the way, the last the target's own. One of the two that is a through
     # itself brings all its steps. `path_owner` is the model that has it.
+    #
+    # A has_and_belongs_to_many (`habtm?`) has no `via_plans`: its first step
+    # is the join table, whose `stamps` are its created_at and updated_at.
     class ThroughPath
-      attr_reader :via_plans, :steps, :path_owner
+      attr_reader :via_plans, :steps, :path_owner, :stamps
 
       def initialize(owner, via_plans, steps)
         @path_owner = owner
         @via_plans = via_plans
         @steps = steps
+        @stamps = Array.new(0) { "" }
       end
 
       def self.none
@@ -323,6 +327,8 @@ module Cybertrain
       end
 
       def active = !@steps.empty?
+
+      def habtm? = active && @via_plans.empty?
 
       def via = @via_plans[0].name
 
@@ -2466,7 +2472,11 @@ module Cybertrain
             throughs << a
             next
           end
-          plan = declared_plan(table, definition, infos, a, taken, assoc_names)
+          plan = if a.kind == :has_and_belongs_to_many
+                   habtm_plan(table, definition, a, taken, assoc_names)
+                 else
+                   declared_plan(table, definition, infos, a, taken, assoc_names)
+                 end
           assoc_names << plan.name
           plans << plan
         end
@@ -2623,6 +2633,84 @@ module Cybertrain
         plan
       end
 
+      # A has_and_belongs_to_many: a has_many through the join table, which
+      # needs no model; its rows are written without one.
+      def self.habtm_plan(table, definition, a, taken, assoc_names)
+        at = "#{a.file}:#{a.line}: has_and_belongs_to_many :#{a.name}: "
+        model = ModelNaming.model_class_name(table.name)
+        if owned?(a.name, taken, assoc_names)
+          raise ModelScan::Error, at + "the reader #{a.name} is taken (a column, another association, a " \
+                                       "Cybertrain::Model method or a Ruby keyword); rename the association and set " \
+                                       "class_name:"
+        end
+        target_model = declared_class(a)
+        target = table_for_model(definition, target_model)
+        if target.nil?
+          hint = a.class_name == "" ? "; set class_name:" : ""
+          raise ModelScan::Error, at + "no table for the model #{target_model}#{hint}"
+        end
+        name = a.join_table == "" ? join_table_name(table.name, target.name) : a.join_table
+        join = definition.tables.find { |t| t.name == name }
+        if join.nil?
+          raise ModelScan::Error, at + "no table #{name} in db/schema.rb: create it with t.references and id: false, or " \
+                                       "set join_table:"
+        end
+        key = a.foreign_key == "" ? Inflector.singularize(table.name) + "_id" : a.foreign_key
+        other = a.association_foreign_key
+        if other == ""
+          of_class = Inflector.underscore(target_model.split("::").last.to_s)
+          other = (a.class_name == "" ? Inflector.singularize(a.name) : of_class) + "_id"
+        end
+        own_column = join_column(at, join, key, "foreign_key:")
+        other_column = join_column(at, join, other, "association_foreign_key:")
+        if key == other
+          raise ModelScan::Error, at + "both keys are #{name}.#{key}; set association_foreign_key: to the column of the " \
+                                       "other #{target_model}"
+        end
+
+        first = ThroughStep.new(name, "", name)
+        first.set_step_key(key, own_column.null, own_column.type == :integer)
+        last = ThroughStep.new(a.name, target_model, target.name)
+        last.step_parent!
+        last.set_step_from(other, other_column.null, other_column.type == :integer)
+        last.step_scopes << through_scope(a, target_model, target.name, table) if a.scoped__assoc?
+        path = ThroughPath.new(model, no_plans, [first, last])
+        path.name_tables(a.name)
+        ["created_at", "updated_at"].each { |column| path.stamps << column unless join.column(column).nil? }
+        notes = Array.new(0) { "" }
+        notes << "# has_and_belongs_to_many :#{a.name} (#{name}.#{key} and #{name}.#{other})"
+        shadows = Ident.shadowing_column?(a.name)
+        notes << ModelNaming.shadow_note("has_and_belongs_to_many reader", a.name) if shadows
+        plan = AssociationPlan.new(:has_many, a.name, target_model, target.name, "", false, true, :none, true, false,
+                                   "", true, notes)
+        plan.set_through_path(path)
+        plan.set_declaration(a)
+        plan.set_scope_method(scope_method_of(a, table))
+        plan
+      end
+
+      def self.join_column(at, join, name, option)
+        column = join.column(name)
+        return column unless column.nil?
+
+        raise ModelScan::Error, at + "table #{join.name} has no column #{name}; set #{option}"
+      end
+
+      # Rails' name of the join table of two: both in order, a common
+      # beginning (`music_artists` and `music_records`) once.
+      def self.join_table_name(one, other)
+        first, second = [one, other].sort
+        at = first.rindex("_")
+        head = at.nil? ? "" : first[0, at + 1].to_s
+        while head != ""
+          return "#{first}_#{second[head.size, second.size]}" if second.start_with?(head) && second.size > head.size
+
+          at = head.size < 2 ? nil : head[0, head.size - 1].to_s.rindex("_")
+          head = at.nil? ? "" : head[0, at + 1].to_s
+        end
+        "#{first}_#{second}"
+      end
+
       # The plan of the first of `names` that is an association of the table's
       # model, in an Array, empty for none: one of `direct`, its plans
       # without the throughs, or a through.
@@ -2706,7 +2794,8 @@ module Cybertrain
       def self.declared_class(a)
         return a.class_name if a.class_name != ""
 
-        a.kind == :has_many ? ModelNaming.model_class_name(a.name) : Inflector.camelize(a.name)
+        many = a.kind == :has_many || a.kind == :has_and_belongs_to_many
+        many ? ModelNaming.model_class_name(a.name) : Inflector.camelize(a.name)
       end
 
       # The foreign key column a declaration uses: its foreign_key, else

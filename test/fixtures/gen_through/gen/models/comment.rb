@@ -605,4 +605,8 @@ class Comment < Cybertrain::Model
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/comment.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
   end
+
+  def thread_comment_ids = self.thread_comments.ids
+
+  def writer_ids = self.writers.ids
 end

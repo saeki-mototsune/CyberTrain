@@ -294,6 +294,7 @@ module Cybertrain
           return src
         end
         if plan.through?
+          return src << habtm_join(model, table, plan) if plan.through_path.habtm?
           return src << scoped_through_join(model, plan) if plan.scoped__assoc? || plan.source_type?
 
           via = "#{plan.through_path.via}.#{plan.through_path.source_assoc}"
@@ -320,6 +321,21 @@ module Cybertrain
         src << "      return joined if rest == \"\"\n"
         src << "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
         src
+      end
+
+      # The lines of join_branch for a has_and_belongs_to_many: the join table
+      # and then the other.
+      def self.habtm_join(model, table, plan)
+        return "      #{owner_scope_refused(model, plan)}\n" if plan.owner_scoped__assoc?
+
+        first, last = plan.through_path.steps
+        on = join_on(last.step_table, "id", first.step_table, last.step_from)
+        on = "#{scope_call(plan)}.joined_on__assoc(\"#{model}##{plan.name}\", #{on})" if plan.scoped__assoc?
+        "      Cybertrain::Relation.add_join(joins, tables, kind, \"#{first.step_table}\", " \
+          "#{join_on(first.step_table, first.step_key, table.name, "id")})\n" \
+          "      joined = Cybertrain::Relation.add_join(joins, tables, kind, \"#{last.step_table}\", #{on})\n" \
+          "      return joined if rest == \"\"\n" \
+          "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
       end
 
       # The lines of join_branch for a through with a scope of its own, whose

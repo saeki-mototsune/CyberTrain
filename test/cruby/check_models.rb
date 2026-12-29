@@ -154,6 +154,50 @@ end
 
 # --- model-unknown-column ----------------------------------------------------------------
 
+# Two models with a join table, and a through over it.
+TAGGED = {
+  "db/schema.rb" => ["  s.add_index", <<~RUBY.chomp],
+    s.create_table "labels" do |t|
+      t.string "word"
+      t.boolean "hidden"
+    end
+    s.create_table "articles_labels", id: false do |t|
+      t.integer "article_id"
+      t.integer "label_id"
+    end
+
+    s.add_index
+  RUBY
+  "app/models/label.rb" => <<~RUBY,
+    class Label
+      has_and_belongs_to_many :articles
+      has_many :comments, through: :articles
+    end
+  RUBY
+  "app/models/article.rb" => ["  has_many :comments", <<~RUBY.chomp]
+    has_and_belongs_to_many :labels
+      has_and_belongs_to_many :shown_labels, -> { where(hidden: false) }, class_name: "Label"
+      has_many :near, through: :labels, source: :articles
+      has_many :comments
+  RUBY
+}.freeze
+
+test "a has_and_belongs_to_many, a nested through and the tables between are known" do
+  assert_silent([
+    "Article.includes(:labels, :shown_labels, :near).order(:id).to_a",
+    "Article.joins(:labels).where(labels: { word: \"x\" }).order(labels: { word: :asc }).to_a",
+    "Article.joins(:labels).where(articles_labels: { label_id: 1 }).to_a",
+    "Article.first.labels.where(articles_labels: { label_id: 1 }).order(articles_labels: { label_id: :desc }).to_a",
+    "Article.first.labels.where(\"articles_labels.label_id > 1\").distinct.pluck(:word)",
+    "Article.first.label_ids",
+    "Article.first.near_ids",
+    "Article.first.labels << Label.first",
+    "Label.first.comments.order(articles: { id: :asc }).map { |one| one.body }",
+    "Article.first.shown_labels.create!(word: \"x\").word",
+    "Label.eager_load(:articles).to_a"
+  ], TAGGED)
+end
+
 test "a column or an association the model does not have" do
   article = 'Article has no column "titel"'
   assert_found "model-unknown-column", [

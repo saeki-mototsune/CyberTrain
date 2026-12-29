@@ -927,6 +927,8 @@ class Post < Cybertrain::Model
     nil
   end
 
+  def co_post_ids = self.co_posts.ids
+
   def collection_add__assoc(name, id)
     case name
     when "tags"

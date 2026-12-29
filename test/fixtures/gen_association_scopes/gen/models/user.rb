@@ -1481,6 +1481,14 @@ class User < ApplicationRecord
 
   def like_ids = self.likes.ids
 
+  def comments_on_ids = self.comments_on.ids
+
+  def best_on_ids = self.best_on.ids
+
+  def tag_ids = self.tags.ids
+
+  def active_tag_ids = self.active_tags.ids
+
   def followed_ids
     return @followed__ids_pending.dup if @id == 0 || @followed__ids_replace
 
@@ -1523,6 +1531,10 @@ class User < ApplicationRecord
     @followed_preloaded = nil
     nil
   end
+
+  def followed_post_ids = self.followed_posts.ids
+
+  def followed_further_ids = self.followed_further.ids
 
   def follower_ids
     return @followers__ids_pending.dup if @id == 0 || @followers__ids_replace

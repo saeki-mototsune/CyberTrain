@@ -472,6 +472,8 @@ class Site < Cybertrain::Model
 
   def page_ids = self.pages.ids
 
+  def visit_ids = self.visits.ids
+
   def collection_delete__assoc(name, id)
     case name
     when "pages"

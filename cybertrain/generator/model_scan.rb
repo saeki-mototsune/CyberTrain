@@ -478,12 +478,14 @@ module Cybertrain
     # `inverse_of`, :never for `inverse_of: false`, :none for `inverse_of:
     # nil` and :automatic without the option; `default_method` is the method
     # ModelLift made of a belongs_to's `default:`; `association_scopes` holds
-    # the lambda after the name, if the line has one.
+    # the lambda after the name, if the line has one. `kind` is
+    # :has_and_belongs_to_many too, whose `join_table` and
+    # `association_foreign_key` are the options' names.
     class AssociationInfo
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
                   :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types,
                   :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method, :association_scopes,
-                  :source_type
+                  :source_type, :join_table, :association_foreign_key
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -498,6 +500,8 @@ module Cybertrain
         @through_name = ""
         @source_name = ""
         @source_type = ""
+        @join_table = ""
+        @association_foreign_key = ""
         @polymorphic = false
         @as_name = ""
         @touch = ""
@@ -517,6 +521,12 @@ module Cybertrain
 
       def set_association_scope(scope)
         @association_scopes << scope
+        nil
+      end
+
+      def set_join_table(table, foreign_key)
+        @join_table = table
+        @association_foreign_key = foreign_key
         nil
       end
 
@@ -632,6 +642,7 @@ module Cybertrain
         inherit_declarations__callbacks primary_abstract_class abstract_class=
         names__callbacks no_names__callbacks note_lineage__callbacks callbacks_for table__callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
+        has_and_belongs_to_many
         add_validators__rule insert_each__rule validates_absence_of validates_acceptance_of validates_comparison_of
         validates_confirmation_of validates_exclusion_of validates_format_of validates_inclusion_of
         validates_length_of validates_numericality_of validates_presence_of validates_size_of validates_uniqueness_of
@@ -726,7 +737,7 @@ module Cybertrain
       # time, so one the scan passed over would be lost without a word.
       # script/check-reserved-names compares it with model.rb.
       MACROS = %w[accepts_nested_attributes_for alias_attribute attr_readonly attribute belongs_to default_scope
-                  delegated_type encrypts enum generates_token_for has_many
+                  delegated_type encrypts enum generates_token_for has_and_belongs_to_many has_many
                   has_many_attached has_one has_one_attached has_rich_text has_secure_password has_secure_token
                   normalizes scope store_accessor validate validates validates_absence_of validates_acceptance_of
                   validates_associated validates_comparison_of validates_confirmation_of validates_each
@@ -749,6 +760,7 @@ module Cybertrain
         "encrypts" => "encrypts :name",
         "enum" => "enum :name, [:one, :other]",
         "generates_token_for" => "generates_token_for :purpose, expires_in: 1.hour do |record|",
+        "has_and_belongs_to_many" => "has_and_belongs_to_many :name, option: value",
         "has_many" => "has_many :name, option: value",
         "has_many_attached" => "has_many_attached :name",
         "has_one" => "has_one :name, option: value",
@@ -1160,7 +1172,7 @@ module Cybertrain
           why = Unread.swallowed_text(macro) if macro != "" && SourceText.indent_of(raw) <= open
         else
           # The readers of these refuse what follows them on the line.
-          whole = ["scope", "has_many", "has_one", "belongs_to", "validate"].include?(macro)
+          whole = ["scope", "has_many", "has_one", "belongs_to", "has_and_belongs_to_many", "validate"].include?(macro)
           hidden = whole ? "" : Unread.hidden_macro(code, MACROS, macro == "" && !code.start_with?("def "))
           if hidden != ""
             why = Unread.hidden_text(hidden)
@@ -1178,7 +1190,7 @@ module Cybertrain
       def self.macro_read?(line, macro)
         case macro
         when "scope" then scope_line?(line)
-        when "has_many", "has_one", "belongs_to" then association_kind(line) == macro
+        when "has_many", "has_one", "belongs_to", "has_and_belongs_to_many" then association_kind(line) == macro
         when "validates" then validates_line?(line)
         when "validate" then validate_line?(line)
         when "encrypts" then encrypts_line?(line)
@@ -2161,12 +2173,13 @@ module Cybertrain
         name == "initialize" ? "" : name
       end
 
-      # "has_many", "has_one" or "belongs_to" when the line calls that macro
+      # "has_many", "has_one", "belongs_to" or "has_and_belongs_to_many" when
+      # the line calls that macro
       # (the macro's name, then a Symbol: `has_many :x`, or `has_many(:x`,
       # which association_on refuses), else "". `has_many = 1` or
       # `belongs_to.x` are plain code.
       def self.association_kind(line)
-        ["has_many", "has_one", "belongs_to"].each do |kind|
+        ["has_many", "has_one", "belongs_to", "has_and_belongs_to_many"].each do |kind|
           next unless line.start_with?(kind + " ") || line.start_with?(kind + "(")
 
           rest = line[kind.size, line.size - kind.size].lstrip
@@ -2209,6 +2222,8 @@ module Cybertrain
         through_name = ""
         source_name = ""
         source_type = ""
+        join_table = ""
+        association_foreign_key = ""
         polymorphic = false
         as_name = ""
         touch = ""
@@ -2301,9 +2316,11 @@ module Cybertrain
             inverse_use = :named if key == "inverse_of"
           else
             unless (value.start_with?(":") || quoted_literal?(value)) && Ident.column?(text)
-              raise Error, what + "#{key}: takes a column name (got #{value})"
+              raise Error, what + "#{key}: takes a #{key == "join_table" ? "table" : "column"} name (got #{value})"
             end
 
+            join_table = text if key == "join_table"
+            association_foreign_key = text if key == "association_foreign_key"
             foreign_key = text if key == "foreign_key"
             primary_key = text if key == "primary_key"
             foreign_type = text if key == "foreign_type"
@@ -2348,6 +2365,7 @@ module Cybertrain
         info.set_through(through_name, source_name, source_type)
         info.set_touch(touch)
         info.set_keys(primary_key, foreign_type)
+        info.set_join_table(join_table, association_foreign_key)
         info.set_inverse_of(inverse, inverse_use)
         info.set_default_method(default_method)
         if lambda_size > 0

@@ -11,7 +11,9 @@ module Cybertrain
     # :through that writes (through a has_many to the middle model, whose
     # belongs_to is the source) keeps the ids a new owner was given in
     # `@<name>__ids_pending` until its save (collections_pending__assoc?,
-    # save_collections__assoc).
+    # save_collections__assoc). So does a has_and_belongs_to_many, whose
+    # join table has no model: Relation's join_rows__assoc and
+    # add_join_row__assoc read and write its rows.
     module CollectionEmitter
       # Whether a plan's middle rows can be written: a has_many through a
       # has_many (the middle's key is the owner's id) whose source is the
@@ -28,6 +30,8 @@ module Cybertrain
       # Whether a middle row has nothing to say but its two keys.
       def self.plain_middle?(plan)
         path = plan.through_path
+        return false if path.habtm?
+
         steps = path.steps
         !plan.scoped__assoc? && !path.via_plans[0].scoped__assoc? && steps[0].key_types.empty? &&
           steps[1].from_types.empty?
@@ -76,7 +80,7 @@ module Cybertrain
 
       # The ids readers, the assigners and the owner's hooks.
       def self.methods(table, plans)
-        many = plans.select { |plan| plain_many?(plan) || writable_through?(plan) }
+        many = plans.select { |plan| plan.kind == :has_many && !plan.singular? }
         return "" if many.empty?
 
         src = +"\n"
@@ -90,16 +94,26 @@ module Cybertrain
         end
         src << add_hook(plans)
         src << delete_hook(plans)
+        src << join_rows_hook(plans)
         src << pending_hooks(plans)
         # No blank line before the class's `end`.
         src = src[0, src.size - 1].to_s if src.end_with?("\n\n")
         src
       end
 
-      # The middle relation of a writable through, for this owner.
-      def self.middle_rows(plan)
+      # The middle relation of a writable through, for this owner; with
+      # `ids`, code of an id or an Array of them, the rows of those targets.
+      def self.middle_rows(plan, ids = "")
         path = plan.through_path
-        return "middle_#{plan.name}__assoc" unless plain_middle?(plan)
+        rows = "middle_#{plan.name}__assoc"
+        if path.habtm?
+          return "Cybertrain::Relation.join_rows__assoc(\"#{path.middle_table}\", #{rows})" if ids == ""
+
+          return "Cybertrain::Relation.join_rows__assoc(\"#{path.middle_table}\", #{rows}, " \
+                 "\"#{path.middle_link}\", #{ids})"
+        end
+        return "#{middle_rows(plan)}.where(#{path.middle_link}: #{ids})" unless ids == ""
+        return rows unless plain_middle?(plan)
 
         "#{path.middle_model}Relation.new(\"#{path.middle_table}\").where(#{path.middle_key}: @id)"
       end
@@ -111,6 +125,8 @@ module Cybertrain
         return "" if plain_middle?(plan)
 
         path = plan.through_path
+        return join_values(plan) if path.habtm?
+
         types = path.steps[1].from_types.map { |column, value| ".where(#{column}: \"#{value}\")" }.join
         src = +"  def middle_#{plan.name}__assoc\n"
         src << "    #{ModelsEmitter.children_relation(path.via_plans[0])}#{types}"
@@ -118,6 +134,20 @@ module Cybertrain
           src << "\n      .where(#{ModelsEmitter.scope_call(plan)}.middle_values__assoc(\"#{path.middle_table}\"))"
         end
         src << "\n  end\n\n"
+      end
+
+      # Of a has_and_belongs_to_many: the values its join rows have, but for
+      # the target's id.
+      def self.join_values(plan)
+        path = plan.through_path
+        src = +"  def middle_#{plan.name}__assoc\n"
+        src << "    values = Cybertrain::Cast.empty_hash\n"
+        src << "    values[\"#{path.middle_key}\"] = @id\n"
+        if plan.scoped__assoc?
+          src << "    #{ModelsEmitter.scope_call(plan)}.middle_values__assoc(\"#{path.middle_table}\")" \
+                 ".each { |k, v| values[k] = v }\n"
+        end
+        src << "    values\n  end\n\n"
       end
 
       def self.through_methods(plan, ids)
@@ -135,6 +165,11 @@ module Cybertrain
           # Rails writes at once for a saved owner, at its save otherwise.
           src << "  def assign_#{ids}__assoc(value)\n"
           src << "    wanted = Cybertrain::Model.collection_ids(value)\n"
+          if path.habtm?
+            # No validation of a middle row asks for it, and the join table
+            # may have no foreign key: a wrong id raises here, as in Rails.
+            src << "    #{plan.model}Relation.new(\"#{plan.target_table}\").find(wanted) unless wanted.empty?\n"
+          end
           src << "    if @id == 0\n"
           src << "      @#{n}__ids_pending = wanted\n"
           src << "      @#{n}__ids_replace = true\n"
@@ -159,12 +194,17 @@ module Cybertrain
           src << "    current = #{middle_rows(plan)}.pluck_int(:#{path.middle_link})\n"
         end
         src << "    gone = current.select { |x| !wanted.include?(x) }\n"
-        src << "    #{middle_rows(plan)}.where(#{path.middle_link}: gone).delete_all unless gone.empty?\n"
+        src << "    #{middle_rows(plan, "gone")}.delete_all unless gone.empty?\n"
         src << "    wanted.each { |x| add_#{n}__assoc(x) unless current.include?(x) }\n"
         src << "    @#{n}_preloaded = nil\n"
         src << "    nil\n"
         src << "  end\n\n"
         src << "  def add_#{n}__assoc(id)\n"
+        if path.habtm?
+          src << "    Cybertrain::Relation.add_join_row__assoc(\"#{path.middle_table}\", middle_#{n}__assoc, " \
+                 "\"#{path.middle_link}\", id, \"#{path.stamps.join(",")}\")\n"
+          return src << "    @#{n}_preloaded = nil\n    nil\n  end\n\n"
+        end
         if plain_middle?(plan)
           src << "    row = #{path.middle_model}.new\n"
           src << "    row.write_attribute(:#{path.middle_key}, @id)\n"
@@ -209,17 +249,18 @@ module Cybertrain
       # (destroy, delete, else its key set to NULL), a writable through's
       # middle rows.
       def self.delete_hook(plans)
+        return "" if plans.none? { |plan| plain_many?(plan) || writable_through?(plan) }
+
         src = +"  def collection_delete__assoc(name, id)\n"
         src << "    case name\n"
         plans.each do |plan|
           n = plan.name
           if writable_through?(plan)
-            path = plan.through_path
             src << "    when \"#{n}\"\n"
             src << "      if @id == 0\n"
             src << "        @#{n}__ids_pending.delete(id)\n"
             src << "      else\n"
-            src << "        #{middle_rows(plan)}.where(#{path.middle_link}: id).delete_all\n"
+            src << "        #{middle_rows(plan, "id")}.delete_all\n"
             src << "      end\n"
             src << "      @#{n}_preloaded = nil\n"
           elsif plain_many?(plan)
@@ -241,6 +282,21 @@ module Cybertrain
         src << "    nil\n"
         src << "  end\n\n"
         src
+      end
+
+      # delete_join_rows__assoc: the rows of each join table that name this
+      # record go before it does, whatever scope an association has.
+      def self.join_rows_hook(plans)
+        rows = Array.new(0) { "" }
+        plans.each do |plan|
+          path = plan.through_path
+          next unless path.habtm?
+
+          line = "    Cybertrain::Relation.join_rows__assoc(\"#{path.middle_table}\", { \"#{path.middle_key}\" => @id })" \
+                 ".delete_all\n"
+          rows << line unless rows.include?(line)
+        end
+        rows.empty? ? "" : "  def delete_join_rows__assoc\n#{rows.join}    nil\n  end\n\n"
       end
 
       # What a new owner's save writes: the pending ids, replacing (ids=)

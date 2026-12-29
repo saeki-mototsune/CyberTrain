@@ -449,6 +449,8 @@ class Author < Cybertrain::Model
 
   def post_ids = self.posts.ids
 
+  def comment_ids = self.comments.ids
+
   def collection_delete__assoc(name, id)
     case name
     when "posts"

@@ -796,6 +796,10 @@ class User < Cybertrain::Model
 
   def page_ids = self.pages.ids
 
+  def comment_ids = self.comments.ids
+
+  def site_ids = self.sites.ids
+
   def collection_delete__assoc(name, id)
     case name
     when "posts"

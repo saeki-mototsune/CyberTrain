@@ -640,6 +640,41 @@ module Cybertrain
       nil
     end
 
+    # Declares that the records of this model and of another go together many
+    # to many, by a table of the two ids: `has_and_belongs_to_many :tags`
+    # reads the tags whose id stands beside this record's in `posts_tags`,
+    # the names of both tables in alphabetical order. The join table needs no
+    # model and no id column (`create_table :posts_tags, id: false`); the
+    # other model may have the line too, or not. Read as text by the
+    # generator, like {.has_many}: alone on its line, literal options only.
+    #
+    # `post.tags` is a Relation over Tag, joined with the table, so a tag
+    # that stands there twice comes twice. `post.tags << tag`, `create`,
+    # `delete` and `post.tag_ids = [...]` write its rows, those of a new
+    # record when it is saved, and {#destroy} deletes the rows of the record
+    # first. Such a row has no validation and no callback, and only its
+    # created_at and updated_at are filled in: for more, give the table an id
+    # and a model and write `has_many :tags, through: :taggings`.
+    # @example
+    #   has_and_belongs_to_many :tags
+    #   has_and_belongs_to_many :shown_tags, -> { where(hidden: false) }, class_name: "Tag"
+    #   has_and_belongs_to_many :friends, class_name: "User", join_table: :friendships,
+    #                                     association_foreign_key: :friend_id
+    # @param name [Symbol] the reader's name
+    # @param scope [Proc, nil] a lambda with a query on the other model, as
+    #   {.has_many}'s
+    # @param class_name [String, Symbol, nil] the other model (inferred `Tag`)
+    # @param join_table [Symbol, String, nil] the table of the ids
+    # @param foreign_key [Symbol, String, nil] its column for this record's id
+    #   (inferred `<singular of this table>_id`)
+    # @param association_foreign_key [Symbol, String, nil] its column for the
+    #   other's (inferred `tag_id`)
+    # @return [nil]
+    # @api public
+    def self.has_and_belongs_to_many(name, scope = nil, class_name: nil, join_table: nil, foreign_key: nil,
+                                     association_foreign_key: nil, validate: true, autosave: false,
+                                     strict_loading: false) = nil
+
     # Declares that each record has at most one child: `has_one :profile`
     # reads `Profile.find_by(user_id: id)` (nil when there is none). Read as
     # text by the generator, like {.has_many}: alone on its line, literal
@@ -3245,7 +3280,12 @@ module Cybertrain
       nil
     end
 
+    # The rows of the join tables that name this record go before it: the
+    # generated model's, when it has a has_and_belongs_to_many.
+    def delete_join_rows__assoc = nil
+
     def destroy_body__callbacks
+      delete_join_rows__assoc
       sql = "DELETE FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       binds = Cast.empty_binds
       binds << @id
