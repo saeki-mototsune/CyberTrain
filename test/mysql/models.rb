@@ -2524,11 +2524,11 @@ test "destroy joins a transaction the application opened" do
   end
   assert_equal 1, User.count
   assert_equal 1, Task.count
-  # The rolled-back destroy had finished, so this copy says it is gone (as
-  # after a save in a rolled-back transaction); a fresh one destroys it.
-  refute ann.persisted?
-  assert User.all.first.destroy
-  assert_equal 0, Task.count
+  # The record says so too, as in Rails, and its next destroy takes the task
+  # again (Rails, which had emptied the list it holds, leaves that row).
+  assert_equal [true, false], [ann.persisted?, ann.destroyed?]
+  assert ann.destroy
+  assert_equal [0, 0], [User.count, Task.count]
 end
 
 test "reload clears the belongs_to cache" do
