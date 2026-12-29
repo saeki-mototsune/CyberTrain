@@ -158,6 +158,7 @@ module Cybertrain
       # rows. COM_QUERY with multi-statements: the script stops at the
       # first statement that fails, as SQLite's exec does.
       def exec_script(sql)
+        raise Cybertrain::DB::NotConnected, "connection closed (sql: #{sql})" if @session.closed?
         refuse_in_sandbox(sql) if @sandboxed
         @session.exec_script(sql)
       rescue SpinelMysql::Error => e
@@ -241,6 +242,7 @@ module Cybertrain
       #   committed it), or when the BEGIN fails
       # @api public
       def begin!(immediate: false)
+        raise Cybertrain::DB::NotConnected, "connection closed (begin!)" if @session.closed?
         @session.begin!
         @sandbox_levels += 1 if @sandboxed
         nil
@@ -276,6 +278,7 @@ module Cybertrain
       #   COMMIT fails
       # @api public
       def commit!
+        raise Cybertrain::DB::NotConnected, "connection closed (commit!)" if @session.closed?
         if @sandboxed
           raise Cybertrain::DB::Error, SANDBOX_REFUSAL if @sandbox_levels == 0
 
@@ -511,7 +514,7 @@ module Cybertrain
         when 3819 then raise Cybertrain::DB::CheckViolation, message
         when 1406 then raise Cybertrain::DB::ValueTooLong, message
         when 1264 then raise Cybertrain::DB::ValueOutOfRange, message
-        when 1028, 3024 then raise Cybertrain::DB::StatementTimeout, message
+        when 1028, 1317, 3024 then raise Cybertrain::DB::StatementTimeout, message
         end
         raise Cybertrain::DB::Error, message
       end

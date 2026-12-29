@@ -380,6 +380,7 @@ module Cybertrain
       ffi_const :CONSTRAINT_NOTNULL, 1299
       ffi_const :CONSTRAINT_PRIMARYKEY, 1555
       ffi_const :CONSTRAINT_UNIQUE, 2067
+      ffi_const :CONSTRAINT_ROWID, 2579
 
       ffi_const :OPEN_READWRITE, 0x00000002
       ffi_const :OPEN_CREATE, 0x00000004

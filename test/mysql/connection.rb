@@ -132,6 +132,9 @@ test "crud_roundtrip" do
   assert_nil conn.close
   assert_equal "connection closed (sql: SELECT 1)", assert_raises("Cybertrain::DB::Error") { conn.execute("SELECT 1") }
   assert_equal "connection closed (changes)", assert_raises("Cybertrain::DB::Error") { conn.changes }
+  assert_equal "connection closed (sql: SELECT 1)", assert_raises(DB::NotConnected) { conn.exec_script("SELECT 1") }
+  assert_equal "connection closed (begin!)", assert_raises(DB::NotConnected) { conn.begin! }
+  assert_equal "connection closed (commit!)", assert_raises(DB::NotConnected) { conn.commit! }
 end
 
 test "types_roundtrip" do

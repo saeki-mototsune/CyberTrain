@@ -185,15 +185,43 @@ test "an exception carries the record, the model and the id, or the attribute, a
   e = raised_error { CbPost.find(98, 99) }
   assert_equal ["CbPost", "id"], [e.model, e.primary_key]
   assert_nil e.id
-  e = raised_error { CbPost.find_by!(title: "none") }
-  assert_equal "CbPost", e.model
-  assert_nil e.primary_key
+  assert_equal 99, raised_error { CbPost.find([99]) }.id
+  assert_equal 99, raised_error { CbPost.find("99-a-title") }.id
+  # No 0 for what is no number: Rails has the text here.
+  assert_nil raised_error { CbPost.find("abc") }.id
+  assert_nil raised_error { CbPost.find(["abc"]) }.id
+  assert_nil raised_error { CbPost.find("99999999999999999999") }.id
+  [raised_error { CbPost.find_by!(title: "none") }, raised_error { CbPost.where(title: "none").first! },
+   raised_error { CbPost.where(title: "none").take! }, raised_error { CbPost.where(title: "none").sole }].each do |none|
+    assert_equal ["CbPost", "id"], [none.model, none.primary_key]
+    assert_nil none.id
+  end
   e = raised_error { raise Cybertrain::RecordNotFound }
   assert_equal "Cybertrain::RecordNotFound", e.message
   assert_nil e.model
 
   e = raised_error { kept.assign_attributes({ "titel" => "x" }) }
   assert_equal ["titel", kept.id], [e.attribute, e.record.id]
+end
+
+test "the exceptions take Rails' arguments, or a message where Rails takes none" do
+  post = CbPost.new(title: "a")
+  e = raised_error { raise Cybertrain::UnknownAttributeError.new(post, :zip) }
+  assert_equal ["unknown attribute 'zip' for CbPost.", "zip"], [e.message, e.attribute]
+  assert e.record.equal?(post)
+  e = raised_error { raise Cybertrain::UnknownAttributeError, "no such name" }
+  assert_equal "no such name", e.message
+  assert_nil e.record
+  assert_nil e.attribute
+
+  assert_equal "Wanted only one CbPost", raised_error { raise Cybertrain::SoleRecordExceeded.new(CbPost) }.message
+  assert_equal "Wanted only one CbPost", raised_error { raise Cybertrain::SoleRecordExceeded.new(CbPost.all) }.message
+  assert_equal "Wanted only one record", raised_error { raise Cybertrain::SoleRecordExceeded }.message
+  assert_equal "two of them", raised_error { raise Cybertrain::SoleRecordExceeded, "two of them" }.message
+
+  assert_equal "Cannot delete record because of dependent posts",
+               raised_error { raise Cybertrain::DeleteRestrictionError.new(:posts) }.message
+  assert_equal "Delete restriction error.", raised_error { raise Cybertrain::DeleteRestrictionError }.message
 end
 
 test "throw :abort in before_create or before_update, inside around_save: its rest runs, after_save does not" do

@@ -99,7 +99,7 @@ test "a rescue by Rails' name takes what it takes in Rails" do
   assert_equal "record error", arm_of { raise ActiveRecord::RecordInvalid }
   assert_equal "record error", arm_of { raise ActiveRecord::StaleObjectError }
   assert_equal "record error", arm_of { raise ActiveRecord::IrreversibleMigration }
-  assert_equal "unknown titel", arm_of { raise ActiveRecord::UnknownAttributeError.new("m", nil, "titel") }
+  assert_equal "unknown titel", arm_of { raise ActiveRecord::UnknownAttributeError.new(nil, "titel") }
   assert_equal "no method", arm_of { raise ActiveModel::MissingAttributeError, "m" }
   assert_equal "standard", arm_of { raise ActiveModel::StrictValidationFailed, "m" }
   assert_equal "standard", arm_of { raise ArgumentError, "m" }
@@ -162,11 +162,17 @@ test "ActiveModel::Type casts as Rails' types do" do
   assert_equal [false] * 6, [false, 0, "0", "f", "off", "FALSE"].map { |v| bool.cast(v) }
   assert_nil bool.cast(nil)
   assert_nil bool.cast("")
-  assert_equal false, bool.cast(:false)
+  assert_equal [false, true], [bool.cast(:false), bool.cast(:"")]
   int = ActiveModel::Type::Integer.new
   assert_equal [12, 0, 3, 1], [int.cast("12abc"), int.cast("x"), int.cast(3.9), int.cast(true)]
   assert_nil int.cast("")
-  assert_equal 1.5, ActiveModel::Type::Float.new.cast("1.5")
+  assert_nil int.cast(Float::NAN)
+  assert_nil int.cast(-Float::INFINITY)
+  float = ActiveModel::Type::Float.new
+  assert_equal [1.5, 1.0, 0.0, 2.0], ["1.5", true, false, 2].map { |v| float.cast(v) }
+  assert_equal [Float::INFINITY, -Float::INFINITY], [float.cast("Infinity"), float.cast("-Infinity")]
+  assert float.cast("NaN").nan?
+  assert_nil float.cast(" ")
   text = ActiveModel::Type::String.new
   assert_equal ["5", "t", "f", "", "ab"], [5, true, false, "", :ab].map { |v| text.cast(v) }
   assert_nil text.cast(nil)

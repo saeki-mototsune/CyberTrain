@@ -82,6 +82,23 @@ test "a primary key violation is a UniqueViolation" do
   conn.close
 end
 
+# The class and the message of what the statement raises.
+def failure_of(conn, sql, binds)
+  conn.execute(sql, binds)
+  "nothing"
+rescue Cybertrain::DB::Error => e
+  "#{e.class.name}: #{e.message}"
+end
+
+test "a rowid given twice in a table without a primary key is a UniqueViolation" do
+  conn = items_db
+  conn.exec_script("CREATE TABLE plain (n TEXT)")
+  conn.execute("INSERT INTO plain (rowid, n) VALUES (?, ?)", [1, "a"])
+  assert_includes failure_of(conn, "INSERT INTO plain (rowid, n) VALUES (?, ?)", [1, "b"]),
+                  "Cybertrain::DB::UniqueViolation: UNIQUE constraint failed: plain.rowid"
+  conn.close
+end
+
 test "a foreign key violation is a ForeignKeyViolation with SQLite's message" do
   conn = items_db
   conn.exec_script("PRAGMA foreign_keys = ON")
@@ -109,14 +126,6 @@ test "a script's constraint failure is classified too" do
   assert !caught.nil?
   assert caught.is_a?(DB::UniqueViolation)
   conn.close
-end
-
-# The class and the message of what the statement raises.
-def failure_of(conn, sql, binds)
-  conn.execute(sql, binds)
-  "nothing"
-rescue Cybertrain::DB::Error => e
-  "#{e.class.name}: #{e.message}"
 end
 
 test "NOT NULL and CHECK have a class each, with SQLite's message" do

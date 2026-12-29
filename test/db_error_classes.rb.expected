@@ -2,9 +2,10 @@ ok   the subclasses of DB::Error exist
 ok   a rescue of a parent takes what Rails' takes
 ok   a unique index violation is a UniqueViolation with SQLite's message
 ok   a primary key violation is a UniqueViolation
+ok   a rowid given twice in a table without a primary key is a UniqueViolation
 ok   a foreign key violation is a ForeignKeyViolation with SQLite's message
 ok   a script's constraint failure is classified too
 ok   NOT NULL and CHECK have a class each, with SQLite's message
 ok   other failures stay plain DB::Error
 ok   without a connection the error is a NotConnected
-9 tests, 28 assertions, 0 failures
+10 tests, 29 assertions, 0 failures

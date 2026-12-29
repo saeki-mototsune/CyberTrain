@@ -330,7 +330,7 @@ module Cybertrain
 
     def find_by!(cond, *binds)
       rec = find_by(cond, *binds)
-      raise Cybertrain::RecordNotFound.new("Couldn't find #{record_class_name}", record_class_name) if rec.nil?
+      raise Cybertrain::RecordNotFound.new("Couldn't find #{record_class_name}", record_class_name, "id") if rec.nil?
       rec
     end
 

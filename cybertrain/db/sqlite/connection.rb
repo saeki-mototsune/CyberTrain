@@ -1205,7 +1205,8 @@ module Cybertrain
       end
 
       def raise_with_code(message, code)
-        if code == SQLite3::CONSTRAINT_UNIQUE || code == SQLite3::CONSTRAINT_PRIMARYKEY
+        if code == SQLite3::CONSTRAINT_UNIQUE || code == SQLite3::CONSTRAINT_PRIMARYKEY ||
+           code == SQLite3::CONSTRAINT_ROWID
           raise UniqueViolation, message
         end
         raise ForeignKeyViolation, message if code == SQLite3::CONSTRAINT_FOREIGNKEY

@@ -12,10 +12,11 @@ module Cybertrain
     # @return [String, nil] the class name of the model that was asked, nil
     #   when the exception was raised without one
     attr_reader :model
-    # @return [String, nil] `"id"` when it was asked by id
+    # @return [String, nil] `"id"`, whatever the finder looked for
     attr_reader :primary_key
-    # @return [Integer, nil] the one id that was looked for: a number, where
-    #   Rails has the value as it was given; nil for several ids
+    # @return [Integer, nil] the one id that `find` looked for: a number,
+    #   where Rails has the value as it was given; nil for text that is no
+    #   number, for several ids and of the other finders
     attr_reader :id
 
     def initialize(message = nil, model = nil, primary_key = nil, id = nil)
@@ -42,7 +43,9 @@ module Cybertrain
 
   # Raised when `new`, `create`, `update` or `assign_attributes` is given a
   # name the model has no writer for, as Rails' UnknownAttributeError:
-  # "unknown attribute 'titel' for Post." A NoMethodError, as in Rails.
+  # "unknown attribute 'titel' for Post." A NoMethodError, as in Rails. An
+  # application raises it with the record and the name, as in Rails, or with a
+  # message.
   # @api public
   class UnknownAttributeError < NoMethodError
     # @return [Model, nil] the record that was written to
@@ -50,10 +53,16 @@ module Cybertrain
     # @return [String, nil] the name it has no writer for
     attr_reader :attribute
 
-    def initialize(message = nil, record = nil, attribute = nil)
-      @record = record
-      @attribute = attribute
-      super(message)
+    def initialize(given = nil, attribute = nil)
+      @record = nil
+      @attribute = attribute.nil? ? nil : attribute.to_s
+      case given
+      when nil then super(attribute.nil? ? nil : "unknown attribute '#{attribute}'.")
+      when Model
+        @record = given
+        super("unknown attribute '#{attribute}' for #{given.model_name}.")
+      else super("#{given}")
+      end
     end
   end
 
@@ -72,9 +81,12 @@ module Cybertrain
   # Raised by {Model#destroy} when the record has children under an
   # association with `dependent: :restrict_with_exception`
   # (ActiveRecord::DeleteRestrictionError): "Cannot delete record because of
-  # dependent comments".
+  # dependent comments". It takes the association's name, as Rails'.
   # @api public
   class DeleteRestrictionError < RecordError
+    def initialize(name = nil)
+      super(name.nil? ? "Delete restriction error." : "Cannot delete record because of dependent #{name}")
+    end
   end
 
   # Raised by {Model#save!} (and `create!`, `update!`) when a callback

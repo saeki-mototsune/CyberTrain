@@ -96,7 +96,8 @@ module Cybertrain
     end
 
     # A statement ran out of its time: SQLite's "database is locked" after
-    # the busy timeout, MySQL's max_execution_time. An {Error}.
+    # the busy timeout, MySQL's max_execution_time; or KILL QUERY stopped it.
+    # An {Error}.
     # @api public
     class StatementTimeout < Error
     end

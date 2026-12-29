@@ -178,6 +178,19 @@ end
 # COM_PING as the client frames it.
 PING_REQ = "010000000e"
 
+test "a statement stopped by KILL QUERY is a StatementTimeout; a closed connection opens and runs nothing" do
+  stream = session_stream
+  stream.answer(frame(1, prepare_ok(1)))
+  stream.answer(frame(1, err_packet(1317, "70100", "Query execution was interrupted")))
+  conn = ScriptedConnection.new(URL_TEXT)
+  assert_equal "Cybertrain::DB::StatementTimeout: Query execution was interrupted (MySQL 1317, 70100) (sql: SELECT 1)",
+               failure(conn, "SELECT 1")
+  conn.close
+  assert_equal "connection closed (sql: SELECT 1)", assert_raises(DB::NotConnected) { conn.exec_script("SELECT 1") }
+  assert_equal "connection closed (begin!)", assert_raises(DB::NotConnected) { conn.begin! }
+  assert_equal "connection closed (commit!)", assert_raises(DB::NotConnected) { conn.commit! }
+end
+
 test "a ping that times out after an error inside a transaction closes the connection" do
   stream = session_stream
   stream.answer(frame(1, ok_packet(0x0003))) # BEGIN

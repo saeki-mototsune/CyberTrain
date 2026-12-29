@@ -6,6 +6,7 @@ ok   after_validation runs for an invalid record, and its errors count
 ok   throw :abort in before_validation: invalid, with no errors
 ok   throw :abort in before_save: nothing later runs, and what the callback wrote is undone
 ok   an exception carries the record, the model and the id, or the attribute, as Rails' does
+ok   the exceptions take Rails' arguments, or a message where Rails takes none
 ok   throw :abort in before_create or before_update, inside around_save: its rest runs, after_save does not
 ok   throw :abort in before_destroy: false, or RecordNotDestroyed
 ok   a dependent: :destroy child that keeps itself keeps its parent, and its sisters
@@ -29,4 +30,4 @@ ok   a record without a row, and validate: false
 ok   the package cybertrain-agent asks which callbacks come before a write
 ok   what the macros refuse when the program loads
 ok   a name gen has not written a table for, and a skip of nothing, say so
-31 tests, 168 assertions, 0 failures
+32 tests, 190 assertions, 0 failures

@@ -2621,8 +2621,7 @@ module Cybertrain
     # attribute of the model.
     # @api private
     def unknown_attribute__write!(name)
-      message = "unknown attribute '#{name}' for #{model_name}."
-      raise UnknownAttributeError.new(message, self, name.to_s)
+      raise UnknownAttributeError.new(self, name)
     end
 
     # Writes the given columns straight to the row with one UPDATE of
@@ -2781,7 +2780,7 @@ module Cybertrain
     # The same of `dependent: :restrict_with_exception`.
     # @api private
     def dependents_raise__assoc(name, _one)
-      raise DeleteRestrictionError, "Cannot delete record because of dependent #{name}"
+      raise DeleteRestrictionError.new(name)
     end
 
     # What the callbacks of association lines call (dependent_line__assoc).
