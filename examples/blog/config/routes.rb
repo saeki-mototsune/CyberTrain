@@ -12,14 +12,11 @@ Cybertrain::Routes.draw do
   post "/quit", to: "desktop#quit", as: "quit"
   root "articles#index"
 
-  # Nested blocks take the mapper explicitly: `articles.resources` instead
-  # of Rails' bare `resources`.
-  #
   # `agent: true` opens the list, one article, create and update to
   # programs with a user's token (/account/agent_tokens), which the
   # controller judges as it judges that user; deleting is not opened.
-  resources :articles, agent: true do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles, agent: true do
+    resources :comments, only: [:create, :destroy]
   end
 
   # Under /admin, for admins only (User#admin?, set with `./blog user:admin
@@ -30,8 +27,8 @@ Cybertrain::Routes.draw do
   # (skip_before_action: :require_authentication), so a visitor gets its
   # 404 rather than a redirect to sign in that shows the page exists.
   # Of these, an admin's token opens the article list (`agent: [:index]`).
-  namespace :admin do |admin|
-    admin.resources :articles, only: [:index, :destroy], agent: [:index]
-    admin.jobs_page "/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+  namespace :admin do
+    resources :articles, only: [:index, :destroy], agent: [:index]
+    jobs_page "/jobs", before_action: :require_admin, skip_before_action: :require_authentication
   end
 end

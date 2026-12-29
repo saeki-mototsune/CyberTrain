@@ -66,7 +66,7 @@ module Cybertrain
       def self.rate_limit_problems(root, name, out)
         needs = FeatureCatalog.require_line("rate_limit")
         SourceText.ruby_files("#{root}/app/controllers").each do |path|
-          CodeView.new(File.read(path)).codes.each_with_index do |code, i|
+          CodeView.of(File.read(path)).codes.each_with_index do |code, i|
             words = code.strip
             next unless words.start_with?("rate_limit ") || words.start_with?("rate_limit(")
 

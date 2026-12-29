@@ -3,6 +3,13 @@
 # config/routes.rb, then calls Cybertrain::Gen::Runner.run.
 require "cybertrain/generator/runner"
 
+# The files `draw(:admin)` draws, before bin/gen.rb requires them; a compiled
+# gen has them built in.
+if RUBY_ENGINE == "ruby"
+  require "cybertrain/generator/route_files_loader"
+  Cybertrain::Gen::RouteFiles.load_as_they_are(".")
+end
+
 # bin/gen.rb requires a package's file that is not there: Ruby names the file
 # alone, so the package and the command that adds it are printed as gen ends.
 # Only in the gen program (bin/gen.rb, or build/bin/gen compiled), and only

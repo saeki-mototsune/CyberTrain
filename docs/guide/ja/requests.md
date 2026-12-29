@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
+source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
 ---
 # リクエスト
 
@@ -8,57 +8,135 @@ source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 
 ## ルーティング
 
-`config/routes.rb` は Rails のルーティング DSL を使います。`spin run gen` がそれを評価し、`gen/routes.rb`（ルート表、ディスパッチャー、`*_path` / `*_url` ヘルパー）を書きます。トップレベルの呼び出しにはレシーバーが要りませんが、入れ子のブロックでは渡されたレシーバーを書きます。マッパーを `self` として実行されるのは `Routes.draw` のトップレベルだけだからです：
+`config/routes.rb` は Rails アプリケーションのファイルそのものです。DSL は Rails のもので、各行のパス、ヘルパー、アクション、並び順は Rails と同じになります。`cybertrain gen` がこのファイルを実行し、`gen/routes.rb`（ルート表、ディスパッチャー、`*_path` / `*_url` ヘルパー）を書きます。サーバーは実行しません。コンパイルされた 1 つのプログラムに置けないもの、とりわけ `mount` は、行を示して拒否されます（[gen が拒否するもの](#what-gen-refuses)）。
 
-```ruby
-Cybertrain::Routes.draw do
+```ruby config/routes.rb
+Rails.application.routes.draw do
   root "articles#index"
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
-  namespace :admin do |admin|
-    admin.resources :articles, only: [:index, :destroy]
-    admin.jobs_page "/jobs", before_action: :require_admin
+  namespace :admin do
+    resources :articles, only: [:index, :destroy]
+    jobs_page "/jobs", before_action: :require_admin
   end
 end
 ```
+
+`cybertrain new` が書く `Cybertrain::Routes.draw do` も同じ意味です。ブロックはマッパーを引数に取ることもできます。`resources :articles do |articles|` と書き、続けて `articles.resources :comments` と書きます。
+
+このファイルは Ruby なので、一覧をたどるループは項目ごとにルートを引き、`def` には複数のルートに共通の部分をまとめられます。ブロックの中の `Rails.env` は、一部の環境だけのルートを引きます：
+
+```ruby
+[:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
+get "/styleguide", to: "pages#styleguide" if Rails.env.development?
+```
+
+このファイルがほかに読む値は gen が読むので、ビルドするマシンの値になり、その値は `gen/routes.rb` に書き込まれます。`constraints(host: ENV.fetch("ADMIN_HOST"))` や `unless ENV["LOCKED"]` では、サーバーの環境変数を変えても何も変わりません。サーバーの値を使うのはラムダです：`constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`。
 
 `namespace :admin` はパスの前に `/admin` を、ヘルパーの前に `admin_` を付けます（`admin_articles_path`、`admin_article_path(article)`）。コントローラーは `app/controllers/admin/articles_controller.rb` の `Admin::ArticlesController` で、ビューは `app/views/admin/articles/` に置きます。namespace は入れ子にできます。namespace の中のコントローラーは、入れ子（`module Admin` / `class ArticlesController < ApplicationController`）でも、短縮形（`module Admin` がすでにあれば `class Admin::ArticlesController`）でも書けます。スキャンはどちらも読みます。namespace の中の `jobs_page` はそのプレフィックスを受け継ぎます。
 
 `scope` は一度に一つの部分だけを変え、三つは Rails と同じく組み合わせられます：
 
 ```ruby
-scope "/dashboard" do |s|          # パスのプレフィックスだけ
-  s.get "/stats", to: "stats#show"
+scope "/dashboard" do              # パスのプレフィックスだけ
+  get "/stats", to: "stats#show"
 end
-scope module: "billing" do |s|     # コントローラーのモジュールだけ：Billing::InvoicesController
-  s.resources :invoices
+scope module: "billing" do         # コントローラーのモジュールだけ：Billing::InvoicesController
+  resources :invoices
 end
-scope "/v1", as: "v1" do |v|       # パスとヘルパーのプレフィックス：v1_about_path
-  v.get "/about", to: "pages#about"
+scope "/v1", as: "v1" do           # パスとヘルパーのプレフィックス：v1_about_path
+  get "/about", to: "pages#about"
 end
 ```
 
-`namespace` と `scope` は `resources` ブロックの外で使います（中で使うと gen が拒否します）。
+### リソース
+
+`resources` は Rails のオプションを取ります：`only:`、`except:`、`path:`、`path_names:`、`as:`、`module:`、`controller:`、`param:`、`shallow:`、`concerns:`、`constraints:`、`defaults:`、`format:`。ブロックの中では、`member`、`collection`、`new`（または `on:`）が 7 つのほかのルートを置き、`resources`、`scope`、`namespace` を入れ子にできます：
+
+```ruby
+resources :photos, path: "pictures", path_names: { new: "add" } do   # /pictures/add、new_photo_path
+  member { post :publish }                                           # /pictures/:id/publish、publish_photo_path(photo)
+  collection { get :search }                                         # /pictures/search、search_photos_path
+  get :preview, on: :member                                          # /pictures/:id/preview、preview_photo_path(photo)
+  resources :tags, only: [:index, :show], shallow: true              # /pictures/:photo_id/tags、ただし /tags/:id
+  scope module: :photos do
+    resource :cover, only: [:show, :update]                          # Photos::CoversController、photo_cover_path(photo)
+  end
+end
+```
 
 ### 単数リソース、`controller:` と `param:`
 
-`resource`（単数）は `resources` と同じく、ブロックと `controller:` を受け取ります。ブロックはメンバーのルートと入れ子のリソースを足し、パスと名前は Rails と同じです：
-
 ```ruby
-resource :profile, controller: "pages", only: [:show] do |r|
-  r.get :refresh, on: :member       # GET /profile/refresh、refresh_profile_path
+resource :profile, controller: "pages", only: [:show] do
+  get :refresh, on: :member         # GET /profile/refresh、refresh_profile_path
 end
 resources :indicators, param: :key  # /indicators/:key、params[:key]
 ```
 
-`on: :member` と `on: :collection` は、`member` ブロックや `collection` ブロックと同じ位置にカスタムルートを置きます。単数リソースにコレクションはありません。`param: :key` はメンバーのセグメントの名前（`params[:key]`）を決め、その下の入れ子のリソースは `:indicator_key` を使います。`indicator_path(ind)` は変わらず `ind.to_param` を読むので、モデルはキーを返すようにそれを上書きします。カスタムルートの `:x_id` のセグメントはヘルパー引数 `x` になり、`:id` のセグメントはその前のリテラルのセグメントの単数形になります（`get "/users/:id"` なら `user_path(user)`）。
+単数リソース（`resource`）は同じオプションと同じブロックを取り、`:id` と `index` がありません。`param: :key` はメンバーのセグメントの名前（`params[:key]`）を決め、その下の入れ子のリソースは `:indicator_key` を使います。`indicator_path(ind)` は変わらず `ind.to_param` を読むので、モデルはキーを返すようにそれを上書きします。
+
+### 単独のルート
+
+```ruby
+get "/about", to: "pages#about"                            # about_path
+get "/imprint" => "pages#imprint"                          # ハッシュロケットでも同じ
+get "pages/contact"                                        # pages#contact、pages_contact_path
+get "/users/:id", to: "users#show", as: :user              # user_path(user)
+match "/search", to: "search#index", via: [:get, :post]    # すべての動詞なら via: :all
+```
+
+`as:` のないルートには、Rails がパスから作る名前が付きます。セグメントのあるパスには、Rails は名前を付けませんが、gen は付けます（`users_id_path`）。使うヘルパーには `as:` を書いてください。
+
+### パスとヘルパー
+
+セグメントは文字と並べられ、かっこの中の部分はなくてもよく、グロブは末尾でも途中でも 1 つ以上のセグメントを取ります：
+
+```ruby
+get "/@:name", to: "profiles#show", as: :handle                    # handle_path("ada") は /@ada
+get "/badges/:id.png", to: "badges#show", as: :badge               # badge_path(3) は /badges/3.png
+get "/archive/:year-:month", to: "archive#show", as: :archive      # archive_path(2026, "05") は /archive/2026-05
+get "/news(/:page)", to: "news#index", as: :news                   # news_path は /news、news_path(2) は /news/2
+get "(/:locale)/help", to: "pages#help", as: :help                 # help_path("fr") は /fr/help
+get "/files/*path/edit", to: "files#edit", as: :edit_file          # edit_file_path("a/b") は /files/a/b/edit
+get "/files/*path", to: "files#show", as: :file                    # /files/a/b なら params[:path] == "a/b"
+```
+
+ファイルの順で、最初に一致したルートが応答します。グロブは拡張子をフォーマットに残します。`/files/a/b.json` は "a/b" と json です。このようなパスのヘルパーは、セグメントを順番に、または名前で取り（`archive_path(year: 2026, month: "05")`）、セグメントが渡されない省略可能な部分は書きません。必要なセグメントがないとき、またはルートが一致しない値のときは `ArgumentError` になります。区切り全体のセグメントだけのパスのヘルパーは、順番でだけ取ります。`post_path(id: 3)` ではなく `post_path(3)` です。
+
+```ruby
+scope "(:locale)", locale: /en|fr/ do
+  resources :articles
+end
+```
+
+`article_path(3)` は、パスに必要なセグメントの数だけ値があるので、それらを埋めて `/articles/3` になります。`article_path("fr", 3)` と `article_path(3, locale: "fr")` は `/fr/articles/3` です。アクションとページの中では、Rails と同じく、省略可能な部分はリクエスト自身の値を保ちます。`/fr/articles` では、`article_path(3)`、レコードを渡した `link_to`・`form_with`・`redirect_to`、アクションを渡した `url_for` が `/fr/articles/3` になり、`locale: nil` ならその部分を書きません。それを決めるのは、スコープのオプションに書いたパターン（`locale: /en|fr/`）です。パターンがないとき、または `constraints:` の中にあるときは、後ろに省略可能なセグメントの値が渡された場合にだけ、ヘルパーはその部分を保ちます。メール、ジョブ、コンソールにはリクエストがないので、そこではロケールを渡してください。
+
+### 既定値
+
+```ruby
+get "/bulletin(/:page)", to: "bulletins#index", as: :bulletin, defaults: { page: "1", kind: "all" }
+defaults format: :json do
+  get "/feed", to: "feeds#show"
+end
+```
+
+`defaults:` は、クライアントが変えられないパラメーターをアクションに渡します。`?kind=mine` でも `params[:kind]` は "all" のままです。省略可能なセグメントの場合は、それがないパスでの値になります。値は `params` の中では文字列で、nil か false ならパラメーターはありません。`get` などの動詞に書かれた、gen の知らないオプションも、Rails と同じく既定値になります。書き間違いかもしれないので、gen は注意を表示します。
 
 ### リダイレクトとクエリ文字列
 
-`get "/old", to: redirect("/new")` は 301 を返します（別のコードなら `redirect("/new", status: 302)`）。ターゲットの `%{name}` はセグメントの値をエスケープしたものになります：`get "/old-posts/:id", to: redirect("/posts/%{id}")`。リダイレクトのルートは、`as:` を書かない限りヘルパーを持ちません。`redirect` のブロック形式には対応していません。ターゲットを計算するのはコントローラーのアクションです。
+```ruby
+get "/old", to: redirect("/new")                                  # 301。ほかのコードは status: 302 のように
+get "/old-posts/:id", to: redirect("/posts/%{id}")                # セグメントの値（エスケープ済み）
+get "/moved/*rest", to: redirect(host: "archive.example.com")     # path:、host:、protocol:、port:。残りはそのまま
+get "/by/:name", to: redirect { |params, request| "/@#{params[:name].downcase}" }
+get "/topics/:id", to: redirect(TopicRedirector.new("t"), status: 302)
+```
 
-パスヘルパーのキーワード引数は、渡した順にエスケープしてクエリ文字列になります：`article_path(a, page: 2)` は `/articles/3?page=2` です。値が nil ならそのキーは省かれ、Array なら要素ごとに `key[]=v` になり、Hash の値は `ArgumentError` を発生させます。`format: :json` は拡張子を（`/articles/3.json`）、`anchor: "c4"` はフラグメントを（`#c4`、最後に）付けます。キーワードがパスのセグメントを埋めることはありません。セグメントは位置引数です（`post_path(id: 3)` ではなく `post_path(3)`）。`url_for("/x", format: :csv)` は同じオプションを String に付けます。
+オブジェクトは `call(params, request)` に答えます。ブロックとオブジェクトは、このホストのパスか完全なアドレスを返します。"//other.example" や制御文字を含むテキストは、セグメントから作られたものかもしれないので、`UnsafeRedirectError` になります。どちらの書き方も[ラムダ、ブロック、オブジェクト](#lambdas-blocks-and-objects)にあるとおりです。
+
+パスヘルパーのキーワード引数は、渡した順にエスケープしてクエリ文字列になります：`article_path(a, page: 2)` は `/articles/3?page=2` です。値が nil ならそのキーは省かれ、Array なら要素ごとに `key[]=v` になり、Hash の値は `ArgumentError` を発生させます。`format: :json` は拡張子を（`/articles/3.json`）、`anchor: "c4"` はフラグメントを（`#c4`、最後に）付けます。`url_for("/x", format: :csv)` は同じオプションを String に付けます。
 
 パラメーターではなくオプションになるのは Symbol だけです。String のキーは常にクエリのパラメーターになります。オプションと同じ名前のパラメーターは `params: { host: "x" }` と書きます。
 
@@ -71,73 +149,91 @@ resources :indicators, param: :key  # /indicators/:key、params[:key]
 ### グロブと制約
 
 ```ruby
-get "/files/*path", to: "files#show"                  # /files/a/b/c なら params[:path] == "a/b/c"
-get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
-resources :articles, constraints: { id: /\d+/ }       # 入れ子のリソースの :article_id にも効く
-constraints(subdomain: "admin") do |admin|            # subdomain: / domain: / host:、String か Regexp
-  admin.resources :reports
+get "/photos/:id/raw", to: "photos#raw", constraints: { id: /[A-Z]\d{5}/ }
+get "/years/:year", to: "archive#year", year: /\d{4}/         # オプションとして書いても同じ
+resources :orders, constraints: { id: /\d+/ }                # 入れ子のリソースの :order_id にも効く
+constraints(subdomain: "admin") do                           # subdomain: / domain: / host:
+  resources :reports
 end
-constraints(AdminConstraint.new) do |c|               # matches?(request) に答えるオブジェクト
-  c.get "/ops", to: "ops#index"
+constraints(ip: /\A10\./) { get "/metrics", to: "metrics#show" }
+constraints(AdminConstraint) { get "/ops", to: "ops#index" }              # AdminConstraint.matches?(request)
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports }       # そのオブジェクトの matches?(request)
+get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Beta"] == "1" }
+get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
+```
+
+制約を満たさないリクエストは、次のルートへ進みます。制約が受け取るリクエストには、`params`（パスのセグメントも入っています）、`session`、`cookies` もあります。例：`->(request) { !request.session[:user_id].nil? }`。
+
+セグメントのパターンは、セグメント全体に一致しなければなりません。パターン自身のアンカーは、Rails と同じく gen が拒否します。パターンは、セグメントがどこまで続くかも決めます。`/[^.]+/` は "/" も取るので、それを付けた `/posts/:id` は、後のルートより先に `/posts/1/edit` を取ります。`/.+/` は拡張子も取ります。どちらの場合も gen が注意を表示します。
+
+<!-- list: points -->
+- パターンはデコード済みのパスと比べます。`/%40.*/` は決して一致しないので、`/@.*/` と書きます。`cybertrain check` が見つけます。
+- エンコードされたスラッシュを含む値（`a%2Fb`）は、デコードした形でもパターンに一致しなければなりません。そのため `/[^\/]+/` はこれを拒否します。Rails では `../` がアクションまで届きます。
+- パターンの照合に手数がかかりすぎるパスには、404 を返します。
+- リクエストへの制約は、String なら等しいか、Regexp ならどこかに一致するかを調べます。`admin.example.com` の `request.subdomain` は "admin" で、アクションでも使えます。`subdomain:`、`domain:`、`host:` のほかに、`ip:`、`remote_ip:`、`port:`、`protocol:`、`method:`、`path:`、`fullpath:`、`user_agent:`、`referer:` などを書けます。それ以外は gen が拒否し、使えるものを並べます。
+- 内側の制約は、同じ名前の外側の制約に取って代わります。
+
+### ラムダ、ブロック、オブジェクト
+
+サーバーは `config/routes.rb` を実行しないので、gen が次のものを `gen/routes.rb` に写します：
+
+<!-- list: points -->
+- **ラムダとブロック**（`constraints`、`redirect`、`direct`、`resolve`）はメソッドになります。まわりの行の変数（`@name` や `$name` も）を読むものと、`config/routes.rb` で定義したメソッドを呼ぶものや定数を読むものは、サーバーにそれらがないので gen が拒否します。値はブロックの中に書くか、定数を `config/app.rb` も require するファイルで定義してください。
+- **オブジェクト**は、サーバーがリクエストごとに作ります。`constraints(PlanConstraint.new(plan: "pro"))` のように、呼び出しの中に、リテラルかアプリケーションの定数を使って書きます。変数や定数に入れたオブジェクトは、何を渡されたかを gen が知れないので拒否します。
+- **クラス**は、どちらから使うものもサーバーが読み込む必要があります。`lib/` に置き、`config/routes.rb` と `config/app.rb` の両方で require します。後者がないと、ビルドは通りますが、そのルートは 500 を返します。`cybertrain check` が見つけます（`route-unloaded-class`）。
+
+ラムダ、引数のあるブロック、オブジェクトの引数を読めるのは、Ruby が動かす gen だけです。`cybertrain gen`、`test`、`server`、`check` は Ruby で gen を動かし、`cybertrain build` もこのようなルートではそうします。そのため、ビルドするマシンの PATH には `ruby`（3.2 以降）が必要です。新しいアプリケーションの Dockerfile には入っています。ない場合、ビルドはそこで止まります。オブジェクトで通るのは、引数のない `PlanConstraint.new` だけです。ビルドしたバイナリに Ruby は要りません。
+
+### `config/routes` のファイル
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  root "home#index"
+  draw :api                 # config/routes/api.rb
 end
 ```
 
-`*name` セグメントは 1 つ以上のセグメントを取り、"/" でつないで
-`params[:name]` に入れます。フォーマット付きの `/files/a/b.json` は Rails と
-同じく "a/b" と json になります。グロブはルートに 1 つで、パスのどこにでも
-置けます。ヘルパーは String を取ります（`files_path_path("a/b")`、各部分を
-エスケープ）。
+```ruby config/routes/api.rb
+namespace :api do
+  resources :posts, only: [:index, :show]
+end
+```
 
-セグメントのパターンはセグメント全体に一致する必要があります（gen がアンカー
-を付け、パターン自身のアンカーは Rails と同じく拒否）。一致しないリクエストは
-次のルートへ進みます。`subdomain:`、`domain:`、`host:` は `Host` ヘッダーと
-比べます（`admin.example.com` なら `request.subdomain` は "admin"。
-`request.domain` と `request.host` はアクションからも使えます）。String は
-完全一致、Regexp はどこかに一致すれば通ります。`get`、`post`、`patch`、
-`put`、`delete`、`resources`、`resource` の `constraints:` オプションも同じ
-Hash かオブジェクトを取り、名前を挙げたセグメントはそのルートにある必要が
-あります。
+`draw` はどの深さでも、引かれたファイルの中でも使えます。`bin/gen.rb` には、`config/routes` の行の前に `require_relative "../gen/route_files"` の行が要ります。ないときは gen が知らせます。このようなファイルにクラスや定数は書けません。`config/routes.rb` が require するファイルに置いてください。
 
-Rails との違い: `config/routes.rb` はサーバーではなく `spin run gen` の中で
-動くので、制約オブジェクトは持ち越せません。gen はクラス名を書き、サーバーは
-確認するリクエストごとに `new`（引数なし）で作ります。ラムダは拒否されます
-（`matches?` を持つクラスを書いてください）。リクエスト値は `subdomain:`、
-`domain:`、`host:` だけです。
-
-### ルーティングのコンサーン
+### ルートのコンサーン
 
 ```ruby
-concern :commentable do |c|
-  c.resources :comments
+concern :commentable do |options|
+  resources :comments, **options
 end
 resources :messages, concerns: :commentable          # /messages/:message_id/comments
-resources :articles do |articles|
-  articles.concerns :commentable
+resources :articles do
+  concerns :commentable, only: [:create, :destroy]
 end
 ```
 
-`concern` はルートのブロックに名前を付けます。`concerns:`（名前か Array）と
-`concerns :name` は、その場所に（リソースの下に入れ子で）Rails と同じく
-描きます。コンサーンは最初に使う行より上で定義してください。
+`concern` はルートのブロックに名前を付けます。`concerns:`（名前か Array）と `concerns :name` は、Rails と同じく、書かれた場所に、そのリソースの入れ子としてルートを引きます。名前の後のオプションはブロックの引数になります。オプションのないコンサーンでは引数を省けます。コンサーンは、最初に使うより上で定義します。
 
 ### `direct` と `resolve`
 
 ```ruby
-direct :homepage do
-  "https://rubyonrails.org"
-end
+direct(:homepage) { "https://rubyonrails.org" }
+direct(:handle_page) { |user, options| handle_path(user.handle, options) }
 resource :basket
 resolve("Basket") { [:basket] }
 ```
 
-`direct` は `homepage_url` と `homepage_path` を定義し、ブロックの String
-（ヘルパーのオプション付き）を返します。`resolve` は、そのモデルに対して
-`url_for(basket)`、`link_to(..., basket)`、`form_with(model: basket)` が
-使うルートを名指しします。動的セグメントが 1 つのルートにはレコードが渡り
-ます。どちらのブロックも `spin run gen` の中で引数なしに一度だけ動きます。
-`direct` のブロックは String を、`resolve` のブロックはルート名（`:basket`
-か `[:basket]`）を返します。Rails は URL ごとにレコードとオプションを渡して
-呼びます。設計: [docs/design.md](../design.md) D155。
+`direct` は `homepage_url` と `homepage_path` を定義し、ブロックの String（ヘルパーのオプション付き）を返します。`resolve` は、そのモデルに対して `url_for(basket)`、`link_to(..., basket)`、`form_with(model: basket)` が使うルートを名指しします。動的セグメントが 1 つのルートにはレコードが渡ります。レコードを取るブロックは、ルートのヘルパー 1 つの呼び出しか、1 つのテキストです。それ以上のことは `app/helpers` のメソッドに書きます。設計：[docs/design.md](../design.md) D155、D272。
+
+### gen が拒否するもの
+
+<!-- list: points -->
+- `mount` と、Rack アプリケーションやラムダを渡す `to:`。コントローラーへのルートを引いてください。ジョブのページは `jobs_page` です。
+- `devise_for`、`authenticate`、`authenticated`、`use_doorkeeper`。サインインは `cybertrain generate authentication` が書き、誰がページを見られるかは制約か `before_action` で調べます。
+- `rails/pwa#manifest` と `#service_worker`。ファイルを `public/` に置いてください。
+- セグメントとしての `:controller` と `:action`、`anchor: false`、`resources` の知らないオプション、`only:` の知らないアクション。
+- 名前が `?` で終わるアクション。
 
 ## 応答する
 
@@ -206,10 +302,11 @@ self.content_type = :csv
 
 ## フォーマットと `respond_to`
 
-どのルートも、最後のセグメントの省略可能な拡張子にマッチします：`/articles/3.json` は `params[:id] == "3"`、`request.format == :json` になります。フォーマットを取るルートでは、動的セグメントは `.` を取り込みません（Rails の既定）。そのため `/articles/3.json.bak` は 404 です。セグメントがそれ自体の理由でドットを含むルートには `format: false` を書きます（`get` などの動詞、`resources`、`resource`、`root` に書けます）：
+どのルートも、最後のセグメントの省略可能な拡張子にマッチします：`/articles/3.json` は `params[:id] == "3"`、`request.format == :json` になります。フォーマットを取るルートでは、動的セグメントは `.` を取り込みません（Rails の既定）。そのため `/articles/3.json.bak` は 404 です。セグメントがそれ自体の理由でドットを含むルートには `format: false` を書きます（`get` などの動詞、`resources`、`resource`、`root` に書けます）。`format: true` なら拡張子が必要になり、`format: "json"` や Regexp は取る拡張子を決めます：
 
 ```ruby
 get "/files/:name", to: "files#show", format: false   # /files/report.v2 の name は "report.v2"
+get "/export", to: "exports#show", format: /csv|json/   # /export でもよく、/export.xml は 404
 ```
 
 `request.format` は Rails と同じくオブジェクトです。`request.format.json?` や `request.format == :json` で尋ね、`to_sym` が Symbol、`to_s` が MIME タイプ（`"application/json"`）を返します。`"#{request.format}"` が書き出すのも MIME タイプです。`case` では `case request.format.to_sym` と書いてください。`when :json` がオブジェクトそのものに一致することはなく、gen が拒否します。リストから探すときも Symbol を使います：`%i[json xml].include?(request.format.to_sym)`。
@@ -242,7 +339,7 @@ render json: { messages: @messages, page: 1 }, except: :token
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 ```
 
-`{ messages: @messages }.to_json`、`[@message].to_json`、`JSON.generate` は、中にレコードやリレーションがあると `ArgumentError` になります。オプションがそこまで届かず、`except:` に書いたカラムが出てしまうからです。`render json:` を使うか、`{ messages: @messages.as_json(except: :token) }.to_json` と書いてください。
+`{ messages: @messages }.to_json`、`[@message].to_json`、`JSON.generate` は、中にレコードやリレーションがあると `ArgumentError` になります。オプションがそこまで届かず、`except:` に書いたカラムが出てしまうからです。`render json:` を使うか、`{ messages: @messages.as_json(except: :token) }.to_json` と書いてください。モデル自身の `to_json` だけが省いているカラムは `as_json` では出てしまうので、`except:` に書いてください。
 
 `only: []` は、`render json:` ではどのカラムも書かないという意味なので、`methods:` だけを書けます。`@message.as_json(only: [])` を単独で呼ぶと、すべてのカラムを書きます。
 

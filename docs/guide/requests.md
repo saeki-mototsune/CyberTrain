@@ -13,24 +13,44 @@ headers, and how query strings and request bodies are parsed and bounded.
 
 ## Routing
 
-`config/routes.rb` uses Rails' routing DSL; `spin run gen` evaluates it and
-writes `gen/routes.rb` (the route table, the dispatcher and the `*_path` /
-`*_url` helpers). At the top level a call needs no receiver; a nested block
-names the receiver it is given, because only the top level of `Routes.draw`
-runs with the mapper as `self`:
+`config/routes.rb` is the file of a Rails application: the DSL is Rails', and
+each line gives the path, the helper, the action and the place in the order that
+it has there. `cybertrain gen` runs the file and writes `gen/routes.rb` (the
+route table, the dispatcher and the `*_path` / `*_url` helpers); the server does
+not run it. What has no place in one compiled program, `mount` above all, is
+refused with its line ([What gen refuses](#what-gen-refuses)).
 
-```ruby
-Cybertrain::Routes.draw do
+```ruby config/routes.rb
+Rails.application.routes.draw do
   root "articles#index"
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
-  namespace :admin do |admin|
-    admin.resources :articles, only: [:index, :destroy]
-    admin.jobs_page "/jobs", before_action: :require_admin
+  namespace :admin do
+    resources :articles, only: [:index, :destroy]
+    jobs_page "/jobs", before_action: :require_admin
   end
 end
 ```
+
+`Cybertrain::Routes.draw do`, which `cybertrain new` writes, is the same line. A
+block may take the mapper as its argument too:
+`resources :articles do |articles|` and then `articles.resources :comments`.
+
+The file is Ruby, so a loop over a list draws a route for each of its items, and
+a `def` in it can hold what several routes share. `Rails.env` in the block draws
+a route for some environments:
+
+```ruby
+[:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
+get "/styleguide", to: "pages#styleguide" if Rails.env.development?
+```
+
+Anything else that the file reads is read by gen, so it is the value of the
+machine that builds, and the text of it stands in `gen/routes.rb`: with
+`constraints(host: ENV.fetch("ADMIN_HOST"))` or `unless ENV["LOCKED"]` the
+server's own variable changes nothing. A lambda asks the server:
+`constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`.
 
 `namespace :admin` prefixes the paths with `/admin` and the helpers with
 `admin_` (`admin_articles_path`, `admin_article_path(article)`), and its
@@ -39,68 +59,152 @@ controllers are `Admin::ArticlesController` in
 `app/views/admin/articles/`. Namespaces nest. A namespaced controller may be
 written as nesting (`module Admin` / `class ArticlesController <
 ApplicationController`) or in the compact form (`class
-Admin::ArticlesController`, once `module Admin` exists); the scan reads
-both. `jobs_page` inside a namespace takes its prefix.
+Admin::ArticlesController`, once `module Admin` exists); the scan reads both.
+`jobs_page` inside a namespace takes its prefix.
 
 `scope` changes one part at a time, and the three combine as in Rails:
 
 ```ruby
-scope "/dashboard" do |s|          # the path prefix only
-  s.get "/stats", to: "stats#show"
+scope "/dashboard" do              # the path prefix only
+  get "/stats", to: "stats#show"
 end
-scope module: "billing" do |s|     # the controller module only: Billing::InvoicesController
-  s.resources :invoices
+scope module: "billing" do         # the controller module only: Billing::InvoicesController
+  resources :invoices
 end
-scope "/v1", as: "v1" do |v|       # the path and the helper prefix: v1_about_path
-  v.get "/about", to: "pages#about"
+scope "/v1", as: "v1" do           # the path and the helper prefix: v1_about_path
+  get "/about", to: "pages#about"
 end
 ```
 
-`namespace` and `scope` must be used outside `resources` blocks (gen
-refuses them inside one).
+### Resources
+
+`resources` takes the options of Rails: `only:`, `except:`, `path:`,
+`path_names:`, `as:`, `module:`, `controller:`, `param:`, `shallow:`,
+`concerns:`, `constraints:`, `defaults:` and `format:`. In its block, `member`,
+`collection` and `new` (or `on:`) place routes beside the seven, and
+`resources`, `scope` and `namespace` nest:
+
+```ruby
+resources :photos, path: "pictures", path_names: { new: "add" } do   # /pictures/add, new_photo_path
+  member { post :publish }                                           # /pictures/:id/publish, publish_photo_path(photo)
+  collection { get :search }                                         # /pictures/search, search_photos_path
+  get :preview, on: :member                                          # /pictures/:id/preview, preview_photo_path(photo)
+  resources :tags, only: [:index, :show], shallow: true              # /pictures/:photo_id/tags, but /tags/:id
+  scope module: :photos do
+    resource :cover, only: [:show, :update]                          # Photos::CoversController, photo_cover_path(photo)
+  end
+end
+```
 
 ### Singular resources, `controller:` and `param:`
 
-`resource` (singular) takes a block and `controller:`, as `resources` does.
-The block adds member routes and nested resources, with Rails' paths and
-names:
-
 ```ruby
-resource :profile, controller: "pages", only: [:show] do |r|
-  r.get :refresh, on: :member       # GET /profile/refresh, refresh_profile_path
+resource :profile, controller: "pages", only: [:show] do
+  get :refresh, on: :member         # GET /profile/refresh, refresh_profile_path
 end
 resources :indicators, param: :key  # /indicators/:key, params[:key]
 ```
 
-`on: :member` and `on: :collection` place a custom route as the `member`
-and `collection` blocks do; a singular resource has no collection.
-`param: :key` names the member segment (`params[:key]`), and nested
-resources under it use `:indicator_key`; `indicator_path(ind)` still reads
-`ind.to_param`, which the model overrides to return the key. A custom
-route's `:x_id` segment is the helper argument `x`, and its `:id` segment the
-singular of the literal segment before it (`get "/users/:id"` gives
-`user_path(user)`).
+A singular resource (`resource`) takes the same options and the same block; it
+has no `:id` and no `index`. `param: :key` names the member segment
+(`params[:key]`), and nested resources under it use `:indicator_key`;
+`indicator_path(ind)` still reads `ind.to_param`, which the model overrides to
+return the key.
+
+### Single routes
+
+```ruby
+get "/about", to: "pages#about"                            # about_path
+get "/imprint" => "pages#imprint"                          # the same with a hash rocket
+get "pages/contact"                                        # pages#contact, pages_contact_path
+get "/users/:id", to: "users#show", as: :user              # user_path(user)
+match "/search", to: "search#index", via: [:get, :post]    # via: :all for every verb
+```
+
+A route without `as:` has the name Rails derives from its path. Rails gives none
+to a path with a segment, where gen still derives one (`users_id_path`); write
+`as:` for a helper that you use.
+
+### Paths and their helpers
+
+A segment can stand beside text, a part in brackets may be missing, and a glob
+takes one segment or more, at the end or in the middle:
+
+```ruby
+get "/@:name", to: "profiles#show", as: :handle                    # handle_path("ada") is /@ada
+get "/badges/:id.png", to: "badges#show", as: :badge               # badge_path(3) is /badges/3.png
+get "/archive/:year-:month", to: "archive#show", as: :archive      # archive_path(2026, "05") is /archive/2026-05
+get "/news(/:page)", to: "news#index", as: :news                   # news_path is /news, news_path(2) is /news/2
+get "(/:locale)/help", to: "pages#help", as: :help                 # help_path("fr") is /fr/help
+get "/files/*path/edit", to: "files#edit", as: :edit_file          # edit_file_path("a/b") is /files/a/b/edit
+get "/files/*path", to: "files#show", as: :file                    # params[:path] == "a/b" for /files/a/b
+```
+
+The first route that matches answers, in the order of the file. A glob leaves
+the extension to the format: `/files/a/b.json` gives "a/b" and json. The helper
+of such a path takes its segments in their order or by name (`archive_path(year:
+2026, month: "05")`) and leaves out an optional part whose segment is not given.
+A needed segment that is missing, or a value that the route would not match,
+raises `ArgumentError`. The helper of a path of whole segments takes them in
+their order only: `post_path(3)`, not `post_path(id: 3)`.
+
+```ruby
+scope "(:locale)", locale: /en|fr/ do
+  resources :articles
+end
+```
+
+`article_path(3)` has a value for each segment the path needs, so it fills
+those: `/articles/3`. `article_path("fr", 3)` and `article_path(3, locale:
+"fr")` are `/fr/articles/3`. In an action and in a page the part keeps the
+request's own value, as in Rails: on `/fr/articles`, `article_path(3)`,
+`link_to`, `form_with` and `redirect_to` with a record, and `url_for` with an
+action give `/fr/articles/3`, and `locale: nil` leaves the part out. The scope
+says so with the pattern among its options (`locale: /en|fr/`); without it, or
+with the pattern in `constraints:`, a helper keeps the part only before another
+optional segment that is given. A mail, a job and the console have no request,
+so give the locale there.
+
+### Defaults
+
+```ruby
+get "/bulletin(/:page)", to: "bulletins#index", as: :bulletin, defaults: { page: "1", kind: "all" }
+defaults format: :json do
+  get "/feed", to: "feeds#show"
+end
+```
+
+`defaults:` gives the action parameters that the client cannot change: with
+`?kind=mine`, `params[:kind]` is still "all". Of an optional segment it is the
+value for a path without it. A value is text in `params`, and nil or false
+leaves the parameter out. An option of `get` and the other verbs that gen does
+not know becomes a default too, as in Rails, and gen prints a note, for it may
+be a slip.
 
 ### Redirects and query strings
 
-`get "/old", to: redirect("/new")` answers 301 (`redirect("/new", status:
-302)` for another code); `%{name}` in the target is the segment's value,
-escaped: `get "/old-posts/:id", to: redirect("/posts/%{id}")`. A redirect
-route has no helper unless it says `as:`. The block form of `redirect` is
-not supported; a controller action computes a target.
+```ruby
+get "/old", to: redirect("/new")                                  # 301; status: 302 for another
+get "/old-posts/:id", to: redirect("/posts/%{id}")                # the segment's value, escaped
+get "/moved/*rest", to: redirect(host: "archive.example.com")     # path:, host:, protocol:, port:; the rest stays
+get "/by/:name", to: redirect { |params, request| "/@#{params[:name].downcase}" }
+get "/topics/:id", to: redirect(TopicRedirector.new("t"), status: 302)
+```
 
-Keyword arguments of a path helper go to the query string, in the order
-given and escaped: `article_path(a, page: 2)` is `/articles/3?page=2`, a nil
-value leaves its key out, an Array gives `key[]=v` per item and a Hash value
-raises `ArgumentError`. `format: :json` adds the extension
-(`/articles/3.json`) and `anchor: "c4"` the fragment (`#c4`, last).
-Keywords never fill a path segment: segments are positional arguments
-(`post_path(3)`, not `post_path(id: 3)`). `url_for("/x", format: :csv)`
-appends the same options to a String.
+An object answers `call(params, request)`. A block and an object give a path of
+this host or a whole address: "//other.example" and text with a control
+character raise `UnsafeRedirectError`, since a segment may have made them. Both
+are written as [Lambdas, blocks and objects](#lambdas-blocks-and-objects) says.
 
-Only a Symbol names an option; a String key is always a parameter of the
-query. `params: { host: "x" }` writes a parameter that has the name of an
-option.
+Keyword arguments of a path helper go to the query string, in the order given
+and escaped: `article_path(a, page: 2)` is `/articles/3?page=2`, a nil value
+leaves its key out, an Array gives `key[]=v` per item and a Hash value raises
+`ArgumentError`. `format: :json` adds the extension (`/articles/3.json`) and
+`anchor: "c4"` the fragment (`#c4`, last). `url_for("/x", format: :csv)` appends
+the same options to a String.
+
+Only a Symbol names an option; a String key is always a parameter of the query.
+`params: { host: "x" }` writes a parameter that has the name of an option.
 
 A `*_url` helper also takes `host:`, `protocol:`, `port:` and `only_path:`:
 `article_url(a, host: "a.example")`. `subdomain:`, `domain:`, `tld_length:`,
@@ -117,82 +221,145 @@ link that an action puts into a mail or a table can lead to a host a stranger
 chose.
 
 `url_for`, `link_to`, `form_with` and `redirect_to` take more than text: a
-record, a list such as `[:admin, @article]` or `[@article, :comments]`, the
-name of a route (`:articles`), or an action, `{ action: :index, page: 2 }`,
-where the controller and the segments that are not given are the request's.
-`polymorphic_path(@article)`, `edit_polymorphic_path(@article)` and their
-`_url` are the same path by name. In place of a class write the Symbol. A Hash
-written in the call takes the options above, `{ action: :index, host: "a.example" }`;
-in a Hash from a variable, or under a String key, `host` is a parameter.
+record, a list such as `[:admin, @article]` or `[@article, :comments]`, the name
+of a route (`:articles`), or an action, `{ action: :index, page: 2 }`, where the
+controller and the segments that are not given are the request's.
+`polymorphic_path(@article)`, `edit_polymorphic_path(@article)` and their `_url`
+are the same path by name. In place of a class write the Symbol. A Hash written
+in the call takes the options above, `{ action: :index, host: "a.example" }`; in
+a Hash from a variable, or under a String key, `host` is a parameter.
 
 ### Globs and constraints
 
 ```ruby
-get "/files/*path", to: "files#show"                  # params[:path] == "a/b/c" for /files/a/b/c
-get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
-resources :articles, constraints: { id: /\d+/ }       # also :article_id of nested resources
-constraints(subdomain: "admin") do |admin|            # subdomain:, domain: or host:, a String or a Regexp
-  admin.resources :reports
+get "/photos/:id/raw", to: "photos#raw", constraints: { id: /[A-Z]\d{5}/ }
+get "/years/:year", to: "archive#year", year: /\d{4}/         # the same, written as an option
+resources :orders, constraints: { id: /\d+/ }                # also :order_id of nested resources
+constraints(subdomain: "admin") do                           # subdomain:, domain: or host:
+  resources :reports
 end
-constraints(AdminConstraint.new) do |c|               # an object answering matches?(request)
-  c.get "/ops", to: "ops#index"
+constraints(ip: /\A10\./) { get "/metrics", to: "metrics#show" }
+constraints(AdminConstraint) { get "/ops", to: "ops#index" }              # AdminConstraint.matches?(request)
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports }       # its matches?(request)
+get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Beta"] == "1" }
+get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
+```
+
+A request that does not meet a constraint goes on to the next route. The request
+a constraint gets has `params` (with the segments of the path), `session` and
+`cookies` too: `->(request) { !request.session[:user_id].nil? }`.
+
+A pattern for a segment must match the whole segment; gen refuses anchors of its
+own in it, as Rails does. It also says how far the segment goes: `/[^.]+/` takes
+a "/", so `/posts/:id` with it takes `/posts/1/edit` before a later route can,
+and `/.+/` takes the extension. gen prints a note for each.
+
+<!-- list: points -->
+- The pattern is compared with the decoded path. `/%40.*/` never matches: write
+  `/@.*/`. `cybertrain check` finds it.
+- A value with an encoded slash, `a%2Fb`, must meet its pattern decoded as well,
+  so `/[^\/]+/` refuses it, where Rails lets `../` through to the action.
+- A path that makes a pattern take too many steps is answered 404.
+- A constraint of the request compares a String for equality; a Regexp matches
+  anywhere. `request.subdomain` is "admin" for `admin.example.com`, in an action
+  too. Besides `subdomain:`, `domain:` and `host:` it can name `ip:`,
+  `remote_ip:`, `port:`, `protocol:`, `method:`, `path:`, `fullpath:`,
+  `user_agent:`, `referer:` and a few more; gen refuses any other and lists
+  them.
+- An inner constraint replaces an outer one of the same name.
+
+### Lambdas, blocks and objects
+
+The server does not run `config/routes.rb`, so gen copies these into
+`gen/routes.rb`:
+
+<!-- list: points -->
+- **A lambda or a block** (`constraints`, `redirect`, `direct`, `resolve`)
+  becomes a method. gen refuses one that reads a variable of the lines around
+  it, `@name` and `$name` too, or that calls a method or reads a constant which
+  `config/routes.rb` defines: the server has none of them. Write the value in the
+  block, or define the constant in a file that `config/app.rb` requires too.
+- **An object** is made by the server for each request. Write it in the call
+  itself, `constraints(PlanConstraint.new(plan: "pro"))`, with literals or
+  constants of your application: gen refuses one that a variable or a constant
+  holds, since it cannot know what that one was given.
+- **A class** that either names must be loaded by the server too: put it into
+  `lib/`, and require it in `config/routes.rb` and in `config/app.rb`. Without
+  the second the application builds and the route answers 500; `cybertrain
+  check` finds it (`route-unloaded-class`).
+
+Only a gen that Ruby runs can read a lambda, a block with arguments or the
+arguments of an object. `cybertrain gen`, `test`, `server` and `check` run it
+so, and `cybertrain build` does for such routes. So the machine that builds
+needs a `ruby` (3.2 or later) on its PATH, as the Dockerfile of a new
+application has. Without one the build stops there; of the objects it takes only
+`PlanConstraint.new`, without arguments. The built binary needs none.
+
+### Files under `config/routes`
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  root "home#index"
+  draw :api                 # config/routes/api.rb
 end
 ```
 
-A `*name` segment takes one or more segments, joined with "/" in
-`params[:name]`; with a format, `/files/a/b.json` gives "a/b" and the json
-format, as in Rails. One glob per route, anywhere in the path; its helper
-takes the String (`files_path_path("a/b")`, each part escaped).
+```ruby config/routes/api.rb
+namespace :api do
+  resources :posts, only: [:index, :show]
+end
+```
 
-A segment pattern must match the whole segment (gen anchors it, and
-refuses anchors of its own, as Rails does); a request that does not match
-goes on to the next route. `subdomain:`, `domain:` and `host:` compare the
-`Host` header (`request.subdomain` is "admin" for `admin.example.com`;
-`request.domain` and `request.host` are there for actions too); a String
-must be equal, a Regexp match anywhere. The `constraints:` option of
-`get`, `post`, `patch`, `put`, `delete`, `resources` and `resource` takes
-the same Hash or object, and a segment it names must be one of the route's.
-
-Differences from Rails: `config/routes.rb` runs in `spin run gen`, not in
-the server, so a constraint object is not kept: gen writes its class's
-name, and the server makes one with `new` (no arguments) for each request
-it checks. A lambda is refused (write a class with `matches?`), and the
-request values are `subdomain:`, `domain:` and `host:` only.
+`draw` works at any depth, and in a drawn file too. `bin/gen.rb` needs the line
+`require_relative "../gen/route_files"` before the one of `config/routes`; gen
+says so when it is missing. A class or a constant cannot stand in such a file:
+put it into a file that `config/routes.rb` requires.
 
 ### Concerns
 
 ```ruby
-concern :commentable do |c|
-  c.resources :comments
+concern :commentable do |options|
+  resources :comments, **options
 end
 resources :messages, concerns: :commentable          # /messages/:message_id/comments
-resources :articles do |articles|
-  articles.concerns :commentable
+resources :articles do
+  concerns :commentable, only: [:create, :destroy]
 end
 ```
 
 `concern` names a block of routes; `concerns:` (a name or an Array) and
 `concerns :name` draw it where they stand, nested under the resource, as in
-Rails. A concern must be defined above its first use.
+Rails. The options after the name are the block's argument, which a concern
+without options leaves out. A concern must be defined above its first use.
 
 ### `direct` and `resolve`
 
 ```ruby
-direct :homepage do
-  "https://rubyonrails.org"
-end
+direct(:homepage) { "https://rubyonrails.org" }
+direct(:handle_page) { |user, options| handle_path(user.handle, options) }
 resource :basket
 resolve("Basket") { [:basket] }
 ```
 
-`direct` defines `homepage_url` and `homepage_path`, which answer the
-block's String (with a helper's options appended). `resolve` names the
-route that `url_for(basket)`, `link_to(..., basket)` and `form_with(model:
-basket)` use for the model; a route with one dynamic segment gets the
-record. Both blocks run once, in `spin run gen`, with no arguments: a
-`direct` block answers a String and a `resolve` block a route name (`:basket`
-or `[:basket]`). Rails calls them per URL with the record and options.
-Design: [docs/design.md](../design.md) D155.
+`direct` defines `homepage_url` and `homepage_path`, which answer the block's
+String (with a helper's options appended). `resolve` names the route that
+`url_for(basket)`, `link_to(..., basket)` and `form_with(model: basket)` use for
+the model; a route with one dynamic segment gets the record. A block that takes
+the record is one call of a route's helper or one text; for more, write a method
+in `app/helpers`. Design: [docs/design.md](../design.md) D155, D272.
+
+### What gen refuses
+
+<!-- list: points -->
+- `mount`, and `to:` with a Rack application or a lambda: draw a route to a
+  controller. The page of the jobs is `jobs_page`.
+- `devise_for`, `authenticate`, `authenticated` and `use_doorkeeper`:
+  `cybertrain generate authentication` writes a sign-in, and a constraint or a
+  `before_action` asks who may see a page.
+- `rails/pwa#manifest` and `#service_worker`: put the file into `public/`.
+- `:controller` and `:action` as segments, `anchor: false`, an unknown option of
+  `resources`, an unknown action in `only:`.
+- An action whose name ends in `?`.
 
 ## Answering
 
@@ -299,10 +466,12 @@ Every route matches an optional extension on its last segment:
 In a route that takes a format a dynamic segment never captures a `.`
 (Rails' default), so `/articles/3.json.bak` is a 404. A route whose segment
 holds a dot for its own reason says `format: false` (on `get` and the other
-verbs, `resources`, `resource` and `root`):
+verbs, `resources`, `resource` and `root`). With `format: true` the path needs an
+extension, and `format: "json"` or a Regexp says which ones it takes:
 
 ```ruby
 get "/files/:name", to: "files#show", format: false   # /files/report.v2 is name "report.v2"
+get "/export", to: "exports#show", format: /csv|json/   # also /export; /export.xml is a 404
 ```
 
 `request.format` is an object, as in Rails: `request.format.json?` and
@@ -359,7 +528,8 @@ render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 `{ messages: @messages }.to_json`, `[@message].to_json` and `JSON.generate` raise
 `ArgumentError` for a record or a relation in them: the options do not arrive
 there, and a column that `except:` names would be shown. Write `render json:`, or
-`{ messages: @messages.as_json(except: :token) }.to_json`.
+`{ messages: @messages.as_json(except: :token) }.to_json`. `as_json` shows a column
+that only the model's own `to_json` leaves out, so name it in `except:`.
 
 `only: []` is no column in `render json:`, so that `methods:` stand alone.
 `@message.as_json(only: [])` called by itself writes every column.

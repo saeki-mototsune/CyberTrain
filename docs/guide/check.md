@@ -59,6 +59,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `template-unknown-method` | error | a method in a template that its value does not have there |
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
+| `route-unloaded-class` | error | a class a constraint, a redirect or `direct` of `config/routes.rb` calls, which no file of the server requires |
+| `route-encoded-pattern` | warning | a route that asks for `%40` or another encoded character: the path is compared decoded |
 | `route-missing-action` | error | a route to a controller or an action that does not exist |
 | `callback-undefined-method` | error | a callback that names a method the controller does not have, or has an option it does not take |
 | `render-refused-option` | error | an option of Rails' `render` that raises here: `file:`, `inline:`, `variants:`, `callback:` or `nothing:` |
@@ -167,6 +169,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` draws a route to each of seven actions, and each needs its method in the controller: a template alone is not enough. Leave out the actions the controller does not have with `only:` or `except:`. A callback is any of [`before_action` and its kin](requests.md#callbacks), their `if:` and `unless:`, or the `with:` of a `rescue_from` or a `rate_limit`.
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` runs when the application is built, so what it requires is not in the server: require the class in `config/app.rb` as well. The path of a request is decoded before a pattern sees it, so write `/@.+/`. Where a file is required by a name that is computed, `cybertrain check` says nothing of the class.
 
 A name declared again replaces the line before it, as in Rails, so `before_action :check, only: :edit` followed by `before_action :check, only: :update` leaves `edit` unchecked: `callback-declared-again` names the lost actions. Write one line, `only: [:edit, :update]`.
 

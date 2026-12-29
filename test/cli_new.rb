@@ -28,7 +28,7 @@ EXPECTED_FILES = [
   "public/404.html", "public/500.html", "public/up.html",
   "bin/blog.rb", "bin/gen.rb", "bin/db.rb",
   "Dockerfile", ".dockerignore", "config/deploy.yml", ".kamal/secrets", ".github/workflows/ci.yml",
-  "gen/.keep", "storage/.keep", "tmp/.keep",
+  "gen/.keep", "gen/route_files.rb", "storage/.keep", "tmp/.keep",
   "test/test_helper.rb", "test/integration/health_test.rb", "test/fixtures/.keep", "test/support/.keep"
 ]
 
@@ -128,6 +128,7 @@ end
 test "bin/gen.rb drives the generator" do
   assert_equal <<~RUBY, read("blog/bin/gen.rb")
     require "cybertrain/generator"
+    require_relative "../gen/route_files"
     require_relative "../config/routes"
     require_relative "../db/schema"
 

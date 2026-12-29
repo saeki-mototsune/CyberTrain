@@ -15,12 +15,6 @@ module Cybertrain
 
         # --- Routes
 
-        define "routes.draw", :rewrite, :S, doc: routing,
-          found: "`Rails.application.routes.draw`",
-          write: "`Cybertrain::Routes.draw`"
-        define "routes.health", :rewrite, :S, doc: differences,
-          found: "route to `rails/health#show`",
-          write: "delete: `/up` is built in"
         define "routes.pwa", :rewrite, :S, doc: design,
           found: "route to `rails/pwa`",
           write: "delete, and put the manifest and the service worker in `public/` as files"
@@ -33,104 +27,65 @@ module Cybertrain
         define "routes.missing_controller", :check, :S, doc: dsl,
           found: "route to a controller this application does not have",
           write: "write the controller when a gem brought it, or delete the route"
-        define "routes.bare_only", :rewrite, :S, doc: dsl,
-          found: "`only: :show` (a bare Symbol) in routes",
-          write: "`only: [:show]`"
-        define "routes.string_only", :rewrite, :S, doc: dsl,
-          found: "`only:` or `except:` with Strings in routes",
-          write: "Symbols: `only: [:show]`",
-          silent: "no name matches, so `only:` draws no route and `except:` draws all"
-        define "routes.block_argument", :rewrite, :S, doc: routing,
-          found: "a nested route block without an argument",
-          write: "`resources :posts do |posts|` and `posts.resources :comments`"
         define "routes.hash_rocket", :rewrite, :S, doc: dsl,
-          found: "`get \"path\" => \"controller#action\"`",
-          write: "`get \"path\", to: \"controller#action\"`"
-        define "routes.symbol_name", :rewrite, :S, doc: dsl,
-          found: "`as: :name` on a single route",
-          write: "a String: `as: \"name\"`"
-        define "routes.several_names", :rewrite, :S, doc: dsl,
-          found: "several names in one routing call",
+          found: "several `\"path\" => \"controller#action\"` in one call",
           write: "one line for each"
-        define "routes.implied_target", :rewrite, :S, doc: dsl,
-          found: "a route whose action is implied by its path",
-          write: "say it: `to: \"controller#action\"`"
-        define "routes.target_options", :rewrite, :S, doc: dsl,
-          found: "`controller:` or `action:` on a single route",
-          write: "`to: \"controller#action\"`"
-        define "routes.root_to", :rewrite, :S, doc: dsl,
-          found: "`root to:`",
-          write: "`root \"controller#action\"`"
-        define "routes.match", :rewrite, :S, doc: design,
-          found: "`match ..., via:`",
-          write: "one line for each verb: `get`, `post`, `patch`, `put`, `delete`"
-        define "routes.format", :rewrite, :S, doc: routing,
-          found: "`format:` with something else than `false`",
-          write: "drop it: every route takes an extension, and `respond_to` in the action picks the formats"
-        define "routes.module_option", :rewrite, :S, doc: routing,
-          found: "`module:` on `resources` or `resource`",
-          write: "`controller: \"module/name\"`"
-        define "routes.scope_in_resources", :rewrite, :M, doc: dsl,
-          found: "`scope` inside `resources` or `resource`",
-          write: "no scope: `controller: \"module/name\"` on each inner resource, which keeps the helper names"
-        define "routes.namespace_in_resources", :rewrite, :M, doc: dsl,
-          found: "`namespace` inside `resources` or `resource`",
-          write: "single routes with the whole path, `to: \"module/name#action\"` and `as:`"
-        define "routes.nested", :rewrite, :M, doc: routing,
-          found: "`nested do`",
-          write: "single routes with the whole path, `get \"/rooms/:room_id/...\", to:`"
-        define "routes.path_option", :rewrite, :M, doc: dsl,
-          found: "`path:` or `path_names:` in routes",
-          write: "single routes with the path, `to:` and `as:`; the prefix alone is `scope \"/path\" do |s|`"
-        define "routes.as_option", :rewrite, :M, doc: dsl,
-          found: "`as:` on `resources` or `resource`",
-          write: "drop it and call the helpers by the resource's name, or write single routes with `as:`"
         define "routes.defaults", :rewrite, :M, doc: dsl,
-          found: "`defaults:` in routes",
-          write: "give a segment its value in the helper call; read any other default in the action"
-        define "routes.shallow", :rewrite, :M, doc: design,
-          found: "`shallow` routes",
-          write: "`index`, `new` and `create` nested, and the other actions in a second `resources` outside"
-        define "routes.controller_scope", :rewrite, :S, doc: dsl,
-          found: "`controller :name do`",
-          write: "the controller in each line: `to: \"name#action\"`"
-        define "routes.new_scope", :rewrite, :M, doc: dsl,
-          found: "routes on `new`",
-          write: "a single route with the whole path and `to:`"
-        define "routes.optional_segment", :rewrite, :S, doc: design,
-          found: "an optional segment, `(/:page)`",
-          write: "two routes, with and without it"
-        define "routes.partial_segment", :rewrite, :M, doc: "cybertrain/router.rb",
-          found: "text before a dynamic segment, `\"@:id\"`",
-          write: "another path, with the segment on its own: `at/:id`",
-          silent: "only the literal text matches"
-        define "routes.segment_suffix", :rewrite, :M, doc: dsl,
-          found: "text after a dynamic segment, `\":id.png\"`",
-          write: "the segment on its own; an extension is matched for you (`request.format`), or `format: false`"
-        define "routes.constraint_lambda", :rewrite, :M, doc: routing,
-          found: "a constraint that is a lambda or a method",
-          write: "`constraints(AdminConstraint.new)`: a class with `matches?(request)`"
-        define "routes.constraint_option", :rewrite, :S, doc: routing,
-          found: "a segment's pattern given as an option of the route",
-          write: "`constraints: { id: /.../ }`"
+          found: "a list or a Hash as a value of `defaults:`",
+          write: "read it in the action: a default is a String, a Symbol, a number, true, false or nil"
+        define "routes.constraint_lambda", :rewrite, :S, doc: routing,
+          found: "a constraint that is a method of `config/routes.rb`, or a `proc` on the line of the block of routes",
+          write: "`constraints ->(request) { ... } do`, or a class with `matches?(request)`"
+        define "routes.constraint_class", :rewrite, :S, doc: dsl,
+          found: "a constraint's or a redirect's class that Rails loads by its name",
+          write: "`require_relative` its file in `config/app.rb` and in `config/routes.rb`: gen runs the routes' file, " \
+                 "and the server, which does not, needs the class too"
+        define "routes.constraint_object", :rewrite, :S, doc: "cybertrain/generator/route_closures.rb",
+          found: "an object of `constraints` or `redirect` that a variable, a constant or a method hands on, or that " \
+                 "is given more than literals and constants, `Level.new(ENV[\"LEVEL\"])`",
+          write: "`constraints(Level.new(3))`: the server makes its own object, so the call has to say what it is " \
+                 "given; what depends on the machine is read in `matches?`"
+        define "routes.redirect_option", :rewrite, :S, doc: routing,
+          found: "`subdomain:`, `params:` or another option of `redirect` but `path:`, `host:`, `protocol:`, `port:` " \
+                 "and `status:`",
+          write: "`redirect { |params, request| \"https://api.example.com\#{request.path}\" }`"
+        define "routes.name", :rewrite, :S, doc: dsl,
+          found: "a controller or an action whose name is not lower-case letters, digits and `_`: `\"posts#merged?\"`",
+          write: "`get \"merged\", to: \"posts#merged\"`, and the method by that name"
+        define "routes.computed_action", :rewrite, :M, doc: dsl,
+          found: "`:controller` or `:action` in a path",
+          write: "a route for each action: each is called by its name"
+        define "routes.segment_name", :rewrite, :S, doc: dsl,
+          found: "a segment with a capital letter, `:postId`",
+          write: "`:post_id`, and `params[:post_id]` in the action"
+        define "routes.only", :rewrite, :S, doc: dsl,
+          found: "an action in `only:` that `resources` does not draw",
+          write: "take it out of `only:`; `get :preview, on: :member` draws another action"
+        define "routes.concern", :rewrite, :S, doc: dsl,
+          found: "a concern given as an object",
+          write: "`concern :commentable do |options| ... end`"
+        define "routes.closure", :rewrite, :S, doc: "cybertrain/generator/route_closures.rb",
+          found: "a lambda or a block of the routes that reads a variable (`x`, `@x`, `$x`) of the lines around it, " \
+                 "calls a method or reads a constant of `config/routes.rb`, takes more than plain named " \
+                 "parameters, or is made of `&:name`",
+          write: "the value itself in the block, and `|params, request|`: it becomes a method of the server; a constant " \
+                 "can move to a file that `config/app.rb` requires too"
+        define "routes.encoded_pattern", :rewrite, :S, doc: "cybertrain/cli/port/scan/encoded_text.rb",
+          found: "a route that asks for `%40` or another encoded character",
+          write: "the character itself, `/@.*/`",
+          silent: "a route is compared with the decoded path, so it answers no request"
         define "routes.constraint_request", :rewrite, :M, doc: routing,
-          found: "a constraint on the request other than `subdomain:`, `domain:` and `host:`",
-          write: "a class with `matches?(request)`"
-        define "routes.redirect", :rewrite, :S, doc: routing,
-          found: "`redirect` with a block or options for the target",
-          write: "a String target, `redirect(\"/posts/%{id}\")`, or an action that redirects"
-        define "routes.direct", :rewrite, :M, doc: routing,
-          found: "`direct` whose block takes arguments or calls a helper",
-          write: "a method in `app/helpers`: a `direct` block runs once, when the application is built"
-        define "routes.resolve", :rewrite, :M, doc: routing,
-          found: "`resolve` whose block takes arguments or does more than name a route",
-          write: "a route's name, `resolve(\"Basket\") { [:basket] }`, or the path helper at each call"
-        define "routes.draw_file", :rewrite, :S, doc: dsl,
-          found: "`draw(:name)`",
-          write: "its lines in `config/routes.rb`"
-        define "routes.duplicate", :rewrite, :S, doc: dsl,
-          found: "the same resource drawn twice",
-          write: "delete one: a route name can be used once"
+          found: "a constraint on `params:`, `session:` or another value of the request that is not asked by name, or " \
+                 "with a lambda as its value",
+          write: "`constraints ->(request) { ... } do`, or a class with `matches?(request)`"
+        define "routes.direct", :rewrite, :M, doc: dsl,
+          found: "`direct` with options, or whose block is more than one text or one call of the helper of a route " \
+                 "there is",
+          write: "`direct(:profile) { |user, options| route_for :user, user, options }`, or a method in `app/helpers`"
+        define "routes.resolve", :rewrite, :M, doc: dsl,
+          found: "`resolve` for several models, or whose block is more than a route's name or one call of its helper",
+          write: "`resolve(\"Comment\") { |comment, options| route_for :post, comment.post, options }`, or the path " \
+                 "helper at each call"
         define "routes.mount", :unsupported, :M, doc: differences,
           found: "`mount`",
           write: "drop it, or keep that path in Rails; `jobs_page \"/jobs\"` is the page for background jobs"
@@ -145,10 +100,14 @@ module Cybertrain
           decide: "generate CyberTrain's authentication, or keep signing in with Rails until the end"
         define "routes.signed_in_scope", :rewrite, :M, doc: routing,
           found: "`authenticate` or `authenticated` around routes",
-          write: "a `before_action` in the controllers, or `constraints(SignedIn.new) do |c|`"
+          write: "a `before_action` in the controllers, or `constraints(SignedIn.new) do`"
         define "routes.condition", :check, :S, doc: routing,
           found: "routes under a condition or in a loop",
-          write: "`config/routes.rb` runs when the application is built, not when it starts: draw what production needs"
+          write: "`config/routes.rb` runs when the application is built, not when it starts: only a condition on " \
+                 "`Rails.env` is asked by the server"
+        define "routes.anchor", :rewrite, :S, doc: dsl,
+          found: "`anchor: false` of a route, or `anchor:` of `scope` and `resources`",
+          write: "the rest of the path as a segment: `\"/files/*path\"`"
         define "routes.unread", :check, :S, doc: dsl,
           found: "a routing call this report cannot expand",
           write: "compare it with what `bin/rails routes` prints"
@@ -286,7 +245,8 @@ module Cybertrain
         define "controllers.url_options", :rewrite, :S, doc: "cybertrain/generator/answer_scan.rb",
           found: "`def default_url_options`",
           write: "delete it (gen refuses it): `*_url` has the request's own host already; `Cybertrain.url_root` in " \
-                 "config/app.rb is one for the application, and any other option goes into each call"
+                 "config/app.rb is one for the application; a path helper keeps the request's `locale` in " \
+                 "`scope \"(:locale)\", locale: /en|fr/`; any other option goes into each call"
         define "controllers.url_option", :rewrite, :S, doc: "cybertrain/generator/url_support.rb",
           found: "`subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` or `script_name:` of a path or URL helper",
           write: "`host: \"api.example.com\"`; a parameter of that name is `params: { domain: \"...\" }`"
@@ -342,9 +302,6 @@ module Cybertrain
           found: "`request.format` asked for a type the application registered, `request.format.api_v1?`",
           write: "the path, `request.path.start_with?(\"/api/v1/\")`, or `request.headers[\"Accept\"]`: " \
                  "no type is registered here"
-        define "controllers.request_params", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.params`",
-          write: "`params`, or `request.query_parameters` and `request.request_parameters` for one half of it"
         define "controllers.request_method", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "a method `request` does not have",
           write: "`session`, `flash`, `cookies` and `reset_session` are the controller's own; the policy of a page " \

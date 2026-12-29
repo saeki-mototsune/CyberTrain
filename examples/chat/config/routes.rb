@@ -10,12 +10,12 @@ Cybertrain::Routes.draw do
 
   # Rooms, their messages (older pages, posting, editing) and each
   # member's involvement; boosts hang off a message.
-  resources :rooms do |rooms|
-    rooms.resources :messages, only: [:index, :create, :edit, :update, :destroy]
-    rooms.resource :involvement, only: [:update]
+  resources :rooms do
+    resources :messages, only: [:index, :create, :edit, :update, :destroy]
+    resource :involvement, only: [:update]
   end
-  resources :messages, only: [] do |messages|
-    messages.resources :boosts, only: [:create]
+  resources :messages, only: [] do
+    resources :boosts, only: [:create]
   end
 
   # People, and the direct room with one of them.
@@ -38,10 +38,10 @@ Cybertrain::Routes.draw do
                                                                      as: "room_bot_message_boost"
 
   # Administration: bots and the jobs page.
-  namespace :admin do |admin|
-    admin.resources :bots, only: [:index, :create, :edit, :update, :destroy] do |bots|
-      bots.patch "key", to: "bots#reset_key", on: :member
+  namespace :admin do
+    resources :bots, only: [:index, :create, :edit, :update, :destroy] do
+      patch "key", to: "bots#reset_key", on: :member
     end
-    admin.jobs_page "/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+    jobs_page "/jobs", before_action: :require_admin, skip_before_action: :require_authentication
   end
 end

@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: 39d4b3cd01e2a2b7758d53342bb91ece598f5d1e3587794e627af2879eec74a9
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -60,6 +60,8 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `template-unknown-method` | erreur | une méthode, dans un template, que sa valeur n’y a pas |
 | `route-unknown-helper` | erreur | un helper `_path` ou `_url` qu’aucune route ne fournit |
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
+| `route-unloaded-class` | erreur | une classe qu’une contrainte, une redirection ou un `direct` de `config/routes.rb` appelle et qu’aucun fichier du serveur ne charge |
+| `route-encoded-pattern` | avertissement | une route qui demande `%40` ou un autre caractère encodé : le chemin est comparé décodé |
 | `route-missing-action` | erreur | une route vers un contrôleur ou une action qui n’existe pas |
 | `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas, ou qui a une option qu’il ne prend pas |
 | `render-refused-option` | erreur | une option du `render` de Rails qui lève une erreur ici&nbsp;: `file:`, `inline:`, `variants:`, `callback:` ou `nothing:` |
@@ -168,6 +170,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` trace une route vers chacune de sept actions, et chacune a besoin de sa méthode dans le contrôleur&nbsp;: un template seul ne suffit pas. Écartez avec `only:` ou `except:` les actions que le contrôleur n’a pas. Un callback est ici [`before_action` ou l’un de ses semblables](requests.md#callbacks), leur `if:` et leur `unless:`, ou le `with:` d’un `rescue_from` ou d’un `rate_limit`.
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` s’exécute quand l’application est construite, donc ce qu’il charge n’est pas dans le serveur&nbsp;: chargez la classe dans `config/app.rb` aussi. Le chemin d’une requête est décodé avant qu’un motif le voie, donc écrivez `/@.+/`. Là où un fichier est chargé par un nom calculé, `cybertrain check` ne dit rien de la classe.
 
 Un nom déclaré de nouveau remplace la ligne précédente, comme dans Rails&nbsp;: `before_action :check, only: :edit` suivi de `before_action :check, only: :update` laisse donc `edit` sans contrôle, et `callback-declared-again` nomme les actions perdues. Écrivez une seule ligne, `only: [:edit, :update]`.
 

@@ -835,16 +835,19 @@ module Cybertrain
       # FormBuilder.value_text).
       def route(name, args, keywords)
         options = Cybertrain::Gen.keywords__routes(keywords)
-        return Views.url_resolver.call(name, args, options).to_s unless name.end_with?("_url")
+        recall = request_recall__routes
+        unless name.end_with?("_url")
+          return Views.url_resolver.call(name, args, Cybertrain::Gen.with_recall__routes(options, recall)).to_s
+        end
 
-        url = Views.url_resolver.call(name, args, Cybertrain::Gen.without_address__routes(options)).to_s
+        asked = Cybertrain::Gen.with_recall__routes(Cybertrain::Gen.without_address__routes(options), recall)
+        url = Views.url_resolver.call(name, args, asked).to_s
         Cybertrain::Gen.moved_root__routes(url, request_base__routes, options)
       end
 
       # The path of a route by its name, `options` a Ruby call's.
       def named_path__routes(name, args, options)
-        path = Views.url_resolver.call(name, args, Cybertrain::Gen::NO_OPTIONS).to_s
-        Cybertrain::Gen.with_options(path, options)
+        Views.url_resolver.call(name, args, Cybertrain::Gen.with_recall__routes(options, request_recall__routes)).to_s
       end
 
       # What a `*_url` starts with here: Cybertrain.url_root when the
@@ -854,6 +857,16 @@ module Cybertrain
       def request_base__routes
         controller = @controller
         controller.nil? ? Cybertrain.url_root : controller.url_base__routes
+      end
+
+      # The segments of the request's own path, of which a helper takes the
+      # optional ones it is not given (`/fr/posts` in `scope "(:locale)"`);
+      # none in a mail, a job or a broadcast.
+      def request_recall__routes
+        controller = @controller
+        return Cybertrain::Gen::NO_SEGMENTS if controller.nil?
+
+        controller.recall__routes
       end
 
       # rails_blob_path(user.avatar, disposition: "attachment"): an
@@ -926,7 +939,7 @@ module Cybertrain
         end
 
         Cybertrain::Gen.action_path__routes(target, controller.controller_path, controller.action_name,
-                                            controller.ctx.route_params)
+                                            controller.ctx.recalled_segments)
       end
 
       # Rails' polymorphic_path: the path of a record, of a list as url_for
@@ -972,15 +985,14 @@ module Cybertrain
         Cybertrain::Gen.full_url__routes(request_base__routes, new_polymorphic_path(target, options), options)
       end
 
-      ACTION_OPTION = ["action"].freeze
-
       def polymorphic_action_path__routes(target, action, options)
-        path = action_route_path__routes(target, action)
-        Cybertrain::Gen.path_with__routes(path, options, ACTION_OPTION, false)
+        rest = Cybertrain::Gen::NO_OPTIONS.dup
+        options.each { |key, value| rest[key] = value unless key.is_a?(Symbol) && Key.string_of(key) == "action" }
+        action_route_path__routes(target, action, rest)
       end
 
       # The path of "edit_admin_post_path" for [:admin, post] and "edit".
-      def action_route_path__routes(target, action)
+      def action_route_path__routes(target, action, options)
         items = target.is_a?(Array) ? target : [target]
         name = +"#{action}"
         route_args = []
@@ -997,7 +1009,7 @@ module Cybertrain
           end
           i += 1
         end
-        named_path__routes("#{name}_path", route_args, Cybertrain::Gen::NO_OPTIONS)
+        named_path__routes("#{name}_path", route_args, options)
       end
 
       # url_for's String case: options (format:, a query, anchor:) are appended

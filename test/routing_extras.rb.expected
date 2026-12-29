@@ -6,4 +6,7 @@ ok   a glob matches one or more segments, splits the format and keeps dots
 ok   a segment constraint decides the match
 ok   request checks: subdomain and a constraint object
 ok   Request#host, #domain and #subdomain
-8 tests, 47 assertions, 0 failures
+ok   what a compiled gen knows an object was given
+ok   an object that the routes' files do not show is refused
+ok   an object more than the routes' files show is refused, and the same one twice is one
+11 tests, 99 assertions, 0 failures

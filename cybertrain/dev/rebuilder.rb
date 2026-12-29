@@ -1,5 +1,6 @@
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
+require "cybertrain/generator/route_files"
 require "cybertrain/shell"
 require "cybertrain/spin_stamp"
 
@@ -91,6 +92,7 @@ module Cybertrain
           return false
         end
 
+        Gen::RouteFiles.sync(@root)
         interpreted = ENV[GEN_ENV].to_s
         return rebuild_interpreted(interpreted) unless interpreted.empty?
 

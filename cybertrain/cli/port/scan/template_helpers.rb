@@ -64,7 +64,7 @@ module Cybertrain
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
           string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
-          named_path__routes whole_url__routes? action_route_path__routes polymorphic_action__render
+          named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
           render_partial_scope asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
         ].freeze

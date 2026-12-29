@@ -55,6 +55,8 @@ on:
       - "cybertrain/static_parts.rb"
       - "cybertrain/generator/inflector.rb"
       - "cybertrain/generator/dialect.rb"
+      - "cybertrain/generator/route_files.rb"
+      - "cybertrain/route_pattern.rb"
       # The CRuby preview, which the image warms (the shim's libraries in
       # tmp/cybertrain-dev/ffi/, built at image build) and the smoke test
       # drives through playground-server: the shim, whose cache key and

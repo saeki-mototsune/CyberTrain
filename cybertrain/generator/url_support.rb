@@ -1,6 +1,7 @@
 require "cybertrain/cast"
 require "cybertrain/key"
 require "cybertrain/router"
+require "cybertrain/generator/drawn_path"
 
 # Runtime support for the URL helpers in a generated gen/routes.rb (which
 # requires this file). It is not part of the generator program itself.
@@ -41,13 +42,14 @@ module Cybertrain
   end
 
   module Gen
-    # A URL helper argument as a String: Integer ids, String slugs, and
-    # models (anything else answers #to_param).
+    # A URL helper argument as a String: Integer ids, String slugs,
+    # Symbols, and models (anything else answers #to_param).
     def self.param(value)
       case value
       when nil then raise ArgumentError, "missing route parameter"
       when Integer then value.to_s
       when String then value
+      when Symbol then value.to_s
       else value.to_param
       end
     end
@@ -88,6 +90,16 @@ module Cybertrain
     @action_routes = { "" => "" }
     @action_routes.delete("")
 
+    # The paths among them that a {DrawnPath} writes, by pattern.
+    @drawn_paths = { "" => DrawnPath.new("/", "#") }
+    @drawn_paths.delete("")
+
+    # `path` is what writes a pattern that is more than whole segments.
+    def self.drawn_route__routes(key, pattern, path)
+      @drawn_paths[pattern] = path
+      Gen.action_route__routes(key, pattern)
+    end
+
     def self.action_route__routes(key, pattern)
       known = @action_routes[key]
       if known.nil?
@@ -123,10 +135,23 @@ module Cybertrain
       wanted = action if wanted.empty? && rest["controller"].nil?
       wanted = "index" if wanted.empty?
       named = rest["controller"].nil? ? controller : Gen.relative_controller(rest["controller"].to_s, controller)
+      # As Rails: the action's own page keeps its id, and with it what the
+      # path has before it.
+      own = rest["controller"].nil? && wanted == action && !rest.key?("id") && recall.key?("id")
+      rest["id"] = recall["id"] if own
       patterns = @action_routes["#{named}##{wanted}"].to_s.split("\n")
       best = ""
       most = -1
       patterns.each do |pattern|
+        drawn = @drawn_paths[pattern]
+        unless drawn.nil?
+          met = drawn.values_met(rest, recall)
+          next if met <= most
+
+          best = pattern
+          most = met
+          next
+        end
         names = Gen.segment_names(pattern)
         next if names.size <= most
         next unless names.all? { |name| rest.key?(name) ? !rest[name].nil? : recall.key?(name) }
@@ -138,7 +163,9 @@ module Cybertrain
       taken = Gen.segment_names(best)
       taken << "action" << "controller" << "only_path"
       taken << skipped unless skipped.empty?
-      Gen.path_with__routes(Gen.filled_pattern(best, rest, recall), options, taken, true)
+      drawn = @drawn_paths[best]
+      path = drawn.nil? ? Gen.filled_pattern(best, rest, recall) : drawn.path_from(rest, recall)
+      Gen.path_with__routes(path, options, taken, true)
     end
 
     # Whether Rails keeps `name` for the address and what goes around it.
@@ -149,17 +176,15 @@ module Cybertrain
     # The path of `pattern`, its segments from `rest`, else from `recall`.
     def self.filled_pattern(pattern, rest, recall)
       out = +""
-      pattern.split("/").each do |part|
-        next if part.empty?
-
-        out << "/"
-        unless part.start_with?(":") || part.start_with?("*")
-          out << part
+      drawn = RoutePattern.new(pattern)
+      drawn.kinds.each_with_index do |kind, i|
+        name = drawn.texts[i]
+        if kind == RoutePattern::TEXT
+          out << RoutePattern.escape_text(name)
           next
         end
-        name = part[1, part.size].to_s
         given = rest.key?(name)
-        if part.start_with?("*")
+        if kind == RoutePattern::GLOB
           out << (given ? glob_segment(rest[name]) : glob_segment(recall[name]))
         else
           out << (given ? segment(rest[name]) : segment(recall[name]))
@@ -178,11 +203,7 @@ module Cybertrain
     end
 
     def self.segment_names(pattern)
-      names = Array.new(0) { "" }
-      pattern.split("/").each do |part|
-        names << part[1, part.size].to_s if part.start_with?(":") || part.start_with?("*")
-      end
-      names
+      RoutePattern.new(pattern).segment_names
     end
 
     # `controller: "comments"` from Admin::PostsController is
@@ -233,6 +254,24 @@ module Cybertrain
       return "#{root}#{path}" if host.empty? && protocol.empty? && port.empty?
 
       "#{Gen.replaced_root(root, host, protocol, port)}#{path}"
+    end
+
+    # What follows the host in a URL: the `*_path` of a `direct` route.
+    def self.path_part__routes(url)
+      return url if url.start_with?("/")
+
+      cut = url.index("://")
+      rest = cut.nil? ? url : url[cut + 3, url.size].to_s
+      slash = rest.index("/")
+      slash.nil? ? "/" : rest[slash, rest.size].to_s
+    end
+
+    # A helper's options with more of them.
+    def self.more_options__routes(options, more)
+      out = NO_OPTIONS.dup
+      options.each { |key, value| out[key] = value }
+      more.each { |key, value| out[key] = value }
+      out
     end
 
     def self.replaced_root(root, host, protocol, port)
@@ -323,7 +362,19 @@ module Cybertrain
     # gives `key[]=v` per element, and a Hash or a level of the request's
     # parameters raises ArgumentError.
     def self.with_options(path, options)
+      refuse_value__routes(options)
       options.empty? ? path : Gen.path_with__routes(path, options, NO_NAMES, false)
+    end
+
+    # A helper called with one value more than its path has segments gets it
+    # where its options are.
+    def self.refuse_value__routes(options)
+      case options
+      when Integer, Float, String, Symbol
+        raise ArgumentError, "#{options.inspect} is a value more than the path has segments; after those a helper " \
+                             "takes options (format: \"json\", page: 2)"
+      end
+      nil
     end
 
     # {.with_options} without the options named in `taken`. by_text: `"format"`
@@ -370,8 +421,9 @@ module Cybertrain
     end
 
     NO_NAMES = Array.new(0) { "" }.freeze
-    # The options of a `*_url` that a path has no place for.
-    URL_PARTS = %w[host protocol port only_path].freeze
+    # The options of a `*_url` that a path has no place for, and the
+    # request's segments ({with_recall__routes}), under Rails' name.
+    URL_PARTS = %w[host protocol port only_path _recall].freeze
     REFUSED_OPTIONS = %w[subdomain domain tld_length trailing_slash script_name original_script_name].freeze
 
     # An option that Rails keeps for the address, which has no meaning here;

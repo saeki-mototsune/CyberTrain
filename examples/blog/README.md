@@ -212,7 +212,7 @@ cybertrain db migrate
   `Cybertrain::Cache.fetch_int("articles/count", expires_in: 60) {
   Article.count }`: a row in the `cybertrain_cache` table, so the count
   can lag a new article by up to a minute (the list itself does not).
-- **The admin namespace** (`namespace :admin do |admin| ... end` in
+- **The admin namespace** (`namespace :admin do ... end` in
   `config/routes.rb`) holds `/admin/articles`, the newest 20 articles
   (`AdminGate`'s `per_page`) with a delete button each
   (`Admin::ArticlesController` in `app/controllers/admin/`, views in

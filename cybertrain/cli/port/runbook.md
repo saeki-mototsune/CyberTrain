@@ -154,7 +154,8 @@ shows another resource's rows differs until that one is ported.
 
 1. **Model**: validations, scopes, callbacks, methods. Columns and the
    associations that foreign keys show come from `db/schema.rb`; leave them out.
-2. **Routes**: the lines of `config/routes.rb`.
+2. **Routes**: the lines of `config/routes.rb`, as they are but for those the
+   report lists.
 3. **Controller**: every action, with its filters and its JSON.
 4. **Views**: templates, partials, the helpers they call. Move Ruby that the
    template language lacks into the controller, the model or a helper.

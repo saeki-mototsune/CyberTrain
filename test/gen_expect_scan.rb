@@ -502,7 +502,8 @@ test "default_url_options in a controller or a concern is refused (D271)" do
   made = "  def default_url_options\n    { host: Current.request_host }.compact_blank\n  end\n"
   says = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own scheme and host " \
          "already. For one host whatever the request, write Cybertrain.url_root = \"https://example.com\" in " \
-         "config/app.rb; for a parameter of every address, such as locale:, give it to the helpers that need it"
+         "config/app.rb. In scope \"(:locale)\", locale: /en|fr/ the helpers keep the request's locale; give any " \
+         "other parameter to the helpers that need it"
   ["set_current_request.rb", "posts_controller.rb"].each do |name|
     path = name.include?("controller") ? name : "concerns/#{name}"
     assert_equal "/#{name}:2: #{says}", url_options_refusal(path => "module X\n#{made}end\n")

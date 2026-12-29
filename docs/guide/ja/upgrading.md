@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
+source_sha256: ffe4e321fbfc7739a7fc69a84ec59498b261c9729166da8028871548f9052362
 ---
 # アップグレード
 
@@ -294,6 +294,26 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?`、`verified_request?` を自分で定義することもできません。どこからも呼ばれないので、gen が拒否します。
 - `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
 
+### 0.6.1 から：ルート
+
+`config/routes.rb` は Rails と同じものを取り（[ルーティング](requests.md#routing)）、`do |articles|` を含めて 0.6 の行もそのまま使えます。いくつかの行は、前と違うルートを引くようになりました。移行したら `cybertrain gen` を実行し、`note:` で始まる行をすべて読んでください。前のパスやヘルパーが書かれています。次のものを探してください：
+
+<!-- list: points -->
+- **制約は、それが取る "/" や "." を越えて続きます。** `constraints: { id: /[^.]+/ }` を付けた `/posts/:id` は、下に書いたルートより先に `/posts/1/edit` を取ります。`/.+/` は拡張子も取ります。拡張子を除いた 1 つのセグメントなら `/[^\/.]+/` と書きます。
+- **制約のオブジェクトは呼び出しの中に書きます。** `constraints(Level.new(low: 3))` は、以前は失われていた引数ごとサーバーに届きます。`constraints(LEVEL)` と `constraints(level)` は gen が拒否するので、`Level.new` をそこに書いてください。
+- **そのようなオブジェクトは、アプリケーションをビルドする場所に `ruby` を必要とします。** 呼び出しに引数があると（`constraints(Level.new(low: 3))`）、`cybertrain build` は gen を Ruby で実行し、Ruby がなければ止まります。ラムダや、引数を取る `redirect`・`direct` のブロックでも同じです。ビルドするマシンまたは Docker のステージの PATH に `ruby` 3.2 以降を置いてください。新しいアプリケーションの Dockerfile には入っています。引数のない `Level.new` と、ビルド済みのバイナリには必要ありません。
+- **`resources` のブロックの中の `constraints(id: ...)` は、入れ子のルートの `:post_id` にも効きます。** 内側の制約は同じ名前の外側の制約に取って代わります。以前は両方が効きました。`jobs_page` はまわりの制約を受けます。
+- **`member` や `collection` のブロックの中の `resources`** は `/posts/:id/parts` や `/posts/parts` になり、ヘルパーは `parts_path` です。以前は `/posts/:post_id/parts` と `post_parts_path` でした。前のままにするには、その行をブロックの外に出します。
+- **`delete :destroy, on: :collection` は `DELETE /posts` です。** Symbol で書いた 7 つのアクションはどれも同様です。以前は `/posts/destroy` でした。String なら前のパスのままです：`delete "destroy", on: :collection`。
+- **`resources` のブロックの中の `root` は `/posts`** で、`posts_root_path` です。以前は `/posts/:post_id` と `post_root_path` でした。
+- **`format: true` は拡張子を必須にします。** 拡張子のないパスにも応答するなら、このオプションを外します。
+- **`get` などの動詞のオプションを書き間違えても、gen は止まらなくなりました。** Rails と同じくアクションのパラメーターになり、gen が注意を表示します。
+- **スラッシュのない `redirect("new")` は**、どのページからでも `/new` へ移ります。
+- **`with_options do |o|` のオプションは、`o` への呼び出しにだけ届きます。**
+- **`member`、`collection`、`new`、`on:` を互いの中に書くと拒否されます。** 並べて書いてください。
+- **ヘルパーはリクエストのパスの省略可能なセグメントを保ちます**（`scope "(:locale)"` の中なら `/ja`）。リンクのある `cache` ブロックは、キーにそれを入れてください：`<% cache [params[:locale], @article] do %>`（[フラグメントキャッシュ](background-and-operations.md#fragment-caching)）。
+- 名前空間の中の `get "/"` のヘルパーは `/admin` を返します。以前は `/admin/` でした。ほかのヘルパーの名前はそのままで、Rails の名前が違うところでは両方が使えます。
+
 ### 0.6.1 から：アクションの応答
 
 `render`、`redirect_to`、`head`、`fresh_when`、`send_file` と URL ヘルパーは、Rails と同じものを取るようになりました（[応答する](requests.md#answering)）。移したあとに `cybertrain check` を実行してください。行を見てわかるものなら、次のうち別ホストへのリダイレクト、2 つ目の応答、全員を通してしまうガードを見つけます。ほかは自分で探してください。
@@ -428,7 +448,7 @@ visible(articles)             # 報告されない
 - **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。複数のカラムの `select` のあとの `distinct.count` は例外になります。`count(:all)` と書いてください。
 - **リレーションの `==` はレコードを比べます。** 別のリレーションや Array と、レコードとその並びを比べ、そのために読み込みます。以前は同じオブジェクトのときだけ true でした：それには `equal?` と書いてください。
 - **`a.or(b)` は、a が結合していないものを b が結合していると例外になります。** Rails と同じです。以前は、b の条件を結合なしのまま a の行に当てていました。結合は両方に書いてください。
-- **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
+- **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラム（モデル自身の `to_json` だけが省いているものも含む）があれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
 - **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。
 

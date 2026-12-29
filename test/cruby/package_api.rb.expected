@@ -8,4 +8,4 @@ ok   Generators::Base: the application's directory
 ok   Gen's source readers
 ok   Gen's controller, concern and model scans
 ok   Gen's validated models of an application, read as gen reads them
-10 tests, 79 assertions, 0 failures
+10 tests, 80 assertions, 0 failures

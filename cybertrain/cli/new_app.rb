@@ -65,6 +65,7 @@ module Cybertrain
           [".kamal/secrets", Templates.kamal_secrets(database)],
           [".github/workflows/ci.yml", Templates.ci_workflow(package, database)],
           ["gen/.keep", ""],
+          [Gen::RouteFiles::INDEX, Gen::RouteFiles.empty_index],
           ["storage/.keep", ""],
           ["tmp/.keep", ""],
           ["test/test_helper.rb", Templates.test_helper],

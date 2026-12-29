@@ -36,12 +36,16 @@ module Cybertrain
     attr_accessor :forgery_failed
     # A JSON body that the Router could not take into params (JsonBody
     # raised a QueryInvalid): the exception's class name and message, `""`
-    # when the body parsed or there was none. Controller#params raises it,
-    # where the action's rescue_from sees it (docs/design.md D162).
+    # when the body parsed or there was none. Controller#params and
+    # Request#params raise it (#check_params__request), where the action's
+    # rescue_from sees it (docs/design.md D162).
     attr_accessor :params_error_class, :params_error_message
     # The AgentCall of a request a program makes for a user, set by what
     # sends it to the Router; nil for a browser's.
     attr_accessor :agent_call
+    # The Route that takes the request, set by the Router before it asks the
+    # route's request check; nil for none.
+    attr_accessor :taken_route
 
     def initialize(request)
       @request = request
@@ -59,7 +63,46 @@ module Cybertrain
       @params_error_class = ""
       @params_error_message = ""
       @agent_call = nil
+      @taken_route = nil
       request.context__request = self
+    end
+
+    # Raises the JSON body's error the Router kept, as its own class: one
+    # `when` a class (NOTES rules 47 and 54).
+    # @api private
+    def check_params__request
+      message = @params_error_message
+      case @params_error_class
+      when "" then nil
+      when "Cybertrain::QueryMalformed" then raise QueryMalformed, message
+      when "Cybertrain::QueryTooDeep" then raise QueryTooDeep, message
+      when "Cybertrain::QueryTooMany" then raise QueryTooMany, message
+      when "Cybertrain::QueryLimitExceeded" then raise QueryLimitExceeded, message
+      else raise QueryInvalid, message
+      end
+    end
+
+    # Puts what the route gives into out: its defaults, the extension of the
+    # path (none for an agent's request, as in Router#call) and the segments.
+    # @api private
+    def fill_path_params__routes(out)
+      route = @taken_route
+      if route.nil?
+        @route_params.each_key { |name| out.set_value(name, @route_params[name].to_s.dup) }
+      else
+        extension = @agent_call.nil? ? route.matched_extension(@request.path_segments) : ""
+        route.fill_path_params(out, @route_params, extension)
+      end
+      nil
+    end
+
+    # The segments of the request's path and its route's defaults, what a path
+    # helper may take over (Rails' recall).
+    # @return [Hash{String => String}]
+    # @api private
+    def recalled_segments
+      route = @taken_route
+      route.nil? ? @route_params : route.recalled(@route_params)
     end
 
     # This request's CSP nonce: 16 bytes from SecureRandom, strict Base64,

@@ -34,6 +34,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -92,6 +93,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -159,6 +161,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -334,6 +337,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -342,6 +346,62 @@ create test/fixtures/.keep
 create test/support/.keep
 error: ./config/routes.rb has no `Cybertrain::Routes.draw do` line
 ok   a routes file without the draw line is rejected before anything is written
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/application_record.rb
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/railsy.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create gen/route_files.rb
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20260925120000_create_tags.rb
+create app/models/tag.rb
+create test/models/tag_test.rb
+create test/fixtures/tags.yml
+create app/controllers/tags_controller.rb
+create app/views/tags/index.html.erb
+create app/views/tags/show.html.erb
+create app/views/tags/new.html.erb
+create app/views/tags/edit.html.erb
+create app/views/tags/_form.html.erb
+create test/controllers/tags_controller_test.rb
+route resources :tags
+ok   a routes file drawn as Rails draws it takes the scaffold's line
 create db/migrate/20260925120004_create_sheep.rb
 create app/models/sheep.rb
 create test/models/sheep_test.rb
@@ -451,4 +511,4 @@ create test/controllers/audit_entries_controller_test.rb
 route resources :audit_entries
 ok   a field named like a framework method must answer that method's type
 ok   the migration timestamp comes from the clock without CYBERTRAIN_TIMESTAMP
-26 tests, 276 assertions, 0 failures
+27 tests, 277 assertions, 0 failures

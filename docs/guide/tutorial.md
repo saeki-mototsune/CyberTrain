@@ -450,24 +450,20 @@ step replaces.
 Cybertrain::Routes.draw do
   root "articles#index"
 
-  # A nested block takes the mapper as its argument: `articles.resources`,
-  # not Rails' bare `resources`.
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
   # jobs_page "/admin/jobs", before_action: :require_admin
 end
 ```
 
-> [!RULE] Explicit mapper
-> ### Nested blocks take the mapper explicitly
+> [!RULE] Rails' routes
+> ### The routes file is Rails'
 >
-> Write `resources :articles do |articles|` and `articles.resources :comments`,
-> not a bare `resources :comments`. The form was introduced when Spinel was
-> recorded as unable to compile a receiverless call in a block nested inside
-> `instance_eval`; a reduced program of that shape compiles on the pinned
-> release, and the explicit mapper stays the documented form, the one the
-> generators and the tests write.
+> What stands in the `config/routes.rb` of a Rails application stands here too,
+> and draws the same paths and helpers. gen runs the file when the application
+> is built, not when it starts. It refuses, with the line, what has no place in
+> one compiled program, `mount` above all.
 
 <!-- step 10 #comments-controller stage: You write · `app/controllers/` -->
 ## The CommentsController

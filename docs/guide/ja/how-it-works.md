@@ -1,5 +1,5 @@
 ---
-source_sha256: 44bc40dcfdc1103ca7e807a28561f425223de9b2260a5d92b14cb0e9357a8215
+source_sha256: b6196f2b17b848bbfaabc11377d452de05a68918aaf3819f84d5e050743f74db
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -300,11 +300,11 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | `before_action`、`rescue_from`、`layout -> { }` | 同じ。ブロックとラムダはコントローラー自身として動く。まわりのローカル変数を読むものは拒否される（[コールバック](requests.md#callbacks)） |
 | コールバック、バリデーション、スコープ、enum を持つ `class Article < ApplicationRecord` | 同じ。`spin run gen` が Rails の書き方のまま読む（[モデルのファイル](models.md#the-models-file)）。読めない宣言は行を示して拒否する。レコードを使うブロックやラムダはメソッドになるので、まわりのローカル変数を読むものは拒否する（[コールバック](models.md#callbacks)） |
 | 実行時に include される `ActiveSupport::Concern` | `app/controllers/concerns` と `app/models/concerns` のコンサーンを、`spin run gen` が include するクラスに展開する。`include` はコンサーンを指し、モデルのコンサーンの `class_methods` のメソッド名は、そのモデルのスコープや、どのモデルにもあるクラスメソッドと同じにできない（[コンサーン](requests.md#concerns-and-helper_method)） |
-| `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — ネストしたブロックはマッパーを明示的に受け取る |
-| `resource :session` | `SessionsController` の同じ 6 つのアクション。ブロック（`do \|session\| ... end`）でメンバールートとネストしたリソースを追加する（[ルーティング](requests.md#routing)） |
+| `config/routes.rb` | 同じファイルで、パス、ヘルパー、並び順も同じ。ネストしたブロック、`draw`、`match`、省略可能なセグメントや文字と並ぶセグメント、`direct`、`redirect` のブロック（[ルーティング](requests.md#routing)） |
+| `resource :session` | `SessionsController` の同じ 6 つのアクション。ブロックでメンバールートとネストしたリソースを追加する（[ルーティング](requests.md#routing)） |
 | `get "/x"` の後に `post "/x"` | どちらも問題ない：2 つ目のルートから導かれる名前は使用済みなので、Rails と同じく名前なしになる。`as:` の重複は引き続きエラー |
 | `namespace`、`scope`、フォーマットと `respond_to` | 同じ（[ルーティング](requests.md#routing)、[フォーマット](requests.md#formats-and-respond_to)）。JSON は `render json:` で返す（jbuilder のテンプレートはない） |
-| `constraints`、glob セグメント、`mount` | セグメント・ホスト・オブジェクトの制約と glob セグメントは Rails と同じ。ただしラムダの代わりに `matches?` に答えるクラスを使う（[glob と制約](requests.md#globs-and-constraints)）。Rack がないので `mount` はない |
+| `constraints`、glob セグメント、`mount` | パターン、リクエストの値、ラムダ、クラス、呼び出しの中に書いたオブジェクトによる制約と、glob セグメント。セグメントはデコードして比べる（[glob と制約](requests.md#globs-and-constraints)）。Rack がないので `mount` はない |
 | Rack は gzip されたリクエストボディをそのままにする | `Content-Encoding: gzip` のボディは `request.decoded_body` で、10 MiB の上限のもとで展開される。壊れたものや大きすぎるものは 400。`request.body` は送られたままのバイト列（[クエリ文字列とボディ](requests.md#query-strings-and-bodies)） |
 | 署名付きと暗号化した cookie は、JSON の任意の値とその期限を持つ | String を持ち、期限を守るのはブラウザーだけ（[Cookie とセッション](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` は String の Array で、大文字小文字を区別せず部分文字列で照合される（Regexp やラムダは使えない）。リクエストログと開発環境のエラーページに適用される（[フィルターされるパラメーター](configuration.md#configuration-and-environment-variables)） |

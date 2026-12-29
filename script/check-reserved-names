@@ -731,6 +731,19 @@ program_files.each do |file, rel|
   end
 end
 
+# String's methods that take a pattern and a block. Beside an instance method
+# of the same name in another class, Spinel compiles the call on a value
+# without one type as a choice between the two, and the program does not
+# build (RoutePattern#scan, Spinel 2026.12.26.20500). A module function
+# (`def self.scan`) and the port report, which only CRuby runs, do no harm.
+STRING_ALONE = %w[scan gsub sub].freeze
+string_taken = program_files.reject { |_, rel| rel.start_with?("cybertrain/cli/port") }.flat_map do |file, rel|
+  File.readlines(file, encoding: "UTF-8").each_with_index.filter_map do |line, index|
+    name = line[/^\s*(?:(?:private|protected) )?def (\w+)(?![?!=\w])/, 1]
+    [rel, index + 1, name] if STRING_ALONE.include?(name)
+  end
+end
+
 # A model column named like a framework method with one fixed return type
 # (Ident::FRAMEWORK_METHOD_TYPES: request_id, release) is accepted
 # by gen when its reader answers that type, so every framework method of the
@@ -786,9 +799,13 @@ program_files.each do |file, rel|
 end
 
 if typed_wrong.empty? && typed_problems.empty? && missing.empty? && twice.empty? && hooks_missing.empty? && actions_missing.empty? && helpers_missing.empty? && scopes_missing.empty? && list_missing.empty? &&
-   macros_missing.empty? && jobs_missing.empty? && mailers_missing.empty? && homeless.empty? && home_rows_missing.empty? && fixtures_missing.empty?
+   macros_missing.empty? && jobs_missing.empty? && mailers_missing.empty? && homeless.empty? && string_taken.empty? && home_rows_missing.empty? && fixtures_missing.empty?
   puts "check-reserved-names: #{names.size} Model names, all reserved or noted (#{advisory.size} advisory Object names, #{private_hooks.size} private hooks reserved); #{action_names.size} controller methods refused as attachment names; #{helper_names.size} template helper names refused as app helper names; #{scope_names.size} Relation and model class methods refused as scope names; #{job_names.size} generated job class methods refused as job class methods; #{mailer_instance.size + mailer_class.size} mailer methods refused as action names; #{NAME_HOMES.size} shared method names defined only in their homes; #{fixture_taken.size} test harness names refused as fixture accessors; #{typed.size} column names typed like their framework methods"
 else
+  string_taken.each do |rel, number, name|
+    warn "check-reserved-names: #{rel}:#{number} defines `#{name}`, a method of String that takes a block: Spinel does not " \
+         "compile the two in one program; name it after what it reads"
+  end
   homeless.each do |rel, number, name, homes|
     where = homes.empty? ? "no file may define it yet" : "its homes are #{homes.join(", ")}"
     warn "check-reserved-names: #{rel}:#{number} defines `#{name}`, but #{where} (NAME_HOMES in script/check-reserved-names): " \

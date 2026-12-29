@@ -624,7 +624,7 @@ module Cybertrain
         end
 
         File.write(routes_path,
-                   SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE, SourceEdit.indent(line + "\n")))
+                   SourceEdit.insert_after_line(source, Scaffold.draw_line(source), SourceEdit.indent(line + "\n")))
         puts "route #{spec.singular}_#{spec.field} (GET /#{spec.plural}/:id/#{spec.field})"
         true
       end

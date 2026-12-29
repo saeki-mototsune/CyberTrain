@@ -1,6 +1,7 @@
 ok   a helper no route has, in a template: its place, the one meant, and the edit
 ok   called with arguments, in a block, in a condition, as _url
 ok   too few arguments, called or by its bare name
+ok   a segment that may be missing needs no argument, and a block's helper has its own
 ok   too few arguments in Ruby, where the helper is a method
 ok   silent, in Ruby: enough arguments, or a number that is not known
 ok   in a controller, a helper, a mailer and a component
@@ -13,4 +14,4 @@ ok   silent: what else answers a template's names
 ok   silent, in Ruby: whatever else could answer the name
 ok   a file that does not parse: silent, and said
 ok   silent, in Ruby: a local variable, defined?, a receiver, the framework's methods, and test/
-15 tests, 86 assertions, 0 failures
+16 tests, 89 assertions, 0 failures

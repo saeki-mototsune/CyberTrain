@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a45a6fda39e25ef1bfd7c5b0bc6057b2cba3291d82e66e5e63f9558b0e98637
+source_sha256: 39d4b3cd01e2a2b7758d53342bb91ece598f5d1e3587794e627af2879eec74a9
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -60,6 +60,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-method` | エラー | テンプレートの中の、その値にないメソッド |
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
+| `route-unloaded-class` | エラー | `config/routes.rb` の制約・リダイレクト・`direct` が呼ぶのに、サーバーのどのファイルも読み込まないクラス |
+| `route-encoded-pattern` | 警告 | `%40` のようなエンコードされた文字を求めるルート（パスはデコードして比べます） |
 | `route-missing-action` | エラー | 存在しないコントローラーやアクションへのルート |
 | `callback-undefined-method` | エラー | コントローラーにないメソッドを指すか、受け取らないオプションを持つコールバック |
 | `render-refused-option` | エラー | Rails の `render` にあり、ここでは例外になるオプション：`file:`、`inline:`、`variants:`、`callback:`、`nothing:` |
@@ -168,6 +170,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` は 7 つのアクションそれぞれにルートを引き、どれにもコントローラーのメソッドが要ります。テンプレートがあるだけでは足りません。コントローラーにないアクションは `only:` か `except:` で外します。コールバックとは、[`before_action` とその仲間](requests.md#callbacks)、それらの `if:` と `unless:`、`rescue_from` や `rate_limit` の `with:` のことです。
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` はアプリケーションのビルド時に実行されるので、そこで require したものはサーバーには入りません。クラスは `config/app.rb` でも require してください。リクエストのパスは、パターンと比べる前にデコードされるので、`/@.+/` と書きます。計算で作った名前でファイルを require しているところでは、`cybertrain check` はクラスについて何も言いません。
 
 もう一度宣言した名前は、Rails と同じく前の行に取って代わります。そのため `before_action :check, only: :edit` のあとに `before_action :check, only: :update` と書くと、`edit` は確かめられません。`callback-declared-again` は、抜けたアクションの名前を挙げます。`only: [:edit, :update]` と 1 行で書いてください。
 

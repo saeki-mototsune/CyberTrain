@@ -257,10 +257,10 @@ module Cybertrain
           form_or_query_value form_value format format= format_extension formats fullpath get? head? header
           header_params header_scheme headers host host_with_port http_version ip json? keep_alive? local? log_context
           loopback? media_type method method_symbol multipart? multipart_boundary multipart_form negotiate_locale
-          origin original_fullpath original_url patch? path path_info path_parameters path_segments port post?
-          preferred_locale protocol put? query_parameters query_string query_value raw_post referer referrer
+          origin original_fullpath original_url parameters params patch? path path_info path_parameters path_segments
+          port post? preferred_locale protocol put? query_parameters query_string query_value raw_post referer referrer
           remote_addr remote_ip request_id request_method request_method_symbol request_parameters scheme
-          script_name ssl? subdomain subdomains url user_agent utf8_body utf8_query_string uuid xhr?
+          script_name session ssl? subdomain subdomains url user_agent utf8_body utf8_query_string uuid xhr?
           xml_http_request?
         ].freeze
         # What `request.format` answers of the kinds of format there are.
@@ -958,7 +958,6 @@ module Cybertrain
           when :format then add("request_format", following) if unregistered?(following)
           when :variant, :variant= then add("variant", call)
           when :env, :headers then environment(call, following)
-          when :params, :parameters then add("request_params", call)
           when :body_stream then add("request_body", call)
           else add("request_method", call) unless known?(call, REQUEST_HAS)
           end

@@ -28,7 +28,7 @@ what to write instead.
 | A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
 | `page(n)` | Kaminari and will_paginate answer a new relation | narrows the relation it is called on and answers a page object; `dup` first to keep the whole. `keyset_page` does the same | models guide, "Pagination"; D270; [example](#pages) | test/relation_chain_copies.rb |
 | `relation == other` | compares the records with an Array's, the SQL with a relation's | compares the records, in their order, with either, so two different queries for the same records are equal, and each `==` loads them | models guide, "The records as a list"; D137; [example](#comparing-relations) | test/relation_enumerable.rb |
-| `{ posts: posts }.to_json`, `JSON.generate(posts)` | the first writes the records, with `only:` and `except:` for each; the second writes their `to_s` | `ArgumentError`: the options of `to_json` do not arrive there. `render json: { posts: posts }` writes them as Rails does; elsewhere give `as_json` | requests guide, "Formats and `respond_to`"; D270; [example](#records-inside-other-json) | test/relation_enumerable.rb |
+| `{ posts: posts }.to_json`, `JSON.generate(posts)` | the first writes the records, with `only:` and `except:` for each; the second writes their `to_s` | `ArgumentError`: the options of `to_json` do not arrive there. `render json: { posts: posts }` writes them as Rails does; elsewhere give `as_json`, which shows what only an own `to_json` hides | requests guide, "Formats and `respond_to`"; D270; [example](#records-inside-other-json) | test/relation_enumerable.rb |
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
 | An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
 | A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
@@ -71,6 +71,14 @@ what to write instead.
 | `flash[:notice] = "Hi"`, then `flash[:notice]` | reads `"Hi"` in the same request | reads what arrived with the request; `flash.now` is for this one | requests guide, "The flash"; D266; [example](#the-flash) | test/flash.rb |
 | `request.body` | an IO: `request.body.read` | the String; no `read` and no `rewind`; `request.raw_post` is the same in both | requests guide, "What the request says"; D266; [example](#the-request) | test/request_rails.rb |
 | `request.env` | Rack's environment, which a middleware or an action may write | the headers and CGI's names, read only; a key of a middleware is nil | requests guide, "What the request says"; D266; [example](#the-request) | test/request_rails.rb |
+| `constraints: { name: /.../ }` of a route | the pattern sees the path as it was sent: `/%40.*/` matches `%40ada`, `/[^\/]+/` takes `a%2Fb` | the pattern sees it decoded: `/@.*/`; a value with an encoded slash must match decoded too, so `/[^\/]+/` refuses it; a pattern that takes too many steps is a 404 | requests guide, "Globs and constraints"; D272; [example](#patterns-in-routes) | test/route_patterns.rb, test/drawn_routes.rb |
+| A lambda, a block or an object in `config/routes.rb` | a closure, or the object itself, in the server | gen copies its source: refused when it reads a variable around it (`@x` and `$x` too) or calls a method of the file, or when the object is not made in the call; its class is required in `config/app.rb` too; the machine that builds needs a Ruby | requests guide, "Lambdas, blocks and objects"; D272; [example](#objects-and-lambdas-in-routes) | test/cruby/route_blocks.rb, test/drawn_routes.rb |
+| `redirect { \|params, request\| ... }` in a route | goes where the text says, `//other.example` too | a path of this host or a whole address; `//other.example` raises `UnsafeRedirectError` | requests guide, "Redirects and query strings"; D272; [example](#objects-and-lambdas-in-routes) | test/drawn_routes.rb |
+| `post_path(id: 3)` | fills the segment | segments are positional, `post_path(3)`, and keywords go to the query; only the helper of an optional or a partial segment takes names | requests guide, "Paths and their helpers"; D272; [example](#helpers-of-routes) | test/gen_routes.rb, test/drawn_routes.rb |
+| `article_path(4)` in `scope "(:locale)"` | fills the locale, and raises for want of the id, unless `default_url_options` gives a locale | a value for each segment the path needs fills those; the locale is the request's own, as in Rails, or is given | requests guide, "Paths and their helpers"; D272; [example](#helpers-of-routes) | test/route_patterns.rb, test/drawn_routes.rb |
+| `defaults: { page: 1 }` of a route | `params[:page]` is 1 | `params[:page]` is "1", as all that a path gives | requests guide, "Defaults"; D272; [example](#helpers-of-routes) | test/drawn_routes.rb |
+| `format:` on `resources` | holds for the routes in its block too | `format: false` and `true` hold for its own routes alone; write it on the nested ones | requests guide, "Formats and `respond_to`"; D272; [example](#helpers-of-routes) | test/cruby/route_blocks.rb |
+| `mount`, `to:` with a Rack application, `devise_for`, `authenticate`, `rails/pwa` | an engine, an application or a gem answers | refused by gen, with the line | requests guide, "What gen refuses"; D272; [example](#mounted-applications) | test/cruby/route_blocks.rb |
 | `request.format` | any type registered with `Mime::Type.register`; `request.variant = :phone` chooses a template | Rails' own table of types, no other; `variant` raises | requests guide, "Formats and `respond_to`"; D266; [example](#the-request) | test/request_rails.rb |
 | `request.method`, `request.method_symbol` for a form with `_method=patch` | `"POST"`, what the browser sent; `request_method` is `"PATCH"` | `"PATCH"`, the verb that was routed, and `request_method` is the same | requests guide, "What the request says"; D266; [example](#the-request) | test/request_rails.rb |
 | `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
@@ -640,6 +648,61 @@ payload = request.raw_post                         # in both
 user = @current_user                               # from a before_action
 render :show_phone if request.user_agent.to_s.include?("Mobile")
 routed = request.request_method                    # "PATCH", in both
+```
+
+### Patterns in routes
+
+```ruby
+# Rails
+get "/users/:name", to: "users#show", constraints: { name: /%40.+/ }
+
+# CyberTrain
+get "/users/:name", to: "users#show", constraints: { name: /@.+/ }
+```
+
+### Objects and lambdas in routes
+
+```ruby
+# Rails
+pro = PlanConstraint.new(plan: "pro")
+constraints(pro) { resources :exports }
+plans = %w[pro team]
+constraints(->(request) { plans.include?(request.headers["X-Plan"]) }) { resources :audits }
+get "/go/:host", to: redirect { |params, _request| "//#{params[:host]}" }
+
+# CyberTrain: the object in the call, the list in the lambda, a whole address
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports }
+constraints(->(request) { %w[pro team].include?(request.headers["X-Plan"]) }) { resources :audits }
+get "/go/:host", to: redirect { |params, _request| "https://#{params[:host]}" }
+```
+
+### Helpers of routes
+
+```ruby
+# Rails
+post_path(id: 3)
+def default_url_options = { locale: I18n.locale }        # scope "(:locale)", locale: /en|fr/
+get "/news", to: "news#index", defaults: { page: 1 }     # params[:page] + 1
+resources(:posts, format: false) { resources :comments }
+
+# CyberTrain
+post_path(3)
+article_path(4)                                          # /fr/articles/4 on a page below /fr
+article_path(4, locale: I18n.locale)                     # where there is no request
+get "/news", to: "news#index", defaults: { page: 1 }     # params[:page].to_i + 1
+resources(:posts, format: false) { resources :comments, format: false }
+```
+
+### Mounted applications
+
+```ruby
+# Rails
+mount MissionControl::Jobs::Engine, at: "/jobs"
+authenticate(:user) { resources :reports }
+
+# CyberTrain: the page of the jobs is the framework's; a before_action asks who may see the reports
+jobs_page "/jobs", before_action: :require_admin
+resources :reports
 ```
 
 ### Filtered parameters

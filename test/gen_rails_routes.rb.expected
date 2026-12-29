@@ -1,0 +1,253 @@
+ok   Rails' own table in development: every route, and the order of each verb's
+ok   Rails' helper names in development
+ok   Rails' own table in test: every route, and the order of each verb's
+ok   Rails' helper names in test
+ok   Rails' own table in production: every route, and the order of each verb's
+ok   Rails' helper names in production
+router.add_action("GET", "/feeds", "feeds") { |ctx| FeedsController.new(ctx).process(:index) { |c| c.index } }.with_param("format", "json").with_param("version", "2")
+router.add_action("GET", "/readings/:reading_id/marks/:id", "reading_mark") { |ctx| MarksController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).constrain("reading_id", /\A(?:\d+)\z/)
+router.add_action("GET", "/readings/:id", "reading") { |ctx| ReadingsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/)
+router.add_action("GET", "/tokens/:id", "token") { |ctx| TokensController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:[a-f0-9]+)\z/)
+router.add_action("GET", "/reports/:report_id/chart", "report_chart") { |ctx| ReportsController.new(ctx).process(:chart) { |c| c.chart } }.take_formats(/\A(?:svg|png)\z/)
+router.add_action("GET", "/reports", "reports") { |ctx| ReportsController.new(ctx).process(:index) { |c| c.index } }.take_formats(/\A(?:html)\z/).with_param("format", "html")
+router.add_action("GET", "/reports/:id", "report") { |ctx| ReportsController.new(ctx).process(:show) { |c| c.show } }.take_formats(/\A(?:html)\z/).with_param("format", "html")
+router.add_action("GET", "/rooms/:room_id/bot/messages", "room_bot_messages") { |ctx| MessagesController.new(ctx).process(:index) { |c| c.index } }.with_param("format", "json")
+router.add_action("POST", "/rooms/:room_id/bot/messages", "") { |ctx| MessagesController.new(ctx).process(:create) { |c| c.create } }.with_param("format", "json")
+router.add_action("GET", "/rooms/:room_id/involvement", "room_involvement") { |ctx| InvolvementsController.new(ctx).process(:show) { |c| c.show } }.with_param("user_id", "me")
+router.add_action("GET", "/ping", "ping") { |ctx| StatusController.new(ctx).process(:ping) { |c| c.ping } }.with_param("format", "json")
+router.add_action("GET", "/pong/:user_id", "pong_user_id") { |ctx| StatusController.new(ctx).process(:pong) { |c| c.pong } }.with_param("format", "json").with_param("user_id", "1")
+router.add_action("GET", "/beta", "beta") { |ctx| BetaController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| ctx.request.subdomain == "beta" }
+router.add_action("GET", "/secrets", "secrets") { |ctx| SecretsController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| SeenConstraint.new.matches?(ctx.request) }
+router.add_action("GET", "/pairs/:id", "pair") { |ctx| PairsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d{2})\z/)
+router.add_action("GET", "/pair/:id", "a_pair") { |ctx| PairsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d{2})\z/)
+router.add_action("GET", "/knots/:knot_id/loops/:id", "knot_loop") { |ctx| LoopsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).constrain("knot_id", /\A(?:\d+)\z/).check_request { |ctx| ctx.request.subdomain == "a" }
+router.add_action("GET", "/knots/:id", "knot") { |ctx| KnotsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).check_request { |ctx| ctx.request.subdomain == "a" }
+router.add_action("GET", "/bows/:id", "bow") { |ctx| BowsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:[a-c])\z/).check_request { |ctx| ctx.request.subdomain == "a" }
+router.add_action("GET", "/ribbon/:id", "ribbon") { |ctx| RibbonsController.new(ctx).process(:show) { |c| c.show } }.constrain("id", /\A(?:\d+)\z/).check_request { |ctx| ctx.request.subdomain == "b" }
+router.add_action("GET", "/sheets/:id", "sheet") { |ctx| SheetsController.new(ctx).process(:show) { |c| c.show } }.take_formats(/\A(?:json|csv)\z/)
+router.add_action("GET", "/greeting", "greeting") { |ctx| GreetingsController.new(ctx).process(:show) { |c| c.show } }.with_param("tone", "warm")
+router.add_action("GET", "/archive/:year-:month", "archive") { |ctx| ArchivesController.new(ctx).process(:show) { |c| c.show } }.constrain("year", /\A(?:\d{4})\z/).constrain("month", /\A(?:\d\d)\z/)
+router.add_action("GET", "/v:major.:minor/notes", "version_notes") { |ctx| NotesController.new(ctx).process(:index) { |c| c.index } }.constrain("major", /\A(?:\d+)\z/).constrain("minor", /\A(?:\d+)\z/)
+router.add_action("GET", "/users/@:nick/likes", "nick_likes") { |ctx| LikesController.new(ctx).process(:index) { |c| c.index } }.constrain("nick", /\A(?:[a-z]+)\z/)
+router.add_action("GET", "(/:locale)/about", "about_in") { |ctx| PagesController.new(ctx).process(:about) { |c| c.about } }.constrain("locale", /\A(?:en|ja)\z/)
+router.add_action("GET", "/tags/:tag(/sorted-:order)", "sorted_tag") { |ctx| TagsController.new(ctx).process(:show) { |c| c.show } }.with_param("order", "new")
+router.add_action("GET", "(/:lang)/words", "words") { |ctx| WordsController.new(ctx).process(:index) { |c| c.index } }.constrain("lang", /\A(?:de|fr)\z/)
+router.add_action("GET", "(/:lang)/words/:id", "word") { |ctx| WordsController.new(ctx).process(:show) { |c| c.show } }.constrain("lang", /\A(?:de|fr)\z/)
+router.add_action("GET", "/always.:format", "always", false) { |ctx| FormatsController.new(ctx).process(:always) { |c| c.always } }.constrain("format", /\A(?:.+)\z/)
+router.add_action("GET", "/either", "either") { |ctx| FormatsController.new(ctx).process(:either) { |c| c.either } }.take_formats(/\A(?:json|xml)\z/)
+router.add_action("GET", "/again", "again") { |ctx| FormatsController.new(ctx).process(:again) { |c| c.again } }.take_formats(/\A(?:csv)\z/)
+router.add_action("GET", "/inside", "inside") { |ctx| InsidesController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| /\A10\./.match?(ctx.request.ip.to_s) }
+router.add_action("GET", "/secure", "secure") { |ctx| SecuresController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| ctx.request.protocol.to_s == "https://" }
+router.add_action("GET", "/ported", "ported") { |ctx| PortsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| ctx.request.port == 8080 }
+router.add_action("GET", "/by_class", "by_class") { |ctx| ClassesController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| InsideOnly.matches?(ctx.request) }
+router.add_action("GET", "/sandbox", "sandbox") { |ctx| SandboxController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| (Cybertrain.env == "development" || Cybertrain.env == "test") }
+router.add_action("GET", "/mails", "mails") { |ctx| MailsController.new(ctx).process(:index) { |c| c.index } }.check_request { |ctx| Cybertrain.env != "production" }
+router.add_action("GET", "/office/open_vault", "office_open_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env != "test" && Cybertrain.env != "production" }
+router.add_action("GET", "/office/test_vault", "office_test_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env == "test" }
+router.add_action("GET", "/office/vault", "office_vault") { |ctx| Office::VaultsController.new(ctx).process(:show) { |c| c.show } }.check_request { |ctx| Cybertrain.env == "production" }
+router.add_action("GET", "/office/bell", "office_ring") { |ctx| Office::BellsController.new(ctx).process(:ring) { |c| c.ring } }.check_request { |ctx| Cybertrain.env != "development" && Cybertrain.env != "test" }
+router.add_action("GET", "/office/seen", "office_seen") { |ctx| Office::SeenController.new(ctx).process(:index) { |c| c.index } }.with_param("depth", "3").without_param("admin").with_param("kind", "short").check_request { |ctx| SeenConstraint.new.matches?(ctx.request) }
+router.add_action("GET", "/office/seen", "office_second_seen") { |ctx| Office::SeenController.new(ctx).process(:second) { |c| c.second } }.check_request { |ctx| VersionConstraint.new.matches?(ctx.request) }
+ok   the generated file of all of it
+get "/" is at /admin, as in Rails (its helper gave /admin/ up to CyberTrain 0.6; both are answered)
+resource :policy in the collection block of resources :rooms is at /rooms/..., as in Rails (it was at /rooms/:room_id/... up to CyberTrain 0.6; outside the block it is still)
+resources :guests in the member block of resources :rooms is at /rooms/:id/..., as in Rails (it was at /rooms/:room_id/... up to CyberTrain 0.6; outside the block it is still)
+DELETE :destroy in the collection of resources :drafts is at /drafts, as in Rails (it was at /drafts/destroy up to CyberTrain 0.6; the path as a String is still)
+GET :index in the collection of resources :drafts is at /drafts, as in Rails (it was at /drafts/index up to CyberTrain 0.6; the path as a String is still)
+PUT :update in the member of resources :drafts is at /drafts/:id, as in Rails (it was at /drafts/:id/update up to CyberTrain 0.6; the path as a String is still)
+get "/trail/" is at /lead/trail, as in Rails (its helper gave /lead/trail/ up to CyberTrain 0.6; both are answered)
+root in resources :forums is at /forums, as in Rails (it was at /forums/:forum_id up to CyberTrain 0.6)
+root in the member of resources :forums is at /forums/:id, as in Rails (it was at /forums/:forum_id up to CyberTrain 0.6)
+constraints :id replaces the one around it, as in Rails: write both in one Regexp for both to hold
+constraints :subdomain replaces the one around it, as in Rails: write both in one Regexp for both to hold
+GET greeting: tone: is no option of a route, so it gives the action params[:tone], as in Rails (defaults: { tone: ... } says the same)
+GET /tags/:tag(/sorted-:order): order: is no option of a route, so it gives the action params[:order], as in Rails (defaults: { order: ... } says the same)
+GET /always: format: true asks for an extension, as in Rails (up to CyberTrain 0.6 the path without one was taken too: leave format: out for that)
+resources :lamps: constraints: :id is a segment of no route drawn with it, so it constrains none
+room_policy_path is gone (it was /rooms/:room_id/policy up to CyberTrain 0.6; no route is there now); room_policy_url likewise
+room_guests_path is gone (it was /rooms/:room_id/guests up to CyberTrain 0.6; no route is there now); room_guests_url likewise
+destroy_drafts_path is gone (it was /drafts/destroy up to CyberTrain 0.6; no route is there now); destroy_drafts_url likewise
+index_drafts_path is gone (it was /drafts/index up to CyberTrain 0.6; no route is there now); index_drafts_url likewise
+update_draft_path is gone (it was /drafts/:id/update up to CyberTrain 0.6; no route is there now); update_draft_url likewise
+unnamed_path is gone (it was /unnamed up to CyberTrain 0.6; that path has no helper now; give its route an as:); unnamed_url likewise
+forum_root_path is gone (it was /forums/:forum_id up to CyberTrain 0.6; no route is there now); forum_root_url likewise
+bare_path is gone (it was /bare up to CyberTrain 0.6; that path has no helper now; give its route an as:); bare_url likewise
+ok   a route that is elsewhere than in CyberTrain 0.6 is told
+ok   a block with an argument and one without mix at any depth
+ok   a name derived where Rails has none gives way to a route that asks for it
+ok   the same resource twice: the first has the names, a second as: is refused
+.with_param("a", "x").with_param("c", "true").without_param("d").without_param("e").with_param("f", "sym").with_param("b", "in\"ner")
+ok   a default is the same however it is written, and a list is refused
+resources :posts: only: takes :index, :create, :new, :edit, :show, :update, :destroy (got :indx)
+resources :posts: unknown option onyl: (path:, shallow_path:, as:, shallow_prefix:, module:, controller:, action:, to:, path_names:, constraints:, shallow:, defaults:, format:, only:, except:, param:, concerns:, agent:)
+route path "/x(/:y": a "(" without its ")"
+member must be used inside resources
+nested must be used inside resources
+new must be used inside resources
+concern :x needs a block
+scope path_names: takes a Hash, as in path_names: { new: "nuovo" }
+ok   what is refused, and how
+ok   gen/route_files.rb and gen/routes of the fixture are what gen writes
+# Generated by `spin run gen` from config/routes. Do not edit.
+require_relative "routes/part"
+
+module Cybertrain
+  module Gen
+    class Mapper
+      def route_files_stamp = "39c01cbdf24d449f"
+
+      def draw_route_file(name)
+        case name
+        when "part" then draw_part__file
+        else return false
+        end
+        true
+      end
+    end
+  end
+end
+ok   a changed, an added and a removed file change the copies and the stamp
+when "my-part" then draw_my_x2d_part__file
+when "more/api" then draw_more__api__file
+when "more__api" then draw_more__api__1__file
+ok   any name of a file, and two that would be one
+when "part" then raise ArgumentError, "config/routes/part.rb:2: a file that draw draws can define no class, module or constant (gen runs it as a method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
+when "part" then raise ArgumentError, "config/routes/part.rb:1: a file that draw draws can define no class, module or constant (gen runs it as a method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
+when "part" then raise ArgumentError, "config/routes/part.rb:3: a file that draw draws can define no class, module or constant (gen runs it as a method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
+when "part" then raise ArgumentError, "config/routes/part.rb:1: a file that draw draws can define no class, module or constant (gen runs it as a method); define it in config/routes.rb above the draw block, or in a file that config/routes.rb requires"
+when "part" then draw_part__file
+when "part" then draw_part__file
+when "part" then draw_part__file
+ok   what a method cannot hold is refused by its line, and gen has no copy of it
+when "more/part" then draw_more__part__file
+class Cybertrain::Gen::Mapper; def draw_more__part__file; #=begin
+#class Foo
+#=end
+require_relative "../../../config/routes/more/../x"
+puts File.expand_path("config/routes/more/part.rb"), File.expand_path("config/routes/more")
+nil; end; end
+# Generated by `spin run gen` from config/routes/more/part.rb. Do not edit.
+ok   a comment of =begin, __END__, and paths from the file itself
+require "cybertrain/generator"
+require_relative "../gen/route_files"
+require_relative "../config/routes"
+ok   the line for bin/gen.rb
+ok   the line of a file among the frames of an error
+GET /in/a0 in/x#a in_a0
+GET /in/b1 in/x#b in_b1
+GET /in/c in/c#index in_c_index
+GET /in/d/:id in/d#show in_d
+GET /in/outer in/x#y in_outer
+GET /in/e-end in/x#e in_e_end
+GET /in/f/g-g-end in/x#g in_g_g_end
+GET /a0 x#a a0
+GET /b1 x#b b1
+GET /c c#index c_index
+GET /d/:id d#show d
+GET /outer x#y outer
+GET /e-end x#e e_end
+GET /f/g-g-end x#g g_g_end
+draw(:nowhere): there is no config/routes/nowhere.rb
+ok   a file drawn: any Ruby, and errors that name the file
+GET /posts/:id/secret SeenConstraint
+GET /posts/list subdomain=a
+GET /posts/:post_id/deep post_id=/\d+/0
+GET /posts/:post_id/tags/:id post_id=/\d+/0
+GET /notes/:note_id/lines/:id host=h&id=/\d+/0&note_id=/\d+/0
+GET /notes/:id host=h&id=/\d+/0
+GET /x/:id host=h&id=/[a-c]/0
+GET /of/:domain domain=/[a-z]+/0
+GET /jobs SeenConstraint
+POST /jobs/retry_all SeenConstraint
+POST /jobs/discard_all SeenConstraint
+POST /jobs/:id/retry SeenConstraint
+POST /jobs/:id/discard SeenConstraint
+POST /jobs/:id/delete SeenConstraint
+note: constraints :id replaces the one around it, as in Rails: write both in one Regexp for both to hold
+note: the jobs page is behind the constraints around it, as any route (up to CyberTrain 0.6 it answered without them)
+ok   a block with constraints inside member, collection and the rest keeps them
+GET /x
+note: scope constraints: :idd is a segment of no route drawn with it, so it constrains none
+ok   a constraint that no route met is told
+constraints :id takes a Regexp (subdomain, domain, host and other values of the request take a String too)
+GET /x: constraints: :format has no extension to hold for: GET /x is drawn with format: false
+ok   constraints that cannot be held are refused
+member cannot be used in the member block of resources :posts, as in Rails; write it beside that block
+member cannot be used in the member block of resources :posts, as in Rails; write it beside that block
+member cannot be used in the collection block of resources :posts, as in Rails; write it beside that block
+collection cannot be used in the new block of resources :posts, as in Rails; write it beside that block
+ok   a level inside itself is refused, as Rails does
+ok   a direct keeps its name before a redirect of the same word
+GET /posts home#index posts_root
+GET /posts/:id home#member root_post
+GET /posts home#all root_posts
+GET /session home#session session_root,root_session
+GET /n n/x#y n_,n
+GET /a/b x#z a__b_,a_b
+GET /c x#c
+GET / empty#index empty_index
+GET /:id/edit empty#edit edit_empty
+note: root in resources :posts is at /posts, as in Rails (it was at /posts/:post_id up to CyberTrain 0.6)
+note: root in the member of resources :posts is at /posts/:id, as in Rails (it was at /posts/:post_id up to CyberTrain 0.6)
+note: root in the collection of resources :posts is at /posts, as in Rails (it was at /posts/:post_id up to CyberTrain 0.6)
+note: get "/" is at /n, as in Rails (its helper gave /n/ up to CyberTrain 0.6; both are answered)
+note: get "/a//b/" is at /a/b, as in Rails (its helper gave /a//b/ up to CyberTrain 0.6; both are answered)
+note: GET /c: as: "" is no word of its own, as in Rails: its helper has the name of the blocks around it, if that is free (leave as: out for one of its path)
+note: resource :box: except: names :index, which is none of its actions; Rails refuses the line
+note: post_root_path is gone (it was /posts/:post_id up to CyberTrain 0.6; no route is there now); post_root_url likewise
+note: c_path is gone (it was /c up to CyberTrain 0.6; that path has no helper now; give its route an as:); c_url likewise
+ok   roots, slashes, and what is told of them
+ok   internal: is Rails' own mark, no parameter of the action
+GET /session/avatar avatar
+GET /session session
+GET /avatar 
+note: session_avatar_path is gone (it was /session/avatar up to CyberTrain 0.6; that path has avatar_path now); session_avatar_url likewise
+note: avatar_path is /session/avatar (it was /avatar up to CyberTrain 0.6; that path has no helper now; give its route an as:); avatar_url likewise
+GET /posts/comments comments
+GET /posts/:id post
+GET /comments 
+note: resources :comments in the collection block of resources :posts is at /posts/..., as in Rails (it was at /posts/:post_id/... up to CyberTrain 0.6; outside the block it is still)
+note: post_comments_path is gone (it was /posts/:post_id/comments up to CyberTrain 0.6; no route is there now); post_comments_url likewise
+note: comments_path is /posts/comments (it was /comments up to CyberTrain 0.6; that path has no helper now; give its route an as:); comments_url likewise
+ok   a resource in a member or collection block: every helper that changed is told
+GET /posts posts_root
+GET /posts _posts posts
+GET /posts/:id post
+GET /session/x/:id session
+GET /session/y/:id 
+GET /session 
+note: root in resources :posts is at /posts, as in Rails (it was at /posts/:post_id up to CyberTrain 0.6)
+note: GET :show in the collection of resources :posts is at /posts, as in Rails (it was at /posts/show up to CyberTrain 0.6; the path as a String is still)
+note: GET x/:id: as: "" is no word of its own, as in Rails: its helper has the name of the blocks around it, if that is free (leave as: out for one of its path)
+note: GET y/:id: as: "" is no word of its own, as in Rails: its helper has the name of the blocks around it, if that is free (leave as: out for one of its path)
+note: post_root_path is gone (it was /posts/:post_id up to CyberTrain 0.6; no route is there now); post_root_url likewise
+note: show_posts_path is gone (it was /posts/show up to CyberTrain 0.6; no route is there now); show_posts_url likewise
+note: x_id_session_path is gone (it was /session/x/:id up to CyberTrain 0.6; that path has session_path now); x_id_session_url likewise
+note: y_id_session_path is gone (it was /session/y/:id up to CyberTrain 0.6; that path has no helper now; give its route an as:); y_id_session_url likewise
+note: session_path is /session/x/:id (it was /session up to CyberTrain 0.6; that path has no helper now; give its route an as:); session_url likewise
+ok   the helpers a root, an action's own path and as: "" change are told
+ok   a block that uses up what stands outside it is drawn, and not compared
+constraints :id in resources :posts holds for :post_id of the routes nested there, as in Rails (up to CyberTrain 0.6 it did not)
+the jobs page is behind the constraints around it, as any route (up to CyberTrain 0.6 it answered without them)
+ok   constraints that hold for more than before are told
+ok   nothing is told of routes that are as they were
+GET /posts/:post_id/comments comments#index post_comments
+GET /posts/:post_id/pics images#index post_images
+GET /posts/:post_id/links/:id links#show post_link
+GET /posts/:post_id/asked posts#asked post_asked
+GET /posts/:post_id/parts/:id parts#show post_part
+GET /posts/:post_id/rest/:id rest#show post_rest
+GET /posts/:post_id/rating posts#rating post_rating
+ok   a concern's argument is its options and its mapper
+GET /a/:a_id/aa/:id aa#show a_aa
+GET /a a#index a_index
+GET /b/new b#new new_b
+GET /c m/c#index c_index
+GET /d/:d_id/dd dd#index d_dd_index
+GET /d d#index d_index
+ok   with_options: its argument alone, or all of a block without one
+Rails.env: gen has an environment only inside the routes' draw block
+ok   Rails.env outside the draw block is refused
+route name 'x' is /b in one environment and /a in another; the generated x_path can be one of them (pass as:)
+ok   one name for two paths in two environments is refused
+37 tests, 943 assertions, 0 failures

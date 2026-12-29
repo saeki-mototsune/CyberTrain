@@ -43,4 +43,4 @@ ok   redirect refuses a status that is not 3xx and a %{name} the pattern lacks
 ok   a route path's :param name must be a lowercase name
 ok   RouteSpec takes a format by default
 ok   misuse is refused with a message
-45 tests, 204 assertions, 0 failures
+45 tests, 197 assertions, 0 failures

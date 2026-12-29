@@ -1,0 +1,184 @@
+ok   gen/routes.rb of the fixture is what gen writes
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(req)
+  req.host == "a"
+router.add_action("GET", "/x/:id", "x_id") .check_request { |ctx| route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request) }
+def self.route_block_1(params, req)
+  params[:id] == req.host
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(req)
+  req.ssl?
+router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.new("a", version: 2).matches?(ctx.request) }
+router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.ours?(ctx.request) }
+router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.matches?(ctx.request) }
+ok   lambdas, methods and objects that constrain
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ["GET", "HEAD"].include?(ctx.request.request_method.to_s) }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ctx.request.request_method.to_s == "POST" }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ["GET", "PUT", "HEAD"].include?(ctx.request.request_method.to_s) }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| (/GET|PUT/.match?(ctx.request.request_method.to_s) || ctx.request.request_method.to_s == "HEAD") }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| /HEAD|GET/.match?(ctx.request.request_method.to_s) }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ctx.request.request_method.to_s == "HEAD" }
+ok   a constraint on the verb takes HEAD with GET
+router.add_action("GET", "/a", "a") .check_request { |ctx| Level.new(low: 1).matches?(ctx.request) && Level.new(low: 9).matches?(ctx.request) }
+router.add_action("GET", "/a", "a") .check_request { |ctx| Level.new(low: LOW, tags: %w[a b]).matches?(ctx.request) }
+router.add_action("GET", "/a/:a_id/b", "a_b") .check_request { |ctx| Level.new.matches?(ctx.request) && Pair.new(-1, 2.5).matches?(ctx.request) }
+router.add_action("GET", "/a/:id", "a") .check_request { |ctx| Level.new.matches?(ctx.request) }
+router.add_action("GET", "/a/b", "b") .check_request { |ctx| Level.new(tags: [:a, "b", /c d/i, nil]).matches?(ctx.request) }
+ok   a constraint's object is written as its own call gives it
+config/routes.rb:3: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: GET /a: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: GET /a: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:3: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Pair and has to know what this one was given: write Pair.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Level and has to know what this one was given: write Level.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+ok   an object that may be another is refused
+config/routes.rb:2: constraints: the server makes its own Listed and has to know what this one was given: write Listed.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: the server makes its own Open and has to know what this one was given: write Open.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:4: constraints: the server makes its own Open and has to know what this one was given: write Open.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: constraints: an object of a class without a name, which the server cannot make: write the class as `class Name` in a file that config/app.rb requires too
+config/routes.rb:2: redirect: an object of a class without a name, which the server cannot make: write the class as `class Name` in a file that config/app.rb requires too
+config/routes.rb:2: constraints: Single.new is private, and the server makes its own Single: write a module with the method instead, and give its name
+router.add_action("GET", "/a", "a") .check_request { |ctx| Open.new.matches?(ctx.request) }
+ok   what an object is besides what it was given
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+def self.route_block_1(params, req)
+  "/b/#{params[:id]}"
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx)), 302) }
+def self.route_block_1(params)
+  "/b/#{params[:id]}"
+def self.direct_b(thing, options = {})
+  path_for("a_path", [], options.merge(id: thing.id))
+def self.direct_resolved__thing(thing, options = {})
+  path_for("a_path", [], options)
+config/routes.rb:3: the block calls the helper of a route named polymorphic, and there is none; name a route (route_for :name, record), or write a helper method in app/helpers
+config/routes.rb:3: the block calls the helper of a route named c, and there is none; name a route (route_for :name, record), or write a helper method in app/helpers
+ok   blocks of redirect, direct and resolve
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.new("b").call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 302) }
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Mover.call(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_by__routes(ctx, ctx.forgery_failed ? "" : Gen::Routes.route_block_1(Cybertrain::Router.path_params__routes(ctx), ctx.request), 301) }
+def self.route_block_1(params, _)
+  "/b/#{params[:id]}"
+config/routes.rb:3: redirect: the server makes its own Mover and has to know what this one was given: write Mover.new(...) as the argument itself, one such call to a line, with only literals and constants in it that config/routes.rb does not define
+config/routes.rb:2: redirect: a Level has no call(params, request): give a String or a block
+config/routes.rb:2: redirect(:b): takes a String, a block or an object with call(params, request)
+config/routes.rb:2: redirect(nil): takes a String, a block or an object with call(params, request)
+ok   a redirect to what an object answers
+constraints: config/routes.rb:3: the block reads outer, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:4: the lambda takes the request, or the path's parameters and the request
+direct :b: config/routes.rb:2: the block is to be one call of a route's helper (route_for :name, record) or one text; write a helper method in app/helpers for more
+ok   what a block cannot be, with its line
+constraints: config/routes.rb:3: the block reads @locked, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block reads $locked, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block calls locked?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:2: the block reads @@locked, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:2: the block reads @name, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:2: the block reads @hits, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block calls open?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block calls open?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block calls open?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:2: the block calls later?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block calls made?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads names, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block calls instance_variable_get, which finds other things in the server; write the value in the block
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads HOSTS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads Doors::SHUT, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+constraints: config/routes.rb:2: the block reads LATER, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+redirect: config/routes.rb:3: the block reads NEWS, a constant of config/routes.rb, which the server does not have; write its value in the block, or define it in a file that config/app.rb requires too
+redirect: config/routes.rb:3: the block reads @to, a variable of the lines around it, which the server does not have; write its value in the block
+direct :b: config/routes.rb:4: the block reads @to, a variable of the lines around it, which the server does not have; write its value in the block
+ok   what a block has from the lines around it and the server has not
+constraints: config/routes.rb:2: the block reads it, and as a method of the server it has to name its parameters: ->(request) { ... }
+constraints: config/routes.rb:2: the block reads _1, and as a method of the server it has to name its parameters: ->(request) { ... }
+constraints: config/routes.rb:2: the block reads _2, and as a method of the server it has to name its parameters: ->(request) { ... }
+constraints: config/routes.rb:2: the block reads it, and as a method of the server it has to name its parameters: ->(request) { ... }
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  %w[a].any? { _1 == request.host }
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(it)
+  it.ssl?
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1 }
+def self.route_block_1
+  %w[a].none? { _1 == "a" }
+ok   a block has to name its parameters
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  request.host == Tenant.name && Tenant::HOSTS.include?(request.host)
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  host = request.host; host == "b"
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  request.host.match(/(b)/) && $1 == "b" && $~ && $stdout
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  request.host == '@x $y host'
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(host)
+  [host].any? { |request| request.host == "b" }
+ok   what only looks like it
+config/routes.rb:3: mount: CyberTrain runs no Rack application and no engine; draw routes to controllers of the application (jobs_page draws the page of the jobs)
+config/routes.rb:3: uninitialized constant Sidekiq: CyberTrain mounts no engine and no Rack application, and a gem of the Rails application is not here; draw routes to controllers, or define the name in a file that config/routes.rb loads
+config/routes.rb:2: undefined local variable or method `active_admin_routes' for an instance of Cybertrain::Gen::Mapper: CyberTrain mounts no engine and no Rack application, and a gem of the Rails application is not here; draw routes to controllers, or define the name in a file that config/routes.rb loads
+config/routes.rb:2: mount: CyberTrain runs no Rack application and no engine; draw routes to controllers of the application (jobs_page draws the page of the jobs)
+config/routes.rb:2: devise_for draws the routes of a gem CyberTrain does not have; `cybertrain generate authentication` writes a sign-in of the application's own, and a before_action or constraints with a class asks who may see a page
+config/routes.rb:2: authenticate draws the routes of a gem CyberTrain does not have; `cybertrain generate authentication` writes a sign-in of the application's own, and a before_action or constraints with a class asks who may see a page
+config/routes.rb:2: authenticated draws the routes of a gem CyberTrain does not have; `cybertrain generate authentication` writes a sign-in of the application's own, and a before_action or constraints with a class asks who may see a page
+config/routes.rb:2: GET /x: to: takes "controller#action" or a redirect; CyberTrain runs no Rack application (write an action that answers what it does)
+config/routes.rb:2: GET /x: to: takes "controller#action" or a redirect; CyberTrain runs no Rack application (write an action that answers what it does)
+config/routes.rb:2: GET /manifest: CyberTrain has no rails/pwa; write the file into public/, or a controller whose action renders it, and draw the route to that
+config/routes.rb:2: route path "/:controller/:action": gen calls each action by its name, so :controller cannot be a segment; draw a route for each
+config/routes.rb:2: GET /x: anchor: is not available; write the rest of the path as *path
+config/routes.rb:2: GET /x needs to: "controller#action"
+config/routes.rb:2: match needs the verbs it is for: via: :get, via: [:get, :post] or via: :all
+config/routes.rb:2: action 'merged?' is not a valid method name (GET /x)
+config/routes.rb:2: resources :posts: only: takes :index, :create, :new, :edit, :show, :update, :destroy (got :indx)
+ok   what is not available, with its line and what to do
+note: GET /x: tone: is no option of a route, so it gives the action params[:tone], as in Rails (defaults: { tone: ... } says the same)
+note: GET /x: format: true asks for an extension, as in Rails (up to CyberTrain 0.6 the path without one was taken too: leave format: out for that)
+note: GET /x/:id :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+/[^.]+/
+note: GET /x/:id: constraints: :id takes a "/", so the segment goes on over the next ones, as in Rails (up to CyberTrain 0.6 it ended at the "/": write [^/] for no "/")
+/[!-~]+/
+note: GET /x/:id: constraints: :id takes a "/", so the segment goes on over the next ones, as in Rails (up to CyberTrain 0.6 it ended at the "/": write [^/] for no "/")
+note: GET /x/:id: constraints: :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+/\p{Print}{5,}/
+note: GET /x/:id: constraints: :id takes a "/", so the segment goes on over the next ones, as in Rails (up to CyberTrain 0.6 it ended at the "/": write [^/] for no "/")
+note: GET /x/:id: constraints: :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+%r{[^/]+}
+note: GET /x/:id: constraints: :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+%r{[^/.]+}
+/[^\s\/.]+/
+/\d+/
+/(?<n>\d+)-z/
+note: GET /x/:id: constraints: :id has a named group or a reference to a group, which count among the path's own, as in Rails: the segments get wrong values; write (?:...) and no \1
+/(\w)\1+/
+note: GET /x/:id: constraints: :id has a named group or a reference to a group, which count among the path's own, as in Rails: the segments get wrong values; write (?:...) and no \1
+/(?<!x)(?:a|b)\d/
+note: GET /x/:id/y/:id: constraints: :id holds for each :id of /x/:id/y/:id, as in Rails (up to CyberTrain 0.6 for the last one)
+note: GET /x: via: says nothing here, as in Rails: the route is for one verb (match takes several)
+router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/b/%{id}", 301) }
+note: redirect("b/%{id}") goes to /b/%{id}, as in Rails (up to CyberTrain 0.6 a browser read it from the page's own path)
+ok   what is told, for it differs from CyberTrain 0.6
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ 
+/x true /\A(?:json|csv)\z/ .with_param("format", "html")
+/posts/:post_id/comments true  
+/posts/:id false  
+ok   an extension asked for inside another
+15 tests, 0 assertions, 0 failures

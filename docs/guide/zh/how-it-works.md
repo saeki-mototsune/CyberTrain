@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 44bc40dcfdc1103ca7e807a28561f425223de9b2260a5d92b14cb0e9357a8215
+source_sha256: b6196f2b17b848bbfaabc11377d452de05a68918aaf3819f84d5e050743f74db
 ---
 # 工作原理
 
@@ -300,11 +300,11 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | `before_action`、`rescue_from`、`layout -> { }` | 相同，块和 lambda 以控制器自身的身份运行；读取周围局部变量的会被拒绝（[回调](requests.md#callbacks)） |
 | 带回调、校验、scope 和枚举的 `class Article < ApplicationRecord` | 相同，由 `spin run gen` 按 Rails 的写法读取（[模型文件](models.md#the-models-file)）；读不了的声明会被拒绝，并给出所在的行。用到记录的块或 lambda 会成为方法，所以读取周围局部变量的会被拒绝（[回调](models.md#callbacks)） |
 | 在运行时包含的 `ActiveSupport::Concern` | `app/controllers/concerns` 和 `app/models/concerns` 中的 concern 由 `spin run gen` 展开到包含它们的类中；`include` 指向 concern，模型 concern 的 `class_methods` 方法名不能是该模型的 scope，也不能是每个模型都有的类方法（[Concern](requests.md#concerns-and-helper_method)） |
-| `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end`——嵌套块显式接收 mapper |
-| `resource :session` | 同样是 `SessionsController` 上的六个动作；块（`do \|session\| ... end`）可以添加成员路由和嵌套资源（[路由](requests.md#routing)） |
+| `config/routes.rb` | 同一个文件，路径、辅助方法和次序也相同：嵌套块、`draw`、`match`、可选的段和与文本相邻的段、`direct`、`redirect` 的块（[路由](requests.md#routing)） |
+| `resource :session` | 同样是 `SessionsController` 上的六个动作；块可以添加成员路由和嵌套资源（[路由](requests.md#routing)） |
 | 先 `get "/x"` 再 `post "/x"` | 两者都可以：第二条路由推导出的名称已被占用，所以它没有名称，与 Rails 相同；重复的 `as:` 仍然是错误 |
 | `namespace`、`scope`、格式与 `respond_to` | 相同（[路由](requests.md#routing)、[格式](requests.md#formats-and-respond_to)）；JSON 用 `render json:` 返回（没有 jbuilder 模板） |
-| `constraints`、glob 段、`mount` | 段约束、主机约束、对象约束和 glob 段与 Rails 相同，只是用一个响应 `matches?` 的类代替 lambda（[glob 与约束](requests.md#globs-and-constraints)）；没有 Rack，所以没有 `mount` |
+| `constraints`、glob 段、`mount` | 以模式、请求的值、lambda、类或写在调用中的对象为约束，以及 glob 段；段在解码后比较（[glob 与约束](requests.md#globs-and-constraints)）。没有 Rack，所以没有 `mount` |
 | Rack 对 gzip 压缩的请求体保持原样 | 以 `Content-Encoding: gzip` 发送的请求体通过 `request.decoded_body` 获取，在 10 MiB 的上限内解压；损坏或过大的请求体返回 400；`request.body` 仍然是发送时的原样（[查询字符串与请求体](requests.md#query-strings-and-bodies)） |
 | 签名和加密的 cookie 可保存任何 JSON 值及其到期时间 | 它们保存一个 String，到期只由浏览器执行（[Cookie 与会话](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` 是一个 String 数组，按子串不区分大小写地匹配（不支持正则表达式或 lambda）；它作用于请求日志和开发时的错误页面（[过滤的参数](configuration.md#configuration-and-environment-variables)） |

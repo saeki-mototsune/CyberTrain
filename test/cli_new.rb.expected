@@ -34,6 +34,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -96,6 +97,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -139,6 +141,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -188,6 +191,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -232,6 +236,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -274,6 +279,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -318,6 +324,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -360,6 +367,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -407,6 +415,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -451,6 +460,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -1327,4 +1337,4 @@ ok   new writes the logging and reporting variables, all commented
 error: usage: cybertrain secret [--hex]
 error: usage: cybertrain secret [--hex]
 ok   CLI secret prints a session secret, secret --hex an encryption key (64 hex digits each)
-36 tests, 741 assertions, 0 failures
+36 tests, 742 assertions, 0 failures

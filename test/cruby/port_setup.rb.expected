@@ -8,5 +8,6 @@ ok   an application without AGENTS.md gets one, and is told of its CLAUDE.md
 ok   run again, it keeps the progress and brings the rest up to date
 ok   a resource whose name is no plain file name stays in port/
 ok   outside a CyberTrain application, on itself and on no Rails application, nothing is written
+ok   bin/gen.rb of an older application gets the line for the files draw draws
 ok   a port/ that is a file is one sentence
-11 tests, 51 assertions, 0 failures
+12 tests, 56 assertions, 0 failures

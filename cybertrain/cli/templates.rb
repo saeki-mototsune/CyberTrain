@@ -716,10 +716,9 @@ module Cybertrain
 
           Controllers and routes
 
-          - Nested routes take the mapper:
-            `resources :posts do |posts| posts.resources :comments end`.
-            A constraint is a Hash or an object with `matches?`, not a lambda;
-            there is no `mount`.
+          - `config/routes.rb` is as in Rails, but runs when the application is
+            built: `config/app.rb` requires a constraint's class too. There is
+            no `mount`.
           - Session values keep their JSON type; store a record's id, not the record.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
           - An API that authenticates its callers itself skips CSRF with
@@ -1218,6 +1217,7 @@ module Cybertrain
       def self.bin_gen
         <<~RUBY
           require "cybertrain/generator"
+          #{Gen::RouteFiles::REQUIRE_LINE}
           require_relative "../config/routes"
           require_relative "../db/schema"
 
@@ -1936,7 +1936,7 @@ module Cybertrain
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
         authenticate_with_http_basic authenticate_or_request_with_http_basic request_http_basic_authentication
         http_basic_authenticate_or_request_with redirect_back redirect_back_or_to
-        url_for url_from polymorphic_path polymorphic_url url_base__routes lasting_urls__routes flash_type__redirect?
+        url_for url_from polymorphic_path polymorphic_url url_base__routes recall__routes lasting_urls__routes flash_type__redirect?
         edit_polymorphic_path edit_polymorphic_url new_polymorphic_path new_polymorphic_url
         address_path__redirect action_path__redirect redirect_text__redirect
         reset_session notice alert flash_text__flash

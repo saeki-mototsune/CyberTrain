@@ -1,5 +1,5 @@
 ---
-source_sha256: 6ea70135b8cb95c141396667d46a29a0c7ef7cc183af516821a054971e1be7f1
+source_sha256: 66110cb48cb109b0dea2193aaad1ff1de7ca6f8fce5b7eaf4887f3795bcd2c17
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -463,24 +463,20 @@ cybertrain db migrate    # скаффолд создал миграцию для
 Cybertrain::Routes.draw do
   root "articles#index"
 
-  # A nested block takes the mapper as its argument: `articles.resources`,
-  # not Rails' bare `resources`.
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
   # jobs_page "/admin/jobs", before_action: :require_admin
 end
 ```
 
-> [!RULE] Явный маппер
-> ### Вложенные блоки получают маппер явно
+> [!RULE] Маршруты Rails
+> ### Файл маршрутов — как в Rails
 >
-> Пишите `resources :articles do |articles|` и `articles.resources :comments`, а
-> не просто `resources :comments`. Эту форму ввели, когда за Spinel было
-> записано, что он не компилирует вызов без получателя в блоке, вложенном в
-> `instance_eval`; сокращённая программа такого вида на закреплённом выпуске
-> компилируется, а явный маппер остаётся документированной формой: её пишут
-> и генераторы, и тесты.
+> То, что стоит в `config/routes.rb` приложения Rails, может стоять и здесь и
+> даёт те же пути и хелперы. gen выполняет этот файл при сборке приложения, а не
+> при запуске. То, чему нет места в одной скомпилированной программе, прежде
+> всего `mount`, он отклоняет и называет строку.
 
 <!-- step 10 #comments-controller stage: Вы пишете · `app/controllers/` -->
 ## CommentsController
