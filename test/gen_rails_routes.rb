@@ -1,3 +1,4 @@
+require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/generator"
 
@@ -351,9 +352,6 @@ end
 
 # --- constraints: none is lost ----------------------------------------------
 
-# A compiled gen takes an object when the routes' files show `Name.new`.
-Cybertrain::Gen::RouteFiles.sources = ["test/fixtures/rails_routes/config/routes.rb"]
-
 def asked_lines(&block)
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw(&block)
@@ -364,6 +362,11 @@ def asked_lines(&block)
 end
 
 test "a block with constraints inside member, collection and the rest keeps them" do
+  # A compiled gen takes an object when the routes' files show `Name.new`,
+  # twice for two.
+  shown = "#{Dir.tmpdir}/cybertrain-#{Process.pid}-seen.rb"
+  File.write(shown, "constraints(SeenConstraint.new) { }\n" * 2)
+  Cybertrain::Gen::RouteFiles.sources = [shown]
   asked_lines do
     resources :posts, only: [] do
       member { constraints(SeenConstraint.new) { get "secret" } }
@@ -377,6 +380,7 @@ test "a block with constraints inside member, collection and the rest keeps them
     constraints(domain: /[a-z]+/) { get "/of/:domain", to: "x#y" }
     constraints(SeenConstraint.new) { jobs_page "/jobs", before_action: :require_admin }
   end
+  File.delete(shown)
 end
 
 test "a constraint that no route met is told" do
