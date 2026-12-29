@@ -519,12 +519,29 @@ class HushHolder < HushBase
   end
 end
 
+def text_of_holder
+  %({"token":{"name":"t"},"at":"2026-01-02T03:04:05.000+00:00","on":"2026-01-02","range":"1..2",) +
+    %("user":{"id":2,"name":"Ann"},"sum":null})
+end
+
 test "what an own as_json holds is written by to_json as by render json:" do
-  text = %({"token":{"name":"t"},"at":"2026-01-02T03:04:05.000+00:00","on":"2026-01-02","range":"1..2",) +
-         %("user":{"id":2,"name":"Ann"},"sum":null})
+  text = text_of_holder
   assert_equal text, HushHolder.new(1).to_json
   assert_equal text, written(HushHolder.new(1), "top", "none")
   assert_equal "[#{text}]", written(HushHolder.new(1), "list", "none")
+end
+
+# A class method `ancestors` with arguments, as the scans of gen have: the
+# program is to build beside it.
+class HushTree
+  def self.ancestors(name, others)
+    [name] + others
+  end
+end
+
+test "a class of the application may have an ancestors of its own" do
+  assert_equal 2, HushTree.ancestors("a", ["b"]).size
+  assert_equal text_of_holder, HushHolder.new(1).to_json
 end
 
 Cybertrain::Test.run!
