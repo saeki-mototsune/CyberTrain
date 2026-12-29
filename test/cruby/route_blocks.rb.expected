@@ -117,5 +117,7 @@ ok   what is told, for it differs from CyberTrain 0.6
 /x true /\A(?:json|csv)\z/ 
 /x true /\A(?:json|csv)\z/ 
 /x true /\A(?:json|csv)\z/ .with_param("format", "html")
+/posts/:post_id/comments true  
+/posts/:id false  
 ok   an extension asked for inside another
 11 tests, 0 assertions, 0 failures

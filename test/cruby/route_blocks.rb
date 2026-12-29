@@ -176,7 +176,9 @@ test "an extension asked for inside another" do
     'scope(format: false) { get "/x", to: "x#y", format: /json|csv/ }',
     'scope(format: true) { get "/x", to: "x#y", format: /json|csv/ }',
     'scope(format: /xml/) { get "/x", to: "x#y", constraints: { format: /json|csv/ } }',
-    'defaults(format: "html") { get "/x", to: "x#y", format: /json|csv/ }'
+    'defaults(format: "html") { get "/x", to: "x#y", format: /json|csv/ }',
+    # Unlike in Rails, false and true are not those of the block.
+    "resources(:posts, format: false, only: :show) { resources :comments, only: :index }"
   ].each do |body|
     drawn(body)
     show.call
