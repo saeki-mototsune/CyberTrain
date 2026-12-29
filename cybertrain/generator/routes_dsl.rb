@@ -771,7 +771,8 @@ module Cybertrain
       # routes.rb runs in gen, not in the server, so gen writes down what the
       # server asks: `Api.new(version: 1)` as it stands in the file, when its
       # arguments are constants and literals (else `Api.new`, and gen says
-      # so), and a lambda as a method, so it sees no variable around it. The
+      # so), and a lambda as a method: one that reads a variable around it, or
+      # calls a method of this file, is refused. The
       # same Hash or object is the `constraints:` option of get, match,
       # resources and the others (D155).
       # @example

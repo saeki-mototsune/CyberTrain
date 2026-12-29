@@ -1,4 +1,7 @@
 require "cybertrain/generator/closure_lift"
+if RUBY_ENGINE == "ruby"
+  require "cybertrain/generator/route_outer"
+end
 
 module Cybertrain
   module Gen
@@ -39,7 +42,7 @@ module Cybertrain
         if RUBY_ENGINE == "ruby"
           file, line = callable.source_location
           unless !file.nil? && File.file?(file)
-            raise ArgumentError, "#{where}: its text is in no file; write a class with matches?(request)"
+            raise ArgumentError, "#{where}: its text is in no file; #{RouteClosures.instead(where)}"
           end
 
           place = "#{file.sub(/\A.*gen\/routes\//, "config/routes/").delete_prefix("#{Dir.pwd}/")}:#{line}"
@@ -52,9 +55,22 @@ module Cybertrain
 
           text = closure_text(tokens, found[0], place, where)
           refuse_outer(tokens, found[0], text, callable.binding.local_variables.map(&:to_s), where)
+          said = RouteOuter.said(text, callable)
+          raise ArgumentError, "#{where}: #{place}: #{said}" unless said.empty?
+
           return text
         end
         Text.new("", "", "")
+      end
+
+      # What to write when gen cannot take a closure or a Method.
+      # @param where [String] what it was given to
+      def self.instead(where)
+        case where
+        when /\Aredirect/ then "write a class with call(params, request)"
+        when /\A(?:direct|resolve)/ then "write the block in config/routes.rb"
+        else "write a class with matches?(request)"
+        end
       end
 
       # The opening tokens (`{`, `do`) of the closures that start on a line:

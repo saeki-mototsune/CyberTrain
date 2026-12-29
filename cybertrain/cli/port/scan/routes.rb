@@ -341,7 +341,7 @@ module Cybertrain
 
         # The server makes a method of a lambda or a block.
         def closure(node, block)
-          note("routes.closure", node) unless plain_parameters?(block.parameters) && !outer_variable?(block.body, 0)
+          note("routes.closure", node) unless plain_parameters?(block.parameters) && !outer?(block.body)
         end
 
         def plain_parameters?(given)
@@ -349,6 +349,50 @@ module Cybertrain
           return false unless given.is_a?(Prism::BlockParametersNode) && given.locals.empty?
 
           given.parameters.nil? || given.parameters.compact_child_nodes.all?(Prism::RequiredParameterNode)
+        end
+
+        # Whether a block has something from the lines around it that the
+        # server would not: a variable or a method of config/routes.rb.
+        def outer?(body) = outer_variable?(body, 0) || outer_state?(body)
+
+        # `@x`, `@@x` and `$x` are nil in the server, whatever the file gave
+        # them; Gen::RouteOuter has the same lists.
+        OUTER_NODES = /\APrism::(?:Instance|Class|Global)Variable/
+        OWN_GLOBALS = /\A\$(?:\W|\d+|_|-\w|std(?:in|out|err)|DEBUG|VERBOSE|FILENAME|LOAD_PATH|LOADED_FEATURES|PROGRAM_NAME)\z/
+        BY_NAME = %i[method send __send__ public_send].freeze
+        LOOKING = %w[binding eval instance_eval instance_variable_defined? instance_variable_get instance_variables
+                     local_variables].freeze
+
+        def outer_state?(node)
+          return false if node.nil?
+          return true if node.class.name.match?(OUTER_NODES) && !node.name.to_s.match?(OWN_GLOBALS)
+          return true if node.is_a?(Prism::CallNode) && outer_call?(node)
+
+          node.compact_child_nodes.any? { |child| outer_state?(child) }
+        end
+
+        def outer_call?(call)
+          return false unless call.receiver.nil? || call.receiver.is_a?(Prism::SelfNode)
+
+          names = [call.name.to_s]
+          names.concat(Ast.positional(call).grep(Prism::SymbolNode).map(&:unescaped)) if BY_NAME.include?(call.name)
+          names.any? { |name| LOOKING.include?(name) || file_methods.include?(name) }
+        end
+
+        # The methods config/routes.rb and the files it draws define outside
+        # their classes.
+        def file_methods
+          @file_methods ||= (["config/routes.rb"] + @source.files("config/routes/**/*.rb")).flat_map do |file|
+            @source.exist?(file) ? defs_in(@source.ruby(file)) : []
+          end
+        end
+
+        def defs_in(node)
+          return [] if node.nil? || node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode) ||
+                       node.is_a?(Prism::SingletonClassNode)
+
+          own = node.is_a?(Prism::DefNode) ? [node.name.to_s] : []
+          own + node.compact_child_nodes.flat_map { |child| defs_in(child) }
         end
 
         def outer_variable?(node, level)
@@ -627,7 +671,7 @@ module Cybertrain
           block = node.block
           return false if block.body.nil? || Ast.positional(node).size > 1 || Ast.keywords(node).any?
           return constant_target?(node, block.body.body) if block.parameters.nil?
-          return false if !plain_parameters?(block.parameters) || outer_variable?(block.body, 0)
+          return false if !plain_parameters?(block.parameters) || outer?(block.body)
 
           return true if node.name == :resolve && block.body.slice.match?(RESOLVED)
 

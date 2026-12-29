@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: e369ec8abe1ed2e7f64f8a623d3cc4971a8eab10fc5d64fe6b8793037c9ac6e3
+source_sha256: b6bfb383d2b1b43f20f1ac0a705113d013771f159e947af149d2326ee09ec135
 ---
 # Запросы
 
@@ -168,7 +168,7 @@ get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id
 Сервер не выполняет `config/routes.rb`, поэтому gen переносит в `gen/routes.rb` следующее:
 
 <!-- list: points -->
-- **Лямбда или блок** (`constraints`, `redirect`, `direct`, `resolve`) становится методом. Читать переменную из окружающих строк он не может.
+- **Лямбда или блок** (`constraints`, `redirect`, `direct`, `resolve`) становится методом. Если он читает переменную из окружающих строк, в том числе `@name` и `$name`, или вызывает метод, определённый в `config/routes.rb`, gen его отклоняет: у сервера ничего этого нет. Пишите значение в самом блоке.
 - **Объект** сервер создаёт для каждого запроса. Пишите его прямо в вызове, `constraints(PlanConstraint.new(plan: "pro"))`, с литералами или константами приложения: объект из переменной или константы gen отклоняет, потому что не может узнать, что ему передали.
 - **Класс**, который они называют, должен загружать и сервер: положите его в `lib/` и подключите через require и в `config/routes.rb`, и в `config/app.rb`. Без второго приложение соберётся, но маршрут ответит 500; это находит `cybertrain check` (`route-unloaded-class`).
 

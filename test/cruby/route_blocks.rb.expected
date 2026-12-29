@@ -69,6 +69,35 @@ constraints: config/routes.rb:3: the block reads outer, a variable of the lines 
 constraints: config/routes.rb:4: the lambda takes the request, or the path's parameters and the request
 direct :b: config/routes.rb:2: the block is to be one call of a route's helper (route_for :name, record) or one text; write a helper method in app/helpers for more
 ok   what a block cannot be, with its line
+constraints: config/routes.rb:3: the block reads @locked, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block reads $locked, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block calls locked?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:2: the block reads @@locked, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:2: the block reads @name, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:2: the block reads @hits, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block calls open?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block calls open?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block calls open?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:2: the block calls later?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block calls made?, a method of config/routes.rb, which the server does not have; write what it does in the block, or call a method of a module that config/app.rb requires too
+constraints: config/routes.rb:3: the block reads names, a variable of the lines around it, which the server does not have; write its value in the block
+constraints: config/routes.rb:3: the block calls instance_variable_get, which finds other things in the server; write the value in the block
+redirect: config/routes.rb:3: the block reads @to, a variable of the lines around it, which the server does not have; write its value in the block
+direct :b: config/routes.rb:4: the block reads @to, a variable of the lines around it, which the server does not have; write its value in the block
+ok   what a block has from the lines around it and the server has not
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  host = request.host; host == "b"
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  request.host.match(/(b)/) && $1 == "b" && $~ && $stdout
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(request)
+  request.host == '@x $y host'
+router.add_action("GET", "/x", "x") .check_request { |ctx| route_block_1(ctx.request) }
+def self.route_block_1(host)
+  [host].any? { |request| request.host == "b" }
+ok   what only looks like it
 config/routes.rb:3: mount: CyberTrain runs no Rack application and no engine; draw routes to controllers of the application (jobs_page draws the page of the jobs)
 config/routes.rb:3: uninitialized constant Sidekiq: CyberTrain mounts no engine and no Rack application, and a gem of the Rails application is not here; draw routes to controllers, or define the name in a file that config/routes.rb loads
 config/routes.rb:2: undefined local variable or method `active_admin_routes' for an instance of Cybertrain::Gen::Mapper: CyberTrain mounts no engine and no Rack application, and a gem of the Rails application is not here; draw routes to controllers, or define the name in a file that config/routes.rb loads
@@ -120,4 +149,4 @@ ok   what is told, for it differs from CyberTrain 0.6
 /posts/:post_id/comments true  
 /posts/:id false  
 ok   an extension asked for inside another
-11 tests, 0 assertions, 0 failures
+13 tests, 0 assertions, 0 failures

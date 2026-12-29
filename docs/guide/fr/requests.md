@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: e369ec8abe1ed2e7f64f8a623d3cc4971a8eab10fc5d64fe6b8793037c9ac6e3
+source_sha256: b6bfb383d2b1b43f20f1ac0a705113d013771f159e947af149d2326ee09ec135
 ---
 # Requêtes
 
@@ -168,7 +168,7 @@ Le motif d’un segment doit correspondre au segment entier&nbsp;; gen refuse qu
 Le serveur n’exécute pas `config/routes.rb`&nbsp;; gen copie donc ceci dans `gen/routes.rb`&nbsp;:
 
 <!-- list: points -->
-- **Une lambda ou un bloc** (`constraints`, `redirect`, `direct`, `resolve`) devient une méthode. Elle ne peut pas lire une variable des lignes qui l’entourent.
+- **Une lambda ou un bloc** (`constraints`, `redirect`, `direct`, `resolve`) devient une méthode. gen refuse celle qui lit une variable des lignes qui l’entourent, `@name` et `$name` aussi, ou qui appelle une méthode définie dans `config/routes.rb`&nbsp;: le serveur n’a rien de cela. Écrivez la valeur dans le bloc.
 - **Un objet** est créé par le serveur à chaque requête. Écrivez-le dans l’appel même, `constraints(PlanConstraint.new(plan: "pro"))`, avec des littéraux ou des constantes de votre application&nbsp;: gen refuse un objet que tient une variable ou une constante, car il ne peut pas savoir ce que celui-ci a reçu.
 - **Une classe** que l’un ou l’autre nomme doit aussi être chargée par le serveur&nbsp;: placez-la dans `lib/`, et chargez-la par un require dans `config/routes.rb` et dans `config/app.rb`. Sans le second, l’application se construit et la route répond 500&nbsp;; `cybertrain check` le trouve (`route-unloaded-class`).
 

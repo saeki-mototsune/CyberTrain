@@ -62,6 +62,18 @@ module RoutesAgreement
     constraints(File.method(:exist?)) { get "a", to: "a#b" }
     hosts = ["a"]\n  constraints(->(r) { hosts.include?(r.host) }) { get "a", to: "a#b" } #> closure
     hosts = ["a"]\n  ours = lambda { |r| hosts.include?(r.host) }\n  get "a", to: "a#b", constraints: ours #> closure
+    @open = false\n  constraints(->(r) { !@open }) { get "a", to: "a#b" } #> closure
+    $open = false\n  constraints(->(r) { !$open }) { get "a", to: "a#b" } #> closure
+    constraints(->(r) { @hits ||= 1 }) { get "a", to: "a#b" } #> closure
+    constraints(->(r) { !instance_variable_get(:@open) }) { get "a", to: "a#b" } #> closure
+    constraints(->(r) { "#@open" == r.host }) { get "a", to: "a#b" } #> closure
+    constraints(->(r) { r.host =~ /(a)/ && $1 && $~ && $stdout }) { get "a", to: "a#b" }
+    def open?(r) = false\n  constraints(->(r) { open?(r) }) { get "a", to: "a#b" } #> closure
+    def open?(r) = false\n  constraints(->(r) { !self.open?(r) }) { get "a", to: "a#b" } #> closure
+    def open?(r) = false\n  constraints(->(r) { [r].any?(&method(:open?)) }) { get "a", to: "a#b" } #> closure
+    def host = "a"\n  constraints(->(r) { host = r.host; host == "a" }) { get "a", to: "a#b" }
+    @to = "/b"\n  get "a", to: redirect { |p, _r| @to } #> closure
+    get "a/:id", to: "a#b", as: :a\n  @kind = 1\n  direct(:p) { |post| a_path(post, kind: @kind) } #> direct
     ours = ->(r) { r.host == "a" }\n  get "a", to: "a#b", constraints: ours
     constraints(->(r, *) { r }) { get "a", to: "a#b" } #> closure
     get "a", to: "a#b", constraints: ->(r) { [r].any? { |one| one.host == r.host } }

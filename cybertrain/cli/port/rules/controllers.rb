@@ -41,8 +41,8 @@ module Cybertrain
           write: "`require_relative` its file in `config/app.rb` and in `config/routes.rb`: gen runs the routes' file, " \
                  "and the server, which does not, needs the class too"
         define "routes.closure", :rewrite, :S, doc: "cybertrain/generator/route_closures.rb",
-          found: "a lambda or a block of the routes that reads a variable of the lines around it, or takes more than " \
-                 "plain parameters",
+          found: "a lambda or a block of the routes that reads a variable (`x`, `@x`, `$x`) of the lines around it, " \
+                 "calls a method of `config/routes.rb`, or takes more than plain parameters",
           write: "the value itself in the block, and `|params, request|`: it becomes a method of the server"
         define "routes.encoded_pattern", :rewrite, :S, doc: "cybertrain/cli/port/scan/encoded_text.rb",
           found: "a route that asks for `%40` or another encoded character",

@@ -100,8 +100,8 @@ module Cybertrain
         name = "#{given.name}"
         return "#{module_name(owner, where)}.#{name}(ctx.request)" if owner.is_a?(Module)
 
-        raise ArgumentError, "#{where.delete_suffix(":")}: the server has no method #{name} of config/routes.rb; write a " \
-                             "class with matches?(request), or give the method of a module"
+        raise ArgumentError, "#{where.delete_suffix(":")}: the server has no method #{name} of config/routes.rb; " \
+                             "#{RouteClosures.instead(where)}, or give the method of a module"
       end
 
       def request_value?(name) = REQUEST_CONSTRAINTS.include?(name) || REQUEST_VALUES.include?(name)

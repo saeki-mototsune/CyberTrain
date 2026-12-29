@@ -132,6 +132,35 @@ test "what a block cannot be, with its line" do
   drawn "direct(:b) { |a|\n  x = a\n  x.to_s\n}"
 end
 
+# Copied as it is, `!@locked` would be true in the server.
+test "what a block has from the lines around it and the server has not" do
+  route = '{ get "/x", to: "x#y" }'
+  ["@locked = true", "$locked = true", "def locked? = true"].each do |line|
+    name = line[/@\w+|\$\w+|locked\?/]
+    drawn "#{line}\nconstraints(->(request) { !#{name} }) #{route}"
+  end
+  drawn "constraints(->(request) { !@@locked }) #{route}"
+  drawn "constraints(->(request) { \"\#@name\" == request.host }) #{route}"
+  drawn "constraints(->(request) { @hits ||= 0 }) #{route}"
+  drawn "def open?(request) = false\nconstraints(->(request) { self.open?(request) }) #{route}"
+  drawn "def open?(request) = false\nconstraints(->(request) { [request].any?(&method(:open?)) }) #{route}"
+  drawn "def open?(request) = false\nconstraints(->(request) { open? request }) #{route}"
+  drawn "constraints(->(request) { later?(request) }) #{route}\ndef later?(request) = false"
+  drawn "define_singleton_method(:made?) { true }\nconstraints(->(request) { !made? }) #{route}"
+  drawn "names = %w[a]\nconstraints(->(request) do\n  <<~TEXT.include?(request.host)\n    \#{names}\n  TEXT\nend) #{route}"
+  drawn "@locked = true\nconstraints(->(request) { !instance_variable_get(:@locked) }) #{route}"
+  drawn "@to = \"/b\"\nget \"/a\", to: redirect { |params| @to }"
+  drawn "@to = \"/b\"\nget \"/a\", to: \"a#b\"\ndirect(:b) { |thing| a_path(to: @to) }"
+end
+
+test "what only looks like it" do
+  route = '{ get "/x", to: "x#y" }'
+  drawn "def host = \"a\"\nconstraints(->(request) { host = request.host; host == \"b\" }) #{route}"
+  drawn "def host = \"a\"\nconstraints(->(request) { request.host.match(/(b)/) && $1 == \"b\" && $~ && $stdout }) #{route}"
+  drawn "class Guard; def self.host = \"a\"; end\nconstraints(->(request) { request.host == '@x $y host' }) #{route}"
+  drawn "constraints(->(host) { [host].any? { |request| request.host == \"b\" } }) #{route}"
+end
+
 test "what is not available, with its line and what to do" do
   drawn "\nmount Tenant, at: \"/sidekiq\""
   drawn "\nmount Sidekiq::Web => \"/sidekiq\""
