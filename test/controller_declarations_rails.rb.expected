@@ -33,4 +33,4 @@ ok   allow_browser takes if:
 ok   helper and wrap_parameters false are declarations; the rest is refused
 ok   logger is Cybertrain.logger, in an action and in the class
 ok   Rails.env and Rails.logger are CyberTrain's
-35 tests, 117 assertions, 0 failures
+35 tests, 118 assertions, 0 failures

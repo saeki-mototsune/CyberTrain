@@ -1364,7 +1364,7 @@ module Cybertrain
     RESCUE_STATUSES = {
       "Cybertrain::RecordNotFound" => 404, "Cybertrain::RoutingError" => 404, "Cybertrain::UnknownFormat" => 406,
       "Cybertrain::InvalidAuthenticityToken" => 403, "Cybertrain::TooManyRequests" => 429,
-      "Cybertrain::RecordInvalid" => 422, "Cybertrain::StaleObjectError" => 409
+      "Cybertrain::RecordInvalid" => 422, "Cybertrain::RecordNotSaved" => 422, "Cybertrain::StaleObjectError" => 409
     }
 
     # Always returns a plain Integer: the result lands in Response#status,
