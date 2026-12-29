@@ -597,8 +597,8 @@ test "a child that its owner saves still needs its other required parent" do
     # Its key takes no NULL.
     other.votes.build
     refute other.save
-    refute other.update(votes_attributes: [{ id: nil }])
   end
+  [post, Post.new(title: "n")].each { |other| refute other.update(votes_attributes: [{ author_id: nil }]) }
   assert_raises(Cybertrain::RecordNotSaved) { post.reviews = [Review.new(body: "y")] }
   assert_raises(Cybertrain::RecordNotSaved) { author.vote = Vote.new }
   assert_equal [1, 0], [Review.count, Vote.count]

@@ -607,7 +607,7 @@ module Cybertrain
     def track__assoc(target)
       return -1 if Cybertrain::DB.outside_app_transaction?
 
-      Model.track_target__transaction(target) unless target.target_tracked?
+      Model.log_made__transaction.log_target(target) unless target.target_tracked?
       Cybertrain::DB.savepoint_serial
     end
 

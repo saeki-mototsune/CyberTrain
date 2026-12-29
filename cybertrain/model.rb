@@ -1300,41 +1300,20 @@ module Cybertrain
       MINIMUM_TOKEN_LENGTH
     end
 
-    # The Thread.current key of the records written in this thread's open
-    # transaction, for the after_commit / after_rollback callbacks.
-    TRANSACTION_RECORDS_KEY = :cybertrain_transaction_records
+    # The Thread.current key of the TransactionLog of this thread's open
+    # transaction, for its end and the after_commit / after_rollback callbacks.
+    TRANSACTION_LOG_KEY = :cybertrain_transaction_log
 
-    # Beside it: for each write, the savepoint it was in
-    # (DB.savepoint_serial) and what the record had done in the transaction
-    # before; and the AssociationTargets the transaction wrote from.
-    TRANSACTION_STEPS_KEY = :cybertrain_transaction_steps
-    TRANSACTION_TARGETS_KEY = :cybertrain_transaction_targets
+    # nil when nothing was written.
+    def self.log__transaction = Thread.current[TRANSACTION_LOG_KEY]
 
-    # Remembers a record that wrote its row in this thread's transaction.
-    def self.enlist_transaction_record(record, before)
-      list = Thread.current[TRANSACTION_RECORDS_KEY]
-      steps = Thread.current[TRANSACTION_STEPS_KEY]
-      if list.nil? || steps.nil?
-        list = Array.new(0) { Model.new }
-        steps = Array.new(0) { TransactionStep.new(0, "") }
-        Thread.current[TRANSACTION_RECORDS_KEY] = list
-        Thread.current[TRANSACTION_STEPS_KEY] = steps
-      end
-      list << record
-      steps << TransactionStep.new(Cybertrain::DB.savepoint_serial, before)
-      nil
-    end
+    def self.log_made__transaction
+      log = Model.log__transaction
+      return log unless log.nil?
 
-    # @api private
-    def self.track_target__transaction(target)
-      targets = Thread.current[TRANSACTION_TARGETS_KEY]
-      if targets.nil?
-        targets = Array.new(0) { AssociationTarget.new }
-        Thread.current[TRANSACTION_TARGETS_KEY] = targets
-      end
-      target.track_target!
-      targets << target
-      nil
+      made = TransactionLog.new
+      Thread.current[TRANSACTION_LOG_KEY] = made
+      made
     end
 
     # The DB.after_savepoint_rollback hook: what was written since the
@@ -1343,19 +1322,12 @@ module Cybertrain
     # was then, as Rails has it.
     # @api private
     def self.undo_savepoint__transaction(serial)
-      targets = Thread.current[TRANSACTION_TARGETS_KEY]
-      targets.each { |target| target.undo_target(serial) } unless targets.nil?
-      list = Thread.current[TRANSACTION_RECORDS_KEY]
-      steps = Thread.current[TRANSACTION_STEPS_KEY]
-      return nil if list.nil? || steps.nil?
+      log = Model.log__transaction
+      return nil if log.nil?
 
-      from = steps.size
-      from -= 1 while from > 0 && steps[from - 1].step_savepoint >= serial
-      befores = steps.drop(from).map { |step| step.step_before }
-      undone = list.drop(from)
-      Thread.current[TRANSACTION_RECORDS_KEY] = list.take(from)
-      Thread.current[TRANSACTION_STEPS_KEY] = steps.take(from)
-      Model.end_records__transaction(undone, befores, false)
+      log.log_targets.each { |target| target.undo_target(serial) }
+      undone = log.split_log(serial)
+      Model.end_records__transaction(undone.log_records, undone.log_befores, false)
     end
 
     # The DB.after_transaction hook: runs the after_commit (committed) or
@@ -1367,20 +1339,15 @@ module Cybertrain
     # runs, and a rollback restores every record even when a callback
     # raises.
     def self.run_transaction_callbacks(committed)
-      targets = Thread.current[TRANSACTION_TARGETS_KEY]
-      unless targets.nil?
-        Thread.current[TRANSACTION_TARGETS_KEY] = nil
-        targets.each do |target|
-          target.undo_target(0) unless committed
-          target.commit_target
-        end
-      end
-      list = Thread.current[TRANSACTION_RECORDS_KEY]
-      return nil if list.nil?
+      log = Model.log__transaction
+      return nil if log.nil?
 
-      Thread.current[TRANSACTION_RECORDS_KEY] = nil
-      Thread.current[TRANSACTION_STEPS_KEY] = nil
-      Model.end_records__transaction(list, Array.new(list.size) { "" }, committed)
+      Thread.current[TRANSACTION_LOG_KEY] = nil
+      log.log_targets.each do |target|
+        target.undo_target(0) unless committed
+        target.commit_target
+      end
+      Model.end_records__transaction(log.log_records, Array.new(log.log_records.size) { "" }, committed)
     end
 
     # `befores` are what the record of each write had done before it in a
@@ -1456,11 +1423,11 @@ module Cybertrain
     def self.run_before_commit_callbacks__transaction
       return nil if BEFORE_COMMIT_MODELS.empty?
 
-      list = Thread.current[TRANSACTION_RECORDS_KEY]
-      return nil if list.nil?
+      log = Model.log__transaction
+      return nil if log.nil?
 
       # A callback that saves adds to the list.
-      written = list.dup
+      written = log.log_records.dup
       chosen = Model.chosen_records__transaction(written)
       Model.unique_records__transaction(written).each do |record|
         row = record.row_key__transaction
@@ -3336,7 +3303,7 @@ module Cybertrain
       elsif action == "destroy" || action == Model::ROW_GONE
         @action__transaction = action
       end
-      Model.enlist_transaction_record(self, before)
+      Model.log_made__transaction.log_write(self, Cybertrain::DB.savepoint_serial, before)
       nil
     end
 

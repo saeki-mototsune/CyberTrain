@@ -308,10 +308,8 @@ module Cybertrain
       records = given__assoc([rec])
       unless association_through?
         rekey__assoc unless @waiting_key == ""
-        values = pushed_values__assoc
-        records.each do |record|
-          values.each { |k, v| record.write_attribute(k.to_sym, v) unless @owner_keys.key?(k) }
-        end
+        values = pushed_values__assoc.reject { |k, _v| @owner_keys.key?(k) }
+        records.each { |record| record.assign_attributes(values) } unless values.empty?
       end
       owner.add_many__assoc(@association_name, records)
     end

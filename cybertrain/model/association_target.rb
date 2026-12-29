@@ -113,15 +113,48 @@ module Cybertrain
     end
   end
 
-  # A write of an open transaction: the savepoint it was in, and what its
-  # record had done in the transaction before (Model.enlist_transaction_record).
+  # What the open transaction of a thread has written: a record for each
+  # write, with the savepoint it was in and what the record had done in the
+  # transaction before; and the AssociationTargets it wrote from.
   # @api private
-  class TransactionStep
-    attr_reader :step_savepoint, :step_before
+  class TransactionLog
+    attr_reader :log_records, :log_befores, :log_targets
 
-    def initialize(savepoint, before)
-      @step_savepoint = savepoint
-      @step_before = before
+    def initialize
+      @log_records = Array.new(0) { Model.new }
+      @log_savepoints = Array.new(0) { 0 }
+      @log_befores = Array.new(0) { "" }
+      @log_targets = Array.new(0) { AssociationTarget.new }
+    end
+
+    def log_write(record, savepoint, before)
+      @log_records << record
+      @log_savepoints << savepoint
+      @log_befores << before
+      nil
+    end
+
+    def log_target(target)
+      target.track_target!
+      @log_targets << target
+      nil
+    end
+
+    # Takes the writes since the savepoint `serial` out, into a log of their
+    # own.
+    def split_log(serial)
+      from = @log_savepoints.size
+      from -= 1 while from > 0 && @log_savepoints[from - 1] >= serial
+      out = TransactionLog.new
+      i = from
+      while i < @log_savepoints.size
+        out.log_write(@log_records[i], @log_savepoints[i], @log_befores[i])
+        i += 1
+      end
+      @log_records = @log_records.take(from)
+      @log_savepoints = @log_savepoints.take(from)
+      @log_befores = @log_befores.take(from)
+      out
     end
   end
 

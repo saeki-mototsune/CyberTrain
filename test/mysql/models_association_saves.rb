@@ -38,10 +38,12 @@ require_relative "../fixtures/gen_association_saves/gen/models/note"
 require_relative "../fixtures/gen_association_saves/gen/models/page"
 require_relative "../fixtures/gen_association_saves/gen/models/post"
 require_relative "../fixtures/gen_association_saves/gen/models/profile"
+require_relative "../fixtures/gen_association_saves/gen/models/review"
 require_relative "../fixtures/gen_association_saves/gen/models/section"
 require_relative "../fixtures/gen_association_saves/gen/models/tag"
 require_relative "../fixtures/gen_association_saves/gen/models/tagging"
 require_relative "../fixtures/gen_association_saves/gen/models/track"
+require_relative "../fixtures/gen_association_saves/gen/models/vote"
 require_relative "../fixtures/gen_association_saves/app/models/album"
 require_relative "../fixtures/gen_association_saves/app/models/author"
 require_relative "../fixtures/gen_association_saves/app/models/badge"
@@ -56,10 +58,12 @@ require_relative "../fixtures/gen_association_saves/app/models/note"
 require_relative "../fixtures/gen_association_saves/app/models/page"
 require_relative "../fixtures/gen_association_saves/app/models/post"
 require_relative "../fixtures/gen_association_saves/app/models/profile"
+require_relative "../fixtures/gen_association_saves/app/models/review"
 require_relative "../fixtures/gen_association_saves/app/models/section"
 require_relative "../fixtures/gen_association_saves/app/models/tag"
 require_relative "../fixtures/gen_association_saves/app/models/tagging"
 require_relative "../fixtures/gen_association_saves/app/models/track"
+require_relative "../fixtures/gen_association_saves/app/models/vote"
 
 SAVES_FIXTURE = "test/fixtures/gen_association_saves"
 
@@ -80,7 +84,7 @@ CREATE_TABLES_SQL =
   "CREATE TABLE comments (#{ID}, post_id BIGINT, body VARCHAR(255))#{TABLE_OPTIONS};" \
   "CREATE TABLE notes (#{ID}, post_id BIGINT NOT NULL, text VARCHAR(255))#{TABLE_OPTIONS};" \
   "CREATE TABLE items (#{ID}, post_id BIGINT, kind VARCHAR(255))#{TABLE_OPTIONS};" \
-  "CREATE TABLE tags (#{ID}, name VARCHAR(255), taggings_count BIGINT DEFAULT 0)#{TABLE_OPTIONS};" \
+  "CREATE TABLE tags (#{ID}, name VARCHAR(255), taggings_count BIGINT DEFAULT 0, origin_id BIGINT)#{TABLE_OPTIONS};" \
   "CREATE TABLE taggings (#{ID}, post_id BIGINT NOT NULL, tag_id BIGINT NOT NULL)#{TABLE_OPTIONS};" \
   "CREATE TABLE labels (#{ID}, name VARCHAR(255))#{TABLE_OPTIONS};" \
   "CREATE TABLE labels_posts (label_id BIGINT NOT NULL, post_id BIGINT NOT NULL)#{TABLE_OPTIONS};" \
@@ -90,6 +94,8 @@ CREATE_TABLES_SQL =
   "CREATE TABLE memos (#{ID}, album_id BIGINT, text VARCHAR(255))#{TABLE_OPTIONS};" \
   "CREATE TABLE extras (#{ID}, album_id BIGINT, text VARCHAR(255))#{TABLE_OPTIONS};" \
   "CREATE TABLE pages (#{ID}, author_id BIGINT, title VARCHAR(255), byline VARCHAR(255))#{TABLE_OPTIONS};" \
+  "CREATE TABLE reviews (#{ID}, post_id BIGINT, author_id BIGINT, body VARCHAR(255))#{TABLE_OPTIONS};" \
+  "CREATE TABLE votes (#{ID}, post_id BIGINT NOT NULL, author_id BIGINT NOT NULL)#{TABLE_OPTIONS};" \
   "CREATE TABLE sections (#{ID}, page_id BIGINT, body VARCHAR(255))#{TABLE_OPTIONS};"
 Cybertrain::DB.connect(URL, size: 1)
 Cybertrain::DB.with { |c| c.exec_script("SET SESSION sql_mode = CONCAT(@@sql_mode, ',ANSI_QUOTES');") }
@@ -97,7 +103,7 @@ Cybertrain::DB.with { |c| c.exec_script("SET SESSION sql_mode = CONCAT(@@sql_mod
 # the other test/mysql programs that references one of them
 # (test/mysql/support/tables.rb).
 OWN_TABLES = %w[authors profiles cards badges posts comments notes items tags taggings labels labels_posts albums
-                tracks covers memos extras pages sections].freeze
+                tracks covers memos extras pages reviews votes sections].freeze
 Cybertrain::DB.with { |c| MySQLTestTables.drop(c, OWN_TABLES) }
 Cybertrain::DB.with { |c| c.exec_script(CREATE_TABLES_SQL) }
 
@@ -114,6 +120,15 @@ def rolled_back
   end
 end
 
+def undone_to_savepoint
+  Post.transaction do
+    Post.transaction(requires_new: true) do
+      yield
+      raise Cybertrain::DB::Rollback
+    end
+  end
+end
+
 def author(name = "ann") = Author.create!(name: name)
 def post(title = "p") = Post.create!(title: title)
 
@@ -126,7 +141,7 @@ test "the checked-in gen/models files match the emitter (fixture stale otherwise
   infos = Cybertrain::Gen::ModelScan.scan_dir(SAVES_FIXTURE + "/app/models")
   outputs = Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, infos)
   outputs.each { |path, source| assert_equal File.read("#{SAVES_FIXTURE}/#{path}"), source }
-  assert_equal 18, outputs.size
+  assert_equal 20, outputs.size
 end
 
 test "build_ and the writer of a has_one on a new owner wait for its save" do
@@ -604,6 +619,215 @@ test "the block of build and create" do
   one.comments.create!(body: "c") { |c| c.body = "#{c.body}!" }
   assert one.save
   assert_equal ["c!", "b"], bodies(one)
+end
+
+test "a child that its owner saves still needs its other required parent" do
+  owner = post
+  review = Review.new(body: "x")
+  owner.reviews << review
+  refute review.persisted?
+  assert_equal ["Author can't be blank"], review.errors.full_messages
+  refute owner.save
+  assert_equal ["Reviews is invalid"], owner.errors.full_messages
+  review.author = author
+  assert owner.save
+  assert_equal [owner.id, review.author_id], [Review.find(review.id).post_id, Review.find(review.id).author_id]
+
+  [post, Post.new(title: "n")].each do |other|
+    other.reviews.build(body: "x")
+    refute other.save
+    other = other.persisted? ? post : Post.new(title: "n")
+    # Its key takes no NULL.
+    other.votes.build
+    refute other.save
+  end
+  [post, Post.new(title: "n")].each { |other| refute other.update(votes_attributes: [{ author_id: nil }]) }
+  assert_raises(Cybertrain::RecordNotSaved) { post.reviews = [Review.new(body: "y")] }
+  assert_raises(Cybertrain::RecordNotSaved) { author.vote = Vote.new }
+  assert_equal [1, 0], [Review.count, Vote.count]
+
+  # An unsaved one is a parent: it is saved first.
+  assert Post.new(title: "n", votes: [Vote.new(author: Author.new(name: "v"))]).save
+  assert_equal ["v"], Vote.all.to_a.map { |vote| vote.author&.name.to_s }
+end
+
+test "the save after an update that failed adds what is new in its list and removes no row" do
+  owner = post
+  comment_on(owner, "1")
+  refute owner.update(title: "", comments: [Comment.new(body: "2")])
+  assert_equal ["2"], owner.comments.map(&:body)
+  owner.comments.create!(body: "by the object")
+  Comment.create!(post_id: owner.id, body: "by another")
+  Cybertrain::DB.with { |c| c.exec_script("INSERT INTO comments (post_id, body) VALUES (#{owner.id}, 'by SQL')") }
+  owner.title = "ok"
+  assert_equal "before post, comment 2, commit post, commit 2", said { owner.save }
+  assert_equal ["1", "by the object", "by another", "by SQL", "2"], bodies(owner)
+  assert_equal 5, owner.comments.size
+
+  a, b, c = %w[a b c].map { |name| Tag.create!(name: name) }
+  owner = Post.create!(title: "p", tag_ids: [a.id])
+  refute owner.update(title: "", tag_ids: [b.id])
+  assert_equal [b.id], owner.tag_ids
+  owner.tags << c
+  assert_equal ["a", "c", "b"], owner.tags.map(&:name)
+  owner.title = "ok"
+  assert owner.save
+  assert_equal [a.id, c.id, b.id], Tagging.where(post_id: owner.id).order(:id).pluck(:tag_id)
+
+  holder = author
+  first = holder.create_profile!(bio: "1")
+  refute holder.update(name: "", profile: Profile.new(bio: "2"))
+  holder.name = "ok"
+  assert holder.save
+  assert_equal [first.id], Profile.where(author_id: holder.id, bio: "1").ids
+  assert_equal 2, Profile.where(author_id: holder.id).count
+end
+
+test "new and update call the model's own writers" do
+  assert_equal "sections=", said { Page.new(title: "p", sections: [Section.new(body: "x")]) }
+  page = Page.create!(title: "p")
+  assert_equal "sections=", said { page.update(sections: [Section.new(body: "x")]) }
+  assert_equal ["x"], Section.where(page_id: page.id).pluck(:body)
+  assert_equal "votes_attributes=", said { Post.new(title: "p", votes_attributes: [{ author_id: 1 }]) }
+end
+
+test "a belongs_to whose inverse_of: names the has_many is held by the parent" do
+  owner = Post.new(title: "p")
+  review = Review.new(body: "x", author: author, post: owner)
+  assert_equal [1, true], [owner.reviews.size, owner.reviews.first.equal?(review)]
+  assert owner.save
+  assert_equal owner.id, Review.find(review.id).post_id
+
+  other = Review.new(body: "y", post: owner)
+  refute owner.valid?
+  other.author = author
+  assert other.save
+  assert_equal [2, 2], [owner.reviews.size, owner.reviews.to_a.size]
+  assert owner.save
+  assert_equal 2, Review.where(post_id: owner.id).count
+end
+
+test "a record that is being saved gets the key of each owner that its save leads to" do
+  other = author
+  writer = Author.new(name: "w")
+  owner = Post.new(title: "p", author: writer)
+  review = owner.reviews.build(body: "r", author_id: other.id)
+  writer.written << review
+  assert review.save
+  assert_equal [owner.id, writer.id], [Review.find(review.id).post_id, Review.find(review.id).author_id]
+
+  # From the post, whose row comes after the review's.
+  writer = Author.new(name: "w")
+  owner = Post.new(title: "p", author: writer)
+  review = owner.reviews.build(body: "r", author_id: other.id)
+  writer.written << review
+  assert owner.save
+  assert_equal [owner.id, writer.id], [Review.find(review.id).post_id, Review.find(review.id).author_id]
+  assert_equal 1, Review.where(post_id: owner.id).count
+
+  # A key that takes no NULL cannot wait for it.
+  writer = Author.new(name: "w")
+  owner = Post.new(title: "p", author: writer)
+  vote = owner.votes.build(author: writer)
+  writer.vote = vote
+  error = assert_raises(Cybertrain::RecordNotSaved) { owner.save }
+  assert_includes error, "post_id takes no NULL; save the Vote first"
+  assert vote.save
+  assert_equal [owner.id, writer.id], [Vote.find(vote.id).post_id, Vote.find(vote.id).author_id]
+end
+
+test "a join row that waits for the row of a record is written once, after a save that was stopped too" do
+  owner = Post.new(title: "p")
+  tag = Tag.new(name: "stop", origin: owner)
+  owner.tags << tag
+  refute tag.save
+  tag.name = "t"
+  assert tag.save
+  assert_equal [owner.id, 1, 1], [Tag.find(tag.id).origin_id, tagged(owner), counted(tag)]
+end
+
+test "a list read before the owner's save has its key after it" do
+  owner = Post.new(title: "p")
+  list = owner.comments
+  chained = owner.items.where(kind: "good")
+  tags = owner.tags
+  owner.save
+  assert_equal owner.id, list.create!(body: "1").post_id
+  list << Comment.new(body: "2")
+  assert_equal [2, ["1", "2"], 2], [list.size, list.map(&:body), list.count]
+  chained.create!
+  assert_equal [1, owner.id], [chained.count, chained.first&.post_id]
+  tags << Tag.create!(name: "t")
+  assert_equal [1, ["t"]], [tags.count, tags.map(&:name)]
+  assert_equal 2, list.delete_all
+  assert_equal [], bodies(owner)
+  assert_equal 0, Comment.where(post_id: 0).count + Item.where(post_id: 0).count
+end
+
+test "a savepoint that is rolled back to makes what was saved in it new again" do
+  owner = post
+  built = owner.comments.build(body: "1")
+  undone_to_savepoint { owner.save }
+  assert_equal [true, 0], [built.new_record?, built.id]
+  assert owner.save
+  assert_equal ["1"], bodies(owner)
+
+  # The owner's row is from before the savepoint, and stays.
+  owner = Post.new(title: "p")
+  tag = Tag.create!(name: "t")
+  Post.transaction do
+    owner.save
+    owner.tags << tag
+    Post.transaction(requires_new: true) do
+      owner.comments.create!(body: "a")
+      owner.comments << Comment.new(body: "b")
+      owner.tags << Tag.new(name: "u")
+      raise Cybertrain::DB::Rollback
+    end
+    assert_equal [0, 1], [bodies(owner).size, tagged(owner)]
+  end
+  assert owner.persisted?
+  assert owner.save
+  assert_equal [["a", "b"], 2, 1], [bodies(owner), tagged(owner), counted(tag)]
+  assert owner.save
+  assert_equal [2, 2], [bodies(owner).size, tagged(owner)]
+
+  # One released goes with the transaction around it.
+  owner = Post.new(title: "p")
+  owner.comments.build(body: "1")
+  rolled_back { Post.transaction(requires_new: true) { owner.save } }
+  assert owner.new_record?
+  assert owner.save
+  assert_equal ["1"], bodies(owner)
+
+  review = Review.new(body: "r", author: author, post: owner)
+  assert_equal "rollback r", said { undone_to_savepoint { review.save } }
+end
+
+test "a through takes a record as often as the list has it" do
+  a, b = %w[a b].map { |name| Tag.create!(name: name) }
+  owner = post
+  owner.tags = [a, b, b]
+  assert_equal [a.id, b.id, b.id], owner.tags.map(&:id)
+  owner.tags = [b]
+  assert_equal [b.id], Tagging.where(post_id: owner.id).pluck(:tag_id)
+  assert_equal [0, 1], [counted(a), counted(b)]
+  made = Post.new(title: "n")
+  made.tags << a << a
+  assert_equal [2, true, 2], [made.tags.size, made.save, tagged(made)]
+end
+
+test "a destroyed record cannot be added, nor one without dependent: leave a key that takes no NULL" do
+  gone = comment_on(post, "x")
+  gone.destroy
+  owner = post
+  assert_raises(FrozenError) { owner.comments << gone }
+  assert_raises(FrozenError) { owner.comments = [gone] }
+  assert_raises(FrozenError) { Post.new(title: "n").comments << gone }
+  tag = Tag.create!(name: "t")
+  owner.tags << tag
+  error = assert_raises(Cybertrain::DB::Error) { owner.taggings.clear }
+  assert_includes error, "write dependent: :destroy or :delete_all"
 end
 
 Cybertrain::Test.run!

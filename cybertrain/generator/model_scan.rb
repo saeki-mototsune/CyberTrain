@@ -641,7 +641,7 @@ module Cybertrain
         validates before_validation before_save after_save before_create after_create before_update
         after_update before_destroy after_destroy validators_for now_string
         after_commit after_create_commit after_update_commit after_destroy_commit after_save_commit after_rollback
-        enlist_transaction_record run_transaction_callbacks destroy_dependent__assoc
+        log__transaction log_made__transaction run_transaction_callbacks destroy_dependent__assoc
         after_validation around_save around_create around_update around_destroy before_commit after_find
         after_initialize skip_callback chosen_records__transaction note_include__callbacks unique_records__transaction
         run_before_commit_callbacks__transaction add_line__callbacks framework_line__callbacks build_owned__assoc loaded_before__assoc
@@ -654,7 +654,7 @@ module Cybertrain
         uncount_rows__assoc unkeyed__assoc held_unread__assoc? made_attributes__assoc merged_rows__assoc
         own_made__assoc plain_rows__assoc replace_rows__assoc typed_rows__assoc
         destroy_each__write end_records__transaction keep_read__assoc refuse_association__assoc rekey__assoc
-        replace_ids__assoc track_target__transaction undo_savepoint__transaction without__assoc
+        replace_ids__assoc undo_savepoint__transaction without__assoc
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
         inherit_declarations__callbacks primary_abstract_class abstract_class=
