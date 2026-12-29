@@ -1,3 +1,5 @@
+require "cybertrain/check/rules/queries/condition_names"
+
 module Cybertrain
   module Check
     module Rules
@@ -8,8 +10,9 @@ module Cybertrain
       #   warning, as it fails only once there are rows.
       # - `post.tags.where("created_at > ?", day)`, also in a scope of Tag: a
       #   through joins the table between, and where that has the column too,
-      #   the name is ambiguous. Judged only where the text stands in the
-      #   source and the tables are known.
+      #   the name is ambiguous. An error, so judged only where the text
+      #   stands in the source, is read to its end (ConditionNames) and is
+      #   sent for certain: of a scope, only one that is a single `where`.
       module AssociationCalls
         KEEPS = "association-keeps-rows"
         AMBIGUOUS = "query-ambiguous-column"
@@ -22,6 +25,8 @@ module Cybertrain
         REMOVING = %w[delete_all clear delete].freeze
         # What takes SQL text as a condition.
         CONDITIONS = %w[where not find_by find_by! find_sole_by exists?].freeze
+        # What takes a condition back, or sends no query.
+        UNDOING = %w[unscope unscoped to_sql].freeze
         # A chain of these is on the same tables.
         CHAINED = %w[where not rewhere order reorder limit offset distinct includes preload lock].freeze
 
@@ -41,7 +46,11 @@ module Cybertrain
             return if @models.unread
 
             @plans = {}.compare_by_identity
-            @app.types.uses.each { |use| plan(use) }
+            @undone = {}.compare_by_identity
+            @app.types.uses.each do |use|
+              plan(use)
+              undone(use.node) if UNDOING.include?(use.name)
+            end
             @app.types.uses.each do |use|
               next unless use.model&.kind == :relation && !use.call.guarded
 
@@ -63,8 +72,13 @@ module Cybertrain
             @plans[use.node] = plan
           end
 
+          def undone(node)
+            @undone[node] = true while (node = node.receiver).is_a?(Prism::CallNode)
+          end
+
           def keeps(use)
             plan = @plans[use.node.receiver]
+            return if use.name == "delete_all" && !nullifies?(use.node)
             return if plan.nil? || plan.through? || !plan.declared || plan.dependent != :none || plan.fk_null
 
             key = "#{plan.target_table}.#{plan.foreign_key}"
@@ -74,36 +88,30 @@ module Cybertrain
                           fixes: [Fix.hint("write dependent: :delete_all or :destroy on has_many :#{plan.name}")])
           end
 
+          # `delete_all`, `delete_all(:nullify)`: any other argument has the
+          # rows deleted.
+          def nullifies?(node)
+            given = node.arguments&.arguments
+            given.nil? || (given.first.is_a?(Prism::SymbolNode) && given.first.unescaped == "nullify")
+          end
+
           def condition(use)
             text = sql(use.node)
             ambiguous(use, text, "write") if text
           end
 
-          # The conditions that the scope's own lambda has.
+          # A scope that is one `where` and no more: whether another sends its
+          # text, and on which tables, is not certain.
           def scope(use)
             return if way(use.node).nil?
 
-            texts(@models.scope(use.model.of, use.name)).each do |text|
-              ambiguous(use, text, "in scope :#{use.name} write")
-            end
-          end
-
-          def texts(declared)
-            body = declared&.arguments.to_a[1]
+            body = @models.scope(use.model.of, use.name)&.arguments.to_a[1]
             body = body.body if body.is_a?(Prism::LambdaNode)
-            found = []
-            waiting = [body].compact
-            while (node = waiting.shift)
-              waiting.concat(node.compact_child_nodes)
-              found << sql(node) if node.is_a?(Prism::CallNode) && CONDITIONS.include?(node.name.to_s) && on_self?(node)
-            end
-            found.compact
-          end
+            only = body.body.first if body.is_a?(Prism::StatementsNode) && body.body.size == 1
+            return unless only.is_a?(Prism::CallNode) && only.name == :where && only.receiver.nil?
 
-          # `where(...)`, `where(...).where(...)`: on the scope's own relation.
-          def on_self?(node)
-            node = node.receiver while node.receiver.is_a?(Prism::CallNode)
-            node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+            text = sql(only)
+            ambiguous(use, text, "in scope :#{use.name} write") if text
           end
 
           # The text of `where("...")` and `where(["...", value])`.
@@ -115,15 +123,27 @@ module Cybertrain
 
           def ambiguous(use, text, write)
             tables = way(use.node)&.map(&:step_table)
-            return if tables.nil?
+            return if tables.nil? || @undone.key?(use.node)
 
-            column = names(text).find { |name| tables.count { |table| column?(table, name) } > 1 }
-            return if column.nil?
+            names = ConditionNames.of(text, tables.flat_map { |table| columns(table) }.uniq)
+            return @findings.leave_unjudged if names.nil?
 
-            others = tables.uniq - [tables.last]
-            message = "#{column} is a column of #{tables.last} and of #{others.join(" or ")}, which this through joins"
-            @findings.add(AMBIGUOUS, use.source.span(use.node), message,
-                          severity: use.severity, fixes: [Fix.hint("#{write} #{tables.last}.#{column}")])
+            column = names.find { |name| tables.count { |table| columns(table).include?(name) } > 1 }
+            report(use, column, tables, write) unless column.nil?
+          end
+
+          def report(use, column, tables, write)
+            having = tables.uniq.select { |table| columns(table).include?(column) }
+            # A table that is joined twice has another name the second time.
+            return @findings.leave_unjudged if having.size < 2
+
+            target = tables.last
+            having = [target, *(having - [target])] if having.include?(target)
+            named = having.include?(target) ? [target] : having
+            @findings.add(AMBIGUOUS, use.source.span(use.node),
+                          "#{column} is a column of #{having.join(" and of ")}, which this through joins",
+                          severity: use.severity,
+                          fixes: [Fix.hint("#{write} #{named.map { |table| "#{table}.#{column}" }.join(" or ")}")])
           end
 
           # The steps of the through that the call's chain begins with.
@@ -135,17 +155,6 @@ module Cybertrain
             end
             nil
           end
-
-          # The names that stand alone: not `tags.name`, `:name`, `lower(...)`
-          # nor in quotes. A subquery has tables of its own.
-          def names(text)
-            return [] if text.match?(/\bselect\b/i)
-
-            bare = text.gsub(/'[^']*'|"[^"]*"/, " ")
-            bare.scan(/(?<![\w.:`])([a-z_]\w*)(?!\w|\s*[.(])/i).flatten.map(&:downcase).uniq
-          end
-
-          def column?(table, name) = columns(table).include?(name)
 
           def columns(table)
             @columns ||= {}
