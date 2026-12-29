@@ -60,13 +60,12 @@ module Cybertrain
       clear_order__order
       @reordered = true
       append_order__order(text)
-      joins.each { |name| @order_joins << name }
+      @order_joins = joins
       nil
     end
 
     # reverse_order: every term turned around, by id descending without one.
     def set_reversed__order
-      drop_preloaded
       @order = Relation.reversed__order(order_or_id)
       nil
     end
@@ -95,45 +94,38 @@ module Cybertrain
       binds = @binds.size
       own = Cast.empty_binds
       text = +"CASE"
-      begin
-        # The condition first: it refuses what is no value of the column.
-        add_term__where(list_term__where(self, quoted, name, list), name, @binds.size - binds)
-        i = 0
-        while i < list.size
-          value = list[i]
-          if value.nil?
-            text << " WHEN #{quoted} IS NULL"
-          else
-            text << " WHEN #{quoted} = ?"
-            case value
-            when Model then own << value.id
-            else own << bind_for(name, value)
-            end
+      # The condition first: it refuses what is no value of the column.
+      add_term__where(list_term__where(self, quoted, name, list), name, @binds.size - binds)
+      i = 0
+      while i < list.size
+        value = list[i]
+        if value.nil?
+          text << " WHEN #{quoted} IS NULL"
+        else
+          text << " WHEN #{quoted} = ?"
+          case value
+          when Model then own << value.id
+          else own << bind_for(name, value)
           end
-          text << " THEN #{i + 1}"
-          i += 1
         end
-      rescue StandardError
-        cut_terms__where(terms, binds)
-        raise
+        text << " THEN #{i + 1}"
+        i += 1
       end
       cut_terms__where(terms, binds) unless filter
       text << " ELSE #{list.size + 1}" unless filter
       append_order__order(text + " END ASC")
-      Relation.append_binds(@order_binds, own)
+      @order_binds = Relation.joined_binds__copy(@order_binds, own)
       nil
     end
 
     def clear_order__order
-      drop_preloaded
       @order = ""
-      @order_binds.clear
-      @order_joins.clear
+      @order_binds = NO_BINDS
+      @order_joins = NO_TEXTS
       nil
     end
 
     def append_order__order(text)
-      drop_preloaded
       return nil if text == ""
 
       @order = @order == "" ? text : "#{@order}, #{text}"
@@ -141,16 +133,10 @@ module Cybertrain
     end
 
     # The terms of a list of arguments as one text, "" for none. The
-    # associations they go by are added to @order_joins, unless it raises.
+    # associations they go by are added to @order_joins.
     def order_text__order(method, args)
       terms = Array.new(0) { "" }
-      joins = @order_joins.size
-      begin
-        args.each { |arg| add_order_terms__order(method, terms, arg) }
-      rescue StandardError
-        @order_joins.pop while @order_joins.size > joins
-        raise
-      end
+      args.each { |arg| add_order_terms__order(method, terms, arg) }
       terms.join(", ")
     end
 
@@ -295,7 +281,7 @@ module Cybertrain
       raise ArgumentError, "#{method}: #{name.inspect} is not a table name" unless Ident.column?(table)
       unless table == @table && name != table
         check_joined_as__rewrite(name, @joins, @join_tables)
-        @order_joins << name unless association_table__where(name) == ""
+        @order_joins = @order_joins + [name] unless association_table__where(name) == ""
         return table
       end
 

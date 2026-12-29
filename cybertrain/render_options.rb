@@ -1,6 +1,6 @@
 # Cybertrain::RenderOptions -- the arguments of `render`, read once: which
 # one of the things to render was given, and its options (docs/design.md
-# D270). Controller#render fills it and answers by it.
+# D271). Controller#render fills it and answers by it.
 require "cybertrain/cast"
 require "cybertrain/html"
 require "cybertrain/key"

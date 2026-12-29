@@ -1,0 +1,15 @@
+ok   the table has every method of TypedRelation
+ok   a chain method leaves the relation it is called on as it was
+ok   a relation and what was chained from it share nothing that either changes
+ok   several queries from one relation, and one kept in a variable step by step
+ok   or takes no relation that joins what this one does not
+ok   many values and conditions: each relation has its own binds
+ok   the readers that take a condition leave the relation as it was
+ok   a chain from an association keeps its owner, and the association its conditions
+ok   a chain from a preloaded association queries, the association answers from memory
+ok   page and keyset_page narrow the relation itself, and nothing chained before
+ok   an order's values and a having stay with the relation they were given to
+ok   a group, what is chained from it and its relation share nothing
+ok   a frozen relation is the start of others
+ok   a call that raises leaves the relation as it was
+14 tests, 2813 assertions, 0 failures

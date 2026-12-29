@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: ee746032d0a7a9ca6ed8d6a1709ddae82c8418808a43719c2c53b3c52e0f9709
+source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 ---
 # 请求
 
@@ -195,7 +195,7 @@ self.content_type = :csv
 
 `head` 只发送状态码和响应头，不发送响应体；`x_total:` 是 `X-Total` 头。`response.headers`（也可写 `headers`）读写时不区分大小写，赋值 nil 会移除该头。在 `render` 之前设置的状态码和内容类型会保留，但 `html:` 始终是 HTML。按名称写类型请用 `self.content_type =`；`response.content_type =` 接受 `"text/csv"` 这样的文本，给它 Symbol 会被 gen 拒绝。
 
-设计说明：[docs/design.md](../design.md) D270。
+设计说明：[docs/design.md](../design.md) D271。
 
 ## 格式与 `respond_to`
 
@@ -227,6 +227,15 @@ render json: @message, only: [:id, :body], methods: :edited,
              include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
+
+relation 也有这两个方法，给出其记录的列表。`render json:` 会写出 Hash 或列表中的记录和 relation，它的选项对其中每一条都有效。`only:` 也会选择 Hash 的键，所以这时请给出记录的 `as_json`：
+
+```ruby
+render json: { messages: @messages, page: 1 }, except: :token
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
+`{ messages: @messages }.to_json`、`[@message].to_json` 和 `JSON.generate` 中有记录或 relation 时会抛出 `ArgumentError`：选项传不到那里，`except:` 指名的列就会显示出来。请用 `render json:`，或写 `{ messages: @messages.as_json(except: :token) }.to_json`。
 
 在 `render json:` 中，`only: []` 表示不写任何列，因此可以只写 `methods:`。单独调用 `@message.as_json(only: [])` 会写出所有列。
 

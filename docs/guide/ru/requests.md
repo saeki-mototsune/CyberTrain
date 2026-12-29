@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: ee746032d0a7a9ca6ed8d6a1709ddae82c8418808a43719c2c53b3c52e0f9709
+source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 ---
 # Запросы
 
@@ -200,7 +200,7 @@ self.content_type = :csv
 
 `head` отправляет статус и заголовки без тела; `x_total:` — это заголовок `X-Total`. `response.headers`, или `headers`, читает и пишет без учёта регистра, а nil удаляет заголовок. Статус и тип содержимого, заданные до `render`, сохраняются, но `html:` — всегда HTML. Чтобы задать тип по имени, пишите `self.content_type =`; `response.content_type =` принимает текст, `"text/csv"`, а Symbol там gen отклоняет.
 
-Дизайн: [docs/design.md](../design.md) D270.
+Дизайн: [docs/design.md](../design.md) D271.
 
 ## Форматы и `respond_to`
 
@@ -235,6 +235,20 @@ render json: @message, only: [:id, :body], methods: :edited,
              include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
+
+У relation тоже есть оба метода, для списка его записей. `render json:` записывает записи
+и relation внутри Hash или списка, и его опции действуют на каждую из них. `only:` выбирает
+и ключи Hash, поэтому в этом случае передавайте `as_json` записей:
+
+```ruby
+render json: { messages: @messages, page: 1 }, except: :token
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
+`{ messages: @messages }.to_json`, `[@message].to_json` и `JSON.generate` вызывают
+`ArgumentError`, если в них есть запись или relation: опции туда не доходят, и столбец,
+названный в `except:`, был бы показан. Пишите `render json:` или
+`{ messages: @messages.as_json(except: :token) }.to_json`.
 
 В `render json:` `only: []` означает «ни одного столбца», так что `methods:` может стоять один. `@message.as_json(only: [])`, вызванный сам по себе, записывает все столбцы.
 

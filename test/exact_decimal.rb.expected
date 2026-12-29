@@ -16,10 +16,11 @@ ok   ORDER BY is numeric, by column, by Hash and by order_sql of a plain term
 ok   sum, minimum, maximum and the grouped sum are exact BigDecimals
 ok   a sum past 64 bits raises
 ok   pluck and pick answer BigDecimals
+ok   sum, minimum, maximum and group answer BigDecimals
 ok   the readers and SQL texts that would take a count for the value are refused
 ok   update_all, insert_all, upsert_all, upsert and increment store the same counts
 ok   uniqueness compares the values
 ok   BigDecimals compare with numbers by their digits
 ok   a fixture's number is written as the count, one that does not fit is refused
 ok   the declaration is checked, and its CHECK and default are written as counts
-24 tests, 190 assertions, 0 failures
+25 tests, 206 assertions, 0 failures

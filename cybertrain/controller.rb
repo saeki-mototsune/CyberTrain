@@ -3784,7 +3784,7 @@ module Cybertrain
     end
 
     # The Content-Type header; nil changes nothing. For a Symbol use
-    # {Controller#content_type=}: gen refuses one here (docs/design.md D270).
+    # {Controller#content_type=}: gen refuses one here (docs/design.md D271).
     # @api public
     def content_type=(value)
       set_header("Content-Type", Controller.mime_text(value)) unless value.nil?

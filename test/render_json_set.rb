@@ -2,7 +2,7 @@ require "cybertrain/test"
 require "cybertrain/render_json"
 require "set"
 
-# `render json:` of a Set (docs/design.md D270), apart from
+# `render json:` of a Set (docs/design.md D271), apart from
 # test/render_json.rb: that program with a Set in it takes Spinel more than
 # ten minutes.
 

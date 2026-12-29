@@ -103,13 +103,10 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): `inverse_of`, a one-column
-  # `pluck` (relations have `pluck_str` / `pluck_int` / `pluck_float`;
-  # `pluck` takes two or more columns), a
-  # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,
-  # `minimum_time`, ...), deterministic encryption, a transaction around
-  # every `save` (only one that needs it opens one: a model with callbacks
-  # or a counter cache, nested or pending associated records).
+  # Not available (compared with ActiveRecord): `inverse_of`, deterministic
+  # encryption, a transaction around every `save` (only one that needs it
+  # opens one: a model with callbacks or a counter cache, nested or pending
+  # associated records).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
@@ -2648,6 +2645,15 @@ module Cybertrain
       @id != 0 && @id == other.id && model_name == other.model_name
     end
 
+    # As a Hash's key, and for an Array's uniq, `-`, `&` and `|`: records are
+    # the same as {#==} says, and an unsaved one is itself alone.
+    # @api public
+    def eql?(other) = equal?(other) || self == other
+
+    # @return [Integer]
+    # @api public
+    def hash = @id == 0 ? object_id.hash : [model_name, @id].hash
+
     # Every column, keyed by its SQL name, `"id"` first, with typed values;
     # a column `select(...)` left out of the record is not in it.
     # @example
@@ -2717,33 +2723,59 @@ module Cybertrain
     # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
     # takes {#as_json}'s options, as keywords or as a Hash, and asks the
     # model's own as_json where there is one, as in Rails. What that holds is
-    # written as `render json:` writes it.
+    # written as `render json:` writes it. A record inside a Hash or an Array
+    # goes in as its as_json, `{ article: @article.as_json }.to_json`, or by
+    # `render json: { article: @article }`.
     # @return [String]
-    # @raise [ArgumentError] when a model's own to_json hands on what
-    #   JSON.generate gave it, which is no Hash: what it hides would go out
+    # @raise [ArgumentError] for a record inside another value that to_json or
+    #   JSON.generate writes, and for a keyword {#as_json} does not have
     # @api public
     def to_json(options = nil, **given)
-      hash = nil
-      if options.is_a?(Hash)
-        hash = options
-      elsif !options.nil? && Model.own_json__render?(self, :to_json)
-        message = "to_json of #{model_name} hands on what JSON.generate gives, which is no Hash of options: hide the " \
-                  "columns in as_json alone, or write the records with render json:"
-        raise ArgumentError, message
-      end
-      asked = Model.json_options__render(hash, given)
-      if Model.own_json__render?(self, :as_json)
-        return JSON.generate(RenderJson.json_shaped(as_json_with__render(asked)))
-      end
+      Model.check_json_state(options)
+      shown = json_asked__render(Model.json_options__render(options, given), given)
+      JSON.generate(shown)
+    end
+
+    # What Ruby's json gives to a record or a relation that it finds inside
+    # another value is a state of its own, without the options of the caller:
+    # `{ user: user }.to_json(except: [:token])` would show the token. An own
+    # to_json that hands the state on to super ends here too. to_json takes
+    # `**given` and not each option by its name, or Spinel's json would not
+    # call it there and write `"#<User>"` (spikes/NOTES.md rule 138).
+    # @api private
+    def self.check_json_state(options)
+      return nil if options.nil? || options.is_a?(Hash)
+
+      raise ArgumentError, "to_json: a record or a relation inside another value does not get the options, so it could " \
+                           "show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or " \
+                           "write it with render json: { posts: posts }"
+    end
+
+    # The record for JSON.generate: by its own as_json, else its columns.
+    # `given`: the options that were written as keywords.
+    # @api private
+    def json_asked__render(asked, given)
+      return RenderJson.json_shaped(as_json_with__render(asked)) if Model.own_json__render?(self, :as_json)
 
       given.each_key do |name|
-        raise ArgumentError, "unknown keyword: #{name.inspect}" unless JSON_OPTION_NAMES.include?("#{name}")
+        next if JSON_OPTION_NAMES.include?("#{name}")
+
+        raise ArgumentError, "to_json: unknown option #{name}: (only:, except:, methods: and include: are)"
       end
       shown = json_with(Model.json_names(asked[:only]), Model.json_names(asked[:except]),
                         Model.json_names(asked[:methods]), asked[:include])
       # Columns alone are plain, and an infinite one raises.
-      plain = !asked.key?(:methods) && !asked.key?(:include)
-      JSON.generate(plain ? shown : RenderJson.json_shaped(shown))
+      asked.key?(:methods) || asked.key?(:include) ? RenderJson.json_shaped(shown) : shown
+    end
+
+    # The same for one of a list, where an own to_json counts too.
+    # @api private
+    def json_listed__render(asked, given)
+      return json_asked__render(asked, given) unless Model.own_to_json__render?(self)
+
+      shown = json_shown__render(JSON.parse(Model.to_json_of__render(self)), Model.json_names(asked[:only]),
+                                 Model.json_names(asked[:except]), Model.json_names(asked[:methods]), asked[:include])
+      RenderJson.json_shaped(shown)
     end
 
     # The options that as_json and to_json know.

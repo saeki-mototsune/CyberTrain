@@ -1,5 +1,5 @@
 # Cybertrain::RenderJson -- the text of `render json:` (docs/design.md
-# D270): what Rails' `to_json` writes for a record, a relation, a list, the
+# D271): what Rails' `to_json` writes for a record, a relation, a list, the
 # errors of a record, and Hashes that hold them.
 require "json"
 require "date"
@@ -57,7 +57,7 @@ module Cybertrain
     end
 
     # The object that `render json:` was given itself, which Rails asks for
-    # to_json; what stands in it, for as_json (docs/design.md D270).
+    # to_json; what stands in it, for as_json (docs/design.md D271).
     def self.json_top(value, options)
       case value
       when nil, true, false, Numeric, Symbol, Time, Date, Hash, Array, Relation, Errors, Params, ZonedTime
@@ -184,7 +184,7 @@ module Cybertrain
     # Through as_json, which the application may have written itself. Rails
     # asks a record in a list or a Hash for nothing else; without an own
     # as_json an own to_json counts too, or the columns that it leaves out
-    # would go out (docs/design.md D270).
+    # would go out (docs/design.md D271).
     def self.json_record(record, options)
       return json_rooted(record, json_own(record, options), options) if Model.own_to_json__render?(record)
       return json_shaped(Model.as_json_of__render(record)) if options.nil?

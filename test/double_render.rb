@@ -4,7 +4,7 @@ require "cybertrain/controller"
 require "cybertrain/rails_names"
 require "stringio"
 
-# One answer an action (docs/design.md D270): what raises DoubleRenderError,
+# One answer an action (docs/design.md D271): what raises DoubleRenderError,
 # what Rails lets through, and the response's accessors. run_callback is
 # hand-written in the shape the generator emits.
 #

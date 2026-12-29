@@ -30,7 +30,7 @@ class ArticleTest < ActiveSupport::TestCase
     older.update_columns(created_at: Time.utc(2024, 1, 1, 0, 0, 0))
     newer.update_columns(created_at: Time.utc(2024, 6, 1, 0, 0, 0))
     assert_equal newer.id, Article.recent.first.id
-    assert_equal ["Newer article", "Second article", "Hello Rails", "Older article"], Article.recent.to_a.map { |a| a.title }
+    assert_equal ["Newer article", "Second article", "Hello Rails", "Older article"], Article.recent.map { |a| a.title }
   end; nil; end
 
   def test_a_title_is_required__a_body_of_10_characters_or_more__and_the_title_is_unique; begin

@@ -2,7 +2,7 @@ module Cybertrain
   module Check
     module Rules
       # What a controller answers with that raises when the line runs
-      # (docs/design.md D270): an option of `render` that is refused, a
+      # (docs/design.md D271): an option of `render` that is refused, a
       # redirect that leaves the site, and a second answer after the first.
       # An error only where the line surely raises, whatever the request.
       module Answers

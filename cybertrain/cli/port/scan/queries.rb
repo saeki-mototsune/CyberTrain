@@ -21,7 +21,7 @@ module Cybertrain
 
         # Reported by the name alone, in every file.
         QUERIES = {
-          "having" => "models.group", "where_values_hash" => "models.query_missing",
+          "where_values_hash" => "models.query_missing",
           "reselect" => "models.reorder", "uncached" => "models.uncached", "extending" => "models.query_missing",
           "optimizer_hints" => "models.query_missing", "regroup" => "models.query_missing",
           "load_async" => "models.query_missing", "skip_preloading!" => "models.reflection",
@@ -57,13 +57,10 @@ module Cybertrain
         # What a relation answers that is not a relation.
         VALUES = %w[find find_by find_by! first last take count sum exists? any? empty? none? pluck pick ids to_a
                     maximum minimum average map sort_by to_h].freeze
-        NARROWING = (STRONG + WEAK - %w[all select unscoped]).freeze
         # What a relation of Rails has and one of CyberTrain does not; other
         # classes have methods of these names.
         MISSING = %w[from with with_recursive annotate readonly strict_loading async_count async_sum
-                     async_pluck async_pick async_ids async_minimum async_maximum async_average].freeze
-        NTH = %w[second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
-                 third_to_last third_to_last!].freeze
+                     async_pluck async_pick async_ids async_minimum async_maximum async_average load reload].freeze
         JOINING = %w[joins left_joins left_outer_joins eager_load].freeze
         # Relation::UNSCOPED_PARTS, and `where:`.
         UNSCOPED = %w[where order limit offset select includes preload eager_load joins left_outer_joins left_joins
@@ -74,15 +71,13 @@ module Cybertrain
         BATCH_OPTIONS = %w[batch_size of start finish order].freeze
         # What `in_batches` answers without a block (Cybertrain::BatchEnumerator).
         BATCH_METHODS = %w[update_all touch_all delete_all destroy_all each each_with_index map each_record].freeze
-        # Of Array and Enumerable, which a relation does not have.
-        ARRAY = %w[map flat_map collect each_with_index each_with_object reject all? detect sort_by min_by
-                   max_by group_by partition to_h inject reduce filter_map each_slice each_cons zip include? to_set
-                   find_index index join uniq length reverse drop take_while drop_while compact cycle tally
-                   one? sort filter entries [] + - & |].freeze
-        # The same with a block only; without one a query method.
+        # Query methods without a block, and an Array's with one.
         ARRAY_WITH_BLOCK = %w[select find sum count].freeze
-
-        SUMS = %w[sum maximum minimum].freeze
+        # What a grouped relation answers, a Hash each, and what may stand
+        # before it (Cybertrain::GroupedRelation).
+        CALCULATIONS = %w[count size sum minimum maximum average calculate].freeze
+        GROUPED = %w[where not rewhere having order reorder in_order_of reverse_order unscope limit offset distinct none
+                     joins left_joins left_outer_joins merge group].freeze
         CONDITIONS = %w[where not find_by find_by! rewhere exists? find_or_create_by find_or_create_by!
                         find_or_initialize_by create_or_find_by].freeze
         # A term of an order String, as Relation#order_term__order takes it.
@@ -90,9 +85,12 @@ module Cybertrain
         ORDER_COLUMN = /(?:#{ORDER_NAME})(?:\.(?:#{ORDER_NAME}))?/
         ORDER_TERM = /\A\s*(?<of>[A-Za-z_]\w*\(\g<of>?\)|#{ORDER_COLUMN})
                       (?:\s+COLLATE\s+\w+)?(?:\s+(?:ASC|DESC))?(?:\s+NULLS\s+(?:FIRST|LAST))?\s*\z/ix
+        # What pluck, group and the calculations read a String as; `average`
+        # without a group takes a column's name alone.
+        VALUE_METHODS = %w[pluck pick group sum minimum maximum average].freeze
+        VALUE_TERM = /\A(?<of>[A-Za-z_]\w*\(\g<of>?\)|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\z/
         # Query methods that do not take `Arel.sql(text)`.
-        NAMES_ONLY = %w[select group regroup having from joins left_joins left_outer_joins sum average minimum
-                        maximum].freeze
+        NAMES_ONLY = %w[select regroup from joins left_joins left_outer_joins average].freeze
         PERIOD = /\Aall_(day|week|month|quarter|year)\z/
 
         BROADCAST = /\Abroadcast_(append|prepend|replace|update|remove|before|after|refresh|render|action)
@@ -121,6 +119,7 @@ module Cybertrain
           @schema = schema
           @transaction_places = []
           @in_chains = Set.new.compare_by_identity
+          @calculated = Set.new.compare_by_identity
         end
 
         def transactions = @transaction_places.size
@@ -200,7 +199,15 @@ module Cybertrain
           rules = [query(node, name)]
           rules << plain_call(node, name) unless @queries_only
           rules.flatten.compact.uniq.each { |rule| hit(rule, @path, node, call_text(node)) }
-          included_conditions(node)
+          whole_chain(node) unless @in_chains.include?(node)
+        end
+
+        # What only a whole chain shows, judged at its last call.
+        def whole_chain(node)
+          calls = chain(node)
+          @in_chains.merge(calls)
+          included_conditions(calls)
+          grouped(calls)
         end
 
         # The line of the method's name, which a chain over several lines
@@ -282,29 +289,18 @@ module Cybertrain
             node.is_a?(Prism::LocalVariableWriteNode) || node.is_a?(Prism::InstanceVariableWriteNode)
           end
           writes.group_by(&:name).each { |name, nodes| @locals[name] = nodes.all? { |node| relation?(node.value) } }
-          reused(definition, writes)
+          calculated(definition, writes)
           @locals
         end
 
-        # Two conditions put on one variable: the second keeps the first.
-        def reused(definition, writes)
-          chains = Ast.calls(definition.body).select do |call|
-            call.receiver.is_a?(Prism::LocalVariableReadNode) && @locals[call.receiver.name] &&
-              NARROWING.include?(call.name.to_s) && !rewritten?(call, writes)
+        # Notes what is given to the variables that a calculation is called on
+        # somewhere in the method: `counts = Post.group(:kind)`, `counts.count`.
+        def calculated(definition, writes)
+          names = Ast.calls(definition.body).filter_map do |call|
+            start = chain(call).last.receiver if CALCULATIONS.include?(call.name.to_s)
+            start.name if start.is_a?(Prism::LocalVariableReadNode) || start.is_a?(Prism::InstanceVariableReadNode)
           end
-          chains.group_by { |call| call.receiver.name }.each_value do |calls|
-            hit("models.relation_reused", @path, calls[1]) if calls.size > 1
-          end
-        end
-
-        # `scope = scope.where(...)`
-        def rewritten?(call, writes)
-          writes.any? { |write| write.name == call.receiver.name && inside?(call, write) }
-        end
-
-        def inside?(node, outer)
-          outer.location.start_offset <= node.location.start_offset &&
-            node.location.end_offset <= outer.location.end_offset
+          @calculated.merge(writes.select { |write| names.include?(write.name) }.map(&:value))
         end
 
         # --- queries
@@ -313,21 +309,19 @@ module Cybertrain
           rules = [conditions(node, name)]
           rules << QUERIES[name] if QUERIES.key?(name) && !(node.receiver.nil? && @methods.include?(name))
           rules << query_rule(node, name)
-          rules << "models.relation_as_array" if array_call?(node, name)
           rules << preload(node) if %w[includes preload eager_load].include?(name)
           rules << "models.batches" if batches_enumerated?(node, name)
           rules << "models.reorder" if merges_a_part?(node, name)
-          rules << "models.sql_builder" if arel_refused?(node, name)
+          rules << "models.sql_builder" if arel_refused?(node, name) || plain_sql?(node, name)
           rules
         end
 
         def query_rule(node, name)
           case name
-          when "pluck", "pick" then "models.typed_reader" if Ast.positional(node).size == 1
+          when "pluck", "pick" then "models.list_pluck" if list?(node.receiver)
+          when "to_set" then "models.relation_set" if relation?(node.receiver)
           when "save", "save!" then "models.save_option" if Ast.keywords(node).key?("touch")
           when "upsert" then "models.upsert" if upsert?(node)
-          when *SUMS then "models.typed_reader" if column_argument?(node)
-          when "group" then "models.group" if column_argument?(node) || (node.arguments && relation?(node.receiver))
           when "order", "reorder" then "models.order" unless order?(node, name)
           when "merge" then "models.merge" if merge_of_another?(node)
           when "unscope" then "models.reorder" if unscoped_parts(node).any? { |part| !UNSCOPED.include?(part) }
@@ -339,13 +333,11 @@ module Cybertrain
           when "sanitize_sql", "sanitize_sql_array", "sanitize_sql_like"
             "models.sanitize_sql" unless sanitized_by_a_model?(node)
           when "find_by_token_for", "find_by_token_for!" then "models.token" if relation?(node.receiver)
-          when "first", "last"
-            "models.relation_first" if node.arguments && (relation?(node.receiver) || model_constant?(node.receiver))
           when CONNECTION then "models.connection" if record_class?(node.receiver)
           when "association" then "models.reflection" if first(node) && Ast.literal(first(node))
           when "variant" then "models.attachment_variants" if named_variant?(node)
           when *BATCHES then "models.batches" if batches?(node, name)
-          when *NTH, *MISSING, "update", "update!", "insert", "insert!", "count" then of_records(node, name)
+          when *MISSING, "update", "update!", "insert", "insert!", "count" then of_records(node, name)
           when /\Awith_rich_text_|\Awith_all_rich_text\z/ then "models.rich_text_preload"
           end
         end
@@ -358,7 +350,6 @@ module Cybertrain
           return unless model || relation?(node.receiver)
 
           case name
-          when *NTH then "models.relation_nth"
           when *MISSING then "models.query_missing"
           when "count" then "models.count_column" if counted_sql?(first(node))
           when "update!" then "models.class_write" if model && node.arguments
@@ -452,14 +443,28 @@ module Cybertrain
           names.include?("includes") && !names.intersect?(JOINING)
         end
 
-        # `includes(:user).where(user: { name: "Ann" })`, with the calls in
-        # any order: judged once a chain, at its last call. One with
-        # `references` is told there.
-        def included_conditions(node)
-          return if @in_chains.include?(node)
+        # `group(:kind)` with no calculation after it, or with another method
+        # before that: Rails reads rows there.
+        def grouped(calls)
+          at = calls.index { |call| call.name == :group && groups?(call) } or return
+          after = calls.first(at).reverse.map { |call| call.name.to_s }
+          before = after.take_while { |name| !CALCULATIONS.include?(name) }
+          return if before.all? { |name| GROUPED.include?(name) } &&
+                    (before.size < after.size || @calculated.include?(calls.first))
 
-          calls = chain(node)
-          @in_chains.merge(calls)
+          hit("models.group", @path, calls[at], call_text(calls[at]))
+        end
+
+        def groups?(node)
+          return false if node.arguments.nil?
+          return @index.model?(@scope) && !@methods.include?("group") if node.receiver.nil?
+
+          column_argument?(node) || relation?(node.receiver)
+        end
+
+        # `includes(:user).where(user: { name: "Ann" })`, with the calls in
+        # any order. One with `references` is told there.
+        def included_conditions(calls)
           return if !only_included?(calls) || calls.any? { |call| call.name == :references }
 
           tables = calls.select { |call| call.name == :includes }.flat_map { |call| included_tables(call) }
@@ -501,12 +506,15 @@ module Cybertrain
           Ast.positional(node).any? { |one| Ast.literal(one) || one.is_a?(Prism::NilNode) } || list?(node.receiver)
         end
 
-        # `[1, 2]`, `KEYS`, `users.to_a`
+        # `[1, 2]`, `KEYS`, `users.to_a`, `users.select { }`
         def list?(node)
           case node
           when Prism::ArrayNode, Prism::HashNode then true
           when Prism::ConstantReadNode then !model_constant?(node)
-          when Prism::CallNode then %w[to_a map flat_map to_h uniq keys values attributes].include?(node.name.to_s)
+          when Prism::CallNode
+            name = node.name.to_s
+            %w[to_a map flat_map to_h uniq keys values attributes].include?(name) ||
+              (name == "select" && !node.block.nil?)
           else false
           end
         end
@@ -554,12 +562,6 @@ module Cybertrain
           %w[ActiveRecord::Base ApplicationRecord self.class].include?(receiver.slice) || model_constant?(receiver)
         end
 
-        def array_call?(node, name)
-          return false unless ARRAY.include?(name) || (ARRAY_WITH_BLOCK.include?(name) && node.block)
-
-          relation?(node.receiver)
-        end
-
         # Whether every term is one that order takes. What only the running
         # application knows (a variable, a method) passes.
         def order?(node, name)
@@ -600,11 +602,45 @@ module Cybertrain
             node.arguments&.arguments&.size == 1
         end
 
-        # `select(Arel.sql("..."))`, `Arel.sql("...").as("x")`
+        # `select(Arel.sql("..."))`, `Arel.sql("...").as("x")`,
+        # `pluck(Arel.sql("a, b"))`
         def arel_refused?(node, name)
           return true if arel_text?(node.receiver)
 
-          NAMES_ONLY.include?(name) && Ast.positional(node).any? { |one| arel_text?(one) }
+          texts = Ast.positional(node).select { |one| arel_text?(one) }
+          return texts.any? { |one| several?(first(one)) } if %w[pluck pick].include?(name)
+
+          return false if name == "average" && chain(node).any? { |call| call.name == :group }
+
+          NAMES_ONLY.include?(name) && texts.any?
+        end
+
+        # `sum("a + b")`, `group("strftime('%Y', created_at)")`
+        def plain_sql?(node, name)
+          return false unless VALUE_METHODS.include?(name) && of_a_model?(node, name)
+
+          one = name == "average" && chain(node).none? { |call| call.name == :group }
+          Ast.positional(node).any? do |given|
+            text = given.unescaped if given.is_a?(Prism::StringNode)
+            text = filled_in(given) if given.is_a?(Prism::InterpolatedStringNode)
+            text && !text.match?(one ? /\A\w+\z/ : VALUE_TERM)
+          end
+        end
+
+        def of_a_model?(node, name)
+          return @index.model?(@scope) && !@methods.include?(name) if node.receiver.nil?
+
+          model_constant?(node.receiver) || relation?(node.receiver)
+        end
+
+        # Whether SQL text names several columns: a comma outside parentheses
+        # and quotes.
+        def several?(node)
+          return false unless node.is_a?(Prism::StringNode)
+
+          text = node.unescaped.gsub(/'[^']*'/, "")
+          text = text.gsub(/\([^()]*\)/, "") while text.match?(/\([^()]*\)/)
+          text.include?(",")
         end
 
         def preload(node)

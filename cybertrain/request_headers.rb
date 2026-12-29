@@ -38,7 +38,7 @@ module Cybertrain
       text = Key.string_of(name)
       cgi = RequestHeaders.cgi_name(text)
       found = cgi.empty? ? @request.header(text) : @request.env[cgi]
-      # Interpolated: spikes/NOTES.md rule 136.
+      # Interpolated: spikes/NOTES.md rule 142.
       found.nil? ? nil : "#{found}"
     end
 
@@ -264,7 +264,7 @@ module Cybertrain
     def [](key)
       found = server_value(key)
       # Interpolated, so that no Symbol can come out of it: spikes/NOTES.md
-      # rule 136.
+      # rule 142.
       found.nil? ? nil : "#{found}"
     end
 

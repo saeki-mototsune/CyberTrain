@@ -9,7 +9,7 @@ ok   find_or_create_by, find_or_initialize_by, find_by!, create!
 ok   pluck: a Time and a Float per row, in the relation's order
 ok   pluck: every column type cast, NULL as nil
 ok   pluck: honours where, limit, offset and String column names
-ok   pluck: one column or none raises, naming the typed readers
+ok   pluck: one column is a flat Array, none raises
 ok   distinct.pluck dedupes the rows
 ok   pick: the first row's cells, nil when nothing matches
 ok   minimum, maximum and average over a column
@@ -20,4 +20,7 @@ ok   having_sql narrows a grouped reader
 ok   distinct puts DISTINCT inside the function
 ok   where with Time and Date ranges, nil in an Array and subqueries
 ok   where_like is case-sensitive, and escapes % _ and \
-22 tests, 259 assertions, 0 failures
+ok   sum, minimum and maximum answer by the column, whatever type the server gives them
+ok   group under ONLY_FULL_GROUP_BY, by columns of each type
+ok   group with having, order and limit
+25 tests, 285 assertions, 0 failures

@@ -5,7 +5,7 @@
 # Controller#send_blob and Storage::Endpoint both answer through it.
 #
 # {.send_path} is Controller#send_file's: a file of the disk that the
-# application chose (D270), with the same ranges and conditions, without the
+# application chose (D271), with the same ranges and conditions, without the
 # headers that distrust the bytes, and read while it is sent.
 #
 # Module functions over a Request and a Response, as HttpCache's, with

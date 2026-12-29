@@ -1,5 +1,5 @@
 # A file above FileResponse::HELD_IN_MEMORY sent over a socket (docs/design.md
-# D270, docs/http-contract.md): a real Server on an ephemeral port, read by raw
+# D271, docs/http-contract.md): a real Server on an ephemeral port, read by raw
 # TCPSockets. cybertrain/file_writer.rb reopens spinel-http's Response, Sink and
 # BodyWriter for it, so this is what a new spinel-http has to pass: the length
 # and the framing over HTTP/1.0, 1.1 and HTTP/2, HEAD, a range, a file that

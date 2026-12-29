@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
+source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
 ---
 # Модели и база данных
 
@@ -307,7 +307,7 @@ Rails читает столбец `decimal` как BigDecimal; здесь это
   `Cybertrain::Cast.round_scale(total, 2)`, а не `total.round(2)`.
 
 Храните деньги в минимальных единицах в целочисленном столбце
-(`price_cents`): арифметика Integer и `sum_int` точны. Читайте поле формы
+(`price_cents`): арифметика Integer и `sum` точны. Читайте поле формы
 через `Cast.minor_units` и показывайте с `minor_units:`; ни то ни другое не
 проходит через Float, поэтому любая сумма в пределах 64 бит точна:
 
@@ -345,7 +345,7 @@ end
 ```ruby
 invoice = Invoice.create!(total: "9999999999999999.99")
 Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
-Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+Invoice.where(total: "19.99").sum(:total)         # => a BigDecimal
 ```
 
 Столбец хранит целое число — количество единиц последнего десятичного
@@ -373,10 +373,11 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
   и сравнивайте в модели, потому что операторы шаблона не принимают
   BigDecimal.
 
-Методы чтения — `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
-`sum_decimal_by` и `pluck_decimal`; `pluck` и `pick` тоже отвечают BigDecimal.
+`sum`, `minimum`, `maximum`, `pluck` и `pick` отвечают BigDecimal, первые три — и после
+`group`. [Типизированные методы](#typed-readers) — `sum_decimal`, `minimum_decimal`,
+`maximum_decimal`, `sum_decimal_by` и `pluck_decimal`.
 Всё, что приняло бы хранимое количество за значение, выбрасывает
-`ArgumentError`: методы `_int` и `_float`, `average` (делите `sum_decimal` на
+`ArgumentError`: методы `_int` и `_float`, `average` (делите `sum` на
 `count`), `where_like` и фрагмент SQL, в котором назван столбец
 (`where("total > 10")`, `order(Arel.sql("total * 2"))`). В SQL, который вы
 выполняете сами через `DB.with`, столбец — это количество: переводите через
@@ -426,8 +427,9 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 
 Присвоенный текст, который не является объектом JSON, не даёт сохранить запись
 ([Некорректные и пустые значения](#malformed-and-empty-values)).
-`where` по столбцу json выбрасывает `ArgumentError`, а `pluck` отвечает
-сохранённым текстом.
+`where` по столбцу json выбрасывает `ArgumentError`, как и `sum`, `minimum`, `maximum` и
+`group`. `pluck` отвечает тем, что записано в тексте: Hash, Array для `[1, 2]`, nil для
+NULL.
 
 Сохранённое значение, корень которого не объект (`[1, 2]`, `"x"`, `3`,
 записанные Rails или вручную), читается через Hash-reader как `{}`, где Rails
@@ -651,10 +653,10 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 
 Методы запроса сгенерированного relation есть и как методы класса (все,
 кроме `or`, `not`, `reverse_order`, `page`, `keyset_page`, `to_sql` и
-`update_all_sql`, и похожих на Array
-`to_a`, `each`, `size`, `empty?`), так что запись из Rails работает как есть:
+`update_all_sql`, и тех, что читают relation [как список](#the-records-as-a-list), `to_a`,
+`each`, `map`, `size`), так что запись из Rails работает как есть:
 `Article.where.not(body: nil)`, `Article.find_each { }`,
-`Article.pluck(:id, :title)`, `Article.pluck_int(:id)`.
+`Article.pluck(:id)`, `Article.group(:state).count`.
 
 | Rails | CyberTrain |
 | --- | --- |
@@ -667,7 +669,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | То же; сырой SQL помечается ([Порядок](#ordering)) |
 | `distinct`, `none`, `ids` | То же |
 | `select(:id, :title)` | То же для имён столбцов, и `id` загружается всегда |
-| `find(3, 1)`, `find_by!`, `take`, `take(2)`, `second`, `sole`, `find_sole_by` | То же; `first(2)` пишется как `order(:id).take(2)` |
+| `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | То же |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | То же, с блоком и с `!` |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | То же |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | То же; первым двум нужен блок |
@@ -692,7 +694,8 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   на каждый `?`, где Array — это список для `IN (?)`, или Hash для меток
   `:name`. Недостающее или лишнее значение вызывает `ArgumentError`.
 - `a.or(b)` — это `((a) OR (b))`; у обоих должны совпадать порядок, limit,
-  offset и `distinct`.
+  offset и `distinct`, а b не может соединять то, чего не соединяет a: пишите
+  соединения у обоих.
 - `a.merge(b)` заменяет условия a по тем столбцам, по которым условия есть у b,
   берёт limit и offset из b и добавляет его порядок, `select`, соединения и
   `includes`. b может быть relation модели соединённой таблицы
@@ -703,7 +706,9 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   `ArgumentError`.
 - `select(:title, :views)` загружает в записи только эти столбцы и `id`
   (`to_a`, `each`, `first`, `last`, `find`, `find_by`, `find_each`);
-  `count`, `exists?`, `pluck` и агрегаты не меняются. Второй `select` добавляет
+  `exists?`, `pluck` и агрегаты не меняются. `count` считает столбец, если `select`
+  называет только его, то есть без строк, где он NULL, как в Rails; `count(:all)` считает
+  все строки. Второй `select` добавляет
   столбцы к списку. Пропущенный столбец
   выбрасывает `Cybertrain::MissingAttributeError` из своего читателя и из
   `read_attribute` (и читатель belongs_to, если пропущен внешний ключ) и не
@@ -713,8 +718,12 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   столбца date или datetime, а простой писатель пропущенного столбца другого типа
   (`record.body = ...`) — нет, и `save` его не записывает. `includes` работает, belongs_to нужен выбранный внешний ключ.
 - `distinct` заставляет методы чтения столбцов возвращать каждое значение
-  один раз, а агрегаты — читать различающиеся значения (`SUM(DISTINCT x)`);
-  `count` и `to_a` не меняются, ведь у каждой строки свой id.
+  один раз, а агрегаты — читать различающиеся значения (`SUM(DISTINCT x)`).
+  `to_a` и `size` не меняются, ведь у каждой записи свой id, как и `count`, кроме как после
+  `select` одного столбца: `Article.select(:state).distinct.count` — это число состояний.
+  После `select` нескольких столбцов `distinct.count` вызывает ошибку: пишите
+  `count(:all)`. `average` вызывает ошибку, поскольку Rails там на `distinct` не смотрит: уберите его или
+  пишите `average_sql("DISTINCT views")`.
 - `update_all(hash)` приводит и округляет так, как сохраняет `save`, кроме
   того, что `""` в числовом, логическом столбце, столбце даты или json
   привязывается как NULL (`save` сохранил бы 0 / false / `{}`), не
@@ -757,6 +766,65 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 - `update_columns` присваивает значения, затем выполняет один UPDATE этих
   столбцов: без валидаций, без колбэков, `updated_at` не меняется.
 
+### Цепочка возвращает новый relation
+
+Как в Rails, каждый метод цепочки (`where`, `order`, `limit`, `includes`, скоуп) возвращает
+новый relation, а тот, на котором он вызван, оставляет прежним:
+
+```ruby
+published = Article.where(state: "published")
+popular = published.where("views > ?", 100)
+published.count                                # по-прежнему все опубликованные статьи
+
+articles = Article.recent
+articles = articles.where(author: author) if author   # сохраните ответ
+@articles = articles.to_a
+```
+
+- Вызов в цепочке, ответ которого никто не использует, ничего не делает. Отдельная строка
+  `articles.where(state: "published")` оставляет черновики в `articles`;
+  `cybertrain check` сообщает о такой строке.
+- Relation — это запрос, и записей он не хранит, тогда как Rails хранит загруженные. Два
+  `to_a` — это два запроса, как и `each`, а затем `map`: вызовите `to_a` один раз и
+  работайте с Array. `load` и `reload` нет. У ассоциации, которую загрузил `includes`,
+  записи есть ([Предзагрузка](associations.md#preloading-with-includes)).
+- `page` и `keyset_page` отвечают объектом страницы и сужают сам relation, на котором
+  вызваны: его `to_a` — это уже строки этой страницы ([Постраничный вывод](#pagination)). Считайте
+  до них или вызывайте их на копии: `articles.dup.page(2)`.
+  Для relation в константе копия нужна всегда: `LATEST.page(2)` сужает `LATEST` для
+  всех последующих запросов.
+
+### Записи как список
+
+Relation отвечает на методы списка своих записей. Каждый загружает их, как `to_a`, и
+большинство отвечает Array:
+
+```ruby
+articles = Article.order(:id)
+articles.map(&:title)
+articles.select { |article| article.views > 100 }   # select(:title) выбирает столбцы
+articles.group_by(&:state)                          # записи, средствами Ruby
+articles.sum { |article| article.title.size }
+articles.first(3)                                   # LIMIT 3; без порядка — по id
+articles[0, 5]
+```
+
+- Это методы Enumerable и большинство методов Array, а также `index_by`, `index_with`,
+  `in_groups_of`, `including`, `exclude?` и `compact_blank` из ActiveSupport. Есть
+  `fourth`, `fifth`, `second_to_last` и подобные, в том числе с `!`.
+- `size`, `length`, `any?`, `empty?`, `present?` и `include?(article)` запрашивают у базы
+  не больше, чем им нужно. `length` считает, как и `size`.
+- Отсутствуют: `lazy`, `to_set`, `chunk`, `slice_before`, `slice_after`, `grep`,
+  `in_groups` и `to_sentence`, а также число для `min`, `max`, `min_by` и
+  `max_by`. Перед теми, что есть у Array, пишите `to_a.`:
+  `articles.to_a.min_by(2) { |article| article.views }`.
+- `==` сравнивает записи и их порядок с записями другого relation или с Array и
+  загружает их для этого. Для двух relation Rails сравнивает SQL.
+- Представление перебирает Array, поэтому передавайте ему `to_a`
+  ([Язык шаблонов](template-language.md)).
+- `articles.to_json(only: [:id, :title])` и `as_json` принимают те же опции, что у записи
+  ([Форматы и `respond_to`](requests.md#formats-and-respond_to)).
+
 ### Формы, которые вызывают ошибку
 
 Эти формы вызывают `ArgumentError`, если в таблице не сказано иное; большинство
@@ -776,8 +844,14 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 | `find_each` без блока | `find_each { \|article\| ... }`; если нужен номер, считайте в блоке |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | параметры — `start:`, `finish:`, `order:` и размер пачки |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
-| `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth` (таких методов нет) | `offset(1).take!`, `offset(2).take!`, `offset(3).take` на упорядоченном relation |
+| `limit(5).sum(:views)`, `minimum`, `maximum` | `unscope(:limit).sum(:views)` для всех строк, как отвечает Rails; `sum_int(:views)` или `pluck(:views).compact.sum` для этих пяти |
+| `includes(:comments).pluck(:id)`, `sum`, `average` | `preload` вместо `includes`; `eager_load` для соединения, как в Rails, где запись приходит по разу на каждый комментарий |
+| `pluck(Arel.sql("title, views"))` | свой `Arel.sql` для каждого: `pluck(:title, :views)` |
+| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
+| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys` или `to_a.group_by(&:state)` для записей |
+| `group(:state).recent` (такого метода нет) | сначала скоуп: `recent.group(:state)` |
+| `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
+| `articles.lazy`, `to_set`, `load`, `reload` (таких методов нет) | [Записи как список](#the-records-as-a-list) |
 
 ## Скоупы
 
@@ -800,8 +874,8 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 
 Скоуп принимает лямбду или proc с параметрами любого вида, на скольких угодно
 строках, или объект, у которого есть метод `call`. Его можно вызвать у модели и у
-любого relation. Как в Rails, скоуп, ответивший nil или false, даёт relation, у
-которого он вызван. Метод класса модели (`def self.search`), в отличие от Rails,
+любого relation. Как в Rails, скоуп, ответивший nil или false, ничего не
+сужает: он даёт копию relation, у которого вызван. Метод класса модели (`def self.search`), в отличие от Rails,
 не является методом её relation: для `Article.recent.search("x")` напишите скоуп.
 
 `spin run gen` копирует тело в метод relation модели и никогда его не выполняет.
@@ -811,7 +885,8 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 gen отклоняет, называя файл, строку и причину:
 
 - скоуп, названный как столбец, другой скоуп, метод запроса (`where`, `count`,
-  `take`, `without`), метод любого объекта (`hash`, `then`, `raise`) или здешнего
+  `take`, `without`), метод [списка](#the-records-as-a-list) (`filter`, `index`,
+  `sample`), метод любого объекта (`hash`, `then`, `raise`) или здешнего
   relation (`preloaded`) либо как ключевое слово Ruby (`for`);
 - тело, которое вызывает метод класса модели просто по имени: пишите
   `Article.the_method`;
@@ -822,8 +897,8 @@ gen отклоняет, называя файл, строку и причину:
 ## Запросы помимо `where`
 
 Помимо условий выше, счётчики, статистика и поля поиска, которые нужны
-большинству приложений, есть в виде типизированных методов (`docs/design.md`
-D22, D44, D45), а не построителя запросов; каждый принимает имена столбцов
+большинству приложений, есть в виде отдельных методов (`docs/design.md`
+D22, D270), а не построителя запросов; каждый принимает имена столбцов
 SQL, проверенные и взятые в кавычки (всё прочее — `ArgumentError`), и
 привязывает каждое значение:
 
@@ -835,17 +910,10 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
                       seen_at: "excluded.seen_at" })
 Stat.upsert({ project_id: 1, key: "/", calls: 1 }, unique_by: [:project_id, :key])  # форма Rails
 Article.where(id: article.id).increment(:views)          # UPDATE ... SET views = views + 1 (by: n for another step)
-Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (также pluck_str, pluck_float)
-Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # группы по часам (strftime SQLite; на MySQL DATE_FORMAT(created_at, '%Y-%m-%dT%H'))
-Stat.where(project_id: 1).sum_int(:calls)                 # также sum_float
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- Имя каждого из них называет тип ответа: `pluck_str` / `pluck_int` / `pluck_float` читают только один
-  столбец, `sum_int` / `sum_float` суммируют один, а `count_by` возвращает
-  `Hash{String => Integer}`.
-- Значения `update` у `upsert` и выражение `count_by_sql` — это текст SQL, как
+- Значения `update` у `upsert` — это текст SQL, как
   и у `order_sql`: никогда не стройте их из данных запроса. Пустой `update` —
   это `DO NOTHING`. `upsert` и `increment` не загружают модель и не выполняют
   валидаций и колбэков; `upsert` приводит каждое значение так же, как его
@@ -854,9 +922,7 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
   `update_only:` и `record_timestamps:` ([Массовая запись](#bulk-writes)). Обе
   формы возвращают число записанных строк, а не результат Rails, и не принимают
   `returning:`.
-- Ключи `count_by` — строки (через `Cast.str`), по возрастанию; NULL и `""`
-  делят ключ `""`. С `limit` / `offset` методы `count_by`, `sum_*` и
-  `increment` работают в этом окне, как и `count` и `delete_all` (через
+- С `limit` / `offset` метод `increment` работает в этом окне, как и `count` и `delete_all` (через
   подзапрос).
 - `where_like` экранирует `\`, `%` и `_` в тексте за вас и ищет подстроку (без
   учёта регистра для ASCII, как LIKE в SQLite). Поиск по префиксу пишет
@@ -871,51 +937,109 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
   возвращают типизированную поверхностную копию, а не сам `v`; `Cast.empty_hash` /
   `Cast.empty_array` — это пустые контейнеры с заранее заданным типом.
 
-### Несколько столбцов: `pluck` и `pick`
+### Значения столбцов: `pluck` и `pick`
 
 ```ruby
-Reading.order(:id).pluck(:observed_at, :value)   # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
-Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
+Article.pluck(:id)                                      # => [1, 2, 3]
+Reading.order(:id).pluck(:observed_at, :value)          # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
+Reading.order(:id).pick(:id, :value)                    # => [1, 1.0] или nil
+Comment.joins(:article).pluck("articles.title", :body)  # столбец соединённой таблицы
+Article.pluck(Arel.sql("LENGTH(title)"))                # SQL с пометкой
 ```
 
-`pluck` принимает два столбца или больше и отвечает одним Array на строку,
-каждая ячейка приведена по типу своего столбца: Integer, Float (float и
-decimal), `true` / `false`, Time в UTC, Date, String (столбцы string, text,
-json и binary отвечают хранимым текстом или байтами, зашифрованный столбец —
-шифротекстом) или nil. Один столбец выбрасывает `ArgumentError` с отсылкой к
-`pluck_str` / `pluck_int` / `pluck_float` / `ids`: Rails отвечает плоским
-Array для одного столбца и вложенными для нескольких, а один метод не может
-возвращать и то и другое. `pick` — первая строка (`LIMIT 1`) или nil.
-Принимаются только имена столбцов; выражение идёт через `DB.with`.
+Как в Rails, `pluck` отвечает плоским Array для одного столбца и отдельным Array на
+каждую строку для нескольких, а `pick` — первым из них (`LIMIT 1`) или nil. Ячейка — это
+то, что отвечает читатель атрибута: Integer, Float (float и decimal), `true` / `false`,
+Time в UTC, Date, метка enum, текст зашифрованного столбца или nil. Ячейка `Arel.sql` —
+то, что вернула база. Записи не создаются, колбэки не выполняются. Имя, которое не
+является столбцом, вызывает `ArgumentError` ещё до запроса.
 
 ### Агрегаты
 
-| Rails | CyberTrain |
-| --- | --- |
-| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` или nil) |
-| `maximum(:price)` по float или decimal | `minimum_float`, `maximum_float` |
-| `sum(:total)`, `maximum(:total)` по [точному decimal](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
-| `maximum(:created_at)` | `minimum_time`, `maximum_time` (Time в UTC или nil) |
-| `average(:value)` | `average(:value)` (Float или nil) |
-| `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (также `sum_int_by`) |
-| `group(:kind).maximum(:created_at)` | `maximum_time_by(:kind, :created_at)` и `_by` для каждого метода выше |
-| `sum("price * quantity")` | `sum_float_sql("price * quantity")`, также `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
-| `group(:kind).having("SUM(value) > ?", 2)` | `having_sql("SUM(value) > ?", [2.0]).sum_float_by(:kind, :value)` |
+```ruby
+Article.sum(:views)                     # 0, если строк нет
+Article.maximum(:created_at)            # Time; nil, если строк нет
+Article.average(:views)                 # Float или nil
+Article.calculate(:minimum, :views)
+Order.sum(Arel.sql("price * quantity"))
+```
 
-- Имена несут тип по той же причине, что и `pluck_int`: `maximum` в Rails
-  отвечает Integer для одного столбца и Time для другого.
+- `sum`, `minimum` и `maximum` отвечают по типу столбца: Integer, Float, BigDecimal для
+  [точного decimal](#exact-decimals), а два последних ещё и Time, Date или String.
+  `minimum` и `maximum` по enum — это хранимое значение.
+- `sum` принимает столбец чисел. Строки по логическому столбцу считайте через
+  `where(featured: true).count`.
+- `sum`, `minimum` и `maximum` у relation с limit или offset вызывают ошибку
+  ([Формы, которые вызывают ошибку](#forms-that-raise)). `average` усредняет строки
+  окна, а Rails — все строки.
+- `average` принимает имя столбца; SQL пишется в `average_sql("price * quantity")`.
+  После `group` он, как и остальные, принимает и `Arel.sql(...)`.
+- После `includes` ассоциации `has_many` или `has_one` методы `sum` и `average` вызывают ошибку, как и
+  `pluck`: Rails тогда соединяет таблицу и считает запись по разу на каждого ребёнка.
+  Используйте `preload`, который не меняет вычислений. `count(:state)` после `includes`
+  считает различающиеся значения, как в Rails.
+
+### Группы: `group` и `having`
+
+```ruby
+Article.group(:state).count                       # => {"draft" => 1, "published" => 3}
+Article.group(:state, :featured).maximum(:views)  # => {["draft", true] => 10, ["published", false] => 200}
+Comment.group(:article).count                     # => {#<Article id: 1> => 2, #<Article id: 3> => 1}
+Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
+Article.group(:state).order(count_all: :desc).limit(3).count
+Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # strftime SQLite
+```
+
+- После `group` методы `count`, `sum`, `minimum`, `maximum` и `average` возвращают Hash со
+  значением для каждой группы. Ключ — то, что отвечает читатель атрибута (nil для NULL),
+  Array таких значений для нескольких столбцов, а для `belongs_to` — запись, которую
+  загружает ещё один запрос.
+- Порядок ключей не гарантирован. Сортируйте по столбцу или по значению, имя которого —
+  `count_all`, `sum_views`, `maximum_created_at`. `limit` и `offset` отбирают группы.
+- `where`, `joins`, `order`, `merge` и подобные могут идти после `group`. Скоуп и `includes`
+  ставятся до него. MySQL отвергает порядок по столбцу, которого нет в группировке:
+  снимите порядок скоупа, `Article.recent.reorder(nil).group(:state)`.
+- У группы нет записей и других методов чтения: `to_a`, `pluck`, `first` или `to_json` на ней
+  вызывают ошибку, как и `having` без `group`.
+- Столбец json или зашифрованный столбец, полиморфная ассоциация и имя, которое не
+  является столбцом, вызывают `ArgumentError`. `regroup` и `group` с несколькими
+  столбцами в одной String отсутствуют.
+
+### Типизированные методы чтения
+
+Методы выше отвечают значением, тип которого зависит от столбца, поэтому компилятор
+узнаёт его только во время работы программы. Для каждого есть методы, которые называют
+тип:
+
+```ruby
+Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (также pluck_str, pluck_float)
+Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
+Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # группы по часам (strftime SQLite; на MySQL DATE_FORMAT(created_at, '%Y-%m-%dT%H'))
+Stat.where(project_id: 1).sum_int(:calls)                 # также sum_float
+```
+
+| Имя в Rails | С типом |
+| --- | --- |
+| `pluck(:id)` | `ids`, `pluck_int`, `pluck_str`, `pluck_float`, `pluck_decimal` |
+| `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
+| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal` и `maximum_` с теми же окончаниями |
+| `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
+| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by` и `_by` для минимумов и максимумов |
+| `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`; `having_sql(text, [2.0])` — прежнее имя |
+
+- По умолчанию пишите имена Rails. Типизированный метод берите, когда значения идут во
+  множество вычислений, для строк в пределах limit или offset, которые `sum_int` и ему
+  подобные складывают, и когда ключом лучше быть тексту.
 - Методы `_by` отвечают `Hash{String => T}` с ключом — значением столбца
-  группы в виде текста, по возрастанию, как `count_by`; NULL и `""` делят
-  ключ `""`.
-- `having_sql` относится к группирующим методам; любой другой метод чтения
-  relation с ним выбрасывает исключение, как и группирующий метод с limit
-  или offset.
-- Выражения `_sql` и `having_sql` — доверенный SQL, как `order_sql`.
-- Под `distinct` агрегаты читают различающиеся значения
-  (`AVG(DISTINCT x)`); если есть ещё и limit, окно — это первые n
-  различающихся значений.
-- Агрегат по выражению *и* группе или по двум таблицам пишется через
-  `DB.with`.
+  группы в виде текста, по возрастанию; NULL и `""` делят ключ `""`. С limit или offset
+  они группируют строки этого окна, тогда как `group(...).limit(3)` отбирает группы; если
+  есть ещё и `having`, они вызывают ошибку.
+- Выражения `_sql` и `having` — доверенный SQL, как `order_sql`.
+- Под `distinct` они читают различающиеся значения (`SUM(DISTINCT x)`); если есть ещё и
+  limit, окно — это первые n различающихся значений.
+- Агрегат по выражению *и* группе — это `group(:kind).sum(Arel.sql("price * quantity"))`
+  или `DB.with`.
 
 ## Соединение таблиц (joins)
 
@@ -937,7 +1061,7 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 
 - Соединённое отношение уточняет свои столбцы (`films`.`title`), поэтому имя, которое есть в обеих таблицах, не становится неоднозначным; `where(critiques: { stars: 4 })` или `where("critiques.stars" => 4)` — условие на соединённую таблицу; под именем ассоциации или таблицы оно принимает всё, что `where` принимает для собственных столбцов модели. Значения приводятся к типам столбцов этой таблицы, а её json- и зашифрованные столбцы отвергаются.
 - Соединение `has_many` даёт строку на каждое совпадение: добавьте `distinct`, чтобы каждая запись шла один раз.
-- `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` и агрегаты работают поверх соединения. `update_all` и `delete_all` пишут совпавшие строки через `id IN (SELECT ...)`, как Rails.
+- `count`, `exists?`, `pluck`, `ids`, `group`, `page`, `find_each` и агрегаты работают поверх соединения. `update_all` и `delete_all` пишут совпавшие строки через `id IN (SELECT ...)`, как Rails.
 
 Отличия от Rails:
 
@@ -945,7 +1069,7 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 - Полиморфный `belongs_to` соединить нельзя (Rails тоже отказывает).
 - Hash внутри Hash соединённой таблицы вызывает `ArgumentError`. Назовите дальнюю таблицу напрямую: `Film.joins(critiques: :critic).where(critics: { name: "Ann" })`. То же с Hash ассоциации, которая ведёт обратно в ту же таблицу: соедините её строкой JOIN с псевдонимом.
 - Типы столбцов таблицы, соединённой строкой под псевдонимом, неизвестны: значения привязываются как есть, а её json- и зашифрованные столбцы не отвергаются.
-- Чтение столбцов соединённой таблицы (`select("films.*, critiques.stars")`, их `pluck`) недоступно.
+- Чтение столбцов соединённой таблицы в записи (`select("films.*, critiques.stars")`) недоступно. `pluck`, `group` и агрегаты их принимают: `Film.joins(:critiques).pluck(:title, "critiques.stars")`.
 
 ## Массовые записи
 
@@ -1051,7 +1175,7 @@ wallet.with_lock do                        # a transaction, then lock!
 end                                        # => the block's value
 ```
 
-`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции. У relation с блокировкой строки блокирует каждый метод, который загружает записи: `to_a`, `first`, `last`, `take`, `find` и `find_by`.
+`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции. У relation с блокировкой методы, которые читают строки, блокируют их: `to_a`, `first`, `last`, `take`, `find`, `find_by`, `find_each`, `pluck`, `pick`, `ids`, `exists?`, `any?`, `empty?`, `include?`, `in_batches` и `keyset_page`. `count`, `sum`, другие агрегаты и `group` ничего не блокируют.
 
 Отличия от Rails:
 
@@ -1396,7 +1520,8 @@ end
 разные шифротексты, поэтому по столбцу нельзя искать:
 
 - `where`, `where_like`, `where_between`, `update_all`, `increment`,
-  `upsert`, `uniqueness` и массовые записи его отвергают (`ArgumentError`); `pluck` отвечает
+  `upsert`, `uniqueness`, `minimum`, `maximum`, `group` и массовые записи его отвергают
+  (`ArgumentError`). `pluck` и `pick` отвечают открытым текстом, `pluck_str` —
   шифротекстом.
 - `to_json` и `as_json` включают расшифрованный текст, как в Rails; не
   выводите этот столбец на страницах.
@@ -1551,8 +1676,9 @@ user.status_published?        # prefix: true ставит имя атрибут�
 `ArgumentError` (`'owner' is not a valid role`). `where`, `find_by`,
 `where.not`, `update_all`, массовые записи и фикстуры (`role: administrator`)
 тоже принимают метки (nil там — NULL, а значение, не являющееся меткой,
-поднимает тот же `ArgumentError`, где Rails сравнил бы с NULL), а `attributes`, `as_json`, `pluck`, `pluck_str` и
-`count_by` отвечают ими; `pluck_int` отвечает хранимыми целыми.
+поднимает тот же `ArgumentError`, где Rails сравнил бы с NULL), а `attributes`, `as_json`, `pluck`, `pluck_str`,
+`count_by` и ключи `group` отвечают ими; `pluck_int`, `minimum` и `maximum` отвечают
+хранимыми целыми.
 
 Каждая метка `x` получает `x?`, `x!` (присвоить и `save!`) и скоупы `x` и
 `not_x`. Опции — как в Rails: `prefix:` и `suffix:` (`true` — имя атрибута,
@@ -1662,9 +1788,9 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 (необязательный `-` и не более 18 цифр, иначе значение по умолчанию; ограничено
 диапазоном `min..max`).
 
-`relation.page(n, per: 50)` задаёт relation
+`relation.page(n, per: 50)` задаёт самому relation, на котором вызван,
 `LIMIT per OFFSET (n - 1) * per` (заменяя прежние `limit`/`offset`, поэтому
-вызывайте его последним), ограничивает `n` так же, поэтому смещение никогда не
+вызывайте его последним; `articles.dup.page(n)` оставляет `articles` целым), ограничивает `n` так же, поэтому смещение никогда не
 превышает `(max_page - 1) * per`, и возвращает `Cybertrain::Page`: `number`,
 `per`, `row_offset`, `next?` (определяется одним
 `SELECT 1 ... LIMIT per + 1` по окну, без `COUNT(*)`), `prev?`,

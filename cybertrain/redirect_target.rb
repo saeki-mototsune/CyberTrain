@@ -1,6 +1,6 @@
 # Cybertrain::RedirectTarget -- where `redirect_to` may send a browser, and
 # Cybertrain::RedirectOptions, what its second argument says (docs/design.md
-# D270). Rails' rule (ActionController::Redirecting, 8.1): the request's own
+# D271). Rails' rule (ActionController::Redirecting, 8.1): the request's own
 # host, unless `allow_other_host: true`.
 require "cybertrain/key"
 require "cybertrain/http/parser"

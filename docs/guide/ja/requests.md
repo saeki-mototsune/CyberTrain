@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: ee746032d0a7a9ca6ed8d6a1709ddae82c8418808a43719c2c53b3c52e0f9709
+source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 ---
 # リクエスト
 
@@ -202,7 +202,7 @@ self.content_type = :csv
 
 `head` はステータスとヘッダーだけを送り、ボディは送りません。`x_total:` は `X-Total` ヘッダーになります。`response.headers`（`headers` でも同じ）は大文字と小文字を区別せずに読み書きし、nil を入れるとヘッダーが消えます。`render` の前に設定したステータスと Content-Type はそのまま残りますが、`html:` は常に HTML です。型を名前で書くなら `self.content_type =` を使います。`response.content_type =` が取るのは `"text/csv"` のようなテキストで、Symbol を渡すと gen が拒否します。
 
-設計：[docs/design.md](../design.md) D270。
+設計：[docs/design.md](../design.md) D271。
 
 ## フォーマットと `respond_to`
 
@@ -234,6 +234,15 @@ render json: @message, only: [:id, :body], methods: :edited,
              include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
+
+リレーションにもこの二つがあり、レコードの一覧になります。`render json:` は Hash や一覧の中のレコードとリレーションも書き出し、オプションはそのひとつひとつに効きます。`only:` は Hash のキーも選ぶので、その場合はレコードの `as_json` を渡してください：
+
+```ruby
+render json: { messages: @messages, page: 1 }, except: :token
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
+`{ messages: @messages }.to_json`、`[@message].to_json`、`JSON.generate` は、中にレコードやリレーションがあると `ArgumentError` になります。オプションがそこまで届かず、`except:` に書いたカラムが出てしまうからです。`render json:` を使うか、`{ messages: @messages.as_json(except: :token) }.to_json` と書いてください。
 
 `only: []` は、`render json:` ではどのカラムも書かないという意味なので、`methods:` だけを書けます。`@message.as_json(only: [])` を単独で呼ぶと、すべてのカラムを書きます。
 

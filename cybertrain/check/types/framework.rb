@@ -61,14 +61,43 @@ module Cybertrain
         # The query methods a model's class passes on to `all`.
         def self.delegated = @delegated ||= definitions.names(DELEGATION)
 
-        # The relation's methods that answer the relation itself.
+        # The relation's methods that answer a relation of the same model: the
+        # copy they changed (`rel = chained__copy; ...; rel`), the relation
+        # itself, or what another of them answers.
         def self.chained
-          @chained ||= definitions[TYPED].methods.select do |_, node|
-            last = node.body.is_a?(Prism::StatementsNode) ? node.body.body.last : nil
-            last = last.body.body.last while last.is_a?(Prism::ParenthesesNode)
-            last.is_a?(Prism::SelfNode)
-          end.keys.to_set.add("preload").freeze
+          @chained ||= begin
+            methods = definitions[TYPED].methods.reject { |name, _| name.include?("__") || name == "all" }
+            ends = methods.transform_values { |node| last_of(node) }
+            found = ends.select { |_, last| relation?(last) }.keys
+            (found + ends.select { |_, last| own_call(last)&.then { |name| found.include?(name) } }.keys).to_set.freeze
+          end
         end
+
+        # The relation's methods that read its records and answer as an Array of
+        # them does: those of the base class in relation/records.rb.
+        def self.listing
+          @listing ||= begin
+            text = File.read("#{ROOT}/relation/records.rb", encoding: "UTF-8")
+            made = Definitions.new.tap { |found| found.read(text) }
+            (made["Cybertrain::Relation"].methods.keys - ["to_a"]).to_set.freeze
+          end
+        end
+
+        # The last expression of a method.
+        def self.last_of(node)
+          last = node.body.is_a?(Prism::StatementsNode) ? node.body.body.last : nil
+          last = last.body.body.last while last.is_a?(Prism::ParenthesesNode)
+          last
+        end
+
+        def self.relation?(node)
+          return true if node.is_a?(Prism::SelfNode) || own_call(node) == "chained__copy"
+
+          node.is_a?(Prism::LocalVariableReadNode) && node.name == :rel
+        end
+
+        def self.own_call(node) = node.is_a?(Prism::CallNode) && node.receiver.nil? ? node.name.to_s : nil
+        private_class_method :last_of, :relation?, :own_call
 
         # --- the arguments of the query methods -------------------------------------
 
@@ -77,7 +106,7 @@ module Cybertrain
         COLUMNS = {
           "pluck_str" => [0], "pluck_int" => [0], "pluck_float" => [0], "pluck_decimal" => [0], "pluck" => :all,
           "pick" => :all, "select" => :all, "in_order_of" => [0], "where_like" => [0], "where_between" => [0], "count_by" => [0],
-          "count" => [0], "touch_all" => :all,
+          "count" => [0], "sum" => [0], "minimum" => [0], "maximum" => [0], "group" => :all, "calculate" => [1], "touch_all" => :all,
           "sum_int" => [0], "sum_float" => [0], "sum_decimal" => [0], "average" => [0], "increment" => [0],
           "minimum_int" => [0], "minimum_float" => [0], "minimum_time" => [0], "minimum_decimal" => [0],
           "maximum_int" => [0], "maximum_float" => [0], "maximum_time" => [0], "maximum_decimal" => [0],

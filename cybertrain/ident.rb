@@ -33,7 +33,7 @@ module Cybertrain
       "reload", "model_name", "to_json", "as_json", "to_param", "to_row",
       "load_row", "set_id", "keep_id__write", "kept_id__write", "insert_row", "update_row",
       "read_attribute", "write_attribute", "assign_attributes",
-      "read_association", "call_view_method", "initialize", "json_with", "json_shown__render", "json_included__render", "as_json_with__render", "association_json",
+      "read_association", "call_view_method", "initialize", "json_with", "json_shown__render", "json_included__render", "as_json_with__render", "json_asked__render", "json_listed__render", "association_json",
       # declared associations: dependent:, the caches reload clears,
       # counter_cache
       "destroy_dependents", "reset_association_caches", "counter_cache_created",

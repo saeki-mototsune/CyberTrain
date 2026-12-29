@@ -103,8 +103,6 @@ module Cybertrain
       sql << " WHERE " << terms.join(" AND ") unless terms.empty?
       sql << " ORDER BY " << id << cursor.direction__batch
       sql << Relation.window_sql__order(cursor.size__batch, cursor.skip__batch)
-      return Relation.select_models(qualify(sql), binds, statement_name__sql("Load")) if ids
-
       locked_rows__sql(qualify(sql), binds)
     end
 
@@ -143,6 +141,7 @@ module Cybertrain
 
       first = Cast.int(ids[0])
       last = Cast.int(ids[ids.size - 1])
+      own_terms__copy
       @binds << (first < last ? first : last)
       @binds << (first < last ? last : first)
       add_term__where("#{OWN}#{Relation.quote_ident("id")} BETWEEN ? AND ?", "", 2)
@@ -314,7 +313,7 @@ module Cybertrain
 
         # Before the block, which may change the rows.
         more = walk.advance__batch(found.size, Cybertrain::Cast.int(found[found.size - 1]["id"]))
-        batch = copied__write
+        batch = chained__copy
         batch.narrow_to_batch__batch(found, bare)
         blk.call(batch)
       end

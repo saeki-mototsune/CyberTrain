@@ -1,6 +1,6 @@
 # Response as a Rails controller writes and reads it: `response.headers` in
 # any spelling, `media_type`, `successful?` and the like (docs/design.md
-# D270). Loaded by the controller; the Server and the middleware read the
+# D271). Loaded by the controller; the Server and the middleware read the
 # response through #header, as before.
 require "cybertrain/http/response"
 require "cybertrain/key"

@@ -124,14 +124,15 @@ Controllers and routes
 
 Models
 
-- Relation methods change the receiver and return it. Branch from a
-  shared base with `base.dup.where(...)`.
+- Relation methods answer a new relation and leave the receiver as it
+  was, as in Rails: `posts = posts.where(...)`. `cybertrain check` names
+  a call whose answer nothing uses.
 - `Model.transaction { |conn| ... }` returns the block's value;
   `raise Cybertrain::DB::Rollback` rolls back quietly; nested calls
   join the outer one unless `requires_new: true` (a savepoint).
-- Typed queries: `pluck_int`, `pluck_str`, `pluck_float`,
-  `maximum_int`, `sum_float_by`, ... instead of `pluck`, `maximum`,
-  `sum`.
+- `pluck`, `sum`, `maximum` and `group(:status).count` are Rails'.
+  `group` is read with a calculation, not for rows. Where the compiler
+  needs one type: `pluck_int`, `pluck_str`, `maximum_int`, ...
 - `where`, `order`, `merge`, the finders and the batches are
   written as in Rails. A Date on a datetime column is midnight in
   UTC. `includes` never joins: `eager_load` does.

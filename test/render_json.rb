@@ -2,7 +2,7 @@ require "cybertrain/db"
 require "cybertrain/test"
 require "cybertrain/controller"
 
-# What `render json:` writes (docs/design.md D270), against what Rails 8.1
+# What `render json:` writes (docs/design.md D271), against what Rails 8.1
 # writes for the same value. The models are hand-written in the shape the
 # generator emits.
 #

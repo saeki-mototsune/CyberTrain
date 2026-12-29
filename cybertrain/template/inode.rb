@@ -318,7 +318,7 @@ module Cybertrain
 
       # Marks the Hash literals that are an address: their Symbols name the
       # options of it (`host:`), where the keys of any other Hash are text,
-      # which may be a request's (docs/design.md D270).
+      # which may be a request's (docs/design.md D271).
       def self.mark_address(node)
         case node.ikind
         when INode::K_HASH then node.iint = 1

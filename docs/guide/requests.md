@@ -290,7 +290,7 @@ except that `html:` is always HTML. Write a type by its name with
 `self.content_type =`; `response.content_type =` takes the text,
 `"text/csv"`, and gen refuses a Symbol there.
 
-Design: [docs/design.md](../design.md) D270.
+Design: [docs/design.md](../design.md) D271.
 
 ## Formats and `respond_to`
 
@@ -345,6 +345,21 @@ render json: @message, only: [:id, :body], methods: :edited,
              include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
+
+A relation has both too, for a list of its records. `render json:` writes the
+records and relations inside a Hash or a list, and its options are for each of
+them. `only:` also chooses the keys of the Hash, so give the records' `as_json`
+there:
+
+```ruby
+render json: { messages: @messages, page: 1 }, except: :token
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
+`{ messages: @messages }.to_json`, `[@message].to_json` and `JSON.generate` raise
+`ArgumentError` for a record or a relation in them: the options do not arrive
+there, and a column that `except:` names would be shown. Write `render json:`, or
+`{ messages: @messages.as_json(except: :token) }.to_json`.
 
 `only: []` is no column in `render json:`, so that `methods:` stand alone.
 `@message.as_json(only: [])` called by itself writes every column.

@@ -577,13 +577,13 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
         rel = PostRelation.new("posts")
         if case_sensitive || value.nil?
-          rel.where({ attr => value })
+          rel = rel.where({ attr => value })
         else
           column = Cybertrain::Relation.checked_column("uniqueness", attr)
-          rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+          rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
         end
-        rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-        rel.where.not(id: exclude_id) unless exclude_id == 0
+        rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+        rel = rel.where.not(id: exclude_id) unless exclude_id == 0
         rel.exists?
       end
 
@@ -1188,13 +1188,13 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
         rel = CommentRelation.new("comments")
         if case_sensitive || value.nil?
-          rel.where({ attr => value })
+          rel = rel.where({ attr => value })
         else
           column = Cybertrain::Relation.checked_column("uniqueness", attr)
-          rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+          rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
         end
-        rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-        rel.where.not(id: exclude_id) unless exclude_id == 0
+        rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+        rel = rel.where.not(id: exclude_id) unless exclude_id == 0
         rel.exists?
       end
 
@@ -1555,13 +1555,13 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
         rel = FlagRelation.new("flags")
         if case_sensitive || value.nil?
-          rel.where({ attr => value })
+          rel = rel.where({ attr => value })
         else
           column = Cybertrain::Relation.checked_column("uniqueness", attr)
-          rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+          rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
         end
-        rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-        rel.where.not(id: exclude_id) unless exclude_id == 0
+        rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+        rel = rel.where.not(id: exclude_id) unless exclude_id == 0
         rel.exists?
       end
 
@@ -2037,7 +2037,7 @@ test "select (issue #358): the relation's select, load_record marking left-out c
     "attribute_written!(name)"
   ])
   assert_lines(TYPED_RELATION, [
-    "def select(*names) = (set_select(names); self)",
+    "def select(*names, &blk)", "rel.set_select(names)",
     "def select(...) = all.select(...)",
     "missing = missing_columns(record_column_names)",
     "out << load_record(found[i], missing)",
@@ -2067,20 +2067,20 @@ test "writers stay attr_writers (NOTES rule 43) but for the date and datetime on
   assert_lines(post, ["attr_writer :title, :body"])
   assert_includes post, "  def created_at=(value)\n    write_attribute(:created_at, value)\n  end\n\n"
   refute post.include?("  def body=(value)\n"), "a def writer on a model breaks Response#body= under Spinel"
-  assert_lines(TYPED_RELATION, ["def order_sql(s) = (add_order_sql(s); self)", "def order_sql(...) = all.order_sql(...)"])
+  assert_lines(TYPED_RELATION, ["def order_sql(s) = (rel = chained__copy; rel.add_order_sql(s); rel)", "def order_sql(...) = all.order_sql(...)"])
   refute_line(post, "attr_reader :title, :body, :created_at, :updated_at")
 end
 
 test "the relation emits where (Hash, String or none), not, where_between, or, order by Hash, distinct and none" do
   post = emit_for("posts")
   assert_lines(post, ["include Cybertrain::TypedRelation"])
-  assert_lines(TYPED_RELATION, ["def order(*args) = (add_orders__order(args); self)",
-                                "def where(cond = nil, *binds) = (add_conditions__where(cond, binds); self)",
-                      "def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)",
-                      "def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)",
-                      "def or(other) = (merge_or(other); self)",
-                      "def distinct = (set_distinct; self)",
-                      "def none = (set_none; self)"])
+  assert_lines(TYPED_RELATION, ["def order(*args) = (rel = chained__copy; rel.add_orders__order(args); rel)",
+                                "def where(cond = nil, *binds) = (rel = dup; rel.add_conditions__where(cond, binds); rel)",
+                      "def not(cond, *binds) = (rel = chained__copy; rel.add_conditions_not__where(cond, binds); rel)",
+                      "def where_between(c, from, to, exclude_end: false)",
+                      "def or(other) = (rel = chained__copy; rel.merge_or(other); rel)",
+                      "def distinct = (rel = chained__copy; rel.set_distinct; rel)",
+                      "def none = (rel = chained__copy; rel.set_none; rel)"])
 end
 
 test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, destroy_all and find_each" do
@@ -2121,7 +2121,7 @@ test "the model class delegates every DELEGATED query method to all, and has cre
   assert_equal %w[where where_like where_between order order_sql reorder in_order_of
                   rewhere invert_where excluding without unscope unscoped merge eager_load references
                   limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
-                  destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
+                  destroy_all find_each pluck pick minimum maximum calculate group having minimum_int minimum_float minimum_time maximum_int
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                   sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
@@ -2129,10 +2129,11 @@ test "the model class delegates every DELEGATED query method to all, and has cre
                   left_outer_joins left_joins
                   destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
                   first_or_create! first_or_initialize first! last! second third take take! sole touch_all
-                  find_in_batches in_batches], names
+                  find_in_batches in_batches second! third! fourth fourth! fifth fifth! forty_two forty_two!
+                  second_to_last second_to_last! third_to_last third_to_last! one? sum], names
   assert_lines(flag, ["extend Cybertrain::RelationDelegation", "def self.all = FlagRelation.new(\"flags\")",
                       "include Cybertrain::TypedRecord", "extend Cybertrain::TypedRecord::ClassMethods"])
-  assert_lines(TYPED_RELATION, ["def having_sql(s, b = []) = (set_having_sql(s, b); self)"])
+  assert_lines(TYPED_RELATION, ["def having_sql(s, b = []) = (rel = chained__copy; rel.set_having_sql(s, b); rel)"])
   names.each { |name| assert_lines(TYPED_RELATION, ["def #{name}(...) = all.#{name}(...)"]) }
   assert_includes TYPED_RECORD, "      def create!(attrs = {})\n        rec = new(attrs)\n        rec.save!\n        rec\n      end\n"
   ["def self.create(attrs = {})", "def self.create!(attrs = {})", "def self.from_row(row)",
@@ -3050,6 +3051,16 @@ test "every class delegation and generated Relation method is a name a scope may
   end
 end
 
+test "a scope may not take a name a relation has as a list, and a class method may" do
+  %w[filter group_by include? sample].each do |name|
+    assert Cybertrain::Gen::ModelScan.reserved_scope_name?(name)
+    refute Cybertrain::Gen::ModelScan.class_and_relation?(name)
+  end
+  assert_equal "app/models/post.rb:3: scope :filter clashes with the method filter of the model's Relation " \
+               "or class (a scope is generated as both); rename the scope",
+               scope_error("scope :filter, -> { limit(1) }")
+end
+
 SCOPE_AS_CODE_SOURCE = <<~'RUBY'
   class Post
     scope :recent, -> { order(created_at: :desc) }
@@ -3357,7 +3368,7 @@ test "a declared has_one reads the preload cache, else queries by the owner's id
   refute_line(user, "def profiles")
 end
 
-test "includes checks each name by a case over the associations; preload is the same; the class delegates both" do
+test "includes and preload check each name by a case over the associations; the class delegates both" do
   user = assoc_emit("user")
   assert_includes user, indent_body(<<~'RUBY')
     def self.check_include_path(path)
@@ -3381,25 +3392,23 @@ test "includes checks each name by a case over the associations; preload is the 
   RUBY
   assert_lines(user, ["def check_include(path) = UserRelation.check_include_path(path)",
                       "@preloaded = Array.new(0) { User.new }"])
-  # TypedRelation's includes checks every path through the hook before it
-  # takes any.
+  # TypedRelation's includes checks each path through the hook, on a copy of
+  # the relation.
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
-    def includes(*names)
+    def includes(*names) = (rel = chained__copy; rel.add_includes__copy(names); rel)
+    def preload(*names) = (rel = chained__copy; rel.add_preload__copy(names); rel)
+  RUBY
+  assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
+    def add_preload__copy(names)
       paths = Cybertrain::Relation.include_spec_paths(names)
       i = 0
       while i < paths.size
         check_include(paths[i])
-        i += 1
-      end
-      i = 0
-      while i < paths.size
         include_path(paths[i])
         i += 1
       end
-      self
+      nil
     end
-
-    def preload(*names) = includes(*names)
   RUBY
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
     def preload_nested(records, paths)
@@ -3460,6 +3469,8 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
       end
 
       out = empty_records
+      return out if no_rows__sql?
+
       found = rows
       missing = missing_columns(record_column_names)
       i = 0
@@ -3472,7 +3483,8 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
     end
   RUBY
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
-    def first
+    def first(count = nil)
+      return first_records__find(count) unless count.nil?
       if records_preloaded?
         return nil if @preloaded.empty?
 
@@ -3481,7 +3493,7 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
       r = first_row
   RUBY
   assert_lines(TYPED_RELATION, ["return @preloaded[@preloaded.size - 1]",
-                      "def size = records_preloaded? ? @preloaded.size : count",
+                      "def size = records_preloaded? ? @preloaded.size : count_rows__sql",
                       "def empty? = records_preloaded? ? @preloaded.empty? : !exists?"])
 end
 
@@ -4108,13 +4120,13 @@ test "unique_value_taken? goes through where, where.not and exists?, with LOWER(
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
       rel = PostRelation.new("posts")
       if case_sensitive || value.nil?
-        rel.where({ attr => value })
+        rel = rel.where({ attr => value })
       else
         column = Cybertrain::Relation.checked_column("uniqueness", attr)
-        rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+        rel = rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
       end
-      rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
-      rel.where.not(id: exclude_id) unless exclude_id == 0
+      rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?
+      rel = rel.where.not(id: exclude_id) unless exclude_id == 0
       rel.exists?
     end
   RUBY
@@ -4270,6 +4282,7 @@ test "an encrypted column is decrypted by load_row and encrypted by to_row, nil 
     '"body" => Cybertrain::Crypto.encrypt_or_nil(@body),',
     'ENCRYPTED_COLUMNS = ["title", "body"]',
     'def encrypted_column?(name) = name == "title" || name == "body"',
+    "def decrypted_cell__calc(_name, cell) = Cybertrain::Crypto.decrypt_or_nil(Cybertrain::Cast.str_or_nil(cell))",
     # The column type is unchanged: the stored text is a String.
     'when "title" then :string',
     'when "body" then :text'

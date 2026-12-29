@@ -25,14 +25,21 @@ what to write instead.
 | --- | --- | --- | --- | --- |
 | `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same, with `Cybertrain::DB::Rollback`; the block gets the connection; a record saved in a savepoint that rolled back still gets `after_commit` when the outer transaction commits; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
 | `DB.with` inside `DB.transaction` | n/a | uses the transaction's connection on the same thread, so a `save`, a `Job.enqueue`, a `Stream.broadcast` and a `Cache.write` in the block commit or roll back with it | D20, D74; [example](#sql-in-a-transaction) | test/db_transaction_api.rb, test/jobs.rb |
-| Relation chaining (`where`, `order`, `limit`, `includes`, ...) | every call returns a new relation; the receiver is unchanged | every call changes the receiver and returns it. Branch from a shared base with `base.dup.where(...)`, which copies the whole chain state | D43, D72; [example](#relation-chaining) | test/relation_dup.rb, test/relation_where.rb |
+| A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
+| `page(n)` | Kaminari and will_paginate answer a new relation | narrows the relation it is called on and answers a page object; `dup` first to keep the whole. `keyset_page` does the same | models guide, "Pagination"; D270; [example](#pages) | test/relation_chain_copies.rb |
+| `relation == other` | compares the records with an Array's, the SQL with a relation's | compares the records, in their order, with either, so two different queries for the same records are equal, and each `==` loads them | models guide, "The records as a list"; D137; [example](#comparing-relations) | test/relation_enumerable.rb |
+| `{ posts: posts }.to_json`, `JSON.generate(posts)` | the first writes the records, with `only:` and `except:` for each; the second writes their `to_s` | `ArgumentError`: the options of `to_json` do not arrive there. `render json: { posts: posts }` writes them as Rails does; elsewhere give `as_json` | requests guide, "Formats and `respond_to`"; D270; [example](#records-inside-other-json) | test/relation_enumerable.rb |
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
-| An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; `sum_decimal` and its kin for the aggregates; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
+| An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
 | A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
 | `comment.article = article`, `Comment.new(article: article)` | saving the comment saves an unsaved article first | sets `article_id` and keeps the record, but there is no autosave: an unsaved article gives the key 0, which a required association refuses at the save. `new` and `update` ignore a value that is neither a record nor nil | associations guide, "Declaring associations"; D230; [example](#assigning-a-parent) | test/belongs_to_writer.rb |
-| `pluck`, `maximum`, `sum`, `group(...).sum` | one method, any type | the type is in the name: `pluck_int`, `maximum_int`, `sum_float_by` | models guide, "Querying beyond `where`"; D44, D45; [example](#typed-readers) | test/pluck.rb, test/aggregates.rb |
+| `limit(5).sum(:x)`, `minimum`, `maximum`, `average` | every row: SQL cuts after the calculation | `sum`, `minimum` and `maximum` raise `ArgumentError`; `average` is that of the five | models guide, "Aggregates"; D270; [example](#calculations-of-a-window) | test/relation_calculations.rb |
+| `includes(:comments).pluck(:x)`, `sum`, `average` | joins the association, so a record counts once for each comment | `ArgumentError`, except for a `belongs_to`; `eager_load` joins, `preload` does not | models guide, "Aggregates"; D270; [example](#calculations-after-includes) | test/relation_calculations.rb |
+| `distinct.average(:x)` | the average of every row | `ArgumentError` | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb |
+| `select(:kind).distinct.size` | the number of kinds | the number of records, which have their id here, as `to_a` has; `count` is the number of kinds | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb (`count`) |
+| `group(:status)` | a relation, whose records may be read too; `orders_status` names the group in `order` and `having` | answers `count`, `sum`, `minimum`, `maximum` and `average` only; a reader of records and Rails' name of a group raise `ArgumentError`, and there is no `regroup` | models guide, "Groups: `group` and `having`"; D270; [example](#groups) | test/relation_calculations.rb |
 | STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
-| `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, and `pluck` answers the stored payload; an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb |
+| `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, `minimum`, `maximum` and `group` raise, and `pluck` decrypts (`pluck_str` answers the payload); an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb, test/relation_calculations.rb (`pluck`) |
 | `where(col: a..b)` with Dates on a datetime column, `record.starts_at = date` | a Date is midnight in `Time.zone` | a Date is midnight in UTC; an Array of Ranges raises | models guide, "Datetimes and `db normalize`"; D43, D263; [example](#ranges) | test/relation_rails_where.rb, test/cast_types.rb |
 | `order(...)` | a column, or a function of one argument; other text raises `ActiveRecord::UnknownAttributeReference` unless `Arel.sql` marks it | the same, and the error is `ArgumentError`; request data goes through an allowlist | models guide, "Ordering"; D263; [example](#order) | test/relation_rails_chain.rb |
 | `includes(:author).references(:author)` | joins the table, so that a condition may name it | `includes` never joins and `references` changes nothing; `eager_load(:author)` joins and preloads | associations guide, "Preloading with `includes`"; D263; [example](#includes-and-references) | test/relation_rails_chain.rb |
@@ -47,13 +54,13 @@ what to write instead.
 | `before_action :x, only: []` | runs for no action | runs for every action, so that an empty list never leaves an action unguarded; on a skip, `only: []` skips nothing, as in Rails | requests guide, "Callbacks"; D127; [example](#an-empty-only) | test/controller_declarations_rails.rb |
 | An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D265; [example](#error-statuses) | test/controller_declarations_rails.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D265; [example](#json-bodies) | test/controller_declarations_rails.rb |
-| `redirect_to url` | another host raises unless `config.action_controller` says otherwise; an option it does not know is dropped | another host always raises without `allow_other_host: true`, and so does text that is no address; an unknown option raises (`success:` needs `add_flash_types :success`); a record or an action goes into the Location as a path | requests guide, "`redirect_to`"; D270; [example](#redirects) | test/redirect_to.rb |
-| `render json: { user: user }` where the model has its own `to_json` and no `as_json`; `include: :user` where it has either | asks for `as_json` inside a Hash or a list, and for neither in an `include:`, so every column goes out | the model's own method is written there too, `as_json` before `to_json` | requests guide, "Answering"; D270; [example](#an-own-to_json) | test/render_json.rb |
-| `self.response_body = nil` after an answer | clears the body, and another `render` still raises | takes the answer back, so the action or a `rescue_from` may answer again | requests guide, "Answering"; D270; [example](#an-answer-taken-back) | test/double_render.rb |
-| `article_url(a)` outside a request | the host of `default_url_options` | the host of `Cybertrain.url_root`, `http://localhost:3000` unless set; once set it is the host in an action too, and gen refuses `def default_url_options` | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/redirect_to.rb |
-| `link_to "x", { action: :index, "host" => h }`, a Hash from a variable | the host of the link | a query parameter: only a key written as a Symbol names the host, since text may come from a request | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/cruby/check_names.rb |
-| `render plain:` in `format.html`, `format.xml`, `format.svg`, `format.rss` or `format.atom` | sent as that format | sent as `text/plain`, since a browser would run its script | requests guide, "Formats and `respond_to`"; D270; [example](#plain-text-in-a-format) | test/respond_to_formats.rb |
-| `response.cache_control`, then `response.headers["Cache-Control"] = ...` | the directives win; an unknown directive is ignored | the last one written wins; an unknown directive raises | D270; [example](#cache-directives) | test/cache_control.rb |
+| `redirect_to url` | another host raises unless `config.action_controller` says otherwise; an option it does not know is dropped | another host always raises without `allow_other_host: true`, and so does text that is no address; an unknown option raises (`success:` needs `add_flash_types :success`); a record or an action goes into the Location as a path | requests guide, "`redirect_to`"; D271; [example](#redirects) | test/redirect_to.rb |
+| `render json: { user: user }` where the model has its own `to_json` and no `as_json`; `include: :user` where it has either | asks for `as_json` inside a Hash or a list, and for neither in an `include:`, so every column goes out | the model's own method is written there too, `as_json` before `to_json` | requests guide, "Answering"; D271; [example](#an-own-to_json) | test/render_json.rb |
+| `self.response_body = nil` after an answer | clears the body, and another `render` still raises | takes the answer back, so the action or a `rescue_from` may answer again | requests guide, "Answering"; D271; [example](#an-answer-taken-back) | test/double_render.rb |
+| `article_url(a)` outside a request | the host of `default_url_options` | the host of `Cybertrain.url_root`, `http://localhost:3000` unless set; once set it is the host in an action too, and gen refuses `def default_url_options` | requests guide, "Redirects and query strings"; D271; [example](#the-host-of-a-url) | test/redirect_to.rb |
+| `link_to "x", { action: :index, "host" => h }`, a Hash from a variable | the host of the link | a query parameter: only a key written as a Symbol names the host, since text may come from a request | requests guide, "Redirects and query strings"; D271; [example](#the-host-of-a-url) | test/cruby/check_names.rb |
+| `render plain:` in `format.html`, `format.xml`, `format.svg`, `format.rss` or `format.atom` | sent as that format | sent as `text/plain`, since a browser would run its script | requests guide, "Formats and `respond_to`"; D271; [example](#plain-text-in-a-format) | test/respond_to_formats.rb |
+| `response.cache_control`, then `response.headers["Cache-Control"] = ...` | the directives win; an unknown directive is ignored | the last one written wins; an unknown directive raises | D271; [example](#cache-directives) | test/cache_control.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
 | `params.expect` | a nested `*_attributes: [:name]` takes one record; a form's indexed ones need `[[:name]]`; `expect!` answers 500 instead of 400 | the same answers, but a nested `*_attributes: [:name]` takes indexed records too, and there is no `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; D266 | test/params_rails.rb |
@@ -119,18 +126,58 @@ Order.transaction do |c|
 end
 ```
 
-### Relation chaining
+### A relation that was read
 
 ```ruby
 # Rails
-open_orders = Order.where(status: "open")
-large = open_orders.where("total_cents > ?", 500)
-open_orders.count                                   # every open order
+orders = Order.where(status: "open")
+orders.each { |order| puts order.title }
+puts orders.map(&:total_cents).max                  # no second query
 
-# CyberTrain: without dup, open_orders would be narrowed too
-open_orders = Order.where(status: "open")
-large = open_orders.dup.where("total_cents > ?", 500)
-open_orders.count                                   # every open order
+# CyberTrain: read the rows once
+orders = Order.where(status: "open").to_a
+orders.each { |order| puts order.title }
+puts orders.map(&:total_cents).max
+```
+
+### Pages
+
+```ruby
+# Rails, with Kaminari
+orders = Order.order(:id)
+@orders = orders.page(params[:page]).per(50)
+@total = orders.count
+
+# CyberTrain: page narrows its relation, so call it on a copy
+orders = Order.order(:id)
+listed = orders.dup
+@page = listed.page(params[:page].to_i, per: 50)
+@orders = listed.to_a
+@total = orders.count
+```
+
+### Comparing relations
+
+```ruby
+# Rails: the same SQL
+@orders == Order.where(status: "open")
+
+# CyberTrain: == loads both and compares their records; this reads the open ones once
+open_orders = Order.where(status: "open").to_a
+@orders == open_orders
+```
+
+### Records inside other JSON
+
+```ruby
+# Both
+render json: { orders: @orders, page: 1 }, except: :token
+
+# Rails
+{ orders: @orders, page: 1 }.to_json(except: :token)
+
+# CyberTrain
+{ orders: @orders.as_json(except: :token), page: 1 }.to_json
 ```
 
 ### Decimal columns
@@ -142,7 +189,7 @@ Order.sum(:total)
 
 # CyberTrain: t.integer :total_cents (nullable: a total that is no number is nil)
 order.total_cents = Cybertrain::Cast.minor_units(params[:total], 2)
-Order.sum_int(:total_cents)
+Order.sum(:total_cents)
 ```
 
 ### Exact decimals
@@ -152,7 +199,7 @@ Order.sum_int(:total_cents)
 Invoice.where(paid: true).sum(:total)          # => a BigDecimal
 
 # CyberTrain: t.exact_decimal :total, precision: 18, scale: 2
-Invoice.where(paid: true).sum_decimal(:total)  # => a BigDecimal
+Invoice.where(paid: true).sum(:total)  # => a BigDecimal
 ```
 
 ### Malformed values
@@ -178,18 +225,51 @@ comment = Comment.new(article: article, body: "First")
 comment.save!
 ```
 
-### Typed readers
+### Calculations of a window
 
 ```ruby
 # Rails
-Order.pluck(:title)
-Order.maximum(:total_cents)
-Order.group(:status).sum(:total_cents)       # => {"open" => 350}
+Order.order(:id).limit(5).sum(:total_cents)                  # every order
 
 # CyberTrain
-Order.all.pluck_str(:title)
-Order.maximum_int(:total_cents)
-Order.all.sum_int_by(:status, :total_cents)  # => {"open" => 350}
+Order.sum(:total_cents)                                      # every order
+Order.order(:id).limit(5).pluck(:total_cents).compact.sum    # the five
+```
+
+### Calculations after `includes`
+
+```ruby
+# Rails
+Article.includes(:comments).sum(:views)              # an article once for each comment
+
+# CyberTrain
+Article.preload(:comments).sum(:views)               # each article once
+Article.eager_load(:comments).sum(:views)            # Rails' answer
+```
+
+### Distinct
+
+```ruby
+# Rails
+Order.distinct.average(:total_cents)                 # every order
+Order.select(:status).distinct.size                  # the number of statuses
+
+# CyberTrain
+Order.average(:total_cents)                          # every order
+Order.average_sql("DISTINCT total_cents")            # each value once
+Order.distinct.count(:status)                        # the number of statuses
+```
+
+### Groups
+
+```ruby
+# Rails
+Order.group(:status).order(:orders_status).sum(:total_cents)
+Order.group(:status).pluck(:status)
+
+# CyberTrain
+Order.group(:status).order(:status).sum(:total_cents)
+Order.group(:status).count.keys
 ```
 
 ### An unknown STI type
@@ -251,7 +331,7 @@ class User < ApplicationRecord
   def self.digest(key) = Digest::SHA256.hexdigest(key.to_s)
 end
 User.find_by(api_key_digest: User.digest(key))
-User.all.to_a.map(&:api_key)
+User.pluck(:api_key)
 ```
 
 An unkeyed digest is for long random values such as an API key; that of an

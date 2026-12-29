@@ -8,7 +8,7 @@ require "cybertrain/controller"
 require "cybertrain/rails_names"
 
 # Controller#send_file, and what send_data takes beside test/send_data.rb
-# (docs/design.md D270): the type and the disposition, a missing file, a path
+# (docs/design.md D271): the type and the disposition, a missing file, a path
 # or a filename from the client, conditional requests and ranges, and a file
 # that is read while it is sent. cybertrain/controller links SQLite through
 # FFI, so the snapshot comes from the compiled binary (spikes/NOTES.md

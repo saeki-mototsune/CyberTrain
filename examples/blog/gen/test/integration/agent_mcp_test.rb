@@ -108,7 +108,7 @@ class AgentMcpTest < ActionDispatch::IntegrationTest
     call_tool(token, "articles_create", { "title" => "Secret title", "body" => BODY })
     call_tool(token, "articles_create", { "title" => "Secret title", "body" => "tiny" })
     assert_equal 2, AgentEvent.count
-    AgentEvent.all.to_a.each do |event|
+    AgentEvent.all.each do |event|
       assert_equal "laptop", event.token_name
       assert_equal users(:two).id, event.user_id
       text = event.to_json

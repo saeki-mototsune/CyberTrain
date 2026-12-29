@@ -3,7 +3,7 @@ require "cybertrain/test"
 require "cybertrain/controller"
 
 # What `render`, `render_to_string` and `head` take in a Rails controller
-# (docs/design.md D270), and what the response says afterwards. The
+# (docs/design.md D271), and what the response says afterwards. The
 # templates are test/fixtures/views/answers; view_assigns, run_callback and
 # the model are hand-written in the shape the generator emits.
 #
