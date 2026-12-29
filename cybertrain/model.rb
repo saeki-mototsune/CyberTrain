@@ -2931,11 +2931,22 @@ module Cybertrain
     def self.own_json__render?(value, name)
       kind = value.class
       kind = Kernel.instance_method(:class).bind(value).call unless kind.is_a?(Class)
-      kind.ancestors.each do |owner|
-        written = "#{owner}"
-        return false if written == "Cybertrain::Model" || written == "Object"
-        next if written.start_with?("JSON::") || written.start_with?("ActiveSupport::")
-        return true if owner.method_defined?(name, false)
+      # Spinel compiles no `ancestors` of a class held in a variable: the
+      # classes below Model (or Object) are walked by superclass, then the
+      # modules they alone bring in.
+      stop = kind
+      while stop
+        written = "#{stop}"
+        break if written == "Cybertrain::Model" || written == "Object"
+        return true if stop.method_defined?(name, false)
+
+        stop = stop.superclass
+      end
+      shared = stop ? stop.included_modules.map { |mod| "#{mod}" } : []
+      kind.included_modules.each do |mod|
+        written = "#{mod}"
+        next if shared.include?(written) || written.start_with?("JSON::") || written.start_with?("ActiveSupport::")
+        return true if mod.method_defined?(name, false)
       end
       false
     end
