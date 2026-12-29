@@ -43,6 +43,7 @@ class PostRelation < Cybertrain::Relation
     when "here_or_by" then CommentRelation.check_include_path(rest) unless rest == ""
     when "hidden" then CommentRelation.check_include_path(rest) unless rest == ""
     when "kind_reviews" then ReviewRelation.check_include_path(rest) unless rest == ""
+    when "rude_reviews" then ReviewRelation.check_include_path(rest) unless rest == ""
     when "top" then CommentRelation.check_include_path(rest) unless rest == ""
     when "hidden_one" then CommentRelation.check_include_path(rest) unless rest == ""
     when "taggings" then TaggingRelation.check_include_path(rest) unless rest == ""
@@ -57,6 +58,7 @@ class PostRelation < Cybertrain::Relation
     when "other_tags" then TagRelation.check_include_path(rest) unless rest == ""
     when "every_tag" then TagRelation.check_include_path(rest) unless rest == ""
     when "any_tags" then TagRelation.check_include_path(rest) unless rest == ""
+    when "freed_tags" then TagRelation.check_include_path(rest) unless rest == ""
     when "last_tag" then TagRelation.check_include_path(rest) unless rest == ""
     when "likers" then UserRelation.check_include_path(rest) unless rest == ""
     else raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Post"
@@ -82,6 +84,7 @@ class PostRelation < Cybertrain::Relation
     when "here_or_by" then add_include(:here_or_by)
     when "hidden" then add_include(:hidden)
     when "kind_reviews" then add_include(:kind_reviews)
+    when "rude_reviews" then add_include(:rude_reviews)
     when "top" then add_include(:top)
     when "hidden_one" then add_include(:hidden_one)
     when "taggings" then add_include(:taggings)
@@ -96,6 +99,7 @@ class PostRelation < Cybertrain::Relation
     when "other_tags" then add_include(:other_tags)
     when "every_tag" then add_include(:every_tag)
     when "any_tags" then add_include(:any_tags)
+    when "freed_tags" then add_include(:freed_tags)
     when "last_tag" then add_include(:last_tag)
     when "likers" then add_include(:likers)
     end
@@ -164,6 +168,10 @@ class PostRelation < Cybertrain::Relation
       return CommentRelation.join_path(rest, kind, joins, tables)
     when "kind_reviews"
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "reviews", ReviewRelation.new("reviews").kind_reviews_of_post__assoc.joined_on__assoc("Post#kind_reviews", Cybertrain::Relation.join_on("reviews", "post_id", "posts", "id")))
+      return joined if rest == ""
+      return ReviewRelation.join_path(rest, kind, joins, tables)
+    when "rude_reviews"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "reviews", ReviewRelation.new("reviews").rude_reviews_of_post__assoc.joined_on__assoc("Post#rude_reviews", Cybertrain::Relation.join_on("reviews", "post_id", "posts", "id")))
       return joined if rest == ""
       return ReviewRelation.join_path(rest, kind, joins, tables)
     when "top"
@@ -265,6 +273,16 @@ class PostRelation < Cybertrain::Relation
       end
       return "tags" if rest == ""
       return TagRelation.join_path(rest, kind, joins, tables)
+    when "freed_tags"
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#freed_tags")
+        way = Array.new(0) { "" }
+        passed = ["posts"]
+        PostRelation.join_path("active_taggings.tag", kind, way, passed)
+        TagRelation.new("tags").freed_tags_of_post__assoc.scope_last_join__assoc("Post#freed_tags", way)
+        Cybertrain::Relation.add_way__assoc("Post#freed_tags", kind, joins, tables, way, passed)
+      end
+      return "tags" if rest == ""
+      return TagRelation.join_path(rest, kind, joins, tables)
     when "last_tag"
       unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#last_tag")
         way = Array.new(0) { "" }
@@ -352,6 +370,14 @@ class PostRelation < Cybertrain::Relation
     rel
   end
 
+  def self.through_freed_tags__assoc
+    rel = TagRelation.new("tags")
+    rel.join_step__assoc("taggings", "taggings", Cybertrain::Relation.join_on("tags", "id", "taggings", "tag_id"))
+    rel = rel.scoped__assoc(TagRelation.new("tags").freed_tags_of_post__assoc)
+    rel.take_step_scope__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc, "taggings")
+    rel
+  end
+
   def self.through_last_tag__assoc
     rel = TagRelation.new("tags")
     rel.join_step__assoc("taggings", "taggings", Cybertrain::Relation.join_on("tags", "id", "taggings", "tag_id"))
@@ -399,6 +425,7 @@ class PostRelation < Cybertrain::Relation
     when "here_or_by" then "comments"
     when "hidden" then "comments"
     when "kind_reviews" then "reviews"
+    when "rude_reviews" then "reviews"
     when "top" then "comments"
     when "hidden_one" then "comments"
     when "taggings" then "taggings"
@@ -413,6 +440,7 @@ class PostRelation < Cybertrain::Relation
     when "other_tags" then "tags"
     when "every_tag" then "tags"
     when "any_tags" then "tags"
+    when "freed_tags" then "tags"
     when "last_tag" then "tags"
     when "likers" then "users"
     else super
@@ -535,6 +563,8 @@ class PostRelation < Cybertrain::Relation
       preload_hidden__assoc(records, step)
     when :kind_reviews
       preload_kind_reviews__assoc(records, step)
+    when :rude_reviews
+      preload_rude_reviews__assoc(records, step)
     when :top
       preload_top__assoc(records, step)
     when :hidden_one
@@ -640,6 +670,8 @@ class PostRelation < Cybertrain::Relation
       preload_every_tag__assoc(records, step)
     when :any_tags
       preload_any_tags__assoc(records, step)
+    when :freed_tags
+      preload_freed_tags__assoc(records, step)
     when :last_tag
       preload_last_tag__assoc(records, step)
     when :likers
@@ -1222,6 +1254,45 @@ class PostRelation < Cybertrain::Relation
     nil
   end
 
+  def preload_rude_reviews__assoc(records, step)
+    ids = Array.new(0) { 0 }
+    loaded = Array.new(0) { Review.new }
+    groups = { 0 => Array.new(0) { Review.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      ids << records[i].id
+      groups[records[i].id] = Array.new(0) { Review.new }
+      i += 1
+    end
+    scope = ReviewRelation.new("reviews").rude_reviews_of_post__assoc
+    scope.check_preload__assoc("rude_reviews")
+    chunk = step - scope.binds.size
+    start = 0
+    while start < ids.size
+      found = ReviewRelation.new("reviews").scoped__assoc(scope).where(post_id: ids[start, chunk]).order(id: :asc).to_a
+      j = 0
+      while j < found.size
+        key = Cybertrain::Cast.int(found[j].post_id)
+        list = groups[key]
+        unless list.nil?
+          list << found[j]
+          loaded << found[j]
+        end
+        j += 1
+      end
+      start += chunk
+    end
+    i = 0
+    while i < records.size
+      records[i].rude_reviews_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("rude_reviews")
+    ReviewRelation.new("reviews").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
   def preload_top__assoc(records, step)
     ids = Array.new(0) { 0 }
     loaded = Array.new(0) { Comment.new }
@@ -1727,6 +1798,51 @@ class PostRelation < Cybertrain::Relation
     nil
   end
 
+  def preload_freed_tags__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { Tag.new }
+    groups = { 0 => Array.new(0) { Tag.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { Tag.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = PostRelation.through_freed_tags__assoc
+    way.check_preload__assoc("freed_tags")
+    keys.clear if way.no_rows__sql?
+    chunk = step - way.binds.size
+    index = { 0 => Tag.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("freed_tags")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("taggings", "taggings", "post_id", keys[start, chunk], true)
+      rows = part.owner_rows__assoc("taggings", "post_id", "taggings")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += chunk
+    end
+    i = 0
+    while i < records.size
+      records[i].freed_tags_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("freed_tags")
+    TagRelation.new("tags").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
   def preload_last_tag__assoc(records, step)
     keys = Array.new(0) { 0 }
     loaded = Array.new(0) { Tag.new }
@@ -1888,6 +2004,7 @@ class Post < ApplicationRecord
     @here_or_by_preloaded = nil
     @hidden_preloaded = nil
     @kind_reviews_preloaded = nil
+    @rude_reviews_preloaded = nil
     @top_loaded = false
     @top_record = nil
     @hidden_one_loaded = false
@@ -1904,6 +2021,7 @@ class Post < ApplicationRecord
     @other_tags_preloaded = nil
     @every_tag_preloaded = nil
     @any_tags_preloaded = nil
+    @freed_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
     @busy__nested = false
@@ -1947,6 +2065,10 @@ class Post < ApplicationRecord
     @any_tags__ids_replace = false
     @any_tags__ids_undone = nil
     @any_tags__ids_undone_replace = false
+    @freed_tags__ids_pending = Array.new(0) { 0 }
+    @freed_tags__ids_replace = false
+    @freed_tags__ids_undone = nil
+    @freed_tags__ids_undone_replace = false
     @likers__ids_pending = Array.new(0) { 0 }
     @likers__ids_replace = false
     @likers__ids_undone = nil
@@ -1986,6 +2108,7 @@ class Post < ApplicationRecord
     @here_or_by_preloaded = nil
     @hidden_preloaded = nil
     @kind_reviews_preloaded = nil
+    @rude_reviews_preloaded = nil
     @top_loaded = false
     @top_record = nil
     @hidden_one_loaded = false
@@ -2002,6 +2125,7 @@ class Post < ApplicationRecord
     @other_tags_preloaded = nil
     @every_tag_preloaded = nil
     @any_tags_preloaded = nil
+    @freed_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
     @busy__nested = false
@@ -2045,6 +2169,10 @@ class Post < ApplicationRecord
     @any_tags__ids_replace = false
     @any_tags__ids_undone = nil
     @any_tags__ids_undone_replace = false
+    @freed_tags__ids_pending = Array.new(0) { 0 }
+    @freed_tags__ids_replace = false
+    @freed_tags__ids_undone = nil
+    @freed_tags__ids_undone_replace = false
     @likers__ids_pending = Array.new(0) { 0 }
     @likers__ids_replace = false
     @likers__ids_undone = nil
@@ -2104,6 +2232,7 @@ class Post < ApplicationRecord
     when :other_tag_ids then assign_other_tag_ids__assoc(value)
     when :every_tag_ids then assign_every_tag_ids__assoc(value)
     when :any_tag_ids then assign_any_tag_ids__assoc(value)
+    when :freed_tag_ids then assign_freed_tag_ids__assoc(value)
     when :liker_ids then assign_liker_ids__assoc(value)
     else unknown_attribute__write!(name)
     end
@@ -2598,6 +2727,20 @@ class Post < ApplicationRecord
     nil
   end
 
+  def rude_reviews
+    rel = ReviewRelation.new("reviews").where(post_id: @id)
+    rel.association_owner!(self, "rude_reviews", false)
+    rel = rel.scoped__assoc(ReviewRelation.new("reviews").rude_reviews_of_post__assoc)
+    return rel if @rude_reviews_preloaded.nil?
+
+    rel.preloaded(@rude_reviews_preloaded)
+  end
+
+  def rude_reviews_preload!(records)
+    @rude_reviews_preloaded = records
+    nil
+  end
+
   def top
     return @top_record if @top_loaded
 
@@ -2795,6 +2938,20 @@ class Post < ApplicationRecord
     nil
   end
 
+  # has_many :freed_tags, through: :active_taggings, source: :tag (Tagging#tag)
+  def freed_tags
+    rel = PostRelation.through_freed_tags__assoc.owned__assoc("taggings", "taggings", "post_id", @id)
+    rel.association_owner!(self, "freed_tags", true)
+    return rel if @freed_tags_preloaded.nil?
+
+    rel.preloaded(@freed_tags_preloaded)
+  end
+
+  def freed_tags_preload!(records)
+    @freed_tags_preloaded = records
+    nil
+  end
+
   # has_many :last_tag, through: :taggings, source: :tag (Tagging#tag)
   def last_tag
     rel = PostRelation.through_last_tag__assoc.owned__assoc("taggings", "taggings", "post_id", @id)
@@ -2836,6 +2993,10 @@ class Post < ApplicationRecord
       rel = ReviewRelation.new("reviews").where(post_id: @id).scoped__assoc(ReviewRelation.new("reviews").kind_reviews_of_post__assoc)
       rel.loaded_before__assoc(@kind_reviews_preloaded) unless @kind_reviews_preloaded.nil?
       rel.destroy_dependent__assoc("post_id")
+    when "rude_reviews"
+      rel = @rude_reviews_preloaded.nil? ? ReviewRelation.new("reviews").where(post_id: @id).scoped__assoc(ReviewRelation.new("reviews").rude_reviews_of_post__assoc) : ReviewRelation.new("reviews").scoped__assoc(ReviewRelation.new("reviews").rude_reviews_of_post__assoc).where(post_id: @id)
+      rel.loaded_before__assoc(@rude_reviews_preloaded) unless @rude_reviews_preloaded.nil?
+      rel.destroy_dependent__assoc("post_id")
     when "hidden_one"
       child = self.hidden_one
       child.delete_parent__assoc unless child.nil?
@@ -2862,6 +3023,7 @@ class Post < ApplicationRecord
     @here_or_by_preloaded = nil
     @hidden_preloaded = nil
     @kind_reviews_preloaded = nil
+    @rude_reviews_preloaded = nil
     @top_loaded = false
     @top_record = nil
     @hidden_one_loaded = false
@@ -2878,6 +3040,7 @@ class Post < ApplicationRecord
     @other_tags_preloaded = nil
     @every_tag_preloaded = nil
     @any_tags_preloaded = nil
+    @freed_tags_preloaded = nil
     @last_tag_preloaded = nil
     @likers_preloaded = nil
     nil
@@ -2903,6 +3066,7 @@ class Post < ApplicationRecord
     when :here_or_by then self.here_or_by.to_a
     when :hidden then self.hidden.to_a
     when :kind_reviews then self.kind_reviews.to_a
+    when :rude_reviews then self.rude_reviews.to_a
     when :top then self.top
     when :hidden_one then self.hidden_one
     when :taggings then self.taggings.to_a
@@ -2917,6 +3081,7 @@ class Post < ApplicationRecord
     when :other_tags then self.other_tags.to_a
     when :every_tag then self.every_tag.to_a
     when :any_tags then self.any_tags.to_a
+    when :freed_tags then self.freed_tags.to_a
     when :last_tag then self.last_tag
     when :likers then self.likers.to_a
     else nil
@@ -2928,7 +3093,7 @@ class Post < ApplicationRecord
   def attribute_or_method?(name)
     case name
     when :id, :title, :user_id, :least, :comments_count then true
-    when :kept_comments, :user, :active_user, :comments, :latest, :shown, :best, :first_two, :good, :by_active, :with_users, :either, :quoted, :here_or_by, :hidden, :kind_reviews, :top, :hidden_one, :taggings, :active_taggings, :likes, :tags, :active_tags, :shown_tags, :named_tags, :placed_tags, :once_tags, :other_tags, :every_tag, :any_tags, :last_tag, :likers then true
+    when :kept_comments, :user, :active_user, :comments, :latest, :shown, :best, :first_two, :good, :by_active, :with_users, :either, :quoted, :here_or_by, :hidden, :kind_reviews, :rude_reviews, :top, :hidden_one, :taggings, :active_taggings, :likes, :tags, :active_tags, :shown_tags, :named_tags, :placed_tags, :once_tags, :other_tags, :every_tag, :any_tags, :freed_tags, :last_tag, :likers then true
     else false
     end
   end
@@ -3069,6 +3234,8 @@ class Post < ApplicationRecord
   def hidden_ids = self.hidden.ids
 
   def kind_review_ids = self.kind_reviews.ids
+
+  def rude_review_ids = self.rude_reviews.ids
 
   def tagging_ids = self.taggings.ids
 
@@ -3496,6 +3663,54 @@ class Post < ApplicationRecord
     nil
   end
 
+  def freed_tag_ids
+    return @freed_tags__ids_pending.dup if @id == 0 || @freed_tags__ids_replace
+
+    self.freed_tags.ids
+  end
+
+  def freed_tag_ids=(value)
+    assign_freed_tag_ids__assoc(value)
+  end
+
+  def assign_freed_tag_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @freed_tags__ids_pending = wanted
+      @freed_tags__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_freed_tags__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_freed_tags__assoc(wanted) }
+    end
+    nil
+  end
+
+  def middle_freed_tags__assoc
+    TaggingRelation.new("taggings").scoped__assoc(TaggingRelation.new("taggings").active_taggings_of_post__assoc).where(post_id: @id)
+      .where(TagRelation.new("tags").freed_tags_of_post__assoc.middle_values__assoc("taggings"))
+  end
+
+  def replace_freed_tags__assoc(wanted)
+    @freed_tags_preloaded = nil
+    current = self.freed_tags.ids
+    gone = current.select { |x| !wanted.include?(x) }
+    middle_freed_tags__assoc.where(tag_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_freed_tags__assoc(x) unless current.include?(x) }
+    @freed_tags_preloaded = nil
+    nil
+  end
+
+  def add_freed_tags__assoc(id)
+    row = middle_freed_tags__assoc.build
+    row.write_attribute(:tag_id, id)
+    row.save!
+    @freed_tags_preloaded = nil
+    nil
+  end
+
   def liker_ids
     return @likers__ids_pending.dup if @id == 0 || @likers__ids_replace
 
@@ -3598,6 +3813,12 @@ class Post < ApplicationRecord
       else
         add_any_tags__assoc(id)
       end
+    when "freed_tags"
+      if @id == 0
+        @freed_tags__ids_pending << id unless @freed_tags__ids_pending.include?(id)
+      else
+        add_freed_tags__assoc(id)
+      end
     when "likers"
       if @id == 0
         @likers__ids_pending << id unless @likers__ids_pending.include?(id)
@@ -3654,6 +3875,9 @@ class Post < ApplicationRecord
     when "kind_reviews"
       ReviewRelation.new("reviews").where(post_id: @id).where(id: id).destroy_all
       @kind_reviews_preloaded = nil
+    when "rude_reviews"
+      ReviewRelation.new("reviews").where(post_id: @id).scoped__assoc(ReviewRelation.new("reviews").rude_reviews_of_post__assoc).where(id: id).destroy_all
+      @rude_reviews_preloaded = nil
     when "taggings"
       TaggingRelation.new("taggings").where(post_id: @id).where(id: id).update_all(post_id: nil)
       @taggings_preloaded = nil
@@ -3726,6 +3950,13 @@ class Post < ApplicationRecord
         middle_any_tags__assoc.where(tag_id: id).delete_all
       end
       @any_tags_preloaded = nil
+    when "freed_tags"
+      if @id == 0
+        @freed_tags__ids_pending.delete(id)
+      else
+        middle_freed_tags__assoc.where(tag_id: id).delete_all
+      end
+      @freed_tags_preloaded = nil
     when "likers"
       if @id == 0
         @likers__ids_pending.delete(id)
@@ -3740,7 +3971,7 @@ class Post < ApplicationRecord
   end
 
   def collections_pending__assoc?
-    @tags__ids_replace || !@tags__ids_pending.empty? || @active_tags__ids_replace || !@active_tags__ids_pending.empty? || @shown_tags__ids_replace || !@shown_tags__ids_pending.empty? || @named_tags__ids_replace || !@named_tags__ids_pending.empty? || @placed_tags__ids_replace || !@placed_tags__ids_pending.empty? || @once_tags__ids_replace || !@once_tags__ids_pending.empty? || @other_tags__ids_replace || !@other_tags__ids_pending.empty? || @every_tag__ids_replace || !@every_tag__ids_pending.empty? || @any_tags__ids_replace || !@any_tags__ids_pending.empty? || @likers__ids_replace || !@likers__ids_pending.empty?
+    @tags__ids_replace || !@tags__ids_pending.empty? || @active_tags__ids_replace || !@active_tags__ids_pending.empty? || @shown_tags__ids_replace || !@shown_tags__ids_pending.empty? || @named_tags__ids_replace || !@named_tags__ids_pending.empty? || @placed_tags__ids_replace || !@placed_tags__ids_pending.empty? || @once_tags__ids_replace || !@once_tags__ids_pending.empty? || @other_tags__ids_replace || !@other_tags__ids_pending.empty? || @every_tag__ids_replace || !@every_tag__ids_pending.empty? || @any_tags__ids_replace || !@any_tags__ids_pending.empty? || @freed_tags__ids_replace || !@freed_tags__ids_pending.empty? || @likers__ids_replace || !@likers__ids_pending.empty?
   end
 
   def save_collections__assoc
@@ -3843,6 +4074,17 @@ class Post < ApplicationRecord
     end
     @any_tags__ids_pending = Array.new(0) { 0 }
     @any_tags__ids_replace = false
+    if @freed_tags__ids_replace
+      replace_freed_tags__assoc(@freed_tags__ids_pending)
+    else
+      @freed_tags__ids_pending.each { |x| add_freed_tags__assoc(x) }
+    end
+    if tracked__transaction?
+      @freed_tags__ids_undone = @freed_tags__ids_undone.nil? ? @freed_tags__ids_pending : @freed_tags__ids_undone + @freed_tags__ids_pending
+      @freed_tags__ids_undone_replace = true if @freed_tags__ids_replace
+    end
+    @freed_tags__ids_pending = Array.new(0) { 0 }
+    @freed_tags__ids_replace = false
     if @likers__ids_replace
       replace_likers__assoc(@likers__ids_pending)
     else
@@ -3912,6 +4154,12 @@ class Post < ApplicationRecord
     end
     @any_tags__ids_undone = nil
     @any_tags__ids_undone_replace = false
+    unless @freed_tags__ids_undone.nil?
+      @freed_tags__ids_pending = @freed_tags__ids_undone + @freed_tags__ids_pending unless committed
+      @freed_tags__ids_replace = true if @freed_tags__ids_undone_replace && !committed
+    end
+    @freed_tags__ids_undone = nil
+    @freed_tags__ids_undone_replace = false
     unless @likers__ids_undone.nil?
       @likers__ids_pending = @likers__ids_undone + @likers__ids_pending unless committed
       @likers__ids_replace = true if @likers__ids_undone_replace && !committed

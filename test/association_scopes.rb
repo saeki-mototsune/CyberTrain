@@ -263,6 +263,16 @@ test "dependent: takes the records of the scope, and delete one of them" do
                Comment.order(:id).to_a.map { |c| [c.body, c.post_id.nil? ? nil : 2] }
 end
 
+test "dependent: destroys what includes loaded when the scope unscopes the owner's key" do
+  a = seed
+  ann = User.first!
+  2.times { |i| Review.create!(user_id: ann.id, post_id: posts[i].id, body: "rude") }
+  assert Post.includes(:rude_reviews).find(a.id).destroy
+  assert_equal [posts[0].id], Review.all.to_a.map { |review| review.post_id }
+  assert posts[1].destroy
+  assert_equal 0, Review.count
+end
+
 test "a counter_cache: counts all of the owner's records" do
   a = seed
   assert_equal [4, 1], [Post.find(a.id).comments_count, Post.find(a.id).best.size]

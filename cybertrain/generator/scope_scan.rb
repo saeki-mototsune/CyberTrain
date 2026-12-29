@@ -148,7 +148,7 @@ module Cybertrain
         given = names_of(info.params)
         tokens.token_words.each_index.any? do |k|
           next false unless tokens.word(k) == name
-          next tokens.keyword?(k) unless tokens.word(k - 1) == "."
+          next tokens.keyword?(k) && !given.include?(name) unless tokens.word(k - 1) == "."
 
           k -= 2 while k > 1 && tokens.word(k - 1) == "."
           !given.include?(tokens.word(k))

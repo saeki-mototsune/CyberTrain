@@ -574,8 +574,8 @@ module Cybertrain
     # itself, without a query, also after `includes`, `build`, `create` and
     # `<<`. The {.belongs_to} that leads back is found as Rails finds it:
     # by this model's name (or `as:`) and the same key, when neither line
-    # has a `foreign_key:` and the belongs_to no scope. `inverse_of:` names it otherwise, and
-    # `inverse_of: false` turns it off.
+    # has a `foreign_key:` and the belongs_to no scope. `inverse_of:` names
+    # it otherwise, and `inverse_of: false` turns it off.
     #
     # A lambda after the name is the scope of the association, a query on the
     # children: `has_many :latest, -> { order(id: :desc) }, class_name:

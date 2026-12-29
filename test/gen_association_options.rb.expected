@@ -14,4 +14,4 @@ ok   the checked-in gen of gen_association_callbacks matches the emitters (fixtu
 ok   what a default:, a dependent: and an after_initialize generate
 ok   an association is a callback of its concern with dependent: or default: alone
 ok   a line without the options generates what it did
-16 tests, 135 assertions, 0 failures
+16 tests, 136 assertions, 0 failures

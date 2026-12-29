@@ -320,9 +320,10 @@ module Cybertrain
       end
 
       # The lines of join_branch for a through: its way is joined apart from
-      # the other associations' joins (Relation.add_way__assoc). The last join gets the conditions of its
-      # own scope; with a source_type:, whose source cannot be joined by its
-      # name, the type is a condition of the join of the table that has it.
+      # the other associations' joins (Relation.add_way__assoc). The last join
+      # gets the conditions of its own scope; with a source_type:, whose
+      # source cannot be joined by its name, the type is a condition of the
+      # join of the table that has it.
       def self.through_join(model, table, plan)
         return "      #{owner_scope_refused(model, plan)}\n" if plan.owner_scoped__assoc?
 
@@ -1121,13 +1122,15 @@ module Cybertrain
       def self.destroy_children(plan, rows)
         return on_one_child(plan, "destroy_one__assoc(\"#{plan.foreign_key}\")") if plan.kind == :has_one
 
+        held = "@#{plan.name}_preloaded"
+        # Rails destroys what is loaded, and includes loaded by the key.
+        rows = "#{held}.nil? ? #{rows} : #{children_of_key(plan)}" if plan.scope_unscopes?
         src = +"      rel = #{rows}\n"
         back = plan.inverse_belongs_to
         unless back == ""
           src << "      rel.association_owner!(self, \"#{plan.name}\", false)\n"
           src << "      rel.association_inverse!(\"#{back}\")\n"
         end
-        held = "@#{plan.name}_preloaded"
         src << "      rel.loaded_before__assoc(#{held}) unless #{held}.nil?\n"
         src << "      rel.destroy_dependent__assoc(\"#{plan.foreign_key}\")\n"
       end

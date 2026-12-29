@@ -233,6 +233,7 @@ test "a scope gen cannot run is refused" do
   assert_equal "has_many :comments: gen does not read create_with in a scope; give the values where the record is built",
                line_error("has_many :comments, -> { create_with(a: 1) }")
   assert_equal :has_many, read_line("has_many :comments, ->(post) { where(readonly: post.group.readonly) }").kind
+  assert_equal :has_many, read_line("has_many :comments, ->(readonly) { where(user_id: readonly.id) }").kind
   assert_equal "has_many :comments: the scope takes nothing or the record itself: ->(owner) { ... }",
                line_error("has_many :comments, ->(a, b) { where(a: b) }")
   assert_equal "belongs_to :about: a scope is not read with polymorphic: true; write it as a scope of each parent",

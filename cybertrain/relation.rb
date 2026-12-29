@@ -101,6 +101,8 @@ module Cybertrain
       @unscoped_parts = NO_TEXTS
       # The tables on the way of a through (join_step__assoc).
       @way_tables = NO_TEXTS
+      # Whether its scope unscoped a condition of a table on the way.
+      @way_unscoped = false
       # eager_load: the records are read each once, whatever the joins
       # (repeats_records__order?); and what it added, for unscope: its JOIN
       # clauses, which start with a space, and its includes paths.

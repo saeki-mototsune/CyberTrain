@@ -15,5 +15,6 @@ ok   an association with a scope finds its inverse
 ok   a scope that unscopes the owner's key reads the records of others; includes those with the key
 ok   a required belongs_to with a scope asks for a parent that the scope shows, when the key changes
 ok   dependent: takes the records of the scope, and delete one of them
+ok   dependent: destroys what includes loaded when the scope unscopes the owner's key
 ok   a counter_cache: counts all of the owner's records
-18 tests, 92 assertions, 0 failures
+19 tests, 96 assertions, 0 failures

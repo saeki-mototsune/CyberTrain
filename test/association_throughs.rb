@@ -176,8 +176,7 @@ test "source_type: reads one model of a polymorphic source" do
   assert_equal ["ann", "ann", "ann", "bob"], User.joins(:liked_posts).order(:id).pluck_str(:name)
   # The type is asked of the likes: cid's one of a comment leaves him in.
   assert_equal ["cid"], User.where.missing(:liked_posts).pluck_str(:name)
-  assert_equal "joins: likes is already in the query, on the way of User#liked_posts: name the association of likes " \
-               "before it", assert_raises("ArgumentError") { User.joins(:liked_posts, :likes) }
+  assert_equal again("likes", "User#liked_posts"), assert_raises("ArgumentError") { User.joins(:liked_posts, :likes) }
 end
 
 test "eager_load gives a record of a through once, at any depth and beside includes" do
@@ -191,6 +190,12 @@ test "eager_load gives a record of a through once, at any depth and beside inclu
   assert_equal 4, User.includes(posts: :tags).order(:id).first!.posts.first!.tags.size
 end
 
+# The message for an association of a table that a through brought.
+def again(table, through)
+  "joins: #{table} is already in the query, on the way of #{through}: leave the join out, conditions may name " \
+    "#{table}, or write the way itself as one nested join, joins(#{table}: ...)"
+end
+
 test "joins of a through shares no join: the table between has an alias where the query has it" do
   seed
   assert_equal ["a", "b", "c"], titled(Post.joins(:taggings, :tags).where(taggings: { active: false }))
@@ -200,11 +205,24 @@ test "joins of a through shares no join: the table between has an alias where th
   # As in Rails a LEFT OUTER JOIN is shared.
   assert_equal [9, 9], [Post.left_joins(:taggings, :tags).count, Post.left_joins(:tags, :taggings).count]
   assert_equal ["a", "c"], titled(Post.eager_load(:taggings, :tags).where(tags: { name: "x" }))
-  assert_equal "joins: taggings is already in the query, on the way of Post#tags: name the association of taggings " \
-               "before it", assert_raises("ArgumentError") { Post.joins(:tags, :taggings) }
+  assert_equal again("taggings", "Post#tags"), assert_raises("ArgumentError") { Post.joins(:tags, :taggings) }
   # Rails means the first of the two by a name in the scope.
   assert_raises("ArgumentError") { Post.joins(:taggings, :placed_tags) }
   assert_raises("ArgumentError") { Post.joins(:any_tags) }
+end
+
+test "a table that a LEFT OUTER JOIN brought is not joined again by a through" do
+  a = seed
+  # Rails joins the through first, so that its taggings has the name and the
+  # left one the alias.
+  text = "joins: taggings is already in the query by a LEFT OUTER JOIN, and is on the way of Post#tags, whose join a " \
+         "condition on taggings would mean; leave one of the two out"
+  assert_equal text, assert_raises("ArgumentError") { Post.left_joins(:taggings).joins(:tags) }
+  assert_equal text, assert_raises("ArgumentError") { Post.eager_load(:taggings).joins(:tags) }
+  assert_equal text, assert_raises("ArgumentError") { Post.where.missing(:taggings).joins(:tags) }
+  assert_equal text.sub("Post#tags", "User#comments_on").gsub("taggings", "posts"),
+               assert_raises("ArgumentError") { User.left_joins(:posts).joins(:comments_on) }
+  assert_equal ["a"], titled(Post.joins(:taggings).left_joins(:tags).where(taggings: { place: 1 }).where(id: a.id))
 end
 
 test "a scope that unscopes the owner's key, or a condition of the source's scope" do
@@ -213,6 +231,15 @@ test "a scope that unscopes the owner's key, or a condition of the source's scop
   assert_equal "a x x y", sorted(a.any_tags)
   assert_equal "a x x y", sorted(Post.includes(:every_tag).find(a.id).every_tag)
   assert_equal "", sorted(Post.new(title: "n").every_tag)
+end
+
+test "includes refuses a scope that unscopes a condition of the association between" do
+  a = seed
+  assert_equal "a x x y", sorted(a.freed_tags)
+  text = "includes: the scope of freed_tags unscopes a condition of the association it goes through, which Rails' " \
+         "includes keeps and its reader does not; read freed_tags of each record"
+  assert_equal text, assert_raises("ArgumentError") { Post.includes(:freed_tags).to_a }
+  assert_equal text, assert_raises("ArgumentError") { Post.eager_load(:freed_tags).to_a }
 end
 
 test "a scope on the way that names its table raises where the way has it twice" do

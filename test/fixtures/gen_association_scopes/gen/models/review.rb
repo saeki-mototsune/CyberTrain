@@ -179,6 +179,7 @@ class ReviewRelation < Cybertrain::Relation
   end
 
   def kind_reviews_of_post__assoc = (where(body: "kind"))
+  def rude_reviews_of_post__assoc = (unscope(where: :post_id).where(body: "rude"))
 end
 Cybertrain::Relation.model_table__where("reviews", ReviewRelation.new("reviews"))
 

@@ -80,10 +80,14 @@ module Cybertrain
       create_with_attrs.reject { |k, v| @scope_values.key?(k) && @scope_values[k] == v && !@owner_keys.key?(k) }
     end
 
-    # Refuses to load a scope with a limit or an offset for several records
-    # at once.
+    # Refuses to load for several records at once a scope with a limit or an
+    # offset, or a through whose own scope takes a condition off on its way.
     # @api private
     def check_preload__assoc(name)
+      if @way_unscoped
+        raise ArgumentError, "includes: the scope of #{name} unscopes a condition of the association it goes " \
+                             "through, which Rails' includes keeps and its reader does not; read #{name} of each record"
+      end
       return nil unless @limit >= 0 || @offset > 0
 
       raise ArgumentError, "includes: the scope of #{name} has a limit or an offset, which one query for several " \
@@ -140,7 +144,9 @@ module Cybertrain
     # not its limit.
     # @api private
     def take_step_scope__assoc(scope, as)
+      before = scope.condition_sql
       take_parts__assoc(scope)
+      @way_unscoped = true unless scope.condition_sql == before
       scope.give_step_scope__assoc(self, as)
     end
 
@@ -263,6 +269,7 @@ module Cybertrain
           if tables.include?(table) || names.include?(table)
             Relation.refuse_join__rewrite(table) if last
 
+            Relation.refuse_outer__assoc(name, joins, tables, table) unless outer
             as = Relation.free_name__assoc("#{table}_#{name.split("#").last}", tables + passed + names)
             list = Relation.renamed_joins__assoc(list, i, table, as)
             table = as
@@ -279,16 +286,27 @@ module Cybertrain
       nil
     end
 
-    # A table that a through brought is no other association's: that one goes
-    # first, and the through gives it an alias.
+    # Rails puts the INNER JOINs first: the through's join then has the
+    # table's name, and the LEFT OUTER JOIN that is here already the alias.
+    def self.refuse_outer__assoc(name, joins, tables, table)
+      at = tables.index(table).to_i - 1
+      return nil if at < 0 || !joins[at].start_with?(" LEFT OUTER JOIN ")
+
+      raise ArgumentError, "joins: #{table} is already in the query by a LEFT OUTER JOIN, and is on the way of " \
+                           "#{name}, whose join a condition on #{table} would mean; leave one of the two out"
+    end
+
+    # A table that a through brought is no other association's: Rails joins it
+    # again, and a condition on it is about the through's.
     def self.refuse_way__assoc(joins, table)
       way = joins.find { |join| join.include?(":#{table}*/ ") }
       return nil if way.nil?
 
       at = way.index("/*").to_i + 2
       through = way[at, way.index(":#{table}*/ ").to_i - at].to_s
-      raise ArgumentError, "joins: #{table} is already in the query, on the way of #{through}: name the association of " \
-                           "#{table} before it"
+      raise ArgumentError, "joins: #{table} is already in the query, on the way of #{through}: leave the join out, " \
+                           "conditions may name #{table}, or write the way itself as one nested join, " \
+                           "joins(#{table}: ...)"
     end
 
     def self.free_name__assoc(name, taken)

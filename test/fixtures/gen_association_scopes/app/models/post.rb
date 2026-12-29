@@ -25,6 +25,7 @@ class Post < ApplicationRecord
   has_many :hidden, -> { hidden }, class_name: "Comment", dependent: :nullify
 
   has_many :kind_reviews, -> { where(body: "kind") }, class_name: "Review", dependent: :destroy
+  has_many :rude_reviews, -> { unscope(where: :post_id).where(body: "rude") }, class_name: "Review", dependent: :destroy
 
   has_one :top, -> { order(stars: :desc) }, class_name: "Comment"
   has_one :hidden_one, -> { hidden }, class_name: "Comment", dependent: :delete
@@ -40,6 +41,7 @@ class Post < ApplicationRecord
   has_many :other_tags, ->(post) { where.not(name: post.title) }, through: :taggings, source: :tag
   has_many :every_tag, -> { unscope(where: :post_id) }, through: :taggings, source: :tag
   has_many :any_tags, -> { unscope(where: :hidden) }, through: :taggings, source: :shown_tag
+  has_many :freed_tags, -> { unscope(where: :active) }, through: :active_taggings, source: :tag
   has_one :last_tag, -> { order(name: :desc) }, through: :taggings, source: :tag
 
   has_many :likes, as: :likeable
