@@ -46,6 +46,12 @@ a route for some environments:
 get "/styleguide", to: "pages#styleguide" if Rails.env.development?
 ```
 
+Anything else that the file reads is read by gen, so it is the value of the
+machine that builds, and the text of it stands in `gen/routes.rb`: with
+`constraints(host: ENV.fetch("ADMIN_HOST"))` or `unless ENV["LOCKED"]` the
+server's own variable changes nothing. A lambda asks the server:
+`constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`.
+
 `namespace :admin` prefixes the paths with `/admin` and the helpers with
 `admin_` (`admin_articles_path`, `admin_article_path(article)`), and its
 controllers are `Admin::ArticlesController` in

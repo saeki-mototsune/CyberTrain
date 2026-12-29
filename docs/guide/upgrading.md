@@ -598,6 +598,13 @@ else now. Run `cybertrain gen` after the move and read each line that starts wit
   `constraints(Level.new(low: 3))` reaches the server with its arguments, which it
   lost. gen refuses `constraints(LEVEL)` and `constraints(level)`: put the
   `Level.new` there.
+- **Such an object needs a `ruby` where the application is built.** With
+  arguments in the call, `constraints(Level.new(low: 3))`, `cybertrain build`
+  runs gen under Ruby, as it does for a lambda and for a block of `redirect` or
+  `direct` with arguments, and stops without one. Put `ruby` 3.2 or later on the
+  PATH of the machine or the Docker stage that builds; the Dockerfile of a new
+  application has one. `Level.new` without arguments needs none, and neither does
+  the built binary.
 - **`constraints(id: ...)` in the block of `resources` holds for `:post_id` of the
   nested routes too.** An inner constraint replaces the outer one of its name;
   both held. `jobs_page` takes the constraints around it.

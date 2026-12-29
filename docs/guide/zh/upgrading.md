@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 8b84069920f128be8241c290e02ebd2ddad9d3d801304b137f57135b6ebcab73
+source_sha256: fcf98ccc684fe93cca8da65f3e840eb14ef3ac960d5f28fa5b930363ad81fe10
 ---
 # 升级
 
@@ -301,6 +301,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 <!-- list: points -->
 - **约束会越过它能匹配的 "/" 或 "."。** 带有 `constraints: { id: /[^.]+/ }` 的 `/posts/:id` 会先于写在下面的路由取走 `/posts/1/edit`；`/.+/` 会取走扩展名。只要一个段且不含扩展名时，请写 `/[^\/.]+/`。
 - **约束的对象要写在调用中。** `constraints(Level.new(low: 3))` 会连同参数一起到达服务器，以前参数会丢失。gen 拒绝 `constraints(LEVEL)` 和 `constraints(level)`：请把 `Level.new` 写在那里。
+- **这样的对象要求构建应用的地方有 `ruby`。** 调用中带有参数时（`constraints(Level.new(low: 3))`），`cybertrain build` 用 Ruby 运行 gen，没有 Ruby 就会停止；lambda 以及带参数的 `redirect`、`direct` 块也是如此。请在进行构建的机器或 Docker 阶段的 PATH 中放入 `ruby` 3.2 或更高版本；新应用的 Dockerfile 已经包含它。不带参数的 `Level.new` 不需要，构建好的二进制文件也不需要。
 - **`resources` 块中的 `constraints(id: ...)` 对嵌套路由的 `:post_id` 也有效。** 内层的约束取代外层同名的约束，以前两者都有效。`jobs_page` 受它周围的约束限制。
 - **`member` 或 `collection` 块中的 `resources`** 位于 `/posts/:id/parts` 或 `/posts/parts`，辅助方法是 `parts_path`；以前是 `/posts/:post_id/parts` 和 `post_parts_path`。要保持原样，请把这一行移到块外。
 - **`delete :destroy, on: :collection` 是 `DELETE /posts`**，七个动作中任何一个用 Symbol 写时都是如此；以前是 `/posts/destroy`。用 String 则保持原来的路径：`delete "destroy", on: :collection`。

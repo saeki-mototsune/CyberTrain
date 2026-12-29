@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 118927857f49b95828883090e00544b6468f7fd813f2485242cbae3ae521645d
+source_sha256: c2db8a75e24ef195b7b2264cae183c87be783f525d965572c5b5e9773fc4f77c
 ---
 # 请求
 
@@ -31,6 +31,8 @@ end
 [:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
 get "/styleguide", to: "pages#styleguide" if Rails.env.development?
 ```
+
+文件读取的其他值都由 gen 读取，因此是构建机器上的值，并会写进 `gen/routes.rb`：使用 `constraints(host: ENV.fetch("ADMIN_HOST"))` 或 `unless ENV["LOCKED"]` 时，服务器自己的环境变量不起作用。lambda 则在服务器上读取：`constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`。
 
 `namespace :admin` 给路径加上 `/admin` 前缀，给辅助方法加上 `admin_` 前缀（`admin_articles_path`、`admin_article_path(article)`），它的控制器是 `app/controllers/admin/articles_controller.rb` 中的 `Admin::ArticlesController`，视图放在 `app/views/admin/articles/`。namespace 可以嵌套。命名空间中的控制器可以写成嵌套形式（`module Admin` / `class ArticlesController < ApplicationController`），也可以写成紧凑形式（在 `module Admin` 已存在时写 `class Admin::ArticlesController`）；扫描两种都能读。namespace 中的 `jobs_page` 会带上它的前缀。
 

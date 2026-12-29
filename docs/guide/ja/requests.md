@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 118927857f49b95828883090e00544b6468f7fd813f2485242cbae3ae521645d
+source_sha256: c2db8a75e24ef195b7b2264cae183c87be783f525d965572c5b5e9773fc4f77c
 ---
 # リクエスト
 
@@ -31,6 +31,8 @@ end
 [:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
 get "/styleguide", to: "pages#styleguide" if Rails.env.development?
 ```
+
+このファイルがほかに読む値は gen が読むので、ビルドするマシンの値になり、その値は `gen/routes.rb` に書き込まれます。`constraints(host: ENV.fetch("ADMIN_HOST"))` や `unless ENV["LOCKED"]` では、サーバーの環境変数を変えても何も変わりません。サーバーの値を使うのはラムダです：`constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`。
 
 `namespace :admin` はパスの前に `/admin` を、ヘルパーの前に `admin_` を付けます（`admin_articles_path`、`admin_article_path(article)`）。コントローラーは `app/controllers/admin/articles_controller.rb` の `Admin::ArticlesController` で、ビューは `app/views/admin/articles/` に置きます。namespace は入れ子にできます。namespace の中のコントローラーは、入れ子（`module Admin` / `class ArticlesController < ApplicationController`）でも、短縮形（`module Admin` がすでにあれば `class Admin::ArticlesController`）でも書けます。スキャンはどちらも読みます。namespace の中の `jobs_page` はそのプレフィックスを受け継ぎます。
 

@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 8b84069920f128be8241c290e02ebd2ddad9d3d801304b137f57135b6ebcab73
+source_sha256: fcf98ccc684fe93cca8da65f3e840eb14ef3ac960d5f28fa5b930363ad81fe10
 ---
 # Обновление
 
@@ -322,6 +322,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 <!-- list: points -->
 - **Ограничение продолжается за "/" и ".", если их берёт.** С `constraints: { id: /[^.]+/ }` маршрут `/posts/:id` забирает `/posts/1/edit` раньше маршрута, стоящего ниже, а `/.+/` забирает расширение. Для одного сегмента без расширения пишите `/[^\/.]+/`.
 - **Объект ограничения пишется в вызове.** `constraints(Level.new(low: 3))` доходит до сервера вместе с аргументами, которые раньше терялись. `constraints(LEVEL)` и `constraints(level)` gen отклоняет: поставьте туда `Level.new`.
+- **Такому объекту нужен `ruby` там, где собирается приложение.** Когда в вызове есть аргументы, `constraints(Level.new(low: 3))`, `cybertrain build` выполняет gen на Ruby, как и для лямбды и для блока `redirect` или `direct` с аргументами, а без Ruby останавливается. Добавьте `ruby` 3.2 или новее в PATH машины или стадии Docker, где идёт сборка; в Dockerfile нового приложения он есть. `Level.new` без аргументов его не требует, собранный бинарник — тоже.
 - **`constraints(id: ...)` в блоке `resources` действует и на `:post_id` вложенных маршрутов.** Внутреннее ограничение заменяет внешнее с тем же именем; раньше действовали оба. `jobs_page` подчиняется ограничениям вокруг него.
 - **`resources` в блоке `member` или `collection`** находится по адресу `/posts/:id/parts` или `/posts/parts`, с хелпером `parts_path`; раньше это были `/posts/:post_id/parts` и `post_parts_path`. Чтобы сохранить прежнее, вынесите строку из блока.
 - **`delete :destroy, on: :collection` — это `DELETE /posts`**, и так же с любым из семи действий, заданным как Symbol; раньше был `/posts/destroy`. String сохраняет тот путь: `delete "destroy", on: :collection`.

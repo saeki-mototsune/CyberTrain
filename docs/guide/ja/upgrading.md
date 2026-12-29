@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 8b84069920f128be8241c290e02ebd2ddad9d3d801304b137f57135b6ebcab73
+source_sha256: fcf98ccc684fe93cca8da65f3e840eb14ef3ac960d5f28fa5b930363ad81fe10
 ---
 # アップグレード
 
@@ -301,6 +301,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 <!-- list: points -->
 - **制約は、それが取る "/" や "." を越えて続きます。** `constraints: { id: /[^.]+/ }` を付けた `/posts/:id` は、下に書いたルートより先に `/posts/1/edit` を取ります。`/.+/` は拡張子も取ります。拡張子を除いた 1 つのセグメントなら `/[^\/.]+/` と書きます。
 - **制約のオブジェクトは呼び出しの中に書きます。** `constraints(Level.new(low: 3))` は、以前は失われていた引数ごとサーバーに届きます。`constraints(LEVEL)` と `constraints(level)` は gen が拒否するので、`Level.new` をそこに書いてください。
+- **そのようなオブジェクトは、アプリケーションをビルドする場所に `ruby` を必要とします。** 呼び出しに引数があると（`constraints(Level.new(low: 3))`）、`cybertrain build` は gen を Ruby で実行し、Ruby がなければ止まります。ラムダや、引数を取る `redirect`・`direct` のブロックでも同じです。ビルドするマシンまたは Docker のステージの PATH に `ruby` 3.2 以降を置いてください。新しいアプリケーションの Dockerfile には入っています。引数のない `Level.new` と、ビルド済みのバイナリには必要ありません。
 - **`resources` のブロックの中の `constraints(id: ...)` は、入れ子のルートの `:post_id` にも効きます。** 内側の制約は同じ名前の外側の制約に取って代わります。以前は両方が効きました。`jobs_page` はまわりの制約を受けます。
 - **`member` や `collection` のブロックの中の `resources`** は `/posts/:id/parts` や `/posts/parts` になり、ヘルパーは `parts_path` です。以前は `/posts/:post_id/parts` と `post_parts_path` でした。前のままにするには、その行をブロックの外に出します。
 - **`delete :destroy, on: :collection` は `DELETE /posts` です。** Symbol で書いた 7 つのアクションはどれも同様です。以前は `/posts/destroy` でした。String なら前のパスのままです：`delete "destroy", on: :collection`。

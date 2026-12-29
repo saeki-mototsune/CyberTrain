@@ -6,4 +6,4 @@ ok   silent, and counted: files required by names that are not written, constant
 ok   silent: code that may do without the class
 ok   a pattern of an encoded path: a warning
 ok   silent: a pattern that also takes the decoded text, or asks for a percent sign
-8 tests, 32 assertions, 0 failures
+8 tests, 37 assertions, 0 failures

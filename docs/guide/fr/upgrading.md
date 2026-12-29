@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 8b84069920f128be8241c290e02ebd2ddad9d3d801304b137f57135b6ebcab73
+source_sha256: fcf98ccc684fe93cca8da65f3e840eb14ef3ac960d5f28fa5b930363ad81fe10
 ---
 # Mise à jour
 
@@ -325,6 +325,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 <!-- list: points -->
 - **Une contrainte continue au-delà d’un "/" ou d’un "." qu’elle prend.** Avec `constraints: { id: /[^.]+/ }`, `/posts/:id` prend `/posts/1/edit` avant une route tracée plus bas, et `/.+/` prend l’extension. Écrivez `/[^\/.]+/` pour un seul segment sans son extension.
 - **L’objet d’une contrainte s’écrit dans l’appel.** `constraints(Level.new(low: 3))` arrive au serveur avec ses arguments, qu’il perdait. gen refuse `constraints(LEVEL)` et `constraints(level)`&nbsp;: mettez-y le `Level.new`.
+- **Un tel objet demande un `ruby` là où l’application est construite.** Avec des arguments dans l’appel, `constraints(Level.new(low: 3))`, `cybertrain build` exécute gen avec Ruby, comme pour un lambda et pour un bloc de `redirect` ou de `direct` avec arguments, et s’arrête s’il n’y en a pas. Mettez `ruby` 3.2 ou plus récent dans le PATH de la machine ou de l’étape Docker qui construit&nbsp;; le Dockerfile d’une nouvelle application en a un. `Level.new` sans arguments n’en a pas besoin, le binaire construit non plus.
 - **`constraints(id: ...)` dans le bloc de `resources` vaut aussi pour le `:post_id` des routes imbriquées.** Une contrainte intérieure remplace l’extérieure du même nom&nbsp;; les deux valaient. `jobs_page` prend les contraintes qui l’entourent.
 - **`resources` dans un bloc `member` ou `collection`** se trouve à `/posts/:id/parts` ou à `/posts/parts`, avec `parts_path`&nbsp;; c’était `/posts/:post_id/parts`, avec `post_parts_path`. Pour le garder, sortez la ligne du bloc.
 - **`delete :destroy, on: :collection` est `DELETE /posts`**, comme chacune des sept actions donnée en Symbol&nbsp;; c’était `/posts/destroy`. La String garde ce chemin&nbsp;: `delete "destroy", on: :collection`.

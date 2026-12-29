@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 118927857f49b95828883090e00544b6468f7fd813f2485242cbae3ae521645d
+source_sha256: c2db8a75e24ef195b7b2264cae183c87be783f525d965572c5b5e9773fc4f77c
 ---
 # Requêtes
 
@@ -31,6 +31,8 @@ Le fichier est du Ruby&nbsp;: une boucle sur une liste trace donc une route pour
 [:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
 get "/styleguide", to: "pages#styleguide" if Rails.env.development?
 ```
+
+Tout ce que le fichier lit d’autre est lu par gen&nbsp;: c’est donc la valeur de la machine qui construit, et elle est écrite dans `gen/routes.rb`. Avec `constraints(host: ENV.fetch("ADMIN_HOST"))` ou `unless ENV["LOCKED"]`, la variable du serveur ne change rien. Une lambda interroge le serveur&nbsp;: `constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`.
 
 `namespace :admin` préfixe les chemins par `/admin` et les helpers par `admin_` (`admin_articles_path`, `admin_article_path(article)`), et ses contrôleurs sont `Admin::ArticlesController` dans `app/controllers/admin/articles_controller.rb`, avec leurs vues dans `app/views/admin/articles/`. Les namespaces s’imbriquent. Un contrôleur dans un namespace peut s’écrire en imbrication (`module Admin` / `class ArticlesController < ApplicationController`) ou sous la forme compacte (`class Admin::ArticlesController`, une fois `module Admin` défini)&nbsp;; l’analyse lit les deux. `jobs_page` dans un namespace prend son préfixe.
 

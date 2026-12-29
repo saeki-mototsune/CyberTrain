@@ -14,6 +14,8 @@ module Cybertrain
                    "a route that asks for `%XX`, where the path is compared decoded")
         ].freeze
         BLOCK = /\Aroute_block_(\d+)\b/
+        # What asks whether a constant is there.
+        ASKING = %i[const_defined? const_get const_source_location].freeze
 
         def self.run(app, findings)
           Run.new(app, findings).run
@@ -70,6 +72,8 @@ module Cybertrain
               when Prism::ConstantPathNode
                 next names << node.full_name.delete_prefix("::") if literal?(node)
               when Prism::CallNode
+                return [] if ASKING.include?(node.name)
+
                 number = [nil, "Gen::Routes"].include?(node.receiver&.slice) && node.name.to_s[BLOCK, 1]
                 body = number && @routes.closures[number.to_i - 1]
                 names.concat(constants(body.closure_body)) if body

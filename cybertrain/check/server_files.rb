@@ -10,6 +10,10 @@ module Cybertrain
       # (Gen::Manifest), whether or not gen/ is up to date.
       LOADED = %w[helpers components validators models jobs mailers controllers].freeze
       REQUIRES = %i[require require_relative load autoload].freeze
+      # What may call one of them by its name (`method(:require)`), and what
+      # runs text, where a require may stand too: Ruby can, Spinel cannot.
+      BY_NAME = %i[method instance_method public_send send __send__].freeze
+      TEXTS = %i[eval instance_eval class_eval module_eval].freeze
 
       # @return [Set<String>, nil] their paths in the application; nil where
       #   one of them requires a file by a name that is not written there
@@ -54,13 +58,24 @@ module Cybertrain
         pending = [source.tree]
         until pending.empty?
           node = pending.pop
-          required(node, file) if node.is_a?(Prism::CallNode) && REQUIRES.include?(node.name)
+          called(node, file) if node.is_a?(Prism::CallNode)
           pending.concat(node.compact_child_nodes)
         end
       end
 
+      def called(node, file)
+        first = node.arguments&.arguments&.first
+        case node.name
+        when *REQUIRES then required(node, file)
+        when *BY_NAME
+          word = first.unescaped.to_sym if first.is_a?(Prism::SymbolNode) || first.is_a?(Prism::StringNode)
+          throw :unread if REQUIRES.include?(word)
+        when *TEXTS then throw :unread if first
+        end
+      end
+
       def required(node, file)
-        return unless node.receiver.nil? || node.receiver.is_a?(Prism::ConstantReadNode)
+        return unless node.receiver.nil? || node.receiver.is_a?(Prism::ConstantReadNode) || node.receiver.slice == "::Kernel"
 
         given = node.arguments&.arguments.to_a[node.name == :autoload ? 1 : 0]
         # A method of the application's own by such a name.

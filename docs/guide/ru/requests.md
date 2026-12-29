@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 118927857f49b95828883090e00544b6468f7fd813f2485242cbae3ae521645d
+source_sha256: c2db8a75e24ef195b7b2264cae183c87be783f525d965572c5b5e9773fc4f77c
 ---
 # Запросы
 
@@ -31,6 +31,8 @@ end
 [:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
 get "/styleguide", to: "pages#styleguide" if Rails.env.development?
 ```
+
+Всё остальное, что читает этот файл, читает gen, поэтому это значение машины, где идёт сборка, и оно записывается в `gen/routes.rb`: при `constraints(host: ENV.fetch("ADMIN_HOST"))` или `unless ENV["LOCKED"]` переменная самого сервера ничего не меняет. Сервер спрашивает лямбда: `constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`.
 
 `namespace :admin` добавляет к путям префикс `/admin`, а к хелперам — `admin_` (`admin_articles_path`, `admin_article_path(article)`); его контроллеры — `Admin::ArticlesController` в `app/controllers/admin/articles_controller.rb`, их представления — в `app/views/admin/articles/`. Пространства имён вкладываются друг в друга. Контроллер в пространстве имён можно записать вложением (`module Admin` / `class ArticlesController < ApplicationController`) или в краткой форме (`class Admin::ArticlesController`, когда `module Admin` уже есть); сканер читает обе. `jobs_page` внутри пространства имён получает его префикс.
 

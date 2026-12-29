@@ -67,6 +67,7 @@ test "silent: a class the server requires, wherever it does" do
     "by way of another file" => blog(ASKED, config('require_relative "../lib/all"').merge("lib/all.rb" => "require_relative \"level\"\n")),
     "by the load path" => blog(ASKED, config('require "level"')),
     "autoload" => blog(ASKED, config("autoload :Level, \"./lib/level\"")),
+    "Kernel's" => blog(ASKED, config("::Kernel.require \"./lib/level\"")),
     "a controller" => blog(ASKED, "app/controllers/application_controller.rb" => ->(text) { "require_relative \"../../lib/level\"\n#{text}" }),
     "the program" => blog(ASKED, "bin/blog.rb" => ->(text) { text.sub("require_relative", "require_relative \"../lib/level\"\nrequire_relative") }),
     "a model" => blog('get "/a", to: "articles#index", constraints: ->(request) { Article.count > request.port }'),
@@ -78,6 +79,9 @@ end
 
 test "silent, and counted: files required by names that are not written, constants made by code" do
   { "computed" => blog(ASKED, config("Dir[\"./lib/*.rb\"].each { |file| require file }")),
+    "by the method" => blog(ASKED, config("Dir[\"./lib/*.rb\"].each(&method(:require))")),
+    "by the method's name" => blog(ASKED, config("Kernel.send(:require_relative, \"../lib/level\")")),
+    "as text" => blog(ASKED, config("eval(File.read(\"lib/level.rb\"))")),
     "const_set" => blog(ASKED, config("Object.const_set(:Level, Class.new)")),
     "a package" => blog(ASKED, "spin.toml" => ->(text) { "#{text}links = \"1.0\"\n" }) }.each do |what, app|
     assert_equal [what, [], true], [what, found(app), app.unjudged.positive?]
@@ -85,7 +89,10 @@ test "silent, and counted: files required by names that are not written, constan
 end
 
 test "silent: code that may do without the class" do
-  assert_equal [], found(blog('get "/a", to: "articles#index", constraints: ->(request) { defined?(Level) ? Level.new.matches?(request) : true }'))
+  ["defined?(Level) ? Level.new.matches?(request) : true",
+   "!Object.const_defined?(:Level) || Level.new.matches?(request)"].each do |code|
+    assert_equal [], found(blog("get \"/a\", to: \"articles#index\", constraints: ->(request) { #{code} }"))
+  end
 end
 
 test "a pattern of an encoded path: a warning" do
