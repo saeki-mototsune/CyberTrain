@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
+source_sha256: 83f592d04b3538584d03a5bbbd49c0cf6b11678426c9d6856e8974c65770640d
 ---
 # Mise à jour
 
@@ -465,7 +465,7 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`. Après le `select` de plusieurs colonnes, `distinct.count` lève une exception&nbsp;: écrivez `count(:all)`.
 - **`==` sur une relation compare les enregistrements**, dans leur ordre, avec ceux d’une autre relation ou d’un Array, et les charge. Il n’était vrai que pour le même objet&nbsp;: pour cela, écrivez `equal?`.
 - **`a.or(b)` lève une erreur quand b joint ce que a ne joint pas**, comme dans Rails. Les conditions de b s’appliquaient aux lignes de a sans la jointure. Écrivez les jointures des deux côtés.
-- **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
+- **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée, y compris celle que seul le `to_json` du modèle omet ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
 

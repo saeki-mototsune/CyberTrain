@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
+source_sha256: 83f592d04b3538584d03a5bbbd49c0cf6b11678426c9d6856e8974c65770640d
 ---
 # 升级
 
@@ -428,7 +428,7 @@ visible(articles)             # 不会被报告
 - **`select` 一列之后的 `count` 不计入该列为 NULL 的行**，带 `distinct` 时数的是不同的值。以前它数所有的行：要这个结果请写 `count(:all)`。`select` 多列之后的 `distinct.count` 会抛出异常：请写 `count(:all)`。
 - **relation 的 `==` 比较记录**：与另一个 relation 或 Array 比较记录及其顺序，并加载它们。以前只有同一个对象才为 true：要那样比较请写 `equal?`。
 - **b 连接了 a 没有连接的表时，`a.or(b)` 会抛出异常**，与 Rails 一样。以前会在没有该连接的情况下，把 b 的条件用于 a 的行。请在两边都写上连接。
-- **Hash 或 Array 中的记录或 relation 在 `to_json` 和 `JSON.generate` 时会抛出异常**：`{ article: @article }.to_json`。请写会将其写出的 `render json: { article: @article }`，或写 `{ article: @article.as_json }.to_json`，有不该显示的列时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
+- **Hash 或 Array 中的记录或 relation 在 `to_json` 和 `JSON.generate` 时会抛出异常**：`{ article: @article }.to_json`。请写会将其写出的 `render json: { article: @article }`，或写 `{ article: @article.as_json }.to_json`，有不该显示的列（包括只有模型自己的 `to_json` 才省略的列）时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
 - **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
 - **模板中 Hash 的 `select` 和 `reject` 保留原来的键**；以前每个键都变成 String。查找时（`counts[article.id]`），先按键的原样、再按其文本查找。
 

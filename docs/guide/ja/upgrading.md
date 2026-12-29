@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
+source_sha256: 83f592d04b3538584d03a5bbbd49c0cf6b11678426c9d6856e8974c65770640d
 ---
 # アップグレード
 
@@ -428,7 +428,7 @@ visible(articles)             # 報告されない
 - **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。複数のカラムの `select` のあとの `distinct.count` は例外になります。`count(:all)` と書いてください。
 - **リレーションの `==` はレコードを比べます。** 別のリレーションや Array と、レコードとその並びを比べ、そのために読み込みます。以前は同じオブジェクトのときだけ true でした：それには `equal?` と書いてください。
 - **`a.or(b)` は、a が結合していないものを b が結合していると例外になります。** Rails と同じです。以前は、b の条件を結合なしのまま a の行に当てていました。結合は両方に書いてください。
-- **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
+- **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラム（モデル自身の `to_json` だけが省いているものも含む）があれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
 - **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。
 

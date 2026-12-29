@@ -965,7 +965,7 @@ work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
   `JSON.generate`: `{ article: @article }.to_json`. Write
   `render json: { article: @article }`, which writes it, or
   `{ article: @article.as_json }.to_json`, with `only:` or `except:` where a column
-  must not be shown ([Formats and `respond_to`](requests.md#formats-and-respond_to)).
+  must not be shown, also one that only the model's own `to_json` leaves out ([Formats and `respond_to`](requests.md#formats-and-respond_to)).
 - **Two records of the same row are the same** as keys of a Hash and for `uniq`,
   `-`, `&` and `|`, as they were for `==`. Where each copy counts, write
   `uniq(&:object_id)` or `{}.compare_by_identity`.

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
+source_sha256: a6fdd79038fb6cd66cac2ffc9268607da34e517d2c705184235f53b0d972c806
 ---
 # 请求
 
@@ -235,7 +235,7 @@ render json: { messages: @messages, page: 1 }, except: :token
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 ```
 
-`{ messages: @messages }.to_json`、`[@message].to_json` 和 `JSON.generate` 中有记录或 relation 时会抛出 `ArgumentError`：选项传不到那里，`except:` 指名的列就会显示出来。请用 `render json:`，或写 `{ messages: @messages.as_json(except: :token) }.to_json`。
+`{ messages: @messages }.to_json`、`[@message].to_json` 和 `JSON.generate` 中有记录或 relation 时会抛出 `ArgumentError`：选项传不到那里，`except:` 指名的列就会显示出来。请用 `render json:`，或写 `{ messages: @messages.as_json(except: :token) }.to_json`。只有模型自己的 `to_json` 才省略的列，`as_json` 会显示出来，请在 `except:` 中写明。
 
 在 `render json:` 中，`only: []` 表示不写任何列，因此可以只写 `methods:`。单独调用 `@message.as_json(only: [])` 会写出所有列。
 

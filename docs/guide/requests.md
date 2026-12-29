@@ -359,7 +359,8 @@ render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 `{ messages: @messages }.to_json`, `[@message].to_json` and `JSON.generate` raise
 `ArgumentError` for a record or a relation in them: the options do not arrive
 there, and a column that `except:` names would be shown. Write `render json:`, or
-`{ messages: @messages.as_json(except: :token) }.to_json`.
+`{ messages: @messages.as_json(except: :token) }.to_json`. `as_json` shows a column
+that only the model's own `to_json` leaves out, so name it in `except:`.
 
 `only: []` is no column in `render json:`, so that `methods:` stand alone.
 `@message.as_json(only: [])` called by itself writes every column.

@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
+source_sha256: a6fdd79038fb6cd66cac2ffc9268607da34e517d2c705184235f53b0d972c806
 ---
 # Запросы
 
@@ -248,7 +248,8 @@ render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 `{ messages: @messages }.to_json`, `[@message].to_json` и `JSON.generate` вызывают
 `ArgumentError`, если в них есть запись или relation: опции туда не доходят, и столбец,
 названный в `except:`, был бы показан. Пишите `render json:` или
-`{ messages: @messages.as_json(except: :token) }.to_json`.
+`{ messages: @messages.as_json(except: :token) }.to_json`. `as_json` показывает столбец,
+который опускает только собственный `to_json` модели: назовите его в `except:`.
 
 В `render json:` `only: []` означает «ни одного столбца», так что `methods:` может стоять один. `@message.as_json(only: [])`, вызванный сам по себе, записывает все столбцы.
 

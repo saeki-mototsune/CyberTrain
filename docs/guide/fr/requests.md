@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
+source_sha256: a6fdd79038fb6cd66cac2ffc9268607da34e517d2c705184235f53b0d972c806
 ---
 # Requêtes
 
@@ -253,7 +253,8 @@ render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 `{ messages: @messages }.to_json`, `[@message].to_json` et `JSON.generate` lèvent
 `ArgumentError` quand ils contiennent un enregistrement ou une relation&nbsp;: les options
 n’arrivent pas jusque-là, et une colonne que nomme `except:` serait montrée. Écrivez
-`render json:`, ou `{ messages: @messages.as_json(except: :token) }.to_json`.
+`render json:`, ou `{ messages: @messages.as_json(except: :token) }.to_json`. `as_json`
+montre une colonne que seul le `to_json` du modèle omet&nbsp;: nommez-la dans `except:`.
 
 Dans `render json:`, `only: []` veut dire aucune colonne, si bien que `methods:` peut rester seul. `@message.as_json(only: [])`, appelé seul, écrit toutes les colonnes.
 
