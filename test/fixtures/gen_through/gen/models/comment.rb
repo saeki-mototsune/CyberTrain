@@ -53,9 +53,23 @@ class CommentRelation < Cybertrain::Relation
       return joined if rest == ""
       return PostRelation.join_path(rest, kind, joins, tables)
     when "thread_comments"
-      return CommentRelation.join_path(rest == "" ? "post.comments" : "post.comments." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Comment#thread_comments")
+        way = Array.new(0) { "" }
+        passed = ["comments"]
+        CommentRelation.join_path("post.comments", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Comment#thread_comments", kind, joins, tables, way, passed)
+      end
+      return "comments" if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
     when "writers"
-      return CommentRelation.join_path(rest == "" ? "post.author" : "post.author." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Comment#writers")
+        way = Array.new(0) { "" }
+        passed = ["comments"]
+        CommentRelation.join_path("post.author", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Comment#writers", kind, joins, tables, way, passed)
+      end
+      return "authors" if rest == ""
+      return AuthorRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Comment"
     end
     ""
@@ -172,7 +186,7 @@ class CommentRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("thread_comments")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts", "posts", "id", keys[start, step])
+      part = way.owned__assoc("posts", "posts", "id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts", "id", "posts")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -216,7 +230,7 @@ class CommentRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("writers")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts", "posts", "id", keys[start, step])
+      part = way.owned__assoc("posts", "posts", "id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts", "id", "posts")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

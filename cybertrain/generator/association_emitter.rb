@@ -294,11 +294,7 @@ module Cybertrain
           return src
         end
         if plan.through?
-          return src << habtm_join(model, table, plan) if plan.through_path.habtm?
-          return src << scoped_through_join(model, plan) if plan.scoped__assoc? || plan.source_type?
-
-          via = "#{plan.through_path.via}.#{plan.through_path.source_assoc}"
-          src << "      return #{model}Relation.join_path(rest == \"\" ? \"#{via}\" : \"#{via}.\" + rest, kind, joins, tables)\n"
+          src << through_join(model, table, plan)
           return src
         end
         target = plan.target_table
@@ -323,53 +319,42 @@ module Cybertrain
         src
       end
 
-      # The lines of join_branch for a has_and_belongs_to_many: the join table
-      # and then the other.
-      def self.habtm_join(model, table, plan)
+      # The lines of join_branch for a through: its way is joined apart from
+      # the other associations' joins (Relation.add_way__assoc). The last join gets the conditions of its
+      # own scope; with a source_type:, whose source cannot be joined by its
+      # name, the type is a condition of the join of the table that has it.
+      def self.through_join(model, table, plan)
         return "      #{owner_scope_refused(model, plan)}\n" if plan.owner_scoped__assoc?
 
-        first, last = plan.through_path.steps
-        on = join_on(last.step_table, "id", first.step_table, last.step_from)
-        on = "#{scope_call(plan)}.joined_on__assoc(\"#{model}##{plan.name}\", #{on})" if plan.scoped__assoc?
-        "      Cybertrain::Relation.add_join(joins, tables, kind, \"#{first.step_table}\", " \
-          "#{join_on(first.step_table, first.step_key, table.name, "id")})\n" \
-          "      joined = Cybertrain::Relation.add_join(joins, tables, kind, \"#{last.step_table}\", #{on})\n" \
-          "      return joined if rest == \"\"\n" \
-          "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
-      end
-
-      # The lines of join_branch for a through with a scope of its own, whose
-      # conditions the last join gets, or with a source_type:, whose source
-      # cannot be joined by its name; as in Rails the type is a condition of
-      # the join of the table that has it. A comment names each join that no
-      # other association may share.
-      def self.scoped_through_join(model, plan)
-        return "      #{owner_scope_refused(model, plan)}\n" if plan.owner_scoped__assoc?
-
-        path = plan.through_path
         name = "#{model}##{plan.name}"
-        typed = plan.source_type?
-        way = typed ? path.via : "#{path.via}.#{path.source_assoc}"
-        src = +"      unless Cybertrain::Relation.scope_joined__assoc?(joins, kind, \"#{name}\")\n"
-        src << "        before = joins.size\n"
-        src << "        #{model}Relation.join_path(\"#{way}\", kind, joins, tables)\n"
-        if typed
-          middle = path.via_plans[0].target_table
-          step = path.steps.last
-          on = join_on(step.step_table, step.step_key, middle, step.step_from)
-          src << "        Cybertrain::Relation.name_last_join__assoc(\"#{name}.#{path.via}\", \"#{middle}\", joins, " \
-                 "before#{types_on(step.from_types, middle).sub(" + ", ", ")})\n"
-          src << "        Cybertrain::Relation.add_join(joins, tables, kind, \"#{step.step_table}\", #{on})\n"
-        end
-        src << if plan.scoped__assoc?
-                 "        #{scope_call(plan)}.scope_last_join__assoc(\"#{name}\", joins, before)\n"
-               else
-                 "        Cybertrain::Relation.name_last_join__assoc(\"#{name}\", \"#{plan.target_table}\", joins, before)\n"
-               end
+        src = +"      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, \"#{name}\")\n"
+        src << "        way = Array.new(0) { \"\" }\n"
+        src << "        passed = [\"#{table.name}\"]\n"
+        src << way_joins(model, table, plan)
+        src << "        #{scope_call(plan)}.scope_last_join__assoc(\"#{name}\", way)\n" if plan.scoped__assoc?
+        src << "        Cybertrain::Relation.add_way__assoc(\"#{name}\", kind, joins, tables, way, passed)\n"
         src << "      end\n"
         src << "      return \"#{plan.target_table}\" if rest == \"\"\n"
         src << "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
-        src
+      end
+
+      def self.way_joins(model, table, plan)
+        path = plan.through_path
+        first = path.steps.first
+        last = path.steps.last
+        add = "        Cybertrain::Relation.add_join(way, passed, kind, "
+        if path.habtm?
+          return add + "\"#{first.step_table}\", " \
+                       "#{join_on(first.step_table, first.step_key, table.name, "id")})\n" + add +
+                 "\"#{last.step_table}\", #{join_on(last.step_table, "id", first.step_table, last.step_from)})\n"
+        end
+        walk = "        #{model}Relation.join_path("
+        return walk + "\"#{path.via}.#{path.source_assoc}\", kind, way, passed)\n" unless plan.source_type?
+
+        middle = path.via_plans[0].target_table
+        walk + "\"#{path.via}\", kind, way, passed)\n" \
+               "        way << (way.pop.to_s#{types_on(last.from_types, middle)})\n" + add +
+          "\"#{last.step_table}\", #{join_on(last.step_table, last.step_key, middle, last.step_from)})\n"
       end
 
       # What a `where` Hash asks of an association's name (Relation, "hooks
@@ -562,7 +547,7 @@ module Cybertrain
         src << "      start = 0\n"
         src << "      while start < ids.size\n"
         src << "        found = #{plan.model}Relation.new(\"#{plan.target_table}\")" \
-               ".where(#{type_condition(plan)}#{plan.foreign_key}: ids[start, #{chunk}])#{scope_taken(plan)}" \
+               "#{scope_taken(plan)}.where(#{type_condition(plan)}#{plan.foreign_key}: ids[start, #{chunk}])" \
                ".order(id: :asc).to_a\n"
         src << "        j = 0\n"
         src << "        while j < found.size\n"
@@ -636,7 +621,7 @@ module Cybertrain
         src << "      start = 0\n"
         src << "      while start < ids.size\n"
         src << "        found = #{plan.model}Relation.new(\"#{plan.target_table}\")" \
-               ".where(#{plan.primary_key}: ids[start, #{chunk}])#{scope_taken(plan)}.to_a\n"
+               "#{scope_taken(plan)}.where(#{plan.primary_key}: ids[start, #{chunk}]).to_a\n"
         src << "        j = 0\n"
         src << "        while j < found.size\n"
         if plan.primary_key == "id"
@@ -805,7 +790,7 @@ module Cybertrain
         src << "      start = 0\n"
         src << "      while start < keys.size\n"
         src << "        part = way.owned__assoc(\"#{step.step_table}\", \"#{step.joined_as}\", \"#{step.step_key}\", " \
-               "keys[start, #{chunk}])\n"
+               "keys[start, #{chunk}], true)\n"
         src << "        rows = part.owner_rows__assoc(\"#{step.joined_as}\", \"#{step.step_key}\", " \
                "\"#{ways.map { |s| s.joined_as }.join(",")}\")\n"
         src << "        part.new_records__assoc(rows, index).each { |rec| loaded << rec }\n"
@@ -900,7 +885,8 @@ module Cybertrain
         src = +"      loaded = Array.new(0) { #{plan.model}.new }\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        src << "        found = records[i].#{n}#{many ? ".to_a" : ""}\n"
+        keyed = plan.through? ? "" : ".keyed__assoc"
+        src << "        found = records[i].#{n}#{many ? "#{keyed}.to_a" : ""}\n"
         if many
           src << "        found.each { |rec| loaded << rec }\n"
         else
@@ -913,8 +899,12 @@ module Cybertrain
         src
       end
 
-      def self.keyed_children(plan)
-        "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})"
+      def self.keyed_children(plan) = children_of_key(plan, "")
+
+      # The children with the owner's key, also when their scope unscoped it.
+      def self.children_of_key(plan, scope = plan.scoped__assoc? ? ".scoped__assoc(#{scope_call(plan)})" : "")
+        "#{plan.model}Relation.new(\"#{plan.target_table}\")#{scope}" \
+          ".where(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})"
       end
 
       # `commentable_type: "Post", ` for a has_many / has_one with `as:`
@@ -1236,6 +1226,24 @@ module Cybertrain
         src << attachment_lines
         src << "    nil\n  end\n\n"
         src
+      end
+
+      # parent_hidden__assoc?, which validates_foreign_key asks, for the
+      # required belongs_to's with a scope: as in Rails the parent is looked
+      # for when the key changed.
+      def self.emit_hidden_parents(plans)
+        scoped = plans.select do |plan|
+          plan.declared && plan.kind == :belongs_to && !plan.optional && plan.scoped__assoc?
+        end
+        return "" if scoped.empty?
+
+        src = +"  def parent_hidden__assoc?(key)\n    case key\n"
+        scoped.each do |plan|
+          src << "    when \"#{plan.foreign_key}\"\n"
+          src << "      return false unless attribute_changed?(\"#{plan.foreign_key}\")\n\n"
+          src << "      self.#{plan.name}.nil?\n"
+        end
+        src << "    else false\n    end\n  end\n\n"
       end
 
       # The class-body lines declarations add (after emit_date_presence): a

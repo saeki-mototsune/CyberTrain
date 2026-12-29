@@ -58,7 +58,14 @@ class RoomRelation < Cybertrain::Relation
       return joined if rest == ""
       return MessageRelation.join_path(rest, kind, joins, tables)
     when "users"
-      return RoomRelation.join_path(rest == "" ? "memberships.user" : "memberships.user." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Room#users")
+        way = Array.new(0) { "" }
+        passed = ["rooms"]
+        RoomRelation.join_path("memberships.user", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Room#users", kind, joins, tables, way, passed)
+      end
+      return "users" if rest == ""
+      return UserRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Room"
     end
     ""
@@ -190,7 +197,7 @@ class RoomRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("users")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("memberships", "memberships", "room_id", keys[start, step])
+      part = way.owned__assoc("memberships", "memberships", "room_id", keys[start, step], true)
       rows = part.owner_rows__assoc("memberships", "room_id", "memberships")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

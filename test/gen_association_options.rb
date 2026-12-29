@@ -227,11 +227,17 @@ end
 test "a scope gen cannot run is refused" do
   assert_equal "has_many :comments: gen does not read group in an association's scope; write distinct to have each " \
                "record once", line_error("has_many :comments, -> { joins(:post).group(:id) }")
+  assert_equal "has_many :comments: gen does not read readonly in a scope; refuse the writes in the model " \
+               "(attr_readonly, or a before_save that throws :abort)",
+               line_error("has_many :comments, -> { order(:id).readonly }")
+  assert_equal "has_many :comments: gen does not read create_with in a scope; give the values where the record is built",
+               line_error("has_many :comments, -> { create_with(a: 1) }")
+  assert_equal :has_many, read_line("has_many :comments, ->(post) { where(readonly: post.group.readonly) }").kind
   assert_equal "has_many :comments: the scope takes nothing or the record itself: ->(owner) { ... }",
                line_error("has_many :comments, ->(a, b) { where(a: b) }")
   assert_equal "belongs_to :about: a scope is not read with polymorphic: true; write it as a scope of each parent",
                line_error("belongs_to :about, -> { where(a: 1) }, polymorphic: true")
-  assert_equal "has_many takes a name and literal options: has_many :name, option: value, ...",
+  assert_equal "has_many takes a name, a scope and literal options: has_many :name, -> { ... }, option: value, ...",
                line_error("has_many :comments, FINDER")
   assert_equal "app/models/post.rb:2: scope :mine calls picked, a method of the class, which Rails runs within the " \
                "relation's conditions; make picked a scope, or write Comment.picked when it needs none of them",
@@ -239,9 +245,9 @@ test "a scope gen cannot run is refused" do
                        "belongs_to :post\n  def self.picked = where(id: 1)")
 end
 
-test "an association with a scope is no automatic inverse, and names no counter column" do
+test "an association with a scope finds its inverse, is none that is found, and names no counter column" do
   assert_equal ["Post.comments->post"], inverses("has_many :comments", "belongs_to :post")
-  assert_equal [], inverses("has_many :comments, -> { order(:id) }", "belongs_to :post")
+  assert_equal ["Post.comments->post"], inverses("has_many :comments, -> { order(:id) }", "belongs_to :post")
   assert_equal [], inverses("has_many :comments", "belongs_to :post, -> { order(:id) }")
   assert_equal ["Post.comments->post"],
                inverses("has_many :comments, -> { order(:id) }, inverse_of: :post", "belongs_to :post")

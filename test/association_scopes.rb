@@ -16,10 +16,12 @@ require_relative "fixtures/gen_association_scopes/db/schema"
 require_relative "fixtures/gen_association_scopes/app/models/application_record"
 require_relative "fixtures/gen_association_scopes/gen/models/comment"
 require_relative "fixtures/gen_association_scopes/gen/models/post"
+require_relative "fixtures/gen_association_scopes/gen/models/review"
 require_relative "fixtures/gen_association_scopes/gen/models/user"
 require_relative "fixtures/gen_association_scopes/gen/concerns/models/concerns/commented"
 require_relative "fixtures/gen_association_scopes/app/models/comment"
 require_relative "fixtures/gen_association_scopes/app/models/post"
+require_relative "fixtures/gen_association_scopes/app/models/review"
 require_relative "fixtures/gen_association_scopes/app/models/user"
 require_relative "fixtures/gen_association_scopes/gen/concerns"
 
@@ -35,6 +37,7 @@ def sorted(comments) = bodies(comments).sort
 # Post a of ann (the least stars that are good to it: 2) has c1, c3, c5, c6;
 # post b of bob, who is not active (5), has c2 and c4; post c has none.
 def seed
+  Review.delete_all
   Comment.delete_all
   Post.delete_all
   User.delete_all
@@ -210,10 +213,37 @@ test "nested attributes write within the scope" do
   assert_raises("Cybertrain::RecordNotFound") { a.update(best_attributes: [{ id: outside, body: "x" }]) }
 end
 
-test "an association with a scope has an inverse only where inverse_of: names it" do
+# Rails with automatic_scope_inversing, the default since load_defaults 7.0.
+test "an association with a scope finds its inverse" do
   a = seed
-  refute a.latest.first!.post.equal?(a)
+  assert a.latest.first!.post.equal?(a)
   assert a.shown.first!.post.equal?(a)
+  assert Post.includes(:latest).find(a.id).then { |post| post.latest.first!.post.equal?(post) }
+end
+
+test "a scope that unscopes the owner's key reads the records of others; includes those with the key" do
+  a = seed
+  assert_equal %w[c1 c2 c3 c5 c6], sorted(a.here_or_by)
+  assert_equal [5, 5, 1], [a.here_or_by.count, a.here_or_by.size, a.here_or_by.where(body: "c2").count]
+  assert_equal ["c1 c2 c3 c5 c6", "c2 c3 c4", ""], posts.map { |post| sorted(post.here_or_by).join(" ") }
+  assert_equal ["c1 c3 c5 c6", "c2 c4", ""],
+               Post.order(:id).includes(:here_or_by).to_a.map { |post| sorted(post.here_or_by).join(" ") }
+  assert_equal [], bodies(Post.new(title: "n").here_or_by)
+  assert_equal a.id, a.here_or_by.create!(body: "c8").post_id
+end
+
+test "a required belongs_to with a scope asks for a parent that the scope shows, when the key changes" do
+  seed
+  ann = User.find_by!(name: "ann")
+  bob = User.find_by!(name: "bob")
+  hidden = Review.new(user_id: bob.id)
+  assert_equal [false, ["User must exist"]], [hidden.save, hidden.errors.full_messages]
+  assert_equal ["User must exist"], Review.new(user_id: 99).tap { |review| review.valid? }.errors.full_messages
+  assert Review.new(user: bob).valid?
+  review = Review.create!(user_id: ann.id, post_id: posts.last.id)
+  ann.update!(active: false)
+  assert Review.find(review.id).update(body: "kept")
+  refute Review.find(review.id).update(user_id: bob.id)
 end
 
 test "dependent: takes the records of the scope, and delete one of them" do
@@ -223,6 +253,10 @@ test "dependent: takes the records of the scope, and delete one of them" do
   assert_equal a.id, Comment.find_by!(body: "c3").post_id
   a.best.delete(Comment.find_by!(body: "c5"))
   assert_nil Comment.find_by!(body: "c5").post_id
+  # Rails destroys the record it is given, also one the scope hides.
+  review = Review.create!(user_id: User.first!.id, post_id: a.id, body: "rude")
+  a.kind_reviews.delete(review)
+  assert_equal 0, Review.count
   assert a.destroy
   # c3 and c6 were kept_comments; hidden let go of c1 and c7.
   assert_equal [["c1", nil], ["c2", 2], ["c4", 2], ["c5", nil], ["c7", nil]],

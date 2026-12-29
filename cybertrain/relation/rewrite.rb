@@ -8,7 +8,9 @@ module Cybertrain
 
     # rewhere(title: "x"): the conditions given take the place of the
     # earlier ones on the same columns. SQL text is about no column, so it
-    # is only added; nil takes every condition off.
+    # is only added; nil takes every condition off. What it is about is
+    # unscoped, as in Rails: an association's scope may so leave the owner's
+    # key.
     def set_rewhere__rewrite(cond, binds)
       return unscope_part__rewrite("where") if cond.nil?
 
@@ -26,6 +28,10 @@ module Cybertrain
         i += 1
       end
       drop_terms__rewrite(columns, first)
+      columns.each do |name|
+        part = "where:#{"#{@table}." unless name.include?(".")}#{name}"
+        @unscoped_parts = @unscoped_parts + [part] unless name == "" || @unscoped_parts.include?(part)
+      end
       fresh.each { |k, v| @create_with[k] = v }
       nil
     end
@@ -480,6 +486,7 @@ module Cybertrain
         add_eager_join__rewrite(path) if first
         known = first ? @includes.include?(path.to_sym) : @include_paths.include?(path)
         @eager_parts << path unless known || @eager_parts.include?(path)
+        add_included__calc([path]) if known
       end
       check_named_joins__rewrite
       @rows_joined = true
@@ -490,17 +497,18 @@ module Cybertrain
       # A table does not join itself without an alias.
       return nil if association_table__where(name) == @table
 
+      check_way__assoc(name)
       path = association_joins__rewrite(name)
       here = @joins.map { |join| Relation.join_condition__rewrite(join) }
-      fresh = path.join_fragments.reject { |join| here.include?(Relation.join_condition__rewrite(join)) }
-      tables = fresh.map { |join| path.join_table_names[path.join_fragments.index(join).to_i + 1] }
-      return nil if tables.any? { |table| @join_tables.include?(table) }
+      return nil if here.include?(Relation.join_condition__rewrite(path.join_fragments.last))
+      return nil if @join_tables.include?(path.join_table_names.last)
 
-      fresh.each do |join|
-        @joins << join
-        @eager_parts << join
+      size = @joins.size
+      join_through(name, " LEFT OUTER JOIN ")
+      while size < @joins.size
+        @eager_parts << @joins[size]
+        size += 1
       end
-      tables.each { |table| @join_tables << table }
       nil
     end
 

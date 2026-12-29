@@ -2,15 +2,18 @@
 # line has a scope (`has_many :latest, -> { order(id: :desc) }`): the scope is a
 # method of the generated Relation of the model it leads to, called on a new
 # relation; what that answers is then added to the keys of the owner, never
-# run on them: an `or` or an `unscope` in it would let other owners' records
-# in. And a `through:`, which joins the tables on the way. Required at the
-# end of cybertrain/relation.rb, as relation/aggregates.rb is.
+# run on them: an `or` in it would let other owners' records in. Only an
+# `unscope` or a `rewhere` of the key takes it off, as in Rails. And a
+# `through:`, which joins the tables on the way. Required at the end of
+# cybertrain/relation.rb, as relation/aggregates.rb is.
 module Cybertrain
   class Relation
     # Adds what the scope of an association answered, a relation of the same
-    # model: its conditions stand beside the ones here, also on one column.
+    # model: its conditions stand beside the ones here, also on one column,
+    # but for those that it unscoped, the owner's key too.
     # @api private
     def take_scope__assoc(scope)
+      take_parts__assoc(scope)
       scope.give_scope__assoc(self)
       @scope_values = scope.equalities__rewrite
       nil
@@ -26,6 +29,45 @@ module Cybertrain
       target.take_merged_loads__rewrite(@select_columns, @select_names, @includes, @include_paths)
       target.add_included__calc(@included)
       target.check_named_joins__rewrite
+    end
+
+    # What a scope unscoped goes from the conditions here, the owner's key.
+    # A through takes its own scope first and that of the table next to the
+    # owner last, the other way round than Rails: what the scopes taken
+    # before unscoped goes from the next one, and the key is not here yet
+    # (add_owner__assoc).
+    def take_parts__assoc(scope)
+      before = @unscoped_parts
+      own = scope.unscoped_parts__assoc
+      if @way_tables.empty?
+        size = @wheres.size
+        given = @create_with
+        own.each { |part| unscope_part__rewrite(part) }
+        # An owner without a key has no records.
+        set_none if @wheres.size < size && (given.empty? || given.any? { |_k, v| v == 0 })
+      else
+        before.each { |part| scope.unscope_part__rewrite(part) }
+        @unscoped_parts = before + own.reject { |part| before.include?(part) }
+      end
+      nil
+    end
+
+    # The conditions and the order that this scope unscoped.
+    def unscoped_parts__assoc = @unscoped_parts.select { |part| part.start_with?("where") || part == "order" }
+
+    # Whether a scope taken here unscoped the column of that table.
+    def lifted__assoc?(table, column)
+      ["where", "where:#{column}", "where:#{table}.#{column}"].any? { |part| @unscoped_parts.include?(part) }
+    end
+
+    # This association's records that have the owner's key, whatever its
+    # scope unscoped: what includes loads, as in Rails.
+    # @api private
+    def add_lifted_keys__assoc
+      keys = Cast.empty_hash
+      @owner_keys.each { |k, v| keys[k] = v if lifted__assoc?(@table, k) }
+      add_where(keys) unless keys.empty?
+      nil
     end
 
     # What `<<` writes into a record: the owner's keys and the values of the
@@ -77,7 +119,20 @@ module Cybertrain
       name = "#{Relation.quote_ident(table)} AS #{name}" unless as == table
       @joins << " INNER JOIN #{name} ON #{on}"
       @join_tables << as
+      @way_tables = @way_tables + [table]
       nil
+    end
+
+    # Refuses to join an association of the through's records whose table is
+    # on its way.
+    def check_way__assoc(path)
+      return nil if @way_tables.empty?
+
+      table = association_table__where(Relation.path_head(path))
+      return nil unless @way_tables.include?(table)
+
+      raise ArgumentError, "joins: #{table} is already in the query, joined by the through this relation reads: leave the " \
+                           "join out, conditions and the order may name #{table}"
     end
 
     # Adds what the scope of an association on the way answered, a relation
@@ -85,6 +140,7 @@ module Cybertrain
     # not its limit.
     # @api private
     def take_step_scope__assoc(scope, as)
+      take_parts__assoc(scope)
       scope.give_step_scope__assoc(self, as)
     end
 
@@ -93,6 +149,7 @@ module Cybertrain
         raise ArgumentError, "through: a scope on the way joins other tables, and the way has #{@table} twice; " \
                              "write that condition in the query"
       end
+      check_names_table__assoc unless as == @table
       own = "#{Relation.quote_ident(as)}."
       wheres = @wheres.map { |sql| sql.gsub(OWN, own) }
       columns = @where_columns.map { |name| name == "" || name.include?(".") ? name : "#{as}.#{name}" }
@@ -104,10 +161,30 @@ module Cybertrain
       nil
     end
 
+    # The way has this scope's table twice, and a condition that writes its
+    # name would be about the other one: Rails' includes and its reader
+    # answer other rows there.
+    def check_names_table__assoc
+      names = ["#{@table}.", "#{Relation.quote_ident(@table)}."]
+      return nil if (@wheres + [@order]).none? { |sql| names.any? { |name| sql.include?(name) } }
+
+      raise ArgumentError, "through: the way has #{@table} twice, and a scope on it names the table; write its " \
+                           "columns alone (where(kind: ...), order(weight: :desc))"
+    end
+
     # The condition that the way of a through starts at these owners: a
-    # value, or an Array of them, of the first table's key.
+    # value, or an Array of them, of the first table's key; none when a
+    # scope on the way unscoped that key and `kept` does not hold it, as
+    # includes does.
     # @api private
-    def add_owner__assoc(table, as, column, value)
+    def add_owner__assoc(table, as, column, value, kept)
+      if !kept && lifted__assoc?(as, column)
+        case value
+        when 0, Array then set_none
+        end
+        return nil
+      end
+
       before = @binds.size
       sql = value_term__where(Relation.of_table__where(table), as, column, value)
       add_term__where(sql, "#{as}.#{column}", @binds.size - before)
@@ -133,44 +210,129 @@ module Cybertrain
       Relation.select_models(sql, binds, statement_name__sql("Load"))
     end
 
-    # Whether eager_load loads the through `name`: as in Rails each record
-    # once then.
+    # Whether the association at this path is loaded by eager_load, or by
+    # includes beside one, for which Rails joins it too: each record of a
+    # through is there once then. preload alone keeps the repeats.
     # @api private
-    def eager_loaded__assoc?(name) = @eager_parts.include?(name)
+    def eager_loaded__assoc?(path)
+      @rows_joined && (@eager_parts.include?(path) || @included.include?(path))
+    end
 
-    # Whether joins has the way of the through `name` with its scope.
+    # The last character of a path that nested_include_paths hands on and
+    # that is eager_loaded__assoc?.
+    ONCE = "\x02"
+
     # @api private
-    def self.scope_joined__assoc?(joins, kind, name)
+    def self.unmarked__assoc(path) = path.delete_suffix(ONCE)
+
+    # Keeps the mark of such a path for this relation's own loads.
+    # @api private
+    def take_mark__assoc(path)
+      return nil unless path.end_with?(ONCE)
+
+      @rows_joined = true
+      add_included__calc([Relation.unmarked__assoc(path)])
+    end
+
+    # --- joins of a through ---------------------------------------------------
+
+    # Whether joins has the way of the through `name`.
+    # @api private
+    def self.way_joined__assoc?(joins, kind, name)
       joins.any? { |join| join.start_with?(kind) && join.include?(" ON /*#{name}*/ ") }
     end
 
-    # Puts the conditions of this scope, a through's own, on the last of
-    # `joins`, that of its table; `before` is how many there were before the
-    # way was joined.
+    # Adds the way of the through `name`, joined apart: `way` its joins and
+    # `passed` the table they start from and one for each. A table on the way
+    # that the query has already gets an alias; the last, whose name the
+    # conditions go by, cannot. As in Rails an INNER JOIN is shared with no
+    # other association, so a comment names whose it is, and a LEFT OUTER
+    # JOIN is with one that joins the same.
     # @api private
-    def scope_last_join__assoc(name, joins, before)
-      on = Relation.last_join_on__assoc(@table, joins, before)
-      Relation.replace_last_on__assoc(joins, joined_on__assoc(name, on))
+    def self.add_way__assoc(name, kind, joins, tables, way, passed)
+      list = Array.new(0) { "" }
+      way.each { |join| list << join }
+      fresh = Array.new(0) { "" }
+      names = Array.new(0) { "" }
+      outer = kind == " LEFT OUTER JOIN "
+      i = 0
+      while i < list.size
+        table = passed[i + 1]
+        last = i == list.size - 1
+        unless outer && !last && joins.include?(list[i])
+          if tables.include?(table) || names.include?(table)
+            Relation.refuse_join__rewrite(table) if last
+
+            as = Relation.free_name__assoc("#{table}_#{name.split("#").last}", tables + passed + names)
+            list = Relation.renamed_joins__assoc(list, i, table, as)
+            table = as
+          end
+          mark = " ON /*#{name}#{":#{table}" unless last}*/ "
+          marked = list[i].include?(mark) || (outer && !last)
+          fresh << (marked ? list[i] : list[i].sub(" ON ", mark))
+          names << table
+        end
+        i += 1
+      end
+      fresh.each { |join| joins << join }
+      names.each { |table| tables << table }
+      nil
     end
 
-    # The same without a scope, and with `also`, a further condition.
+    # A table that a through brought is no other association's: that one goes
+    # first, and the through gives it an alias.
+    def self.refuse_way__assoc(joins, table)
+      way = joins.find { |join| join.include?(":#{table}*/ ") }
+      return nil if way.nil?
+
+      at = way.index("/*").to_i + 2
+      through = way[at, way.index(":#{table}*/ ").to_i - at].to_s
+      raise ArgumentError, "joins: #{table} is already in the query, on the way of #{through}: name the association of " \
+                           "#{table} before it"
+    end
+
+    def self.free_name__assoc(name, taken)
+      return name unless taken.include?(name)
+
+      n = 2
+      n += 1 while taken.include?("#{name}_#{n}")
+      "#{name}_#{n}"
+    end
+
+    # The joins of a way with the table of the one at `at` as `as`. A scope
+    # that writes the table's name means the one the query has already.
+    def self.renamed_joins__assoc(list, at, table, as)
+      name = Relation.quote_ident(table)
+      list.each_with_index do |join, i|
+        scope = join[join.index(" AND ") || join.size, join.size].to_s
+        next unless scope.include?(" #{table}.") || scope.include?("(#{table}.") || (i != at && scope.include?("#{name}."))
+
+        raise ArgumentError, "joins: #{table} is already in the query, and a scope on the way of a through names it; " \
+                             "join that one alone, or write its conditions in the query"
+      end
+      new_name = Relation.quote_ident(as)
+      out = list.map { |join| join.gsub("#{name}.", "#{new_name}.") }
+      head = " JOIN #{name} ON "
+      out[at] = if out[at].include?(head)
+                  out[at].sub(head, " JOIN #{name} AS #{new_name} ON ")
+                else
+                  out[at].sub(" AS #{name} ON ", " AS #{new_name} ON ")
+                end
+      out
+    end
+
+    # Puts the conditions of this scope, a through's own, on the last join of
+    # its way.
     # @api private
-    def self.name_last_join__assoc(name, table, joins, before, also = "")
-      Relation.replace_last_on__assoc(joins, "/*#{name}*/ #{Relation.last_join_on__assoc(table, joins, before)}#{also}")
-    end
-
-    # The ON of the last of `joins`, that of `table`; one that was there
-    # before is another association's.
-    def self.last_join_on__assoc(table, joins, before)
-      Relation.refuse_join__rewrite(table) if joins.size == before
-
-      last = joins[joins.size - 1]
-      last[last.index(" ON ").to_i + 4, last.size].to_s
-    end
-
-    def self.replace_last_on__assoc(joins, on)
-      last = joins[joins.size - 1]
-      joins[joins.size - 1] = last[0, last.index(" ON ").to_i + 4].to_s + on
+    def scope_last_join__assoc(name, way)
+      last = way[way.size - 1]
+      at = last.index(" ON ").to_i + 4
+      on = last[at, last.size].to_s
+      if on.start_with?("/*") && unscoped_parts__assoc.any? { |part| part != "order" }
+        raise ArgumentError, "joins: the scope of #{name} unscopes conditions of the scope of its source, which a join " \
+                             "has already; write joins and where in the query"
+      end
+      way[way.size - 1] = last[0, at].to_s + joined_on__assoc(name, on)
       nil
     end
 

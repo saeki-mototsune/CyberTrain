@@ -77,9 +77,23 @@ class UserRelation < Cybertrain::Relation
       return joined if rest == ""
       return PageRelation.join_path(rest, kind, joins, tables)
     when "comments"
-      return UserRelation.join_path(rest == "" ? "posts.comments" : "posts.comments." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "User#comments")
+        way = Array.new(0) { "" }
+        passed = ["users"]
+        UserRelation.join_path("posts.comments", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("User#comments", kind, joins, tables, way, passed)
+      end
+      return "comments" if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
     when "sites"
-      return UserRelation.join_path(rest == "" ? "pages.site" : "pages.site." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "User#sites")
+        way = Array.new(0) { "" }
+        passed = ["users"]
+        UserRelation.join_path("pages.site", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("User#sites", kind, joins, tables, way, passed)
+      end
+      return "sites" if rest == ""
+      return SiteRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for User"
     end
     ""
@@ -334,7 +348,7 @@ class UserRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("comments")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts", "posts", "user_id", keys[start, step])
+      part = way.owned__assoc("posts", "posts", "user_id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts", "user_id", "posts")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -376,7 +390,7 @@ class UserRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("sites")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("pages", "pages", "user_id", keys[start, step])
+      part = way.owned__assoc("pages", "pages", "user_id", keys[start, step], true)
       rows = part.owner_rows__assoc("pages", "user_id", "pages")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

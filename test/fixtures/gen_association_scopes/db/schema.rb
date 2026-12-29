@@ -33,6 +33,11 @@ Cybertrain::Schema.define(version: "20261229000000") do |s|
     t.integer "follower_id", null: false
     t.integer "followed_id", null: false
   end
+  s.create_table "reviews" do |t|
+    t.integer "user_id"
+    t.integer "post_id"
+    t.string "body", null: false, default: "''"
+  end
   s.create_table "likes" do |t|
     t.integer "user_id"
     t.string "likeable_type"

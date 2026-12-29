@@ -205,7 +205,7 @@ class TaggingRelation < Cybertrain::Relation
     chunk = step - scope.binds.size
     start = 0
     while start < ids.size
-      found = TagRelation.new("tags").where(id: ids[start, chunk]).scoped__assoc(scope).to_a
+      found = TagRelation.new("tags").scoped__assoc(scope).where(id: ids[start, chunk]).to_a
       j = 0
       while j < found.size
         index[found[j].id] = found[j]

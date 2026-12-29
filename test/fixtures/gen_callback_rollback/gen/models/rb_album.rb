@@ -66,7 +66,14 @@ class RbAlbumRelation < Cybertrain::Relation
       return joined if rest == ""
       return RbTaggingRelation.join_path(rest, kind, joins, tables)
     when "rb_genres"
-      return RbAlbumRelation.join_path(rest == "" ? "rb_taggings.rb_genre" : "rb_taggings.rb_genre." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "RbAlbum#rb_genres")
+        way = Array.new(0) { "" }
+        passed = ["rb_albums"]
+        RbAlbumRelation.join_path("rb_taggings.rb_genre", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("RbAlbum#rb_genres", kind, joins, tables, way, passed)
+      end
+      return "rb_genres" if rest == ""
+      return RbGenreRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for RbAlbum"
     end
     ""
@@ -245,7 +252,7 @@ class RbAlbumRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("rb_genres")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("rb_taggings", "rb_taggings", "rb_album_id", keys[start, step])
+      part = way.owned__assoc("rb_taggings", "rb_taggings", "rb_album_id", keys[start, step], true)
       rows = part.owner_rows__assoc("rb_taggings", "rb_album_id", "rb_taggings")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

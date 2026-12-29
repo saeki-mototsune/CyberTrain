@@ -704,7 +704,8 @@ module Cybertrain
         own_joins__copy own_terms__copy share_terms__copy append_terms__rewrite scoped__assoc
         add_owner__assoc association_readonly! check_writable__assoc eager_loaded__assoc? give_step_scope__assoc
         join_step__assoc middle_values__assoc new_records__assoc owned__assoc owner_rows__assoc
-        scope_last_join__assoc take_step_scope__assoc
+        scope_last_join__assoc take_step_scope__assoc add_lifted_keys__assoc check_names_table__assoc
+        check_way__assoc keyed__assoc lifted__assoc? take_mark__assoc take_parts__assoc unscoped_parts__assoc
         check_preload__assoc give_scope__assoc joined_on__assoc joined__assoc? pushed_values__assoc take_scope__assoc
         second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
         third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
@@ -2200,7 +2201,7 @@ module Cybertrain
       def self.association_on(file, line, lineno, earlier)
         kind = association_kind(line)
         at = "#{file}:#{lineno}: "
-        shape = at + "#{kind} takes a name and literal options: #{kind} :name, option: value, ..."
+        shape = at + "#{kind} takes a name, a scope and literal options: #{kind} :name, -> { ... }, option: value, ..."
         rest = line[kind.size, line.size - kind.size].lstrip
         raise Error, shape unless rest.start_with?(":")
 

@@ -87,7 +87,9 @@ module Cybertrain
 
           stop -= 1
         end
-        read_lambda(at, name, tokens, line, k + 3, stop, ScopeInfo.new(file, name, "", "", lineno))
+        info = read_lambda(at, name, tokens, line, k + 3, stop, ScopeInfo.new(file, name, "", "", lineno))
+        refuse_unread(at, "scope :#{name}", info)
+        info
       end
 
       # How many characters the lambda takes that `text`, what follows the
@@ -115,13 +117,42 @@ module Cybertrain
         unless info.params == "" || info.params.match?(/\A[a-z_]\w*\z/)
           raise ArgumentError, "#{at}#{kind} :#{name}: the scope takes nothing or the record itself: ->(owner) { ... }"
         end
-        body = LiftTokens.new(file, info.body)
-        if body.token_words.each_index.any? { |k| body.word(k) == "group" && (body.keyword?(k) || body.word(k - 1) == ".") }
+        if calls?(info, "group")
           raise ArgumentError, "#{at}#{kind} :#{name}: gen does not read group in an association's scope; write distinct " \
                                "to have each record once"
         end
+        refuse_unread(at, "#{kind} :#{name}", info)
         info.assign_scope_shape(info.params, info.scope_optional?, info.scope_returns?)
         info
+      end
+
+      # What Rails' relations have and these do not, with what to write.
+      UNREAD = [["readonly", "refuse the writes in the model (attr_readonly, or a before_save that throws :abort)"],
+                ["create_with", "give the values where the record is built"]].freeze
+
+      def self.refuse_unread(at, what, info)
+        UNREAD.each do |name, instead|
+          next unless calls?(info, name)
+
+          raise ArgumentError, "#{at}#{what}: gen does not read #{name} in a scope; #{instead}"
+        end
+        nil
+      end
+
+      # Whether a scope's body calls `name` on a relation, not on one of its
+      # parameters (`post.group`).
+      def self.calls?(info, name)
+        return false unless info.body.include?(name)
+
+        tokens = LiftTokens.new(info.file, info.body)
+        given = names_of(info.params)
+        tokens.token_words.each_index.any? do |k|
+          next false unless tokens.word(k) == name
+          next tokens.keyword?(k) unless tokens.word(k - 1) == "."
+
+          k -= 2 while k > 1 && tokens.word(k - 1) == "."
+          !given.include?(tokens.word(k))
+        end
       end
 
       # Fills info in from the lambda of tokens k...stop: a scope's, or with

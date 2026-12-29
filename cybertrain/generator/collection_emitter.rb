@@ -129,7 +129,7 @@ module Cybertrain
 
         types = path.steps[1].from_types.map { |column, value| ".where(#{column}: \"#{value}\")" }.join
         src = +"  def middle_#{plan.name}__assoc\n"
-        src << "    #{ModelsEmitter.children_relation(path.via_plans[0])}#{types}"
+        src << "    #{ModelsEmitter.children_of_key(path.via_plans[0])}#{types}"
         if plan.scoped__assoc?
           src << "\n      .where(#{ModelsEmitter.scope_call(plan)}.middle_values__assoc(\"#{path.middle_table}\"))"
         end
@@ -264,7 +264,10 @@ module Cybertrain
             src << "      end\n"
             src << "      @#{n}_preloaded = nil\n"
           elsif plain_many?(plan)
-            rows = "#{ModelsEmitter.children_relation(plan)}.where(id: id)"
+            # Rails destroys the record it is given, whether or not the
+            # scope shows it.
+            all = plan.dependent == :destroy && !plan.scope_unscopes?
+            rows = "#{all ? ModelsEmitter.children_of_key(plan, "") : ModelsEmitter.children_relation(plan)}.where(id: id)"
             src << "    when \"#{n}\"\n"
             case plan.dependent
             when :destroy then src << "      #{rows}.destroy_all\n"

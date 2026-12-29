@@ -46,9 +46,14 @@ class TagRelation < Cybertrain::Relation
     rest = Cybertrain::Relation.path_rest(path)
     case Cybertrain::Relation.path_head(path)
     when "posts"
-      Cybertrain::Relation.add_join(joins, tables, kind, "posts_tags", Cybertrain::Relation.join_on("posts_tags", "tag_id", "tags", "id"))
-      joined = Cybertrain::Relation.add_join(joins, tables, kind, "posts", Cybertrain::Relation.join_on("posts", "id", "posts_tags", "post_id"))
-      return joined if rest == ""
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Tag#posts")
+        way = Array.new(0) { "" }
+        passed = ["tags"]
+        Cybertrain::Relation.add_join(way, passed, kind, "posts_tags", Cybertrain::Relation.join_on("posts_tags", "tag_id", "tags", "id"))
+        Cybertrain::Relation.add_join(way, passed, kind, "posts", Cybertrain::Relation.join_on("posts", "id", "posts_tags", "post_id"))
+        Cybertrain::Relation.add_way__assoc("Tag#posts", kind, joins, tables, way, passed)
+      end
+      return "posts" if rest == ""
       return PostRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Tag"
     end
@@ -99,7 +104,7 @@ class TagRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("posts")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts_tags", "posts_tags", "tag_id", keys[start, step])
+      part = way.owned__assoc("posts_tags", "posts_tags", "tag_id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts_tags", "tag_id", "")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

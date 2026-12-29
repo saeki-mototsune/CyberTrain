@@ -779,7 +779,12 @@ module Cybertrain
         # The key stays blank, not Rails' required.
         # A child built through nested attributes gets its parent's key at
         # the parent's save (D151).
-        add_message(record, :blank) if (blank || value == 0 || value == "0") && !record.nested_owned__nested?
+        if blank || value == 0 || value == "0"
+          add_message(record, :blank) unless record.nested_owned__nested?
+        elsif !record.nested_owned__nested? && record.parent_hidden__assoc?(@attr.to_s)
+          # Only a parent whose association has a scope is looked for.
+          add_message(record, :required)
+        end
       when :length
         check_length(record, value)
       when :inclusion

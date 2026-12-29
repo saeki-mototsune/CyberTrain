@@ -62,7 +62,8 @@ module Cybertrain
       "validate_nested__nested",
       "nested_pending__nested", "nested_kind__nested",
       # writing associations (D152)
-      "collection_add__assoc", "collection_delete__assoc", "save_collections__assoc", "collections_pending__assoc", "delete_join_rows__assoc",
+      "collection_add__assoc", "collection_delete__assoc", "save_collections__assoc", "collections_pending__assoc",
+      "delete_join_rows__assoc", "parent_hidden__assoc",
       # dependent: (docs/design.md D151)
       "delete_parent__assoc", "destroy_parent__assoc", "dependents_raise__assoc", "dependents_refused__assoc",
       "destroy_dependents__assoc", "destroy_parent_of__assoc", "assign_default__assoc", "destroy_one__assoc",

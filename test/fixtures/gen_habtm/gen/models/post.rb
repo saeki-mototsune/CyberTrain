@@ -55,17 +55,35 @@ class PostRelation < Cybertrain::Relation
       return joined if rest == ""
       return UserRelation.join_path(rest, kind, joins, tables)
     when "tags"
-      Cybertrain::Relation.add_join(joins, tables, kind, "posts_tags", Cybertrain::Relation.join_on("posts_tags", "post_id", "posts", "id"))
-      joined = Cybertrain::Relation.add_join(joins, tables, kind, "tags", Cybertrain::Relation.join_on("tags", "id", "posts_tags", "tag_id"))
-      return joined if rest == ""
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#tags")
+        way = Array.new(0) { "" }
+        passed = ["posts"]
+        Cybertrain::Relation.add_join(way, passed, kind, "posts_tags", Cybertrain::Relation.join_on("posts_tags", "post_id", "posts", "id"))
+        Cybertrain::Relation.add_join(way, passed, kind, "tags", Cybertrain::Relation.join_on("tags", "id", "posts_tags", "tag_id"))
+        Cybertrain::Relation.add_way__assoc("Post#tags", kind, joins, tables, way, passed)
+      end
+      return "tags" if rest == ""
       return TagRelation.join_path(rest, kind, joins, tables)
     when "shown_tags"
-      Cybertrain::Relation.add_join(joins, tables, kind, "posts_tags", Cybertrain::Relation.join_on("posts_tags", "post_id", "posts", "id"))
-      joined = Cybertrain::Relation.add_join(joins, tables, kind, "tags", TagRelation.new("tags").shown_tags_of_post__assoc.joined_on__assoc("Post#shown_tags", Cybertrain::Relation.join_on("tags", "id", "posts_tags", "tag_id")))
-      return joined if rest == ""
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#shown_tags")
+        way = Array.new(0) { "" }
+        passed = ["posts"]
+        Cybertrain::Relation.add_join(way, passed, kind, "posts_tags", Cybertrain::Relation.join_on("posts_tags", "post_id", "posts", "id"))
+        Cybertrain::Relation.add_join(way, passed, kind, "tags", Cybertrain::Relation.join_on("tags", "id", "posts_tags", "tag_id"))
+        TagRelation.new("tags").shown_tags_of_post__assoc.scope_last_join__assoc("Post#shown_tags", way)
+        Cybertrain::Relation.add_way__assoc("Post#shown_tags", kind, joins, tables, way, passed)
+      end
+      return "tags" if rest == ""
       return TagRelation.join_path(rest, kind, joins, tables)
     when "tagged_posts"
-      return PostRelation.join_path(rest == "" ? "tags.posts" : "tags.posts." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#tagged_posts")
+        way = Array.new(0) { "" }
+        passed = ["posts"]
+        PostRelation.join_path("tags.posts", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Post#tagged_posts", kind, joins, tables, way, passed)
+      end
+      return "posts" if rest == ""
+      return PostRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Post"
     end
     ""
@@ -194,7 +212,7 @@ class PostRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("tags")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts_tags", "posts_tags", "post_id", keys[start, step])
+      part = way.owned__assoc("posts_tags", "posts_tags", "post_id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts_tags", "post_id", "")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -239,7 +257,7 @@ class PostRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("shown_tags")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts_tags", "posts_tags", "post_id", keys[start, chunk])
+      part = way.owned__assoc("posts_tags", "posts_tags", "post_id", keys[start, chunk], true)
       rows = part.owner_rows__assoc("posts_tags", "post_id", "")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -281,7 +299,7 @@ class PostRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("tagged_posts")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts_tags", "posts_tags_tagged_posts", "post_id", keys[start, step])
+      part = way.owned__assoc("posts_tags", "posts_tags_tagged_posts", "post_id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts_tags_tagged_posts", "post_id", "tags")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

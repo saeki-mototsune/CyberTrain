@@ -99,6 +99,8 @@ module Cybertrain
       @reordered = false
       # What unscope took off (unscope_part__rewrite).
       @unscoped_parts = NO_TEXTS
+      # The tables on the way of a through (join_step__assoc).
+      @way_tables = NO_TEXTS
       # eager_load: the records are read each once, whatever the joins
       # (repeats_records__order?); and what it added, for unscope: its JOIN
       # clauses, which start with a space, and its includes paths.
@@ -240,7 +242,7 @@ module Cybertrain
         next unless Relation.path_head(path) == inverse
 
         rest = Relation.path_rest(path)
-        out << rest unless rest == "" || rest == own
+        out << rest unless rest == "" || Relation.unmarked__assoc(rest) == own
       end
       out
     end
@@ -1218,7 +1220,11 @@ module Cybertrain
         when String
           @joins << " #{spec.strip}"
           @join_tables << ""
-        else Relation.include_spec_paths([spec]).each { |path| join_through(path, kind) }
+        else
+          Relation.include_spec_paths([spec]).each do |path|
+            check_way__assoc(path)
+            join_through(path, kind)
+          end
         end
       end
       check_named_joins__rewrite
@@ -1238,6 +1244,7 @@ module Cybertrain
     def add_presence_joins(names, missing)
       own_joins__copy
       names.each do |name|
+        check_way__assoc(Key.string_of(name))
         table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
         id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
         add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
@@ -1262,6 +1269,7 @@ module Cybertrain
       clause = "#{kind}#{Relation.quote_ident(table)} ON #{on}"
       return table if Relation.joined__assoc?(joins, clause)
 
+      Relation.refuse_way__assoc(joins, table)
       Relation.refuse_join__rewrite(table) if tables.include?(table)
 
       joins << clause
@@ -1567,7 +1575,7 @@ module Cybertrain
     # "comments" of "comments.author.profile".
     def self.path_head(path)
       dot = path.index(".")
-      return path if dot.nil?
+      return Relation.unmarked__assoc(path) if dot.nil?
 
       path[0, dot]
     end
@@ -1595,7 +1603,10 @@ module Cybertrain
       i = 0
       while i < @include_paths.size
         path = @include_paths[i]
-        out << path[prefix.size, path.size - prefix.size] if path.start_with?(prefix)
+        if path.start_with?(prefix)
+          rest = path[prefix.size, path.size - prefix.size].to_s
+          out << (eager_loaded__assoc?(path) ? rest + ONCE : rest)
+        end
         i += 1
       end
       out

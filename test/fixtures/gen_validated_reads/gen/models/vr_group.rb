@@ -63,7 +63,14 @@ class VrGroupRelation < Cybertrain::Relation
       return joined if rest == ""
       return VrCardRelation.join_path(rest, kind, joins, tables)
     when "vr_people"
-      return VrGroupRelation.join_path(rest == "" ? "vr_members.vr_person" : "vr_members.vr_person." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "VrGroup#vr_people")
+        way = Array.new(0) { "" }
+        passed = ["vr_groups"]
+        VrGroupRelation.join_path("vr_members.vr_person", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("VrGroup#vr_people", kind, joins, tables, way, passed)
+      end
+      return "vr_people" if rest == ""
+      return VrPersonRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for VrGroup"
     end
     ""
@@ -235,7 +242,7 @@ class VrGroupRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("vr_people")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step])
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step], true)
       rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -1105,7 +1112,14 @@ class VrClubRelation < Cybertrain::Relation
       return joined if rest == ""
       return VrCardRelation.join_path(rest, kind, joins, tables)
     when "vr_people"
-      return VrClubRelation.join_path(rest == "" ? "vr_members.vr_person" : "vr_members.vr_person." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "VrClub#vr_people")
+        way = Array.new(0) { "" }
+        passed = ["vr_groups"]
+        VrClubRelation.join_path("vr_members.vr_person", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("VrClub#vr_people", kind, joins, tables, way, passed)
+      end
+      return "vr_people" if rest == ""
+      return VrPersonRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for VrClub"
     end
     ""
@@ -1271,7 +1285,7 @@ class VrClubRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("vr_people")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step])
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step], true)
       rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -1436,7 +1450,14 @@ class VrGangRelation < Cybertrain::Relation
       return joined if rest == ""
       return VrCardRelation.join_path(rest, kind, joins, tables)
     when "vr_people"
-      return VrGangRelation.join_path(rest == "" ? "vr_members.vr_person" : "vr_members.vr_person." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "VrGang#vr_people")
+        way = Array.new(0) { "" }
+        passed = ["vr_groups"]
+        VrGangRelation.join_path("vr_members.vr_person", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("VrGang#vr_people", kind, joins, tables, way, passed)
+      end
+      return "vr_people" if rest == ""
+      return VrPersonRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for VrGang"
     end
     ""
@@ -1602,7 +1623,7 @@ class VrGangRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("vr_people")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step])
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step], true)
       rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

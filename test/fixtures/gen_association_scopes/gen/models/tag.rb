@@ -52,7 +52,14 @@ class TagRelation < Cybertrain::Relation
       return joined if rest == ""
       return TaggingRelation.join_path(rest, kind, joins, tables)
     when "posts"
-      return TagRelation.join_path(rest == "" ? "taggings.post" : "taggings.post." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Tag#posts")
+        way = Array.new(0) { "" }
+        passed = ["tags"]
+        TagRelation.join_path("taggings.post", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Tag#posts", kind, joins, tables, way, passed)
+      end
+      return "posts" if rest == ""
+      return PostRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Tag"
     end
     ""
@@ -143,7 +150,7 @@ class TagRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("posts")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("taggings", "taggings", "tag_id", keys[start, step])
+      part = way.owned__assoc("taggings", "taggings", "tag_id", keys[start, step], true)
       rows = part.owner_rows__assoc("taggings", "tag_id", "taggings")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -169,6 +176,8 @@ class TagRelation < Cybertrain::Relation
   def placed_tags_of_post__assoc = (where(taggings: { active: false, place: 9 }))
   def once_tags_of_post__assoc = (distinct)
   def other_tags_of_post__assoc(post) = (where.not(name: post.title))
+  def every_tag_of_post__assoc = (unscope(where: :post_id))
+  def any_tags_of_post__assoc = (unscope(where: :hidden))
   def last_tag_of_post__assoc = (order(name: :desc))
   def shown_tag_of_tagging__assoc = (where(hidden: false))
 end

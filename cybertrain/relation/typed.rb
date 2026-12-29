@@ -99,11 +99,16 @@ module Cybertrain
     # This relation of a through, of one owner or several
     # (Relation#add_owner__assoc).
     # @api private
-    def owned__assoc(table, as, column, value)
+    def owned__assoc(table, as, column, value, kept = false)
       rel = chained__copy
-      rel.add_owner__assoc(table, as, column, value)
+      rel.add_owner__assoc(table, as, column, value, kept)
       rel
     end
+
+    # This association's records that have the owner's key, whatever its
+    # scope unscoped (Relation#add_lifted_keys__assoc).
+    # @api private
+    def keyed__assoc = (rel = chained__copy; rel.add_lifted_keys__assoc; rel)
 
     # The records of `rows` that `index` (by id) has not, loaded with what
     # this relation includes and put there.
@@ -218,7 +223,8 @@ module Cybertrain
     def preload_nested(records, paths)
       i = 0
       while i < paths.size
-        include_path(paths[i])
+        include_path(Cybertrain::Relation.unmarked__assoc(paths[i]))
+        take_mark__assoc(paths[i])
         i += 1
       end
       preload_included(records)

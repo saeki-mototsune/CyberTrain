@@ -51,7 +51,14 @@ class SiteRelation < Cybertrain::Relation
       return joined if rest == ""
       return PageRelation.join_path(rest, kind, joins, tables)
     when "visits"
-      return SiteRelation.join_path(rest == "" ? "pages.visits" : "pages.visits." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Site#visits")
+        way = Array.new(0) { "" }
+        passed = ["sites"]
+        SiteRelation.join_path("pages.visits", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Site#visits", kind, joins, tables, way, passed)
+      end
+      return "visits" if rest == ""
+      return VisitRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Site"
     end
     ""
@@ -152,7 +159,7 @@ class SiteRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("visits")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("pages", "pages", "domain", keys[start, step])
+      part = way.owned__assoc("pages", "pages", "domain", keys[start, step], true)
       rows = part.owner_rows__assoc("pages", "domain", "pages")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

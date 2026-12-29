@@ -57,22 +57,45 @@ class UserRelation < Cybertrain::Relation
       return joined if rest == ""
       return PostRelation.join_path(rest, kind, joins, tables)
     when "friends"
-      Cybertrain::Relation.add_join(joins, tables, kind, "friendships", Cybertrain::Relation.join_on("friendships", "user_id", "users", "id"))
-      joined = Cybertrain::Relation.add_join(joins, tables, kind, "users", Cybertrain::Relation.join_on("users", "id", "friendships", "friend_id"))
-      return joined if rest == ""
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "User#friends")
+        way = Array.new(0) { "" }
+        passed = ["users"]
+        Cybertrain::Relation.add_join(way, passed, kind, "friendships", Cybertrain::Relation.join_on("friendships", "user_id", "users", "id"))
+        Cybertrain::Relation.add_join(way, passed, kind, "users", Cybertrain::Relation.join_on("users", "id", "friendships", "friend_id"))
+        Cybertrain::Relation.add_way__assoc("User#friends", kind, joins, tables, way, passed)
+      end
+      return "users" if rest == ""
       return UserRelation.join_path(rest, kind, joins, tables)
     when "groups"
-      Cybertrain::Relation.add_join(joins, tables, kind, "members", Cybertrain::Relation.join_on("members", "user_id", "users", "id"))
-      joined = Cybertrain::Relation.add_join(joins, tables, kind, "groups", Cybertrain::Relation.join_on("groups", "id", "members", "group_id"))
-      return joined if rest == ""
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "User#groups")
+        way = Array.new(0) { "" }
+        passed = ["users"]
+        Cybertrain::Relation.add_join(way, passed, kind, "members", Cybertrain::Relation.join_on("members", "user_id", "users", "id"))
+        Cybertrain::Relation.add_join(way, passed, kind, "groups", Cybertrain::Relation.join_on("groups", "id", "members", "group_id"))
+        Cybertrain::Relation.add_way__assoc("User#groups", kind, joins, tables, way, passed)
+      end
+      return "groups" if rest == ""
       return GroupRelation.join_path(rest, kind, joins, tables)
     when "led_groups"
-      Cybertrain::Relation.add_join(joins, tables, kind, "members", Cybertrain::Relation.join_on("members", "user_id", "users", "id"))
-      joined = Cybertrain::Relation.add_join(joins, tables, kind, "groups", GroupRelation.new("groups").led_groups_of_user__assoc.joined_on__assoc("User#led_groups", Cybertrain::Relation.join_on("groups", "id", "members", "group_id")))
-      return joined if rest == ""
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "User#led_groups")
+        way = Array.new(0) { "" }
+        passed = ["users"]
+        Cybertrain::Relation.add_join(way, passed, kind, "members", Cybertrain::Relation.join_on("members", "user_id", "users", "id"))
+        Cybertrain::Relation.add_join(way, passed, kind, "groups", Cybertrain::Relation.join_on("groups", "id", "members", "group_id"))
+        GroupRelation.new("groups").led_groups_of_user__assoc.scope_last_join__assoc("User#led_groups", way)
+        Cybertrain::Relation.add_way__assoc("User#led_groups", kind, joins, tables, way, passed)
+      end
+      return "groups" if rest == ""
       return GroupRelation.join_path(rest, kind, joins, tables)
     when "tags"
-      return UserRelation.join_path(rest == "" ? "posts.tags" : "posts.tags." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "User#tags")
+        way = Array.new(0) { "" }
+        passed = ["users"]
+        UserRelation.join_path("posts.tags", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("User#tags", kind, joins, tables, way, passed)
+      end
+      return "tags" if rest == ""
+      return TagRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for User"
     end
     ""
@@ -192,7 +215,7 @@ class UserRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("friends")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("friendships", "friendships", "user_id", keys[start, step])
+      part = way.owned__assoc("friendships", "friendships", "user_id", keys[start, step], true)
       rows = part.owner_rows__assoc("friendships", "user_id", "")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -234,7 +257,7 @@ class UserRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("groups")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("members", "members", "user_id", keys[start, step])
+      part = way.owned__assoc("members", "members", "user_id", keys[start, step], true)
       rows = part.owner_rows__assoc("members", "user_id", "")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -279,7 +302,7 @@ class UserRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("led_groups")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("members", "members", "user_id", keys[start, chunk])
+      part = way.owned__assoc("members", "members", "user_id", keys[start, chunk], true)
       rows = part.owner_rows__assoc("members", "user_id", "")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -321,7 +344,7 @@ class UserRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("tags")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts", "posts", "user_id", keys[start, step])
+      part = way.owned__assoc("posts", "posts", "user_id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts", "user_id", "posts")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

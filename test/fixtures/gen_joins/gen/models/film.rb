@@ -69,7 +69,14 @@ class FilmRelation < Cybertrain::Relation
       return joined if rest == ""
       return PosterRelation.join_path(rest, kind, joins, tables)
     when "genres"
-      return FilmRelation.join_path(rest == "" ? "castings.genre" : "castings.genre." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Film#genres")
+        way = Array.new(0) { "" }
+        passed = ["films"]
+        FilmRelation.join_path("castings.genre", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Film#genres", kind, joins, tables, way, passed)
+      end
+      return "genres" if rest == ""
+      return GenreRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Film"
     end
     ""
@@ -301,7 +308,7 @@ class FilmRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("genres")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("castings", "castings", "film_id", keys[start, step])
+      part = way.owned__assoc("castings", "castings", "film_id", keys[start, step], true)
       rows = part.owner_rows__assoc("castings", "film_id", "castings")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

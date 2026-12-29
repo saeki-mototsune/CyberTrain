@@ -1,9 +1,9 @@
 module Cybertrain
   module Gen
     # The options of `has_many`, `has_one`, `belongs_to` and
-    # `has_and_belongs_to_many`: which gen
-    # follows, which it takes only with the value Rails has without them,
-    # and what to write in place of the others.
+    # `has_and_belongs_to_many`: which gen follows, which it takes only with
+    # the value Rails has without them, and what to write in place of the
+    # others.
     module AssociationOptions
       HAS_MANY = %w[dependent class_name foreign_key primary_key through source source_type as foreign_type
                     inverse_of].freeze

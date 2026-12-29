@@ -1255,6 +1255,7 @@ module Cybertrain
         end
         src << emit_destroy_dependents(plans)
         src << emit_parents(plans)
+        src << emit_hidden_parents(plans)
         src << emit_reset_association_caches(plans, attachment_resets)
         src << emit_counter_cache(table, plans, dialect)
         src << emit_touch(plans)

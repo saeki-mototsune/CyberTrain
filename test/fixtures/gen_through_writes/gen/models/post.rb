@@ -71,9 +71,23 @@ class PostRelation < Cybertrain::Relation
       return joined if rest == ""
       return NoteRelation.join_path(rest, kind, joins, tables)
     when "tags"
-      return PostRelation.join_path(rest == "" ? "taggings.tag" : "taggings.tag." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#tags")
+        way = Array.new(0) { "" }
+        passed = ["posts"]
+        PostRelation.join_path("taggings.tag", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Post#tags", kind, joins, tables, way, passed)
+      end
+      return "tags" if rest == ""
+      return TagRelation.join_path(rest, kind, joins, tables)
     when "author_profile"
-      return PostRelation.join_path(rest == "" ? "author.profile" : "author.profile." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Post#author_profile")
+        way = Array.new(0) { "" }
+        passed = ["posts"]
+        PostRelation.join_path("author.profile", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Post#author_profile", kind, joins, tables, way, passed)
+      end
+      return "profiles" if rest == ""
+      return ProfileRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Post"
     end
     ""
@@ -313,7 +327,7 @@ class PostRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("tags")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("taggings", "taggings", "post_id", keys[start, step])
+      part = way.owned__assoc("taggings", "taggings", "post_id", keys[start, step], true)
       rows = part.owner_rows__assoc("taggings", "post_id", "taggings")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0
@@ -358,7 +372,7 @@ class PostRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("author_profile")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("authors", "authors", "id", keys[start, step])
+      part = way.owned__assoc("authors", "authors", "id", keys[start, step], true)
       rows = part.owner_rows__assoc("authors", "id", "")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

@@ -95,6 +95,11 @@ module Cybertrain
       # through meets.
       def needs_owner__assoc? = through? ? @through_path.owner_scoped? : owner_scoped__assoc?
 
+      # Whether the scope takes conditions off, the owner's key perhaps.
+      def scope_unscopes?
+        scoped__assoc? && @declaration.association_scopes[0].body.match?(/\b(?:unscope|rewhere)\b/)
+      end
+
       def source_type? = @declaration.source_type != ""
 
       # The method of the target's Relation that is the scope
@@ -218,9 +223,10 @@ module Cybertrain
     # `step_model` its class ("" for the join table of a
     # has_and_belongs_to_many). `joined_as` is the table's name, or an alias
     # when the way comes through one table twice. Each column comes with
-    # whether it is nullable and an integer, for the casts of a preload.
+    # whether it is an integer, and the owner's with whether it is nullable,
+    # for the casts of a preload.
     class ThroughStep
-      attr_reader :step_name, :step_model, :step_table, :joined_as, :step_key, :key_null, :key_integer, :step_from,
+      attr_reader :step_name, :step_model, :step_table, :joined_as, :step_key, :key_integer, :step_from,
                   :from_null, :from_integer, :key_types, :from_types, :step_scopes
 
       def initialize(name, model, table)
@@ -229,7 +235,6 @@ module Cybertrain
         @step_table = table
         @joined_as = table
         @step_key = "id"
-        @key_null = false
         @key_integer = true
         @step_from = "id"
         @from_null = false
@@ -240,9 +245,8 @@ module Cybertrain
         @step_scopes = Array.new(0) { ThroughScope.new("", "", "", false) }
       end
 
-      def set_step_key(column, null, integer)
+      def set_step_key(column, integer)
         @step_key = column
-        @key_null = null
         @key_integer = integer
         nil
       end
@@ -271,7 +275,7 @@ module Cybertrain
       # The same step in another way.
       def step_copy
         step = ThroughStep.new(@step_name, @step_model, @step_table)
-        step.set_step_key(@step_key, @key_null, @key_integer)
+        step.set_step_key(@step_key, @key_integer)
         step.set_step_from(@step_from, @from_null, @from_integer)
         step.step_parent! if @parent
         @key_types.each { |type| step.key_types << type }
@@ -848,7 +852,7 @@ module Cybertrain
             name = info.as_name
             name = Inflector.underscore(validated.model.split("::").last.to_s) if name == ""
             back = plan_named(plan.model, name, all)
-            next if back.nil? || !invertible?(back) || back.declaration.inverse_use == :never
+            next if back.nil? || !invertible?(back, true) || back.declaration.inverse_use == :never
 
             link_inverse(plan, back, plan.model, all) if inverse_pair?(validated, plan, back)
           end
@@ -878,9 +882,10 @@ module Cybertrain
         all.any? { |validated| validated.model == model && loads_callbacks?(validated.callback_source) }
       end
 
-      # Whether Rails looks for an inverse of the association by its name.
-      def self.invertible?(plan)
-        !plan.through? && plan.declaration.foreign_key == "" && !plan.scoped__assoc?
+      # Whether Rails looks for an inverse of the association by its name, or
+      # takes it as one (`back`), whose scope may leave the record out.
+      def self.invertible?(plan, back = false)
+        !plan.through? && plan.declaration.foreign_key == "" && !(back && plan.scoped__assoc?)
       end
 
       # The association of `model` that `inverse_of:` names; raises
@@ -2669,7 +2674,7 @@ module Cybertrain
         end
 
         first = ThroughStep.new(name, "", name)
-        first.set_step_key(key, own_column.null, own_column.type == :integer)
+        first.set_step_key(key, own_column.type == :integer)
         last = ThroughStep.new(a.name, target_model, target.name)
         last.step_parent!
         last.set_step_from(other, other_column.null, other_column.type == :integer)
@@ -2733,10 +2738,10 @@ module Cybertrain
         step = ThroughStep.new(plan.name, plan.model, plan.target_table)
         if plan.kind == :belongs_to
           step.step_parent!
-          step.set_step_key(plan.primary_key, plan.pk_null, plan.pk_integer)
+          step.set_step_key(plan.primary_key, plan.pk_integer)
           step.set_step_from(plan.foreign_key, plan.fk_null, plan.fk_integer)
         else
-          step.set_step_key(plan.foreign_key, plan.fk_null, plan.fk_integer)
+          step.set_step_key(plan.foreign_key, plan.fk_integer)
           step.set_step_from(plan.primary_key, plan.pk_null, plan.pk_integer)
           step.key_types << [plan.type_column, plan.type_value] if plan.type_value != ""
         end

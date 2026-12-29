@@ -51,7 +51,14 @@ class TagRelation < Cybertrain::Relation
       return joined if rest == ""
       return TaggingRelation.join_path(rest, kind, joins, tables)
     when "posts"
-      return TagRelation.join_path(rest == "" ? "taggings.post" : "taggings.post." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Tag#posts")
+        way = Array.new(0) { "" }
+        passed = ["tags"]
+        TagRelation.join_path("taggings.post", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Tag#posts", kind, joins, tables, way, passed)
+      end
+      return "posts" if rest == ""
+      return PostRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Tag"
     end
     ""
@@ -142,7 +149,7 @@ class TagRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("posts")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("taggings", "taggings", "tag_id", keys[start, step])
+      part = way.owned__assoc("taggings", "taggings", "tag_id", keys[start, step], true)
       rows = part.owner_rows__assoc("taggings", "tag_id", "taggings")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

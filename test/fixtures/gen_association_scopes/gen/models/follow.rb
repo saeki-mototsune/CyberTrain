@@ -158,6 +158,8 @@ class FollowRelation < Cybertrain::Relation
     end
     nil
   end
+
+  def named_follows_of_user__assoc = (where("follows.id > 0"))
 end
 Cybertrain::Relation.model_table__where("follows", FollowRelation.new("follows"))
 

@@ -19,7 +19,12 @@ class Post < ApplicationRecord
   has_many :with_users, -> { includes(:user).order(id: :asc) }, class_name: "Comment"
   has_many :either, -> { where(stars: 0).or(Comment.where(stars: 5)) }, class_name: "Comment"
   has_many :quoted, -> { where(body: "it's a ?") }, class_name: "Comment"
+  has_many :here_or_by, ->(post) {
+    unscope(where: :post_id).where("post_id = ? OR user_id = ?", post.id, post.user_id)
+  }, class_name: "Comment"
   has_many :hidden, -> { hidden }, class_name: "Comment", dependent: :nullify
+
+  has_many :kind_reviews, -> { where(body: "kind") }, class_name: "Review", dependent: :destroy
 
   has_one :top, -> { order(stars: :desc) }, class_name: "Comment"
   has_one :hidden_one, -> { hidden }, class_name: "Comment", dependent: :delete
@@ -33,6 +38,8 @@ class Post < ApplicationRecord
   has_many :placed_tags, -> { where(taggings: { active: false, place: 9 }) }, through: :taggings, source: :tag
   has_many :once_tags, -> { distinct }, through: :taggings, source: :tag
   has_many :other_tags, ->(post) { where.not(name: post.title) }, through: :taggings, source: :tag
+  has_many :every_tag, -> { unscope(where: :post_id) }, through: :taggings, source: :tag
+  has_many :any_tags, -> { unscope(where: :hidden) }, through: :taggings, source: :shown_tag
   has_one :last_tag, -> { order(name: :desc) }, through: :taggings, source: :tag
 
   has_many :likes, as: :likeable

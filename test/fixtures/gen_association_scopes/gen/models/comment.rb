@@ -180,6 +180,7 @@ class CommentRelation < Cybertrain::Relation
   def with_users_of_post__assoc = (includes(:user).order(id: :asc))
   def either_of_post__assoc = ((where(stars: 0).or(Comment.where(stars: 5))) || dup)
   def quoted_of_post__assoc = (where(body: "it's a ?"))
+  def here_or_by_of_post__assoc(post) = (unscope(where: :post_id).where("post_id = ? OR user_id = ?", post.id, post.user_id))
   def hidden_of_post__assoc = (hidden)
   def top_of_post__assoc = (order(stars: :desc))
   def hidden_one_of_post__assoc = (hidden)

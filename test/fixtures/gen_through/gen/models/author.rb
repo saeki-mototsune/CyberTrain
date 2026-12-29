@@ -51,7 +51,14 @@ class AuthorRelation < Cybertrain::Relation
       return joined if rest == ""
       return PostRelation.join_path(rest, kind, joins, tables)
     when "comments"
-      return AuthorRelation.join_path(rest == "" ? "posts.comments" : "posts.comments." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Author#comments")
+        way = Array.new(0) { "" }
+        passed = ["authors"]
+        AuthorRelation.join_path("posts.comments", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Author#comments", kind, joins, tables, way, passed)
+      end
+      return "comments" if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Author"
     end
     ""
@@ -142,7 +149,7 @@ class AuthorRelation < Cybertrain::Relation
     once = eager_loaded__assoc?("comments")
     start = 0
     while start < keys.size
-      part = way.owned__assoc("posts", "posts", "author_id", keys[start, step])
+      part = way.owned__assoc("posts", "posts", "author_id", keys[start, step], true)
       rows = part.owner_rows__assoc("posts", "author_id", "posts")
       part.new_records__assoc(rows, index).each { |rec| loaded << rec }
       j = 0

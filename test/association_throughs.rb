@@ -20,6 +20,7 @@ require_relative "fixtures/gen_association_scopes/gen/models/comment"
 require_relative "fixtures/gen_association_scopes/gen/models/follow"
 require_relative "fixtures/gen_association_scopes/gen/models/like"
 require_relative "fixtures/gen_association_scopes/gen/models/post"
+require_relative "fixtures/gen_association_scopes/gen/models/review"
 require_relative "fixtures/gen_association_scopes/gen/models/tag"
 require_relative "fixtures/gen_association_scopes/gen/models/tagging"
 require_relative "fixtures/gen_association_scopes/gen/models/user"
@@ -28,6 +29,7 @@ require_relative "fixtures/gen_association_scopes/app/models/comment"
 require_relative "fixtures/gen_association_scopes/app/models/follow"
 require_relative "fixtures/gen_association_scopes/app/models/like"
 require_relative "fixtures/gen_association_scopes/app/models/post"
+require_relative "fixtures/gen_association_scopes/app/models/review"
 require_relative "fixtures/gen_association_scopes/app/models/tag"
 require_relative "fixtures/gen_association_scopes/app/models/tagging"
 require_relative "fixtures/gen_association_scopes/app/models/user"
@@ -87,6 +89,7 @@ def sorted(tags) = tags.to_a.map { |t| t.name }.sort.join(" ")
 def titles(posts) = posts.to_a.map { |p| p.title }.sort.join(" ")
 def bodies(comments) = comments.to_a.map { |c| c.body }.sort.join(" ")
 def posts = Post.order(:id).to_a
+def titled(posts) = posts.distinct.order(:id).pluck_str(:title)
 def ann = User.find_by!(name: "ann")
 def named(name) = Tag.find_by!(name: name)
 
@@ -173,8 +176,61 @@ test "source_type: reads one model of a polymorphic source" do
   assert_equal ["ann", "ann", "ann", "bob"], User.joins(:liked_posts).order(:id).pluck_str(:name)
   # The type is asked of the likes: cid's one of a comment leaves him in.
   assert_equal ["cid"], User.where.missing(:liked_posts).pluck_str(:name)
-  assert_equal "joins: likes is already in the query (joining a table twice needs aliases, which are not supported; " \
-               "use a JOIN clause String)", assert_raises("ArgumentError") { User.joins(:liked_posts, :likes) }
+  assert_equal "joins: likes is already in the query, on the way of User#liked_posts: name the association of likes " \
+               "before it", assert_raises("ArgumentError") { User.joins(:liked_posts, :likes) }
+end
+
+test "eager_load gives a record of a through once, at any depth and beside includes" do
+  a = seed
+  assert_equal ["y x x a"], Post.where(id: a.id).preload(:tags).to_a.map { |p| names(p.tags.order(taggings: { place: :desc })) }
+  assert_equal [3, 4], [Post.eager_load(:tags).find(a.id).tags.size, Post.includes(:tags).find(a.id).tags.size]
+  assert_equal 3, Post.includes(:tags).eager_load(:tags).find(a.id).tags.size
+  assert_equal 3, User.eager_load(posts: :tags).order(:id).first!.posts.first!.tags.size
+  assert_equal 3, User.eager_load(:posts).includes(posts: :tags).order(:id).first!.posts.first!.tags.size
+  assert_equal 4, User.eager_load(:posts).preload(posts: :tags).order(:id).first!.posts.first!.tags.size
+  assert_equal 4, User.includes(posts: :tags).order(:id).first!.posts.first!.tags.size
+end
+
+test "joins of a through shares no join: the table between has an alias where the query has it" do
+  seed
+  assert_equal ["a", "b", "c"], titled(Post.joins(:taggings, :tags).where(taggings: { active: false }))
+  assert_equal ["a", "b", "c"], titled(Post.joins(:taggings, :shown_tags).where(taggings: { active: false }))
+  assert_equal ["a", "c"], titled(Post.joins(:taggings, :tags).where(taggings: { active: false }, tags: { name: "x" }))
+  assert_equal [24, 18], [Post.joins(:taggings, :tags).count, Post.joins(:taggings, :shown_tags).count]
+  # As in Rails a LEFT OUTER JOIN is shared.
+  assert_equal [9, 9], [Post.left_joins(:taggings, :tags).count, Post.left_joins(:tags, :taggings).count]
+  assert_equal ["a", "c"], titled(Post.eager_load(:taggings, :tags).where(tags: { name: "x" }))
+  assert_equal "joins: taggings is already in the query, on the way of Post#tags: name the association of taggings " \
+               "before it", assert_raises("ArgumentError") { Post.joins(:tags, :taggings) }
+  # Rails means the first of the two by a name in the scope.
+  assert_raises("ArgumentError") { Post.joins(:taggings, :placed_tags) }
+  assert_raises("ArgumentError") { Post.joins(:any_tags) }
+end
+
+test "a scope that unscopes the owner's key, or a condition of the source's scope" do
+  a = seed
+  assert_equal "a a w x x x y y", sorted(a.every_tag)
+  assert_equal "a x x y", sorted(a.any_tags)
+  assert_equal "a x x y", sorted(Post.includes(:every_tag).find(a.id).every_tag)
+  assert_equal "", sorted(Post.new(title: "n").every_tag)
+end
+
+test "a scope on the way that names its table raises where the way has it twice" do
+  seed
+  ann = User.find_by!(name: "ann")
+  assert_equal "bob bob cid", sorted(ann.named_followed)
+  text = "through: the way has follows twice, and a scope on it names the table; write its columns alone " \
+         "(where(kind: ...), order(weight: :desc))"
+  assert_equal text, assert_raises("ArgumentError") { ann.named_further.to_a }
+  assert_equal text, assert_raises("ArgumentError") { User.includes(:named_further).to_a }
+end
+
+test "the records of a through join no association over the table between again" do
+  a = seed
+  text = "joins: taggings is already in the query, joined by the through this relation reads: leave the join out, " \
+         "conditions and the order may name taggings"
+  assert_equal text, assert_raises("ArgumentError") { a.tags.joins(:taggings) }
+  assert_equal text, assert_raises("ArgumentError") { a.tags.eager_load(:taggings) }
 end
 
 test "the order, the conditions and pluck may name the table between" do

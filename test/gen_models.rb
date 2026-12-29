@@ -3269,8 +3269,8 @@ test "an association that is not a name and literal options raises with the file
     "belongs_to :author, optional: maybe" => "belongs_to"
   }
   shapes.each do |line, kind|
-    assert_equal "app/models/post.rb:3: #{kind} takes a name and literal options: " \
-                 "#{kind} :name, option: value, ...", association_error(line)
+    assert_equal "app/models/post.rb:3: #{kind} takes a name, a scope and literal options: " \
+                 "#{kind} :name, -> { ... }, option: value, ...", association_error(line)
   end
 end
 
@@ -3317,8 +3317,8 @@ test "code in a class_name, a foreign_key or an association name is refused" do
   assert_equal "app/models/post.rb:3: belongs_to :post: foreign_key: takes a column name (got \"x); y(\")",
                association_error("belongs_to :post, foreign_key: \"x); y(\"")
   ["has_many :foo; bar", "has_many :foo;bar", "has_many :\"foo; bar\""].each do |line|
-    assert_equal "app/models/post.rb:3: has_many takes a name and literal options: " \
-                 "has_many :name, option: value, ...", association_error(line)
+    assert_equal "app/models/post.rb:3: has_many takes a name, a scope and literal options: " \
+                 "has_many :name, -> { ... }, option: value, ...", association_error(line)
   end
 end
 
@@ -3429,7 +3429,8 @@ test "includes and preload check each name by a case over the associations; the 
     def preload_nested(records, paths)
       i = 0
       while i < paths.size
-        include_path(paths[i])
+        include_path(Cybertrain::Relation.unmarked__assoc(paths[i]))
+        take_mark__assoc(paths[i])
         i += 1
       end
       preload_included(records)

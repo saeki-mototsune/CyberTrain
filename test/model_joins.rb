@@ -103,8 +103,8 @@ end
 test "nested, through and as: joins" do
   assert_equal ["Alpha"], titles(Film.joins(critiques: :critic).where(critics: { name: "Ann" }))
   assert_equal ["Alpha", "Beta"], titles(Film.joins(:genres).where(genres: { name: "drama" }).order(:title))
-  assert_equal "SELECT `films`.* FROM `films` INNER JOIN `castings` ON `castings`.`film_id` = `films`.`id` " \
-               "INNER JOIN `genres` ON `genres`.`id` = `castings`.`genre_id`", Film.joins(:genres).to_sql
+  assert_equal "SELECT `films`.* FROM `films` INNER JOIN `castings` ON /*Film#genres:castings*/ " \
+               "`castings`.`film_id` = `films`.`id` INNER JOIN `genres` ON /*Film#genres*/ `genres`.`id` = `castings`.`genre_id`", Film.joins(:genres).to_sql
   assert_equal ["Beta"], titles(Film.joins(:posters))
   assert_equal ["Acme"], Studio.joins(films: [:critiques, :genres]).where(genres: { name: "comedy" }).distinct
                                .to_a.map { |s| s.name }

@@ -574,7 +574,7 @@ module Cybertrain
     # itself, without a query, also after `includes`, `build`, `create` and
     # `<<`. The {.belongs_to} that leads back is found as Rails finds it:
     # by this model's name (or `as:`) and the same key, when neither line
-    # has a `foreign_key:`. `inverse_of:` names it otherwise, and
+    # has a `foreign_key:` and the belongs_to no scope. `inverse_of:` names it otherwise, and
     # `inverse_of: false` turns it off.
     #
     # A lambda after the name is the scope of the association, a query on the
@@ -585,7 +585,9 @@ module Cybertrain
     # (`->(post) { where("stars >= ?", post.least) }`): `includes` then
     # sends one query for each record, and `joins` raises. So does
     # `includes` of a scope with a `limit`, which would be one for all the
-    # records together. `group` is not read; write `distinct`.
+    # records together. `group` is not read; write `distinct`. The scope
+    # stands beside this record's key; `unscope(where: :post_id)` takes the
+    # key off for the reader, and `includes` still loads by it.
     #
     # `through:` names another association of this model (a has_many,
     # has_one or belongs_to) and reads the records an association of that
@@ -594,6 +596,8 @@ module Cybertrain
     # Relation over Tag, joined with `taggings`: `order(taggings: { id:
     # :desc })` and `where(taggings: { ... })` work on it, and as in Rails a
     # tag comes once for each tagging (`post.tags.distinct` has each once).
+    # `joins(:taggings, :tags)` joins the taggings twice, the second time
+    # under an alias; the other order raises.
     # The scopes of the associations on the way hold too. Either may be a
     # through itself; `source_type: "Post"` picks the model of a polymorphic
     # source. A through of a has_many of join records is written with
@@ -725,7 +729,9 @@ module Cybertrain
     # first: an unsaved one has the id 0 (docs/design.md D230).
     #
     # Unless `optional: true`, the record is invalid while the key is nil
-    # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}).
+    # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}). With
+    # a scope it is also when the scope shows no parent for a key that
+    # changed ("must exist").
     # `counter_cache: true` keeps the parent's `<children>_count` column
     # (`posts.comments_count`, or `<has_many name>_count` when the parent
     # declares one over this key) in step: +1 after create, -1 after
@@ -1749,6 +1755,11 @@ module Cybertrain
 
     # @api private
     def nested_owned__nested? = @nested_owned__nested
+
+    # Whether the belongs_to over `_key` has a scope and shows no parent for
+    # a key that is not saved yet; of a model with one, the generated class's.
+    # @api private
+    def parent_hidden__assoc?(_key) = false
 
     # What a transaction notes of a destroy that found no row: another
     # deleted it, so no after_commit runs, as in Rails.
