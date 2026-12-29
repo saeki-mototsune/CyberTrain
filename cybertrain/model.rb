@@ -2931,7 +2931,9 @@ module Cybertrain
     def self.own_json__render?(value, name)
       kind = value.class
       kind = Kernel.instance_method(:class).bind(value).call unless kind.is_a?(Class)
-      kind.ancestors.each do |owner|
+      # Nor `kind.ancestors`: Spinel refuses to build it in a program one of
+      # whose classes has an `ancestors` of its own that takes arguments.
+      Module.instance_method(:ancestors).bind(kind).call.each do |owner|
         written = "#{owner}"
         return false if written == "Cybertrain::Model" || written == "Object"
         next if written.start_with?("JSON::") || written.start_with?("ActiveSupport::")

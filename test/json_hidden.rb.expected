@@ -38,4 +38,5 @@ as_json takes a Hash of options, not Array
 to_json: a record or a relation inside another value does not get the options, so it could show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or write it with render json: { posts: posts }
 ok   a Hash of options and keywords beside it both count
 ok   what an own as_json holds is written by to_json as by render json:
-8 tests, 71 assertions, 0 failures
+ok   a class of the application may have an ancestors of its own
+9 tests, 73 assertions, 0 failures
