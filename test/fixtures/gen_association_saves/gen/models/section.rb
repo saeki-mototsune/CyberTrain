@@ -214,7 +214,7 @@ class Section < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :page_id then @page_id = Cybertrain::Cast.int_or_nil(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :page then self.page = value if parent_value__assoc?(value)
+    when :page then self.page = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -402,7 +402,7 @@ class Section < Cybertrain::Model
   end
 
   def page=(record)
-    raise ArgumentError, "page= takes Page (or nil)" unless record.nil? || record.is_a?(Page)
+    raise ArgumentError, "page= takes Page (or nil); give a key as page_id:" unless record.nil? || record.is_a?(Page)
 
     write_attribute(:page_id, record.nil? || record.id == 0 ? nil : record.id)
     page_preload!(record)

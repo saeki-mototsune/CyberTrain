@@ -271,8 +271,8 @@ class Tag < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
     when :taggings_count then @taggings_count = Cybertrain::Cast.int_or_nil(value)
     when :origin_id then @origin_id = Cybertrain::Cast.int_or_nil(value)
-    when :origin then self.origin = value if parent_value__assoc?(value)
-    when :taggings then self.taggings = value if records_value__assoc?(value)
+    when :origin then self.origin = value
+    when :taggings then self.taggings = value
     when :tagging_ids then self.tagging_ids = value
     else unknown_attribute__write!(name)
     end
@@ -491,7 +491,7 @@ class Tag < Cybertrain::Model
   end
 
   def origin=(record)
-    raise ArgumentError, "origin= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+    raise ArgumentError, "origin= takes Post (or nil); give a key as origin_id:" unless record.nil? || record.is_a?(Post)
 
     write_attribute(:origin_id, record.nil? || record.id == 0 ? nil : record.id)
     origin_preload!(record)

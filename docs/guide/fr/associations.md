@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 6144fcf5b2acd48f27781d5519f52380116b05800086159baaec8d21b9035d9c
+source_sha256: 50d7da39a8789eb71c776d11cbc6dd113fdaf8f9b82ef240bf003d31f59e8955
 ---
 # Associations et héritage
 
@@ -153,8 +153,9 @@ comment.build_article(title: "New")            # saved with the comment
 - `=` et `comment_ids=` existent pour un `has_many` déclaré. Celui qui vient
   d’une clé étrangère seule n’a ni l’un ni l’autre, et son `delete_all`
   supprime les lignes.
-- Dans les attributs d’une requête, un texte sous `article` est ignoré&nbsp;;
-  permettez `article_id`.
+- `new`, `create` et `update` prennent des enregistrements sous le nom d’une
+  association. Un id, un texte ou un Hash y lève `ArgumentError`&nbsp;: d’une
+  requête, permettez `article_id`, `comment_ids` ou `comments_attributes`.
 - Un enregistrement auquel vous donnez un id le garde&nbsp;:
   `Comment.create(id: 77, body: "x")`.
 
@@ -275,7 +276,9 @@ aussi&nbsp;:
 `tag_ids=` prend des Integer ou des String et écarte les vides, si bien que
 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` avec
 `permit(tag_ids: [])` enregistre les tags cochés via `Post.new(post_params)` ou
-`update`&nbsp;; quand `update` répond false, aucun tagging n’a changé. Pour un
+`update`&nbsp;; quand `update` répond false, aucun tagging n’a changé. Un id
+qu’aucun enregistrement n’a, `"0"` et un texte qui n’est pas un nombre lèvent
+`Cybertrain::RecordNotFound`. Pour un
 billet enregistré, les lignes ci-dessus écrivent tout de suite&nbsp;; pour un
 nouveau, elles attendent son enregistrement. Les lignes intermédiaires sont
 créées par le `save!` du modèle intermédiaire (les callbacks s’exécutent) et
@@ -579,7 +582,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` et `post.update(post_params)` prennent `comments_attributes` tel que le formulaire l'envoie (`{"0" => {...}, "1" => {...}}`, dans l'ordre des clés) ou comme un Array de Hash. Une entrée sans `id` crée un nouveau commentaire ; une entrée avec un `id` met à jour ce commentaire, qui doit appartenir à ce billet (sinon `Cybertrain::RecordNotFound` : `Couldn't find Comment with ID=7 for Post with ID=3`) ; avec `allow_destroy: true`, un `_destroy` vrai le supprime. `reject_if: :all_blank` ignore une nouvelle entrée dont toutes les valeurs sont vides. Le `valid?` du billet valide les enfants et recopie leurs erreurs sous `comments.body` (message complet `Comments body can't be blank`) ; `save` écrit le billet et ses enfants dans une seule transaction, met la clé de chaque enfant à l'id du billet et, en cas d'échec, laisse un nouveau billet nouveau. Dans les règles et les callbacks d'un enfant, `post` est le billet en cours d'enregistrement, avec ses nouvelles valeurs. Quand un `before_destroy` arrête la suppression d'un commentaire marqué `_destroy`, l'enregistrement lève `Cybertrain::RecordNotDestroyed` et n'écrit rien ; pour un enfant `has_one`, l'arrêt est ignoré et l'enfant reste, comme dans Rails. Pour un `has_one`, une nouvelle entrée remplace l’enfant actuel à l’enregistrement du billet&nbsp;; `update_only: true` met plutôt à jour l’enfant actuel sur place. L’enfant remplacé suit le `dependent:` du `has_one`, comme avec `post.cover = cover`&nbsp;; sans `dependent:`, sa clé passe à NULL, et si la colonne n’accepte pas NULL, l’enregistrement lève `Cybertrain::RecordNotSaved`. Un `comments_attributes=` à vous est appelé, et son `super` est celui qui est généré.
+`Post.new(post_params)` et `post.update(post_params)` prennent `comments_attributes` tel que le formulaire l'envoie (`{"0" => {...}, "1" => {...}}`, dans l'ordre des clés) ou comme un Array de Hash. Une entrée sans `id` crée un nouveau commentaire ; une entrée avec un `id` met à jour ce commentaire, qui doit appartenir à ce billet (sinon `Cybertrain::RecordNotFound` : `Couldn't find Comment with ID=7 for Post with ID=3`) ; avec `allow_destroy: true`, un `_destroy` vrai le supprime. `reject_if: :all_blank` ignore une nouvelle entrée dont toutes les valeurs sont vides. Le `valid?` du billet valide les enfants et recopie leurs erreurs sous `comments.body` (message complet `Comments body can't be blank`) ; `save` écrit le billet et ses enfants dans une seule transaction, met la clé de chaque enfant à l'id du billet et, en cas d'échec, laisse un nouveau billet nouveau. Dans les règles et les callbacks d'un enfant, `post` est le billet en cours d'enregistrement, avec ses nouvelles valeurs. Quand un `before_destroy` arrête la suppression d'un commentaire marqué `_destroy`, l'enregistrement lève `Cybertrain::RecordNotDestroyed` et n'écrit rien ; pour un enfant `has_one`, l'arrêt est ignoré et l'enfant reste, comme dans Rails. Pour un `has_one`, une nouvelle entrée remplace l’enfant actuel à l’enregistrement du billet&nbsp;; `update_only: true` met plutôt à jour l’enfant actuel sur place. L’enfant remplacé suit le `dependent:` du `has_one`, comme avec `post.cover = cover`&nbsp;; sans `dependent:`, sa clé passe à NULL, et si la colonne n’accepte pas NULL ou si le `belongs_to` de l’enfant est obligatoire, l’enregistrement lève `Cybertrain::RecordNotSaved`. Un `comments_attributes=` à vous est appelé, et son `super` est celui qui est généré.
 
 `permit` accepte la forme indexée, chaque entrée selon la liste donnée. `f.fields_for :comments` répète son bloc pour chaque commentaire (ceux en cours d'affectation, sinon ceux enregistrés ; ou les enregistrements passés en second argument), nomme les champs `post[comments_attributes][0][body]` et ajoute un champ caché `id` pour un enregistrement sauvegardé.
 

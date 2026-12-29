@@ -212,7 +212,7 @@ class VrCard < ApplicationRecord
     when :id then set_id(Cybertrain::Cast.int(value))
     when :vr_group_id then @vr_group_id = Cybertrain::Cast.int_or_nil(value)
     when :code then @code = Cybertrain::Cast.str_or_nil(value)
-    when :vr_group then self.vr_group = value if parent_value__assoc?(value)
+    when :vr_group then self.vr_group = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class VrCard < ApplicationRecord
   end
 
   def vr_group=(record)
-    raise ArgumentError, "vr_group= takes VrGroup (or nil)" unless record.nil? || record.is_a?(VrGroup)
+    raise ArgumentError, "vr_group= takes VrGroup (or nil); give a key as vr_group_id:" unless record.nil? || record.is_a?(VrGroup)
 
     if record.nil?
       @vr_group_record.vr_card_preload!(nil) unless @vr_group_record.nil?

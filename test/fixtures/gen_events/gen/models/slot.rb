@@ -235,7 +235,7 @@ class Slot < Cybertrain::Model
     when :minutes
       @minutes = Cybertrain::Cast.int_or_nil(value)
       number_input__cast(:minutes, value, @minutes)
-    when :event then self.event = value if parent_value__assoc?(value)
+    when :event then self.event = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -452,7 +452,7 @@ class Slot < Cybertrain::Model
   end
 
   def event=(record)
-    raise ArgumentError, "event= takes Event (or nil)" unless record.nil? || record.is_a?(Event)
+    raise ArgumentError, "event= takes Event (or nil); give a key as event_id:" unless record.nil? || record.is_a?(Event)
 
     write_attribute(:event_id, record.nil? || record.id == 0 ? nil : record.id)
     event_preload!(record)

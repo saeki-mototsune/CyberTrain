@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: b0c7c4cc55dbca92210925668305017ea6df9dd7799f9e82f9a4824ed3d968da
+source_sha256: 68e812bdf83a0d79759152eb0102a9bfae3d1a97d8a02aa48a4a72a403afcc0d
 ---
 # 升级
 
@@ -377,7 +377,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 现在每个 `belongs_to` 都有写方法 `comment.article = article`（[声明关联](associations.md#declaring-associations)）。在 0.6.1 中只有多态 `belongs_to` 才有。运行 `spin run gen` 之后需要检查：
 
-1. 以关联名传给 `new`、`create`、`update` 或 `assign_attributes` 的记录（`Comment.new(article: article)`）以前被忽略，现在会设置外键。nil 清空外键，其他模型的记录会抛出 `ArgumentError`。请在 app/、lib/ 和 test/ 中搜索属性里的关联名，去掉不应改变外键的那些。
+1. 以关联名传给 `new`、`create`、`update` 或 `assign_attributes` 的记录（`Comment.new(article: article)`）以前被忽略，现在会设置外键。nil 清空外键，其他任何值，包括 id 和请求中的文本，都会抛出 `ArgumentError`：请用 `article_id:` 给出。请在 app/、lib/ 和 test/ 中搜索属性里的关联名，去掉不应改变外键的那些。
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
@@ -471,6 +471,7 @@ visible(articles)             # 不会被报告
 - **中间表已经连接。** `post.tags.joins(:taggings)` 和 `Post.joins(:tags, :taggings)` 会抛出 “already in the query”，与 through 一起使用的 `left_joins`、`eager_load` 和 `where.missing` 也是如此：请去掉 `:taggings`。条件中可以使用它的表名。`joins(taggings: :tag)` 与 `joins(:tags)` 一起使用也会抛出异常：两者只留一个。
 - **`Tag.where(...).or(post.tags)` 会抛出异常**：`post.tags` 有连接，而第一个 relation 没有。请写 `Tag.where(...).or(Tag.where(id: post.tag_ids))`。反过来，`post.tags.or(...)` 只返回该帖子的标签。
 - **构建出来的子记录会在列表中。** 在 `article.comments.build` 之后，`article.comments` 会把新评论列在已保存的评论之后，`size` 会计入它，`article.save` 会保存它；它无效时 `save` 返回 false（“Comments is invalid”）。`article.comments` 上的 `find_or_initialize_by` 和 `first_or_initialize` 新建的评论也是如此。页面上的空表单请使用 `Comment.new(article: article)`。
+- **列表的 JSON 包含其中未保存的子记录**，Rails 给出 `null` 的地方这里是 `"id": 0`：例如 `create` 失败之后的 `render json: article.comments`。只要已保存的，请写 `article.comments.select(&:persisted?)`。
 - `fields_for :comments` 会列出已保存的评论和新的评论，而不只是被赋值的那些。
 
 下面几项改变保存的内容：
@@ -478,7 +479,7 @@ visible(articles)             # 不会被报告
 <!-- list: points -->
 - **未保存的父记录会与子记录一起保存**：`Comment.new(article: Article.new)` 的键是 nil 而不是 0，`save` 会写入两者。父记录无效时它返回 false。
 - **你指定的 id 会被保留**：`Comment.create(id: 77)` 和 `new(id: 5).save` 会存储它，以前则会丢弃。请从由其他记录复制来的属性中去掉 `id`。
-- 在 `tag_ids=` 中，**没有对应行的 id 会抛出** `Cybertrain::RecordNotFound`，以前则会写入一个不指向任何记录的中间行。此时什么也不写入。
+- 在 `tag_ids=` 中，**没有对应行的 id 会抛出** `Cybertrain::RecordNotFound`，以前则会写入一个不指向任何记录的中间行。`"0"` 和不是数字的文本也是如此，以前它们会被丢弃。此时什么也不写入。单独一个 id，如 `tag_ids: "3"`，视为只有一项的列表；以前它会清空关联。
 - **返回 false 的 `update(title: "", tag_ids: [...])` 不改变任何 tagging。** 以前 id 会在校验之前写入。
 - **你自己定义的 `tag_ids=` 或 `comments_attributes=`，以及列的写方法，会被** `new`、`create` 和 `update` **调用**，以前它们会绕过这些方法。请在 app/models 中搜索 `def ..=`，确认它仍然做该做的事。
 - **在只读的 through 上调用 `create`、`<<` 和 `delete` 会抛出异常**，发生在保存任何内容之前。
@@ -489,7 +490,7 @@ visible(articles)             # 不会被报告
 - **已销毁的记录不是新记录**：`new_record?` 返回 false，`destroyed?` 返回 true，`save` 返回 false，以前则会重新插入该行。要保留一份副本，请保存 `record.dup`。对这样的记录使用 `<<` 会抛出 `FrozenError`。
 - **在已回滚的事务中创建的记录重新成为新记录**，没有回调的模型也是如此。以前它会保留 id，下一次 `save` 不更新任何行。
 - 在已回滚的 `transaction(requires_new: true)` 中保存的记录重新成为新记录，并运行 `after_rollback`；以前它会在外层事务提交时运行 `after_commit`。
-- **嵌套表单替换 `has_one` 的子记录时，按 `dependent:` 处理。** 以前会把键设为 NULL，键不允许 NULL 时则删除。键不允许 NULL 又没有 `dependent:` 时，保存现在会抛出 `Cybertrain::RecordNotSaved`：请写上 `dependent: :destroy`。
+- **嵌套表单替换 `has_one` 的子记录时，按 `dependent:` 处理。** 以前会把键设为 NULL，键不允许 NULL 时则删除。没有 `dependent:` 时，如果键不允许 NULL，或子记录的 `belongs_to` 为必需，保存现在会抛出 `Cybertrain::RecordNotSaved`：请写上 `dependent: :destroy`，或在 `belongs_to` 上写 `optional: true`。
 - `tag_ids=` 中一个 id 给出几次，就写入几个中间行；以前会去掉重复的 id。
 
 gen 现在会拒绝名为 `append`、`push`、`concat`、`clear` 或 `replace` 的作用域：请改名。只加载 `gen/models` 而不加载 `app/models` 的测试没有 `dependent:`：请 require 模型的文件。在 SQL 日志中，through 中间表的连接带有写着两个名称的注释（`/*Post#tags:taggings*/`）。

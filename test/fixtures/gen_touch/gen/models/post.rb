@@ -383,8 +383,8 @@ class Post < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :blog then self.blog = value if parent_value__assoc?(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
+    when :blog then self.blog = value
+    when :comments then self.comments = value
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
@@ -752,7 +752,7 @@ class Post < Cybertrain::Model
   end
 
   def blog=(record)
-    raise ArgumentError, "blog= takes Blog (or nil)" unless record.nil? || record.is_a?(Blog)
+    raise ArgumentError, "blog= takes Blog (or nil); give a key as blog_id:" unless record.nil? || record.is_a?(Blog)
 
     write_attribute(:blog_id, record.nil? || record.id == 0 ? nil : record.id)
     blog_preload!(record)

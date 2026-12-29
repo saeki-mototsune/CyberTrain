@@ -284,8 +284,8 @@ class Note < Cybertrain::Model
     when :article_id then @article_id = Cybertrain::Cast.int(value)
     when :owner_id then @owner_id = Cybertrain::Cast.str_or_nil(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
-    when :article then self.article = value if parent_value__assoc?(value)
-    when :owner then self.owner = value if parent_value__assoc?(value)
+    when :article then self.article = value
+    when :owner then self.owner = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -502,7 +502,7 @@ class Note < Cybertrain::Model
   end
 
   def article=(record)
-    raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
+    raise ArgumentError, "article= takes Article (or nil); give a key as article_id:" unless record.nil? || record.is_a?(Article)
 
     write_attribute(:article_id, record.nil? || record.id == 0 ? nil : record.id)
     article_preload!(record)
@@ -559,7 +559,7 @@ class Note < Cybertrain::Model
   end
 
   def owner=(record)
-    raise ArgumentError, "owner= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "owner= takes User (or nil); give a key as owner_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:owner_id, record.nil? || record.id == 0 ? nil : record.id)
     owner_preload!(record)

@@ -214,7 +214,7 @@ class Like < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :comment_id then @comment_id = Cybertrain::Cast.int(value)
     when :who then @who = Cybertrain::Cast.str(value)
-    when :comment then self.comment = value if parent_value__assoc?(value)
+    when :comment then self.comment = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class Like < Cybertrain::Model
   end
 
   def comment=(record)
-    raise ArgumentError, "comment= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
+    raise ArgumentError, "comment= takes Comment (or nil); give a key as comment_id:" unless record.nil? || record.is_a?(Comment)
 
     write_attribute(:comment_id, record.nil? || record.id == 0 ? nil : record.id)
     comment_preload!(record)

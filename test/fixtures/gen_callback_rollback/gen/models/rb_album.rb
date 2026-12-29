@@ -405,10 +405,10 @@ class RbAlbum < Cybertrain::Model
     when :stock then @stock = Cybertrain::Cast.int_or_nil(value)
     when :rb_tracks_attributes then self.rb_tracks_attributes = value
     when :rb_cover_attributes then self.rb_cover_attributes = value
-    when :rb_tracks then self.rb_tracks = value if records_value__assoc?(value)
-    when :rb_cover then self.rb_cover = value if parent_value__assoc?(value)
-    when :rb_taggings then self.rb_taggings = value if records_value__assoc?(value)
-    when :rb_genres then self.rb_genres = value if records_value__assoc?(value)
+    when :rb_tracks then self.rb_tracks = value
+    when :rb_cover then self.rb_cover = value
+    when :rb_taggings then self.rb_taggings = value
+    when :rb_genres then self.rb_genres = value
     when :rb_track_ids then self.rb_track_ids = value
     when :rb_tagging_ids then self.rb_tagging_ids = value
     when :rb_genre_ids then self.rb_genre_ids = value
@@ -647,7 +647,7 @@ class RbAlbum < Cybertrain::Model
   end
 
   def rb_cover=(record)
-    raise ArgumentError, "rb_cover= takes RbCover (or nil)" unless record.nil? || record.is_a?(RbCover)
+    raise ArgumentError, "rb_cover= takes RbCover (or nil); give attributes to build_rb_cover" unless record.nil? || record.is_a?(RbCover)
 
     replace_one__assoc("rb_cover", self.rb_cover, record, true)
     rb_cover_preload!(record)

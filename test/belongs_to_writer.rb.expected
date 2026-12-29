@@ -16,7 +16,7 @@ ok   an unsaved record on an optional association has no key until it is saved
 ok   a required key in a string column is that of the record saved before
 ok   a counter cache follows the record written
 ok   a record loaded without the key takes the write, and saves it
-ok   what a request can send under the name is ignored
+ok   what a request can send under the name raises, and changes nothing
 ok   a blank date part under a permitted name is nil, which clears the key
 ok   an application's own writer takes the generated one's place
 ok   a column of the same name on another model keeps its writer

@@ -214,7 +214,7 @@ class MdRemark < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :text then @text = Cybertrain::Cast.str(value)
     when :md_post_id then @md_post_id = Cybertrain::Cast.int(value)
-    when :md_post then self.md_post = value if parent_value__assoc?(value)
+    when :md_post then self.md_post = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class MdRemark < Cybertrain::Model
   end
 
   def md_post=(record)
-    raise ArgumentError, "md_post= takes MdPost (or nil)" unless record.nil? || record.is_a?(MdPost)
+    raise ArgumentError, "md_post= takes MdPost (or nil); give a key as md_post_id:" unless record.nil? || record.is_a?(MdPost)
 
     write_attribute(:md_post_id, record.nil? || record.id == 0 ? nil : record.id)
     md_post_preload!(record)

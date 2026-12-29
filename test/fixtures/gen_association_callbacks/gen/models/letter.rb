@@ -178,7 +178,7 @@ class Letter < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :envelope then self.envelope = value if parent_value__assoc?(value)
+    when :envelope then self.envelope = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -334,7 +334,7 @@ class Letter < ApplicationRecord
   end
 
   def envelope=(record)
-    raise ArgumentError, "envelope= takes Envelope (or nil)" unless record.nil? || record.is_a?(Envelope)
+    raise ArgumentError, "envelope= takes Envelope (or nil); give attributes to build_envelope" unless record.nil? || record.is_a?(Envelope)
 
     replace_one__assoc("envelope", self.envelope, record, true)
     envelope_preload!(record)

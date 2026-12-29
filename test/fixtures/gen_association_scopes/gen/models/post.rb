@@ -2192,41 +2192,41 @@ class Post < ApplicationRecord
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
     when :least then @least = Cybertrain::Cast.int(value)
     when :comments_count then @comments_count = Cybertrain::Cast.int(value)
-    when :user then self.user = value if parent_value__assoc?(value)
-    when :active_user then self.active_user = value if parent_value__assoc?(value)
+    when :user then self.user = value
+    when :active_user then self.active_user = value
     when :best_attributes then self.best_attributes = value
-    when :kept_comments then self.kept_comments = value if records_value__assoc?(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
-    when :latest then self.latest = value if records_value__assoc?(value)
-    when :shown then self.shown = value if records_value__assoc?(value)
-    when :best then self.best = value if records_value__assoc?(value)
-    when :first_two then self.first_two = value if records_value__assoc?(value)
-    when :good then self.good = value if records_value__assoc?(value)
-    when :by_active then self.by_active = value if records_value__assoc?(value)
-    when :with_users then self.with_users = value if records_value__assoc?(value)
-    when :either then self.either = value if records_value__assoc?(value)
-    when :quoted then self.quoted = value if records_value__assoc?(value)
-    when :here_or_by then self.here_or_by = value if records_value__assoc?(value)
-    when :hidden then self.hidden = value if records_value__assoc?(value)
-    when :kind_reviews then self.kind_reviews = value if records_value__assoc?(value)
-    when :rude_reviews then self.rude_reviews = value if records_value__assoc?(value)
-    when :top then self.top = value if parent_value__assoc?(value)
-    when :hidden_one then self.hidden_one = value if parent_value__assoc?(value)
-    when :taggings then self.taggings = value if records_value__assoc?(value)
-    when :active_taggings then self.active_taggings = value if records_value__assoc?(value)
-    when :likes then self.likes = value if records_value__assoc?(value)
-    when :tags then self.tags = value if records_value__assoc?(value)
-    when :active_tags then self.active_tags = value if records_value__assoc?(value)
-    when :shown_tags then self.shown_tags = value if records_value__assoc?(value)
-    when :named_tags then self.named_tags = value if records_value__assoc?(value)
-    when :placed_tags then self.placed_tags = value if records_value__assoc?(value)
-    when :once_tags then self.once_tags = value if records_value__assoc?(value)
-    when :other_tags then self.other_tags = value if records_value__assoc?(value)
-    when :every_tag then self.every_tag = value if records_value__assoc?(value)
-    when :any_tags then self.any_tags = value if records_value__assoc?(value)
-    when :freed_tags then self.freed_tags = value if records_value__assoc?(value)
-    when :freed_other_tags then self.freed_other_tags = value if records_value__assoc?(value)
-    when :likers then self.likers = value if records_value__assoc?(value)
+    when :kept_comments then self.kept_comments = value
+    when :comments then self.comments = value
+    when :latest then self.latest = value
+    when :shown then self.shown = value
+    when :best then self.best = value
+    when :first_two then self.first_two = value
+    when :good then self.good = value
+    when :by_active then self.by_active = value
+    when :with_users then self.with_users = value
+    when :either then self.either = value
+    when :quoted then self.quoted = value
+    when :here_or_by then self.here_or_by = value
+    when :hidden then self.hidden = value
+    when :kind_reviews then self.kind_reviews = value
+    when :rude_reviews then self.rude_reviews = value
+    when :top then self.top = value
+    when :hidden_one then self.hidden_one = value
+    when :taggings then self.taggings = value
+    when :active_taggings then self.active_taggings = value
+    when :likes then self.likes = value
+    when :tags then self.tags = value
+    when :active_tags then self.active_tags = value
+    when :shown_tags then self.shown_tags = value
+    when :named_tags then self.named_tags = value
+    when :placed_tags then self.placed_tags = value
+    when :once_tags then self.once_tags = value
+    when :other_tags then self.other_tags = value
+    when :every_tag then self.every_tag = value
+    when :any_tags then self.any_tags = value
+    when :freed_tags then self.freed_tags = value
+    when :freed_other_tags then self.freed_other_tags = value
+    when :likers then self.likers = value
     when :kept_comment_ids then self.kept_comment_ids = value
     when :comment_ids then self.comment_ids = value
     when :latest_ids then self.latest_ids = value
@@ -2519,7 +2519,7 @@ class Post < ApplicationRecord
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
@@ -2576,7 +2576,7 @@ class Post < ApplicationRecord
   end
 
   def active_user=(record)
-    raise ArgumentError, "active_user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "active_user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     active_user_preload!(record)
@@ -2838,7 +2838,7 @@ class Post < ApplicationRecord
   end
 
   def top=(record)
-    raise ArgumentError, "top= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
+    raise ArgumentError, "top= takes Comment (or nil); give attributes to build_top" unless record.nil? || record.is_a?(Comment)
 
     replace_one__assoc("top", self.top, record, true)
     top_preload!(record)
@@ -2896,7 +2896,7 @@ class Post < ApplicationRecord
   end
 
   def hidden_one=(record)
-    raise ArgumentError, "hidden_one= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
+    raise ArgumentError, "hidden_one= takes Comment (or nil); give attributes to build_hidden_one" unless record.nil? || record.is_a?(Comment)
 
     replace_one__assoc("hidden_one", self.hidden_one, record, true)
     hidden_one_preload!(record)

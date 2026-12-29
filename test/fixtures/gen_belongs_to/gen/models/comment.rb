@@ -426,10 +426,10 @@ class Comment < Cybertrain::Model
     when :parent_id then @parent_id = Cybertrain::Cast.int_or_nil(value)
     when :sponsor_id then @sponsor_id = Cybertrain::Cast.str_or_nil(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :article then self.article = value if parent_value__assoc?(value)
-    when :author then self.author = value if parent_value__assoc?(value)
-    when :parent then self.parent = value if parent_value__assoc?(value)
-    when :sponsor then self.sponsor = value if parent_value__assoc?(value)
+    when :article then self.article = value
+    when :author then self.author = value
+    when :parent then self.parent = value
+    when :sponsor then self.sponsor = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -706,7 +706,7 @@ class Comment < Cybertrain::Model
   end
 
   def article=(record)
-    raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
+    raise ArgumentError, "article= takes Article (or nil); give a key as article_id:" unless record.nil? || record.is_a?(Article)
 
     write_attribute(:article_id, record.nil? || record.id == 0 ? nil : record.id)
     article_preload!(record)
@@ -763,7 +763,7 @@ class Comment < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "author= takes User (or nil); give a key as writer_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:writer_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
@@ -820,7 +820,7 @@ class Comment < Cybertrain::Model
   end
 
   def parent=(record)
-    raise ArgumentError, "parent= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
+    raise ArgumentError, "parent= takes Comment (or nil); give a key as parent_id:" unless record.nil? || record.is_a?(Comment)
 
     write_attribute(:parent_id, record.nil? || record.id == 0 ? nil : record.id)
     parent_preload!(record)
@@ -877,7 +877,7 @@ class Comment < Cybertrain::Model
   end
 
   def sponsor=(record)
-    raise ArgumentError, "sponsor= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "sponsor= takes User (or nil); give a key as sponsor_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:sponsor_id, record.nil? || record.id == 0 ? nil : record.id)
     sponsor_preload!(record)

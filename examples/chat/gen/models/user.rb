@@ -606,8 +606,8 @@ class User < ApplicationRecord
     when :name then @name = Cybertrain::Cast.str(value)
     when :bot_token then @bot_token = Cybertrain::Cast.str_or_nil(value)
     when :role then role__enum_assign(value)
-    when :memberships then self.memberships = value if records_value__assoc?(value)
-    when :webhook then self.webhook = value if parent_value__assoc?(value)
+    when :memberships then self.memberships = value
+    when :webhook then self.webhook = value
     when :membership_ids then self.membership_ids = value
     when :password then self.password = value
     when :password_confirmation then self.password_confirmation = value
@@ -1082,7 +1082,7 @@ class User < ApplicationRecord
   end
 
   def webhook=(record)
-    raise ArgumentError, "webhook= takes Webhook (or nil)" unless record.nil? || record.is_a?(Webhook)
+    raise ArgumentError, "webhook= takes Webhook (or nil); give attributes to build_webhook" unless record.nil? || record.is_a?(Webhook)
 
     replace_one__assoc("webhook", self.webhook, record, true)
     webhook_preload!(record)

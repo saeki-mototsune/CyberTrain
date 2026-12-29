@@ -942,7 +942,10 @@ module Cybertrain
           case info.inverse_use
           when :named
             models = plan.polymorphic? ? plan.targets : [plan.model]
-            models.each { |model| link_inverse(plan, named_inverse(validated, plan, model, all), model, all) }
+            models.each do |model|
+              back = named_inverse(validated, plan, model, all)
+              link_inverse(plan, back, model, all) unless back.nil?
+            end
           when :automatic
             next if plan.polymorphic? || !invertible?(plan)
 
@@ -987,13 +990,16 @@ module Cybertrain
       end
 
       # The association of `model` that `inverse_of:` names; raises
-      # ModelScan::Error when there is none or it does not lead back.
+      # ModelScan::Error when there is none, or it does not lead back. nil
+      # for a belongs_to whose other side does not: Rails compares no keys
+      # there, so such a line runs, and here it has no effect.
       def self.named_inverse(validated, plan, model, all)
         info = plan.declaration
         at = "#{info.file}:#{info.line}: #{info.kind} :#{plan.name}: "
         back = plan_named(model, info.inverse_of, all)
         raise ModelScan::Error, at + "inverse_of: #{model} has no association #{info.inverse_of}" if back.nil?
         return back if plan.through? || inverse_pair?(validated, plan, back)
+        return nil if plan.kind == :belongs_to
 
         raise ModelScan::Error, at + "inverse_of: #{model}##{back.name} does not lead back to #{validated.model} by " \
                                      "the same key; name the association that does, or write inverse_of: false"

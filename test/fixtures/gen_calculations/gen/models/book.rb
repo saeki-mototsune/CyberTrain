@@ -538,8 +538,8 @@ class Book < Cybertrain::Model
       @meta = Cybertrain::Cast.hash_or_nil(value)
       malformed_input__cast("meta", (@meta.nil? || @meta.empty?) && Cybertrain::Cast.malformed_json?(value))
     when :secret then @secret = Cybertrain::Cast.str_or_nil(value)
-    when :author then self.author = value if parent_value__assoc?(value)
-    when :reviews then self.reviews = value if records_value__assoc?(value)
+    when :author then self.author = value
+    when :reviews then self.reviews = value
     when :review_ids then self.review_ids = value
     when :name then write_attribute(:title, value)
     else unknown_attribute__write!(name)
@@ -1058,7 +1058,7 @@ class Book < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)

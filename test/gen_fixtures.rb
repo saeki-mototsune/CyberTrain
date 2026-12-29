@@ -126,6 +126,28 @@ test "a label with nothing under it and a datetime's spellings" do
   assert_equal [], late.row_timestamps
 end
 
+test "the rows of a has_and_belongs_to_many are in the join table's own file" do
+  schema = Cybertrain::Schema::Definition.new("1")
+  schema.create_table("posts") { |t| t.string "title" }
+  schema.create_table("tags") { |t| t.string "name" }
+  schema.create_table("posts_tags", id: false) do |t|
+    t.references :post
+    t.references :tag
+  end
+  root = app_copy("posts.yml" => "one:\n  id: 1\n  title: x\n", "tags.yml" => "a:\n  id: 2\n  name: y\n",
+                  "posts_tags.yml" => "one_a:\n  post_id: 1\n  tag_id: 2\n")
+  scan = lambda do |options|
+    source = "class Post\n  has_and_belongs_to_many :tags#{options}\nend\n"
+    Cybertrain::Gen::FixtureScan.scan(root, schema, [Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)])
+  end
+  joined = scan.call("").find { |r| r.row_table == "posts_tags" }
+  assert_equal [%w[post_id tag_id], %w[1 2]], [joined.row_columns, joined.row_values]
+  File.write("#{root}/test/fixtures/posts.yml", "one:\n  id: 1\n  tags: a, b\n")
+  assert_equal "test/fixtures/posts.yml:3: tags is a has_and_belongs_to_many: write its rows in " \
+               "test/fixtures/posts_tags.yml, with the ids of both records", assert_raises("ArgumentError") { scan.call("") }
+  assert_includes assert_raises("ArgumentError") { scan.call(", join_table: \"marks\"") }, "test/fixtures/marks.yml"
+end
+
 test "files outside test/fixtures' top level are not fixtures" do
   root = app_copy("posts.yml" => "one:\n  title: x\n", "notes.txt" => "not yaml: [")
   Dir.mkdir("#{root}/test/fixtures/files")

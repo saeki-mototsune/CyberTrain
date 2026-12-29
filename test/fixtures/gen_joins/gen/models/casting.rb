@@ -265,8 +265,8 @@ class Casting < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :film_id then @film_id = Cybertrain::Cast.int(value)
     when :genre_id then @genre_id = Cybertrain::Cast.int(value)
-    when :film then self.film = value if parent_value__assoc?(value)
-    when :genre then self.genre = value if parent_value__assoc?(value)
+    when :film then self.film = value
+    when :genre then self.genre = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -453,7 +453,7 @@ class Casting < Cybertrain::Model
   end
 
   def film=(record)
-    raise ArgumentError, "film= takes Film (or nil)" unless record.nil? || record.is_a?(Film)
+    raise ArgumentError, "film= takes Film (or nil); give a key as film_id:" unless record.nil? || record.is_a?(Film)
 
     write_attribute(:film_id, record.nil? || record.id == 0 ? nil : record.id)
     film_preload!(record)
@@ -509,7 +509,7 @@ class Casting < Cybertrain::Model
   end
 
   def genre=(record)
-    raise ArgumentError, "genre= takes Genre (or nil)" unless record.nil? || record.is_a?(Genre)
+    raise ArgumentError, "genre= takes Genre (or nil); give a key as genre_id:" unless record.nil? || record.is_a?(Genre)
 
     write_attribute(:genre_id, record.nil? || record.id == 0 ? nil : record.id)
     genre_preload!(record)

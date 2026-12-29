@@ -282,8 +282,8 @@ class Review < Cybertrain::Model
     when :post_id then @post_id = Cybertrain::Cast.int_or_nil(value)
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :post then self.post = value if parent_value__assoc?(value)
-    when :author then self.author = value if parent_value__assoc?(value)
+    when :post then self.post = value
+    when :author then self.author = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -501,7 +501,7 @@ class Review < Cybertrain::Model
   end
 
   def post=(record)
-    raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+    raise ArgumentError, "post= takes Post (or nil); give a key as post_id:" unless record.nil? || record.is_a?(Post)
 
     write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)
@@ -559,7 +559,7 @@ class Review < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)

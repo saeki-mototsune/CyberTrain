@@ -500,12 +500,12 @@ class Post < Cybertrain::Model
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
     when :creator_id then @creator_id = Cybertrain::Cast.int_or_nil(value)
     when :editor_id then @editor_id = Cybertrain::Cast.int_or_nil(value)
-    when :user then self.user = value if parent_value__assoc?(value)
-    when :creator then self.creator = value if parent_value__assoc?(value)
-    when :editor then self.editor = value if parent_value__assoc?(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
-    when :notes then self.notes = value if records_value__assoc?(value)
-    when :badge then self.badge = value if parent_value__assoc?(value)
+    when :user then self.user = value
+    when :creator then self.creator = value
+    when :editor then self.editor = value
+    when :comments then self.comments = value
+    when :notes then self.notes = value
+    when :badge then self.badge = value
     when :comment_ids then self.comment_ids = value
     when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
@@ -755,7 +755,7 @@ class Post < Cybertrain::Model
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
@@ -812,7 +812,7 @@ class Post < Cybertrain::Model
   end
 
   def creator=(record)
-    raise ArgumentError, "creator= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "creator= takes User (or nil); give a key as creator_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:creator_id, record.nil? || record.id == 0 ? nil : record.id)
     creator_preload!(record)
@@ -869,7 +869,7 @@ class Post < Cybertrain::Model
   end
 
   def editor=(record)
-    raise ArgumentError, "editor= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "editor= takes User (or nil); give a key as editor_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:editor_id, record.nil? || record.id == 0 ? nil : record.id)
     editor_preload!(record)
@@ -953,7 +953,7 @@ class Post < Cybertrain::Model
   end
 
   def badge=(record)
-    raise ArgumentError, "badge= takes Badge (or nil)" unless record.nil? || record.is_a?(Badge)
+    raise ArgumentError, "badge= takes Badge (or nil); give attributes to build_badge" unless record.nil? || record.is_a?(Badge)
 
     replace_one__assoc("badge", self.badge, record, true)
     badge_preload!(record)

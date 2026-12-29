@@ -177,7 +177,7 @@ class RbCrate < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :label then @label = Cybertrain::Cast.str(value)
     when :rb_discs_attributes then self.rb_discs_attributes = value
-    when :rb_discs then self.rb_discs = value if records_value__assoc?(value)
+    when :rb_discs then self.rb_discs = value
     when :rb_disc_ids then self.rb_disc_ids = value
     else unknown_attribute__write!(name)
     end

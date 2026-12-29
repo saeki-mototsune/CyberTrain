@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: b0c7c4cc55dbca92210925668305017ea6df9dd7799f9e82f9a4824ed3d968da
+source_sha256: 68e812bdf83a0d79759152eb0102a9bfae3d1a97d8a02aa48a4a72a403afcc0d
 ---
 # Mise à jour
 
@@ -414,7 +414,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 
 Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Déclarer des associations](associations.md#declaring-associations)). Dans 0.6.1, seul un `belongs_to` polymorphe en avait un. Ce qu’il faut vérifier, après `spin run gen`&nbsp;:
 
-1. Un enregistrement passé sous le nom d’une association à `new`, `create`, `update` ou `assign_attributes` (`Comment.new(article: article)`) était ignoré et pose maintenant la clé. nil la vide, et un enregistrement d’un autre modèle lève `ArgumentError`. Cherchez dans app/, lib/ et test/ les noms des associations parmi les attributs, et retirez ceux qui ne doivent pas changer la clé.
+1. Un enregistrement passé sous le nom d’une association à `new`, `create`, `update` ou `assign_attributes` (`Comment.new(article: article)`) était ignoré et pose maintenant la clé. nil la vide, et toute autre valeur, un id ou le texte d’une requête aussi, lève `ArgumentError`&nbsp;: donnez `article_id:`. Cherchez dans app/, lib/ et test/ les noms des associations parmi les attributs, et retirez ceux qui ne doivent pas changer la clé.
 2. Votre propre `def article=` dans le fichier du modèle remplace toujours celui qui est généré, et ces quatre méthodes l’appellent désormais, avec nil aussi. Cherchez `def <association>=` dans app/models, et vérifiez que chacun accepte un enregistrement et nil.
 3. Un `def article=` dans un concern est maintenant masqué par l’écrivain généré. Déplacez-le dans le fichier du modèle.
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
@@ -559,6 +559,10 @@ Ceux-ci changent ce qui est lu&nbsp;:
   `find_or_initialize_by` et `first_or_initialize` sur `article.comments` font
   de même avec un nouveau commentaire. Pour le formulaire vide d’une page,
   écrivez `Comment.new(article: article)`.
+- **Le JSON d’une liste montre ses enfants non enregistrés**, avec `"id": 0` là où
+  Rails a `null`&nbsp;: `render json: article.comments` après un `create` qui a
+  échoué. Écrivez `article.comments.select(&:persisted?)` pour ceux qui sont
+  enregistrés.
 - `fields_for :comments` donne les commentaires enregistrés et les nouveaux,
   pas seulement ceux qui ont été affectés.
 
@@ -572,8 +576,9 @@ Et ceux-ci changent ce qui est enregistré&nbsp;:
   `new(id: 5).save` le stockent, là où ils l’écartaient. Retirez `id` des
   attributs copiés d’un autre enregistrement.
 - **Un id sans ligne lève** `Cybertrain::RecordNotFound` dans `tag_ids=`, qui
-  écrivait une ligne intermédiaire ne menant nulle part. Rien n’est alors
-  écrit.
+  écrivait une ligne intermédiaire ne menant nulle part. `"0"` et un texte qui
+  n’est pas un nombre aussi, qui étaient écartés. Rien n’est alors écrit. Un id
+  seul, `tag_ids: "3"`, est une liste d’un élément&nbsp;; il vidait l’association.
 - **`update(title: "", tag_ids: [...])` qui répond false ne change aucun
   tagging.** Les id étaient écrits avant la validation.
 - **Votre propre `tag_ids=` ou `comments_attributes=`, et celui d’une colonne,
@@ -604,9 +609,10 @@ Et ceux-ci changent ce qui est enregistré&nbsp;:
   annulée redevient nouveau et reçoit `after_rollback`&nbsp;; il recevait
   `after_commit` au commit de la transaction externe.
 - **L’enfant `has_one` qu’un formulaire imbriqué remplace suit `dependent:`.** Sa
-  clé passait à NULL, ou il était supprimé quand la clé n’accepte pas NULL. Dans
-  ce cas, sans `dependent:`, l’enregistrement lève maintenant
-  `Cybertrain::RecordNotSaved`&nbsp;: écrivez `dependent: :destroy`.
+  clé passait à NULL, ou il était supprimé quand la clé n’accepte pas NULL. Sans
+  `dependent:`, l’enregistrement lève maintenant `Cybertrain::RecordNotSaved` dans
+  ce cas, et quand le `belongs_to` de l’enfant est obligatoire&nbsp;: écrivez
+  `dependent: :destroy`, ou `optional: true` sur le `belongs_to`.
 - `tag_ids=` écrit une ligne intermédiaire chaque fois qu’un id est donné&nbsp;; il
   écartait les répétitions.
 

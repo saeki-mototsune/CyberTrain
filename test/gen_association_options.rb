@@ -193,9 +193,20 @@ test "an inverse_of: that is not there, or does not lead back, is refused" do
   assert_equal "app/models/post.rb:2: has_many :comments: inverse_of: Comment#user does not lead back to Post by the " \
                "same key; name the association that does, or write inverse_of: false",
                refused("has_many :comments, foreign_key: :post_id, inverse_of: :user", "belongs_to :user")
-  assert_equal "app/models/post.rb:2: belongs_to :user: inverse_of: User#posts does not lead back to Post by the " \
+  assert_equal "app/models/user.rb:2: has_one :post: inverse_of: Post#editor does not lead back to User by the " \
                "same key; name the association that does, or write inverse_of: false",
-               refused("belongs_to :user, inverse_of: :posts", "", "has_many :posts, foreign_key: :editor_id")
+               refused("belongs_to :editor, class_name: \"User\"", "",
+                       "has_one :post, foreign_key: :user_id, inverse_of: :editor")
+end
+
+# Rails asks a belongs_to's `inverse_of:` only for a has_one, and compares no
+# keys: gen takes such a line, and it does nothing.
+test "a belongs_to's inverse_of: that does not lead back is without effect" do
+  assert_equal [], inverses("belongs_to :user, inverse_of: :posts", "", "has_many :posts, foreign_key: :editor_id")
+  assert_equal [], inverses("belongs_to :user, inverse_of: :post", "", "has_one :post, foreign_key: :editor_id")
+  one = validated("belongs_to :user, inverse_of: :posts", "", "has_many :posts, foreign_key: :editor_id")
+  plan = one.find { |m| m.model == "Post" }.plans.find { |each| each.name == "user" }
+  assert_equal [[], []], [plan.inverse_ones, plan.inverse_manys]
 end
 
 test "primary_key: and class_name: are checked against the schema and the source" do

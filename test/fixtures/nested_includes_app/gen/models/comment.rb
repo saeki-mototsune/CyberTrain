@@ -332,9 +332,9 @@ class Comment < Cybertrain::Model
     when :article_id then @article_id = Cybertrain::Cast.int(value)
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :body then @body = Cybertrain::Cast.str(value)
-    when :article then self.article = value if parent_value__assoc?(value)
-    when :author then self.author = value if parent_value__assoc?(value)
-    when :likes then self.likes = value if records_value__assoc?(value)
+    when :article then self.article = value
+    when :author then self.author = value
+    when :likes then self.likes = value
     when :like_ids then self.like_ids = value
     else unknown_attribute__write!(name)
     end
@@ -552,7 +552,7 @@ class Comment < Cybertrain::Model
   end
 
   def article=(record)
-    raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
+    raise ArgumentError, "article= takes Article (or nil); give a key as article_id:" unless record.nil? || record.is_a?(Article)
 
     write_attribute(:article_id, record.nil? || record.id == 0 ? nil : record.id)
     article_preload!(record)
@@ -609,7 +609,7 @@ class Comment < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)

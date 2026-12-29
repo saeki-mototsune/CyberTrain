@@ -226,8 +226,8 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
-    when :posts then self.posts = value if records_value__assoc?(value)
-    when :profile then self.profile = value if parent_value__assoc?(value)
+    when :posts then self.posts = value
+    when :profile then self.profile = value
     when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
@@ -398,7 +398,7 @@ class Author < Cybertrain::Model
   end
 
   def profile=(record)
-    raise ArgumentError, "profile= takes Profile (or nil)" unless record.nil? || record.is_a?(Profile)
+    raise ArgumentError, "profile= takes Profile (or nil); give attributes to build_profile" unless record.nil? || record.is_a?(Profile)
 
     replace_one__assoc("profile", self.profile, record, true)
     profile_preload!(record)

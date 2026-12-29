@@ -115,7 +115,7 @@ module Cybertrain
     # Raises unless each is a record of this association's model.
     # @api private
     def refuse_type__assoc(record)
-      raise ArgumentError, "#{@association_name} takes #{record_class_name} (got #{record.class.name})"
+      raise ArgumentError, "#{@association_name} takes #{record_class_name} records, new or saved (got #{record.class.name})"
     end
 
     # A record of an owner that has no id yet has no key: 0 is the id of no

@@ -334,7 +334,7 @@ class AgentToken < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :user then self.user = value if parent_value__assoc?(value)
+    when :user then self.user = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -701,7 +701,7 @@ class AgentToken < Cybertrain::Model
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)

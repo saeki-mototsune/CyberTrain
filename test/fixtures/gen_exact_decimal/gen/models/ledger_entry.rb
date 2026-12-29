@@ -308,7 +308,7 @@ class LedgerEntry < Cybertrain::Model
       @rate = Cybertrain::ExactDecimal.cast(value, 0)
       malformed_input__cast("rate", @rate.nil? && !Cybertrain::Cast.absent?(value))
     when :legacy then @legacy = Cybertrain::Cast.float_or_nil(value)
-    when :ledger_account then self.ledger_account = value if parent_value__assoc?(value)
+    when :ledger_account then self.ledger_account = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -616,7 +616,7 @@ class LedgerEntry < Cybertrain::Model
   end
 
   def ledger_account=(record)
-    raise ArgumentError, "ledger_account= takes LedgerAccount (or nil)" unless record.nil? || record.is_a?(LedgerAccount)
+    raise ArgumentError, "ledger_account= takes LedgerAccount (or nil); give a key as ledger_account_id:" unless record.nil? || record.is_a?(LedgerAccount)
 
     write_attribute(:ledger_account_id, record.nil? || record.id == 0 ? nil : record.id)
     ledger_account_preload!(record)

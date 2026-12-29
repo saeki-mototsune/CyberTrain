@@ -221,7 +221,7 @@ class Blog < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :posts then self.posts = value if records_value__assoc?(value)
+    when :posts then self.posts = value
     when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end

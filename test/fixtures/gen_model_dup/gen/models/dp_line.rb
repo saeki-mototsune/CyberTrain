@@ -214,7 +214,7 @@ class DpLine < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :dp_note_id then @dp_note_id = Cybertrain::Cast.int(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
-    when :dp_note then self.dp_note = value if parent_value__assoc?(value)
+    when :dp_note then self.dp_note = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class DpLine < Cybertrain::Model
   end
 
   def dp_note=(record)
-    raise ArgumentError, "dp_note= takes DpNote (or nil)" unless record.nil? || record.is_a?(DpNote)
+    raise ArgumentError, "dp_note= takes DpNote (or nil); give a key as dp_note_id:" unless record.nil? || record.is_a?(DpNote)
 
     write_attribute(:dp_note_id, record.nil? || record.id == 0 ? nil : record.id)
     dp_note_preload!(record)

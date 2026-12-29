@@ -214,7 +214,7 @@ class RbTrack < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :rb_album_id then @rb_album_id = Cybertrain::Cast.int(value)
     when :name then @name = Cybertrain::Cast.str(value)
-    when :rb_album then self.rb_album = value if parent_value__assoc?(value)
+    when :rb_album then self.rb_album = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class RbTrack < Cybertrain::Model
   end
 
   def rb_album=(record)
-    raise ArgumentError, "rb_album= takes RbAlbum (or nil)" unless record.nil? || record.is_a?(RbAlbum)
+    raise ArgumentError, "rb_album= takes RbAlbum (or nil); give a key as rb_album_id:" unless record.nil? || record.is_a?(RbAlbum)
 
     write_attribute(:rb_album_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_album_preload!(record)

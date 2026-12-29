@@ -580,9 +580,9 @@ class DpNote < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :dp_owner then self.dp_owner = value if parent_value__assoc?(value)
+    when :dp_owner then self.dp_owner = value
     when :dp_lines_attributes then self.dp_lines_attributes = value
-    when :dp_lines then self.dp_lines = value if records_value__assoc?(value)
+    when :dp_lines then self.dp_lines = value
     when :dp_line_ids then self.dp_line_ids = value
     when :shade then @shade = Cybertrain::Cast.str_or_nil(value)
     when :hint then self.hint = value
@@ -1161,7 +1161,7 @@ class DpNote < Cybertrain::Model
   end
 
   def dp_owner=(record)
-    raise ArgumentError, "dp_owner= takes DpOwner (or nil)" unless record.nil? || record.is_a?(DpOwner)
+    raise ArgumentError, "dp_owner= takes DpOwner (or nil); give a key as dp_owner_id:" unless record.nil? || record.is_a?(DpOwner)
 
     write_attribute(:dp_owner_id, record.nil? || record.id == 0 ? nil : record.id)
     dp_owner_preload!(record)

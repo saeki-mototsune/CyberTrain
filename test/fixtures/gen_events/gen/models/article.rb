@@ -240,7 +240,7 @@ class Article < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :comments then self.comments = value if records_value__assoc?(value)
+    when :comments then self.comments = value
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end

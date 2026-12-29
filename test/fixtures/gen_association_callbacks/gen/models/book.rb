@@ -227,7 +227,7 @@ class Book < ApplicationRecord
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :shelf_id then @shelf_id = Cybertrain::Cast.int_or_nil(value)
-    when :shelf then self.shelf = value if parent_value__assoc?(value)
+    when :shelf then self.shelf = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -415,7 +415,7 @@ class Book < ApplicationRecord
   end
 
   def shelf=(record)
-    raise ArgumentError, "shelf= takes Shelf (or nil)" unless record.nil? || record.is_a?(Shelf)
+    raise ArgumentError, "shelf= takes Shelf (or nil); give a key as shelf_id:" unless record.nil? || record.is_a?(Shelf)
 
     write_attribute(:shelf_id, record.nil? || record.id == 0 ? nil : record.id)
     shelf_preload!(record)

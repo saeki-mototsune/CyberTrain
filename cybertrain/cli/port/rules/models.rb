@@ -184,8 +184,8 @@ module Cybertrain
         define "models.association_option", :rewrite, :S,
                found: "an association option that is not offered (`before_add:`, `extend:`, `strict_loading: true`), " \
                       "with a value that is not written out, or not with the others (`dependent: :destroy` with " \
-                      "`through:`); `foreign_key: :id`; an `inverse_of:` whose association does not lead back by " \
-                      "the same key and class",
+                      "`through:`); `foreign_key: :id`; the `inverse_of:` of a `has_many` or `has_one` whose " \
+                      "`belongs_to` does not lead back by the same key and class",
                write: "a callback in the other model, or a method for what it did; `inverse_of: false`; `cybertrain " \
                       "gen` says for each line what to write",
                doc: associations

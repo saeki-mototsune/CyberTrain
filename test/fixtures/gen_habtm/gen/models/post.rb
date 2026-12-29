@@ -417,9 +417,9 @@ class Post < ApplicationRecord
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
-    when :user then self.user = value if parent_value__assoc?(value)
-    when :tags then self.tags = value if records_value__assoc?(value)
-    when :shown_tags then self.shown_tags = value if records_value__assoc?(value)
+    when :user then self.user = value
+    when :tags then self.tags = value
+    when :shown_tags then self.shown_tags = value
     when :tag_ids then self.tag_ids = value
     when :shown_tag_ids then self.shown_tag_ids = value
     else unknown_attribute__write!(name)
@@ -609,7 +609,7 @@ class Post < ApplicationRecord
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)

@@ -266,6 +266,7 @@ module Cybertrain
           if column.nil?
             association = FixtureScan.belongs_to_named(info, name)
             if association.nil?
+              FixtureScan.refuse_labels(path, k, info, table)
               FixtureScan.refuse_fixture(path, k.entry_line, "#{table.name} has no column or belongs_to named #{name.inspect}")
             elsif association.polymorphic
               # docs/design.md D94: no `commentable: one (Post)` labels.
@@ -503,6 +504,21 @@ module Cybertrain
 
         info.associations.each { |a| return a if a.kind == :belongs_to && a.name == name }
         nil
+      end
+
+      # `tags: a, b` under a has_and_belongs_to_many: its rows are in a table
+      # of their own, which has a fixture file as any other.
+      def self.refuse_labels(path, entry, info, table)
+        return nil if info.nil?
+
+        name = entry.entry_key
+        found = info.associations.find { |a| a.kind == :has_and_belongs_to_many && a.name == name }
+        return nil if found.nil?
+
+        other = found.class_name.empty? ? name : Inflector.pluralize(Inflector.underscore(found.class_name))
+        join = found.join_table.empty? ? ModelValidation.join_table_name(table.name, other) : found.join_table
+        refuse_fixture(path, entry.entry_line, "#{name} is a has_and_belongs_to_many: write its rows in " \
+                                               "test/fixtures/#{join}.yml, with the ids of both records")
       end
 
       # The 1-based line of character index `at` in text.

@@ -76,7 +76,7 @@ module Cybertrain
       "unload__assoc", "forget_target__assoc", "write_list__assoc", "create_one__assoc", "add_one__assoc",
       "add_many__assoc", "remove_many__assoc", "remove_rows__assoc", "update_rows__assoc", "writes_rows__assoc",
       "note_list__assoc", "keep_lists__assoc",
-      "collection_unlink__assoc", "records_value__assoc", "count_rows__assoc",
+      "collection_unlink__assoc", "count_rows__assoc",
       "delete_join_rows__assoc", "parent_hidden__assoc",
       # dependent: (docs/design.md D151)
       "delete_parent__assoc", "destroy_parent__assoc", "dependents_raise__assoc", "dependents_refused__assoc",

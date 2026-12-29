@@ -214,7 +214,7 @@ class Note < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :post_id then @post_id = Cybertrain::Cast.int_or_nil(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
-    when :post then self.post = value if parent_value__assoc?(value)
+    when :post then self.post = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -402,7 +402,7 @@ class Note < Cybertrain::Model
   end
 
   def post=(record)
-    raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+    raise ArgumentError, "post= takes Post (or nil); give a key as post_id:" unless record.nil? || record.is_a?(Post)
 
     write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)

@@ -32,7 +32,7 @@ what to write instead.
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
 | An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
 | A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
-| `Comment.new(article: value)`, `update`, with a value that is no record | raises `ActiveRecord::AssociationTypeMismatch` | ignores it, so text a request sends under the name changes nothing; `comment.article = "x"` raises `ArgumentError` | associations guide, "Writing associations"; D230; [example](#assigning-a-parent) | test/belongs_to_writer.rb |
+| `Comment.new(article: value)`, `update(comments: [...])`, with a value that is no record | raises `ActiveRecord::AssociationTypeMismatch` | raises `ArgumentError`, which says what to give | associations guide, "Writing associations"; D230 | test/belongs_to_writer.rb, test/association_saves.rb |
 | `article.comments << comment`, `article.comments.delete(comment)` | `<<` answers false when the comment is invalid, `delete` the comments it removed | `<<` answers the relation in either case, `delete` nil | associations guide, "Differences from Rails"; D152; [example](#adding-to-an-association) | test/model_association_writes.rb |
 | `save` with an invalid new `has_one` child or `belongs_to` parent, or an invalid child under `validate: false` | saves the record, answers true, and the other is not saved | answers false and writes nothing: "Cover is invalid" | associations guide, "Differences from Rails"; D273 | test/association_saves.rb |
 | `limit(5).sum(:x)`, `minimum`, `maximum`, `average` | every row: SQL cuts after the calculation | `sum`, `minimum` and `maximum` raise `ArgumentError`; `average` is that of the five | models guide, "Aggregates"; D270; [example](#calculations-of-a-window) | test/relation_calculations.rb |
@@ -220,17 +220,6 @@ event.update(held_on: params[:held_on])
 
 # CyberTrain: update answers false for such text ("Held on is invalid"); cast it first to store NULL
 event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))
-```
-
-### Assigning a parent
-
-```ruby
-# Rails: raises when params[:article] is text
-comment = Comment.new(article: params[:article], body: "First")
-
-# CyberTrain: find the record, or give the key
-comment = Comment.new(article: Article.find(params[:article]), body: "First")
-comment = Comment.new(article_id: params[:article], body: "First")
 ```
 
 ### Adding to an association

@@ -257,7 +257,7 @@ class Article < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :author then @author = Cybertrain::Cast.str_or_nil(value)
     when :comments_count then @comments_count = Cybertrain::Cast.int(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
+    when :comments then self.comments = value
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end

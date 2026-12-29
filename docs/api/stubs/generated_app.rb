@@ -1271,7 +1271,7 @@ class Comment < Cybertrain::Model
   # @raise [ArgumentError] for a record of another model
   # @api public
   def article=(record)
-    raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
+    raise ArgumentError, "article= takes Article (or nil); give a key as article_id:" unless record.nil? || record.is_a?(Article)
 
     write_attribute(:article_id, record.nil? ? nil : record.id)
     @article_record = record

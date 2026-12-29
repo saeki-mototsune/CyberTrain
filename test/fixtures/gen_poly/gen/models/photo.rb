@@ -228,8 +228,8 @@ class Photo < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :url then @url = Cybertrain::Cast.str(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
-    when :notes then self.notes = value if records_value__assoc?(value)
+    when :comments then self.comments = value
+    when :notes then self.notes = value
     when :comment_ids then self.comment_ids = value
     when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)

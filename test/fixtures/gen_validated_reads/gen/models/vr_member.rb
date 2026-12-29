@@ -351,8 +351,8 @@ class VrMember < ApplicationRecord
     when :vr_group_id then @vr_group_id = Cybertrain::Cast.int_or_nil(value)
     when :vr_person_id then @vr_person_id = Cybertrain::Cast.int_or_nil(value)
     when :role then @role = Cybertrain::Cast.str_or_nil(value)
-    when :vr_group then self.vr_group = value if parent_value__assoc?(value)
-    when :vr_person then self.vr_person = value if parent_value__assoc?(value)
+    when :vr_group then self.vr_group = value
+    when :vr_person then self.vr_person = value
     when :guests then self.guests = value
     else unknown_attribute__write!(name)
     end
@@ -571,7 +571,7 @@ class VrMember < ApplicationRecord
   end
 
   def vr_group=(record)
-    raise ArgumentError, "vr_group= takes VrGroup (or nil)" unless record.nil? || record.is_a?(VrGroup)
+    raise ArgumentError, "vr_group= takes VrGroup (or nil); give a key as vr_group_id:" unless record.nil? || record.is_a?(VrGroup)
 
     write_attribute(:vr_group_id, record.nil? || record.id == 0 ? nil : record.id)
     vr_group_preload!(record)
@@ -628,7 +628,7 @@ class VrMember < ApplicationRecord
   end
 
   def vr_person=(record)
-    raise ArgumentError, "vr_person= takes VrPerson (or nil)" unless record.nil? || record.is_a?(VrPerson)
+    raise ArgumentError, "vr_person= takes VrPerson (or nil); give a key as vr_person_id:" unless record.nil? || record.is_a?(VrPerson)
 
     write_attribute(:vr_person_id, record.nil? || record.id == 0 ? nil : record.id)
     vr_person_preload!(record)

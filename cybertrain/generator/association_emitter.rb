@@ -173,7 +173,7 @@ module Cybertrain
       def self.belongs_to_writer(plan)
         n = plan.name
         src = +"  def #{n}=(record)\n"
-        src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil)\" " \
+        src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil); give a key as #{plan.foreign_key}:\" " \
                "unless record.nil? || record.is_a?(#{plan.model})\n"
         src << "\n"
         src << inverse_ones_left(plan)

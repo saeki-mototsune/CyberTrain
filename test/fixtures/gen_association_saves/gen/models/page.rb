@@ -224,7 +224,7 @@ module PageGenerated__super
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
@@ -371,10 +371,10 @@ class Page < Cybertrain::Model
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :byline then @byline = Cybertrain::Cast.str_or_nil(value)
-    when :author then self.author = value if parent_value__assoc?(value)
+    when :author then self.author = value
     when :lead_attributes then self.lead_attributes = value
     when :sections then self.sections = value
-    when :lead then self.lead = value if parent_value__assoc?(value)
+    when :lead then self.lead = value
     when :section_ids then self.section_ids = value
     else unknown_attribute__write!(name)
     end
@@ -638,7 +638,7 @@ class Page < Cybertrain::Model
   end
 
   def lead=(record)
-    raise ArgumentError, "lead= takes Section (or nil)" unless record.nil? || record.is_a?(Section)
+    raise ArgumentError, "lead= takes Section (or nil); give attributes to build_lead" unless record.nil? || record.is_a?(Section)
 
     replace_one__assoc("lead", self.lead, record, true)
     lead_preload!(record)

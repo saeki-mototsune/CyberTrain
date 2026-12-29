@@ -227,8 +227,8 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :books then self.books = value if records_value__assoc?(value)
-    when :marks then self.marks = value if records_value__assoc?(value)
+    when :books then self.books = value
+    when :marks then self.marks = value
     when :book_ids then self.book_ids = value
     when :mark_ids then self.mark_ids = value
     else unknown_attribute__write!(name)

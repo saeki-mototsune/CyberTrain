@@ -357,9 +357,9 @@ class Tagging < ApplicationRecord
     when :tag_id then @tag_id = Cybertrain::Cast.int_or_nil(value)
     when :active then @active = Cybertrain::Cast.bool(value)
     when :place then @place = Cybertrain::Cast.int(value)
-    when :post then self.post = value if parent_value__assoc?(value)
-    when :tag then self.tag = value if parent_value__assoc?(value)
-    when :shown_tag then self.shown_tag = value if parent_value__assoc?(value)
+    when :post then self.post = value
+    when :tag then self.tag = value
+    when :shown_tag then self.shown_tag = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -607,7 +607,7 @@ class Tagging < ApplicationRecord
   end
 
   def post=(record)
-    raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+    raise ArgumentError, "post= takes Post (or nil); give a key as post_id:" unless record.nil? || record.is_a?(Post)
 
     write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)
@@ -664,7 +664,7 @@ class Tagging < ApplicationRecord
   end
 
   def tag=(record)
-    raise ArgumentError, "tag= takes Tag (or nil)" unless record.nil? || record.is_a?(Tag)
+    raise ArgumentError, "tag= takes Tag (or nil); give a key as tag_id:" unless record.nil? || record.is_a?(Tag)
 
     write_attribute(:tag_id, record.nil? || record.id == 0 ? nil : record.id)
     tag_preload!(record)
@@ -721,7 +721,7 @@ class Tagging < ApplicationRecord
   end
 
   def shown_tag=(record)
-    raise ArgumentError, "shown_tag= takes Tag (or nil)" unless record.nil? || record.is_a?(Tag)
+    raise ArgumentError, "shown_tag= takes Tag (or nil); give a key as tag_id:" unless record.nil? || record.is_a?(Tag)
 
     write_attribute(:tag_id, record.nil? || record.id == 0 ? nil : record.id)
     shown_tag_preload!(record)

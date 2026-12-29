@@ -254,8 +254,8 @@ class Lock < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :token_id then @token_id = Cybertrain::Cast.int_or_nil(value)
     when :spare_id then @spare_id = Cybertrain::Cast.int_or_nil(value)
-    when :token then self.token = value if parent_value__assoc?(value)
-    when :spare then self.spare = value if parent_value__assoc?(value)
+    when :token then self.token = value
+    when :spare then self.spare = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -443,7 +443,7 @@ class Lock < Cybertrain::Model
   end
 
   def token=(record)
-    raise ArgumentError, "token= takes Token (or nil)" unless record.nil? || record.is_a?(Token)
+    raise ArgumentError, "token= takes Token (or nil); give a key as token_id:" unless record.nil? || record.is_a?(Token)
 
     write_attribute(:token_id, record.nil? || record.id == 0 ? nil : record.id)
     token_preload!(record)
@@ -500,7 +500,7 @@ class Lock < Cybertrain::Model
   end
 
   def spare=(record)
-    raise ArgumentError, "spare= takes Token (or nil)" unless record.nil? || record.is_a?(Token)
+    raise ArgumentError, "spare= takes Token (or nil); give a key as spare_id:" unless record.nil? || record.is_a?(Token)
 
     write_attribute(:spare_id, record.nil? || record.id == 0 ? nil : record.id)
     spare_preload!(record)

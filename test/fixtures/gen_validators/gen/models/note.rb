@@ -214,7 +214,7 @@ class Note < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :person_id then @person_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :person then self.person = value if parent_value__assoc?(value)
+    when :person then self.person = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class Note < Cybertrain::Model
   end
 
   def person=(record)
-    raise ArgumentError, "person= takes Person (or nil)" unless record.nil? || record.is_a?(Person)
+    raise ArgumentError, "person= takes Person (or nil); give a key as person_id:" unless record.nil? || record.is_a?(Person)
 
     write_attribute(:person_id, record.nil? || record.id == 0 ? nil : record.id)
     person_preload!(record)

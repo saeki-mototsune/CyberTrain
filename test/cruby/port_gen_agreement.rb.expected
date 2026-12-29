@@ -1,4 +1,4 @@
 ok   a declaration that gen refuses is reported under its rule, and one it reads is not
 ok   an association that gen refuses for the model at its other end is reported too
 ok   a concern's inverse_of: is judged for the models that include it
-3 tests, 180 assertions, 0 failures
+3 tests, 175 assertions, 0 failures

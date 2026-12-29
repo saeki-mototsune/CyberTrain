@@ -229,7 +229,7 @@ class Badge < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :author_code then @author_code = Cybertrain::Cast.str_or_nil(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
-    when :author then self.author = value if parent_value__assoc?(value)
+    when :author then self.author = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -417,7 +417,7 @@ class Badge < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_code:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_code, record.nil? ? nil : record.code)
     author_preload!(record)

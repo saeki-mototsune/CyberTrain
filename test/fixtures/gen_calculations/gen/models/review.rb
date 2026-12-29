@@ -245,7 +245,7 @@ class Review < Cybertrain::Model
     when :stars then @stars = Cybertrain::Cast.int_or_nil(value)
     when :fine then @fine = Cybertrain::Cast.bool_or_nil(value)
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
-    when :book then self.book = value if parent_value__assoc?(value)
+    when :book then self.book = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -492,7 +492,7 @@ class Review < Cybertrain::Model
   end
 
   def book=(record)
-    raise ArgumentError, "book= takes Book (or nil)" unless record.nil? || record.is_a?(Book)
+    raise ArgumentError, "book= takes Book (or nil); give a key as book_id:" unless record.nil? || record.is_a?(Book)
 
     write_attribute(:book_id, record.nil? || record.id == 0 ? nil : record.id)
     book_preload!(record)

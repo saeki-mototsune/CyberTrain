@@ -497,11 +497,11 @@ class Post < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
-    when :author then self.author = value if parent_value__assoc?(value)
-    when :taggings then self.taggings = value if records_value__assoc?(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
-    when :notes then self.notes = value if records_value__assoc?(value)
-    when :tags then self.tags = value if records_value__assoc?(value)
+    when :author then self.author = value
+    when :taggings then self.taggings = value
+    when :comments then self.comments = value
+    when :notes then self.notes = value
+    when :tags then self.tags = value
     when :tagging_ids then self.tagging_ids = value
     when :comment_ids then self.comment_ids = value
     when :note_ids then self.note_ids = value
@@ -693,7 +693,7 @@ class Post < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)

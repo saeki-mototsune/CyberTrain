@@ -292,8 +292,8 @@ class Review < ApplicationRecord
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
     when :post_id then @post_id = Cybertrain::Cast.int_or_nil(value)
     when :body then @body = Cybertrain::Cast.str(value)
-    when :user then self.user = value if parent_value__assoc?(value)
-    when :post then self.post = value if parent_value__assoc?(value)
+    when :user then self.user = value
+    when :post then self.post = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -511,7 +511,7 @@ class Review < ApplicationRecord
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
@@ -568,7 +568,7 @@ class Review < ApplicationRecord
   end
 
   def post=(record)
-    raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+    raise ArgumentError, "post= takes Post (or nil); give a key as post_id:" unless record.nil? || record.is_a?(Post)
 
     write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)

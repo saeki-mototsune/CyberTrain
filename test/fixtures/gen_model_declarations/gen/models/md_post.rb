@@ -462,8 +462,8 @@ class MdPost < Cybertrain::Model
       @settings = Cybertrain::Cast.hash_or_nil(value)
       malformed_input__cast("settings", (@settings.nil? || @settings.empty?) && Cybertrain::Cast.malformed_json?(value))
     when :md_author_id then @md_author_id = Cybertrain::Cast.int_or_nil(value)
-    when :md_author then self.md_author = value if parent_value__assoc?(value)
-    when :md_remarks then self.md_remarks = value if records_value__assoc?(value)
+    when :md_author then self.md_author = value
+    when :md_remarks then self.md_remarks = value
     when :md_remark_ids then self.md_remark_ids = value
     when :theme then self.theme = value
     when :lang then self.lang = value
@@ -868,7 +868,7 @@ class MdPost < Cybertrain::Model
   end
 
   def md_author=(record)
-    raise ArgumentError, "md_author= takes MdAuthor (or nil)" unless record.nil? || record.is_a?(MdAuthor)
+    raise ArgumentError, "md_author= takes MdAuthor (or nil); give a key as md_author_id:" unless record.nil? || record.is_a?(MdAuthor)
 
     write_attribute(:md_author_id, record.nil? || record.id == 0 ? nil : record.id)
     md_author_preload!(record)

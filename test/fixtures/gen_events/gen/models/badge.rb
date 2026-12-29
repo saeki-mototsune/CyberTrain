@@ -211,7 +211,7 @@ class Badge < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :event_id then @event_id = Cybertrain::Cast.int(value)
     when :color then @color = Cybertrain::Cast.str_or_nil(value)
-    when :event then self.event = value if parent_value__assoc?(value)
+    when :event then self.event = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -399,7 +399,7 @@ class Badge < Cybertrain::Model
   end
 
   def event=(record)
-    raise ArgumentError, "event= takes Event (or nil)" unless record.nil? || record.is_a?(Event)
+    raise ArgumentError, "event= takes Event (or nil); give a key as event_id:" unless record.nil? || record.is_a?(Event)
 
     if record.nil?
       @event_record.badge_preload!(nil) unless @event_record.nil?

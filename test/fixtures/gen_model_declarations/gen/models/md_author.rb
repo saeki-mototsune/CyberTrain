@@ -191,7 +191,7 @@ class MdAuthor < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :md_posts_count then @md_posts_count = Cybertrain::Cast.int(value)
-    when :md_posts then self.md_posts = value if records_value__assoc?(value)
+    when :md_posts then self.md_posts = value
     when :md_post_ids then self.md_post_ids = value
     else unknown_attribute__write!(name)
     end

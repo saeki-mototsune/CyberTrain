@@ -925,4 +925,86 @@ test "a nested has_one that takes the place of another goes by dependent:, as th
   assert_equal [["2"], 0], [Section.where(page_id: page.id).pluck(:body), Section.where(id: old.id).count]
 end
 
+test "new and update raise for a value that is no record of the association" do
+  owner = post
+  owner.comments.create!(body: "kept")
+  item = Item.create!(kind: "i")
+  ["x", 3, { body: "x" }, [{ body: "x" }], ["1"], item, nil].each do |value|
+    said = assert_raises("ArgumentError") { owner.update(comments: value) }
+    assert_equal true, said.start_with?("comments takes Comment records, new or saved (got ")
+    assert_raises("ArgumentError") { Post.new(title: "p", comments: value) }
+  end
+  [["x"], [{ name: "x" }], [item]].each do |value|
+    assert_raises("ArgumentError") { owner.update(tags: value) }
+    assert_raises("ArgumentError") { owner.update(labels: value) }
+  end
+  writer = Author.create!(name: "a")
+  writer.create_profile!(bio: "b")
+  [{ bio: "x" }, "x", 3, [], item].each do |value|
+    assert_equal "profile= takes Profile (or nil); give attributes to build_profile",
+                 assert_raises("ArgumentError") { writer.update(profile: value) }
+    assert_equal "author= takes Author (or nil); give a key as author_id:",
+                 assert_raises("ArgumentError") { owner.update(author: value) }
+  end
+  assert_equal [["kept"], "b"], [Post.find(owner.id).comments.map(&:body), Author.find(writer.id).profile.bio]
+  assert owner.update(author: writer, comments: [Comment.new(body: "new")])
+  assert_equal [writer.id, ["new"]], [owner.author_id, Post.find(owner.id).comments.map(&:body)]
+  assert owner.update(author: nil, comments: [])
+  assert_equal [nil, 0], [owner.author_id, Comment.where(post_id: owner.id).count]
+end
+
+test "an id that no record has raises in _ids=, whatever its form, and nothing changes" do
+  owner = post
+  tag = Tag.create!(name: "t")
+  label = Label.create!(name: "l")
+  comment = owner.comments.create!(body: "c")
+  owner.update(tag_ids: [tag.id], label_ids: [label.id])
+  [["abc"], ["0"], [0], "abc", 0, ["-1"], [tag.id, "x"], [true]].each do |ids|
+    assert_raises("Cybertrain::RecordNotFound") { owner.update(tag_ids: ids) }
+    assert_raises("Cybertrain::RecordNotFound") { owner.update(label_ids: ids) }
+    assert_raises("Cybertrain::RecordNotFound") { owner.update(comment_ids: ids) }
+    assert_raises("Cybertrain::RecordNotFound") { Post.new(title: "p", tag_ids: ids) }
+  end
+  held = Post.find(owner.id)
+  assert_equal [[tag.id], [label.id], [comment.id]], [held.tag_ids, held.label_ids, held.comment_ids]
+  # One id is a list of one.
+  other = Tag.create!(name: "u")
+  owner.update(tag_ids: other.id.to_s, label_ids: label.id, comment_ids: comment.id.to_s)
+  held = Post.find(owner.id)
+  assert_equal [[other.id], [label.id], [comment.id]], [held.tag_ids, held.label_ids, held.comment_ids]
+  ["", nil, [], ["", nil, " "]].each do |none|
+    owner.update(tag_ids: [tag.id], label_ids: [label.id])
+    owner.update(tag_ids: none, label_ids: none)
+    assert_equal [0, 0], [Tagging.where(post_id: owner.id).count, Post.find(owner.id).label_ids.size]
+  end
+end
+
+test "a new record given twice to a new owner gets one row between" do
+  tag = Tag.new(name: "t")
+  label = Label.new(name: "l")
+  one = Post.new(title: "one")
+  one.tags << tag << tag
+  one.labels << label << label
+  assert one.save
+  assert_equal [1, 1, 1], [one.tag_ids.size, one.label_ids.size, counted(tag)]
+  fresh = Tag.new(name: "f")
+  two = Post.create!(title: "two", tags: [fresh, tag, fresh, tag])
+  assert_equal [fresh.id, tag.id, tag.id].sort, Tagging.where(post_id: two.id).pluck(:tag_id).sort
+  assert two.save
+  assert_equal 3, Tagging.where(post_id: two.id).count
+end
+
+test "a replaced has_one whose child requires its parent says what to write" do
+  writer = Author.create!(name: "a")
+  first = writer.create_opinion!(body: "1", post: post)
+  words = "Failed to remove the existing associated opinion. The record failed to save after its foreign key was set " \
+          "to nil (Author can't be blank: write dependent: :destroy on that has_one, or optional: true on the " \
+          "belongs_to it needs)."
+  assert_equal words, assert_raises("Cybertrain::RecordNotSaved") { writer.opinion = Review.new(body: "2", post: post) }
+  held = Author.find(writer.id)
+  given = { body: "2", post_id: first.post_id }
+  assert_equal words, assert_raises("Cybertrain::RecordNotSaved") { held.update(opinion_attributes: given) }
+  assert_equal [[first.id, "1"]], Review.where(author_id: writer.id).map { |review| [review.id, review.body] }
+end
+
 Cybertrain::Test.run!

@@ -124,7 +124,7 @@ module Cybertrain
       def self.one_writer(plan)
         n = plan.name
         src = +"\n  def #{n}=(record)\n"
-        src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil)\" " \
+        src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil); give attributes to build_#{n}\" " \
                "unless record.nil? || record.is_a?(#{plan.model})\n\n"
         src << "    replace_one__assoc(\"#{n}\", self.#{n}, record, true)\n"
         src << "    #{n}_preload!(record)\n  end\n"
@@ -166,20 +166,16 @@ module Cybertrain
       end
 
       # write_attribute's arms for a has_one and the has_manys: by their
-      # writers, which the model file may have its own of (`own`, the names
-      # of its writers): one gets whatever is given.
+      # writers, which raise for what is no record, or by the model file's
+      # own (`own`, the names of its writers).
       def self.write_arms(plans, own)
         src = +""
         plans.each do |plan|
           next if plan.kind == :belongs_to
 
-          guard = ""
-          unless own.include?("#{plan.name}=")
-            next unless assigned?(plan)
+          next unless assigned?(plan) || own.include?("#{plan.name}=")
 
-            guard = kind_of(plan) == "one" ? " if parent_value__assoc?(value)" : " if records_value__assoc?(value)"
-          end
-          src << "    when :#{plan.name} then self.#{plan.name} = value#{guard}\n"
+          src << "    when :#{plan.name} then self.#{plan.name} = value\n"
         end
         src
       end

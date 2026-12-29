@@ -211,7 +211,7 @@ class Cover < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :album_id then @album_id = Cybertrain::Cast.int_or_nil(value)
     when :art then @art = Cybertrain::Cast.str_or_nil(value)
-    when :album then self.album = value if parent_value__assoc?(value)
+    when :album then self.album = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -400,7 +400,7 @@ class Cover < Cybertrain::Model
   end
 
   def album=(record)
-    raise ArgumentError, "album= takes Album (or nil)" unless record.nil? || record.is_a?(Album)
+    raise ArgumentError, "album= takes Album (or nil); give a key as album_id:" unless record.nil? || record.is_a?(Album)
 
     if record.nil?
       @album_record.cover_preload!(nil) unless @album_record.nil?

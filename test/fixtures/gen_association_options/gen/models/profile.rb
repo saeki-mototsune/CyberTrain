@@ -262,8 +262,8 @@ class Profile < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
     when :bio then @bio = Cybertrain::Cast.str_or_nil(value)
-    when :user then self.user = value if parent_value__assoc?(value)
-    when :badge then self.badge = value if parent_value__assoc?(value)
+    when :user then self.user = value
+    when :badge then self.badge = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -452,7 +452,7 @@ class Profile < Cybertrain::Model
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     if record.nil?
       @user_record.profile_preload!(nil) unless @user_record.nil?
@@ -514,7 +514,7 @@ class Profile < Cybertrain::Model
   end
 
   def badge=(record)
-    raise ArgumentError, "badge= takes Badge (or nil)" unless record.nil? || record.is_a?(Badge)
+    raise ArgumentError, "badge= takes Badge (or nil); give attributes to build_badge" unless record.nil? || record.is_a?(Badge)
 
     replace_one__assoc("badge", self.badge, record, true)
     badge_preload!(record)

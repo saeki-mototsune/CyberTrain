@@ -253,7 +253,7 @@ class Site < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :domain then @domain = Cybertrain::Cast.str_or_nil(value)
-    when :pages then self.pages = value if records_value__assoc?(value)
+    when :pages then self.pages = value
     when :page_ids then self.page_ids = value
     else unknown_attribute__write!(name)
     end

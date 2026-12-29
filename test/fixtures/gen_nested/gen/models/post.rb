@@ -228,8 +228,8 @@ class Post < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :comments_attributes then self.comments_attributes = value
     when :summary_attributes then self.summary_attributes = value
-    when :comments then self.comments = value if records_value__assoc?(value)
-    when :summary then self.summary = value if parent_value__assoc?(value)
+    when :comments then self.comments = value
+    when :summary then self.summary = value
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
@@ -404,7 +404,7 @@ class Post < Cybertrain::Model
   end
 
   def summary=(record)
-    raise ArgumentError, "summary= takes Summary (or nil)" unless record.nil? || record.is_a?(Summary)
+    raise ArgumentError, "summary= takes Summary (or nil); give attributes to build_summary" unless record.nil? || record.is_a?(Summary)
 
     replace_one__assoc("summary", self.summary, record, true)
     summary_preload!(record)

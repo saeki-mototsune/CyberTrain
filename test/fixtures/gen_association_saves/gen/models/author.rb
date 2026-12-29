@@ -30,6 +30,7 @@ class AuthorRelation < Cybertrain::Relation
     when "profile" then ProfileRelation.check_include_path(rest) unless rest == ""
     when "card" then CardRelation.check_include_path(rest) unless rest == ""
     when "vote" then VoteRelation.check_include_path(rest) unless rest == ""
+    when "opinion" then ReviewRelation.check_include_path(rest) unless rest == ""
     when "badges" then BadgeRelation.check_include_path(rest) unless rest == ""
     when "posts" then PostRelation.check_include_path(rest) unless rest == ""
     when "written" then ReviewRelation.check_include_path(rest) unless rest == ""
@@ -43,6 +44,7 @@ class AuthorRelation < Cybertrain::Relation
     when "profile" then add_include(:profile)
     when "card" then add_include(:card)
     when "vote" then add_include(:vote)
+    when "opinion" then add_include(:opinion)
     when "badges" then add_include(:badges)
     when "posts" then add_include(:posts)
     when "written" then add_include(:written)
@@ -66,6 +68,10 @@ class AuthorRelation < Cybertrain::Relation
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "votes", Cybertrain::Relation.join_on("votes", "author_id", "authors", "id"))
       return joined if rest == ""
       return VoteRelation.join_path(rest, kind, joins, tables)
+    when "opinion"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "reviews", Cybertrain::Relation.join_on("reviews", "author_id", "authors", "id"))
+      return joined if rest == ""
+      return ReviewRelation.join_path(rest, kind, joins, tables)
     when "badges"
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "badges", Cybertrain::Relation.join_on("badges", "author_code", "authors", "code"))
       return joined if rest == ""
@@ -88,6 +94,7 @@ class AuthorRelation < Cybertrain::Relation
     when "profile" then "profiles"
     when "card" then "cards"
     when "vote" then "votes"
+    when "opinion" then "reviews"
     when "badges" then "badges"
     when "posts" then "posts"
     when "written" then "reviews"
@@ -214,6 +221,44 @@ class AuthorRelation < Cybertrain::Relation
       AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
       subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       VoteRelation.new("votes").preload_nested(loaded, subs) unless subs.empty?
+    when :opinion
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { Review.new }
+      index = { 0 => Review.new }
+      index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = ReviewRelation.new("reviews").where(author_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = Cybertrain::Cast.int(found[j].author_id)
+          unless index.key?(key)
+            found[j].author_preload!(firsts[key])
+            index[key] = found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].opinion_preload!(index[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("opinion")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "opinion")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
+      ReviewRelation.new("reviews").preload_nested(loaded, subs) unless subs.empty?
     when :badges
       preload_badges__assoc(records, step)
     when :posts
@@ -365,6 +410,7 @@ class Author < Cybertrain::Model
   association_link__assoc("profile", :one, "author_id", back: "author", validate: false)
   association_link__assoc("card", :one, "author_id", back: "author", null: false, dependent: :destroy, validate: false)
   association_link__assoc("vote", :one, "author_id", back: "author", null: false, validate: false)
+  association_link__assoc("opinion", :one, "author_id", back: "author", autosave: :all)
   association_link__assoc("badges", :many, "author_code", primary: "code", back: "author")
   association_link__assoc("posts", :many, "author_id", back: "author")
   association_link__assoc("written", :many, "author_id")
@@ -385,6 +431,8 @@ class Author < Cybertrain::Model
     @card_record = nil
     @vote_loaded = false
     @vote_record = nil
+    @opinion_loaded = false
+    @opinion_record = nil
     @badges_preloaded = nil
     @posts_preloaded = nil
     @written_preloaded = nil
@@ -406,6 +454,8 @@ class Author < Cybertrain::Model
     @card_record = nil
     @vote_loaded = false
     @vote_record = nil
+    @opinion_loaded = false
+    @opinion_record = nil
     @badges_preloaded = nil
     @posts_preloaded = nil
     @written_preloaded = nil
@@ -442,12 +492,14 @@ class Author < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
     when :code then @code = Cybertrain::Cast.str_or_nil(value)
-    when :profile then self.profile = value if parent_value__assoc?(value)
-    when :card then self.card = value if parent_value__assoc?(value)
-    when :vote then self.vote = value if parent_value__assoc?(value)
-    when :badges then self.badges = value if records_value__assoc?(value)
-    when :posts then self.posts = value if records_value__assoc?(value)
-    when :written then self.written = value if records_value__assoc?(value)
+    when :opinion_attributes then self.opinion_attributes = value
+    when :profile then self.profile = value
+    when :card then self.card = value
+    when :vote then self.vote = value
+    when :opinion then self.opinion = value
+    when :badges then self.badges = value
+    when :posts then self.posts = value
+    when :written then self.written = value
     when :badge_ids then self.badge_ids = value
     when :post_ids then self.post_ids = value
     when :written_ids then self.written_ids = value
@@ -636,7 +688,7 @@ class Author < Cybertrain::Model
   end
 
   def profile=(record)
-    raise ArgumentError, "profile= takes Profile (or nil)" unless record.nil? || record.is_a?(Profile)
+    raise ArgumentError, "profile= takes Profile (or nil); give attributes to build_profile" unless record.nil? || record.is_a?(Profile)
 
     replace_one__assoc("profile", self.profile, record, true)
     profile_preload!(record)
@@ -694,7 +746,7 @@ class Author < Cybertrain::Model
   end
 
   def card=(record)
-    raise ArgumentError, "card= takes Card (or nil)" unless record.nil? || record.is_a?(Card)
+    raise ArgumentError, "card= takes Card (or nil); give attributes to build_card" unless record.nil? || record.is_a?(Card)
 
     replace_one__assoc("card", self.card, record, true)
     card_preload!(record)
@@ -752,7 +804,7 @@ class Author < Cybertrain::Model
   end
 
   def vote=(record)
-    raise ArgumentError, "vote= takes Vote (or nil)" unless record.nil? || record.is_a?(Vote)
+    raise ArgumentError, "vote= takes Vote (or nil); give attributes to build_vote" unless record.nil? || record.is_a?(Vote)
 
     replace_one__assoc("vote", self.vote, record, true)
     vote_preload!(record)
@@ -797,6 +849,69 @@ class Author < Cybertrain::Model
   def vote_preload!(found)
     @vote_record = found
     @vote_loaded = true
+    nil
+  end
+
+  def opinion
+    return @opinion_record if @opinion_loaded
+    return nil if @id == 0
+
+    found = Review.find_by(author_id: @id)
+    unless found.nil?
+      found.author_preload!(self)
+      linked__assoc!
+    end
+    opinion_preload!(found)
+    found
+  end
+
+  def opinion=(record)
+    raise ArgumentError, "opinion= takes Review (or nil); give attributes to build_opinion" unless record.nil? || record.is_a?(Review)
+
+    replace_one__assoc("opinion", self.opinion, record, true)
+    opinion_preload!(record)
+  end
+
+  def new_opinion__assoc(attrs)
+    rel = ReviewRelation.new("reviews").where(author_id: @id)
+    rel.association_owner!(self, "opinion", false)
+    rel.association_inverse!("author")
+    rel.made__assoc(attrs)
+  end
+
+  def build_opinion(attrs = {}, &blk) = make_opinion__assoc(attrs, blk, "build")
+
+  def create_opinion(attrs = {}, &blk) = make_opinion__assoc(attrs, blk, "create")
+
+  def create_opinion!(attrs = {}, &blk) = make_opinion__assoc(attrs, blk, "create!")
+
+  def make_opinion__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
+    old = self.opinion
+    record = new_opinion__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    replace_one__assoc("opinion", old, record, false)
+    opinion_preload!(record)
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_opinion
+    reset_opinion
+    self.opinion
+  end
+
+  def reset_opinion
+    @opinion_loaded = false
+    @opinion_record = nil
+    nil
+  end
+
+  def opinion_preload!(found)
+    @opinion_record = found
+    @opinion_loaded = true
+    linked__assoc! unless found.nil?
     nil
   end
 
@@ -847,6 +962,7 @@ class Author < Cybertrain::Model
     when "profile" then @profile_loaded ? @profile_record : nil
     when "card" then @card_loaded ? @card_record : nil
     when "vote" then @vote_loaded ? @vote_record : nil
+    when "opinion" then @opinion_loaded ? @opinion_record : nil
     end
   end
 
@@ -855,6 +971,7 @@ class Author < Cybertrain::Model
     when "profile" then profile_preload!(record) if record.nil? || record.is_a?(Profile)
     when "card" then card_preload!(record) if record.nil? || record.is_a?(Card)
     when "vote" then vote_preload!(record) if record.nil? || record.is_a?(Vote)
+    when "opinion" then opinion_preload!(record) if record.nil? || record.is_a?(Review)
     end
     nil
   end
@@ -875,6 +992,8 @@ class Author < Cybertrain::Model
     @card_record = nil
     @vote_loaded = false
     @vote_record = nil
+    @opinion_loaded = false
+    @opinion_record = nil
     @badges_preloaded = nil
     @posts_preloaded = nil
     @written_preloaded = nil
@@ -886,6 +1005,7 @@ class Author < Cybertrain::Model
     when :profile then self.profile
     when :card then self.card
     when :vote then self.vote
+    when :opinion then self.opinion
     when :badges then self.badges.to_a
     when :posts then self.posts.to_a
     when :written then self.written.to_a
@@ -898,7 +1018,7 @@ class Author < Cybertrain::Model
   def attribute_or_method?(name)
     case name
     when :id, :name, :code then true
-    when :profile, :card, :vote, :badges, :posts, :written then true
+    when :profile, :card, :vote, :opinion, :badges, :posts, :written then true
     else false
     end
   end
@@ -919,6 +1039,37 @@ class Author < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/author.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def opinion_attributes=(value)
+    attrs = Cybertrain::Model.nested_single(value)
+    id = Cybertrain::Model.nested_id(attrs)
+    rec = self.opinion
+    if !rec.nil? && id != 0 && rec.id == id
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
+      return nil
+    end
+    Cybertrain::Model.nested_not_found!("Review", id, "Author", @id) if id != 0
+    return nil if Cybertrain::Model.nested_destroy?(attrs)
+
+    made = new_opinion__assoc(Cybertrain::Model.nested_assignable(attrs))
+    hold_one__assoc("opinion", rec, made)
+    opinion_preload!(made)
+    nil
+  end
+
+  def nested_kind__nested(name)
+    case name
+    when "opinion" then 1
+    else 0
+    end
+  end
+
+  def nested_records__nested(name)
+    case name
+    when "opinion" then self.opinion.nil? ? nil : [self.opinion]
+    else nil
+    end
   end
 
   def badge_ids = self.badges.ids

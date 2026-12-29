@@ -6,8 +6,8 @@ require "cybertrain/generator/inflector"
 module Cybertrain
   module CLI
     module Port
-      # Which `inverse_of:` gen refuses: one that names an association of the
-      # other model that does not lead back, as Gen::ModelValidation judges it
+      # Which `inverse_of:` gen refuses: that of a has_many or has_one that
+      # names a belongs_to which does not lead back, as Gen::ModelValidation judges it
       # with every model at hand. Says nothing where the other model, its
       # association or a key is not certain.
       class AssociationInverses
@@ -21,7 +21,7 @@ module Cybertrain
         # some, names an association that does not lead back.
         def astray?(entry, call)
           name = Ast.literal(options(call)["inverse_of"])
-          return false if name.nil? || through?(call) || on?(call, "polymorphic")
+          return false if name.nil? || through?(call) || parent?(call)
 
           @index.owners(entry).any? { |owner| owner.kind == :model && strays?(owner, call, name) }
         end

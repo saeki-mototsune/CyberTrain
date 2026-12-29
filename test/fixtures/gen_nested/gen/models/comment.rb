@@ -237,7 +237,7 @@ class Comment < Cybertrain::Model
     when :written_on
       @written_on = Cybertrain::Cast.date_or_nil(value)
       malformed_input__cast("written_on", @written_on.nil? && Cybertrain::Cast.malformed_date?(value))
-    when :post then self.post = value if parent_value__assoc?(value)
+    when :post then self.post = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -454,7 +454,7 @@ class Comment < Cybertrain::Model
   end
 
   def post=(record)
-    raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+    raise ArgumentError, "post= takes Post (or nil); give a key as post_id:" unless record.nil? || record.is_a?(Post)
 
     write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)

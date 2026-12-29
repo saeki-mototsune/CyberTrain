@@ -371,10 +371,10 @@ class Note < ApplicationRecord
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :writer_id then @writer_id = Cybertrain::Cast.int_or_nil(value)
     when :creator_id then @creator_id = Cybertrain::Cast.int_or_nil(value)
-    when :writer then self.writer = value if parent_value__assoc?(value)
-    when :creator then self.creator = value if parent_value__assoc?(value)
-    when :tags then self.tags = value if records_value__assoc?(value)
-    when :marks then self.marks = value if records_value__assoc?(value)
+    when :writer then self.writer = value
+    when :creator then self.creator = value
+    when :tags then self.tags = value
+    when :marks then self.marks = value
     when :tag_ids then self.tag_ids = value
     when :mark_ids then self.mark_ids = value
     else unknown_attribute__write!(name)
@@ -594,7 +594,7 @@ class Note < ApplicationRecord
   end
 
   def writer=(record)
-    raise ArgumentError, "writer= takes Writer (or nil)" unless record.nil? || record.is_a?(Writer)
+    raise ArgumentError, "writer= takes Writer (or nil); give a key as writer_id:" unless record.nil? || record.is_a?(Writer)
 
     write_attribute(:writer_id, record.nil? || record.id == 0 ? nil : record.id)
     writer_preload!(record)
@@ -651,7 +651,7 @@ class Note < ApplicationRecord
   end
 
   def creator=(record)
-    raise ArgumentError, "creator= takes Writer (or nil)" unless record.nil? || record.is_a?(Writer)
+    raise ArgumentError, "creator= takes Writer (or nil); give a key as creator_id:" unless record.nil? || record.is_a?(Writer)
 
     write_attribute(:creator_id, record.nil? || record.id == 0 ? nil : record.id)
     creator_preload!(record)

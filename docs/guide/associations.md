@@ -136,8 +136,9 @@ comment.build_article(title: "New")            # saved with the comment
   is written.
 - `=` and `comment_ids=` are there for a declared `has_many`. One that comes from
   a foreign key alone has neither, and its `delete_all` deletes the rows.
-- In attributes from a request, text under `article` is ignored; permit
-  `article_id`.
+- `new`, `create` and `update` take records under the name of an association. An
+  id, a text or a Hash there raises `ArgumentError`: from a request, permit
+  `article_id`, `comment_ids` or `comments_attributes`.
 - A record given an id keeps it: `Comment.create(id: 77, body: "x")`.
 
 A writer or reader you define in the model's file replaces the generated one,
@@ -248,7 +249,8 @@ A `has_many` through a `has_many` whose source is the middle model's
 `tag_ids=` takes Integers or Strings and drops blank ones, so
 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` with
 `permit(tag_ids: [])` saves the checked tags through `Post.new(post_params)`
-or `update`; when `update` answers false, no tagging has changed. For a saved
+or `update`; when `update` answers false, no tagging has changed. An id that no
+record has, `"0"` and text that is no number raise `Cybertrain::RecordNotFound`. For a saved
 post the lines above write at once, for a new one they wait for its save.
 Middle rows are created with the middle model's `save!` (callbacks run) and
 removed with one DELETE (no callbacks, Rails' default for a through), or
@@ -559,8 +561,8 @@ passed over and the child stays, as in Rails.
 For a `has_one`, a new entry replaces the current child when the post is saved;
 `update_only: true` updates the current child in place instead. The replaced
 one goes by the `has_one`'s `dependent:`, as with `post.cover = cover`; without
-one its key is set to NULL, and where the column takes none the save raises
-`Cybertrain::RecordNotSaved`. A `comments_attributes=` of
+one its key is set to NULL, and the save raises `Cybertrain::RecordNotSaved` where
+the column takes none or the `belongs_to` of the child is required. A `comments_attributes=` of
 your own is called, and its `super` is the generated one.
 
 `permit` takes the indexed form, each entry against the list given.

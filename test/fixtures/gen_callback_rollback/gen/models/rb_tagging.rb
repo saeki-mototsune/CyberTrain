@@ -265,8 +265,8 @@ class RbTagging < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :rb_album_id then @rb_album_id = Cybertrain::Cast.int(value)
     when :rb_genre_id then @rb_genre_id = Cybertrain::Cast.int(value)
-    when :rb_album then self.rb_album = value if parent_value__assoc?(value)
-    when :rb_genre then self.rb_genre = value if parent_value__assoc?(value)
+    when :rb_album then self.rb_album = value
+    when :rb_genre then self.rb_genre = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -453,7 +453,7 @@ class RbTagging < Cybertrain::Model
   end
 
   def rb_album=(record)
-    raise ArgumentError, "rb_album= takes RbAlbum (or nil)" unless record.nil? || record.is_a?(RbAlbum)
+    raise ArgumentError, "rb_album= takes RbAlbum (or nil); give a key as rb_album_id:" unless record.nil? || record.is_a?(RbAlbum)
 
     write_attribute(:rb_album_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_album_preload!(record)
@@ -509,7 +509,7 @@ class RbTagging < Cybertrain::Model
   end
 
   def rb_genre=(record)
-    raise ArgumentError, "rb_genre= takes RbGenre (or nil)" unless record.nil? || record.is_a?(RbGenre)
+    raise ArgumentError, "rb_genre= takes RbGenre (or nil); give a key as rb_genre_id:" unless record.nil? || record.is_a?(RbGenre)
 
     write_attribute(:rb_genre_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_genre_preload!(record)

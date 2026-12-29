@@ -214,7 +214,7 @@ class Note < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :account_id then @account_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :account then self.account = value if parent_value__assoc?(value)
+    when :account then self.account = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class Note < Cybertrain::Model
   end
 
   def account=(record)
-    raise ArgumentError, "account= takes Account (or nil)" unless record.nil? || record.is_a?(Account)
+    raise ArgumentError, "account= takes Account (or nil); give a key as account_id:" unless record.nil? || record.is_a?(Account)
 
     write_attribute(:account_id, record.nil? || record.id == 0 ? nil : record.id)
     account_preload!(record)

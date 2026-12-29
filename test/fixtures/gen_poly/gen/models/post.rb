@@ -228,8 +228,8 @@ class Post < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
-    when :note then self.note = value if parent_value__assoc?(value)
+    when :comments then self.comments = value
+    when :note then self.note = value
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
@@ -400,7 +400,7 @@ class Post < Cybertrain::Model
   end
 
   def note=(record)
-    raise ArgumentError, "note= takes Note (or nil)" unless record.nil? || record.is_a?(Note)
+    raise ArgumentError, "note= takes Note (or nil); give attributes to build_note" unless record.nil? || record.is_a?(Note)
 
     replace_one__assoc("note", self.note, record, true)
     note_preload!(record)

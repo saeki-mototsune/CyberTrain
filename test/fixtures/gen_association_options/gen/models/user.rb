@@ -497,11 +497,11 @@ class User < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
-    when :posts then self.posts = value if records_value__assoc?(value)
-    when :edited then self.edited = value if records_value__assoc?(value)
-    when :apart then self.apart = value if records_value__assoc?(value)
-    when :profile then self.profile = value if parent_value__assoc?(value)
-    when :pages then self.pages = value if records_value__assoc?(value)
+    when :posts then self.posts = value
+    when :edited then self.edited = value
+    when :apart then self.apart = value
+    when :profile then self.profile = value
+    when :pages then self.pages = value
     when :post_ids then self.post_ids = value
     when :edited_ids then self.edited_ids = value
     when :apart_ids then self.apart_ids = value
@@ -702,7 +702,7 @@ class User < Cybertrain::Model
   end
 
   def profile=(record)
-    raise ArgumentError, "profile= takes Profile (or nil)" unless record.nil? || record.is_a?(Profile)
+    raise ArgumentError, "profile= takes Profile (or nil); give attributes to build_profile" unless record.nil? || record.is_a?(Profile)
 
     replace_one__assoc("profile", self.profile, record, true)
     profile_preload!(record)

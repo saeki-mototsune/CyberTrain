@@ -271,7 +271,7 @@ class User < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :notes then self.notes = value if records_value__assoc?(value)
+    when :notes then self.notes = value
     when :note_ids then self.note_ids = value
     else unknown_attribute__write!(name)
     end

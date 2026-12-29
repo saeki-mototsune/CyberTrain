@@ -207,26 +207,25 @@ module Agreement
     ["has_many :notes, inverse_of: :account", "", "belongs_to :account"],
     ["has_many :notes", "", "belongs_to :account, inverse_of: :notes"],
     ["has_many :notes, foreign_key: :writer_id", "",
-     "belongs_to :account, inverse_of: :notes #> models.association_option"],
+     "belongs_to :account, inverse_of: :notes"],
     ["has_many :notes, foreign_key: :writer_id", "",
      "belongs_to :writer, class_name: \"Account\", inverse_of: :notes"],
     ["has_many :notes, inverse_of: :writer", "", "belongs_to :writer, class_name: \"Account\", inverse_of: :notes"],
     ["has_one :note, as: :about", "",
-     "belongs_to :account, foreign_key: \"about_id\", inverse_of: :note #> models.association_option"],
+     "belongs_to :account, foreign_key: \"about_id\", inverse_of: :note"],
     ["has_one :note, as: :about, inverse_of: :about", "", "belongs_to :about, polymorphic: true, inverse_of: :note"],
     ["has_one :note, as: :about, foreign_type: :about_kind", "",
      "belongs_to :about, polymorphic: true, foreign_type: :about_kind"],
     ["belongs_to :category", "has_many :emojis, class_name: \"Account\", inverse_of: :category\n" \
-                             "belongs_to :featured, class_name: \"Account\", inverse_of: :category " \
-                             "#> models.association_option", ""],
+                             "belongs_to :featured, class_name: \"Account\", inverse_of: :category", ""],
     ["belongs_to :category", "has_many :accounts, inverse_of: :category", ""],
     ["has_many :categories, foreign_key: :featured_id", "",
-     "belongs_to :account, inverse_of: :categories #> models.association_option"],
+     "belongs_to :account, inverse_of: :categories"],
     ["has_many :notes, foreign_key: :account_id, inverse_of: :about #> models.association_option", "",
      "belongs_to :account\nbelongs_to :about, class_name: \"Account\""],
     ["has_many :notes\nhas_many :writers, through: :notes, source: :writer", "",
      "belongs_to :account\nbelongs_to :writer, class_name: \"Account\", foreign_key: :account_id, " \
-     "inverse_of: :writers #> models.association_option"],
+     "inverse_of: :writers"],
     ["has_one :note, foreign_key: :id #> models.association_option", "", ""],
     ["", "", "belongs_to :account, foreign_key: \"id\" #> models.association_option"]
   ].freeze

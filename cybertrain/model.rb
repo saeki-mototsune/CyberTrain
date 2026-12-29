@@ -1021,20 +1021,20 @@ module Cybertrain
       nil
     end
 
-    # The ids `tag_ids=` takes (D152): Integers or Strings, blank ones (the
-    # hidden "" collection_check_boxes sends) dropped.
+    # The ids `tag_ids=` takes (D152), as Rails reads them: an Integer or a
+    # String, or an Array of them; nil and blank ones (the hidden ""
+    # collection_check_boxes sends) are dropped. What is no number is 0, the
+    # id of no record, so that it is not found.
     # @api private
     def self.collection_ids(value)
       out = Array.new(0) { 0 }
-      case value
-      when Array
-        value.each do |v|
-          id = case v
-               when Integer then v
-               when String then v.strip.empty? ? 0 : v.strip.to_i
-               else 0
-               end
-          out << id if id != 0
+      given = value.is_a?(Array) ? value : [value]
+      given.each do |v|
+        case v
+        when nil, false then next
+        when Integer then out << v
+        when String then out << v.strip.to_i unless v.strip.empty?
+        else out << 0
         end
       end
       out
@@ -1668,27 +1668,6 @@ module Cybertrain
     # @api private
     def collection_add__assoc(name, id)
       raise ArgumentError, "#{model_name} has no association #{name} to add to"
-    end
-
-    # Whether write_attribute hands a value given under a belongs_to's name
-    # to its writer (docs/design.md D230): a record, which the writer
-    # checks, or nil. What a request sends under the name is neither, and is
-    # ignored as an unknown name's value is.
-    # @api private
-    def parent_value__assoc?(value) = value.nil? || value.is_a?(Cybertrain::Model)
-
-    # The same of a has_many's: a list of records. Without a list there is
-    # nothing it could mean, so nil is not ignored.
-    # @api private
-    def records_value__assoc?(value)
-      case value
-      when nil, Cybertrain::Relation then true
-      when Array
-        records = true
-        value.each { |given| records = false unless given.is_a?(Cybertrain::Model) }
-        records
-      else false
-      end
     end
 
     # Calls block number index of the model's `validates_each` calls (the

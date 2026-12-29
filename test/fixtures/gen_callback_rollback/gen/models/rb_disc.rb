@@ -214,7 +214,7 @@ class RbDisc < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :rb_crate_id then @rb_crate_id = Cybertrain::Cast.int(value)
     when :name then @name = Cybertrain::Cast.str(value)
-    when :rb_crate then self.rb_crate = value if parent_value__assoc?(value)
+    when :rb_crate then self.rb_crate = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -401,7 +401,7 @@ class RbDisc < Cybertrain::Model
   end
 
   def rb_crate=(record)
-    raise ArgumentError, "rb_crate= takes RbCrate (or nil)" unless record.nil? || record.is_a?(RbCrate)
+    raise ArgumentError, "rb_crate= takes RbCrate (or nil); give a key as rb_crate_id:" unless record.nil? || record.is_a?(RbCrate)
 
     write_attribute(:rb_crate_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_crate_preload!(record)

@@ -276,7 +276,7 @@ class Comment < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :article then self.article = value if parent_value__assoc?(value)
+    when :article then self.article = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -553,7 +553,7 @@ class Comment < Cybertrain::Model
   end
 
   def article=(record)
-    raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
+    raise ArgumentError, "article= takes Article (or nil); give a key as article_id:" unless record.nil? || record.is_a?(Article)
 
     write_attribute(:article_id, record.nil? || record.id == 0 ? nil : record.id)
     article_preload!(record)

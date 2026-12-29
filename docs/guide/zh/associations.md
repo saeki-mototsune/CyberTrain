@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 6144fcf5b2acd48f27781d5519f52380116b05800086159baaec8d21b9035d9c
+source_sha256: 50d7da39a8789eb71c776d11cbc6dd113fdaf8f9b82ef240bf003d31f59e8955
 ---
 # 关联与继承
 
@@ -98,7 +98,7 @@ comment.build_article(title: "New")            # saved with the comment
 - `delete`、`delete_all`、`clear`，以及被 `=` 和 `comment_ids=` 排除在外的记录，都按 `dependent:` 处理。`:destroy` 销毁它们（`delete_all` 和 `clear` 则直接删除，不运行回调），`:delete_all` 删除它们，没有 `dependent:` 时把它们的键设为 NULL。如果该列不允许 NULL，就会抛出异常；[`cybertrain check`](check.md) 会报告这样的 `delete`、`delete_all` 和 `clear`，但不报告 `=` 和 `comment_ids=`。只有关联的作用域之内的行才会被删除或失去键。`destroy` 和 `destroy_all` 总是销毁。
 - 没有对应行的 id 会在写入任何内容之前抛出 `Cybertrain::RecordNotFound`。
 - `=` 和 `comment_ids=` 只提供给声明过的 `has_many`。仅来自外键的 `has_many` 没有这两个方法，它的 `delete_all` 会删除行。
-- 来自请求的属性中，`article` 下的文本会被忽略；请 permit `article_id`。
+- `new`、`create` 和 `update` 在关联名下接受记录。在那里给出 id、文本或 Hash 会抛出 `ArgumentError`：对来自请求的值，请 permit `article_id`、`comment_ids` 或 `comments_attributes`。
 - 指定了 id 的记录会保留该 id：`Comment.create(id: 77, body: "x")`。
 
 在模型文件中定义的写方法或读方法会取代生成的那个，`super` 调用生成的那个，而 `new`、`create` 和 `update` 会调用你的方法：
@@ -184,7 +184,7 @@ end
 @post.tags.clear               # deletes every tagging of the post
 ```
 
-`tag_ids=` 接受 Integer 或 String 并丢弃空值，因此 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` 加上 `permit(tag_ids: [])`，可以通过 `Post.new(post_params)` 或 `update` 保存勾选的标签；`update` 返回 false 时，没有任何 tagging 改变。对已保存的帖子，上面各行立即写入；对新帖子，它们等到保存时才写入。中间行用中间模型的 `save!` 创建（运行回调），用一条 DELETE 删除（不运行回调，这是 Rails 对 through 的默认做法），`destroy` 和 `destroy_all` 则逐个销毁它们。标签本身会保留。
+`tag_ids=` 接受 Integer 或 String 并丢弃空值，因此 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` 加上 `permit(tag_ids: [])`，可以通过 `Post.new(post_params)` 或 `update` 保存勾选的标签；`update` 返回 false 时，没有任何 tagging 改变。没有对应记录的 id、`"0"` 以及不是数字的文本会抛出 `Cybertrain::RecordNotFound`。对已保存的帖子，上面各行立即写入；对新帖子，它们等到保存时才写入。中间行用中间模型的 `save!` 创建（运行回调），用一条 DELETE 删除（不运行回调，这是 Rails 对 through 的默认做法），`destroy` 和 `destroy_all` 则逐个销毁它们。标签本身会保留。
 
 `has_one :author_profile, through: :author, source: :profile` 以同样的方式读取一条记录，没有时为 nil；它不写入。
 
@@ -383,7 +383,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。在子记录的规则和回调中，`post` 就是正在保存的帖子，带有它的新值。如果 `before_destroy` 阻止了标有 `_destroy` 的评论，保存会抛出 `Cybertrain::RecordNotDestroyed`，什么也不写入；对 `has_one` 的子记录则略过，子记录保留，与 Rails 相同。对于 `has_one`，新条目在保存帖子时替换当前子记录；`update_only: true` 则就地更新当前子记录。被替换的记录按 `has_one` 的 `dependent:` 处理，与 `post.cover = cover` 相同；没有 `dependent:` 时其键设为 NULL，该列不允许 NULL 时保存会抛出 `Cybertrain::RecordNotSaved`。你自己定义的 `comments_attributes=` 会被调用，其中的 `super` 是生成的那个。
+`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。在子记录的规则和回调中，`post` 就是正在保存的帖子，带有它的新值。如果 `before_destroy` 阻止了标有 `_destroy` 的评论，保存会抛出 `Cybertrain::RecordNotDestroyed`，什么也不写入；对 `has_one` 的子记录则略过，子记录保留，与 Rails 相同。对于 `has_one`，新条目在保存帖子时替换当前子记录；`update_only: true` 则就地更新当前子记录。被替换的记录按 `has_one` 的 `dependent:` 处理，与 `post.cover = cover` 相同；没有 `dependent:` 时其键设为 NULL，该列不允许 NULL，或子记录的 `belongs_to` 为必需时，保存会抛出 `Cybertrain::RecordNotSaved`。你自己定义的 `comments_attributes=` 会被调用，其中的 `super` 是生成的那个。
 
 `permit` 接受带编号的形式，按给定的列表许可每个条目。`f.fields_for :comments` 为每条评论重复其块（正在赋值的那些，否则为已保存的；或作为第二个参数传入的记录），把字段命名为 `post[comments_attributes][0][body]`，并为已保存的记录加上隐藏的 `id` 字段。
 

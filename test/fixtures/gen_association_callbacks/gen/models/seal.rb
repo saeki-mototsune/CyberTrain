@@ -196,7 +196,7 @@ class Seal < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :crate_id then @crate_id = Cybertrain::Cast.int_or_nil(value)
-    when :crate then self.crate = value if parent_value__assoc?(value)
+    when :crate then self.crate = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -355,7 +355,7 @@ class Seal < ApplicationRecord
   end
 
   def crate=(record)
-    raise ArgumentError, "crate= takes Crate (or nil)" unless record.nil? || record.is_a?(Crate)
+    raise ArgumentError, "crate= takes Crate (or nil); give a key as crate_id:" unless record.nil? || record.is_a?(Crate)
 
     if record.nil?
       @crate_record.seal_preload!(nil) unless @crate_record.nil?

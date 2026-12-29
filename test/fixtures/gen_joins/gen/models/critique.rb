@@ -296,8 +296,8 @@ class Critique < Cybertrain::Model
     when :critic_id then @critic_id = Cybertrain::Cast.int(value)
     when :stars then @stars = Cybertrain::Cast.int_or_nil(value)
     when :approved then @approved = Cybertrain::Cast.bool(value)
-    when :film then self.film = value if parent_value__assoc?(value)
-    when :critic then self.critic = value if parent_value__assoc?(value)
+    when :film then self.film = value
+    when :critic then self.critic = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -544,7 +544,7 @@ class Critique < Cybertrain::Model
   end
 
   def film=(record)
-    raise ArgumentError, "film= takes Film (or nil)" unless record.nil? || record.is_a?(Film)
+    raise ArgumentError, "film= takes Film (or nil); give a key as film_id:" unless record.nil? || record.is_a?(Film)
 
     write_attribute(:film_id, record.nil? || record.id == 0 ? nil : record.id)
     film_preload!(record)
@@ -600,7 +600,7 @@ class Critique < Cybertrain::Model
   end
 
   def critic=(record)
-    raise ArgumentError, "critic= takes Critic (or nil)" unless record.nil? || record.is_a?(Critic)
+    raise ArgumentError, "critic= takes Critic (or nil); give a key as critic_id:" unless record.nil? || record.is_a?(Critic)
 
     write_attribute(:critic_id, record.nil? || record.id == 0 ? nil : record.id)
     critic_preload!(record)

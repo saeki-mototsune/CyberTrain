@@ -292,9 +292,9 @@ class Crate < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :bottles then self.bottles = value if records_value__assoc?(value)
-    when :lid then self.lid = value if parent_value__assoc?(value)
-    when :seal then self.seal = value if parent_value__assoc?(value)
+    when :bottles then self.bottles = value
+    when :lid then self.lid = value
+    when :seal then self.seal = value
     when :bottle_ids then self.bottle_ids = value
     else unknown_attribute__write!(name)
     end
@@ -494,7 +494,7 @@ class Crate < ApplicationRecord
   end
 
   def lid=(record)
-    raise ArgumentError, "lid= takes Lid (or nil)" unless record.nil? || record.is_a?(Lid)
+    raise ArgumentError, "lid= takes Lid (or nil); give attributes to build_lid" unless record.nil? || record.is_a?(Lid)
 
     replace_one__assoc("lid", self.lid, record, true)
     lid_preload!(record)
@@ -552,7 +552,7 @@ class Crate < ApplicationRecord
   end
 
   def seal=(record)
-    raise ArgumentError, "seal= takes Seal (or nil)" unless record.nil? || record.is_a?(Seal)
+    raise ArgumentError, "seal= takes Seal (or nil); give attributes to build_seal" unless record.nil? || record.is_a?(Seal)
 
     replace_one__assoc("seal", self.seal, record, true)
     seal_preload!(record)

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: b0c7c4cc55dbca92210925668305017ea6df9dd7799f9e82f9a4824ed3d968da
+source_sha256: 68e812bdf83a0d79759152eb0102a9bfae3d1a97d8a02aa48a4a72a403afcc0d
 ---
 # アップグレード
 
@@ -377,7 +377,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 すべての `belongs_to` に、ライター `comment.article = article` が付きました（[関連付けの宣言](associations.md#declaring-associations)）。0.6.1 ではポリモーフィックな `belongs_to` にだけありました。`spin run gen` のあとに確かめること：
 
-1. 関連付けの名前で `new`、`create`、`update`、`assign_attributes` に渡したレコード（`Comment.new(article: article)`）は、これまで無視されていましたが、キーを設定するようになりました。nil はキーを消し、別のモデルのレコードには `ArgumentError` を上げます。app/、lib/、test/ で、属性に書いた関連付けの名前を検索し、キーを変えてはならないものを取り除いてください。
+1. 関連付けの名前で `new`、`create`、`update`、`assign_attributes` に渡したレコード（`Comment.new(article: article)`）は、これまで無視されていましたが、キーを設定するようになりました。nil はキーを消し、それ以外の値は、id やリクエストのテキストも含めて `ArgumentError` になります。`article_id:` で渡してください。app/、lib/、test/ で、属性に書いた関連付けの名前を検索し、キーを変えてはならないものを取り除いてください。
 2. モデルのファイルに自分で書いた `def article=` は、これまでどおり生成されたものに代わりますが、上の四つのメソッドからも、nil のときも含めて呼ばれるようになりました。app/models で `def <association>=` を検索し、それぞれがレコードと nil を受け取れることを確かめてください。
 3. concern に書いた `def article=` は、生成されたライターに隠れるようになりました。モデルのファイルに移してください。
 4. キーが文字列のカラムである必須の `belongs_to` は、整数のカラムの 0 と同じく、キー `"0"` を「can't be blank」で拒むようになりました。`"0"` は、保存済みのどのレコードの id でもありません。行に親の id を入れるか、関連付けを `optional: true` と宣言してください。
@@ -471,6 +471,7 @@ visible(articles)             # 報告されない
 - **中間テーブルはすでに結合されています。** `post.tags.joins(:taggings)` と `Post.joins(:tags, :taggings)` は「already in the query」で例外になり、through と並べた `left_joins`、`eager_load`、`where.missing` も同じです。`:taggings` を外してください。条件にはそのテーブルを書けます。`joins(taggings: :tag)` と `joins(:tags)` を並べても例外になるので、どちらか一つにしてください。
 - **`Tag.where(...).or(post.tags)` は例外になります**：`post.tags` は結合し、最初のリレーションはしないからです。`Tag.where(...).or(Tag.where(id: post.tag_ids))` と書いてください。逆向きの `post.tags.or(...)` は、その投稿のタグだけを返します。
 - **build した子は一覧に入ります。** `article.comments.build` のあと、`article.comments` は保存済みのコメントのうしろに新しいコメントを並べ、`size` はそれも数え、`article.save` はそれを保存します。不正なら `save` は false を返します（「Comments is invalid」）。`article.comments` の `find_or_initialize_by` と `first_or_initialize` が作る新しいコメントも同じです。ページの空のフォームには `Comment.new(article: article)` を使ってください。
+- **一覧の JSON には保存していない子も入ります。** Rails が `null` とするところは `"id": 0` になります。失敗した `create` のあとの `render json: article.comments` がそうです。保存済みのものだけなら `article.comments.select(&:persisted?)` と書いてください。
 - `fields_for :comments` は、代入したものだけでなく、保存済みのコメントと新しいコメントを並べます。
 
 次の項目は、保存される内容が変わります：
@@ -478,7 +479,7 @@ visible(articles)             # 報告されない
 <!-- list: points -->
 - **まだ保存していない親は、子と一緒に保存されます**：`Comment.new(article: Article.new)` のキーは 0 ではなく nil で、`save` は両方を書きます。親が不正なら false を返します。
 - **与えた id が残ります**：`Comment.create(id: 77)` と `new(id: 5).save` は、その id で保存します。以前は捨てていました。ほかのレコードから写した属性からは `id` を外してください。
-- `tag_ids=` では、**行のない id が例外** `Cybertrain::RecordNotFound` **になります**。以前は、どこにもたどり着かない中間の行を書いていました。このとき何も書きません。
+- `tag_ids=` では、**行のない id が例外** `Cybertrain::RecordNotFound` **になります**。以前は、どこにもたどり着かない中間の行を書いていました。`"0"` と数でないテキストも同じです。以前は捨てていました。このとき何も書きません。`tag_ids: "3"` のような単独の id は、1件の一覧として扱います。以前は関連付けを空にしていました。
 - **false を返した `update(title: "", tag_ids: [...])` は、どの tagging も変えません。** 以前は、バリデーションの前に id を書いていました。
 - **自分で書いた `tag_ids=` や `comments_attributes=`、カラムのライターは**、`new`、`create`、`update` **から呼ばれます**。以前は呼ばれませんでした。app/models で `def ..=` を検索し、今も意図どおりに動くか確かめてください。
 - **読み取りだけの through への `create`、`<<`、`delete` は、何かを保存する前に例外になります**。
@@ -489,7 +490,7 @@ visible(articles)             # 報告されない
 - **destroy したレコードは新しいレコードではありません**：`new_record?` は false、`destroyed?` は true で、`save` は false を返します。以前は行をもう一度挿入していました。写しを残すには `record.dup` を保存してください。そういうレコードを `<<` に渡すと `FrozenError` になります。
 - **ロールバックしたトランザクションの中で作ったレコードは、新しいレコードに戻ります。** コールバックのないモデルでも同じです。以前は id が残り、次の `save` はどの行も更新しませんでした。
 - ロールバックした `transaction(requires_new: true)` の中で保存したレコードは、新しいレコードに戻り、`after_rollback` が走ります。以前は、外側のトランザクションがコミットしたときに `after_commit` が走っていました。
-- **`has_one` の子をネストしたフォームで置き換えると、`dependent:` に従います。** 以前は NULL にし、キーが NULL を許さなければ削除していました。キーが NULL を許さず `dependent:` もない場合、save は `Cybertrain::RecordNotSaved` を出すようになりました。`dependent: :destroy` と書いてください。
+- **`has_one` の子をネストしたフォームで置き換えると、`dependent:` に従います。** 以前は NULL にし、キーが NULL を許さなければ削除していました。`dependent:` がない場合、キーが NULL を許さないか、子の `belongs_to` が必須なら、save は `Cybertrain::RecordNotSaved` を出すようになりました。`dependent: :destroy` か、`belongs_to` に `optional: true` を書いてください。
 - `tag_ids=` は、id を渡した回数だけ中間の行を書きます。以前は重複を捨てていました。
 
 gen は、`append`、`push`、`concat`、`clear`、`replace` という名前のスコープを拒むようになりました。名前を変えてください。`app/models` なしで `gen/models` を読み込むテストには `dependent:` がありません。モデルのファイルを require してください。SQL ログでは、through の中間テーブルの結合に、両方の名前のコメントが付きます（`/*Post#tags:taggings*/`）。

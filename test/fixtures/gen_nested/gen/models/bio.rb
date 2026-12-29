@@ -211,7 +211,7 @@ class Bio < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :author_id then @author_id = Cybertrain::Cast.int(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
-    when :author then self.author = value if parent_value__assoc?(value)
+    when :author then self.author = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -399,7 +399,7 @@ class Bio < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     if record.nil?
       @author_record.bio_preload!(nil) unless @author_record.nil?

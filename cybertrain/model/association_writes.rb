@@ -574,6 +574,8 @@ module Cybertrain
       end
       linked = Array.new(0) { Model.new }
       fresh_any = false
+      # A new record given twice gets one row between, as Rails' has it.
+      written = Array.new(0) { Model.new }
       target.target_records.each do |record|
         next unless refused.empty?
         next if record.destroyed__record? || (link.saves_changed? && record.marked_for_destruction?)
@@ -581,6 +583,9 @@ module Cybertrain
 
         fresh = record.unsaved__assoc?
         fresh_any = true if fresh
+        written << record if fresh
+        next if !fresh && link.link_kind == :through && AssociationTarget.held_in?(written, record)
+
         unlinked = target.unlinked_target?(record)
         if record.saving__assoc?
           link_saving__assoc(link, record) if fresh || unlinked
@@ -748,9 +753,15 @@ module Cybertrain
       return nil if unlink_child__assoc(link, old) && old.save
 
       old.write_attribute(link.link_key.to_sym, before)
+      why = ""
+      if !link.link_null
+        why = " (it takes no NULL: write dependent: :destroy or :delete_all on that has_one)"
+      elsif !old.errors.empty?
+        why = " (#{old.errors.full_messages.join(", ")}: write dependent: :destroy on that has_one, or optional: true " \
+              "on the belongs_to it needs)"
+      end
       raise RecordNotSaved, "Failed to remove the existing associated #{link.link_name}. The record failed to save " \
-                            "after its foreign key was set to nil#{" (it takes no NULL: write dependent: :destroy or " \
-                            ":delete_all on that has_one)" unless link.link_null}."
+                            "after its foreign key was set to nil#{why}."
     end
 
     # create_profile, create_author: raises why the record was not saved.

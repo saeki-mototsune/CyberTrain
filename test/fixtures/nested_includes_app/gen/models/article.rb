@@ -264,8 +264,8 @@ class Article < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :author_id then @author_id = Cybertrain::Cast.int(value)
     when :title then @title = Cybertrain::Cast.str(value)
-    when :author then self.author = value if parent_value__assoc?(value)
-    when :comments then self.comments = value if records_value__assoc?(value)
+    when :author then self.author = value
+    when :comments then self.comments = value
     when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
@@ -453,7 +453,7 @@ class Article < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)

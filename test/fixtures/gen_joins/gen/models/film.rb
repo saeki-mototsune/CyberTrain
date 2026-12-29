@@ -448,11 +448,11 @@ class Film < Cybertrain::Model
     when :studio_id then @studio_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str(value)
     when :year then @year = Cybertrain::Cast.int_or_nil(value)
-    when :studio then self.studio = value if parent_value__assoc?(value)
-    when :critiques then self.critiques = value if records_value__assoc?(value)
-    when :castings then self.castings = value if records_value__assoc?(value)
-    when :posters then self.posters = value if records_value__assoc?(value)
-    when :genres then self.genres = value if records_value__assoc?(value)
+    when :studio then self.studio = value
+    when :critiques then self.critiques = value
+    when :castings then self.castings = value
+    when :posters then self.posters = value
+    when :genres then self.genres = value
     when :critique_ids then self.critique_ids = value
     when :casting_ids then self.casting_ids = value
     when :poster_ids then self.poster_ids = value
@@ -676,7 +676,7 @@ class Film < Cybertrain::Model
   end
 
   def studio=(record)
-    raise ArgumentError, "studio= takes Studio (or nil)" unless record.nil? || record.is_a?(Studio)
+    raise ArgumentError, "studio= takes Studio (or nil); give a key as studio_id:" unless record.nil? || record.is_a?(Studio)
 
     write_attribute(:studio_id, record.nil? || record.id == 0 ? nil : record.id)
     studio_preload!(record)

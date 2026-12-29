@@ -565,11 +565,11 @@ class Event < Cybertrain::Model
     when :extras
       @extras = Cybertrain::Cast.json_hash(value)
       malformed_input__cast("extras", @extras.empty? && Cybertrain::Cast.malformed_json?(value))
-    when :venue then self.venue = value if parent_value__assoc?(value)
+    when :venue then self.venue = value
     when :slots_attributes then self.slots_attributes = value
     when :badge_attributes then self.badge_attributes = value
-    when :slots then self.slots = value if records_value__assoc?(value)
-    when :badge then self.badge = value if parent_value__assoc?(value)
+    when :slots then self.slots = value
+    when :badge then self.badge = value
     when :slot_ids then self.slot_ids = value
     when :notify then @notify = Cybertrain::Cast.bool_or_nil(value)
     else unknown_attribute__write!(name)
@@ -1087,7 +1087,7 @@ class Event < Cybertrain::Model
   end
 
   def venue=(record)
-    raise ArgumentError, "venue= takes Venue (or nil)" unless record.nil? || record.is_a?(Venue)
+    raise ArgumentError, "venue= takes Venue (or nil); give a key as venue_id:" unless record.nil? || record.is_a?(Venue)
 
     write_attribute(:venue_id, record.nil? || record.id == 0 ? nil : record.id)
     venue_preload!(record)
@@ -1160,7 +1160,7 @@ class Event < Cybertrain::Model
   end
 
   def badge=(record)
-    raise ArgumentError, "badge= takes Badge (or nil)" unless record.nil? || record.is_a?(Badge)
+    raise ArgumentError, "badge= takes Badge (or nil); give attributes to build_badge" unless record.nil? || record.is_a?(Badge)
 
     replace_one__assoc("badge", self.badge, record, true)
     badge_preload!(record)

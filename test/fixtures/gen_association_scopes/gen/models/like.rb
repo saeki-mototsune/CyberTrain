@@ -303,7 +303,7 @@ class Like < ApplicationRecord
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
     when :likeable_type then @likeable_type = Cybertrain::Cast.str_or_nil(value)
     when :likeable_id then @likeable_id = Cybertrain::Cast.int_or_nil(value)
-    when :user then self.user = value if parent_value__assoc?(value)
+    when :user then self.user = value
     when :likeable then self.likeable = value
     else unknown_attribute__write!(name)
     end
@@ -522,7 +522,7 @@ class Like < ApplicationRecord
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)

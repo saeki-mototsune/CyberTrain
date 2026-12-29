@@ -179,7 +179,7 @@ class VrPerson < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
-    when :vr_members then self.vr_members = value if records_value__assoc?(value)
+    when :vr_members then self.vr_members = value
     when :vr_member_ids then self.vr_member_ids = value
     else unknown_attribute__write!(name)
     end

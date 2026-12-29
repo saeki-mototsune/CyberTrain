@@ -392,10 +392,10 @@ class VrGroup < ApplicationRecord
     when :type then @type = Cybertrain::Cast.str_or_nil(value)
     when :vr_members_attributes then self.vr_members_attributes = value
     when :vr_card_attributes then self.vr_card_attributes = value
-    when :vr_members then self.vr_members = value if records_value__assoc?(value)
-    when :vr_items then self.vr_items = value if records_value__assoc?(value)
-    when :vr_card then self.vr_card = value if parent_value__assoc?(value)
-    when :vr_people then self.vr_people = value if records_value__assoc?(value)
+    when :vr_members then self.vr_members = value
+    when :vr_items then self.vr_items = value
+    when :vr_card then self.vr_card = value
+    when :vr_people then self.vr_people = value
     when :vr_member_ids then self.vr_member_ids = value
     when :vr_item_ids then self.vr_item_ids = value
     when :vr_person_ids then self.vr_person_ids = value
@@ -646,7 +646,7 @@ class VrGroup < ApplicationRecord
   end
 
   def vr_card=(record)
-    raise ArgumentError, "vr_card= takes VrCard (or nil)" unless record.nil? || record.is_a?(VrCard)
+    raise ArgumentError, "vr_card= takes VrCard (or nil); give attributes to build_vr_card" unless record.nil? || record.is_a?(VrCard)
 
     replace_one__assoc("vr_card", self.vr_card, record, true)
     vr_card_preload!(record)

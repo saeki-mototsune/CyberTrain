@@ -257,8 +257,8 @@ class Follow < ApplicationRecord
     when :id then set_id(Cybertrain::Cast.int(value))
     when :follower_id then @follower_id = Cybertrain::Cast.int(value)
     when :followed_id then @followed_id = Cybertrain::Cast.int(value)
-    when :follower then self.follower = value if parent_value__assoc?(value)
-    when :followed then self.followed = value if parent_value__assoc?(value)
+    when :follower then self.follower = value
+    when :followed then self.followed = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -445,7 +445,7 @@ class Follow < ApplicationRecord
   end
 
   def follower=(record)
-    raise ArgumentError, "follower= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "follower= takes User (or nil); give a key as follower_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:follower_id, record.nil? || record.id == 0 ? nil : record.id)
     follower_preload!(record)
@@ -501,7 +501,7 @@ class Follow < ApplicationRecord
   end
 
   def followed=(record)
-    raise ArgumentError, "followed= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "followed= takes User (or nil); give a key as followed_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:followed_id, record.nil? || record.id == 0 ? nil : record.id)
     followed_preload!(record)

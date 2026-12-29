@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 6144fcf5b2acd48f27781d5519f52380116b05800086159baaec8d21b9035d9c
+source_sha256: 50d7da39a8789eb71c776d11cbc6dd113fdaf8f9b82ef240bf003d31f59e8955
 ---
 # 関連付けと継承
 
@@ -98,7 +98,7 @@ comment.build_article(title: "New")            # saved with the comment
 - `delete`、`delete_all`、`clear` と、`=` や `comment_ids=` から外れたレコードは、`dependent:` に従います。`:destroy` は destroy し（`delete_all` と `clear` はコールバックなしで削除します）、`:delete_all` は削除し、`dependent:` がなければキーを NULL にします。カラムが NULL を許さないと例外になります。そういう `delete`、`delete_all`、`clear` は [`cybertrain check`](check.md) が知らせます。`=` と `comment_ids=` は知らせません。行が消えたりキーを失ったりするのは、関連付けのスコープの中だけです。`destroy` と `destroy_all` は必ず destroy します。
 - 行のない id は、何かを書く前に `Cybertrain::RecordNotFound` を上げます。
 - `=` と `comment_ids=` があるのは、宣言した `has_many` です。外部キーだけから来るものにはどちらもなく、その `delete_all` は行を削除します。
-- リクエストから来た属性では、`article` の下のテキストは無視されます。`article_id` を permit してください。
+- `new`、`create`、`update` は、関連付けの名前でレコードを受け取ります。そこに id、テキスト、Hash を渡すと `ArgumentError` になります。リクエストからは `article_id`、`comment_ids`、`comments_attributes` を permit してください。
 - id を与えたレコードは、その id のまま保存されます：`Comment.create(id: 77, body: "x")`。
 
 モデルのファイルで定義したライターやリーダーは、生成されたものに代わります。`super` は生成されたものを呼び、`new`、`create`、`update` はあなたのメソッドを呼びます：
@@ -184,7 +184,7 @@ end
 @post.tags.clear               # deletes every tagging of the post
 ```
 
-`tag_ids=` は Integer か String を受け取り空のものを捨てるので、`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` と `permit(tag_ids: [])` で、`Post.new(post_params)` や `update` を通してチェックしたタグを保存できます。`update` が false を返したときは、どの tagging も変わっていません。保存済みの投稿では上の各行はすぐに書き、新しい投稿では保存を待ちます。中間の行は中間モデルの `save!` で作り（コールバックが走ります）、一つの DELETE で消します（コールバックなし、through での Rails の既定）。`destroy` と `destroy_all` では一つずつ destroy します。タグそのものは残ります。
+`tag_ids=` は Integer か String を受け取り空のものを捨てるので、`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` と `permit(tag_ids: [])` で、`Post.new(post_params)` や `update` を通してチェックしたタグを保存できます。`update` が false を返したときは、どの tagging も変わっていません。レコードのない id、`"0"`、数でないテキストは `Cybertrain::RecordNotFound` になります。保存済みの投稿では上の各行はすぐに書き、新しい投稿では保存を待ちます。中間の行は中間モデルの `save!` で作り（コールバックが走ります）、一つの DELETE で消します（コールバックなし、through での Rails の既定）。`destroy` と `destroy_all` では一つずつ destroy します。タグそのものは残ります。
 
 `has_one :author_profile, through: :author, source: :profile` は同じやり方で一件を読み、なければ nil です。書き込みはしません。
 
@@ -383,7 +383,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。子のルールとコールバックでの `post` は、保存中の投稿で、その新しい値を持ちます。`_destroy` を付けたコメントの `before_destroy` が削除を止めると、save は `Cybertrain::RecordNotDestroyed` を出し、何も書きません。`has_one` の子ではそれを見過ごし、子は残ります（Rails と同じ）。`has_one` では、投稿を保存するときに、新しい項目が今の子を置き換えます。`update_only: true` なら今の子をその場で更新します。置き換えられた子は、`post.cover = cover` と同じく `has_one` の `dependent:` に従います。`dependent:` がなければキーを NULL にし、カラムが NULL を許さなければ save は `Cybertrain::RecordNotSaved` を出します。自分で書いた `comments_attributes=` があればそれが呼ばれ、その `super` は生成されたものです。
+`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。子のルールとコールバックでの `post` は、保存中の投稿で、その新しい値を持ちます。`_destroy` を付けたコメントの `before_destroy` が削除を止めると、save は `Cybertrain::RecordNotDestroyed` を出し、何も書きません。`has_one` の子ではそれを見過ごし、子は残ります（Rails と同じ）。`has_one` では、投稿を保存するときに、新しい項目が今の子を置き換えます。`update_only: true` なら今の子をその場で更新します。置き換えられた子は、`post.cover = cover` と同じく `has_one` の `dependent:` に従います。`dependent:` がなければキーを NULL にし、カラムが NULL を許さないか、子の `belongs_to` が必須なら、save は `Cybertrain::RecordNotSaved` を出します。自分で書いた `comments_attributes=` があればそれが呼ばれ、その `super` は生成されたものです。
 
 `permit` は番号付きの形を受け取り、各項目を与えたリストで許可します。`f.fields_for :comments` はコメントごとにブロックを繰り返し（代入中のもの、無ければ保存済みのもの、または第二引数に渡したレコード）、フィールドを `post[comments_attributes][0][body]` と名付け、保存済みのものには隠し `id` フィールドを足します。
 

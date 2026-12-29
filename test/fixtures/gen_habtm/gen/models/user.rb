@@ -446,10 +446,10 @@ class User < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :posts then self.posts = value if records_value__assoc?(value)
-    when :friends then self.friends = value if records_value__assoc?(value)
-    when :groups then self.groups = value if records_value__assoc?(value)
-    when :led_groups then self.led_groups = value if records_value__assoc?(value)
+    when :posts then self.posts = value
+    when :friends then self.friends = value
+    when :groups then self.groups = value
+    when :led_groups then self.led_groups = value
     when :post_ids then self.post_ids = value
     when :friend_ids then self.friend_ids = value
     when :group_ids then self.group_ids = value

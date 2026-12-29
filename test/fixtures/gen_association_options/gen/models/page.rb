@@ -347,9 +347,9 @@ class Page < Cybertrain::Model
     when :domain then @domain = Cybertrain::Cast.str_or_nil(value)
     when :user_id then @user_id = Cybertrain::Cast.int_or_nil(value)
     when :path then @path = Cybertrain::Cast.str_or_nil(value)
-    when :site then self.site = value if parent_value__assoc?(value)
-    when :user then self.user = value if parent_value__assoc?(value)
-    when :visits then self.visits = value if records_value__assoc?(value)
+    when :site then self.site = value
+    when :user then self.user = value
+    when :visits then self.visits = value
     when :visit_ids then self.visit_ids = value
     else unknown_attribute__write!(name)
     end
@@ -568,7 +568,7 @@ class Page < Cybertrain::Model
   end
 
   def site=(record)
-    raise ArgumentError, "site= takes Site (or nil)" unless record.nil? || record.is_a?(Site)
+    raise ArgumentError, "site= takes Site (or nil); give a key as domain:" unless record.nil? || record.is_a?(Site)
 
     write_attribute(:domain, record.nil? ? nil : record.domain)
     site_preload!(record)
@@ -625,7 +625,7 @@ class Page < Cybertrain::Model
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)

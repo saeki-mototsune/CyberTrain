@@ -811,8 +811,8 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
 
 1. A record passed under an association's name to `new`, `create`, `update` or
    `assign_attributes` (`Comment.new(article: article)`) was ignored and now
-   sets the key. nil clears it, and another model's record raises
-   `ArgumentError`. Search app/, lib/ and test/ for the associations' names in
+   sets the key. nil clears it, and anything else, an id or the text of a
+   request too, raises `ArgumentError`: give `article_id:`. Search app/, lib/ and test/ for the associations' names in
    attributes, and take out those that must not change the key.
 2. Your own `def article=` in the model's file still replaces the generated
    one, and those four methods now call it, with nil too. Search app/models for
@@ -1082,6 +1082,9 @@ These change what is read:
   ("Comments is invalid"). `find_or_initialize_by` and `first_or_initialize` on
   `article.comments` do the same with a new one. For the empty form of a page,
   write `Comment.new(article: article)`.
+- **JSON of a list shows its unsaved children**, with `"id": 0` where Rails has
+  `null`: `render json: article.comments` after a `create` that failed. Write
+  `article.comments.select(&:persisted?)` for the saved ones.
 - `fields_for :comments` lists the saved comments and the new ones, not only
   those that were assigned.
 
@@ -1095,7 +1098,9 @@ And these change what is saved:
   it, where they dropped it. Take `id` out of attributes copied from another
   record.
 - **An id without a row raises** `Cybertrain::RecordNotFound` in `tag_ids=`, where
-  it wrote a middle row that leads nowhere. Nothing is written then.
+  it wrote a middle row that leads nowhere. So do `"0"` and text that is no number,
+  which were dropped. Nothing is written then. One id alone, `tag_ids: "3"`, is a
+  list of one; it emptied the association.
 - **`update(title: "", tag_ids: [...])` that answers false changes no tagging.**
   The ids were written before the validation.
 - **Your own `tag_ids=` or `comments_attributes=`, and one for a column, are
@@ -1123,8 +1128,10 @@ And these change what is saved:
   again, and gets `after_rollback`; it got `after_commit` when the outer
   transaction committed.
 - **A `has_one` child that a nested form replaces goes by `dependent:`.** It was
-  set to NULL, or deleted where the key takes none. There, without `dependent:`,
-  the save now raises `Cybertrain::RecordNotSaved`: write `dependent: :destroy`.
+  set to NULL, or deleted where the key takes none. Without `dependent:`, the save
+  now raises `Cybertrain::RecordNotSaved` there, and where the child's `belongs_to`
+  is required: write `dependent: :destroy`, or `optional: true` on the
+  `belongs_to`.
 - `tag_ids=` writes a middle row for each time an id is given; it dropped the
   repeats.
 

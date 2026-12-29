@@ -177,7 +177,7 @@ class Message < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :subject then @subject = Cybertrain::Cast.str(value)
-    when :entry then self.entry = value if parent_value__assoc?(value)
+    when :entry then self.entry = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -333,7 +333,7 @@ class Message < Cybertrain::Model
   end
 
   def entry=(record)
-    raise ArgumentError, "entry= takes Entry (or nil)" unless record.nil? || record.is_a?(Entry)
+    raise ArgumentError, "entry= takes Entry (or nil); give attributes to build_entry" unless record.nil? || record.is_a?(Entry)
 
     replace_one__assoc("entry", self.entry, record, true)
     entry_preload!(record)

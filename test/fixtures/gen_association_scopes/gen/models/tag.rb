@@ -270,8 +270,8 @@ class Tag < ApplicationRecord
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :hidden then @hidden = Cybertrain::Cast.bool(value)
-    when :taggings then self.taggings = value if records_value__assoc?(value)
-    when :posts then self.posts = value if records_value__assoc?(value)
+    when :taggings then self.taggings = value
+    when :posts then self.posts = value
     when :tagging_ids then self.tagging_ids = value
     when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)

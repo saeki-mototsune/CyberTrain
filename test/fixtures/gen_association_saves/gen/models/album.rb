@@ -404,11 +404,11 @@ class Album < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
-    when :author then self.author = value if parent_value__assoc?(value)
-    when :tracks then self.tracks = value if records_value__assoc?(value)
-    when :cover then self.cover = value if parent_value__assoc?(value)
-    when :memos then self.memos = value if records_value__assoc?(value)
-    when :extras then self.extras = value if records_value__assoc?(value)
+    when :author then self.author = value
+    when :tracks then self.tracks = value
+    when :cover then self.cover = value
+    when :memos then self.memos = value
+    when :extras then self.extras = value
     when :track_ids then self.track_ids = value
     when :memo_ids then self.memo_ids = value
     when :extra_ids then self.extra_ids = value
@@ -600,7 +600,7 @@ class Album < Cybertrain::Model
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
     write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
@@ -674,7 +674,7 @@ class Album < Cybertrain::Model
   end
 
   def cover=(record)
-    raise ArgumentError, "cover= takes Cover (or nil)" unless record.nil? || record.is_a?(Cover)
+    raise ArgumentError, "cover= takes Cover (or nil); give attributes to build_cover" unless record.nil? || record.is_a?(Cover)
 
     replace_one__assoc("cover", self.cover, record, true)
     cover_preload!(record)

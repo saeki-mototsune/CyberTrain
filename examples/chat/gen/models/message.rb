@@ -390,9 +390,9 @@ class Message < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :room then self.room = value if parent_value__assoc?(value)
-    when :user then self.user = value if parent_value__assoc?(value)
-    when :boosts then self.boosts = value if records_value__assoc?(value)
+    when :room then self.room = value
+    when :user then self.user = value
+    when :boosts then self.boosts = value
     when :boost_ids then self.boost_ids = value
     else unknown_attribute__write!(name)
     end
@@ -671,7 +671,7 @@ class Message < ApplicationRecord
   end
 
   def room=(record)
-    raise ArgumentError, "room= takes Room (or nil)" unless record.nil? || record.is_a?(Room)
+    raise ArgumentError, "room= takes Room (or nil); give a key as room_id:" unless record.nil? || record.is_a?(Room)
 
     write_attribute(:room_id, record.nil? || record.id == 0 ? nil : record.id)
     room_preload!(record)
@@ -727,7 +727,7 @@ class Message < ApplicationRecord
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
     write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)

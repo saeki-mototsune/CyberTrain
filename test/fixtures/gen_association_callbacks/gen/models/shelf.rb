@@ -315,9 +315,9 @@ class Shelf < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :books then self.books = value if records_value__assoc?(value)
-    when :labels then self.labels = value if records_value__assoc?(value)
-    when :label then self.label = value if parent_value__assoc?(value)
+    when :books then self.books = value
+    when :labels then self.labels = value
+    when :label then self.label = value
     when :book_ids then self.book_ids = value
     when :label_ids then self.label_ids = value
     else unknown_attribute__write!(name)
@@ -564,7 +564,7 @@ class Shelf < ApplicationRecord
   end
 
   def label=(record)
-    raise ArgumentError, "label= takes Label (or nil)" unless record.nil? || record.is_a?(Label)
+    raise ArgumentError, "label= takes Label (or nil); give attributes to build_label" unless record.nil? || record.is_a?(Label)
 
     replace_one__assoc("label", self.label, record, true)
     label_preload!(record)

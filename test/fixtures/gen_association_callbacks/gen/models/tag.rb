@@ -199,7 +199,7 @@ class Tag < ApplicationRecord
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :note_id then @note_id = Cybertrain::Cast.int_or_nil(value)
-    when :note then self.note = value if parent_value__assoc?(value)
+    when :note then self.note = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -357,7 +357,7 @@ class Tag < ApplicationRecord
   end
 
   def note=(record)
-    raise ArgumentError, "note= takes Note (or nil)" unless record.nil? || record.is_a?(Note)
+    raise ArgumentError, "note= takes Note (or nil); give a key as note_id:" unless record.nil? || record.is_a?(Note)
 
     write_attribute(:note_id, record.nil? || record.id == 0 ? nil : record.id)
     note_preload!(record)
