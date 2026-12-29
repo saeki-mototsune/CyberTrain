@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 83f592d04b3538584d03a5bbbd49c0cf6b11678426c9d6856e8974c65770640d
+source_sha256: 8b84069920f128be8241c290e02ebd2ddad9d3d801304b137f57135b6ebcab73
 ---
 # 升级
 
@@ -293,6 +293,24 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - gen 现在会拒绝以前略过的写法：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、既不是 Symbol 也不是 lambda 的 `if:`、既没有块也没有方法名的 `etag`、concern 中写在 `included do` 之外的声明，以及没有相应方法的 `layout :name` 和 `allow_browser block: :name`。请逐个写出名称，或写成方法。
 - `def new_action` 仍然有效。不要在一个类中同时定义它和 `def new`，也不要自己定义 `verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?` 或 `verified_request?`：没有代码会调用它们，所以 gen 会拒绝。
 - `ActionController` 和 `Rails` 现在是框架的模块。如果你自己的类或模块用了其中的名称，请改名。
+
+### 从 0.6.1：路由
+
+`config/routes.rb` 接受 Rails 中的写法（[路由](requests.md#routing)），0.6 的写法仍然有效，包括 `do |articles|`。有几种写法现在画出的路由与以前不同。迁移后请运行 `cybertrain gen`，并阅读每一条以 `note:` 开头的行，其中写有以前的路径或辅助方法。请查找以下几点：
+
+<!-- list: points -->
+- **约束会越过它能匹配的 "/" 或 "."。** 带有 `constraints: { id: /[^.]+/ }` 的 `/posts/:id` 会先于写在下面的路由取走 `/posts/1/edit`；`/.+/` 会取走扩展名。只要一个段且不含扩展名时，请写 `/[^\/.]+/`。
+- **约束的对象要写在调用中。** `constraints(Level.new(low: 3))` 会连同参数一起到达服务器，以前参数会丢失。gen 拒绝 `constraints(LEVEL)` 和 `constraints(level)`：请把 `Level.new` 写在那里。
+- **`resources` 块中的 `constraints(id: ...)` 对嵌套路由的 `:post_id` 也有效。** 内层的约束取代外层同名的约束，以前两者都有效。`jobs_page` 受它周围的约束限制。
+- **`member` 或 `collection` 块中的 `resources`** 位于 `/posts/:id/parts` 或 `/posts/parts`，辅助方法是 `parts_path`；以前是 `/posts/:post_id/parts` 和 `post_parts_path`。要保持原样，请把这一行移到块外。
+- **`delete :destroy, on: :collection` 是 `DELETE /posts`**，七个动作中任何一个用 Symbol 写时都是如此；以前是 `/posts/destroy`。用 String 则保持原来的路径：`delete "destroy", on: :collection`。
+- **`resources` 块中的 `root` 是 `/posts`**，即 `posts_root_path`；以前是 `/posts/:post_id` 和 `post_root_path`。
+- **`format: true` 要求有扩展名。** 如果没有扩展名的路径也要响应，请去掉这个选项。
+- **`get` 等动词的选项写错时，gen 不再停止。** 它与 Rails 一样成为动作的参数，gen 会给出提示。
+- **没有斜杠的 `redirect("new")` 会转到 `/new`**，无论当前在哪个页面。
+- **`with_options do |o|` 的选项只对在 `o` 上的调用有效。**
+- **`member`、`collection`、`new` 和 `on:` 互相嵌套会被拒绝。** 请并列书写。
+- 命名空间中 `get "/"` 的辅助方法给出 `/admin`，以前是 `/admin/`。其他辅助方法的名称都不变；Rails 的名称不同时，两个都可以使用。
 
 ### 从 0.6.1：动作的响应
 

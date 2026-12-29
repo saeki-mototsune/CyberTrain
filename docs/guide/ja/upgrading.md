@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 83f592d04b3538584d03a5bbbd49c0cf6b11678426c9d6856e8974c65770640d
+source_sha256: 8b84069920f128be8241c290e02ebd2ddad9d3d801304b137f57135b6ebcab73
 ---
 # アップグレード
 
@@ -293,6 +293,24 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、ブロックもメソッド名もない `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
 - `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?`、`verified_request?` を自分で定義することもできません。どこからも呼ばれないので、gen が拒否します。
 - `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
+
+### 0.6.1 から：ルート
+
+`config/routes.rb` は Rails と同じものを取り（[ルーティング](requests.md#routing)）、`do |articles|` を含めて 0.6 の行もそのまま使えます。いくつかの行は、前と違うルートを引くようになりました。移行したら `cybertrain gen` を実行し、`note:` で始まる行をすべて読んでください。前のパスやヘルパーが書かれています。次のものを探してください：
+
+<!-- list: points -->
+- **制約は、それが取る "/" や "." を越えて続きます。** `constraints: { id: /[^.]+/ }` を付けた `/posts/:id` は、下に書いたルートより先に `/posts/1/edit` を取ります。`/.+/` は拡張子も取ります。拡張子を除いた 1 つのセグメントなら `/[^\/.]+/` と書きます。
+- **制約のオブジェクトは呼び出しの中に書きます。** `constraints(Level.new(low: 3))` は、以前は失われていた引数ごとサーバーに届きます。`constraints(LEVEL)` と `constraints(level)` は gen が拒否するので、`Level.new` をそこに書いてください。
+- **`resources` のブロックの中の `constraints(id: ...)` は、入れ子のルートの `:post_id` にも効きます。** 内側の制約は同じ名前の外側の制約に取って代わります。以前は両方が効きました。`jobs_page` はまわりの制約を受けます。
+- **`member` や `collection` のブロックの中の `resources`** は `/posts/:id/parts` や `/posts/parts` になり、ヘルパーは `parts_path` です。以前は `/posts/:post_id/parts` と `post_parts_path` でした。前のままにするには、その行をブロックの外に出します。
+- **`delete :destroy, on: :collection` は `DELETE /posts` です。** Symbol で書いた 7 つのアクションはどれも同様です。以前は `/posts/destroy` でした。String なら前のパスのままです：`delete "destroy", on: :collection`。
+- **`resources` のブロックの中の `root` は `/posts`** で、`posts_root_path` です。以前は `/posts/:post_id` と `post_root_path` でした。
+- **`format: true` は拡張子を必須にします。** 拡張子のないパスにも応答するなら、このオプションを外します。
+- **`get` などの動詞のオプションを書き間違えても、gen は止まらなくなりました。** Rails と同じくアクションのパラメーターになり、gen が注意を表示します。
+- **スラッシュのない `redirect("new")` は**、どのページからでも `/new` へ移ります。
+- **`with_options do |o|` のオプションは、`o` への呼び出しにだけ届きます。**
+- **`member`、`collection`、`new`、`on:` を互いの中に書くと拒否されます。** 並べて書いてください。
+- 名前空間の中の `get "/"` のヘルパーは `/admin` を返します。以前は `/admin/` でした。ほかのヘルパーの名前はそのままで、Rails の名前が違うところでは両方が使えます。
 
 ### 0.6.1 から：アクションの応答
 

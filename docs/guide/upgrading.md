@@ -582,6 +582,44 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
 - `ActionController` and `Rails` are modules of the framework now. Rename a
   class or module of your own with one of these names.
 
+### From 0.6.1: routes
+
+`config/routes.rb` takes what it takes in Rails ([Routing](requests.md#routing)),
+and the lines of 0.6 stay valid, `do |articles|` included. A few draw something
+else now. Run `cybertrain gen` after the move and read each line that starts with
+`note:`; it has the former path or helper. Look for these:
+
+<!-- list: points -->
+- **A constraint goes on over a "/" or a "." that it takes.** With
+  `constraints: { id: /[^.]+/ }`, `/posts/:id` takes `/posts/1/edit`, before a
+  route drawn below it; and `/.+/` takes the extension. Write `/[^\/.]+/` for one
+  segment without its extension.
+- **An object of a constraint is written in the call.**
+  `constraints(Level.new(low: 3))` reaches the server with its arguments, which it
+  lost. gen refuses `constraints(LEVEL)` and `constraints(level)`: put the
+  `Level.new` there.
+- **`constraints(id: ...)` in the block of `resources` holds for `:post_id` of the
+  nested routes too.** An inner constraint replaces the outer one of its name;
+  both held. `jobs_page` takes the constraints around it.
+- **`resources` in a `member` or `collection` block** is at `/posts/:id/parts` or
+  `/posts/parts`, with `parts_path`; it was at `/posts/:post_id/parts`, with
+  `post_parts_path`. To keep that, move the line out of the block.
+- **`delete :destroy, on: :collection` is `DELETE /posts`**, and any of the seven
+  actions given as a Symbol likewise; it was `/posts/destroy`. The String keeps
+  that path: `delete "destroy", on: :collection`.
+- **`root` in the block of `resources` is `/posts`**, `posts_root_path`; it was
+  `/posts/:post_id`, `post_root_path`.
+- **`format: true` asks for an extension.** Leave the option out where the path
+  without one is to answer.
+- **A misspelt option of `get` or another verb no longer stops gen.** It becomes a
+  parameter of the action, as in Rails, and gen has a note.
+- **A `redirect("new")` without a slash goes to `/new`**, wherever the page is.
+- **The options of `with_options do |o|` reach the calls made on `o` alone.**
+- **`member`, `collection`, `new` and `on:` inside one another are refused.** Write
+  them side by side.
+- The helper of `get "/"` in a namespace gives `/admin`; it was `/admin/`. Every
+  other helper keeps its name; where Rails has another, there are both.
+
 ### From 0.6.1: what an action answers with
 
 `render`, `redirect_to`, `head`, `fresh_when`, `send_file` and the URL helpers
