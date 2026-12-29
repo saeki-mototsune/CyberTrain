@@ -184,7 +184,7 @@
     </div>
     <div class="sec-full look">
       <ul class="look-notes" aria-label="Spinel rules by layer">
-        <li data-note="0"><p class="look-k">Routes</p><p>Nested <code>resources</code> blocks take the mapper explicitly: <code>articles.resources :comments</code>.</p></li>
+        <li data-note="0"><p class="look-k">Routes</p><p>The file of a Rails application, with the same paths and helpers: nested <code>resources</code>, <code>draw</code>, constraints.</p></li>
         <li data-note="1"><p class="look-k">Controllers</p><p><code>def new</code>, callbacks and <code>rescue_from</code> are written as in Rails. A callback’s block becomes a method of the controller, so it cannot read a local variable around it.</p></li>
         <li data-note="2"><p class="look-k">Views</p><p>In development, templates are read from disk, so editing a view needs no rebuild; <code>cybertrain build</code> embeds them in the binary. They are a closed grammar, not arbitrary Ruby.</p></li>
         <li data-note="3"><p class="look-k">Models</p><p><code>class Article</code> declares validations; columns, finders and associations are generated from <code>db/schema.rb</code>.</p></li>
@@ -202,10 +202,8 @@
 <pre tabindex="0" role="region" aria-label="Code: config/routes.rb"><code><span class="ln"><span class="t">Cybertrain</span>::<span class="t">Routes</span>.draw <span class="k">do</span></span>
 <span class="ln">  root <span class="s">"articles#index"</span></span>
 <span class="ln"></span>
-<span class="ln">  <span class="c"># A nested block takes the mapper as its argument: `articles.resources`,</span></span>
-<span class="ln">  <span class="c"># not Rails' bare `resources`.</span></span>
-<span class="ln">  resources <span class="y">:articles</span> <span class="k">do</span> |articles|</span>
-<span class="ln">    articles.resources <span class="y">:comments</span>, <span class="y">only:</span> [<span class="y">:create</span>, <span class="y">:destroy</span>]</span>
+<span class="ln">  resources <span class="y">:articles</span> <span class="k">do</span></span>
+<span class="ln">    resources <span class="y">:comments</span>, <span class="y">only:</span> [<span class="y">:create</span>, <span class="y">:destroy</span>]</span>
 <span class="ln">  <span class="k">end</span></span>
 <span class="ln"><span class="k">end</span></span></code></pre>
 </figure></div>
@@ -348,7 +346,7 @@
           <tr><th scope="row"><span class="cmp-n">01</span>Console</th><td data-label="Rails"><code>rails console</code>, <code>rails dbconsole</code></td><td data-label="CyberTrain"><code>./blog console</code> evaluates the template expression language over the models (Spinel has no <code>eval</code>, so not Ruby); <code>./blog dbconsole</code> opens <code>sqlite3</code>; in development <code>cybertrain console</code> is IRB</td></tr>
           <tr><th scope="row"><span class="cmp-n">02</span>Reloading</th><td data-label="Rails">Edit code, the running app picks it up</td><td data-label="CyberTrain">Ruby changes show at once from a CRuby preview; the compiled binary takes the port when its build finishes (<code>cybertrain server</code>)</td></tr>
           <tr><th scope="row"><span class="cmp-n">03</span>Model callbacks</th><td data-label="Rails"><code>before_save { normalize }</code>, whose block may read a local variable around it</td><td data-label="CyberTrain"><code>before_save { normalize }</code> as in Rails; the block becomes a method of the model, so it cannot read a local variable around it</td></tr>
-          <tr><th scope="row"><span class="cmp-n">04</span>Nested routes</th><td data-label="Rails"><code>resources :posts do resources :comments end</code></td><td data-label="CyberTrain"><code>resources :posts do |posts| posts.resources :comments end</code> — nested blocks take the mapper explicitly</td></tr>
+          <tr><th scope="row"><span class="cmp-n">04</span>Mounted engines</th><td data-label="Rails"><code>mount MissionControl::Jobs::Engine, at: "/jobs"</code></td><td data-label="CyberTrain"><code>jobs_page "/jobs", before_action: :require_admin</code> — no Rack, so gen refuses <code>mount</code>; the page of the jobs is built in</td></tr>
           <tr><th scope="row"><span class="cmp-n">05</span>Cookies</th><td data-label="Rails">Signed and encrypted cookies hold any JSON value</td><td data-label="CyberTrain">Signed and encrypted cookies hold a String; the session keeps its types</td></tr>
           <tr><th scope="row"><span class="cmp-n">06</span>Database</th><td data-label="Rails">Many database adapters</td><td data-label="CyberTrain">SQLite via FFI, or MySQL 8.0 through a client written in Ruby, chosen when the app is built</td></tr>
           <tr><th scope="row"><span class="cmp-n">07</span>Tests</th><td data-label="Rails">minitest / RSpec</td><td data-label="CyberTrain">Rails-shaped test classes and fixtures, made into one program that <code>cybertrain test</code> runs under CRuby or compiled — reflection-based runners can't work ahead-of-time</td></tr>

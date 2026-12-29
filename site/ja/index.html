@@ -184,7 +184,7 @@
     </div>
     <div class="sec-full look">
       <ul class="look-notes" aria-label="レイヤーごとの Spinel のルール">
-        <li data-note="0"><p class="look-k">ルーティング</p><p>ネストした <code>resources</code> ブロックはマッパーを明示的に受け取ります：<code>articles.resources :comments</code>。</p></li>
+        <li data-note="0"><p class="look-k">ルーティング</p><p>Rails アプリケーションと同じファイルで、パスもヘルパーも同じです：ネストした <code>resources</code>、<code>draw</code>、制約。</p></li>
         <li data-note="1"><p class="look-k">コントローラー</p><p><code>def new</code>、コールバック、<code>rescue_from</code> は Rails と同じように書きます。コールバックのブロックはコントローラーのメソッドになるので、まわりのローカル変数は読めません。</p></li>
         <li data-note="2"><p class="look-k">ビュー</p><p>開発環境ではテンプレートをディスクから読み込むので、ビューの編集に再ビルドは不要です。<code>cybertrain build</code> はテンプレートをバイナリに埋め込みます。テンプレートは閉じた文法であり、任意の Ruby ではありません。</p></li>
         <li data-note="3"><p class="look-k">モデル</p><p><code>class Article</code> ではバリデーションを宣言します。カラム、ファインダー、関連付けは <code>db/schema.rb</code> から生成されます。</p></li>
@@ -202,10 +202,8 @@
 <pre tabindex="0" role="region" aria-label="コード：config/routes.rb"><code><span class="ln"><span class="t">Cybertrain</span>::<span class="t">Routes</span>.draw <span class="k">do</span></span>
 <span class="ln">  root <span class="s">"articles#index"</span></span>
 <span class="ln"></span>
-<span class="ln">  <span class="c"># A nested block takes the mapper as its argument: `articles.resources`,</span></span>
-<span class="ln">  <span class="c"># not Rails' bare `resources`.</span></span>
-<span class="ln">  resources <span class="y">:articles</span> <span class="k">do</span> |articles|</span>
-<span class="ln">    articles.resources <span class="y">:comments</span>, <span class="y">only:</span> [<span class="y">:create</span>, <span class="y">:destroy</span>]</span>
+<span class="ln">  resources <span class="y">:articles</span> <span class="k">do</span></span>
+<span class="ln">    resources <span class="y">:comments</span>, <span class="y">only:</span> [<span class="y">:create</span>, <span class="y">:destroy</span>]</span>
 <span class="ln">  <span class="k">end</span></span>
 <span class="ln"><span class="k">end</span></span></code></pre>
 </figure></div>
@@ -348,7 +346,7 @@
           <tr><th scope="row"><span class="cmp-n">01</span>コンソール</th><td data-label="Rails"><code>rails console</code>、<code>rails dbconsole</code></td><td data-label="CyberTrain"><code>./blog console</code> はモデルに対してテンプレートの式言語を評価する（Spinel には <code>eval</code> がないので Ruby ではない）。<code>./blog dbconsole</code> は <code>sqlite3</code> を開く。開発中は <code>cybertrain console</code> が IRB になる</td></tr>
           <tr><th scope="row"><span class="cmp-n">02</span>リロード</th><td data-label="Rails">コードを編集すると、実行中のアプリに反映される</td><td data-label="CyberTrain">Ruby の変更は CRuby のプレビューからすぐに反映され、ビルドが終わるとコンパイル済みのバイナリがポートを引き継ぐ（<code>cybertrain server</code>）</td></tr>
           <tr><th scope="row"><span class="cmp-n">03</span>モデルのコールバック</th><td data-label="Rails"><code>before_save { normalize }</code>。ブロックはまわりのローカル変数を読める</td><td data-label="CyberTrain">Rails と同じく <code>before_save { normalize }</code>。ブロックはモデルのメソッドになるので、まわりのローカル変数は読めない</td></tr>
-          <tr><th scope="row"><span class="cmp-n">04</span>ネストしたルーティング</th><td data-label="Rails"><code>resources :posts do resources :comments end</code></td><td data-label="CyberTrain"><code>resources :posts do |posts| posts.resources :comments end</code> — ネストしたブロックはマッパーを明示的に受け取る</td></tr>
+          <tr><th scope="row"><span class="cmp-n">04</span>エンジンのマウント</th><td data-label="Rails"><code>mount MissionControl::Jobs::Engine, at: "/jobs"</code></td><td data-label="CyberTrain"><code>jobs_page "/jobs", before_action: :require_admin</code> — Rack がないので gen は <code>mount</code> を拒否する。ジョブのページは組み込み</td></tr>
           <tr><th scope="row"><span class="cmp-n">05</span>Cookie</th><td data-label="Rails">署名付き・暗号化 cookie には JSON で表せる任意の値を保持できる</td><td data-label="CyberTrain">署名付き・暗号化 cookie の値は String。セッションの値は型を保つ</td></tr>
           <tr><th scope="row"><span class="cmp-n">06</span>データベース</th><td data-label="Rails">多数のデータベースアダプター</td><td data-label="CyberTrain">SQLite（FFI 経由）か MySQL 8.0（Ruby で書いたクライアント）。アプリのビルド時に選ぶ</td></tr>
           <tr><th scope="row"><span class="cmp-n">07</span>テスト</th><td data-label="Rails">minitest / RSpec</td><td data-label="CyberTrain">Rails と同じ形のテストクラスとフィクスチャを 1 つのプログラムにまとめ、<code>cybertrain test</code> が CRuby で、またはコンパイルして実行する — リフレクションに基づくテストランナーは AOT では動かない</td></tr>
