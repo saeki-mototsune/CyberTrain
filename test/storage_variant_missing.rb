@@ -20,7 +20,7 @@ require_relative "fixtures/gen_attached/app/models/user"
 Cybertrain.config.secret_key_base = "s" * 64
 Cybertrain.config.storage_root = "tmp/test_storage_variant_missing"
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(ATTACHED_SCHEMA)) }
 Cybertrain::Storage.libvips = "/nonexistent/libvips.so.42"
 
 test "without libvips a variant's URL is made, and processing it raises naming the library" do

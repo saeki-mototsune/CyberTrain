@@ -42,7 +42,7 @@ ROLLBACK_STORAGE = "tmp/test_callback_rollback"
 
 Cybertrain.config.storage_root = ROLLBACK_STORAGE
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(CALLBACK_ROLLBACK_SCHEMA)) }
 
 def upload(text) = Cybertrain::UploadedFile.new("sleeve.txt", "text/plain", text.b)
 
@@ -68,7 +68,7 @@ end
 
 test "the checked-in gen files match the emitters (fixture stale otherwise)" do
   infos = Cybertrain::Gen::ModelScan.scan_dir(ROLLBACK_FIXTURE + "/app/models")
-  Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, infos).each do |path, source|
+  Cybertrain::Gen::ModelsEmitter.outputs(CALLBACK_ROLLBACK_SCHEMA, infos).each do |path, source|
     assert_equal File.read("#{ROLLBACK_FIXTURE}/#{path}"), source
   end
   concerns = Cybertrain::Gen::ConcernScan.scan_dir(ROLLBACK_FIXTURE + "/app/models")
@@ -310,7 +310,7 @@ def install_jobs = Cybertrain::Job::Store.ensure_installed
 # A new database, for which nothing is installed yet.
 def reconnect
   Cybertrain::DB.connect(":memory:", size: 1)
-  Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+  Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(CALLBACK_ROLLBACK_SCHEMA)) }
 end
 
 test "a framework table created inside a transaction is remembered after the COMMIT only" do
