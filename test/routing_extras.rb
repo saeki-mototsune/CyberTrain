@@ -19,7 +19,16 @@ def dispatch_extra(router, method, target, headers = {})
   ctx
 end
 
+# The file of routes that a compiled gen looks for `AdminOnly.new` in.
+ROUTES_TEXT = "#{Dir.tmpdir}/cybertrain-#{Process.pid}-routes.rb"
+
+def routes_text(text)
+  File.write(ROUTES_TEXT, text)
+  Cybertrain::Gen::RouteFiles.sources = [ROUTES_TEXT]
+end
+
 def draw_extras
+  routes_text("constraints(AdminOnly.new) do |c|\n")
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw do
     concern :commentable do |c|
@@ -82,10 +91,16 @@ test "segment constraints are anchored, reach nested resources and refuse anchor
   end
   assert_includes msg, "constraints: :slug is not a segment of the route"
   Cybertrain::Routes.reset!
-  msg = assert_raises(ArgumentError) do
-    Cybertrain::Routes.draw { constraints(->(r) { r.nil? }) { |c| c.get "/x", to: "x#y" } }
+  # Only CRuby knows where a lambda is written.
+  msg = begin
+    Cybertrain::Routes.draw do
+      constraints(->(r) { r.nil? }) { |c| c.get "/x", to: "x#y" }
+    end
+    Cybertrain::Routes.specs.last.request_check_source
+  rescue ArgumentError => e
+    e.message
   end
-  assert_includes msg, "write a class with matches?(request)"
+  assert_includes msg, RUBY_ENGINE == "ruby" ? "route_block_1(ctx.request)" : "run `cybertrain gen`"
 end
 
 test "request constraints become a check of the request" do
@@ -160,6 +175,98 @@ test "Request#host, #domain and #subdomain" do
   ip = Cybertrain::Request.new("GET", "/", { "host" => "10.0.0.1" }, "", "127.0.0.1")
   assert_equal "", ip.subdomain
   assert_equal "", ip.domain
+end
+
+# A compiled gen cannot ask an object what it was given: it takes one when
+# all that the routes' files give is `Name.new`.
+def doubt_of(line, klass = "Level", word = "constraints", objects = 1)
+  routes_text("# constraints(Level.new(9))\nx = 1\n#{line}\n")
+  Cybertrain::Gen::RouteFiles.object_doubt(klass, word, objects).delete_prefix(ROUTES_TEXT)
+end
+
+test "what a compiled gen knows an object was given" do
+  ["constraints(Level.new) do", "constraints Level.new do", "scope constraints: Level.new() do",
+   "get \"/a\", :constraints => ::Level.new", "constraints(Level.new) { |map| map.get :a }",
+   "constraints(subdomain: \"a\") { get :a, constraints: Level.new }",
+   "constraints Admin do\n  constraints: Level.new, # why\n  to: x",
+   "get \"/a\", to: redirect(target), constraints: Level.new", "get(\"/a\"); scope constraints: Level.new do",
+   "scope \"/a\",\n  constraints: Level.new do", "constraints(LevelTwo) { get :b, constraints: Level.new }\nLevel2 = 1"].each do |line|
+    assert_equal "#{line}: ", "#{line}: #{doubt_of(line)}"
+  end
+  ["(Level.new 3)", "Level.new 3", "Level.new(low: 3)", "Level[3]", "Level::STRICT", "Level.strict", "Level.of(\"pro\")",
+   "((Level.new 3))", "Level.new.with(plan: 1)", "Level.new\n  .with(3)", "@strict", "$strict", "strict", "STRICT",
+   "a ? Level.new : Level.new(3)", "Strict; Strict = Level.new(3)", "Level::Strict\n  Strict = new(3)",
+   "Level::Strict\nLevel::Strict = 1", "\n  Level.new(3)", "[Level.new(3)].first"].each do |given|
+    line = "scope(constraints: Level.new) { get :a }; get :b, constraints: #{given}"
+    assert_equal "#{given} :3", "#{given} #{doubt_of(line)}"
+  end
+  # A block of the object's own.
+  ["constraints(Level.new do |l|", "constraints (Level.new() do |l|", "scope(constraints: Level.new do |l|",
+   "scope(\"/a\",\n  :constraints => Level.new do |l|"].each do |line|
+    assert_equal "#{line} true", "#{line} #{doubt_of(line).match?(/\A:[34]\z/)}"
+  end
+  # Another object than the files show, or options of another file.
+  assert_equal "config/routes.rb", doubt_of("constraints(Level.new) { get :a }", "Tier")
+  assert_equal "config/routes.rb", doubt_of("constraints(Level.new) { get :a }", "Api::Level")
+  assert_equal "", doubt_of("constraints(Api::Level.new) { get :a }", "Api::Level")
+  assert_equal "", doubt_of("constraints(Level.new) { get :a, constraints: Level.new }", "Level", "constraints", 2)
+  assert_equal "config/routes.rb",
+               doubt_of("constraints(Level.new) { get :a }\nget :b, Shared::OPTS", "Level", "constraints", 2)
+  assert_equal ":4", doubt_of("constraints(Level.new) { get :a }\nscope(**Shared::OPTIONS) { }")
+  assert_equal "", doubt_of("get \"/redirect\", to: redirect(Mover.new, status: 302)", "Mover", "redirect")
+  assert_equal ":3", doubt_of("get \"/a\", to: redirect(Mover.new); get \"/b\", to:redirect(Mover.new(3))", "Mover", "redirect")
+  ["Mover[1]", "Mover::NEWS", "Mover.new(1)", "target"].each do |given|
+    line = "get \"/a\", to: redirect(Mover.new); get \"/b\", to: redirect(#{given})"
+    assert_equal "#{given} :3", "#{given} #{doubt_of(line, "Mover", "redirect")}"
+  end
+  File.delete(ROUTES_TEXT)
+end
+
+class Tier
+  def initialize(low = 0) = (@low = low)
+  def matches?(request) = request.port >= @low
+end
+
+test "an object that the routes' files do not show is refused" do
+  # Not this file's: neither gen, compiled or under Ruby, may write Tier.new.
+  routes_text("constraints(AdminOnly.new) do |c|\n")
+  tiers = [Tier.new(3)]
+  message = assert_raises("ArgumentError") do
+    Cybertrain::Routes.draw { constraints(tiers[0]) { get "/a", to: "a#b" } }
+  end
+  assert_includes message, "constraints: "
+  assert_includes message, "Tier"
+  File.delete(ROUTES_TEXT)
+end
+
+def drawn_with(text, &block)
+  routes_text(text)
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw(&block)
+  ""
+rescue ArgumentError => e
+  e.message
+end
+
+# What another file writes: the text says `Tier.new` once, and gen is given two.
+module SharedTier
+  def self.made = Tier.new(3)
+end
+
+test "an object more than the routes' files show is refused, and the same one twice is one" do
+  text = "constraints(Tier.new) { }\nget \"/b\", SharedTier.opts\n"
+  message = drawn_with(text) do
+    constraints(Tier.new) { get "/a", to: "x#y" }
+    scope(constraints: SharedTier.made) { get "/b", to: "x#y" }
+  end
+  assert_includes message, "constraints: "
+  assert_includes message, "given"
+  message = drawn_with(text) do
+    resources :a, :b, constraints: Tier.new, only: :index
+  end
+  # Drawn a second time to compare the helpers: still one object.
+  assert_equal "", RUBY_ENGINE == "ruby" ? "" : message
+  File.delete(ROUTES_TEXT)
 end
 
 Cybertrain::Test.run!

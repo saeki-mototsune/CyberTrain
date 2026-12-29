@@ -1,5 +1,5 @@
 ---
-source_sha256: 485dfedd1f534a7e64f6ee2060612fdd41d90c1fbdb8add0dc82c1428adf24c9
+source_sha256: 8be2b3eb4abdaf98a5351338f190fb3d8229dd21f87779b8c579fa140977fdf0
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -315,19 +315,17 @@ cybertrain db migrate    # スキャフォールドが comments テーブルの�
 Cybertrain::Routes.draw do
   root "articles#index"
 
-  # A nested block takes the mapper as its argument: `articles.resources`,
-  # not Rails' bare `resources`.
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
   # jobs_page "/admin/jobs", before_action: :require_admin
 end
 ```
 
-> [!RULE] 明示的なマッパー
-> ### ネストしたブロックはマッパーを明示的に受け取る
+> [!RULE] Rails のルート
+> ### ルートのファイルは Rails のもの
 >
-> `resources :articles do |articles|` と `articles.resources :comments` のように書き、裸の `resources :comments` とは書きません。この書き方は、`instance_eval` の中にネストしたブロックでのレシーバーなしの呼び出しを Spinel がコンパイルできないと記録されていた時期に導入されました。同じ形の小さなプログラムは、ピン留めされたリリースではコンパイルできますが、マッパーを明示する書き方が、ジェネレーターもテストも使う正式な書き方として残っています。
+> Rails アプリケーションの `config/routes.rb` に書くものは、ここにも書け、同じパスとヘルパーになります。gen がこのファイルを実行するのはアプリケーションをビルドするときで、起動するときではありません。コンパイルされた 1 つのプログラムに置けないもの、とりわけ `mount` は、行を示して拒否します。
 
 <!-- step 10 #comments-controller stage: 自分で書く · `app/controllers/` -->
 ## CommentsController

@@ -7,4 +7,4 @@ ok   the application's root wins
 ok   public/index.html wins
 ok   the application's Content-Security-Policy does not block the page's styles
 ok   in test and production GET / without a root is a 404
-9 tests, 28 assertions, 0 failures
+9 tests, 31 assertions, 0 failures

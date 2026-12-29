@@ -34,6 +34,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -76,6 +77,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -118,6 +120,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -180,6 +183,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -226,6 +230,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -268,6 +273,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -310,6 +316,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -356,6 +363,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -413,6 +421,7 @@ create config/deploy.yml
 create .kamal/secrets
 create .github/workflows/ci.yml
 create gen/.keep
+create gen/route_files.rb
 create storage/.keep
 create tmp/.keep
 create test/test_helper.rb
@@ -420,4 +429,4 @@ create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
 ok   CLI new refuses a second --database and an option it does not have, writing nothing
-23 tests, 116 assertions, 0 failures
+23 tests, 117 assertions, 0 failures

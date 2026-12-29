@@ -1,5 +1,5 @@
 ---
-source_sha256: 485dfedd1f534a7e64f6ee2060612fdd41d90c1fbdb8add0dc82c1428adf24c9
+source_sha256: 8be2b3eb4abdaf98a5351338f190fb3d8229dd21f87779b8c579fa140977fdf0
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -315,19 +315,17 @@ cybertrain db migrate    # 脚手架已为 comments 表写好了迁移
 Cybertrain::Routes.draw do
   root "articles#index"
 
-  # A nested block takes the mapper as its argument: `articles.resources`,
-  # not Rails' bare `resources`.
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
   # jobs_page "/admin/jobs", before_action: :require_admin
 end
 ```
 
-> [!RULE] 显式接收 mapper
-> ### 嵌套块显式接收 mapper
+> [!RULE] Rails 的路由
+> ### 路由文件就是 Rails 的文件
 >
-> 要写 `resources :articles do |articles|` 和 `articles.resources :comments`，而不是直接写 `resources :comments`。这种写法是在 Spinel 被记录为无法编译嵌套在 `instance_eval` 内的块中不带接收者的调用时引入的；同样形状的精简程序在固定的发行版上可以编译，而显式的 mapper 仍是文档规定的写法，生成器和测试写的都是它。
+> Rails 应用的 `config/routes.rb` 中写的内容，在这里同样可以写，并得到相同的路径和辅助方法。gen 在构建应用时运行这个文件，而不是在启动时。一个编译好的程序里放不下的东西，首先是 `mount`，会被它拒绝并指出所在的行。
 
 <!-- step 10 #comments-controller stage: 你编写 · `app/controllers/` -->
 ## CommentsController

@@ -250,6 +250,12 @@ test "a tree with no app/helpers gets a class that only calls super" do
   RUBY
 end
 
+test "the helpers of a page know the request's segments where a route may take one" do
+  line = "  def recall__routes = request_recall__routes\n"
+  assert Cybertrain::Gen::HelpersEmitter.emit(scan(PRICES), true).include?(line)
+  refute Cybertrain::Gen::HelpersEmitter.emit(scan(PRICES)).include?(line)
+end
+
 test "the output ends with the helpers_builder line" do
   assert Cybertrain::Gen::HelpersEmitter.emit(scan(PRICES)).end_with?("Cybertrain::Views.helpers_builder = ->(controller) { ApplicationHelpers.new(controller) }\n")
 end

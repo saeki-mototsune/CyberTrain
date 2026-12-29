@@ -1443,22 +1443,8 @@ module Cybertrain
     # @raise [QueryInvalid] for a JSON body the router could not take
     # @api public
     def params
-      unless @ctx.params_error_class.empty?
-        Controller.raise_params_error(@ctx.params_error_class, @ctx.params_error_message)
-      end
+      @ctx.check_params__request
       @params
-    end
-
-    # Raises the JSON body's error the Router kept (Context#params_error_class),
-    # as its own class: one `when` a class (NOTES rules 47 and 54).
-    def self.raise_params_error(class_name, message)
-      case class_name
-      when "Cybertrain::QueryMalformed" then raise QueryMalformed, message
-      when "Cybertrain::QueryTooDeep" then raise QueryTooDeep, message
-      when "Cybertrain::QueryTooMany" then raise QueryTooMany, message
-      when "Cybertrain::QueryLimitExceeded" then raise QueryLimitExceeded, message
-      else raise QueryInvalid, message
-      end
     end
 
     # The action being run, by its route name: `"show"`, and `"new"` for
@@ -2309,6 +2295,10 @@ module Cybertrain
 
       Cybertrain.url_root_or__routes("#{@request.protocol}#{@request.host_with_port}")
     end
+
+    # What a path helper takes over from the path of this request.
+    # @api private
+    def recall__routes = Cybertrain::Gen.recall_of__routes(@ctx.recalled_segments)
 
     # Turns the request's host off for what outlives the request (the fragment
     # of a `cache` block); answers how it was before.
@@ -3698,7 +3688,7 @@ module Cybertrain
       case target
       when nil
         Cybertrain::Gen.action_path__routes(Cybertrain::Gen::NO_SEGMENTS, controller_path, @action_name,
-                                            @ctx.route_params)
+                                            @ctx.recalled_segments)
       when Hash then action_path__redirect(target, "")
       when Model, Array, Symbol then Views.helpers_builder.call(self).record_path__render(target)
       else raise ArgumentError, "url_for cannot build a URL from #{target.class.name}"
@@ -3707,7 +3697,7 @@ module Cybertrain
 
     # `skipped`: `redirect_to`'s own `status:`, which is no parameter there.
     def action_path__redirect(target, skipped)
-      Cybertrain::Gen.action_path__routes(target, controller_path, @action_name, @ctx.route_params, skipped)
+      Cybertrain::Gen.action_path__routes(target, controller_path, @action_name, @ctx.recalled_segments, skipped)
     end
 
     # The Content-Type of an answer without a body: the one given or set, else

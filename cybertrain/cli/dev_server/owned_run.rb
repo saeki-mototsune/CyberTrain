@@ -53,6 +53,9 @@ module Cybertrain
         err = +""
         pid = nil
         status = nil
+        # A program closes its output as it ends, a moment before it can be
+        # reaped: so the waits after that begin short.
+        pause = 0.001
         out_reader, out_writer = IO.pipe
         readers = { out_reader => out }
         err_writer = out_writer
@@ -82,7 +85,11 @@ module Cybertrain
             break
           end
           open = readers.keys.reject(&:closed?)
-          next sleep(TICK) if open.empty?
+          if open.empty?
+            sleep(pause)
+            pause = [pause * 2, TICK].min
+            next
+          end
 
           ready, = IO.select(open, nil, nil, TICK)
           ready&.each { |io| owned_read(io, readers[io]) }

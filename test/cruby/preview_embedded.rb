@@ -97,7 +97,7 @@ def add_files(root)
       get "/where", to: "application#where"
       get "/extensions", to: "extensions#index"
   RUBY
-  File.write(routes, text.sub("|admin|\n", "|admin|\n    admin.resources :reports, only: [:index]\n"))
+  File.write(routes, text.sub("namespace :admin do\n") { |line| "#{line}    resources :reports, only: [:index]\n" })
   controller = File.join(root, "app/controllers/application_controller.rb")
   text = File.read(controller).sub("  private\n", "  def where\n  end\n\n  private\n")
   File.write(controller, text.sub("  include Authentication\n", "\\0  allow_unauthenticated_access only: [:where]\n"))

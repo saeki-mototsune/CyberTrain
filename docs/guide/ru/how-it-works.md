@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 2fd30a643d2d5a0efefd538d2267ce01bac46291d09f29132d82e600ecf529d4
+source_sha256: 23c7128f4f7d139b8e16dfc31586dbc3e9d31c92df2c3e3c2b72e0b6994543c9
 ---
 
 # Как это работает
@@ -535,11 +535,11 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | `before_action`, `rescue_from`, `layout -> { }` | То же самое, блоки и лямбды выполняются от имени контроллера; тот, что читает локальную переменную вокруг себя, отклоняется ([Колбэки](requests.md#callbacks)) |
 | `class Article < ApplicationRecord` с колбэками, валидациями, скоупами и перечислениями | То же самое: `spin run gen` читает их в записи Rails ([Файл модели](models.md#the-models-file)), а объявление, которое прочитать не может, отклоняет, называя строку. Блок или лямбда, которым нужна запись, становятся методом, поэтому те, что читают локальную переменную вокруг, отклоняются ([Колбэки](models.md#callbacks)) |
 | `ActiveSupport::Concern`, включаемый во время выполнения | Concerns в `app/controllers/concerns` и `app/models/concerns`, которые `spin run gen` разворачивает во включающие классы; `include` называет concern, а имя метода `class_methods` в concern модели не может совпадать со scope модели или с методом класса, который есть у каждой модели ([Concerns](requests.md#concerns-and-helper_method)) |
-| `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — вложенные блоки получают маппер явно |
-| `resource :session` | Те же шесть действий в `SessionsController`; блок (`do \|session\| ... end`) добавляет маршруты-члены и вложенные ресурсы ([Маршрутизация](requests.md#routing)) |
+| `config/routes.rb` | Тот же файл, с теми же путями, хелперами и порядком: вложенные блоки, `draw`, `match`, необязательные сегменты и сегменты рядом с текстом, `direct`, блоки `redirect` ([Маршрутизация](requests.md#routing)) |
+| `resource :session` | Те же шесть действий в `SessionsController`; блок добавляет маршруты-члены и вложенные ресурсы ([Маршрутизация](requests.md#routing)) |
 | `get "/x"`, затем `post "/x"` | Оба допустимы: выведенное имя второго маршрута уже занято, поэтому он остаётся без имени, как в Rails; повторяющийся `as:` по-прежнему ошибка |
 | `namespace`, `scope`, форматы и `respond_to` | То же ([Маршрутизация](requests.md#routing), [Форматы](requests.md#formats-and-respond_to)); JSON отдаётся через `render json:` (без шаблонов jbuilder) |
-| `constraints`, glob-сегменты, `mount` | Ограничения по сегментам, хосту и объекту и glob-сегменты — как в Rails, только вместо лямбды класс, отвечающий на `matches?` ([Glob-сегменты и ограничения](requests.md#globs-and-constraints)); `mount` нет, так как нет Rack |
+| `constraints`, glob-сегменты, `mount` | Ограничения шаблоном, значением запроса, лямбдой, классом или объектом, записанным в вызове, и glob-сегменты; сегмент сравнивается в декодированном виде ([Glob-сегменты и ограничения](requests.md#globs-and-constraints)). `mount` нет, так как нет Rack |
 | Rack оставляет тело запроса в gzip как есть | Тело с `Content-Encoding: gzip` — это `request.decoded_body`, распакованное с ограничением в 10 МиБ; повреждённое или слишком большое — 400; `request.body` остаётся как отправлено ([Строки запроса и тела](requests.md#query-strings-and-bodies)) |
 | Подписанные и зашифрованные cookies хранят любое значение JSON и срок его действия | Они хранят String, а за сроком следит только браузер ([Cookies и сессия](requests.md#cookies-and-the-session)) |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` — массив строк, сопоставляемых по подстроке без учёта регистра (без Regexp и лямбд); применяется к логу запросов и странице ошибок в режиме разработки ([Фильтруемые параметры](configuration.md#configuration-and-environment-variables)) |

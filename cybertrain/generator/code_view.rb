@@ -178,9 +178,17 @@ module Cybertrain
           !raw.include?("%") && !raw.include?("`") && !raw.include?("<<")
       end
 
+      # A line that is a comment alone: its indentation, then spaces.
+      def comment_line(raw)
+        lead = raw.size - raw.lstrip.size
+        text = raw.chomp
+        "#{raw[0, lead]}#{" " * (text.size - lead)}#{raw[text.size, raw.size - text.size]}"
+      end
+
       # One line in its code form; the open literals carry over.
       def read_line(raw, number)
         return raw if @kinds.empty? && plain?(raw)
+        return comment_line(raw) if @kinds.empty? && raw.lstrip.start_with?("#") && !raw.include?("\r")
 
         cs = raw.chars
         out = Array.new(0) { "" }

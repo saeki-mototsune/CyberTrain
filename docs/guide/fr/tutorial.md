@@ -1,5 +1,5 @@
 ---
-source_sha256: 485dfedd1f534a7e64f6ee2060612fdd41d90c1fbdb8add0dc82c1428adf24c9
+source_sha256: 8be2b3eb4abdaf98a5351338f190fb3d8229dd21f87779b8c579fa140977fdf0
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -475,24 +475,20 @@ suivante remplace.
 Cybertrain::Routes.draw do
   root "articles#index"
 
-  # A nested block takes the mapper as its argument: `articles.resources`,
-  # not Rails' bare `resources`.
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
   # jobs_page "/admin/jobs", before_action: :require_admin
 end
 ```
 
-> [!RULE] Mapper explicite
-> ### Les blocs imbriqués reçoivent le mapper explicitement
+> [!RULE] Les routes de Rails
+> ### Le fichier des routes est celui de Rails
 >
-> Écrivez `resources :articles do |articles|` et `articles.resources :comments`,
-> pas un simple `resources :comments`. Cette forme a été introduite quand il
-> était consigné que Spinel ne compilait pas un appel sans receveur dans un
-> bloc imbriqué dans `instance_eval`&nbsp;; un programme réduit de cette forme
-> compile avec la version épinglée, et le mapper explicite reste la forme
-> documentée, celle qu’écrivent les générateurs et les tests.
+> Ce que contient le `config/routes.rb` d’une application Rails se met ici aussi
+> et trace les mêmes chemins et helpers. gen exécute le fichier quand
+> l’application est construite, pas quand elle démarre. Il refuse, avec sa ligne,
+> ce qui n’a pas sa place dans un programme compilé, `mount` surtout.
 
 <!-- step 10 #comments-controller stage: Vous écrivez · `app/controllers/` -->
 ## Le contrôleur CommentsController

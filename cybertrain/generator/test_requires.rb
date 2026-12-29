@@ -132,11 +132,11 @@ module Cybertrain
         end
         return "" if rows.empty?
 
-        views = Array.new(0) { CodeView.new("") }
+        views = Array.new(0) { CodeView.of("") }
         required = Array.new(0) { "" }
         files.each do |f|
           text = File.read("#{root}/#{f.test_path}")
-          views << CodeView.new(text)
+          views << CodeView.of(text)
           Dialect.framework_requires(text).each { |spec| required << spec }
         end
         words = Array.new(0) { "" }

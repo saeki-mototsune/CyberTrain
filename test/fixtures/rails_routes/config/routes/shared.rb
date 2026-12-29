@@ -1,0 +1,1 @@
+resources :shares, only: :index

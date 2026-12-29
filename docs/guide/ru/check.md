@@ -1,5 +1,5 @@
 ---
-source_sha256: d9279668ae3569dd864b8d4b238d6ac3bb97dfc37eceea397bf4a947112acc37
+source_sha256: c7bb0359efb0c961ede6b0028444b3af75c555f4e56be7a6230777ad993df3b0
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -60,6 +60,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-method` | ошибка | метод в шаблоне, которого у значения там нет |
 | `route-unknown-helper` | ошибка | хелпер `_path` или `_url`, которого нет ни у одного маршрута |
 | `route-helper-arguments` | ошибка | хелпер маршрута без значения для каждого сегмента |
+| `route-unloaded-class` | ошибка | класс, который вызывает ограничение, перенаправление или `direct` в `config/routes.rb`, но не загружает ни один файл сервера |
+| `route-encoded-pattern` | предупреждение | маршрут, который требует `%40` или другой закодированный символ: путь сравнивается декодированным |
 | `route-missing-action` | ошибка | маршрут к несуществующему контроллеру или действию |
 | `callback-undefined-method` | ошибка | колбэк называет метод, которого у контроллера нет, или имеет параметр, которого не принимает |
 | `render-refused-option` | ошибка | параметр `render` из Rails, который здесь вызывает исключение: `file:`, `inline:`, `variants:`, `callback:` или `nothing:` |
@@ -170,6 +172,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` рисует маршруты к семи действиям, и каждому нужен свой метод в контроллере: одного шаблона мало. Действия, которых у контроллера нет, уберите с помощью `only:` или `except:`. Колбэк здесь — это [`before_action` и ему подобные](requests.md#callbacks), их `if:` и `unless:`, а также `with:` у `rescue_from` или `rate_limit`.
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` выполняется при сборке приложения, поэтому подключённого в нём в сервере нет: подключите класс и в `config/app.rb`. Путь запроса декодируется до сравнения с шаблоном, поэтому пишите `/@.+/`. Если какой-то файл подключается по вычисленному имени, `cybertrain check` о классе ничего не говорит.
 
 Имя, объявленное ещё раз, заменяет прежнюю строку, как в Rails, поэтому `before_action :check, only: :edit`, а за ним `before_action :check, only: :update` оставляют `edit` без проверки: `callback-declared-again` называет потерянные действия. Пишите одной строкой, `only: [:edit, :update]`.
 

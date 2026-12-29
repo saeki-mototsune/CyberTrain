@@ -156,7 +156,8 @@ shows another resource's rows differs until that one is ported.
    come from `db/schema.rb`. Keep the lines of the associations: a `has_many`
    that a foreign key alone gives has no writer, and its `delete_all` deletes
    the rows, where Rails sets their key to NULL.
-2. **Routes**: the lines of `config/routes.rb`.
+2. **Routes**: the lines of `config/routes.rb`, as they are but for those the
+   report lists.
 3. **Controller**: every action, with its filters and its JSON.
 4. **Views**: templates, partials, the helpers they call. Move Ruby that the
    template language lacks into the controller, the model or a helper.

@@ -43,8 +43,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | `stale_when_importmap_changes` | app/controllers/application_controller.rb:6 | delete: ETags already include the build | S |
 | a relation read by a view | app/controllers/articles_controller.rb:6 | `.to_a` at its end: `Article.all.to_a` | S |
 | `save` / `update` inside `respond_to` ×2 | app/controllers/articles_controller.rb:26, 39 | save first, then `respond_to`. **Silent**: the block can run twice, and so can the write | M |
-| `Rails.application.routes.draw` | config/routes.rb:1 | `Cybertrain::Routes.draw` | S |
-| route to `rails/health#show` | config/routes.rb:7 | delete: `/up` is built in | S |
 
 ### Views and assets
 
@@ -87,11 +85,11 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-27 edits in 19 files: 22 S, 5 M, 0 L.
+25 edits in 18 files: 20 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 17 | 17 | 4 | 13 | 0 | 0 | 0 |  |
+| 1 | shared | 16 | 15 | 4 | 12 | 0 | 0 | 0 |  |
 | 2 | articles | 15 | 10 | 9 | 6 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.

@@ -87,6 +87,10 @@ module Cybertrain
         # An application's files are UTF-8, whatever the locale CRuby runs in.
         Encoding.default_external = Encoding::UTF_8 unless Encoding.default_external == Encoding::UTF_8
         ControllerScan.use_root(root)
+        # Of a gen that draws files of config/routes: built from them as they
+        # are now, or built again.
+        held = Mapper.new(Array.new(0) { RouteSpec.new("", "", "", "", "") }).route_files_stamp
+        RouteFiles.refresh(root, held, argv) unless held.empty?
         # A view calling a helper of a subsystem bin/NAME.rb does not
         # require: refused before anything is read further or written, with
         # or without --check.
@@ -135,6 +139,7 @@ module Cybertrain
         jobs_page = Cybertrain::Routes.jobs_page_spec
         warning = ControllersEmitter.jobs_page_warning(jobs_page)
         puts warning unless warning.empty?
+        Cybertrain::Routes.notices.each { |text| puts "note: config/routes.rb: #{text}" }
         views = ViewsEmitter.emit(root, embed)
         # Written to public/assets only with the outputs, below, so a
         # refusal in between leaves that directory alone too (D218).
@@ -145,6 +150,16 @@ module Cybertrain
           ["gen/assets.rb", assets_output(root, asset_files, embed ? views : "")],
           ["gen/locales.rb", Runner.locales_source(root)]
         ]
+        # The copies of config/routes/**/*.rb this gen has loaded; a compiled
+        # one was built from them (RouteFiles.refresh).
+        if RUBY_ENGINE == "ruby" && !held.empty?
+          route_files = RouteFiles.outputs(root)
+          route_files.each { |rel, source| outputs << [rel, source] }
+          wanted = route_files.map { |rel, _| rel }
+          RouteFiles.copies(root).each do |rel|
+            stale_files += remove_file(root, rel, check) unless wanted.include?(rel)
+          end
+        end
         # Each tree is scanned once, right before the first emitter that
         # reads it, and validated before that emitter runs (D218). The helper
         # modules go to the controllers too: a helper_method may not shadow one.
@@ -175,7 +190,8 @@ module Cybertrain
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
         outputs << ["gen/views.rb", views]
-        outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules)]
+        recalls = RoutesEmitter.named_routes(Cybertrain::Routes.specs).any? { |spec| spec.recalls? }
+        outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules, recalls)]
         outputs << ["gen/components.rb", ComponentsEmitter.emit(ComponentScan.scan_dir("#{root}/app/components"))]
         outputs << ["gen/jobs.rb", JobsEmitter.emit(JobScan.scan_dir("#{root}/app/jobs"))]
         # gen/mailers.rb only while app/mailers has a mailer class (D98); a
@@ -185,7 +201,7 @@ module Cybertrain
         if !mailers.empty?
           outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers, MailerPreviewScan.scan_root(root))]
         elsif File.exist?(mailers_rb) && File.read(mailers_rb).start_with?(MailersEmitter::HEADER)
-          stale_files = remove_file(root, MailersEmitter::PATH, check)
+          stale_files += remove_file(root, MailersEmitter::PATH, check)
         end
         concern_files = Array.new(0) { "" }
         concerns = controller_concerns + model_concerns

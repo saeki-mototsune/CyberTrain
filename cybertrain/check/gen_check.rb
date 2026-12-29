@@ -56,6 +56,8 @@ module Cybertrain
         ARGV.replace(["--check"])
         status = 0
         begin
+          # The generator is loaded, so its own line for this does not run.
+          Gen::RouteFiles.load_as_they_are(@root)
           load File.join(@root, "bin/gen.rb")
         rescue Exception => e # whatever stops gen: `cybertrain test` would stop on it too
           status = e.is_a?(SystemExit) ? e.status : 1

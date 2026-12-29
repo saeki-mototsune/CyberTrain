@@ -1,0 +1,102 @@
+ok   text beside a segment
+ok   optional parts, and defaults a query does not change
+ok   globs before other text, and the first route drawn wins
+ok   an extension that is asked for, or given
+ok   match: every verb, or some
+ok   what is asked of the request
+301 /articles/5
+301 /articles/a/b%3Fc
+302 /files/a/b
+307 /list?q=1
+301 /@ann?from=7
+302 /files/evil
+Unsafe redirect to "/@x\r\nx-y:1?from=16" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+ok   redirects: of segments, of parts and by a block
+301 /x/1.json
+301 /x/1.
+301 /1/1.json
+302 /m/7.csv
+ok   a redirect knows the extension and the defaults
+301 https://www.example.com/secure?x=1
+301 https://localhost:3000/secure
+301 http://new.example/hosted?x=1
+301 http://new.example:3000/hosted
+ok   a redirect to another scheme or host keeps the port only where it is one's own
+301 https://ann.example.com/
+301 /a/b
+301 /ja/x
+Unsafe redirect to "//evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "/\\evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "/\t/evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "//evil" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+Unsafe redirect to "https://evil\\.example.com/" from config/routes.rb: a path has one "/" in front and no "\", and another host is written with its scheme
+ok   a block leaves the host by a whole address only
+ok   HEAD where a constraint asks for GET
+ok   several globs of a long path
+ok   the health check by Rails' name
+/@ann
+/@ann?page=2
+http://localhost:3000/@ann
+/@%C3%A9/a%2Fb%3Fc.png
+/archive/2024-05
+/list
+/list/3
+/list/3?q=a+b
+/about
+/ja/about
+/files/a/b%20c/edit
+/always.csv
+https://example.com/
+/@ann?tab=all
+http://localhost:3000/@ann
+/up
+No route matches {action: "nick", controller: "drawn"}, missing required keys: [:nick]
+No route matches {action: "nick", controller: "drawn", nick: "Ann"}, possible unmatched constraints: [:nick]
+No route matches {action: "archive", controller: "drawn", year: "2024"}, missing required keys: [:month]
+ok   the helpers write what the routes take
+200 /ja/drawn_articles/4
+/en/drawn_articles/4
+/drawn_articles/4
+http://www.example.com/ja/drawn_articles/4
+/ja/drawn_articles
+/about
+http://www.example.com/ja/drawn_articles
+http://www.example.com/ja/drawn_articles/4
+http://www.example.com/ja/drawn_articles/9
+/en/drawn_articles/4
+/drawn_articles/4/edit
+200 /drawn_articles/4
+/en/drawn_articles/4
+/drawn_articles/4
+http://www.example.com/drawn_articles/4
+/drawn_articles
+/about
+http://www.example.com/drawn_articles
+http://www.example.com/drawn_articles/4
+http://www.example.com/drawn_articles/9
+/en/drawn_articles/4
+/drawn_articles/4/edit
+302 /ja/drawn_articles/4
+302 /drawn_articles/4
+200 <a href="/ja/drawn_articles/4">one</a>
+<a href="/ja/drawn_articles/4">path</a>
+<a href="/en/drawn_articles/4">in English</a>
+<a href="/ja/drawn_articles">all</a>
+<a href="http://www.example.com/ja/drawn_articles/4">url</a>
+<form action="/ja/drawn_articles/4" method="post"><input type="hidden" name="_method" value="patch"></form>
+200 <a href="/drawn_articles/4">one</a>
+<a href="/drawn_articles/4">path</a>
+<a href="/en/drawn_articles/4">in English</a>
+<a href="/drawn_articles">all</a>
+<a href="http://www.example.com/drawn_articles/4">url</a>
+<form action="/drawn_articles/4" method="post"><input type="hidden" name="_method" value="patch"></form>
+ok   a part of the path that the request's own page fills
+/@x/9.png?size=big
+/list
+/list/4
+/en/about
+/@ann
+/archive/2024-05
+No route goes to drawn#archive without its segments (year:, month:)
+ok   a url by its action
+16 tests, 53 assertions, 0 failures

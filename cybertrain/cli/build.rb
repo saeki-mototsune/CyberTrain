@@ -4,10 +4,12 @@
 # CRuby (the gem) and compiles under Spinel (spin install).
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
+require "cybertrain/cli/cruby_test"
 require "cybertrain/cli/desktop_bundle"
 require "cybertrain/cli/static_build"
 require "cybertrain/cli/tool_binary"
 require "cybertrain/cli/toolchain"
+require "cybertrain/generator/route_files"
 require "cybertrain/shell"
 require "cybertrain/spin_stamp"
 
@@ -156,19 +158,43 @@ module Cybertrain
       # Fluxpinel runs bin/gen.rb from its sources, in seconds, where the
       # compile takes minutes (docs/design.md D144). The binary is left as it
       # is, so a later run whose sources match it again uses it.
+      #
+      # Routes with a lambda or a block that the server is to call are drawn
+      # by CRuby, fresh binary or not: only it reads their source (D272).
       def self.run_tool(root, tool, words, runner)
-        if runner.tool_fresh?(root, tool)
-          return runner.run_step(root, ToolBinary.direct_command(tool, words))
+        # What `draw(:admin)` draws is built into gen.
+        Gen::RouteFiles.sync(root) if tool == "gen"
+        blocks = tool == "gen" && Gen::RouteFiles.blocks?(root)
+        interpreter = blocks ? runner.gen_interpreter(root) : ""
+        by_ruby = interpreter.start_with?("ruby ")
+        done = false
+        fresh = !by_ruby && runner.tool_fresh?(root, tool)
+        interpreter = runner.gen_interpreter(root) if tool == "gen" && !blocks && !fresh
+        if fresh
+          done = runner.run_step(root, ToolBinary.direct_command(tool, words))
+        elsif interpreter != ""
+          done = runner.run_step(root, interpreted_gen(interpreter, words))
+          return done if done || by_ruby
+        elsif ToolBinary.build(root, tool, runner)
+          done = runner.run_step(root, ToolBinary.direct_command(tool, words))
         end
+        return true if done
 
-        if tool == "gen"
-          interpreter = runner.gen_interpreter(root)
-          return runner.run_step(root, interpreted_gen(interpreter, words)) unless interpreter == ""
+        # An object that the routes' files do not show: gen has just said so.
+        if tool == "gen" && Gen::RouteFiles.asked_ruby?(root)
+          by_cruby = runner.gen_by_ruby(root)
+          unless by_cruby.empty?
+            puts "Ruby can ask the object: gen runs again, by Ruby"
+            return runner.run_step(root, interpreted_gen(by_cruby, words))
+          end
         end
-        return false unless ToolBinary.build(root, tool, runner)
-
-        runner.run_step(root, ToolBinary.direct_command(tool, words))
+        # The compiler may stop at such a line before gen can name it.
+        puts BLOCKS_NEED_RUBY if blocks
+        false
       end
+
+      BLOCKS_NEED_RUBY = "config/routes.rb has a lambda, a block or an object with arguments that only a gen run by " \
+                         "Ruby can read: put a ruby (3.2 or later) on PATH, and unset CYBERTRAIN_GEN"
 
       # The environment variable that turns the interpreted gen off
       # (`CYBERTRAIN_GEN=compiled`), and the one that hands the command to
@@ -180,11 +206,15 @@ module Cybertrain
       # `fluxpinel -IDIR... bin/gen.rb`, the directories those of `spin
       # flags` in root; "" when there is no fluxpinel (Toolchain.fluxpinel,
       # which installs nothing: `cybertrain setup --fluxpinel` does), when
-      # CYBERTRAIN_GEN is `compiled`, or when spin names no directory.
+      # CYBERTRAIN_GEN is `compiled`, or when spin names no directory. That
+      # of CRuby instead when config/routes.rb has blocks to read.
       # @param root [String]
       # @return [String]
       def self.gen_interpreter(root)
         return "" if ENV[GEN_MODE_ENV].to_s == "compiled"
+
+        by_ruby = Gen::RouteFiles.blocks?(root) ? gen_by_ruby(root) : ""
+        return by_ruby unless by_ruby.empty?
 
         fluxpinel = Toolchain.fluxpinel
         return "" if fluxpinel == ""
@@ -193,6 +223,17 @@ module Cybertrain
         return "" if dirs.empty?
 
         interpreter_command(fluxpinel, dirs)
+      end
+
+      # The command that runs gen with CRuby, without the words; "" when
+      # there is none or CYBERTRAIN_GEN is `compiled`.
+      # @param root [String]
+      # @return [String]
+      def self.gen_by_ruby(root)
+        return "" if ENV[GEN_MODE_ENV].to_s == "compiled" || !CrubyTest.ruby_problem(false).empty?
+
+        dirs = ToolBinary.load_path(root, ToolBinary.spin_flags_in(root))
+        dirs.empty? ? "" : CrubyTest.gen_command(dirs)
       end
 
       # `fluxpinel -IDIR... bin/gen.rb`, every word quoted for sh.
@@ -347,6 +388,11 @@ module Cybertrain
         # The command that runs gen interpreted, "" for the compiled one.
         def gen_interpreter(root)
           Build.gen_interpreter(root)
+        end
+
+        # CRuby's, "" for none.
+        def gen_by_ruby(root)
+          Build.gen_by_ruby(root)
         end
       end
 

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 2549e2c18582af9ab2d5f4d45716b37c15c01a159207d031b3cada8f62a920df
+source_sha256: 6d1888fd28bf5f279d93667f0e836fedeeba087025c6c4076a87276281f506da
 ---
 # Mise à jour
 
@@ -318,6 +318,26 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - `def new_action` reste valable. Ne définissez pas à la fois cette méthode et `def new` dans une classe, et ne définissez ni `verify_authenticity_token`, ni `handle_unverified_request`, ni `protect_against_forgery?`, ni `verified_request?`&nbsp;: gen les refuse, car rien ne les appelle.
 - `ActionController` et `Rails` sont maintenant des modules du framework. Renommez une classe ou un module à vous qui porte l’un de ces noms.
 
+### Depuis 0.6.1&nbsp;: routes
+
+`config/routes.rb` prend ce qu’il prend dans Rails ([Routage](requests.md#routing)), et les lignes de 0.6 restent valables, `do |articles|` compris. Quelques-unes tracent maintenant autre chose. Lancez `cybertrain gen` après le passage et lisez chaque ligne qui commence par `note:`&nbsp;; elle donne l’ancien chemin ou l’ancien helper. Cherchez ceci&nbsp;:
+
+<!-- list: points -->
+- **Une contrainte continue au-delà d’un "/" ou d’un "." qu’elle prend.** Avec `constraints: { id: /[^.]+/ }`, `/posts/:id` prend `/posts/1/edit` avant une route tracée plus bas, et `/.+/` prend l’extension. Écrivez `/[^\/.]+/` pour un seul segment sans son extension.
+- **L’objet d’une contrainte s’écrit dans l’appel.** `constraints(Level.new(low: 3))` arrive au serveur avec ses arguments, qu’il perdait. gen refuse `constraints(LEVEL)` et `constraints(level)`&nbsp;: mettez-y le `Level.new`.
+- **Un tel objet demande un `ruby` là où l’application est construite.** Avec des arguments dans l’appel, `constraints(Level.new(low: 3))`, `cybertrain build` exécute gen avec Ruby, comme pour un lambda et pour un bloc de `redirect` ou de `direct` avec arguments, et s’arrête s’il n’y en a pas. Mettez `ruby` 3.2 ou plus récent dans le PATH de la machine ou de l’étape Docker qui construit&nbsp;; le Dockerfile d’une nouvelle application en a un. `Level.new` sans arguments n’en a pas besoin, le binaire construit non plus.
+- **`constraints(id: ...)` dans le bloc de `resources` vaut aussi pour le `:post_id` des routes imbriquées.** Une contrainte intérieure remplace l’extérieure du même nom&nbsp;; les deux valaient. `jobs_page` prend les contraintes qui l’entourent.
+- **`resources` dans un bloc `member` ou `collection`** se trouve à `/posts/:id/parts` ou à `/posts/parts`, avec `parts_path`&nbsp;; c’était `/posts/:post_id/parts`, avec `post_parts_path`. Pour le garder, sortez la ligne du bloc.
+- **`delete :destroy, on: :collection` est `DELETE /posts`**, comme chacune des sept actions donnée en Symbol&nbsp;; c’était `/posts/destroy`. La String garde ce chemin&nbsp;: `delete "destroy", on: :collection`.
+- **`root` dans le bloc de `resources` est `/posts`**, `posts_root_path`&nbsp;; c’était `/posts/:post_id`, `post_root_path`.
+- **`format: true` exige une extension.** Retirez l’option là où le chemin sans extension doit répondre.
+- **Une option mal écrite de `get` ou d’un autre verbe n’arrête plus gen.** Elle devient un paramètre de l’action, comme dans Rails, et gen affiche une note.
+- **Un `redirect("new")` sans barre oblique mène à `/new`**, quelle que soit la page.
+- **Les options de `with_options do |o|` n’atteignent que les appels faits sur `o`.**
+- **`member`, `collection`, `new` et `on:` l’un dans l’autre sont refusés.** Écrivez-les côte à côte.
+- **Un helper garde un segment optionnel du chemin de la requête**, `/ja` sous `scope "(:locale)"`&nbsp;; un bloc `cache` avec des liens en a donc besoin dans sa clé&nbsp;: `<% cache [params[:locale], @article] do %>` ([Mise en cache de fragments](background-and-operations.md#fragment-caching)).
+- Le helper de `get "/"` dans un namespace donne `/admin`&nbsp;; il donnait `/admin/`. Tous les autres helpers gardent leur nom&nbsp;; là où Rails en a un autre, les deux existent.
+
 ### Depuis 0.6.1&nbsp;: ce qu’une action répond
 
 `render`, `redirect_to`, `head`, `fresh_when`, `send_file` et les helpers d’URL prennent ce qu’ils prennent dans Rails ([Répondre](requests.md#answering)). Lancez `cybertrain check` après le passage&nbsp;: il trouve, là où les lignes le montrent, les redirections vers un autre hôte et les secondes réponses. Cherchez le reste vous-même.
@@ -465,7 +485,7 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`. Après le `select` de plusieurs colonnes, `distinct.count` lève une exception&nbsp;: écrivez `count(:all)`.
 - **`==` sur une relation compare les enregistrements**, dans leur ordre, avec ceux d’une autre relation ou d’un Array, et les charge. Il n’était vrai que pour le même objet&nbsp;: pour cela, écrivez `equal?`.
 - **`a.or(b)` lève une erreur quand b joint ce que a ne joint pas**, comme dans Rails. Les conditions de b s’appliquaient aux lignes de a sans la jointure. Écrivez les jointures des deux côtés.
-- **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
+- **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée, y compris celle que seul le `to_json` du modèle omet ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
 

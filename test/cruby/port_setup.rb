@@ -185,6 +185,22 @@ class PortSetupTest < Cybertrain::Test::Case
     end
   end
 
+  test "bin/gen.rb of an older application gets the line for the files draw draws" do
+    older = "require \"cybertrain/generator\"\nrequire_relative \"../config/routes\"\nCybertrain::Gen.run\n"
+    apps(app: APP.merge("bin/gen.rb" => older)) do
+      out, = setup_port
+      assert_includes out, "write  bin/gen.rb (require_relative \"../gen/route_files\")"
+      line = "require_relative \"../gen/route_files\"\n"
+      assert_equal older.sub("require_relative", "#{line}require_relative"), File.read("bin/gen.rb")
+      assert File.file?("gen/route_files.rb")
+    end
+    apps(app: APP.merge("bin/gen.rb" => "Cybertrain::Gen.run\n")) do
+      out, = setup_port
+      assert_includes out, "bin/gen.rb needs the line `require_relative \"../gen/route_files\"` before the one of"
+      assert_equal "Cybertrain::Gen.run\n", File.read("bin/gen.rb")
+    end
+  end
+
   test "a port/ that is a file is one sentence" do
     apps(app: APP.merge("port" => "")) do
       out, err, status = setup_port

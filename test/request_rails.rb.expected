@@ -10,6 +10,9 @@ ok   a trusted proxy's word is taken where client_ip and base_url take it
 ok   the headers with a reader of their own, nil without them
 ok   the body: a String as before, raw_post and the media type
 ok   query_parameters and request_parameters are Params that nothing permitted
+ok   params and session while a route's constraint is asked
+ok   request.params in an action raises the error of a JSON body that cannot be read
+ok   the constraints of several routes read a body that is put together once
 ok   path_parameters, filtered_parameters and cookies come from the request's context
 ok   format answers predicates, compares with a Symbol, and is its MIME type as text
 ok   format of an extension nothing registered
@@ -17,4 +20,4 @@ ok   format as a Hash key, and where a String is taken
 ok   format= decides the format and params[:format]
 ok   formats, and the variants CyberTrain does not have
 ok   request.format = in a before_action decides respond_to
-19 tests, 257 assertions, 0 failures
+22 tests, 269 assertions, 0 failures

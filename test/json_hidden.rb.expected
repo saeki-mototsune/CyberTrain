@@ -28,14 +28,14 @@ HushOnBareOwn JSON.generate writes
 HushOnBareOwn Array#to_json writes
 ok   a column that the model's own method hides is never sent
 ok   nor is it by a relation, chained or loaded
-to_json: a record or a relation inside another value does not get the options, so it could show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or write it with render json: { posts: posts }
+to_json: a record or a relation inside another value does not get the options, so it could show a column that except: names. Write render json: { posts: posts }, or { posts: posts.as_json }.to_json; what only the model's own to_json hides, as_json shows: name it in except:
 ok   a record or a relation that JSON itself is given raises: the options do not reach it
 ok   a relation is a list of its records, empty too
 ok   a model without a method of its own is written whole
 ok   options that were not given leave the model's own allowlist alone
 to_json: unknown option exclude: (only:, except:, methods: and include: are)
 as_json takes a Hash of options, not Array
-to_json: a record or a relation inside another value does not get the options, so it could show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or write it with render json: { posts: posts }
+to_json: a record or a relation inside another value does not get the options, so it could show a column that except: names. Write render json: { posts: posts }, or { posts: posts.as_json }.to_json; what only the model's own to_json hides, as_json shows: name it in except:
 ok   a Hash of options and keywords beside it both count
 ok   what an own as_json holds is written by to_json as by render json:
 ok   a class of the application may have an ancestors of its own

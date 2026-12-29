@@ -14,6 +14,7 @@ require "cybertrain/check/refusal"
 require "cybertrain/check/render_sites"
 require "cybertrain/check/route_places"
 require "cybertrain/check/ruby_source"
+require "cybertrain/check/server_files"
 require "cybertrain/check/template_lookup"
 require "cybertrain/check/template_source"
 require "cybertrain/check/types/inference"
@@ -196,6 +197,9 @@ module Cybertrain
       def params_reads
         fact(:params_reads, "app/controllers") { ParamsReads.new(self) }
       end
+
+      # The files of the application its binaries load (ServerFiles).
+      def server_files = @server_files ||= ServerFiles.new(self)
 
       # The Ruby no other fact reads (Elsewhere).
       def elsewhere = @elsewhere ||= Elsewhere.new(@root)

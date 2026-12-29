@@ -1,5 +1,5 @@
 ---
-source_sha256: 2fd30a643d2d5a0efefd538d2267ce01bac46291d09f29132d82e600ecf529d4
+source_sha256: 23c7128f4f7d139b8e16dfc31586dbc3e9d31c92df2c3e3c2b72e0b6994543c9
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -325,11 +325,11 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | `before_action`, `rescue_from`, `layout -> { }` | Pareil, avec des blocs et des lambdas qui s’exécutent en tant que contrôleur&nbsp;; celui qui lit une variable locale autour de lui est refusé ([Callbacks](requests.md#callbacks)) |
 | `class Article < ApplicationRecord` avec callbacks, validations, scopes et énumérations | Pareil, lu par `spin run gen` dans les écritures de Rails ([Le fichier du modèle](models.md#the-models-file))&nbsp;; une déclaration qu’il ne peut pas lire est refusée avec sa ligne. Un bloc ou une lambda qui utilise l’enregistrement devient une méthode&nbsp;: celui qui lit une variable locale autour de lui est donc refusé ([Callbacks](models.md#callbacks)) |
 | `ActiveSupport::Concern` inclus à l’exécution | Concerns dans `app/controllers/concerns` et `app/models/concerns`, développés par `spin run gen` dans les classes qui les incluent&nbsp;; un `include` nomme un concern, et le nom d’une méthode de `class_methods` d’un concern de modèle ne peut être ni un scope du modèle ni une méthode de classe que tout modèle a ([Concerns](requests.md#concerns-and-helper_method)) |
-| `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — les blocs imbriqués reçoivent le mapper explicitement |
-| `resource :session` | Les mêmes six actions de `SessionsController`&nbsp;; un bloc (`do \|session\| ... end`) ajoute des routes membres et des ressources imbriquées ([Routage](requests.md#routing)) |
+| `config/routes.rb` | Le même fichier, avec les mêmes chemins, helpers et ordre&nbsp;: blocs imbriqués, `draw`, `match`, segments facultatifs ou accolés à du texte, `direct`, blocs de `redirect` ([Routage](requests.md#routing)) |
+| `resource :session` | Les mêmes six actions de `SessionsController`&nbsp;; un bloc ajoute des routes membres et des ressources imbriquées ([Routage](requests.md#routing)) |
 | `get "/x"` puis `post "/x"` | Les deux sont acceptés&nbsp;: le nom déduit de la seconde route est déjà pris, elle reste donc sans nom, comme dans Rails&nbsp;; un `as:` en double reste une erreur |
 | `namespace`, `scope`, formats et `respond_to` | Pareil ([Routage](requests.md#routing), [Formats](requests.md#formats-and-respond_to))&nbsp;; on répond en JSON avec `render json:` (pas de templates jbuilder) |
-| `constraints`, segments glob, `mount` | Contraintes de segment, d’hôte et d’objet et segments glob comme dans Rails, avec une classe qui répond à `matches?` au lieu d’une lambda ([Globs et contraintes](requests.md#globs-and-constraints))&nbsp;; pas de `mount`, faute de Rack |
+| `constraints`, segments glob, `mount` | Contraintes par un motif, une valeur de la requête, une lambda, une classe ou un objet écrit dans l’appel, et segments glob&nbsp;; un segment est comparé décodé ([Globs et contraintes](requests.md#globs-and-constraints)). Pas de `mount`, faute de Rack |
 | Rack laisse un corps de requête gzip tel quel | Un corps `Content-Encoding: gzip` est `request.decoded_body`, décompressé sous un plafond de 10&nbsp;Mio&nbsp;; un corps corrompu ou trop gros donne une 400&nbsp;; `request.body` reste tel qu’envoyé ([Chaînes de requête et corps](requests.md#query-strings-and-bodies)) |
 | Les cookies signés et chiffrés contiennent toute valeur JSON, et leur expiration | Ils contiennent une String, et seul le navigateur les fait expirer ([Cookies et session](requests.md#cookies-and-the-session)) |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` est un Array de String comparées par sous-chaîne, sans tenir compte de la casse (ni Regexp ni lambdas)&nbsp;; il s’applique au journal des requêtes et à la page d’erreur de développement ([Paramètres filtrés](configuration.md#configuration-and-environment-variables)) |

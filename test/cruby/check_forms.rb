@@ -52,6 +52,30 @@ test "a field of a level, which the action reads outside it" do
                            ["User.normalize_email_address(params[:email_address]", "User.normalize_email_address(params.dig(:user, :email_address)"])
 end
 
+test "a form sent to a route of every verb, of parts that may be missing, or behind another" do
+  page = "app/views/articles/index.html.erb"
+  sent = lambda do |form, routes|
+    CheckApp.of("blog", page => ->(text) { "#{text}\n<%= form_with url: #{form} do |f| %><%= f.text_field :author %>" \
+                                           "<%= f.text_field :kind %><% end %>\n" },
+                        "config/routes.rb" => ->(text) { text.sub(/^end\s*\z/, "#{routes}\nend\n") },
+                        "app/controllers/finds_controller.rb" => <<~RUBY).report.findings.map(&:message)
+                          class FindsController < ApplicationController
+                            def any = render(plain: params[:author].to_s)
+                            def other = render(plain: params[:kind].to_s + params[:author].to_s)
+                            def strict = render(plain: params.require(:find).permit(:name).to_h.size.to_s)
+                          end
+                        RUBY
+  end
+  assert_equal ["this field sends kind to finds#any, and nothing there reads it"],
+               sent.call("find_path", 'match "/find(/:page)", to: "finds#any", via: :all, as: :find')
+  # A segment's parameter is read by the route.
+  assert_equal [], sent.call('find_path("a")', 'post "/find/@:kind", to: "finds#any", as: :find')
+  assert_equal [], sent.call("find_path", 'post "/find", to: "finds#other", as: :find' "\n" 'match "/find", to: "finds#strict", via: :all, as: :rest')
+  # Which one answers is the request's to say.
+  assert_equal [], sent.call("find_path", 'constraints(subdomain: "a") { post "/find", to: "finds#other", as: :find }' "\n" \
+                                          'match "/find", to: "finds#any", via: :all, as: :rest')
+end
+
 test "a list's field and a value's, each permitted as the other" do
   app = form("<%= f.select :body, [\"a\"], multiple: true %><%= f.text_field :title %>",
              "params.require(:article).permit(:body, title: [])")

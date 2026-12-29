@@ -261,7 +261,7 @@ module Cybertrain
       # file: under `spin test` it joins the file that requires it, but the
       # bundle runs only the tests of test files, so it would never run.
       def self.support_blocks(path, text)
-        codes = CodeView.new(text).codes
+        codes = CodeView.of(text).codes
         i = 0
         while i < codes.length
           code = codes[i].to_s
@@ -330,7 +330,7 @@ module Cybertrain
       # open bracket) is read to where they end; one that never ends is
       # refused too, since gen cannot tell whether it takes a block.
       def self.block_form(path, text)
-        view = CodeView.new(text)
+        view = CodeView.of(text)
         lines = text.lines
         codes = view.codes
         i = 0

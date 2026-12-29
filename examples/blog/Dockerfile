@@ -29,6 +29,8 @@ COPY cybertrain/cli/ /src/cybertrain/cli/
 COPY cybertrain/generator/association_options.rb /src/cybertrain/generator/
 COPY cybertrain/generator/inflector.rb /src/cybertrain/generator/
 COPY cybertrain/generator/dialect.rb /src/cybertrain/generator/
+COPY cybertrain/generator/route_files.rb /src/cybertrain/generator/
+COPY cybertrain/route_pattern.rb /src/cybertrain/
 
 # ---- build: Spinel, then `cybertrain build` -> examples/blog/dist --------
 FROM docker.io/library/ubuntu:$UBUNTU_VERSION AS build

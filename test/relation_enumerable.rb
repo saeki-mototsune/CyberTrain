@@ -422,8 +422,8 @@ test "a record or a relation inside another value is refused as JSON, which coul
   film = Film.find(1)
   films = Film.limit(1)
   why = "to_json: a record or a relation inside another value does not get the options, so it could show a column " \
-        "that except: names; give its as_json, { posts: posts.as_json }.to_json, or write it with " \
-        "render json: { posts: posts }"
+        "that except: names. Write render json: { posts: posts }, or { posts: posts.as_json }.to_json; what " \
+        "only the model's own to_json hides, as_json shows: name it in except:"
   assert_equal why, json_refusal { { film: film }.to_json }
   assert_equal why, json_refusal { { film: film }.to_json(except: [:title]) }
   assert_equal why, json_refusal { { films: films }.to_json }

@@ -54,6 +54,7 @@ require "cybertrain/check/rules/rendering"
 require "cybertrain/check/rules/components"
 require "cybertrain/check/rules/helper_calls"
 require "cybertrain/check/rules/route_helpers"
+require "cybertrain/check/rules/route_constraints"
 require "cybertrain/check/rules/actions"
 require "cybertrain/check/rules/callback_chain"
 require "cybertrain/check/rules/unprotected_sessions"
@@ -78,10 +79,10 @@ require "cybertrain/check/rules/indexes"
 module Cybertrain
   module Check
     module Rules
-      @families = [Generated, RubySyntax, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers, Actions,
-                   CallbackChain, UnprotectedSessions, OldAnswers, Answers, ModelCalls, Queries, AssociationCalls,
-                   UnusedRelations, Assignments, TemplateTypes, Translations, Submissions, UnassignableParams,
-                   ExpectedValues, DeclaredNames, TemplateNames, LocaleGaps, NPlusOne, Indexes]
+      @families = [Generated, RubySyntax, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers,
+                   RouteConstraints, Actions, CallbackChain, UnprotectedSessions, OldAnswers, Answers, ModelCalls,
+                   Queries, AssociationCalls, UnusedRelations, Assignments, TemplateTypes, Translations, Submissions,
+                   UnassignableParams, ExpectedValues, DeclaredNames, TemplateNames, LocaleGaps, NPlusOne, Indexes]
     end
   end
 end

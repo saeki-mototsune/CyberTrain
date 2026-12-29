@@ -192,7 +192,7 @@ module Cybertrain
       # class form when they inherit from BASES or from a class-form class
       # of the same file, and no other file is copied.
       def self.rewrite(file_text, path)
-        view = CodeView.new(file_text)
+        view = CodeView.of(file_text)
         views = [view]
         rewrite_in(file_text, path, class_forms(views), Array.new(0) { "" })
       end
@@ -200,7 +200,7 @@ module Cybertrain
       # The copy of path (file_text) given the class-form class names of
       # every scanned file and the paths gen copies.
       def self.rewrite_in(file_text, path, forms, copied)
-        view = CodeView.new(file_text)
+        view = CodeView.of(file_text)
         check_classes(path, view, forms, Array.new(0) { "" }, Array.new(0) { "" })
         rewrite_view(file_text, view, path, forms, copied)
       end
@@ -217,11 +217,11 @@ module Cybertrain
         TestFiles.support_files(root).each { |p| paths << p }
         TestFiles.list(root).each { |p| paths << p }
         sources = Array.new(0) { "" }
-        views = Array.new(0) { CodeView.new("") }
+        views = Array.new(0) { CodeView.of("") }
         paths.each do |p|
           text = File.read("#{root}/#{p}")
           sources << text
-          views << CodeView.new(text)
+          views << CodeView.of(text)
         end
         forms = class_forms(views)
         names = Array.new(0) { "" }
@@ -583,7 +583,7 @@ module Cybertrain
           j += 1
           line = code.strip
           next if line.empty?
-          return j if SourceText.indent_of(code) <= indent && SourceText.closing_end?(line)
+          return j if SourceText.closing_end?(line) && SourceText.indent_of(code) <= indent
         end
         -1
       end

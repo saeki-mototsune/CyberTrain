@@ -96,6 +96,9 @@ end
 
 test "CLI::Scaffold: the routes' file and a migration's" do
   assert_equal "Cybertrain::Routes.draw do", CLI::Scaffold::DRAW_LINE
+  # An application of either draw line: Rails' is answered where the file has it.
+  assert_equal ["Cybertrain::Routes.draw do", "Rails.application.routes.draw do", ""],
+               ["Cybertrain::Routes.draw do\nend\n", "Rails.application.routes.draw do\nend\n", ""].map { |text| CLI::Scaffold.draw_line(text) }
   assert_equal "20260101000000", CLI::Scaffold.leading_digits("20260101000000_create_users.rb")
   assert CLI::InvalidArgument < StandardError
   saved = ENV.fetch("CYBERTRAIN_TIMESTAMP", nil)

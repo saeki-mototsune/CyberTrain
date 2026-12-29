@@ -1,5 +1,5 @@
 ---
-source_sha256: d9279668ae3569dd864b8d4b238d6ac3bb97dfc37eceea397bf4a947112acc37
+source_sha256: c7bb0359efb0c961ede6b0028444b3af75c555f4e56be7a6230777ad993df3b0
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -60,6 +60,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-method` | 错误 | 模板中，值在那里没有的方法 |
 | `route-unknown-helper` | 错误 | 没有任何路由提供的 `_path` 或 `_url` 辅助方法 |
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
+| `route-unloaded-class` | 错误 | `config/routes.rb` 的约束、重定向或 `direct` 调用，但服务器没有任何文件加载的类 |
+| `route-encoded-pattern` | 警告 | 要求 `%40` 等编码字符的路由：路径是解码后再比较的 |
 | `route-missing-action` | 错误 | 指向不存在的控制器或动作的路由 |
 | `callback-undefined-method` | 错误 | 指定了控制器中没有的方法、或带有它不接受的选项的回调 |
 | `render-refused-option` | 错误 | Rails 的 `render` 有、而在这里会抛出异常的选项：`file:`、`inline:`、`variants:`、`callback:` 或 `nothing:` |
@@ -170,6 +172,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` 为七个动作各画出路由，每个动作都需要控制器中有对应的方法：只有模板是不够的。控制器没有的动作，请用 `only:` 或 `except:` 去掉。回调指 [`before_action` 及其同类](requests.md#callbacks)、它们的 `if:` 和 `unless:`，以及 `rescue_from` 或 `rate_limit` 的 `with:`。
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` 在构建应用时运行，所以它所 require 的内容不在服务器中：请在 `config/app.rb` 中也 require 这个类。请求的路径在与模式比较之前已经解码，所以请写 `/@.+/`。如果有文件是用计算出来的名称 require 的，`cybertrain check` 就不对类作任何判断。
 
 再次声明的名称会替换前面那一行，与 Rails 一样，所以 `before_action :check, only: :edit` 之后再写 `before_action :check, only: :update`，`edit` 就不再受检查：`callback-declared-again` 会指出漏掉的动作。请写成一行，`only: [:edit, :update]`。
 

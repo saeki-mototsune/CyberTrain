@@ -57,6 +57,24 @@ GET /admin/tags admin/tags#index
 GET /admin/nothing admin/tags#nothing (undefined)
 GET /s #
 GET /t tags#index
+GET /z1 tags#index
+GET /z3 tags#index
+GET /z4 tags#index
+GET /z5 tags#index
+GET /z6 tags#index
+GET /z7 tags#index
+GET /z8/:id #
+GET /z9 tags#index
+GET /z10 #
+GET /z11/:id #
+GET /z12/*rest tags#index
+GET /%40me tags#index
+GET /z13 tags#index
+GET /z14 tags#index
+GET /z15 tags#index
+GET /z16 tags#index
+GET /z17 #
+GET /z18 tags#merged?
 GET /v tags#print
 GET /w tags#gone (undefined)
 GET /pins pins#index
@@ -64,15 +82,15 @@ GET /pins/:id/edit pins#edit (undefined)
 GET /pins/:id pins#show (undefined)
 GET /x lost#index (undefined)
 GET /y gem_backed#anything
-unread: 8
+unread: 16
 ok   expands the routes
 ok   answers the same twice
 ok   both sides of a ternary are addresses
 ok   a concern that uses itself, or others twice at every level, ends
-ok   a resource drawn twice is a duplicate, one that may not be drawn is none
+ok   a condition on Rails.env alone is asked by the server
 ok   names that are not UTF-8
 ok   an application without routes or controllers
-SpinelHttp::Request also has context__request= format_extension= format_symbol__request host_labels log_context= new_jar__cookies override_method! request_id= variant variant=
+SpinelHttp::Request also has context__request= format_extension= format_symbol__request host_labels log_context= new_jar__cookies override_method! request_id= sent_params__request variant variant=
 Cybertrain::Session also has browser_session? changed? clear_flash! csrf_token! detach! detached? flash_payload flash_payload= issued_at lifetime_limit lifetime_over? mark_loaded! nested_text refresh_due? reset__session restart_lifetime! stamp_issued_at! stamp_lifetime! stamp_written_at! written_at
 Cybertrain::Flash also has queued_keys queued_value set_now show_now
 Cybertrain::CookieJar also has assign_cookie cookie_text domain_attribute emptied opened_cookie require_cookie_keys! set_cookie_text shared_domain under? verified_cookie
@@ -82,4 +100,4 @@ Cybertrain::RequestEnv also has []= http_value server_value
 SpinelHttp::Response also has body_length__file body_log_context body_writer body_writer= client_error! h2_bodyless? h2_fields h2_fields__stream performed! reset_to to_http to_http_head to_http_head__stream unperformed__render! upgrade! upgrade?
 Cybertrain::ResponseHeaders also has 
 ok   the methods the scan knows are those the framework's objects have
-12 tests, 37 assertions, 0 failures
+12 tests, 43 assertions, 0 failures

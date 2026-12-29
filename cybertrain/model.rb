@@ -3107,8 +3107,9 @@ module Cybertrain
     # takes {#as_json}'s options, as keywords or as a Hash, and asks the
     # model's own as_json where there is one, as in Rails. What that holds is
     # written as `render json:` writes it. A record inside a Hash or an Array
-    # goes in as its as_json, `{ article: @article.as_json }.to_json`, or by
-    # `render json: { article: @article }`.
+    # is written by `render json: { article: @article }`, or goes in as its
+    # as_json, `{ article: @article.as_json }.to_json`, which shows what only
+    # an own to_json hides.
     # @return [String]
     # @raise [ArgumentError] for a record inside another value that to_json or
     #   JSON.generate writes, and for a keyword {#as_json} does not have
@@ -3130,8 +3131,9 @@ module Cybertrain
       return nil if options.nil? || options.is_a?(Hash)
 
       raise ArgumentError, "to_json: a record or a relation inside another value does not get the options, so it could " \
-                           "show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or " \
-                           "write it with render json: { posts: posts }"
+                           "show a column that except: names. Write render json: { posts: posts }, or " \
+                           "{ posts: posts.as_json }.to_json; what only the model's own to_json hides, as_json " \
+                           "shows: name it in except:"
     end
 
     # The record for JSON.generate: by its own as_json, else its columns.

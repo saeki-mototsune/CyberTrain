@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
+source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
 ---
 # 请求
 
@@ -8,57 +8,135 @@ source_sha256: cc8bc2502705eddc07fd62af1e0e27e875b76669a302ddcc20a4ceec0cfcc7db
 
 ## 路由
 
-`config/routes.rb` 使用 Rails 的路由 DSL；`spin run gen` 执行它并写出 `gen/routes.rb`（路由表、分发器和 `*_path` / `*_url` 辅助方法）。顶层的调用不需要接收者；嵌套的块要写出传给它的接收者，因为只有 `Routes.draw` 的顶层以映射器作为 `self` 运行：
+`config/routes.rb` 就是 Rails 应用的那个文件：DSL 是 Rails 的，每一行给出的路径、辅助方法、动作和先后次序都与 Rails 相同。`cybertrain gen` 运行这个文件并写出 `gen/routes.rb`（路由表、分发器和 `*_path` / `*_url` 辅助方法）；服务器不运行它。一个编译好的程序里放不下的东西，首先是 `mount`，会被拒绝并指出所在的行（[gen 拒绝什么](#what-gen-refuses)）。
 
-```ruby
-Cybertrain::Routes.draw do
+```ruby config/routes.rb
+Rails.application.routes.draw do
   root "articles#index"
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
-  namespace :admin do |admin|
-    admin.resources :articles, only: [:index, :destroy]
-    admin.jobs_page "/jobs", before_action: :require_admin
+  namespace :admin do
+    resources :articles, only: [:index, :destroy]
+    jobs_page "/jobs", before_action: :require_admin
   end
 end
 ```
+
+`cybertrain new` 写的 `Cybertrain::Routes.draw do` 是同一个意思。块也可以把 mapper 作为参数接收：写 `resources :articles do |articles|`，再写 `articles.resources :comments`。
+
+这个文件是 Ruby，所以遍历列表的循环会为每一项画一条路由，`def` 可以存放几条路由共用的内容。块中的 `Rails.env` 只为某些环境画路由：
+
+```ruby
+[:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
+get "/styleguide", to: "pages#styleguide" if Rails.env.development?
+```
+
+文件读取的其他值都由 gen 读取，因此是构建机器上的值，并会写进 `gen/routes.rb`：使用 `constraints(host: ENV.fetch("ADMIN_HOST"))` 或 `unless ENV["LOCKED"]` 时，服务器自己的环境变量不起作用。lambda 则在服务器上读取：`constraints(->(request) { request.host == ENV["ADMIN_HOST"] })`。
 
 `namespace :admin` 给路径加上 `/admin` 前缀，给辅助方法加上 `admin_` 前缀（`admin_articles_path`、`admin_article_path(article)`），它的控制器是 `app/controllers/admin/articles_controller.rb` 中的 `Admin::ArticlesController`，视图放在 `app/views/admin/articles/`。namespace 可以嵌套。命名空间中的控制器可以写成嵌套形式（`module Admin` / `class ArticlesController < ApplicationController`），也可以写成紧凑形式（在 `module Admin` 已存在时写 `class Admin::ArticlesController`）；扫描两种都能读。namespace 中的 `jobs_page` 会带上它的前缀。
 
 `scope` 一次只改变一个部分，三者可以像 Rails 那样组合：
 
 ```ruby
-scope "/dashboard" do |s|          # 只有路径前缀
-  s.get "/stats", to: "stats#show"
+scope "/dashboard" do              # 只有路径前缀
+  get "/stats", to: "stats#show"
 end
-scope module: "billing" do |s|     # 只有控制器模块：Billing::InvoicesController
-  s.resources :invoices
+scope module: "billing" do         # 只有控制器模块：Billing::InvoicesController
+  resources :invoices
 end
-scope "/v1", as: "v1" do |v|       # 路径和辅助方法前缀：v1_about_path
-  v.get "/about", to: "pages#about"
+scope "/v1", as: "v1" do           # 路径和辅助方法前缀：v1_about_path
+  get "/about", to: "pages#about"
 end
 ```
 
-`namespace` 和 `scope` 要在 `resources` 块之外使用（在块内使用时 gen 会拒绝）。
+### 资源
+
+`resources` 接受 Rails 的选项：`only:`、`except:`、`path:`、`path_names:`、`as:`、`module:`、`controller:`、`param:`、`shallow:`、`concerns:`、`constraints:`、`defaults:` 和 `format:`。在它的块中，`member`、`collection` 和 `new`（或 `on:`）在七个动作之外添加路由，`resources`、`scope` 和 `namespace` 可以嵌套：
+
+```ruby
+resources :photos, path: "pictures", path_names: { new: "add" } do   # /pictures/add, new_photo_path
+  member { post :publish }                                           # /pictures/:id/publish, publish_photo_path(photo)
+  collection { get :search }                                         # /pictures/search, search_photos_path
+  get :preview, on: :member                                          # /pictures/:id/preview, preview_photo_path(photo)
+  resources :tags, only: [:index, :show], shallow: true              # /pictures/:photo_id/tags，但单条是 /tags/:id
+  scope module: :photos do
+    resource :cover, only: [:show, :update]                          # Photos::CoversController, photo_cover_path(photo)
+  end
+end
+```
 
 ### 单数资源、`controller:` 与 `param:`
 
-`resource`（单数）和 `resources` 一样，接受一个块和 `controller:`。块会添加成员路由和嵌套资源，路径和名称与 Rails 相同：
-
 ```ruby
-resource :profile, controller: "pages", only: [:show] do |r|
-  r.get :refresh, on: :member       # GET /profile/refresh，refresh_profile_path
+resource :profile, controller: "pages", only: [:show] do
+  get :refresh, on: :member         # GET /profile/refresh, refresh_profile_path
 end
-resources :indicators, param: :key  # /indicators/:key，params[:key]
+resources :indicators, param: :key  # /indicators/:key, params[:key]
 ```
 
-`on: :member` 和 `on: :collection` 把自定义路由放到 `member` 块和 `collection` 块所放的位置；单数资源没有集合。`param: :key` 为成员段命名（`params[:key]`），其下的嵌套资源使用 `:indicator_key`；`indicator_path(ind)` 仍然读取 `ind.to_param`，由模型重写它来返回键。自定义路由的 `:x_id` 段对应辅助方法参数 `x`，其 `:id` 段对应前一个字面段的单数形式（`get "/users/:id"` 得到 `user_path(user)`）。
+单数资源（`resource`）接受同样的选项和同样的块；它没有 `:id`，也没有 `index`。`param: :key` 指定成员段的名称（`params[:key]`），其下的嵌套资源使用 `:indicator_key`；`indicator_path(ind)` 仍然读取 `ind.to_param`，由模型重写它来返回该键。
+
+### 单条路由
+
+```ruby
+get "/about", to: "pages#about"                            # about_path
+get "/imprint" => "pages#imprint"                          # 用 => 的写法，意思相同
+get "pages/contact"                                        # pages#contact, pages_contact_path
+get "/users/:id", to: "users#show", as: :user              # user_path(user)
+match "/search", to: "search#index", via: [:get, :post]    # 所有动词用 via: :all
+```
+
+没有 `as:` 的路由使用 Rails 从路径推导出的名称。对带有段的路径，Rails 不给名称，而 gen 仍会推导一个（`users_id_path`）；要使用的辅助方法请写 `as:`。
+
+### 路径及其辅助方法
+
+段可以与文本相邻，括号中的部分可以缺省，通配段取一个或多个段，放在末尾或中间都可以：
+
+```ruby
+get "/@:name", to: "profiles#show", as: :handle                    # handle_path("ada") 是 /@ada
+get "/badges/:id.png", to: "badges#show", as: :badge               # badge_path(3) 是 /badges/3.png
+get "/archive/:year-:month", to: "archive#show", as: :archive      # archive_path(2026, "05") 是 /archive/2026-05
+get "/news(/:page)", to: "news#index", as: :news                   # news_path 是 /news，news_path(2) 是 /news/2
+get "(/:locale)/help", to: "pages#help", as: :help                 # help_path("fr") 是 /fr/help
+get "/files/*path/edit", to: "files#edit", as: :edit_file          # edit_file_path("a/b") 是 /files/a/b/edit
+get "/files/*path", to: "files#show", as: :file                    # /files/a/b 时 params[:path] == "a/b"
+```
+
+按文件中的次序，由第一条匹配的路由响应。通配段把扩展名留给格式：`/files/a/b.json` 得到 "a/b" 和 json。这类路径的辅助方法按次序或按名称接收各段（`archive_path(year: 2026, month: "05")`），没有给出段的可选部分会省略。缺少必需的段，或给出路由不会匹配的值，会抛出 `ArgumentError`。只由完整的段组成的路径，其辅助方法只按次序接收：写 `post_path(3)`，不写 `post_path(id: 3)`。
+
+```ruby
+scope "(:locale)", locale: /en|fr/ do
+  resources :articles
+end
+```
+
+`article_path(3)` 给出的值与路径必需的段数相同，因此填入这些段：`/articles/3`。`article_path("fr", 3)` 和 `article_path(3, locale: "fr")` 是 `/fr/articles/3`。在动作和页面中，可选部分与 Rails 一样保留请求自身的值：在 `/fr/articles` 上，`article_path(3)`、接收记录的 `link_to`、`form_with` 和 `redirect_to`，以及接收动作的 `url_for` 都给出 `/fr/articles/3`，而 `locale: nil` 省略该部分。这由写在作用域选项中的模式（`locale: /en|fr/`）决定；没有模式，或模式写在 `constraints:` 中时，只有后面另一个可选段有值，辅助方法才保留该部分。邮件、任务和控制台没有请求，请在那里给出语言。
+
+### 默认值
+
+```ruby
+get "/bulletin(/:page)", to: "bulletins#index", as: :bulletin, defaults: { page: "1", kind: "all" }
+defaults format: :json do
+  get "/feed", to: "feeds#show"
+end
+```
+
+`defaults:` 给动作一些客户端无法改变的参数：即使有 `?kind=mine`，`params[:kind]` 仍是 "all"。对可选的段，它是路径中没有该段时的值。值在 `params` 中是文本；nil 或 false 表示没有这个参数。写在 `get` 等动词上而 gen 不认识的选项，也与 Rails 一样成为默认值；因为可能是笔误，gen 会打印一条提示。
 
 ### 重定向与查询字符串
 
-`get "/old", to: redirect("/new")` 以 301 响应（其他状态码用 `redirect("/new", status: 302)`）；目标中的 `%{name}` 是该段经过转义的值：`get "/old-posts/:id", to: redirect("/posts/%{id}")`。重定向路由除非写了 `as:`，否则没有辅助方法。不支持 `redirect` 的块形式；由控制器动作来计算目标。
+```ruby
+get "/old", to: redirect("/new")                                  # 301；其他状态码写 status: 302
+get "/old-posts/:id", to: redirect("/posts/%{id}")                # 段的值，已转义
+get "/moved/*rest", to: redirect(host: "archive.example.com")     # path:、host:、protocol:、port:；其余不变
+get "/by/:name", to: redirect { |params, request| "/@#{params[:name].downcase}" }
+get "/topics/:id", to: redirect(TopicRedirector.new("t"), status: 302)
+```
 
-路径辅助方法的关键字参数按给出的顺序、经过转义后进入查询字符串：`article_path(a, page: 2)` 是 `/articles/3?page=2`，值为 nil 时省略该键，Array 对每个元素给出 `key[]=v`，Hash 值会抛出 `ArgumentError`。`format: :json` 添加扩展名（`/articles/3.json`），`anchor: "c4"` 添加片段（`#c4`，放在最后）。关键字永远不会填充路径段：路径段是位置参数（`post_path(3)`，而不是 `post_path(id: 3)`）。`url_for("/x", format: :csv)` 会把同样的选项附加到 String 上。
+对象要响应 `call(params, request)`。块和对象给出本主机的路径或完整的地址："//other.example" 和带有控制字符的文本会抛出 `UnsafeRedirectError`，因为它们可能是由某个段拼成的。两者的写法见 [lambda、块与对象](#lambdas-blocks-and-objects)。
+
+路径辅助方法的关键字参数按给出的顺序、经过转义后进入查询字符串：`article_path(a, page: 2)` 是 `/articles/3?page=2`，值为 nil 时省略该键，Array 对每个元素给出 `key[]=v`，Hash 值会抛出 `ArgumentError`。`format: :json` 添加扩展名（`/articles/3.json`），`anchor: "c4"` 添加片段（`#c4`，放在最后）。`url_for("/x", format: :csv)` 会把同样的选项附加到 String 上。
 
 只有 Symbol 才是选项的名称；String 键始终是查询参数。`params: { host: "x" }` 写出一个与选项同名的参数。
 
@@ -71,66 +149,91 @@ resources :indicators, param: :key  # /indicators/:key，params[:key]
 ### 通配段与约束
 
 ```ruby
-get "/files/*path", to: "files#show"                  # /files/a/b/c 时 params[:path] == "a/b/c"
-get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
-resources :articles, constraints: { id: /\d+/ }       # 也作用于嵌套资源的 :article_id
-constraints(subdomain: "admin") do |admin|            # subdomain:、domain: 或 host:，String 或 Regexp
-  admin.resources :reports
+get "/photos/:id/raw", to: "photos#raw", constraints: { id: /[A-Z]\d{5}/ }
+get "/years/:year", to: "archive#year", year: /\d{4}/         # 同样的约束，写成选项
+resources :orders, constraints: { id: /\d+/ }                # 也作用于嵌套资源的 :order_id
+constraints(subdomain: "admin") do                           # subdomain:、domain: 或 host:
+  resources :reports
 end
-constraints(AdminConstraint.new) do |c|               # 响应 matches?(request) 的对象
-  c.get "/ops", to: "ops#index"
+constraints(ip: /\A10\./) { get "/metrics", to: "metrics#show" }
+constraints(AdminConstraint) { get "/ops", to: "ops#index" }              # AdminConstraint.matches?(request)
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports }       # 调用它的 matches?(request)
+get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Beta"] == "1" }
+get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
+```
+
+不满足约束的请求继续尝试下一条路由。约束得到的请求也有 `params`（包括路径中的段）、`session` 和 `cookies`：`->(request) { !request.session[:user_id].nil? }`。
+
+段的模式必须匹配整个段；与 Rails 一样，gen 拒绝模式自带的锚点。模式也决定段延伸到哪里：`/[^.]+/` 会取 "/"，所以带有它的 `/posts/:id` 会先于后面的路由取走 `/posts/1/edit`；`/.+/` 会取走扩展名。这两种情况 gen 都会打印提示。
+
+<!-- list: points -->
+- 模式与解码后的路径比较。`/%40.*/` 从不匹配，请写 `/@.*/`。`cybertrain check` 能发现它。
+- 含有编码斜杠的值（`a%2Fb`）在解码后也必须匹配模式，所以 `/[^\/]+/` 会拒绝它；Rails 则会让 `../` 到达动作。
+- 如果某个路径使模式匹配的步数过多，响应是 404。
+- 对请求的约束，String 比较是否相等，Regexp 在任意位置匹配即可。`admin.example.com` 的 `request.subdomain` 是 "admin"，在动作中也可以使用。除 `subdomain:`、`domain:` 和 `host:` 外，还可以写 `ip:`、`remote_ip:`、`port:`、`protocol:`、`method:`、`path:`、`fullpath:`、`user_agent:`、`referer:` 等；其他名称会被 gen 拒绝，并列出可用的名称。
+- 内层的约束取代外层同名的约束。
+
+### Lambda、块与对象
+
+服务器不运行 `config/routes.rb`，所以 gen 把下面这些抄进 `gen/routes.rb`：
+
+<!-- list: points -->
+- **lambda 或块**（`constraints`、`redirect`、`direct`、`resolve`）会成为方法。读取周围各行的变量（包括 `@name` 和 `$name`），或者调用 `config/routes.rb` 中定义的方法、读取其中定义的常量，都会被 gen 拒绝，因为服务器没有这些。请把值写在块里，或者把常量定义在 `config/app.rb` 也 require 的文件中。
+- **对象**由服务器为每个请求创建。请把它直接写在调用中，`constraints(PlanConstraint.new(plan: "pro"))`，参数用字面量或应用的常量：存放在变量或常量中的对象会被 gen 拒绝，因为它无法知道那个对象得到了什么参数。
+- 上面两者用到的**类**也必须由服务器加载：放进 `lib/`，并在 `config/routes.rb` 和 `config/app.rb` 中都 require 它。没有后者，应用能构建，但该路由响应 500；`cybertrain check` 能发现它（`route-unloaded-class`）。
+
+只有由 Ruby 运行的 gen 才能读取 lambda、带参数的块或对象的参数。`cybertrain gen`、`test`、`server` 和 `check` 都这样运行它，对于这类路由，`cybertrain build` 也是如此。所以负责构建的机器需要在 PATH 中有 `ruby`（3.2 或更高），新应用的 Dockerfile 中已经有了。没有它时，构建会在那里停止；对象只接受不带参数的 `PlanConstraint.new`。构建好的二进制文件不需要 Ruby。
+
+### `config/routes` 下的文件
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  root "home#index"
+  draw :api                 # config/routes/api.rb
 end
 ```
 
-`*name` 段匹配一个或多个段，用 "/" 连接后放入 `params[:name]`；带格式时
-`/files/a/b.json` 得到 "a/b" 和 json 格式，与 Rails 相同。每条路由一个通配段，
-可放在路径任意位置；其 helper 接受 String（`files_path_path("a/b")`，各部分
-转义）。
+```ruby config/routes/api.rb
+namespace :api do
+  resources :posts, only: [:index, :show]
+end
+```
 
-段模式必须匹配整个段（gen 会加锚点，并与 Rails 一样拒绝模式自带的锚点）；
-不匹配的请求继续尝试下一条路由。`subdomain:`、`domain:` 和 `host:` 与 `Host`
-头比较（`admin.example.com` 的 `request.subdomain` 为 "admin"；
-`request.domain` 和 `request.host` 在 action 中也可用）；String 需完全相等，
-Regexp 在任意位置匹配即可。`get`、`post`、`patch`、`put`、`delete`、
-`resources` 和 `resource` 的 `constraints:` 选项接受同样的 Hash 或对象，其中
-指定的段必须是该路由的段。
-
-与 Rails 的差异：`config/routes.rb` 在 `spin run gen` 中运行，而不在服务器中，
-因此约束对象不会被保留：gen 写下它的类名，服务器对每个要检查的请求用 `new`
-（无参数）创建一个。lambda 会被拒绝（请写一个带 `matches?` 的类），请求值只有
-`subdomain:`、`domain:` 和 `host:`。
+`draw` 在任何深度都可以使用，在被画的文件中也可以。`bin/gen.rb` 需要在 `config/routes` 那一行之前有 `require_relative "../gen/route_files"`；缺少时 gen 会说明。这样的文件中不能有类或常量：请放进 `config/routes.rb` 所 require 的文件。
 
 ### 路由 concern
 
 ```ruby
-concern :commentable do |c|
-  c.resources :comments
+concern :commentable do |options|
+  resources :comments, **options
 end
 resources :messages, concerns: :commentable          # /messages/:message_id/comments
-resources :articles do |articles|
-  articles.concerns :commentable
+resources :articles do
+  concerns :commentable, only: [:create, :destroy]
 end
 ```
 
-`concern` 为一组路由命名；`concerns:`（名称或 Array）和 `concerns :name` 在所在
-位置（嵌套在资源之下）绘制它，与 Rails 相同。concern 必须在第一次使用之前定义。
+`concern` 为一组路由命名；`concerns:`（名称或 Array）和 `concerns :name` 在所写的位置画出它，嵌套在该资源之下，与 Rails 相同。名称后面的选项是块的参数，没有选项的 concern 可以省去它。concern 必须在首次使用之前定义。
 
 ### `direct` 与 `resolve`
 
 ```ruby
-direct :homepage do
-  "https://rubyonrails.org"
-end
+direct(:homepage) { "https://rubyonrails.org" }
+direct(:handle_page) { |user, options| handle_path(user.handle, options) }
 resource :basket
 resolve("Basket") { [:basket] }
 ```
 
-`direct` 定义 `homepage_url` 和 `homepage_path`，返回块的 String（附加 helper
-的选项）。`resolve` 指定 `url_for(basket)`、`link_to(..., basket)` 和
-`form_with(model: basket)` 对该模型使用的路由；只有一个动态段的路由会收到该记录。
-两个块都只在 `spin run gen` 中无参数地运行一次：`direct` 块返回 String，
-`resolve` 块返回路由名（`:basket` 或 `[:basket]`）。Rails 则在每次生成 URL 时
-传入记录和选项调用它们。设计：[docs/design.md](../design.md) D155。
+`direct` 定义 `homepage_url` 和 `homepage_path`，返回块的 String（并附加辅助方法的选项）。`resolve` 指明 `url_for(basket)`、`link_to(..., basket)` 和 `form_with(model: basket)` 对该模型使用的路由；只有一个动态段的路由会得到该记录。接收记录的块只能是对一个路由辅助方法的调用，或一段文本；更多的逻辑请写成 `app/helpers` 中的方法。设计：[docs/design.md](../design.md) D155、D272。
+
+### gen 拒绝什么
+
+<!-- list: points -->
+- `mount`，以及把 Rack 应用或 lambda 给 `to:`：请画一条通往控制器的路由。作业页面是 `jobs_page`。
+- `devise_for`、`authenticate`、`authenticated` 和 `use_doorkeeper`：登录由 `cybertrain generate authentication` 写出，谁能看某个页面由约束或 `before_action` 判断。
+- `rails/pwa#manifest` 和 `#service_worker`：请把文件放进 `public/`。
+- 作为段的 `:controller` 和 `:action`、`anchor: false`、`resources` 的未知选项、`only:` 中的未知动作。
+- 名称以 `?` 结尾的动作。
 
 ## 响应
 
@@ -199,10 +302,11 @@ self.content_type = :csv
 
 ## 格式与 `respond_to`
 
-每条路由都在最后一段上匹配一个可选的扩展名：`/articles/3.json` 得到 `params[:id] == "3"` 和 `request.format == :json`。在接受格式的路由中，动态段从不捕获 `.`（Rails 的默认行为），所以 `/articles/3.json.bak` 是 404。某个段因为自身原因含有点号的路由要写 `format: false`（可用于 `get` 等动词、`resources`、`resource` 和 `root`）：
+每条路由都在最后一段上匹配一个可选的扩展名：`/articles/3.json` 得到 `params[:id] == "3"` 和 `request.format == :json`。在接受格式的路由中，动态段从不捕获 `.`（Rails 的默认行为），所以 `/articles/3.json.bak` 是 404。某个段因为自身原因含有点号的路由要写 `format: false`（可用于 `get` 等动词、`resources`、`resource` 和 `root`）。写 `format: true` 时路径必须有扩展名，`format: "json"` 或 Regexp 说明它接受哪些扩展名：
 
 ```ruby
 get "/files/:name", to: "files#show", format: false   # /files/report.v2 的 name 是 "report.v2"
+get "/export", to: "exports#show", format: /csv|json/   # /export 也可以；/export.xml 是 404
 ```
 
 `request.format` 与 Rails 一样是一个对象：用 `request.format.json?` 和 `request.format == :json` 询问它，`to_sym` 是 Symbol，`to_s` 是 MIME 类型（`"application/json"`），`"#{request.format}"` 写出的也是 MIME 类型。在 `case` 中请写 `case request.format.to_sym`：`when :json` 从不匹配对象本身，gen 会拒绝它。在列表中查找时也要用 Symbol：`%i[json xml].include?(request.format.to_sym)`。
@@ -235,7 +339,7 @@ render json: { messages: @messages, page: 1 }, except: :token
 render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
 ```
 
-`{ messages: @messages }.to_json`、`[@message].to_json` 和 `JSON.generate` 中有记录或 relation 时会抛出 `ArgumentError`：选项传不到那里，`except:` 指名的列就会显示出来。请用 `render json:`，或写 `{ messages: @messages.as_json(except: :token) }.to_json`。
+`{ messages: @messages }.to_json`、`[@message].to_json` 和 `JSON.generate` 中有记录或 relation 时会抛出 `ArgumentError`：选项传不到那里，`except:` 指名的列就会显示出来。请用 `render json:`，或写 `{ messages: @messages.as_json(except: :token) }.to_json`。只有模型自己的 `to_json` 才省略的列，`as_json` 会显示出来，请在 `except:` 中写明。
 
 在 `render json:` 中，`only: []` 表示不写任何列，因此可以只写 `methods:`。单独调用 `@message.as_json(only: [])` 会写出所有列。
 
