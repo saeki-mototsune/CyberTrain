@@ -1,6 +1,7 @@
 require "prism"
 require "set"
 require "cybertrain/check/elsewhere"
+require "cybertrain/rails_error_names"
 
 module Cybertrain
   module Check
@@ -412,8 +413,8 @@ module Cybertrain
       end
 
       # The framework's classes by the names Rails gives them.
-      RAILS_NAMES = %w[ActiveSupport::Concern ActiveRecord::Base ActiveModel::Validator
-                       ActiveModel::EachValidator].freeze
+      RAILS_NAMES = (%w[ActiveSupport::Concern ActiveRecord::Base ActiveModel::Validator
+                        ActiveModel::EachValidator] + RailsErrorNames::OWN.keys).freeze
       private_constant :RAILS_NAMES
 
       # A superclass whose members are written out.

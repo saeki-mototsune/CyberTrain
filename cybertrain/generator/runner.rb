@@ -11,6 +11,7 @@ require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/rescue_names"
 require "cybertrain/generator/expect_scan"
 require "cybertrain/generator/answer_scan"
+require "cybertrain/generator/rails_errors"
 require "cybertrain/generator/manifest"
 require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
@@ -167,6 +168,7 @@ module Cybertrain
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
         ExpectScan.check_dirs("#{root}/app", Runner.model_names)
         AnswerScan.check_dirs("#{root}/app", Runner.model_names)
+        RailsErrors.check(root)
         # Before a file goes: what an extension cannot work from.
         no_models = Array.new(0) { ValidatedModel.placeholder }
         refused = Extensions.refusal(AppTree.new(root, Cybertrain::Routes.specs, controllers, controller_concerns,

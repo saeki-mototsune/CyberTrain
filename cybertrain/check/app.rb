@@ -45,7 +45,7 @@ module Cybertrain
                   Gen::MailerScan::Error, Gen::ModelScan::Error, Gen::TaskScan::Error].freeze
 
       # What gen checks that no rule reads: gen-refused asks for each.
-      OTHER_DECLARATIONS = %i[view_requires adapter environments tasks jobs mailers locales].freeze
+      OTHER_DECLARATIONS = %i[view_requires adapter environments tasks jobs mailers rails_errors locales].freeze
 
       # The directories whose Ruby is the application's, gen/ not among them.
       RUBY_DIRS = %w[app lib config db bin test].freeze
@@ -306,6 +306,7 @@ module Cybertrain
           when :tasks then Gen::TaskScan.outputs(".")
           when :jobs then Gen::JobScan.scan_dir("./app/jobs")
           when :mailers then Gen::MailerScan.scan_dir("./app/mailers")
+          when :rails_errors then Gen::RailsErrors.check(".")
           end
         end
       end

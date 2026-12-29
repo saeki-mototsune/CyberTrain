@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_scan"
+require "cybertrain/generator/rails_errors"
 
 module Cybertrain
   module Gen
@@ -767,6 +768,7 @@ module Cybertrain
         candidates = lexical_candidates(written, "#{class_name}::_")
         candidates.each do |candidate|
           return candidate if candidate == name && (CORE_ERRORS.include?(name) || framework_file(name) != "")
+          return RailsErrorNames::OWN.fetch(name, "") if candidate == name && RailsErrorNames::OWN.key?(name)
 
           elsewhere = ""
           defined.each do |d|
@@ -782,8 +784,9 @@ module Cybertrain
                     "or require_relative its file from config/app.rb"
           raise Error, message
         end
-        message = "#{file}:#{lineno}: #{written} is not a class this program defines (spikes/NOTES.md rule 89)"
-        raise Error, message
+        missing = RailsErrors.missing(name)
+        missing = "#{written} is not a class this program defines (spikes/NOTES.md rule 89)" if missing == ""
+        raise Error, "#{file}:#{lineno}: #{missing}"
       end
 
       # Whether the class line `d` has run when line `lineno` of `file`

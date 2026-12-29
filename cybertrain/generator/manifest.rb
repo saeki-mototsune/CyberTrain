@@ -8,6 +8,7 @@ require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/mailer_preview_scan"
 require "cybertrain/generator/extension"
+require "cybertrain/generator/rails_errors"
 
 module Cybertrain
   module Gen
@@ -185,19 +186,9 @@ module Cybertrain
         # Mailer classes inherit Cybertrain::Mailer::Base, which renders
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
-        out << "cybertrain/active_record" if models.any? { |info| info.model_base == ModelBases::ACTIVE_RECORD }
-        out << "cybertrain/active_model" if active_model?(root)
+        RailsErrors.framework_specs(root).each { |spec| out << spec }
         Extensions.requires(root).each { |spec| out << spec }
         out
-      end
-
-      # Whether a file names one of cybertrain/active_model's classes.
-      def self.active_model?(root)
-        ["app/validators", "app/models"].any? do |dir|
-          Dir.glob("#{root}/#{dir}/**/*.rb").any? do |path|
-            SourceText.ruby_text(path).match?(/\bActiveModel::(?:Each)?Validator\b/)
-          end
-        end
       end
 
       def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?

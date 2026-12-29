@@ -41,6 +41,11 @@ module Cybertrain
       "IO::TimeoutError" => "IOError", "Regexp::TimeoutError" => "RegexpError"
     }.freeze
 
+    # The names a file of the program gave exception classes beside their
+    # own, with the own ones: cybertrain/active_record adds Rails'. A String
+    # of `rescue_from` may be one.
+    OTHER_NAMES = { "" => "" }
+
     # The parent of one of Ruby's own exception classes, by name: the
     # table's, SystemCallError for every `Errno::` class, else nil (not a
     # built-in class the table knows).

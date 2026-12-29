@@ -1067,10 +1067,10 @@ module Cybertrain
 
     # The names a rescue_from line compares. A String may be one of
     # spinel-http's under the name cybertrain/http gives it, or one of
-    # {RESCUE_NAMES}: an alias's class answers with its own name. One without
-    # a leading "::" goes into `scoped` too: it may be the name the class has
-    # inside the running controller or a parent of its (`"Gone"` of
-    # `PostsController::Gone`), as in Rails.
+    # {RESCUE_NAMES} or {ExceptionLineage::OTHER_NAMES}: an alias's class
+    # answers with its own name. One without a leading "::" goes into `scoped`
+    # too: it may be the name the class has inside the running controller or a
+    # parent of its (`"Gone"` of `PostsController::Gone`), as in Rails.
     # @param klasses [Array<Class, String>]
     # @param scoped [Array<String>]
     # @return [Array<String>]
@@ -1083,7 +1083,7 @@ module Cybertrain
         case klass
         when String
           name = klass.delete_prefix("::")
-          out << RESCUE_NAMES.fetch(name, name)
+          out << RESCUE_NAMES.fetch(name, ExceptionLineage::OTHER_NAMES.fetch(name, name))
           out << "SpinelHttp::#{name.delete_prefix("Cybertrain::")}" if name.start_with?("Cybertrain::")
           scoped << name unless klass.start_with?("::")
         when Class then out << klass.name.to_s

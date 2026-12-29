@@ -552,13 +552,13 @@ end
 
 test "a String of rescue_from that names no class gen can find is warned of" do
   info = scan_controller("  rescue_from \"Gone\", \"Billing::Declined\", KeyError, 'Lost', with: :a\n" \
-                         "  rescue_from \"ActiveRecord::RecordNotFound\", with: :a\n" \
+                         "  rescue_from \"Shop::RecordNotFound\", with: :a\n" \
                          "  rescue_from \"ActionController::RoutingError\", \"KeyError\", \"::JSON::ParserError\", with: :a\n" \
                          "  rescue_from \"Cybertrain::RecordNotFound\", with: :a\n")
   gate = scan_concern("Gate", "  included do\n    rescue_from \"Nowhere\", with: :a\n  end\n")
   assert_equal ["warning: #{SCAN_FILE}:2: rescue_from \"Lost\": gen finds no class of this name in app/, lib/ or config/, so " \
                 "the line may rescue nothing",
-                "warning: #{SCAN_FILE}:3: rescue_from \"ActiveRecord::RecordNotFound\": gen finds no class of this name in " \
+                "warning: #{SCAN_FILE}:3: rescue_from \"Shop::RecordNotFound\": gen finds no class of this name in " \
                 "app/, lib/ or config/, so the line may rescue nothing; CyberTrain's is Cybertrain::RecordNotFound",
                 "warning: app/controllers/concerns/gate.rb:5: rescue_from \"Nowhere\": gen finds no class of this name in " \
                 "app/, lib/ or config/, so the line may rescue nothing"],
