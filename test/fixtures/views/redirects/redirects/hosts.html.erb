@@ -1,0 +1,15 @@
+<%= post_url(@post, protocol: "https") %>
+<%= post_url(@post, port: 81) %>
+<%= post_url(@post, host: "x.example") %>
+<%= post_url(@post, host: "x.example:9", page: 2, anchor: "c") %>
+<%= post_url(@post, only_path: true) %>
+<%= post_url(@post, protocol: "//") %>
+<%= help_url(host: "x.example") %>
+<%= url_for(action: :index, host: "x.example") %>
+<%= url_for(action: :index, host: "x.example", only_path: true) %>
+<%= url_for(action: :index, status: "open") %>
+<%= url_for({ action: :index, only_path: false, format: :json }) %>
+<%= edit_polymorphic_path(@post) %>
+<%= new_polymorphic_path([@post, :comment], page: 1) %>
+<%= edit_polymorphic_url([:admin, @post], protocol: "https") %>
+<%= polymorphic_path(:post, action: :new) %>

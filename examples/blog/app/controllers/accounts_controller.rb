@@ -30,11 +30,11 @@ class AccountsController < ApplicationController
       # What authenticate left saved: digest, or a new hash of the same
       # password when the cost was raised (User#authenticate).
       verified = @user.password_digest
-      @user.email_address = fields["email_address"].to_s if fields.key?("email_address")
-      password = fields["password"].to_s
+      @user.email_address = text_param(fields["email_address"]) if fields.key?("email_address")
+      password = text_param(fields["password"])
       unless password.empty?
         @user.password = password
-        @user.password_confirmation = fields["password_confirmation"].to_s
+        @user.password_confirmation = text_param(fields["password_confirmation"])
       end
       # Saved only if no password reset has replaced verified since
       # (User#save_unless_password_changed).

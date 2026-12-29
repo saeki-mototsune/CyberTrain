@@ -481,7 +481,7 @@ NAME_HOMES = {
                  cybertrain/dev/build_status.rb cybertrain/permitted_params.rb],
   # relation/association_writes.rb's (the relation, for a chain of `<<`),
   # as push and concat: only ever called on an association.
-  "replace" => %w[cybertrain/permitted_params.rb cybertrain/relation/association_writes.rb],
+  "replace" => %w[cybertrain/permitted_params.rb cybertrain/cache_control.rb cybertrain/relation/association_writes.rb],
   "append" => %w[cybertrain/relation/association_writes.rb],
   "prepend" => %w[],
   "before" => %w[],
@@ -579,7 +579,8 @@ NAME_HOMES = {
   # The requests: HttpClient's, the routes DSL's (gen only), Test::Client's
   # and the Router's, plus IntegrationTest's (each answers the Response).
   # delete: Session#delete, CookieJar#delete and its subclasses,
-  # BlobStore.delete and Cache.delete too, and Params#delete and
+  # BlobStore.delete and Cache.delete too, ResponseHeaders#delete (the
+  # removed value, as RequestHeaders#delete's), and Params#delete and
   # PermittedParams#delete (the removed value, any type, as Hash#delete's;
   # compiled beside Session's and Relation's in test/params_rails.rb). head: Controller#head(status)
   # beside IntegrationTest#head(path). spikes/phase5/class_app/tests.rb
@@ -590,10 +591,11 @@ NAME_HOMES = {
                cybertrain/test/integration.rb],
   "patch" => %w[cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb cybertrain/test/integration.rb],
   "put" => %w[cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb cybertrain/test/integration.rb],
-  "delete" => %w[cybertrain/params.rb cybertrain/permitted_params.rb cybertrain/generator/routes_dsl.rb
+  "delete" => %w[cybertrain/response_headers.rb cybertrain/params.rb cybertrain/permitted_params.rb cybertrain/generator/routes_dsl.rb
                  cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb cybertrain/cookie_jar.rb
                  cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb cybertrain/relation/typed.rb
-                 cybertrain/relation/association_writes.rb cybertrain/request_headers.rb cybertrain/flash.rb],
+                 cybertrain/relation/association_writes.rb cybertrain/request_headers.rb cybertrain/flash.rb
+                 cybertrain/cache_control.rb],
   "head" => %w[cybertrain/controller.rb cybertrain/test/integration.rb],
   # Phase 5b (logs and error reporting): each name was compiled beside its
   # namesakes in one program with the whole framework on 2026-11-13

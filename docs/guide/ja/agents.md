@@ -1,6 +1,6 @@
 ---
 description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、MCP、OpenAPI、監査ログ。"
-source_sha256: c7bc434804ad0eeddc49e2c95f404b20b9ae31b1e2ac83bf302a243b7f839b6c
+source_sha256: 596d01f04dc2dafc12f4c6f2702dc71bd016ee78ae1e2c5910dc6c5e5c4fabf8
 ---
 # AI エージェントとほかのプログラム
 
@@ -11,7 +11,7 @@ AI エージェント、スクリプト、ほかのサービスは、アプリ�
 `cybertrain generate authentication` が書き出すサインイン（[認証](authentication.md)）のあるアプリケーションが必要です。まだなければ、先に追加します：
 
 ```shell ターミナル — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -20,7 +20,7 @@ cybertrain generate authentication
 エージェントのアクセスは spin のパッケージ [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent) です。アプリケーションに追加して、付属のジェネレーターを実行します：
 
 ```shell ターミナル — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2
 cybertrain generate agent_tokens
 ```
 
@@ -129,9 +129,9 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 
 ### 一覧の引数
 
-`index` が受け取るのは、その本体が `params[:name]` として読むものと、`params.page_number` を呼ぶ場合の `page` です。どれもクエリの省略可能な文字列です（`GET /articles?page=2`）。ほかの名前は 422 になるので、つづりを間違えた絞り込みが黙って無視されることはありません。
+`index` が受け取るのは、その本体が `params[:name]`、`params["name"]`、`params.fetch(:name)`、`params.expect(:name)` のどれかで読むものと、`params.page_number` を呼ぶ場合の `page` です。どれもクエリの省略可能な文字列です（`GET /articles?page=2`）。ほかの名前は 422 になるので、つづりを間違えた絞り込みが黙って無視されることはありません。
 
-見つかるのはこの書き方だけです。`params.fetch(:sort)` や `params.permit(:q)`、private メソッドの中で読む絞り込みは gen に分からず、それを送るプログラムは 422 を受け取ります。アクションの中で `params[:sort]` と読んでください。
+見つかるのはこれらの書き方だけです。`params.permit(:q)` や、private メソッドの中で読む絞り込みは gen に分からず、それを送るプログラムは 422 を受け取ります。アクションの中で `params[:q]` と読んでください。
 
 `create` と `update` の中の `params[:name]` は、こうしては見つかりません。その名前を `permit` に入れてください。入れなければ、プログラムは送れません。
 
@@ -140,7 +140,7 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 gen は、アクションか、アクションが呼ぶメソッドの中の `permit` を読みます。推測はしません。アクションがどの名前を受け取るか分からないときは、ファイルと行を示して止まります：
 
 ```text
-app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: [] and key: [...]
+app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: :name, key: [] and key: [...]
 ```
 
 読まれるのは `agent:` で開いたアクションだけです。よくあるものは次のとおりです：
@@ -152,7 +152,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `permit(:title, :body).except(:body)`、`slice` など | アクションが受け取るものだけの `permit` |
 | `if` の中や `&&` の後の `permit` | 全員に同じ `permit` を 1 つと、拒否する `before_action` |
 | 1 つのアクションにある、内容の違う 2 つの `permit` | 1 つのリスト |
-| リストの中のリスト、`comments_attributes: [[:body]]` | `comments_attributes: [:body]`。レコードが複数でも同じ |
+| `has_many` のものではないレコードのリスト、`meta: [[:source]]` | オブジェクト 1 つなら `meta: [:source]` |
+| 手で読んだ値、`params[:article][:title]` | その名前を `permit` に入れ、値は `permit` が返すものから読む |
 | `permit` が見当たらないまま、ほかのオブジェクトに丸ごと渡される `params` | `params.expect(article: [...])` と書き、それを渡す |
 | パスにもある名前（`:id`）の許可 | `permit` から外す |
 | `before_action` の中や、2 段先のメソッドの `permit` | アクションの中か、アクションが直接呼ぶメソッドの中 |
@@ -162,8 +163,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 `agent:` の付いたルートがあるのに `bin/gen.rb` にパッケージの行がないときと、その行があるのにアプリケーションにパッケージがないときも、gen は止まります。このときは何も書き出しません。どちらのメッセージにも、パッケージを追加するコマンドが入っています：
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
 ```
 
 2 つ目を表示するのは `cybertrain gen` と `cybertrain check` です。`spin run gen` は先に `bin/gen.rb` をコンパイルするので、コンパイラーが `cannot load such file -- cybertrain/generator/agent` で止まります。

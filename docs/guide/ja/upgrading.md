@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 22d4308a340e0c1aea1479925c6bf95467fe938894ff2d62924a51d508cabb55
+source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
 ---
 # アップグレード
 
@@ -92,7 +92,7 @@ git diff gen/
 ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
 続けて、ジェネレーターを実行します：
@@ -200,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
 ```
 
 次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：
@@ -214,6 +214,8 @@ require "cybertrain/generator/agent"
 ```ruby bin/<app>.rb（抜粋）
 require "cybertrain/agent"
 ```
+
+このパッケージの古いバージョンがあるアプリケーションは、`v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.1 では、scaffold が今書く `params.expect(:id)` のところで gen が止まります。
 
 この機能をやめるときは、ルートから `agent:` をすべて取り除いて `spin run gen` を実行します。`gen/agent.rb` は、`bin/gen.rb` にもう行がなくても削除されます。トークンのモデルは `Cybertrain::Agent` を名指しするので、それがアプリケーションにある間は、パッケージとその行を残してください。`bin/gen.rb` の行は、パッケージより先に取り除きます。
 
@@ -242,13 +244,17 @@ require "cybertrain/generator/mailbox"
 
 ### 0.6.1 から：認証
 
-**`cybertrain generate authentication` はパッケージ cybertrain-authentication になりました**（[生成する](authentication.md#generating-it)）。認証がすでにあるアプリケーションは、何も変える必要がありません。生成されたコードはアプリケーションのもので、そのコードが呼ぶものは今もフレームワークにあります。そのため `cybertrain update` も、認証については何も加えません。
+**`cybertrain generate authentication` はパッケージ cybertrain-authentication になりました**（[生成する](authentication.md#generating-it)）。認証がすでにあるアプリケーションは、この移動のために変えるものはありません。生成されたコードはアプリケーションのもので、そのコードが呼ぶものは今もフレームワークにあります。そのため `cybertrain update` も、認証については何も加えません。
 
 ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
+
+`spin.toml` でこのパッケージが古いバージョンのアプリケーションは、このバージョンと一緒に `v0.1.2` に上げる必要があります。`spin.toml` に `ref = "v0.1.2"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
+
+古いジェネレーターが書いたコードはそのまま残り、このバージョンでは、アップロードされたファイルをパスワードとして受け取ることがあります。そのときのパスワードは、ファイルの名前とサイズを表すテキストで、他人が推測できます。ファイルを送れるのは、そのパスワードを設定する本人だけです。前と同じオプションで `cybertrain generate authentication` をもう一度実行し、表示されるコンサーン `Authentication` とコントローラーの差分を、まとめて適用してください。
 
 <!-- list: points -->
 - オプションは変わりません。パッケージがないと、コマンドは上の行を表示し、何も書き出さずに終了ステータス 1 で終わります。
@@ -284,9 +290,33 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **ブロックは、コントローラー自身として動きます。** クラスメソッドを名前だけで呼んでいるものは、`self.class.per_page` と書く必要があります。`{ |c| c.do_thing }` はこれまでどおり動きます。
 - **引数が一つの `rescue_from` のブロックは、コントローラーではなくエラーを受け取ります。** `{ |c, e| ... }` はこれまでどおり動きます。`with:` で指定したメソッドも、引数があればエラーを受け取ります。
 - コールバックを宣言するコンサーンの `class_methods` は、これまで何もしていませんでしたが、呼び出したコントローラーに宣言するようになりました。それでよいかを確かめてください。
-- これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、クラス本体の `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
+- これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、ブロックもメソッド名もない `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
 - `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?`、`verified_request?` を自分で定義することもできません。どこからも呼ばれないので、gen が拒否します。
 - `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
+
+### 0.6.1 から：アクションの応答
+
+`render`、`redirect_to`、`head`、`fresh_when`、`send_file` と URL ヘルパーは、Rails と同じものを取るようになりました（[応答する](requests.md#answering)）。移したあとに `cybertrain check` を実行してください。行を見てわかるものなら、次のうち別ホストへのリダイレクト、2 つ目の応答、全員を通してしまうガードを見つけます。ほかは自分で探してください。
+
+<!-- list: points -->
+- **別のホストへのリダイレクトは** `ActionController::Redirecting::UnsafeRedirectError` **を発生させます。** パスでも URL でもないテキストも同じです。決済ページのように、サイトの外へ出るつもりのリダイレクトには `allow_other_host: true` を付けてください。
+- **cybertrain-oauth を使うアプリケーションにもこのオプションが必要です。** ないと、サインインのたびに例外になります。その行はジェネレーターがアプリケーションに書いたものなので、手で加えてください。`app/controllers/oauth_controller.rb` で `authorize_url_for` を渡している `redirect_to` に、`status: :see_other` と並べて `allow_other_host: true` を書きます。
+- **2 つ目の応答は `AbstractController::DoubleRenderError` を発生させます。** これまでは 1 つ目を置き換えていました。1 つ目の後に `return` を書いてください。描画を済ませたアクションのために応答する `rescue_from` ハンドラーは、自分の `render` の前に `self.response_body = nil` と書きます。
+- **応答するメソッドは true を返します。** `render`、`redirect_to`、`head` などは、これまで nil を返していました。`require_admin` が `redirect_to` で終わっていると、`return unless require_admin` は、`require_admin` が追い返した相手に対しても先へ進むようになります。そのメソッドの最後を `false` にするか、`require_admin` の次の行に `return if performed?` と書いてください。`cybertrain check` が警告します（`answer-is-true`）。
+- **`render :name` と `render partial:` は、`respond_to` がなくてもリクエストのフォーマットに従います。** `show.html.erb` の隣に `show.json.erb` があると、JSON のリクエストに `render :show` は後者で応答します。これまではページでした。`formats: :html` と書けばページのままです。
+- **`render json:` の中の時刻は `2026-01-02T03:04:05.000Z` と書かれます。** Hash の中では、これまで `2026-01-02 03:04:05 UTC` でした。API の利用者に知らせてください。
+- **モデルに自分で書いた `as_json` が使われる場面が増えました。** フレームワークの `to_json`（`user.to_json`）と、`include:` の中のレコードでも使われます。これまではどちらもカラムを読んでいました。`as_json` が省くカラムに頼っていた API からは、そのカラムがなくなります。
+- **アクションとページの中の `*_url` は、`Cybertrain.url_root` を設定していなければリクエストのホストで始まります。** これまでは `http://localhost:3000` でした。このホストはクライアントが送ったものなので、本番では `Cybertrain.url_root` か `CYBERTRAIN_HOSTS` を設定してください。統合テストでのホストは `www.example.com` です。
+- **`redirect_back` は、ポートを見ずにホストを比べます。** 同じホストの別のポートの `Referer` にも従うようになりました。
+- **`/x.md` へのリクエストのフォーマットは `:md` です。** これまでは未知のフォーマットでした。
+- **`format.json { render plain: text }` は `application/json` として送られます。** ほかのフォーマットも同様です。これまでは `text/plain` でした。`format.xml` と `format.svg` では、クライアントが書いたものを `render xml:` や `render body:` に渡す前にエスケープしてください。
+- **`host:`、`protocol:`、`port:`、`only_path:`、`params:` は URL ヘルパーのオプションになりました。** これまではクエリに書かれていました。その名前のパラメーターが必要なら `params: { host: "x" }` と書いてください。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:`、`script_name:` は例外になります。
+- **String のキーはクエリのパラメーターです。** `posts_path("format" => "json")` は `/posts?format=json` です。これまでは `/posts.json` でした。`direct` と `resolve` のブロックや自分で書いたリゾルバーは、Symbol のキーを受け取ります。
+- **`render` の前に設定したステータスと Content-Type は残ります。** これまでは `render` が 200 と自分の型を書いていました。`head :no_content` は `Content-Type` を送りません。
+- **`response.headers` は Hash ではなくオブジェクトです。** Hash のように、大文字と小文字を区別せずに読み書きできます。Hash が必要なところでは `to_h` を呼んでください。
+- **レコードの ETag が一度だけ変わります。** クライアントは各ページを一度読み直します。`updated_at` をマイクロ秒まで数えるようになったためです。
+- **`type:` のない `send_data` は、型をファイル名から決めます。** これまでは `application/octet-stream` でした。`expires_in` の後の `fresh_when public: true` は、これまで private でしたが、public になりました。
+- gen は、どこからも呼ばれない `def default_url_options`、`response.content_type = :json`（`self.content_type = :json` と書いてください）、Rails に登録されていない `format.`、`response.stream` を拒否します。自分のヘルパーの名前としての `polymorphic_path`、`polymorphic_url` と、その `edit_`、`new_` の形も拒否します。
 
 ### 0.6.1 から：params、セッション、cookie、リクエスト
 
@@ -398,7 +428,7 @@ visible(articles)             # 報告されない
 - **一つのカラムの `select` のあとの `count` は、それが NULL の行を数えません。** `distinct` があれば異なる値の数です。以前はすべての行を数えました：それには `count(:all)` と書いてください。複数のカラムの `select` のあとの `distinct.count` は例外になります。`count(:all)` と書いてください。
 - **リレーションの `==` はレコードを比べます。** 別のリレーションや Array と、レコードとその並びを比べ、そのために読み込みます。以前は同じオブジェクトのときだけ true でした：それには `equal?` と書いてください。
 - **`a.or(b)` は、a が結合していないものを b が結合していると例外になります。** Rails と同じです。以前は、b の条件を結合なしのまま a の行に当てていました。結合は両方に書いてください。
-- **Hash や Array の中のレコードやリレーションは、`to_json` で例外になります**：`{ article: @article }.to_json`。`{ article: @article.as_json }` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
+- **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラムがあれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
 - **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。
 
@@ -694,7 +724,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

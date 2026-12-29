@@ -310,6 +310,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # What the form never sends: `user[password][]=...`, or a file, whose to_s
+  # names it and its size (a password anybody could work out). Blank here is
+  # no change of the password.
+  test "a list or a file in a field's place changes nothing" do
+    ann = users(:one)
+    sign_in_as ann
+    list = [NEW_PASSWORD]
+    file = fixture_file_upload("test/fixtures/users.yml", "text/plain")
+    patch "/account", params: { user: { current_password: "password", password: list, password_confirmation: list } }
+    assert_equal ann.password_digest, User.find(ann.id).password_digest
+    patch "/account", params: { user: { current_password: "password", password: file, password_confirmation: file } }
+    assert_equal ann.password_digest, User.find(ann.id).password_digest
+    patch "/account", params: { user: { current_password: "password", email_address: file } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "<li>Email address can&#39;t be blank</li>"
+    assert_equal "one@example.com", User.find(ann.id).email_address
+  end
+
   # users(:two) is not an admin, has no failed attempt and no lock.
   test "the form's fields are the only ones a change takes" do
     two = users(:two)

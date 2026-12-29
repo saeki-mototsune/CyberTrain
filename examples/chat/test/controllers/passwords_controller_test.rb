@@ -357,6 +357,17 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     assert Cybertrain::Password.verify?("password", User.find(users(:one).id).password_digest)
   end
 
+  test "a file in the password's place sets no password" do
+    # A file's to_s names it and its size: a password anybody could work out.
+    request_reset("one@example.com")
+    perform_enqueued_jobs
+    token = token_in(last_mail_link)
+    file = fixture_file_upload("test/fixtures/users.yml", "text/plain")
+    put "/passwords/#{token}", params: { password: file, password_confirmation: file }
+    assert_redirected_to "/passwords/#{token}/edit"
+    assert Cybertrain::Password.verify?("password", User.find(users(:one).id).password_digest)
+  end
+
   test "the mail is stored with the dictionary's subject" do
     with_config("test", NO_HOSTS, "https://shop.example/") do
       request_reset("one@example.com")

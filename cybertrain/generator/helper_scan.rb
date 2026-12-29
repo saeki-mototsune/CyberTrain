@@ -77,6 +77,9 @@ module Cybertrain
       # cybertrain/template/helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
+        record_name__render record_path__render records_html__render polymorphic_path__render action_path__routes request_base__routes polymorphic_path polymorphic_url
+        edit_polymorphic_path edit_polymorphic_url new_polymorphic_path new_polymorphic_url named_path__routes
+        whole_url__routes? action_route_path__routes polymorphic_action__render polymorphic_action_path__routes
         record_route current_cycle cycle excerpt fields_for fields_for_helper highlight link_to_condition link_to_if
         link_to_unless link_to_unless_current mail_to reset_cycle sanitize sanitize_helper simple_format
         strip_links strip_tags word_wrap simple_format_helper highlight_helper excerpt_helper word_wrap_helper

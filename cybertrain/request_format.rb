@@ -185,6 +185,7 @@ module Cybertrain
       when "csv" then :csv
       when "vcf" then :vcf
       when "vtt" then :vtt
+      when "md", "markdown" then :md
       when "png" then :png
       when "jpeg", "jpg" then :jpeg
       when "gif" then :gif

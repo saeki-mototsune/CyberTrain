@@ -458,7 +458,7 @@ about formats: [Formats and `respond_to`](requests.md#formats-and-respond_to).
 The generator is the package cybertrain-authentication. Add it, and run it:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 cybertrain db migrate    # creates the users and sessions tables
 ```

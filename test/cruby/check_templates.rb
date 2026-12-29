@@ -5,7 +5,7 @@ require_relative "support/check_app"
 # examples: each mistake is found once, at its place, and what only looks
 # like one is not found at all.
 
-CheckApp.leave_out "template-unassigned-ivar"
+CheckApp.leave_out "template-unassigned-ivar", "answered-twice"
 
 SHOW = "app/views/articles/show.html.erb"
 FORM = "app/views/comments/_form.html.erb"
@@ -174,12 +174,18 @@ test "render of another controller's template: there, and misspelled" do
   assert_equal [], app.repair.findings
 end
 
-test "render action: and template:, which it does not take" do
-  app = action("render action: :edit")
-  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: render has no keyword action:"], app.findings
+test "render action: and template:, there and misspelled" do
+  assert_silent action("render action: :edit")
+  assert_silent action('render template: "articles/edit", status: 422')
+  assert_silent action('render template: "nowhere"')
+  assert_silent action("render :edit, formats: [:json]")
+  app = action("render action: :edti")
+  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: no template \"edti\": " \
+                "app/views/articles/edti.html.erb does not exist"], app.findings
   assert_equal [], app.repair.findings
-  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: render has no keyword template:"],
-               action('render template: "articles/edit", status: 422').findings
+  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: no template \"articles/edti\": " \
+                "app/views/articles/edti.html.erb does not exist"],
+               action('render template: "articles/edti", status: 422').findings
 end
 
 test "layouts there are not: declared, and given to render" do
@@ -212,6 +218,20 @@ test "an action that only drops the session answers nothing" do
     text.sub("render :edit", "render :new").sub("  def edit\n", "  def edit\n    reset_session\n    logger.info(notice.to_s)\n")
   })
   assert_equal [["render-missing-template", "warning"]], severities(app)
+end
+
+test "a controller's partial of another format than HTML" do
+  json = { "app/views/articles/_summary.json.erb" => "<%# locals: (a:) %>{}\n" }
+  matched = "respond_to { |format| format.json { render partial: \"summary\", locals: { a: 1 } } }"
+  assert_silent action(matched, json)
+  assert_silent action(matched.sub("partial:", "collection: [1], as: :a, partial:").sub("a: 1", ""), json)
+  assert_equal ["template-strict-locals"], action(matched.sub("a: 1", "b: 1"), json).report.findings.map(&:rule)
+  # The request's format decides.
+  assert_silent action("render partial: \"summary\", locals: { a: 1 }", json)
+  missing = action(matched.sub("json", "html"), json)
+  assert_equal ["template-missing-partial"], missing.report.findings.map(&:rule)
+  missing = action(matched, "app/views/articles/_summary.xml.erb" => "<a/>\n")
+  assert_equal ["template-missing-partial"], missing.report.findings.map(&:rule)
 end
 
 test "templates that are there, in each format and by every way to name one" do
@@ -367,6 +387,14 @@ test "a framework helper misspelled" do
   app = show('<%= lnk_to "x", "/" %>')
   assert_equal ["link_to"], one(app).did_you_mean.first(1)
   assert_equal [], app.repair.findings
+end
+
+test "a view reads the types an add_flash_types line adds by their names" do
+  own = { "app/controllers/application_controller.rb" => ->(text) {
+    text.sub(/^class .*\n/) { |line| "#{line}  add_flash_types :warning\n" }
+  } }
+  assert_equal [], show("<%= warning %>", own).findings
+  assert_equal 1, show("<%= warnin %>", own).findings.size
 end
 
 test "methods that exist and are not a helper here" do

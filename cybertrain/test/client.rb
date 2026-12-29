@@ -1,5 +1,6 @@
 require "cybertrain/test"
 require "cybertrain/context"
+require "cybertrain/file_writer"
 require "cybertrain/http/request"
 require "cybertrain/http/response"
 require "cybertrain/http/query"
@@ -474,8 +475,20 @@ module Cybertrain
         ctx = Context.new(Request.new(method, "#{path}", head, body, @peer_address))
         @app.call(ctx)
         @response = ctx.response
+        Client.read_file_body(@response) unless method == "HEAD"
         store_cookies(@response)
         @response
+      end
+
+      # Gives the answer of a send_file that the Server would read while it
+      # sends it the file's bytes as its body.
+      # @api private
+      def self.read_file_body(response)
+        writer = response.body_writer
+        return nil if writer.nil? || writer.length__file < 0
+
+        response.body = writer.bytes__file
+        nil
       end
 
       # GETs the Location of the last response; an absolute URL is reduced

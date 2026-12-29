@@ -621,7 +621,8 @@ module Cybertrain
         encrypted_column? check_not_encrypted add_where_sql set_order add_order_sql set_limit set_offset to_sql rows count exists?
         delete_all first_row last_row page add_where_like pluck_str pluck_int pluck_float count_by count_by_sql
         sum_int sum_float increment update_all update_all_sql ids batch_rows pluck_rows aggregate_cell
-        order_or_id windowed? pick_row write_scope_sql select_sql json_names
+        order_or_id windowed? pick_row write_scope_sql select_sql json_names json_only__render own_json__render? own_to_json__render? to_json_of__render as_json_of__render json_unset__render?
+        json_options__render json_both__render takes_no_hash__render?
         set_having_sql pluck pick minimum_int minimum_float minimum_time maximum_int maximum_float maximum_time
         average sum_float_sql minimum_float_sql maximum_float_sql average_sql sum_int_by sum_float_by
         minimum_int_by minimum_float_by minimum_time_by maximum_int_by maximum_float_by maximum_time_by average_by
@@ -715,7 +716,7 @@ module Cybertrain
         ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
         skip__batch sole take take! third touch_all unwindow__find update update_columns__sql
         update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
-        add_dotted__where grouped_records__sql no_rows__sql? check_json_options
+        add_dotted__where grouped_records__sql no_rows__sql? check_json_state
         column_name__alias own_column__alias alias_attribute attr_readonly
         add_eager_load__copy add_includes__copy add_preload__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
         add_keyed__where association_inverse! association_primary__where preloaded_inverse__assoc? set_inverse__assoc

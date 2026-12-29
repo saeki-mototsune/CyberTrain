@@ -16,6 +16,11 @@ require "cybertrain/key"
 require "cybertrain/blob_store"
 require "cybertrain/file_url"
 require "cybertrain/rendering"
+require "cybertrain/render_options"
+require "cybertrain/render_json"
+require "cybertrain/redirect_target"
+require "cybertrain/response_headers"
+require "cybertrain/etag_key"
 require "cybertrain/http_cache"
 require "cybertrain/file_response"
 require "cybertrain/http_token"
@@ -59,6 +64,34 @@ module Cybertrain
   # raises.
   # @api public
   class InvalidAuthenticityToken < StandardError
+  end
+
+  # Raised by the second `render`, `redirect_to`, `head`, `send_data` or
+  # `stream` of one action, as in Rails, where it is
+  # `AbstractController::DoubleRenderError` (that name works here too). None
+  # of them ends the action: write `return` after the first. The answer is a
+  # 500.
+  # @api public
+  class DoubleRenderError < StandardError
+    # @param message [String, nil] nil for Rails' text
+    def initialize(message = nil)
+      super(message.nil? ? DoubleRenderError.default_text : message.to_s)
+    end
+
+    # @api private
+    def self.default_text
+      "Render and/or redirect were called multiple times in this action. Please note that you may only call render " \
+        "OR redirect, and at most once per action. Also note that neither redirect nor render terminate execution of " \
+        "the action, so if you want to exit an action after redirecting, you need to do something like " \
+        "\"redirect_to(...); return\"."
+    end
+  end
+
+  # Raised by {Controller#send_file} for a path that is no file or cannot be
+  # read, as in Rails, where it is `ActionController::MissingFile` (that name
+  # works too).
+  # @api public
+  class MissingFile < StandardError
   end
 
   # Rails' `ActionController::TooManyRequests`: a `rate_limit` was reached.
@@ -120,7 +153,7 @@ module Cybertrain
   #   as its argument and calls its public methods only, and a lambda is not
   #   taken.
   # - `render` and `redirect_to` do not end the action, and a second one
-  #   replaces the first; `return` after them when more code follows.
+  #   raises {DoubleRenderError}; `return` after them when more code follows.
   # - Every controller also has the route helpers (`article_path(...)`,
   #   see {Gen::UrlHelpers}).
   #
@@ -137,6 +170,12 @@ module Cybertrain
     # all kinds, in the order written.
     CALLBACKS = {}
     RESCUES = {}     # class name => Array<RescueHandler>
+    # class name => the methods its etag lines name.
+    ETAGGERS = { "" => Array.new(0) { :a } }
+    ETAGGERS.delete("")
+    # class name => the names its add_flash_types lines give.
+    FLASH_TYPES = { "" => Array.new(0) { "" } }
+    FLASH_TYPES.delete("")
     # class name => its content_security_policy (a typed seed, emptied:
     # NOTES rule 9).
     CSP_POLICIES = { "" => ContentSecurityPolicy.new }
@@ -192,16 +231,31 @@ module Cybertrain
     # mix is. (test/controller_status.rb)
     DEFAULT_STATUS = [200, :ok][0]
     DEFAULT_REDIRECT_STATUS = [302, :found][0]
-    # The `etag:` and `last_modified:` default of {#fresh_when} and {#stale?},
-    # nil, boxed like DEFAULT_STATUS: the validators are a String, a Model
-    # or a Time, and one call site passing a Model and another a String
-    # must both reach a parameter that can hold either. The seed Model is
-    # never read.
-    DEFAULT_VALIDATOR = [nil, "", Model.new, Time.at(0)][0]
-    # render's `layout:` default, `true` (the controller's layout), boxed
-    # the same way: one call site passing `false` and another a String must
-    # both reach a parameter that can hold either.
-    DEFAULT_LAYOUT = [true, ""][0]
+    # The default of what {#fresh_when} and {#stale?} take, nil, boxed like
+    # DEFAULT_STATUS: the validators are a String, a record, a list or a
+    # Time, and one call site passing a Model and another a String must both
+    # reach a parameter that can hold either. The seed Model is never read.
+    DEFAULT_VALIDATOR = [nil, "", Model.new, Time.at(0), [""], false][0]
+    # The `cache_control:` of {#fresh_when} and the options of {#expires_in}
+    # when there are none, seeded as NO_HEADERS is.
+    NO_DIRECTIVES = { "" => [nil, 0, true, "", [""]][0], public: true }
+    NO_DIRECTIVES.clear
+    # The `last_modified:` of {#http_cache_forever}, as in Rails.
+    FOREVER_SINCE = Time.at(1_293_840_000).utc
+    # 100 years, as Rails counts them.
+    FOREVER = 3_155_695_200
+    # The status of {#render} when none is given, boxed like DEFAULT_STATUS:
+    # the response keeps the one it has (`self.status = 404`), else 200.
+    SAME_STATUS = [nil, 200, :ok][0]
+
+    # The `disposition:` of {#send_file} and {#send_data}, boxed like
+    # DEFAULT_STATUS: `:inline` and `"inline"` are both written.
+    DEFAULT_DISPOSITION = ["attachment", :attachment, nil][0]
+
+    # {#head}'s options when it gets none, seeded with the kinds of keys and
+    # values they have (NOTES rule 9).
+    NO_HEADERS = { "" => [nil, "", 0][0], location: "" }
+    NO_HEADERS.clear
 
     HTML_CONTENT_TYPE = "text/html; charset=utf-8"
     # The `if:` and `unless:` default of the callback declarations, which
@@ -1047,11 +1101,14 @@ module Cybertrain
     RESCUE_NAMES = {
       "ActionController::BadRequest" => QueryInvalid.name.to_s,
       "ActionController::InvalidAuthenticityToken" => "Cybertrain::InvalidAuthenticityToken",
+      "ActionController::MissingFile" => "Cybertrain::MissingFile",
       "ActionController::ParameterMissing" => Params::ParameterMissing.name.to_s,
       "ActionController::RoutingError" => "Cybertrain::RoutingError",
       "ActionController::TooManyRequests" => "Cybertrain::TooManyRequests",
       "ActionController::UnfilteredParameters" => Params::UnfilteredParameters.name.to_s,
       "ActionController::UnknownFormat" => "Cybertrain::UnknownFormat",
+      "ActionController::Redirecting::UnsafeRedirectError" => "Cybertrain::UnsafeRedirectError",
+      "AbstractController::DoubleRenderError" => "Cybertrain::DoubleRenderError",
       "ActiveModel::ForbiddenAttributesError" => "Cybertrain::ForbiddenAttributesError"
     }
 
@@ -1325,17 +1382,21 @@ module Cybertrain
     end
 
     # The Content-Type that `type:` or `content_type:` gives: a Symbol names
-    # a MIME type, as in Rails, anything else is its text.
+    # a MIME type, as in Rails, anything else is its text. HTML and plain
+    # text get their charset, or a browser would guess one; not from
+    # {#send_data} (`charset` false).
     # @raise [ArgumentError] for a Symbol that names none
     # @api private
-    def self.mime_text(value)
+    def self.mime_text(value, charset = true)
       case value
       when Symbol
+        return Request.mime_type(value) if charset && (value == :html || value == :text)
+
         found = MimeType.string_of(value)
         raise ArgumentError, "unknown MIME type #{value.inspect}" if found.empty?
 
-        found
-      else value.to_s
+        "#{found}"
+      else "#{value}"
       end
     end
 
@@ -1486,6 +1547,8 @@ module Cybertrain
       # The format a respond_to declaration matched (:none outside one):
       # what a `render :x` in its block and the implicit render use.
       @respond_format = :none
+      @respond_typed = false
+      @lasting_urls = false
     end
 
     # Runs the before callbacks (stopping as soon as one renders or
@@ -1718,7 +1781,7 @@ module Cybertrain
       env = view_env(Rendering.stringify_locals(locals))
       helpers = Views.helpers_builder.call(self)
       body = Rendering.page_body(self.class.name, controller_path, name, env, helpers, layout, format)
-      send_rendered(body, format == :html ? HTML_CONTENT_TYPE : Request.mime_type(format))
+      answer__render(body, format == :html ? HTML_CONTENT_TYPE : Request.mime_type(format))
     end
 
     # Answers by the request's format ({Request#format}): the block gets a
@@ -1744,6 +1807,17 @@ module Cybertrain
     # template of the format that matched (`x.json.erb` in `format.json`),
     # and when the block renders nothing the implicit render does too.
     #
+    # A `render plain:`, `json:` or the like in the block of `format.pdf`,
+    # `format.json` and the others is sent with the type of that format, as in
+    # Rails, but for `format.html` and `format.turbo_stream`: there the text
+    # keeps its own type, so that plain text never becomes HTML. For the same
+    # reason, and other than in Rails, `render plain:` stays `text/plain` in
+    # `format.xml`, `format.svg`, `format.rss` and `format.atom`, whose text a
+    # browser may run a script of: write `render xml:` or `render body:` there
+    # for text that is such a document.
+    #
+    # `respond_to :html, :json` is the same as declaring each without a block.
+    #
     # That HTML fallback runs the whole block a second time, now for
     # `:html`: no declaration's block ran in the first pass, but any other
     # statement in the block (outside a `format.x`) runs twice, so keep
@@ -1758,69 +1832,102 @@ module Cybertrain
     #       format.turbo_stream
     #     end
     #   end
+    # @param mimes [Array<Symbol>] the formats, instead of a block
     # @yieldparam format [FormatCollector]
-    # @return [nil]
+    # @return [Boolean] whether it answered
+    # @raise [ArgumentError] for formats and a block both, or a format that
+    #   is not registered
     # @raise [Template::MissingTemplate] when a declaration without a block
     #   matches and the action has no template for that format
     # @api public
-    def respond_to(&block)
+    def respond_to(*mimes, &block)
+      raise ArgumentError, "respond_to takes either types or a block, never both" if !mimes.empty? && !block.nil?
+      raise ArgumentError, "respond_to takes types or a block" if mimes.empty? && block.nil?
+
       # Set before the block runs: a matching declaration's block runs
       # inside block.call, and its `render :x` reads it.
       @respond_format = @request.format_symbol__request
-      collector = FormatCollector.new(@respond_format)
-      block.call(collector)
+      @respond_typed = @response.content_type.nil?
+      collector = FormatCollector.new(@respond_format, @response)
+      block.nil? ? collector.any(*mimes) : block.call(collector)
       if collector.matched_format == :none && Rendering.accepts_html?(@request)
         # Nothing ran in the first pass, so running the block again for
         # :html runs at most one declaration's block.
         @respond_format = :html
-        collector = FormatCollector.new(:html)
-        block.call(collector)
+        collector = FormatCollector.new(:html, @response)
+        block.nil? ? collector.any(*mimes) : block.call(collector)
       end
       matched = collector.matched_format
       @respond_format = matched
       if matched == :none
         head_not_acceptable
       elsif collector.matched_without_block?
+        once_only__render!
         render_template(@action_name, format: matched)
       end
-      nil
+      @response.performed?
     end
 
-    # Renders the response from a template, text, HTML, JSON, a partial or
-    # Turbo Stream elements: exactly one of template, `plain:`, `html:`,
-    # `json:`, `partial:` or `turbo_stream:`.
+    # The `respond_to :json` of the responders gem in a class body, which
+    # Rails has not either.
+    # @raise [ArgumentError] always
+    # @api public
+    def self.respond_to(*mimes)
+      raise ArgumentError, "respond_to #{mimes.map(&:inspect).join(", ")} belongs in the action: " \
+                           "respond_to { |format| format.#{mimes.empty? ? "json" : mimes[0]} { render json: ... } }"
+    end
+
+    # Renders the response: a template, a partial, text, HTML, JSON or Turbo
+    # Stream elements, one of them. With none, the action's own template.
     #
-    # An action that renders nothing renders its own template
+    # An action that renders nothing renders its own template too
     # (`app/views/<controller_path>/<action>.html.erb`) in the layout, or
     # for another request format `<action>.<format>.erb` without one
     # (`create.turbo_stream.erb`), else answers `406 Not Acceptable`; see
     # {#respond_to} to answer each format differently.
     #
-    # - `template`: `app/views/<controller_path>/<template>.html.erb`, always
-    #   this controller's directory, inside the controller's layout
+    # - `name`, `action:`, `template:`: `app/views/<controller_path>/<name>.html.erb`,
+    #   or the template of another directory when the name has a `/`
+    #   (`"sessions/new"`), inside the controller's layout
     #   ({#controller_layout}: `app/views/layouts/application.html.erb`
     #   unless a `layout` line chooses another), when it exists. `layout:
     #   "admin"` (or `"layouts/admin"`) uses
     #   `app/views/layouts/admin.html.erb` instead, and raises
     #   `Cybertrain::MissingTemplate` when that layout does not exist;
-    #   `layout: false` none. Inside a {#respond_to} declaration for another format
-    #   (`format.json { render :show }`) it is `<template>.<format>.erb`
-    #   (`show.json.erb`), never in a layout.
-    # - `plain:` the String, or another value's `to_s`, as `text/plain`.
-    # - `html:` as `text/html`; a {SafeString} is sent as it is, the text of
-    #   anything else is escaped.
-    # - `json:` as `application/json`; a String is sent as it is (taken to be
-    #   JSON already), anything else goes through `JSON.generate`. For a
-    #   record, pass {Model#as_json} or {Model#to_json}.
+    #   `layout: false` (or nil) none. `formats: :json` renders
+    #   `<name>.json.erb`, never in a layout; so does a {#respond_to}
+    #   declaration for that format, and a request for it when the template
+    #   exists.
+    # - a record, or a list or a relation of them: the partial of each
+    #   (`posts/_post.html.erb`), with `locals:`, `as:` and
+    #   `spacer_template:` too.
     # - `partial:` `_<name>.html.erb` (`"form"` in this controller's
-    #   directory, `"comments/comment"` in another), never in a layout.
+    #   directory, `"comments/comment"` in another), never in a layout. With
+    #   `collection:` once for each item, as the local named by `as:` (the
+    #   partial's name by default), with `spacer_template:` between them;
+    #   with `object:` once, for that object. A partial has a format as a
+    #   template has: `formats: :json` renders `_<name>.json.erb`.
+    # - `plain:` the String, or another value's `to_s`, as `text/plain`;
+    #   `body:` the same.
+    # - `html:` as `text/html`; a {SafeString} is sent as it is, the text of
+    #   anything else is escaped. With `layout:` it goes into that layout.
+    # - `json:` as `application/json`; a String is sent as it is (taken to be
+    #   JSON already). A record is its {Model#as_json}, a relation or a list
+    #   the JSON of each, a record's errors `{"title": ["can't be blank"]}`,
+    #   also inside a Hash. `only:`, `except:`, `methods:` and `include:` are
+    #   as_json's, `root:` puts each record under a key.
+    # - `xml:` and `js:` a String, as `application/xml` and `text/javascript`.
     # - `turbo_stream:` a `<turbo-stream>` element (`turbo_stream`, of the
     #   package cybertrain-hotwire, builds them) or an Array of them, joined, as
     #   `text/vnd.turbo-stream.html`, never in a layout. A plain String is
     #   refused: build the elements with `turbo_stream`.
     #
-    # It does not end the action: a later `render` or `redirect_to`
-    # replaces it.
+    # A content type set before (`response.content_type = "text/csv"`) stays,
+    # but for `html:`; so does a status when `status:` is not given.
+    #
+    # It does not end the action: `return` after it (or `and return`) when
+    # more code follows. A later `render`, `redirect_to` or {#head} raises
+    # {DoubleRenderError}.
     #
     # When the request's format came from its Accept header (no extension),
     # it adds `Vary: Accept`, as Rails' `render` does; code that runs after
@@ -1830,71 +1937,148 @@ module Cybertrain
     #   render :new, status: :unprocessable_entity
     #   render plain: "Not Found", status: :not_found
     #   render :show, layout: "print"
-    #   render json: { ok: true }, status: :created
-    #   render json: @article.to_json
+    #   render @comments
+    #   render json: @article, only: [:id, :title], status: :created, location: @article
+    #   render json: { errors: @article.errors }, status: :unprocessable_entity
     #   render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: "3")]
     #   render "sessions/new", status: :unauthorized
-    # @param template [Symbol, String, nil] an action's template, `:new`, or
-    #   one of another controller's directory, `"sessions/new"`
-    # @param plain [String, nil]
-    # @param html [String, SafeString, nil]
-    # @param json [Object, nil]
-    # @param partial [String, nil]
-    # @param turbo_stream [SafeString, Array<SafeString>, nil]
-    # @param status [Integer, Symbol] see {STATUS_SYMBOLS}; 200 by default
+    # @param name [Symbol, String, Model, Relation, Array<Model>, nil] a
+    #   template, `:new` or `"sessions/new"`, or the records whose partials to
+    #   render
+    # @param action [Symbol, String] a template of this controller
+    # @param template [String] a template by its path below app/views
+    # @param plain [Object]
+    # @param html [String, SafeString]
+    # @param json [Object]
+    # @param partial [String, Model, Relation]
+    # @param xml [String]
+    # @param js [String]
+    # @param body [String]
+    # @param turbo_stream [SafeString, Array<SafeString>]
+    # @param status [Integer, Symbol, nil] see {STATUS_SYMBOLS}; the
+    #   response's own by default, 200 unless it was set
     # @param content_type [String, Symbol, nil] replaces the content type;
     #   `:csv` is `text/csv`
+    # @param location [String, Model, Array, nil] the Location header: a URL
+    #   or a path as it is, a record's own URL
     # @param locals [Hash{Symbol => Object}] extra template variables
-    # @param layout [Boolean, String] `true` (the default): the
-    #   controller's layout; `false`: none; `"x"`: `layouts/x`
-    # @return [nil]
-    # @raise [ArgumentError] when not exactly one of template, `plain:`,
-    #   `html:`, `json:`, `partial:`, `turbo_stream:` is given, or the
-    #   status is unknown
+    # @param layout [Boolean, String, nil] `true` (the default): the
+    #   controller's layout; `false` or nil: none; `"x"`: `layouts/x`
+    # @param formats [Symbol, Array<Symbol>, nil] the first that has the
+    #   template
+    # @param collection [Array, Relation, nil]
+    # @param as [Symbol, String, nil]
+    # @param object [Object]
+    # @param spacer_template [String, nil]
+    # @param only [Array<Symbol>, Symbol, nil]
+    # @param except [Array<Symbol>, Symbol, nil]
+    # @param methods [Array<Symbol>, Symbol, nil]
+    # @param include [Symbol, Array, Hash, nil]
+    # @param root [Boolean, String, Symbol, nil] `true`: the model's name
+    # @param inline [Object] refused, as are `file:`, `variants:`,
+    #   `callback:` and `nothing:`; the message says what to write
+    # @return [true] so that `render ... and return` returns
+    # @raise [DoubleRenderError] when the action has answered already
+    # @raise [ArgumentError] when more than one thing to render is given, or
+    #   the status or a format is unknown
     # @raise [Template::MissingTemplate] when the template does not exist
     # @api public
-    def render(template = nil, plain: nil, html: nil, json: nil, status: DEFAULT_STATUS, content_type: nil,
-               partial: nil, locals: {}, layout: DEFAULT_LAYOUT, turbo_stream: nil)
-      given = 0
-      given += 1 unless template.nil?
-      given += 1 unless plain.nil?
-      given += 1 unless html.nil?
-      given += 1 unless json.nil?
-      given += 1 unless partial.nil?
-      given += 1 unless turbo_stream.nil?
-      if given != 1
-        raise ArgumentError, "render needs exactly one of template, plain:, html:, json:, partial:, turbo_stream:"
-      end
-
-      @response.status = Controller.status_code(status)
-      if !turbo_stream.nil?
-        @response.body = Rendering.turbo_stream_text(turbo_stream)
-        @response.content_type = Request.mime_type(:turbo_stream)
-      elsif !plain.nil?
-        @response.body = plain.to_s
-        @response.content_type = "text/plain; charset=utf-8"
-      elsif !html.nil?
-        @response.body = Html.out(html)
-        @response.content_type = HTML_CONTENT_TYPE
-      elsif !json.nil?
-        @response.body = Rendering.json_text(json)
-        @response.content_type = "application/json; charset=utf-8"
-      elsif !partial.nil?
-        render_partial(Key.string_of(partial), locals)
-      else
-        chosen = ""
-        if layout == true
-          chosen = controller_layout(@action_name)
-        elsif layout != false
-          chosen = Rendering.layout_named(Key.string_of(layout))
+    def render(name = nil, action: RenderOptions::NONE, template: RenderOptions::NONE, plain: RenderOptions::NONE,
+               html: RenderOptions::NONE, json: RenderOptions::NONE, partial: RenderOptions::NONE,
+               xml: RenderOptions::NONE, js: RenderOptions::NONE, body: RenderOptions::NONE,
+               turbo_stream: RenderOptions::NONE, status: SAME_STATUS, content_type: nil,
+               location: RenderOptions::UNSET, locals: {}, layout: RenderOptions::NONE,
+               formats: RenderOptions::UNSET, collection: RenderOptions::NONE, as: RenderOptions::UNSET,
+               object: RenderOptions::NONE, spacer_template: RenderOptions::UNSET, only: RenderOptions::UNSET,
+               except: RenderOptions::UNSET, methods: RenderOptions::UNSET, include: RenderOptions::UNSET,
+               root: RenderOptions::UNSET, inline: RenderOptions::NONE, file: RenderOptions::NONE,
+               variants: RenderOptions::NONE, callback: RenderOptions::NONE, nothing: RenderOptions::NONE)
+      once_only__render!
+      RenderOptions.refuse("inline", inline)
+      RenderOptions.refuse("file", file)
+      RenderOptions.refuse("variants", variants)
+      RenderOptions.refuse("callback", callback)
+      RenderOptions.refuse("nothing", nothing)
+      chosen = RenderOptions.new
+      chosen.first_argument(name)
+      chosen.option(:template, action, "action")
+      chosen.option(:path, template, "template")
+      chosen.option(:partial, partial, "partial")
+      chosen.option(:plain, plain, "plain")
+      chosen.option(:html, html, "html")
+      chosen.option(:json, json, "json")
+      chosen.option(:xml, xml, "xml")
+      chosen.option(:js, js, "js")
+      chosen.option(:body, body, "body")
+      chosen.option(:turbo_stream, turbo_stream, "turbo_stream")
+      chosen.one_only!
+      chosen.formats = formats
+      code = status.nil? ? @response.status : Controller.status_code(status)
+      where = location.nil? ? "" : location_text__render(location)
+      @response.location = where unless where.empty?
+      @response.status = code
+      type = content_type.nil? ? "" : Controller.mime_text(content_type)
+      value = chosen.render_value
+      case chosen.render_kind
+      when :json
+        options = nil
+        unless only.nil? && except.nil? && methods.nil? && include.nil? && root.nil?
+          options = JsonOptions.new(only, except, methods, include, root)
         end
-        wanted = @respond_format == :none ? :html : @respond_format
-        render_template(Key.string_of(template), locals, layout: chosen, format: wanted)
+        answer__render(RenderJson.json_text(value, options), "application/json; charset=utf-8")
+      when :plain, :body
+        chosen.no_layout!(layout)
+        # Plain text is no XML, whatever format.xml set (#respond_to).
+        plain = chosen.render_kind == :plain && @respond_typed && FormatCollector.scripted__respond?(@respond_format)
+        typed = plain ? FormatCollector.type_of__respond(@respond_format) : ""
+        @response.drop_header("Content-Type") if plain && @response.content_type == typed
+        answer__render("#{value}", "text/plain; charset=utf-8")
+      when :html
+        text = html_in_layout__render(value, layout)
+        # `html:` is HTML whatever type was set before, as in Rails.
+        @response.content_type = HTML_CONTENT_TYPE
+        answer__render(text, HTML_CONTENT_TYPE)
+      when :partial
+        chosen.no_layout!(layout)
+        chosen.collection = collection
+        chosen.object = object
+        chosen.local_name = as
+        chosen.spacer = spacer_template
+        chosen.partial_given!
+        partial_answer__render(chosen, locals)
+      when :turbo_stream
+        answer__render(Rendering.turbo_stream_text(value), Request.mime_type(:turbo_stream))
+      when :xml then answer__render(RenderOptions.text_only("xml", value), "application/xml; charset=utf-8")
+      when :js then answer__render(RenderOptions.text_only("js", value), "text/javascript; charset=utf-8")
+      else
+        named = chosen.template_name(@action_name)
+        format = Rendering.named_format(controller_path, named, false, chosen.render_formats, @respond_format, @request)
+        render_template(named, locals, layout: layout_for__render(layout), format: format)
       end
-      @response.content_type = Controller.mime_text(content_type) unless content_type.nil?
-      HttpCache.add_vary_accept(@request, @response)
-      @response.performed!
-      nil
+      # After the body, so that a render that failed leaves no type behind.
+      @response.content_type = type unless type.empty?
+      true
+    end
+
+    # What {#render} would send, as a String, for the same arguments. Nothing
+    # is sent and the response stays as it is, so the action may still render.
+    # @example
+    #   html = render_to_string(partial: "messages/message", locals: { message: @message })
+    # @param name [Symbol, String, Model, Relation, Array<Model>, nil]
+    # @param options [Hash{Symbol => Object}] {#render}'s
+    # @return [String]
+    # @api public
+    def render_to_string(name = nil, **options)
+      kept = @response
+      text = ""
+      begin
+        @response = Response.new
+        render(name, **options)
+        text = @response.body.to_s
+      ensure
+        @response = kept
+      end
+      text
     end
 
     # The partial `name` rendered as `render partial:` renders it (found in
@@ -1904,13 +2088,14 @@ module Cybertrain
     # `turbo_stream` builder wraps.
     # @param name [String]
     # @param locals [Hash{Symbol => Object}]
+    # @param format [Symbol] `:json` for `_<name>.json.erb`
     # @return [String]
     # @raise [MissingTemplate] when no views are configured
     # @api private
-    def partial_body(name, locals)
+    def partial_body(name, locals, format = :html)
       given = Rendering.stringify_locals(locals)
       helpers = Views.helpers_builder.call(self)
-      Rendering.partial_html(self.class.name, controller_path, name, given, view_env(given), helpers)
+      Rendering.partial_html(self.class.name, controller_path, name, given, view_env(given), helpers, format)
     end
 
     # The layout `render layout: name` names (`Rendering.layout_named`);
@@ -1922,28 +2107,216 @@ module Cybertrain
       Rendering.layout_named(name)
     end
 
-    # Answers with a redirect (302 by default) to a URL String: build it with
-    # a route helper. After a form submission use `status: :see_other`
-    # (303), as the scaffold does, so the browser follows with a GET. It
-    # does not end the action. To show a message on the next page, set
-    # {#flash} first.
+    # Answers with a redirect (302 by default) and an empty body. After a form
+    # submission use `status: :see_other` (303), as the scaffold does, so
+    # that the browser follows with a GET. It does not end the action:
+    # `return` after it (or `and return`) when more code follows.
+    #
+    # `location` is where to go:
+    #
+    # - a path or a URL, as the route helpers write them;
+    # - a record, or a list as {#url_for} takes it: `@post`, `[:admin, @post]`;
+    # - an action: `action: :show, id: 1`, `{ controller: "posts" }`; when
+    #   options follow it, write its braces;
+    # - a Proc written in the action, which answers one of these.
+    #
+    # Only this application's own host is taken: a URL on another one raises
+    # {UnsafeRedirectError} unless `allow_other_host: true` says that it is
+    # meant, so `redirect_to params[:return_to]` leads nobody away. Never
+    # write that option for an address the client gave; {#url_from} and
+    # {#safe_redirect_path} choose a fallback instead of raising. Text that is
+    # neither a path (`/...`), a query (`?...`) nor a URL raises too. The port
+    # is not compared, as in Rails; the host of a {Cybertrain.url_root} the
+    # application set counts as its own.
     # @example
-    #   flash[:notice] = "Article was successfully created."
-    #   redirect_to article_path(@article), status: :see_other
-    # @param location [String] a path or URL (a record is not accepted)
-    # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
-    # @return [nil]
-    # @raise [ArgumentError] when the location is no String (nil, a list a
-    #   client sent as `?to[]=x`) or holds a CR or LF
+    #   redirect_to @article, notice: "Article was successfully created.", status: :see_other
+    #   redirect_to articles_path, flash: { error: "Not found" }
+    #   redirect_to({ action: :index }, alert: "Try again")
+    #   redirect_to "https://pay.example/#{@order.token}", allow_other_host: true
+    # @param location [String, Model, Array, Hash, Symbol, Proc]
+    # @param options [Hash{Symbol => Object}] `status:` (see {STATUS_SYMBOLS}),
+    #   `allow_other_host:`, `notice:`, `alert:`, `flash:` a Hash of messages,
+    #   and the names {.add_flash_types} added
+    # @return [true] so that `redirect_to ... and return` returns
+    # @raise [DoubleRenderError] when the action has answered already
+    # @raise [UnsafeRedirectError] for another host, or no address at all
+    # @raise [ArgumentError] when the location is nil, a list or a level of
+    #   the request's parameters, or an option is unknown
     # @api public
-    def redirect_to(location, status: DEFAULT_REDIRECT_STATUS)
-      unless location.is_a?(String)
-        given = location.is_a?(Array) ? "Array" : location.class.name
-        message = "redirect_to takes a path or a URL as a String, got #{given}: build one with a route helper"
-        raise ArgumentError, message
+    def redirect_to(location = RenderOptions::UNSET, options = RedirectOptions::NONE)
+      once_only__render!
+      given = RedirectOptions.new(options, Controller.flash_types__redirect(self.class))
+      status = Controller.status_of_action__redirect(location)
+      status = given.redirect_status_given if status.nil?
+      code = Controller.status_code(status.nil? ? DEFAULT_REDIRECT_STATUS : status)
+      where = RedirectTarget.location_for(redirect_text__redirect(location), @request.host, given.allows_other_host)
+      given.write_flash(flash)
+      @response.redirect(where, code)
+      true
+    end
+
+    # Names of messages that {#redirect_to} takes as options, beside `notice:`
+    # and `alert:`, in this controller and those below it. A view reads one by
+    # its name (`<%= warning %>`) or as `flash[:warning]`, an action as
+    # `flash[:warning]`.
+    # @example
+    #   class ApplicationController < Cybertrain::Controller
+    #     add_flash_types :warning
+    #   end
+    #
+    #   redirect_to articles_path, warning: "The article is empty"
+    # @param types [Array<Symbol>]
+    # @return [nil]
+    # @api public
+    def self.add_flash_types(*types)
+      own = (FLASH_TYPES[self.name] ||= Array.new(0) { "" })
+      types.each do |type|
+        name = Key.string_of(type)
+        own << name unless own.include?(name)
       end
-      @response.redirect(location, Controller.status_code(status))
       nil
+    end
+
+    # The names of klass and of its parents.
+    # @api private
+    def self.flash_types__redirect(klass)
+      names = Array.new(0) { "" }
+      return names if FLASH_TYPES.empty?
+
+      Controller.lineage(klass).each { |name| (FLASH_TYPES[name] || []).each { |type| names << type } }
+      names
+    end
+
+    # Whether add_flash_types added the name here, for the view's helpers.
+    # @api private
+    def flash_type__redirect?(name)
+      Controller.flash_types__redirect(self.class).include?(name)
+    end
+
+    # `redirect_to action: :index, status: 303`: the status of a call that has
+    # one Hash alone, as in Rails.
+    # @api private
+    def self.status_of_action__redirect(location)
+      case location
+      when Hash then location[:status]
+      end
+    end
+
+    # The address of an action, a record or a route, as Rails' `url_for` in a
+    # controller: the scheme and the host included, {Cybertrain.url_root} when
+    # the application set it, else the request's own.
+    #
+    # A Hash names an action by `action:` and `controller:`, each the
+    # request's own when left out, and its segments; one left out is that of
+    # the request's path. What is no segment goes into the query. It takes
+    # `only_path: true`, `host:`, `protocol:`, `port:`, `anchor:`, `format:`
+    # and `params:` too, by Symbols alone: a text key may be the request's,
+    # which chooses no host, so `"host"` is a parameter like any other (Rails
+    # takes it for the host).
+    # @example
+    #   url_for(@article)                             # => "https://example.com/articles/3"
+    #   url_for(action: :index, page: 2)              # => "https://example.com/articles?page=2"
+    #   url_for(action: :edit, only_path: true)       # => "/articles/3/edit"
+    # @param target [Hash, Model, Array, Symbol, String, nil] text is taken
+    #   for an address already; nil is the page itself
+    # @return [String]
+    # @raise [ArgumentError] when no route goes there
+    # @api public
+    def url_for(target = RenderOptions::UNSET)
+      case target
+      when String, SafeString then "#{target}"
+      when Hash then Cybertrain::Gen.full_url__routes(url_base__routes, action_path__redirect(target, ""), target)
+      else Cybertrain::Gen.full_url__routes(url_base__routes, address_path__redirect(target), RedirectOptions::NONE)
+      end
+    end
+
+    # The path of a record, of a list of records and namespaces, or of the
+    # route a Symbol names, as Rails' `polymorphic_path`.
+    # `action: :edit`, or {#edit_polymorphic_path}, is the route with that
+    # word in front.
+    # @example
+    #   polymorphic_path([:admin, @article], format: :json)   # => "/admin/articles/3.json"
+    # @param target [Model, Array, Symbol]
+    # @param options [Hash{Symbol => Object}] a path helper's
+    # @return [String]
+    # @api public
+    def polymorphic_path(target, options = RedirectOptions::NONE)
+      Views.helpers_builder.call(self).polymorphic_path__render(target, options)
+    end
+
+    # {#polymorphic_path} with the scheme and the host.
+    # @return [String]
+    # @api public
+    def polymorphic_url(target, options = RedirectOptions::NONE)
+      Cybertrain::Gen.full_url__routes(url_base__routes, polymorphic_path(target, options), options)
+    end
+
+    # The path of the page to edit a record, as Rails' `edit_polymorphic_path`.
+    # @example
+    #   edit_polymorphic_path([:admin, @article])   # => "/admin/articles/3/edit"
+    # @return [String]
+    # @api public
+    def edit_polymorphic_path(target, options = RedirectOptions::NONE)
+      Views.helpers_builder.call(self).polymorphic_action__render(target, "edit", options)
+    end
+
+    # {#edit_polymorphic_path} with the scheme and the host.
+    # @return [String]
+    # @api public
+    def edit_polymorphic_url(target, options = RedirectOptions::NONE)
+      Cybertrain::Gen.full_url__routes(url_base__routes, edit_polymorphic_path(target, options), options)
+    end
+
+    # The path of the page for a new record, as Rails' `new_polymorphic_path`.
+    # @example
+    #   new_polymorphic_path([@article, :comment])   # => "/articles/3/comments/new"
+    # @return [String]
+    # @api public
+    def new_polymorphic_path(target, options = RedirectOptions::NONE)
+      Views.helpers_builder.call(self).polymorphic_action__render(target, "new", options)
+    end
+
+    # {#new_polymorphic_path} with the scheme and the host.
+    # @return [String]
+    # @api public
+    def new_polymorphic_url(target, options = RedirectOptions::NONE)
+      Cybertrain::Gen.full_url__routes(url_base__routes, new_polymorphic_path(target, options), options)
+    end
+
+    # `location` when {#redirect_to} would take it, nil otherwise: a path of
+    # this site, or a URL on the request's host.
+    # @example
+    #   redirect_to url_from(params[:return_to]) || root_path
+    # @param location [String, nil] anything else, such as a list the client
+    #   sent, is nil
+    # @return [String, nil]
+    # @api public
+    def url_from(location)
+      return nil unless location.is_a?(String)
+
+      text = "#{location}"
+      return nil if text.empty? || !RedirectTarget.internal?(text, @request.host)
+
+      text
+    end
+
+    # What a `*_url` of this request starts with. A Host header that is no
+    # plain name (`example.com/@other`) is not taken.
+    # @api private
+    def url_base__routes
+      host = @request.host
+      return Cybertrain.url_root if @lasting_urls || !RedirectTarget.plain_host?(host)
+
+      Cybertrain.url_root_or__routes("#{@request.protocol}#{@request.host_with_port}")
+    end
+
+    # Turns the request's host off for what outlives the request (the fragment
+    # of a `cache` block); answers how it was before.
+    # @api private
+    def lasting_urls__routes(on)
+      before = @lasting_urls
+      @lasting_urls = on
+      before
     end
 
     # The longest path {#local_path?} accepts, in bytes.
@@ -2003,31 +2376,56 @@ module Cybertrain
       true
     end
 
-    # Answers with a status and an empty body. `location:` adds a
-    # Location header, as Rails' `head :created, location: url` does for
-    # an API that answers a new record with where to find it (D135).
+    # Answers with a status and an empty body, and the headers given:
+    # `location:` a URL, or a record for its own URL (D135), `content_type:`,
+    # and any other by its name (`"X-Total" => 5`, or `x_total: 5`).
     #
     # status defaults to :ok only so that Spinel boxes the parameter (see
     # DEFAULT_STATUS); callers are expected to pass one.
     # @example
     #   head :forbidden
     #   head 401
-    #   head :created, location: message_url(message)
+    #   head :created, location: @message
+    #   head :ok, "X-Total" => @messages.size
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
-    # @param location [String] a path or URL for the Location header; ""
-    #   (the default) sends none
-    # @return [nil]
-    # @raise [ArgumentError] when the location holds a CR or LF (nothing
-    #   is changed then)
+    # @param options [Hash{Symbol, String => Object}, nil] the headers; a nil
+    #   or empty location sends none
+    # @return [true] so that `head ... and return` returns
+    # @raise [DoubleRenderError] when the action has answered already
+    # @raise [ArgumentError] when a header holds a CR or LF
     # @api public
-    def head(status = DEFAULT_STATUS, location: "")
-      code = Controller.status_code(status)
-      where = location.to_s
-      @response.set_header("Location", where) unless where.empty?
+    def head(status = DEFAULT_STATUS, options = NO_HEADERS)
+      once_only__render!
+      code = status.nil? ? 200 : Controller.status_code(status)
+      type = ""
+      given = options.nil? ? NO_HEADERS : options
+      given.each do |key, value|
+        name = Key.string_of(key)
+        case name
+        when "location"
+          where = value.nil? ? "" : location_text__render(value)
+          @response.location = where unless where.empty?
+        when "content_type" then type = Controller.mime_text(value) unless value.nil?
+        else @response.headers[Controller.header_name__render(name)] = value
+        end
+      end
       @response.status = code
+      if code < 200 || code == 204 || code == 205 || code == 304
+        # No body has no type, whatever a respond_to block set.
+        @response.drop_header("Content-Type")
+      else
+        type_empty__render(type)
+      end
       @response.body = ""
       @response.performed!
-      nil
+      true
+    end
+
+    # The name of the header an option of {#head} sets, as Rails spells it:
+    # `x_total` is `X-Total`.
+    # @api private
+    def self.header_name__render(name)
+      name.tr("_", "-").split("-").map { |part| "#{part[0, 1].to_s.upcase}#{part[1, part.size]}" }.join("-")
     end
 
     # Answers with a streaming response (Rails' ActionController::Live,
@@ -2049,9 +2447,10 @@ module Cybertrain
     # @param content_type [String]
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
     # @yieldparam out [Sink]
-    # @return [nil]
+    # @return [true] so that `stream ... and return` returns
     # @api public
     def stream(content_type: "text/event-stream", status: DEFAULT_STATUS, &block)
+      once_only__render!
       r = @response
       r.status = Controller.status_code(status)
       r.content_type = content_type
@@ -2060,7 +2459,7 @@ module Cybertrain
       # (spikes/NOTES.md rules 2, 69).
       r.body_writer = BlockWriter.new(block)
       r.performed!
-      nil
+      true
     end
 
     # Serves stored bytes that came from a user (an upload), safely. This is
@@ -2099,9 +2498,10 @@ module Cybertrain
     # @param content_type [String] the type detected on the server when the
     #   file was stored ({UploadedFile#detected_content_type}), never the
     #   client's claim
-    # @return [nil]
+    # @return [true] so that `send_blob ... and return` returns
     # @api public
     def send_blob(data, filename:, content_type:)
+      once_only__render!
       r = @response
       inline_type = UploadedFile.inline_safe?(content_type) ? content_type : ""
       # An ETag the action set (stale?) stays; it is what the action's own
@@ -2113,7 +2513,7 @@ module Cybertrain
       end
       FileResponse.send_file_bytes(@request, r, data, inline_type: inline_type, filename: filename, etag: etag)
       r.performed!
-      nil
+      true
     end
 
     # Answers with the {BlobStore} file `key`: a 302 to a signed URL on
@@ -2131,7 +2531,7 @@ module Cybertrain
     # @param key [String] the {BlobStore} key
     # @param filename [String] the display name, as stored
     # @param content_type [String] as {#send_blob}'s
-    # @return [nil]
+    # @return [true] so that `redirect_to_blob ... and return` returns
     # @api public
     def redirect_to_blob(key, filename:, content_type:)
       return head(404) unless BlobStore.exist?(key)
@@ -2140,9 +2540,58 @@ module Cybertrain
       url = FileUrl.signed_url(FileUrl::BLOB_STORE, key, disposition, filename)
       return send_blob(BlobStore.read(key), filename: filename, content_type: content_type) if url.empty?
 
+      once_only__render!
       @response.set_header("Cache-Control", FileUrl::REDIRECT_CACHE_CONTROL)
       @response.redirect(url, 302)
-      nil
+      true
+    end
+
+    # Sends a file of the disk (Rails' `send_file`), as a download under its
+    # own name unless told otherwise. The path is read as it is: **never pass
+    # one that the client chose**, `send_file(params[:path])` hands out every
+    # file the process can read. Look the path up, by a record's id for
+    # instance. Files that users uploaded go through {#send_blob}.
+    #
+    # A large file is read while it is sent, not held in memory. A GET's
+    # `Range` of one byte range is answered 206 with that part, or 416, and an
+    # `If-None-Match` or `If-Modified-Since` that names this file 304: the
+    # ETag (unless the action set one) and the Last-Modified are made from the
+    # file's time and size. With a `status:` other than 200 there is neither.
+    # @example
+    #   send_file "reports/2026.pdf"
+    #   send_file @export.path, filename: "export.csv", type: "text/csv; charset=utf-8"
+    #   send_file "public/logo.png", type: :png, disposition: :inline
+    # @param path [String, Pathname, File]
+    # @param filename [String, nil] the name the browser saves it under; the
+    #   file's own when not given
+    # @param type [String, Symbol] the Content-Type, or the name of one; not
+    #   given, the one of the filename's extension. An `inline` file whose
+    #   extension is that of HTML, SVG, XML or a script needs a `type:`, else
+    #   it is an `application/octet-stream`: the name may be a client's
+    # @param disposition [String, Symbol, nil] `attachment` or `inline`; nil
+    #   for no Content-Disposition
+    # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
+    # @param url_based_filename [Boolean] leaves the name to the browser, which
+    #   takes the address's; `filename:` wins over it
+    # @param content_type [String, Symbol, nil] another name of `type:`
+    # @return [true] so that `send_file ... and return` returns
+    # @raise [MissingFile] for a path that is no file or cannot be read
+    # @api public
+    def send_file(path, filename: RenderOptions::UNSET, type: RenderOptions::NONE, disposition: DEFAULT_DISPOSITION,
+                  status: DEFAULT_STATUS, url_based_filename: false, content_type: RenderOptions::UNSET)
+      once_only__render!
+      where = FileResponse.path_text(path)
+      raise MissingFile, "Cannot read file #{where}" unless FileResponse.readable_file?(where)
+
+      name = filename.nil? ? "" : "#{filename}"
+      named = !name.empty?
+      name = File.basename(where) unless named || url_based_filename
+      shown = file_disposition__file(disposition, name, named)
+      sent_type = file_type__file(type, content_type, name, shown)
+      code = status.nil? ? 200 : Controller.status_code(status)
+      FileResponse.send_path(@request, @response, where, sent_type, shown, code)
+      @response.performed!
+      true
     end
 
     # Sends `data` as a download (Rails' `send_data`): the body is `data`,
@@ -2164,23 +2613,30 @@ module Cybertrain
     #   end
     #   send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
     # @param data [String] the bytes
-    # @param filename [String] the name the browser saves it under; none
+    # @param filename [String, nil] the name the browser saves it under; none
     #   when empty
     # @param type [String, Symbol] the Content-Type, or the name of one:
-    #   `:csv` is `text/csv`
-    # @param disposition [String] "attachment" or "inline"
+    #   `:csv` is `text/csv`; not given, that of the filename's extension, as
+    #   {#send_file} finds it, else `application/octet-stream`
+    # @param disposition [String, Symbol, nil] `attachment` or `inline`; nil
+    #   for no Content-Disposition
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
-    # @return [nil]
+    # @param content_type [String, Symbol, nil] another name of `type:`
+    # @return [true] so that `send_data ... and return` returns
     # @api public
-    def send_data(data, filename: "", type: "application/octet-stream", disposition: "attachment",
-                  status: DEFAULT_STATUS)
+    def send_data(data, filename: RenderOptions::UNSET, type: RenderOptions::NONE, disposition: DEFAULT_DISPOSITION,
+                  status: DEFAULT_STATUS, content_type: RenderOptions::UNSET)
+      once_only__render!
       r = @response
-      r.status = Controller.status_code(status)
-      r.content_type = Controller.mime_text(type)
-      r.set_header("Content-Disposition", UploadedFile.content_disposition_utf8(disposition, filename))
+      name = filename.nil? ? "" : "#{filename}"
+      shown = file_disposition__file(disposition, name, !name.empty?)
+      sent_type = file_type__file(type, content_type, name, shown)
+      r.status = status.nil? ? 200 : Controller.status_code(status)
+      r.content_type = sent_type
+      r.set_header("Content-Disposition", shown) unless shown.empty?
       r.body = data.to_s
       r.performed!
-      nil
+      true
     end
 
     # Sets the response's validators and answers `304 Not Modified` (no
@@ -2188,31 +2644,39 @@ module Cybertrain
     # the client already has the current version; otherwise the action goes
     # on and renders as usual. Rails' `fresh_when`.
     #
-    # `etag:` is a String or a record. A String is taken as it is; a record
-    # is keyed by `"<table>/<to_param>-<updated_at epoch>"`, so it changes
-    # when the record is saved. The key is hashed together with the
-    # request's format ({Request#format}), so the HTML and the JSON or
-    # Turbo Stream of one URL never share an ETag; with whether the request
-    # may be answered in HTML instead of its own format (an `Accept` of
-    # `application/json, text/html`, see {#respond_to}), so the ETag of a
-    # page sent to such a request is never the ETag of a request for JSON
-    # alone, which gets JSON or `406`; and with
-    # {Assets.build_digest}, so a deploy that changes the assets (or, in a
+    # A record or a list of them given alone is the ETag, and its newest
+    # `updated_at` the `Last-Modified`. What an `etag:` may be: a String as it
+    # is; a record, by {Model#cache_key_with_version}, so it changes when the
+    # record is saved; a relation, by its statement, count and newest
+    # `updated_at`, for which its rows are not loaded; a number, a Symbol, a
+    # Time, true or false; an object with a `cache_key`; a list or a Hash of
+    # any of these. Anything else is an ArgumentError.
+    #
+    # The key is hashed together with the values of the controller's {.etag}
+    # lines; with the request's format ({Request#format}), so the HTML and
+    # the JSON or Turbo Stream of one URL never share an ETag; with whether
+    # the request may be answered in HTML instead of its own format (an
+    # `Accept` of `application/json, text/html`, see {#respond_to}), so the
+    # ETag of a page sent to such a request is never the ETag of a request for
+    # JSON alone, which gets JSON or `406`; and, but for `template: false`,
+    # with {Assets.build_digest}, so a deploy that changes the assets (or, in a
     # `cybertrain build` binary, the views) changes every ETag. The key
     # names the record, not the visitor: a page that differs per user
-    # needs the user in its key, as in Rails:
-    # `etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`. The header is a weak ETag,
-    # `W/"<first 32 hex digits of the SHA-256>"`; `If-None-Match` matches it
+    # needs the user in its key (`etag: [@post, current_user]`, or an {.etag}
+    # line for all of them).
+    #
+    # The header is a weak ETag, `W/"<first 32 hex digits of the SHA-256>"`,
+    # with `strong_etag:` one without `W/`; `If-None-Match` matches it
     # in a list, in weak or strong form; `If-None-Match: *` matches whatever
     # was validated, also a response with only `Last-Modified` (RFC 9110
-    # 13.1.2); any other `etag:` is an
-    # ArgumentError. `last_modified:` is a Time, sent as `Last-Modified`; an
-    # unparseable `If-Modified-Since` is ignored. When the request sends an
-    # `If-None-Match`, it alone decides and `If-Modified-Since` is ignored
-    # (RFC 9110 13.1.3). Only GET and HEAD are answered `304`.
+    # 13.1.2). An unparseable `If-Modified-Since` is ignored. When the
+    # request sends an `If-None-Match`, it alone decides and
+    # `If-Modified-Since` is ignored (RFC 9110 13.1.3). Only GET and HEAD are
+    # answered `304`.
     #
     # Cache-Control is `max-age=0, private, must-revalidate` (`public` when
-    # `public: true`) unless {#expires_in} already set one. Do not make a
+    # `public: true`) unless {#expires_in} or `cache_control:` says how long
+    # the answer keeps. Do not make a
     # page public when it carries a CSP nonce (`content_security_policy`
     # with nonces, `javascript_importmap_tags`): a shared cache hands the
     # same page, and so the same nonce, to every visitor, and a nonce
@@ -2220,20 +2684,29 @@ module Cybertrain
     # @example
     #   def show
     #     @post = Post.find(params[:id])
-    #     fresh_when etag: @post, last_modified: @post.updated_at
+    #     fresh_when @post
     #   end
-    # @param etag [String, Model, nil]
-    # @param last_modified [Time, nil]
+    #
+    #   fresh_when etag: [@post, current_user], last_modified: @post.updated_at
+    #   fresh_when @posts, cache_control: { max_age: 5.minutes }
+    # @param object [Model, Relation, Array, String, nil]
+    # @param etag [Object, nil]
+    # @param weak_etag [Object, nil] `etag:` by its long name
+    # @param strong_etag [Object, nil] for an answer that is the same byte for
+    #   byte; it wins over the others
+    # @param last_modified [Time, Date, nil]
     # @param public [Boolean] let shared caches store it
-    # @return [nil]
+    # @param cache_control [Hash{Symbol => Object}] directives, as
+    #   {CacheControl} names them
+    # @param template [String, false, nil] false for an answer that no
+    #   template makes: the build digest stays out. A name changes nothing:
+    #   that digest covers every view
+    # @return [Boolean] whether it answered `304`
     # @api public
-    def fresh_when(etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false)
-      HttpCache.set_validators(@request, @response, etag, last_modified, public, Rendering.accepts_html?(@request))
-      if HttpCache.validators_fresh?(@request, @response)
-        head :not_modified
-        HttpCache.add_vary_accept(@request, @response)
-      end
-      nil
+    def fresh_when(object = DEFAULT_VALIDATOR, etag: DEFAULT_VALIDATOR, weak_etag: DEFAULT_VALIDATOR,
+                   strong_etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false,
+                   cache_control: NO_DIRECTIVES, template: DEFAULT_VALIDATOR)
+      validate__cache(object, etag, weak_etag, strong_etag, last_modified, public, cache_control, template)
     end
 
     # {#fresh_when}, for an action that renders only when the client's copy
@@ -2242,20 +2715,16 @@ module Cybertrain
     # @example
     #   def show
     #     @post = Post.find(params[:id])
-    #     return unless stale?(etag: @post)
+    #     render json: @post if stale?(@post)
     #   end
-    # @param etag [String, Model, nil]
-    # @param last_modified [Time, nil]
-    # @param public [Boolean] let shared caches store it
+    # @param object [Model, Relation, Array, String, nil] this and the options
+    #   are {#fresh_when}'s
     # @return [Boolean] true when the action should render
     # @api public
-    def stale?(etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false)
-      HttpCache.set_validators(@request, @response, etag, last_modified, public, Rendering.accepts_html?(@request))
-      return true unless HttpCache.validators_fresh?(@request, @response)
-
-      head :not_modified
-      HttpCache.add_vary_accept(@request, @response)
-      false
+    def stale?(object = DEFAULT_VALIDATOR, etag: DEFAULT_VALIDATOR, weak_etag: DEFAULT_VALIDATOR,
+               strong_etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false,
+               cache_control: NO_DIRECTIVES, template: DEFAULT_VALIDATOR)
+      !validate__cache(object, etag, weak_etag, strong_etag, last_modified, public, cache_control, template)
     end
 
     # Lets the browser reuse the response for `seconds` without asking:
@@ -2264,14 +2733,97 @@ module Cybertrain
     # header.
     # @example
     #   expires_in 300
+    #   expires_in 1.hour, public: true, stale_while_revalidate: 60
+    #   expires_in 1.hour, public: true, "s-maxage": 3.hours
     # @param seconds [Integer]
-    # @param public [Boolean] let shared caches store it; never for a page
-    #   with a CSP nonce, which a shared cache would give every visitor
-    #   (see {#fresh_when})
+    # @param options [Hash{Symbol => Object}] `public: true` lets shared
+    #   caches store it; never for a page with a CSP nonce, which a shared
+    #   cache would give every visitor (see {#fresh_when}).
+    #   `must_revalidate:`, `immutable:`, `stale_while_revalidate:` and
+    #   `stale_if_error:` (seconds); any other name is sent as `name=value`
     # @return [nil]
     # @api public
-    def expires_in(seconds, public: false)
-      HttpCache.lifetime(@response, seconds, public)
+    def expires_in(seconds, options = NO_DIRECTIVES)
+      HttpCache.lifetime(@response, seconds, options)
+    end
+
+    # `Cache-Control: no-cache`: a copy is asked for again each time.
+    # @return [nil]
+    # @api public
+    def expires_now
+      @response.cache_control.replace({ no_cache: true })
+      nil
+    end
+
+    # `Cache-Control: no-store`: no cache, the browser's included, may keep the
+    # answer.
+    # @return [nil]
+    # @api public
+    def no_store
+      @response.cache_control.replace({ no_store: true })
+      nil
+    end
+
+    # `Cache-Control: must-understand, no-store`: only a cache that knows the
+    # answer's status may keep it.
+    # @return [nil]
+    # @api public
+    def must_understand
+      @response.cache_control.merge!({ must_understand: true, no_store: true })
+      nil
+    end
+
+    # For an answer that never changes at its address: it is kept for 100
+    # years, and the block runs only for a client that has no copy.
+    # @example
+    #   http_cache_forever(public: true) { render :show }
+    # @param public [Boolean] let shared caches store it
+    # @yield when there is an answer to render
+    # @return [Object, nil] the block's value, nil after a `304`
+    # @api public
+    def http_cache_forever(public: false)
+      expires_in FOREVER, public: public, immutable: true
+      yield if stale?(etag: @request.fullpath, last_modified: FOREVER_SINCE, public: public)
+    end
+
+    # One more thing that every ETag of this controller and those below it
+    # stands for ({#fresh_when}), such as who is signed in. gen makes a method
+    # of the block, which runs as the controller.
+    # @example
+    #   class ApplicationController < Cybertrain::Controller
+    #     etag { current_user&.id }
+    #   end
+    # @param names [Array<Symbol>] methods to call, instead of a block
+    # @return [nil]
+    # @api public
+    def self.etag(*names, &block)
+      unless block.nil?
+        message = "etag: gen has not read this class, so its block cannot run: name a method, etag :user_id"
+        raise ArgumentError, message
+      end
+      own = (ETAGGERS[self.name] ||= Array.new(0) { :a })
+      names.each { |name| own << name unless own.include?(name) }
+      nil
+    end
+
+    # The names of klass and of its parents.
+    # @api private
+    def self.etaggers__cache(klass)
+      names = Array.new(0) { :a }
+      return names if ETAGGERS.empty?
+
+      Controller.lineage(klass).each { |name| (ETAGGERS[name] || []).each { |own| names << own } }
+      names
+    end
+
+    # The key text of what an {.etag} method answers. gen/controllers.rb
+    # overrides it with a case over the names.
+    # @return [String]
+    # @api private
+    def etag_text__cache(name)
+      message = "etag :#{name} in #{self.class.name}: run `spin run gen`, or define etag_text__cache in a class that " \
+                "gen does not read"
+      raise ArgumentError, message
     end
 
     # Yields the request's `Authorization: Bearer` (or `Token`) token and
@@ -2323,12 +2875,12 @@ module Cybertrain
     # text. Rails' `request_http_token_authentication`.
     # @param realm [String] `"` is dropped from it
     # @param message [String, nil]
-    # @return [nil]
+    # @return [true] so that `request_http_token_authentication ... and return` returns
     # @api public
     def request_http_token_authentication(realm = "Application", message = nil)
       @response.set_header("WWW-Authenticate", %(Token realm="#{realm.to_s.delete('"')}"))
-      render plain: message.nil? ? HttpToken::DENIED : message.to_s, status: :unauthorized
-      nil
+      deny__render(message.nil? ? HttpToken::DENIED : message.to_s)
+      true
     end
 
     # Yields the request's HTTP Basic name and password and answers what
@@ -2369,12 +2921,12 @@ module Cybertrain
     # text. Rails' `request_http_basic_authentication`.
     # @param realm [String] `"` is dropped from it
     # @param message [String, nil]
-    # @return [nil]
+    # @return [true] so that `request_http_basic_authentication ... and return` returns
     # @api public
     def request_http_basic_authentication(realm = "Application", message = nil)
       @response.set_header("WWW-Authenticate", HttpBasic.challenge(realm))
-      render plain: message.nil? ? HttpBasic::DENIED : message.to_s, status: :unauthorized
-      nil
+      deny__render(message.nil? ? HttpBasic::DENIED : message.to_s)
+      true
     end
 
     # The check {.http_basic_authenticate_with} runs: 401 unless the name
@@ -2395,46 +2947,44 @@ module Cybertrain
     end
 
     # Redirects to the request's Referer, or to `fallback_location` when it
-    # has none or (unless `allow_other_host: true`) it names another host,
-    # as Rails 7's `redirect_back` (D149).
+    # has none or (unless `allow_other_host: true`) it names another host
+    # (D149). The fallback takes what {#redirect_to} takes, and is held to the
+    # same rule whatever `allow_other_host:` says, as in Rails.
     # @example
-    #   redirect_back(fallback_location: root_path)
-    # @param fallback_location [String]
-    # @param allow_other_host [Boolean]
-    # @param status [Symbol, Integer]
-    # @return [nil]
+    #   redirect_back(fallback_location: root_path, alert: "Not allowed")
+    # @param fallback_location [String, Model, Array, Hash, Symbol]
+    # @param options [Hash{Symbol => Object}] {#redirect_to}'s
+    # @return [true] as {#redirect_to}
     # @api public
-    def redirect_back(fallback_location:, allow_other_host: false, status: DEFAULT_REDIRECT_STATUS)
-      redirect_back_or_to(fallback_location, allow_other_host: allow_other_host, status: status)
+    def redirect_back(fallback_location:, **options)
+      redirect_back_or_to(fallback_location, options)
     end
 
     # Rails 7's name for {#redirect_back}.
-    # @param fallback_location [String]
-    # @return [nil]
+    # @example
+    #   redirect_back_or_to @article, notice: "Saved"
+    # @param fallback_location [String, Model, Array, Hash, Symbol]
+    # @param options [Hash{Symbol => Object}] {#redirect_to}'s
+    # @return [true] as {#redirect_to}
     # @api public
-    def redirect_back_or_to(fallback_location, allow_other_host: false, status: DEFAULT_REDIRECT_STATUS)
+    def redirect_back_or_to(fallback_location = RenderOptions::UNSET, options = RedirectOptions::NONE)
       referer = @request.header("referer").to_s
-      target = fallback_location
-      target = referer if !referer.empty? && (allow_other_host || Controller.same_host?(referer, @request))
-      redirect_to(target, status: status)
-    end
-
-    # Whether `url` is a local path or names the request's own host (and
-    # port, as the Host header gives it): `https://example.com/x` against
-    # Host `example.com`, as Rails compares the host.
-    def self.same_host?(url, request)
-      return Controller.local_path_text?(url) if url.start_with?("/")
-
-      host = request.header("host").to_s.downcase
-      return false if host.empty?
-
-      ["http://", "https://"].each do |prefix|
-        next unless url.downcase.start_with?(prefix + host)
-
-        rest = url.byteslice(prefix.bytesize + host.bytesize, url.bytesize - prefix.bytesize - host.bytesize).to_s
-        return true if rest.empty? || rest.start_with?("/") || rest.start_with?("?") || rest.start_with?("#")
+      allow = false
+      rest = Cast.empty_hash
+      options.each do |key, value|
+        name = Key.string_of(key)
+        if name == "allow_other_host"
+          allow = value ? true : false
+        else
+          rest[name] = value
+        end
       end
-      false
+      if !referer.empty? && (allow || RedirectTarget.internal?(referer, @request.host))
+        rest["allow_other_host"] = allow
+        return redirect_to(referer, rest)
+      end
+
+      redirect_to(fallback_location, rest)
     end
 
     # @return [Boolean] true once this request has been rendered,
@@ -2442,6 +2992,84 @@ module Cybertrain
     # @api public
     def performed?
       @response.performed?
+    end
+
+    # The response's headers, read and written in any case.
+    # @example
+    #   headers["X-Total-Count"] = @posts.size
+    # @return [ResponseHeaders]
+    # @api public
+    def headers = @response.headers
+
+    # The response's status, content type and Location, which {#render} and
+    # the others set too ({Response}).
+    # @example
+    #   self.status = :accepted
+    #   self.content_type = "text/csv"
+    # @return [Integer]
+    # @api public
+    def status = @response.status
+
+    # @param value [Integer, Symbol, String]
+    # @api public
+    def status=(value)
+      @response.status = value
+    end
+
+    # @return [String, nil]
+    # @api public
+    def content_type = @response.content_type
+
+    # @param value [String, Symbol] a Symbol names a MIME type, `:json`
+    # @raise [ArgumentError] for a Symbol that names none
+    # @api public
+    def content_type=(value)
+      @response.content_type = Controller.mime_text(value) unless value.nil?
+      # The action's own word, no format's (#respond_to).
+      @respond_typed = false
+    end
+
+    # The content type without its charset.
+    # @return [String, nil]
+    # @api public
+    def media_type = @response.media_type
+
+    # @return [String, nil]
+    # @api public
+    def location = @response.location
+
+    # @param url [String]
+    # @api public
+    def location=(url)
+      @response.location = url
+    end
+
+    # The body, nil until the action has answered.
+    # @return [String, nil]
+    # @api public
+    def response_body = @response.performed? ? @response.body : nil
+
+    # Answers with this body, whatever the action answered before; the status
+    # and the headers stay. nil takes the answer back with its content type,
+    # so that the action may render again (Rails raises there); the status and
+    # the other headers stay, so after a {#redirect_to} give `status:` and
+    # remove the Location (`headers.delete("Location")`).
+    # @example
+    #   self.content_type = "application/json"
+    #   self.response_body = JSON.generate({ "ok" => true })
+    # @param value [String, Array<String>, nil]
+    # @api public
+    def response_body=(value)
+      case value
+      when nil then @response.unperformed__render!
+      when String, SafeString
+        @response.body = "#{value}"
+        @response.performed!
+      when Array
+        @response.body = value.join
+        @response.performed!
+      else raise ArgumentError, "self.response_body = takes text, a list of texts or nil, not #{value.class.name}"
+      end
     end
 
     # Whether a program makes this request for a user, with a token of that
@@ -2626,7 +3254,10 @@ module Cybertrain
       # (#agent_user_id): refused even where anyone may run the action.
       if !agent.nil? && !agent.resumed?
         agent.agent_finish(:refused)
-        head :forbidden
+        # Not #head: an around callback may have rendered already.
+        @response.status = 403
+        @response.body = ""
+        @response.performed!
         run.run_halt!
         return nil
       end
@@ -2804,11 +3435,29 @@ module Cybertrain
       return answer_error__callbacks(e) if index < 0
 
       @rescued_exception = e
+      # The handler's answer has its own type, not that of the format whose
+      # block raised.
+      asked = FormatCollector.type_of__respond(@respond_format)
+      @response.drop_header("Content-Type") if !asked.empty? && @response.content_type == asked
       begin
         run_rescue__callbacks(handlers[index], e)
       rescue StandardError => again
+        log_replaced__callbacks(e, again)
         answer_error__callbacks(again)
       end
+      nil
+    end
+
+    # The handler's own exception takes the place of the one it was given, as
+    # in Rails, and nothing below reads its cause: a handler that renders
+    # after a render would hide the failure behind a DoubleRenderError.
+    def log_replaced__callbacks(first, again)
+      return nil if first.class.name == again.class.name && first.message == again.message
+
+      lines = first.backtrace
+      place = lines.nil? || lines.empty? ? "" : ", raised at #{lines.first}"
+      Cybertrain.logger.error("#{first.class.name}: #{first.message} (its rescue_from handler raised " \
+                              "#{again.class.name}#{place})")
       nil
     end
 
@@ -2842,8 +3491,7 @@ module Cybertrain
       # (and logs) it again, once, as the 500.
       if ClientError.status_for(e) == 400
         ClientError.classify(e, Cybertrain.logger)
-        @response.client_error!(400, e.message)
-        @response.performed!
+        replace_answer__callbacks(400, e.message)
         return nil
       end
       status = Controller.rescue_status__callbacks(e.class.name.to_s)
@@ -2854,32 +3502,252 @@ module Cybertrain
       # unmatched route's (Router#not_found).
       text = Response.status_text(status)
       Cybertrain.logger.info("rejected request (#{status} #{text}): #{e.message}")
+      replace_answer__callbacks(status, text)
+      nil
+    end
+
+    # Response#client_error!, without the headers that speak of the body it
+    # replaces: a file's, or those of stale?.
+    def replace_answer__callbacks(status, text)
+      ["ETag", "Last-Modified", "Accept-Ranges", "Content-Range"].each { |name| @response.drop_header(name) }
       @response.client_error!(status, text)
       @response.performed!
       nil
     end
 
-    def render_partial(name, locals)
-      send_html(partial_body(name, locals))
+    # The Content-Type of {#send_file} and {#send_data}.
+    # `shown` is the Content-Disposition that is sent: a browser shows what
+    # comes without one, too.
+    def file_type__file(type, content_type, name, shown)
+      return Controller.mime_text(content_type, false) unless content_type.nil?
+      unless RenderOptions.given?(type)
+        return FileResponse.type_of_name(name, !shown.start_with?("attachment"))
+      end
+      raise ArgumentError, ":type option required" if type.nil?
+
+      Controller.mime_text(type, false)
     end
 
-    def send_html(body)
-      send_rendered(body, HTML_CONTENT_TYPE)
+    # Their Content-Disposition, "" for none. `named`: whether the action
+    # gave the name.
+    def file_disposition__file(disposition, name, named)
+      case disposition
+      when nil, false then ""
+      else FileResponse.disposition_of("#{disposition}", name, named)
+      end
+    end
+
+    # {#fresh_when}: true when it answered 304.
+    def validate__cache(object, etag, weak, strong, last_modified, is_public, directives, template)
+      control = @response.cache_control
+      control.delete(:no_store)
+      is_strong = EtagKey.given?(strong)
+      value = is_strong ? strong : weak
+      value = etag unless EtagKey.given?(value)
+      # One count for the ETag, the date and the same relation in `etag:`.
+      version = ""
+      known = ""
+      case object
+      when Relation
+        version = EtagKey.relation_version(object)
+        known = EtagKey.relation_key(object, version)
+      end
+      key = ""
+      if EtagKey.given?(value)
+        key = EtagKey.etag_key(known.empty? ? value : EtagKey.with_known(value, object, known))
+      elsif !known.empty?
+        key = known
+      elsif EtagKey.given?(object)
+        key = EtagKey.etag_key(object)
+      elsif EtagKey.given?(template)
+        key = EtagKey.etag_key(template)
+      end
+      unless key.empty?
+        names = Controller.etaggers__cache(self.class)
+        unless names.empty?
+          parts = [key]
+          names.each { |name| parts << etag_text__cache(name) }
+          key = EtagKey.list_key(parts)
+        end
+      end
+      stamp = EtagKey.modified_stamp(last_modified)
+      stamp = version.empty? ? EtagKey.object_stamp(object) : EtagKey.version_stamp(version) if stamp < 0
+      build = template == false ? "" : Assets.build_digest
+      HttpCache.set_validators(@request, @response, key, is_strong, build, stamp, Rendering.accepts_html?(@request))
+      control[:public] = true if EtagKey.given?(is_public)
+      control.merge!(directives) unless directives.empty?
+      control.revalidate__cache(EtagKey.given?(is_public))
+      return false unless HttpCache.validators_fresh?(@request, @response)
+
+      head :not_modified
+      HttpCache.add_vary_accept(@request, @response)
+      true
+    end
+
+    # One answer an action.
+    def once_only__render!
+      raise DoubleRenderError, DoubleRenderError.default_text if @response.performed?
+
+      nil
+    end
+
+    # {#render}'s `layout:` as {#render_template} takes it.
+    def layout_for__render(layout)
+      return controller_layout(@action_name) unless RenderOptions.given?(layout)
+
+      case layout
+      when true then controller_layout(@action_name)
+      when false, nil then ""
+      else Rendering.layout_named(Key.string_of(layout))
+      end
+    end
+
+    def html_in_layout__render(value, layout)
+      text = Html.out(value)
+      return text unless RenderOptions.given?(layout) && @ctx.agent_call.nil?
+
+      name = layout_for__render(layout)
+      return text if name.empty?
+
+      Rendering.framed_html(self.class.name, text, name, view_env({}), Views.helpers_builder.call(self))
+    end
+
+    # `render partial:` and `render @post`, each in the format its partial
+    # is found in.
+    def partial_answer__render(chosen, locals)
+      value = chosen.render_value
+      helpers = Views.helpers_builder.call(self)
+      records = Array.new(0) { [nil, 0, ""][0] }
+      name = ""
+      case value
+      when String, Symbol, SafeString then name = Key.string_of(value)
+      when Model
+        records = [value]
+        name = helpers.record_name__render(value)
+      else
+        records = RenderOptions.records_of(value)
+        name = helpers.record_name__render(records[0]) unless records.empty?
+      end
+      format = partial_format__render(chosen, name)
+      extension = format == :html ? "" : ".#{format}.erb"
+      given = Rendering.stringify_locals(locals)
+      if chosen.list?
+        text = helper_render__render(helpers, chosen.collection_call(name, given, extension))
+      elsif chosen.records?
+        engine = Rendering.engine_for(self.class.name)
+        one = value.is_a?(Model)
+        text = helpers.records_html__render(records, one, given, chosen.render_as, chosen.render_spacer, extension,
+                                            engine.interpreter(helpers), view_env({}))
+      else
+        text = partial_body(name, chosen.object_locals(name, given), format)
+      end
+      answer__render(text, format == :html ? HTML_CONTENT_TYPE : Request.mime_type(format))
+    end
+
+    # An empty list has no partial to look for: HTML, unless `formats:` says.
+    def partial_format__render(chosen, name)
+      wanted = chosen.render_formats
+      return wanted.empty? ? :html : wanted[0] if name.empty?
+
+      Rendering.named_format(controller_path, name, true, wanted, @respond_format, @request)
+    end
+
+    # A template's own `render partial:, collection:`, called from here.
+    def helper_render__render(helpers, kwargs)
+      Rendering.helper_render(self.class.name, helpers, [], kwargs, view_env({}))
+    end
+
+    # The Location that `render` and `head` are given: text as it is, anything
+    # else its full URL ({#url_for}), as in Rails.
+    def location_text__render(target)
+      case target
+      when String, SafeString, Model, Array, Hash, Symbol then url_for(target)
+      else raise ArgumentError, "location: takes a URL, a record or an action, not #{target.class.name}"
+      end
+    end
+
+    # Where {#redirect_to} was told to go, as text: a path, so that nothing of
+    # the request's own headers gets into it, unless the caller wrote a URL.
+    def redirect_text__redirect(target)
+      case target
+      when String, SafeString then return "#{target}"
+      when Model, Symbol
+        if target == :back
+          raise ArgumentError, "redirect_to :back is gone from Rails: write redirect_back_or_to(root_path)"
+        end
+
+        return address_path__redirect(target)
+      when Array
+        # A list the client sent (?to[]=x) holds text or levels: no route.
+        routed = !target.empty? && target.all? { |item| item.is_a?(Model) || item.is_a?(Symbol) }
+        return address_path__redirect(target) if routed
+      when Proc then return redirect_text__redirect(target.call)
+      when Hash
+        path = action_path__redirect(target, "status")
+        return path unless target.key?(:host) || target.key?(:protocol) || target.key?(:port)
+
+        return Cybertrain::Gen.full_url__routes(url_base__routes, path, target)
+      end
+      message = "redirect_to takes a path or a URL as a String, a record or an action, got #{target.class.name}"
+      raise ArgumentError, message
+    end
+
+    # The path of an action (a Hash; nil is the page itself), a record, a list
+    # or a route's name.
+    def address_path__redirect(target)
+      case target
+      when nil
+        Cybertrain::Gen.action_path__routes(Cybertrain::Gen::NO_SEGMENTS, controller_path, @action_name,
+                                            @ctx.route_params)
+      when Hash then action_path__redirect(target, "")
+      when Model, Array, Symbol then Views.helpers_builder.call(self).record_path__render(target)
+      else raise ArgumentError, "url_for cannot build a URL from #{target.class.name}"
+      end
+    end
+
+    # `skipped`: `redirect_to`'s own `status:`, which is no parameter there.
+    def action_path__redirect(target, skipped)
+      Cybertrain::Gen.action_path__routes(target, controller_path, @action_name, @ctx.route_params, skipped)
+    end
+
+    # The Content-Type of an answer without a body: the one given or set, else
+    # the request's format, as in Rails.
+    def type_empty__render(type)
+      if !type.empty?
+        @response.content_type = type
+      elsif @response.content_type.nil?
+        wanted = @respond_format == :none ? @request.format_symbol__request : @respond_format
+        @response.content_type = Request.mime_type(wanted) unless wanted == :html || wanted == :unknown
+      end
+      nil
+    end
+
+    # The 401 of the HTTP credentials' check, which replaces what was
+    # rendered, as in Rails.
+    def deny__render(text)
+      @response.status = 401
+      @response.content_type = "text/plain; charset=utf-8"
+      @response.body = text
+      HttpCache.add_vary_accept(@request, @response)
+      @response.performed!
+      nil
     end
 
     # The render adds `Vary: Accept` when the request's format came from its
     # Accept header (HttpCache.add_vary_accept decides), as Rails' `render`
     # does (`_set_vary_header`): here (the implicit render, a template),
-    # at the end of `render`, in the 406 and in fresh_when's and stale?'s
+    # and any other `render`, in the 406 and in fresh_when's and stale?'s
     # 304 (the Vary the 200 would have had, RFC 9110 15.4.5); `head`,
     # `redirect_to`, `send_data` and `stream` add none. Code that runs
     # later (the rest of the action, an after_action) can drop or change
     # it (docs/design.md D159). Called in place, not through a helper of
     # its own: a private method's name is one an application's controller
     # could not use (script/check-reserved-names).
-    def send_rendered(body, content_type)
+    #
+    # A content type set before stays, as in Rails.
+    def answer__render(body, content_type)
       @response.body = body
-      @response.content_type = content_type
+      @response.content_type = content_type if @response.content_type.nil?
       HttpCache.add_vary_accept(@request, @response)
       @response.performed!
       nil
@@ -2913,6 +3781,13 @@ module Cybertrain
     # @api public
     def status=(value)
       @status = Controller.status_code(value)
+    end
+
+    # The Content-Type header; nil changes nothing. For a Symbol use
+    # {Controller#content_type=}: gen refuses one here (docs/design.md D271).
+    # @api public
+    def content_type=(value)
+      set_header("Content-Type", Controller.mime_text(value)) unless value.nil?
     end
   end
 end

@@ -4,6 +4,7 @@
 require "stringio"
 require "cybertrain/middleware"
 require "cybertrain/middleware/error_pages"
+require "cybertrain/file_writer"
 require "cybertrain/http/query"
 require "cybertrain/router"
 require "cybertrain/logger"
@@ -31,6 +32,12 @@ def endpoint
     c.response.status = 404
     c.response.content_type = "application/json; charset=utf-8"
     c.response.body = "{\"error\":\"not found\"}"
+  end
+  router.get("/large404") do |c|
+    # What send_file with a status leaves of a large file.
+    c.response.status = 404
+    c.response.content_type = "image/png"
+    c.response.body_writer = Cybertrain::FileWriter.new("#{PAGES}/404.html", 0, 3)
   end
   router.get("/forbidden") do |c|
     c.response.status = 403
@@ -97,6 +104,13 @@ test "a 404 the action rendered as JSON is kept" do
   res = get("/json404")
   assert_equal "{\"error\":\"not found\"}", res.body
   assert_equal "application/json; charset=utf-8", res.header("Content-Type")
+end
+
+test "a 404 that is a stream or a large file is kept" do
+  res = get("/large404")
+  assert_equal 404, res.status
+  assert_equal "image/png", res.header("Content-Type")
+  refute res.body_writer.nil?
 end
 
 test "a status with no page keeps its body" do

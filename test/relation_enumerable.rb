@@ -421,9 +421,9 @@ end
 test "a record or a relation inside another value is refused as JSON, which could not leave a column out" do
   film = Film.find(1)
   films = Film.limit(1)
-  why = "to_json: a record or a relation inside another value, or given to `render json:`, does not get the options, so " \
-        "it could show a column that except: names; give its as_json: render json: post.as_json(except: [:token]), " \
-        "{ posts: posts.as_json }.to_json"
+  why = "to_json: a record or a relation inside another value does not get the options, so it could show a column " \
+        "that except: names; give its as_json, { posts: posts.as_json }.to_json, or write it with " \
+        "render json: { posts: posts }"
   assert_equal why, json_refusal { { film: film }.to_json }
   assert_equal why, json_refusal { { film: film }.to_json(except: [:title]) }
   assert_equal why, json_refusal { { films: films }.to_json }
@@ -442,14 +442,15 @@ test "a record or a relation inside another value is refused as JSON, which coul
   assert_equal "[#{alpha}]", films.to_a.map { |f| f.as_json(except: [:id, :studio_id]) }.to_json
 end
 
-test "to_json of a record or a relation itself takes its options by name" do
+test "to_json of a record or a relation itself takes its options by name or in a Hash" do
   assert_equal "{\"title\":\"Alpha\",\"year\":2001}", Film.find(1).to_json(except: [:id, :studio_id])
   whole = "{\"id\":1,\"studio_id\":1,\"title\":\"Alpha\",\"year\":2001}"
   assert_equal [whole, whole], [Film.find(1).to_json, Film.find(1).to_json(nil)]
   assert_equal ["[#{whole}]", "[#{whole}]"], [Film.limit(1).to_json, Film.limit(1).to_json(nil)]
-  # A Hash of them, passed over, would show every column.
-  assert_raises("ArgumentError") { Film.limit(1).to_json({ except: [:title] }) }
-  assert_raises("ArgumentError") { Film.find(1).to_json({ except: [:title] }) }
+  untitled = "{\"id\":1,\"studio_id\":1,\"year\":2001}"
+  assert_equal untitled, Film.find(1).to_json({ except: [:title] })
+  assert_equal "[#{untitled}]", Film.limit(1).to_json({ except: [:title] })
+  assert_raises("ArgumentError") { Film.limit(1).to_json(expect: [:title]) }
   assert_raises("ArgumentError") { Film.find(1).to_json(expect: [:title]) }
 end
 

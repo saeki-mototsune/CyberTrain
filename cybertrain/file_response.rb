@@ -4,13 +4,20 @@
 # (Range and If-Range: 206 or 416, RFC 9110 sections 13 and 14).
 # Controller#send_blob and Storage::Endpoint both answer through it.
 #
+# {.send_path} is Controller#send_file's: a file of the disk that the
+# application chose (D271), with the same ranges and conditions, without the
+# headers that distrust the bytes, and read while it is sent.
+#
 # Module functions over a Request and a Response, as HttpCache's, with
 # names of this module's own (spikes/NOTES.md rules 10, 34, 41).
 require "digest"
+require "cybertrain/file_writer"
 require "cybertrain/http_cache"
 require "cybertrain/http/request"
 require "cybertrain/http/response"
 require "cybertrain/http/uploaded_file"
+require "cybertrain/mime_type"
+require "cybertrain/request_format"
 
 module Cybertrain
   # @api private
@@ -172,6 +179,192 @@ module Cybertrain
     def self.range_current?(request, etag)
       condition = request.header("If-Range").to_s.strip
       condition.empty? || (condition.start_with?("\"") && condition == etag)
+    end
+
+    # Up to this many bytes are read at once and sent as any other body, on a
+    # connection that stays open; more are read while they are sent, which
+    # closes it (FileWriter).
+    HELD_IN_MEMORY = 262_144
+
+    # Answers with the file at `path`: 200, 206, 304 or 416 for a `status` of
+    # 200, else the whole file under that status. The caller has checked
+    # that it can be read ({.readable_file?}).
+    # @param request [Request]
+    # @param response [Response]
+    # @param path [String]
+    # @param type [String] the Content-Type
+    # @param disposition [String] the Content-Disposition, "" for none
+    # @param status [Integer]
+    # @return [nil]
+    def self.send_path(request, response, path, type, disposition, status)
+      size = File.size(path)
+      first = 0
+      length = size
+      response.status = status
+      response.content_type = type
+      response.set_header("Content-Disposition", disposition) unless disposition.empty?
+      if status == 200
+        time = File.mtime(path)
+        etag = response.header("ETag").to_s
+        if etag.empty?
+          etag = strong_etag("#{path}\0#{size}\0#{time.to_i}.#{time.nsec}\0#{type}\0#{disposition}")
+          response.set_header("ETag", etag)
+        end
+        response.set_header("Last-Modified", Request.http_date(time)) if response.header("Last-Modified").nil?
+        response.cache_control.revalidate__cache(false)
+        return path_not_modified(response) if HttpCache.validators_fresh?(request, response)
+
+        response.set_header("Accept-Ranges", "bytes")
+        if request.get? && range_current?(request, etag)
+          range = requested_range(request.header("Range").to_s, size)
+          if range[0] == UNSATISFIABLE
+            response.drop_header("Last-Modified")
+            return unsatisfiable_range(response, size)
+          end
+          if range[0] != WHOLE_FILE
+            first = range[0]
+            length = range[1] - first + 1
+            response.status = 206
+            response.set_header("Content-Range", "bytes #{first}-#{range[1]}/#{size}")
+          end
+        end
+      end
+      if length > HELD_IN_MEMORY
+        response.body_writer = FileWriter.new(path, first, length)
+      else
+        response.body = FileWriter.bytes_of__file(path, first, length)
+      end
+      nil
+    end
+
+    def self.path_not_modified(response)
+      response.drop_header("Content-Type")
+      response.drop_header("Content-Disposition")
+      response.status = 304
+      response.body = ""
+      nil
+    end
+
+    # The path as text.
+    # @raise [ArgumentError] for what is none: a list or a level of the
+    #   request's parameters, nil
+    def self.path_text(path)
+      case path
+      when String then return "#{path}"
+      when nil, Array, Hash, Params, Integer, Symbol
+        raise ArgumentError, "send_file takes the path of a file, not #{path.class.name}"
+      end
+      return "#{path.to_path}" if path.respond_to?(:to_path)
+
+      "#{path}"
+    end
+
+    # A path with a NUL is none: the system would read it up to there, while
+    # the extension was taken from its end.
+    def self.readable_file?(path)
+      return false if path.empty? || path.include?("\0")
+
+      File.file?(path) && File.readable?(path)
+    end
+
+    # The Content-Disposition of {Controller#send_file} and
+    # {Controller#send_data}. `text` is `inline` (in any case) or anything
+    # else for an attachment, with parameters of its own after a `;` if it
+    # likes (`attachment; filename=report.csv`). One filename is sent: the one
+    # the action gave, else the text's, else `name`.
+    # @param text [String]
+    # @param name [String] "" for none
+    # @param named [Boolean] whether the action gave the name
+    # @return [String] "" for a text that is empty
+    # @raise [ArgumentError] for a control character in the parameters
+    def self.disposition_of(text, name, named)
+      return "" if text.empty?
+
+      parts = disposition_parts(text)
+      kind = parts[0].to_s.strip.downcase == "inline" ? "inline" : "attachment"
+      kept = +""
+      own_name = false
+      i = 1
+      while i < parts.size
+        part = parts[i].to_s.strip
+        i += 1
+        next if part.empty?
+
+        is_name = part.match?(/\Afilename\*?\s*=/i)
+        next if is_name && named
+
+        own_name = true if is_name
+        kept << "; "
+        kept << part
+      end
+      return "#{kind}#{kept}" if own_name
+
+      # content_disposition_utf8 starts with the kind.
+      whole = UploadedFile.content_disposition_utf8(kind, name)
+      "#{kind}#{kept}#{whole.byteslice(kind.bytesize, whole.bytesize)}"
+    end
+
+    # The text at its semicolons, but for those between quotes.
+    def self.disposition_parts(text)
+      parts = Array.new(0) { "" }
+      n = text.bytesize
+      quoted = false
+      from = 0
+      i = 0
+      while i < n
+        b = text.getbyte(i).to_i
+        if !parts.empty? && (b < 32 || b == 127)
+          raise ArgumentError, "disposition: must not contain a control character"
+        end
+
+        if b == 92 && quoted # a backslash: the next one is text
+          i += 1
+        elsif b == 34 # "
+          quoted = !quoted
+        elsif b == 59 && !quoted # ;
+          parts << text.byteslice(from, i - from).to_s
+          from = i + 1
+        end
+        i += 1
+      end
+      raise ArgumentError, "disposition: has a quote that is not closed" if quoted
+
+      parts << text.byteslice(from, n - from).to_s
+      parts
+    end
+
+    # Extensions of a format beside those of a URL, as Rails registers them.
+    EXTENSIONS = {
+      "htm" => "text/html", "xhtml" => "text/html", "txt" => "text/plain", "jpg" => "image/jpeg",
+      "jpe" => "image/jpeg", "pjpeg" => "image/jpeg", "tif" => "image/tiff", "mpg" => "video/mpeg",
+      "mpe" => "video/mpeg", "yml" => "application/x-yaml", "gz" => "application/gzip"
+    }.freeze
+    DOWNLOAD = "application/octet-stream"
+
+    # The Content-Type of a file's name, application/octet-stream when the
+    # extension says none.
+    # @param name [String]
+    # @param inline [Boolean] whether a browser is to show it: then a type it
+    #   would run or read as a page is not taken from a name, which a client
+    #   may have chosen
+    # @return [String]
+    def self.type_of_name(name, inline)
+      extension = File.extname(name).delete_prefix(".").downcase
+      return DOWNLOAD if extension.empty?
+
+      type = EXTENSIONS[extension].to_s
+      type = MimeType.string_of(Request.format_for_extension(extension)) if type.empty?
+      return DOWNLOAD if type.empty? || (inline && !shown_safely?(type))
+
+      "#{type}"
+    end
+
+    # Whether a browser shows the type without running anything in it.
+    def self.shown_safely?(type)
+      return false if type == "image/svg+xml"
+      return true if type.start_with?("image/") || type.start_with?("audio/") || type.start_with?("video/")
+
+      type == "application/pdf" || type == "text/plain" || type == "text/csv" || type == "application/json"
     end
 
     # The headers every answer about a file carries, 304 and 416 included.

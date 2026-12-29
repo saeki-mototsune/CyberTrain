@@ -97,6 +97,21 @@ class ClosuresController < ApplicationController
   end
 end
 
+class EtagsController < ApplicationController
+  def view_assigns
+    { "trail" => @trail }
+  end
+
+  def etag_text__cache(name)
+    case name
+    when :etag_l6__etags_controller then Cybertrain::EtagKey.etag_part(etag_l6__etags_controller)
+    when :etag_l7__etags_controller then Cybertrain::EtagKey.etag_part(etag_l7__etags_controller)
+    when :etag_l6__tenanted then Cybertrain::EtagKey.etag_part(etag_l6__tenanted)
+    else super
+    end
+  end
+end
+
 class FormsController < ApplicationController
   def view_assigns
     { "trail" => @trail, "form" => @form }
@@ -257,6 +272,19 @@ module Admin
       when :before_action_l6__admin__closures_controller then before_action_l6__admin__closures_controller
       else super
       end
+    end
+  end
+end
+
+class EtagKidsController < EtagsController
+  def view_assigns
+    { "trail" => @trail }
+  end
+
+  def etag_text__cache(name)
+    case name
+    when :etag_l3__etag_kids_controller then Cybertrain::EtagKey.etag_part(etag_l3__etag_kids_controller)
+    else super
     end
   end
 end

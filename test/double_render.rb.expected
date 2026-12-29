@@ -1,0 +1,13 @@
+ok   a second answer raises, whatever the first was
+ok   `and return` after an answer returns
+Render and/or redirect were called multiple times in this action. Please note that you may only call render OR redirect, and at most once per action. Also note that neither redirect nor render terminate execution of the action, so if you want to exit an action after redirecting, you need to do something like "redirect_to(...); return".
+ok   the message is Rails'
+ok   what may follow or precede an answer
+ok   response_body = nil takes the answer back
+ok   a before callback that rendered runs no action, and an after callback may change the answer
+ok   a rescue_from handler renders once, and not after a render
+ok   actions named status, headers and location run
+ok   the controller writes the response's status, type, Location and body
+ok   the controller reads the response back
+ok   a header with a line break is refused, by either way in
+11 tests, 64 assertions, 0 failures

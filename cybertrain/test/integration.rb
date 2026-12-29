@@ -322,6 +322,13 @@ module ActionDispatch
       @integration_client = Cybertrain::Test::Client.new(app)
     end
 
+    # What the `*_url` helpers start with here: the host of the requests, as
+    # in the application's own controllers.
+    # @api private
+    def url_base__routes
+      Cybertrain.url_root_or__routes("http://#{Cybertrain::Test::Client::TEST_HOST}")
+    end
+
     # GET; `params:` go in the query string.
     # @param path [String]
     # @param params [Hash] Strings or nested Hashes ({Cybertrain::Test.flatten_params})

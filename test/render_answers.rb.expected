@@ -1,0 +1,32 @@
+ok   render without a thing to render is the action's own template
+ok   render action:, template: and layout:
+ok   render formats:
+ok   render partial: with locals:, collection: and object:
+ok   render of a record, a list and a relation is their partials
+ok   records take locals:, as: and spacer_template:
+ok   records and a collection in another format
+ok   a render that failed leaves no content type behind
+ok   render plain:, body:, html:, xml: and js:
+ok   render status:, location: and content_type:, and what was set before
+refused inline: render inline: is not supported: put the template in a file under app/views and name it, or give the text to html: or plain:
+refused file: render file: is not supported: give the text of the file to html:, plain: or body: (File.read), or send it with send_data
+refused variants: render variants: is not supported: name the template to render: render :show_phone
+refused callback: render callback: is not supported: answer JSON, and let the other site read it with a CORS header instead of JSONP
+refused nothing: render nothing: is not supported: write head :ok
+refused two: render takes one of a template, action:, template:, partial:, plain:, html:, json:, xml:, js:, body: and turbo_stream:, got plain: and json:
+refused two names: render takes one of a template, action:, template:, partial:, plain:, html:, json:, xml:, js:, body: and turbo_stream:, got a template and partial:
+refused xml: render xml: takes the text as a String, not Hash (it has no to_xml)
+refused format: render formats: :nonsense is not a format CyberTrain knows
+refused layout: render plain: takes no layout: render a template, or html: with layout:
+refused layout name: missing layout layouts/prnt for AnswersController
+refused argument: render takes a template's name, a record or a list of records, not Integer
+refused collection: render collection: takes a list or a relation, not String
+refused partial nil: render partial: is nil: give a partial's name, a record or a list of records
+refused location: location: takes a URL, a record or an action, not Integer
+ok   what render refuses says what to write
+ok   a refused render leaves the action free to render
+ok   head: the status, the headers' names and the location of a record
+ok   head has the type of the request's format, unless the status has no content
+ok   head refuses a line break in a header and a Hash for the status
+ok   render_to_string answers the text and leaves the response alone
+16 tests, 82 assertions, 0 failures

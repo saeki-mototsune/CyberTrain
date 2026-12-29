@@ -1,6 +1,6 @@
 ---
 description: "ИИ-агенты и другие программы вызывают готовые действия приложения от имени пользователя: agent: true в маршруте, токен на программу, MCP, OpenAPI и журнал."
-source_sha256: c7bc434804ad0eeddc49e2c95f404b20b9ae31b1e2ac83bf302a243b7f839b6c
+source_sha256: 596d01f04dc2dafc12f4c6f2702dc71bd016ee78ae1e2c5910dc6c5e5c4fabf8
 ---
 # ИИ-агенты и другие программы
 
@@ -17,7 +17,7 @@ source_sha256: c7bc434804ad0eeddc49e2c95f404b20b9ae31b1e2ac83bf302a243b7f839b6c
 ([Аутентификация](authentication.md)). Если входа ещё нет, сначала добавьте его:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -29,7 +29,7 @@ cybertrain generate authentication
 его в приложение и запустите генератор, который в нём есть:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2
 cybertrain generate agent_tokens
 ```
 
@@ -180,15 +180,15 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 
 ### Аргументы списка
 
-`index` принимает то, что его собственное тело читает как `params[:name]`, и
-`page`, если вызывает `params.page_number`. Всё это необязательные строки в
+`index` принимает то, что его собственное тело читает как `params[:name]`,
+`params["name"]`, `params.fetch(:name)` или `params.expect(:name)`, и `page`,
+если вызывает `params.page_number`. Всё это необязательные строки в
 запросе (`GET /articles?page=2`). Любое другое имя даёт 422, поэтому фильтр с
 опечаткой не будет молча пропущен.
 
-Находится только такая запись. Фильтр, прочитанный через
-`params.fetch(:sort)`, `params.permit(:q)` или в приватном методе, gen
-неизвестен, и пославшая его программа получит 422: читайте его в действии как
-`params[:sort]`.
+Находятся только эти записи. Фильтр, прочитанный через `params.permit(:q)` или
+в приватном методе, gen неизвестен, и пославшая его программа получит 422:
+читайте его в действии как `params[:q]`.
 
 `params[:name]` в `create` или `update` так не находится. Внесите это имя в
 `permit`, иначе программа не сможет его послать.
@@ -200,7 +200,7 @@ gen читает `permit` в действии или в методе, котор
 останавливается и называет файл и строку:
 
 ```text
-app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: [] and key: [...]
+app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); gen reads literal names, key: :name, key: [] and key: [...]
 ```
 
 Читаются только действия, открытые через `agent:`. Обычные случаи:
@@ -212,7 +212,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `permit(:title, :body).except(:body)`, а также `slice` и подобное | `permit` того, что действие принимает |
 | `permit` под `if` или после `&&` | один `permit` для всех и `before_action`, который отказывает |
 | два разных `permit` в одном действии | один список |
-| список в списке, `comments_attributes: [[:body]]` | `comments_attributes: [:body]`, в том числе для нескольких записей |
+| список записей, который не относится к `has_many`, `meta: [[:source]]` | `meta: [:source]` для одного объекта |
+| значение, прочитанное вручную, `params[:article][:title]` | имя в `permit`, а значение — из того, что он возвращает |
 | `params` целиком переданы другому объекту, а `permit` не видно | `params.expect(article: [...])`, и передайте его |
 | разрешено имя, которое есть и в пути (`:id`) | уберите его из `permit` |
 | `permit` в `before_action` или через два метода | в действии или в методе, который оно вызывает само |
@@ -225,8 +226,8 @@ gen останавливается и на маршруте с `agent:`, ког�
 не записывается, а каждое сообщение содержит команду, которая добавляет пакет:
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
 ```
 
 Второе печатают `cybertrain gen` и `cybertrain check`. `spin run gen` сначала

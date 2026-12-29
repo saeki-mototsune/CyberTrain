@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: 7f356434fbb8509336003b24d95b950d2f39213c3321a4a4733fd8535afab7f6
+source_sha256: 258cd7f816eb3c19f9097c62d3af9ce000f7a8ddbccc78522dae4cf61dc130e5
 ---
 # 认证
 
@@ -11,7 +11,7 @@ source_sha256: 7f356434fbb8509336003b24d95b950d2f39213c3321a4a4733fd8535afab7f6
 生成器是 spin 软件包 [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication)。先把它加入应用，再带上所需的选项运行：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication                  # 公开的注册页面
 cybertrain generate authentication --invite-only    # 不开放注册：用户来自命令行或 /setup
 cybertrain generate authentication --confirmable    # （两种模式都可以）新地址通过邮件确认

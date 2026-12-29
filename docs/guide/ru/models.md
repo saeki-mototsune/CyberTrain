@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: cfcf4fc64aa1172406bd81027053013bf8235dacea09e892f4e5a8b1fe3fd11e
+source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
 ---
 # Модели и база данных
 
@@ -850,7 +850,7 @@ articles[0, 5]
 | `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys` или `to_a.group_by(&:state)` для записей |
 | `group(:state).recent` (такого метода нет) | сначала скоуп: `recent.group(:state)` |
-| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
 | `articles.lazy`, `to_set`, `load`, `reload` (таких методов нет) | [Записи как список](#the-records-as-a-list) |
 
 ## Скоупы

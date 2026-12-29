@@ -193,7 +193,7 @@ test "response.status= refuses in the action what is no status" do
 end
 
 test "redirect_to refuses in the action what is no address" do
-  assert_equal "302 | Location: <b>1 | ", sent("redirect", "text")
+  assert_equal "500 | error page: Cybertrain::UnsafeRedirectError", sent("redirect", "text")
   %w[list level records].each do |kind|
     assert sent("redirect", kind).start_with?("422 | refused: redirect_to takes a path or a URL"), sent("redirect", kind)
   end

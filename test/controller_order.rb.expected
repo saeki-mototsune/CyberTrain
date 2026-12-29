@@ -5,9 +5,10 @@ ok   a before callback that renders stops the later callbacks, the action, the i
 ok   an after callback sees the Vary the render added and can drop it
 ok   an exception in the action goes to rescue_from: no implicit render, no after callbacks
 ok   an exception in a before callback goes to rescue_from: nothing after it runs
-ok   an exception in an after callback goes to rescue_from, whose render replaces the action's
-ok   a handler runs on the response the action left: its headers stay, its render is replaced
+ok   an exception in an after callback goes to rescue_from, which may not render again, as in Rails
+ok   a handler that takes the answer back renders its own
+ok   a handler runs on the response the action left: its headers stay
 ok   a handler that renders nothing leaves the response unperformed: no implicit render after it
 ok   an exception in the implicit render skips the after callbacks and propagates
 ok   an exception without a handler skips the after callbacks and propagates
-12 tests, 44 assertions, 0 failures
+13 tests, 48 assertions, 0 failures

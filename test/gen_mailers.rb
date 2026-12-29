@@ -27,13 +27,13 @@ def app_tree(files)
   root
 end
 
-def scan(root)
+def scan_mailers(root)
   Cybertrain::Gen::MailerScan.scan_dir("#{root}/app/mailers")
 end
 
 # The message of the MailerScan::Error scanning `root` raises.
 def refusal(root)
-  scan(root)
+  scan_mailers(root)
   flunk("expected Gen::MailerScan::Error")
   ""
 rescue Cybertrain::Gen::MailerScan::Error => e
@@ -49,7 +49,7 @@ def one_mailer(body)
 end
 
 test "the fixture's mailer classes in load order, the module left out" do
-  infos = scan(FIXTURE)
+  infos = scan_mailers(FIXTURE)
   assert_equal ["ApplicationMailer", "Admin::NoticeMailer", "UserMailer"], infos.map { |i| i.mailer_name }
   assert_equal ["Cybertrain::Mailer::Base", "ApplicationMailer", "ApplicationMailer"], infos.map { |i| i.mailer_super }
   base = infos[0]
@@ -71,29 +71,29 @@ test "the fixture's mailer classes in load order, the module left out" do
 end
 
 test "the emitter writes the fixture's checked-in gen/mailers.rb" do
-  assert_equal File.read("#{FIXTURE}/gen/mailers.rb"), Cybertrain::Gen::MailersEmitter.emit(scan(FIXTURE))
+  assert_equal File.read("#{FIXTURE}/gen/mailers.rb"), Cybertrain::Gen::MailersEmitter.emit(scan_mailers(FIXTURE))
 end
 
 test "view_assigns takes the ancestors' instance variables after the class's own" do
-  out = Cybertrain::Gen::MailersEmitter.emit(scan(FIXTURE))
+  out = Cybertrain::Gen::MailersEmitter.emit(scan_mailers(FIXTURE))
   assert out.include?("    { \"name\" => @name, \"greeting\" => @greeting, \"logo\" => @logo, \"user\" => @user, \"url\" => @url, " \
                       "\"link\" => @link, \"footer\" => @footer }\n")
   assert out.include?("  def self.welcome(user, greeting = \"Hello\", copy: false)\n    with({}).welcome(user, greeting, copy: copy)\n  end\n")
 end
 
 test "a parameter list continued over lines is read whole" do
-  infos = scan(one_mailer("  def note(to,\n           subject: \"x\")\n    mail(to: to, subject: subject)\n  end\n"))
+  infos = scan_mailers(one_mailer("  def note(to,\n           subject: \"x\")\n    mail(to: to, subject: subject)\n  end\n"))
   assert_equal "to, subject: \"x\"", infos[1].mailer_actions[0].action_params.gsub(/\s+/, " ")
   assert_equal "to, subject: subject", infos[1].mailer_actions[0].action_args
 end
 
 test "a parameter list without parentheses ends at the semicolon of a one-line def" do
-  infos = scan(one_mailer("  def note to, subject = \"a;b\"; mail(to: to, subject: subject); end\n"))
+  infos = scan_mailers(one_mailer("  def note to, subject = \"a;b\"; mail(to: to, subject: subject); end\n"))
   assert_equal "to, subject = \"a;b\"", infos[1].mailer_actions[0].action_params
   assert_equal "to, subject", infos[1].mailer_actions[0].action_args
-  escaped = scan(one_mailer("  def note to, subject = \"a\\\";b\"; mail(to: to, subject: subject); end\n"))
+  escaped = scan_mailers(one_mailer("  def note to, subject = \"a\\\";b\"; mail(to: to, subject: subject); end\n"))
   assert_equal "to, subject = \"a\\\";b\"", escaped[1].mailer_actions[0].action_params
-  comma = scan(one_mailer("  def note to, subject = \"a\\\",b\"; mail(to: to, subject: subject); end\n"))
+  comma = scan_mailers(one_mailer("  def note to, subject = \"a\\\",b\"; mail(to: to, subject: subject); end\n"))
   assert_equal "to, subject", comma[1].mailer_actions[0].action_args
 end
 
@@ -103,7 +103,7 @@ test "a subclass dispatches its ancestors' actions through itself, its own first
                                                       "  def receipt\n    nil\n  end\nend\n",
                   "app/mailers/b_child_mailer.rb" => "class BChildMailer < AParentMailer\n  def receipt(order)\n    nil\n  end\nend\n",
                   "app/mailers/c_empty_mailer.rb" => "class CEmptyMailer < AParentMailer\nend\n")
-  out = Cybertrain::Gen::MailersEmitter.emit(scan(root))
+  out = Cybertrain::Gen::MailersEmitter.emit(scan_mailers(root))
   from = out.index("class BChildMailer").to_i
   child = out[from, out.index("class CEmptyMailer").to_i - from].to_s
   assert child.include?("      mailer = BChildMailer.new\n      mailer.mailer_setup(@params, \"receipt\")\n      mailer.receipt(order)\n")
@@ -133,7 +133,7 @@ test "refusals: splats, reserved names, a default that is not from: alone, a lay
 end
 
 test "private and protected methods are not actions; public after them is" do
-  infos = scan(one_mailer("  def a\n    nil\n  end\n\n  protected\n\n  def b\n    @hidden = 1\n  end\n\n  public def f\n    nil\n  end\n\n" \
+  infos = scan_mailers(one_mailer("  def a\n    nil\n  end\n\n  protected\n\n  def b\n    @hidden = 1\n  end\n\n  public def f\n    nil\n  end\n\n" \
                           "  def g\n    nil\n  end\n\n  public\n\n" \
                           "  def c = nil\n  private def d\n    nil\n  end\nend\nclass Helper\n  def e\n    nil\n  end\n"))
   assert_equal ["a", "f", "c"], infos[1].mailer_actions.map { |x| x.action_name }
@@ -142,7 +142,7 @@ end
 
 test "no mailer class: nothing to write, and the manifest requires no gen/mailers" do
   root = app_tree("app/mailers/passwords_mailer.rb" => "module PasswordsMailer\n  def self.reset(u)\n    nil\n  end\nend\n")
-  assert_equal [], scan(root)
+  assert_equal [], scan_mailers(root)
   manifest = Cybertrain::Gen::Manifest.emit_with_models(root, [])
   assert manifest.include?("require_relative \"../app/mailers/passwords_mailer\"\n")
   assert_not manifest.include?("require_relative \"mailers\"")

@@ -28,6 +28,24 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "<li>Password can&#39;t be blank</li>"
   end; nil; end
 
+  # What the form never sends: `user[password][]=...`, or a file, whose to_s
+  # names it and its size (a password anybody could work out).
+  def test_POST__sign_up_with_a_list_or_a_file_in_a_field_s_place_creates_nothing; begin
+    list = ["s3cr3t-s3cr3t"]
+    file = fixture_file_upload("test/fixtures/users.yml", "text/plain")
+    assert_no_difference(-> { User.count }) do
+      post "/sign_up", params: { user: { email_address: "ann@example.com", password: list, password_confirmation: list } }
+      assert_response :unprocessable_entity
+      assert_includes response.body, "<li>Password can&#39;t be blank</li>"
+      post "/sign_up", params: { user: { email_address: "ann@example.com", password: file, password_confirmation: file } }
+      assert_response :unprocessable_entity
+      assert_includes response.body, "<li>Password can&#39;t be blank</li>"
+      post "/sign_up", params: { user: { email_address: file, password: "s3cr3t-s3cr3t", password_confirmation: "s3cr3t-s3cr3t" } }
+      assert_response :unprocessable_entity
+      assert_includes response.body, "<li>Email address can&#39;t be blank</li>"
+    end
+  end; nil; end
+
   # One address only: Cybertrain::Mailer reads a comma as a second
   # recipient, so the account would have two mailboxes. Nor any address
   # the mailer would refuse (Cybertrain::Mailer.address_problem: a

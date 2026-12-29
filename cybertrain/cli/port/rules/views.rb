@@ -126,8 +126,9 @@ module Cybertrain
           found: "`form_for` / `form_tag`",
           write: "`form_with model:` / `form_with url:`"
         define "views.url_options", :rewrite, :S, doc: helpers,
-          found: "a URL from `controller:` and `action:`, or `:back`",
-          write: "the route's helper: `articles_path(page: 2)`"
+          found: "`:back`, or `controller:` and `action:` without braces, in `link_to`, `button_to` or `current_page?`",
+          write: "the route's helper, `articles_path(page: 2)`, or `link_to \"All\", { action: :index }`; " \
+                 "for `:back`, an `@back = request.referer` of the action"
         define "views.image_options", :rewrite, :S, doc: assets,
           found: "`image_tag` with `aria:` and other attributes",
           write: "one `icon` helper, or `tag.img src: asset_path(\"x.svg\"), aria: { ... }`"
@@ -194,9 +195,6 @@ module Cybertrain
         define "views.media_tag", :rewrite, :S, doc: assets,
           found: "`video_tag`, `audio_tag`, `favicon_link_tag` and the like",
           write: "`tag.video src: asset_path(\"x.mp4\")`, `tag.link rel: \"icon\", href: asset_path(\"x.png\")`"
-        define "views.polymorphic", :rewrite, :S, doc: helpers,
-          found: "`polymorphic_path`",
-          write: "`url_for([parent, child])`"
         define "views.turbo_tag", :rewrite, :S, doc: helpers,
           found: "`turbo_stream_action_tag`, `turbo_refreshes_with` and other Turbo tags",
           write: "the element by hand: `<turbo-stream action=\"x\" target=\"y\">`, " \
@@ -343,7 +341,7 @@ module Cybertrain
         define "views.jbuilder", :rewrite, :M, doc: "docs/guide/how-it-works.md",
           found: "jbuilder",
           write: "`respond_to` in the action and `render json: @article.as_json(only: [...])`, " \
-                 "which prints times as JSON does; `*_url` in it starts with `Cybertrain.url_root`"
+                 "which prints times as JSON does"
         define "views.haml", :rewrite, :M, doc: template,
           found: "a Haml template",
           write: "ERB, the only template language read; an unconverted file is a missing template"

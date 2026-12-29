@@ -36,10 +36,10 @@ class SetupController < ApplicationController
 
   # POST /setup
   def create
-    fields = params.require(:user)
-    @user = User.new(fields.permit(:email_address))
-    @user.password = fields[:password].to_s
-    @user.password_confirmation = fields[:password_confirmation].to_s
+    fields = params.expect(user: [:email_address, :password, :password_confirmation])
+    @user = User.new(email_address: text_param(fields[:email_address]))
+    @user.password = text_param(fields[:password])
+    @user.password_confirmation = text_param(fields[:password_confirmation])
     # The no-user check and the insert are one write transaction
     # (BEGIN IMMEDIATE takes the lock first), so two requests that
     # both passed require_first_run cannot both create "the first"

@@ -147,8 +147,8 @@ module Cybertrain
     def to_sql = GroupedRelation.refuse__calc("to_sql")
     def update_all(_values) = GroupedRelation.refuse__calc("update_all")
     def delete_all = GroupedRelation.refuse__calc("delete_all")
-    def as_json(**_options) = GroupedRelation.refuse__calc("as_json")
-    def to_json(_state = nil, **_options) = GroupedRelation.refuse__calc("to_json")
+    def as_json(_options = nil, **_given) = GroupedRelation.refuse__calc("as_json")
+    def to_json(_options = nil, **_given) = GroupedRelation.refuse__calc("to_json")
 
     # @api private
     def self.refuse_late__calc(name)

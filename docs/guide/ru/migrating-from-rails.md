@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: b191426d4eba40ee8000b3ba6384ed21dd90625ce0ab65cf518dfadeebaa2b4e
+source_sha256: f5cf976dea3490f717dff8f3adc88bae50d01ea70d7aa55d75cd3e30326cea65
 ---
 # Переход с Rails
 
@@ -222,7 +222,7 @@ cd shop
 Добавьте пакет cybertrain-authentication и запустите его генератор:
 
 ```shell терминал — каталог приложения CyberTrain
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -275,9 +275,9 @@ class ArticlesController < ApplicationController
   def create
     @article = Article.new(article_params)
     if @article.save
-      redirect_to article_path(@article), status: :see_other
+      redirect_to @article, notice: "Article was created."
     else
-      render :new, status: :unprocessable_entity
+      render :new, status: :unprocessable_content
     end
   end
 end
@@ -337,6 +337,6 @@ cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
 <!-- list: points -->
 - С MySQL копии базы данных нет. Восстановите копию, сделанную до записи, запустите на ней приложение с `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` и передайте его адрес в `--url`. Оно использует те файлы и тот почтовый сервер, на которые настроено.
 - Копируется только база данных: файлы, которые хранит Active Storage, — нет.
-- Ссылки, которые пишет `*_url`, начинаются с `Cybertrain.url_root`, то есть с `http://localhost:3000`, если приложение не задало другое. При записи на другом порту они будут различаться.
+- Если приложение задаёт `Cybertrain.url_root`, с него начинается каждая ссылка, которую пишет `*_url`. При записи на другом хосте или порту они будут различаться.
 - Запрос, который Rails отклонил из-за CSRF-токена, не отправляется: тестовая среда токена не требует. Если приложение само обрабатывает такой отказ (`rescue_from`, `:null_session`), не включайте этот запрос в запись.
 - WebSocket, потоки событий, задания, письма и работа скриптов в браузере не сравниваются, как и содержимое файлов CSS и JavaScript. Проверяйте их тестами ([Тестирование](testing.md)).

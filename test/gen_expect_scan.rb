@@ -207,6 +207,40 @@ test "a request.format read as the Symbol it was is refused (D266)" do
   end
 end
 
+test "a Symbol given to response.content_type is refused, and what to write passes (D271)" do
+  says = "app/controllers/x.rb:3: response.content_type takes text here, for Spinel's sake: write self.content_type = :json"
+  assert_equal says, answer_refusal("response.content_type = :json")
+  assert_equal says, answer_refusal("self.response.content_type=:json if x")
+  ["client.response.content_type = :json", "@client.response.content_type = :json", "self.content_type = :json", "response.content_type = \"text/csv\"", "x if response.content_type == :json",
+   "# response.content_type = :json", "x = \"response.content_type = :json\"", "render json: 1, content_type: :json"].each do |line|
+    assert_equal "", answer_refusal(line)
+  end
+end
+
+test "ActionController::Live is refused with the stream to write (D271)" do
+  says = "app/controllers/x.rb:3: an answer is not written while the action runs here: write stream { |out| "
+  assert_includes answer_refusal("response.stream.write(\"a\")"), says
+  assert_includes answer_refusal("sse = SSE.new(response.stream)"), says
+  live = "class XController\n  include ActionController::Live\nend\n"
+  msg = assert_raises("ArgumentError") do
+    Cybertrain::Gen::AnswerScan.check_source("app/controllers/x.rb", live, Cybertrain::Gen::SessionStores.new([]))
+  end
+  assert_includes msg, "app/controllers/x.rb:2: an answer is not written"
+  ["include Paging, ActionController::Live", "include(ActionController::Live)", "include ::ActionController::Live",
+   "log(response)\n    response.stream.write(1)", "a = x || response.stream"].each do |line|
+    assert_includes answer_refusal(line), "an answer is not written"
+  end
+  ["client.response.stream.read", "stream { |out| out.write(\"a\") }", "# response.stream.write", "x = \"response.stream\"",
+   "response = client.get(\"/\")\n    response.stream.read", "ask\n  rescue Refused => response\n    response.stream.read",
+   "ask => response\n    response.stream.read", "case ask\n    in { body: response }\n      response.stream.read\n    end",
+   "for response in list\n      response.stream.read\n    end",
+   "list.each do |name,\n              response|\n      response.stream.read\n    end",
+   "list.each { |(name, response)| response.stream.read }", "for response in list\n      response.content_type = :json\n    end",
+   "read(name,\n      response)\n    response.stream.read", "include ActionController::Live::SSE"].each do |line|
+    assert_equal "", answer_refusal(line)
+  end
+end
+
 test "a request.format read as the object it is passes" do
   ["case request.format.to_sym", "case request.format&.symbol", "request.format == :json", "request.format.json?",
    "[:json].include?(request.format.to_sym)", "x = :json == request.format.to_sym", "case request.format_extension",
@@ -403,6 +437,92 @@ test "the whole application says what the session holds" do
   # A class of another kind by the model's name.
   File.write("#{app}/services/s.rb", "module Oauth\n  class User\n  end\nend\n")
   assert_equal "", refused.call
+end
+
+# What AnswerScan says of an action's respond_to, "" when nothing.
+def format_refusal(source, file = "app/controllers/x.rb")
+  Cybertrain::Gen::AnswerScan.check_formats(file, "class X\n  def show\n#{source}\n  end\nend\n")
+  ""
+rescue ArgumentError => e
+  e.message
+end
+
+test "a respond_to format of the application's own is refused (D271)" do
+  says = "respond_to has no format api_v1: a type of the application's own (Mime::Type.register) is not to be had. " \
+         "Answer format.json, or read request.headers[\"Accept\"] before respond_to"
+  ["    respond_to do |format|\n      format.html\n      format.api_v1 { head :ok }\n    end",
+   "    respond_to do |wants|\n      # wants.odd\n      wants.html do\n        head :ok\n      end\n\n      wants.api_v1 do\n      end\n    end",
+   "    respond_to() do |format|\n      format.json\n      format.api_v1\n    end"].each do |source|
+    assert_equal says, format_refusal(source).sub(/\A\S+ /, "")
+  end
+  assert_equal "app/controllers/x.rb:3: #{says}", format_refusal("    respond_to { |format| format.api_v1 { head :ok } }")
+  assert_equal "app/controllers/x.rb:3: #{says}", format_refusal("    respond_to { |format| format.html; format.api_v1 }")
+end
+
+test "every format respond_to has, and what is none, is left alone" do
+  source = File.read("cybertrain/format_collector.rb").split("  class FormatVariants")[0].to_s.split("    private\n")[0].to_s
+  formats = source.scan(/^    def (?!self\.)(\w+)/).map { |found| found[0].to_s } - %w[initialize matched_format matched_without_block]
+  assert_equal formats.sort, (Cybertrain::Gen::AnswerScan::FORMAT_METHODS - %w[matched_format matched_without_block]).sort
+  formats.each { |name| assert_equal "", format_refusal("    respond_to do |format|\n      format.#{name} { head :ok }\n    end") }
+  ["    respond_to do |format|\n      format.html.phone { }\n      x = \"format.api_v1 {\"\n      format.any(:js) { }\n    end\n    format.strip",
+   "    respond_to do |format|\n      format.html\n    end\n    formats.each { |format| format.build { 1 } }",
+   "    thing.respond_to { |format| format.odd { } }", "    x if thing.respond_to?(:format)",
+   "    respond_to :html, :json"].each { |text| assert_equal "", format_refusal(text) }
+  # What every object has is no format.
+  ["tap { |f| f.html }", "then { 1 }", "inspect", "freeze"].each do |call|
+    assert_equal "", format_refusal("    respond_to do |format|\n      format.#{call}\n      format.html\n    end")
+  end
+  # The block's end, and a block in it with a parameter of the same name.
+  ["    respond_to { |f| f.html }; f.close", "    respond_to do |f| f.html end; f.close",
+   "    respond_to { |f| f.html { xs.each { |f| f.flush } } }",
+   "    respond_to do |f|\n      f.html do\n        File.open(p) do |f|\n          f.flush\n        end\n      end\n    end",
+   "    respond_to do |f|\n      f.html\n      f = File.open(p)\n      f.flush\n    end"].each do |text|
+    assert_equal "", format_refusal(text)
+  end
+  source = "    respond_to do |f|\n      xs.each do |f|\n        f.flush\n      end\n\n      f.api_v1\n    end"
+  assert_includes format_refusal(source), "x.rb:8: respond_to has no format api_v1"
+  # A class with methods of its own.
+  files = { "x.rb" => "class X\n  def show\n    respond_to { |format| format.api_v1 { head :ok } }\n  end\nend\n" }
+  app = File.dirname(answers_dir(files))
+  assert_raises(ArgumentError) { Cybertrain::Gen::AnswerScan.check_dirs(app, %w[User]) }
+  FileUtils.mkdir_p("#{File.dirname(app)}/lib")
+  File.write("#{File.dirname(app)}/lib/formats.rb", "class Cybertrain::FormatCollector\n  def api_v1(&block) = nil\nend\n")
+  assert_nil Cybertrain::Gen::AnswerScan.check_dirs(app, %w[User])
+end
+
+# What the scan of an application with these files under app/controllers says.
+def url_options_refusal(files)
+  Cybertrain::Gen::AnswerScan.check_dirs(File.dirname(answers_dir(files)), %w[User])
+  ""
+rescue ArgumentError => e
+  e.message.sub(%r{\A.*(?=/\w+\.rb:\d)}, "")
+end
+
+test "default_url_options in a controller or a concern is refused (D271)" do
+  made = "  def default_url_options\n    { host: Current.request_host }.compact_blank\n  end\n"
+  says = "nothing calls default_url_options here. Take it out: a *_url starts with the request's own scheme and host " \
+         "already. For one host whatever the request, write Cybertrain.url_root = \"https://example.com\" in " \
+         "config/app.rb; for a parameter of every address, such as locale:, give it to the helpers that need it"
+  ["set_current_request.rb", "posts_controller.rb"].each do |name|
+    path = name.include?("controller") ? name : "concerns/#{name}"
+    assert_equal "/#{name}:2: #{says}", url_options_refusal(path => "module X\n#{made}end\n")
+  end
+  endless = "class A\n  def default_url_options = { locale: \"en\" }\nend\n"
+  assert_equal "/a_controller.rb:2: #{says}", url_options_refusal("a_controller.rb" => endless)
+  # Another object's, a class's, a setter's: none is a call of it.
+  other = "class B\n  def self.default_url_options = {}\n  X = Rails.application.routes.default_url_options[:host]\n" \
+          "  def default_url_options=(value)\n    default_url_options = value\n  end\nend\n"
+  assert_equal "/a_controller.rb:2: #{says}", url_options_refusal("a_controller.rb" => endless, "b_controller.rb" => other)
+  assert_equal "", url_options_refusal("b_controller.rb" => other)
+  assert_equal "", url_options_refusal("a_controller.rb" => endless, "b.rb" => "x = self.default_url_options\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => endless, "b.rb" => "x = controller.default_url_options\n")
+  # A class that is no controller, a method the application calls, another
+  # receiver, and text.
+  assert_equal "", url_options_refusal("links.rb" => "class Links\n#{made}end\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n#{made}  def x = post_url(1, default_url_options)\nend\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n  # def default_url_options\n  X = \"def default_url_options\"\nend\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n#{made}  helper_method :default_url_options\nend\n")
+  assert_equal "", url_options_refusal("a_controller.rb" => "class A\n  def self.default_url_options = {}\nend\n")
 end
 
 Cybertrain::Test.run!

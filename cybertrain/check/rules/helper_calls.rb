@@ -54,6 +54,7 @@ module Cybertrain
               local = @lookup.local?(@key, name)
               return if local
               return @findings.leave_unjudged if local.nil?
+              return if @routed.flash_type?(name)
             end
             found = @lookup.meanings(@key, use)
             return @findings.leave_unjudged if found.nil?

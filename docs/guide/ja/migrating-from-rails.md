@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: b191426d4eba40ee8000b3ba6384ed21dd90625ce0ab65cf518dfadeebaa2b4e
+source_sha256: f5cf976dea3490f717dff8f3adc88bae50d01ea70d7aa55d75cd3e30326cea65
 ---
 # Rails からの移行
 
@@ -222,7 +222,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 パッケージ cybertrain-authentication を追加して、そのジェネレーターを実行します：
 
 ```shell ターミナル — CyberTrain アプリケーションのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -275,9 +275,9 @@ class ArticlesController < ApplicationController
   def create
     @article = Article.new(article_params)
     if @article.save
-      redirect_to article_path(@article), status: :see_other
+      redirect_to @article, notice: "Article was created."
     else
-      render :new, status: :unprocessable_entity
+      render :new, status: :unprocessable_content
     end
   end
 end
@@ -337,6 +337,6 @@ cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
 <!-- list: points -->
 - MySQL ではデータベースのコピーは作られません。記録前の状態のコピーを復元し、それを使うアプリケーションを `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` で起動して、そのアドレスを `--url` に渡します。この場合は、そのアプリケーションに設定されたファイルとメールサーバーが使われます。
 - コピーするのはデータベースだけです。Active Storage のファイルはコピーしません。
-- `*_url` が書くリンクは `Cybertrain.url_root` で始まります。設定しなければ `http://localhost:3000` なので、別のポートで記録すると違いになります。
+- アプリケーションが `Cybertrain.url_root` を設定していると、`*_url` が書くリンクはすべてそれで始まります。別のホストやポートで記録すると違いになります。
 - Rails が CSRF トークンを理由に拒んだリクエストは送りません。テスト環境はトークンを求めないからです。アプリケーションがその拒否を自分で処理する場合（`rescue_from`、`:null_session`）は、そのリクエストを記録に含めないでください。
 - WebSocket、イベントストリーム、ジョブ、メール、ブラウザでのスクリプトの動作は比べません。CSS と JavaScript のファイルの中身も比べません。これらはテストで確かめます（[テスト](testing.md)）。

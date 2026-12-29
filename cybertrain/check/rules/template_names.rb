@@ -12,6 +12,7 @@ module Cybertrain
           Rule.new("template-ignored-argument", "warning", "an option that a template's helper ignores")
         ].freeze
         T = Cybertrain::Template
+        ADDRESS = %w[host protocol port only_path].freeze
 
         def self.run(app, findings)
           sites = app.render_sites
@@ -40,6 +41,27 @@ module Cybertrain
 
               ignored(findings, source, call, name, call.kwarg_ats[at], known)
             end
+            address(findings, source, call)
+          end
+        end
+
+        # `link_to "x", { action: :index, "host" => "a.example" }`: a key
+        # written as text names an action, its segments and its parameters,
+        # never the host, where Rails takes it for one (docs/design.md D271).
+        def self.address(findings, source, call)
+          return unless call.name.start_with?("link_to", "button_to")
+
+          call.args.grep(T::HashLit).each do |hash|
+            next unless hash.key_names.include?("action")
+
+            hash.key_names.each_with_index do |name, at|
+              next unless ADDRESS.include?(name) && hash.key_texts[at] == "text"
+
+              span = source.name_span(hash.key_ats[at], name) || source.span(hash.key_ats[at])
+              findings.add("template-ignored-argument", span,
+                           "#{call.name} takes \"#{name}\" for a parameter of the page, ?#{name}=...",
+                           fixes: [Fix.hint("write the key as a Symbol, #{name}: ...")])
+            end
           end
         end
 
@@ -65,7 +87,7 @@ module Cybertrain
           else known.empty? ? "drop it" : "drop it, or write the tag itself"
           end
         end
-        private_class_method :options, :ignored, :instead
+        private_class_method :options, :address, :ignored, :instead
 
         # template-unassigned-ivar, in one template.
         class Unassigned

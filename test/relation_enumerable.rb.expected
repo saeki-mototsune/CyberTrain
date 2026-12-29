@@ -11,11 +11,11 @@ ok   a scope that answers nil is another relation, which a page does not cut
 ok   include? asks by the id, once
 ok   as_json and to_json take a record's options
 ok   a record or a relation inside another value is refused as JSON, which could not leave a column out
-ok   to_json of a record or a relation itself takes its options by name
+ok   to_json of a record or a relation itself takes its options by name or in a Hash
 ok   none and limit(0) ask no query
 ok   a list method that needs a block raises without one
 ok   first(n) and last(n) sort by the id when the relation has no order
 ok   blocks: return, break, next, numbered parameters, one in another
 ok   a method that takes a relation or an Array calls the same names on both
 ok   records are the same key by class and id
-20 tests, 271 assertions, 0 failures
+20 tests, 272 assertions, 0 failures

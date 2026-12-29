@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
+source_sha256: 571e55ab5f473cae4b472e3f87f4c6eee99152721800d26336c18d07a24ac035
 ---
 # 实时：推送到浏览器的流
 
@@ -70,7 +70,7 @@ end
 
 `broadcast_append_to(stream, target:, ...)` 渲染内容，把它包进一个 `<turbo-stream>` 元素并广播出去。内容是以下之一：带 `locals:` 的 `partial:`（由 `Cybertrain::Views.render_partial` 渲染）、`component:`（一个[视图组件](template-language.md#components)），或 `html:`（除非是 `SafeString`，否则会被转义）。目标是一个 DOM id，或一条记录，其 DOM id 为 `dom_id(record)`（`"comment_7"`）。其他方法用法相同：`broadcast_replace_to`、`broadcast_update_to`、`broadcast_prepend_to`、`broadcast_before_to`、`broadcast_after_to`、`broadcast_remove_to(stream, target:)` 和 `broadcast_refresh_to(stream)`（Turbo 8 以变形方式重新加载页面）。
 
-Turbo 还会把链接和表单变成 fetch 请求（Turbo Drive）。scaffold 已经按 Turbo 期望的方式响应：表单成功后以 303 重定向，失败后以 422 重新显示表单。
+Turbo 还会把链接和表单变成 fetch 请求（Turbo Drive）。scaffold 已经按 Turbo 期望的方式响应：表单成功后重定向（PATCH 和 DELETE 之后用 303），失败后以 422 重新显示表单。
 
 ### 用 Turbo Stream 响应表单
 

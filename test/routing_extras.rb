@@ -57,6 +57,13 @@ test "globs take the rest of the path and name the helper argument" do
   assert_includes source, "def files_path_path(path, options = {})"
   assert_includes source, "\"/files/\#{Cybertrain::Gen.glob_segment(path)}\""
   assert_equal "a/b%20c/d.txt", Cybertrain::Gen.glob_segment("a/b c/d.txt")
+  # A value right after the first "/" must not make it "//host".
+  emitter = Cybertrain::Gen::RoutesEmitter
+  assert_equal "Cybertrain::Gen.rooted__routes(\"/\#{Cybertrain::Gen.glob_segment(path)}\")", emitter.path_expr("/*path", ["path"])
+  assert_includes emitter.path_expr("/:owner/:name", %w[owner name]), "Cybertrain::Gen.rooted__routes("
+  assert_equal "\"/\#{Cybertrain::Gen.segment(id)}\"", emitter.path_expr("/:id", ["id"])
+  assert_equal ["/evil.example/x", "/x//y", "/", "/"],
+               ["///evil.example/x", "/x//y", "//", "/"].map { |path| Cybertrain::Gen.rooted__routes(path) }
 end
 
 test "segment constraints are anchored, reach nested resources and refuse anchors" do

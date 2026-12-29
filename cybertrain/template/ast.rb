@@ -293,13 +293,15 @@ module Cybertrain
     # (not keys/values/index: accessors named like core Hash/String methods
     # confuse Spinel's dispatch on a polymorphic receiver)
     class HashLit < Node
-      # key_ats: each key's src_at.
-      attr_reader :key_names, :value_nodes, :key_ats, :src_at
+      # key_ats: each key's src_at. key_texts: per key, "text" for one
+      # written as a String (`"host" => x`), "" for a Symbol.
+      attr_reader :key_names, :value_nodes, :key_ats, :key_texts, :src_at
 
-      def initialize(key_names, value_nodes, key_ats, src_at = -1)
+      def initialize(key_names, value_nodes, key_ats, key_texts, src_at = -1)
         @key_names = key_names
         @value_nodes = value_nodes
         @key_ats = key_ats
+        @key_texts = key_texts
         @src_at = src_at
       end
 

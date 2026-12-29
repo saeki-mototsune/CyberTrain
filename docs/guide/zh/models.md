@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: cfcf4fc64aa1172406bd81027053013bf8235dacea09e892f4e5a8b1fe3fd11e
+source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
 ---
 # 模型与数据库
 
@@ -460,7 +460,7 @@ articles[0, 5]
 | `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`；要记录则用 `to_a.group_by(&:state)` |
 | `group(:state).recent`（没有该方法） | 先写 scope：`recent.group(:state)` |
-| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
 | `articles.lazy`, `to_set`, `load`, `reload`（没有该方法） | [把记录当作列表](#the-records-as-a-list) |
 
 ## Scope

@@ -203,6 +203,27 @@ test "gen knows the names the controller gives ActionController's exceptions" do
   assert_equal Cybertrain::Controller::RESCUE_NAMES.keys, Cybertrain::Gen::RescueNames::ACTION_CONTROLLER
 end
 
+def etag_at(path) = browser.get(path).header("ETag").to_s
+
+test "etag lines are part of the class's and its subclasses' ETags" do
+  tag = etag_at("/etags")
+  assert tag.start_with?("W/\""), tag
+  assert_equal tag, etag_at("/etags")
+  seen = [tag]
+  ["/etags?user=1", "/etags?user=2", "/etags?tenant=1", "/etags?zone=1", "/etags?zone=", "/etag_kids", "/etag_kids?kid=1",
+   "/etag_kids?user=1", "/etag_kids?tenant=1"].each do |path|
+    found = etag_at(path)
+    refute seen.include?(found), path
+    seen << found
+  end
+  # The subclass's own line is no part of its parent's.
+  assert_equal tag, etag_at("/etags?kid=1")
+  assert_equal 304, browser.get("/etags?user=1", { "If-None-Match" => etag_at("/etags?user=1") }).status
+  assert_equal 200, browser.get("/etags?user=2", { "If-None-Match" => etag_at("/etags?user=1") }).status
+  # They make no ETag where the action gives nothing for one.
+  assert_equal "", etag_at("/etags/bare")
+end
+
 test "a controller under ActionController::API checks no token" do
   assert_equal "401  | ", send_form("/hooks")
   assert_equal "200 {\"made\":true} | ", send_form("/hooks?token=t")

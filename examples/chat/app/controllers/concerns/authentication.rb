@@ -138,6 +138,13 @@ module Authentication
     nil
   end
 
+  # A field's text, "" for anything else. The client chooses what it
+  # sends: a file passes permit and expect too, and its to_s names it
+  # and its size, which as a password anybody could work out.
+  def text_param(value)
+    value.is_a?(String) ? value.to_s : ""
+  end
+
   # Where to go after signing in: the page that asked for it, if it is a
   # local path (Cybertrain::Controller#safe_redirect_path), or /.
   def after_authentication_url

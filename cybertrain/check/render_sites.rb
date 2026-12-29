@@ -32,8 +32,10 @@ module Cybertrain
       # nil in Ruby, where controllers are those whose code calls it and
       # detached says that it renders with no request (Views.render_partial,
       # a broadcast). format: of the `format.x` block it stands in, :html
-      # outside one, nil when unknown. judged: whether the framework itself
-      # takes the name.
+      # outside one, nil when unknown; of a controller's partial :any when
+      # unknown or outside one (Rendering.named_format looks for the
+      # request's), and nil where only HTML is looked for. judged: whether the
+      # framework itself takes the name.
       #
       # sure: whether something surely runs it, for a controller's code a
       # routed action (ActionRuns); running: those of controllers with one,
@@ -150,6 +152,20 @@ module Cybertrain
           path = partial_path(dir, name)
           path.end_with?(".erb") ? path : "#{path}#{format == "text" ? ".text.erb" : ".html.erb"}"
         end.uniq
+      end
+
+      # The partials of another format than HTML that are there and that the
+      # site's name may mean.
+      # @return [Array<String>]
+      def format_files(site, dirs)
+        return [] if [nil, :html].include?(site.format) || site.name.end_with?(".erb")
+
+        RenderSites.partial_keys(site.name, dirs).flat_map do |key|
+          path = key.delete_suffix(".html.erb")
+          next keys_in(File.dirname(key)).select { |own| own.start_with?("#{path}.") } - [key] if site.format == :any
+
+          ["#{path}.#{site.format}.erb"].select { |own| template?(own) }
+        end
       end
 
       # Template::Helpers.partial_path: "form" => "posts/_form", "comments/comment"
@@ -327,12 +343,22 @@ module Cybertrain
 
         locals, read = ruby_locals(given["locals"])
         sure, running = surely(call)
-        base = { source: call.source, node: call.node, controllers: controllers, detached: false, judged: true,
-                 format: format_of(call), locals: locals, locals_read: read, sure: sure, running: running }
-        add(:partial, given["partial"], base) if given.key?("partial")
+        # `formats:` may name any format, and `object:` and `collection:` give
+        # the partial a local of their own.
+        other = given.key?("formats")
+        read &&= !given.key?("object") && !given.key?("collection")
+        base = { source: call.source, node: call.node, controllers: controllers, detached: false, judged: !other,
+                 format: other ? nil : format_of(call), locals: locals, locals_read: read, sure: sure,
+                 running: running }
+        add(:partial, given["partial"], base.merge(format: partial_format(call, other))) if given.key?("partial")
         add(:layout, given["layout"], base) if given.key?("layout") && layout_name?(given["layout"])
-        first = call.arguments.first
-        add(:template, first, base) if first
+        first = call.arguments.first || given["action"]
+        return add(:template, first, base) if first
+        return unless given.key?("template")
+
+        # A name without a directory is a file of app/views itself.
+        path = Classes.literal(given["template"])
+        add(:template, given["template"], base.merge(judged: base[:judged] && path.to_s.include?("/")))
       end
 
       # `render` on another object: a controller perhaps, whose template
@@ -360,6 +386,12 @@ module Cybertrain
           block.receiver.is_a?(Prism::LocalVariableReadNode) && !block.arguments
         end
         %i[html json turbo_stream csv xml text].include?(declared&.name) ? declared.name : nil
+      end
+
+      def partial_format(call, chosen)
+        return :any if chosen || call.blocks.none? { |block| block.name == :respond_to }
+
+        format_of(call) || :any
       end
 
       # Views.render_partial(name, locals) and render_mail.
@@ -623,7 +655,8 @@ module Cybertrain
 
       def reach(site, context, locals:, read:)
         targets = computed_partials(site) if site.name.nil?
-        targets ||= self.class.partial_keys(site.name, context.dirs).select { |key| template?(key) }
+        targets ||= (self.class.partial_keys(site.name, context.dirs).select { |key| template?(key) } +
+                     format_files(site, context.dirs)).uniq
         targets.select do |key|
           own = File.basename(key)[/\A_?([^.]*)/, 1]
           names = context.names | locals

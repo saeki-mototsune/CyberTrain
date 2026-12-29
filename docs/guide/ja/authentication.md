@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: 7f356434fbb8509336003b24d95b950d2f39213c3321a4a4733fd8535afab7f6
+source_sha256: 258cd7f816eb3c19f9097c62d3af9ce000f7a8ddbccc78522dae4cf61dc130e5
 ---
 # 認証
 
@@ -11,7 +11,7 @@ source_sha256: 7f356434fbb8509336003b24d95b950d2f39213c3321a4a4733fd8535afab7f6
 ジェネレーターは spin のパッケージ [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication) です。アプリケーションに追加してから、使いたいオプションを付けて実行します：
 
 ```shell ターミナル — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication                  # 公開のサインアップページ
 cybertrain generate authentication --invite-only    # サインアップなし：ユーザーはコマンドラインか /setup から
 cybertrain generate authentication --confirmable    # （どちらのモードでも）新しいアドレスはメールで確認

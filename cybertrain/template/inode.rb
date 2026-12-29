@@ -35,7 +35,9 @@
 #                  that last one, run first when the value is wanted), iint (1 = { })
 #   K_STR/INT/FLOAT/SYM   istr / iint / iflt / isym
 #   K_IVAR/K_LVAR  istr (name without "@")
-#   K_ARRAY        ikids ; K_HASH ipairs (keys) + ikids (values) ; K_INTERP ikids
+#   K_ARRAY        ikids ; K_INTERP ikids
+#   K_HASH         ipairs (keys) + ikids (values) ; inames (per key, "text" when
+#                  written as a String) ; iint (1 = an address, url_literal)
 #   binary ops     ia, ib ; istr (the operator, for error messages)
 #   K_NOT          ia ; K_TERNARY ia ? ib : ic ; K_INDEX ia[ib]
 #   K_CONST        istr (the constant's name; console only, Parser constants: true)
@@ -239,6 +241,7 @@ module Cybertrain
           t = node(INode::K_HASH, 0)
           t.ipairs = frozen_names(n.key_names)
           t.ikids = convert(n.value_nodes)
+          t.inames = n.key_texts
           t
         when BinOp
           t = node(binary_kind(n.op), n.line)
@@ -307,6 +310,36 @@ module Cybertrain
         out
       end
 
+      # The helpers that take an address, a Hash with the options of one
+      # included. Their names are reserved, so no application's helper is one.
+      URL_CALLS = %w[link_to link_to_if link_to_unless link_to_unless_current button_to url_for current_page?
+                     polymorphic_path polymorphic_url edit_polymorphic_path edit_polymorphic_url
+                     new_polymorphic_path new_polymorphic_url].freeze
+
+      # Marks the Hash literals that are an address: their Symbols name the
+      # options of it (`host:`), where the keys of any other Hash are text,
+      # which may be a request's (docs/design.md D271).
+      def self.mark_address(node)
+        case node.ikind
+        when INode::K_HASH then node.iint = 1
+        when INode::K_TERNARY
+          mark_address(node.ib)
+          mark_address(node.ic)
+        when INode::K_OR, INode::K_AND
+          mark_address(node.ia)
+          mark_address(node.ib)
+        end
+        nil
+      end
+
+      def self.mark_addresses(name, args, kwarg_names, kwarg_values)
+        args.each { |arg| mark_address(arg) } if URL_CALLS.include?(name)
+        return nil unless name == "form_with"
+
+        kwarg_names.each_with_index { |key, i| mark_address(kwarg_values[i]) if key == "url" }
+        nil
+      end
+
       # The method Symbol is interned here, once per call site, so the
       # interpreter's dispatch `case`s compare Symbols instead of Strings.
       def self.convert_call(n)
@@ -318,6 +351,7 @@ module Cybertrain
         t.ikids = convert(n.args)
         t.ipairs = frozen_names(n.kwarg_names)
         t.ikids2 = convert(n.kwarg_values)
+        mark_addresses(n.name, t.ikids, t.ipairs, t.ikids2) if r.nil?
         t.iint = n.safe_nav ? 1 : 0
         b = n.call_block
         t.ib = convert_block(b) unless b.nil?

@@ -56,7 +56,9 @@ module Cybertrain
         hit = Cybertrain::Cache.read(key)
         return hit unless hit.nil?
 
-        html = interp.capture(block, env)
+        # The fragment is shown to other requests, so no URL in it may start
+        # with this one's Host.
+        html = lasting_capture__cache(interp, block, env)
         expires = kwargs["expires_in"]
         seconds = case expires
                   when Integer then expires
@@ -64,6 +66,18 @@ module Cybertrain
                   end
         Cybertrain::Cache.write(key, html, expires_in: seconds)
         html
+      end
+
+      def lasting_capture__cache(interp, block, env)
+        controller = @controller
+        return interp.capture(block, env) if controller.nil?
+
+        before = controller.lasting_urls__routes(true)
+        begin
+          interp.capture(block, env)
+        ensure
+          controller.lasting_urls__routes(before)
+        end
       end
 
       # `views/posts/show:1a2b3c4d/posts/3-20261215090000000000`; the

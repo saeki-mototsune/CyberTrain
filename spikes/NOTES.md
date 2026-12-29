@@ -2616,13 +2616,13 @@ decision, and 77 explicitly retires a workaround.
      Kept until docs/spinel-feedback.md BR is closed.
 
 138. A `to_json` that json is to call for an object inside a Hash or an
-     Array takes `(state = nil)`, `(*)` or `(state = nil, **options)`. With
+     Array takes `(state = nil)`, `(*)` or `(options = nil, **given)`. With
      keywords by name after a parameter (`(state = nil, only: nil)`) it is
      passed over without a word and the object's `to_s` is written, where
      CRuby calls it: a test on CRuby does not show it. What it is given
      there is a JSON::State, on both, without the options the caller gave
      the Hash; Model#to_json raises for one (docs/design.md D137), and has
-     `**options` so that it is called and does (found 2026-12-28;
+     `**given` so that it is called and does (found 2026-12-28;
      rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb).
      Kept until docs/spinel-feedback.md BS is closed.
 
@@ -2648,6 +2648,23 @@ decision, and 77 explicitly retires a workaround.
      (found 2026-12-28; rechecks/2026.12.26.20500/
      bv_next_in_each_line_of_a_kept_block.rb).
      Kept until docs/spinel-feedback.md BV is closed.
+
+142. The `[]` of a framework class must not answer the bare result of a call
+     whose name another class may define (found 2026-12-28 on
+     2026.12.26.20500). The json package has `opts[:as_json].to_proc`, and
+     Spinel looks for a Symbol in what every `[]` of the program answers,
+     following the calls there by name into any class. With one it writes a
+     call of every method the program's Symbols name: two to three times
+     the C, and without a model it does not compile (gcc:
+     `sp_TypedRelation_to_a`, or a refusal at allow_browser.rb:14).
+     `RequestEnv#[]` ended in `@request.header(...)`, and the zlib package
+     has a `header` that answers a Symbol: a program with
+     `require "zlib"` and all of `require "cybertrain"` failed (with
+     `cybertrain/core` it did not). An interpolated text ends the search:
+     `found.nil? ? nil : "#{found}"` (cybertrain/request_headers.rb,
+     response_headers.rb; test/application.rb, script/generators-e2e). An application's own
+     class whose `host` answers a Symbol still does it, through the uri
+     package, as before 0.7.
 
 ## Historical measurements (not performance budgets)
 

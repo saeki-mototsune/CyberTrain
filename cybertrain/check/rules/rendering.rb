@@ -43,7 +43,6 @@ module Cybertrain
               when :layout then rendered_layout(site)
               end
             end
-            wrong_keywords
             declared_layouts
             silent_actions
           end
@@ -62,8 +61,14 @@ module Cybertrain
             return @findings.leave_unjudged if dirs == [["", ""]] && !site.name.include?("/")
 
             keys = RenderSites.partial_keys(site.name, dirs)
+            others = @sites.format_files(site, dirs)
+            if site.format != :any
+              keys = keys.map { |key| others.find { |own| File.dirname(own) == File.dirname(key) } || key }
+            end
             found = keys.select { |key| @sites.template?(key) }
             return @findings.leave_unjudged if keys.empty?
+            # A request for another format may be the only one that comes here.
+            return @findings.leave_unjudged if found.empty? && others.any?
             return missing_partial(site, dirs, keys) if found.empty?
             return @findings.leave_unjudged if found.size < keys.size && dirs.first != ["", ""]
 
@@ -209,32 +214,6 @@ module Cybertrain
 
           def calls
             @calls ||= @app.classes.calls.to_h { |call| [call.node, call] }.compare_by_identity
-          end
-
-          # `render template: "x"` and `render action: :x`: no such keywords.
-          def wrong_keywords
-            @app.classes.calls.each do |call|
-              next unless call.name == :render && @sites.controllers_of(call)&.any?
-
-              given = call.keywords
-              next if given == :unread
-
-              name = %w[template action].find { |word| given.key?(word) }
-              name && wrong_keyword(call, name, given)
-            end
-          end
-
-          def wrong_keyword(call, name, given)
-            pair = pairs_below(call.node).find { |found| found.value.equal?(given[name]) }
-            value = Classes.literal(pair.value)
-            fixes = [Fix.hint("give the template's name first: render :show")]
-            first = call.node.arguments.arguments.first
-            alone = first.is_a?(Prism::KeywordHashNode) && first.elements.first.equal?(pair)
-            if value && !value.include?("/") && alone
-              fixes.unshift(Fix.replace("drop #{name}:", call.source.span(pair), pair.value.slice))
-            end
-            @findings.add("render-missing-template", call.source.span(pair), "render has no keyword #{name}:",
-                          severity: @sites.surely(call).first ? nil : "warning", fixes: fixes)
           end
 
           # --- layouts ------------------------------------------------------------

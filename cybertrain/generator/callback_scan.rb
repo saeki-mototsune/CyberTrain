@@ -12,8 +12,8 @@ module Cybertrain
     # method that adds to a controller's callbacks or rescue handlers.
     #
     # decl_kind: "before", "after" or "around"; "limit" for a rate_limit,
-    # http_basic_authenticate_with or allow_browser line; "rescue"; or
-    # "call", a class method called in a class body, which may declare some
+    # http_basic_authenticate_with or allow_browser line; "rescue"; "etag",
+    # which adds to neither list; or "call", a class method called in a class body, which may declare some
     # itself (decl_names is then its name). decl_skip: a skip_* line.
     # decl_options: the options as written ("only: [:show]", "**options").
     # decl_conditions: the methods of its if: and unless:. decl_within: the
@@ -407,7 +407,7 @@ module Cybertrain
         rules << LiftRule.new(%w[rate_limit], %w[with by if unless], :nothing)
         rules << LiftRule.new(%w[allow_browser], %w[block if unless], :nothing)
         rules << LiftRule.new(%w[layout], %w[*], :self)
-        rules << LiftRule.new(%w[etag], %w[&], :argument)
+        rules << LiftRule.new(%w[etag], %w[&], :nothing)
         rules
       end
 
@@ -550,11 +550,8 @@ module Cybertrain
         text = text.delete_prefix("self.")
         code = code.delete_prefix("self.")
         kind = kind_of(macro)
-        if macro == "etag"
-          msg = "#{place}: etag in a controller's class body is not supported; give the action's fresh_when or stale? " \
-                "the values"
-          raise ArgumentError, msg
-        end
+        return etag_decl(text, code, number, place, within) if macro == "etag"
+
         if macro == "layout" && within != ""
           raise ArgumentError, "#{place}: gen reads layout in the class body only, not in the class method #{within}"
         end
@@ -586,6 +583,19 @@ module Cybertrain
         read_conditions(macro, options, place, conditions) unless macro == "rate_limit" || kind == "rescue"
         CallbackDecl.new(macro, kind, macro.start_with?("skip_") && named, names, options, conditions, number, place,
                          within, text)
+      end
+
+      # An `etag` line, whose block ClosureLift has made a method of.
+      def self.etag_decl(text, code, number, place, within)
+        names = Array.new(0) { "" }
+        parts_of(text, "etag", code).each do |part|
+          m = part.match(SYMBOL)
+          raise ArgumentError, "#{place}: etag takes a block: etag { current_user&.id }" if m.nil?
+
+          names << m[1].to_s
+        end
+        CallbackDecl.new("etag", "etag", false, names, Array.new(0) { "" }, Array.new(0) { "" }, number, place, within,
+                         text)
       end
 
       # Raises ArgumentError for a declaration of Rails' that would change
@@ -753,7 +763,7 @@ module Cybertrain
       def self.callback_methods(decls)
         names = Array.new(0) { "" }
         decls.each do |d|
-          next if d.decl_skip || d.decl_kind == "around" || d.decl_kind == "call"
+          next if d.decl_skip || d.decl_kind == "around" || d.decl_kind == "call" || d.decl_kind == "etag"
 
           # The controller runs the forgery check itself (Controller#run_one).
           d.decl_names.each { |n| names << n unless names.include?(n) || n == FORGERY_CHECK }
@@ -1210,6 +1220,9 @@ module Cybertrain
           above = lines_above(info, line, infos, concerns)
           spliced.each { |d| above << d }
           above.each do |d|
+            # It adds no callback to count.
+            next if d.decl_kind == "etag"
+
             beside = d.decl_kind == "rescue" ? rescue_count(body) : callback_count(body) + skip_count(body)
             next unless d.maybe? && beside > 0
 

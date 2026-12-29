@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 22d4308a340e0c1aea1479925c6bf95467fe938894ff2d62924a51d508cabb55
+source_sha256: 670f85152c56f0be6a2054688cff76b1258fd8562c4d8210aa2430e42bd34ff3
 ---
 # Mise à jour
 
@@ -116,7 +116,7 @@ Quand le générateur refuse quelque chose dans le code de l’application, il s
 Le code qu’un générateur a écrit dans `app/`, `config/` et `test/` appartient à l’application, et `spin run gen` n’y touche pas. Un générateur capable de mettre ce code à jour se relance dans l’application. Aujourd’hui, c’est `generate authentication`, dans une application qui l’utilise. Ce générateur est dans le paquet cybertrain-authentication&nbsp;; une application qui n’a pas encore le paquet l’ajoute d’abord&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
 
 Lancez ensuite le générateur&nbsp;:
@@ -224,7 +224,7 @@ Une application qui suivait la branche `main` du framework et s’en servait là
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
 ```
 
 puis sa ligne à `bin/gen.rb`, sous `require "cybertrain/generator"`&nbsp;:
@@ -238,6 +238,8 @@ et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou 
 ```ruby bin/<app>.rb (extrait)
 require "cybertrain/agent"
 ```
+
+Une application qui a une version plus ancienne du paquet doit prendre `v0.1.2`&nbsp;: écrivez `ref = "v0.1.2"` dans `spin.toml` et lancez `cybertrain spin lock`. 0.1.1 arrête gen sur `params.expect(:id)`, que le scaffold écrit maintenant.
 
 Pour renoncer à cet accès, retirez chaque `agent:` des routes et lancez `spin run gen`, qui supprime `gen/agent.rb`, même quand `bin/gen.rb` n’a plus la ligne. Les modèles des jetons nomment `Cybertrain::Agent`&nbsp;: gardez le paquet et ses lignes tant que l’application les a, et retirez la ligne de `bin/gen.rb` avant le paquet.
 
@@ -266,13 +268,17 @@ require "cybertrain/generator/mailbox"
 
 ### Depuis 0.6.1&nbsp;: authentification
 
-**`cybertrain generate authentication` est désormais le paquet cybertrain-authentication** ([Le générer](authentication.md#generating-it)). Une application qui a déjà l’authentification n’a rien à changer&nbsp;: le code généré lui appartient, et ce que ce code appelle est toujours dans le framework. `cybertrain update` n’ajoute donc rien pour elle.
+**`cybertrain generate authentication` est désormais le paquet cybertrain-authentication** ([Le générer](authentication.md#generating-it)). Ce déplacement ne demande rien à une application qui a déjà l’authentification&nbsp;: le code généré lui appartient, et ce que ce code appelle est toujours dans le framework. `cybertrain update` n’ajoute donc rien pour elle.
 
 Avant de lancer le générateur, la première fois ou de nouveau (avec `--force`, avec `--confirmable` ou pour la mise à niveau depuis 0.4), ajoutez le paquet&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 ```
+
+Une application dont le `spin.toml` a le paquet dans une version plus ancienne doit prendre `v0.1.2` avec cette version&nbsp;: écrivez-y `ref = "v0.1.2"` et lancez `cybertrain spin lock`. gen refuse le `resume_session` que génère 0.1.0 ([Les valeurs de session gardent leur type](#from-061-params-session-cookies-and-the-request)).
+
+Le code qu’un générateur plus ancien a écrit reste tel quel, et avec cette version il peut prendre un fichier envoyé pour un mot de passe&nbsp;: le mot de passe est alors le nom et la taille du fichier sous forme de texte, que d’autres peuvent deviner. Seule la personne qui définit le mot de passe peut envoyer un tel fichier. Relancez `cybertrain generate authentication` avec les mêmes options qu’avant, et appliquez ensemble les diffs affichés pour le concern `Authentication` et pour les contrôleurs.
 
 <!-- list: points -->
 - Les options sont les mêmes. Sans le paquet, la commande affiche la ligne ci-dessus, se termine avec le statut 1 et n’écrit rien.
@@ -308,9 +314,33 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **Un bloc s’exécute en tant que contrôleur.** Celui qui appelle une méthode de classe par son seul nom a besoin de `self.class.per_page`. `{ |c| c.do_thing }` fonctionne comme avant.
 - **Un bloc de `rescue_from` à un seul paramètre reçoit l’erreur**, et non le contrôleur. `{ |c, e| ... }` fonctionne comme avant. Une méthode nommée par `with:` qui a un paramètre reçoit l’erreur aussi.
 - Les `class_methods` d’un concern qui déclarent des callbacks ne faisaient rien&nbsp;; elles les déclarent maintenant dans le contrôleur qui les appelle. Vérifiez que c’est ce que vous voulez.
-- gen refuse ce qu’il laissait passer&nbsp;: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, un `if:` qui n’est ni un Symbol ni une lambda, `etag` dans le corps de la classe, la déclaration d’un concern en dehors de `included do`, et un `layout :name` ou un `allow_browser block: :name` dont la méthode n’existe pas. Écrivez les noms en toutes lettres, ou une méthode.
+- gen refuse ce qu’il laissait passer&nbsp;: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, un `if:` qui n’est ni un Symbol ni une lambda, `etag` sans bloc ni nom de méthode, la déclaration d’un concern en dehors de `included do`, et un `layout :name` ou un `allow_browser block: :name` dont la méthode n’existe pas. Écrivez les noms en toutes lettres, ou une méthode.
 - `def new_action` reste valable. Ne définissez pas à la fois cette méthode et `def new` dans une classe, et ne définissez ni `verify_authenticity_token`, ni `handle_unverified_request`, ni `protect_against_forgery?`, ni `verified_request?`&nbsp;: gen les refuse, car rien ne les appelle.
 - `ActionController` et `Rails` sont maintenant des modules du framework. Renommez une classe ou un module à vous qui porte l’un de ces noms.
+
+### Depuis 0.6.1&nbsp;: ce qu’une action répond
+
+`render`, `redirect_to`, `head`, `fresh_when`, `send_file` et les helpers d’URL prennent ce qu’ils prennent dans Rails ([Répondre](requests.md#answering)). Lancez `cybertrain check` après le passage&nbsp;: il trouve, là où les lignes le montrent, les redirections vers un autre hôte et les secondes réponses. Cherchez le reste vous-même.
+
+<!-- list: points -->
+- **Une redirection vers un autre hôte lève** `ActionController::Redirecting::UnsafeRedirectError`, tout comme un texte qui n’est ni un chemin ni une URL. Ajoutez `allow_other_host: true` là où la redirection doit quitter le site, par exemple vers une page de paiement.
+- **Une application avec cybertrain-oauth a besoin de cette option aussi**, sinon chaque connexion lève une erreur. Le générateur a écrit la ligne dans votre application, ajoutez donc l’option à la main&nbsp;: dans `app/controllers/oauth_controller.rb`, le `redirect_to` avec `authorize_url_for` reçoit `allow_other_host: true` à côté de `status: :see_other`.
+- **Une seconde réponse lève `AbstractController::DoubleRenderError`**&nbsp;; elle remplaçait la première. Écrivez `return` après la première. Un gestionnaire `rescue_from` qui répond pour une action ayant déjà fait son rendu écrit `self.response_body = nil` avant son propre `render`.
+- **Ce qui répond vaut true**&nbsp;: `render`, `redirect_to`, `head` et les autres renvoyaient nil. `return unless require_admin` continue maintenant pour le visiteur que `require_admin` a refusé, si cette méthode finit par `redirect_to`. Terminez-la par `false`, ou écrivez `require_admin` puis `return if performed?`. `cybertrain check` avertit (`answer-is-true`).
+- **`render :name` et `render partial:` suivent le format de la requête**, même sans `respond_to`. Avec `show.json.erb` à côté de `show.html.erb`, `render :show` répond à une requête JSON avec le premier&nbsp;; c’était la page. `formats: :html` garde la page.
+- **Une heure dans `render json:` s’écrit `2026-01-02T03:04:05.000Z`**&nbsp;; dans un Hash, c’était `2026-01-02 03:04:05 UTC`. Prévenez ceux qui lisent votre API.
+- **Le `as_json` propre à un modèle sert plus souvent**&nbsp;: pour le `to_json` du framework, `user.to_json`, et pour un enregistrement dans un `include:`, qui lisaient tous deux les colonnes. Une API qui comptait sur une colonne que votre `as_json` omet ne l’y trouve plus.
+- **`*_url` dans une action et dans une page commence par l’hôte de la requête** tant que `Cybertrain.url_root` n’est pas défini&nbsp;; il commençait par `http://localhost:3000`. En production, définissez `Cybertrain.url_root` ou `CYBERTRAIN_HOSTS`, car cet hôte est ce que le client a envoyé. Dans un test d’intégration, l’hôte est `www.example.com`.
+- **`redirect_back` compare l’hôte sans le port.** Un `Referer` sur un autre port du même hôte est maintenant suivi.
+- **Une requête vers `/x.md` a le format `:md`**&nbsp;; son format était inconnu.
+- **`format.json { render plain: text }` est envoyé en `application/json`**, et de même pour les autres formats&nbsp;; c’était `text/plain`. Dans `format.xml` et `format.svg`, échappez ce qu’un client a écrit avant `render xml:` ou `render body:`.
+- **`host:`, `protocol:`, `port:`, `only_path:` et `params:` sont des options des helpers d’URL**&nbsp;; ils étaient écrits dans la chaîne de requête. Pour un paramètre qui porte un tel nom, écrivez `params: { host: "x" }`. `subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` et `script_name:` lèvent une erreur.
+- **Une clé String est un paramètre de la requête**&nbsp;: `posts_path("format" => "json")` donne `/posts?format=json`&nbsp;; c’était `/posts.json`. Un bloc `direct` ou `resolve` et un résolveur à vous reçoivent des clés Symbol.
+- **Un statut ou un type de contenu posé avant `render` reste**&nbsp;; `render` y mettait 200 et son propre type. `head :no_content` n’envoie pas de `Content-Type`.
+- **`response.headers` est un objet, pas un Hash.** Il se lit et s’écrit comme un Hash, sans tenir compte de la casse. Là où il vous faut un Hash, appelez `to_h`.
+- **L’ETag d’un enregistrement change une fois**&nbsp;: les clients rechargent donc chaque page une fois. Il compte maintenant `updated_at` à la microseconde.
+- **`send_data` sans `type:` tire le type du nom de fichier**&nbsp;; c’était `application/octet-stream`. `expires_in` suivi de `fresh_when public: true` donne maintenant une réponse publique&nbsp;; elle était privée.
+- gen refuse un `def default_url_options` que rien n’appelle, `response.content_type = :json` (écrivez `self.content_type = :json`), un `format.` que Rails n’enregistre pas, et `response.stream`. Il refuse aussi `polymorphic_path`, `polymorphic_url` et leurs formes en `edit_` et `new_` comme noms de vos propres helpers.
 
 ### Depuis 0.6.1&nbsp;: params, session, cookies et requête
 
@@ -435,7 +465,7 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **`count` après le `select` d’une seule colonne laisse de côté les lignes où elle vaut NULL**, et compte les valeurs différentes avec `distinct`. Il comptait toutes les lignes&nbsp;: écrivez `count(:all)`. Après le `select` de plusieurs colonnes, `distinct.count` lève une exception&nbsp;: écrivez `count(:all)`.
 - **`==` sur une relation compare les enregistrements**, dans leur ordre, avec ceux d’une autre relation ou d’un Array, et les charge. Il n’était vrai que pour le même objet&nbsp;: pour cela, écrivez `equal?`.
 - **`a.or(b)` lève une erreur quand b joint ce que a ne joint pas**, comme dans Rails. Les conditions de b s’appliquaient aux lignes de a sans la jointure. Écrivez les jointures des deux côtés.
-- **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`**&nbsp;: `{ article: @article }.to_json`. Écrivez `{ article: @article.as_json }`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
+- **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
 
@@ -886,7 +916,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
 
 Relancez `cybertrain generate authentication` dans l’application que 0.4 a générée ([Relancer les générateurs](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
 
 <!-- list: points -->
 - Le bloc de 0.4 dans `ApplicationController` devient `include Authentication`. `--force` ne le remplace que s’il est exactement tel que 0.4 l’a écrit.

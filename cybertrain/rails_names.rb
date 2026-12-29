@@ -35,6 +35,8 @@ module ActionController
   # @api public
   InvalidAuthenticityToken = Cybertrain::InvalidAuthenticityToken
   # @api public
+  MissingFile = Cybertrain::MissingFile
+  # @api public
   ParameterMissing = Cybertrain::Params::ParameterMissing
   # @api public
   RoutingError = Cybertrain::RoutingError
@@ -44,6 +46,21 @@ module ActionController
   UnfilteredParameters = Cybertrain::Params::UnfilteredParameters
   # @api public
   UnknownFormat = Cybertrain::UnknownFormat
+
+  # Rails' module of {Cybertrain::Controller#redirect_to}, for its exception.
+  # @api public
+  module Redirecting
+    # @api public
+    UnsafeRedirectError = Cybertrain::UnsafeRedirectError
+  end
+end
+
+# Rails' namespace of what every controller shares, for the one name of it an
+# application rescues.
+# @api public
+module AbstractController
+  # @api public
+  DoubleRenderError = Cybertrain::DoubleRenderError
 end
 
 # Rails' namespace of what a model takes, for the one name of it a controller

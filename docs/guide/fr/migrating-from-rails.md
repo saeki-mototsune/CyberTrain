@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: b191426d4eba40ee8000b3ba6384ed21dd90625ce0ab65cf518dfadeebaa2b4e
+source_sha256: f5cf976dea3490f717dff8f3adc88bae50d01ea70d7aa55d75cd3e30326cea65
 ---
 # Migrer depuis Rails
 
@@ -222,7 +222,7 @@ Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle appl
 Ajoutez le paquet cybertrain-authentication et lancez son générateur&nbsp;:
 
 ```shell terminal — le répertoire de l’application CyberTrain
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
 cybertrain generate authentication
 ```
 
@@ -275,9 +275,9 @@ class ArticlesController < ApplicationController
   def create
     @article = Article.new(article_params)
     if @article.save
-      redirect_to article_path(@article), status: :see_other
+      redirect_to @article, notice: "Article was created."
     else
-      render :new, status: :unprocessable_entity
+      render :new, status: :unprocessable_content
     end
   end
 end
@@ -337,6 +337,6 @@ La commande se termine avec 0 quand il ne reste aucune différence inexpliquée.
 <!-- list: points -->
 - Avec MySQL, il n’y a pas de copie de la base. Restaurez-en une d’avant l’enregistrement, démarrez l’application dessus avec `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` et passez son adresse à `--url`. Celle-ci utilise les fichiers et le serveur de mail de sa configuration.
 - Seule la base est copiée&nbsp;: les fichiers que conserve Active Storage ne le sont pas.
-- Les liens qu’écrit `*_url` commencent par `Cybertrain.url_root`, soit `http://localhost:3000` si l’application ne le définit pas. Enregistrés sur un autre port, ils diffèrent.
+- Quand l’application définit `Cybertrain.url_root`, chaque lien qu’écrit `*_url` commence par lui. Enregistrés sur un autre hôte ou un autre port, ils diffèrent.
 - Une requête que Rails a refusée à cause de son jeton CSRF n’est pas envoyée&nbsp;: l’environnement de test n’en demande pas. Si votre application traite elle-même ce refus (`rescue_from`, `:null_session`), laissez cette requête hors de l’enregistrement.
 - Les WebSockets, les flux d’événements, les jobs, les mails et ce que fait un script dans le navigateur ne sont pas comparés, ni le contenu des fichiers CSS et JavaScript. Testez-les ([Tests](testing.md)).

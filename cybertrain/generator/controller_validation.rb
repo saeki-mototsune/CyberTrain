@@ -9,15 +9,16 @@ module Cybertrain
     # (docs/design.md D218): its scan, a HelperDef per `helper_method` name
     # (the signature of the def a call reaches), and the methods its
     # `rate_limit` lines name with by: and with if: / unless:, those its
-    # callbacks do (callback_conditions), and the rescue_from handlers that
-    # take the exception, each once, those of the concerns it brings in
+    # callbacks do (callback_conditions), the rescue_from handlers that
+    # take the exception, and the methods of its `etag` lines, each once, those of the concerns it brings in
     # included.
     class ValidatedController
       attr_reader :controller_info, :helper_method_defs, :rate_limit_key_methods, :rate_limit_condition_methods,
-                  :callback_conditions, :exception_handlers
+                  :callback_conditions, :exception_handlers, :etag_methods
 
       def initialize(controller_info, helper_method_defs, rate_limit_key_methods, rate_limit_condition_methods,
-                     callback_conditions, exception_handlers)
+                     callback_conditions, exception_handlers, etag_methods)
+        @etag_methods = etag_methods
         @callback_conditions = callback_conditions
         @exception_handlers = exception_handlers
         @controller_info = controller_info
@@ -39,7 +40,7 @@ module Cybertrain
         Array.new(0) do
           ValidatedController.new(ControllerInfo.new("", "", "", Array.new(0) { "" }, Array.new(0) { "" }),
                                   HelperScan.no_helper_defs, Array.new(0) { "" }, Array.new(0) { "" },
-                                  Array.new(0) { "" }, Array.new(0) { "" })
+                                  Array.new(0) { "" }, Array.new(0) { "" }, Array.new(0) { "" })
         end
       end
 
@@ -61,7 +62,8 @@ module Cybertrain
           CallbackScan.check_splices(info, infos, concerns)
           CallbackScan.check_forgery_place(info, infos, concerns)
           out << ValidatedController.new(info, helpers, keys, conditions, callback_conditions(info, infos, concerns),
-                                         exception_handlers(info, infos, concerns))
+                                         exception_handlers(info, infos, concerns),
+                                         etag_methods(info, infos, concerns))
         end
         out
       end
@@ -347,6 +349,21 @@ module Cybertrain
           return true if m[1].to_s.start_with?("alias") ? names[0] == name : names.include?(name)
         end
         false
+      end
+
+      # The methods of the class's `etag` lines and of its concerns'. A name
+      # with no def is refused, as a layout's.
+      def self.etag_methods(info, infos, concerns)
+        names = Array.new(0) { "" }
+        CallbackScan.decls_with_concerns(info, infos, concerns).each do |d|
+          next unless d.decl_kind == "etag"
+
+          d.decl_names.each do |n|
+            check_named_method(n, "#{d.decl_place}: etag", info, infos, concerns)
+            names << n unless names.include?(n)
+          end
+        end
+        names
       end
 
       # The RateLimitRefs of the class's `rate_limit` lines, then those of

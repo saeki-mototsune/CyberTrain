@@ -11,10 +11,11 @@ ok   a template nothing renders: warnings
 ok   in a mail's text part, a partial's text file
 ok   render of a template there is not, and its edit
 ok   render of another controller's template: there, and misspelled
-ok   render action: and template:, which it does not take
+ok   render action: and template:, there and misspelled
 ok   layouts there are not: declared, and given to render
 ok   an action that answers nothing: a warning, only where nothing could answer
 ok   an action that only drops the session answers nothing
+ok   a controller's partial of another format than HTML
 ok   templates that are there, in each format and by every way to name one
 ok   render on another object, and by a class nothing routes to
 ok   a parent's render, judged for the controllers that run it
@@ -28,6 +29,7 @@ ok   locals missing and unknown, from Ruby and in locals:
 ok   locals that are right, or not to be read
 ok   a name that is no local and no helper, and its edit
 ok   a framework helper misspelled
+ok   a view reads the types an add_flash_types line adds by their names
 ok   methods that exist and are not a helper here
 ok   names with a meaning: locals, blocks, assigns, callers' names, instance variables
 ok   locals that are not literal, at any render: that partial's bare names are left alone
@@ -42,4 +44,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-44 tests, 187 assertions, 0 failures
+46 tests, 199 assertions, 0 failures

@@ -320,6 +320,8 @@ module Cybertrain
           # hash makes Spinel allocate a heap cell for each of them on every
           # call of eval_expr, Hash literal or not (three objects per
           # expression evaluated; docs/performance-next.md 9).
+          return url_literal(n, env) if n.iint == 1
+
           hash = {}
           keys = n.ipairs
           vals = n.ikids
@@ -621,6 +623,31 @@ module Cybertrain
 
         from.ikind == INode::K_LVAR || (from.ikind == INode::K_CALL && from.ia.ikind == INode::K_NONE)
       end
+
+      # `link_to "x", { action: :index, host: "a.example" }`: the keys written
+      # as Symbols are Symbols, the options a helper takes from Ruby; a key
+      # written as text stays a parameter (Compile.mark_address). A Hash that
+      # is a value in it is none of this: its keys are text.
+      def url_literal(n, env)
+        keys = n.ipairs
+        texts = n.inames
+        out = URL_LITERAL.dup
+        j = 0
+        while j < keys.size
+          value = eval_expr(n.ikids[j], env)
+          if texts[j] == "text"
+            out[keys[j]] = value
+          else
+            out[keys[j].to_sym] = value
+          end
+          j += 1
+        end
+        out
+      end
+
+      # Seeded with both kinds of keys, and the kinds of values.
+      URL_LITERAL = { "" => [nil, 0, 0.0, "", true, :a][0], a: [nil, 0, 0.0, "", true, :a][0] }
+      URL_LITERAL.clear
 
       def eval_helper_call(n, env)
         if n.istr == "yield"

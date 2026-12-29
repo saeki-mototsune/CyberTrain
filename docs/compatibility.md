@@ -28,7 +28,7 @@ what to write instead.
 | A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
 | `page(n)` | Kaminari and will_paginate answer a new relation | narrows the relation it is called on and answers a page object; `dup` first to keep the whole. `keyset_page` does the same | models guide, "Pagination"; D270; [example](#pages) | test/relation_chain_copies.rb |
 | `relation == other` | compares the records with an Array's, the SQL with a relation's | compares the records, in their order, with either, so two different queries for the same records are equal, and each `==` loads them | models guide, "The records as a list"; D137; [example](#comparing-relations) | test/relation_enumerable.rb |
-| `{ posts: posts }.to_json`, `JSON.generate(posts)` | writes every column, whatever a model leaves out elsewhere | `ArgumentError`: the options of `to_json` do not arrive there; give `as_json` | requests guide, "Formats and `respond_to`"; D270; [example](#records-inside-other-json) | test/relation_enumerable.rb |
+| `{ posts: posts }.to_json`, `JSON.generate(posts)` | the first writes the records, with `only:` and `except:` for each; the second writes their `to_s` | `ArgumentError`: the options of `to_json` do not arrive there. `render json: { posts: posts }` writes them as Rails does; elsewhere give `as_json` | requests guide, "Formats and `respond_to`"; D270; [example](#records-inside-other-json) | test/relation_enumerable.rb |
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
 | An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
 | A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
@@ -54,6 +54,13 @@ what to write instead.
 | `before_action :x, only: []` | runs for no action | runs for every action, so that an empty list never leaves an action unguarded; on a skip, `only: []` skips nothing, as in Rails | requests guide, "Callbacks"; D127; [example](#an-empty-only) | test/controller_declarations_rails.rb |
 | An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D265; [example](#error-statuses) | test/controller_declarations_rails.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D265; [example](#json-bodies) | test/controller_declarations_rails.rb |
+| `redirect_to url` | another host raises unless `config.action_controller` says otherwise; an option it does not know is dropped | another host always raises without `allow_other_host: true`, and so does text that is no address; an unknown option raises (`success:` needs `add_flash_types :success`); a record or an action goes into the Location as a path | requests guide, "`redirect_to`"; D271; [example](#redirects) | test/redirect_to.rb |
+| `render json: { user: user }` where the model has its own `to_json` and no `as_json`; `include: :user` where it has either | asks for `as_json` inside a Hash or a list, and for neither in an `include:`, so every column goes out | the model's own method is written there too, `as_json` before `to_json` | requests guide, "Answering"; D271; [example](#an-own-to_json) | test/render_json.rb |
+| `self.response_body = nil` after an answer | clears the body, and another `render` still raises | takes the answer back, so the action or a `rescue_from` may answer again | requests guide, "Answering"; D271; [example](#an-answer-taken-back) | test/double_render.rb |
+| `article_url(a)` outside a request | the host of `default_url_options` | the host of `Cybertrain.url_root`, `http://localhost:3000` unless set; once set it is the host in an action too, and gen refuses `def default_url_options` | requests guide, "Redirects and query strings"; D271; [example](#the-host-of-a-url) | test/redirect_to.rb |
+| `link_to "x", { action: :index, "host" => h }`, a Hash from a variable | the host of the link | a query parameter: only a key written as a Symbol names the host, since text may come from a request | requests guide, "Redirects and query strings"; D271; [example](#the-host-of-a-url) | test/cruby/check_names.rb |
+| `render plain:` in `format.html`, `format.xml`, `format.svg`, `format.rss` or `format.atom` | sent as that format | sent as `text/plain`, since a browser would run its script | requests guide, "Formats and `respond_to`"; D271; [example](#plain-text-in-a-format) | test/respond_to_formats.rb |
+| `response.cache_control`, then `response.headers["Cache-Control"] = ...` | the directives win; an unknown directive is ignored | the last one written wins; an unknown directive raises | D271; [example](#cache-directives) | test/cache_control.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
 | `params.expect` | a nested `*_attributes: [:name]` takes one record; a form's indexed ones need `[[:name]]`; `expect!` answers 500 instead of 400 | the same answers, but a nested `*_attributes: [:name]` takes indexed records too, and there is no `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; D266 | test/params_rails.rb |
@@ -163,11 +170,14 @@ open_orders = Order.where(status: "open").to_a
 ### Records inside other JSON
 
 ```ruby
+# Both
+render json: { orders: @orders, page: 1 }, except: :token
+
 # Rails
-render json: { orders: @orders, page: 1 }
+{ orders: @orders, page: 1 }.to_json(except: :token)
 
 # CyberTrain
-render json: { orders: @orders.as_json(only: [:id, :title]), page: 1 }
+{ orders: @orders.as_json(except: :token), page: 1 }.to_json
 ```
 
 ### Decimal columns
@@ -504,6 +514,74 @@ params.require(:article).permit(:title)
 
 # CyberTrain
 params.permit(:title)
+```
+
+### Redirects
+
+```ruby
+# Rails
+redirect_to posts_path, success: "Saved"          # the message is lost unless add_flash_types names it
+redirect_to "https://pay.example.com/start", allow_other_host: true
+
+# CyberTrain
+redirect_to posts_path, flash: { success: "Saved" }
+redirect_to "https://pay.example.com/start", allow_other_host: true
+```
+
+### An own to_json
+
+```ruby
+class User < ApplicationRecord
+  def to_json(*) = JSON.generate({ "id" => id, "name" => name })
+end
+
+render json: user              # {"id":1,"name":"Ann"}, in Rails too
+render json: { user: user }    # {"user":{"id":1,"name":"Ann"}}; in Rails every column
+render json: post, include: :user    # the same user; in Rails every column
+```
+
+With an own `as_json` beside it, `{ user: user }` is what `as_json` answers, as
+in Rails.
+
+### An answer taken back
+
+```ruby
+# CyberTrain; in Rails the second render raises
+rescue_from Billing::Declined do |error|
+  self.response_body = nil
+  render plain: error.message, status: :payment_required
+end
+```
+
+### The host of a URL
+
+```ruby
+# Rails, config/environments/production.rb
+config.action_mailer.default_url_options = { host: "shop.example" }
+link_to "All", { action: :index, "host" => "shop.example" }
+
+# CyberTrain, config/app.rb; then the template
+Cybertrain.url_root = "https://shop.example"
+link_to "All", { action: :index, host: "shop.example" }
+```
+
+### Plain text in a format
+
+```ruby
+# Rails sends text/html, CyberTrain text/plain
+format.html { render plain: params[:q] }
+
+# HTML in both
+format.html { render html: "<b>Hi</b>".html_safe }                    # Rails
+format.html { render html: Cybertrain::Html.safe("<b>Hi</b>") }       # CyberTrain
+```
+
+### Cache directives
+
+```ruby
+response.cache_control[:max_age] = 60
+response.headers["Cache-Control"] = "no-store"
+# Rails sends max-age=60, private; CyberTrain sends no-store
 ```
 
 ### The session

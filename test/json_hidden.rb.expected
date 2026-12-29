@@ -1,0 +1,42 @@
+HushAsNothingSuper top raises: only, only the hidden, except
+HushAsNothingSuper Hash raises: only, except
+HushAsNothingSuper list raises: only, only the hidden, except
+HushAsNothingSuper to_json raises: only, only the hidden, except
+HushAsNothing top raises: only, only the hidden, except
+HushAsNothing Hash raises: only, except
+HushAsNothing list raises: only, only the hidden, except
+HushAsNothing to_json raises: only, only the hidden, except
+HushToHash JSON.generate writes
+HushToHash Array#to_json writes
+HushToNil JSON.generate writes
+HushToNil Array#to_json writes
+HushToArgs JSON.generate writes
+HushToArgs Array#to_json writes
+HushToWantedSuper to_json raises: none, root
+HushToWanted to_json raises: none, root
+HushToWanted JSON.generate writes
+HushToWanted Array#to_json writes
+HushToNothingSuper to_json raises: only, only the hidden, except
+HushToNothing to_json raises: only, only the hidden, except
+HushToAllow JSON.generate writes
+HushToAllow Array#to_json writes
+HushOnBareSplat JSON.generate writes
+HushOnBareSplat Array#to_json writes
+HushOnBareHash JSON.generate writes
+HushOnBareHash Array#to_json writes
+HushOnBareOwn JSON.generate writes
+HushOnBareOwn Array#to_json writes
+ok   a column that the model's own method hides is never sent
+ok   nor is it by a relation, chained or loaded
+to_json: a record or a relation inside another value does not get the options, so it could show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or write it with render json: { posts: posts }
+ok   a record or a relation that JSON itself is given raises: the options do not reach it
+ok   a relation is a list of its records, empty too
+ok   a model without a method of its own is written whole
+ok   options that were not given leave the model's own allowlist alone
+to_json: unknown option exclude: (only:, except:, methods: and include: are)
+as_json takes a Hash of options, not Array
+to_json: a record or a relation inside another value does not get the options, so it could show a column that except: names; give its as_json, { posts: posts.as_json }.to_json, or write it with render json: { posts: posts }
+ok   a Hash of options and keywords beside it both count
+ok   what an own as_json holds is written by to_json as by render json:
+ok   a class of the application may have an ancestors of its own
+9 tests, 73 assertions, 0 failures

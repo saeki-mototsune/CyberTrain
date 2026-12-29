@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: cfcf4fc64aa1172406bd81027053013bf8235dacea09e892f4e5a8b1fe3fd11e
+source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
 ---
 # モデルとデータベース
 
@@ -460,7 +460,7 @@ articles[0, 5]
 | `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
 | `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`、レコードなら `to_a.group_by(&:state)` |
 | `group(:state).recent`（メソッドがない） | スコープを先に：`recent.group(:state)` |
-| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
 | `articles.lazy`, `to_set`, `load`, `reload`（メソッドがない） | [一覧としてのレコード](#the-records-as-a-list) |
 
 ## スコープ
