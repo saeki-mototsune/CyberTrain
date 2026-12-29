@@ -71,9 +71,11 @@ module Cybertrain
 
       # Leading spaces of a raw line (a tab counts as one column).
       def self.indent_of(raw)
+        src = raw.to_s # a fresh String for the byte scan (NOTES rule 62)
         n = 0
-        raw.each_char do |ch|
-          break unless ch == " " || ch == "\t"
+        while n < src.bytesize
+          b = src.getbyte(n).to_i
+          break unless b == 32 || b == 9
 
           n += 1
         end
