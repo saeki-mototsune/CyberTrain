@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: a6fdd79038fb6cd66cac2ffc9268607da34e517d2c705184235f53b0d972c806
+source_sha256: e369ec8abe1ed2e7f64f8a623d3cc4971a8eab10fc5d64fe6b8793037c9ac6e3
 ---
 # Запросы
 
@@ -8,19 +8,28 @@ source_sha256: a6fdd79038fb6cd66cac2ffc9268607da34e517d2c705184235f53b0d972c806
 
 ## Маршрутизация
 
-`config/routes.rb` использует DSL маршрутизации Rails; `spin run gen` выполняет его и пишет `gen/routes.rb` (таблицу маршрутов, диспетчер и хелперы `*_path` / `*_url`). На верхнем уровне вызову не нужен получатель; вложенный блок называет получатель, который ему передан, потому что с маппером в роли `self` выполняется только верхний уровень `Routes.draw`:
+`config/routes.rb` — это файл приложения Rails: DSL здесь тот же, и каждая строка даёт тот же путь, хелпер, действие и место в порядке, что и там. `cybertrain gen` выполняет файл и пишет `gen/routes.rb` (таблицу маршрутов, диспетчер и хелперы `*_path` / `*_url`); сервер его не выполняет. То, чему нет места в одной скомпилированной программе, прежде всего `mount`, gen отклоняет и называет строку ([Что отклоняет gen](#what-gen-refuses)).
 
-```ruby
-Cybertrain::Routes.draw do
+```ruby config/routes.rb
+Rails.application.routes.draw do
   root "articles#index"
-  resources :articles do |articles|
-    articles.resources :comments, only: [:create, :destroy]
+  resources :articles do
+    resources :comments, only: [:create, :destroy]
   end
-  namespace :admin do |admin|
-    admin.resources :articles, only: [:index, :destroy]
-    admin.jobs_page "/jobs", before_action: :require_admin
+  namespace :admin do
+    resources :articles, only: [:index, :destroy]
+    jobs_page "/jobs", before_action: :require_admin
   end
 end
+```
+
+`Cybertrain::Routes.draw do`, который пишет `cybertrain new`, означает то же самое. Блок может и принимать маппер как аргумент: `resources :articles do |articles|`, а затем `articles.resources :comments`.
+
+Этот файл — Ruby, поэтому цикл по списку рисует маршрут для каждого элемента, а `def` может хранить общее для нескольких маршрутов. `Rails.env` внутри блока рисует маршрут только для некоторых окружений:
+
+```ruby
+[:terms, :privacy].each { |page| get "/#{page}", to: "pages##{page}" }
+get "/styleguide", to: "pages#styleguide" if Rails.env.development?
 ```
 
 `namespace :admin` добавляет к путям префикс `/admin`, а к хелперам — `admin_` (`admin_articles_path`, `admin_article_path(article)`); его контроллеры — `Admin::ArticlesController` в `app/controllers/admin/articles_controller.rb`, их представления — в `app/views/admin/articles/`. Пространства имён вкладываются друг в друга. Контроллер в пространстве имён можно записать вложением (`module Admin` / `class ArticlesController < ApplicationController`) или в краткой форме (`class Admin::ArticlesController`, когда `module Admin` уже есть); сканер читает обе. `jobs_page` внутри пространства имён получает его префикс.
@@ -28,37 +37,96 @@ end
 `scope` меняет одну часть за раз, и три части сочетаются, как в Rails:
 
 ```ruby
-scope "/dashboard" do |s|          # только префикс пути
-  s.get "/stats", to: "stats#show"
+scope "/dashboard" do              # только префикс пути
+  get "/stats", to: "stats#show"
 end
-scope module: "billing" do |s|     # только модуль контроллера: Billing::InvoicesController
-  s.resources :invoices
+scope module: "billing" do         # только модуль контроллера: Billing::InvoicesController
+  resources :invoices
 end
-scope "/v1", as: "v1" do |v|       # путь и префикс хелперов: v1_about_path
-  v.get "/about", to: "pages#about"
+scope "/v1", as: "v1" do           # путь и префикс хелперов: v1_about_path
+  get "/about", to: "pages#about"
 end
 ```
 
-`namespace` и `scope` используются вне блоков `resources` (внутри них gen их отклоняет).
+### Ресурсы
+
+`resources` принимает опции Rails: `only:`, `except:`, `path:`, `path_names:`, `as:`, `module:`, `controller:`, `param:`, `shallow:`, `concerns:`, `constraints:`, `defaults:` и `format:`. В его блоке `member`, `collection` и `new` (или `on:`) добавляют маршруты к семи обычным, а `resources`, `scope` и `namespace` вкладываются:
+
+```ruby
+resources :photos, path: "pictures", path_names: { new: "add" } do   # /pictures/add, new_photo_path
+  member { post :publish }                                           # /pictures/:id/publish, publish_photo_path(photo)
+  collection { get :search }                                         # /pictures/search, search_photos_path
+  get :preview, on: :member                                          # /pictures/:id/preview, preview_photo_path(photo)
+  resources :tags, only: [:index, :show], shallow: true              # /pictures/:photo_id/tags, но /tags/:id
+  scope module: :photos do
+    resource :cover, only: [:show, :update]                          # Photos::CoversController, photo_cover_path(photo)
+  end
+end
+```
 
 ### Одиночные ресурсы, `controller:` и `param:`
 
-`resource` (в единственном числе) принимает блок и `controller:`, как `resources`. Блок добавляет маршруты элемента и вложенные ресурсы с путями и именами, как в Rails:
-
 ```ruby
-resource :profile, controller: "pages", only: [:show] do |r|
-  r.get :refresh, on: :member       # GET /profile/refresh, refresh_profile_path
+resource :profile, controller: "pages", only: [:show] do
+  get :refresh, on: :member         # GET /profile/refresh, refresh_profile_path
 end
 resources :indicators, param: :key  # /indicators/:key, params[:key]
 ```
 
-`on: :member` и `on: :collection` размещают собственный маршрут так же, как блоки `member` и `collection`; у одиночного ресурса нет коллекции. `param: :key` задаёт имя сегмента элемента (`params[:key]`), а вложенные ресурсы под ним используют `:indicator_key`; `indicator_path(ind)` по-прежнему читает `ind.to_param`, который модель переопределяет, чтобы вернуть ключ. Сегмент `:x_id` собственного маршрута — это аргумент хелпера `x`, а его сегмент `:id` — единственное число предшествующего буквального сегмента (`get "/users/:id"` даёт `user_path(user)`).
+Одиночный ресурс (`resource`) принимает те же опции и такой же блок; у него нет `:id` и нет `index`. `param: :key` задаёт имя сегмента элемента (`params[:key]`), а вложенные ресурсы под ним используют `:indicator_key`; `indicator_path(ind)` по-прежнему читает `ind.to_param`, который модель переопределяет, чтобы вернуть ключ.
+
+### Отдельные маршруты
+
+```ruby
+get "/about", to: "pages#about"                            # about_path
+get "/imprint" => "pages#imprint"                          # то же самое через =>
+get "pages/contact"                                        # pages#contact, pages_contact_path
+get "/users/:id", to: "users#show", as: :user              # user_path(user)
+match "/search", to: "search#index", via: [:get, :post]    # via: :all — для всех глаголов
+```
+
+Маршрут без `as:` получает имя, которое Rails выводит из пути. Пути с сегментом Rails имени не даёт, а gen всё же выводит его (`users_id_path`); для хелпера, которым вы пользуетесь, пишите `as:`.
+
+### Пути и их хелперы
+
+Сегмент может стоять рядом с текстом, часть в скобках может отсутствовать, а глоб берёт один или несколько сегментов, в конце или в середине:
+
+```ruby
+get "/@:name", to: "profiles#show", as: :handle                    # handle_path("ada") — /@ada
+get "/badges/:id.png", to: "badges#show", as: :badge               # badge_path(3) — /badges/3.png
+get "/archive/:year-:month", to: "archive#show", as: :archive      # archive_path(2026, "05") — /archive/2026-05
+get "/news(/:page)", to: "news#index", as: :news                   # news_path — /news, news_path(2) — /news/2
+get "(/:locale)/help", to: "pages#help", as: :help                 # help_path("fr") — /fr/help
+get "/files/*path/edit", to: "files#edit", as: :edit_file          # edit_file_path("a/b") — /files/a/b/edit
+get "/files/*path", to: "files#show", as: :file                    # params[:path] == "a/b" для /files/a/b
+```
+
+Отвечает первый подходящий маршрут, в порядке файла. Глоб оставляет расширение формату: `/files/a/b.json` даёт "a/b" и json. Хелпер такого пути принимает сегменты по порядку или по имени (`archive_path(year: 2026, month: "05")`) и опускает необязательную часть, сегмент которой не задан. Если нет нужного сегмента или значение не подошло бы маршруту, возникает `ArgumentError`. Хелпер пути из целых сегментов принимает их только по порядку: `post_path(3)`, а не `post_path(id: 3)`.
+
+### Значения по умолчанию
+
+```ruby
+get "/bulletin(/:page)", to: "bulletins#index", as: :bulletin, defaults: { page: "1", kind: "all" }
+defaults format: :json do
+  get "/feed", to: "feeds#show"
+end
+```
+
+`defaults:` даёт действию параметры, которые клиент не может изменить: при `?kind=mine` значение `params[:kind]` остаётся "all". Для необязательного сегмента это значение на случай пути без него. В `params` значение — текст, а nil или false означает, что параметра нет. Опция у `get` и других глаголов, которой gen не знает, тоже становится значением по умолчанию, как в Rails; gen выводит замечание, так как это может быть опечатка.
 
 ### Редиректы и строки запроса
 
-`get "/old", to: redirect("/new")` отвечает 301 (`redirect("/new", status: 302)` для другого кода); `%{name}` в цели — значение сегмента, экранированное: `get "/old-posts/:id", to: redirect("/posts/%{id}")`. У маршрута-редиректа нет хелпера, если не указан `as:`. Блочная форма `redirect` не поддерживается; цель вычисляет действие контроллера.
+```ruby
+get "/old", to: redirect("/new")                                  # 301; другой код — status: 302
+get "/old-posts/:id", to: redirect("/posts/%{id}")                # значение сегмента, экранированное
+get "/moved/*rest", to: redirect(host: "archive.example.com")     # path:, host:, protocol:, port:; остальное сохраняется
+get "/by/:name", to: redirect { |params, request| "/@#{params[:name].downcase}" }
+get "/topics/:id", to: redirect(TopicRedirector.new("t"), status: 302)
+```
 
-Именованные аргументы хелпера пути уходят в строку запроса, в заданном порядке и экранированными: `article_path(a, page: 2)` — это `/articles/3?page=2`, значение nil опускает свой ключ, массив даёт `key[]=v` для каждого элемента, а значение-Hash вызывает `ArgumentError`. `format: :json` добавляет расширение (`/articles/3.json`), а `anchor: "c4"` — фрагмент (`#c4`, в конце). Именованные аргументы никогда не заполняют сегмент пути: сегменты — позиционные аргументы (`post_path(3)`, а не `post_path(id: 3)`). `url_for("/x", format: :csv)` добавляет те же опции к String.
+Объект отвечает на `call(params, request)`. Блок и объект дают путь этого хоста или полный адрес: "//other.example" и текст с управляющим символом вызывают `UnsafeRedirectError`, потому что их мог составить сегмент. Как записывать и то и другое, сказано в разделе [Лямбды, блоки и объекты](#lambdas-blocks-and-objects).
+
+Именованные аргументы хелпера пути уходят в строку запроса, в заданном порядке и экранированными: `article_path(a, page: 2)` — это `/articles/3?page=2`, значение nil опускает свой ключ, массив даёт `key[]=v` для каждого элемента, а значение-Hash вызывает `ArgumentError`. `format: :json` добавляет расширение (`/articles/3.json`), а `anchor: "c4"` — фрагмент (`#c4`, в конце). `url_for("/x", format: :csv)` добавляет те же опции к String.
 
 Опцию называет только Symbol; ключ-String — всегда параметр запроса. `params: { host: "x" }` записывает параметр, имя которого совпадает с именем опции.
 
@@ -71,71 +139,91 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 ### Глобы и ограничения
 
 ```ruby
-get "/files/*path", to: "files#show"                  # params[:path] == "a/b/c" для /files/a/b/c
-get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
-resources :articles, constraints: { id: /\d+/ }       # и для :article_id вложенных ресурсов
-constraints(subdomain: "admin") do |admin|            # subdomain:, domain: или host:, String или Regexp
-  admin.resources :reports
+get "/photos/:id/raw", to: "photos#raw", constraints: { id: /[A-Z]\d{5}/ }
+get "/years/:year", to: "archive#year", year: /\d{4}/         # то же самое, записанное опцией
+resources :orders, constraints: { id: /\d+/ }                # и для :order_id вложенных ресурсов
+constraints(subdomain: "admin") do                           # subdomain:, domain: или host:
+  resources :reports
 end
-constraints(AdminConstraint.new) do |c|               # объект, отвечающий на matches?(request)
-  c.get "/ops", to: "ops#index"
+constraints(ip: /\A10\./) { get "/metrics", to: "metrics#show" }
+constraints(AdminConstraint) { get "/ops", to: "ops#index" }              # AdminConstraint.matches?(request)
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports }       # matches?(request) этого объекта
+get "/beta", to: "pages#beta", constraints: ->(request) { request.headers["X-Beta"] == "1" }
+get "/even/:id", to: "pages#even", constraints: ->(params, request) { params[:id].to_i.even? }
+```
+
+Запрос, который не удовлетворяет ограничению, идёт к следующему маршруту.
+
+Шаблон сегмента должен совпасть со всем сегментом; собственные якоря шаблона gen отклоняет, как и Rails. Шаблон определяет и то, докуда тянется сегмент: `/[^.]+/` берёт "/", поэтому `/posts/:id` с ним забирает `/posts/1/edit` раньше маршрута, стоящего ниже, а `/.+/` забирает расширение. В обоих случаях gen выводит замечание.
+
+<!-- list: points -->
+- Шаблон сравнивается с декодированным путём. `/%40.*/` никогда не совпадает: пишите `/@.*/`. Это находит `cybertrain check`.
+- Значение с закодированной косой чертой, `a%2Fb`, должно подходить шаблону и в декодированном виде, поэтому `/[^\/]+/` его отвергает, тогда как Rails пропускает `../` к действию.
+- На путь, для которого шаблону нужно слишком много шагов, ответ — 404.
+- В ограничении запроса String должна быть равна значению, а Regexp — совпасть где угодно. `request.subdomain` для `admin.example.com` — "admin", он доступен и в действии. Кроме `subdomain:`, `domain:` и `host:`, можно назвать `ip:`, `remote_ip:`, `port:`, `protocol:`, `method:`, `path:`, `fullpath:`, `user_agent:`, `referer:` и ещё несколько; любое другое имя gen отклоняет и перечисляет допустимые.
+- Внутреннее ограничение заменяет внешнее с тем же именем.
+
+### Лямбды, блоки и объекты
+
+Сервер не выполняет `config/routes.rb`, поэтому gen переносит в `gen/routes.rb` следующее:
+
+<!-- list: points -->
+- **Лямбда или блок** (`constraints`, `redirect`, `direct`, `resolve`) становится методом. Читать переменную из окружающих строк он не может.
+- **Объект** сервер создаёт для каждого запроса. Пишите его прямо в вызове, `constraints(PlanConstraint.new(plan: "pro"))`, с литералами или константами приложения: объект из переменной или константы gen отклоняет, потому что не может узнать, что ему передали.
+- **Класс**, который они называют, должен загружать и сервер: положите его в `lib/` и подключите через require и в `config/routes.rb`, и в `config/app.rb`. Без второго приложение соберётся, но маршрут ответит 500; это находит `cybertrain check` (`route-unloaded-class`).
+
+Прочитать лямбду, блок с аргументами или аргументы объекта может только gen, который выполняет Ruby. `cybertrain gen`, `test`, `server` и `check` запускают его именно так, и `cybertrain build` для таких маршрутов тоже. Поэтому машине, на которой идёт сборка, нужен `ruby` (3.2 или новее) в PATH; в Dockerfile нового приложения он есть. Без него сборка останавливается на лямбде или блоке, а объект создаётся без аргументов, с замечанием. Собранному бинарнику Ruby не нужен.
+
+### Файлы в `config/routes`
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  root "home#index"
+  draw :api                 # config/routes/api.rb
 end
 ```
 
-Сегмент `*name` берёт один или несколько сегментов, соединённых через "/", в
-`params[:name]`; с форматом `/files/a/b.json` даёт "a/b" и формат json, как в
-Rails. Один глоб на маршрут, в любом месте пути; его хелпер принимает String
-(`files_path_path("a/b")`, каждая часть экранируется).
+```ruby config/routes/api.rb
+namespace :api do
+  resources :posts, only: [:index, :show]
+end
+```
 
-Шаблон сегмента должен совпадать со всем сегментом (gen добавляет якоря и, как
-Rails, отклоняет собственные якоря шаблона); неподходящий запрос идёт к
-следующему маршруту. `subdomain:`, `domain:` и `host:` сравниваются с
-заголовком `Host` (`request.subdomain` — "admin" для `admin.example.com`;
-`request.domain` и `request.host` доступны и в экшенах); String должна быть
-равна, Regexp — совпасть где угодно. Опция `constraints:` у `get`, `post`,
-`patch`, `put`, `delete`, `resources` и `resource` принимает тот же Hash или
-объект, а названный в ней сегмент должен быть в маршруте.
-
-Отличия от Rails: `config/routes.rb` выполняется в `spin run gen`, а не в
-сервере, поэтому объект ограничения не сохраняется: gen записывает имя его
-класса, а сервер создаёт объект через `new` (без аргументов) для каждого
-проверяемого запроса. Лямбда отклоняется (напишите класс с `matches?`), а из
-значений запроса доступны только `subdomain:`, `domain:` и `host:`.
+`draw` работает на любой глубине, в том числе в самом таком файле. В `bin/gen.rb` нужна строка `require_relative "../gen/route_files"` перед строкой с `config/routes`; если её нет, gen об этом скажет. Класс или константа в таком файле стоять не могут: положите их в файл, который подключает `config/routes.rb`.
 
 ### Concerns маршрутов
 
 ```ruby
-concern :commentable do |c|
-  c.resources :comments
+concern :commentable do |options|
+  resources :comments, **options
 end
 resources :messages, concerns: :commentable          # /messages/:message_id/comments
-resources :articles do |articles|
-  articles.concerns :commentable
+resources :articles do
+  concerns :commentable, only: [:create, :destroy]
 end
 ```
 
-`concern` даёт имя блоку маршрутов; `concerns:` (имя или Array) и
-`concerns :name` рисуют его там, где стоят, вложенным в ресурс, как в Rails.
-Concern должен быть определён выше первого использования.
+`concern` даёт имя блоку маршрутов; `concerns:` (имя или Array) и `concerns :name` рисуют его там, где стоят, вложенным в ресурс, как в Rails. Опции после имени — это аргумент блока; concern без опций его опускает. Concern должен быть определён выше первого использования.
 
 ### `direct` и `resolve`
 
 ```ruby
-direct :homepage do
-  "https://rubyonrails.org"
-end
+direct(:homepage) { "https://rubyonrails.org" }
+direct(:handle_page) { |user, options| handle_path(user.handle, options) }
 resource :basket
 resolve("Basket") { [:basket] }
 ```
 
-`direct` определяет `homepage_url` и `homepage_path`, которые отвечают
-строкой блока (с добавленными опциями хелпера). `resolve` называет маршрут,
-который `url_for(basket)`, `link_to(..., basket)` и `form_with(model:
-basket)` используют для модели; маршрут с одним динамическим сегментом
-получает запись. Оба блока выполняются один раз, в `spin run gen`, без
-аргументов: блок `direct` отвечает строкой, блок `resolve` — именем маршрута
-(`:basket` или `[:basket]`). Rails вызывает их для каждого URL с записью и
-опциями. Дизайн: [docs/design.md](../design.md) D155.
+`direct` определяет `homepage_url` и `homepage_path`, которые отвечают строкой блока (с добавленными опциями хелпера). `resolve` называет маршрут, который `url_for(basket)`, `link_to(..., basket)` и `form_with(model: basket)` используют для модели; маршрут с одним динамическим сегментом получает запись. Блок, который принимает запись, — это один вызов хелпера маршрута или один текст; для большего напишите метод в `app/helpers`. Дизайн: [docs/design.md](../design.md) D155, D272.
+
+### Что отклоняет gen
+
+<!-- list: points -->
+- `mount` и `to:` с приложением Rack или лямбдой: нарисуйте маршрут к контроллеру. Страница задач — это `jobs_page`.
+- `devise_for`, `authenticate`, `authenticated` и `use_doorkeeper`: вход пишет `cybertrain generate authentication`, а кому можно видеть страницу, проверяет ограничение или `before_action`.
+- `rails/pwa#manifest` и `#service_worker`: положите файл в `public/`.
+- `:controller` и `:action` как сегменты, `anchor: false`, неизвестную опцию `resources`, неизвестное действие в `only:`.
+- Действие, имя которого кончается на `?`.
 
 ## Ответ
 
@@ -204,10 +292,11 @@ self.content_type = :csv
 
 ## Форматы и `respond_to`
 
-Каждый маршрут допускает необязательное расширение в последнем сегменте: `/articles/3.json` даёт `params[:id] == "3"` и `request.format == :json`. В маршруте, который принимает формат, динамический сегмент никогда не захватывает `.` (умолчание Rails), поэтому `/articles/3.json.bak` — это 404. Маршрут, сегмент которого содержит точку по своей причине, указывает `format: false` (у `get` и других глаголов, `resources`, `resource` и `root`):
+Каждый маршрут допускает необязательное расширение в последнем сегменте: `/articles/3.json` даёт `params[:id] == "3"` и `request.format == :json`. В маршруте, который принимает формат, динамический сегмент никогда не захватывает `.` (умолчание Rails), поэтому `/articles/3.json.bak` — это 404. Маршрут, сегмент которого содержит точку по своей причине, указывает `format: false` (у `get` и других глаголов, `resources`, `resource` и `root`). С `format: true` пути нужно расширение, а `format: "json"` или Regexp говорит, какие расширения он принимает:
 
 ```ruby
 get "/files/:name", to: "files#show", format: false   # у /files/report.v2 name равно "report.v2"
+get "/export", to: "exports#show", format: /csv|json/   # также /export; /export.xml — это 404
 ```
 
 `request.format` — это объект, как в Rails: его спрашивают через `request.format.json?` и `request.format == :json`, `to_sym` возвращает Symbol, а `to_s` — тип MIME (`"application/json"`); его же записывает и `"#{request.format}"`. В `case` пишите `case request.format.to_sym`: `when :json` никогда не совпадает с самим объектом, и gen отклоняет такую строку. В списке тоже ищите Symbol: `%i[json xml].include?(request.format.to_sym)`.

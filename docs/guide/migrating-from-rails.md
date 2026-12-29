@@ -456,10 +456,11 @@ end
 ```
 
 <!-- list: points -->
-- Routes: nested blocks take the mapper,
-  `resources :posts do |posts| posts.resources :comments end`; a
-  constraint is a class with `matches?`, not a lambda, and there is no
-  `mount` ([Routing](requests.md#routing)).
+- Routes: copy `config/routes.rb` and `config/routes/` as they are. gen draws the
+  paths, the helpers and the order of Rails, and names the line of what it does
+  not take: `mount`, a Rack application, Devise's calls, a lambda that reads a
+  variable around it ([Routing](requests.md#routing)). Require the class of a
+  constraint in `config/app.rb` too.
 - Controllers: the class line, `def new` and the callbacks stay, with their
   blocks, lambdas and conditions; a block cannot read a local variable around
   it ([Callbacks](requests.md#callbacks)). Concerns live in

@@ -1,5 +1,5 @@
 ---
-source_sha256: 3ab682f7fdfe558550490f80b55c60f822f11d2a971359381c2055aee709b72c
+source_sha256: 39d4b3cd01e2a2b7758d53342bb91ece598f5d1e3587794e627af2879eec74a9
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -170,6 +170,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` рисует маршруты к семи действиям, и каждому нужен свой метод в контроллере: одного шаблона мало. Действия, которых у контроллера нет, уберите с помощью `only:` или `except:`. Колбэк здесь — это [`before_action` и ему подобные](requests.md#callbacks), их `if:` и `unless:`, а также `with:` у `rescue_from` или `rate_limit`.
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` выполняется при сборке приложения, поэтому подключённого в нём в сервере нет: подключите класс и в `config/app.rb`. Путь запроса декодируется до сравнения с шаблоном, поэтому пишите `/@.+/`. Если какой-то файл подключается по вычисленному имени, `cybertrain check` о классе ничего не говорит.
 
 Имя, объявленное ещё раз, заменяет прежнюю строку, как в Rails, поэтому `before_action :check, only: :edit`, а за ним `before_action :check, only: :update` оставляют `edit` без проверки: `callback-declared-again` называет потерянные действия. Пишите одной строкой, `only: [:edit, :update]`.
 

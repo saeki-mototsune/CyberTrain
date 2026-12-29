@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: f5cf976dea3490f717dff8f3adc88bae50d01ea70d7aa55d75cd3e30326cea65
+source_sha256: 96321fcb4f0ddabdd9042824ea153d4c6db96fd5754b9f017cb502695e180977
 ---
 # Rails からの移行
 
@@ -284,7 +284,7 @@ end
 ```
 
 <!-- list: points -->
-- ルート：ネストしたブロックはマッパーを受け取ります（`resources :posts do |posts| posts.resources :comments end`）。制約はラムダではなく `matches?` を持つクラスで書き、`mount` はありません（[ルーティング](requests.md#routing)）。
+- ルート：`config/routes.rb` と `config/routes/` をそのままコピーします。gen は Rails と同じパス、ヘルパー、並び順でルートを引き、受け付けないものの行を示します：`mount`、Rack アプリケーション、Devise の呼び出し、まわりの変数を読むラムダです（[ルーティング](requests.md#routing)）。制約のクラスは `config/app.rb` でも require してください。
 - コントローラー：クラスの行、`def new`、コールバックは、ブロック、ラムダ、条件も含めてそのままです。ブロックは、まわりのローカル変数を読めません（[コールバック](requests.md#callbacks)）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
 - モデル：`ApplicationRecord`、バリデーション、スコープ、enum、コールバック、属性、concern は書かれたまま使えます。受け付けない少数の形は、gen がその行を示します（[モデルのファイル](models.md#the-models-file)）。`default_scope`、関連付けのスコープのラムダや `inverse_of:`、独自の型の `attribute` などです。独自のバリデータは `app/validators` に置き、組み込みのルールのあとに実行されます。関連付けやメソッドへのルールは Rails と同じくそれを読み、何も応えない名前へのルールでは gen が止まります。`where`、`order`、`merge`、検索のメソッド、一括の読み進めは、少数の形（[例外になる書き方](models.md#forms-that-raise)）を除いて書き方が変わりません。`pluck`、`sum`、`maximum`、`group`、`having`（[集計](models.md#aggregates)）も、`map`、`group_by` などの一覧のメソッド（[一覧としてのレコード](models.md#the-records-as-a-list)）も同じです。リレーションはレコードを持たないので、二度読む `to_a` は変数に入れ、呼び出したリレーションを絞る `page` は最後に呼びます。`has_secure_password` と `generates_token_for` はそのまま使えます（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 - ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。

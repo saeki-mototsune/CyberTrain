@@ -170,6 +170,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 
 `resources` draws a route to each of seven actions, and each needs its method in the controller: a template alone is not enough. Leave out the actions the controller does not have with `only:` or `except:`. A callback is any of [`before_action` and its kin](requests.md#callbacks), their `if:` and `unless:`, or the `with:` of a `rescue_from` or a `rate_limit`.
 
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` runs when the application is built, so what it requires is not in the server: require the class in `config/app.rb` as well. The path of a request is decoded before a pattern sees it, so write `/@.+/`. Where a file is required by a name that is computed, `cybertrain check` says nothing of the class.
+
 A name declared again replaces the line before it, as in Rails, so `before_action :check, only: :edit` followed by `before_action :check, only: :update` leaves `edit` unchecked: `callback-declared-again` names the lost actions. Write one line, `only: [:edit, :update]`.
 
 ### What an action answers with

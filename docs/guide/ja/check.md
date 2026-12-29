@@ -1,5 +1,5 @@
 ---
-source_sha256: 3ab682f7fdfe558550490f80b55c60f822f11d2a971359381c2055aee709b72c
+source_sha256: 39d4b3cd01e2a2b7758d53342bb91ece598f5d1e3587794e627af2879eec74a9
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -170,6 +170,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` は 7 つのアクションそれぞれにルートを引き、どれにもコントローラーのメソッドが要ります。テンプレートがあるだけでは足りません。コントローラーにないアクションは `only:` か `except:` で外します。コールバックとは、[`before_action` とその仲間](requests.md#callbacks)、それらの `if:` と `unless:`、`rescue_from` や `rate_limit` の `with:` のことです。
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` はアプリケーションのビルド時に実行されるので、そこで require したものはサーバーには入りません。クラスは `config/app.rb` でも require してください。リクエストのパスは、パターンと比べる前にデコードされるので、`/@.+/` と書きます。計算で作った名前でファイルを require しているところでは、`cybertrain check` はクラスについて何も言いません。
 
 もう一度宣言した名前は、Rails と同じく前の行に取って代わります。そのため `before_action :check, only: :edit` のあとに `before_action :check, only: :update` と書くと、`edit` は確かめられません。`callback-declared-again` は、抜けたアクションの名前を挙げます。`only: [:edit, :update]` と 1 行で書いてください。
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 3ab682f7fdfe558550490f80b55c60f822f11d2a971359381c2055aee709b72c
+source_sha256: 39d4b3cd01e2a2b7758d53342bb91ece598f5d1e3587794e627af2879eec74a9
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -170,6 +170,18 @@ before_action names set_artcle, which ArticlesController does not define [callba
 ```
 
 `resources` 为七个动作各画出路由，每个动作都需要控制器中有对应的方法：只有模板是不够的。控制器没有的动作，请用 `only:` 或 `except:` 去掉。回调指 [`before_action` 及其同类](requests.md#callbacks)、它们的 `if:` 和 `unless:`，以及 `rescue_from` 或 `rate_limit` 的 `with:`。
+
+```ruby config/routes.rb
+constraints(PlanConstraint.new(plan: "pro")) { resources :exports, only: :index }
+get "/accounts/:name", to: "accounts#show", constraints: { name: /%40.+/ }
+```
+
+```text output — cybertrain check
+GET /exports needs PlanConstraint, which lib/plan_constraint.rb defines and no file of the server requires: it is answered 500 [route-unloaded-class]
+GET /accounts/:name asks :name for %40, and is compared with the decoded path, in which that is @: it answers no such request [route-encoded-pattern]
+```
+
+`config/routes.rb` 在构建应用时运行，所以它所 require 的内容不在服务器中：请在 `config/app.rb` 中也 require 这个类。请求的路径在与模式比较之前已经解码，所以请写 `/@.+/`。如果有文件是用计算出来的名称 require 的，`cybertrain check` 就不对类作任何判断。
 
 再次声明的名称会替换前面那一行，与 Rails 一样，所以 `before_action :check, only: :edit` 之后再写 `before_action :check, only: :update`，`edit` 就不再受检查：`callback-declared-again` 会指出漏掉的动作。请写成一行，`only: [:edit, :update]`。
 
