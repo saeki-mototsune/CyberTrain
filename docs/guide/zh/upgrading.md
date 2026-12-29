@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 68e812bdf83a0d79759152eb0102a9bfae3d1a97d8a02aa48a4a72a403afcc0d
+source_sha256: c402565025cd486efe2992931ecc94501e1bcf0de1fdb69163aeece63d73e84e
 ---
 # 升级
 
@@ -488,7 +488,7 @@ visible(articles)             # 不会被报告
 - **子记录持有其父记录**：修改 `comment.article` 的回调改的就是你手中的那个对象。如果那个对象是用不含计数列的 `select` 加载的，创建评论会抛出 `Cybertrain::MissingAttributeError`：请把该列加入 `select`。
 - 为 NULL 的计数器从 0 开始计数，计数会使父记录的 `lock_version` 前进，随父记录一起删除的子记录不再使它减少。
 - **已销毁的记录不是新记录**：`new_record?` 返回 false，`destroyed?` 返回 true，`save` 返回 false，以前则会重新插入该行。要保留一份副本，请保存 `record.dup`。对这样的记录使用 `<<` 会抛出 `FrozenError`。
-- **在已回滚的事务中创建的记录重新成为新记录**，没有回调的模型也是如此。以前它会保留 id，下一次 `save` 不更新任何行。
+- **在已回滚的事务中创建的记录重新成为新记录**，没有回调的模型也是如此。以前它会保留 id，下一次 `save` 不更新任何行。在其中被销毁的记录重新成为已保存的记录，`save` 会更新它的行。
 - 在已回滚的 `transaction(requires_new: true)` 中保存的记录重新成为新记录，并运行 `after_rollback`；以前它会在外层事务提交时运行 `after_commit`。
 - **嵌套表单替换 `has_one` 的子记录时，按 `dependent:` 处理。** 以前会把键设为 NULL，键不允许 NULL 时则删除。没有 `dependent:` 时，如果键不允许 NULL，或子记录的 `belongs_to` 为必需，保存现在会抛出 `Cybertrain::RecordNotSaved`：请写上 `dependent: :destroy`，或在 `belongs_to` 上写 `optional: true`。
 - `tag_ids=` 中一个 id 给出几次，就写入几个中间行；以前会去掉重复的 id。

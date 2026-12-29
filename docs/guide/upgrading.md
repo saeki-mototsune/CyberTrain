@@ -1123,7 +1123,8 @@ And these change what is saved:
   true, and `save` answers false, where it inserted the row again. To keep a copy,
   save `record.dup`. `<<` with such a record raises `FrozenError`.
 - **A record created in a transaction that rolled back is new again** in a model
-  without callbacks too. It kept its id, and the next `save` updated no row.
+  without callbacks too. It kept its id, and the next `save` updated no row. One
+  that was destroyed in it is persisted again, and `save` updates its row.
 - A record saved in a `transaction(requires_new: true)` that rolled back is new
   again, and gets `after_rollback`; it got `after_commit` when the outer
   transaction committed.

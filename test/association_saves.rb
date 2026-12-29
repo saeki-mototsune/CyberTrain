@@ -862,6 +862,30 @@ test "a plain record written again before the rollback is new with all of its va
   assert_equal ["first", "last"], Item.where(kind: %w[first inner last]).order(:id).pluck(:kind)
 end
 
+test "a plain record destroyed before the rollback has its row again, and its save writes" do
+  [true, false].each do |outer|
+    item = Item.create!(kind: "a")
+    outer ? rolled_back { item.destroy } : undone_to_savepoint { item.destroy }
+    assert_equal [true, false], [item.persisted?, item.destroyed?]
+    item.kind = "b"
+    assert item.save
+    assert_equal "b", Item.find(item.id).kind
+  end
+
+  item = Item.new(kind: "made")
+  rolled_back do
+    item.save
+    undone_to_savepoint { item.destroy }
+    assert_equal [true, false], [item.persisted?, item.destroyed?]
+    item.destroy
+  end
+  assert_equal [true, false, 0], [item.new_record?, item.destroyed?, item.id]
+
+  item = Item.create!(kind: "gone")
+  Post.transaction { item.destroy }
+  assert_equal [true, false], [item.destroyed?, item.save]
+end
+
 test "tag_ids= takes an id as often as it is given" do
   a, b = %w[a b].map { |name| Tag.create!(name: name) }
   owner = post

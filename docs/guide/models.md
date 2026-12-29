@@ -2112,8 +2112,8 @@ Where it differs from Rails:
   `c.begin!` and `c.commit!` runs none.
 - After a rollback, a record saved more than once in the transaction has
   the changes of its last save pending, not all of them.
-- In a model without callbacks a rollback makes the records it created new
-  again too; one that it updated or destroyed stays as the block left it.
+- In a model without callbacks a rollback puts back the records it created or
+  destroyed too; one that it updated stays as the block left it.
 - There are no callbacks on the transaction itself
   (`ActiveRecord.after_all_transactions_commit`).
 

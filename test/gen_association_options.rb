@@ -4,19 +4,19 @@ require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
 require "cybertrain/generator/concerns_emitter"
-require_relative "fixtures/gen_association_callbacks/db/schema"
+require_relative "fixtures/gen_association_callbacks/db/tables"
 
 # The options of has_many, has_one and belongs_to as gen reads them, and the
 # lines it refuses, each with what to write. test/association_options.rb runs
 # models that have them, test/association_callbacks.rb those of
 # test/fixtures/gen_association_callbacks.
 CALLBACKS_FIXTURE = "test/fixtures/gen_association_callbacks"
-CALLBACKS_SCHEMA = Cybertrain::Schema.current
+CALLBACKS_SCHEMA = AssociationCallbacksTables.define
 
 # And those of test/association_scopes.rb.
-require_relative "fixtures/gen_association_scopes/db/schema"
+require_relative "fixtures/gen_association_scopes/db/tables"
 SCOPES_FIXTURE = "test/fixtures/gen_association_scopes"
-SCOPES_SCHEMA = Cybertrain::Schema.current
+SCOPES_SCHEMA = AssociationScopesTables.define
 
 def options_schema
   Cybertrain::Schema.define(version: "1") do |s|

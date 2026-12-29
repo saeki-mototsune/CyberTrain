@@ -42,10 +42,11 @@ ok   a through takes a record as often as the list has it
 ok   a destroyed record cannot be added, nor one without dependent: leave a key that takes no NULL
 ok   a plain record made in a transaction that was rolled back is new again, whatever takes it then
 ok   a plain record written again before the rollback is new with all of its values
+ok   a plain record destroyed before the rollback has its row again, and its save writes
 ok   tag_ids= takes an id as often as it is given
 ok   a nested has_one that takes the place of another goes by dependent:, as the writer does
 ok   new and update raise for a value that is no record of the association
 ok   an id that no record has raises in _ids=, whatever its form, and nothing changes
 ok   a new record given twice to a new owner gets one row between
 ok   a replaced has_one whose child requires its parent says what to write
-50 tests, 463 assertions, 0 failures
+51 tests, 472 assertions, 0 failures

@@ -254,6 +254,34 @@ test "a belongs_to's dependent: removes the parent after the record" do
   assert Lock.find(lock.id).destroy
 end
 
+# After the first, Rails still answers true to `destroyed?`, though the row is
+# there: it restores nothing of a record written before the savepoint too.
+test "a parent that dependent: :delete took is there again after the rollback, written before or not" do
+  spare = Token.create!(text: "a")
+  lock = Lock.create!(token_id: Token.create!(text: "t").id, spare: spare)
+  take = lambda do
+    Lock.transaction(requires_new: true) do
+      assert lock.destroy
+      assert spare.destroyed?
+      raise Cybertrain::DB::Rollback
+    end
+  end
+  Lock.transaction do
+    spare.update!(text: "b")
+    take.call
+    assert_equal [true, false, []], [spare.persisted?, spare.destroyed?, spare.changed]
+    assert spare.update(text: "c")
+  end
+  assert_equal "c", Token.find(spare.id).text
+  lock = Lock.create!(token_id: Token.create!(text: "t").id, spare: spare)
+  Lock.transaction do
+    spare.update!(text: "d")
+    take.call
+    raise Cybertrain::DB::Rollback
+  end
+  assert_equal [true, false, "c"], [spare.persisted?, spare.destroyed?, Token.find(spare.id).text]
+end
+
 test "default: fills a nil belongs_to before each validation, with the record as self" do
   ada = User.create!(name: "ada")
   eve = User.create!(name: "eve")
