@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 2e5fbb792c7cdf8bfd705b61a899d2e765daa9728adcfb8508c9bcf4b55bda03
+source_sha256: 73cf6529b0d736409b3f69bc4a0e8d9146a5c111e428d139414eb90cc3f17fe9
 ---
 # Mise à jour
 
@@ -681,12 +681,13 @@ Exceptions&nbsp;:
 - **gen refuse votre propre définition d’un nom que CyberTrain a maintenant**, comme `RecordNotFound = Cybertrain::RecordNotFound` dans un `module ActiveRecord`, dans `app/`, `config/`, `lib/` ou `test/`. Supprimez-la.
 - **gen refuse le nom, dans Rails, d’une exception que rien ne lève ici**, comme `ActiveRecord::QueryCanceled`, dans `app/`, `config/`, `lib/tasks/` et `db/migrate/`. Le message dit quoi rattraper. Avant, seul Spinel affichait un avertissement.
 - **Certaines erreurs de la base de données ont leur propre classe**&nbsp;: `NotNullViolation`, `CheckViolation`, `ValueTooLong`, `ValueOutOfRange`, `StatementTimeout` ("database is locked") et `NotConnected`, toutes sous `Cybertrain::DB::`. Elles restent des `Cybertrain::DB::Error`, donc `rescue`, `rescue_from` et `retry_on` les prennent&nbsp;; `rescue_from(Cybertrain::DB::Error, exact: true)` ne les prend pas. Les nouveaux noms apparaissent dans les logs, dans les jobs échoués et dans les rapports d’erreurs&nbsp;: modifiez une alerte ou une recherche qui porte sur `Cybertrain::DB::Error:`.
-- **`Cybertrain::DB::ConnectionLost` couvre aussi un login refusé, une base inconnue et une URL fausse**&nbsp;: un `retry_on` sur cette classe retente donc aussi ces cas.
+- **`Cybertrain::DB::ConnectionLost` couvre aussi un login refusé, une base inconnue, une URL fausse et un fichier SQLite impossible à ouvrir**&nbsp;: un `retry_on` sur cette classe retente donc aussi ces cas.
 - **`MissingAttributeError` et `UnknownAttributeError` sont des `NoMethodError`**, comme dans Rails. Un `rescue NoMethodError` placé au-dessus du leur les prend maintenant&nbsp;: écrivez d’abord le leur.
 - **Enregistrer un enregistrement dont le parent ne l’est pas**, avec `autosave: false` et une clé qui n’accepte pas NULL, lève `Cybertrain::DB::NotNullViolation` (une 500), et non plus `RecordNotSaved`.
 - `find` avec un texte qui n’est pas un nombre&nbsp;: l’`id` de la `RecordNotFound` est nil, et non 0.
 - `Cybertrain::UnknownAttributeError.new` prend l’enregistrement et l’attribut, et `DeleteRestrictionError.new` le nom de l’association.
-- `errors.add(:title, message: "...")` utilise le message, qui était ignoré. Un message avec `%{value}` pour un nom qui n’est pas une méthode lève `NoMethodError`.
+- `errors.add(:title, message: "...")` et `errors.add(:title, :blank, message: "...")` utilisent le message. Le premier affichait le Hash, le second l’ignorait. Un message avec `%{value}` pour un nom qui n’est pas une méthode lève `NoMethodError`.
+- NaN et Infinity donnés à un attribut entier deviennent nil.
 
 Objets formulaire&nbsp;:
 
@@ -699,7 +700,7 @@ Migrations&nbsp;:
 
 <!-- list: points -->
 - Les migrations sont ordonnées par le nombre de leur version, comme dans Rails&nbsp;: `4` vient avant `20240101000000`. Elles étaient ordonnées comme du texte.
-- `Cybertrain::Migration::Base` refuse `remove_foreign_key` quand deux clés d’une même colonne mènent à la même table. Écrivez cette étape dans une `ActiveRecord::Migration[8.0]`.
+- Sur SQLite, `Cybertrain::Migration::Base` refuse `remove_foreign_key` quand deux clés d’une même colonne mènent à la même table. Écrivez cette étape dans une `ActiveRecord::Migration[8.0]`.
 - Un fichier contenant une migration de Rails dont le nom ne commence pas par un nombre ne s’exécute pas. gen le signale par un avertissement.
 
 ### Depuis 0.6.1&nbsp;: vues

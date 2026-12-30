@@ -1274,7 +1274,7 @@ Exceptions:
   the logs, in failed jobs and in error reports: change an alert or a search
   that looks for `Cybertrain::DB::Error:`.
 - **`Cybertrain::DB::ConnectionLost` also takes a refused login, an unknown
-  database and a wrong URL**, so a `retry_on` of it retries those too.
+  database, a wrong URL and a SQLite file that cannot be opened**, so a `retry_on` of it retries those too.
 - **`MissingAttributeError` and `UnknownAttributeError` are `NoMethodError`s**, as
   in Rails. A `rescue NoMethodError` above theirs takes them now: write theirs
   first.
@@ -1284,8 +1284,10 @@ Exceptions:
 - `find` with text that is no number: `id` of the `RecordNotFound` is nil, not 0.
 - `Cybertrain::UnknownAttributeError.new` takes the record and the attribute, and
   `DeleteRestrictionError.new` the name of the association.
-- `errors.add(:title, message: "...")` uses the message, which was ignored. A
+- `errors.add(:title, message: "...")` and `errors.add(:title, :blank, message:
+  "...")` use the message. The first showed the Hash, the second ignored it. A
   message with `%{value}` for a name that is no method raises `NoMethodError`.
+- NaN and Infinity given to an integer attribute are nil.
 
 Form objects:
 
@@ -1303,7 +1305,7 @@ Migrations:
 <!-- list: points -->
 - Migrations are ordered by the number of their version, as in Rails: `4` comes
   before `20240101000000`. They were ordered as text.
-- `Cybertrain::Migration::Base` refuses `remove_foreign_key` where two keys of one
+- On SQLite `Cybertrain::Migration::Base` refuses `remove_foreign_key` where two keys of one
   column lead to the same table. Write that step in an
   `ActiveRecord::Migration[8.0]`.
 - A file with a Rails migration whose name does not begin with a number does not

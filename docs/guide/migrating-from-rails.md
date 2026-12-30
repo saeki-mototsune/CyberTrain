@@ -491,8 +491,8 @@ end
   `app/forms` or `app/models`; move one that lives elsewhere there
   ([Form objects](models.md#form-objects)).
 - Migrations: copy `db/migrate` as it is. A step that has no counterpart, such as
-  a uuid column or a model of the application, stops `cybertrain db migrate` with
-  what to write ([Rails' migrations](models.md#rails-migrations)).
+  a uuid column or a model of the application, stops `cybertrain db migrate`;
+  [Rails' migrations](models.md#rails-migrations) says what to write.
 - Views: ERB is interpreted against a fixed set of methods, so a view calls
   the models' attributes and the helpers, not arbitrary Ruby; move logic into
   helpers or the controller

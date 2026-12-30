@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 2e5fbb792c7cdf8bfd705b61a899d2e765daa9728adcfb8508c9bcf4b55bda03
+source_sha256: 73cf6529b0d736409b3f69bc4a0e8d9146a5c111e428d139414eb90cc3f17fe9
 ---
 # アップグレード
 
@@ -553,12 +553,13 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **CyberTrain が持つようになった名前を自分で定義していると、gen が拒否します。** `app/`、`config/`、`lib/`、`test/` にある、`module ActiveRecord` の中の `RecordNotFound = Cybertrain::RecordNotFound` などです。消してください。
 - **ここでは決して発生しない例外の Rails の名前を、gen が拒否します。** `app/`、`config/`、`lib/tasks/`、`db/migrate/` にある `ActiveRecord::QueryCanceled` などです。何を rescue すればよいかはメッセージが示します。これまでは Spinel が警告するだけでした。
 - **データベースのエラーの一部に、専用のクラスができました。** `NotNullViolation`、`CheckViolation`、`ValueTooLong`、`ValueOutOfRange`、`StatementTimeout`（"database is locked"）、`NotConnected` で、どれも `Cybertrain::DB::` の下にあります。これまでどおり `Cybertrain::DB::Error` でもあるので、`rescue`、`rescue_from`、`retry_on` は受けますが、`rescue_from(Cybertrain::DB::Error, exact: true)` は受けません。ログ、失敗したジョブ、エラー報告には新しい名前が出ます。`Cybertrain::DB::Error:` を探しているアラートや検索は変えてください。
-- **`Cybertrain::DB::ConnectionLost` は、拒否されたログイン、存在しないデータベース、誤った URL も受けます。** そのため、これを指定した `retry_on` はそれらも再試行します。
+- **`Cybertrain::DB::ConnectionLost` は、拒否されたログイン、存在しないデータベース、誤った URL、開けない SQLite のファイルも受けます。** そのため、これを指定した `retry_on` はそれらも再試行します。
 - **`MissingAttributeError` と `UnknownAttributeError` は、Rails と同じく `NoMethodError` の一種です。** それらの rescue より上にある `rescue NoMethodError` が受けてしまうので、それらを先に書いてください。
 - **親が保存されていないレコードの保存**は、`autosave: false` で外部キーが NULL を許さないとき、`RecordNotSaved` ではなく `Cybertrain::DB::NotNullViolation`（500）を出します。
 - 数値でない文字列を渡した `find`：`RecordNotFound` の `id` は 0 ではなく nil です。
 - `Cybertrain::UnknownAttributeError.new` はレコードと属性を、`DeleteRestrictionError.new` は関連付けの名前を取ります。
-- `errors.add(:title, message: "...")` は、これまで無視していたメッセージを使います。`%{value}` を含むメッセージを、メソッドのない名前に付けると `NoMethodError` を出します。
+- `errors.add(:title, message: "...")` と `errors.add(:title, :blank, message: "...")` は、そのメッセージを使います。これまで前者は Hash をそのまま表示し、後者はメッセージを無視していました。`%{value}` を含むメッセージを、メソッドのない名前に付けると `NoMethodError` を出します。
+- 整数の属性に渡した NaN と Infinity は nil になります。
 
 フォームオブジェクト：
 
@@ -571,7 +572,7 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 
 <!-- list: points -->
 - マイグレーションは、Rails と同じくバージョンの数値の順に並びます。`4` は `20240101000000` より前です。これまでは文字列として並べていました。
-- `Cybertrain::Migration::Base` は、一つのカラムの二つのキーが同じテーブルを指しているときの `remove_foreign_key` を拒否します。その操作は `ActiveRecord::Migration[8.0]` に書いてください。
+- SQLite では、`Cybertrain::Migration::Base` は、一つのカラムの二つのキーが同じテーブルを指しているときの `remove_foreign_key` を拒否します。その操作は `ActiveRecord::Migration[8.0]` に書いてください。
 - 名前が数字で始まらない Rails のマイグレーションのファイルは実行されません。gen が警告します。
 
 ### 0.6.1 から：ビュー

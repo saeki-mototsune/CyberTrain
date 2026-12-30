@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
+source_sha256: acb13a6162bc6dfc35e7b8df8e0c0716ced3c4841f9b264fa4f3bb7339c02a26
 ---
 # 模型与数据库
 
@@ -190,7 +190,7 @@ end
 | 在 SQLite 上给已有的表添加外键或 CHECK | 拒绝 | 重建该表 |
 | gen 写出的文件 | 无 | 每个迁移在 `gen/migrate` 中的一份副本：与 `gen/` 的其余文件一起提交 |
 
-含有 Rails 迁移的程序会稍大一些。方括号中的数字在两处版本差异上与 Rails 中的作用相同：`[4.2]` 的迁移生成的 `timestamps` 可以为 NULL，`[7.1]` 之前的迁移给较长的索引使用旧式名称。
+含有 Rails 迁移的程序会稍大一些。方括号中的数字在以下版本差异上与 Rails 中的作用相同：`[4.2]` 的迁移生成的 `timestamps` 可以为 NULL，引用没有索引；`[6.1]` 之前的迁移给多态引用的索引使用较长的名称；`[7.1]` 之前的迁移给较长的索引使用旧式名称。
 
 有些选项会被接受，但不起作用。`cybertrain db migrate` 在最后一个迁移之后把它们列出一次，并注明最先使用每个选项的迁移：
 
@@ -201,9 +201,9 @@ end
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-其他这样的选项有：text 或小整数的 `limit:`、datetime 的 `precision:`（始终为 6）、`collation:`、`comment:`、`unsigned:`、外键的 `on_update:` 和 `name:`、索引的 `length:`，以及在 `[7.1]` 之前的迁移中 Rails 也不认识的选项。从 `[7.1]` 起，未知的选项是错误，与 Rails 相同。
+其他这样的选项有：text 或小整数的 `limit:`、datetime 的 `precision:`（始终为 6）、`collation:`、`comment:`、`unsigned:`、外键的 `on_update:` 和 `name:`、索引的 `length:`、`validate: false`，以及在 `[7.1]` 之前的迁移中 Rails 也不认识的选项。从 `[7.1]` 起，未知的选项是错误，与 Rails 相同。
 
-会改变含义的写法，会在第一个操作之前就让迁移停止，并在消息中说明应该怎么写：
+会改变含义的写法，会在第一个操作之前就让迁移停止。对大多数类型、选项和扩展，消息会说明应该怎么写；对不存在的方法或类，消息可能只给出名称。应该怎么写见下表：
 
 | 不提供 | 请写 |
 | --- | --- |
@@ -218,18 +218,18 @@ end
 | `select_value`、`select_rows` 及其他读取行的方法 | 用 SQL 完成这项工作的一个 `execute` |
 | 模型、辅助方法或 `Rails` | 带 SQL 的 `execute`：`cybertrain db migrate` 只加载迁移 |
 
-没有版本的类（`< ActiveRecord::Migration`）、不认识的版本，以及类名与文件名不符的文件，gen 都会指出所在的行并拒绝。名称不以数字开头的文件不会运行，与 Rails 相同；gen 会对此给出警告。
+没有版本的类（`< ActiveRecord::Migration`）、不认识的版本，以及类名与文件名不符的文件，gen 都会指出所在的行并拒绝。名称不以数字开头的文件不会运行，与 Rails 相同；gen 会对此给出警告。`change` 与 `up` 或 `down` 并存时，运行的是 `change`，与 Rails 相同；gen 无法判断该 `change` 属于哪个类时，会拒绝这个文件。
 
 迁移失败之后留下的内容：
 
 | | 留下什么 | 下一次 `db migrate` |
 | --- | --- | --- |
-| 第一个操作之前：未知的选项、不存在的列 | 什么也没有 | 同样的错误，直到修改文件 |
+| 第一个操作之前：未知的选项、不存在的类型、对不存在的列执行 `change_column` | 什么也没有 | 同样的错误，直到修改文件 |
 | SQLite | 什么也没有：一个迁移就是一个事务 | 从头重新开始 |
 | SQLite，带有 `disable_ddl_transaction!` | 失败操作之前的操作；消息会给出它们的数量 | 停在第一个已经执行过的操作上 |
 | MySQL | 失败语句之前的语句，因为 MySQL 逐条提交 | 同上 |
 
-在后两种情况下，请手动撤销已经执行的内容，或给这些操作加上 `if_not_exists: true`，然后再次运行。
+在后两种情况下，请手动撤销已经执行的内容，或给这些操作加上 `if_not_exists: true`，然后再次运行。这时，已经运行过的 `execute` 会再运行一次：请去掉它，或写成可以运行两次的形式。
 
 与 Rails 的不同：
 
@@ -880,7 +880,7 @@ end
 
 `validate` 接受方法名（私有方法也可以）或一个块，这些行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:` 接受 Symbol、lambda 或两者组成的 Array。Symbol 指向模型的方法、列、关联或谓词：boolean 列的 `published?`，或其他列的 `title?`（title 不为空白时为 true）。boolean 列总有谓词；其他列的谓词只在某个回调或校验写出它的名字，或在其块或 lambda 中调用它时才有。没有任何东西回应的名字会被 gen 拒绝。
 
-`errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` 加入表示值无效的消息，`errors.add(:title, message: "is odd")` 加入自己的消息。`message:` 中的 `%{value}` 是属性的值。没有 `errors.details`、`added?`、`of_kind?`、`where` 和 `to_hash`。
+`errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` 加入表示值无效的消息，`errors.add(:title, message: "is odd")` 加入自己的消息。`message:` 中的 `%{value}` 是属性的值。Rails 的其他方法中，没有 `errors.details`、`messages`、`added?`、`of_kind?`、`where`、`include?`、`delete`、`size`、`full_messages_for` 和 `to_hash`。
 
 ### 自定义校验器
 
@@ -1535,7 +1535,7 @@ end
 
 | Rails 的名称 | CyberTrain 的类 |
 | --- | --- |
-| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`，位于以下所有类之上 |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`，位于以下除 `UnknownAttributeError` 之外的 `ActiveRecord` 名称之上 |
 | `ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotSaved`、`RecordNotDestroyed`、`SoleRecordExceeded`、`StaleObjectError`、`DeleteRestrictionError`、`ReadonlyAttributeError`、`UnknownAttributeError` | `Cybertrain::` 下的同名类 |
 | `ActiveRecord::StatementInvalid`、`AdapterError` | `Cybertrain::DB::Error` |
 | `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |
