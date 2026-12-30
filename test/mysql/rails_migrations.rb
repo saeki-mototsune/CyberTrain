@@ -24,13 +24,13 @@ end
 
 OWN_TABLES = ["rm_books_people", "rm_books", "rm_people", "rm_persons", "schema_migrations"]
 
-class CreatePeople < ActiveRecord::Migration; def rails_version = 71
+class CreatePeople < ActiveRecord::Migration; def rails_version__migration = 71
   def change
     create_table(:rm_people) { |t| t.string :name, limit: 80 }
   end
 end
 
-class CreateBooks < ActiveRecord::Migration; def rails_version = 71
+class CreateBooks < ActiveRecord::Migration; def rails_version__migration = 71
   def change
     create_table :rm_books do |t|
       t.string :title, null: false, default: "none", index: { unique: true }
@@ -42,7 +42,7 @@ class CreateBooks < ActiveRecord::Migration; def rails_version = 71
   end
 end
 
-class ChangeBooks < ActiveRecord::Migration; def rails_version = 80
+class ChangeBooks < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     change_table :rm_books, bulk: true do |t|
       t.text :summary
@@ -61,7 +61,7 @@ class ChangeBooks < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class WidenPages < ActiveRecord::Migration; def rails_version = 80
+class WidenPages < ActiveRecord::Migration; def rails_version__migration = 80
   def up
     change_column :rm_books, :pages, :bigint
   end
@@ -71,7 +71,7 @@ class WidenPages < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class StopsHalfWay < ActiveRecord::Migration; def rails_version = 80
+class StopsHalfWay < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     add_column :rm_people, :one, :string
     add_index :rm_people, :name, unique: true
@@ -79,7 +79,7 @@ class StopsHalfWay < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class GoesOn < ActiveRecord::Migration; def rails_version = 80
+class GoesOn < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     add_column :rm_people, :one, :string, if_not_exists: true
     add_index :rm_people, :name, if_not_exists: true
@@ -87,10 +87,62 @@ class GoesOn < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class RefusedLate < ActiveRecord::Migration; def rails_version = 80
+class RefusedLate < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     add_column :rm_people, :one, :string
     add_index :rm_people, :name, where: "name IS NOT NULL"
+  end
+end
+
+class TwoKeys < ActiveRecord::Migration; def rails_version__migration = 80
+  def up
+    add_column :rm_books, :editor_id, :bigint
+    execute "ALTER TABLE rm_books ADD CONSTRAINT books_editor FOREIGN KEY (editor_id) REFERENCES rm_people (id)"
+  end
+end
+
+class KeyByTableAndName < ActiveRecord::Migration; def rails_version__migration = 80
+  def up
+    remove_foreign_key :rm_books, :rm_people, name: "books_editor"
+  end
+end
+
+class KeyByNameAlone < ActiveRecord::Migration; def rails_version__migration = 80
+  def up
+    remove_foreign_key :rm_books, name: "books_editor"
+  end
+end
+
+class KeyOfNoTable < ActiveRecord::Migration; def rails_version__migration = 80
+  def up
+    remove_foreign_key :rm_books, name: "books_nobody"
+  end
+end
+
+class KeyToEither < ActiveRecord::Migration; def rails_version__migration = 80
+  def up
+    remove_foreign_key :rm_books, :rm_people
+  end
+end
+
+class LongerName < ActiveRecord::Migration; def rails_version__migration = 80
+  def up
+    change_column :rm_people, :name, :string, limit: 120
+  end
+end
+
+class RefusedByTheRows < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    add_column :rm_people, :one, :string
+    change_column_null :rm_people, :name, false
+  end
+end
+
+class StampedNow < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    add_column :rm_people, :seen_at, :datetime, null: false, default: -> { "CURRENT_TIMESTAMP" }
+    add_column :rm_people, :left_at, :datetime
+    change_column_default :rm_people, :left_at, from: nil, to: -> { "now()" }
   end
 end
 
@@ -176,6 +228,79 @@ test "what MySQL has not is refused before the first statement" do
   entries << ["3", RefusedLate.new]
   puts assert_raises("Error") { migrator.migrate(entries) }
   refute shape(conn).include?("\"one\"")
+  conn.close
+end
+
+def keys_of(conn)
+  rows = conn.execute("SELECT constraint_name AS n FROM information_schema.referential_constraints " \
+                      "WHERE constraint_schema = DATABASE() AND table_name = 'rm_books'")
+  names = rows.map { |r| Cybertrain::Cast.str(r["n"]) }
+  names.include?("books_editor") ? "#{names.size} with books_editor" : "#{names.size} without books_editor"
+end
+
+test "remove_foreign_key takes the key it names, of two to one table" do
+  conn = fresh
+  migrator = quiet_migrator(conn)
+  entries = list
+  entries << ["3", TwoKeys.new]
+  migrator.migrate(entries)
+  assert_equal "2 with books_editor", keys_of(conn)
+  refused = list
+  refused << ["4", KeyToEither.new]
+  puts assert_raises("Error") { migrator.migrate(refused) }
+  unknown = list
+  unknown << ["4", KeyOfNoTable.new]
+  puts assert_raises("Error") { migrator.migrate(unknown) }
+  assert_equal "2 with books_editor", keys_of(conn)
+  entries << ["4", KeyByTableAndName.new]
+  migrator.migrate(entries)
+  assert_equal "1 without books_editor", keys_of(conn)
+  conn.execute("ALTER TABLE rm_books ADD CONSTRAINT books_editor FOREIGN KEY (editor_id) REFERENCES rm_people (id)")
+  entries << ["5", KeyByNameAlone.new]
+  migrator.migrate(entries)
+  assert_equal "1 without books_editor", keys_of(conn)
+  conn.close
+end
+
+test "change_column keeps the collation and the comment of the column" do
+  conn = fresh
+  migrator = quiet_migrator(conn)
+  entries = list
+  migrator.migrate(entries)
+  conn.execute("ALTER TABLE rm_people MODIFY COLUMN name VARCHAR(80) CHARACTER SET latin1 " \
+               "COLLATE latin1_general_cs COMMENT 'the reader''s name'")
+  entries << ["3", LongerName.new]
+  migrator.migrate(entries)
+  row = conn.execute("SELECT column_type AS t, collation_name AS c, column_comment AS m " \
+                     "FROM information_schema.columns WHERE table_schema = DATABASE() " \
+                     "AND table_name = 'rm_people' AND column_name = 'name'")[0]
+  assert_equal "varchar(120)", Cybertrain::Cast.str(row["t"])
+  assert_equal "latin1_general_cs", Cybertrain::Cast.str(row["c"])
+  assert_equal "the reader's name", Cybertrain::Cast.str(row["m"])
+  conn.close
+end
+
+test "a step the rows refuse says that the one before it was applied" do
+  conn = fresh
+  migrator = quiet_migrator(conn)
+  entries = list
+  migrator.migrate(entries)
+  conn.execute("INSERT INTO rm_people (name) VALUES (NULL)")
+  entries << ["3", RefusedByTheRows.new]
+  puts assert_raises("Error") { migrator.migrate(entries) }
+  assert_includes shape(conn), "\"one\""
+  conn.close
+end
+
+test "a default of the current time takes the precision of the column" do
+  conn = fresh
+  migrator = quiet_migrator(conn)
+  entries = list
+  entries << ["3", StampedNow.new]
+  migrator.migrate(entries)
+  conn.execute("INSERT INTO rm_people (name) VALUES ('a')")
+  row = conn.execute("SELECT seen_at IS NOT NULL AS s, left_at IS NOT NULL AS l FROM rm_people")[0]
+  assert_equal "1 1", "#{Cybertrain::Cast.int(row["s"])} #{Cybertrain::Cast.int(row["l"])}"
   conn.close
 end
 

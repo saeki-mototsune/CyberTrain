@@ -78,7 +78,35 @@ module Cybertrain
         given
       end
 
-      # An option that has no effect, wherever the migration runs.
+      # The options but `key`.
+      def self.without(options, key)
+        rest = none
+        options.each { |k, v| rest[k] = v unless k == key }
+        rest
+      end
+
+      # Whether the option is given, and not as nil or false.
+      def self.on?(options, key)
+        v = options[key]
+        !v.nil? && v != false
+      end
+
+      def self.texts(names)
+        out = Array.new(0) { "" }
+        names.each { |name| out << name.to_s }
+        out
+      end
+
+      def self.type_given(step, options)
+        type = options[:type]
+        if type.nil?
+          message = "#{step} needs type:"
+          raise ArgumentError, message
+        end
+        type.to_s.to_sym
+      end
+
+      # An option that is read elsewhere, or has no effect wherever the migration runs.
       def pass(key)
         @taken << key
         nil

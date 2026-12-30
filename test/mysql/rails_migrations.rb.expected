@@ -49,9 +49,16 @@ end
 ok   create_table and change_table, and back
 ok   change_column keeps the null and the default it is not given
 migration 3 failed at statement 2 of 3; statements 1..1 were applied and cannot be rolled back (MySQL DDL commits implicitly): Duplicate entry 'a' for key 'rm_people.index_rm_people_on_name' (MySQL 1062, 23000) (sql: CREATE UNIQUE INDEX `index_rm_people_on_name` ON `rm_people` (`name`))
-migration 3 stopped before its first step, nothing was applied: add_column: rm_people.one is there
+migration 3 stopped before its first step, so this run applied nothing of it: add_column: rm_people.one is there
 ok   a failure half way says what stays, records nothing, and stops the next run at its first statement
 partial indexes (where:) are not supported on MySQL
 ok   what MySQL has not is refused before the first statement
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: rm_books has 2 foreign keys to rm_people; give column: (editor_id, author_id)
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: rm_books has 2 foreign keys, none named books_nobody; give column: (editor_id, author_id)
+ok   remove_foreign_key takes the key it names, of two to one table
+ok   change_column keeps the collation and the comment of the column
+migration 3 failed at statement 2 of 2; statements 1..1 were applied and cannot be rolled back (MySQL DDL commits implicitly): Invalid use of NULL value (MySQL 1138, 22004) (sql: ALTER TABLE `rm_people` MODIFY COLUMN `name` varchar(80) NOT NULL)
+ok   a step the rows refuse says that the one before it was applied
+ok   a default of the current time takes the precision of the column
 ok   the tables go
-5 tests, 14 assertions, 0 failures
+9 tests, 26 assertions, 0 failures

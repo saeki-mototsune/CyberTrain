@@ -9,6 +9,20 @@ module Cybertrain
     # cybertrain/migration/rails puts {Migration::RailsExtras} in its place.
     # @api private
     class Extras
+      # Whether the migration that runs next is one of Rails'. What follows is
+      # for those alone, so that a migration of {Migration::Base} does the same
+      # in a program with and without them.
+      def for_rails(rails) = nil
+
+      # Keeps an option of `migration` that has no effect, for print_notes.
+      def take_note(text, migration) = nil
+
+      # Prints what was noted since the last time, each option once.
+      def print_notes = nil
+
+      # Runs the steps of a version without a transaction, one by one.
+      def run_steps_alone(migrator, ops, forward) = nil
+
       # Whether rebuild_with_extra runs `op`.
       def extra_rebuild?(op) = false
 

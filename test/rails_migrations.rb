@@ -7,9 +7,9 @@ require "cybertrain/db/schema_dumper"
 require "cybertrain/migration/rails"
 
 # ActiveRecord::Migration, as gen/migrate writes its subclasses: the version in
-# rails_version.
+# rails_version__migration.
 
-class CreateBooks < ActiveRecord::Migration; def rails_version = 71
+class CreateBooks < ActiveRecord::Migration; def rails_version__migration = 71
   def change
     create_table :books do |t|
       t.string :title, null: false, default: "it's", limit: 80
@@ -29,7 +29,7 @@ class CreateBooks < ActiveRecord::Migration; def rails_version = 71
   end
 end
 
-class CreatePeople < ActiveRecord::Migration; def rails_version = 42
+class CreatePeople < ActiveRecord::Migration; def rails_version__migration = 42
   def change
     create_table(:people) do |t|
       t.string :name
@@ -39,7 +39,7 @@ class CreatePeople < ActiveRecord::Migration; def rails_version = 42
   end
 end
 
-class ChangeBooks < ActiveRecord::Migration; def rails_version = 80
+class ChangeBooks < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     change_table :books, bulk: true do |t|
       t.text :summary
@@ -55,7 +55,7 @@ class ChangeBooks < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class JoinBooks < ActiveRecord::Migration; def rails_version = 70
+class JoinBooks < ActiveRecord::Migration; def rails_version__migration = 70
   def change
     create_join_table :books, :people do |t|
       t.index [:book_id, :person_id], unique: true
@@ -64,7 +64,7 @@ class JoinBooks < ActiveRecord::Migration; def rails_version = 70
   end
 end
 
-class RenameThings < ActiveRecord::Migration; def rails_version = 80
+class RenameThings < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     rename_table :people, :persons
     rename_column :persons, :team_id, :group_id
@@ -76,7 +76,7 @@ class RenameThings < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class CreateShelves < ActiveRecord::Migration; def rails_version = 80
+class CreateShelves < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     create_table :shelves, id: false do |t|
       t.string :a, :b, null: false, default: ""
@@ -84,7 +84,7 @@ class CreateShelves < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class BothWays < ActiveRecord::Migration; def rails_version = 80
+class BothWays < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     reversible do |dir|
       dir.up { change_column :books, :pages, :bigint }
@@ -198,38 +198,38 @@ end
 
 # --- what has no inverse
 
-class DropsAColumn < ActiveRecord::Migration; def rails_version = 80
+class DropsAColumn < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     add_column :books, :one, :string
     remove_column :books, :copies
   end
 end
 
-class RailsDropsATable < ActiveRecord::Migration; def rails_version = 80
+class RailsDropsATable < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     drop_table :books
   end
 end
 
-class ChangesAColumn < ActiveRecord::Migration; def rails_version = 80
+class ChangesAColumn < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     change_table(:books) { |t| t.change :copies, :string }
   end
 end
 
-class ChangesADefault < ActiveRecord::Migration; def rails_version = 80
+class ChangesADefault < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     change_column_default :books, :copies, 3
   end
 end
 
-class RunsSql < ActiveRecord::Migration; def rails_version = 80
+class RunsSql < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     execute "UPDATE books SET copies = 1"
   end
 end
 
-class SaysItself < ActiveRecord::Migration; def rails_version = 80
+class SaysItself < ActiveRecord::Migration; def rails_version__migration = 80
   def up
     add_column :books, :one, :string
   end
@@ -271,7 +271,7 @@ class Refused < ActiveRecord::Migration
     @what = what
   end
 
-  def rails_version = 80
+  def rails_version__migration = 80
 
   def change
     add_column :books, :early, :string
@@ -312,7 +312,7 @@ test "what a step cannot do is refused before the first one runs" do
   end
 end
 
-class Notes < ActiveRecord::Migration; def rails_version = 52
+class Notes < ActiveRecord::Migration; def rails_version__migration = 52
   def change
     say "Adding columns"
     say_with_time("slowly") { add_column :people, :a, :integer, limit: 2, unsigned: true, colour: 1 }
@@ -335,7 +335,7 @@ end
 
 # --- questions
 
-class Asks < ActiveRecord::Migration; def rails_version = 80
+class Asks < ActiveRecord::Migration; def rails_version__migration = 80
   def up
     add_column :books, :one, :string unless column_exists?(:books, :one)
     add_index :books, :one unless index_exists?(:books, :one)
@@ -371,8 +371,8 @@ end
 
 # --- without a transaction
 
-class Alone < ActiveRecord::Migration; def rails_version = 80
-  def ddl_transaction? = false
+class Alone < ActiveRecord::Migration; def rails_version__migration = 80
+  def ddl_transaction__migration? = false
   def change
     add_column :people, :one, :string
     add_index :people, [:name, :one], unique: true, algorithm: :concurrently
@@ -380,8 +380,8 @@ class Alone < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class AloneAgain < ActiveRecord::Migration; def rails_version = 80
-  def ddl_transaction? = false
+class AloneAgain < ActiveRecord::Migration; def rails_version__migration = 80
+  def ddl_transaction__migration? = false
   def change
     add_column :people, :one, :string, if_not_exists: true
     add_index :people, [:name, :one], algorithm: :concurrently, if_not_exists: true
@@ -389,7 +389,7 @@ class AloneAgain < ActiveRecord::Migration; def rails_version = 80
   end
 end
 
-class Together < ActiveRecord::Migration; def rails_version = 80
+class Together < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     add_column :people, :one, :string
     execute "UPDATE people SET one = 'x', name = 'x'"
@@ -447,7 +447,7 @@ class LongNames < ActiveRecord::Migration
     @version = version
   end
 
-  def rails_version = @version
+  def rails_version__migration = @version
 
   def change
     create_table(:notification_subscriptions) { |t| t.string :notification_channel, :subscription_state }
@@ -468,7 +468,7 @@ test "a long derived index name is Rails' of the version" do
   end
 end
 
-class ReservedWords < ActiveRecord::Migration; def rails_version = 80
+class ReservedWords < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     create_table :group do |t|
       t.string :order, index: true
@@ -487,7 +487,7 @@ test "a name that is a word of SQL is quoted" do
   assert_includes text, "t.string \"from\", default: \"'5'\""
 end
 
-class AddsKeys < ActiveRecord::Migration; def rails_version = 80
+class AddsKeys < ActiveRecord::Migration; def rails_version__migration = 80
   def change
     add_column :people, :boss_id, :integer, null: false
     add_foreign_key :people, :people, column: :boss_id, on_delete: :cascade
@@ -507,6 +507,253 @@ test "a foreign key, a check and a NOT NULL column are added to a table that is 
   puts assert_raises("Error") { migrator.migrate(list) }
   assert_equal ["1", "2"], migrator.applied_versions
   connection.close
+end
+
+# --- foreign keys
+
+class TwoKeys < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    create_table :tags do |t|
+      t.references :editor, foreign_key: { to_table: :people, on_delete: :cascade }
+      t.references :person, foreign_key: true
+      t.string :label
+    end
+  end
+end
+
+class RemovesAKey < ActiveRecord::Migration
+  def initialize(given)
+    super()
+    @given = given
+  end
+
+  def rails_version__migration = 80
+
+  def change
+    case @given
+    when "neither" then remove_foreign_key :tags, :people
+    when "name" then remove_foreign_key :tags, :people, name: "fk_editor"
+    when "name alone" then remove_foreign_key :tags, name: "fk_editor"
+    when "column" then remove_foreign_key :tags, :people, column: :editor_id, name: "fk_editor", on_delete: :cascade
+    when "adds" then add_the_key
+    end
+  end
+
+  def add_the_key
+    remove_reference :tags, :person, foreign_key: true
+    add_column :tags, :person_id, :bigint
+    add_foreign_key :tags, :people
+    change_column_null :tags, :label, false
+  end
+end
+
+def with_two_keys(migration)
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  migrator.quiet!
+  list = books
+  list << ["3", TwoKeys.new]
+  migrator.migrate(list)
+  list << ["4", migration]
+  yield connection, migrator, list
+  connection.close
+end
+
+test "of two foreign keys to a table the one that is meant goes" do
+  ["neither", "name", "name alone"].each do |given|
+    with_two_keys(RemovesAKey.new(given)) do |connection, migrator, list|
+      before = shape(connection)
+      puts assert_raises("Error") { migrator.migrate(list) }
+      assert_equal before, shape(connection)
+    end
+  end
+  with_two_keys(RemovesAKey.new("column")) do |connection, migrator, list|
+    before = shape(connection)
+    migrator.migrate(list)
+    puts lines_with(shape(connection), "s.add_foreign_key \"tags\"")
+    migrator.rollback(list, 1)
+    assert_equal before.lines.sort.join, shape(connection).lines.sort.join
+  end
+end
+
+test "rolling back an add_foreign_key takes the key it made" do
+  with_two_keys(RemovesAKey.new("adds")) do |connection, migrator, list|
+    before = shape(connection)
+    migrator.migrate(list)
+    migrator.rollback(list, 1)
+    assert_equal before.lines.sort.join, shape(connection).lines.sort.join
+  end
+end
+
+# --- names a migration has for itself
+
+class OwnHelpers < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    @steps = "mine"
+    @state = "mine"
+    @recorded = ["mine"]
+    step("one")
+    note("two")
+    create_table(:helped) { |t| t.string :name }
+    collected { add_index :helped, :name }
+  end
+
+  def step(text) = say("step #{text}")
+  def note(text) = say("note #{text}")
+  def texts = ["a"]
+  def settle(op) = nil
+  def settled(op) = nil
+  def guarded = false
+  def without(options, key) = options
+  def operations = ["mine"]
+  def inverse(op) = nil
+  def attach(file) = nil
+
+  def collected
+    yield
+  end
+end
+
+test "a migration's own methods and variables replace nothing of the steps" do
+  assert_includes after_and_back(OwnHelpers.new), "\"index_helped_on_name\""
+end
+
+# --- what a rebuild leaves as it is
+
+class RebuildsTyped < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    add_check_constraint :typed, "n < 100", name: "small"
+    change_column_null :typed, :n, false, 1
+    change_column_default :typed, :flag, from: nil, to: true
+    add_foreign_key :typed, :people, column: :owner_id
+  end
+end
+
+TYPED = "CREATE TABLE typed (id INTEGER PRIMARY KEY AUTOINCREMENT, flag bool, at time, doc jsonb, ip inet, cost money, " \
+        "big UNSIGNED BIG INT, title varchar(20) NOT NULL DEFAULT 'x', w DOUBLE PRECISION, n integer, owner_id bigint)"
+
+def types_of(connection)
+  rows = connection.execute("SELECT typeof(flag) AS a, typeof(at) AS b, typeof(doc) AS c, typeof(ip) AS d, " \
+                            "typeof(cost) AS e, typeof(big) AS f, typeof(w) AS g FROM typed")
+  row = rows[0]
+  ["a", "b", "c", "d", "e", "f", "g"].map { |key| row[key].to_s }.join(" ")
+end
+
+test "a rebuild leaves the types it does not know, and the values in them, as they are" do
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  migrator.quiet!
+  list = books
+  migrator.migrate(list)
+  connection.exec_script(TYPED)
+  connection.exec_script("INSERT INTO typed (flag, at, doc, ip, cost, big, w, n) VALUES (0, 12, '{}', '::1', 5, 7, 1, 2)")
+  before = types_of(connection)
+  list << ["3", RebuildsTyped.new]
+  migrator.migrate(list)
+  assert_equal before, types_of(connection)
+  puts connection.execute("SELECT sql FROM sqlite_master WHERE name = 'typed'")[0]["sql"].to_s
+  puts lines_with(shape(connection), "\"flag\"")
+  connection.close
+end
+
+# --- more of Rails' ways
+
+class RailsWays < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    suppress_messages { say "not said" }
+    create_table :pictures do |t|
+      t.references :owner, polymorphic: { null: false, default: "Person" }, null: true
+      t.timestamps index: true
+    end
+    reversible do |dir|
+      dir.up { execute "INSERT INTO people (name) VALUES (#{quote("it's")}), (#{quote(5)}), (#{quote(nil)})" }
+    end
+  end
+end
+
+class BothWritten < ActiveRecord::Migration; def rails_version__migration = 80
+  def change_wins__migration? = true
+  def change
+    add_column :people, :by_change, :string
+  end
+
+  def up
+    add_column :people, :by_up, :string
+  end
+
+  def down
+    remove_column :people, :name
+  end
+end
+
+test "the options of a reference, an index on the timestamps, quote" do
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  list = books
+  list << ["3", RailsWays.new]
+  migrator.migrate(list)
+  puts lines_with(shape(connection), "owner")
+  puts lines_with(shape(connection), "index_pictures_on_")
+  assert_equal "it's", connection.execute("SELECT name FROM people WHERE id = 1")[0]["name"].to_s
+  assert_equal 1, connection.execute("SELECT id FROM people WHERE name IS NULL").size
+  connection.close
+end
+
+test "change runs where a class has up and down as well" do
+  text = after_and_back(BothWritten.new)
+  assert_includes text, "by_change"
+  refute text.include?("by_up")
+end
+
+class ManyNotes < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    add_index :books, :copies, algorithm: :concurrently
+    add_foreign_key :books, :people, column: :shelf_id, validate: false
+    add_check_constraint :books, "copies >= 0", name: "some", validate: false
+    change_table(:books, bulk: true) { |t| t.integer :height, limit: 2 }
+    remove_column :books, :sold, :bigint, colour: 1
+    remove_timestamps :books, precision: 6, sise: 3
+    drop_table(:books_too, force: :cascade, if_exists: true) { |t| t.string :a }
+  end
+end
+
+test "every option without an effect is said once, after the last migration" do
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  list = books
+  list << ["3", ManyNotes.new]
+  list << ["4", Notes.new]
+  migrator.migrate(list)
+  connection.close
+end
+
+# --- the migrations of CyberTrain in the same program
+
+class AddsAKeyItself < Cybertrain::Migration::Base
+  def change
+    add_foreign_key "people", "people", column: "team_id"
+  end
+end
+
+class RebuildsAChecked < Cybertrain::Migration::Base
+  def change
+    change_column_null "books", "copies", false, 0
+  end
+end
+
+test "a migration of CyberTrain does what it does in a program without Rails' migrations" do
+  [AddsAKeyItself.new, RebuildsAChecked.new].each do |migration|
+    connection = Cybertrain::DB::Connection.new(":memory:")
+    migrator = Cybertrain::DB::Migrator.new(connection)
+    migrator.quiet!
+    list = books
+    migrator.migrate(list)
+    before = shape(connection)
+    list << ["3", migration]
+    puts assert_raises("") { migrator.migrate(list) }
+    assert_equal before, shape(connection)
+    connection.close
+  end
 end
 
 Cybertrain::Test.run!

@@ -126,7 +126,7 @@ test "transactional_ddl? is true and ddl_statements is SqliteDDL's" do
   assert_equal true, Dialect.transactional_ddl?
   migration = AddViews.new
   migration.change
-  ops = migration.operations
+  ops = migration.operations__migration
   assert_equal ["ALTER TABLE posts ADD COLUMN score INTEGER NOT NULL DEFAULT 0"], Dialect.ddl_statements(ops[0])
   assert_equal ["CREATE INDEX index_posts_on_title ON posts(title)"], Dialect.ddl_statements(ops[1])
 end

@@ -8,7 +8,7 @@ module Cybertrain
     # The options of a Rails migration's steps as the schema's columns,
     # indexes, foreign keys and checks: what `create_table`, `change_table` and
     # the steps on a table have in common. An option is acted on, noted
-    # (`note:`, one line of `db migrate`), or refused.
+    # (RailsRecorder#note), or refused.
     class RailsSteps
       # The schema type of each type of Rails; an :integer of limit 8 for a
       # bigint.
@@ -29,25 +29,26 @@ module Cybertrain
       # Rails' longest derived index name, in bytes.
       LONGEST_NAME = 62
 
-      def initialize(migration)
-        @migration = migration
+      def initialize(recorder)
+        @recorder = recorder
       end
 
       def column(step, name, type, given)
         o = StepOptions.new("#{step} #{name}", given)
         kind = kind_of(type, o)
         limit = limit_of(type.to_s.to_sym, kind, o)
-        note("#{name}: a jsonb is a json column here") if type.to_s == "jsonb"
+        note("a jsonb column is a json column here") if type.to_s == "jsonb"
         precision = o.whole(:precision, 0)
         scale = o.whole(:scale, -1)
         if kind != :decimal && kind != :exact_decimal
-          note("#{name}: precision: #{precision} is not kept") if kind == :datetime && precision != 6 && precision != 0
+          note("precision: of a #{kind} column is not kept") if precision != 0 && !(kind == :datetime && precision == 6)
+          note("scale: of a #{kind} column is not kept") if scale >= 0
           precision = 0
           scale = -1
         end
         o.refuse("no column is an array here; use t.json, or a table of its own") if o.flag(:array, false)
         o.refuse("the primary key is always id") if o.flag(:primary_key, false)
-        not_kept(o, name, [:collation, :comment, :unsigned, :size, :charset, :after, :first])
+        not_kept(o, "a column", [:collation, :comment, :unsigned, :size, :charset, :after, :first])
         default = ColumnDefault.sql(o.value(:default), kind)
         null = o.flag(:null, true)
         close(o)
@@ -72,19 +73,32 @@ module Cybertrain
         when :integer
           return 8 if type == :bigint || limit > 4
 
-          note("#{options.step_name}: limit: #{limit} is not kept") if limit > 0 && limit < 4
+          note("limit: below 4 of an integer column is not kept") if limit > 0 && limit < 4
           0
         else
-          note("#{options.step_name}: limit: #{limit} is not kept") if limit > 0
+          note("limit: of a #{kind} column is not kept") if limit > 0
           0
         end
       end
 
-      def not_kept(options, name, keys)
+      def not_kept(options, what, keys)
         keys.each do |key|
           v = options.value(key)
-          note("#{name}: #{key}: is not kept") unless v.nil? || v == false
+          note("#{key}: of #{what} is not kept") unless v.nil? || v == false
         end
+        nil
+      end
+
+      # An option that is taken and has no effect.
+      def no_effect(options, key)
+        v = options.value(key)
+        note("#{key}: has no effect") unless v.nil? || v == false
+        nil
+      end
+
+      # `validate: false` adds a constraint without looking at the rows.
+      def validated(options)
+        note("validate: false has no effect: the rows are checked at once") unless options.flag(:validate, true)
         nil
       end
 
@@ -92,9 +106,9 @@ module Cybertrain
       # refuses them since 7.1 and passed over them before, so an older
       # migration only says it.
       def close(options)
-        if @migration.rails_version < 71
+        if @recorder.rails_of_migration < 71
           options.unread.each do |key|
-            note("#{options.step_name}: #{key}: has no effect#{" (index: { unique: true } has)" if key == :unique}")
+            note("#{key}: is no option of the step#{" (index: { unique: true } is)" if key == :unique}")
           end
         else
           options.finish
@@ -103,7 +117,7 @@ module Cybertrain
       end
 
       def note(text)
-        @migration.note(text)
+        @recorder.note(text)
       end
 
       # The index of an `add_index` or a `t.index`. A String that is no column
@@ -127,8 +141,8 @@ module Cybertrain
         check_method(o)
         o.refuse("nulls_not_distinct: is PostgreSQL's") if o.flag(:nulls_not_distinct, false)
         o.refuse("there is no index of type: #{o.text_of(:type)}") if o.text_of(:type) != ""
-        not_kept(o, name, [:length, :opclass, :include, :comment])
-        o.pass(:algorithm)
+        not_kept(o, "an index", [:length, :opclass, :include, :comment])
+        no_effect(o, :algorithm)
         o.pass(:internal)
         unique = o.flag(:unique, false)
         where = o.text_of(:where)
@@ -172,7 +186,7 @@ module Cybertrain
 
       # The name Rails derives. Since 7.1 one past 62 bytes is
       # "idx_on_<columns>_<hash>".
-      def index_name(table, columns, version = @migration.rails_version)
+      def index_name(table, columns, version = @recorder.rails_of_migration)
         name = Cybertrain::Schema::Index.derived_name(table, columns)
         return name if version < 71 || name.bytesize <= LONGEST_NAME
 
@@ -192,13 +206,13 @@ module Cybertrain
         o.refuse("a foreign key refers to the id, not to #{key}") if key != "" && key != "id"
         on_update = o.symbol(:on_update, :restrict)
         if on_update != :restrict && on_update != :no_action
-          note("#{table}.#{column}: on_update: is not kept (an id never changes)")
+          note("on_update: of a foreign key is not kept (an id never changes)")
         end
         o.refuse("deferrable: is not offered") if o.flag(:deferrable, false)
         on_delete = o.symbol(:on_delete, :no_action)
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
-        note("#{table}.#{column}: a foreign key keeps no name here") if o.text_of(:name) != ""
-        o.pass(:validate)
+        note("name: of a foreign key is not kept") if o.text_of(:name) != ""
+        validated(o)
         o.pass(:to_table)
         close(o)
         Cybertrain::Schema::ForeignKey.new(table, column, to_table, on_delete)
@@ -211,7 +225,7 @@ module Cybertrain
           o.refuse("name: or the condition is needed") if condition.to_s == ""
           name = "chk_rails_#{Digest::SHA256.hexdigest("#{table}_#{condition}_chk")[0, 10]}"
         end
-        o.pass(:validate)
+        validated(o)
         close(o)
         Cybertrain::Schema::CheckConstraint.new(table, name, condition.to_s)
       end
@@ -223,7 +237,7 @@ module Cybertrain
       def reference(step, target, table, name, given)
         o = StepOptions.new("#{step} #{name}", given)
         polymorphic = o.flag(:polymorphic, false)
-        old = @migration.rails_version
+        old = @recorder.rails_of_migration
         indexed = o.flag(:index, old >= 50)
         keyed = o.flag(:foreign_key, false)
         o.refuse("a polymorphic reference has no foreign key") if polymorphic && keyed
@@ -231,6 +245,7 @@ module Cybertrain
         o.refuse("a reference is an integer here, not a #{type}") unless type == :integer || type == :bigint
         limit = o.whole(:limit, 0)
         o.refuse("a reference has no limit: #{limit}") if limit != 0 && limit != 8 && limit != 4
+        note("limit: of a reference is not kept") if limit != 0
         rest = StepOptions.none
         given.each do |key, v|
           rest[key] = v unless [:polymorphic, :index, :foreign_key, :type, :limit].include?(key)
@@ -238,7 +253,7 @@ module Cybertrain
         columns = Array.new(0) { "" }
         if polymorphic
           kind = options_of(given[:polymorphic])
-          kind[:null] = given[:null] if given.key?(:null) && !kind.key?(:null)
+          kind[:null] = given[:null] if given.key?(:null)
           kind[:if_not_exists] = given[:if_not_exists] if given.key?(:if_not_exists)
           columns << "#{name}_type"
           target.put_column(table, "#{name}_type", :string, kind)
@@ -271,6 +286,31 @@ module Cybertrain
         when Hash then value.each { |k, v| out[k.to_s.to_sym] = v }
         end
         out
+      end
+
+      # `created_at` and `updated_at` on the migration or on the table being
+      # created. They may be NULL in a migration of Rails 4.2.
+      def timestamps(target, table, options)
+        rest = StepOptions.without(options, :null)
+        null = options[:null]
+        null = @recorder.rails_of_migration < 50 if null.nil?
+        rest[:null] = null
+        target.put_column(table, "created_at", :datetime, rest)
+        target.put_column(table, "updated_at", :datetime, rest)
+        nil
+      end
+
+      def join_table_name(first, second, options)
+        name = options[:table_name]
+        name.nil? ? join_name(first, second) : name.to_s
+      end
+
+      # What Rails keeps of the column on MySQL when it is not given.
+      def kept_by(options)
+        return :none if options.key?(:null) && options.key?(:default)
+        return :keep_default if options.key?(:null)
+
+        options.key?(:default) ? :keep_null : :keep_both
       end
 
       # The name of the table that joins the two (Rails'

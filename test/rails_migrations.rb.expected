@@ -94,19 +94,19 @@ version 3 is irreversible: change_column_default is only reversible if given fro
 version 3 is irreversible: execute has no inverse; write up and down, or reversible
 version 3 is irreversible: no way back
 ok   a step without an inverse stops the rollback before anything is reverted
-migration 3 stopped before its first step, nothing was applied: add_column books x: the option colation: is not known
-migration 3 stopped before its first step, nothing was applied: add_column books x: no column is an array here; use t.json, or a table of its own
-migration 3 stopped before its first step, nothing was applied: add_column books x: there is no column type uuid; write t.string with limit: 36
-migration 3 stopped before its first step, nothing was applied: create_table x: the id is always an integer, not a uuid
-migration 3 stopped before its first step, nothing was applied: add_index on books: using: gin is an index of PostgreSQL's; leave the index out, or make a plain one
-migration 3 stopped before its first step, nothing was applied: enable_extension citext: extensions are PostgreSQL's; remove the line
-migration 3 stopped before its first step, nothing was applied: remove_index: books has no index on copies
-migration 3 stopped before its first step, nothing was applied: rename_index: books has no index named a
-migration 3 stopped before its first step, nothing was applied: remove_foreign_key: books has no foreign key to shelves
-migration 3 stopped before its first step, nothing was applied: t.index takes no if_exists: or if_not_exists:; write the step outside the block, with the table's name
-migration 3 stopped before its first step, nothing was applied: t.remove is for change_table, not create_table
-migration 3 stopped before its first step, nothing was applied: create_table x: the column a is declared twice
-migration 3 stopped before its first step, nothing was applied: add_index with a condition on books: an execute above it may have changed the schema, and none has run yet; ask before the execute, or put the steps after it in a migration of their own
+migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: the option colation: is not known
+migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: no column is an array here; use t.json, or a table of its own
+migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: there is no column type uuid; write t.string with limit: 36
+migration 3 stopped before its first step, so this run applied nothing of it: create_table x: the id is always an integer, not a uuid
+migration 3 stopped before its first step, so this run applied nothing of it: add_index on books: using: gin is an index of PostgreSQL's; leave the index out, or make a plain one
+migration 3 stopped before its first step, so this run applied nothing of it: enable_extension citext: extensions are PostgreSQL's; remove the line
+migration 3 stopped before its first step, so this run applied nothing of it: remove_index: books has no index on copies
+migration 3 stopped before its first step, so this run applied nothing of it: rename_index: books has no index named a
+migration 3 stopped before its first step, so this run applied nothing of it: remove_foreign_key: books has no foreign key to shelves
+migration 3 stopped before its first step, so this run applied nothing of it: t.index takes no if_exists: or if_not_exists:; write the step outside the block, with the table's name
+migration 3 stopped before its first step, so this run applied nothing of it: t.remove is for change_table, not create_table
+migration 3 stopped before its first step, so this run applied nothing of it: create_table x: the column a is declared twice
+migration 3 stopped before its first step, so this run applied nothing of it: add_index with a condition on books: an execute above it may have changed the schema, and none has run yet; ask before the execute, or put the steps after it in a migration of their own
 ok   what a step cannot do is refused before the first one runs
 == 1 CreatePeople: migrating
 done
@@ -115,23 +115,25 @@ done
 == 3 Notes: migrating
 -- Adding columns
 -- slowly
-   note: add_column people a: limit: 2 is not kept
-   note: a: unsigned: is not kept
-   note: add_column people a: colour: has no effect
-   note: add_column people b: limit: 100 is not kept
-   note: b: collation: is not kept
-   note: b2: a jsonb is a json column here
-   note: index_people_on_a: length: is not kept
-   note: change_column people id: an id has 64 bits as it is
 done
+== options of the migrations that have no effect here
+   limit: below 4 of an integer column is not kept (in 3 Notes)
+   unsigned: of a column is not kept (in 3 Notes)
+   colour: is no option of the step (in 3 Notes)
+   limit: of a text column is not kept (in 3 Notes)
+   collation: of a column is not kept (in 3 Notes)
+   a jsonb column is a json column here (in 3 Notes)
+   length: of an index is not kept (in 3 Notes)
+   algorithm: has no effect (in 3 Notes)
+   change_column of an id has no effect: it has 64 bits as it is (in 3 Notes)
 == 3 Notes: reverting
 done
 ok   an option without an effect is said, once and only when migrating
 ok   questions are answered from the database and the steps above them
 UNIQUE constraint failed: people.name, people.one (sql: CREATE UNIQUE INDEX index_people_on_name_and_one ON people(name, one))
 ok   a failure in the version's transaction leaves nothing
-migration 3 failed at step 2 of 3; steps 1..1 were applied and cannot be rolled back (disable_ddl_transaction!): index index_people_on_name_and_one already exists (sql: CREATE UNIQUE INDEX index_people_on_name_and_one ON people(name, one))
-migration 3 stopped before its first step, nothing was applied: add_column: people.one is there
+migration 3 failed at step 2 of 3 (add_index on people); steps 1..1 were applied and cannot be rolled back (disable_ddl_transaction!): index index_people_on_name_and_one already exists (sql: CREATE UNIQUE INDEX index_people_on_name_and_one ON people(name, one))
+migration 3 stopped before its first step, so this run applied nothing of it: add_column: people.one is there
 ok   without a transaction it says what stays, and the next run goes on from there
 s.add_index "notification_subscriptions", ["notification_channel", "subscription_state"], name: "index_notification_subscriptions_on_notification_channel_and_subscription_state"
 s.add_index "notification_subscriptions", ["notification_channel", "subscription_state"], name: "idx_on_notification_channel_subscription_state_fe15892f22"
@@ -145,4 +147,57 @@ s.add_foreign_key "people", "people", column: "boss_id", on_delete: :cascade
 s.add_check_constraint "people", "boss_id > 0", name: "has_a_boss"
 Cannot add a NOT NULL column with default value NULL: people.boss_id, and the table has rows; give it a default:, or add it with null: true, fill it and use change_column_null
 ok   a foreign key, a check and a NOT NULL column are added to a table that is there
-14 tests, 97 assertions, 0 failures
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: tags has 2 foreign keys to people; give column: (person_id, editor_id)
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: tags has 2 foreign keys to people, none named fk_editor; give column: (person_id, editor_id)
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key tags: give the other table or column: (a foreign key has no name here)
+s.add_foreign_key "tags", "people", column: "person_id"
+ok   of two foreign keys to a table the one that is meant goes
+ok   rolling back an add_foreign_key takes the key it made
+ok   a migration's own methods and variables replace nothing of the steps
+CREATE TABLE "typed" (id INTEGER PRIMARY KEY AUTOINCREMENT, flag bool DEFAULT true, at time, doc jsonb, ip inet, cost money, big UNSIGNED BIG INT, title varchar(20) NOT NULL DEFAULT 'x', w DOUBLE PRECISION, n INTEGER NOT NULL, owner_id bigint, FOREIGN KEY (owner_id) REFERENCES people(id), CONSTRAINT small CHECK (n < 100))
+t.boolean "flag", default: "true"
+ok   a rebuild leaves the types it does not know, and the values in them, as they are
+== 1 CreatePeople: migrating
+done
+== 2 CreateBooks: migrating
+done
+== 3 RailsWays: migrating
+done
+t.string "owner_type", default: "'Person'"
+t.integer "owner_id"
+s.add_index "pictures", ["owner_type", "owner_id"], name: "index_pictures_on_owner"
+s.add_index "pictures", ["created_at"], name: "index_pictures_on_created_at"
+s.add_index "pictures", ["owner_type", "owner_id"], name: "index_pictures_on_owner"
+s.add_index "pictures", ["updated_at"], name: "index_pictures_on_updated_at"
+ok   the options of a reference, an index on the timestamps, quote
+ok   change runs where a class has up and down as well
+== 1 CreatePeople: migrating
+done
+== 2 CreateBooks: migrating
+done
+== 3 ManyNotes: migrating
+done
+== 4 Notes: migrating
+-- Adding columns
+-- slowly
+done
+== options of the migrations that have no effect here
+   algorithm: has no effect (2 times, first in 3 ManyNotes)
+   validate: false has no effect: the rows are checked at once (2 times, first in 3 ManyNotes)
+   bulk: has no effect (in 3 ManyNotes)
+   limit: below 4 of an integer column is not kept (2 times, first in 3 ManyNotes)
+   remove_column: colour: has no effect (in 3 ManyNotes)
+   remove_timestamps: sise: has no effect (in 3 ManyNotes)
+   force: has no effect (in 3 ManyNotes)
+   unsigned: of a column is not kept (in 4 Notes)
+   colour: is no option of the step (in 4 Notes)
+   limit: of a text column is not kept (in 4 Notes)
+   collation: of a column is not kept (in 4 Notes)
+   a jsonb column is a json column here (in 4 Notes)
+   length: of an index is not kept (in 4 Notes)
+   change_column of an id has no effect: it has 64 bits as it is (in 4 Notes)
+ok   every option without an effect is said once, after the last migration
+SQLite cannot add a foreign key to an existing table; declare it in create_table (or use add_reference, which adds it with the column), or write the migration as an ActiveRecord::Migration[8.0], which rebuilds the table
+rebuilding books would drop a CHECK constraint: rewrite the migration with execute, or for a CHECK with a name as an ActiveRecord::Migration[8.0]
+ok   a migration of CyberTrain does what it does in a program without Rails' migrations
+22 tests, 117 assertions, 0 failures

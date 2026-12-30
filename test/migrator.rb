@@ -166,7 +166,7 @@ DDL = Cybertrain::DB::SqliteDDL
 test "SqliteDDL.statements for :create_table includes the table and its indexes" do
   migration = CreatePosts.new
   migration.up
-  create_op = migration.operations[0]
+  create_op = migration.operations__migration[0]
   assert_equal :create_table, create_op.kind
   stmts = DDL.statements(create_op)
   assert_equal 1, stmts.size
@@ -175,14 +175,14 @@ test "SqliteDDL.statements for :create_table includes the table and its indexes"
     stmts[0]
   )
 
-  index_op = migration.operations[1]
+  index_op = migration.operations__migration[1]
   assert_equal ["CREATE INDEX index_posts_on_title ON posts(title)"], DDL.statements(index_op)
 end
 
 test "SqliteDDL.statements for :create_table with references emits the foreign key inline" do
   migration = CreateComments.new
   migration.up
-  create_op = migration.operations[0]
+  create_op = migration.operations__migration[0]
   stmts = DDL.statements(create_op)
   assert_equal 2, stmts.size
   assert_equal(
@@ -213,31 +213,31 @@ end
 test "SqliteDDL.statements for :drop_table" do
   migration = CreatePosts.new
   migration.drop_table("widgets")
-  assert_equal ["DROP TABLE widgets"], DDL.statements(migration.operations[0])
+  assert_equal ["DROP TABLE widgets"], DDL.statements(migration.operations__migration[0])
 end
 
 test "SqliteDDL.statements for :add_column" do
   migration = CreatePosts.new
   migration.add_column("posts", "slug", :string, null: false)
-  assert_equal ["ALTER TABLE posts ADD COLUMN slug VARCHAR NOT NULL"], DDL.statements(migration.operations[0])
+  assert_equal ["ALTER TABLE posts ADD COLUMN slug VARCHAR NOT NULL"], DDL.statements(migration.operations__migration[0])
 end
 
 test "SqliteDDL.statements for :remove_column" do
   migration = CreatePosts.new
   migration.remove_column("posts", "slug")
-  assert_equal ["ALTER TABLE posts DROP COLUMN slug"], DDL.statements(migration.operations[0])
+  assert_equal ["ALTER TABLE posts DROP COLUMN slug"], DDL.statements(migration.operations__migration[0])
 end
 
 test "SqliteDDL.statements for :rename_column" do
   migration = CreatePosts.new
   migration.rename_column("posts", "title", "headline")
-  assert_equal ["ALTER TABLE posts RENAME COLUMN title TO headline"], DDL.statements(migration.operations[0])
+  assert_equal ["ALTER TABLE posts RENAME COLUMN title TO headline"], DDL.statements(migration.operations__migration[0])
 end
 
 test "SqliteDDL.statements for :add_index" do
   migration = CreatePosts.new
   migration.add_index("posts", ["title"], unique: true)
-  assert_equal ["CREATE UNIQUE INDEX index_posts_on_title ON posts(title)"], DDL.statements(migration.operations[0])
+  assert_equal ["CREATE UNIQUE INDEX index_posts_on_title ON posts(title)"], DDL.statements(migration.operations__migration[0])
 end
 
 test "SqliteDDL.statements for :add_reference adds the column and its index" do
@@ -245,14 +245,14 @@ test "SqliteDDL.statements for :add_reference adds the column and its index" do
   migration.add_reference("comments", "author", foreign_key: false)
   assert_equal(
     ["ALTER TABLE comments ADD COLUMN author_id INTEGER NOT NULL", "CREATE INDEX index_comments_on_author_id ON comments(author_id)"],
-    DDL.statements(migration.operations[0])
+    DDL.statements(migration.operations__migration[0])
   )
 end
 
 test "SqliteDDL.statements for :add_foreign_key raises IrreversibleMigration" do
   migration = CreatePosts.new
   migration.add_foreign_key("comments", "posts")
-  op = migration.operations[migration.operations.size - 1]
+  op = migration.operations__migration[migration.operations__migration.size - 1]
   assert_equal :add_foreign_key, op.kind
   message = assert_raises("IrreversibleMigration") { DDL.statements(op) }
   assert_includes message, "declare it in create_table"
@@ -318,8 +318,8 @@ end
 test "SqliteDDL folds an add_foreign_key that directly follows its add_reference" do
   migration = CreatePosts.new
   migration.add_reference("comments", :post)
-  ref_op = migration.operations[0]
-  fk_op = migration.operations[1]
+  ref_op = migration.operations__migration[0]
+  fk_op = migration.operations__migration[1]
   assert_equal :add_foreign_key, fk_op.kind
   assert DDL.folds_foreign_key?(ref_op, fk_op)
   assert_equal(
@@ -330,7 +330,7 @@ test "SqliteDDL folds an add_foreign_key that directly follows its add_reference
   other = CreatePosts.new
   other.add_reference("comments", :post, foreign_key: false)
   other.add_foreign_key("comments", "authors", column: "author_id")
-  refute DDL.folds_foreign_key?(other.operations[0], other.operations[1])
+  refute DDL.folds_foreign_key?(other.operations__migration[0], other.operations__migration[1])
   refute DDL.folds_foreign_key?(ref_op, ref_op)
 end
 

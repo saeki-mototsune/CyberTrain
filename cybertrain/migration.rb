@@ -267,8 +267,9 @@ module Cybertrain
         new(:remove_reference, table, column, :integer, true, nil, 0, "", [], false, "")
       end
 
-      def self.for_remove_foreign_key(from_table, to_table, column)
-        new(:remove_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, "")
+      # `key_name` "": the first on the column (MySQL, where keys have names).
+      def self.for_remove_foreign_key(from_table, to_table, column, key_name = "")
+        new(:remove_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, key_name)
       end
 
       def self.for_drop_columns(table, columns)
@@ -331,10 +332,11 @@ module Cybertrain
     # add_column, add_index, rename_column); otherwise write `up` and `down`.
     # A data step goes through {#execute}, which runs in order with the
     # schema operations, in the same transaction.
+    # SQLite cannot add a foreign key to an existing table, so declare
+    # references in `create_table` or with {#add_reference}.
     # {#change_column}, {#change_column_default}, {#change_column_null},
-    # {#remove_reference}, {#remove_foreign_key}, an {#add_foreign_key} of its
-    # own and an {#add_column} NOT NULL without a default rebuild the table on
-    # SQLite (which has no ALTER for them), with foreign key enforcement off for the version
+    # {#remove_reference} and {#remove_foreign_key} rebuild the table (SQLite
+    # has no ALTER COLUMN), with foreign key enforcement off for the version
     # and checked before its commit. The rebuilt table is declared from the
     # schema, so a rebuild refuses (DB::Error "rebuilding <table> would drop
     # <what>: rewrite the migration with execute", before it touches the
@@ -343,11 +345,12 @@ module Cybertrain
     # COLLATE, a generated column, ON UPDATE, ON DELETE SET DEFAULT,
     # DEFERRABLE, a foreign key to a column other than id, a column with no
     # type, a primary key other than id, WITHOUT ROWID or STRICT. Write
-    # such a change as {#execute} statements. A CHECK with a name is kept.
+    # such a change as {#execute} statements.
     # {ActiveRecord::Migration}, the class of a Rails application's
     # migrations, has the steps this class has not: `change_table`,
     # `create_join_table`, `rename_index`, `add_check_constraint`,
-    # `add_timestamps`, an index on an expression, ...
+    # `add_timestamps`, an index on an expression, a foreign key for an
+    # existing table on SQLite; its rebuilds keep a CHECK with a name.
     # @example
     #   class CreateComments < Cybertrain::Migration::Base
     #     def change
@@ -376,7 +379,7 @@ module Cybertrain
       UNKNOWN_DEFAULT = "<unknown default>"
 
       def initialize
-        @operations = Operation.empty_list
+        @operations__migration = Operation.empty_list
       end
 
       # Override with the migration's operations; `cybertrain db migrate`
@@ -392,13 +395,13 @@ module Cybertrain
       # What `db migrate` runs: `change`, unless you override it (together
       # with {#down}) because `change` cannot be reversed automatically.
       #
-      # Both `up` and `down` reset `@operations` before running `change` so
+      # Both `up` and `down` reset `@operations__migration` before running `change` so
       # calling either one twice (or calling both on the same instance)
       # never duplicates or mixes forward/backward operations.
       # @return [void]
       # @api public
       def up
-        @operations = Operation.empty_list
+        @operations__migration = Operation.empty_list
         change
         nil
       end
@@ -416,21 +419,33 @@ module Cybertrain
       # @raise [IrreversibleMigration]
       # @api public
       def down
-        @operations = Operation.empty_list
+        @operations__migration = Operation.empty_list
         change
-        @operations = @operations.reverse.map { |op| inverse(op) }
+        @operations__migration = @operations__migration.reverse.map { |op| inverse__migration(op) }
         nil
       end
 
       # Whether the version runs in one transaction where the database can roll
       # back DDL. Not in a migration of Rails with `disable_ddl_transaction!`,
       # whose gen/migrate copy answers false.
-      def ddl_transaction? = true
+      def ddl_transaction__migration? = true
 
       # The database the migration is about to run on, or not (nil), handed
-      # over before `up` or `down` records its steps, and whether the run
-      # prints nothing. {ActiveRecord::Migration} reads the schema from it.
-      def attach(connection, quiet)
+      # over before its steps are recorded, with its version and whether the
+      # run prints nothing. {ActiveRecord::Migration} reads the schema from it.
+      def attach__migration(version, connection, quiet)
+        Cybertrain::Schema.schema_extras.for_rails(false)
+        nil
+      end
+
+      # What the Migrator calls to have the steps recorded.
+      def forward__migration
+        up
+        nil
+      end
+
+      def backward__migration
+        down
         nil
       end
 
@@ -443,7 +458,7 @@ module Cybertrain
       def create_table(name)
         table = Cybertrain::Schema::Table.new(name)
         yield Cybertrain::Schema::TableDef.new(table)
-        @operations << Operation.for_create_table(table)
+        @operations__migration << Operation.for_create_table(table)
         table
       end
 
@@ -459,12 +474,12 @@ module Cybertrain
       # @return [nil]
       # @api public
       def drop_table(name)
-        @operations << Operation.for_drop_table(name.to_s)
+        @operations__migration << Operation.for_drop_table(name.to_s)
         nil
       end
 
-      # Adds a column. Reversible. A NOT NULL column without a `default:` is
-      # refused for a table that has rows.
+      # Adds a column. Reversible. SQLite adds a NOT NULL column to an
+      # existing table only with a non-NULL `default:`, or when it is empty.
       # @example
       #   add_column "articles", "published", :boolean, null: false, default: "false"
       # @param table [String, Symbol]
@@ -485,7 +500,8 @@ module Cybertrain
         Cybertrain::Schema::Column.check_decimal(precision, scale)
         Cybertrain::Schema::Column.check_default(name, default)
         Cybertrain::Schema::Column.check_exact_decimal(name, precision, scale, default) if type == :exact_decimal
-        @operations << Operation.for_add_column(table.to_s, name.to_s, type, null, default, limit, precision, scale)
+        @operations__migration << Operation.for_add_column(table.to_s, name.to_s, type, null, default, limit,
+                                                           precision, scale)
         nil
       end
 
@@ -496,7 +512,7 @@ module Cybertrain
       # @return [nil]
       # @api public
       def remove_column(table, name)
-        @operations << Operation.for_remove_column(table.to_s, name.to_s)
+        @operations__migration << Operation.for_remove_column(table.to_s, name.to_s)
         nil
       end
 
@@ -507,7 +523,7 @@ module Cybertrain
       # @return [nil]
       # @api public
       def rename_column(table, from, to)
-        @operations << Operation.for_rename_column(table.to_s, from.to_s, to.to_s)
+        @operations__migration << Operation.for_rename_column(table.to_s, from.to_s, to.to_s)
         nil
       end
 
@@ -525,7 +541,7 @@ module Cybertrain
       # @api public
       def add_index(table, columns, unique: false, name: "", where: "")
         cols = columns.map { |c| c.to_s }
-        @operations << Operation.for_add_index(table.to_s, cols, unique, name.to_s, where.to_s)
+        @operations__migration << Operation.for_add_index(table.to_s, cols, unique, name.to_s, where.to_s)
         nil
       end
 
@@ -536,7 +552,7 @@ module Cybertrain
       # @api public
       def remove_index(table, columns)
         cols = columns.map { |c| c.to_s }
-        @operations << Operation.for_remove_index(table.to_s, cols)
+        @operations__migration << Operation.for_remove_index(table.to_s, cols)
         nil
       end
 
@@ -564,15 +580,15 @@ module Cybertrain
           Cybertrain::Schema::ForeignKey.check_polymorphic_on_delete(on_delete)
           type_name = "#{name}_type"
           index_name = Cybertrain::Schema::Index.polymorphic_name(table.to_s, name.to_s)
-          @operations << Operation.for_add_column(table.to_s, type_name, :string, null, nil, 0)
-          @operations << Operation.for_add_column(table.to_s, column_name, :integer, null, nil, 0)
-          @operations << Operation.for_add_index(table.to_s, [type_name, column_name], false, index_name)
+          @operations__migration << Operation.for_add_column(table.to_s, type_name, :string, null, nil, 0)
+          @operations__migration << Operation.for_add_column(table.to_s, column_name, :integer, null, nil, 0)
+          @operations__migration << Operation.for_add_index(table.to_s, [type_name, column_name], false, index_name)
           return nil
         end
-        @operations << Operation.for_add_reference(table.to_s, column_name, null, on_delete)
+        @operations__migration << Operation.for_add_reference(table.to_s, column_name, null, on_delete)
         if foreign_key
           to_table = Cybertrain::Inflector.pluralize(name.to_s)
-          @operations << Operation.for_add_foreign_key(table.to_s, to_table, column_name, on_delete)
+          @operations__migration << Operation.for_add_foreign_key(table.to_s, to_table, column_name, on_delete)
         end
         nil
       end
@@ -611,7 +627,7 @@ module Cybertrain
       def execute(sql, binds = [])
         values = Cybertrain::Cast.empty_binds
         binds.each { |v| values << Cybertrain::Cast.to_sql(v) }
-        @operations << Operation.for_execute(sql.to_s, values)
+        @operations__migration << Operation.for_execute(sql.to_s, values)
         nil
       end
 
@@ -622,7 +638,7 @@ module Cybertrain
       # @return [nil]
       # @api public
       def rename_table(old_name, new_name)
-        @operations << Operation.for_rename_table(old_name.to_s, new_name.to_s)
+        @operations__migration << Operation.for_rename_table(old_name.to_s, new_name.to_s)
         nil
       end
 
@@ -653,7 +669,7 @@ module Cybertrain
       #   the version rolls back)
       # @api public
       def encrypt_column(table, column)
-        @operations << Operation.for_column_encryption(:encrypt_column, table.to_s, column.to_s)
+        @operations__migration << Operation.for_column_encryption(:encrypt_column, table.to_s, column.to_s)
         nil
       end
 
@@ -669,7 +685,7 @@ module Cybertrain
       #   decrypt with the configured keys (naming its row's id)
       # @api public
       def decrypt_column(table, column)
-        @operations << Operation.for_column_encryption(:decrypt_column, table.to_s, column.to_s)
+        @operations__migration << Operation.for_column_encryption(:decrypt_column, table.to_s, column.to_s)
         nil
       end
 
@@ -701,7 +717,8 @@ module Cybertrain
           kind = :integer
           size = 8
         end
-        @operations << Operation.for_change_column(table.to_s, column.to_s, kind, null, default, size, precision, scale)
+        @operations__migration << Operation.for_change_column(table.to_s, column.to_s, kind, null, default, size,
+                                                              precision, scale)
         nil
       end
 
@@ -722,7 +739,7 @@ module Cybertrain
         Cybertrain::Schema::Column.check_default(column, to)
         given = from != UNKNOWN_DEFAULT
         previous = given ? from : Operation.no_default
-        @operations << Operation.for_change_column_default(table.to_s, column.to_s, given, previous, to)
+        @operations__migration << Operation.for_change_column_default(table.to_s, column.to_s, given, previous, to)
         nil
       end
 
@@ -745,7 +762,7 @@ module Cybertrain
       def change_column_null(table, column, null, default = nil)
         values = Cybertrain::Cast.empty_binds
         values << Cybertrain::Cast.to_sql(default) unless default.nil?
-        @operations << Operation.for_change_column_null(table.to_s, column.to_s, null, values)
+        @operations__migration << Operation.for_change_column_null(table.to_s, column.to_s, null, values)
         nil
       end
 
@@ -764,12 +781,12 @@ module Cybertrain
         if polymorphic
           type_name = "#{name}_type"
           column_name = "#{name}_id"
-          @operations << Operation.for_remove_index(table.to_s, [type_name, column_name])
-          @operations << Operation.for_remove_column(table.to_s, type_name)
-          @operations << Operation.for_remove_column(table.to_s, column_name)
+          @operations__migration << Operation.for_remove_index(table.to_s, [type_name, column_name])
+          @operations__migration << Operation.for_remove_column(table.to_s, type_name)
+          @operations__migration << Operation.for_remove_column(table.to_s, column_name)
           return nil
         end
-        @operations << Operation.for_remove_reference(table.to_s, "#{name}_id")
+        @operations__migration << Operation.for_remove_reference(table.to_s, "#{name}_id")
         nil
       end
 
@@ -787,7 +804,7 @@ module Cybertrain
       def remove_foreign_key(from_table, to_table, column: "")
         col = column.to_s
         col = Cybertrain::Schema::ForeignKey.default_column(to_table) if col == ""
-        @operations << Operation.for_remove_foreign_key(from_table.to_s, to_table.to_s, col)
+        @operations__migration << Operation.for_remove_foreign_key(from_table.to_s, to_table.to_s, col)
         nil
       end
 
@@ -816,11 +833,11 @@ module Cybertrain
       # which puts them back in the order they were written. An up block's
       # stay as written: they run forward, and a rollback turns them into
       # skipped :reversible_down operations.
-      def mark_reversible(start, kind)
+      def mark_reversible__migration(start, kind)
         segment = Operation.empty_list
         i = start
-        while i < @operations.size
-          op = @operations[i]
+        while i < @operations__migration.size
+          op = @operations__migration[i]
           if op.kind != :execute
             message = "only execute goes inside reversible's up and down blocks, not #{op.kind}"
             raise ArgumentError, message
@@ -831,7 +848,7 @@ module Cybertrain
         segment = segment.reverse if kind == :reversible_down
         j = 0
         while j < segment.size
-          @operations[start + j] = segment[j]
+          @operations__migration[start + j] = segment[j]
           j += 1
         end
         nil
@@ -841,12 +858,12 @@ module Cybertrain
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
         col = column
         col = Cybertrain::Schema::ForeignKey.default_column(to_table) if col == ""
-        @operations << Operation.for_add_foreign_key(from_table.to_s, to_table.to_s, col.to_s, on_delete)
+        @operations__migration << Operation.for_add_foreign_key(from_table.to_s, to_table.to_s, col.to_s, on_delete)
         nil
       end
 
-      def operations
-        @operations
+      def operations__migration
+        @operations__migration
       end
 
       # The `down` counterpart of one `change`-recorded operation. Only the
@@ -854,7 +871,7 @@ module Cybertrain
       # `from:` was given, change_column_null when the state before it can
       # be restored); everything else (drops, removals, references, foreign
       # keys, change_column) needs an explicit `down` and raises here.
-      def inverse(op)
+      def inverse__migration(op)
         case op.kind
         when :create_table
           Operation.for_drop_table(op.table_text)
@@ -905,9 +922,9 @@ module Cybertrain
       # @return [nil]
       # @api public
       def up
-        start = @migration.operations.size
+        start = @migration.operations__migration.size
         yield
-        @migration.mark_reversible(start, :reversible_up)
+        @migration.mark_reversible__migration(start, :reversible_up)
         nil
       end
 
@@ -915,9 +932,9 @@ module Cybertrain
       # @return [nil]
       # @api public
       def down
-        start = @migration.operations.size
+        start = @migration.operations__migration.size
         yield
-        @migration.mark_reversible(start, :reversible_down)
+        @migration.mark_reversible__migration(start, :reversible_down)
         nil
       end
     end

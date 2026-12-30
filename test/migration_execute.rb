@@ -116,17 +116,17 @@ end
 test "execute records an :execute operation in call order, with its binds cast, and runs nothing" do
   migration = AddRetentionDays.new
   migration.up
-  kinds = migration.operations.map { |op| op.kind }
+  kinds = migration.operations__migration.map { |op| op.kind }
   assert_equal [:add_column, :execute, :add_index], kinds
-  op = migration.operations[1]
+  op = migration.operations__migration[1]
   assert_equal "UPDATE backups SET retention_days = ?", op.exec_sql
   assert_equal 1, op.exec_binds.size
-  assert_equal "", migration.operations[0].exec_sql
-  assert_equal 0, migration.operations[0].exec_binds.size
+  assert_equal "", migration.operations__migration[0].exec_sql
+  assert_equal 0, migration.operations__migration[0].exec_binds.size
 
   cast = AddRetentionDays.new
   cast.execute("UPDATE t SET a = ?, b = ?, c = ?, d = ?", [true, false, "x", nil])
-  binds = cast.operations[0].exec_binds
+  binds = cast.operations__migration[0].exec_binds
   assert_equal 4, binds.size
   assert_equal "1", binds[0].to_s
   assert_equal "0", binds[1].to_s

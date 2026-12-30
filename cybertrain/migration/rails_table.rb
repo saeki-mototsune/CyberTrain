@@ -106,7 +106,11 @@ module Cybertrain
         if @changing
           @migration.add_timestamps(@table.name, **options)
         else
-          @migration.put_timestamps(self, @table.name, options)
+          @steps.timestamps(self, @table.name, StepOptions.without(options, :index))
+          given = options[:index]
+          return nil if given.nil? || given == false
+
+          ["created_at", "updated_at"].each { |name| put_index(@table.name, name, @steps.options_of(given)) }
         end
         nil
       end
