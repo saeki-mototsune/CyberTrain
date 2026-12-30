@@ -48,7 +48,7 @@ module Cybertrain
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
       "touched_columns", "touch_columns__touch",
       # single table inheritance (D164)
-      "model_names__sti", "base_model_name__sti", "statement_name__sql",
+      "model_names__sti", "dom_key__form", "base_model_name__sti", "statement_name__sql",
       "save_attachments__storage", "purge_attachments__storage", "blob_path__storage", "variant__storage",
       "save_rich_texts__text", "delete_rich_texts__text", "html_output__view?", "html_output__view",
       # has_secure_password and generates_token_for (D256)

@@ -1699,10 +1699,6 @@ module Cybertrain
       raise RecordInvalid.new(self)
     end
 
-    # {RecordInvalid}'s message.
-    # @api private
-    def invalid_message__cast = "Validation failed: #{errors.full_messages.join(", ")}"
-
     # A column whose cell was just written: readable, and what was assigned
     # to it is settled.
     # @api private

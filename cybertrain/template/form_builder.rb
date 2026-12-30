@@ -437,13 +437,22 @@ module Cybertrain
       out.downcase
     end
 
-    # model: a Cybertrain::Model, or nil for `form_with url: ...` (fields are
+    # The name that a record's fields stand under: a model's key, and a form
+    # object's as Rails' param_key ("form/import" is form_import).
+    def self.param_key(model, key)
+      case model
+      when nil, Cybertrain::Model then key
+      else key.tr("/", "_")
+      end
+    end
+
+    # model: a record or a form object, or nil for `form_with url: ...` (fields are
     # then named after the attribute alone). scope: form_with's `scope:`,
     # the name prefix ("q" names q[term]); "" takes the model's.
     def initialize(model, scope = "")
       @model = model
       @model_key = model.nil? ? "" : Inflector.underscore(model.model_name)
-      @scope = scope.empty? ? @model_key : scope
+      @scope = scope.empty? ? FormBuilder.param_key(model, @model_key) : scope
       @id_scope = FormBuilder.scope_id(@scope)
       @nested_record_id = 0
     end
@@ -494,7 +503,7 @@ module Cybertrain
       if args.size > 1
         given = args[1]
         case given
-        when Cybertrain::Model then record = given
+        when Cybertrain::Validated then record = given
         when nil then record = nil
         else raise ArgumentError, "fields_for expects a record, got #{FormBuilder.value_text(given)}"
         end

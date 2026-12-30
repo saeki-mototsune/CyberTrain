@@ -153,6 +153,7 @@ module Cybertrain
         ["Cybertrain::DB::IsolationError", "db/error"],
         ["Cybertrain::RecordError", "db/error"],
         ["Cybertrain::DeleteRestrictionError", "model/record_errors"],
+        ["Cybertrain::ValidationError", "model/record_errors"],
         ["Cybertrain::DoubleRenderError", "controller"],
         ["Cybertrain::Encryptor::Error", "encryptor"],
         ["Cybertrain::ForbiddenAttributesError", "permitted_params"],

@@ -48,7 +48,7 @@ module Cybertrain
   # message.
   # @api public
   class UnknownAttributeError < NoMethodError
-    # @return [Model, nil] the record that was written to
+    # @return [Model, FormObject, nil] the record that was written to
     attr_reader :record
     # @return [String, nil] the name it has no writer for
     attr_reader :attribute
@@ -58,7 +58,7 @@ module Cybertrain
       @attribute = attribute.nil? ? nil : attribute.to_s
       case given
       when nil then super(attribute.nil? ? nil : "unknown attribute '#{attribute}'.")
-      when Model
+      when Validated
         @record = given
         super("unknown attribute '#{attribute}' for #{given.model_name}.")
       else super("#{given}")
@@ -109,16 +109,35 @@ module Cybertrain
   # with the errors the record has), or with a message.
   # @api public
   class RecordInvalid < RecordError
-    # @return [Model, nil] the invalid record
+    # @return [Model, FormObject, nil] the invalid record
     attr_reader :record
 
     def initialize(given = nil, record = nil)
       @record = record
       case given
-      when Model
+      when Validated
         @record = given
         super(given.invalid_message__cast)
       when nil then super("Record invalid")
+      else super("#{given}")
+      end
+    end
+  end
+
+  # Raised by {FormObject#validate!}, as Rails' ActiveModel::ValidationError:
+  # "Validation failed: Data can't be blank".
+  # @api public
+  class ValidationError < StandardError
+    # @return [FormObject, nil] the form object that is not valid
+    attr_reader :model
+
+    def initialize(given = nil)
+      @model = nil
+      case given
+      when Validated
+        @model = given
+        super(given.invalid_message__cast)
+      when nil then super("Validation failed")
       else super("#{given}")
       end
     end

@@ -32,6 +32,34 @@ module ActiveModel
   UnknownAttributeError = Cybertrain::UnknownAttributeError
   # @api public
   StrictValidationFailed = Cybertrain::StrictValidationFailed
+  # @api public
+  ValidationError = Cybertrain::ValidationError
+
+  # What a class with `include ActiveModel::Model` has is {Cybertrain::FormObject}'s:
+  # gen reads the line and gives the class that superclass. The modules hold
+  # nothing, and in a file that gen does not read the line does nothing.
+  # @api public
+  module Model
+  end
+
+  # {Model} by its other name.
+  # @api public
+  module API
+  end
+
+  # The validations of {Model} alone: `new` takes no values.
+  # @api public
+  module Validations
+    # `before_validation` and `after_validation`.
+    # @api public
+    module Callbacks
+    end
+  end
+
+  # `attribute :name, :type, default:`.
+  # @api public
+  module Attributes
+  end
 
   # The types an application casts a value with outside a model
   # (`ActiveModel::Type::Boolean.new.cast(params[:all])`); nil for nil. They

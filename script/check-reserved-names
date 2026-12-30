@@ -411,7 +411,7 @@ NAME_HOMES = {
   # reopening of Request beside I18n supplies I18n.default_locale.
   "negotiate_locale" => %w[spinel-http/request.rb],
   "preferred_locale" => %w[cybertrain/i18n.rb],
-  "human_attribute_name" => %w[cybertrain/i18n.rb cybertrain/generator/models_emitter.rb],
+  "human_attribute_name" => %w[cybertrain/i18n.rb cybertrain/form_object.rb cybertrain/generator/models_emitter.rb],
   # gen/locales.rb's Gen::Locales and the checked-in locales/bundled.rb's
   # Cybertrain::BundledLocales, both written by locales_emitter.rb.
   "lookup" => %w[cybertrain/generator/locales_emitter.rb cybertrain/locales/bundled.rb],

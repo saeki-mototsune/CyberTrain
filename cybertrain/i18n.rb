@@ -610,6 +610,17 @@ module I18n
     spaced.capitalize
   end
 
+  # The key of each form object's class ("form/import"), whose texts are
+  # under `activemodel` and not `activerecord`, with those of the classes
+  # above it after its own. Filled as gen/forms loads.
+  FORM_KEYS__i18n = { "\u0000" => [""] }
+
+  # @api private
+  def self.add_form__i18n(keys)
+    FORM_KEYS__i18n[keys[0]] = keys
+    nil
+  end
+
   # An attribute's name for people, as Rails' `human_attribute_name`:
   # `activerecord.attributes.<model>.<attr>`, else the humanised attribute
   # ({I18n.humanize_attribute}). A generated model answers it as
@@ -626,7 +637,15 @@ module I18n
   def self.human_attribute_name(model_key, attr)
     a = Cybertrain::Key.string_of(attr)
     mk = Cybertrain::Key.string_of(model_key)
-    unless mk.empty?
+    form_keys = FORM_KEYS__i18n[mk]
+    if !form_keys.nil?
+      form_keys.each do |key|
+        found = I18n.find_translation("activemodel.attributes.#{key}.#{a}")
+        return found unless found.nil?
+      end
+      found = I18n.find_translation("attributes.#{a}")
+      return found unless found.nil?
+    elsif !mk.empty?
       found = I18n.find_translation("activerecord.attributes.#{mk}.#{a}")
       return found unless found.nil?
     end
@@ -642,8 +661,16 @@ module I18n
   # @api public
   def self.human_model_name(model_key)
     mk = Cybertrain::Key.string_of(model_key)
-    found = I18n.find_translation("activerecord.models.#{mk}", { count: 1 })
-    return found unless found.nil?
+    form_keys = FORM_KEYS__i18n[mk]
+    if form_keys.nil?
+      found = I18n.find_translation("activerecord.models.#{mk}", { count: 1 })
+      return found unless found.nil?
+    else
+      form_keys.each do |key|
+        found = I18n.find_translation("activemodel.models.#{key}", { count: 1 })
+        return found unless found.nil?
+      end
+    end
 
     slash = mk.rindex("/")
     element = slash.nil? ? mk : mk[(slash + 1)..].to_s
@@ -681,11 +708,17 @@ module I18n
     a = Cybertrain::Key.string_of(attr)
     ty = Cybertrain::Key.string_of(type)
     keys = Array.new(0) { "" }
-    unless mk.empty?
+    form_keys = FORM_KEYS__i18n[mk]
+    if !form_keys.nil?
+      form_keys.each do |key|
+        keys << "activemodel.errors.models.#{key}.attributes.#{a}.#{ty}"
+        keys << "activemodel.errors.models.#{key}.#{ty}"
+      end
+    elsif !mk.empty?
       keys << "activerecord.errors.models.#{mk}.attributes.#{a}.#{ty}"
       keys << "activerecord.errors.models.#{mk}.#{ty}"
     end
-    keys << "activerecord.errors.messages.#{ty}"
+    keys << "#{form_keys.nil? ? "activerecord" : "activemodel"}.errors.messages.#{ty}"
     keys << "errors.attributes.#{a}.#{ty}"
     keys << "errors.messages.#{ty}"
     # A Hash of its own, never @no_vars: the human names and the value are

@@ -4,4 +4,4 @@ ok   a class of the application's inherits from one, and assert_raises takes the
 ok   ActiveRecord::Base.transaction rolls back for ActiveRecord::Rollback; connected_to takes a role
 ok   rescue_from takes the names, as classes and as Strings
 ok   ActiveModel::Type casts as Rails' types do
-6 tests, 110 assertions, 0 failures
+6 tests, 112 assertions, 0 failures

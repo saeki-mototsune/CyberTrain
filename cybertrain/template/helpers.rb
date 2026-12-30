@@ -655,11 +655,11 @@ module Cybertrain
       # nested [parent, child] pair.
       def form_record(model)
         case model
-        when Cybertrain::Model then model
+        when Cybertrain::Validated then model
         when Array
           last = model.last
           case last
-          when Cybertrain::Model then last
+          when Cybertrain::Validated then last
           end
         end
       end
@@ -688,9 +688,20 @@ module Cybertrain
 
           # Bound step by step (see I18n.humanize_attribute).
           named_path__routes("#{route_key_of(model_key(model))}_path", [], Cybertrain::Gen::NO_OPTIONS)
+        when Cybertrain::Validated then form_url__render(model, Cybertrain::Gen::NO_OPTIONS)
         when Array then url_for(model)
         else raise ArgumentError, "form_with needs model: or url:"
         end
+      end
+
+      # form_imports_path of a Form::Import; form_import_path(id) of one that
+      # says it is persisted.
+      def form_url__render(form, options)
+        key = Html.dom_key(model_key(form))
+        id = form.to_param
+        return named_path__routes("#{key}_path", ["#{id}"], options) if form.persisted? && !id.nil?
+
+        named_path__routes("#{route_key_of(key)}_path", [], options)
       end
 
       # _method for verbs HTML forms cannot send, then the CSRF token for
@@ -909,6 +920,7 @@ module Cybertrain
           return blob unless blob.empty?
 
           named_path__routes("#{record_route(target)}_path", [target], options)
+        when Cybertrain::Validated then form_url__render(target, options)
         when Array then nested_url(target, options)
         else raise ArgumentError, "url_for cannot build a URL from #{FormBuilder.value_text(target)}"
         end
@@ -1318,6 +1330,16 @@ module Cybertrain
         raise ArgumentError, "safe_join expects an Array, got #{FormBuilder.value_text(items)}"
       end
 
+      # "new_form_import", or "form_import_3" of a form object with an id.
+      def form_dom_id__render(form, prefix)
+        key = Html.dom_key(model_key(form))
+        id = form.dom_key__form
+        return Html.dom_id_of(key, 0, prefix) if id.nil?
+
+        text = id.map { |part| "#{part}" }.join("_")
+        prefix.empty? ? "#{key}_#{text}" : "#{prefix}_#{key}_#{text}"
+      end
+
       # dom_id(record) / dom_id(record, "edit"): Html.dom_id.
       def dom_id(args)
         record = arg(args, 0, "dom_id")
@@ -1326,6 +1348,7 @@ module Cybertrain
         # The model's key as model_key remembers it for the request, not
         # underscored again for every record of a list.
         when Cybertrain::Model then return Html.dom_id_of(Html.dom_key(model_key(record)), record.id, prefix)
+        when Cybertrain::Validated then return form_dom_id__render(record, prefix)
         end
         raise ArgumentError, "dom_id expects a record, got #{FormBuilder.value_text(record)}"
       end
@@ -1944,6 +1967,7 @@ module Cybertrain
         case target
         when Cybertrain::Model
           out << FormBuilder.attr_html("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
+        when Cybertrain::Validated then out << FormBuilder.attr_html("id", form_dom_id__render(target, ""))
         else out << FormBuilder.attr_html("id", target)
         end
         kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) }

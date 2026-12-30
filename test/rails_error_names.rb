@@ -37,7 +37,8 @@ NAMED = {
   "ActiveRecord::IrreversibleMigration" => ActiveRecord::IrreversibleMigration,
   "ActiveModel::UnknownAttributeError" => ActiveModel::UnknownAttributeError,
   "ActiveModel::MissingAttributeError" => ActiveModel::MissingAttributeError,
-  "ActiveModel::StrictValidationFailed" => ActiveModel::StrictValidationFailed
+  "ActiveModel::StrictValidationFailed" => ActiveModel::StrictValidationFailed,
+  "ActiveModel::ValidationError" => ActiveModel::ValidationError
 }.freeze
 
 DB = Cybertrain::DB

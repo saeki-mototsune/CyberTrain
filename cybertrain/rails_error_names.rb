@@ -37,7 +37,8 @@ module Cybertrain
       "ActiveRecord::IrreversibleMigration" => "Cybertrain::Migration::IrreversibleMigration",
       "ActiveModel::UnknownAttributeError" => "Cybertrain::UnknownAttributeError",
       "ActiveModel::MissingAttributeError" => "Cybertrain::MissingAttributeError",
-      "ActiveModel::StrictValidationFailed" => "Cybertrain::StrictValidationFailed"
+      "ActiveModel::StrictValidationFailed" => "Cybertrain::StrictValidationFailed",
+      "ActiveModel::ValidationError" => "Cybertrain::ValidationError"
     }.freeze
   end
 end

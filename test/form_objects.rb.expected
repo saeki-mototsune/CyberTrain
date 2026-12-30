@@ -1,0 +1,28 @@
+ok   new gives each value to its writer
+ok   a name without a public writer is refused
+ok   parameters have to be permitted
+ok   assign_attributes and attributes=
+ok   valid?, invalid?, validate and errors
+ok   a rule with on: runs in its context alone
+ok   validate! raises ActiveModel::ValidationError with the form
+ok   raise ActiveRecord::RecordInvalid takes a form
+ok   a form is not saved: persisted?, to_key and to_param
+ok   a subclass has the attributes and the rules above it
+ok   the attributes, their names and their defaults
+ok   the casts are Rails'
+ok   the rules of the models, on names without a column
+ok   a rule reads a method: a private option, a public value
+ok   blocks: a message, a condition, validate, validates_each
+ok   custom validators, and with_options
+ok   callbacks run around the rules, and throw :abort stops them
+ok   names from a constant, and an initialize of the class
+ok   ActiveModel::Validations alone: new takes what the class says
+ok   a rule whose name gen could not read
+ok   a concern's attributes, rules and methods
+ok   a copy has attributes of its own
+ok   names and messages of a locale file, under activemodel
+ok   form_with has the form's values, and names them after its class
+ok   form_with shows the errors
+ok   a template reads the public methods
+ok   a controller answers with the form's errors
+27 tests, 146 assertions, 0 failures

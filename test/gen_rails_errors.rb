@@ -64,8 +64,9 @@ test "an exception CyberTrain has not is refused, with what to write" do
   source = "class A\n  def run\n    work\n  rescue ActiveRecord::QueryCanceled\n    nil\n  end\nend\n"
   assert_equal "app/services/a.rb:4: CyberTrain has no ActiveRecord::QueryCanceled: a statement that ran out of its time " \
                "or was stopped raises ActiveRecord::StatementTimeout", refusal({ "app/services/a.rb" => source })
-  assert_equal "lib/tasks/a.rake:1: CyberTrain has no ActiveModel::ValidationError: a model's validate! raises " \
-               "ActiveRecord::RecordInvalid", refusal({ "lib/tasks/a.rake" => "raise ActiveModel::ValidationError\n" })
+  assert_equal "lib/tasks/a.rake:1: CyberTrain has no ActiveRecord::ReadOnlyError: a write inside connected_to(role: :reading) " \
+               "goes to the primary", refusal({ "lib/tasks/a.rake" => "raise ActiveRecord::ReadOnlyError\n" })
+  assert_equal "", refusal({ "lib/tasks/a.rake" => "raise ActiveModel::ValidationError\n" })
   assert_equal "app/views/a.html.erb:2: CyberTrain has no ActiveRecord::NoDatabaseError: what cannot be connected to raises " \
                "ActiveRecord::ConnectionNotEstablished",
                refusal({ "app/views/a.html.erb" => "<p>\n<% rescue ActiveRecord::NoDatabaseError %>\n" })

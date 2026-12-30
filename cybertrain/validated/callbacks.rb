@@ -134,7 +134,7 @@ module Cybertrain
       names = Array.new(0) { "" }
       k = klass
       while k
-        break if k == Model || k == Validated
+        break if k == Model || k == Validated || k.name == "Cybertrain::FormObject"
 
         names << k.name
         k = k.superclass

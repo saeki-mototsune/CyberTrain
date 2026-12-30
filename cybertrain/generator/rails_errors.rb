@@ -19,7 +19,9 @@ module Cybertrain
       # superclass a class is opened again by.
       OTHERS = {
         "ActiveRecord::Base" => "Cybertrain::Model", "ActiveModel::Validator" => "Cybertrain::RecordValidator",
-        "ActiveModel::EachValidator" => "Cybertrain::EachValidator", "ActiveModel::Type" => ""
+        "ActiveModel::EachValidator" => "Cybertrain::EachValidator", "ActiveModel::Type" => "",
+        "ActiveModel::Model" => "", "ActiveModel::API" => "", "ActiveModel::Validations" => "",
+        "ActiveModel::Attributes" => ""
       }.freeze
       # `RecordInvalid = `, and a class within the line of its module.
       ASSIGNED = /\A(\s*)((?:[A-Z]\w*::)*[A-Z]\w*)\s*=(?![=~>])/
@@ -63,8 +65,7 @@ module Cybertrain
         "ActiveRecord::UnknownPrimaryKey" => OTHER,
         "ActiveRecord::UnmodifiableRelation" => OTHER,
         "ActiveModel::RangeError" => "a number its column cannot hold raises ActiveRecord::RangeError on MySQL, and " \
-                                     "`find` of such an id ActiveRecord::RecordNotFound",
-        "ActiveModel::ValidationError" => "a model's validate! raises ActiveRecord::RecordInvalid"
+                                     "`find` of such an id ActiveRecord::RecordNotFound"
       }.freeze
 
       # The files of the framework that define what the application names.

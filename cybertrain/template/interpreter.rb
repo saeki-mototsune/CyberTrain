@@ -361,8 +361,8 @@ module Cybertrain
             no_block(node, "Time", name_str)
           when Array then return array_block_method(recv, name_sym, name_str, args, block, env, node)
           when Hash then return hash_block_method(recv, name_sym, name_str, args, block, env, node)
-          when SafeString, String, Integer, Float, Symbol, Cybertrain::Errors, Cybertrain::Params, Cybertrain::Model,
-            nil, true, false
+          when SafeString, String, Integer, Float, Symbol, Cybertrain::Errors, Cybertrain::Params,
+            Cybertrain::Validated, nil, true, false
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, type_name(recv), name_str)
           end
@@ -390,6 +390,7 @@ module Cybertrain
           end
 
           model_method(recv, name_sym, name_str, node)
+        when Cybertrain::Validated then form_method(recv, name_sym, name_str, args, node)
         when nil
           return "" if name_sym == :to_s
           undefined(node, name_str, "nil")
@@ -1540,6 +1541,16 @@ module Cybertrain
 
         undefined(node, name, rec.class.name) unless rec.attribute_or_method?(sym)
         nil
+      end
+
+      # A form object answers its public methods without a parameter.
+      def form_method(form, sym, name, args, node)
+        fail_at(node, "#{name} of #{form.class.name} takes no argument in a template") unless args.empty?
+        return form.errors if sym == :errors
+
+        value = form.call_view_method(sym)
+        undefined(node, name, form.class.name) if value.nil? && !form.attribute_or_method?(sym)
+        value
       end
     end
   end
