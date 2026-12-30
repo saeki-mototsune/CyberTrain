@@ -327,7 +327,8 @@ test "an exception of Rails that CyberTrain has not: at its line, once; the name
   File.write(File.join(dir, "app/models/importer.rb"), "module ActiveRecord\n  class RecordNotFound < StandardError\n  end\nend\n")
   status, report = json(dir)
   assert_equal [1, ["gen-refused", "app/models/importer.rb", 2,
-                    "ActiveRecord::RecordNotFound: remove this definition, CyberTrain has the name"]],
+                    "ActiveRecord::RecordNotFound: remove this definition, or leave out the superclass: " \
+                    "CyberTrain has the name"]],
                [status, report["findings"].first.values_at("rule", "file", "line", "message")]
 end
 

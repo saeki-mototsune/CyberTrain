@@ -23,6 +23,8 @@ module Cybertrain
       }.freeze
       # `RecordInvalid = `, and a class within the line of its module.
       ASSIGNED = /\A(\s*)((?:[A-Z]\w*::)*[A-Z]\w*)\s*=(?![=~>])/
+      # The same with a leading `::`, which no module around it changes.
+      TOP_LEVEL = /\A\s*(?:class\s+)?::(Active(?:Record|Model)::[\w:]*\w)\s*(?:<\s*([A-Z:][\w:]*)|(=)(?![=~>]))/
       ONE_LINE = /\A\s*module\s+(Active(?:Record|Model))\s*;\s*class\s+([A-Z]\w*)\s*</
       # The files gen/app.rb loads, or that run after it.
       LOADED = "{app,config,lib,test,bin}/**/*.{rb,rake,erb}"
@@ -167,7 +169,7 @@ module Cybertrain
       # Raises for a class or a constant of the application's that has a name
       # of CyberTrain's. What opens CyberTrain's class again is none.
       def self.check_definitions(root)
-        Dir.glob("#{root}/{app,config,lib}/**/*.rb").sort.each do |path|
+        Dir.glob("#{root}/{app,config,lib,test}/**/*.rb").sort.each do |path|
           source = text_of(path)
           next unless source.include?("ActiveRecord") || source.include?("ActiveModel")
 
@@ -176,7 +178,8 @@ module Cybertrain
             parent = d.defined_super.delete_prefix("::")
             next if !ours?(name) || parent == "" || parent == OTHERS.fetch(name, "")
 
-            raise ArgumentError, "#{path}:#{d.defined_line}: #{name}: remove this definition, CyberTrain has the name"
+            advice = parent == "Assigned" ? "remove this definition," : "remove this definition, or leave out the superclass:"
+            raise ArgumentError, "#{path}:#{d.defined_line}: #{name}: #{advice} CyberTrain has the name"
           end
         end
         nil
@@ -187,7 +190,15 @@ module Cybertrain
       def self.definitions(path, source)
         text = +""
         short_names = (OTHERS.keys + RailsErrorNames::OWN.keys).map { |name| name.split("::").last.to_s }
-        CodeView.of(source).codes.zip(source.lines).each do |code, line|
+        out = Array.new(0) { JobScan.empty_class }
+        lines = source.lines
+        CodeView.of(source).codes.each_with_index do |code, n|
+          line = lines[n]
+          top = code.to_s.match(TOP_LEVEL)
+          unless top.nil?
+            parent = top[3].nil? ? top[2].to_s : "Assigned"
+            out << DefinedClass.new(top[1].to_s, path, n + 1, parent, 0, true, Array.new(0) { "" })
+          end
           named = code.to_s.match(ASSIGNED)
           if named && short_names.include?(named[2].to_s.split("::").last.to_s)
             text << "#{named[1]}class #{named[2]} < Assigned; end\n"
@@ -195,7 +206,8 @@ module Cybertrain
             text << (code.to_s.match?(ONE_LINE) ? code.to_s.sub(ONE_LINE, "class \\1::\\2 <").chomp + "\n" : line.to_s)
           end
         end
-        JobScan.class_definitions(path, text)
+        JobScan.class_definitions(path, text).each { |d| out << d }
+        out
       end
 
       # Why a name of {MISSING} is refused, "" for any other.

@@ -81,23 +81,31 @@ test "an exception CyberTrain has not is refused, with what to write" do
 end
 
 OWN_DEFINITION = "remove this definition, CyberTrain has the name"
+OWN_CLASS = "remove this definition, or leave out the superclass: CyberTrain has the name"
 
 test "the application's own definition of a name CyberTrain has is refused" do
   use = "begin\n  work\nrescue ActiveRecord::RecordNotFound\n  nil\nend\n"
   nested = "module ActiveRecord\n  class RecordNotFound < StandardError\n  end\nend\n"
-  assert_equal "config/initializers/names.rb:2: ActiveRecord::RecordNotFound: #{OWN_DEFINITION}",
+  assert_equal "config/initializers/names.rb:2: ActiveRecord::RecordNotFound: #{OWN_CLASS}",
                refusal({ "app/a.rb" => use, "config/initializers/names.rb" => nested })
-  assert_equal "lib/names.rb:2: ActiveRecord::RecordNotFound: #{OWN_DEFINITION}", refusal({ "lib/names.rb" => nested })
-  assert_equal "app/a.rb:1: ActiveModel::StrictValidationFailed: #{OWN_DEFINITION}",
+  assert_equal "lib/names.rb:2: ActiveRecord::RecordNotFound: #{OWN_CLASS}", refusal({ "lib/names.rb" => nested })
+  assert_equal "app/a.rb:1: ActiveModel::StrictValidationFailed: #{OWN_CLASS}",
                refusal({ "app/a.rb" => "class ActiveModel::StrictValidationFailed < StandardError; end\n" })
   assert_equal "app/a.rb:3: ActiveRecord::RecordInvalid: #{OWN_DEFINITION}",
                refusal({ "app/a.rb" => "module ActiveRecord\n  Other = 1\n  RecordInvalid = Cybertrain::RecordInvalid\nend\n" })
   assert_equal "app/a.rb:1: ActiveRecord::RecordInvalid: #{OWN_DEFINITION}",
                refusal({ "app/a.rb" => "ActiveRecord::RecordInvalid = Class.new(StandardError)\n" })
-  assert_equal "lib/a.rb:1: ActiveRecord::RecordNotFound: #{OWN_DEFINITION}",
+  assert_equal "lib/a.rb:1: ActiveRecord::RecordNotFound: #{OWN_CLASS}",
                refusal({ "lib/a.rb" => "module ActiveRecord; class RecordNotFound < StandardError; end; end\n" })
   assert_equal "app/a.rb:1: ActiveRecord::Base: #{OWN_DEFINITION}",
                refusal({ "app/a.rb" => "ActiveRecord::Base = Cybertrain::Model\n" })
+  assert_equal "test/a.rb:1: ActiveRecord::RecordNotFound: #{OWN_CLASS}",
+               refusal({ "test/a.rb" => "class ActiveRecord::RecordNotFound < StandardError; end\n" })
+  assert_equal "app/a.rb:2: ActiveRecord::RecordNotFound: #{OWN_CLASS}",
+               refusal({ "app/a.rb" => "module Shop\n  class ::ActiveRecord::RecordNotFound < StandardError\n  end\nend\n" })
+  assert_equal "app/a.rb:1: ActiveRecord::RecordInvalid: #{OWN_DEFINITION}",
+               refusal({ "app/a.rb" => "::ActiveRecord::RecordInvalid = Class.new(StandardError)\n" })
+  assert_equal "", refusal({ "app/a.rb" => "class ::ActiveRecord::Base\nend\n" })
 end
 
 test "what opens a class of CyberTrain's again, or only looks like a definition, is not refused" do
