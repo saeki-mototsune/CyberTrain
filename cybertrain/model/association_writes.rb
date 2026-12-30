@@ -51,10 +51,10 @@ module Cybertrain
         framework_line__callbacks(:update, :after, proc { |record| record.save_children__assoc(assoc) }, true)
       end
       rule = Validator.new(assoc.to_sym, :association)
-      if MODEL_CONCERN_AT.key?(self.name)
+      if Validated::MODEL_CONCERN_AT.key?(self.name)
         add_validators__rule([rule])
       else
-        list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
+        list = (Validated::VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
         list << rule
       end
       nil

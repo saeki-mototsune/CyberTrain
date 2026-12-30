@@ -14,7 +14,8 @@ end
 
 test "each method that Cybertrain::Model documents for an application is in RECORD_METHODS" do
   documented = []
-  ["cybertrain/model.rb", *Dir["cybertrain/model/*.rb"]].each do |file|
+  ["cybertrain/validated.rb", "cybertrain/validated/callbacks.rb", "cybertrain/model.rb",
+   *Dir["cybertrain/model/*.rb"]].each do |file|
     doc = false
     File.foreach(file) do |line|
       doc = true if line.include?("# @api public")

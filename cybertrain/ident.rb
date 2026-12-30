@@ -109,7 +109,8 @@ module Cybertrain
       "tracked__transaction", "enlist__transaction", "enlists__transaction", "settle__transaction",
       "settle_attachments__storage", "settle_rich_texts__text",
       "upload_attachments__storage", "saved_nested__nested",
-      # callbacks (cybertrain/model/callbacks.rb)
+      # callbacks and the run of a validation (cybertrain/validated.rb,
+      # cybertrain/validated/callbacks.rb, cybertrain/model/callbacks.rb)
       "destroy_outcome__callbacks", "joined_destroy__callbacks", "joined_outcome__callbacks",
       "transaction_outcome__callbacks",
       "run_callback", "run_around", "loaded__callbacks", "run_loaded__callbacks", "run_initialized__callbacks",
@@ -118,7 +119,7 @@ module Cybertrain
       "run_around__callbacks", "run_chain__callbacks", "run_event__callbacks", "run_event_in__callbacks",
       "event_body__callbacks", "save_body__callbacks", "create_body__callbacks", "update_body__callbacks",
       "destroy_body__callbacks", "save_outcome__callbacks", "save_with_callbacks", "write_outcome__callbacks",
-      "validate_rules__callbacks",
+      "validate_rules__callbacks", "default_context__rule", "start_validation__rule", "finish_validation__rule",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)
