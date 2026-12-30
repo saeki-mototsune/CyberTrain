@@ -81,7 +81,9 @@ module Cybertrain
       # its number, and a name taken already gets its position.
       def self.methods_of(found)
         words = Array.new(0) { "" }
-        found.each_with_index do |name, i|
+        i = -1
+        found.each do |name|
+          i += 1
           word = +""
           name.gsub("/", "__").each_byte do |byte|
             word << (byte.chr.match?(/[A-Za-z0-9_]/) ? byte.chr : "_x#{byte.to_s(16)}_")
@@ -100,7 +102,9 @@ module Cybertrain
         words = methods_of(found)
         out = Array.new(0) { ["", ""] }
         reasons = Array.new(0) { "" }
-        found.each_with_index do |name, i|
+        i = -1
+        found.each do |name|
+          i += 1
           source = read_source(root, name)
           copy = copy_text(name, words[i], source)
           reasons << problem(name, source, copy)
@@ -150,7 +154,9 @@ module Cybertrain
         return "#{file}:1: the file is not UTF-8" unless source.valid_encoding?
 
         # Of the file first, whose own mistakes read better than the copy's.
-        [source, copy].each_with_index do |text, i|
+        i = -1
+        [source, copy].each do |text|
+          i += 1
           found = parse_error(text)
           next if found.empty?
 
@@ -198,7 +204,9 @@ module Cybertrain
 
       def self.index_text(found, words, reasons, held)
         out = +"#{FOOTER}#{DIR}. Do not edit.\n"
-        found.each_with_index do |name, i|
+        i = -1
+        found.each do |name|
+          i += 1
           out << "require_relative #{"routes/#{name}".inspect}\n" if reasons[i].empty?
         end
         out << "\nmodule Cybertrain\n  module Gen\n    class Mapper\n"
@@ -208,7 +216,9 @@ module Cybertrain
           out << "        name.empty?\n"
         else
           out << "        case name\n"
-          found.each_with_index do |name, i|
+          i = -1
+          found.each do |name|
+            i += 1
             body = reasons[i].empty? ? words[i] : "raise ArgumentError, #{reasons[i].inspect}"
             out << "        when #{name.inspect} then #{body}\n"
           end
@@ -227,7 +237,9 @@ module Cybertrain
         found = names(root)
         words = methods_of(found)
         text = +""
-        found.each_with_index do |name, i|
+        i = -1
+        found.each do |name|
+          i += 1
           text << name << "\n" << copy_text(name, words[i], read_source(root, name))
         end
         digest(text)
@@ -416,7 +428,9 @@ module Cybertrain
         shown = 0
         texts = sources.map { |path| code_of(path) }
         held = assigned(texts)
-        sources.each_with_index do |path, i|
+        i = -1
+        sources.each do |path|
+          i += 1
           text = texts[i]
           line = doubtful_line(text, word, held)
           line = text[0, text.index(ELSEWHERE).to_i].to_s.count("\n") + 1 if line.zero? && text.match?(ELSEWHERE)
@@ -517,7 +531,9 @@ module Cybertrain
         ENV[AGAIN] = "1"
         unless system("spin build gen")
           (copies(root) + [INDEX]).each { |name| File.delete("#{root}/#{name}") unless kept.include?(name) }
-          kept.each_with_index do |name, i|
+          i = -1
+          kept.each do |name|
+            i += 1
             make_directory(File.dirname("#{root}/#{name}"))
             File.write("#{root}/#{name}", texts[i])
           end

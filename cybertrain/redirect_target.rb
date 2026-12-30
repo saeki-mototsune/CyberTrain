@@ -228,7 +228,11 @@ module Cybertrain
 
     # Queues the messages for the next request.
     def write_flash(flash)
-      @flash_names.each_with_index { |name, i| flash[name] = @flash_values[i] }
+      i = -1
+      @flash_names.each do |name|
+        i += 1
+        flash[name] = @flash_values[i]
+      end
       nil
     end
   end

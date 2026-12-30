@@ -431,7 +431,11 @@ module Cybertrain
                                    targets, skips, column_types)
       if returned.empty?
         Cybertrain::DB.transaction do |c|
-          statements.each_with_index { |sql, k| Cybertrain::DB::Dialect.bulk_writes_execute(c, sql, bind_sets[k]) }
+          k = -1
+          statements.each do |sql|
+            k += 1
+            Cybertrain::DB::Dialect.bulk_writes_execute(c, sql, bind_sets[k])
+          end
         end
         return nil
       end
@@ -462,7 +466,9 @@ module Cybertrain
         keys.each { |name| key_positions << columns.index(name).to_i }
         selected = Array.new(0) { "" }
         returned.each { |name| selected << Cybertrain::DB::Dialect.quote_ident(name) }
-        keys.each_with_index do |name, i|
+        i = -1
+        keys.each do |name|
+          i += 1
           selected << "#{Cybertrain::DB::Dialect.quote_ident(name)} AS cybertrain_k#{i}"
         end
         select_list = selected.join(", ")
@@ -570,7 +576,7 @@ module Cybertrain
     # cybertrain_k<i>.
     def self.bulk_key_rows(c, quoted_table, select_list, keys, positions, binds, width)
       tuple = "(" + keys.map { |name| Cybertrain::DB::Dialect.quote_ident(name) }.join(", ") + ")"
-      marks = "(" + Array.new(keys.size) { "?" }.join(", ") + ")"
+      marks = "(" + keys.map { "?" }.join(", ") + ")"
       count = binds.size / width
       key_binds = Cybertrain::Cast.empty_binds
       r = 0
@@ -601,7 +607,9 @@ module Cybertrain
     def self.bulk_index_rows(found, key_count)
       index = { "" => 0 }
       index.delete("")
-      found.each_with_index do |row, i|
+      i = -1
+      found.each do |row|
+        i += 1
         parts = Array.new(0) { "" }
         j = 0
         while j < key_count

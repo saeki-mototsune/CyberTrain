@@ -177,7 +177,9 @@ module Cybertrain
     def self.filled_pattern(pattern, rest, recall)
       out = +""
       drawn = RoutePattern.new(pattern)
-      drawn.kinds.each_with_index do |kind, i|
+      i = -1
+      drawn.kinds.each do |kind|
+        i += 1
         name = drawn.texts[i]
         if kind == RoutePattern::TEXT
           out << RoutePattern.escape_text(name)

@@ -50,7 +50,11 @@ module Cybertrain
     # The names of its segments and globs in order, each once.
     def segment_names
       out = Array.new(0) { "" }
-      @kinds.each_with_index { |kind, i| out << @texts[i] if dynamic?(kind) && !out.include?(@texts[i]) }
+      i = -1
+      @kinds.each do |kind|
+        i += 1
+        out << @texts[i] if dynamic?(kind) && !out.include?(@texts[i])
+      end
       out
     end
 
@@ -58,7 +62,9 @@ module Cybertrain
     def required_names
       depth = 0
       out = Array.new(0) { "" }
-      @kinds.each_with_index do |kind, i|
+      i = -1
+      @kinds.each do |kind|
+        i += 1
         depth += 1 if kind == OPEN
         depth -= 1 if kind == CLOSE
         out << @texts[i] if depth == 0 && dynamic?(kind) && !out.include?(@texts[i])
@@ -69,7 +75,11 @@ module Cybertrain
     def segment?(name) = segment_names.include?(name)
 
     def glob_name?(name)
-      @kinds.each_with_index { |kind, i| return true if kind == GLOB && @texts[i] == name }
+      i = -1
+      @kinds.each do |kind|
+        i += 1
+        return true if kind == GLOB && @texts[i] == name
+      end
       false
     end
 
@@ -81,7 +91,9 @@ module Cybertrain
     def by_parts?
       globs = 0
       last = @kinds.size - 1
-      @kinds.each_with_index do |kind, i|
+      i = -1
+      @kinds.each do |kind|
+        i += 1
         return false if kind == OPEN || kind == CLOSE
         next unless dynamic?(kind)
 
@@ -100,7 +112,9 @@ module Cybertrain
     def pattern_parts
       out = Array.new(0) { "" }
       plain = +""
-      @kinds.each_with_index do |kind, i|
+      i = -1
+      @kinds.each do |kind|
+        i += 1
         plain << (kind == GLOB ? "*" : ":") if dynamic?(kind)
         plain << @texts[i]
       end
@@ -116,7 +130,9 @@ module Cybertrain
 
       depth = 0
       close = open
-      @kinds.each_with_index do |kind, i|
+      i = -1
+      @kinds.each do |kind|
+        i += 1
         next if i < open
 
         depth += 1 if kind == OPEN
@@ -142,7 +158,9 @@ module Cybertrain
       # A glob leaves an extension what the rest of the path needs.
       rest = extension.empty? && !segment?("format") ? "(?m:.+)" : "(?m:.+?)"
       out = +"\\A"
-      @kinds.each_with_index do |kind, i|
+      i = -1
+      @kinds.each do |kind|
+        i += 1
         text = @texts[i]
         case kind
         when OPEN then out << "(?:"
@@ -168,7 +186,9 @@ module Cybertrain
       whole = Array.new(0) { true }
       out = +""
       complete = true
-      @kinds.each_with_index do |kind, i|
+      i = -1
+      @kinds.each do |kind|
+        i += 1
         case kind
         when OPEN
           outer << "#{out}"
@@ -218,7 +238,9 @@ module Cybertrain
     # Those before `a`, between `b` and `c`, and after `d`.
     def without_range(a, b, c, d)
       out = RoutePattern.new("")
-      @kinds.each_with_index do |kind, i|
+      i = -1
+      @kinds.each do |kind|
+        i += 1
         next if i == a || i == d || (i > a && i <= b) || (i >= c && i < d)
 
         out.share_part(kind, @texts[i])
@@ -275,7 +297,11 @@ module Cybertrain
     def share_part(kind, text)
       add_part(kind, text)
       plain = +""
-      @kinds.each_with_index { |each, i| plain << ["", ":", "*", "(", ")"][each].to_s << @texts[i] }
+      i = -1
+      @kinds.each do |each|
+        i += 1
+        plain << ["", ":", "*", "(", ")"][each].to_s << @texts[i]
+      end
       @pattern_text = "#{plain}"
       nil
     end

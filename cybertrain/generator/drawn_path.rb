@@ -192,7 +192,9 @@ module Cybertrain
           needed = places.select { |name| @required.include?(name) }
           places = needed if needed.size == given.size
         end
-        given.each_with_index do |at, n|
+        n = -1
+        given.each do |at|
+          n += 1
           break if n >= places.size
 
           value = args[at]
@@ -204,7 +206,9 @@ module Cybertrain
       # `whole`: an extension follows, before which Rails leaves out no part
       # that has its default.
       def write_path(values, whole)
-        @default_names.each_with_index do |name, i|
+        i = -1
+        @default_names.each do |name|
+          i += 1
           values[name] = @default_values[i] if @names.include?(name) && !values.key?(name)
         end
         missing = @required.reject { |name| value_allowed?(name, values[name].to_s) }

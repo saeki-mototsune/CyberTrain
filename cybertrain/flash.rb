@@ -242,7 +242,7 @@ module Cybertrain
     # @return [String, nil]
     # @api public
     def [](key)
-      @flash[key]
+      @flash[Key.string_of(key)]
     end
 
     # @param key [String, Symbol]

@@ -108,7 +108,9 @@ module Cybertrain
       return "<#{wrapper_tag}#{attrs}></#{wrapper_tag}>" if paragraphs.empty?
 
       out = +""
-      paragraphs.each_with_index do |para, idx|
+      idx = -1
+      paragraphs.each do |para|
+        idx += 1
         out << "\n\n" if idx > 0
         out << "<#{wrapper_tag}#{attrs}>" << TextHelper.line_breaks(para) << "</#{wrapper_tag}>"
       end

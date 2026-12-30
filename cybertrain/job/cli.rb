@@ -101,11 +101,17 @@ module Cybertrain
         widths = Array.new(0) { 0 }
         table[0].each { |cell| widths << cell.size }
         table.each do |line|
-          line.each_with_index { |cell, i| widths[i] = cell.size if cell.size > widths[i] }
+          i = -1
+          line.each do |cell|
+            i += 1
+            widths[i] = cell.size if cell.size > widths[i]
+          end
         end
         table.each do |line|
           text = +""
-          line.each_with_index do |cell, i|
+          i = -1
+          line.each do |cell|
+            i += 1
             text << "  " if i > 0
             text << (i == line.size - 1 ? cell : cell.ljust(widths[i]))
           end
