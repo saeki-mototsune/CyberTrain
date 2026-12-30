@@ -19,7 +19,8 @@ module Cybertrain
       PLAIN = %i[nil bool integer float decimal string symbol time date hash errors params page keyset_page form tag
                  turbo_stream component].freeze
 
-      # A value of more classes than this is left unknown.
+      # A value that types which differ give (`join`) is left unknown when it
+      # may be of more classes than this.
       MOST = 6
 
       # atoms: nil when it is unknown.
@@ -72,10 +73,19 @@ module Cybertrain
       def self.of(kind, name) = Type.new([Atom.new(kind, name).freeze].freeze)
       def self.array(items) = of(:array, items)
 
+      # One of these models, however many there are: what an abstract class
+      # stands for in an application of more than MOST models.
+      # @param names [Array<String>]
+      def self.of_any(kind, names) = Type.new(names.sort.map { |name| Atom.new(kind, name).freeze }.freeze)
+
       # Every class of all of them.
       # @param types [Array<Type>]
       def self.join(types)
         return UNKNOWN if types.any?(&:unknown?)
+
+        # One type alone stays as it is, those of_any gives too.
+        types = types.uniq
+        return types[0] if types.size == 1
 
         atoms = types.flat_map(&:atoms).uniq
         arrays, others = atoms.partition { |atom| atom.kind == :array }

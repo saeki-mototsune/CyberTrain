@@ -310,11 +310,12 @@ test "a misspelt name on the record a rule, a condition or a callback is given" 
 end
 
 test "a misspelt name in the closures of an abstract class" do
+  # The blog has more models below it than Types::MOST; the first is named.
   record = "app/models/application_record.rb"
   scope = "scope :latest, -> { order(id: :desc) }"
-  [["-> { order(", "-> { ordr(", 6, "a relation of Article has no method \"ordr\""],
-   [scope, "#{scope}\n  before_save { labl }", 7, "Article has no method \"labl\""],
-   [scope, "#{scope}\n  before_save { |r| r.labl }", 7, "Article has no method \"labl\""]]
+  [["-> { order(", "-> { ordr(", 6, "a relation of AgentEvent has no method \"ordr\""],
+   [scope, "#{scope}\n  before_save { labl }", 7, "AgentEvent has no method \"labl\""],
+   [scope, "#{scope}\n  before_save { |r| r.labl }", 7, "AgentEvent has no method \"labl\""]]
     .each do |text, wrong, line, message|
       assert_equal ["#{record}:#{line} error model-undefined-method: #{message}"], misspelt(record, text, wrong)
     end
