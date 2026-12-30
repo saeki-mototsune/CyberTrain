@@ -1409,7 +1409,8 @@ module Cybertrain
       # @param table [String]
       # @return [Array<Hash{String => Object}>]
       def self.schema_foreign_key_rows(conn, table)
-        conn.execute("SELECT k.referenced_table_name AS `table`, k.column_name AS `from`, r.delete_rule AS on_delete " \
+        conn.execute("SELECT k.referenced_table_name AS `table`, k.column_name AS `from`, " \
+                     "r.delete_rule AS on_delete, k.constraint_name AS name " \
                      "FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r " \
                      "ON r.constraint_schema = k.constraint_schema AND r.constraint_name = k.constraint_name " \
                      "AND r.table_name = k.table_name " \

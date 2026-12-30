@@ -139,16 +139,26 @@ module Cybertrain
         # written as an expression (`DEFAULT ('{}')`), the only default
         # MySQL takes on those.
         # @return [String]
-        def self.column_sql(name, type, null, default, limit, precision = 0, scale = -1)
+        def self.column_sql(name, type, null, default, limit, precision = 0, scale = -1, collation = "")
           buf = +""
-          buf << q(name) << " " << type_sql(name, type, limit, precision, scale)
+          buf << q(name) << " " << type_sql(name, type, limit, precision, scale) << collation
           buf << " NOT NULL" unless null
           unless default.nil?
             text = default.to_s
             text = "(#{text})" if expression_default?(type) && !text.start_with?("(")
+            text = current_time(text) if type == :datetime
             buf << " DEFAULT " << text
           end
           buf
+        end
+
+        # The current time as a DATETIME(6) takes it for its default: with the
+        # column's precision.
+        def self.current_time(text)
+          case text.upcase
+          when "CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP()", "NOW()" then "CURRENT_TIMESTAMP(6)"
+          else text
+          end
         end
 
         def self.expression_default?(type)
@@ -260,7 +270,7 @@ module Cybertrain
         # schema dumped just before (SchemaDumper): a change_column is that
         # column with the operation applied (DDLText.table_after, the same
         # in-memory step SQLite rebuilds from), MODIFY'd with the type the
-        # migration states. A change_column_default or change_column_null
+        # migration states and the collation and comment it had. A change_column_default or change_column_null
         # changes only the default or the nullability of the column as the
         # server has it (column_change_sql): the dump does not carry every
         # type (BIGINT UNSIGNED, ENUM), a collation or a comment. A removed foreign
@@ -287,7 +297,8 @@ module Cybertrain
               message = "remove_foreign_key: no foreign key from #{table_name}.#{op.name} to #{op.to_table}"
               raise ArgumentError, message
             end
-            return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(names[0])}"
+            name = names.include?(op.new_name) ? op.new_name : names[0]
+            return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(name)}"
           end
           if op.kind == :remove_reference
             drops = Array.new(0) { "" }
@@ -306,9 +317,33 @@ module Cybertrain
             message = "#{op.kind}: no column #{table_name}.#{op.name}"
             raise ArgumentError, message
           end
+          kept = kept_text_parts(conn, table_name, op)
           "ALTER TABLE #{q(table_name)} MODIFY COLUMN " +
             column_sql(column.name, column.type, column.null, column.default, column.limit,
-                       column.precision, column.scale)
+                       column.precision, column.scale, kept[0]) + kept[1]
+        end
+
+        # The clauses of a changed column that MODIFY COLUMN would reset: its
+        # character set and collation, where they are not the table's and the
+        # new type is a text, and its comment. "" for none.
+        # @return [Array<String>]
+        def self.kept_text_parts(conn, table, op)
+          rows = conn.execute("SELECT c.character_set_name AS s, c.collation_name AS c, c.column_comment AS m, " \
+                              "t.table_collation AS t FROM information_schema.columns c " \
+                              "JOIN information_schema.tables t ON t.table_schema = c.table_schema " \
+                              "AND t.table_name = c.table_name WHERE c.table_schema = DATABASE() " \
+                              "AND c.table_name = ? AND c.column_name = ?", [table, op.name])
+          return ["", ""] if rows.empty?
+
+          collation = Cybertrain::Cast.str_or_nil(rows[0]["c"]).to_s
+          collation = "" if collation == Cybertrain::Cast.str(rows[0]["t"])
+          text = ""
+          if (op.type == :string || op.type == :text) && collation != ""
+            text = " CHARACTER SET #{Cybertrain::Cast.str(rows[0]["s"])} COLLATE #{collation}"
+          end
+          comment = Cybertrain::Cast.str_or_nil(rows[0]["m"]).to_s
+          comment = " COMMENT #{Cybertrain::DB::Dialect.sanitize_quote(comment)}" if comment != ""
+          [text, comment]
         end
 
         # The ALTER TABLE of a :drop_columns, with the foreign keys on them.
@@ -404,6 +439,7 @@ module Cybertrain
           else
             to = op.default.to_s
             to = "(#{to})" if expression_type && !to.start_with?("(")
+            to = current_time(to) if column_type == "datetime(6)"
             default_part = " DEFAULT #{to}"
           end
           "#{head} MODIFY COLUMN #{col} #{type_part}#{null_part}#{invisible}#{default_part}#{rest}"
