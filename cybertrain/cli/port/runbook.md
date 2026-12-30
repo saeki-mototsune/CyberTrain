@@ -152,8 +152,10 @@ Take the next open line of `port/progress.md` and read its sheet, then the
 Rails files it lists. Prefer a resource that others belong to: a page that
 shows another resource's rows differs until that one is ported.
 
-1. **Model**: validations, scopes, callbacks, methods. Columns and the
-   associations that foreign keys show come from `db/schema.rb`; leave them out.
+1. **Model**: validations, associations, scopes, callbacks, methods. Columns
+   come from `db/schema.rb`. Keep the lines of the associations: a `has_many`
+   that a foreign key alone gives has no writer, and its `delete_all` deletes
+   the rows, where Rails sets their key to NULL.
 2. **Routes**: the lines of `config/routes.rb`, as they are but for those the
    report lists.
 3. **Controller**: every action, with its filters and its JSON.

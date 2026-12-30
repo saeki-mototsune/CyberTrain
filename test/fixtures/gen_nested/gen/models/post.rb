@@ -77,10 +77,13 @@ class PostRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -91,6 +94,7 @@ class PostRelation < Cybertrain::Relation
           key = found[j].post_id
           list = groups[key]
           unless list.nil?
+            found[j].post_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -104,15 +108,21 @@ class PostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "post", "comments")
+      PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "post")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     when :summary
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Summary.new }
       index = { 0 => Summary.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -122,6 +132,7 @@ class PostRelation < Cybertrain::Relation
         while j < found.size
           key = Cybertrain::Cast.int(found[j].post_id)
           unless index.key?(key)
+            found[j].post_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -135,6 +146,9 @@ class PostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("summary")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "post", "summary")
+      PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "post")
       SummaryRelation.new("summaries").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -159,6 +173,9 @@ class Post < Cybertrain::Model
     @title
   end
 
+  association_link__assoc("comments", :many, "post_id", back: "post", null: false, autosave: :all)
+  association_link__assoc("summary", :one, "post_id", back: "post", autosave: :all)
+
   def initialize(attrs = {})
     super()
     @title = nil
@@ -169,17 +186,6 @@ class Post < Cybertrain::Model
     @comments_preloaded = nil
     @summary_loaded = false
     @summary_record = nil
-    @busy__nested = false
-    @comments__nested = Array.new(0) { Comment.new }
-    @comments__nested_destroy = Array.new(0) { Comment.new }
-    @comments__nested_saved = nil
-    @comments__nested_destroyed = nil
-    @summary__nested = Array.new(0) { Summary.new }
-    @summary__nested_destroy = Array.new(0) { Summary.new }
-    @summary__nested_saved = nil
-    @summary__nested_destroyed = nil
-    @summary__nested_replaced = Array.new(0) { Summary.new }
-    @summary__nested_unlinked = nil
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -192,17 +198,6 @@ class Post < Cybertrain::Model
     @comments_preloaded = nil
     @summary_loaded = false
     @summary_record = nil
-    @busy__nested = false
-    @comments__nested = Array.new(0) { Comment.new }
-    @comments__nested_destroy = Array.new(0) { Comment.new }
-    @comments__nested_saved = nil
-    @comments__nested_destroyed = nil
-    @summary__nested = Array.new(0) { Summary.new }
-    @summary__nested_destroy = Array.new(0) { Summary.new }
-    @summary__nested_saved = nil
-    @summary__nested_destroyed = nil
-    @summary__nested_replaced = Array.new(0) { Summary.new }
-    @summary__nested_unlinked = nil
     nil
   end
 
@@ -231,8 +226,11 @@ class Post < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
-    when :comments_attributes then assign_comments_attributes__nested(value)
-    when :summary_attributes then assign_summary_attributes__nested(value)
+    when :comments_attributes then self.comments_attributes = value
+    when :summary_attributes then self.summary_attributes = value
+    when :comments then self.comments = value
+    when :summary then self.summary = value
+    when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -381,9 +379,10 @@ class Post < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(post_id: @id)
     rel.association_owner!(self, "comments", false)
-    return rel if @comments_preloaded.nil?
+    rel.association_inverse!("post")
+    return rel.autosaved__assoc if @comments_preloaded.nil?
 
-    rel.preloaded(@comments_preloaded)
+    rel.preloaded(@comments_preloaded).autosaved__assoc
   end
 
   def comments_preload!(records)
@@ -393,13 +392,77 @@ class Post < Cybertrain::Model
 
   def summary
     return @summary_record if @summary_loaded
+    return nil if @id == 0
 
-    Summary.find_by(post_id: @id)
+    found = Summary.find_by(post_id: @id)
+    unless found.nil?
+      found.post_preload!(self)
+      linked__assoc!
+    end
+    summary_preload!(found)
+    found
+  end
+
+  def summary=(record)
+    raise ArgumentError, "summary= takes Summary (or nil); give attributes to build_summary" unless record.nil? || record.is_a?(Summary)
+
+    replace_one__assoc("summary", self.summary, record, true)
+    summary_preload!(record)
+  end
+
+  def new_summary__assoc(attrs)
+    rel = SummaryRelation.new("summaries").where(post_id: @id)
+    rel.association_owner!(self, "summary", false)
+    rel.association_inverse!("post")
+    rel.made__assoc(attrs)
+  end
+
+  def build_summary(attrs = {}, &blk) = make_summary__assoc(attrs, blk, "build")
+
+  def create_summary(attrs = {}, &blk) = make_summary__assoc(attrs, blk, "create")
+
+  def create_summary!(attrs = {}, &blk) = make_summary__assoc(attrs, blk, "create!")
+
+  def make_summary__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
+    old = self.summary
+    record = new_summary__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    replace_one__assoc("summary", old, record, false)
+    summary_preload!(record)
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_summary
+    reset_summary
+    self.summary
+  end
+
+  def reset_summary
+    @summary_loaded = false
+    @summary_record = nil
+    nil
   end
 
   def summary_preload!(found)
     @summary_record = found
     @summary_loaded = true
+    linked__assoc! unless found.nil?
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "summary" then @summary_loaded ? @summary_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "summary" then summary_preload!(record) if record.nil? || record.is_a?(Summary)
+    end
     nil
   end
 
@@ -446,137 +509,37 @@ class Post < Cybertrain::Model
     false
   end
 
-  def assign_comments_attributes__nested(value)
+  def comments_attributes=(value)
     Cybertrain::Model.nested_entries(value).each do |attrs|
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
         next if Cybertrain::Model.nested_all_blank?(attrs)
         next if Cybertrain::Model.nested_destroy?(attrs)
-        rec = Comment.new(Cybertrain::Model.nested_assignable(attrs))
-        rec.nested_owned__nested!
-        rec.write_attribute(:post_id, @id)
-        rec.post_preload!(self)
-        @comments__nested << rec
-      else
-        found = @id == 0 ? Array.new(0) { Comment.new } : CommentRelation.new("comments").where(post_id: @id).where(id: id).to_a
-        Cybertrain::Model.nested_not_found!("Comment", id, "Post", @id) if found.empty?
-        rec = found[0]
-        rec.post_preload!(self)
-        if Cybertrain::Model.nested_destroy?(attrs)
-          @comments__nested_destroy << rec
-          next
-        end
-        rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-        @comments__nested << rec
+        self.comments.build(Cybertrain::Model.nested_assignable(attrs))
+        next
       end
+      rec = self.comments.nested_row__assoc(id)
+      Cybertrain::Model.nested_not_found!("Comment", id, "Post", @id) if rec.nil?
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
+      rec.mark_for_destruction if Cybertrain::Model.nested_destroy?(attrs)
     end
     nil
   end
 
-  def assign_summary_attributes__nested(value)
+  def summary_attributes=(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
-    current = @id == 0 ? Array.new(0) { Summary.new } : SummaryRelation.new("summaries").where(post_id: @id).to_a
-    if id != 0
-      if current.empty? || current[0].id != id
-        Cybertrain::Model.nested_not_found!("Summary", id, "Post", @id)
-      end
-      rec = current[0]
-      rec.post_preload!(self)
+    rec = self.summary
+    if !rec.nil? && id != 0 && rec.id == id
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-      @summary__nested.clear
-      @summary__nested << rec
       return nil
     end
+    Cybertrain::Model.nested_not_found!("Summary", id, "Post", @id) if id != 0
     return nil if Cybertrain::Model.nested_destroy?(attrs)
-    rec = Summary.new(Cybertrain::Model.nested_assignable(attrs))
-    rec.nested_owned__nested!
-    rec.write_attribute(:post_id, @id)
-    rec.post_preload!(self)
-    @summary__nested.clear
-    @summary__nested << rec
-    current.each { |old| @summary__nested_replaced << old }
-    nil
-  end
 
-  def nested_pending__nested?
-    !@comments__nested.empty? || !@comments__nested_destroy.empty? || !@summary__nested.empty? || !@summary__nested_destroy.empty?
-  end
-
-  def validate_nested__nested(context)
-    return nil if @busy__nested
-
-    @busy__nested = true
-    begin
-      @comments__nested.each { |rec| Cybertrain::Model.nested_errors(self, "comments", rec) unless rec.valid? }
-      @summary__nested.each { |rec| Cybertrain::Model.nested_errors(self, "summary", rec) unless rec.valid? }
-    ensure
-      @busy__nested = false
-    end
-    nil
-  end
-
-  def save_nested__nested
-    return true if @busy__nested
-
-    @busy__nested = true
-    saved = false
-    begin
-      saved = save_each__nested
-    ensure
-      @busy__nested = false
-    end
-    saved
-  end
-
-  def save_each__nested
-    @comments__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy!
-    end
-    @comments__nested.each do |rec|
-      rec.write_attribute(:post_id, @id)
-      rec.post_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @comments__nested_saved = @comments__nested_saved.nil? ? @comments__nested : @comments__nested_saved + @comments__nested if tracked__transaction?
-    @comments__nested = Array.new(0) { Comment.new }
-    @comments__nested_destroyed = @comments__nested_destroyed.nil? ? @comments__nested_destroy : @comments__nested_destroyed + @comments__nested_destroy if tracked__transaction?
-    @comments__nested_destroy = Array.new(0) { Comment.new }
-    @comments_preloaded = nil
-    @summary__nested_replaced.each do |old|
-      old.update_columns(post_id: nil)
-    end
-    @summary__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy
-    end
-    @summary__nested.each do |rec|
-      rec.write_attribute(:post_id, @id)
-      rec.post_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @summary__nested_saved = @summary__nested_saved.nil? ? @summary__nested : @summary__nested_saved + @summary__nested if tracked__transaction?
-    @summary__nested = Array.new(0) { Summary.new }
-    @summary__nested_destroyed = @summary__nested_destroyed.nil? ? @summary__nested_destroy : @summary__nested_destroyed + @summary__nested_destroy if tracked__transaction?
-    @summary__nested_destroy = Array.new(0) { Summary.new }
-    @summary__nested_unlinked = @summary__nested_unlinked.nil? ? @summary__nested_replaced : @summary__nested_unlinked + @summary__nested_replaced if tracked__transaction?
-    @summary__nested_replaced = Array.new(0) { Summary.new }
-    @summary_loaded = false
-    true
-  end
-
-  def settle_nested__nested(committed)
-    @comments__nested = @comments__nested_saved + @comments__nested unless committed || @comments__nested_saved.nil?
-    @comments__nested_saved = nil
-    @comments__nested_destroy = @comments__nested_destroyed + @comments__nested_destroy unless committed || @comments__nested_destroyed.nil?
-    @comments__nested_destroyed = nil
-    @summary__nested = @summary__nested_saved + @summary__nested unless committed || @summary__nested_saved.nil?
-    @summary__nested_saved = nil
-    @summary__nested_destroy = @summary__nested_destroyed + @summary__nested_destroy unless committed || @summary__nested_destroyed.nil?
-    @summary__nested_destroyed = nil
-    @summary__nested_replaced = @summary__nested_unlinked + @summary__nested_replaced unless committed || @summary__nested_unlinked.nil?
-    @summary__nested_unlinked = nil
+    made = new_summary__assoc(Cybertrain::Model.nested_assignable(attrs))
+    hold_one__assoc("summary", rec, made)
+    summary_preload!(made)
     nil
   end
 
@@ -590,21 +553,25 @@ class Post < Cybertrain::Model
 
   def nested_records__nested(name)
     case name
-    when "comments" then @comments__nested.empty? ? self.comments.to_a : @comments__nested
-    when "summary" then @summary__nested.empty? ? (@id == 0 ? @summary__nested : SummaryRelation.new("summaries").where(post_id: @id).to_a) : @summary__nested
+    when "comments" then self.comments.to_a
+    when "summary" then self.summary.nil? ? nil : [self.summary]
     else nil
     end
   end
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

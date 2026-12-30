@@ -86,11 +86,14 @@ class RbCoverRelation < Cybertrain::Relation
       index = { 0 => RbAlbum.new }
       index.delete(0)
       loaded = Array.new(0) { RbAlbum.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].rb_album_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -101,6 +104,7 @@ class RbCoverRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].rb_cover_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -112,6 +116,9 @@ class RbCoverRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("rb_album")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "rb_cover", "rb_album")
+      RbCoverRelation.new("rb_covers").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "rb_cover")
       RbAlbumRelation.new("rb_albums").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -141,6 +148,7 @@ class RbCover < Cybertrain::Model
     @name
   end
 
+  association_link__assoc("rb_album", :parent, "rb_album_id", null: false, validate: false)
   validates_foreign_key :rb_album_id
 
   def initialize(attrs = {})
@@ -203,7 +211,7 @@ class RbCover < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :rb_album_id then @rb_album_id = Cybertrain::Cast.int(value)
     when :name then @name = Cybertrain::Cast.str(value)
-    when :rb_album then self.rb_album = value if parent_value__assoc?(value)
+    when :rb_album then self.rb_album = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -386,20 +394,73 @@ class RbCover < Cybertrain::Model
     @rb_album_record = RbAlbum.find_by(id: @rb_album_id)
     @rb_album_loaded = true
     @rb_album_loaded_key = @rb_album_id
+    @rb_album_record.rb_cover_preload!(self) unless @rb_album_record.nil?
     @rb_album_record
   end
 
   def rb_album=(record)
-    raise ArgumentError, "rb_album= takes RbAlbum (or nil)" unless record.nil? || record.is_a?(RbAlbum)
+    raise ArgumentError, "rb_album= takes RbAlbum (or nil); give a key as rb_album_id:" unless record.nil? || record.is_a?(RbAlbum)
 
-    write_attribute(:rb_album_id, record.nil? ? nil : record.id)
+    if record.nil?
+      @rb_album_record.rb_cover_preload!(nil) unless @rb_album_record.nil?
+    end
+    write_attribute(:rb_album_id, record.nil? || record.id == 0 ? nil : record.id)
     rb_album_preload!(record)
+    record.rb_cover_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_rb_album__assoc(attrs)
+    rel = RbAlbumRelation.new("rb_albums")
+    rel.made__assoc(attrs)
+  end
+
+  def build_rb_album(attrs = {}, &blk) = make_rb_album__assoc(attrs, blk, "build")
+
+  def create_rb_album(attrs = {}, &blk) = make_rb_album__assoc(attrs, blk, "create")
+
+  def create_rb_album!(attrs = {}, &blk) = make_rb_album__assoc(attrs, blk, "create!")
+
+  def make_rb_album__assoc(attrs, blk, how)
+    record = new_rb_album__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    self.rb_album = record
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_rb_album
+    reset_rb_album
+    self.rb_album
+  end
+
+  def reset_rb_album
+    @rb_album_loaded = false
+    @rb_album_record = nil
+    nil
   end
 
   def rb_album_preload!(found)
     @rb_album_record = found
     @rb_album_loaded = true
     @rb_album_loaded_key = @rb_album_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "rb_album" then @rb_album_loaded && @rb_album_loaded_key == @rb_album_id ? @rb_album_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "rb_album" then rb_album_preload!(record) if record.nil? || record.is_a?(RbAlbum)
+    end
     nil
   end
 

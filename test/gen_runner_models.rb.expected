@@ -65,6 +65,46 @@ identical gen/public.rb
 removed gen/models/tag.rb
 wrote gen/app.rb
 ok   a dropped table's gen/models file is reported stale, then removed
+skipped visits: no id column, so no model (reach it with Cybertrain::DB.with)
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/concerns/controllers/concerns/admin_gate.rb
+identical gen/concerns/controllers/concerns/auditing.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/concerns/models/concerns/visible.rb
+identical gen/models/comment.rb
+wrote gen/models/post.rb
+wrote gen/models/tag.rb
+wrote gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/concerns/controllers/concerns/admin_gate.rb
+identical gen/concerns/controllers/concerns/auditing.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/concerns/models/concerns/visible.rb
+identical gen/models/comment.rb
+wrote gen/models/post.rb
+wrote gen/console.rb
+identical gen/public.rb
+removed gen/models/tag.rb
+wrote gen/app.rb
+ok   a table without an id is reported, but not the join table of a has_and_belongs_to_many
 warning: jobs_page "/admin/jobs" has no before_action:, so anyone who can reach it can see, retry, discard and delete jobs (add one: jobs_page "/admin/jobs", before_action: :require_admin)
 stale: gen/routes.rb
 stale: gen/controllers.rb
@@ -110,4 +150,4 @@ identical gen/console.rb
 identical gen/public.rb
 wrote gen/app.rb
 ok   a model's text is read as UTF-8 in any locale
-7 tests, 42 assertions, 0 failures
+8 tests, 44 assertions, 0 failures

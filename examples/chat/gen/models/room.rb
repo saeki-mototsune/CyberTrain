@@ -58,10 +58,23 @@ class RoomRelation < Cybertrain::Relation
       return joined if rest == ""
       return MessageRelation.join_path(rest, kind, joins, tables)
     when "users"
-      return RoomRelation.join_path(rest == "" ? "memberships.user" : "memberships.user." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "Room#users")
+        way = Array.new(0) { "" }
+        passed = ["rooms"]
+        RoomRelation.join_path("memberships.user", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("Room#users", kind, joins, tables, way, passed)
+      end
+      return "users" if rest == ""
+      return UserRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Room"
     end
     ""
+  end
+
+  def self.through_users__assoc
+    rel = UserRelation.new("users")
+    rel.join_step__assoc("memberships", "memberships", Cybertrain::Relation.join_on("users", "id", "memberships", "user_id"))
+    rel
   end
 
   def association_table__where(name)
@@ -83,10 +96,13 @@ class RoomRelation < Cybertrain::Relation
       loaded = Array.new(0) { Membership.new }
       groups = { 0 => Array.new(0) { Membership.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Membership.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -97,6 +113,7 @@ class RoomRelation < Cybertrain::Relation
           key = found[j].room_id
           list = groups[key]
           unless list.nil?
+            found[j].room_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -110,16 +127,22 @@ class RoomRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("memberships")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "room", "memberships")
+      RoomRelation.new("rooms").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "room")
       MembershipRelation.new("memberships").preload_nested(loaded, subs) unless subs.empty?
     when :messages
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Message.new }
       groups = { 0 => Array.new(0) { Message.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Message.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -130,6 +153,7 @@ class RoomRelation < Cybertrain::Relation
           key = found[j].room_id
           list = groups[key]
           unless list.nil?
+            found[j].room_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -143,72 +167,55 @@ class RoomRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("messages")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "room", "messages")
+      RoomRelation.new("rooms").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "room")
       MessageRelation.new("messages").preload_nested(loaded, subs) unless subs.empty?
     when :users
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { User.new }
-      groups = { 0 => Array.new(0) { User.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { User.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = MembershipRelation.new("memberships").where(room_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].user_id
-          link = raw_link
-          owner = middles[j].room_id
-          unless links.key?(link)
-            links[link] = Array.new(0) { 0 }
-            targets << link
-          end
-          owners = links[link]
-          unless owners.nil?
-            owners << owner unless owners.include?(owner)
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = UserRelation.new("users").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].users_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("users")
-      UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
+      preload_users__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_users__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { User.new }
+    groups = { 0 => Array.new(0) { User.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { User.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = RoomRelation.through_users__assoc
+    index = { 0 => User.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("users")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("memberships", "memberships", "room_id", keys[start, step], true)
+      rows = part.owner_rows__assoc("memberships", "room_id", "memberships")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].users_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("users")
+    UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 
@@ -270,6 +277,10 @@ class Room < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("memberships", :many, "room_id", back: "room", null: false, dependent: :delete_all)
+  association_link__assoc("messages", :many, "room_id", back: "room", null: false, dependent: :delete_all)
+  association_link__assoc("users", :through, "")
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -295,10 +306,6 @@ class Room < ApplicationRecord
     @memberships_preloaded = nil
     @messages_preloaded = nil
     @users_preloaded = nil
-    @users__ids_pending = Array.new(0) { 0 }
-    @users__ids_replace = false
-    @users__ids_undone = nil
-    @users__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -322,10 +329,6 @@ class Room < ApplicationRecord
     @memberships_preloaded = nil
     @messages_preloaded = nil
     @users_preloaded = nil
-    @users__ids_pending = Array.new(0) { 0 }
-    @users__ids_replace = false
-    @users__ids_undone = nil
-    @users__ids_undone_replace = false
     nil
   end
 
@@ -388,7 +391,12 @@ class Room < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :user_ids then assign_user_ids__assoc(value)
+    when :memberships then self.memberships = value
+    when :messages then self.messages = value
+    when :users then self.users = value
+    when :membership_ids then self.membership_ids = value
+    when :message_ids then self.message_ids = value
+    when :user_ids then self.user_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -688,6 +696,7 @@ class Room < ApplicationRecord
   def memberships
     rel = MembershipRelation.new("memberships").where(room_id: @id)
     rel.association_owner!(self, "memberships", false)
+    rel.association_inverse!("room")
     return rel if @memberships_preloaded.nil?
 
     rel.preloaded(@memberships_preloaded)
@@ -701,6 +710,7 @@ class Room < ApplicationRecord
   def messages
     rel = MessageRelation.new("messages").where(room_id: @id)
     rel.association_owner!(self, "messages", false)
+    rel.association_inverse!("room")
     return rel if @messages_preloaded.nil?
 
     rel.preloaded(@messages_preloaded)
@@ -713,7 +723,7 @@ class Room < ApplicationRecord
 
   # has_many :users, through: :memberships, source: :user (Membership#user)
   def users
-    rel = UserRelation.new("users").where_sql(Cybertrain::Relation.through_sql("users", "id", "user_id", "memberships", "room_id"), [@id])
+    rel = RoomRelation.through_users__assoc.owned__assoc("memberships", "memberships", "room_id", @id)
     rel.association_owner!(self, "users", true)
     return rel if @users_preloaded.nil?
 
@@ -725,9 +735,20 @@ class Room < ApplicationRecord
     nil
   end
 
-  def destroy_dependents
-    MembershipRelation.new("memberships").where(room_id: @id).delete_all
-    MessageRelation.new("messages").where(room_id: @id).delete_all
+  def count_rows__assoc(name, by)
+    case name
+    when "messages" then increment!(:messages_count, by)
+    end
+    nil
+  end
+
+  def destroy_dependents__assoc(name)
+    case name
+    when "memberships"
+      MembershipRelation.new("memberships").where(room_id: @id).delete_all
+    when "messages"
+      MessageRelation.new("messages").where(room_id: @id).delete_all
+    end
     nil
   end
 
@@ -794,40 +815,32 @@ class Room < ApplicationRecord
 
   def membership_ids = self.memberships.ids
 
+  def memberships=(records)
+    self.memberships.replace(records)
+  end
+
+  def membership_ids=(value)
+    self.memberships.replace_ids__assoc(value)
+  end
+
   def message_ids = self.messages.ids
 
-  def user_ids
-    return @users__ids_pending.dup if @id == 0 || @users__ids_replace
+  def messages=(records)
+    self.messages.replace(records)
+  end
 
-    self.users.ids
+  def message_ids=(value)
+    self.messages.replace_ids__assoc(value)
+  end
+
+  def user_ids = self.users.ids
+
+  def users=(records)
+    self.users.replace(records)
   end
 
   def user_ids=(value)
-    assign_user_ids__assoc(value)
-  end
-
-  def assign_user_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @users__ids_pending = wanted
-      @users__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_users__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_users__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_users__assoc(wanted)
-    current = MembershipRelation.new("memberships").where(room_id: @id).pluck_int(:user_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    MembershipRelation.new("memberships").where(room_id: @id).where(user_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_users__assoc(x) unless current.include?(x) }
-    @users_preloaded = nil
-    nil
+    self.users.replace_ids__assoc(value)
   end
 
   def add_users__assoc(id)
@@ -839,67 +852,35 @@ class Room < ApplicationRecord
     nil
   end
 
+  def unlink_users__assoc(ids, destroying)
+    rows = MembershipRelation.new("memberships").where(room_id: @id).where(user_id: ids)
+    @users_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "users"
-      if @id == 0
-        @users__ids_pending << id unless @users__ids_pending.include?(id)
-      else
-        add_users__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "users" then add_users__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "memberships"
-      MembershipRelation.new("memberships").where(room_id: @id).where(id: id).delete_all
-      @memberships_preloaded = nil
-    when "messages"
-      MessageRelation.new("messages").where(room_id: @id).where(id: id).delete_all
-      @messages_preloaded = nil
-    when "users"
-      if @id == 0
-        @users__ids_pending.delete(id)
-      else
-        MembershipRelation.new("memberships").where(room_id: @id).where(user_id: id).delete_all
-      end
-      @users_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "users" then unlink_users__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @users__ids_replace || !@users__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @users__ids_replace
-      replace_users__assoc(@users__ids_pending)
-    else
-      @users__ids_pending.each { |x| add_users__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "memberships" then @memberships_preloaded = nil
+    when "messages" then @messages_preloaded = nil
+    when "users" then @users_preloaded = nil
     end
-    if tracked__transaction?
-      @users__ids_undone = @users__ids_undone.nil? ? @users__ids_pending : @users__ids_undone + @users__ids_pending
-      @users__ids_undone_replace = true if @users__ids_replace
-    end
-    @users__ids_pending = Array.new(0) { 0 }
-    @users__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @users__ids_undone.nil?
-      @users__ids_pending = @users__ids_undone + @users__ids_pending unless committed
-      @users__ids_replace = true if @users__ids_undone_replace && !committed
-    end
-    @users__ids_undone = nil
-    @users__ids_undone_replace = false
     nil
   end
 end

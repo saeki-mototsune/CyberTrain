@@ -469,19 +469,20 @@ end
 - Models: `ApplicationRecord`, the validations, scopes, enums, callbacks,
   attributes and concerns stay as they are written; gen names the line of the
   few forms it does not take ([The model's file](models.md#the-models-file)).
-  Among those are `default_scope`, a scope lambda or `inverse_of:` on an
-  association, and an `attribute` with a type of your own. Validators of your
-  own go to `app/validators`, and run after the built-in rules. A rule on an
-  association or a method reads it, as in Rails; one on a name that nothing
-  answers stops gen. `where`, `order`, `merge`,
-  the finders and the batches keep their spelling, but for a few forms
-  ([Forms that raise](models.md#forms-that-raise)). So do `pluck`, `sum`,
-  `maximum`, `group` and `having`
-  ([Aggregates](models.md#aggregates)), and `map`, `group_by` and the other
-  methods of a list ([The records as a list](models.md#the-records-as-a-list)). A
-  relation keeps no records, so keep a `to_a` that is read twice, and call
-  `page`, which narrows its relation, last.
-  `has_secure_password` and `generates_token_for` stay as they are
+  Among those are `default_scope` and an `attribute` with a type of your own.
+  Associations stay too, with their scopes and options,
+  `has_and_belongs_to_many` included ([Differences from
+  Rails](associations.md#differences-from-rails)). Validators of your own go to
+  `app/validators`, and run after the built-in rules. A rule on an association
+  or a method reads it, as in Rails; one on a name that nothing answers stops
+  gen. `where`, `order`, `merge`, the finders and the batches keep their
+  spelling, but for a few forms ([Forms that
+  raise](models.md#forms-that-raise)). So do `pluck`, `sum`, `maximum`, `group`
+  and `having` ([Aggregates](models.md#aggregates)), and `map`, `group_by` and
+  the other methods of a list ([The records as a
+  list](models.md#the-records-as-a-list)). A relation keeps no records, so keep
+  a `to_a` that is read twice, and call `page`, which narrows its relation,
+  last. `has_secure_password` and `generates_token_for` stay as they are
   ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)).
 - Views: ERB is interpreted against a fixed set of methods, so a view calls
   the models' attributes and the helpers, not arbitrary Ruby; move logic into

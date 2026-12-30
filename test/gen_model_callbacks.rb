@@ -155,6 +155,9 @@ end
 test "a name gen may generate, or the class may get elsewhere, is let through" do
   assert_equal "", refusal { emitted(scan_model("  before_save :a, if: :title_changed?\n\n  private def a = 1\n")) }
   assert_equal "", refusal { emitted(scan_model("  after_create :touch, :reload\n  after_save :a, if: :persisted?\n  def a = 1\n")) }
+  %w[new_record? destroyed? marked_for_destruction? changed_for_autosave?].each do |name|
+    assert_equal "", refusal { emitted(scan_model("  after_save :a, if: :#{name}\n  def a = 1\n")) }
+  end
   assert_equal "", refusal { emitted(scan_model("  before_save :a, if: :author\n\n  def a\n    1\n  end\n")) }
   assert_equal "", refusal { emitted(scan_model("  before_save :a, if: :flag\n  attr_accessor :a, :flag\n")) }
   assert_equal "", refusal { emitted(scan_model("  delegate :notify, to: :author\n  after_save :notify\n")) }
@@ -219,6 +222,12 @@ test "a boolean column has its predicate, another column only one that a line na
   guide = Cybertrain::Gen::ModelScan.scan_source("app/models/guide.rb",
                                                  "class Guide < Post\n  after_save :b, if: :title?\n\n  def b = 2\nend\n")
   assert_includes emitted(scan_model(""), guide).split("class Guide < Post\n")[0], "\n  def title? = "
+end
+
+test "a boolean column destroyed keeps its predicate" do
+  schema = Cybertrain::Schema.define { |s| s.create_table("posts") { |t| t.boolean "destroyed", null: false } }
+  source = Cybertrain::Gen::ModelsEmitter.outputs(schema, [scan_model("")])["gen/models/post.rb"]
+  assert_includes source, "\n  def destroyed? = destroyed == true\n"
 end
 
 test "a closure's names ending in ? have their predicates, an instance method's have none" do

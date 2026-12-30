@@ -62,6 +62,7 @@ require "cybertrain/check/rules/old_answers"
 require "cybertrain/check/rules/answers"
 require "cybertrain/check/rules/model_calls"
 require "cybertrain/check/rules/queries"
+require "cybertrain/check/rules/association_calls"
 require "cybertrain/check/rules/unused_relations"
 require "cybertrain/check/rules/assignments"
 require "cybertrain/check/rules/template_types"
@@ -80,8 +81,8 @@ module Cybertrain
     module Rules
       @families = [Generated, RubySyntax, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers,
                    RouteConstraints, Actions, CallbackChain, UnprotectedSessions, OldAnswers, Answers, ModelCalls,
-                   Queries, UnusedRelations, Assignments, TemplateTypes, Translations, Submissions, UnassignableParams,
-                   ExpectedValues, DeclaredNames, TemplateNames, LocaleGaps, NPlusOne, Indexes]
+                   Queries, AssociationCalls, UnusedRelations, Assignments, TemplateTypes, Translations, Submissions,
+                   UnassignableParams, ExpectedValues, DeclaredNames, TemplateNames, LocaleGaps, NPlusOne, Indexes]
     end
   end
 end

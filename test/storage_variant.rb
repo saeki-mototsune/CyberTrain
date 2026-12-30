@@ -29,7 +29,7 @@ IMAGE = "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A\x00\x00\x00\x0D\x49\x48\x44\x52\x00\x0
 Cybertrain.config.secret_key_base = "s" * 64
 Cybertrain.config.storage_root = STORAGE_ROOT
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(ATTACHED_SCHEMA)) }
 
 def count_of(table) = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM #{table}") }[0]["n"].to_i
 

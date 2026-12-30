@@ -174,7 +174,7 @@ module Cybertrain
                             fetch].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
-        RECORDS = %w[id persisted? new_record? to_param errors created_at updated_at
+        RECORDS = %w[id persisted? new_record? destroyed? to_param errors created_at updated_at
                      attached? filename content_type byte_size checksum key signed_id url image? variable? width height
                      analyzed? name processed? to_plain_text body
                      number per row_offset next? prev? next_number prev_number next_cursor first?].freeze

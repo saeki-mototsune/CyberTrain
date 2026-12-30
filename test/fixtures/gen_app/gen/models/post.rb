@@ -88,10 +88,13 @@ class PostRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -102,6 +105,7 @@ class PostRelation < Cybertrain::Relation
           key = found[j].post_id
           list = groups[key]
           unless list.nil?
+            found[j].post_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -115,6 +119,9 @@ class PostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "post", "comments")
+      PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "post")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -232,6 +239,8 @@ class Post < Cybertrain::Model
   model_concern_insert_at(0)
   validates :price, numericality: { greater_than: -100000000, less_than: 100000000 }, allow_nil: true
   model_concern_insert_done
+
+  association_link__assoc("comments", :many, "post_id", back: "post", null: false, dependent: :destroy)
 
   def initialize(attrs = {})
     super()
@@ -409,6 +418,8 @@ class Post < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :comments then self.comments = value
+    when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -891,6 +902,7 @@ class Post < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(post_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("post")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -901,8 +913,22 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    CommentRelation.new("comments").where(post_id: @id).destroy_dependent__assoc
+  def count_rows__assoc(name, by)
+    case name
+    when "comments" then increment!(:comments_count, by)
+    end
+    nil
+  end
+
+  def destroy_dependents__assoc(name)
+    case name
+    when "comments"
+      rel = CommentRelation.new("comments").where(post_id: @id)
+      rel.association_owner!(self, "comments", false)
+      rel.association_inverse!("post")
+      rel.loaded_before__assoc(@comments_preloaded) unless @comments_preloaded.nil?
+      rel.destroy_dependent__assoc("post_id")
+    end
     nil
   end
 
@@ -966,13 +992,17 @@ class Post < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(post_id: @id).where(id: id).destroy_all
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

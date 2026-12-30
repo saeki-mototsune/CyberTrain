@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
+source_sha256: 9e7c023a10ead2bd68eeb06da04d3dc836a3c29cacf59e02f85481780f81c1d5
 ---
 # モデルとデータベース
 
@@ -152,7 +152,7 @@ class BackfillSlugs < Cybertrain::Migration::Base
 end
 ```
 
-`dir.up` の文はマイグレーション時に、`dir.down` の文はロールバック時に、それぞれ書いた順に実行されます。ブロックの中に書けるのは `execute` だけです。ないもの：`create_join_table`、`change_table`、`rename_index`、`add_timestamps`。
+`dir.up` の文はマイグレーション時に、`dir.down` の文はロールバック時に、それぞれ書いた順に実行されます。ブロックの中に書けるのは `execute` だけです。ないもの：`create_join_table`（`create_table "posts_tags", id: false` と書き、両側にそれぞれ `t.references` を置いてください）、`change_table`、`rename_index`、`add_timestamps`。
 
 `cybertrain db status` は各バージョンを一覧します。`schema_migrations` にあって `db/migrate` にファイルのないバージョン（別のツールがマイグレーションしたデータベース）は `applied (no file)` と表示され、マイグレーターはそれを実行もロールバックもしません。`cybertrain db schema` はマイグレーションせずにデータベースから `db/schema.rb` を書きます（[Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created)）。
 
@@ -394,7 +394,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 - どちらも、`find_or_initialize_by` と同じく属性の Hash を取ります。SQL テキストを渡すと `ArgumentError` になります。
 - SQLite では、このトランザクションは始まるときに書き込みロックを取るので、中で行う一意性のバリデーションが別のプロセスとぶつかりません。すでに読み取りをした自分の `transaction` の中では、その後に別のプロセスがコミットしていると、挿入はやはり `database is locked` で失敗します。その場合は、外側を `transaction(immediate: true)` で開いてください。
 - ブロック、バリデーション、`before_*` コールバックは、このロックを持ったまま実行され、他の書き込みはその間ずっと待ちます。HTTP の呼び出しのような時間のかかる処理は、この呼び出しの前か後に行ってください。
-- この挿入はセーブポイントの中で行われるので、拒まれても外側のトランザクションは続けられます。ブロックが保存したものもセーブポイントとともに取り消されますが、ブロックが保存したレコードの `after_commit` コールバックは、行が残っていなくても、外側のトランザクションがコミットしたときに実行されます。`after_commit` で何かを送信するレコードは、このブロックで保存しないでください。
+- この挿入はセーブポイントの中で行われるので、拒まれても外側のトランザクションは続けられます。ブロックが保存したものもセーブポイントとともに取り消されます。そのレコードは新しいレコードに戻り、`after_rollback` が走ります。
 - `update_columns` は値を代入してから、そのカラムだけの UPDATE を一回実行します：バリデーションもコールバックもなく、`updated_at` も変わりません。
 
 ### つなぐと新しいリレーションになる
@@ -588,7 +588,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # sum_float もある
 
 ## テーブルの結合（joins）
 
-`joins` と `left_outer_joins` は Rails と同じく関連名を受け、関連から JOIN を組み立てます。`belongs_to`、`has_many` と `has_one`（`as:` なら型の条件も）、`through:` の関連（2 回の JOIN）に対応します。
+`joins` と `left_outer_joins` は Rails と同じく関連名を受け、関連から JOIN を組み立てます。`belongs_to`、`has_many` と `has_one`（`as:` なら型の条件も）、`through:` の関連（途中のすべてのテーブル）、`has_and_belongs_to_many` に対応し、それぞれのスコープも付きます。
 
 ```ruby
 Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
@@ -873,10 +873,11 @@ end
 - 引数のないブロックはレコード自身として動きます。引数のあるブロック（`before_save { |article| article.normalize }`）はレコードを受け取ります。その中のレシーバーのない名前は、Rails と同じくクラスのものです。レコードにもクラスにもない名前は gen が拒否し、`article.x` か `Article.x` と書くよう求めます。
 - `before_` のコールバックの中の `throw :abort` は書き込みを止めます：`save` は false を返し、`save!` は `Cybertrain::RecordNotSaved` を出します。`destroy` は false を返し、`destroy!` は `Cybertrain::RecordNotDestroyed` を出します。自分の `destroy` を止めた `dependent: :destroy` の子は、親も残します。
 - 保存、バリデーション、touch、destroy のどれかにコールバックのあるモデルは、これらをトランザクションの中で行います。すでに開いていればその中で行います。そのため、`after_save` の例外は書き込みを取り消します。SQLite では書き込みロックを持ったままコールバックが走るので、HTTP の呼び出しのような遅い仕事はジョブに任せてください。
+- `dependent:` のある関連付けの子は、その行の位置で、`before_destroy` コールバックの並びの中で処理されます。子を読むコールバックは、その行より上に書くか、`prepend: true` を付けてください（[`dependent:` か `on_delete:` か](associations.md#dependent-or-on_delete)）。
 - concern のコールバックは、その `include` の行の位置で走ります。
 - モデルの何も答えない名前は gen が拒否するので、つづりを誤ったコールバックはビルドの前に見つかります。
 
-Rails との違い：コールバックが止めた `save` は false を返します（Rails は nil を返すことがあります）。コールバックのオブジェクトは呼び出しごとに新しく作られます。`dependent:` の子は、行の順に関わらず、すべての `before_destroy` のあとに処理されます。`set_callback`、`define_model_callbacks`、定数に入れた名前の一覧（`before_save(*NAMES)`）はありません。
+Rails との違い：コールバックが止めた `save` は false を返します（Rails は nil を返すことがあります）。コールバックのオブジェクトは呼び出しごとに新しく作られます。`set_callback`、`define_model_callbacks`、定数に入れた名前の一覧（`before_save(*NAMES)`）はありません。
 
 ## 変更の追跡（dirty tracking）
 
@@ -909,7 +910,7 @@ Rails との違い：
 
 - その場で変えた String（`post.title << "!"`）は変更になりません。スナップショットが同じ String なので、`save` もそれを書きません。新しい String を代入してください（`post.title = post.title + "!"`）。json カラムの Hash をその場で変えたもの（`post.meta["k"] = 2`）は、Rails と同じく変更になります。
 - `title_changed?(from:, to:)` と `attribute_will_change!` はありません。
-- ロールバックされた保存（`transaction` の中での例外）は、保存済みの変更へ移した変更をそのまま残します。
+- コールバックのないモデルでは、ロールバックされた更新（`transaction` の中での例外）は、保存済みの変更へ移した変更をそのまま残します。
 - id も追跡し、新しいレコードの id は 0 です。作成の保存済みの変更は `[0, 5]` になります（Rails では `[nil, 5]`）。`update_columns` は、書いたカラムの保存済みの変更も忘れます。
 - これらのメソッドと同じ名前のカラムや関連付けは自分のリーダーを保ち、そのメソッドは生成されません。
 
@@ -1217,7 +1218,6 @@ end
 Rails の `transaction` と異なる点と、避けるべきこと：
 
 - 例外は `ActiveRecord::Rollback` ではなく `Cybertrain::DB::Rollback` です。Rails と同じく、`requires_new: true` なしのネストした呼び出しの中で出すと、そこで握りつぶされて何もロールバックされません。
-- ロールバックされたセーブポイントの中で保存したレコードも、外側のトランザクションがコミットすると `after_commit` コールバックが走ります。
 - 渡された `c` に対する `c.transaction { }` は、ブロックの値ではなく nil を返し、`Cybertrain::DB::Rollback` を外へ通します：`DB.transaction` をネストするか、下のブロックを使わない形を使ってください。
 - `DB.with` のブロック（これはトランザクションではありません）の中で呼んだ `DB.transaction` は、2 つ目の接続を借ります：接続が 1 つだけのプール（`:memory:` も含む）では、そのまま永遠に待ち続けます。先にトランザクションを開き、その中で処理を行ってください。
 - ブロックの中でデータベースのエラーを rescue して処理を続けないでください。「database or disk is full」や I/O エラー、ロック待ちのタイムアウトの後、SQLite はトランザクション全体を自分でロールバックすることがあります。そうなると、ブロック内のその後の文は単独でコミットされる代わりに `Cybertrain::DB::Error`（「the enclosing transaction is no longer open」）を出し、ブロックの終わりでトランザクションも例外を出します。エラーはブロックの外に出し、必要ならトランザクション全体をやり直してください。`c.exec_script("BEGIN")` で開いたトランザクションも、`COMMIT`、`END`、`ROLLBACK` で終えるまで同じ扱いになります。このときの `ROLLBACK` は、SQLite がすでにトランザクションをロールバックしているので、何もせずに成功します。
@@ -1250,7 +1250,7 @@ end
 | `after_rollback(on: ...)` | ROLLBACK の後 |
 | `before_commit(on: ...)` | COMMIT の前、トランザクションの中で |
 
-`Model.transaction` の中では、ブロックが書き込んだすべてのレコードのコールバックが一番外側の `COMMIT`（または `ROLLBACK`）の後に、レコードを最初に書き込んだ順で、各レコードの中では宣言した順で走ります。トランザクション中に作ってから更新したレコードは create のコールバックを、削除したレコードは destroy のコールバックを走らせ、同じ行を2つのインスタンスで保存した場合は最後に保存したインスタンスで1回だけ走ります。コールバックの中では dirty tracking の保存済みの変更（`saved_change_to_body?`）が読めます。コールバックのないモデルの save は `BEGIN` を送りません。ROLLBACK の後、レコードはトランザクション前の状態に戻ります。create は新しいレコードに戻り（id なし、変更は保存待ち）、update は変更が再び保存待ちになり、destroy したレコードは永続化された状態のままです。`update_columns`、`update_all`、`delete_all` は Rails と同じくコールバックを走らせません。
+`Model.transaction` の中では、ブロックが書き込んだすべてのレコードのコールバックが一番外側の `COMMIT`（または `ROLLBACK`。ロールバックした `requires_new: true` の分は、そのロールバックの直後）の後に、レコードを最初に書き込んだ順で、各レコードの中では宣言した順で走ります。トランザクション中に作ってから更新したレコードは create のコールバックを、削除したレコードは destroy のコールバックを走らせ、同じ行を2つのインスタンスで保存した場合は最後に保存したインスタンスで1回だけ走ります。コールバックの中では dirty tracking の保存済みの変更（`saved_change_to_body?`）が読めます。コールバックのないモデルの save は `BEGIN` を送りません。ROLLBACK の後、レコードはトランザクション前の状態に戻ります。create は新しいレコードに戻り（id なし、変更は保存待ち）、update は変更が再び保存待ちになり、destroy したレコードは永続化された状態のままです。`update_columns`、`update_all`、`delete_all` は Rails と同じくコールバックを走らせません。
 
 Rails との違い:
 
@@ -1258,6 +1258,7 @@ Rails との違い:
 - バリデーションで失敗した `save` は `after_rollback` を走らせません（何も書いていないため）。
 - コールバックが走るのは `transaction` で開いたトランザクションだけです。`c.begin!` と `c.commit!` の間の save では走りません。
 - ROLLBACK の後、トランザクション中に2回以上保存したレコードで保存待ちに戻るのは、最後の save の変更だけです。
+- コールバックのないモデルでも、ロールバックで、作成したレコードは新しいレコードに、destroy したレコードは保存済みのレコードに戻ります。更新したレコードは、ブロックが残した状態のままです。
 - トランザクションそのものへのコールバック（`ActiveRecord.after_all_transactions_commit`）はありません。
 
 ## カラム名
@@ -1355,7 +1356,7 @@ Rails 8 のアプリケーションが作った SQLite のファイルは、そ�
 3. Rails の `db/migrate/*.rb` をテストのためにコピーします。`cybertrain test` は `db/migrate` だけからデータベースを作るからです。ファイル名はそのままにし、スーパークラスを `Cybertrain::Migration::Base` にします。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンは、再び実行されません。ここにファイルがないバージョンは実行もロールバックもされず、`db status` は `applied (no file)` と一覧します。
 4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`）、decimal（REAL のセル、整数値なら INTEGER のセルで、どちらも Float として読めます。有効数字 15 桁を超える値は、Rails が保存した時点ですでに Float に丸められています）、json（TEXT で、Hash として読めます）、ポリモーフィックのカラムの組、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
 5. 正しく読めるものの、条件で見つけるには一手間が要るもの（Rails でも同じです）：Rails の `insert_all` と `upsert_all` が自分で埋めるタイムスタンプは小数が三桁で（`2026-03-01 09:00:00.250`）、`where` に渡したどの Time とも等しくならないので、`cybertrain db normalize` を一度実行します。古い Rails が `t` / `f` として保存した真偽値は `where(active: true)` では見つからないので、SQL で書き直します（`UPDATE shops SET active = 1 WHERE active = 't'`、`f` も同様）。`time` カラムは `t.text` としてダンプされ、Rails が保存した文字列 `2000-01-01 09:30:00` として読めます。
-6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
+6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`has_and_belongs_to_many` が使わないテーブルなら、`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。`has_and_belongs_to_many` は、モデルがなくても結合テーブルを読み書きします（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
 
 そのうえで、Rails のモデルにあったバリデーション、関連付け、スコープを、このページの形で `app/models/*.rb` に書きます。
 

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: f57628ee41244ad69670f5da50f4013b1adebdf807922b8cef0a31e925a54a88
+source_sha256: 83dddf66d884f05147ab64e6212dbb1237c0eb1f0489bec3cba0586ab801bfbd
 ---
 # 升级
 
@@ -377,7 +377,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 现在每个 `belongs_to` 都有写方法 `comment.article = article`（[声明关联](associations.md#declaring-associations)）。在 0.6.1 中只有多态 `belongs_to` 才有。运行 `spin run gen` 之后需要检查：
 
-1. 以关联名传给 `new`、`create`、`update` 或 `assign_attributes` 的记录（`Comment.new(article: article)`）以前被忽略，现在会设置外键。nil 清空外键，其他模型的记录会抛出 `ArgumentError`。请在 app/、lib/ 和 test/ 中搜索属性里的关联名，去掉不应改变外键的那些。
+1. 以关联名传给 `new`、`create`、`update` 或 `assign_attributes` 的记录（`Comment.new(article: article)`）以前被忽略，现在会设置外键。nil 清空外键，其他任何值，包括 id 和请求中的文本，都会抛出 `ArgumentError`：请用 `article_id:` 给出。请在 app/、lib/ 和 test/ 中搜索属性里的关联名，去掉不应改变外键的那些。
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
@@ -451,6 +451,49 @@ visible(articles)             # 不会被报告
 - **Hash 或 Array 中的记录或 relation 在 `to_json` 和 `JSON.generate` 时会抛出异常**：`{ article: @article }.to_json`。请写会将其写出的 `render json: { article: @article }`，或写 `{ article: @article.as_json }.to_json`，有不该显示的列（包括只有模型自己的 `to_json` 才省略的列）时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
 - **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
 - **模板中 Hash 的 `select` 和 `reject` 保留原来的键**；以前每个键都变成 String。查找时（`counts[article.id]`），先按键的原样、再按其文本查找。
+
+### 从 0.6.1：关联
+
+关联现在接受 Rails 的选项，支持作用域、`has_and_belongs_to_many` 和 `inverse_of:`，`save` 会把父记录与子记录一起写入（[关联与继承](associations.md)）。已有的声明保持不变，但有些调用现在的行为与 Rails 相同。下面几项关系到哪些行被保留、哪些行被删除，请先检查它们：
+
+1. **`article.comments.delete_all` 会保留行**，在 `has_many` 声明时没有写 `dependent:` 或写了 `:nullify` 的情况下把它们的键设为 NULL。以前它会删除这些行。请在关联上写 `dependent: :delete_all`，或写 `Comment.where(article: article).delete_all`。如果该列不允许 NULL，这个调用会抛出异常，`cybertrain check` 会以 `association-keeps-rows` 报告它。仅来自外键的 `has_many` 仍然删除行。
+2. **through 上的 `post.tags.delete_all` 和 `destroy_all`** 删除的是 tagging。以前它们删除标签。如果要删除的是标签，请写 `Tag.where(id: post.tag_ids).delete_all`。
+3. **带 `dependent:` 的 `has_one` 只作用于它读取的那一条记录**，无论是销毁、删除还是置为 NULL。以前它作用于带有该键的所有行。如果可能有多行，请声明带有该 `dependent:` 的 `has_many`，并从 `has_one` 上去掉它；否则这些行会留下，而数据库中有外键时 `destroy` 会抛出异常。
+4. **`dependent:` 在关联所在的那一行运行**，与 `before_destroy` 回调按顺序排在一起。以前它在所有回调之后运行。写在这一行之后、统计或复制子记录的回调会发现它们已经不在了：请把它移到 `has_many` 之前，或写 `prepend: true`。`delegated_type` 的 `dependent: :destroy` 在该行自己的 DELETE 之后运行。
+5. **嵌套表单可以移动子记录**：`comments_attributes` 中带有 `id` 和 `article_id` 的条目会把评论移到那篇文章，而以前这个键会被忽略。请从该条目的 `permit` 列表中去掉 `article_id`。
+
+下面几项改变读取的结果：
+
+<!-- list: points -->
+- **through 会重复一条记录**：每有一个中间行指向它就出现一次，在记录、`size`、`count`、id 和 `includes` 中都是如此。以前每条只返回一次。如果两个中间行可能指向同一条记录，请写 `post.tags.distinct`，或 `has_many :tags, -> { distinct }, through: :taggings`。
+- **没有排序的 through 按数据库找到中间行的顺序返回**，而不是按 id，`includes` 加载的也是如此。在顺序或 `limit` 重要的地方请写 `order(:id)`。
+- **through 上的 SQL 文本要写明表名。** 两个表都有该列时，`post.tags.where("created_at > ?", day)` 会抛出 “ambiguous column name”：请写 `tags.created_at`，在 Tag 的作用域中也一样。`cybertrain check` 会以 `query-ambiguous-column` 报告它。Hash 条件和 `order(:created_at)` 无需改动。
+- **中间表已经连接。** `post.tags.joins(:taggings)` 和 `Post.joins(:tags, :taggings)` 会抛出 “already in the query”，与 through 一起使用的 `left_joins`、`eager_load` 和 `where.missing` 也是如此：请去掉 `:taggings`。条件中可以使用它的表名。`joins(taggings: :tag)` 与 `joins(:tags)` 一起使用也会抛出异常：两者只留一个。
+- **`Tag.where(...).or(post.tags)` 会抛出异常**：`post.tags` 有连接，而第一个 relation 没有。请写 `Tag.where(...).or(Tag.where(id: post.tag_ids))`。反过来，`post.tags.or(...)` 只返回该帖子的标签。
+- **构建出来的子记录会在列表中。** 在 `article.comments.build` 之后，`article.comments` 会把新评论列在已保存的评论之后，`size` 会计入它，`article.save` 会保存它；它无效时 `save` 返回 false（“Comments is invalid”）。`article.comments` 上的 `find_or_initialize_by` 和 `first_or_initialize` 新建的评论也是如此。页面上的空表单请使用 `Comment.new(article: article)`。
+- **列表的 JSON 包含其中未保存的子记录**，Rails 给出 `null` 的地方这里是 `"id": 0`：例如 `create` 失败之后的 `render json: article.comments`。只要已保存的，请写 `article.comments.select(&:persisted?)`。
+- `fields_for :comments` 会列出已保存的评论和新的评论，而不只是被赋值的那些。
+
+下面几项改变保存的内容：
+
+<!-- list: points -->
+- **未保存的父记录会与子记录一起保存**：`Comment.new(article: Article.new)` 的键是 nil 而不是 0，`save` 会写入两者。父记录无效时它返回 false。
+- **你指定的 id 会被保留**：`Comment.create(id: 77)` 和 `new(id: 5).save` 会存储它，以前则会丢弃。请从由其他记录复制来的属性中去掉 `id`。
+- 在 `tag_ids=` 中，**没有对应行的 id 会抛出** `Cybertrain::RecordNotFound`，以前则会写入一个不指向任何记录的中间行。`"0"` 和不是数字的文本也是如此，以前它们会被丢弃。此时什么也不写入。单独一个 id，如 `tag_ids: "3"`，视为只有一项的列表；以前它会清空关联。
+- **返回 false 的 `update(title: "", tag_ids: [...])` 不改变任何 tagging。** 以前 id 会在校验之前写入。
+- **你自己定义的 `tag_ids=` 或 `comments_attributes=`，以及列的写方法，会被** `new`、`create` 和 `update` **调用**，以前它们会绕过这些方法。请在 app/models 中搜索 `def ..=`，确认它仍然做该做的事。
+- **在只读的 through 上调用 `create`、`<<` 和 `delete` 会抛出异常**，发生在保存任何内容之前。
+- 回调阻止嵌套子记录时，`save!` 抛出 `Cybertrain::RecordInvalid`；以前抛出 `RecordNotSaved`。
+- 使用 `update_only: true` 时，`_destroy` 为真且没有 id 的条目会销毁当前子记录。
+- **子记录持有其父记录**：修改 `comment.article` 的回调改的就是你手中的那个对象。如果那个对象是用不含计数列的 `select` 加载的，创建评论会抛出 `Cybertrain::MissingAttributeError`：请把该列加入 `select`。
+- 为 NULL 的计数器从 0 开始计数，计数会使父记录的 `lock_version` 前进，随父记录一起删除的子记录不再使它减少。
+- **已销毁的记录不是新记录**：`new_record?` 返回 false，`destroyed?` 返回 true，`save` 返回 false，以前则会重新插入该行。要保留一份副本，请保存 `record.dup`。对这样的记录使用 `<<` 会抛出 `FrozenError`。
+- **在已回滚的事务中创建的记录重新成为新记录**，没有回调的模型也是如此。以前它会保留 id，下一次 `save` 不更新任何行。在其中被销毁的记录重新成为已保存的记录，`save` 会更新它的行。
+- 在已回滚的 `transaction(requires_new: true)` 中保存的记录重新成为新记录，并运行 `after_rollback`；以前它会在外层事务提交时运行 `after_commit`。
+- **嵌套表单替换 `has_one` 的子记录时，按 `dependent:` 处理。** 以前会把键设为 NULL，键不允许 NULL 时则删除。没有 `dependent:` 时，如果键不允许 NULL，或子记录的 `belongs_to` 为必需，保存现在会抛出 `Cybertrain::RecordNotSaved`：请写上 `dependent: :destroy`，或在 `belongs_to` 上写 `optional: true`。
+- `tag_ids=` 中一个 id 给出几次，就写入几个中间行；以前会去掉重复的 id。
+
+gen 现在会拒绝名为 `append`、`push`、`concat`、`clear` 或 `replace` 的作用域：请改名。只加载 `gen/models` 而不加载 `app/models` 的测试没有 `dependent:`：请 require 模型的文件。在 SQL 日志中，through 中间表的连接带有写着两个名称的注释（`/*Post#tags:taggings*/`）。
 
 ### 从 0.6.1：模型的声明
 

@@ -70,10 +70,13 @@ class CriticRelation < Cybertrain::Relation
       loaded = Array.new(0) { Critique.new }
       groups = { 0 => Array.new(0) { Critique.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Critique.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class CriticRelation < Cybertrain::Relation
           key = found[j].critic_id
           list = groups[key]
           unless list.nil?
+            found[j].critic_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class CriticRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("critiques")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "critic", "critiques")
+      CriticRelation.new("critics").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "critic")
       CritiqueRelation.new("critiques").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -120,6 +127,8 @@ class Critic < Cybertrain::Model
     require_attribute!("name")
     @name
   end
+
+  association_link__assoc("critiques", :many, "critic_id", back: "critic", null: false)
 
   def initialize(attrs = {})
     super()
@@ -167,6 +176,8 @@ class Critic < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :critiques then self.critiques = value
+    when :critique_ids then self.critique_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -315,6 +326,7 @@ class Critic < Cybertrain::Model
   def critiques
     rel = CritiqueRelation.new("critiques").where(critic_id: @id)
     rel.association_owner!(self, "critiques", false)
+    rel.association_inverse!("critic")
     return rel if @critiques_preloaded.nil?
 
     rel.preloaded(@critiques_preloaded)
@@ -367,13 +379,17 @@ class Critic < Cybertrain::Model
 
   def critique_ids = self.critiques.ids
 
-  def collection_delete__assoc(name, id)
+  def critiques=(records)
+    self.critiques.replace(records)
+  end
+
+  def critique_ids=(value)
+    self.critiques.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "critiques"
-      CritiqueRelation.new("critiques").where(critic_id: @id).where(id: id).update_all(critic_id: nil)
-      @critiques_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "critiques" then @critiques_preloaded = nil
     end
     nil
   end

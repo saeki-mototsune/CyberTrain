@@ -86,12 +86,15 @@ class SummaryRelation < Cybertrain::Relation
       index = { 0 => Post.new }
       index.delete(0)
       loaded = Array.new(0) { Post.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         raw = records[i].post_id
         key = Cybertrain::Cast.int(raw)
         unless raw.nil? || seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -102,6 +105,7 @@ class SummaryRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].summary_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -113,6 +117,9 @@ class SummaryRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("post")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "summary", "post")
+      SummaryRelation.new("summaries").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "summary")
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -141,6 +148,8 @@ class Summary < Cybertrain::Model
     require_attribute!("text")
     @text
   end
+
+  association_link__assoc("post", :parent, "post_id", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -202,7 +211,7 @@ class Summary < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :post_id then @post_id = Cybertrain::Cast.int_or_nil(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
-    when :post then self.post = value if parent_value__assoc?(value)
+    when :post then self.post = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -380,26 +389,79 @@ class Summary < Cybertrain::Model
 
   def post
     require_attribute!("post_id")
+    return @post_record if @post_loaded && @post_loaded_key == Cybertrain::Cast.int(@post_id)
     return nil if @post_id.nil?
-    return @post_record if @post_loaded && @post_loaded_key == @post_id
 
     @post_record = Post.find_by(id: @post_id)
     @post_loaded = true
     @post_loaded_key = Cybertrain::Cast.int(@post_id)
+    @post_record.summary_preload!(self) unless @post_record.nil?
     @post_record
   end
 
   def post=(record)
-    raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+    raise ArgumentError, "post= takes Post (or nil); give a key as post_id:" unless record.nil? || record.is_a?(Post)
 
-    write_attribute(:post_id, record.nil? ? nil : record.id)
+    if record.nil?
+      @post_record.summary_preload!(nil) unless @post_record.nil?
+    end
+    write_attribute(:post_id, record.nil? || record.id == 0 ? nil : record.id)
     post_preload!(record)
+    record.summary_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_post__assoc(attrs)
+    rel = PostRelation.new("posts")
+    rel.made__assoc(attrs)
+  end
+
+  def build_post(attrs = {}, &blk) = make_post__assoc(attrs, blk, "build")
+
+  def create_post(attrs = {}, &blk) = make_post__assoc(attrs, blk, "create")
+
+  def create_post!(attrs = {}, &blk) = make_post__assoc(attrs, blk, "create!")
+
+  def make_post__assoc(attrs, blk, how)
+    record = new_post__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    self.post = record
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_post
+    reset_post
+    self.post
+  end
+
+  def reset_post
+    @post_loaded = false
+    @post_record = nil
+    nil
   end
 
   def post_preload!(found)
     @post_record = found
     @post_loaded = true
     @post_loaded_key = Cybertrain::Cast.int(@post_id)
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "post" then @post_loaded && @post_loaded_key == Cybertrain::Cast.int(@post_id) ? @post_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "post" then post_preload!(record) if record.nil? || record.is_a?(Post)
+    end
     nil
   end
 

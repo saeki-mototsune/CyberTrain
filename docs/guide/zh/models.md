@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: f7cd988f817c122ef921c0b535d03bff3c5c0cff7b7cae241b80163164fb67b6
+source_sha256: 9e7c023a10ead2bd68eeb06da04d3dc836a3c29cacf59e02f85481780f81c1d5
 ---
 # 模型与数据库
 
@@ -152,7 +152,7 @@ class BackfillSlugs < Cybertrain::Migration::Base
 end
 ```
 
-`dir.up` 的语句在迁移时运行，`dir.down` 的语句在回滚时运行，各自按书写顺序执行。块内只能写 `execute`。不提供：`create_join_table`、`change_table`、`rename_index`、`add_timestamps`。
+`dir.up` 的语句在迁移时运行，`dir.down` 的语句在回滚时运行，各自按书写顺序执行。块内只能写 `execute`。不提供：`create_join_table`（请写 `create_table "posts_tags", id: false`，并为每一边写一个 `t.references`）、`change_table`、`rename_index`、`add_timestamps`。
 
 `cybertrain db status` 列出每个版本；在 `schema_migrations` 中但 `db/migrate` 下没有文件的版本（由别的工具迁移的数据库）显示为 `applied (no file)`，迁移器既不运行也不回滚它。`cybertrain db schema` 不做迁移，直接根据数据库写出 `db/schema.rb`（[接管 Rails 创建的数据库](#taking-over-a-database-rails-created)）。
 
@@ -394,7 +394,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 - 两者都接受属性的 Hash，`find_or_initialize_by` 也是；传入 SQL 文本会抛出 `ArgumentError`。
 - 在 SQLite 上，它们的事务一开始就取得写锁，所以其中的唯一性校验不会与另一个进程冲突。如果在你自己的 `transaction` 里已经读取过数据，而此后另一个进程提交了，插入仍会以 `database is locked` 失败：请用 `transaction(immediate: true)` 打开外层事务。
 - 块、校验和 `before_*` 回调都在持有这个写锁期间运行，其他写入者都要等它们结束。HTTP 调用之类的耗时操作，请放在这次调用之前或之后。
-- 这次插入在保存点中执行，所以插入被拒绝时，外层事务仍可继续。保存点也会撤销块中保存的内容，但块中保存的记录的 `after_commit` 回调仍会在外层事务提交时运行，尽管它们的行已经不存在。如果某个记录的 `after_commit` 会发送内容，请不要在这个块里保存它。
+- 这次插入在保存点中执行，所以插入被拒绝时，外层事务仍可继续。保存点也会撤销块中保存的内容：那些记录重新成为新记录，并运行它们的 `after_rollback`。
 - `update_columns` 先赋值，再对这些列执行一次 UPDATE：不校验、不回调，`updated_at` 不变。
 
 ### 串联得到新的 relation
@@ -588,7 +588,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # 另有 sum_float
 
 ## 表连接（joins）
 
-`joins` 和 `left_outer_joins` 与 Rails 一样接受关联名，并根据关联写出 JOIN：支持 `belongs_to`、`has_many` 和 `has_one`（带 `as:` 时还包括类型条件）以及 `through:` 关联（两次连接）。
+`joins` 和 `left_outer_joins` 与 Rails 一样接受关联名，并根据关联写出 JOIN：支持 `belongs_to`、`has_many` 和 `has_one`（带 `as:` 时还包括类型条件）、`through:` 关联（途经的每个表）以及 `has_and_belongs_to_many`，各自都带上自己的作用域。
 
 ```ruby
 Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
@@ -873,10 +873,11 @@ end
 - 没有参数的块以记录自身的身份运行。带一个参数的块，如 `before_save { |article| article.normalize }`，会得到记录。其中没有接收者的名字属于类，与 Rails 相同：记录和类都没有的名字会被 gen 拒绝，并要求写成 `article.x` 或 `Article.x`。
 - `before_` 回调中的 `throw :abort` 会停止写入：`save` 返回 false，`save!` 抛出 `Cybertrain::RecordNotSaved`；`destroy` 返回 false，`destroy!` 抛出 `Cybertrain::RecordNotDestroyed`。`dependent: :destroy` 的子记录停止自己的 `destroy` 时，父记录也会保留。
 - 在保存、校验、touch 或 destroy 上有回调的模型，会在事务中执行这些操作；已有打开的事务时就在其中执行。所以 `after_save` 中的异常会撤销写入。在 SQLite 上，回调运行期间一直持有写锁，因此请把 HTTP 调用这样的慢操作交给任务。
+- 带 `dependent:` 的关联，其子记录在该关联所在的行被处理，与 `before_destroy` 回调按顺序排在一起：要读取子记录的回调请写在那一行之前，或加上 `prepend: true`（[`dependent:` 还是 `on_delete:`](associations.md#dependent-or-on_delete)）。
 - concern 的回调在其 `include` 行的位置运行。
 - 模型中没有任何东西回应的名字会被 gen 拒绝，所以写错的回调在构建之前就能发现。
 
-与 Rails 的不同：被回调停止的 `save` 返回 false，而 Rails 在某些情况下返回 nil；回调对象在每次调用时重新创建；`dependent:` 的子记录在所有 `before_destroy` 之后处理，与行的顺序无关。不提供 `set_callback`、`define_model_callbacks`，也不能用常量中的名字列表（`before_save(*NAMES)`）。
+与 Rails 的不同：被回调停止的 `save` 返回 false，而 Rails 在某些情况下返回 nil；回调对象在每次调用时重新创建。不提供 `set_callback`、`define_model_callbacks`，也不能用常量中的名字列表（`before_save(*NAMES)`）。
 
 ## 变更追踪（dirty tracking）
 
@@ -909,7 +910,7 @@ end
 
 - 就地修改的 String（`post.title << "!"`）不算变更：快照是同一个 String，所以 `save` 也不会写入它。请赋一个新的值（`post.title = post.title + "!"`）。就地修改 json 列的 Hash（`post.meta["k"] = 2`）则算变更，与 Rails 相同。
 - 没有 `title_changed?(from:, to:)` 和 `attribute_will_change!`。
-- 被回滚的保存（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
+- 在没有回调的模型中，被回滚的更新（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
 - id 也会被追踪，新记录的 id 为 0：创建时 id 的已保存变更是 `[0, 5]`（Rails 中为 `[nil, 5]`）。`update_columns` 还会忘记它所写列的已保存变更。
 - 与这些方法同名的列或关联保留自己的读取器，该方法不会生成。
 
@@ -1205,7 +1206,6 @@ end
 它与 Rails 的 `transaction` 的不同之处，以及应避免的做法：
 
 - 异常是 `Cybertrain::DB::Rollback`，而不是 `ActiveRecord::Rollback`。与 Rails 一样，在没有 `requires_new: true` 的嵌套调用中抛出时，它会在那里被吞掉，什么也不回滚。
-- 在已回滚的保存点中保存的记录，在外层事务提交时仍会运行其 `after_commit` 回调。
 - 对传入的 `c` 调用 `c.transaction { }` 返回 nil 而不是块的值，并且会让 `Cybertrain::DB::Rollback` 传到外面：请嵌套 `DB.transaction`，或使用下面不带块的形式。
 - 在 `DB.with` 块（它不是事务）中调用的 `DB.transaction` 会取出第二个连接：在只有一个连接的连接池上（包括 `:memory:`），它会因此永远等待下去。请先开启事务，再在其中完成工作。
 - 不要在块中 rescue 数据库错误后继续执行。出现 “database or disk is full”、I/O 错误或锁等待超时后，SQLite 可能会自行回滚整个事务。此后块中的每条语句都会抛出 `Cybertrain::DB::Error`（“the enclosing transaction is no longer open”），而不是单独提交，块结束时事务也会抛出异常。请让错误离开块，需要时重试整个事务。用 `c.exec_script("BEGIN")` 开启的事务也同样处理，直到 `COMMIT`、`END` 或 `ROLLBACK` 结束它；此时的 `ROLLBACK` 什么也不做并直接成功，因为 SQLite 已经回滚了该事务。
@@ -1238,7 +1238,7 @@ end
 | `after_rollback(on: ...)` | ROLLBACK 之后 |
 | `before_commit(on: ...)` | COMMIT 之前，在事务之内 |
 
-在 `Model.transaction` 中，块写入的每条记录的回调都在最外层 `COMMIT`（或 `ROLLBACK`）之后运行，按记录首次写入的顺序，每条记录内按声明顺序。在事务中先创建后更新的记录运行 create 回调，被删除的记录运行 destroy 回调，通过两个实例保存的同一行只在最后保存的实例上运行一次。回调中可以读取 dirty tracking 的已保存变更（`saved_change_to_body?`）。没有回调的模型保存时不发送 `BEGIN`。回滚之后，记录回到事务之前的状态：create 重新成为新记录（没有 id，变更待保存），update 的变更重新待保存，destroy 的记录仍为已持久化。与 Rails 相同，`update_columns`、`update_all` 和 `delete_all` 不运行回调。
+在 `Model.transaction` 中，块写入的每条记录的回调都在最外层 `COMMIT`（或 `ROLLBACK`；已回滚的 `requires_new: true` 中的，则紧接在其回滚之后）之后运行，按记录首次写入的顺序，每条记录内按声明顺序。在事务中先创建后更新的记录运行 create 回调，被删除的记录运行 destroy 回调，通过两个实例保存的同一行只在最后保存的实例上运行一次。回调中可以读取 dirty tracking 的已保存变更（`saved_change_to_body?`）。没有回调的模型保存时不发送 `BEGIN`。回滚之后，记录回到事务之前的状态：create 重新成为新记录（没有 id，变更待保存），update 的变更重新待保存，destroy 的记录仍为已持久化。与 Rails 相同，`update_columns`、`update_all` 和 `delete_all` 不运行回调。
 
 与 Rails 的不同：
 
@@ -1246,6 +1246,7 @@ end
 - 验证失败的 `save` 不运行 `after_rollback`（它没有写入任何内容）。
 - 只有用 `transaction` 打开的事务才会运行它们：在 `c.begin!` 和 `c.commit!` 之间的保存不运行任何回调。
 - 回滚之后，在事务中保存过多次的记录只有最后一次保存的变更重新待保存。
+- 在没有回调的模型中，回滚也会使所创建的记录重新成为新记录，使被销毁的记录重新成为已保存的记录；被更新的记录保持块所留下的状态。
 - 没有事务本身的回调（`ActiveRecord.after_all_transactions_commit`）。
 
 ## 列名
@@ -1343,7 +1344,7 @@ Rails 8 应用创建的 SQLite 文件可以直接读取：
 3. 为了测试，复制 Rails 的 `db/migrate/*.rb`：`cybertrain test` 只用 `db/migrate` 建立它的数据库。保留文件名，并把超类改为 `Cybertrain::Migration::Base`。`schema_migrations`（两边是同一张表）中已有的 Rails 版本不会再次运行。在这里没有文件的版本既不运行也不回滚，`db status` 把它们列为 `applied (no file)`。
 4. 不需要转换的：日期时间（Rails 的格式就是存储格式）、布尔值（`1` / `0`）、decimal（REAL 单元格，整数值则为 INTEGER 单元格，两者都读作 Float；超过 15 位有效数字的值，Rails 在存储时就已舍入为 Float）、json（TEXT，读作 Hash）、多态列对，以及 Rails 写的类型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分索引、表达式索引和 `ON DELETE` 动作也会导出。
 5. 能正确读取、但要先处理一步条件才能找到的（在 Rails 中也一样）：Rails 的 `insert_all` 和 `upsert_all` 自行填入的时间戳只有三位小数（`2026-03-01 09:00:00.250`），不等于 `where` 中的任何 Time，所以要运行一次 `cybertrain db normalize`；旧版 Rails 存为 `t` / `f` 的布尔值会被 `where(active: true)` 漏掉，用 SQL 改写（`UPDATE shops SET active = 1 WHERE active = 't'`，`f` 同理）。`time` 列导出为 `t.text`，读作 Rails 存储的字符串 `2000-01-01 09:30:00`。
-6. 限制：主键不是 `id` 列的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；不是整数的 `id` 主键（Rails 的 `id: :uuid` 或 `id: :string`）也同样导出，`id` 保留为没有 PRIMARY KEY 的普通列；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。
+6. 限制：主键不是 `id` 列的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（没有 `has_and_belongs_to_many` 使用它时，`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；`has_and_belongs_to_many` 无需模型即可读写连接表（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）；不是整数的 `id` 主键（Rails 的 `id: :uuid` 或 `id: :string`）也同样导出，`id` 保留为没有 PRIMARY KEY 的普通列；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。
 
 然后按本页所示的形式，在 `app/models/*.rb` 中写出 Rails 模型原有的校验、关联和 scope。
 

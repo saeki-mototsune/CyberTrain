@@ -2,7 +2,8 @@
 # an album with callbacks, nested tracks and cover, genres and a sleeve
 # image, a crate without callbacks, and an STI parent that leaves a callback
 # method to its subclasses.
-Cybertrain::Schema.define(version: "20261226120000") do |s|
+# Its name is for the test: a bundle loads other schemas beside this one.
+CALLBACK_ROLLBACK_SCHEMA = Cybertrain::Schema.define(version: "20261226120000") do |s|
   s.create_table "active_storage_blobs" do |t|
     t.string "key", null: false
     t.string "filename", null: false

@@ -246,7 +246,7 @@ Printing (`<%= %>`/interpolation) beyond `to_s` above: `Array` prints as an insp
 
 A `Cybertrain::Model` subclass (a generated `Post`, `Note`, ...) resolves a bare name in this order (`Interpreter#model_method`):
 
-1. Five built-ins, always available: `id`, `persisted?`, `new_record?`, `to_param` (`id.to_s`), `errors` (an `Errors`, [Per-type method table](#per-type-method-table)).
+1. Six built-ins, always available: `id`, `persisted?`, `new_record?`, `destroyed?`, `to_param` (`id.to_s`), `errors` (an `Errors`, [Per-type method table](#per-type-method-table)).
 2. `read_attribute(:name)` — a generated column.
 3. `read_association(:name)` — a generated `has_many`, `has_one` or `belongs_to`.
 4. `call_view_method(:name)` — a hand-written, argument-less `def` the model generator found in `app/models/**/*.rb` (no arity, ever).

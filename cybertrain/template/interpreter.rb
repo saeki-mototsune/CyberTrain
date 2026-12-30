@@ -1525,6 +1525,7 @@ module Cybertrain
         when :id then return rec.id
         when :persisted? then return rec.persisted?
         when :new_record? then return rec.new_record?
+        when :destroyed? then return rec.destroyed?
         when :to_param then return rec.to_param
         when :errors then return rec.errors
         end
