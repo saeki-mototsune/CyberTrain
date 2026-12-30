@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: f57628ee41244ad69670f5da50f4013b1adebdf807922b8cef0a31e925a54a88
+source_sha256: 83dddf66d884f05147ab64e6212dbb1237c0eb1f0489bec3cba0586ab801bfbd
 ---
 # Mise à jour
 
@@ -414,7 +414,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 
 Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Déclarer des associations](associations.md#declaring-associations)). Dans 0.6.1, seul un `belongs_to` polymorphe en avait un. Ce qu’il faut vérifier, après `spin run gen`&nbsp;:
 
-1. Un enregistrement passé sous le nom d’une association à `new`, `create`, `update` ou `assign_attributes` (`Comment.new(article: article)`) était ignoré et pose maintenant la clé. nil la vide, et un enregistrement d’un autre modèle lève `ArgumentError`. Cherchez dans app/, lib/ et test/ les noms des associations parmi les attributs, et retirez ceux qui ne doivent pas changer la clé.
+1. Un enregistrement passé sous le nom d’une association à `new`, `create`, `update` ou `assign_attributes` (`Comment.new(article: article)`) était ignoré et pose maintenant la clé. nil la vide, et toute autre valeur, un id ou le texte d’une requête aussi, lève `ArgumentError`&nbsp;: donnez `article_id:`. Cherchez dans app/, lib/ et test/ les noms des associations parmi les attributs, et retirez ceux qui ne doivent pas changer la clé.
 2. Votre propre `def article=` dans le fichier du modèle remplace toujours celui qui est généré, et ces quatre méthodes l’appellent désormais, avec nil aussi. Cherchez `def <association>=` dans app/models, et vérifiez que chacun accepte un enregistrement et nil.
 3. Un `def article=` dans un concern est maintenant masqué par l’écrivain généré. Déplacez-le dans le fichier du modèle.
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
@@ -488,6 +488,140 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée, y compris celle que seul le `to_json` du modèle omet ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
+
+### Depuis 0.6.1&nbsp;: associations
+
+Les associations prennent les options de Rails, avec des scopes,
+`has_and_belongs_to_many` et `inverse_of:`, et `save` écrit ensemble un parent
+et ses enfants ([Associations et héritage](associations.md)). Les déclarations
+existantes restent telles quelles, mais certains appels font maintenant ce
+qu’ils font dans Rails. Ceux-ci touchent aux lignes gardées et
+supprimées&nbsp;; commencez donc par eux&nbsp;:
+
+1. **`article.comments.delete_all` garde les lignes** et met leur clé à NULL
+   quand le `has_many` est déclaré sans `dependent:` ou avec `:nullify`. Il les
+   supprimait. Écrivez `dependent: :delete_all` sur l’association, ou
+   `Comment.where(article: article).delete_all`. Là où la colonne n’accepte pas
+   NULL, l’appel lève une erreur, et `cybertrain check` le signale sous le nom
+   `association-keeps-rows`. Pour un `has_many` issu d’une clé étrangère seule,
+   il supprime toujours.
+2. **`post.tags.delete_all` et `destroy_all` sur un through** suppriment les
+   taggings. Ils supprimaient les tags. Si ce sont les tags que vous visez,
+   écrivez `Tag.where(id: post.tag_ids).delete_all`.
+3. **Un `has_one` avec `dependent:` agit sur le seul enregistrement qu’il
+   lit**, qu’il détruise, supprime ou mette à NULL. Il prenait toutes les
+   lignes portant la clé. Quand il peut y en avoir plusieurs, déclarez le
+   `has_many` avec le `dependent:`, et retirez celui-ci du `has_one`&nbsp;;
+   sinon les lignes restent, et avec une clé étrangère dans la base `destroy`
+   lève une erreur.
+4. **`dependent:` s’exécute à la ligne de l’association**, parmi les callbacks
+   `before_destroy`. Il s’exécutait après eux tous. Un callback placé sous
+   cette ligne, qui compte ou copie les enfants, ne les trouve plus&nbsp;:
+   placez-le au-dessus du `has_many`, ou écrivez `prepend: true`. Le
+   `dependent: :destroy` d’un `delegated_type` s’exécute après le DELETE de la
+   ligne elle-même.
+5. **Un formulaire imbriqué peut déplacer un enfant**&nbsp;: une entrée de
+   `comments_attributes` avec un `id` et un `article_id` déplace le commentaire
+   vers cet article, alors que la clé était ignorée. Retirez `article_id` de la
+   liste `permit` de l’entrée.
+
+Ceux-ci changent ce qui est lu&nbsp;:
+
+<!-- list: points -->
+- **Un through répète un enregistrement** pour chaque ligne intermédiaire qui y
+  mène, dans les lignes, `size`, `count`, les id et `includes`. Il répondait
+  chacun une seule fois. Écrivez `post.tags.distinct`, ou
+  `has_many :tags, -> { distinct }, through: :taggings`, là où deux lignes
+  intermédiaires peuvent mener au même enregistrement.
+- **Un through sans ordre arrive dans l’ordre où la base trouve les lignes
+  intermédiaires**, et non par id, et de même ce que charge `includes`. Écrivez
+  `order(:id)` là où l’ordre ou `limit` compte.
+- **Le texte SQL sur un through nomme ses tables.**
+  `post.tags.where("created_at > ?", day)` lève «&nbsp;ambiguous column
+  name&nbsp;» quand les deux tables ont la colonne&nbsp;: écrivez
+  `tags.created_at`, aussi dans un scope de Tag. `cybertrain check` le signale
+  sous le nom `query-ambiguous-column`. Les conditions en Hash et
+  `order(:created_at)` ne demandent rien.
+- **Une table intermédiaire est déjà jointe.** `post.tags.joins(:taggings)` et
+  `Post.joins(:tags, :taggings)` lèvent «&nbsp;already in the query&nbsp;», de
+  même que `left_joins`, `eager_load` et `where.missing` à côté du
+  through&nbsp;: retirez `:taggings`. Les conditions peuvent nommer sa table.
+  `joins(taggings: :tag)` à côté de `joins(:tags)` lève aussi une erreur&nbsp;:
+  gardez l’un des deux.
+- **`Tag.where(...).or(post.tags)` lève une erreur**&nbsp;: `post.tags` fait
+  une jointure, et pas la première relation. Écrivez
+  `Tag.where(...).or(Tag.where(id: post.tag_ids))`. Dans l’autre sens,
+  `post.tags.or(...)` ne répond que des tags du billet.
+- **Un enfant construit est dans la liste.** Après `article.comments.build`,
+  `article.comments` donne le nouveau commentaire à la suite de ceux qui sont
+  enregistrés, `size` le compte, et `article.save` l’enregistre&nbsp;; s’il est
+  invalide, `save` répond false («&nbsp;Comments is invalid&nbsp;»).
+  `find_or_initialize_by` et `first_or_initialize` sur `article.comments` font
+  de même avec un nouveau commentaire. Pour le formulaire vide d’une page,
+  écrivez `Comment.new(article: article)`.
+- **Le JSON d’une liste montre ses enfants non enregistrés**, avec `"id": 0` là où
+  Rails a `null`&nbsp;: `render json: article.comments` après un `create` qui a
+  échoué. Écrivez `article.comments.select(&:persisted?)` pour ceux qui sont
+  enregistrés.
+- `fields_for :comments` donne les commentaires enregistrés et les nouveaux,
+  pas seulement ceux qui ont été affectés.
+
+Et ceux-ci changent ce qui est enregistré&nbsp;:
+
+<!-- list: points -->
+- **Un parent non enregistré l’est avec l’enfant**&nbsp;:
+  `Comment.new(article: Article.new)` a la clé nil, pas 0, et `save` écrit les
+  deux. Un parent invalide lui fait répondre false.
+- **Un id que vous donnez est gardé**&nbsp;: `Comment.create(id: 77)` et
+  `new(id: 5).save` le stockent, là où ils l’écartaient. Retirez `id` des
+  attributs copiés d’un autre enregistrement.
+- **Un id sans ligne lève** `Cybertrain::RecordNotFound` dans `tag_ids=`, qui
+  écrivait une ligne intermédiaire ne menant nulle part. `"0"` et un texte qui
+  n’est pas un nombre aussi, qui étaient écartés. Rien n’est alors écrit. Un id
+  seul, `tag_ids: "3"`, est une liste d’un élément&nbsp;; il vidait l’association.
+- **`update(title: "", tag_ids: [...])` qui répond false ne change aucun
+  tagging.** Les id étaient écrits avant la validation.
+- **Votre propre `tag_ids=` ou `comments_attributes=`, et celui d’une colonne,
+  sont appelés** par `new`, `create` et `update`, qui les contournaient.
+  Cherchez `def ..=` dans app/models et vérifiez qu’il fait toujours ce qu’il
+  doit.
+- **`create`, `<<` et `delete` sur un through qui ne fait que lire lèvent une
+  erreur** avant tout enregistrement.
+- `save!` lève `Cybertrain::RecordInvalid` quand un callback arrête un enfant
+  imbriqué&nbsp;; c’était `RecordNotSaved`.
+- `update_only: true` avec un `_destroy` vrai et sans id détruit l’enfant
+  actuel.
+- **Un enfant tient son parent**&nbsp;: un callback qui modifie
+  `comment.article` modifie l’objet que vous tenez. Si celui-ci a été chargé
+  par un `select` sans la colonne du compteur, créer un commentaire lève
+  `Cybertrain::MissingAttributeError`&nbsp;: ajoutez la colonne au `select`.
+- Un compteur à NULL compte à partir de 0, un décompte fait avancer le
+  `lock_version` du parent, et les enfants qui partent avec leur parent ne le
+  décrémentent plus.
+- **Un enregistrement détruit n’est pas nouveau**&nbsp;: `new_record?` répond
+  false, `destroyed?` true, et `save` répond false, là où il insérait de
+  nouveau la ligne. Pour garder une copie, enregistrez `record.dup`. `<<` avec
+  un tel enregistrement lève `FrozenError`.
+- **Un enregistrement créé dans une transaction annulée redevient nouveau**, aussi
+  dans un modèle sans callbacks. Il gardait son id, et le `save` suivant ne
+  mettait à jour aucune ligne. Un enregistrement supprimé dans cette transaction
+  est de nouveau sauvegardé, et `save` met à jour sa ligne.
+- Un enregistrement sauvegardé dans une `transaction(requires_new: true)`
+  annulée redevient nouveau et reçoit `after_rollback`&nbsp;; il recevait
+  `after_commit` au commit de la transaction externe.
+- **L’enfant `has_one` qu’un formulaire imbriqué remplace suit `dependent:`.** Sa
+  clé passait à NULL, ou il était supprimé quand la clé n’accepte pas NULL. Sans
+  `dependent:`, l’enregistrement lève maintenant `Cybertrain::RecordNotSaved` dans
+  ce cas, et quand le `belongs_to` de l’enfant est obligatoire&nbsp;: écrivez
+  `dependent: :destroy`, ou `optional: true` sur le `belongs_to`.
+- `tag_ids=` écrit une ligne intermédiaire chaque fois qu’un id est donné&nbsp;; il
+  écartait les répétitions.
+
+gen refuse maintenant un scope nommé `append`, `push`, `concat`, `clear` ou
+`replace`&nbsp;: renommez-le. Un test qui charge `gen/models` sans `app/models`
+n’a pas de `dependent:`&nbsp;: faites un require du fichier du modèle. Dans le
+journal SQL, la jointure de la table intermédiaire d’un through porte un
+commentaire avec les deux noms (`/*Post#tags:taggings*/`).
 
 ### Depuis 0.6.1&nbsp;: déclarations des modèles
 

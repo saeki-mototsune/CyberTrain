@@ -1,10 +1,15 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: d8f2dea903b0bddc41fcfb3a1e271743519744699dc25698e73aa075a1fed1e9
+source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
 ---
 # Ассоциации и наследование
 
-Как модели ссылаются друг на друга: ассоциации, которые даёт внешний ключ, и те, что объявляет модель, ассоциации through и полиморфные, delegated type, кэши счётчиков, предзагрузка через `includes`, вложенные атрибуты и наследование с одной таблицей. Столбцы, запросы и валидации, на которых они строятся, описаны в руководстве [Модели и база данных](models.md).
+Как модели ссылаются друг на друга: ассоциации, которые даёт внешний ключ, и
+те, что объявляет модель, скоупы у них, сохранение родителя вместе с детьми,
+ассоциации through, `has_and_belongs_to_many` и полиморфные, delegated type,
+кэши счётчиков, предзагрузка через `includes`, вложенные атрибуты и
+наследование с одной таблицей. Столбцы, запросы и валидации, на которых они
+строятся, описаны в руководстве [Модели и база данных](models.md).
 
 ## Объявление ассоциаций
 
@@ -28,119 +33,310 @@ end
 
 - `has_many` возвращает relation детей, поэтому цепочки работают:
   `@article.comments.where(approved: true).count`,
-  `@article.comments.find(params[:id])`. Relation отвечает и на
-  методы списка (`map`, `first(3)`,
-  [Записи как список](models.md#the-records-as-a-list)); добавьте `.to_a`, чтобы
-  получить Array. Шаблоны перебирают его как Array.
-- Запись в `has_many`, как в Rails: `@article.comments.build(body: "x")`,
-  `create` и `create!` начинают с ключа статьи (у любого relation — со
-  значений равенств его `where`: `Article.where(draft: true).build`), как и
-  `find_or_create_by` и `first_or_create`;
-  `@article.comments << comment` ставит ключ и сохраняет комментарий;
-  `@article.comments.delete(comment)` уничтожает его при `dependent:
-  :destroy`, удаляет при `:delete_all` и иначе ставит его ключ в NULL;
-  `@article.comment_ids` читает id. В отличие от Rails, `<<` для ещё не
-  сохранённой статьи бросает `ArgumentError` (Rails ждёт её сохранения),
-  `<<` возвращает relation, даже если комментарий невалиден, а `delete`
-  возвращает nil (`docs/design.md` D152).
-- `has_one` читает одного ребёнка (первого по id, если их несколько), nil,
-  если его нет; он заменяет `has_many`, который дал бы внешний ключ.
-- `belongs_to` читает родителя и хранит его, пока не изменится внешний ключ
-  или не будет `reload`. Он и пишет, как в Rails: `comment.article = article`
-  (и `Comment.new(article: article)`, `create`, `update`) ставит ключ и
-  запоминает запись, а nil очищает ключ; запись другой модели бросает
-  `ArgumentError`. Сначала сохраните родителя: в отличие от Rails, сохранение
-  комментария его не сохраняет, а у несохранённого id равен 0, и с
-  `optional: true` этот 0 попадёт в строку. В атрибутах из запроса текст под
-  именем `article` игнорируется; разрешайте (`permit`) `article_id`.
-  Условия тоже принимают запись: `where(article: article)`, а также Array статей
-  или relation статей ([Условия и поиск](models.md#conditions-and-finders)).
-  `def article=` в файле модели заменяет сгенерированный (`docs/design.md`
-  D230).
-- Объявленный `belongs_to` без `optional: true` делает запись невалидной,
-  пока её ключ nil, пуст или 0 («can't be blank» на `article_id`,
-  сгенерированный `validates_foreign_key :article_id`), так что `save`
+  `@article.comments.find(params[:id])`. Relation отвечает и на методы списка
+  (`map`, `first(3)`, [Записи как список](models.md#the-records-as-a-list));
+  добавьте `.to_a`, чтобы получить Array. Шаблоны перебирают его как Array.
+- `has_one` читает одного ребёнка (первого по id, если их несколько), nil, если
+  его нет; он заменяет `has_many`, который дал бы внешний ключ.
+- `belongs_to` читает родителя и хранит его, пока не изменится внешний ключ или
+  не будет `reload`. `reload_author` читает его заново, а `reset_author`
+  забывает; у `has_one` есть оба метода.
+- Объявленный `belongs_to` без `optional: true` делает запись невалидной, пока
+  у неё нет родителя («can't be blank» на `article_id`), так что `save`
   возвращает false раньше, чем база отвергнет строку. Ассоциации только из
   внешнего ключа валидаций не добавляют.
-- Опции — литералы: `class_name:` (String или Symbol), `foreign_key:`,
-  `dependent:` (`has_many` и `has_one`; для одного DELETE `has_one` принимает
-  и `:delete`, как Rails, и `:delete_all`), `optional:` и `counter_cache:`
-  (`belongs_to`). Объявление может занимать несколько строк и стоять в блоке
-  `with_options`; несуществующая модель, столбец или опция
-  останавливает генератор с указанием файла и строки.
-- Недоступно: лямбда-скоуп у `has_many`
-  (продолжайте цепочку на возвращённом relation), `inverse_of`,
-  `dependent: :restrict_with_error`.
+- Условия принимают запись: `where(article: article)`, а также Array статей или
+  relation статей ([Условия и поиск](models.md#conditions-and-finders)).
+
+Объявление может занимать несколько строк и стоять в блоке `with_options`. Его
+опции — литералы; несуществующая модель, столбец или опция останавливает
+генератор с указанием файла и строки, а опция Rails, которая здесь не
+поддерживается, останавливает его с подсказкой, что написать вместо неё.
+Поддерживаются такие:
+
+| Опция | Где | |
+| --- | --- | --- |
+| `class_name:`, `foreign_key:`, `primary_key:` | у всех трёх | `primary_key:` — целочисленный или строковый столбец, на который ключ ссылается вместо `id` |
+| `dependent:` | у всех трёх | [`dependent:` или `on_delete:`](#dependent-or-on_delete) |
+| `inverse_of:` | у всех трёх | [Стороны держат друг друга](#both-sides-hold-each-other) |
+| `autosave:`, `validate:` | у всех трёх | [Сохранение родителя и его детей](#saving-a-parent-and-its-children) |
+| `through:`, `source:`, `source_type:` | `has_many`, `has_one` | [Ассоциации through](#through-associations) |
+| `as:`, `polymorphic:`, `foreign_type:` | | [Полиморфные ассоциации](#polymorphic-associations) |
+| `optional:`, `required:` | `belongs_to` | |
+| `counter_cache:` | `belongs_to` | [Кэши счётчиков](#counter-caches) |
+| `touch:` | `belongs_to` | [Запись одного столбца](models.md#single-column-writes-counters-and-touch) |
+| `default:` | `belongs_to` | лямбда, которая выполняется перед каждой валидацией, пока родителя нет: `belongs_to :account, default: -> { board.account }` |
+
+### Скоупы у ассоциации
+
+Лямбда после имени сужает или упорядочивает то, что читает ассоциация:
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_many :comments
+  has_many :approved_comments, -> { where(approved: true).order(:created_at) }, class_name: "Comment"
+  has_one :latest_comment, -> { order(created_at: :desc) }, class_name: "Comment"
+  has_many :own_comments, ->(article) { where(author_id: article.author_id) }, class_name: "Comment"
+end
+```
+
+Скоуп действует везде, где используется ассоциация: в читателе, `includes`,
+`joins`, through и `dependent:`. Построенный от неё ребёнок начинает со
+значений равенств скоупа (`article.approved_comments.build.approved` равно
+true). Обязательный `belongs_to` со скоупом валиден, только если скоуп
+показывает родителя. Скоуп, который принимает запись, работает в читателе, а в
+`includes` — с одним запросом на каждую запись; `joins` для него вызывает
+ошибку, как в Rails. Тело пишется так же, как [скоуп
+модели](models.md#conditions-and-finders); `group`, `readonly` и `create_with`
+в нём отклоняются.
+
+### Стороны держат друг друга
+
+Ребёнок, прочитанный от родителя, держит этого родителя, тот же самый объект,
+поэтому `article.comments.each { |c| c.article.title }` отправляет один запрос.
+Другая сторона находится так же, как в Rails: по имени модели или по `as:`,
+если ни одна из двух строк не задаёт `foreign_key:`, `through:` или
+`inverse_of: false`, а у `belongs_to` нет скоупа. В этих случаях назовите
+другую сторону через `inverse_of:`:
+
+```ruby
+class Article < ApplicationRecord
+  has_many :remarks, class_name: "Comment", foreign_key: :article_id, inverse_of: :article
+end
+```
+
+Поэтому колбэк ребёнка, меняющий `comment.article`, меняет объект, который у
+вас в руках, и на нём же видны `counter_cache:` и `touch:`.
+
+## Запись в ассоциации
+
+```ruby
+comment = @article.comments.build(body: "x")   # new, saved with the article
+@article.comments.create(body: "x")            # saved now; create! raises when invalid
+@article.comments << comment                   # saves it with the article's key
+@article.comments = [first, second]            # adds and removes, in one transaction
+@article.comment_ids                           # => [3, 5]
+@article.comment_ids = [3, 7]
+@article.comments.delete(comment)              # by dependent:, see below
+@article.comments.destroy(comment)             # destroys it, whatever dependent: says
+@article.comments.clear                        # all of them, by dependent:
+
+@article.build_cover(url: "a.png")             # has_one: new, saved with the article
+@article.create_cover(url: "a.png")            # saved now; create_cover! raises
+@article.cover = image                         # saved now, the old one goes by dependent:
+
+comment.article = article                      # belongs_to: sets the key; nil clears it
+comment.build_article(title: "New")            # saved with the comment
+```
+
+- `build` начинает с ключа родителя и значений равенств relation, у любого
+  relation (`Article.where(draft: true).build`), как и `create`,
+  `find_or_create_by` и `first_or_create`.
+- `delete`, `delete_all`, `clear` и записи, которых нет среди присвоенных через
+  `=` и `comment_ids=`, следуют `dependent:`. `:destroy` уничтожает их
+  (`delete_all` и `clear` удаляют, без колбэков), `:delete_all` удаляет, а без
+  `dependent:` их ключ становится NULL. Если столбец не допускает NULL,
+  возникает ошибка; о таких `delete`, `delete_all` и `clear` сообщает
+  [`cybertrain check`](check.md), а об `=` и `comment_ids=` — нет. Удаляются
+  или теряют ключ только строки в пределах скоупа ассоциации. `destroy` и
+  `destroy_all` уничтожают всегда.
+- Id, которого нет ни у одной строки, вызывает `Cybertrain::RecordNotFound` до
+  того, как что-либо записано.
+- `=` и `comment_ids=` есть у объявленного `has_many`. У того, что взят только
+  из внешнего ключа, нет ни того, ни другого, а его `delete_all` удаляет
+  строки.
+- `new`, `create` и `update` принимают под именем ассоциации записи. Id, текст или
+  Hash там бросает `ArgumentError`: из запроса разрешайте (`permit`) `article_id`,
+  `comment_ids` или `comments_attributes`.
+- Запись, которой вы дали id, сохраняет его:
+  `Comment.create(id: 77, body: "x")`.
+
+Писатель или читатель, определённый в файле модели, заменяет сгенерированный,
+`super` вызывает сгенерированный, а `new`, `create` и `update` вызывают ваш:
+
+```ruby
+class Article < ApplicationRecord
+  has_many :comments
+
+  def comment_ids=(ids)
+    super(ids.first(100))
+  end
+end
+```
+
+### Сохранение родителя и его детей
+
+`save` пишет и то, что связано с записью, в одной транзакции: сначала нового
+родителя, затем саму запись, затем её новых детей, каждого со своим ключом.
+
+```ruby
+article = Article.new(title: "Hello", comments: [Comment.new(body: "One")])
+article.comments.build(body: "Two")
+article.comments.size   # => 2
+article.save            # one article and two comments, or nothing
+```
+
+- Построенный ребёнок стоит в списке вместе с сохранёнными (`each`, `size`,
+  `any?`), в том числе когда статья уже сохранена. `count`, `pluck` и
+  `comment_ids` спрашивают базу и его не учитывают.
+- Невалидный новый ребёнок делает невалидной и статью («Comments is invalid»).
+- Новые записи сохраняются всегда, изменённые — только с `autosave: true`.
+  Тогда ошибки лежат в `errors[:"comments.body"]`, а `mark_for_destruction`
+  помечает ребёнка, которого уничтожит следующее сохранение. `autosave: false`
+  не сохраняет ни тех, ни других.
+- `@article.changed_for_autosave?` говорит, новая ли запись или изменённая, или
+  таков ребёнок ассоциации с `autosave: true` или вложенными атрибутами.
+
+```ruby
+class Article < ApplicationRecord
+  has_many :comments, autosave: true
+end
+
+comments = article.comments.to_a
+comments.first.body = "Edited"
+comments.last.mark_for_destruction
+article.save                         # one UPDATE, one DELETE
+```
+
+Когда транзакция откатывается, новые записи снова становятся новыми.
+Сохранение, которое остановило правило, оставляет присвоенный список, так что
+форма может показать его снова.
 
 ## Ассоциации through
 
 ```ruby
 # app/models/post.rb
 class Post < ApplicationRecord
-  has_many :taggings
-  has_many :tags, through: :taggings
-  has_many :labels, through: :taggings, source: :tag
   belongs_to :author
+  has_many :taggings, dependent: :destroy
+  has_many :tags, through: :taggings
+  has_many :labels, -> { order(:name) }, through: :taggings, source: :tag
   has_many :co_posts, through: :author, source: :posts
+end
+
+# app/models/author.rb
+class Author < ApplicationRecord
+  has_many :posts
+  has_many :tags, through: :posts     # through a through
+  has_one :profile
 end
 ```
 
-`through:` называет другую ассоциацию той же модели (`has_many`, `has_one`
-или `belongs_to`, объявленную или взятую из внешнего ключа), и читатель
-отвечает записями, к которым ведёт ассоциация той модели: её называет
-`source:`, иначе это единственное или множественное число имени читателя
-(`tag` или `tags` у Tagging). Читатель — один relation над целевой
-таблицей с подзапросом (`tags.id IN (SELECT tag_id FROM taggings WHERE
-post_id = ?)`), так что он продолжает цепочку, как любой другой
-(`@post.tags.where(name: "ruby").order(:name)`, `.count`), и отвечает
-каждым тегом один раз, даже когда к нему ведут два tagging; Rails, который
-делает JOIN, повторил бы его. `includes(:tags)` загружает промежуточные
-строки, а затем целевые записи: ещё два запроса. Только один уровень: ни
-ассоциация, через которую идёт путь, ни её source не могут быть through.
-Опций `dependent:`, `class_name:` и `foreign_key:` нет (ключ и класс берутся
-из двух ассоциаций).
+`through:` называет другую ассоциацию той же модели, объявленную или взятую из
+внешнего ключа, и читатель отвечает записями, к которым ведёт ассоциация той
+модели: её называет `source:`, иначе это единственное или множественное число
+имени читателя (`tag` или `tags` у Tagging). Любая из двух сама может быть
+through. `source_type: "Post"` выбирает одну модель полиморфного source.
 
-`has_many` через `has_many` к промежуточной модели, чей source — её
-`belongs_to` (`belongs_to :tag` у Tagging выше), ещё и пишет, как в Rails:
+Читатель соединяет таблицы на пути, как в Rails:
+
+- запись приходит по разу на каждую ведущую к ней промежуточную строку. Чтобы
+  получить каждую один раз, напишите `distinct`: `author.tags.distinct` или
+  `has_many :tags, -> { distinct }, through: :posts`;
+- столбцы промежуточных таблиц можно использовать в условиях, в порядке и в
+  `pluck`: `post.tags.order("taggings.created_at")`,
+  `post.tags.where(taggings: { featured: true })`;
+- столбец, который есть у двух таблиц, в тексте SQL пишется вместе с таблицей:
+  `where("tags.created_at > ?", time)`. Имя без таблицы база считает
+  неоднозначным, и [`cybertrain check`](check.md) сообщает о нём. Условия в
+  виде Hash и `order(:created_at)` относятся к целевой таблице.
+
+`includes(:tags)` загружает их одним запросом. Не соединяйте промежуточную
+таблицу ещё раз: `post.tags.joins(:taggings)` и `Post.joins(:tags, :taggings)`
+вызывают ошибку. Уберите `:taggings`: условия всё равно могут называть его
+таблицу.
+
+`has_many` через `has_many`, чей source — `belongs_to` промежуточной модели
+(`belongs_to :tag` у Tagging выше), ещё и пишет:
 
 ```ruby
-@post.tag_ids                  # [3, 5]
+@post.tag_ids                  # => [3, 5]
 @post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags = [ruby, rails]
 @post.tags << tag              # saves a new tag, creates its tagging
-@post.tags.delete(tag)         # deletes the tagging; the tag stays
 @post.tags.create(name: "ruby")
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.clear               # deletes every tagging of the post
 ```
 
 `tag_ids=` принимает Integer или String и отбрасывает пустые, так что
 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` с
 `permit(tag_ids: [])` сохраняет отмеченные теги через `Post.new(post_params)`
-или `update`. Для сохранённого поста `tag_ids=` и `<<` пишут сразу (`tag_ids=` в
-одной транзакции); для нового — ждут его сохранения, внутри его транзакции.
-Промежуточные строки удаляются одним DELETE (без колбэков, как по умолчанию
-в Rails для through) и создаются `save!` промежуточной модели (колбэки
-выполняются).
+или `update`; если `update` ответил false, ни один tagging не изменился. Id,
+которого нет ни у одной записи, `"0"` и текст, который не число, вызывают
+`Cybertrain::RecordNotFound`. Для
+сохранённого поста строки выше пишут сразу, для нового — ждут его сохранения.
+Промежуточные строки создаются `save!` промежуточной модели (колбэки
+выполняются) и удаляются одним DELETE (без колбэков, как по умолчанию в Rails
+для through), а с `destroy` и `destroy_all` уничтожаются по одной. Сами теги
+остаются.
 
 `has_one :author_profile, through: :author, source: :profile` так же читает
-одну запись (первую из through-relation, nil, если её нет), а `includes`
-предзагружает её теми же двумя запросами; она не пишет.
+одну запись, nil, если её нет; она не пишет.
 
-В отличие от Rails: нет `tags=` (записей), `clear`, `destroy(record)` и
-`replace`; `build` у through строит цель без tagging; through через
-`belongs_to` или к source-`has_many` только читает (`docs/design.md` D152).
+## `has_and_belongs_to_many`
+
+Две модели, которые соединяет таблица, без модели для этой таблицы:
+
+```ruby
+# db/schema.rb
+create_table "posts_tags", id: false do |t|
+  t.references :post, foreign_key: true
+  t.references :tag, foreign_key: true
+end
+
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_and_belongs_to_many :tags
+end
+
+# app/models/tag.rb
+class Tag < ApplicationRecord
+  has_and_belongs_to_many :posts
+end
+```
+
+Он читает и пишет так же, как through (`post.tags << tag`, `tag_ids=`,
+`includes`, `joins`), со строкой таблицы соединения на каждую пару. Имя таблицы
+— как в Rails: имена обеих таблиц по алфавиту. Принимаются `join_table:`,
+`foreign_key:`, `association_foreign_key:`, `class_name:` и скоуп. Строки
+соединения уходят, когда запись уничтожается, поэтому `dependent:` нет. Если
+таблице соединения нужен свой столбец или колбэк, дайте ей модель и напишите
+`has_many ..., through:`.
 
 ## `dependent:` или `on_delete:`
 
-`dependent:` выполняется внутри `destroy`, до DELETE родителя и в той же
-транзакции: `:destroy` загружает каждого ребёнка и уничтожает его (его
-колбэки и его собственный `dependent:` выполняются; ребёнок, чей `before_destroy`
-делает `throw :abort`, сохраняет и родителя, а `destroy` отвечает false), `:delete_all` выполняет
-один DELETE, `:nullify` — один UPDATE, ставящий ключ в NULL. `on_delete:` у
-внешнего ключа ([Индексы и внешние ключи](models.md#indexes-and-foreign-keys))
-поручает это SQLite, кто бы ни удалял строку. Используйте
-`dependent: :destroy`, когда у детей есть колбэки, счётчики или свои дети;
-используйте `on_delete: :cascade` ради скорости и когда в базу пишут другие
-программы. Без того и другого внешний ключ не даёт удалить родителя, у
-которого ещё есть дети.
+`dependent:` говорит, что `destroy` делает с детьми в той же транзакции:
+
+| | |
+| --- | --- |
+| `:destroy` | загружает каждого ребёнка и уничтожает его: выполняются его колбэки и его собственный `dependent:`. Ребёнок, чей `before_destroy` делает `throw :abort`, сохраняет и родителя, а `destroy` отвечает false |
+| `:delete_all` | один DELETE, без колбэков (у `has_one` — `:delete`) |
+| `:nullify` | один UPDATE, ставящий ключ в NULL |
+| `:restrict_with_error` | пока есть дети, `destroy` отвечает false, с ошибкой на `base` |
+| `:restrict_with_exception` | пока есть дети, `destroy` вызывает `Cybertrain::DeleteRestrictionError` |
+
+У `belongs_to` `:destroy` и `:delete` удаляют родителя, после собственного
+DELETE записи. `has_one` действует на ту одну запись, которой отвечает его
+читатель.
+
+Как в Rails, дети уходят на строке ассоциации, среди колбэков `before_destroy`.
+Колбэк, который читает детей, стоит выше этой строки или берёт `prepend: true`:
+
+```ruby
+class Article < ApplicationRecord
+  before_destroy { Audit.create(body: "#{comments.count} comments") }
+  has_many :comments, dependent: :destroy
+end
+```
+
+`on_delete:` у внешнего ключа ([Индексы и внешние
+ключи](models.md#indexes-and-foreign-keys)) поручает это базе, кто бы ни удалял
+строку. Используйте `dependent: :destroy`, когда у детей есть колбэки, счётчики
+или свои дети; используйте `on_delete: :cascade` ради скорости и когда в базу
+пишут другие программы. Без того и другого внешний ключ не даёт удалить
+родителя, у которого ещё есть дети.
 
 ## Кэши счётчиков
 
@@ -149,9 +345,10 @@ post_id = ?)`), так что он продолжает цепочку, как �
 уничтожения и обе стороны, когда ребёнок переходит к другому родителю, каждое
 изменение — в собственной транзакции ребёнка. Столбец должен существовать
 (целое число с `default: "0"`). Собственный `save` родителя оставляет его вне
-своего UPDATE, поскольку его копия может устареть. Родитель, уничтожаемый с
-`dependent: :destroy`, перед исчезновением уменьшает себя по разу на каждого
-ребёнка, что безвредно.
+своего UPDATE, поскольку его копия может устареть. Родитель, которого держит
+ребёнок ([Стороны держат друг друга](#both-sides-hold-each-other)), сразу
+показывает новое число. Дети, уходящие вместе с родителем, счётчик не
+уменьшают.
 
 ## Полиморфные ассоциации
 
@@ -200,8 +397,8 @@ Comment.includes(:commentable).to_a  # one query per type found
   `remove_reference ..., polymorphic: true` удаляет индекс и оба столбца.
 - Столбец типа хранит имя класса родителя, как его хранит Rails (`"Post"`).
   Писатель `comment.commentable = post` (и `Comment.new(commentable: post)`)
-  заполняет оба столбца, а nil очищает их. Сначала сохраните родителя: у
-  несохранённого id равен 0.
+  заполняет оба столбца, а nil очищает их; несохранённый родитель сохраняется
+  вместе с комментарием.
 - Читатель возвращает запись одной из моделей, объявивших для Comment
   `has_many` или `has_one ..., as: :commentable`, или nil, пока тип пуст или
   строки нет, и поднимает `ArgumentError` для любого другого типа. Под
@@ -216,11 +413,10 @@ Comment.includes(:commentable).to_a  # one query per type found
   ключ — id этой записи; `dependent:` действует только на них (`:nullify`
   ставит NULL в оба столбца, так что оба должны допускать NULL). `includes`
   предзагружает любую сторону.
-- Недоступно: `class_name:`, `foreign_key:`, `foreign_type:` или
-  `counter_cache:` вместе с `polymorphic: true`, `foreign_key:` вместе с
-  `as:`, имена классов с пространством имён в столбце типа (`Admin::Post`)
-  и метка родителя в фикстуре (`commentable: one (Post)`; заполните два
-  столбца).
+- Недоступно: `class_name:`, `primary_key:`, `counter_cache:`, `touch:` или
+  скоуп вместе с `polymorphic: true`, имена классов с пространством имён в
+  столбце типа (`Admin::Post`) и метка родителя в фикстуре
+  (`commentable: one (Post)`; заполните два столбца).
 
 ## Делегированные типы
 
@@ -259,9 +455,9 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 - Столбцы, писатель, читатель и `includes` — те же, что у полиморфного
   `belongs_to` (выше); читатель возвращает модели из `types:`, которым не
   нужны собственные `has_many` / `has_one ..., as:`.
-- `types:` — это `%w[]` или Array строковых литералов. `dependent:
-  :destroy` удаляет вместе с записью ту, на которую она указывает;
-  `optional: true` разрешает пустые столбцы.
+- `types:` — это `%w[]` или Array строковых литералов. `dependent: :destroy`
+  уничтожает после записи ту, на которую она указывает; `optional: true`
+  разрешает пустые столбцы.
 - `<name>_name` — имя типа в snake_case, `""`, пока тип пуст. Метод или
   scope, который он определил бы и который у модели уже есть (столбец
   `message`, scope `messages`), останавливает генератор.
@@ -280,22 +476,21 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)` (и `preload`, который загружает так же) выполняет ещё один запрос на
-ассоциацию при загрузке записей (`Comment.where(article_id: ids)` для
-`has_many` или `has_one`, родителей по id для `belongs_to`; два для
+`includes(*names)` (и `preload`, который загружает так же) выполняет ещё один
+запрос на ассоциацию при загрузке записей (`Comment.where(article_id: ids)` для
+`has_many` или `has_one`, родителей по id для `belongs_to`; одно соединение для
 [ассоциации through](#through-associations)), так что цикл по
 `article.comments` или `comment.article` своих запросов не выполняет. Запись
 без детей получает пустой список, а отсутствующий родитель — nil, без
 дальнейших запросов. `first`, `last`, `find`, `find_by` и `find_by!`
-предзагружают для загруженной ими записи, а `find_each` — для каждой пачки.
-У предзагруженного `has_many` `to_a`, `each`, `first`,
-`last`, `size` и `empty?` отвечают из памяти (дети в порядке id), как и
-`map`, `select { }` и другие методы списка и `pluck` обычных столбцов. `count`, `ids`,
-`exists?` и `sum(:stars)` по-прежнему обращаются к базе. Обращается к ней и relation,
-которым отвечает метод цепочки (`where`, `order`, ...); сам `article.comments` свои записи
-сохраняет. У
-предзагруженного ребёнка не выставлен родитель (`comment.article` читает
-его; или предзагрузите и его, как ниже).
+предзагружают для загруженной ими записи, а `find_each` — для каждой пачки. У
+предзагруженного `has_many` `to_a`, `each`, `first`, `last`, `size` и `empty?`
+отвечают из памяти (дети в порядке id или в порядке самой ассоциации), как и
+`map`, `select { }` и другие методы списка и `pluck` обычных столбцов. `count`,
+`ids`, `exists?` и `sum(:stars)` по-прежнему обращаются к базе. Обращается к
+ней и relation, которым отвечает метод цепочки (`where`, `order`, ...); сам
+`article.comments` свои записи сохраняет. Предзагруженный ребёнок держит своего
+родителя, поэтому `comment.article` запросов не выполняет.
 
 `preload` и `includes` различаются в вычислениях, как в Rails, где `includes` тогда
 соединяет таблицу: `Article.includes(:comments).pluck(:id)` вызывает ошибку, а
@@ -321,17 +516,16 @@ Comment.preload(article: { author: :profile })             # четыре
 
 Каждый уровень добавляет один запрос, сколько бы записей ни было выше (по
 одному на порцию id, если id на уровне больше, чем SQLite связывает в одном
-операторе):
-комментарии всех статей, затем авторы всех этих комментариев. Уровень, где
-нечего загружать (нет комментариев или все родители nil), запросов не
-выполняет. Второй `includes` в цепочке добавляется к первому. Имя,
-которое не является ассоциацией модели на этом уровне, вызывает
-`ArgumentError` (`unknown association nope for Comment`) при вызове
-`includes`, до любого запроса; проверка выполняется во время работы, а не
-генератором (`docs/design.md` D95). Под полиморфным `belongs_to` каждый тип
-родителя добавляет один запрос, и путь должен быть ассоциацией каждого типа,
-названного объявлениями `as:`. [Ассоциация through](#through-associations)
-вкладывается как любая другая, по два запроса на её уровень.
+операторе): комментарии всех статей, затем авторы всех этих комментариев.
+Уровень, где нечего загружать (нет комментариев или все родители nil), запросов
+не выполняет. Второй `includes` в цепочке добавляется к первому. Имя, которое
+не является ассоциацией модели на этом уровне, вызывает `ArgumentError`
+(`unknown association nope for Comment`) при вызове `includes`, до любого
+запроса; проверка выполняется во время работы, а не генератором
+(`docs/design.md` D95). Под полиморфным `belongs_to` каждый тип родителя
+добавляет один запрос, и путь должен быть ассоциацией каждого типа, названного
+объявлениями `as:`. [Ассоциация through](#through-associations) вкладывается
+как любая другая.
 
 ## Вложенные атрибуты
 
@@ -364,11 +558,11 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` и `post.update(post_params)` принимают `comments_attributes` в том виде, в каком их отправляет форма (`{"0" => {...}, "1" => {...}}`, в порядке ключей), или как Array из Hash. Элемент без `id` создаёт новый комментарий; элемент с `id` обновляет этот комментарий, который должен принадлежать этому посту (иначе `Cybertrain::RecordNotFound`: `Couldn't find Comment with ID=7 for Post with ID=3`); при `allow_destroy: true` истинный `_destroy` удаляет его. `reject_if: :all_blank` пропускает новый элемент, все значения которого пусты. `valid?` поста проверяет дочерние записи и копирует их ошибки как `comments.body` (полное сообщение `Comments body can't be blank`); `save` записывает пост и дочерние записи в одной транзакции, ставит ключ каждой дочерней записи равным id поста, а при сбое оставляет новый пост новым. В правилах и колбэках дочерней записи `post` — это сохраняемый пост с его новыми значениями. Если `before_destroy` останавливает удаление комментария с пометкой `_destroy`, сохранение выбрасывает `Cybertrain::RecordNotDestroyed` и ничего не записывает; для дочерней записи `has_one` это пропускается, и она остаётся, как в Rails. Для `has_one` новый элемент заменяет текущую дочернюю запись: её ключ становится NULL, если столбец это допускает, иначе она удаляется; `update_only: true` вместо этого обновляет текущую запись на месте.
+`Post.new(post_params)` и `post.update(post_params)` принимают `comments_attributes` в том виде, в каком их отправляет форма (`{"0" => {...}, "1" => {...}}`, в порядке ключей), или как Array из Hash. Элемент без `id` создаёт новый комментарий; элемент с `id` обновляет этот комментарий, который должен принадлежать этому посту (иначе `Cybertrain::RecordNotFound`: `Couldn't find Comment with ID=7 for Post with ID=3`); при `allow_destroy: true` истинный `_destroy` удаляет его. `reject_if: :all_blank` пропускает новый элемент, все значения которого пусты. `valid?` поста проверяет дочерние записи и копирует их ошибки как `comments.body` (полное сообщение `Comments body can't be blank`); `save` записывает пост и дочерние записи в одной транзакции, ставит ключ каждой дочерней записи равным id поста, а при сбое оставляет новый пост новым. В правилах и колбэках дочерней записи `post` — это сохраняемый пост с его новыми значениями. Если `before_destroy` останавливает удаление комментария с пометкой `_destroy`, сохранение выбрасывает `Cybertrain::RecordNotDestroyed` и ничего не записывает; для дочерней записи `has_one` это пропускается, и она остаётся, как в Rails. Для `has_one` новый элемент заменяет текущую дочернюю запись при сохранении поста; `update_only: true` вместо этого обновляет текущую запись на месте. С заменённой поступают по `dependent:` у `has_one`, как при `post.cover = cover`; без него её ключ становится NULL, а если столбец не допускает NULL или `belongs_to` дочерней записи обязателен, сохранение выбрасывает `Cybertrain::RecordNotSaved`. Ваш собственный `comments_attributes=` вызывается, а его `super` — сгенерированный.
 
 `permit` принимает нумерованную форму, проверяя каждый элемент по данному списку. `f.fields_for :comments` повторяет свой блок для каждого комментария (присваиваемых, иначе сохранённых; или записей, переданных вторым аргументом), называет поля `post[comments_attributes][0][body]` и добавляет скрытое поле `id` для сохранённого.
 
-Отличия от Rails: генератор отказывает `belongs_to` и through-ассоциациям; `reject_if:` принимает только `:all_blank` (без lambda или имени метода), `limit:` нет; обнулить или удалить заменённую запись `has_one`, решает столбец ключа, а не `dependent:`; `marked_for_destruction?` нет (`docs/design.md` D151).
+Недоступно: вложенные атрибуты у `belongs_to` или through, `reject_if:`, кроме `:all_blank`, и `limit:`.
 
 ## Наследование с одной таблицей
 
@@ -437,3 +631,28 @@ user.can_moderate? if user.is_a?(Admin)
 - Недоступно: другой столбец вместо `type` (`inheritance_column`),
   `becomes`, `sti_name` и ассоциация к подклассу (`has_many :admins`; используйте scope модели
   таблицы). Класс со своей таблицей не может быть подклассом другой модели.
+
+## Отличия от Rails
+
+Что читается или пишется иначе, помимо того, что в разделах выше названо
+недоступным (причины — в `docs/design.md` D273):
+
+- Ассоциация не хранит записей, если их не загрузил `includes`: каждое чтение
+  снова делает запрос, и `reload` у неё нет. С `autosave: true` или вложенными
+  атрибутами прочитанные объекты сохраняются.
+- `delete` отвечает nil, а `<<` — relation, в том числе когда запись невалидна.
+- `pluck` и `comment_ids` не учитывают построенных и ещё не сохранённых детей.
+  Rails учитывает их, когда список уже загружен.
+- Невалидный новый ребёнок `has_one`, невалидный новый родитель и невалидный
+  ребёнок `has_many` с `validate: false` заставляют `save` ответить false.
+  Rails сохраняет запись, а другую молча отбрасывает.
+- У ассоциации нет `new`: пишите `build`. Он и `create` принимают один Hash, а
+  не их список: `list.each { |attributes| post.comments.build(attributes) }`.
+- `eager_load`, `joins` и `where.missing` не дают второго имени таблице,
+  которая уже есть в запросе: ассоциация модели с самой собой вызывает там
+  ошибку, но работает в читателе и в `includes`.
+- `inverse_of:` у `belongs_to` не действует, если у названной ассоциации другой
+  ключ. Rails всё равно помещает запись в эту ассоциацию, поэтому сохранение
+  родителя сохраняет и её.
+- `:destroy_async`, `strict_loading:`, `query_constraints:`, колбэки ассоциации
+  (`before_add:`) и блок с методами после неё отклоняются.

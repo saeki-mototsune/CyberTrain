@@ -114,24 +114,23 @@ test "nil is NULL in a nullable key and 0 in a NOT NULL one, which is then inval
   assert_equal ["Article can't be blank"], c.errors.full_messages
 end
 
-test "an unsaved record stores 0: there is no autosave" do
+test "an unsaved record is saved first, and gives the key then" do
   a = Article.new(title: "new")
   c = Comment.new(article: a)
   assert_equal 0, c.article_id
   assert_equal "new", c.article.title
-  refute c.save
-  a.save!
-  c.article = a
   assert c.save
+  assert a.persisted?
+  assert_equal a.id, Comment.find(c.id).article_id
 end
 
 test "a record of another model raises, and changes nothing" do
   a = article("one")
   c = Comment.new(article: a)
   msg = assert_raises("ArgumentError") { c.article = user("ann") }
-  assert_equal "article= takes Article (or nil)", msg
+  assert_equal "article= takes Article (or nil); give a key as article_id:", msg
   msg = assert_raises("ArgumentError") { Comment.new(author: a) }
-  assert_equal "author= takes User (or nil)", msg
+  assert_equal "author= takes User (or nil); give a key as writer_id:", msg
   assert_raises("ArgumentError") { c.article = "1" }
   assert_equal a.id, c.article_id
   assert_equal "one", c.article.title
@@ -225,18 +224,21 @@ test "includes fills a string key's cache: the reader does not ask again" do
   assert_equal "renamed", Comment.find(c.id).sponsor.name
 end
 
-test "an unsaved record on an optional association is saved as 0" do
+test "an unsaved record on an optional association has no key until it is saved" do
   c = Comment.new(article: article("one"), author: User.new(name: "new"))
+  assert_nil c.writer_id
   assert c.save
-  assert_equal 0, Comment.find(c.id).writer_id
+  assert_equal "new", User.find(Comment.find(c.id).writer_id.to_i).name
 end
 
-test "a required key in a string column refuses an unsaved record's id" do
+test "a required key in a string column is that of the record saved before" do
   n = Note.new(article: article("one"), owner: User.new(name: "new"))
-  assert_equal "0", n.owner_id
-  refute n.save
-  assert_equal ["Owner can't be blank"], n.errors.full_messages
+  assert_equal "", n.owner_id.to_s
+  assert n.save
+  assert_equal "new", User.find(n.owner_id.to_i).name
+  assert_equal n.owner.id.to_s, Note.find(n.id).owner_id
   assert n.update(owner: user("ann"))
+  refute Note.new(article: article("one")).save
 end
 
 test "a counter cache follows the record written" do
@@ -261,19 +263,19 @@ test "a record loaded without the key takes the write, and saves it" do
   assert_equal b.id, Comment.find(c.id).article_id
 end
 
-test "what a request can send under the name is ignored" do
+test "what a request can send under the name raises, and changes nothing" do
   a = article("one")
   c = Comment.create(article: a, body: "b")
   params = Cybertrain::Query.parse("comment[article]=2&comment[body]=new&comment[parent][id]=1&comment[author][]=3")
   given = params.require(:comment).permit(:article, :body, parent: [:id], author: [])
   assert_equal ["article", "author", "body", "parent"], given.keys.sort
-  assert c.update(given)
-  assert_equal "new", c.body
-  assert_equal a.id, c.article_id
-  assert_equal "one", c.article.title
-  assert c.parent_id.nil?
-  assert c.writer_id.nil?
-  assert_equal 0, Comment.new(article: 7).article_id
+  words = "article= takes Article (or nil); give a key as article_id:"
+  assert_equal words, assert_raises("ArgumentError") { c.update(given) }
+  assert_raises("ArgumentError") { c.update(parent: given["parent"]) }
+  assert_raises("ArgumentError") { c.update(author: given["author"]) }
+  assert_equal words, assert_raises("ArgumentError") { Comment.new(article: 7) }
+  held = Comment.find(c.id)
+  assert_equal [a.id, "b", true, true], [held.article_id, held.body, held.parent_id.nil?, held.writer_id.nil?]
 end
 
 test "a blank date part under a permitted name is nil, which clears the key" do

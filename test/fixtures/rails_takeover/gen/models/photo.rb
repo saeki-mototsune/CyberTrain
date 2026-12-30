@@ -78,10 +78,13 @@ class PhotoRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -93,6 +96,7 @@ class PhotoRelation < Cybertrain::Relation
           key = found[j].commentable_id
           list = groups[key]
           unless list.nil?
+            found[j].commentable_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -106,16 +110,22 @@ class PhotoRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "commentable", "comments")
+      PhotoRelation.new("photos").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "commentable")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     when :mentions
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -127,6 +137,7 @@ class PhotoRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].subject_id)
           list = groups[key]
           unless list.nil?
+            found[j].subject_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -140,6 +151,9 @@ class PhotoRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("mentions")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "subject", "mentions")
+      PhotoRelation.new("photos").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "subject")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -181,6 +195,9 @@ class Photo < Cybertrain::Model
     require_attribute!("updated_at")
     @updated_at
   end
+
+  association_link__assoc("comments", :many, "commentable_id", back: "commentable", null: false, type: "commentable_type", type_value: "Photo")
+  association_link__assoc("mentions", :many, "subject_id", back: "subject", type: "subject_type", type_value: "Photo")
 
   def initialize(attrs = {})
     super()
@@ -256,6 +273,10 @@ class Photo < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :comments then self.comments = value
+    when :mentions then self.mentions = value
+    when :comment_ids then self.comment_ids = value
+    when :mention_ids then self.mention_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -464,6 +485,7 @@ class Photo < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(commentable_type: "Photo", commentable_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("commentable")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -477,6 +499,7 @@ class Photo < Cybertrain::Model
   def mentions
     rel = CommentRelation.new("comments").where(subject_type: "Photo", subject_id: @id)
     rel.association_owner!(self, "mentions", false)
+    rel.association_inverse!("subject")
     return rel if @mentions_preloaded.nil?
 
     rel.preloaded(@mentions_preloaded)
@@ -531,18 +554,28 @@ class Photo < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace_ids__assoc(value)
+  end
+
   def mention_ids = self.mentions.ids
 
-  def collection_delete__assoc(name, id)
+  def mentions=(records)
+    self.mentions.replace(records)
+  end
+
+  def mention_ids=(value)
+    self.mentions.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(commentable_type: "Photo", commentable_id: @id).where(id: id).update_all(commentable_id: nil, commentable_type: nil)
-      @comments_preloaded = nil
-    when "mentions"
-      CommentRelation.new("comments").where(subject_type: "Photo", subject_id: @id).where(id: id).update_all(subject_id: nil, subject_type: nil)
-      @mentions_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
+    when "mentions" then @mentions_preloaded = nil
     end
     nil
   end

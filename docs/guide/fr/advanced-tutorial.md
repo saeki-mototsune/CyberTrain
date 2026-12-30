@@ -1,5 +1,5 @@
 ---
-source_sha256: ced9a590149b84c433af6c7e8cec7f533990c12a0f2da4f44a372d40ec5b7a2c
+source_sha256: cfffdd7328dcffaf72259f6fbd7dde6543d4c4f5931fcb434cade4068323ee13
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -215,8 +215,7 @@ posté&nbsp;; `destroy` dit aux autres pages de retirer l’élément&nbsp;:
 
 ```ruby app/controllers/comments_controller.rb (extrait)
   def create
-    @comment = Comment.new(comment_params)
-    @comment.article_id = @article.id
+    @comment = @article.comments.build(comment_params)
     unless @comment.save
       flash[:alert] = "Comment could not be saved: #{@comment.errors.full_messages.join(", ")}"
       redirect_to article_path(@article), status: :see_other
@@ -994,9 +993,9 @@ et charge `config/deploy.yml` avec Kamal.
 - Un attribut mal orthographié dans une vue lève une erreur
   (`undefined method 'titel' for Article`)&nbsp;; une colonne qui contient
   `nil` s’affiche vide.
-- Les associations viennent des clés étrangères ou de déclarations,
-  y compris `has_many :through` et `has_one :through` sur un niveau,
-  `belongs_to` polymorphe, les delegated types et l’héritage à table unique.
+- Les associations viennent des clés étrangères ou de déclarations, y compris
+  `has_many :through`, `has_and_belongs_to_many`, `belongs_to` polymorphe, les
+  delegated types et l’héritage à table unique.
 - Pas de `mount`&nbsp;; on répond en JSON avec
   `render json:` (il n’y a pas de templates JSON).
 - Dans un modèle généré par scaffold, seul le premier champ string reçoit une

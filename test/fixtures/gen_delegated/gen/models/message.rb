@@ -70,9 +70,12 @@ class MessageRelation < Cybertrain::Relation
       loaded = Array.new(0) { Entry.new }
       index = { 0 => Entry.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -83,6 +86,7 @@ class MessageRelation < Cybertrain::Relation
         while j < found.size
           key = found[j].entryable_id
           unless index.key?(key)
+            found[j].entryable_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -96,6 +100,9 @@ class MessageRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("entry")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "entryable", "entry")
+      MessageRelation.new("messages").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "entryable")
       EntryRelation.new("entries").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -119,6 +126,8 @@ class Message < Cybertrain::Model
     require_attribute!("subject")
     @subject
   end
+
+  association_link__assoc("entry", :one, "entryable_id", back: "entryable", null: false, type: "entryable_type", type_value: "Message", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -168,6 +177,7 @@ class Message < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :subject then @subject = Cybertrain::Cast.str(value)
+    when :entry then self.entry = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -315,13 +325,72 @@ class Message < Cybertrain::Model
 
   def entry
     return @entry_record if @entry_loaded
+    return nil if @id == 0
 
-    Entry.find_by(entryable_type: "Message", entryable_id: @id)
+    found = Entry.find_by(entryable_type: "Message", entryable_id: @id)
+    found.entryable_preload!(self) unless found.nil?
+    found
+  end
+
+  def entry=(record)
+    raise ArgumentError, "entry= takes Entry (or nil); give attributes to build_entry" unless record.nil? || record.is_a?(Entry)
+
+    replace_one__assoc("entry", self.entry, record, true)
+    entry_preload!(record)
+  end
+
+  def new_entry__assoc(attrs)
+    rel = EntryRelation.new("entries").where(entryable_type: "Message", entryable_id: @id)
+    rel.association_owner!(self, "entry", false)
+    rel.association_inverse!("entryable")
+    rel.made__assoc(attrs)
+  end
+
+  def build_entry(attrs = {}, &blk) = make_entry__assoc(attrs, blk, "build")
+
+  def create_entry(attrs = {}, &blk) = make_entry__assoc(attrs, blk, "create")
+
+  def create_entry!(attrs = {}, &blk) = make_entry__assoc(attrs, blk, "create!")
+
+  def make_entry__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
+    old = self.entry
+    record = new_entry__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    replace_one__assoc("entry", old, record, false)
+    entry_preload!(record)
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_entry
+    reset_entry
+    self.entry
+  end
+
+  def reset_entry
+    @entry_loaded = false
+    @entry_record = nil
+    nil
   end
 
   def entry_preload!(found)
     @entry_record = found
     @entry_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "entry" then @entry_loaded ? @entry_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "entry" then entry_preload!(record) if record.nil? || record.is_a?(Entry)
+    end
     nil
   end
 

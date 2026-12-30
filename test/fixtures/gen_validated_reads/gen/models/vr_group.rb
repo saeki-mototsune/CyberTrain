@@ -63,10 +63,23 @@ class VrGroupRelation < Cybertrain::Relation
       return joined if rest == ""
       return VrCardRelation.join_path(rest, kind, joins, tables)
     when "vr_people"
-      return VrGroupRelation.join_path(rest == "" ? "vr_members.vr_person" : "vr_members.vr_person." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "VrGroup#vr_people")
+        way = Array.new(0) { "" }
+        passed = ["vr_groups"]
+        VrGroupRelation.join_path("vr_members.vr_person", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("VrGroup#vr_people", kind, joins, tables, way, passed)
+      end
+      return "vr_people" if rest == ""
+      return VrPersonRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for VrGroup"
     end
     ""
+  end
+
+  def self.through_vr_people__assoc
+    rel = VrPersonRelation.new("vr_people")
+    rel.join_step__assoc("vr_members", "vr_members", Cybertrain::Relation.join_on("vr_people", "id", "vr_members", "vr_person_id"))
+    rel
   end
 
   def association_table__where(name)
@@ -89,10 +102,13 @@ class VrGroupRelation < Cybertrain::Relation
       loaded = Array.new(0) { VrMember.new }
       groups = { 0 => Array.new(0) { VrMember.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { VrMember.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -103,6 +119,7 @@ class VrGroupRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].vr_group_id)
           list = groups[key]
           unless list.nil?
+            found[j].vr_group_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -116,16 +133,22 @@ class VrGroupRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_members")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "vr_group", "vr_members")
+      VrGroupRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrMemberRelation.new("vr_members").preload_nested(loaded, subs) unless subs.empty?
     when :vr_items
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { VrItem.new }
       groups = { 0 => Array.new(0) { VrItem.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { VrItem.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -137,6 +160,7 @@ class VrGroupRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].about_id)
           list = groups[key]
           unless list.nil?
+            found[j].about_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -150,15 +174,21 @@ class VrGroupRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_items")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "about", "vr_items")
+      VrGroupRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "about")
       VrItemRelation.new("vr_items").preload_nested(loaded, subs) unless subs.empty?
     when :vr_card
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { VrCard.new }
       index = { 0 => VrCard.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -168,6 +198,7 @@ class VrGroupRelation < Cybertrain::Relation
         while j < found.size
           key = Cybertrain::Cast.int(found[j].vr_group_id)
           unless index.key?(key)
+            found[j].vr_group_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -181,74 +212,55 @@ class VrGroupRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_card")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "vr_group", "vr_card")
+      VrGroupRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrCardRelation.new("vr_cards").preload_nested(loaded, subs) unless subs.empty?
     when :vr_people
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { VrPerson.new }
-      groups = { 0 => Array.new(0) { VrPerson.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { VrPerson.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = VrMemberRelation.new("vr_members").where(vr_group_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].vr_person_id
-          unless raw_link.nil?
-            link = Cybertrain::Cast.int(raw_link)
-            owner = Cybertrain::Cast.int(middles[j].vr_group_id)
-            unless links.key?(link)
-              links[link] = Array.new(0) { 0 }
-              targets << link
-            end
-            owners = links[link]
-            unless owners.nil?
-              owners << owner unless owners.include?(owner)
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = VrPersonRelation.new("vr_people").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].vr_people_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("vr_people")
-      VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
+      preload_vr_people__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_vr_people__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { VrPerson.new }
+    groups = { 0 => Array.new(0) { VrPerson.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { VrPerson.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = VrGroupRelation.through_vr_people__assoc
+    index = { 0 => VrPerson.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("vr_people")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step], true)
+      rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].vr_people_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("vr_people")
+    VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end
@@ -286,6 +298,11 @@ class VrGroup < ApplicationRecord
     @type
   end
 
+  association_link__assoc("vr_members", :many, "vr_group_id", back: "vr_group", autosave: :all)
+  association_link__assoc("vr_items", :many, "about_id", back: "about", type: "about_type", type_value: "VrGroup")
+  association_link__assoc("vr_card", :one, "vr_group_id", back: "vr_group", autosave: :all)
+  association_link__assoc("vr_people", :through, "")
+
   def initialize(attrs = {})
     super()
     @name = nil
@@ -304,21 +321,6 @@ class VrGroup < ApplicationRecord
     @vr_card_loaded = false
     @vr_card_record = nil
     @vr_people_preloaded = nil
-    @busy__nested = false
-    @vr_members__nested = Array.new(0) { VrMember.new }
-    @vr_members__nested_destroy = Array.new(0) { VrMember.new }
-    @vr_members__nested_saved = nil
-    @vr_members__nested_destroyed = nil
-    @vr_card__nested = Array.new(0) { VrCard.new }
-    @vr_card__nested_destroy = Array.new(0) { VrCard.new }
-    @vr_card__nested_saved = nil
-    @vr_card__nested_destroyed = nil
-    @vr_card__nested_replaced = Array.new(0) { VrCard.new }
-    @vr_card__nested_unlinked = nil
-    @vr_people__ids_pending = Array.new(0) { 0 }
-    @vr_people__ids_replace = false
-    @vr_people__ids_undone = nil
-    @vr_people__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -348,21 +350,6 @@ class VrGroup < ApplicationRecord
     @vr_card_loaded = false
     @vr_card_record = nil
     @vr_people_preloaded = nil
-    @busy__nested = false
-    @vr_members__nested = Array.new(0) { VrMember.new }
-    @vr_members__nested_destroy = Array.new(0) { VrMember.new }
-    @vr_members__nested_saved = nil
-    @vr_members__nested_destroyed = nil
-    @vr_card__nested = Array.new(0) { VrCard.new }
-    @vr_card__nested_destroy = Array.new(0) { VrCard.new }
-    @vr_card__nested_saved = nil
-    @vr_card__nested_destroyed = nil
-    @vr_card__nested_replaced = Array.new(0) { VrCard.new }
-    @vr_card__nested_unlinked = nil
-    @vr_people__ids_pending = Array.new(0) { 0 }
-    @vr_people__ids_replace = false
-    @vr_people__ids_undone = nil
-    @vr_people__ids_undone_replace = false
     nil
   end
 
@@ -403,9 +390,15 @@ class VrGroup < ApplicationRecord
       @size = Cybertrain::Cast.int_or_nil(value)
       number_input__cast(:size, value, @size)
     when :type then @type = Cybertrain::Cast.str_or_nil(value)
-    when :vr_members_attributes then assign_vr_members_attributes__nested(value)
-    when :vr_card_attributes then assign_vr_card_attributes__nested(value)
-    when :vr_person_ids then assign_vr_person_ids__assoc(value)
+    when :vr_members_attributes then self.vr_members_attributes = value
+    when :vr_card_attributes then self.vr_card_attributes = value
+    when :vr_members then self.vr_members = value
+    when :vr_items then self.vr_items = value
+    when :vr_card then self.vr_card = value
+    when :vr_people then self.vr_people = value
+    when :vr_member_ids then self.vr_member_ids = value
+    when :vr_item_ids then self.vr_item_ids = value
+    when :vr_person_ids then self.vr_person_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -614,9 +607,10 @@ class VrGroup < ApplicationRecord
   def vr_members
     rel = VrMemberRelation.new("vr_members").where(vr_group_id: @id)
     rel.association_owner!(self, "vr_members", false)
-    return rel if @vr_members_preloaded.nil?
+    rel.association_inverse!("vr_group")
+    return rel.autosaved__assoc if @vr_members_preloaded.nil?
 
-    rel.preloaded(@vr_members_preloaded)
+    rel.preloaded(@vr_members_preloaded).autosaved__assoc
   end
 
   def vr_members_preload!(records)
@@ -627,6 +621,7 @@ class VrGroup < ApplicationRecord
   def vr_items
     rel = VrItemRelation.new("vr_items").where(about_type: "VrGroup", about_id: @id)
     rel.association_owner!(self, "vr_items", false)
+    rel.association_inverse!("about")
     return rel if @vr_items_preloaded.nil?
 
     rel.preloaded(@vr_items_preloaded)
@@ -639,19 +634,70 @@ class VrGroup < ApplicationRecord
 
   def vr_card
     return @vr_card_record if @vr_card_loaded
+    return nil if @id == 0
 
-    VrCard.find_by(vr_group_id: @id)
+    found = VrCard.find_by(vr_group_id: @id)
+    unless found.nil?
+      found.vr_group_preload!(self)
+      linked__assoc!
+    end
+    vr_card_preload!(found)
+    found
+  end
+
+  def vr_card=(record)
+    raise ArgumentError, "vr_card= takes VrCard (or nil); give attributes to build_vr_card" unless record.nil? || record.is_a?(VrCard)
+
+    replace_one__assoc("vr_card", self.vr_card, record, true)
+    vr_card_preload!(record)
+  end
+
+  def new_vr_card__assoc(attrs)
+    rel = VrCardRelation.new("vr_cards").where(vr_group_id: @id)
+    rel.association_owner!(self, "vr_card", false)
+    rel.association_inverse!("vr_group")
+    rel.made__assoc(attrs)
+  end
+
+  def build_vr_card(attrs = {}, &blk) = make_vr_card__assoc(attrs, blk, "build")
+
+  def create_vr_card(attrs = {}, &blk) = make_vr_card__assoc(attrs, blk, "create")
+
+  def create_vr_card!(attrs = {}, &blk) = make_vr_card__assoc(attrs, blk, "create!")
+
+  def make_vr_card__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
+    old = self.vr_card
+    record = new_vr_card__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    replace_one__assoc("vr_card", old, record, false)
+    vr_card_preload!(record)
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_vr_card
+    reset_vr_card
+    self.vr_card
+  end
+
+  def reset_vr_card
+    @vr_card_loaded = false
+    @vr_card_record = nil
+    nil
   end
 
   def vr_card_preload!(found)
     @vr_card_record = found
     @vr_card_loaded = true
+    linked__assoc! unless found.nil?
     nil
   end
 
   # has_many :vr_people, through: :vr_members, source: :vr_person (VrMember#vr_person)
   def vr_people
-    rel = VrPersonRelation.new("vr_people").where_sql(Cybertrain::Relation.through_sql("vr_people", "id", "vr_person_id", "vr_members", "vr_group_id"), [@id])
+    rel = VrGroupRelation.through_vr_people__assoc.owned__assoc("vr_members", "vr_members", "vr_group_id", @id)
     rel.association_owner!(self, "vr_people", true)
     return rel if @vr_people_preloaded.nil?
 
@@ -660,6 +706,19 @@ class VrGroup < ApplicationRecord
 
   def vr_people_preload!(records)
     @vr_people_preloaded = records
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "vr_card" then @vr_card_loaded ? @vr_card_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "vr_card" then vr_card_preload!(record) if record.nil? || record.is_a?(VrCard)
+    end
     nil
   end
 
@@ -719,8 +778,8 @@ class VrGroup < ApplicationRecord
   def validated_value__rule(name)
     case name
     when :vr_members then vr_members_validated__rule
-    when :vr_people then vr_people_validated__rule
-    when :vr_items then vr_items_validated__rule
+    when :vr_people then self.vr_people
+    when :vr_items then self.vr_items
     when :vr_card then vr_card_validated__rule
     when :size then self.size
     when :name then self.name
@@ -731,174 +790,45 @@ class VrGroup < ApplicationRecord
 
   def vr_members_validated__rule
     rel = self.vr_members
-    rel.preloaded(Array.new(0) { VrMember.new }) if @id == 0 && @vr_members_preloaded.nil?
-    return rel if @vr_members__nested.empty? && @vr_members__nested_destroy.empty?
-
-    given = @vr_members__nested + @vr_members__nested_destroy
-    rel.preloaded(rel.to_a.reject { |rec| given.any? { |g| g.id == rec.id } } + @vr_members__nested)
-    rel
-  end
-
-  def vr_people_validated__rule
-    rel = self.vr_people
-    rel.preloaded(Array.new(0) { VrPerson.new }) if @id == 0 && @vr_people_preloaded.nil?
-    unless @vr_people__ids_pending.empty?
-      given = VrPersonRelation.new("vr_people").where(id: @vr_people__ids_pending).to_a
-      rel.preloaded(@vr_people__ids_replace ? given : rel.to_a + given)
-    end
-    rel
-  end
-
-  def vr_items_validated__rule
-    rel = self.vr_items
-    rel.preloaded(Array.new(0) { VrItem.new }) if @id == 0 && @vr_items_preloaded.nil?
-    rel
+    rel.preloaded(rel.to_a.reject { |rec| rec.marked_for_destruction? })
   end
 
   def vr_card_validated__rule
-    return @vr_card__nested[0] unless @vr_card__nested.empty?
-    return nil unless @vr_card__nested_destroy.empty?
-    return kept_value__rule(:vr_card) if keeps_value__rule?(:vr_card)
-
-    return nil if @id == 0 && !@vr_card_loaded
-
-    keep_value__rule(:vr_card, self.vr_card)
+    found = self.vr_card
+    found.nil? || found.marked_for_destruction? ? nil : found
   end
 
-  def assign_vr_members_attributes__nested(value)
+  def vr_members_attributes=(value)
     Cybertrain::Model.nested_entries(value).each do |attrs|
       id = Cybertrain::Model.nested_id(attrs)
       if id == 0
         next if Cybertrain::Model.nested_destroy?(attrs)
-        rec = VrMember.new(Cybertrain::Model.nested_assignable(attrs))
-        rec.nested_owned__nested!
-        rec.write_attribute(:vr_group_id, @id)
-        rec.vr_group_preload!(self)
-        @vr_members__nested << rec
-      else
-        found = @id == 0 ? Array.new(0) { VrMember.new } : VrMemberRelation.new("vr_members").where(vr_group_id: @id).where(id: id).to_a
-        Cybertrain::Model.nested_not_found!("VrMember", id, "VrGroup", @id) if found.empty?
-        rec = found[0]
-        rec.vr_group_preload!(self)
-        if Cybertrain::Model.nested_destroy?(attrs)
-          @vr_members__nested_destroy << rec
-          next
-        end
-        rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-        @vr_members__nested << rec
+        self.vr_members.build(Cybertrain::Model.nested_assignable(attrs))
+        next
       end
+      rec = self.vr_members.nested_row__assoc(id)
+      Cybertrain::Model.nested_not_found!("VrMember", id, "VrGroup", @id) if rec.nil?
+      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
+      rec.mark_for_destruction if Cybertrain::Model.nested_destroy?(attrs)
     end
     nil
   end
 
-  def assign_vr_card_attributes__nested(value)
+  def vr_card_attributes=(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)
-    current = @id == 0 ? Array.new(0) { VrCard.new } : VrCardRelation.new("vr_cards").where(vr_group_id: @id).to_a
-    if id != 0
-      if current.empty? || current[0].id != id
-        Cybertrain::Model.nested_not_found!("VrCard", id, "VrGroup", @id)
-      end
-      rec = current[0]
-      rec.vr_group_preload!(self)
-      if Cybertrain::Model.nested_destroy?(attrs)
-        @vr_card__nested_destroy << rec
-        return nil
-      end
+    rec = self.vr_card
+    if !rec.nil? && id != 0 && rec.id == id
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
-      @vr_card__nested.clear
-      @vr_card__nested << rec
+      rec.mark_for_destruction if Cybertrain::Model.nested_destroy?(attrs)
       return nil
     end
+    Cybertrain::Model.nested_not_found!("VrCard", id, "VrGroup", @id) if id != 0
     return nil if Cybertrain::Model.nested_destroy?(attrs)
-    rec = VrCard.new(Cybertrain::Model.nested_assignable(attrs))
-    rec.nested_owned__nested!
-    rec.write_attribute(:vr_group_id, @id)
-    rec.vr_group_preload!(self)
-    @vr_card__nested.clear
-    @vr_card__nested << rec
-    current.each { |old| @vr_card__nested_replaced << old }
-    nil
-  end
 
-  def nested_pending__nested?
-    !@vr_members__nested.empty? || !@vr_members__nested_destroy.empty? || !@vr_card__nested.empty? || !@vr_card__nested_destroy.empty?
-  end
-
-  def validate_nested__nested(context)
-    return nil if @busy__nested
-
-    @busy__nested = true
-    begin
-      @vr_members__nested.each { |rec| Cybertrain::Model.nested_errors(self, "vr_members", rec) unless rec.valid? }
-      @vr_card__nested.each { |rec| Cybertrain::Model.nested_errors(self, "vr_card", rec) unless rec.valid? }
-    ensure
-      @busy__nested = false
-    end
-    nil
-  end
-
-  def save_nested__nested
-    return true if @busy__nested
-
-    @busy__nested = true
-    saved = false
-    begin
-      saved = save_each__nested
-    ensure
-      @busy__nested = false
-    end
-    saved
-  end
-
-  def save_each__nested
-    @vr_members__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy!
-    end
-    @vr_members__nested.each do |rec|
-      rec.write_attribute(:vr_group_id, @id)
-      rec.vr_group_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @vr_members__nested_saved = @vr_members__nested_saved.nil? ? @vr_members__nested : @vr_members__nested_saved + @vr_members__nested if tracked__transaction?
-    @vr_members__nested = Array.new(0) { VrMember.new }
-    @vr_members__nested_destroyed = @vr_members__nested_destroyed.nil? ? @vr_members__nested_destroy : @vr_members__nested_destroyed + @vr_members__nested_destroy if tracked__transaction?
-    @vr_members__nested_destroy = Array.new(0) { VrMember.new }
-    @vr_members_preloaded = nil
-    @vr_card__nested_replaced.each do |old|
-      old.update_columns(vr_group_id: nil)
-    end
-    @vr_card__nested_destroy.each do |rec|
-      rec.enlist__transaction!
-      rec.destroy
-    end
-    @vr_card__nested.each do |rec|
-      rec.write_attribute(:vr_group_id, @id)
-      rec.vr_group_preload!(self)
-      return false unless rec.saved_nested__nested?
-    end
-    @vr_card__nested_saved = @vr_card__nested_saved.nil? ? @vr_card__nested : @vr_card__nested_saved + @vr_card__nested if tracked__transaction?
-    @vr_card__nested = Array.new(0) { VrCard.new }
-    @vr_card__nested_destroyed = @vr_card__nested_destroyed.nil? ? @vr_card__nested_destroy : @vr_card__nested_destroyed + @vr_card__nested_destroy if tracked__transaction?
-    @vr_card__nested_destroy = Array.new(0) { VrCard.new }
-    @vr_card__nested_unlinked = @vr_card__nested_unlinked.nil? ? @vr_card__nested_replaced : @vr_card__nested_unlinked + @vr_card__nested_replaced if tracked__transaction?
-    @vr_card__nested_replaced = Array.new(0) { VrCard.new }
-    @vr_card_loaded = false
-    true
-  end
-
-  def settle_nested__nested(committed)
-    @vr_members__nested = @vr_members__nested_saved + @vr_members__nested unless committed || @vr_members__nested_saved.nil?
-    @vr_members__nested_saved = nil
-    @vr_members__nested_destroy = @vr_members__nested_destroyed + @vr_members__nested_destroy unless committed || @vr_members__nested_destroyed.nil?
-    @vr_members__nested_destroyed = nil
-    @vr_card__nested = @vr_card__nested_saved + @vr_card__nested unless committed || @vr_card__nested_saved.nil?
-    @vr_card__nested_saved = nil
-    @vr_card__nested_destroy = @vr_card__nested_destroyed + @vr_card__nested_destroy unless committed || @vr_card__nested_destroyed.nil?
-    @vr_card__nested_destroyed = nil
-    @vr_card__nested_replaced = @vr_card__nested_unlinked + @vr_card__nested_replaced unless committed || @vr_card__nested_unlinked.nil?
-    @vr_card__nested_unlinked = nil
+    made = new_vr_card__assoc(Cybertrain::Model.nested_assignable(attrs))
+    hold_one__assoc("vr_card", rec, made)
+    vr_card_preload!(made)
     nil
   end
 
@@ -912,48 +842,40 @@ class VrGroup < ApplicationRecord
 
   def nested_records__nested(name)
     case name
-    when "vr_members" then @vr_members__nested.empty? ? self.vr_members.to_a : @vr_members__nested
-    when "vr_card" then @vr_card__nested.empty? ? (@id == 0 ? @vr_card__nested : VrCardRelation.new("vr_cards").where(vr_group_id: @id).to_a) : @vr_card__nested
+    when "vr_members" then self.vr_members.to_a
+    when "vr_card" then self.vr_card.nil? ? nil : [self.vr_card]
     else nil
     end
   end
 
   def vr_member_ids = self.vr_members.ids
 
+  def vr_members=(records)
+    self.vr_members.replace(records)
+  end
+
+  def vr_member_ids=(value)
+    self.vr_members.replace_ids__assoc(value)
+  end
+
   def vr_item_ids = self.vr_items.ids
 
-  def vr_person_ids
-    return @vr_people__ids_pending.dup if @id == 0 || @vr_people__ids_replace
+  def vr_items=(records)
+    self.vr_items.replace(records)
+  end
 
-    self.vr_people.ids
+  def vr_item_ids=(value)
+    self.vr_items.replace_ids__assoc(value)
+  end
+
+  def vr_person_ids = self.vr_people.ids
+
+  def vr_people=(records)
+    self.vr_people.replace(records)
   end
 
   def vr_person_ids=(value)
-    assign_vr_person_ids__assoc(value)
-  end
-
-  def assign_vr_person_ids__assoc(value)
-    wanted = Cybertrain::Model.collection_ids(value)
-    if @id == 0
-      @vr_people__ids_pending = wanted
-      @vr_people__ids_replace = true
-      return nil
-    end
-    if Cybertrain::DB.in_transaction?
-      replace_vr_people__assoc(wanted)
-    else
-      Cybertrain::DB.transaction { |_c| replace_vr_people__assoc(wanted) }
-    end
-    nil
-  end
-
-  def replace_vr_people__assoc(wanted)
-    current = VrMemberRelation.new("vr_members").where(vr_group_id: @id).pluck_int(:vr_person_id)
-    gone = current.select { |x| !wanted.include?(x) }
-    VrMemberRelation.new("vr_members").where(vr_group_id: @id).where(vr_person_id: gone).delete_all unless gone.empty?
-    wanted.each { |x| add_vr_people__assoc(x) unless current.include?(x) }
-    @vr_people_preloaded = nil
-    nil
+    self.vr_people.replace_ids__assoc(value)
   end
 
   def add_vr_people__assoc(id)
@@ -965,67 +887,35 @@ class VrGroup < ApplicationRecord
     nil
   end
 
+  def unlink_vr_people__assoc(ids, destroying)
+    rows = VrMemberRelation.new("vr_members").where(vr_group_id: @id).where(vr_person_id: ids)
+    @vr_people_preloaded = nil
+    return rows.destroy_all.size if destroying
+
+    count = rows.delete_all
+    count
+  end
+
   def collection_add__assoc(name, id)
     case name
-    when "vr_people"
-      if @id == 0
-        @vr_people__ids_pending << id unless @vr_people__ids_pending.include?(id)
-      else
-        add_vr_people__assoc(id)
-      end
-    else
-      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    when "vr_people" then add_vr_people__assoc(id)
     end
     nil
   end
 
-  def collection_delete__assoc(name, id)
+  def collection_unlink__assoc(name, ids, destroying)
     case name
-    when "vr_members"
-      VrMemberRelation.new("vr_members").where(vr_group_id: @id).where(id: id).update_all(vr_group_id: nil)
-      @vr_members_preloaded = nil
-    when "vr_items"
-      VrItemRelation.new("vr_items").where(about_type: "VrGroup", about_id: @id).where(id: id).update_all(about_id: nil, about_type: nil)
-      @vr_items_preloaded = nil
-    when "vr_people"
-      if @id == 0
-        @vr_people__ids_pending.delete(id)
-      else
-        VrMemberRelation.new("vr_members").where(vr_group_id: @id).where(vr_person_id: id).delete_all
-      end
-      @vr_people_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "vr_people" then unlink_vr_people__assoc(ids, destroying)
+    else 0
     end
-    nil
   end
 
-  def collections_pending__assoc?
-    @vr_people__ids_replace || !@vr_people__ids_pending.empty?
-  end
-
-  def save_collections__assoc
-    if @vr_people__ids_replace
-      replace_vr_people__assoc(@vr_people__ids_pending)
-    else
-      @vr_people__ids_pending.each { |x| add_vr_people__assoc(x) }
+  def unload__assoc(name)
+    case name
+    when "vr_members" then @vr_members_preloaded = nil
+    when "vr_items" then @vr_items_preloaded = nil
+    when "vr_people" then @vr_people_preloaded = nil
     end
-    if tracked__transaction?
-      @vr_people__ids_undone = @vr_people__ids_undone.nil? ? @vr_people__ids_pending : @vr_people__ids_undone + @vr_people__ids_pending
-      @vr_people__ids_undone_replace = true if @vr_people__ids_replace
-    end
-    @vr_people__ids_pending = Array.new(0) { 0 }
-    @vr_people__ids_replace = false
-    nil
-  end
-
-  def settle_collections__assoc(committed)
-    unless @vr_people__ids_undone.nil?
-      @vr_people__ids_pending = @vr_people__ids_undone + @vr_people__ids_pending unless committed
-      @vr_people__ids_replace = true if @vr_people__ids_undone_replace && !committed
-    end
-    @vr_people__ids_undone = nil
-    @vr_people__ids_undone_replace = false
     nil
   end
 end
@@ -1096,7 +986,14 @@ class VrClubRelation < Cybertrain::Relation
       return joined if rest == ""
       return VrCardRelation.join_path(rest, kind, joins, tables)
     when "vr_people"
-      return VrClubRelation.join_path(rest == "" ? "vr_members.vr_person" : "vr_members.vr_person." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "VrClub#vr_people")
+        way = Array.new(0) { "" }
+        passed = ["vr_groups"]
+        VrClubRelation.join_path("vr_members.vr_person", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("VrClub#vr_people", kind, joins, tables, way, passed)
+      end
+      return "vr_people" if rest == ""
+      return VrPersonRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for VrClub"
     end
     ""
@@ -1122,10 +1019,13 @@ class VrClubRelation < Cybertrain::Relation
       loaded = Array.new(0) { VrMember.new }
       groups = { 0 => Array.new(0) { VrMember.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { VrMember.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -1136,6 +1036,7 @@ class VrClubRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].vr_group_id)
           list = groups[key]
           unless list.nil?
+            found[j].vr_group_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -1149,16 +1050,22 @@ class VrClubRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_members")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "vr_group", "vr_members")
+      VrClubRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrMemberRelation.new("vr_members").preload_nested(loaded, subs) unless subs.empty?
     when :vr_items
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { VrItem.new }
       groups = { 0 => Array.new(0) { VrItem.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { VrItem.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -1170,6 +1077,7 @@ class VrClubRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].about_id)
           list = groups[key]
           unless list.nil?
+            found[j].about_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -1183,15 +1091,21 @@ class VrClubRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_items")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "about", "vr_items")
+      VrClubRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "about")
       VrItemRelation.new("vr_items").preload_nested(loaded, subs) unless subs.empty?
     when :vr_card
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { VrCard.new }
       index = { 0 => VrCard.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -1201,6 +1115,7 @@ class VrClubRelation < Cybertrain::Relation
         while j < found.size
           key = Cybertrain::Cast.int(found[j].vr_group_id)
           unless index.key?(key)
+            found[j].vr_group_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -1214,74 +1129,55 @@ class VrClubRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_card")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "vr_group", "vr_card")
+      VrClubRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrCardRelation.new("vr_cards").preload_nested(loaded, subs) unless subs.empty?
     when :vr_people
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { VrPerson.new }
-      groups = { 0 => Array.new(0) { VrPerson.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { VrPerson.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = VrMemberRelation.new("vr_members").where(vr_group_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].vr_person_id
-          unless raw_link.nil?
-            link = Cybertrain::Cast.int(raw_link)
-            owner = Cybertrain::Cast.int(middles[j].vr_group_id)
-            unless links.key?(link)
-              links[link] = Array.new(0) { 0 }
-              targets << link
-            end
-            owners = links[link]
-            unless owners.nil?
-              owners << owner unless owners.include?(owner)
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = VrPersonRelation.new("vr_people").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].vr_people_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("vr_people")
-      VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
+      preload_vr_people__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_vr_people__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { VrPerson.new }
+    groups = { 0 => Array.new(0) { VrPerson.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { VrPerson.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = VrGroupRelation.through_vr_people__assoc
+    index = { 0 => VrPerson.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("vr_people")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step], true)
+      rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].vr_people_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("vr_people")
+    VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end
@@ -1428,7 +1324,14 @@ class VrGangRelation < Cybertrain::Relation
       return joined if rest == ""
       return VrCardRelation.join_path(rest, kind, joins, tables)
     when "vr_people"
-      return VrGangRelation.join_path(rest == "" ? "vr_members.vr_person" : "vr_members.vr_person." + rest, kind, joins, tables)
+      unless Cybertrain::Relation.way_joined__assoc?(joins, kind, "VrGang#vr_people")
+        way = Array.new(0) { "" }
+        passed = ["vr_groups"]
+        VrGangRelation.join_path("vr_members.vr_person", kind, way, passed)
+        Cybertrain::Relation.add_way__assoc("VrGang#vr_people", kind, joins, tables, way, passed)
+      end
+      return "vr_people" if rest == ""
+      return VrPersonRelation.join_path(rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for VrGang"
     end
     ""
@@ -1454,10 +1357,13 @@ class VrGangRelation < Cybertrain::Relation
       loaded = Array.new(0) { VrMember.new }
       groups = { 0 => Array.new(0) { VrMember.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { VrMember.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -1468,6 +1374,7 @@ class VrGangRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].vr_group_id)
           list = groups[key]
           unless list.nil?
+            found[j].vr_group_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -1481,16 +1388,22 @@ class VrGangRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_members")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "vr_group", "vr_members")
+      VrGangRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrMemberRelation.new("vr_members").preload_nested(loaded, subs) unless subs.empty?
     when :vr_items
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { VrItem.new }
       groups = { 0 => Array.new(0) { VrItem.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { VrItem.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -1502,6 +1415,7 @@ class VrGangRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].about_id)
           list = groups[key]
           unless list.nil?
+            found[j].about_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -1515,15 +1429,21 @@ class VrGangRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_items")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "about", "vr_items")
+      VrGangRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "about")
       VrItemRelation.new("vr_items").preload_nested(loaded, subs) unless subs.empty?
     when :vr_card
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { VrCard.new }
       index = { 0 => VrCard.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -1533,6 +1453,7 @@ class VrGangRelation < Cybertrain::Relation
         while j < found.size
           key = Cybertrain::Cast.int(found[j].vr_group_id)
           unless index.key?(key)
+            found[j].vr_group_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -1546,74 +1467,55 @@ class VrGangRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("vr_card")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "vr_group", "vr_card")
+      VrGangRelation.new("vr_groups").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "vr_group")
       VrCardRelation.new("vr_cards").preload_nested(loaded, subs) unless subs.empty?
     when :vr_people
-      keys = Array.new(0) { 0 }
-      loaded = Array.new(0) { VrPerson.new }
-      groups = { 0 => Array.new(0) { VrPerson.new } }
-      groups.delete(0)
-      i = 0
-      while i < records.size
-        key = records[i].id
-        unless groups.key?(key)
-          groups[key] = Array.new(0) { VrPerson.new }
-          keys << key
-        end
-        i += 1
-      end
-      links = { 0 => Array.new(0) { 0 } }
-      links.delete(0)
-      targets = Array.new(0) { 0 }
-      start = 0
-      while start < keys.size
-        middles = VrMemberRelation.new("vr_members").where(vr_group_id: keys[start, step]).to_a
-        j = 0
-        while j < middles.size
-          raw_link = middles[j].vr_person_id
-          unless raw_link.nil?
-            link = Cybertrain::Cast.int(raw_link)
-            owner = Cybertrain::Cast.int(middles[j].vr_group_id)
-            unless links.key?(link)
-              links[link] = Array.new(0) { 0 }
-              targets << link
-            end
-            owners = links[link]
-            unless owners.nil?
-              owners << owner unless owners.include?(owner)
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      start = 0
-      while start < targets.size
-        found = VrPersonRelation.new("vr_people").where(id: targets[start, step]).order(id: :asc).to_a
-        j = 0
-        while j < found.size
-          loaded << found[j]
-          raw_target = found[j].id
-          owners = links[raw_target]
-          unless owners.nil?
-            k = 0
-            while k < owners.size
-              list = groups[owners[k]]
-              list << found[j] unless list.nil?
-              k += 1
-            end
-          end
-          j += 1
-        end
-        start += step
-      end
-      i = 0
-      while i < records.size
-        records[i].vr_people_preload!(groups[records[i].id])
-        i += 1
-      end
-      subs = nested_include_paths("vr_people")
-      VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
+      preload_vr_people__assoc(records, step)
     end
+    nil
+  end
+
+  def preload_vr_people__assoc(records, step)
+    keys = Array.new(0) { 0 }
+    loaded = Array.new(0) { VrPerson.new }
+    groups = { 0 => Array.new(0) { VrPerson.new } }
+    groups.delete(0)
+    i = 0
+    while i < records.size
+      key = records[i].id
+      unless groups.key?(key)
+        groups[key] = Array.new(0) { VrPerson.new }
+        keys << key
+      end
+      i += 1
+    end
+    way = VrGroupRelation.through_vr_people__assoc
+    index = { 0 => VrPerson.new }
+    index.delete(0)
+    once = eager_loaded__assoc?("vr_people")
+    start = 0
+    while start < keys.size
+      part = way.owned__assoc("vr_members", "vr_members", "vr_group_id", keys[start, step], true)
+      rows = part.owner_rows__assoc("vr_members", "vr_group_id", "vr_members")
+      part.new_records__assoc(rows, index).each { |rec| loaded << rec }
+      j = 0
+      while j < rows.size
+        list = groups[Cybertrain::Cast.int(rows[j]["cybertrain_owner"])]
+        found = index[Cybertrain::Cast.int(rows[j]["id"])]
+        list << found unless list.nil? || found.nil? || (once && list.include?(found))
+        j += 1
+      end
+      start += step
+    end
+    i = 0
+    while i < records.size
+      records[i].vr_people_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("vr_people")
+    VrPersonRelation.new("vr_people").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
 end

@@ -243,11 +243,12 @@ test "includes nests below a polymorphic belongs_to, one statement per target ty
   end
   assert_equal ["a:post 2", "b:photo 1", "c:post 2"], counts
   assert_equal 5, poly_statements - before
-  # has_many as: then the polymorphic belongs_to back: posts, comments, posts.
+  # has_many as: then the polymorphic belongs_to back, which is the post itself.
   posts = Post.includes(comments: :commentable).to_a
-  assert_equal 8, poly_statements - before
+  assert_equal 7, poly_statements - before
   assert_equal ["Post 1 p", "Post 1 p"], posts[0].comments.to_a.map { |c| described(c.commentable) }
-  assert_equal 8, poly_statements - before
+  assert posts[0].comments.first.commentable.equal?(posts[0])
+  assert_equal 7, poly_statements - before
 end
 
 test "a path below a polymorphic belongs_to must be an association of every target" do

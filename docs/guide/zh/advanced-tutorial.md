@@ -1,5 +1,5 @@
 ---
-source_sha256: ced9a590149b84c433af6c7e8cec7f533990c12a0f2da4f44a372d40ec5b7a2c
+source_sha256: cfffdd7328dcffaf72259f6fbd7dde6543d4c4f5931fcb434cade4068323ee13
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -166,8 +166,7 @@ require "cybertrain/streams"
 
 ```ruby app/controllers/comments_controller.rb（节选）
   def create
-    @comment = Comment.new(comment_params)
-    @comment.article_id = @article.id
+    @comment = @article.comments.build(comment_params)
     unless @comment.save
       flash[:alert] = "Comment could not be saved: #{@comment.errors.full_messages.join(", ")}"
       redirect_to article_path(@article), status: :see_other
@@ -652,7 +651,7 @@ kamal deploy   # 之后的每次部署
 - 数据库是通过 Spinel 的 FFI 访问的 SQLite，或 MySQL 8.0；每次构建一种。
 - 回溯（backtrace）只有一帧：错误显示类、消息、`raise` 所在的行、请求行以及模板名/行号。
 - 视图中拼错的属性会抛出异常（`undefined method 'titel' for Article`）；值为 `nil` 的列则渲染为空。
-- 关联来自外键或声明，包括一层的 `has_many :through` 和 `has_one :through`、多态 `belongs_to`、delegated type 和单表继承。
+- 关联来自外键或声明，包括 `has_many :through`、`has_and_belongs_to_many`、多态 `belongs_to`、delegated type 和单表继承。
 - 不支持 `mount`；JSON 用 `render json:` 返回（没有 JSON 模板）。
 - 在脚手架生成的模型中，只有第一个字符串字段会获得默认的存在性验证。
 - 生成器对 `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers` 和 `test/` 使用词法扫描（正则表达式），而不是解析器。

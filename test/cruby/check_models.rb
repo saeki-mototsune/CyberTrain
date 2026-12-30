@@ -154,6 +154,72 @@ end
 
 # --- model-unknown-column ----------------------------------------------------------------
 
+# Two models with a join table, and a through over it.
+TAGGED = {
+  "db/schema.rb" => ["  s.add_index", <<~RUBY.chomp],
+    s.create_table "labels" do |t|
+      t.string "word"
+      t.boolean "hidden"
+    end
+    s.create_table "articles_labels", id: false do |t|
+      t.integer "article_id"
+      t.integer "label_id"
+    end
+
+    s.add_index
+  RUBY
+  "app/models/label.rb" => <<~RUBY,
+    class Label
+      has_and_belongs_to_many :articles
+      has_many :comments, through: :articles
+    end
+  RUBY
+  "app/models/article.rb" => ["  has_many :comments", <<~RUBY.chomp]
+    has_and_belongs_to_many :labels
+      has_and_belongs_to_many :shown_labels, -> { where(hidden: false) }, class_name: "Label"
+      has_many :near, through: :labels, source: :articles
+      has_many :comments
+  RUBY
+}.freeze
+
+test "what an association line lets write is known, also over a reader of the application's own" do
+  assert_silent([
+    "Article.first.comments.clear",
+    "Article.first.comments.replace([Comment.new]).size",
+    "Article.first.comments.push(Comment.new, Comment.new)",
+    "Article.first.comments.destroy(Comment.first)",
+    "Article.first.comments = [Comment.new]",
+    "Article.first.comment_ids = [1]",
+    "Article.first.build_sample(word: \"x\").word",
+    "Article.first.create_sample!(word: \"x\").shout",
+    "Article.first.reload_sample&.word",
+    "Article.first.reset_sample",
+    "Article.first.sample = Sample.new",
+    "Sample.new.build_article(title: \"x\").title",
+    "Sample.first.mark_for_destruction"
+  ], SAMPLE.merge("app/models/article.rb" => [
+    "  before_validation :validate_cover_upload\n",
+    "  has_one :sample\n  before_validation :validate_cover_upload\n" \
+    "  def comments = super\n  def build_sample(attrs = {}) = super\n"
+  ]))
+end
+
+test "a has_and_belongs_to_many, a nested through and the tables between are known" do
+  assert_silent([
+    "Article.includes(:labels, :shown_labels, :near).order(:id).to_a",
+    "Article.joins(:labels).where(labels: { word: \"x\" }).order(labels: { word: :asc }).to_a",
+    "Article.joins(:labels).where(articles_labels: { label_id: 1 }).to_a",
+    "Article.first.labels.where(articles_labels: { label_id: 1 }).order(articles_labels: { label_id: :desc }).to_a",
+    "Article.first.labels.where(\"articles_labels.label_id > 1\").distinct.pluck(:word)",
+    "Article.first.label_ids",
+    "Article.first.near_ids",
+    "Article.first.labels << Label.first",
+    "Label.first.comments.order(articles: { id: :asc }).map { |one| one.body }",
+    "Article.first.shown_labels.create!(word: \"x\").word",
+    "Label.eager_load(:articles).to_a"
+  ], TAGGED)
+end
+
 test "a column or an association the model does not have" do
   article = 'Article has no column "titel"'
   assert_found "model-unknown-column", [
@@ -382,6 +448,132 @@ test "a comparison with nothing sent allows any other text" do
     "q = params[:q]\ncase q\nwhen nil, \"\" then nil\nelse Article.where(q)\nend"
   ]
   assert_equal lines.map { "where takes a String for SQL: the request can write any here" }, request_sql(lines).map(&:message)
+end
+
+# --- association-keeps-rows and query-ambiguous-column -----------------------------------
+
+# Rows between articles and samples that have a column of both, and comments
+# that need their article.
+BETWEEN = {
+  "db/schema.rb" => ["  s.add_index", <<~RUBY.chomp],
+    s.create_table "shelves" do |t|
+      t.string "name"
+      t.datetime "added_at"
+      t.string "date"
+      t.integer "day"
+    end
+    s.create_table "placings" do |t|
+      t.integer "article_id"
+      t.integer "shelf_id"
+      t.datetime "added_at"
+      t.string "date"
+      t.integer "day"
+    end
+    s.create_table "boxes" do |t|
+      t.integer "shelf_id"
+      t.string "label"
+    end
+
+    s.add_index
+  RUBY
+  "app/models/placing.rb" => "class Placing\n  belongs_to :article\n  belongs_to :shelf\nend\n",
+  "app/models/box.rb" => "class Box\n  belongs_to :shelf\nend\n",
+  "app/models/shelf.rb" => <<~RUBY,
+    class Shelf
+      has_many :boxes
+      scope :fresh, ->(day) { where("added_at > ?", day) }
+      scope :named, -> { where("name <> '' AND shelves.added_at > 0") }
+      scope :unscoping, -> { unscoped.where("added_at > 1") }
+      scope :inside, -> { where(id: unscoped.where("added_at > 1")) }
+      scope :perhaps, ->(day) { day ? where("added_at > ?", day) : all }
+      scope :unless_none, ->(day) { where("added_at > ?", day) if day }
+      scope :either, -> { where("added_at > 1").or(where("name = 'x'")) }
+      scope :undone, -> { where("added_at > 1").unscope(:where) }
+      scope :other, -> { Shelf.where("added_at > 1") }
+    end
+  RUBY
+  "app/models/article.rb" => ["  has_many :comments, dependent: :destroy", <<~RUBY.chomp]
+    has_many :comments
+      has_many :placings
+      has_many :shelves, through: :placings
+      has_many :boxes, through: :shelves
+  RUBY
+}.freeze
+
+test "rows taken off a has_many without dependent:, whose key takes no NULL" do
+  app = probe(["Article.first.comments.delete_all", "Article.first.comments.clear",
+               "Article.first.comments.delete(Comment.first)"], BETWEEN)
+  found = %w[delete_all clear delete].each_with_index.map do |name, at|
+    "#{PROBE}:#{at + 2} warning association-keeps-rows: comments.#{name} sets comments.article_id to NULL, " \
+      "which the column does not take"
+  end
+  assert_equal found, app.findings
+  silent = ["Article.first.comments.where(body: \"x\").delete_all", "Article.first.comments.destroy_all",
+            "Article.first.comments.delete_all(:delete_all)", "Article.first.comments.delete_all(:destroy)",
+            "Article.first.placings.delete_all", "Article.first.shelves.clear", "Comment.delete_all"]
+  assert_equal [], probe(silent, BETWEEN).findings
+  assert_equal [], probe(["Article.first.comments.delete_all"]).findings
+  assert_equal 1, probe(["Article.first.comments.delete_all(:nullify)"], BETWEEN).findings.size
+end
+
+test "a column of SQL text that the table between has too" do
+  found = "added_at is a column of shelves and of placings, which this through joins"
+  assert_found("query-ambiguous-column", [
+    ["Article.first.shelves.where(\"added_at > ?\", 1).to_a", found],
+    ["Article.first.shelves.order(:name).where([\"name = ? AND ADDED_AT > 1\", \"x\"]).to_a", found],
+    ["Article.first.shelves.where.not(\"added_at > 1\").to_a", found],
+    ["Article.first.shelves.exists?(\"id > 3\")", found.sub("added_at", "id")],
+    ["Article.first.shelves.where(\"(LOWER(name) = 'it''s') and\\n  added_at >= :day\", day: 1).to_a", found],
+    ["Article.first.shelves.fresh(1).to_a", found]
+  ], BETWEEN)
+end
+
+test "the hint names a table that has the column" do
+  app = probe(["Article.first.shelves.where(\"added_at > 1\").to_a", "Article.first.boxes.where(\"added_at > 1\").to_a"], BETWEEN)
+  assert_equal ["added_at is a column of shelves and of placings, which this through joins",
+                "added_at is a column of placings and of shelves, which this through joins"], app.report.findings.map(&:message)
+  assert_equal ["write shelves.added_at", "write placings.added_at or shelves.added_at"],
+               app.report.findings.map { |found| found.fixes.first.description }
+end
+
+test "silent: text whose columns are one table's, or are not on a through" do
+  assert_equal [], probe([
+    "Article.first.shelves.where(\"shelves.added_at > ? AND name = 'added_at'\", 1).to_a",
+    "Article.first.shelves.where(\"name = :added_at\", added_at: 1).to_a",
+    "Article.first.shelves.where(\"shelves.id IN (SELECT id FROM shelves WHERE added_at > 1)\").to_a",
+    "Article.first.shelves.named.order(:added_at).pluck(:added_at)",
+    "Article.first.shelves.order(\"added_at DESC\").to_a",
+    "Article.first.placings.where(\"added_at > 1\").to_a",
+    "Article.first.boxes.where(\"label = 'added_at'\").to_a",
+    "Shelf.fresh(1).where(\"added_at > 1\").to_a"
+  ], BETWEEN).findings
+  assert_equal [], probe(["Article.first.labels.where(\"id > 1\").to_a"], TAGGED).findings
+end
+
+test "silent: SQL text that the rule does not read to the end" do
+  texts = [
+    "shelves.id > 0 /* added_at */", "shelves.id > 0 -- added_at", "shelves.id > 0 # added_at",
+    "shelves . added_at > 1", "shelves.\n  added_at > 1", "\"shelves\".added_at > 1", "`shelves`.added_at > 1", "[shelves].added_at > 1",
+    "\"shelves\" . \"added_at\" > 1", "CAST(shelves.added_at AS date) <> ?", "CAST(shelves.id AS day) = 1",
+    "shelves.added_at::date > ?", "CONVERT(shelves.added_at, date) > ?", "TIMESTAMPDIFF(day, shelves.added_at, ?) > 1",
+    "shelves.added_at > NOW() - INTERVAL 1 day", "EXTRACT(day FROM shelves.added_at) = 1", "date '2026-01-01' < shelves.added_at",
+    "shelves.name COLLATE date = 'x'", "shelves.name = 'it''s added_at'", "shelves.name = 'a\\\\' added_at '",
+    "shelves.id IN (SELECT s.id FROM shelves s WHERE added_at > 1)", "EXISTS (SELECT 1 FROM placings p WHERE p.id = shelves.id AND day = 1)",
+    "shelves.id IN (WITH day AS (SELECT 1) TABLE day)", "date(shelves.added_at) = ?", "day (shelves.added_at) = 1", "shelves.day = :day",
+    "shelves.id IN day", "shelves.name = $day", "shelves.name = @day", "x'AB' = shelves.name AND date = 1 day"
+  ]
+  lines = texts.map { |text| "Article.first.shelves.where(#{text.inspect}, day: 1).to_a" }
+  assert_equal [], probe(lines, BETWEEN).findings
+end
+
+test "silent: a scope that is more than one where, and a call that is taken back" do
+  assert_equal [], probe([
+    "Article.first.shelves.unscoping.to_a", "Article.first.shelves.inside.to_a", "Article.first.shelves.perhaps(nil).to_a",
+    "Article.first.shelves.unless_none(nil).to_a", "Article.first.shelves.either.to_a", "Article.first.shelves.undone.to_a",
+    "Article.first.shelves.other.to_a", "Article.first.shelves.where(\"added_at > 1\").unscope(:where).to_a",
+    "Article.first.shelves.where(\"added_at > 1\").unscoped.to_a", "Article.first.shelves.fresh(1).unscope(:where).to_a",
+    "Article.first.shelves.where(\"added_at > 1\").order(:id).unscoped.to_a"
+  ], BETWEEN).findings
 end
 
 # --- model-unassignable-key ------------------------------------------------------------------

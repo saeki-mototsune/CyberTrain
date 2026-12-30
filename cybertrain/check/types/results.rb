@@ -28,8 +28,8 @@ module Cybertrain
 
         RECORD_SELF = %w[reload lock! increment decrement toggle assign_attributes dup clone].freeze
         RECORD_PLAIN = {
-          bool: %w[save save! update valid? invalid? validate! persisted? new_record? changed? toggle! update_columns
-                   update_attribute],
+          bool: %w[save save! update valid? invalid? validate! persisted? new_record? destroyed?
+                   marked_for_destruction? changed_for_autosave? changed? toggle! update_columns update_attribute],
           string: %w[to_param cache_key], hash: %w[attributes as_json], errors: %w[errors]
         }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze
 

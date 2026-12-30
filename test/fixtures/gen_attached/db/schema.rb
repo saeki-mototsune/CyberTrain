@@ -1,7 +1,8 @@
 # The fixture of has_one_attached / has_many_attached (docs/design.md
 # D166): Rails' Active Storage tables, as `cybertrain generate
 # active_storage` creates them, and users with an avatar and photos.
-Cybertrain::Schema.define(version: "20261219140000") do |s|
+# Its name is for the test: a bundle loads other schemas beside this one.
+ATTACHED_SCHEMA = Cybertrain::Schema.define(version: "20261219140000") do |s|
   s.create_table "active_storage_blobs" do |t|
     t.string "key", null: false
     t.string "filename", null: false

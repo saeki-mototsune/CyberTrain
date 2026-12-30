@@ -3,7 +3,7 @@
 # have, because the generated reader would shadow a method or ivar of
 # Cybertrain::Model) and SHADOWING_COLUMN_NAMES (Object methods: noted, not
 # refused) against Model growing: every `def name` and every @ivar in
-# cybertrain/model.rb (and model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb, model/secure_password.rb) that a column could be
+# cybertrain/model.rb (and model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb, model/secure_password.rb, model/association_writes.rb) that a column could be
 # spelled like must be in one of the lists, or the next method added to Model
 # silently reintroduces the shadowing. That is the hard check (exit 1). Reads the source rather than the
 # class: under CRuby model.rb cannot be loaded without SQLite's FFI, and under
@@ -39,8 +39,9 @@ require File.expand_path("../cybertrain/ident", __dir__)
 require_relative "spinel_http_path"
 
 # Model is model.rb and the files it requires at its end that reopen it
-# (model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb, model/secure_password.rb); every one of them, or a moved name drops out.
-source = %w[model.rb model/callbacks.rb model/bulk_writes.rb model/sanitize.rb model/secure_password.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
+# (model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb, model/secure_password.rb, model/association_writes.rb); every one of them, or a moved name drops out.
+source = %w[model.rb model/callbacks.rb model/bulk_writes.rb model/sanitize.rb model/secure_password.rb
+            model/association_writes.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
 names = []
 # Instance methods a column reader would redefine: `def save`, `def save!`
 # is not (a column cannot be called save!), nor are `def self.x` or
@@ -165,7 +166,7 @@ require "cybertrain/generator/models_emitter"
 # Relation, typed.rb holds TypedRelation, which every generated Relation
 # includes, and RelationDelegation, which every model class extends
 # (docs/design.md D137).
-relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb].map do |f|
+relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb relation/associations.rb relation/association_writes.rb].map do |f|
   # CalculatedColumn and GroupedRelation, in the same files, are no Relation.
   File.read(File.expand_path("../cybertrain/#{f}", __dir__)).sub(/^  class (?:CalculatedColumn|GroupedRelation)\n.*?^  end\n/m, "")
 end.join("\n")
@@ -478,8 +479,10 @@ NAME_HOMES = {
   # relation/typed.rb's is a class method, `Post.update(id, attrs)`.
   "update" => %w[cybertrain/model.rb cybertrain/relation/typed.rb cybertrain/session.rb cybertrain/cli/templates.rb
                  cybertrain/dev/build_status.rb cybertrain/permitted_params.rb],
-  "replace" => %w[cybertrain/permitted_params.rb cybertrain/cache_control.rb],
-  "append" => %w[],
+  # relation/association_writes.rb's (the relation, for a chain of `<<`),
+  # as push and concat: only ever called on an association.
+  "replace" => %w[cybertrain/permitted_params.rb cybertrain/cache_control.rb cybertrain/relation/association_writes.rb],
+  "append" => %w[cybertrain/relation/association_writes.rb],
   "prepend" => %w[],
   "before" => %w[],
   "after" => %w[],
@@ -591,7 +594,8 @@ NAME_HOMES = {
   "delete" => %w[cybertrain/response_headers.rb cybertrain/params.rb cybertrain/permitted_params.rb cybertrain/generator/routes_dsl.rb
                  cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb cybertrain/cookie_jar.rb
                  cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb cybertrain/relation/typed.rb
-                 cybertrain/request_headers.rb cybertrain/flash.rb cybertrain/cache_control.rb],
+                 cybertrain/relation/association_writes.rb cybertrain/request_headers.rb cybertrain/flash.rb
+                 cybertrain/cache_control.rb],
   "head" => %w[cybertrain/controller.rb cybertrain/test/integration.rb],
   # Phase 5b (logs and error reporting): each name was compiled beside its
   # namesakes in one program with the whole framework on 2026-11-13
@@ -838,7 +842,7 @@ else
   end
   unless scopes_missing.empty?
     warn "check-reserved-names: a model's Relation or class already has #{scopes_missing.map(&:inspect).join(", ")} " \
-         "(cybertrain/relation.rb, relation/aggregates.rb, relation/keyset.rb, relation/order.rb, relation/rewrite.rb, relation/typed.rb, relation/finders.rb, relation/batches.rb, model.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb or what models_emitter.rb generates) but " \
+         "(cybertrain/relation.rb, relation/aggregates.rb, relation/keyset.rb, relation/order.rb, relation/rewrite.rb, relation/typed.rb, relation/finders.rb, relation/batches.rb, relation/associations.rb, relation/association_writes.rb, model.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb or what models_emitter.rb generates) but " \
          "Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES (cybertrain/generator/model_scan.rb) does not refuse it as a scope name; add it"
   end
   unless list_missing.empty?

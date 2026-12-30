@@ -236,10 +236,15 @@ class User < Cybertrain::Model
   def tasks = TaskRelation.new("tasks").where(user_id: @id)
   def audits = AuditRelation.new("audits").where(user_id: @id)
 
-  def destroy_dependents
-    ProfileRelation.new("profiles").where(user_id: @id).delete_all
-    NoteRelation.new("notes").where(user_id: @id).update_all(user_id: nil)
-    TaskRelation.new("tasks").where(user_id: @id).delete_all
+  def destroy_dependents__assoc(name)
+    case name
+    when "profile"
+      ProfileRelation.new("profiles").where(user_id: @id).delete_all
+    when "notes"
+      NoteRelation.new("notes").where(user_id: @id).update_all(user_id: nil)
+    when "tasks"
+      TaskRelation.new("tasks").where(user_id: @id).delete_all
+    end
     nil
   end
 
@@ -912,6 +917,10 @@ test "has_many readers are Relations; read_association gives an Array" do
 end
 
 class User
+  has_one :profile, dependent: :delete_all
+  has_many :notes, dependent: :nullify
+  has_many :tasks, dependent: :delete_all
+
   def call_view_method(name)
     case name
     when :shout then name_shout
@@ -1018,11 +1027,11 @@ test "destroy joins a transaction the application opened" do
   end
   assert_equal 1, User.count
   assert_equal 1, Task.count
-  # The rolled-back destroy had finished, so this copy says it is gone (as
-  # after a save in a rolled-back transaction); a fresh one destroys it.
-  refute ann.persisted?
-  assert User.all.first.destroy
-  assert_equal 0, Task.count
+  # The record says so too, as in Rails, and its next destroy takes the task
+  # again (Rails, which had emptied the list it holds, leaves that row).
+  assert_equal [true, false], [ann.persisted?, ann.destroyed?]
+  assert ann.destroy
+  assert_equal [0, 0], [User.count, Task.count]
 end
 
 test "reload clears the belongs_to cache" do

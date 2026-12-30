@@ -72,10 +72,13 @@ class ArticleRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -86,6 +89,7 @@ class ArticleRelation < Cybertrain::Relation
           key = found[j].article_id
           list = groups[key]
           unless list.nil?
+            found[j].article_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -99,6 +103,9 @@ class ArticleRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "article", "comments")
+      ArticleRelation.new("articles").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "article")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -172,6 +179,8 @@ class Article < ApplicationRecord
     require_attribute!("cover_checksum")
     @cover_checksum
   end
+
+  association_link__assoc("comments", :many, "article_id", back: "article", null: false, dependent: :destroy)
 
   def initialize(attrs = {})
     super()
@@ -310,6 +319,8 @@ class Article < ApplicationRecord
     when :cover_content_type then @cover_content_type = Cybertrain::Cast.str(value)
     when :cover_byte_size then @cover_byte_size = Cybertrain::Cast.int(value)
     when :cover_checksum then @cover_checksum = Cybertrain::Cast.str(value)
+    when :comments then self.comments = value
+    when :comment_ids then self.comment_ids = value
     when :cover_file then self.cover_file = value
     else unknown_attribute__write!(name)
     end
@@ -700,6 +711,7 @@ class Article < ApplicationRecord
   def comments
     rel = CommentRelation.new("comments").where(article_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("article")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -710,8 +722,15 @@ class Article < ApplicationRecord
     nil
   end
 
-  def destroy_dependents
-    CommentRelation.new("comments").where(article_id: @id).destroy_dependent__assoc
+  def destroy_dependents__assoc(name)
+    case name
+    when "comments"
+      rel = CommentRelation.new("comments").where(article_id: @id)
+      rel.association_owner!(self, "comments", false)
+      rel.association_inverse!("article")
+      rel.loaded_before__assoc(@comments_preloaded) unless @comments_preloaded.nil?
+      rel.destroy_dependent__assoc("article_id")
+    end
     nil
   end
 
@@ -770,13 +789,17 @@ class Article < ApplicationRecord
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(article_id: @id).where(id: id).destroy_all
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

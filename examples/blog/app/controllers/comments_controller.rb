@@ -9,8 +9,7 @@ class CommentsController < ApplicationController
   # form submission is redirected to the article with a notice. A comment
   # that does not save redirects either way, with the reason in the alert.
   def create
-    @comment = Comment.new(comment_params)
-    @comment.article_id = @article.id
+    @comment = @article.comments.build(comment_params)
     unless @comment.save
       reasons = @comment.errors.full_messages.join(t("support.array.words_connector"))
       flash[:alert] = t(".not_saved", errors: reasons)

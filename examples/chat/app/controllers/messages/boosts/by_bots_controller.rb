@@ -18,7 +18,7 @@ module Messages
 
       # POST: an empty body, or one over 16 characters, is refused (422).
       def create
-        boost = Boost.new(message_id: @message.id, user_id: @bot.id, content: request.body.to_s.strip)
+        boost = @message.boosts.build(user: @bot, content: request.body.to_s.strip)
         if boost.save
           RoomActivity.boosted(@message)
           render json: boost_json(boost), status: :created
@@ -29,7 +29,7 @@ module Messages
 
       # DELETE: only a boost the bot gave; any other is not found.
       def destroy
-        boost = Boost.where(message_id: @message.id, user_id: @bot.id).find(params[:id])
+        boost = @message.boosts.where(user: @bot).find(params[:id])
         boost.destroy
         RoomActivity.boosted(@message)
         head :no_content

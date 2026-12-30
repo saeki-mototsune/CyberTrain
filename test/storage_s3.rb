@@ -25,7 +25,7 @@ SigV4 = Cybertrain::Storage::SigV4
 
 Cybertrain.config.secret_key_base = "s" * 64
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(ATTACHED_SCHEMA)) }
 
 # A bucket in memory behind path-style URLs (/<bucket>/<key>). A request
 # whose signature, x-amz-content-sha256 or Content-MD5 does not match is a

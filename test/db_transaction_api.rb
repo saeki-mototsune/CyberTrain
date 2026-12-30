@@ -523,6 +523,24 @@ test "requires_new: true makes a savepoint: an exception rolls back to it, the o
   DB.disconnect
 end
 
+test "the number of a savepoint is the thread's own" do
+  Dir.mkdir("tmp") unless Dir.exist?("tmp")
+  remove_lock_db
+  DB.connect(LOCK_DB, size: 2)
+  numbers = Array.new(0) { 0 }
+  DB.transaction do |_c|
+    DB.transaction(requires_new: true) do |_d|
+      numbers << DB.savepoint_serial
+      other = Thread.new { DB.transaction { |_e| DB.transaction(requires_new: true) { |_f| nil } } }
+      other.join
+      numbers << DB.savepoint_serial
+    end
+  end
+  assert_equal numbers[0], numbers[1]
+  DB.disconnect
+  remove_lock_db
+end
+
 test "requires_new: true outermost is a plain transaction" do
   connect_notes
   DB.transaction(requires_new: true) { |c| add_note(c, "one") }

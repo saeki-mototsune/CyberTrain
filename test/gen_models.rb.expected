@@ -7,7 +7,7 @@ ok   model_name and column_names lines
 ok   human_attribute_name names the model's dictionary key
 ok   casts per column follow type and null
 ok   def post (belongs_to) and def comments (has_many)
-ok   a belongs_to gets a writer, declared or from a foreign key alone; has_many and has_one get none
+ok   a belongs_to gets a writer, declared or from a foreign key alone; so do has_many and has_one
 ok   read_association case covers belongs_to and has_many
 ok   call_view_method with a scanned summary
 ok   attribute_or_method? answers the names the three readers answer, one when per group
@@ -87,7 +87,7 @@ ok   a has_many reader is created preloaded from its cache; includes fills the c
 ok   includes of a has_one indexes the lowest-id child per key; every record gets its child or nil
 ok   includes of a belongs_to queries the distinct non-nil keys; a missing parent is cached as nil
 ok   reset_association_caches clears every cache; reload calls it
-ok   dependent: destroy, delete_all and nullify become destroy_dependents
+ok   dependent: destroy, delete_all and nullify become destroy_dependents__assoc, by the association's name
 ok   a declared belongs_to validates its foreign key unless optional: true; undeclared ones add nothing
 ok   counter_cache: callbacks in the class body and the four counter_cache methods
 ok   the parent of a counter_cache leaves the counter column out of its own UPDATE

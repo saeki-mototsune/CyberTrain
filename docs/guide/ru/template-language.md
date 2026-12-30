@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 4ac8cef2826133458b583c64ea40cd0de7c20860c9807a86c88480de007ebee1
+source_sha256: 2c4d3c8a3227a94b134f9ca9024a90b799ffff1bed77cb530d39d39a1ff2a68f
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -247,7 +247,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 
 Подкласс `Cybertrain::Model` (сгенерированный `Post`, `Note`, ...) разрешает голое имя в таком порядке (`Interpreter#model_method`):
 
-1. Пять встроенных, доступных всегда: `id`, `persisted?`, `new_record?`, `to_param` (`id.to_s`), `errors` (`Errors`, [Таблица методов по типам](#per-type-method-table)).
+1. Шесть встроенных, доступных всегда: `id`, `persisted?`, `new_record?`, `destroyed?`, `to_param` (`id.to_s`), `errors` (`Errors`, [Таблица методов по типам](#per-type-method-table)).
 2. `read_attribute(:name)` — сгенерированный столбец.
 3. `read_association(:name)` — сгенерированная ассоциация `has_many`, `has_one` или `belongs_to`.
 4. `call_view_method(:name)` — написанный вручную `def` без аргументов, который генератор моделей нашёл в `app/models/**/*.rb` (никогда с аргументами).

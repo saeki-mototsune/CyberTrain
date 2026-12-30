@@ -8,7 +8,9 @@ module Cybertrain
 
     # rewhere(title: "x"): the conditions given take the place of the
     # earlier ones on the same columns. SQL text is about no column, so it
-    # is only added; nil takes every condition off.
+    # is only added; nil takes every condition off. What it is about is
+    # unscoped, as in Rails: an association's scope may so leave the owner's
+    # key.
     def set_rewhere__rewrite(cond, binds)
       return unscope_part__rewrite("where") if cond.nil?
 
@@ -26,6 +28,10 @@ module Cybertrain
         i += 1
       end
       drop_terms__rewrite(columns, first)
+      columns.each do |name|
+        part = "where:#{"#{@table}." unless name.include?(".")}#{name}"
+        @unscoped_parts = @unscoped_parts + [part] unless name == "" || @unscoped_parts.include?(part)
+      end
       fresh.each { |k, v| @create_with[k] = v }
       nil
     end
@@ -380,7 +386,7 @@ module Cybertrain
       names = Array.new(0) { "" }
       i = 0
       while i < joins.size
-        unless @joins.include?(joins[i])
+        unless Relation.joined__assoc?(@joins, joins[i])
           Relation.refuse_join__rewrite(tables[i + 1]) if tables[i + 1] != "" && own.include?(tables[i + 1])
           fresh << joins[i]
           names << tables[i + 1]
@@ -400,6 +406,11 @@ module Cybertrain
 
     def take_merged_terms__rewrite(wheres, columns, counts, joins, binds, given)
       drop_terms__rewrite(columns, @wheres.size)
+      append_terms__rewrite(wheres, columns, counts, joins, binds, given)
+    end
+
+    def append_terms__rewrite(wheres, columns, counts, joins, binds, given)
+      own_terms__copy
       Relation.append_binds(@binds, binds)
       i = 0
       while i < wheres.size
@@ -475,6 +486,7 @@ module Cybertrain
         add_eager_join__rewrite(path) if first
         known = first ? @includes.include?(path.to_sym) : @include_paths.include?(path)
         @eager_parts << path unless known || @eager_parts.include?(path)
+        add_included__calc([path]) if known
       end
       check_named_joins__rewrite
       @rows_joined = true
@@ -485,17 +497,18 @@ module Cybertrain
       # A table does not join itself without an alias.
       return nil if association_table__where(name) == @table
 
+      check_way__assoc(name)
       path = association_joins__rewrite(name)
       here = @joins.map { |join| Relation.join_condition__rewrite(join) }
-      fresh = path.join_fragments.reject { |join| here.include?(Relation.join_condition__rewrite(join)) }
-      tables = fresh.map { |join| path.join_table_names[path.join_fragments.index(join).to_i + 1] }
-      return nil if tables.any? { |table| @join_tables.include?(table) }
+      return nil if here.include?(Relation.join_condition__rewrite(path.join_fragments.last))
+      return nil if @join_tables.include?(path.join_table_names.last)
 
-      fresh.each do |join|
-        @joins << join
-        @eager_parts << join
+      size = @joins.size
+      join_through(name, " LEFT OUTER JOIN ")
+      while size < @joins.size
+        @eager_parts << @joins[size]
+        size += 1
       end
-      tables.each { |table| @join_tables << table }
       nil
     end
 
@@ -521,10 +534,15 @@ module Cybertrain
     end
 
     # What a JOIN clause joins on, which tells one association's from
-    # another's: "`users`.`id` = `comments`.`writer_id`".
+    # another's: "`users`.`id` = `comments`.`writer_id`". Of an association
+    # with a scope, its name (joined_on__assoc).
     def self.join_condition__rewrite(join)
       at = join.index(" ON ")
-      at.nil? ? join : join[at + 4, join.size].to_s
+      return join if at.nil?
+
+      on = join[at + 4, join.size].to_s
+      stop = on.start_with?("/*") ? on.index("*/") : nil
+      stop.nil? ? on : on[0, stop + 2].to_s
     end
 
     # The associations that a condition or the order goes by.

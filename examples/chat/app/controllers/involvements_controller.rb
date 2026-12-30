@@ -3,7 +3,7 @@ class InvolvementsController < ApplicationController
   # involve this user (Membership::INVOLVEMENTS).
   def update
     room = find_room(params[:room_id])
-    membership = Membership.find_by!(room_id: room.id, user_id: @current_user.id)
+    membership = room.memberships.find_by!(user: @current_user)
     membership.involvement = params.expect(membership: [:involvement])["involvement"].to_s
     if membership.save
       flash[:notice] = t(".updated")

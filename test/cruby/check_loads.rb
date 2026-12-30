@@ -64,8 +64,6 @@ MANY = {
   "Room.find(1).messages.to_a.each { |m| m.user.name }" =>
     "Room.find(1).messages.includes(:user).to_a.each { |m| m.user.name }",
   "Message.limit(50).to_a.each { |m| m.user.name }" => "Message.includes(:user).limit(50).to_a.each { |m| m.user.name }",
-  "Room.includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }" =>
-    "Room.includes(messages: :room).includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }",
   "Message.all.to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }" =>
     "Message.all.includes(:user).to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }",
   # A chain method answers another relation: this one loads nothing more, and
@@ -88,6 +86,11 @@ MANY = {
 
 # Code that runs as many queries over any number of records.
 FEW = [
+  # The record an association was read from is the other side's.
+  "Room.find(1).messages.to_a.each { |m| m.room.name }",
+  "Room.find(1).messages.order(id: :desc).each { |m| m.room.name }",
+  "Room.includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }",
+  "User.includes(:webhook).to_a.each { |u| u.webhook&.user&.name }",
   "Message.includes(:user).to_a.each { |m| m.user.name }",
   "Message.preload(:user).to_a.each { |m| m.user.name }",
   "Message.eager_load(:user, :boosts).to_a.each { |m| [m.user.name, m.boosts.size] }",

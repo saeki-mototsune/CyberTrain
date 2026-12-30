@@ -91,5 +91,10 @@ OTHERS = %w[find_all__write find_beside__write nth__write found__write! build_gi
             take_part__rewrite whole_table__rewrite add_includes__copy add_preload__copy add_eager_load__copy
             preload_nested preload_included preloaded to_a each nth_from_last__find first_records__find last_records__find
             in_order__find find_by find_by! build create create! << delete destroy_all destroy_dependent__assoc
-            load_record load_one collection_size__rule size empty? exists? any? none? one? many? length member?
-            exclude? blank? present? presence add_records__calc]
+            build_owned__assoc loaded_before__assoc scoped__assoc owned__assoc keyed__assoc new_records__assoc
+            load_record load_one preloaded_inverse__assoc? collection_size__rule size empty? exists? any? none? one? many? length member?
+            exclude? blank? present? presence add_records__calc
+            loaded_rows__assoc records_preloaded? merge_held__assoc plain_rows__assoc typed_rows__assoc
+            autosaved__assoc nested_row__assoc made__assoc push append concat destroy remove__assoc replace clear
+            delete_all destroy_each__write keep_read__assoc
+            replace_ids__assoc]

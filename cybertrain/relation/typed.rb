@@ -19,6 +19,7 @@ module Cybertrain
   #     def same_relation = PostRelation.new(@table)
   #     def build_record(attrs) = Post.new(attrs)
   #     def record_class_name = "Post"
+  #     def typed_record__assoc(rec) = rec.is_a?(Post) ? rec : nil
   #     def check_include(path) = PostRelation.check_include_path(path)
   #     def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
   #
@@ -89,6 +90,45 @@ module Cybertrain
       else set_part__rewrite(name, value)
       end
       nil
+    end
+
+    # This relation of an association, narrowed by its scope
+    # (Relation#take_scope__assoc).
+    # @api private
+    def scoped__assoc(scope) = (rel = chained__copy; rel.take_scope__assoc(scope); rel)
+
+    # This relation of a through, of one owner or several
+    # (Relation#add_owner__assoc).
+    # @api private
+    def owned__assoc(table, as, column, value, kept = false)
+      rel = chained__copy
+      rel.add_owner__assoc(table, as, column, value, kept)
+      rel
+    end
+
+    # This association's records that have the owner's key, whatever its
+    # scope unscoped (Relation#add_lifted_keys__assoc).
+    # @api private
+    def keyed__assoc = (rel = chained__copy; rel.add_lifted_keys__assoc; rel)
+
+    # The records of `rows` that `index` (by id) has not, loaded with what
+    # this relation includes and put there.
+    # @api private
+    def new_records__assoc(rows, index)
+      out = empty_records
+      missing = missing_columns(record_column_names)
+      i = 0
+      while i < rows.size
+        id = Cybertrain::Cast.int(rows[i]["id"])
+        unless index.key?(id)
+          rec = load_record(rows[i], missing)
+          index[id] = rec
+          out << rec
+        end
+        i += 1
+      end
+      preload_included(out)
+      out
     end
 
     # In a scope's body: the relation the scope is called on.
@@ -184,7 +224,8 @@ module Cybertrain
     def preload_nested(records, paths)
       i = 0
       while i < paths.size
-        include_path(paths[i])
+        include_path(Cybertrain::Relation.unmarked__assoc(paths[i]))
+        take_mark__assoc(paths[i])
         i += 1
       end
       preload_included(records)
@@ -195,10 +236,18 @@ module Cybertrain
       names = includes_names
       i = 0
       while i < names.size
-        preload_association(names[i], records)
+        preload_association(names[i], records) unless preloaded_inverse__assoc?(names[i])
         i += 1
       end
       nil
+    end
+
+    # Whether `name` is the inverse and its records have the owner as it:
+    # `post.comments.includes(:post)` sends no query for the post.
+    def preloaded_inverse__assoc?(name)
+      return false if @inverse_name == ""
+
+      name.to_s == @inverse_name && nested_include_paths(@inverse_name).empty?
     end
 
     def preloaded(records)
@@ -227,6 +276,13 @@ module Cybertrain
         return copy
       end
 
+      out = loaded_rows__assoc
+      keep_read__assoc(out)
+      out
+    end
+
+    # The records of the query, whatever else is loaded.
+    def loaded_rows__assoc
       out = empty_records
       return out if no_rows__sql?
 
@@ -278,91 +334,53 @@ module Cybertrain
       rec
     end
 
-    # A new record with this relation's `where` equality values and
-    # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
-    # "x")` has its post_id.
-    def build(attrs = {})
-      h = Cybertrain::Cast.empty_hash
-      create_with_attrs.each { |k, v| h[k] = v }
-      PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
-      build_record(h)
-    end
-
-    # build, then save; a has_many :through also writes the middle row.
-    # Answers the record, saved or not (its errors say why).
-    def create(attrs = {})
-      rec = build(attrs)
-      association_owner.collection_add__assoc(association_name, rec.id) if rec.save && association_through?
-      rec
-    end
-
-    # build, then save!.
-    def create!(attrs = {})
-      rec = build(attrs)
-      rec.save!
-      association_owner.collection_add__assoc(association_name, rec.id) if association_through?
-      rec
-    end
-
-    # `post.comments << comment` (D152): sets the key (the relation's
-    # `where` values) and saves the record; `post.tags << tag` saves a new
-    # tag and writes the middle row (on the owner's save when the owner is
-    # new). Answers self.
-    def <<(rec)
-      owner = association_owner
-      if association_through?
-        rec.save! if rec.new_record?
-        owner.collection_add__assoc(association_name, rec.id)
-        return self
-      end
-      if owner.new_record?
-        raise ArgumentError, "#{association_name} <<: the #{owner.model_name} is not saved yet; save it first"
-      end
-
-      create_with_attrs.each { |k, v| rec.write_attribute(k.to_sym, v) }
-      rec.save
-      self
-    end
-
-    # `post.comments.delete(comment)` (D152): the owner's dependent:
-    # strategy for a has_many (destroy, delete, else the key set to NULL);
-    # the middle rows for a has_many :through. Answers nil (Rails answers
-    # the records; NOTES rule 34 keeps one return type per name).
-    def delete(rec)
-      association_owner.collection_delete__assoc(association_name, rec.id)
+    # The children `includes` loaded into the owner, for
+    # destroy_dependent__assoc.
+    # @api private
+    def loaded_before__assoc(records)
+      @preloaded = records
       nil
     end
 
-    # Loads the records and destroys each, so callbacks run.
-    def destroy_all
-      out = to_a
-      i = 0
-      while i < out.size
-        out[i].destroy
-        i += 1
-      end
-      out
-    end
-
-    # A record's `dependent: :destroy` children, each destroyed. One that a
+    # A record's `dependent: :destroy` children, each destroyed: those in
+    # the table now, one the owner holds as the object it holds. One that a
     # callback of its own keeps raises RecordNotDestroyed, which keeps the
     # record too (Model#destroy), as in Rails.
     # @api private
-    def destroy_dependent__assoc
+    def destroy_dependent__assoc(key)
+      part__assoc!
       out = to_a
+      unless @preloaded.empty?
+        at = {}
+        out.each_with_index { |rec, k| at[rec.id] = k }
+        @preloaded.each { |rec| out[at[rec.id]] = rec if at.key?(rec.id) }
+      end
       i = 0
       while i < out.size
-        out[i].destroy!
+        out[i].destroy_with_owner__assoc!(key)
         i += 1
       end
       nil
     end
 
-    # A record from a row, marked with the columns select left out, its
-    # after_find and after_initialize callbacks run.
+    # What `build` makes in a model with after_initialize: those callbacks
+    # see the attributes and the owner, as in Rails.
+    # @api private
+    def build_owned__assoc(rec, attrs)
+      rec.assign_defaults__attribute
+      rec.assign_attributes(attrs) unless attrs.empty?
+      set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
+      rec.run_initialized__callbacks
+      rec
+    end
+
+    # A record from a row, marked with the columns select left out and given
+    # the owner of an association as its inverse, its after_find and
+    # after_initialize callbacks run.
     def load_record(row, missing)
       rec = record_from_row(row)
       rec.missing_columns!(missing) unless missing.empty?
+      set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
       rec.loaded__callbacks
       rec
     end
@@ -380,12 +398,6 @@ module Cybertrain
 
     # @api private
     def collection_size__rule = size
-    # From memory when preloaded (Rails' size on a loaded relation), else how
-    # many records to_a has: a select's carry their id, so distinct takes
-    # none of them away.
-    def size = records_preloaded? ? @preloaded.size : count_rows__sql
-    def empty? = records_preloaded? ? @preloaded.empty? : !exists?
-
     # `Post.exists?(5)`, `Post.exists?(slug: "x")`, `Post.exists?(["slug =
     # ?", "x"])`: exists? of the relation with that id or those conditions
     # added, as Rails.

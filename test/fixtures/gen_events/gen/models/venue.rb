@@ -70,10 +70,13 @@ class VenueRelation < Cybertrain::Relation
       loaded = Array.new(0) { Event.new }
       groups = { 0 => Array.new(0) { Event.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Event.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class VenueRelation < Cybertrain::Relation
           key = found[j].venue_id
           list = groups[key]
           unless list.nil?
+            found[j].venue_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class VenueRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("events")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "venue", "events")
+      VenueRelation.new("venues").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "venue")
       EventRelation.new("events").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -120,6 +127,8 @@ class Venue < Cybertrain::Model
     require_attribute!("name")
     @name
   end
+
+  association_link__assoc("events", :many, "venue_id", back: "venue", null: false)
 
   def initialize(attrs = {})
     super()
@@ -167,6 +176,8 @@ class Venue < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :events then self.events = value
+    when :event_ids then self.event_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -315,6 +326,7 @@ class Venue < Cybertrain::Model
   def events
     rel = EventRelation.new("events").where(venue_id: @id)
     rel.association_owner!(self, "events", false)
+    rel.association_inverse!("venue")
     return rel if @events_preloaded.nil?
 
     rel.preloaded(@events_preloaded)
@@ -367,13 +379,17 @@ class Venue < Cybertrain::Model
 
   def event_ids = self.events.ids
 
-  def collection_delete__assoc(name, id)
+  def events=(records)
+    self.events.replace(records)
+  end
+
+  def event_ids=(value)
+    self.events.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "events"
-      EventRelation.new("events").where(venue_id: @id).where(id: id).update_all(venue_id: nil)
-      @events_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "events" then @events_preloaded = nil
     end
     nil
   end

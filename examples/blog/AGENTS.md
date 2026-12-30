@@ -166,11 +166,12 @@ Models
   without an allowlist.
 - `decimal` columns are Floats: keep money in an integer column of
   minor units.
-- STI is a class whose superclass is a model, and a `type` column. A
-  `has_many :through` takes `<<` and `tag_ids=`, not `tags=`. Enums are Rails'
-  `enum`, written on one line.
-  Associations come from foreign keys or one-line `has_many`,
-  `has_one`, `belongs_to` declarations; `includes` nests
+- STI is a class whose superclass is a model, and a `type` column. Enums are
+  Rails' `enum`.
+- Associations are Rails', with scopes, through and
+  `has_and_belongs_to_many`; `save` writes a new parent and its new
+  children together. `<<` answers the relation also when the record
+  is invalid: ask `persisted?`. `includes` nests
   (`includes(comments: :author)`), one query per level.
 - SQLite only. A column named like a framework method or a Ruby
   keyword is generated as `<name>_column`.

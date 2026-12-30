@@ -84,11 +84,11 @@ test "scan_source reads through: and source:" do
   assert_equal ["", "", "", "tag", "posts"], post_info.associations.map { |a| a.source_name }
 end
 
-test "the reader is one Relation over the target with a subquery through the middle table" do
+test "the reader is one Relation over the target, joined with the middle table" do
   seed
   p1 = post_titled("p1")
-  assert_equal "SELECT * FROM `tags` WHERE (`tags`.`id` IN (SELECT `tag_id` FROM `taggings` WHERE `post_id` = ?))",
-               p1.tags.to_sql
+  assert_equal "SELECT `tags`.* FROM `tags` INNER JOIN `taggings` ON `tags`.`id` = `taggings`.`tag_id` " \
+               "WHERE `taggings`.`post_id` = ?", p1.tags.to_sql
   assert_equal ["ruby", "sql"], tag_names(p1.tags.order(id: :asc).to_a)
   assert_equal ["ruby", "sql"], tag_names(p1.labels.order(id: :asc).to_a)
 end
@@ -105,18 +105,20 @@ test "a through has_many chains: where, order, count, exists?, first, pluck" do
   assert_equal ["sql"], p1.tags.where(name: "sql").pluck_str(:name)
 end
 
-test "a target reached through two middle rows comes once" do
+test "a target reached through two middle rows comes twice, as in Rails, and once with distinct" do
   seed
   p2 = post_titled("p2")
   assert_equal 2, Tagging.where(post_id: p2.id).count
-  assert_equal ["sql"], tag_names(p2.tags.to_a)
-  assert_equal 1, p2.tags.count
+  assert_equal ["sql", "sql"], tag_names(p2.tags.to_a)
+  assert_equal 2, p2.tags.count
+  assert_equal ["sql"], tag_names(p2.tags.distinct.to_a)
+  assert_equal 1, p2.tags.distinct.count
 end
 
 test "the other way round: Tag#posts through the foreign-key-derived taggings" do
   seed
   sql = Tag.find_by!(name: "sql")
-  assert_equal ["p1", "p2"], sql.posts.order(id: :asc).to_a.map { |p| p.title }
+  assert_equal ["p1", "p2", "p2"], sql.posts.order(id: :asc).to_a.map { |p| p.title }
   assert_equal 0, Tag.create(name: "unused").posts.count
 end
 
@@ -145,14 +147,14 @@ test "a nullable belongs_to via answers nothing for a nil key" do
   assert_equal 0, post_titled("p3").co_posts.count
 end
 
-test "includes of a through has_many is three statements; the readers then run none" do
+test "includes of a through has_many is one more statement; the readers then run none" do
   seed
   before = statements
   posts = Post.order(id: :asc).includes(:tags).to_a
-  assert_equal 3, statements - before
+  assert_equal 2, statements - before
   before = statements
-  assert_equal [["ruby", "sql"], ["sql"], ["web"]], posts.map { |p| tag_names(p.tags.to_a) }
-  assert_equal [2, 1, 1], posts.map { |p| p.tags.size }
+  assert_equal [["ruby", "sql"], ["sql", "sql"], ["web"]], posts.map { |p| tag_names(p.tags.to_a) }
+  assert_equal [2, 2, 1], posts.map { |p| p.tags.size }
   assert_equal ["sql", "sql", "web"], posts.map { |p| p.tags.last.name }
   assert_equal 0, statements - before
   # A chain method drops the preload and queries.
@@ -166,35 +168,36 @@ test "includes of each kind of path fills every record, empty where nothing matc
   assert_equal [["c1", "c2", "c3"], []], authors.map { |a| bodies(a.comments.to_a) }
   before = statements
   comments = Comment.order(id: :asc).includes(:thread_comments, :writers).to_a
-  assert_equal 5, statements - before
+  assert_equal 3, statements - before
   before = statements
   assert_equal [["c1", "c2"], ["c1", "c2"], ["c3"], ["c4"]], comments.map { |c| bodies(c.thread_comments.to_a) }
   assert_equal [["ann"], ["ann"], ["ann"], []], comments.map { |c| c.writers.to_a.map { |a| a.name } }
   assert_equal 0, statements - before
   posts = Post.order(id: :asc).includes(:co_posts, :labels).to_a
   assert_equal [["p1", "p2"], ["p1", "p2"], []], posts.map { |p| p.co_posts.to_a.map { |q| q.title } }
-  assert_equal [["ruby", "sql"], ["sql"], ["web"]], posts.map { |p| tag_names(p.labels.to_a) }
+  assert_equal [["ruby", "sql"], ["sql", "sql"], ["web"]], posts.map { |p| tag_names(p.labels.to_a) }
   tags = Tag.order(id: :asc).includes(:posts).to_a
-  assert_equal [["p1"], ["p1", "p2"], ["p3"]], tags.map { |t| t.posts.to_a.map { |q| q.title } }
-  # The roots and two statements per through name (1 + 4 and 1 + 2).
-  assert_equal 8, statements - before
+  assert_equal [["p1"], ["p1", "p2", "p2"], ["p3"]], tags.map { |t| t.posts.to_a.map { |q| q.title } }
+  # The roots and one statement per through name (1 + 2 and 1 + 1).
+  assert_equal 5, statements - before
 end
 
 test "nested includes go below and through a through has_many, one level at a time (D95)" do
   seed
   before = statements
-  # posts, then taggings and tags, then each tag's taggings and posts.
+  # posts, then their tags, then each tag's posts.
   posts = Post.order(id: :asc).includes(tags: :posts).to_a
-  assert_equal 5, statements - before
+  assert_equal 3, statements - before
   before = statements
-  assert_equal [["ruby:p1", "sql:p1,p2"], ["sql:p1,p2"], ["web:p3"]],
+  assert_equal [["ruby:p1", "sql:p1,p2,p2"], ["sql:p1,p2,p2", "sql:p1,p2,p2"], ["web:p3"]],
                posts.map { |p| p.tags.to_a.map { |t| "#{t.name}:#{t.posts.to_a.map { |q| q.title }.join(",")}" } }
   assert_equal 0, statements - before
-  # authors, posts, then the posts' taggings and tags.
+  # authors, posts, then the posts' tags.
   authors = Author.order(id: :asc).includes(posts: :tags).to_a
-  assert_equal 4, statements - before
-  assert_equal [[["ruby", "sql"], ["sql"]], []], authors.map { |a| a.posts.to_a.map { |q| tag_names(q.tags.to_a) } }
-  assert_equal 4, statements - before
+  assert_equal 3, statements - before
+  assert_equal [[["ruby", "sql"], ["sql", "sql"]], []],
+               authors.map { |a| a.posts.to_a.map { |q| tag_names(q.tags.to_a) } }
+  assert_equal 3, statements - before
   assert_equal "unknown association nope for Tag", assert_raises("ArgumentError") { Post.includes(tags: :nope) }
 end
 
@@ -211,13 +214,16 @@ test "reload drops a through has_many's preload" do
 end
 
 # The message ModelsEmitter.outputs raises for the fixture with one model
-# file's source replaced.
-def through_error(class_name, source)
+# file's source replaced, and that of Post.
+def through_error(class_name, source, post = "")
   file = "#{FIXTURE}/app/models/#{class_name.downcase}.rb"
   replaced = Array.new(0) { Cybertrain::Gen::ModelInfo.empty("", "", Array.new(0) { "" }) }
   Cybertrain::Gen::ModelScan.scan_dir(FIXTURE + "/app/models").each do |info|
     if info.class_name == class_name
       scanned = Cybertrain::Gen::ModelScan.scan_source(file, source)
+      replaced << scanned unless scanned.nil?
+    elsif info.class_name == "Post" && post != ""
+      scanned = Cybertrain::Gen::ModelScan.scan_source("post.rb", post)
       replaced << scanned unless scanned.nil?
     else
       replaced << info
@@ -232,12 +238,17 @@ test "a through: or source: the generator cannot follow fails with the file and 
                through_error("Post", "class Post\n  has_many :tags, through: :links\nend\n")
   assert_equal at + "post.rb:3: has_many :things: Tagging has no association thing or things to read; set source:",
                through_error("Post", "class Post\n  has_many :taggings\n  has_many :things, through: :taggings\nend\n")
-  assert_equal at + "post.rb:3: has_many :more: through: :tags is itself a through association; only one level is " \
-                    "supported",
-               through_error("Post", "class Post\n  has_many :tags, through: :taggings\n  has_many :more, through: :tags\nend\n")
-  assert_equal at + "author.rb:3: has_many :tags: the source Post#tags is itself a through association; only one " \
-                    "level is supported",
-               through_error("Author", "class Author\n  has_many :posts\n  has_many :tags, through: :posts\nend\n")
+  assert_equal at + "post.rb:2: has_many :tags: it goes through itself (Post#tags, Post#more, Post#tags); name another " \
+                    "association in through: or source:",
+               through_error("Post", "class Post\n  has_many :tags, through: :more\n  has_many :more, through: :tags\nend\n")
+  assert_equal at + "post.rb:3: has_many :tags: source_type: the source Tagging#tag is not polymorphic; remove it",
+               through_error("Post", "class Post\n  has_many :taggings\n  has_many :tags, through: :taggings, " \
+                                     "source_type: \"Tag\"\nend\n")
+  assert_equal at + "author.rb:3: has_many :tags: the scope of the source Post#tags takes the Post it is read from, " \
+                    "and a through has only the Author; name a source without one",
+               through_error("Author", "class Author\n  has_many :posts\n  has_many :tags, through: :posts\nend\n",
+                             "class Post\n  has_many :taggings\n  has_many :tags, ->(post) { where(name: post.title) }, " \
+                             "through: :taggings\nend\n")
 end
 
 # The message ModelScan raises for a Post model of one association line.
@@ -247,11 +258,12 @@ def scan_error(line)
   end
 end
 
-test "through: takes no dependent:, class_name: or foreign_key:, and source: needs through:" do
-  assert_equal "app/models/post.rb:2: has_many :tags: dependent: does not go with through: (the key and class come " \
-               "from source:)", scan_error("has_many :tags, through: :taggings, dependent: :destroy")
-  assert_equal "app/models/post.rb:2: has_many :tags: class_name: does not go with through: (the key and class come " \
-               "from source:)", scan_error("has_many :tags, class_name: \"Tag\", through: :taggings")
+test "through: takes no foreign_key: or as:, only dependent: that restricts, and source: needs through:" do
+  assert_equal "app/models/post.rb:2: has_many :tags: dependent: with through: takes " \
+               ":restrict_with_error or :restrict_with_exception; for the others write dependent: on :taggings",
+               scan_error("has_many :tags, through: :taggings, dependent: :destroy")
+  assert_equal "app/models/post.rb:2: has_many :tags: foreign_key: does not go with through: (the key and class come " \
+               "from source:)", scan_error("has_many :tags, foreign_key: :tag_id, through: :taggings")
   assert_equal "app/models/post.rb:2: has_many :tags: as: does not go with through: (the key and class come " \
                "from source:)", scan_error("has_many :tags, through: :taggings, as: :taggable")
   assert_equal "app/models/post.rb:2: has_many :tags: source: needs through:", scan_error("has_many :tags, source: :tag")
@@ -286,28 +298,24 @@ def poly_error(sources)
   assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(definition, infos) }
 end
 
-test "a through over a polymorphic association, as its via or its source, fails with the file and line" do
+test "a through over a polymorphic belongs_to names one model with source_type:" do
   comment = "class Comment\n  belongs_to :commentable, polymorphic: true\nend\n"
   post = "class Post\n  has_many :comments, as: :commentable\nend\n"
-  assert_equal "app/models/comment.rb:3: has_many :others: through: :commentable is a polymorphic association " \
-               "(D94); a through over one is not supported",
+  assert_equal "app/models/comment.rb:3: has_many :others: through: :commentable is a polymorphic belongs_to, whose " \
+               "records are of several models; go through an association of each",
                poly_error({ "app/models/post.rb" => post,
                             "app/models/comment.rb" => comment.sub("end\n", "  has_many :others, through: :commentable, " \
                                                                                 "source: :comments\nend\n") })
-  assert_equal "app/models/post.rb:3: has_many :bodies: through: :comments is a polymorphic association (D94); a " \
-               "through over one is not supported",
-               poly_error({ "app/models/comment.rb" => comment,
-                            "app/models/post.rb" => post.sub("end\n", "  has_many :bodies, through: :comments, " \
-                                                                      "source: :flags\nend\n") })
   assert_equal "app/models/flag.rb:3: has_many :targets: the source Comment#commentable is a polymorphic " \
-               "association (D94); a through over one is not supported",
+               "association; name the model to read with source_type:",
                poly_error({ "app/models/comment.rb" => comment, "app/models/post.rb" => post,
                             "app/models/flag.rb" => "class Flag\n  belongs_to :comment\n  has_many :targets, " \
                                                     "through: :comment, source: :commentable\nend\n" })
-  assert_equal "app/models/author.rb:2: has_many :comments: the source Post#comments is a polymorphic association " \
-               "(D94); a through over one is not supported",
+  assert_equal "app/models/flag.rb:3: has_many :targets: source_type: Video is not a model",
                poly_error({ "app/models/comment.rb" => comment, "app/models/post.rb" => post,
-                            "app/models/author.rb" => "class Author\n  has_many :comments, through: :posts\nend\n" })
+                            "app/models/flag.rb" => "class Flag\n  belongs_to :comment\n  has_many :targets, " \
+                                                    "through: :comment, source: :commentable, source_type: \"Video\"\n" \
+                                                    "end\n" })
 end
 
 Cybertrain::Test.run!

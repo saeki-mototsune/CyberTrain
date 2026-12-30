@@ -87,11 +87,14 @@ class WebhookRelation < Cybertrain::Relation
       index = { 0 => User.new }
       index.delete(0)
       loaded = Array.new(0) { User.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].user_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -102,6 +105,7 @@ class WebhookRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].webhook_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -113,6 +117,9 @@ class WebhookRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("user")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "webhook", "user")
+      WebhookRelation.new("webhooks").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "webhook")
       UserRelation.new("users").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -160,6 +167,7 @@ class Webhook < ApplicationRecord
     @updated_at
   end
 
+  association_link__assoc("user", :parent, "user_id", null: false, validate: false)
   validates_foreign_key :user_id
 
   def initialize(attrs = {})
@@ -248,7 +256,7 @@ class Webhook < ApplicationRecord
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
-    when :user then self.user = value if parent_value__assoc?(value)
+    when :user then self.user = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -491,20 +499,73 @@ class Webhook < ApplicationRecord
     @user_record = User.find_by(id: @user_id)
     @user_loaded = true
     @user_loaded_key = @user_id
+    @user_record.webhook_preload!(self) unless @user_record.nil?
     @user_record
   end
 
   def user=(record)
-    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+    raise ArgumentError, "user= takes User (or nil); give a key as user_id:" unless record.nil? || record.is_a?(User)
 
-    write_attribute(:user_id, record.nil? ? nil : record.id)
+    if record.nil?
+      @user_record.webhook_preload!(nil) unless @user_record.nil?
+    end
+    write_attribute(:user_id, record.nil? || record.id == 0 ? nil : record.id)
     user_preload!(record)
+    record.webhook_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_user__assoc(attrs)
+    rel = UserRelation.new("users")
+    rel.made__assoc(attrs)
+  end
+
+  def build_user(attrs = {}, &blk) = make_user__assoc(attrs, blk, "build")
+
+  def create_user(attrs = {}, &blk) = make_user__assoc(attrs, blk, "create")
+
+  def create_user!(attrs = {}, &blk) = make_user__assoc(attrs, blk, "create!")
+
+  def make_user__assoc(attrs, blk, how)
+    record = new_user__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    self.user = record
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_user
+    reset_user
+    self.user
+  end
+
+  def reset_user
+    @user_loaded = false
+    @user_record = nil
+    nil
   end
 
   def user_preload!(found)
     @user_record = found
     @user_loaded = true
     @user_loaded_key = @user_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "user" then @user_loaded && @user_loaded_key == @user_id ? @user_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "user" then user_preload!(record) if record.nil? || record.is_a?(User)
+    end
     nil
   end
 

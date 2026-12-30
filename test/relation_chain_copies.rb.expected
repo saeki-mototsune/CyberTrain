@@ -1,4 +1,4 @@
-ok   the table has every method of TypedRelation
+ok   the table has every method of TypedRelation and TypedAssociation
 ok   a chain method leaves the relation it is called on as it was
 ok   a relation and what was chained from it share nothing that either changes
 ok   several queries from one relation, and one kept in a variable step by step

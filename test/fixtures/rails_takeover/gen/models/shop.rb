@@ -89,10 +89,13 @@ class ShopRelation < Cybertrain::Relation
       loaded = Array.new(0) { Post.new }
       groups = { 0 => Array.new(0) { Post.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Post.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -103,6 +106,7 @@ class ShopRelation < Cybertrain::Relation
           key = found[j].shop_id
           list = groups[key]
           unless list.nil?
+            found[j].shop_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -116,6 +120,9 @@ class ShopRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("posts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "shop", "posts")
+      ShopRelation.new("shops").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "shop")
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -295,6 +302,8 @@ class Shop < Cybertrain::Model
   validates :fee, numericality: { greater_than: -100000000, less_than: 100000000 }
   validates :reserve, numericality: { greater_than: -1.0e+20, less_than: 1.0e+20 }, allow_nil: true
   model_concern_insert_done
+
+  association_link__assoc("posts", :many, "shop_id", back: "shop", null: false)
 
   def initialize(attrs = {})
     super()
@@ -574,6 +583,8 @@ class Shop < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :posts then self.posts = value
+    when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -1330,6 +1341,7 @@ class Shop < Cybertrain::Model
   def posts
     rel = PostRelation.new("posts").where(shop_id: @id)
     rel.association_owner!(self, "posts", false)
+    rel.association_inverse!("shop")
     return rel if @posts_preloaded.nil?
 
     rel.preloaded(@posts_preloaded)
@@ -1382,13 +1394,17 @@ class Shop < Cybertrain::Model
 
   def post_ids = self.posts.ids
 
-  def collection_delete__assoc(name, id)
+  def posts=(records)
+    self.posts.replace(records)
+  end
+
+  def post_ids=(value)
+    self.posts.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "posts"
-      PostRelation.new("posts").where(shop_id: @id).where(id: id).update_all(shop_id: nil)
-      @posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "posts" then @posts_preloaded = nil
     end
     nil
   end

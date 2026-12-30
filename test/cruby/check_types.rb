@@ -128,7 +128,8 @@ CHAINED = {
   "in_order_of" => "in_order_of(:word, [\"w\"])", "rewhere" => "rewhere(word: \"w\")", "invert_where" => "invert_where",
   "excluding" => "excluding(9)", "without" => "without(9)", "unscope" => "unscope(:order)",
   "merge" => "merge(Sample.where(word: \"w\"))", "eager_load" => "eager_load(:article)", "references" => "references(:articles)",
-  "preloaded" => "all.preloaded([])", "<<" => "first.marks << Mark.new"
+  "preloaded" => "all.preloaded([])", "<<" => "first.marks << Mark.new",
+  "replace" => "first.marks.replace([Mark.new])", "clear" => "first.marks.clear"
 }.freeze
 ARRAY = {
   "sort" => "sort { |a, b| a.id <=> b.id }", "min" => "min { |a, b| a.id <=> b.id }", "max" => "max { |a, b| a.id <=> b.id }",
@@ -273,17 +274,15 @@ test "the arguments that are columns: every one the framework calls so" do
     given = node.is_a?(Prism::DefNode) && node.parameters or next
     all = given.requireds + given.optionals + [given.rest]
     places = all.each_index.select { |at| all[at].respond_to?(:name) && all[at].name.to_s.match?(/\A(?:columns?|group)\z/) }
-    [name, places] if places.any? && !INNER.include?(name) && TRUTH["methods"]["Sample"]["relation"].include?(name)
+    [name, places] if places.any? && !name.include?("__") && !INNER.include?(name) && TRUTH["methods"]["Sample"]["relation"].include?(name)
   end
   wrong = named.reject { |name, places| (places - Types::Framework.columns(name, :relation, 3)).empty? }
   assert_equal [], wrong
   assert named.size > 20
 end
-# What the relation and gen call themselves.
-INNER = %w[count_cells__sql counts_once__calc? grouped_sql__calc group_records__calc exact_scale! range_term add_where_between bind_for add_where_like pluck_rows aggregate_cell grouped_by
-           grouped_exact exact_keys grouped_cell grouped_records__sql add_term__where list_term__where cell_sql__pluck
-           set_in_order_of__order own_column__alias drop_terms__rewrite take_merged_terms__rewrite
-           take_merged_loads__rewrite record_cells__order? ranked_sql__order].freeze
+# What the relation and gen call themselves, besides the names with `__`.
+INNER = %w[exact_scale! range_term add_where_between bind_for add_where_like pluck_rows aggregate_cell grouped_by
+           grouped_exact exact_keys grouped_cell].freeze
 
 # --- what a template may call --------------------------------------------------------------
 
