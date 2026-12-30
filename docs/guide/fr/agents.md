@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: 515b9aa3d8d6d14b43e48d94a60de4161e5f393d44f3e1bf786aca7613f2ad94
+source_sha256: 9bef651ccd55c0f9602f95f80a66cec1b8d704a4ba0c91e26ee09ee08525176f
 ---
 # Agents IA et autres programmes
 
@@ -31,7 +31,7 @@ L’accès des agents est le paquet spin
 à l’application et lancez le générateur qu’il apporte&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.5
 cybertrain generate agent_tokens
 ```
 
@@ -238,8 +238,8 @@ du paquet, et à cette ligne quand l’application n’a pas le paquet. Rien n�
 alors écrit, et chaque message donne la commande qui ajoute le paquet&nbsp;:
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.5)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.5)
 ```
 
 Le second vient de `cybertrain gen` et de `cybertrain check`. `spin run gen`
