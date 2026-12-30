@@ -449,7 +449,11 @@ module Cybertrain
 
       check_plucked__calc if method == "pluck"
       list = Array.new(0) { "" }
-      columns.each_with_index { |column, i| list << "#{column.cell_sql__calc(method)} AS cybertrain_c#{i}" }
+      i = -1
+      columns.each do |column|
+        i += 1
+        list << "#{column.cell_sql__calc(method)} AS cybertrain_c#{i}"
+      end
       sql = select_sql(list.join(", "), @order, limit, @offset)
       rows = locked_cells__sql(sql, binds, statement_name__sql("Pluck"))
       # "title, pages" is two: the first has no name of ours.
@@ -462,7 +466,11 @@ module Cybertrain
           out << columns[0].read__calc(found["cybertrain_c0"])
         else
           row = Relation.empty_cells
-          columns.each_with_index { |column, i| row << column.read__calc(found["cybertrain_c#{i}"]) }
+          i = -1
+          columns.each do |column|
+            i += 1
+            row << column.read__calc(found["cybertrain_c#{i}"])
+          end
           out << row
         end
       end

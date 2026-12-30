@@ -53,7 +53,11 @@ module Cybertrain
       # The `*name` segment's index (-1 for none): it takes one or more
       # segments, joined with "/" (D155).
       @glob = -1
-      @segments.each_with_index { |seg, i| @glob = i if seg.start_with?("*") }
+      i = -1
+      @segments.each do |seg|
+        i += 1
+        @glob = i if seg.start_with?("*")
+      end
       @constraint_names = Array.new(0) { "" }
       @constraint_patterns = Array.new(0) { /x/ }
       # What the Regexp asks of the constrained segments, and which others
@@ -117,7 +121,9 @@ module Cybertrain
       return segments if @default_names.empty?
 
       out = segments.dup
-      @default_names.each_with_index do |name, i|
+      i = -1
+      @default_names.each do |name|
+        i += 1
         out[name] = @default_values[i] if @default_kept[i] && !out.key?(name)
       end
       out
@@ -188,7 +194,9 @@ module Cybertrain
       @extension_pattern = Regexp.new("\\A(?:#{extension})\\z") if @takes_format
       @text_pattern = Regexp.new(@drawn.regexp_source(@asked_names, @asked_sources, extension))
       @group_names = Array.new(0) { "" }
-      @drawn.kinds.each_with_index do |kind, i|
+      i = -1
+      @drawn.kinds.each do |kind|
+        i += 1
         next unless kind == RoutePattern::SEGMENT || kind == RoutePattern::GLOB
 
         name = @drawn.texts[i]
@@ -307,7 +315,9 @@ module Cybertrain
       return nil unless found.spans_found?
 
       captured = {}
-      @drawn.texts.each_with_index do |name, i|
+      i = -1
+      @drawn.texts.each do |name|
+        i += 1
         value = found.part_value(i)
         next if value.nil?
 
@@ -335,7 +345,9 @@ module Cybertrain
       found = RouteSpans.new(@drawn, text, @extension_pattern, @takes_format)
       return "" unless found.spans_found?
 
-      @drawn.texts.each_with_index do |name, i|
+      i = -1
+      @drawn.texts.each do |name|
+        i += 1
         value = name == "format" ? found.part_value(i) : nil
         return value unless value.nil?
       end
@@ -373,7 +385,9 @@ module Cybertrain
 
       last = @segments.size - 1
       captured = {}
-      @segments.each_with_index do |seg, i|
+      i = -1
+      @segments.each do |seg|
+        i += 1
         given = path_segments[i]
         dynamic = seg.start_with?(":")
         if @takes_format && i == last

@@ -34,7 +34,11 @@ module Cybertrain
     def self.sanitize_sql_array(ary)
       RequestList.refuse_as_sql!(ary, "where(id: list)")
       values = Cast.empty_array
-      ary.each_with_index { |value, i| values << value if i > 0 }
+      i = -1
+      ary.each do |value|
+        i += 1
+        values << value if i > 0
+      end
       first = ary[0]
       case first
       when String then Model.literal_sql__sanitize(first, values)

@@ -263,7 +263,7 @@ module Cybertrain
       if records_preloaded?
         return nil if @preloaded.empty?
 
-        return @preloaded[@preloaded.size - 1]
+        return @preloaded.last
       end
       r = last_row
       return nil if r.nil?

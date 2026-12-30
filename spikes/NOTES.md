@@ -2666,6 +2666,23 @@ decision, and 77 explicitly retires a workaround.
      class whose `host` answers a Symbol still does it, through the uri
      package, as before 0.7.
 
+143. `method_defined?` (and its private and instance kin) with the name in
+     a variable compiles a table of every method of every class, and each
+     round of the type inference asks for all of them. In examples/blog one
+     such call, in Model.own_json__render?, was 1.8 MB of the 64.6 MB of C
+     and 5% of the inference's work. With each name written out
+     (`owner.method_defined?(:as_json, false)`) the table has those names
+     alone (measured 2026-12-30 on 2026.12.26.20500).
+
+144. `each_with_index` is compiled once for each call written on a receiver
+     whose type is not settled while the inference runs, each copy with a
+     call to the `each` of every class that has one. In examples/blog 57 such
+     calls in the framework were 5.5% of the inference's work. Code that
+     every application compiles counts beside a plain `each` instead
+     (`i = -1`, then `i += 1` as the block's first line, before any `next`);
+     a call that only a test compiles may stay (measured
+     2026-12-30 on 2026.12.26.20500).
+
 ## Historical measurements (not performance budgets)
 
 The undated M0 figures below were measured on the original compiler and

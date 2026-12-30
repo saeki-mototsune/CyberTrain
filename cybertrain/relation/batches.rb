@@ -312,7 +312,8 @@ module Cybertrain
         break if found.empty?
 
         # Before the block, which may change the rows.
-        more = walk.advance__batch(found.size, Cybertrain::Cast.int(found[found.size - 1]["id"]))
+        last = found[found.size - 1]
+        more = walk.advance__batch(found.size, Cybertrain::Cast.int(last["id"]))
         batch = chained__copy
         batch.narrow_to_batch__batch(found, bare)
         blk.call(batch)

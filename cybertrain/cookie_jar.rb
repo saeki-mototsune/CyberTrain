@@ -482,7 +482,7 @@ module Cybertrain
     # @return [String, nil]
     # @api public
     def [](name)
-      @jar[name]
+      @jar[Key.string_of(name)]
     end
 
     # @param name [String, Symbol]

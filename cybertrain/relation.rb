@@ -1757,7 +1757,7 @@ module Cybertrain
       if windowed?
         sql = select_sql(record_columns_sql, order, @limit, @offset)
         found = locked_rows__sql(sql, binds)
-        return found.empty? ? nil : found[found.size - 1]
+        return found.last
       end
       pick_row(Relation.reversed__order(order), 0)
     end
@@ -2097,7 +2097,11 @@ module Cybertrain
         RequestList.refuse_as_sql!(updates, "update_all(title: text)")
         first = updates[0]
         values = Cast.empty_array
-        updates.each_with_index { |value, i| values << value if i > 0 }
+        i = -1
+        updates.each do |value|
+          i += 1
+          values << value if i > 0
+        end
         case first
         when String then update_text__sql(first, values)
         else raise ArgumentError, "update_all: an Array starts with its SQL String"

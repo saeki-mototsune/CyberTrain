@@ -227,9 +227,17 @@ module Cybertrain
       if MODEL_CONCERN_AT.key?(self.name)
         at = MODEL_CONCERN_AT[self.name]
         at = list.size if at > list.size
-        built.each_with_index { |v, k| list.insert(at + k, v) }
+        k = -1
+        built.each do |v|
+          k += 1
+          list.insert(at + k, v)
+        end
         # The model's own calls from this one on start further along.
-        starts.each_with_index { |s, k| starts[k] = s + built.size if s >= at }
+        k = -1
+        starts.each do |s|
+          k += 1
+          starts[k] = s + built.size if s >= at
+        end
         MODEL_CONCERN_AT[self.name] = at + built.size
       else
         starts << list.size
@@ -401,9 +409,17 @@ module Cybertrain
       if MODEL_CONCERN_AT.key?(self.name)
         at = MODEL_CONCERN_AT[self.name]
         at = list.size if at > list.size
-        built.each_with_index { |v, k| list.insert(at + k, v) }
+        k = -1
+        built.each do |v|
+          k += 1
+          list.insert(at + k, v)
+        end
         starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
-        starts.each_with_index { |s, k| starts[k] = s + built.size if s >= at }
+        k = -1
+        starts.each do |s|
+          k += 1
+          starts[k] = s + built.size if s >= at
+        end
         MODEL_CONCERN_AT[self.name] = at + built.size
       else
         built.each { |v| list << v }
@@ -1104,11 +1120,17 @@ module Cybertrain
       actions = records.map { |record| record.end__transaction }
       records.each { |record| record.settle__transaction(committed) }
       begin
-        records.each_with_index do |record, i|
+        i = -1
+        records.each do |record|
+          i += 1
           record.run_callbacks__transaction(committed, actions[i]) if runs[i]
         end
       ensure
-        records.each_with_index { |record, i| record.restore__transaction(actions[i], entered_new[i]) } unless committed
+        i = -1
+        records.each do |record|
+          i += 1
+          record.restore__transaction(actions[i], entered_new[i])
+        end unless committed
       end
       nil
     end
@@ -1119,7 +1141,9 @@ module Cybertrain
     # @api private
     def self.chosen_records__transaction(list)
       chosen = {}
-      list.each_with_index do |record, i|
+      i = -1
+      list.each do |record|
+        i += 1
         key = record.row_key__transaction
         j = chosen[key]
         if j.nil?
@@ -2928,7 +2952,7 @@ module Cybertrain
     # Whether the application wrote the value's as_json or to_json (`name`):
     # in its class, a superclass or a module. Every object has a to_json from
     # the json library. Not by `value.method(name)`: a column or a member of a
-    # Struct may be named `method`, or `class`.
+    # Struct may be named `method`, or `class`. `name` is :as_json or :to_json.
     # @api private
     def self.own_json__render?(value, name)
       kind = value.class
@@ -2939,7 +2963,15 @@ module Cybertrain
         written = "#{owner}"
         return false if written == "Cybertrain::Model" || written == "Object"
         next if written.start_with?("JSON::") || written.start_with?("ActiveSupport::")
-        return true if owner.method_defined?(name, false)
+        # Each name written out: given a variable, Spinel compiles a table of
+        # every method of every class (1.8 MB of C), and asks for each of them
+        # in every round of its type inference (spikes/NOTES.md rule 143).
+        found = if name == :as_json
+                  owner.method_defined?(:as_json, false)
+                else
+                  owner.method_defined?(:to_json, false)
+                end
+        return true if found
       end
       false
     end
