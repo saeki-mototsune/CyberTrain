@@ -99,7 +99,7 @@ module Cybertrain
           above = FormScan.above(file, files).map { |f| f.form_name }
           out << FormClass.new(file, info, names, above)
         end
-        out.each { |form| check(form, out) }
+        out.each { |form| check(form, out, concerns) }
         out
       end
 
@@ -159,13 +159,13 @@ module Cybertrain
         raise ModelScan::Error, "#{info.place(line, name)}: #{why}"
       end
 
-      def self.check(form, all)
+      def self.check(form, all, concerns)
         info = form.form_info
         forms = chain(form, all)
         check_table(info)
         check_modules(form, forms)
         check_attributes(form, forms)
-        check_own_methods(form, forms)
+        check_own_methods(form, forms, class_calls(form.form_info, concerns))
         check_names(form, forms)
         nil
       end
@@ -286,21 +286,62 @@ module Cybertrain
         end
         source = info.callback_source
         return nil unless marked?(forms, %w[Attributes])
-        return nil if !source.source_methods.include?("initialize") || source.source_supers.include?("initialize")
+        return nil if !source.source_methods.include?("initialize") || calls_super?(info)
 
-        raise ModelScan::Error, "#{info.file}:#{line_of(info, /(?:\A|\s)def\s+initialize\b/)}: initialize has to call " \
+        raise ModelScan::Error, "#{info.file}:#{line_of(info, INITIALIZE)}: initialize has to call " \
                                 "super first, which gives the attributes their defaults"
       end
 
-      # The line (1-based) of the file that matches; the class's without one.
+      INITIALIZE = /(?:\A|\s)def\s+initialize\b/
+
+      # Whether the form's own initialize calls super, or only that of a class
+      # in its body is in the file; for a concern's, what its reader found.
+      def self.calls_super?(info)
+        text = info.lift.lift_text
+        at = line_of(info, INITIALIZE)
+        if at == info.class_line
+          return true if CodeView.of(text).codes.any? { |code| code.to_s.match?(INITIALIZE) }
+
+          return info.callback_source.source_supers.include?("initialize")
+        end
+        view = SourceView.of(info.file, text)
+        head = view.codes[at - 1].to_s.strip.sub(/\A.*?(?=\bdef\s)/, "")
+        last = SourceText.def_opens_body?(head) ? ModelCallbackScan.closing_line(view, at) : at
+        view.codes[at - 1, last - at + 1].to_a.any? { |code| code.to_s.match?(/\bsuper\b/) }
+      end
+
+      # The names of the class methods of the form itself: those that
+      # its lines define and those a concern gives it.
+      def self.class_calls(info, concerns)
+        codes = FormScan.own_codes(info.file, info.lift.lift_text, info.class_line)
+        view = SourceView.of(info.file, info.lift.lift_text)
+        out = Array.new(0) { "" }
+        inside = 0
+        codes.each_with_index do |raw, n|
+          next if n < info.class_line - 1
+
+          code = raw.strip
+          if code.match?(/\Aclass\s*<</)
+            inside = SourceText.one_line_block?(code) ? n + 1 : ModelCallbackScan.closing_line(view, n + 1)
+          end
+          code.scan(/\bdef\s+(\w+\.)?([a-zA-Z_]\w*[?!]?)/) { |m| out << m[1].to_s if !m[0].nil? || n < inside }
+        end
+        concerns.each do |c|
+          c.class_method_names.each { |name| out << name } if info.concern_names.include?(c.concern_name)
+        end
+        out
+      end
+
+      # The line (1-based) of the form itself that matches, not of a class in
+      # its body; the class's without one.
       def self.line_of(info, pattern)
-        SourceView.of(info.file, info.lift.lift_text).codes.each_with_index do |code, n|
-          return n + 1 if n >= info.class_line - 1 && code.to_s.strip.match?(pattern)
+        FormScan.own_codes(info.file, info.lift.lift_text, info.class_line).each_with_index do |code, n|
+          return n + 1 if n >= info.class_line - 1 && code.strip.match?(pattern)
         end
         info.class_line
       end
 
-      def self.check_own_methods(form, forms)
+      def self.check_own_methods(form, forms, calls)
         info = form.form_info
         OWN.each do |name|
           next unless form.form_names.form_methods.include?(name)
@@ -314,7 +355,7 @@ module Cybertrain
           raise ModelScan::Error, "#{info.file}:#{at}: a form object keeps its validation in this variable; use errors, " \
                                   "or give yours another name"
         end
-        name = NAMES_IT.find { |n| info.class_methods.include?(n) }.to_s
+        name = NAMES_IT.find { |n| calls.include?(n) }.to_s
         return nil if name.empty?
 
         at = line_of(info, /\bdef\s+(?:\w+\.)?#{name}\b/)

@@ -486,8 +486,7 @@ module Cybertrain
           view.codes.each_with_index do |code, n|
             code.to_s.scan(MADE) do |m|
               name = m[0].to_s
-              around = class_around(view, classes.select { |c| c.defined_file == path }, n + 1)
-              next unless named?(name, around.nil? ? "" : around.defined_name, names, classes)
+              next unless named?(name, name_around(view, n), names, classes)
 
               what = "#{path}:#{n + 1}: gen makes no form object of Class.new(#{name}), whose rules would not run; " \
                      "write class X < #{name} in a file of its own in app/forms"
@@ -515,7 +514,22 @@ module Cybertrain
         false
       end
 
-      # Whether `written`, in the class `around`, is a form or below one.
+      # The full name of the module or class whose body holds the line of
+      # index n, "" at the top.
+      def self.name_around(view, n)
+        parts = Array.new(0) { "" }
+        view.codes.each_with_index do |code, k|
+          break if k >= n
+
+          m = code.to_s.strip.match(/\A(?:class|module)\s+(?:::)?([A-Z][\w:]*)/)
+          next if m.nil? || SourceText.one_line_block?(code.to_s.strip)
+
+          parts << m[1].to_s if n < ModelCallbackScan.closing_line(view, k + 1)
+        end
+        parts.join("::")
+      end
+
+      # Whether `written`, in the module or class `around`, is a form or below one.
       def self.named?(written, around, names, classes)
         here = around.split("::")
         here = Array.new(0) { "" } if written.start_with?("::")
@@ -722,6 +736,38 @@ module Cybertrain
           end
         end
         last
+      end
+
+      # The lines of the file with the bodies of the form's own classes and
+      # modules blank, those of `Struct.new(...) do` too: what stands in them
+      # is not the form's. `class << self` stays. first: the class's line.
+      def self.own_codes(file, source, first)
+        view = SourceView.of(file, source)
+        out = view.codes.map { |code| code.to_s }
+        last = ModelCallbackScan.closing_line(view, first) - 1
+        i = first
+        while i < last
+          stop = view.statement_end(i)
+          code = view.code_of(i, stop)
+          inner = SourceText.opens_block?(code) && !code.match?(/\Aclass\s*<</)
+          unless inner || code.match?(HOLDS)
+            i += 1
+            next
+          end
+          upto = stop + 1
+          if opens?(view, stop)
+            upto = braces_end(view, i, stop)
+            upto = ModelCallbackScan.closing_line(view, stop + 1) if upto.zero?
+          end
+          k = i
+          while k < upto
+            kept = k <= stop && !inner ? out[k].to_s.sub(/(?:\{|\bdo\b).*/, "") : ""
+            out[k] = kept
+            k += 1
+          end
+          i = upto
+        end
+        out
       end
 
       # The line (1-based) that closes the braces lines i to stop leave open; 0

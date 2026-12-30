@@ -60,6 +60,7 @@ ok   the names of a block of another class, and what is taken away
 ok   a splat in an option stays, and its constant may hold anything
 ok   refused: attr_accessor in a block of one line
 ok   refused: a method or a variable of the validations, and an initialize without super
+ok   a class in the body of a form has names of its own
 ok   refused: a type and a name of attribute
 ok   refused: a file with two forms, a superclass that is none, one class in two folders
-23 tests, 137 assertions, 0 failures
+24 tests, 173 assertions, 0 failures

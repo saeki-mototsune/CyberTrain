@@ -194,6 +194,11 @@ test "Class.new of a form object" do
   assert_includes refusal(form.merge({ "app/jobs/tool.rb" => made })), "app/jobs/tool.rb:2: gen makes no form object of"
   assert_equal 1, warned(form.merge({ "app/services/tool.rb" => made })).size
   assert_equal "", refusal(form.merge({ "app/forms/tool.rb" => "class Tool\n  Gone = Class.new(StandardError)\nend\n" }))
+  # The module's own class of that name.
+  own = "module Admin\n  class Signup\n  end\n  Quick = Class.new(Signup)\n  Form = Class.new(::Signup)\nend\n"
+  assert_includes refusal(form.merge({ "app/jobs/quick.rb" => own })), "app/jobs/quick.rb:5: gen makes no form object"
+  assert_equal "", refusal(form.merge({ "app/jobs/quick.rb" => own.lines.reject { |l| l.include?("::") }.join }))
+  assert_includes refusal(form.merge({ "app/jobs/quick.rb" => "module Admin\nend\nQuick = Class.new(Signup)\n" })), "quick.rb:3:"
 end
 
 test "the concerns of app/forms are read as those of app/models" do
@@ -324,6 +329,33 @@ test "refused: a method or a variable of the validations, and an initialize with
   end
   assert_includes refused("  include ActiveModel::Attributes\n  attribute :a, :string\n  def initialize(a)\n    self.a = a\n  end\n"),
                   "5: initialize has to call super first"
+end
+
+test "a class in the body of a form has names of its own" do
+  row = "    attr_reader :errors\n    def initialize\n      @errors = []\n    end\n    def self.model_name = \"Row\"\n" \
+        "    class << self\n      def i18n_scope = :rows\n    end\n"
+  struct = "    def errors\n      @errors ||= []\n    end\n    def self.model_name = \"Row\"\n"
+  ["  class Row\n#{row}  end\n", "  Row = Struct.new(:l) do\n#{struct}  end\n", "  Row = Struct.new(:l) {\n#{struct}  }\n",
+   "  Row = Struct.new(\n    :l\n  ) do\n#{struct}  end\n", "  class Row; def x; @errors = 1; end; end\n",
+   "  Row = Struct.new(:l) { def x = @errors = 1 }\n",
+   "  module Rows\n    def self.model_name = 1\n  end\n"].each do |inner|
+    assert_equal "", refused(inner)
+    after = inner.lines.size + 3
+    assert_includes refused("#{inner}  attr_reader :errors\n"), "#{after}: errors belongs to the validations"
+    assert_includes refused("#{inner}  def a\n    @errors = []\n  end\n"), "#{after + 1}: a form object keeps its validation"
+    assert_includes refused("#{inner}  def self.model_name = 1\n"), "#{after}: a form object is named after its class"
+  end
+  attribute = "  include ActiveModel::Attributes\n  attribute :a\n"
+  inner = "  class Row\n    def initialize\n      @a = 1\n    end\n  end\n"
+  assert_equal "", refused(attribute + inner)
+  assert_includes refused("#{attribute}#{inner.sub("@a = 1", "super")}  def initialize\n    @b = 1\n  end\n"),
+                  "10: initialize has to call super first"
+  assert_equal "", refused("#{attribute}#{inner}  def initialize(*)\n    super\n  end\n")
+  assert_equal "", refused("#{attribute}#{inner}  private def initialize(*)\n    super\n  end\n")
+  naming = "module Naming\n  extend ActiveSupport::Concern\n  class_methods do\n    def model_name = 1\n  end\nend\n"
+  assert_includes refusal({ "app/forms/concerns/naming.rb" => naming,
+                            "app/forms/signup.rb" => "class Signup\n  include ActiveModel::Model\n  include Naming\nend\n" }),
+                  "app/forms/signup.rb:1: a form object is named after its class"
 end
 
 test "refused: a type and a name of attribute" do
