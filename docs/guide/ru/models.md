@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 791c120a350aa6f8c5c14ea309024fa024f344d4886c06f3d45155c52103f2d0
+source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
 ---
 # Модели и база данных
 
@@ -2384,7 +2384,7 @@ end
 - `rescue ActiveRecord::StatementInvalid` перехватывает и ошибки соединения, а `ConnectionFailed` — и соединение, которое не удалось установить.
 - `RecordNotFound#id` — это число, которое искал `find`, или nil: nil для `find("abc")` и для нескольких id. В тексте пишите `e.id.to_s`.
 - `DeleteRestrictionError.new` принимает имя ассоциации и составляет из него сообщение.
-- В `config/app.rb` вне блока и метода этим именам нужен сначала `require "cybertrain/active_record"`.
+- В `config/app.rb` вне блока и метода этим именам нужен сначала `require "cybertrain/active_record"`, а именам из `ActiveModel` — `require "cybertrain/active_model"`.
 
 Значение вне модели приводится типами Rails, `ActiveModel::Type::Boolean.new.cast(params[:all])`: есть `Boolean`, `Integer`, `Float`, `String`, `Date` и `DateTime`, без параметров. `Date` читает `2026-02-03` и время, которое с этого начинается, но не `Feb 3 2026`.
 

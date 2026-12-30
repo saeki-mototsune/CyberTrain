@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 791c120a350aa6f8c5c14ea309024fa024f344d4886c06f3d45155c52103f2d0
+source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
 ---
 # Modèles et base de données
 
@@ -2402,7 +2402,7 @@ Différences avec Rails&nbsp;:
 - `rescue ActiveRecord::StatementInvalid` prend aussi les erreurs de la connexion, et `ConnectionFailed` une connexion qui n’a pas pu être établie.
 - `RecordNotFound#id` est le nombre que `find` a cherché, ou nil&nbsp;: nil pour `find("abc")` et pour plusieurs ids. Écrivez `e.id.to_s` dans un texte.
 - `DeleteRestrictionError.new` prend le nom de l’association et en fait son message.
-- Dans `config/app.rb`, hors d’un bloc ou d’une méthode, ces noms ont d’abord besoin de `require "cybertrain/active_record"`.
+- Dans `config/app.rb`, hors d’un bloc ou d’une méthode, ces noms ont d’abord besoin de `require "cybertrain/active_record"`, et ceux d’`ActiveModel` de `require "cybertrain/active_model"`.
 
 Une valeur hors d’un modèle se convertit avec les types de Rails, `ActiveModel::Type::Boolean.new.cast(params[:all])`&nbsp;: il y a `Boolean`, `Integer`, `Float`, `String`, `Date` et `DateTime`, sans options. `Date` lit `2026-02-03` et une heure qui commence ainsi, mais pas `Feb 3 2026`.
 

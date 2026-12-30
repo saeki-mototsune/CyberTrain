@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 791c120a350aa6f8c5c14ea309024fa024f344d4886c06f3d45155c52103f2d0
+source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
 ---
 # 模型与数据库
 
@@ -1563,7 +1563,7 @@ Rails 还有一些在这里不会被抛出的异常，例如 `ActiveRecord::Quer
 - `rescue ActiveRecord::StatementInvalid` 也接住连接的错误，`ConnectionFailed` 也接住未能建立的连接。
 - `RecordNotFound#id` 是 `find` 查找的数字，或者 nil：对 `find("abc")` 和多个 id 是 nil。在文本中请写 `e.id.to_s`。
 - `DeleteRestrictionError.new` 接受关联的名称，并由它生成消息。
-- 在 `config/app.rb` 中，在块或方法之外使用这些名称，需要先写 `require "cybertrain/active_record"`。
+- 在 `config/app.rb` 中，在块或方法之外使用这些名称，需要先写 `require "cybertrain/active_record"`，`ActiveModel` 的名称则需要 `require "cybertrain/active_model"`。
 
 模型之外的值可以用 Rails 的类型转换，`ActiveModel::Type::Boolean.new.cast(params[:all])`：有 `Boolean`、`Integer`、`Float`、`String`、`Date` 和 `DateTime`，都不带选项。`Date` 能读取 `2026-02-03` 和以它开头的时间，不能读取 `Feb 3 2026`。
 

@@ -2557,8 +2557,9 @@ Where it differs from Rails:
   `find("abc")` and for several ids. Write `e.id.to_s` in a text.
 - `DeleteRestrictionError.new` takes the name of the association and makes its
   message of it.
-- In `config/app.rb`, outside of a block or a method, the names need `require
-  "cybertrain/active_record"` first.
+- In `config/app.rb`, outside of a block or a method, the names need a
+  `require "cybertrain/active_record"` first, and those of `ActiveModel` a
+  `require "cybertrain/active_model"`.
 
 A value outside a model is cast with Rails' types,
 `ActiveModel::Type::Boolean.new.cast(params[:all])`: there are `Boolean`,

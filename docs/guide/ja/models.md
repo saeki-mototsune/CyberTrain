@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 791c120a350aa6f8c5c14ea309024fa024f344d4886c06f3d45155c52103f2d0
+source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
 ---
 # モデルとデータベース
 
@@ -1575,7 +1575,7 @@ Rails との違い：
 - `rescue ActiveRecord::StatementInvalid` は接続のエラーも受け、`ConnectionFailed` は確立できなかった接続も受けます。
 - `RecordNotFound#id` は `find` が探した数値か nil です。`find("abc")` と複数の id では nil になります。文字列の中では `e.id.to_s` と書いてください。
 - `DeleteRestrictionError.new` は関連付けの名前を取り、それからメッセージを作ります。
-- `config/app.rb` でブロックやメソッドの外に書くときは、先に `require "cybertrain/active_record"` が必要です。
+- `config/app.rb` でブロックやメソッドの外に書くときは、先に `require "cybertrain/active_record"` が、`ActiveModel` の名前には `require "cybertrain/active_model"` が必要です。
 
 モデルの外の値は、Rails の型で変換できます：`ActiveModel::Type::Boolean.new.cast(params[:all])`。あるのは `Boolean`、`Integer`、`Float`、`String`、`Date`、`DateTime` で、オプションはありません。`Date` は `2026-02-03` と、それで始まる日時を読みますが、`Feb 3 2026` は読みません。
 
