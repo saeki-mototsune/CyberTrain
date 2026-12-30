@@ -30,11 +30,9 @@ module Cybertrain
               result.add_column(Cybertrain::Schema::Column.new(c.name, op.type, op.null, op.default, op.limit,
                                                                op.precision, op.scale))
             when :change_column_default
-              result.add_column(Cybertrain::Schema::Column.new(c.name, c.type, c.null, op.default, c.limit,
-                                                               c.precision, c.scale))
+              result.add_column(c.changed(c.null, op.default))
             when :change_column_null
-              result.add_column(Cybertrain::Schema::Column.new(c.name, c.type, op.null, c.default, c.limit,
-                                                               c.precision, c.scale))
+              result.add_column(c.changed(op.null, c.default))
             when :remove_reference
               nil
             else

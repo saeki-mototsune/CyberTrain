@@ -1088,6 +1088,9 @@ module Cybertrain
         refused = Cybertrain::DB::SqliteDDL.rebuild_refusal(Dialect.rebuild_table_sql(conn, table_name))
         if refused != ""
           message = "rebuilding #{table_name} would drop #{refused}: rewrite the migration with execute"
+          if refused == "a CHECK constraint"
+            message = "#{message}, or for a CHECK with a name as an ActiveRecord::Migration[8.0]"
+          end
           raise Cybertrain::DB::Error, message
         end
         definition.replace_table(Cybertrain::DB::SqliteDDL.table_after(table, op))

@@ -8,7 +8,7 @@ require "cybertrain/decimal_units"
 module Cybertrain
   module Schema
     class Column
-      attr_reader :name, :type, :null, :default, :limit, :precision, :scale
+      attr_reader :name, :type, :null, :default, :limit, :precision, :scale, :declared
 
       # type: Symbol (:string, :text, :integer, :float, :decimal,
       # :exact_decimal, :boolean,
@@ -25,6 +25,22 @@ module Cybertrain
         @limit = limit
         @precision = precision
         @scale = scale
+        @declared = ""
+      end
+
+      # The type as the live table's CREATE TABLE has it ("inet", "bool"), for
+      # a column read from the database; "" for others. SQLite's rebuild writes
+      # it again, since the type decides how values are stored.
+      def declare(text)
+        @declared = text
+        nil
+      end
+
+      # The column with another null and default.
+      def changed(null, default)
+        column = Column.new(@name, @type, null, default, @limit, @precision, @scale)
+        column.declare(@declared)
+        column
       end
 
       # Raises when `default:` is blank (`""`): a default is SQL literal
@@ -500,6 +516,13 @@ module Cybertrain
       def timestamps
         push_column("created_at", :datetime, false, nil, 0)
         push_column("updated_at", :datetime, false, nil, 0)
+      end
+
+      # {Column#declare} for the column added last.
+      # @api private
+      def declare_last(text)
+        @table.columns[-1].declare(text)
+        nil
       end
 
       private

@@ -54,7 +54,7 @@ module Cybertrain
         parts = Array.new(0) { "" }
         parts << "id INTEGER PRIMARY KEY AUTOINCREMENT" unless table.without_id?
         table.columns.each do |c|
-          parts << column_def(c.name, c.type, c.null, c.default, c.limit, c.precision, c.scale)
+          parts << column_def(c.name, c.type, c.null, c.default, c.limit, c.precision, c.scale, c.declared)
         end
         table.foreign_keys.each do |fk|
           parts << "FOREIGN KEY (#{ident(fk.column)}) REFERENCES #{ident(fk.to_table)}(id)" +
@@ -90,7 +90,8 @@ module Cybertrain
         when :add_foreign_key
           raise Cybertrain::Migration::IrreversibleMigration,
                 "SQLite cannot add a foreign key to an existing table; declare it in create_table " \
-                "(or use add_reference, which adds it with the column)"
+                "(or use add_reference, which adds it with the column), or write the migration as an " \
+                "ActiveRecord::Migration[8.0], which rebuilds the table"
         when :rename_index
           created = index_sql(op.table_text, op.columns, op.unique, op.new_name, op.where, op.expression)
           [drop_index_sql(op.name), created]
@@ -499,15 +500,21 @@ module Cybertrain
 
       # precision/scale: a decimal's DECIMAL(p,s); 0 and -1 mean none. An
       # exact_decimal's default is written as the count it is stored as,
-      # and the column carries its CHECK (docs/design.md D187).
-      def self.column_def(name, type, null, default, limit, precision = 0, scale = -1)
+      # and the column carries its CHECK (docs/design.md D187). `declared`: the
+      # type as the table had it, written as it is (Column#declare).
+      def self.column_def(name, type, null, default, limit, precision = 0, scale = -1, declared = "")
         buf = +""
-        buf << ident(name) << " " << sql_type(type, limit)
-        buf << "(#{limit})" if limit != 0 && type == :string
-        if type == :decimal && precision > 0
-          buf << (scale >= 0 ? "(#{precision},#{scale})" : "(#{precision})")
-        end
         exact = type == :exact_decimal
+        buf << ident(name) << " "
+        if declared != "" && !exact
+          buf << declared
+        else
+          buf << sql_type(type, limit)
+          buf << "(#{limit})" if limit != 0 && type == :string
+          if type == :decimal && precision > 0
+            buf << (scale >= 0 ? "(#{precision},#{scale})" : "(#{precision})")
+          end
+        end
         buf << "(#{precision},#{scale})" if exact
         buf << " NOT NULL" unless null
         unless default.nil?

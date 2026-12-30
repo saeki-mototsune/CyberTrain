@@ -134,6 +134,7 @@ module Cybertrain
           when :binary then t.binary(name, null: null, default: default)
           else t.text(name, null: null, default: default)
           end
+          t.declare_last(declared)
         end
         nil
       end
@@ -227,7 +228,7 @@ module Cybertrain
         when "DECIMAL", "NUMERIC" then :decimal
         when Cybertrain::DecimalUnits::SQL_TYPE then :exact_decimal
         when "JSON" then :json
-        when "BOOLEAN" then :boolean
+        when "BOOLEAN", "BOOL" then :boolean
         when "DATETIME", "TIMESTAMP" then :datetime
         when "DATE" then :date
         when "BLOB" then :binary
