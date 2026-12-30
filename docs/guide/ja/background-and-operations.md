@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: abc67875ba8aa7d0652a3a4f913c342c8b2f8f3a57c9d2622b9a96da33ee3f9e
+source_sha256: eacc5c886decea014de20bc51545f821ee89553a7f4dd6894f258b8bb3063d79
 ---
 # バックグラウンド処理と運用
 
@@ -129,7 +129,7 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
 
 ```ruby
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 end
 ```

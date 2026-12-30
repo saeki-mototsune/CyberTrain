@@ -243,7 +243,7 @@ cybertrain generate scaffold note title:string body:text
 Make the note list the home page. `config/routes.rb`:
 
 ```ruby
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "notes#index"
   resources :notes
 end

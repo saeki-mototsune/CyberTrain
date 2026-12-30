@@ -1,5 +1,5 @@
 ---
-source_sha256: 8be2b3eb4abdaf98a5351338f190fb3d8229dd21f87779b8c579fa140977fdf0
+source_sha256: d365b9ca524e217d7bd3c6a9fb9571fc83d0e821c9589635d61da7018b851319
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -219,7 +219,7 @@ cybertrain generate scaffold article title:string body:text
 
 ```ruby config/routes.rb
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
   resources :articles
   # jobs_page "/admin/jobs", before_action: :require_admin
@@ -460,7 +460,7 @@ cybertrain db migrate    # скаффолд создал миграцию для
 > В руководстве Rails комментарии вложены в статьи.
 
 ```ruby config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
 
   resources :articles do

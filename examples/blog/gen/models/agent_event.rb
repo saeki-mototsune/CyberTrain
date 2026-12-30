@@ -39,7 +39,7 @@ class AgentEventRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("agent_events", AgentEventRelation.new("agent_events"))
 
-class AgentEvent < Cybertrain::Model
+class AgentEvent < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods

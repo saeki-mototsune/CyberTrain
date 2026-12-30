@@ -131,7 +131,7 @@ class SessionRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("sessions", SessionRelation.new("sessions"))
 
-class Session < Cybertrain::Model
+class Session < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods

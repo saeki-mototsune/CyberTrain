@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
+source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
 ---
 # 请求
 
@@ -23,7 +23,7 @@ Rails.application.routes.draw do
 end
 ```
 
-`cybertrain new` 写的 `Cybertrain::Routes.draw do` 是同一个意思。块也可以把 mapper 作为参数接收：写 `resources :articles do |articles|`，再写 `articles.resources :comments`。
+`cybertrain new` 写的就是这第一行。它以前写的 `Cybertrain::Routes.draw do` 意思相同。块也可以把 mapper 作为参数接收：写 `resources :articles do |articles|`，再写 `articles.resources :comments`。
 
 这个文件是 Ruby，所以遍历列表的循环会为每一项画一条路由，`def` 可以存放几条路由共用的内容。块中的 `Rails.env` 只为某些环境画路由：
 

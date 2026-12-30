@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: abc67875ba8aa7d0652a3a4f913c342c8b2f8f3a57c9d2622b9a96da33ee3f9e
+source_sha256: eacc5c886decea014de20bc51545f821ee89553a7f4dd6894f258b8bb3063d79
 ---
 # 后台任务与运维
 
@@ -129,7 +129,7 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
 
 ```ruby
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 end
 ```

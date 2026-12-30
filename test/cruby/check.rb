@@ -128,7 +128,7 @@ test "a declaration gen refuses: gen's words, at its line, once" do
 end
 
 test "what a package adds to gen and is not there: the package and the command, once" do
-  add = "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)"
+  add = "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)"
   needs = "needs require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent #{add}"
   without = PACKAGES.reject { |flag| File.file?(File.join(flag.delete_prefix("-I"), "cybertrain/generator/agent.rb")) }
   # The route needs it, and no line of bin/gen.rb has it.

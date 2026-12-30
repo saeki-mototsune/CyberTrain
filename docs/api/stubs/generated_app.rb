@@ -1630,7 +1630,7 @@ module Gen
   # included into every controller and resolved by name in templates. These
   # are the ones this part of examples/blog's routes generates:
   #
-  #     Cybertrain::Routes.draw do
+  #     Rails.application.routes.draw do
   #       root "articles#index"
   #       resources :articles do |articles|
   #         articles.resources :comments, only: [:create, :destroy]

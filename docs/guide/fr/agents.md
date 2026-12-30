@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: 596d01f04dc2dafc12f4c6f2702dc71bd016ee78ae1e2c5910dc6c5e5c4fabf8
+source_sha256: 515b9aa3d8d6d14b43e48d94a60de4161e5f393d44f3e1bf786aca7613f2ad94
 ---
 # Agents IA et autres programmes
 
@@ -18,7 +18,7 @@ authentication` ([Authentification](authentication.md)). Si la vôtre n’en a p
 ajoutez-la d’abord&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 cybertrain generate authentication
 ```
 
@@ -31,7 +31,7 @@ L’accès des agents est le paquet spin
 à l’application et lancez le générateur qu’il apporte&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4
 cybertrain generate agent_tokens
 ```
 
@@ -238,8 +238,8 @@ du paquet, et à cette ligne quand l’application n’a pas le paquet. Rien n�
 alors écrit, et chaque message donne la commande qui ajoute le paquet&nbsp;:
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)
 ```
 
 Le second vient de `cybertrain gen` et de `cybertrain check`. `spin run gen`

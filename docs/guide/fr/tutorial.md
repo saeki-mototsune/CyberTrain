@@ -1,5 +1,5 @@
 ---
-source_sha256: 8be2b3eb4abdaf98a5351338f190fb3d8229dd21f87779b8c579fa140977fdf0
+source_sha256: d365b9ca524e217d7bd3c6a9fb9571fc83d0e821c9589635d61da7018b851319
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -227,7 +227,7 @@ fichier envoyé, [étape 18](advanced-tutorial.md#attachments))&nbsp;; le type p
 
 ```ruby config/routes.rb
 # config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
   resources :articles
   # jobs_page "/admin/jobs", before_action: :require_admin
@@ -472,7 +472,7 @@ suivante remplace.
 > Le guide Rails imbrique les commentaires sous les articles.
 
 ```ruby config/routes.rb
-Cybertrain::Routes.draw do
+Rails.application.routes.draw do
   root "articles#index"
 
   resources :articles do

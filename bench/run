@@ -165,9 +165,9 @@ if options[:build]
   cybertrain("generate", "scaffold", "article", "title:string", "body:text", chdir: CT_APP)
   routes = File.join(CT_APP, "config", "routes.rb")
   drawn = File.read(routes)
-  raise "unexpected config/routes.rb:\n#{drawn}" unless drawn.include?("Cybertrain::Routes.draw do\n  resources :articles\n")
+  raise "unexpected config/routes.rb:\n#{drawn}" unless drawn.include?("Rails.application.routes.draw do\n  resources :articles\n")
 
-  File.write(routes, drawn.sub("Cybertrain::Routes.draw do\n", "Cybertrain::Routes.draw do\n  root \"articles#index\"\n"))
+  File.write(routes, drawn.sub("Rails.application.routes.draw do\n", "Rails.application.routes.draw do\n  root \"articles#index\"\n"))
   cybertrain("db", "migrate", chdir: CT_APP)
   say "==> cybertrain build"
   started = monotonic

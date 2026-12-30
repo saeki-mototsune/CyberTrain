@@ -156,8 +156,10 @@ module Cybertrain
     end
 
     module Scaffold
+      # The line `cybertrain new` wrote up to 0.6.1.
       DRAW_LINE = "Cybertrain::Routes.draw do"
-      # The same line of a file written for Rails (docs/design.md D272).
+      # The same line as Rails writes it, and `cybertrain new` (docs/design.md
+      # D272).
       RAILS_DRAW_LINE = "Rails.application.routes.draw do"
 
       # The line of source after which a route goes, "" for none.
@@ -270,7 +272,7 @@ module Cybertrain
       # Returns the paths it created (files that already exist are reported
       # as "identical" or "exist" and left alone). Raises InvalidArgument on a
       # bad name, a bad or duplicate field, or a routes file without a
-      # `Cybertrain::Routes.draw do` line, before anything is written.
+      # `Rails.application.routes.draw do` line, before anything is written.
       def self.generate(root, name, fields, any = false)
         routes_path = require_routes!(root)
 
@@ -395,7 +397,7 @@ module Cybertrain
           raise InvalidArgument, "#{routes_path} not found: run this inside a cybertrain app"
         end
         if draw_line(File.read(routes_path)).empty?
-          raise InvalidArgument, "#{routes_path} has no `#{DRAW_LINE}` line"
+          raise InvalidArgument, "#{routes_path} has no `#{RAILS_DRAW_LINE}` line"
         end
 
         routes_path
@@ -452,7 +454,7 @@ module Cybertrain
         Time.now.utc.strftime("%Y%m%d%H%M%S")
       end
 
-      # Inserts `  resources :posts` right after `Cybertrain::Routes.draw do`
+      # Inserts `  resources :posts` right after the routes' draw line
       # unless a `resources :posts` line is already there.
       def self.add_route(routes_path, plural)
         route = "resources :#{plural}"
@@ -468,7 +470,7 @@ module Cybertrain
           return false
         end
 
-        raise InvalidArgument, "#{routes_path} has no `#{DRAW_LINE}` line" if draw_line(source).empty?
+        raise InvalidArgument, "#{routes_path} has no `#{RAILS_DRAW_LINE}` line" if draw_line(source).empty?
 
         File.write(routes_path, SourceEdit.insert_after_line(source, draw_line(source), "  #{route}\n"))
         puts "route #{route}"

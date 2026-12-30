@@ -272,7 +272,7 @@ module Cybertrain
             found = @classes.owners[name]
             found && @classes.chain(found).include?(owner)
           end
-          Types.join(names.map { |name| Types.of(kind, name) }) if names.any?
+          Types.of_any(kind, names) if names.any?
         end
 
         # The classes whose instances run an owner's methods: itself and those
