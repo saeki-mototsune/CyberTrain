@@ -187,6 +187,33 @@ test "both change and up, a quoted version, self.disable_ddl_transaction! and a 
   end
 end
 
+# "change" or "up", for what the copy of a file 1_a.rb runs.
+def runs_of(source)
+  runs = "up"
+  with_migrations({ "1_a.rb" => source }) do |dir|
+    runs = "change" if Cybertrain::Gen::RailsMigration.outputs(dir)[0][1].include?("change_wins__migration?")
+  end
+  runs
+end
+
+test "a change that is not the class's own, or is private, does not win over up" do
+  a = "class A < ActiveRecord::Migration[7.1]\n  def up\n    1\n  end\n\n  def down\n  end\n"
+  change = "  def change\n    1\n  end\n"
+  assert_equal "up", runs_of("#{a}end\n\nclass Diff\n#{change}end\n")
+  assert_equal "up", runs_of("class Diff\n#{change}end\n\n#{a}end\n")
+  assert_equal "up", runs_of("#{a}end\n\nclass B < ActiveRecord::Migration[7.1]\n#{change}end\n")
+  assert_equal "up", runs_of("#{a}\n  private\n\n#{change}end\n")
+  assert_equal "up", runs_of("#{a}\n  private def change\n    1\n  end\nend\n")
+  assert_equal "up", runs_of("#{a}#{change}  private :change\nend\n")
+  assert_equal "up", runs_of("#{a}  class Diff\n  #{change}  end\nend\n")
+  assert_equal "up", runs_of("#{a}  def self.change\n  end\nend\n")
+  assert_equal "up", runs_of("#{a}  TEXT = <<~T\n  def change\n  T\nend\n")
+  assert_equal "change", runs_of("#{a}#{change}end\n")
+  assert_equal "change", runs_of("#{a}  private\n\n  def b\n  end\n\n  public\n\n  def change = 1\nend\n")
+  assert_equal "change", runs_of("class Base < ActiveRecord::Migration[7.1]\n#{change}end\nclass A < Base\n  def up\n  end\nend\n")
+  assert_equal "change", runs_of("module Old\n  class Diff\n  end\nend\n#{a}#{change}end\n")
+end
+
 test "a superclass gen would not see is refused with its line" do
   way = "write the superclass on the line of the class: class A < ActiveRecord::Migration[7.1]"
   assert_equal "db/migrate/1_a.rb:2: #{way}",
@@ -202,6 +229,8 @@ test "a file without a number is no migration, unless it is one of CyberTrain's"
     assert_equal 1, text.scan("register").size
     assert_includes text, "register(\"first\", One.new)"
     assert_equal [], Cybertrain::Gen::RailsMigration.outputs(dir)
+    assert_equal ["db/migrate/notes.rb: this migration does not run, as in Rails: its file name does not start with a " \
+                  "number (20260101000000_notes.rb)"], Cybertrain::Gen::MigrationsEmitter.passed_over(dir)
   end
 end
 

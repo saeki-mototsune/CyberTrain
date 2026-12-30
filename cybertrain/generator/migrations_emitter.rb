@@ -54,6 +54,20 @@ module Cybertrain
         end
       end
 
+      # A line for each migration of Rails that has no number and so is passed
+      # over, as Rails does.
+      def self.passed_over(root)
+        lines = Array.new(0) { "" }
+        kept = migration_files(root)
+        SourceText.ruby_files("#{root}/db/migrate").each do |path|
+          next if kept.include?(path) || !SourceText.ruby_text(path).include?("ActiveRecord::Migration")
+
+          lines << "#{path.delete_prefix("#{root}/")}: this migration does not run, as in Rails: its file name does " \
+                   "not start with a number (20260101000000_#{File.basename(path)})"
+        end
+        lines
+      end
+
       # "20260101000000_create_posts" -> "20260101000000".
       def self.version_of(base)
         i = base.index("_")

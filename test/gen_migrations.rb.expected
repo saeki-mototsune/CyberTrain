@@ -24,6 +24,7 @@ ok   a migration of Rails is copied to gen/migrate, line by line, and registered
 ok   a superclass Rails would refuse is refused with its line, and so is a class name used twice
 ok   the class of a file is the one its name gives
 ok   both change and up, a quoted version, self.disable_ddl_transaction! and a connection in a string
+ok   a change that is not the class's own, or is private, does not win over up
 ok   a superclass gen would not see is refused with its line
 ok   a file without a number is no migration, unless it is one of CyberTrain's
 ok   the checks of a schema stay known when the last migration of Rails is gone
@@ -74,4 +75,4 @@ identical gen/console.rb
 identical gen/public.rb
 identical gen/app.rb
 ok   a copy goes with its migration
-17 tests, 40 assertions, 0 failures
+18 tests, 54 assertions, 0 failures

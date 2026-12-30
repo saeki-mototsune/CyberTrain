@@ -284,6 +284,7 @@ module Cybertrain
         # gen/migrations.rb only once an app has a db/migrate directory (a
         # fixture or test tree with no db/ at all skips it entirely).
         outputs << ["gen/migrations.rb", MigrationsEmitter.emit(root)] if File.directory?("#{root}/db/migrate")
+        MigrationsEmitter.passed_over(root).each { |line| puts "warning: #{line}" }
         migration_copies = Array.new(0) { "" }
         RailsMigration.outputs(root).each do |rel, source|
           outputs << [rel, source]
