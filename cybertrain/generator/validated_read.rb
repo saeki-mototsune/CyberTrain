@@ -1,3 +1,4 @@
+require "cybertrain/generator/model_lift"
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/secure_password_emitter"
 
@@ -33,6 +34,35 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # The methods of info that `%{value}` of a message calls and that no
+      # table of a template has: an accessor, one that is private, one in the
+      # place of a column's reader. dispatched: what call_view_method answers.
+      def self.shown_names(info, chain, validated, dispatched)
+        stored = stored_names(validated, chain)
+        others = stored.dup
+        validated.plans.each { |plan| others << plan.name }
+        callable(info.plain_methods(others)).reject { |name| dispatched.include?(name) && !stored.include?(name) }
+      end
+
+      # Without the names gen makes of closures.
+      def self.callable(names)
+        names.select { |name| name.match?(/\A[a-z_]\w*[?!]?\z/) && !name.match?(ModelLift::RESERVED) }
+      end
+
+      # The table of those names (Validated#shown_value__errors). open: the
+      # class may have methods gen cannot read, and says of no name that it is
+      # none.
+      def self.shown_method(names, open)
+        return "" if names.empty? && !open
+
+        src = +"\n  def shown_value__errors(name)\n"
+        src << "    case name\n" unless names.empty?
+        names.each { |name| src << "    when :#{name} then self.#{name}\n" }
+        other = open ? "attribute_or_method?(name) ? super : nil" : "super"
+        src << (names.empty? ? "    #{other}\n  end\n" : "    else #{other}\n    end\n  end\n")
+        src
       end
 
       # What the model's read_attribute answers.

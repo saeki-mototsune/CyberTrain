@@ -400,18 +400,19 @@ module Cybertrain
     # @api private
     def validated_value__rule(name) = read_attribute(name)
 
-    # The text of `%{value}` in what `errors.add` is given: the value of the
-    # record's public method of that name.
+    # What `%{value}` shows in the text that `errors.add` is given: the value
+    # of the record's method of that name, public or not. gen writes the names
+    # that the tables of a template do not have (Gen::ValidatedRead).
     # @raise [NoMethodError] for a name the record does not have, as in Rails
     # @api private
-    def added_value__errors(name)
-      return "" if name == :base
+    def shown_value__errors(name)
       unless attribute_or_method?(name)
         raise NoMethodError, "undefined method '#{name}' for an instance of #{model_name}"
       end
 
-      value = validated_value__rule(name)
-      Cast.str(value.nil? ? call_view_method(name) : value)
+      value = read_attribute(name)
+      value = read_association(name) if value.nil?
+      value.nil? ? call_view_method(name) : value
     end
 
     # Whether a rule takes that value for blank, and its length; gen's

@@ -616,6 +616,11 @@ module Cybertrain
         table("validation_condition?(name)", asked, false)
       end
 
+      # Whether the form or one above it has the method that `name` hides.
+      def self.fields_above?(name, forms)
+        forms.any? { |f| f.attribute_names.include?(name) || f.virtual_names.include?(name) || f.plain?(name) }
+      end
+
       # What the rules call by its name: an option, and a value that no
       # field answers.
       def self.rule_methods(form, forms)
@@ -642,6 +647,13 @@ module Cybertrain
           read << n unless read.include?(n) || form.form_names.gone_names.include?(n)
         end
         src << table("validated_value__rule(name)", read.map { |n| "when :#{n} then self.#{n}" }, false)
+        shown = shown_readers(form, above)
+        plain = form.form_info.plain_methods(known) + form.form_names.plain_names(known)
+        form.form_names.hidden_readers.each { |n| plain << n if fields_above?(n, forms) }
+        names = ValidatedRead.callable(plain.uniq).reject do |n|
+          shown.include?(n) || form.form_names.gone_names.include?(n)
+        end
+        src << ValidatedRead.shown_method(names, form.form_names.open_names?)
         src
       end
     end

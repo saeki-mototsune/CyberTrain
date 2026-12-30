@@ -77,6 +77,13 @@ class FoStaff < Cybertrain::FormObject
     else super
     end
   end
+
+  def shown_value__errors(name)
+    case name
+    when :badge then self.badge
+    else super
+    end
+  end
 end
 
 I18n.add_form__i18n(["fo_staff"])

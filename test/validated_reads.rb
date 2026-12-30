@@ -16,6 +16,7 @@ require_relative "support/schema_tables"
 # cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_validated_reads/db/schema"
 require_relative "fixtures/gen_validated_reads/gen/concerns/models/concerns/vr_noted"
+require_relative "fixtures/gen_validated_reads/gen/concerns/models/concerns/vr_stamped"
 require_relative "fixtures/gen_validated_reads/app/validators/vr_big_validator"
 require_relative "fixtures/gen_validated_reads/app/models/application_record"
 require_relative "fixtures/gen_validated_reads/gen/models/vr_card"
@@ -23,6 +24,7 @@ require_relative "fixtures/gen_validated_reads/gen/models/vr_group"
 require_relative "fixtures/gen_validated_reads/gen/models/vr_item"
 require_relative "fixtures/gen_validated_reads/gen/models/vr_member"
 require_relative "fixtures/gen_validated_reads/gen/models/vr_person"
+require_relative "fixtures/gen_validated_reads/gen/models/vr_sheet"
 require_relative "fixtures/gen_validated_reads/app/models/vr_card"
 require_relative "fixtures/gen_validated_reads/app/models/vr_group"
 require_relative "fixtures/gen_validated_reads/app/models/vr_club"
@@ -30,6 +32,8 @@ require_relative "fixtures/gen_validated_reads/app/models/vr_gang"
 require_relative "fixtures/gen_validated_reads/gen/lifted/models/vr_item"
 require_relative "fixtures/gen_validated_reads/gen/lifted/models/vr_member"
 require_relative "fixtures/gen_validated_reads/app/models/vr_person"
+require_relative "fixtures/gen_validated_reads/app/models/vr_sheet"
+require_relative "fixtures/gen_validated_reads/app/models/vr_folio"
 require_relative "fixtures/gen_validated_reads/gen/concerns"
 
 Cybertrain.config.secret_key_base = "s" * 64
@@ -235,6 +239,70 @@ test "an attachment and a rich text, assigned or saved" do
   item.essay = "<div><br></div>"
   assert_equal blank, faults(item, :files)
   assert_equal NONE, faults(item, :scans)
+end
+
+# What errors.add writes for %{value} on that name, or the error it raises.
+def shown(record, name)
+  record.errors.clear
+  record.errors.add(name, message: "%{value}")
+  record.errors[name][0].to_s
+rescue NoMethodError
+  "NoMethodError"
+end
+
+def assert_shown(expected, record)
+  expected.each { |name, text| assert_equal "#{name}: #{text}", "#{name}: #{shown(record, name)}" }
+end
+
+def sheet
+  sheet = VrSheet.new(title: "Ti", slug: "s", views: 4, on_day: Date.new(2024, 1, 2), vr_person: ANN,
+                      at: Time.utc(2024, 1, 2, 3, 4, 5), ok: true, plain: "p", mail: "a@b", label: "l")
+  sheet.owner = ANN
+  sheet.stamp = "st"
+  sheet.mark = "mk"
+  sheet.keep("o")
+  sheet.lock("pi")
+  sheet
+end
+
+test "%{value} of errors.add is any attribute, accessor or method of the record" do
+  assert_shown({ title: "Ti", slug: "own s", views: "4", on_day: "2024-01-02", at: "2024-01-02 03:04:05 UTC",
+                 ok: "true", type: "", heading: "Ti", points: "3", label: "l" }, sheet)
+  assert_shown({ plain: "p", plain_two: "p", mail: "a@b", mail_confirmation: "", owner: "person ann", only: "o",
+                 vr_person: "person ann", vr_person_id: ANN.id.to_s }, sheet)
+  assert_shown({ shout: "Ti!", listed: "[1, \"a\", nil]", nothing: "", guarded: "guarded", pin: "pi",
+                 hidden_day: "2024-01-02", described: "sheet" }, sheet)
+  assert_shown({ stamp: "st", stamped: "stamped st", quiet: "ti", mark: "mk", marker: "good",
+                 base_hidden: "base" }, sheet)
+end
+
+test "%{value} of errors.add on a record without values, and on its id" do
+  assert_shown({ id: "", title: "", slug: "own ", at: "", ok: "", points: "3", label: "", plain: "", owner: "",
+                 vr_person: "", vr_person_id: "", pin: "", hidden_day: "", stamped: "stamped " }, VrSheet.new)
+  assert_shown({ id: ANN.id.to_s, name: "ann" }, VrPerson.find(ANN.id))
+end
+
+test "%{value} of errors.add on an STI subclass, with its own names and those above" do
+  folio = VrFolio.new(title: "T", pages: 3, plain: "p", mark: "mk", stamp: "st")
+  assert_shown({ title: "Folio T", pages: "3", bound: "bound", described: "folio", type: "VrFolio" }, folio)
+  assert_shown({ plain: "p", stamped: "stamped st", quiet: "folio t", mark: "mk", base_hidden: "base" }, folio)
+  assert_shown({ nowhere: "NoMethodError", written: "NoMethodError" }, folio)
+end
+
+test "%{value} of errors.add on a name that is no method" do
+  assert_shown({ nowhere: "NoMethodError", written: "NoMethodError", pages: "NoMethodError",
+                 bound: "NoMethodError" }, sheet)
+  record = sheet
+  record.errors.add(:plain, message: "is %{value}", value: "given")
+  assert_equal ["Plain is given"], record.errors.full_messages
+end
+
+test "errors.inspect has the messages and not the record" do
+  record = sheet
+  assert_equal "#<ActiveModel::Errors []>", record.errors.inspect
+  record.errors.add(:title, :blank)
+  assert_equal "#<ActiveModel::Errors [#<ActiveModel::Error attribute=title, message=can't be blank>]>",
+               record.errors.inspect
 end
 
 Cybertrain::Test.run!

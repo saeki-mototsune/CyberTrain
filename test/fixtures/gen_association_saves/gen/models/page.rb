@@ -757,6 +757,15 @@ class Page < Cybertrain::Model
     false
   end
 
+  def shown_value__errors(name)
+    case name
+    when :title then self.title
+    when :author then self.author
+    when :sections then self.sections
+    else super
+    end
+  end
+
   def lead_attributes=(value)
     attrs = Cybertrain::Model.nested_single(value)
     id = Cybertrain::Model.nested_id(attrs)

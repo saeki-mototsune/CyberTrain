@@ -40,6 +40,13 @@ module FoForm
       self.more_is_no_data if self.more
       nil
     end
+
+    def shown_value__errors(name)
+      case name
+      when :more_is_no_data then self.more_is_no_data
+      else super
+      end
+    end
   end
 end
 

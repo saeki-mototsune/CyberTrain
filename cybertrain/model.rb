@@ -1178,6 +1178,10 @@ module Cybertrain
       unique_value_taken?(attr, value, scope_attr, scope_value, @id, case_sensitive)
     end
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive) = false
+    # A record that is not saved has no id.
+    # @api private
+    def shown_value__errors(name) = name == :id && @id == 0 ? nil : super
+
     # What a uniqueness rule compares its scope `name` with: a column's own
     # value, whatever a reader of the model answers, or an association's
     # record, which where takes for its key.

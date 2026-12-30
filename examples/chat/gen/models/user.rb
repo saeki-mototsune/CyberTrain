@@ -1270,6 +1270,13 @@ class User < ApplicationRecord
     false
   end
 
+  def shown_value__errors(name)
+    case name
+    when :password_reset_token then self.password_reset_token
+    else super
+    end
+  end
+
   def membership_ids = self.memberships.ids
 
   def memberships=(records)

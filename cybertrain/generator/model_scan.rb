@@ -82,7 +82,8 @@ module Cybertrain
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :attribute_lines, :superclass, :class_line, :attachments, :rich_texts,
                   :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns,
-                  :constant_owners, :class_methods, :rule_calls, :concern_views, :concern_writers, :concern_methods
+                  :constant_owners, :class_methods, :rule_calls, :own_names, :given_plain,
+                  :concern_views, :concern_writers, :concern_methods
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -135,6 +136,8 @@ module Cybertrain
         @constant_owners.delete("")
         @class_methods = Array.new(0) { "" }
         @rule_calls = RuleCall.none
+        @own_names = FormNames.new(false)
+        @given_plain = Array.new(0) { "" }
         @scope_keywords = Array.new(0) { "" }
       end
 
@@ -203,6 +206,26 @@ module Cybertrain
         nil
       end
 
+      # The methods that the lines of the class define (FormScan.names_of).
+      def assign_own_names(names)
+        @own_names = names
+        nil
+      end
+
+      # The methods without a parameter that the class, its concerns and the
+      # abstract classes above it define, public or not; others: the names
+      # that an alias may have been made of.
+      def plain_methods(others)
+        out = @own_names.plain_names(others + @given_plain)
+        @given_plain.each { |n| out << n unless out.include?(n) || @own_names.form_methods.include?(n) }
+        out
+      end
+
+      def take_plain(part)
+        part.plain_methods(Array.new(0) { "" }).each { |n| @given_plain << n unless @given_plain.include?(n) }
+        nil
+      end
+
       # "file:line" of a declaration on that line that names `name`: of this
       # file, or of the concern or the abstract class it came from.
       def place(line, name)
@@ -260,6 +283,7 @@ module Cybertrain
         part.enums.each { |e| @enums << e if @enums.none? { |own| own.enum_attr == e.enum_attr } }
         part.secure_passwords.each { |sp| add_secure_password(sp) }
         part.attr_writers.each { |w| add_attr_writer(w) }
+        take_plain(part)
         ModelScan.name_scope_constants(self, part.constant_owners)
         part.constant_owners.each { |name, owner| @constant_owners[name] = owner unless @constant_owners.key?(name) }
         part.class_methods.each { |name| @class_methods << name unless @class_methods.include?(name) }
@@ -1149,6 +1173,8 @@ module Cybertrain
         rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
         info.declares_rules! if rules
         rule_calls.each { |c| info.add_rule_call(c) }
+        info.assign_own_names(FormScan.names_of(file, source, class_line, false))
+        parts.each { |x| info.take_plain(x) }
         parts.each { |x| info.note_concern(x) }
         parts.each { |x| info.take_declarations(x) }
         note_class_names(info, file, source, class_line, within, concerns)

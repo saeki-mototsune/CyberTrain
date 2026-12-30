@@ -1287,6 +1287,13 @@ class DpNote < Cybertrain::Model
     false
   end
 
+  def shown_value__errors(name)
+    case name
+    when :hint then self.hint
+    else super
+    end
+  end
+
   def regenerate_token = regenerate_secure_token(:token)
 
   def self.locking_column = "lock_version"

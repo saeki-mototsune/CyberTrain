@@ -41,7 +41,7 @@ module Cybertrain
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
       "run_custom_validations", "run_each_block", "add_associated_error", "validation_context", "check_readonly__attribute", "assign_defaults__attribute", "reset_attributes__attribute",
-      "associated_context__rule", "validated_value__rule", "added_value__errors", "scope_value__rule", "validated_size__rule",
+      "associated_context__rule", "validated_value__rule", "shown_value__errors", "scope_value__rule", "validated_size__rule",
       "kept_value__rule", "keep_value__rule", "kept_values__rule",
       "run_each__rule", "validation_message__rule", "validation_value__rule",
       # touch and counters (docs/design.md D146)

@@ -112,6 +112,14 @@ class FoRules < Cybertrain::FormObject
     else super
     end
   end
+
+  def shown_value__errors(name)
+    case name
+    when :adult? then self.adult?
+    when :plans then self.plans
+    else super
+    end
+  end
 end
 
 I18n.add_form__i18n(["fo_rules"])

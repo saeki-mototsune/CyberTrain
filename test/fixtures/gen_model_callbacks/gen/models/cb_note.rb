@@ -502,6 +502,16 @@ class CbNote < Cybertrain::Model
     false
   end
 
+  def shown_value__errors(name)
+    case name
+    when :n_init then self.n_init
+    when :n_default then self.n_default
+    when :n_found then self.n_found
+    when :n_keep then self.n_keep
+    else super
+    end
+  end
+
   def run_callback(name)
     case name
     when :n_init then n_init

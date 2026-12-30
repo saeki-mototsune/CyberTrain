@@ -16,3 +16,10 @@ class VrItem
   validates :shout, inclusion: { in: %w[A B] }, on: :shout
   model_concern_insert_done
 end
+
+class VrSheet
+  # VrStamped (include VrStamped at app/models/vr_sheet.rb:3)
+  model_concern_insert_at(0)
+  attr_accessor :stamp
+  model_concern_insert_done
+end

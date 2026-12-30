@@ -498,7 +498,7 @@ module Cybertrain
     class StiSubclass
       attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers,
                   :sti_callbacks, :sti_callbacks_above, :sti_conditions, :sti_validations, :sti_rule_calls,
-                  :sti_validated_reads,
+                  :sti_validated_reads, :sti_shown,
                   :sti_lines, :sti_lines_above
 
       def initialize(name, parent, chain, scopes, own_scopes, view_methods)
@@ -518,6 +518,7 @@ module Cybertrain
         @sti_validations = ModelValidation.no_validations
         @sti_rule_calls = RuleCall.none
         @sti_validated_reads = Array.new(0) { "" }
+        @sti_shown = ""
         @sti_lines = AttributesScan::AttributeLines.new
         @sti_lines_above = AttributesScan::AttributeLines.new
       end
@@ -543,6 +544,12 @@ module Cybertrain
       # ValidatedModel#assign_validated_reads of the subclass.
       def assign_sti_validated_reads(names)
         @sti_validated_reads = names
+        nil
+      end
+
+      # Its ValidatedRead.shown_method.
+      def assign_sti_shown(source)
+        @sti_shown = source
         nil
       end
 
@@ -659,6 +666,15 @@ module Cybertrain
         @validated_reads = names
         nil
       end
+
+      # Its methods that a message shows (ValidatedRead.shown_method), as
+      # source text.
+      def assign_shown(source)
+        @shown_source = source
+        nil
+      end
+
+      def shown_source = @shown_source.to_s
 
       # The attributes a numericality rule of the model or of an STI
       # subclass asks about.
@@ -1243,6 +1259,8 @@ module Cybertrain
         chain = infos.select { |other| sub.chain.include?(other.class_name) && other.class_name != info.class_name }
         chain << info
         sub.assign_sti_validated_reads(validated_reads(info, chain, validated, infos))
+        shown = ValidatedRead.shown_names(info, chain, validated, sub.view_methods)
+        sub.assign_sti_shown(ValidatedRead.shown_method(shown, info.callback_source.open_source?))
         sub.assign_sti_rules(info.condition_methods, last_of_each(info.custom_validations), calls)
         nil
       end
@@ -2328,6 +2346,8 @@ module Cybertrain
         end
         chain = [info]
         validated.assign_validated_reads(validated_reads(info, chain, validated, infos))
+        shown = ValidatedRead.shown_names(info, chain, validated, validated.view_methods)
+        validated.assign_shown(ValidatedRead.shown_method(shown, info.callback_source.open_source?))
         i = 0
         while i < info.condition_methods.size
           name = info.condition_methods[i]

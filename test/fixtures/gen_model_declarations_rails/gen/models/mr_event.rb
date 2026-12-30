@@ -944,6 +944,15 @@ class MrEvent < ApplicationRecord
     nil
   end
 
+  def shown_value__errors(name)
+    case name
+    when :title_limit then self.title_limit
+    when :titled? then self.titled?
+    when :open_day then self.open_day
+    else super
+    end
+  end
+
   def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
     rel = MrEventRelation.new("mr_events")
     if case_sensitive || value.nil?

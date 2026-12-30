@@ -12,4 +12,9 @@ ok   the names of a concern, of a class above and of STI subclasses
 ok   a reader in the place of a column's, which a number's rule goes past
 ok   validates_each and an EachValidator get the value
 ok   an attachment and a rich text, assigned or saved
-14 tests, 100 assertions, 0 failures
+ok   %{value} of errors.add is any attribute, accessor or method of the record
+ok   %{value} of errors.add on a record without values, and on its id
+ok   %{value} of errors.add on an STI subclass, with its own names and those above
+ok   %{value} of errors.add on a name that is no method
+ok   errors.inspect has the messages and not the record
+19 tests, 166 assertions, 0 failures

@@ -610,6 +610,13 @@ class Account < Cybertrain::Model
     nil
   end
 
+  def shown_value__errors(name)
+    case name
+    when :invite_code then self.invite_code
+    else super
+    end
+  end
+
   def password = @password
 
   def password_confirmation = @password_confirmation

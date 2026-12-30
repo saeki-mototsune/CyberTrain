@@ -50,7 +50,12 @@ module Cybertrain
       attr_reader :readers, :writers, :fields, :form_methods, :hidden_readers, :hidden_writers, :gone_names,
                   :shown_names
 
-      def initialize
+      # strict: whether a line whose names gen cannot read is refused, with
+      # its line; else the names are open.
+      def initialize(strict = true)
+        @strict = strict
+        @alias_names = Array.new(0) { "" }
+        @alias_targets = Array.new(0) { "" }
         @readers = Array.new(0) { "" }
         @writers = Array.new(0) { "" }
         @fields = Array.new(0) { "" }
@@ -99,6 +104,35 @@ module Cybertrain
         @plain.delete(name)
         @readers.delete(name)
         @fields.delete(name)
+        nil
+      end
+
+      # The names of a line cannot be read.
+      # @raise [ArgumentError] why
+      def unreadable!(why)
+        raise ArgumentError, why if @strict
+
+        open_names!
+      end
+
+      # The methods without a parameter, public or not, whatever class above
+      # they are read beside: an alias counts when its method is one of these
+      # or of `others`.
+      def plain_names(others)
+        out = @plain.dup
+        @alias_names.each_with_index do |name, k|
+          next if out.include?(name) || !@form_methods.include?(name)
+
+          of = @alias_targets[k].to_s
+          out << name if out.include?(of) || others.include?(of)
+        end
+        out
+      end
+
+      def note_alias(name, of)
+        note(name)
+        @alias_names << name
+        @alias_targets << of
         nil
       end
 
@@ -662,9 +696,9 @@ module Cybertrain
 
       # `source`: the file as gen loads it (ModelLift), first: the class's
       # line (1-based).
-      def self.names_of(file, source, first)
+      def self.names_of(file, source, first, strict = true)
         view = SourceView.of(file, source)
-        out = FormNames.new
+        out = FormNames.new(strict)
         last = ModelCallbackScan.closing_line(view, first) - 1
         shown = true
         i = first
@@ -720,7 +754,7 @@ module Cybertrain
           out.note_others
         elsif !SourceText.opens_block?(code) && !code.match?(HOLDS)
           made = code.match(MAKES)
-          raise ArgumentError, unread("#{file}:#{i + 1}", made[1].to_s) unless made.nil?
+          out.unreadable!(unread("#{file}:#{i + 1}", made[1].to_s)) unless made.nil?
         end
         return stop + 1 unless opens?(view, stop)
 
@@ -730,7 +764,7 @@ module Cybertrain
           k = i
           while k < last
             made = view.codes[k].to_s.match(MAKES)
-            raise ArgumentError, unread("#{file}:#{k + 1}", made[1].to_s) unless made.nil?
+            out.unreadable!(unread("#{file}:#{k + 1}", made[1].to_s)) unless made.nil?
 
             k += 1
           end
@@ -823,13 +857,15 @@ module Cybertrain
           add_alias(out, AttributesScan.symbol(parts[0].to_s), AttributesScan.symbol(parts[1].to_s), visible)
         when "define_method"
           name = ModelCallbackScan.literal_name(parts[0].to_s)
-          raise ArgumentError, unread(place, word) if name == ""
+          return out.unreadable!(unread(place, word)) if name == ""
 
-          out.note(name)
+          # Its block may take a parameter.
+          block = code.match(/(?:\{|\bdo\b)\s*(\|)?/)
+          block.nil? || !block[1].nil? ? out.note(name) : out.add_reader(name, visible)
         when "delegate"
           add_delegated(out, parts, visible)
         else
-          each_name(parts, word, place) do |name|
+          each_name(out, parts, word, place) do |name|
             out.add_field(name, visible) unless word == "attr_writer"
             out.add_writer(name, visible) if word == "attr_accessor" || word == "attr_writer"
           end
@@ -838,14 +874,15 @@ module Cybertrain
       end
 
       # Yields each name of an attr_ line.
-      def self.each_name(parts, word, place)
+      def self.each_name(out, parts, word, place)
         parts.each do |part|
           next if part == ""
 
           name = ModelCallbackScan.literal_name(part)
           if name == ""
-            raise ArgumentError, "#{place}: gen cannot read the names of #{word} #{part}: write them in the line, or in a " \
-                                 "constant of the class (KEYS = %i[one two])"
+            out.unreadable!("#{place}: gen cannot read the names of #{word} #{part}: write them in the line, or in a " \
+                            "constant of the class (KEYS = %i[one two])")
+            next
           end
           yield name
         end
@@ -878,7 +915,7 @@ module Cybertrain
         elsif out.readers.include?(of)
           out.add_reader(name, visible)
         else
-          out.note(name)
+          out.note_alias(name, of)
         end
         nil
       end

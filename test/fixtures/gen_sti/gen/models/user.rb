@@ -813,6 +813,14 @@ class Admin < User
     end
     nil
   end
+
+  def shown_value__errors(name)
+    case name
+    when :badge then self.badge
+    when :kind then self.kind
+    else super
+    end
+  end
 end
 
 class GuestRelation < Cybertrain::Relation
@@ -991,6 +999,13 @@ class Guest < User
     end
     nil
   end
+
+  def shown_value__errors(name)
+    case name
+    when :kind then self.kind
+    else super
+    end
+  end
 end
 
 class SuperAdminRelation < Cybertrain::Relation
@@ -1162,5 +1177,12 @@ class SuperAdmin < Admin
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
     Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "SuperAdmin"), conflict, update, unique_by, update_only,
                                        record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
+  end
+
+  def shown_value__errors(name)
+    case name
+    when :kind then self.kind
+    else super
+    end
   end
 end

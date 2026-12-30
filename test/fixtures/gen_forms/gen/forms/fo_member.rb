@@ -45,6 +45,13 @@ class FoMember < Cybertrain::FormObject
     self.nick_is_short
     nil
   end
+
+  def shown_value__errors(name)
+    case name
+    when :nick_is_short then self.nick_is_short
+    else super
+    end
+  end
 end
 
 I18n.add_form__i18n(["fo_member"])

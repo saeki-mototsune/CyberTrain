@@ -595,6 +595,52 @@ class CbPost < Cybertrain::Model
     false
   end
 
+  def shown_value__errors(name)
+    case name
+    when :halting then self.halting
+    when :titled? then self.titled?
+    when :untitled? then self.untitled?
+    when :silent? then self.silent?
+    when :stop_validation? then self.stop_validation?
+    when :stop_validation then self.stop_validation
+    when :v_before then self.v_before
+    when :v_create then self.v_create
+    when :v_update then self.v_update
+    when :v_context then self.v_context
+    when :v_after then self.v_after
+    when :v_late then self.v_late
+    when :s_before then self.s_before
+    when :s_stop then self.s_stop
+    when :s_around then self.s_around
+    when :s_inside then self.s_inside
+    when :s_after then self.s_after
+    when :s_raise then self.s_raise
+    when :s_again then self.s_again
+    when :s_noted then self.s_noted
+    when :c_before then self.c_before
+    when :c_around then self.c_around
+    when :c_stops then self.c_stops
+    when :c_after then self.c_after
+    when :u_before then self.u_before
+    when :u_around then self.u_around
+    when :u_after then self.u_after
+    when :d_before then self.d_before
+    when :d_around then self.d_around
+    when :d_after then self.d_after
+    when :t_after then self.t_after
+    when :x_before then self.x_before
+    when :x_commit then self.x_commit
+    when :x_created then self.x_created
+    when :x_changed then self.x_changed
+    when :x_rollback then self.x_rollback
+    when :twice then self.twice
+    when :track_first then self.track_first
+    when :track_second then self.track_second
+    when :tracked? then self.tracked?
+    else super
+    end
+  end
+
   def cb_note_ids = self.cb_notes.ids
 
   def cb_notes=(records)
@@ -838,6 +884,17 @@ class CbGuide < CbPost
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
     Cybertrain::Model.upsert_row__bulk("cb_posts", Cybertrain::Model.sti_row__bulk(attrs, "CbGuide"), conflict, update, unique_by, update_only,
                                        record_timestamps, CbPost::COLUMN_TYPES, CbPost::DECIMAL_SCALES, CbPost::ENCRYPTED_COLUMNS)
+  end
+
+  def shown_value__errors(name)
+    case name
+    when :plain? then self.plain?
+    when :g_before then self.g_before
+    when :g_after then self.g_after
+    when :g_found then self.g_found
+    when :s_noted then self.s_noted
+    else super
+    end
   end
 
   def run_callback(name)

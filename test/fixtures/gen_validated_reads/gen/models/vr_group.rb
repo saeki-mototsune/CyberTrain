@@ -399,6 +399,7 @@ class VrGroup < ApplicationRecord
     when :vr_member_ids then self.vr_member_ids = value
     when :vr_item_ids then self.vr_item_ids = value
     when :vr_person_ids then self.vr_person_ids = value
+    when :mark then self.mark = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -796,6 +797,16 @@ class VrGroup < ApplicationRecord
   def vr_card_validated__rule
     found = self.vr_card
     found.nil? || found.marked_for_destruction? ? nil : found
+  end
+
+  def shown_value__errors(name)
+    case name
+    when :size then self.size
+    when :name then self.name
+    when :mark then self.mark
+    when :base_hidden then self.base_hidden
+    else super
+    end
   end
 
   def vr_members_attributes=(value)

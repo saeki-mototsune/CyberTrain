@@ -79,6 +79,14 @@ class FoGuest < ::FoStaff
     else super
     end
   end
+
+  def shown_value__errors(name)
+    case name
+    when :list then self.list
+    when :note then self.note
+    else super
+    end
+  end
 end
 
 I18n.add_form__i18n(["fo_guest", "fo_staff"])

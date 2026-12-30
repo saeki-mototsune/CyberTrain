@@ -22,6 +22,7 @@ ok   a method that a class below makes private is no template's, and a rule abov
 ok   an attribute declared again is listed once
 ok   a concern of app/forms
 ok   new(attributes: ...), to_model, to_partial_path and human_attribute_name(default:)
+ok   %{value} of errors.add is what the form's method of that name answers, public or not
 ok   message: of errors.add
 ok   a class below a form that gen has not read says so
 ok   ActiveModel::Validations alone: new takes what the class says
@@ -34,4 +35,4 @@ ok   fields_for names the fields of address_attributes=, one for each object of 
 ok   form_with shows the errors
 ok   a template reads the public methods
 ok   a controller answers with the form's errors
-36 tests, 213 assertions, 0 failures
+37 tests, 217 assertions, 0 failures

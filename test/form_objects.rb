@@ -350,6 +350,21 @@ test "new(attributes: ...), to_model, to_partial_path and human_attribute_name(d
   assert_includes assert_raises(ArgumentError) { FoStaff.human_attribute_name(:role, count: 2) }, "not count:"
 end
 
+test "%{value} of errors.add is what the form's method of that name answers, public or not" do
+  texts = lambda do |form, name|
+    form.errors.clear
+    form.errors.add(name, message: "%{value}")
+    form.errors[name][0].to_s
+  end
+  staff = FoStaff.new(role: "cook", note: "n", admin: "1")
+  assert_equal %w[cook n true 3], %i[role note admin age].map { |name| texts.call(staff, name) }
+  assert_equal ["", "", "[1, 2]"], %i[rank badge list].map { |name| texts.call(staff, name) }
+  guest = FoGuest.new(note: "n", badge: "b", expires: "2026-01-02")
+  assert_equal ["n", "b", "4", "2026-01-02", "[1, 2]"],
+               %i[note badge age expires list].map { |name| texts.call(guest, name) }
+  assert_raises(NoMethodError) { texts.call(guest, :nowhere) }
+end
+
 test "message: of errors.add" do
   form = FoStaff.new
   form.errors.add(:role, :blank, message: "is gone")

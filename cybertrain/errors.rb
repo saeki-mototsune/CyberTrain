@@ -69,9 +69,12 @@ module Cybertrain
     def text_of__add(attr, type, options)
       text = I18n.error_template(@model_key, attr, type, options)
       record = @record
-      return I18n.error_text(@model_key, attr, text, options, nil) if record.nil? || !text.include?("%{value}")
+      if record.nil? || options.key?(:value) || !text.include?("%{value}")
+        return I18n.error_text(@model_key, attr, text, options, nil)
+      end
 
-      I18n.error_text(@model_key, attr, text, options, record.added_value__errors(attr))
+      value = attr == :base ? nil : record.shown_value__errors(attr)
+      I18n.error_text(@model_key, attr, text, options, "#{value}")
     end
 
     # Puts one message in place of whatever the attribute has: what a
@@ -155,6 +158,15 @@ module Cybertrain
         list.each { |message| out << I18n.full_message(key, attr, message) }
       end
       out
+    end
+
+    # The messages alone, without the record and its attributes.
+    # @return [String]
+    # @api public
+    def inspect
+      texts = Array.new(0) { "" }
+      each { |attr, message| texts << "#<ActiveModel::Error attribute=#{attr}, message=#{message}>" }
+      "#<ActiveModel::Errors [#{texts.join(", ")}]>"
     end
 
     # Yields every message with its attribute.

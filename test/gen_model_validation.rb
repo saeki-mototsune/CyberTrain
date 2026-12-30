@@ -169,6 +169,14 @@ test "a rule reads what is no column by its method, and only then writes a table
                   "when :title then self.title\n"
 end
 
+test "a table for the messages names only what no other table has" do
+  assert_not_includes emitted_post("  belongs_to :user\n  def summary = 1\n  def of(value) = value\n"),
+                      "shown_value__errors"
+  src = emitted_post("  attr_accessor :note\n  def title = super.to_s\n  def summary = 1\n  private\n  def hidden = 2\n")
+  table = src[/  def shown_value__errors.*?^  end$/m].to_s
+  assert_equal %w[note title hidden], table.scan(/when :(\w+) then/).flatten
+end
+
 test "a rule on a name that nothing answers is refused with its file and line" do
   told = "Post has no attribute, association or method of this name: add the column with a migration, " \
          "declare it with attribute :titel, :string, or define it in app/models/post.rb"

@@ -354,6 +354,7 @@ class VrMember < ApplicationRecord
     when :vr_group then self.vr_group = value
     when :vr_person then self.vr_person = value
     when :guests then self.guests = value
+    when :mark then self.mark = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -785,6 +786,15 @@ class VrMember < ApplicationRecord
     return kept_value__rule(:vr_card) if keeps_value__rule?(:vr_card)
 
     keep_value__rule(:vr_card, self.vr_card)
+  end
+
+  def shown_value__errors(name)
+    case name
+    when :guests then self.guests
+    when :mark then self.mark
+    when :base_hidden then self.base_hidden
+    else super
+    end
   end
 
   def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
