@@ -252,7 +252,11 @@ module Cybertrain
         value = column.result__calc(operation, row[name])
         if keys.size > 1
           key = Relation.empty_cells
-          keys.each_with_index { |each, i| key << each.read__calc(row["cybertrain_k#{i}"]) }
+          i = -1
+          keys.each do |each|
+            i += 1
+            key << each.read__calc(row["cybertrain_k#{i}"])
+          end
           out[key] = value
         elsif keys[0].records__calc == ""
           out[keys[0].read__calc(row["cybertrain_k0"])] = value
@@ -279,7 +283,11 @@ module Cybertrain
       cell = OWN + Relation.quote_ident("id") if once && cell == "*"
       quoted = Relation.quote_ident(name)
       sql = +"SELECT #{Relation.function__calc(operation)}(#{"DISTINCT " if once}#{cell}) AS #{quoted}"
-      keys.each_with_index { |key, i| sql << ", #{key.sql__calc} AS cybertrain_k#{i}" }
+      i = -1
+      keys.each do |key|
+        i += 1
+        sql << ", #{key.sql__calc} AS cybertrain_k#{i}"
+      end
       sql << from_sql__order << " GROUP BY " << keys.map { |key| key.sql__calc }.join(", ")
       sql << " HAVING " << @having unless @having == ""
       # The value's name, unless the table has a column of it.

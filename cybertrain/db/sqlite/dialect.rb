@@ -405,7 +405,11 @@ module Cybertrain
         quoted = Array.new(0) { "" }
         targets.each { |name| quoted << Dialect.quote_ident(name) }
         sets = Array.new(0) { "" }
-        set_cols.each_with_index { |name, i| sets << "#{Dialect.quote_ident(name)} = #{set_exprs[i]}" }
+        i = -1
+        set_cols.each do |name|
+          i += 1
+          sets << "#{Dialect.quote_ident(name)} = #{set_exprs[i]}"
+        end
         Dialect.bulk_writes_upsert_tail(quoted, sets)
       end
 

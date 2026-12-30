@@ -163,7 +163,7 @@ module Cybertrain
 
       own_terms__copy
       ids.each { |id| @binds << id }
-      "#{OWN}#{Relation.quote_ident("id")} IN (#{Array.new(ids.size) { "?" }.join(", ")})"
+      "#{OWN}#{Relation.quote_ident("id")} IN (#{ids.map { "?" }.join(", ")})"
     end
 
     # Up to `limit` rows after `values` (all of them when empty), each as

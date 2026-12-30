@@ -366,7 +366,9 @@ module Cybertrain
     # that writes the table's name means the one the query has already.
     def self.renamed_joins__assoc(list, at, table, as)
       name = Relation.quote_ident(table)
-      list.each_with_index do |join, i|
+      i = -1
+      list.each do |join|
+        i += 1
         scope = join[join.index(" AND ") || join.size, join.size].to_s
         next unless scope.include?(" #{table}.") || scope.include?("(#{table}.") || (i != at && scope.include?("#{name}."))
 

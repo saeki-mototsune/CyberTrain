@@ -143,7 +143,7 @@ end
 
 test "the route is added before the resource" do
   assert_equal <<~RUBY, read("shop/config/routes.rb")
-    Cybertrain::Routes.draw do
+    Rails.application.routes.draw do
       get "/posts/:id/cover", to: "posts#cover", as: "post_cover"
       resources :posts
       # jobs_page "/admin/jobs", before_action: :require_admin
@@ -716,7 +716,7 @@ test "a bad field, model or tree is refused before anything is written" do
   assert_includes message, "has no `class Post` line"
   File.write("strict/config/routes.rb", "Routes.draw do\nend\n")
   message = assert_raises("InvalidArgument") { Cybertrain::CLI::Attachment.generate("strict", "post", "cover", false) }
-  assert_includes message, "Cybertrain::Routes.draw do"
+  assert_includes message, "Rails.application.routes.draw do"
   assert_equal ["20260925120000_create_posts.rb"], Dir.children("strict/db/migrate").select { |f| f.end_with?(".rb") }
   refute File.exist?("strict/test/integration/post_cover_attachment_test.rb")
   File.write("strict/db/schema.rb", "create_table \"posts\" do |t|\n  t.string \"cover_key\"\nend\n")
@@ -790,7 +790,7 @@ test "the scaffold type edits the model, controller and routes the way the gener
   # The title is a field, so require stays.
   assert_includes controller, "params.expect(photo: [:title])"
   assert_equal <<~RUBY, read("gallery/config/routes.rb")
-    Cybertrain::Routes.draw do
+    Rails.application.routes.draw do
       get "/photos/:id/image", to: "photos#image", as: "photo_image"
       resources :photos
       # jobs_page "/admin/jobs", before_action: :require_admin

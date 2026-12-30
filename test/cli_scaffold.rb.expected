@@ -344,7 +344,7 @@ create test/test_helper.rb
 create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
-error: ./config/routes.rb has no `Cybertrain::Routes.draw do` line
+error: ./config/routes.rb has no `Rails.application.routes.draw do` line
 ok   a routes file without the draw line is rejected before anything is written
 create spin.toml
 create .gitignore

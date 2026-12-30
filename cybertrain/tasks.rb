@@ -64,7 +64,9 @@ module Cybertrain
         @names = names
         @by_name = {}
         @extras = Array.new(0) { "" }
-        values.each_with_index do |v, i|
+        i = -1
+        values.each do |v|
+          i += 1
           if i < names.size
             @by_name[names[i]] = v
           else
@@ -314,7 +316,9 @@ module Cybertrain
       width = 17
       words.each { |w| width = w.size if w.size > width }
       text = +""
-      words.each_with_index do |w, k|
+      k = -1
+      words.each do |w|
+        k += 1
         text << "  ./#{name} #{w.ljust(width)} #{descriptions[k]}\n"
       end
       text

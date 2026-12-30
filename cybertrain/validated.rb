@@ -123,9 +123,17 @@ module Cybertrain
       if MODEL_CONCERN_AT.key?(self.name)
         at = MODEL_CONCERN_AT[self.name]
         at = list.size if at > list.size
-        built.each_with_index { |v, k| list.insert(at + k, v) }
+        k = -1
+        built.each do |v|
+          k += 1
+          list.insert(at + k, v)
+        end
         # The model's own calls from this one on start further along.
-        starts.each_with_index { |s, k| starts[k] = s + built.size if s >= at }
+        k = -1
+        starts.each do |s|
+          k += 1
+          starts[k] = s + built.size if s >= at
+        end
         MODEL_CONCERN_AT[self.name] = at + built.size
       else
         starts << list.size
@@ -284,9 +292,17 @@ module Cybertrain
       if MODEL_CONCERN_AT.key?(self.name)
         at = MODEL_CONCERN_AT[self.name]
         at = list.size if at > list.size
-        built.each_with_index { |v, k| list.insert(at + k, v) }
+        k = -1
+        built.each do |v|
+          k += 1
+          list.insert(at + k, v)
+        end
         starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
-        starts.each_with_index { |s, k| starts[k] = s + built.size if s >= at }
+        k = -1
+        starts.each do |s|
+          k += 1
+          starts[k] = s + built.size if s >= at
+        end
         MODEL_CONCERN_AT[self.name] = at + built.size
       else
         built.each { |v| list << v }

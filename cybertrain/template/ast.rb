@@ -114,7 +114,9 @@ module Cybertrain
 
       def to_sexp
         s = +"(if #{@cond.to_sexp} (#{Cybertrain::Template.sexp_list(@then_nodes)})"
-        @elsif_conds.each_with_index do |c, i|
+        i = -1
+        @elsif_conds.each do |c|
+          i += 1
           s << " (elsif #{c.to_sexp} (#{Cybertrain::Template.sexp_list(@elsif_bodies[i])}))"
         end
         s << " (else #{Cybertrain::Template.sexp_list(@else_nodes)})" unless @else_nodes.empty?
@@ -156,7 +158,9 @@ module Cybertrain
 
       def to_sexp
         s = +"(case #{@subject.to_sexp}"
-        @when_values.each_with_index do |values, i|
+        i = -1
+        @when_values.each do |values|
+          i += 1
           s << " (when (#{Cybertrain::Template.sexp_list(values)}) (#{Cybertrain::Template.sexp_list(@when_bodies[i])}))"
         end
         s << " (else #{Cybertrain::Template.sexp_list(@else_nodes)})" unless @else_nodes.empty?
@@ -307,7 +311,11 @@ module Cybertrain
 
       def to_sexp
         parts = Array.new(0) { "" }
-        @key_names.each_with_index { |k, i| parts << "#{k}: #{@value_nodes[i].to_sexp}" }
+        i = -1
+        @key_names.each do |k|
+          i += 1
+          parts << "#{k}: #{@value_nodes[i].to_sexp}"
+        end
         "{#{parts.join(", ")}}"
       end
     end
@@ -396,7 +404,11 @@ module Cybertrain
         r = @recv
         s << " #{r.nil? ? "_" : r.to_sexp}"
         @args.each { |a| s << " #{a.to_sexp}" }
-        @kwarg_names.each_with_index { |k, i| s << " #{k}: #{@kwarg_values[i].to_sexp}" }
+        i = -1
+        @kwarg_names.each do |k|
+          i += 1
+          s << " #{k}: #{@kwarg_values[i].to_sexp}"
+        end
         b = @call_block
         s << " #{b.to_sexp}" unless b.nil?
         s << ")"

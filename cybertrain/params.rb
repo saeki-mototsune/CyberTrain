@@ -975,7 +975,11 @@ module Cybertrain
         items.each { |item| add_upload(k, item) if item.is_a?(UploadedFile) }
       when Hash, Params
         holder = child!(k).child!("")
-        items.each_with_index { |item, i| holder[i.to_s] = item }
+        i = -1
+        items.each do |item|
+          i += 1
+          holder[i.to_s] = item
+        end
       else
         @lists[k] = RequestList.new
         items.each { |item| add_list_value(k, item.is_a?(Symbol) ? item.name : item.to_s) }

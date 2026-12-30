@@ -546,7 +546,9 @@ module Cybertrain
         end
       end
       base = field_name("#{name}_attributes")
-      records.each_with_index do |rec, i|
+      i = -1
+      records.each do |rec|
+        i += 1
         builder = FormBuilder.new(rec, kind == 2 ? "#{base}[#{i}]" : base)
         builder.nested_record_id!(rec.persisted? ? rec.id : 0)
         out << builder

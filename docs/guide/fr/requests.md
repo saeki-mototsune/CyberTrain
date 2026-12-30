@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
+source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
 ---
 # Requêtes
 
@@ -23,7 +23,7 @@ Rails.application.routes.draw do
 end
 ```
 
-`Cybertrain::Routes.draw do`, qu’écrit `cybertrain new`, veut dire la même chose. Un bloc peut aussi prendre le mapper en argument&nbsp;: `resources :articles do |articles|`, puis `articles.resources :comments`.
+`cybertrain new` écrit cette première ligne. `Cybertrain::Routes.draw do`, qu’il écrivait auparavant, veut dire la même chose. Un bloc peut aussi prendre le mapper en argument&nbsp;: `resources :articles do |articles|`, puis `articles.resources :comments`.
 
 Le fichier est du Ruby&nbsp;: une boucle sur une liste trace donc une route pour chacun de ses éléments, et un `def` peut contenir ce que plusieurs routes partagent. Dans le bloc, `Rails.env` trace une route pour certains environnements&nbsp;:
 

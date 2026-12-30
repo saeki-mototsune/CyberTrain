@@ -148,7 +148,9 @@ module Cybertrain
         widths = names.map { |n| n.size }
         rows.each do |row|
           line = Array.new(0) { "" }
-          names.each_with_index do |name, i|
+          i = -1
+          names.each do |name|
+            i += 1
             text = cell_text(row[name])
             widths[i] = text.size if text.size > widths[i]
             line << text

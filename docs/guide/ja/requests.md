@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 12e6643526a2f3dccac2a5774d14f8a69cd1524a49605df19db8784f847e87fb
+source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
 ---
 # リクエスト
 
@@ -23,7 +23,7 @@ Rails.application.routes.draw do
 end
 ```
 
-`cybertrain new` が書く `Cybertrain::Routes.draw do` も同じ意味です。ブロックはマッパーを引数に取ることもできます。`resources :articles do |articles|` と書き、続けて `articles.resources :comments` と書きます。
+この1行目は `cybertrain new` が書くものです。以前の `cybertrain new` が書いていた `Cybertrain::Routes.draw do` も同じ意味です。ブロックはマッパーを引数に取ることもできます。`resources :articles do |articles|` と書き、続けて `articles.resources :comments` と書きます。
 
 このファイルは Ruby なので、一覧をたどるループは項目ごとにルートを引き、`def` には複数のルートに共通の部分をまとめられます。ブロックの中の `Rails.env` は、一部の環境だけのルートを引きます：
 

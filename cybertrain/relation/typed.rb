@@ -319,7 +319,7 @@ module Cybertrain
       if records_preloaded?
         return nil if @preloaded.empty?
 
-        return @preloaded[@preloaded.size - 1]
+        return @preloaded.last
       end
       r = last_row
       return nil if r.nil?
@@ -352,7 +352,11 @@ module Cybertrain
       out = to_a
       unless @preloaded.empty?
         at = {}
-        out.each_with_index { |rec, k| at[rec.id] = k }
+        k = -1
+        out.each do |rec|
+          k += 1
+          at[rec.id] = k
+        end
         @preloaded.each { |rec| out[at[rec.id]] = rec if at.key?(rec.id) }
       end
       i = 0

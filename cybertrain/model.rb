@@ -1022,21 +1022,31 @@ module Cybertrain
       runs = records.map { |record| list[chosen[record.row_key__transaction]].object_id == record.object_id }
       kept = Array.new(0) { "" }
       seen = {}
-      list.each_with_index do |record, i|
+      i = -1
+      list.each do |record|
+        i += 1
         kept << befores[i] unless seen.key?(record.object_id)
         seen[record.object_id] = true
       end
       entered_new = records.map { |record| record.entered_new__transaction }
       actions = records.map { |record| record.end__transaction }
-      records.each_with_index { |record, i| record.settle__transaction(committed) if kept[i] == "" }
+      i = -1
+      records.each do |record|
+        i += 1
+        record.settle__transaction(committed) if kept[i] == ""
+      end
       begin
-        records.each_with_index do |record, i|
+        i = -1
+        records.each do |record|
+          i += 1
           record.run_callbacks__transaction(committed, actions[i]) if runs[i]
         end
       ensure
-        unless committed
-          records.each_with_index { |record, i| record.restore__transaction(actions[i], entered_new[i], kept[i]) }
-        end
+        i = -1
+        records.each do |record|
+          i += 1
+          record.restore__transaction(actions[i], entered_new[i], kept[i])
+        end unless committed
       end
       nil
     end
@@ -1047,7 +1057,9 @@ module Cybertrain
     # @api private
     def self.chosen_records__transaction(list)
       chosen = {}
-      list.each_with_index do |record, i|
+      i = -1
+      list.each do |record|
+        i += 1
         key = record.row_key__transaction
         j = chosen[key]
         if j.nil?
@@ -2801,7 +2813,7 @@ module Cybertrain
     # Whether the application wrote the value's as_json or to_json (`name`):
     # in its class, a superclass or a module. Every object has a to_json from
     # the json library. Not by `value.method(name)`: a column or a member of a
-    # Struct may be named `method`, or `class`.
+    # Struct may be named `method`, or `class`. `name` is :as_json or :to_json.
     # @api private
     def self.own_json__render?(value, name)
       kind = value.class
@@ -2812,7 +2824,15 @@ module Cybertrain
         written = "#{owner}"
         return false if written == "Cybertrain::Model" || written == "Object"
         next if written.start_with?("JSON::") || written.start_with?("ActiveSupport::")
-        return true if owner.method_defined?(name, false)
+        # Each name written out: given a variable, Spinel compiles a table of
+        # every method of every class (1.8 MB of C), and asks for each of them
+        # in every round of its type inference (spikes/NOTES.md rule 143).
+        found = if name == :as_json
+                  owner.method_defined?(:as_json, false)
+                else
+                  owner.method_defined?(:to_json, false)
+                end
+        return true if found
       end
       false
     end

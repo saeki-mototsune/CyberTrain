@@ -322,7 +322,7 @@ test "routes are inserted once, even when the scaffold runs twice" do
   again = Cybertrain::CLI::Scaffold.generate("blog", "post", ["title:string", "body:text"])
   assert_equal [], again
   assert_equal <<~RUBY, read("blog/config/routes.rb")
-    Cybertrain::Routes.draw do
+    Rails.application.routes.draw do
       resources :products
       resources :comments
       resources :posts

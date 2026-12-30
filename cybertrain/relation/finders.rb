@@ -182,7 +182,11 @@ module Cybertrain
       found = rel.where(id: sorted ? ids : asked).to_a
       at = { 0 => 0 }
       at.delete(0)
-      found.each_with_index { |rec, i| at[rec.id] = i }
+      i = -1
+      found.each do |rec|
+        i += 1
+        at[rec.id] = i
+      end
       if at.size != asked.size
         # With an order and a window the query itself left some out.
         lost = ids.reject { |id| at.key?(id) || (sorted && asked.size < ids.size) }.map { |id| id.to_s }

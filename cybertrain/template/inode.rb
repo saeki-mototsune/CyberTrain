@@ -336,7 +336,11 @@ module Cybertrain
         args.each { |arg| mark_address(arg) } if URL_CALLS.include?(name)
         return nil unless name == "form_with"
 
-        kwarg_names.each_with_index { |key, i| mark_address(kwarg_values[i]) if key == "url" }
+        i = -1
+        kwarg_names.each do |key|
+          i += 1
+          mark_address(kwarg_values[i]) if key == "url"
+        end
         nil
       end
 
@@ -394,7 +398,9 @@ module Cybertrain
       def self.convert_case(n)
         t = unary(INode::K_CASE, convert_node(n.subject), n.line)
         branches = INode.list
-        n.when_values.each_with_index do |values, i|
+        i = -1
+        n.when_values.each do |values|
+          i += 1
           v = node(INode::K_ARRAY, n.line)
           v.ikids = convert(values)
           branches << v

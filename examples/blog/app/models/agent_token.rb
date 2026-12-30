@@ -3,12 +3,11 @@
 # routes config/routes.rb marks `agent:`, and every before_action judges
 # the program as it judges the user (the Authentication concern's
 # resume_agent). Only the token's SHA-256 digest is stored, so the token
-# is shown once, when it is issued. Columns, the Cybertrain::Model
-# superclass and `user` (from the user_id foreign key) come from
-# gen/models/agent_token.rb.
+# is shown once, when it is issued. Columns and `user` (from the user_id
+# foreign key) come from gen/models/agent_token.rb.
 #
 # Written by the generator; it is yours to change.
-class AgentToken
+class AgentToken < ApplicationRecord
   # Every token starts with it: what tells one from another service's
   # bearer token, for the application and for a scanner of leaked secrets.
   PREFIX = "ctat_"

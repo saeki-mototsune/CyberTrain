@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、MCP、OpenAPI 文档和审计日志。"
-source_sha256: 596d01f04dc2dafc12f4c6f2702dc71bd016ee78ae1e2c5910dc6c5e5c4fabf8
+source_sha256: 515b9aa3d8d6d14b43e48d94a60de4161e5f393d44f3e1bf786aca7613f2ad94
 ---
 # AI 代理与其他程序
 
@@ -11,7 +11,7 @@ AI 代理、脚本或其他服务可以作为应用的一个用户，调用应�
 你需要一个带有登录功能的应用，登录由 `cybertrain generate authentication` 写出（[认证](authentication.md)）。如果还没有，请先添加：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 cybertrain generate authentication
 ```
 
@@ -20,7 +20,7 @@ cybertrain generate authentication
 代理访问功能是 spin 软件包 [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent)。把它加入应用，并运行它自带的生成器：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4
 cybertrain generate agent_tokens
 ```
 
@@ -163,8 +163,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 有带 `agent:` 的路由而 `bin/gen.rb` 缺少软件包的那一行时，以及有那一行而应用没有软件包时，gen 也会停下。这时它什么也不写，两条消息都给出添加软件包的命令：
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.2)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)
 ```
 
 第二条由 `cybertrain gen` 和 `cybertrain check` 给出。`spin run gen` 会先编译 `bin/gen.rb`，于是编译器以 `cannot load such file -- cybertrain/generator/agent` 停下。

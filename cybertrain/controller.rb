@@ -611,7 +611,8 @@ module Cybertrain
     # @api private
     def self.add_callback_line(line)
       list = (CALLBACKS[self.name] ||= [])
-      list.insert(Controller.take_insert_index(CONCERN_CALLBACK_AT, self.name, list.size), line)
+      size = list.size
+      list.insert(Controller.take_insert_index(CONCERN_CALLBACK_AT, self.name, size), line)
       nil
     end
 
@@ -1051,7 +1052,8 @@ module Cybertrain
       names = Controller.rescue_names__callbacks(klasses, scoped)
       list = (RESCUES[self.name] ||= [])
       handler = RescueHandler.new(names, scoped, with, block, exact)
-      list.insert(Controller.take_insert_index(CONCERN_RESCUE_AT, self.name, list.size), handler)
+      size = list.size
+      list.insert(Controller.take_insert_index(CONCERN_RESCUE_AT, self.name, size), handler)
       # CsrfProtection would answer before the handler is asked.
       CsrfProtection.defer! if names.include?("Cybertrain::InvalidAuthenticityToken")
       nil
@@ -2155,7 +2157,11 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.add_flash_types(*types)
-      own = (FLASH_TYPES[self.name] ||= Array.new(0) { "" })
+      own = FLASH_TYPES[self.name]
+      if own.nil?
+        own = Array.new(0) { "" }
+        FLASH_TYPES[self.name] = own
+      end
       types.each do |type|
         name = Key.string_of(type)
         own << name unless own.include?(name)
@@ -2791,7 +2797,11 @@ module Cybertrain
         message = "etag: gen has not read this class, so its block cannot run: name a method, etag :user_id"
         raise ArgumentError, message
       end
-      own = (ETAGGERS[self.name] ||= Array.new(0) { :a })
+      own = ETAGGERS[self.name]
+      if own.nil?
+        own = Array.new(0) { :a }
+        ETAGGERS[self.name] = own
+      end
       names.each { |name| own << name unless own.include?(name) }
       nil
     end

@@ -176,7 +176,7 @@ package cybertrain-authentication; an application that does not have the package
 yet adds it first:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 ```
 
 Then run the generator:
@@ -363,7 +363,7 @@ where it found the first use. By hand, add the package to `spin.toml`, before
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.2" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.4" }
 ```
 
 then its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
@@ -379,8 +379,8 @@ and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or
 require "cybertrain/agent"
 ```
 
-An application that has an older version of the package has to take `v0.1.2`:
-write `ref = "v0.1.2"` in `spin.toml` and run `cybertrain spin lock`. 0.1.1 stops
+An application that has an older version of the package has to take `v0.1.4`:
+write `ref = "v0.1.4"` in `spin.toml` and run `cybertrain spin lock`. 0.1.1 stops
 gen at `params.expect(:id)`, which the scaffold writes now.
 
 To give agent access up, remove every `agent:` from the routes and run `spin run
@@ -445,11 +445,11 @@ Before you run the generator, for the first time or again (with `--force`, with
 `--confirmable`, or for the upgrade from 0.4), add the package:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.2
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
 ```
 
 An application whose `spin.toml` has the package at an older version has to take
-`v0.1.2` with this version: write `ref = "v0.1.2"` there and run
+`v0.1.4` with this version: write `ref = "v0.1.4"` there and run
 `cybertrain spin lock`. gen refuses the `resume_session` that 0.1.0 generates
 ([Session values keep their type](#from-061-params-session-cookies-and-the-request)).
 
@@ -585,8 +585,11 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
 ### From 0.6.1: routes
 
 `config/routes.rb` takes what it takes in Rails ([Routing](requests.md#routing)),
-and the lines of 0.6 stay valid, `do |articles|` included. A few draw something
-else now. Run `cybertrain gen` after the move and read each line that starts with
+and the lines of 0.6 stay valid, `do |articles|` included. So does the first one,
+`Cybertrain::Routes.draw do`; `cybertrain new` writes Rails'
+`Rails.application.routes.draw do` now, which the generators of
+cybertrain-authentication and cybertrain-agent take from `v0.1.4` on. A few lines
+draw something else now. Run `cybertrain gen` after the move and read each line that starts with
 `note:`; it has the former path or helper. Look for these:
 
 <!-- list: points -->
@@ -1795,7 +1798,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.2/test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

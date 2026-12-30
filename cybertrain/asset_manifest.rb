@@ -98,7 +98,9 @@ module Cybertrain
 
         digests = Array.new(0) { "" }
         valid = true
-        parts.each_with_index do |d, i|
+        i = -1
+        parts.each do |d|
+          i += 1
           next if i == 0
 
           digest = d.to_s

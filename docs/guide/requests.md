@@ -33,8 +33,8 @@ Rails.application.routes.draw do
 end
 ```
 
-`Cybertrain::Routes.draw do`, which `cybertrain new` writes, is the same line. A
-block may take the mapper as its argument too:
+`cybertrain new` writes this first line. `Cybertrain::Routes.draw do`, which it
+wrote before, means the same. A block may take the mapper as its argument too:
 `resources :articles do |articles|` and then `articles.resources :comments`.
 
 The file is Ruby, so a loop over a list draws a route for each of its items, and
