@@ -456,7 +456,7 @@ module Cybertrain
             default = a.default == "" ? "nil" : AttributesEmitter.default_expr(form.name.split("::").last.to_s, a)
             src << "    @#{a.name} = #{default == "nil" ? "nil" : cast(a, default)}\n"
           end
-          src << "    nil\n  end\n\n"
+          src << "    nil\n  end\n\n#{start_copy(decls, first)}"
           decls.each do |a|
             src << "  def #{a.name} = @#{a.name}\n\n"
             src << "  def #{a.name}=(value)\n    @#{a.name} = #{cast(a, "value")}\n  end\n\n"
@@ -473,6 +473,19 @@ module Cybertrain
         src << "  def self.attribute_names = #{names}\n\n"
         src << "  def attribute_names = self.class.attribute_names\n\n"
         src
+      end
+
+      # The texts and lists that a copy has of its own.
+      def self.start_copy(decls, first)
+        lines = +""
+        decls.each do |a|
+          cast = CASTS.fetch(a.given_type, "")
+          lines << "    @#{a.name} = @#{a.name}.dup unless @#{a.name}.nil?\n" if cast == "string"
+          lines << "    @#{a.name} = Cybertrain::FormCast.copy(@#{a.name})\n" if cast == ""
+        end
+        return "" if lines == ""
+
+        "  def start_copy__form\n#{"    super\n" unless first}#{lines}    nil\n  end\n\n"
       end
 
       def self.read_methods(form)

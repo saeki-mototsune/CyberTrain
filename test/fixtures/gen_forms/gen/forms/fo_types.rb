@@ -20,6 +20,13 @@ class FoTypes < Cybertrain::FormObject
     nil
   end
 
+  def start_copy__form
+    @s = @s.dup unless @s.nil?
+    @raw = Cybertrain::FormCast.copy(@raw)
+    @list = Cybertrain::FormCast.copy(@list)
+    nil
+  end
+
   def s = @s
 
   def s=(value)

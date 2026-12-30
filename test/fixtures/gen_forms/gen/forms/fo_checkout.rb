@@ -24,6 +24,12 @@ class FoCheckout < Cybertrain::FormObject
     nil
   end
 
+  def start_copy__form
+    @card = @card.dup unless @card.nil?
+    @log = Cybertrain::FormCast.copy(@log)
+    nil
+  end
+
   def card = @card
 
   def tries=(value)

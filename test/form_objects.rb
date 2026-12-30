@@ -303,6 +303,18 @@ test "a copy has attributes of its own" do
   copy.s = "b"
   assert_equal "a", form.s
   assert_equal "b", copy.s
+  copy.list << 2
+  copy.s << "c"
+  assert_equal [1], form.list
+  assert_equal "bc", copy.s
+  refused = FoRules.new(name: "a", plan: "gold")
+  refused.valid?
+  again = refused.dup
+  assert again.errors.empty?
+  again.name = "abc"
+  assert !again.valid?
+  assert_equal 2, refused.errors.count
+  assert_equal 1, again.errors.count
 end
 
 test "names and messages of a locale file, under activemodel" do

@@ -55,6 +55,16 @@ module Cybertrain
       assign_attributes(attrs)
     end
 
+    # `form.dup` has errors and attributes of its own.
+    # @api private
+    def initialize_dup(other)
+      super
+      @errors = nil
+      @validation_context = nil
+      @kept_values__rule = nil
+      start_copy__form
+    end
+
     # Calls the writer of each pair.
     # @param attrs [Hash, Params]
     # @raise [UnknownAttributeError]
@@ -122,6 +132,10 @@ module Cybertrain
     # @api private
     def start_attributes__form = nil
 
+    # Gives a copy its own texts and lists, as Rails' attributes do.
+    # @api private
+    def start_copy__form = nil
+
     # Whether `new` and assign_attributes take values: with ActiveModel::Model
     # or API.
     # @api private
@@ -183,6 +197,14 @@ module Cybertrain
     BOOLEAN = ActiveModel::Type::Boolean.new
     STRING = ActiveModel::Type::String.new
     FLOAT = ActiveModel::Type::Float.new
+
+    # A copy of what the attribute without a type holds.
+    def self.copy(value)
+      case value
+      when Array, Hash, String then value.dup
+      else value
+      end
+    end
 
     def self.boolean(value) = BOOLEAN.cast(value)
     def self.string(value) = STRING.cast(value)

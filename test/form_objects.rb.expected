@@ -25,4 +25,4 @@ ok   form_with has the form's values, and names them after its class
 ok   form_with shows the errors
 ok   a template reads the public methods
 ok   a controller answers with the form's errors
-27 tests, 146 assertions, 0 failures
+27 tests, 152 assertions, 0 failures
