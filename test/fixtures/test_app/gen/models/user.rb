@@ -145,6 +145,8 @@ class User < Cybertrain::Model
     @updated_at
   end
 
+  association_link__assoc("articles", :many, "author_id", null: false)
+
   def initialize(attrs = {})
     super()
     @name = ""
@@ -228,6 +230,8 @@ class User < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :articles then self.articles = value
+    when :article_ids then self.article_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -518,13 +522,17 @@ class User < Cybertrain::Model
 
   def article_ids = self.articles.ids
 
-  def collection_delete__assoc(name, id)
+  def articles=(records)
+    self.articles.replace(records)
+  end
+
+  def article_ids=(value)
+    self.articles.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "articles"
-      ArticleRelation.new("articles").where(author_id: @id).where(id: id).update_all(author_id: nil)
-      @articles_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "articles" then @articles_preloaded = nil
     end
     nil
   end

@@ -441,7 +441,8 @@ module Cybertrain
 
     def plucked__calc(method, given, limit)
       names = Relation.names__calc(method, given)
-      return loaded_cells__calc(names) if records_preloaded? && names.all? { |name| attribute__calc?(name) }
+      whole = @records_preloaded && !@held_merged
+      return loaded_cells__calc(names) if whole && names.all? { |name| attribute__calc?(name) }
 
       columns = names.map { |name| column__calc(method, name) }
       out = Relation.empty_cells

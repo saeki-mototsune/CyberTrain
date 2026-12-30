@@ -811,8 +811,8 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
 
 1. A record passed under an association's name to `new`, `create`, `update` or
    `assign_attributes` (`Comment.new(article: article)`) was ignored and now
-   sets the key. nil clears it, and another model's record raises
-   `ArgumentError`. Search app/, lib/ and test/ for the associations' names in
+   sets the key. nil clears it, and anything else, an id or the text of a
+   request too, raises `ArgumentError`: give `article_id:`. Search app/, lib/ and test/ for the associations' names in
    attributes, and take out those that must not change the key.
 2. Your own `def article=` in the model's file still replaces the generated
    one, and those four methods now call it, with nil too. Search app/models for
@@ -1020,6 +1020,126 @@ work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
   `uniq(&:object_id)` or `{}.compare_by_identity`.
 - **`select` and `reject` on a Hash in a template keep its keys**; they made each a
   String. A lookup, `counts[article.id]`, finds the key as it is and then by its text.
+
+### From 0.6.1: associations
+
+Associations take Rails' options, with scopes, `has_and_belongs_to_many` and
+`inverse_of:`, and `save` writes a parent and its children together
+([Associations and inheritance](associations.md)). Existing declarations stay as they are,
+but some calls now do what they do in Rails. These concern the rows that are
+kept and deleted, so go through them first:
+
+1. **`article.comments.delete_all` keeps the rows** and sets their key to NULL
+   when the `has_many` is declared without `dependent:` or with `:nullify`. It
+   deleted them. Write `dependent: :delete_all` on the association, or
+   `Comment.where(article: article).delete_all`. Where the column takes no NULL
+   the call raises, and `cybertrain check` reports it as
+   `association-keeps-rows`. For a `has_many` from a foreign key alone it still
+   deletes.
+2. **`post.tags.delete_all` and `destroy_all` on a through** remove the taggings.
+   They deleted the tags. Where you mean the tags, write
+   `Tag.where(id: post.tag_ids).delete_all`.
+3. **A `has_one` with `dependent:` acts on the one record it reads**, whether
+   it destroys, deletes or nullifies. It took every row with the key. When
+   there can be more, declare the `has_many` with the `dependent:`, and take it
+   off the `has_one`; else the rows stay, and with a foreign key in the
+   database `destroy` raises.
+4. **`dependent:` runs at the association's line**, among the `before_destroy`
+   callbacks. It ran after all of them. A callback below the line, which counts
+   or copies the children, finds them gone: move it above the `has_many`, or
+   write `prepend: true`. The `dependent: :destroy` of a `delegated_type` runs
+   after the row's own DELETE.
+5. **A nested form can move a child**: an entry of `comments_attributes` with an
+   `id` and an `article_id` moves the comment to that article, where the key was
+   ignored. Take `article_id` out of the entry's `permit` list.
+
+These change what is read:
+
+<!-- list: points -->
+- **A through repeats a record** for each middle row that leads to it, in the
+  rows, `size`, `count`, the ids and `includes`. It answered each once. Write
+  `post.tags.distinct`, or
+  `has_many :tags, -> { distinct }, through: :taggings`, where two middle rows
+  may lead to one record.
+- **A through without an order comes in the order the database finds the middle
+  rows**, not by id, and so does what `includes` loads. Write `order(:id)`
+  where the order or `limit` counts.
+- **SQL text on a through names its tables.** `post.tags.where("created_at > ?", day)`
+  raises "ambiguous column name" when both tables have the column: write
+  `tags.created_at`, also in a scope of Tag. `cybertrain check` reports it as
+  `query-ambiguous-column`. Hash conditions and `order(:created_at)` need nothing.
+- **A middle table is joined already.** `post.tags.joins(:taggings)` and
+  `Post.joins(:tags, :taggings)` raise "already in the query", and so do
+  `left_joins`, `eager_load` and `where.missing` beside the through: leave
+  `:taggings` out. Conditions may name its table. `joins(taggings: :tag)`
+  beside `joins(:tags)` raises too: keep one of the two.
+- **`Tag.where(...).or(post.tags)` raises**: `post.tags` joins, and the first
+  relation does not. Write `Tag.where(...).or(Tag.where(id: post.tag_ids))`. The
+  other way round, `post.tags.or(...)` answers only tags of the post.
+- **A built child is in the list.** After `article.comments.build`,
+  `article.comments` lists the new comment behind the saved ones, `size` counts
+  it, and `article.save` saves it; when it is invalid, `save` answers false
+  ("Comments is invalid"). `find_or_initialize_by` and `first_or_initialize` on
+  `article.comments` do the same with a new one. For the empty form of a page,
+  write `Comment.new(article: article)`.
+- **JSON of a list shows its unsaved children**, with `"id": 0` where Rails has
+  `null`: `render json: article.comments` after a `create` that failed. Write
+  `article.comments.select(&:persisted?)` for the saved ones.
+- `fields_for :comments` lists the saved comments and the new ones, not only
+  those that were assigned.
+
+And these change what is saved:
+
+<!-- list: points -->
+- **An unsaved parent is saved with the child**: `Comment.new(article: Article.new)`
+  has the key nil, not 0, and `save` writes both. An invalid parent makes it
+  answer false.
+- **An id you give is kept**: `Comment.create(id: 77)` and `new(id: 5).save` store
+  it, where they dropped it. Take `id` out of attributes copied from another
+  record.
+- **An id without a row raises** `Cybertrain::RecordNotFound` in `tag_ids=`, where
+  it wrote a middle row that leads nowhere. So do `"0"` and text that is no number,
+  which were dropped. Nothing is written then. One id alone, `tag_ids: "3"`, is a
+  list of one; it emptied the association.
+- **`update(title: "", tag_ids: [...])` that answers false changes no tagging.**
+  The ids were written before the validation.
+- **Your own `tag_ids=` or `comments_attributes=`, and one for a column, are
+  called** by `new`, `create` and `update`, which passed them by. Search app/models
+  for `def ..=` and see that it still does what it should.
+- **`create`, `<<` and `delete` on a through that only reads raise** before
+  anything is saved.
+- `save!` raises `Cybertrain::RecordInvalid` when a callback stops a nested
+  child; it raised `RecordNotSaved`.
+- `update_only: true` with a true `_destroy` and no id destroys the current
+  child.
+- **A child holds its parent**: a callback that changes `comment.article`
+  changes the object you hold. When that one was loaded with a `select` without
+  the counter column, creating a comment raises
+  `Cybertrain::MissingAttributeError`: add the column to the `select`.
+- A counter that is NULL counts from 0, a count moves the parent's
+  `lock_version` on, and children that go with their parent no longer count it
+  down.
+- **A destroyed record is not new**: `new_record?` answers false, `destroyed?`
+  true, and `save` answers false, where it inserted the row again. To keep a copy,
+  save `record.dup`. `<<` with such a record raises `FrozenError`.
+- **A record created in a transaction that rolled back is new again** in a model
+  without callbacks too. It kept its id, and the next `save` updated no row. One
+  that was destroyed in it is persisted again, and `save` updates its row.
+- A record saved in a `transaction(requires_new: true)` that rolled back is new
+  again, and gets `after_rollback`; it got `after_commit` when the outer
+  transaction committed.
+- **A `has_one` child that a nested form replaces goes by `dependent:`.** It was
+  set to NULL, or deleted where the key takes none. Without `dependent:`, the save
+  now raises `Cybertrain::RecordNotSaved` there, and where the child's `belongs_to`
+  is required: write `dependent: :destroy`, or `optional: true` on the
+  `belongs_to`.
+- `tag_ids=` writes a middle row for each time an id is given; it dropped the
+  repeats.
+
+gen now refuses a scope named `append`, `push`, `concat`, `clear` or `replace`:
+rename it. A test that loads `gen/models` without `app/models` has no
+`dependent:`: require the model's file. In the SQL log, the join of the middle
+table of a through has a comment with both names (`/*Post#tags:taggings*/`).
 
 ### From 0.6.1: model declarations
 

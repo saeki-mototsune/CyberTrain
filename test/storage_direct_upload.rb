@@ -26,7 +26,7 @@ PNG = "\x89PNG\r\n\x1A\n0000IHDR".b
 Cybertrain.config.secret_key_base = "s" * 64
 Cybertrain.config.storage_root = STORAGE_ROOT
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(ATTACHED_SCHEMA)) }
 
 # What a request reaches when no endpoint answers it.
 class NotFoundApp < Cybertrain::Middleware

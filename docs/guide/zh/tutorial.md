@@ -1,5 +1,5 @@
 ---
-source_sha256: 66110cb48cb109b0dea2193aaad1ff1de7ca6f8fce5b7eaf4887f3795bcd2c17
+source_sha256: 8be2b3eb4abdaf98a5351338f190fb3d8229dd21f87779b8c579fa140977fdf0
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -338,8 +338,7 @@ class CommentsController < ApplicationController
   before_action :set_article
 
   def create
-    @comment = Comment.new(comment_params)
-    @comment.article_id = @article.id
+    @comment = @article.comments.build(comment_params)
     if @comment.save
       flash[:notice] = "Comment was successfully created."
     else

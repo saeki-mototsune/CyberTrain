@@ -1,0 +1,18 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   a child read through a has_many has the owner itself as its belongs_to, without a query
+ok   it sees what the owner has not saved, and after_find sees the owner
+ok   build, create and << give the child the owner
+ok   a record that does not have the owner's key gets its own parent
+ok   includes gives each child its record, and asks nothing for the way back
+ok   a has_one and its belongs_to are each other's inverse, both ways
+ok   inverse_of: names it, false turns it off, and a polymorphic pair has it by as:
+ok   dependent: :restrict_with_error keeps the record with Rails' message
+ok   a refusal below a dependent: :destroy keeps every row, and the parent has no error
+ok   dependent: :restrict_with_exception raises DeleteRestrictionError
+ok   a belongs_to's dependent: removes the parent after the record
+ok   a parent that dependent: :delete took is there again after the rollback, written before or not
+ok   default: fills a nil belongs_to before each validation, with the record as self
+ok   primary_key: a has_many and its belongs_to by a String column
+ok   primary_key: through an association, both ways, and what keeps the record
+ok   primary_key: an Integer column, with the has_one beside the has_many
+17 tests, 147 assertions, 0 failures

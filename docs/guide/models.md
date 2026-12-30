@@ -241,7 +241,8 @@ end
 
 `dir.up`'s statements run on migrate and `dir.down`'s on rollback, each in
 the order written. Only `execute` goes inside the blocks. Not available:
-`create_join_table`, `change_table`, `rename_index`, `add_timestamps`.
+`create_join_table` (write `create_table "posts_tags", id: false` with a
+`t.references` for each side), `change_table`, `rename_index`, `add_timestamps`.
 
 `cybertrain db status` lists every version; one in `schema_migrations` with no
 file under `db/migrate` (a database another tool migrated) is `applied (no
@@ -742,10 +743,8 @@ Rails spelling works as written: `Article.where.not(body: nil)`,
   held, and every other writer waits for them. Do slow work, such as an HTTP
   call, before the call or after it.
 - That insert runs in a savepoint, so a transaction around it goes on when
-  the insert loses. The savepoint also undoes what the block saved, but the
-  `after_commit` callbacks of the records the block saved still run
-  when the outer transaction commits, though their rows are gone. Do not save
-  other records in the block when their `after_commit` sends something.
+  the insert loses. The savepoint also undoes what the block saved: those
+  records are new again, and their `after_rollback` runs.
 - `update_columns` assigns the values, then runs one UPDATE of those columns:
   no validation, no callback, `updated_at` untouched.
 
@@ -1029,8 +1028,8 @@ Stat.where(project_id: 1).sum_int(:calls)                 # also sum_float
 
 `joins` and `left_outer_joins` take association names, as in Rails, and
 write the JOIN from the association: a `belongs_to`, a `has_many` or
-`has_one` (with `as:`, the type too) and a `through:` association (both
-joins).
+`has_one` (with `as:`, the type too), a `through:` association (every table on
+the way) and a `has_and_belongs_to_many`, each with its scope.
 
 ```ruby
 Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
@@ -1503,15 +1502,17 @@ of a concern or a class above.
   these in a transaction, or in the one that is open: an exception in
   `after_save` undoes the write. On SQLite the callbacks run while the write
   lock is held, so leave slow work, such as an HTTP call, to a job.
+- The children of an association with `dependent:` go at its line, among the
+  `before_destroy` callbacks: write one that reads them above that line, or give
+  it `prepend: true` ([`dependent:` or `on_delete:`](associations.md#dependent-or-on_delete)).
 - A concern's callbacks run in the place of its `include` line.
 - A name that nothing in the model answers is refused by gen, so a misspelt
   callback is found before the build.
 
 What differs from Rails: `save` answers false where a callback stopped it and
-Rails answers nil in some cases; a callback object is made anew for each call;
-and the `dependent:` children go after every `before_destroy`, whatever the
-order of the lines. `set_callback`, `define_model_callbacks` and a list of names
-in a constant (`before_save(*NAMES)`) are not available.
+Rails answers nil in some cases; and a callback object is made anew for each
+call. `set_callback`, `define_model_callbacks` and a list of names in a
+constant (`before_save(*NAMES)`) are not available.
 
 ## Dirty tracking
 
@@ -1571,8 +1572,8 @@ What differs from Rails:
   changed in place is one (`post.meta["k"] = 2`), as in Rails.
 - `title_changed?(from:, to:)` and `attribute_will_change!` are not
   available.
-- A save rolled back (a raise inside `transaction`) keeps the changes it
-  had moved to the saved changes.
+- An update rolled back (a raise inside `transaction`) keeps, in a model
+  without callbacks, the changes it had moved to the saved changes.
 - The id is tracked too, and a new record's is 0: a create's saved change
   of the id is `[0, 5]` (Rails: `[nil, 5]`). `update_columns` also forgets
   the saved change of the columns it writes.
@@ -2040,8 +2041,6 @@ Where it differs from Rails' `transaction`, and what to avoid:
 - The exception is `Cybertrain::DB::Rollback`, not
   `ActiveRecord::Rollback`. As in Rails, raised in a nested call without
   `requires_new: true` it is swallowed there and rolls nothing back.
-- A record saved inside a savepoint that rolled back still gets its
-  `after_commit` callbacks when the outer transaction commits.
 - `c.transaction { }` on the yielded `c` answers nil, not the block's value,
   and lets a `Cybertrain::DB::Rollback` out: nest `DB.transaction`, or use
   the block-free form below.
@@ -2091,17 +2090,17 @@ end
 | `before_commit(on: ...)` | runs before the COMMIT, inside the transaction |
 
 Inside `Model.transaction` the callbacks of every record the block wrote run
-after the outermost `COMMIT` (or `ROLLBACK`), in the order the records were
-first written, each record's in the order they were declared. A record
-created and then updated in the transaction runs the create callbacks, one
-destroyed runs the destroy ones, and a row saved through two instances runs
-them once, on the last instance saved. The saved changes of dirty tracking
-(`saved_change_to_body?`) are readable in them. A model without callbacks sends
-no `BEGIN` for a save. After a rollback the record
-is as it was before the transaction: a create is a new record again (no id,
-its changes pending), an update has its changes pending again, a destroy
-leaves it persisted. `update_columns`, `update_all` and `delete_all` run no
-callbacks, as in Rails.
+after the outermost `COMMIT` (or `ROLLBACK`; those of `requires_new: true` that
+is rolled back, right after that), in the order the records were first written,
+each record's in the order they were declared. A record created and then
+updated in the transaction runs the create callbacks, one destroyed runs the
+destroy ones, and a row saved through two instances runs them once, on the last
+instance saved. The saved changes of dirty tracking (`saved_change_to_body?`)
+are readable in them. A model without callbacks sends no `BEGIN` for a save.
+After a rollback the record is as it was before the transaction: a create is a
+new record again (no id, its changes pending), an update has its changes
+pending again, a destroy leaves it persisted. `update_columns`, `update_all`
+and `delete_all` run no callbacks, as in Rails.
 
 Where it differs from Rails:
 
@@ -2113,6 +2112,8 @@ Where it differs from Rails:
   `c.begin!` and `c.commit!` runs none.
 - After a rollback, a record saved more than once in the transaction has
   the changes of its last save pending, not all of them.
+- In a model without callbacks a rollback puts back the records it created or
+  destroyed too; one that it updated stays as the block left it.
 - There are no callbacks on the transaction itself
   (`ActiveRecord.after_all_transactions_commit`).
 
@@ -2309,7 +2310,10 @@ A SQLite file that a Rails 8 application created can be read as it is:
 6. Limits: a table whose primary key is not an `id` column (a join table) is
    dumped as `create_table "articles_tags", id: false` and gets no model
    (`spin run gen` prints
-   `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`).
+   `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`
+   unless a `has_and_belongs_to_many` uses it);
+   `has_and_belongs_to_many` reads and writes a join table without one
+   ([has_and_belongs_to_many](associations.md#has_and_belongs_to_many)).
    An `id` primary key that is not an integer (Rails' `id: :uuid` or
    `id: :string`) is dumped the same way, its `id` kept as a plain column
    without the PRIMARY KEY. `ar_internal_metadata` is left alone; a table

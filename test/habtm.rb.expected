@@ -1,0 +1,14 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   the reader joins the join table, from either side
+ok   includes is one more statement and answers the same; joins, missing and eager_load follow it
+ok   a through goes over it, on either side
+ok   a model with itself
+ok   create, delete and tag_ids= write the join table
+ok   tag_ids= with an id of no record raises and writes nothing
+ok   a new record's rows are written when it is saved, and never with the key 0
+ok   a scope on the join table: its rows get the value, the table's defaults and the time
+ok   destroy deletes the record's own rows first; one that is kept keeps them, and so does delete_all
+ok   destroy that fails puts the rows back
+ok   what gen cannot follow is refused with the line and what to write
+ok   the default name of the join table is Rails'
+13 tests, 87 assertions, 0 failures

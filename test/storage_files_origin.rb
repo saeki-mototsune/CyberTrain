@@ -30,7 +30,7 @@ CONFIG.secret_key_base = "s" * 64
 CONFIG.storage_root = "tmp/test_storage_files_origin"
 CONFIG.files_origin = ORIGIN
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(ATTACHED_SCHEMA)) }
 Cybertrain::Storage.direct_uploads = true
 
 APP = Cybertrain::Application.new(router: Cybertrain::Router.new, url_resolver: ->(name, args, options) { "/" },

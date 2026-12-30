@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 96321fcb4f0ddabdd9042824ea153d4c6db96fd5754b9f017cb502695e180977
+source_sha256: f73a8e6f132f3d47a2789f959961e4d74a283ac91607cd567fe673e3538225ff
 ---
 # Rails からの移行
 
@@ -286,7 +286,7 @@ end
 <!-- list: points -->
 - ルート：`config/routes.rb` と `config/routes/` をそのままコピーします。gen は Rails と同じパス、ヘルパー、並び順でルートを引き、受け付けないものの行を示します：`mount`、Rack アプリケーション、Devise の呼び出し、まわりの変数を読むラムダです（[ルーティング](requests.md#routing)）。制約のクラスは `config/app.rb` でも require してください。
 - コントローラー：クラスの行、`def new`、コールバックは、ブロック、ラムダ、条件も含めてそのままです。ブロックは、まわりのローカル変数を読めません（[コールバック](requests.md#callbacks)）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
-- モデル：`ApplicationRecord`、バリデーション、スコープ、enum、コールバック、属性、concern は書かれたまま使えます。受け付けない少数の形は、gen がその行を示します（[モデルのファイル](models.md#the-models-file)）。`default_scope`、関連付けのスコープのラムダや `inverse_of:`、独自の型の `attribute` などです。独自のバリデータは `app/validators` に置き、組み込みのルールのあとに実行されます。関連付けやメソッドへのルールは Rails と同じくそれを読み、何も応えない名前へのルールでは gen が止まります。`where`、`order`、`merge`、検索のメソッド、一括の読み進めは、少数の形（[例外になる書き方](models.md#forms-that-raise)）を除いて書き方が変わりません。`pluck`、`sum`、`maximum`、`group`、`having`（[集計](models.md#aggregates)）も、`map`、`group_by` などの一覧のメソッド（[一覧としてのレコード](models.md#the-records-as-a-list)）も同じです。リレーションはレコードを持たないので、二度読む `to_a` は変数に入れ、呼び出したリレーションを絞る `page` は最後に呼びます。`has_secure_password` と `generates_token_for` はそのまま使えます（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
+- モデル：`ApplicationRecord`、バリデーション、スコープ、enum、コールバック、属性、concern は書かれたまま使えます。受け付けない少数の形は、gen がその行を示します（[モデルのファイル](models.md#the-models-file)）。`default_scope`、独自の型の `attribute` などです。関連付けも、`has_and_belongs_to_many` を含めて、スコープやオプションごとそのまま使えます（[Rails との違い](associations.md#differences-from-rails)）。独自のバリデータは `app/validators` に置き、組み込みのルールのあとに実行されます。関連付けやメソッドへのルールは Rails と同じくそれを読み、何も応えない名前へのルールでは gen が止まります。`where`、`order`、`merge`、検索のメソッド、一括の読み進めは、少数の形（[例外になる書き方](models.md#forms-that-raise)）を除いて書き方が変わりません。`pluck`、`sum`、`maximum`、`group`、`having`（[集計](models.md#aggregates)）も、`map`、`group_by` などの一覧のメソッド（[一覧としてのレコード](models.md#the-records-as-a-list)）も同じです。リレーションはレコードを持たないので、二度読む `to_a` は変数に入れ、呼び出したリレーションを絞る `page` は最後に呼びます。`has_secure_password` と `generates_token_for` はそのまま使えます（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 - ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
 - 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。

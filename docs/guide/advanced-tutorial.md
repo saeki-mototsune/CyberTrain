@@ -209,8 +209,7 @@ it; `destroy` tells the other pages to drop the element:
 
 ```ruby app/controllers/comments_controller.rb (excerpt)
   def create
-    @comment = Comment.new(comment_params)
-    @comment.article_id = @article.id
+    @comment = @article.comments.build(comment_params)
     unless @comment.save
       flash[:alert] = "Comment could not be saved: #{@comment.errors.full_messages.join(", ")}"
       redirect_to article_path(@article), status: :see_other
@@ -967,7 +966,7 @@ a clean stop and the database kept on its volume, and loads
 - A misspelled attribute in a view raises (`undefined method 'titel' for
   Article`); a column that holds `nil` renders empty.
 - Associations come from foreign keys or declarations, including
-  one-level `has_many :through` and `has_one :through`, polymorphic
+  `has_many :through`, `has_and_belongs_to_many`, polymorphic
   `belongs_to`, delegated types and single table inheritance.
 - No `mount`; JSON is answered with `render json:` (there
   are no JSON templates).

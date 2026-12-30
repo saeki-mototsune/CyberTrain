@@ -2,9 +2,11 @@ ok   ids are Rails' for the same labels
 ok   labels, id:, belongs_to by label, every column type, filled timestamps
 ok   values with quotes, YAML 1.1 words, newlines and nulls insert as written
 ok   a label with nothing under it and a datetime's spellings
+ok   the rows of a has_and_belongs_to_many are in the join table's own file
 ok   files outside test/fixtures' top level are not fixtures
 ok   the refusals name file and line
 ok   a belongs_to label must name a label of the parent's file, by Rails' id
+ok   a label for a belongs_to matched by another column, or a polymorphic one, names the columns to set
 identical gen/routes.rb
 identical gen/assets.rb
 identical gen/locales.rb
@@ -143,4 +145,4 @@ ok   gen writes gen/test/data.rb and --check reports it stale
 ok   with test/ and no fixtures, data.rb holds the tables and empty lists
 ok   a column the model encrypts is a bound value, its text kept for the load
 ok   the fixture app's gen/test/data.rb and gen/tests.rb match the emitters (fixture stale otherwise)
-13 tests, 131 assertions, 0 failures
+15 tests, 140 assertions, 0 failures

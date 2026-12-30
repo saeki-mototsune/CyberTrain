@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/ident"
+require "cybertrain/generator/association_options"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/model_bases"
 require "cybertrain/generator/enum_scan"
@@ -176,6 +177,9 @@ module Cybertrain
 
       # Whether a class of ModelBases above this one does.
       def inherits_rules? = @inherits_rules
+
+      # Its scopes and those of its associations.
+      def lambda_scopes = @scopes + @associations.flat_map { |a| a.association_scopes }
 
       def assign_scopes(list)
         @scopes = list
@@ -461,17 +465,27 @@ module Cybertrain
     # section 7.1). `kind` is :has_many, :has_one or :belongs_to; `class_name`
     # and `foreign_key` are "" when the line does not give them (the emitter
     # infers them); `dependent` is :destroy, :delete_all (a has_one's
-    # `dependent: :delete` too), :nullify or :none;
+    # and belongs_to's `dependent: :delete` too), :nullify,
+    # :restrict_with_error, :restrict_with_exception or :none;
     # `optional` and `counter_cache` are belongs_to's (false elsewhere);
     # `through_name` and `source_name` are a has_many's `through:` and
     # `source:` ("" without them; docs/design.md D93), set after `new` by
-    # set_through. `polymorphic` is a
+    # set_through, and `source_type` its `source_type:`. `polymorphic` is a
     # belongs_to's `polymorphic: true`, `as_name` a has_many's or has_one's
     # `as:` ("" without it): docs/design.md D94, set by `polymorphic!`
-    # after construction.
+    # after construction. `primary_key` and `foreign_type` are the options'
+    # columns, "" without them; `inverse_use` is :named with the name in
+    # `inverse_of`, :never for `inverse_of: false`, :none for `inverse_of:
+    # nil` and :automatic without the option; `default_method` is the method
+    # ModelLift made of a belongs_to's `default:`; `association_scopes` holds
+    # the lambda after the name, if the line has one. `kind` is
+    # :has_and_belongs_to_many too, whose `join_table` and
+    # `association_foreign_key` are the options' names.
     class AssociationInfo
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
-                  :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types
+                  :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types,
+                  :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method, :association_scopes,
+                  :source_type, :join_table, :association_foreign_key, :autosave, :validate
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -485,10 +499,61 @@ module Cybertrain
         @line = line
         @through_name = ""
         @source_name = ""
+        @source_type = ""
+        @join_table = ""
+        @association_foreign_key = ""
         @polymorphic = false
         @as_name = ""
         @touch = ""
         @delegated_types = Array.new(0) { "" }
+        @primary_key = ""
+        @foreign_type = ""
+        @inverse_of = ""
+        @inverse_use = :automatic
+        @default_method = ""
+        @association_scopes = Array.new(0) { ScopeInfo.new("", "", "", "", 0) }
+        @autosave = ""
+        @validate = ""
+      end
+
+      # `autosave:` and `validate:` as the line has them, "" without.
+      def set_saves(autosave, validate)
+        @autosave = autosave
+        @validate = validate
+        nil
+      end
+
+      def scoped__assoc? = !@association_scopes.empty?
+
+      # Whether the scope takes the record that has the association.
+      def owner_scoped__assoc? = scoped__assoc? && @association_scopes[0].params != ""
+
+      def set_association_scope(scope)
+        @association_scopes << scope
+        nil
+      end
+
+      def set_join_table(table, foreign_key)
+        @join_table = table
+        @association_foreign_key = foreign_key
+        nil
+      end
+
+      def set_keys(primary_key, foreign_type)
+        @primary_key = primary_key
+        @foreign_type = foreign_type
+        nil
+      end
+
+      def set_inverse_of(name, use)
+        @inverse_of = name
+        @inverse_use = use
+        nil
+      end
+
+      def set_default_method(name)
+        @default_method = name
+        nil
       end
 
       # A `delegated_type` line (D164): the polymorphic belongs_to answers
@@ -507,9 +572,10 @@ module Cybertrain
         nil
       end
 
-      def set_through(through_name, source_name)
+      def set_through(through_name, source_name, source_type = "")
         @through_name = through_name
         @source_name = source_name
+        @source_type = source_type
         nil
       end
 
@@ -576,15 +642,26 @@ module Cybertrain
         validates before_validation before_save after_save before_create after_create before_update
         after_update before_destroy after_destroy validators_for now_string
         after_commit after_create_commit after_update_commit after_destroy_commit after_save_commit after_rollback
-        enlist_transaction_record run_transaction_callbacks destroy_dependent__assoc
+        log__transaction log_made__transaction run_transaction_callbacks destroy_dependent__assoc
         after_validation around_save around_create around_update around_destroy before_commit after_find
         after_initialize skip_callback chosen_records__transaction note_include__callbacks unique_records__transaction
-        run_before_commit_callbacks__transaction add_line__callbacks before_create_quietly__callbacks
+        run_before_commit_callbacks__transaction add_line__callbacks framework_line__callbacks build_owned__assoc loaded_before__assoc
+        dependent_line__assoc dependent_parent_line__assoc default_line__assoc
+        association_line__assoc association_link__assoc written_link__assoc held_target__assoc hold_built__assoc
+        append clear concat push replace autosaved__assoc beside_rows__assoc create_owned__assoc
+        delete_association__assoc delete_rows__write given__assoc keep_loaded__assoc loaded_rows__assoc made__assoc
+        merge_held__assoc nested_row__assoc no_links__assoc part__assoc! push__assoc refuse_list__assoc
+        refuse_type__assoc remove__assoc remove_found__assoc rowless__assoc? typed_record__assoc
+        uncount_rows__assoc unkeyed__assoc held_unread__assoc? made_attributes__assoc merged_rows__assoc
+        own_made__assoc plain_rows__assoc replace_rows__assoc typed_rows__assoc
+        destroy_each__write end_records__transaction keep_read__assoc refuse_association__assoc rekey__assoc
+        replace_ids__assoc undo_savepoint__transaction without__assoc
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
         inherit_declarations__callbacks primary_abstract_class abstract_class=
         names__callbacks no_names__callbacks note_lineage__callbacks callbacks_for table__callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
+        has_and_belongs_to_many
         add_validators__rule insert_each__rule validates_absence_of validates_acceptance_of validates_comparison_of
         validates_confirmation_of validates_exclusion_of validates_format_of validates_inclusion_of
         validates_length_of validates_numericality_of validates_presence_of validates_size_of validates_uniqueness_of
@@ -642,7 +719,14 @@ module Cybertrain
         add_dotted__where grouped_records__sql no_rows__sql? check_json_state
         column_name__alias own_column__alias alias_attribute attr_readonly
         add_eager_load__copy add_includes__copy add_preload__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
-        own_joins__copy own_terms__copy share_terms__copy
+        add_keyed__where association_inverse! association_primary__where preloaded_inverse__assoc? set_inverse__assoc
+        own_joins__copy own_terms__copy share_terms__copy append_terms__rewrite scoped__assoc
+        add_owner__assoc association_readonly! check_writable__assoc eager_loaded__assoc? give_step_scope__assoc
+        join_step__assoc middle_values__assoc new_records__assoc owned__assoc owner_rows__assoc
+        scope_last_join__assoc take_step_scope__assoc add_lifted_keys__assoc check_names_table__assoc
+        check_way__assoc keyed__assoc lifted__assoc? take_mark__assoc take_parts__assoc unscoped_parts__assoc
+        check_preload__assoc check_way_scope__assoc give_scope__assoc joined_on__assoc joined__assoc?
+        pushed_values__assoc take_scope__assoc
         second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
         third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
         last_records__find in_order__find
@@ -674,7 +758,7 @@ module Cybertrain
       # time, so one the scan passed over would be lost without a word.
       # script/check-reserved-names compares it with model.rb.
       MACROS = %w[accepts_nested_attributes_for alias_attribute attr_readonly attribute belongs_to default_scope
-                  delegated_type encrypts enum generates_token_for has_many
+                  delegated_type encrypts enum generates_token_for has_and_belongs_to_many has_many
                   has_many_attached has_one has_one_attached has_rich_text has_secure_password has_secure_token
                   normalizes scope store_accessor validate validates validates_absence_of validates_acceptance_of
                   validates_associated validates_comparison_of validates_confirmation_of validates_each
@@ -697,6 +781,7 @@ module Cybertrain
         "encrypts" => "encrypts :name",
         "enum" => "enum :name, [:one, :other]",
         "generates_token_for" => "generates_token_for :purpose, expires_in: 1.hour do |record|",
+        "has_and_belongs_to_many" => "has_and_belongs_to_many :name, option: value",
         "has_many" => "has_many :name, option: value",
         "has_many_attached" => "has_many_attached :name",
         "has_one" => "has_one :name, option: value",
@@ -1108,7 +1193,7 @@ module Cybertrain
           why = Unread.swallowed_text(macro) if macro != "" && SourceText.indent_of(raw) <= open
         else
           # The readers of these refuse what follows them on the line.
-          whole = ["scope", "has_many", "has_one", "belongs_to", "validate"].include?(macro)
+          whole = ["scope", "has_many", "has_one", "belongs_to", "has_and_belongs_to_many", "validate"].include?(macro)
           hidden = whole ? "" : Unread.hidden_macro(code, MACROS, macro == "" && !code.start_with?("def "))
           if hidden != ""
             why = Unread.hidden_text(hidden)
@@ -1126,7 +1211,7 @@ module Cybertrain
       def self.macro_read?(line, macro)
         case macro
         when "scope" then scope_line?(line)
-        when "has_many", "has_one", "belongs_to" then association_kind(line) == macro
+        when "has_many", "has_one", "belongs_to", "has_and_belongs_to_many" then association_kind(line) == macro
         when "validates" then validates_line?(line)
         when "validate" then validate_line?(line)
         when "encrypts" then encrypts_line?(line)
@@ -2109,12 +2194,13 @@ module Cybertrain
         name == "initialize" ? "" : name
       end
 
-      # "has_many", "has_one" or "belongs_to" when the line calls that macro
+      # "has_many", "has_one", "belongs_to" or "has_and_belongs_to_many" when
+      # the line calls that macro
       # (the macro's name, then a Symbol: `has_many :x`, or `has_many(:x`,
       # which association_on refuses), else "". `has_many = 1` or
       # `belongs_to.x` are plain code.
       def self.association_kind(line)
-        ["has_many", "has_one", "belongs_to"].each do |kind|
+        ["has_many", "has_one", "belongs_to", "has_and_belongs_to_many"].each do |kind|
           next unless line.start_with?(kind + " ") || line.start_with?(kind + "(")
 
           rest = line[kind.size, line.size - kind.size].lstrip
@@ -2124,23 +2210,18 @@ module Cybertrain
         ""
       end
 
-      # The options each macro takes, in the order the messages list them.
-      def self.association_options(kind)
-        return ["class_name", "foreign_key", "optional", "counter_cache", "polymorphic", "touch"] if kind == "belongs_to"
-
-        return ["dependent", "class_name", "foreign_key", "through", "source", "as"] if kind == "has_many"
-
-        ["dependent", "class_name", "foreign_key", "through", "source", "as"]
-      end
+      # What ModelLift makes of a belongs_to's `default: -> { }`.
+      DEFAULT_METHOD = /\A:belongs_to_l\d+(?:_\d+)?__/
 
       # The AssociationInfo of a macro line; raises Error unless it is
       # `kind :name` followed by `, option: literal` pairs on one line, each
-      # option one the macro takes (association_options), given once, with a
-      # value of its type, and the name free among `earlier`.
+      # option one the macro takes (AssociationOptions), given once, with a
+      # value of its type, and the name free among `earlier`. `nil` is an
+      # option not given; for inverse_of: it is Rails' "no inverse".
       def self.association_on(file, line, lineno, earlier)
         kind = association_kind(line)
         at = "#{file}:#{lineno}: "
-        shape = at + "#{kind} takes a name and literal options: #{kind} :name, option: value, ..."
+        shape = at + "#{kind} takes a name, a scope and literal options: #{kind} :name, -> { ... }, option: value, ..."
         rest = line[kind.size, line.size - kind.size].lstrip
         raise Error, shape unless rest.start_with?(":")
 
@@ -2149,16 +2230,29 @@ module Cybertrain
 
         what = at + "#{kind} :#{name}: "
         rest = rest[name.size + 1, rest.size - name.size - 1].lstrip
+        scope = rest.start_with?(",") ? rest[1, rest.size - 1].lstrip : ""
+        lambda_size = ScopeScan.lambda_size(file, scope)
+        rest = scope[lambda_size, scope.size - lambda_size].lstrip if lambda_size > 0
         class_name = ""
         foreign_key = ""
+        primary_key = ""
+        foreign_type = ""
         dependent = :none
         optional = false
         counter_cache = false
         through_name = ""
         source_name = ""
+        source_type = ""
+        join_table = ""
+        association_foreign_key = ""
         polymorphic = false
         as_name = ""
         touch = ""
+        default_method = ""
+        autosave = ""
+        validate = ""
+        inverse = ""
+        inverse_use = :automatic
         seen = Array.new(0) { "" }
         while rest != ""
           raise Error, shape unless rest.start_with?(",")
@@ -2168,37 +2262,52 @@ module Cybertrain
           raise Error, shape if key == "" || rest[key.size, 1] != ":"
 
           rest = rest[key.size + 1, rest.size - key.size - 1].lstrip
-          size = literal_size(rest)
+          size = word_at(rest, 0) == "nil" ? 3 : literal_size(rest)
+          value = rest[0, size]
+          usual = AssociationOptions.default_of(kind, key)
+          if usual == AssociationOptions::REFUSED || (usual != "" && value != usual && value != "nil")
+            only = usual == AssociationOptions::REFUSED ? "" : " (only #{key}: #{usual})"
+            raise Error, what + "#{key}: is not supported#{only}: " + AssociationOptions.instead(kind, name, key)
+          end
+          if key == "default" && kind == "belongs_to" && value != "nil" && !value.match?(DEFAULT_METHOD)
+            raise Error, what + "default: takes a lambda on the declaration's own line (default: -> { Current.user })"
+          end
           raise Error, shape if size <= 0
 
-          value = rest[0, size]
           rest = rest[size, rest.size - size].lstrip
           raise Error, shape unless rest == "" || rest.start_with?(",")
 
-          allowed = association_options(kind)
-          unless allowed.include?(key)
+          allowed = AssociationOptions.followed(kind)
+          unless usual != "" || allowed.include?(key)
             raise Error, what + "unknown option #{key}: (#{kind} takes #{allowed.map { |o| o + ":" }.join(", ")})"
           end
           raise Error, what + "#{key}: is given twice" if seen.include?(key)
 
+          inverse_use = :none if key == "inverse_of" && value == "nil"
+          if key == "required" && value == "nil" && kind == "belongs_to"
+            # Rails takes the key as given: a parent that is not required.
+            seen << key
+            optional = true
+          end
+          next if value == "nil" || usual != ""
+
           seen << key
           text = literal_text(value)
           if key == "dependent"
-            # A has_one's one DELETE is Rails' :delete (it has no
-            # :delete_all, which is kept here for the files that use it).
-            text = "delete_all" if kind == "has_one" && text == "delete" && value.start_with?(":")
-            unless value.start_with?(":") && (text == "destroy" || text == "delete_all" || text == "nullify")
-              takes = kind == "has_one" ? ":destroy, :delete or :nullify" : ":destroy, :delete_all or :nullify"
-              raise Error, what + "dependent: takes #{takes} (got #{value})"
-            end
-
-            dependent = text.to_sym
-          elsif key == "optional" || key == "counter_cache" || key == "polymorphic"
+            dependent = dependent_on(kind, what, value, text)
+          elsif key == "optional" || key == "required" || key == "counter_cache" || key == "polymorphic"
             raise Error, what + "#{key}: takes true or false (got #{value})" unless value == "true" || value == "false"
 
-            optional = value == "true" if key == "optional"
+            # Rails' `required:` decides where both are given.
+            optional = value == "true" if key == "optional" && !seen.include?("required")
+            optional = value == "false" if key == "required"
             counter_cache = value == "true" if key == "counter_cache"
             polymorphic = value == "true" if key == "polymorphic"
+          elsif key == "autosave" || key == "validate"
+            raise Error, what + "#{key}: takes true or false (got #{value})" unless value == "true" || value == "false"
+
+            autosave = value if key == "autosave"
+            validate = value if key == "validate"
           elsif key == "touch"
             if value == "true" || value == "false"
               touch = value == "true" ? "true" : ""
@@ -2213,25 +2322,36 @@ module Cybertrain
             end
 
             as_name = text
-          elsif key == "class_name"
+          elsif key == "class_name" || key == "source_type"
             unless (value.start_with?(":") || quoted_literal?(value)) && constant_name?(text)
-              raise Error, what + "class_name: takes a model name (got #{value})"
+              raise Error, what + "#{key}: takes a model name (got #{value})"
             end
 
-            class_name = text
-          elsif key == "through" || key == "source"
+            class_name = text if key == "class_name"
+            source_type = text if key == "source_type"
+          elsif key == "default"
+            default_method = text
+          elsif key == "inverse_of" && value == "false"
+            inverse_use = :never
+          elsif key == "through" || key == "source" || key == "inverse_of"
             unless (value.start_with?(":") || quoted_literal?(value)) && Ident.column?(text)
               raise Error, what + "#{key}: takes an association name (got #{value})"
             end
 
             through_name = text if key == "through"
             source_name = text if key == "source"
+            inverse = text if key == "inverse_of"
+            inverse_use = :named if key == "inverse_of"
           else
             unless (value.start_with?(":") || quoted_literal?(value)) && Ident.column?(text)
-              raise Error, what + "foreign_key: takes a column name (got #{value})"
+              raise Error, what + "#{key}: takes a #{key == "join_table" ? "table" : "column"} name (got #{value})"
             end
 
-            foreign_key = text
+            join_table = text if key == "join_table"
+            association_foreign_key = text if key == "association_foreign_key"
+            foreign_key = text if key == "foreign_key"
+            primary_key = text if key == "primary_key"
+            foreign_type = text if key == "foreign_type"
           end
         end
         earlier.each do |a|
@@ -2241,32 +2361,83 @@ module Cybertrain
           raise Error, what + "an association named #{name} is already declared #{where}"
         end
         raise Error, what + "source: needs through:" if source_name != "" && through_name == ""
+        raise Error, what + "source_type: needs through:" if source_type != "" && through_name == ""
         if through_name != ""
           # A through association reads its key and class from the
           # associations it goes through (docs/design.md D93).
-          ["dependent", "class_name", "foreign_key", "as"].each do |o|
+          ["foreign_key", "primary_key", "as"].each do |o|
             if seen.include?(o)
               raise Error, what + "#{o}: does not go with through: (the key and class come from source:)"
             end
           end
-        end
-        # A polymorphic pair always uses `<name>_type` and `<name>_id`
-        # (what `t.references :name, polymorphic: true` creates), and its
-        # parent's class is the type column's value (D94).
-        if polymorphic
-          ["class_name", "foreign_key", "counter_cache", "touch"].each do |taken|
-            raise Error, what + "#{taken}: is not taken with polymorphic: true" if seen.include?(taken)
+          unless dependent == :none || restricts?(dependent)
+            raise Error, what + "dependent: with through: takes :restrict_with_error or :restrict_with_exception; " \
+                                "for the others write dependent: on :#{through_name}"
+          end
+          if kind == "has_one" && inverse != ""
+            raise Error, what + "inverse_of: does not go with through: on a has_one; remove it"
           end
         end
-        if as_name != "" && seen.include?("foreign_key")
-          raise Error, what + "foreign_key: is not taken with as: (the columns are #{as_name}_type and #{as_name}_id)"
+        # A polymorphic belongs_to's parent has the class that the type
+        # column names (D94).
+        if polymorphic
+          ["class_name", "primary_key", "counter_cache", "touch"].each do |taken|
+            raise Error, what + "#{taken}: is not taken with polymorphic: true" if seen.include?(taken)
+          end
+        elsif foreign_type != "" && as_name == ""
+          raise Error, what + "foreign_type: needs #{kind == "belongs_to" ? "polymorphic: true" : "as:"}"
         end
         info = AssociationInfo.new(file, kind.to_sym, name, class_name, foreign_key, dependent, optional, counter_cache,
                                    lineno)
         info.polymorphic!(polymorphic, as_name)
-        info.set_through(through_name, source_name)
+        info.set_through(through_name, source_name, source_type)
         info.set_touch(touch)
+        info.set_keys(primary_key, foreign_type)
+        info.set_join_table(join_table, association_foreign_key)
+        info.set_inverse_of(inverse, inverse_use)
+        info.set_default_method(default_method)
+        info.set_saves(autosave, validate)
+        if lambda_size > 0
+          if polymorphic
+            raise Error, what + "a scope is not read with polymorphic: true; write it as a scope of each parent"
+          end
+          info.set_association_scope(association_scope_on(file, kind, name, scope[0, lambda_size], lineno))
+        end
         info
+      end
+
+      # The ScopeInfo of the lambda `code` of an association line.
+      def self.association_scope_on(file, kind, name, code, lineno)
+        ScopeScan.association_scope(file, kind, name, code, lineno)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # The `dependent:` of AssociationInfo that a line's value stands for.
+      def self.dependent_on(kind, what, value, text)
+        return :none if value == "false"
+
+        takes = case kind
+                when "has_many" then %w[destroy delete_all nullify restrict_with_error restrict_with_exception]
+                when "has_one" then %w[destroy delete nullify restrict_with_error restrict_with_exception]
+                else %w[destroy delete]
+                end
+        symbol = value.start_with?(":")
+        if symbol && text == "destroy_async"
+          raise Error, what + "dependent: :destroy_async is not supported (gen has no job that finds a record by its " \
+                              "class name); write dependent: :destroy, or an after_destroy_commit that enqueues a job"
+        end
+        # A has_one's one DELETE is Rails' :delete (it has no :delete_all,
+        # which is kept here for the files that use it).
+        return :delete_all if symbol && kind != "has_many" && text == "delete"
+        return text.to_sym if symbol && (takes.include?(text) || (kind == "has_one" && text == "delete_all"))
+
+        list = takes.map { |t| ":#{t}" }
+        raise Error, what + "dependent: takes #{list[0, list.size - 1].to_a.join(", ")} or #{list.last} (got #{value})"
+      end
+
+      def self.restricts?(dependent)
+        dependent == :restrict_with_error || dependent == :restrict_with_exception
       end
 
       # `delegated_type :entryable, types: %w[Message Comment]` (D164),
@@ -2493,7 +2664,7 @@ module Cybertrain
         end
         name_scope_constants(info, owners)
         unless concern.nil?
-          info.scopes.each { |sc| sc.assign_scope_code(sc.params, sc.body, within.last) if sc.scope_owner == "" }
+          info.lambda_scopes.each { |sc| sc.assign_scope_code(sc.params, sc.body, within.last) if sc.scope_owner == "" }
         end
         methods = Array.new(0) { "" }
         methods = ClosureLift.names_in(file, source, true) if concern.nil?

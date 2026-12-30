@@ -48,6 +48,14 @@ module Cybertrain
   class RecordNotDestroyed < StandardError
   end
 
+  # Raised by {Model#destroy} when the record has children under an
+  # association with `dependent: :restrict_with_exception`
+  # (ActiveRecord::DeleteRestrictionError): "Cannot delete record because of
+  # dependent comments".
+  # @api public
+  class DeleteRestrictionError < StandardError
+  end
+
   # Raised by {Model#save!} (and `create!`, `update!`) when a callback
   # stopped the save of a valid record: "Failed to save the record".
   # @api public
@@ -101,12 +109,13 @@ module Cybertrain
   # and the development server do it for you).
   #
   # Associations come from the schema's foreign keys and from
-  # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
+  # {.has_many} / {.has_one} / {.belongs_to} / {.has_and_belongs_to_many}
+  # lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): `inverse_of`, deterministic
-  # encryption, a transaction around every `save` (only one that needs it
-  # opens one: a model with callbacks or a counter cache, nested or pending
-  # associated records).
+  # Not available (compared with ActiveRecord): deterministic encryption, a
+  # transaction around every `save` (only one that needs it opens one: a
+  # model with callbacks or a counter cache, new or changed associated
+  # records).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
@@ -562,58 +571,211 @@ module Cybertrain
     # only (a `;` or a parenthesised call stops the generator; a comment
     # may follow): `class_name:` (a String or Symbol;
     # inferred from the name, `comments` -> Comment), `foreign_key:` (the
-    # children's column; inferred `post_id`) and `dependent:` -- `:destroy`
+    # children's column; inferred `post_id`), `primary_key:` (this table's
+    # column that the key holds the value of, `id` without it) and
+    # `dependent:` -- `:destroy`
     # (each child is loaded and destroyed, so its callbacks and its own
     # `dependent:` run), `:delete_all` (one DELETE) or `:nullify` (one
     # UPDATE setting the key to NULL; the column must be nullable), applied
-    # by {#destroy} before its DELETE in the same transaction. Without
+    # by {#destroy} before its DELETE in the same transaction, at the place
+    # of this line among the {.before_destroy} callbacks. While there
+    # is a child, `:restrict_with_error` keeps the record ({#destroy}
+    # answers false, with an error on the base) and
+    # `:restrict_with_exception` raises {DeleteRestrictionError}. Without
     # `dependent:` the database's foreign key decides (`on_delete:` in the
     # schema). A model, column or option that does not exist stops the
-    # generator with the file and line.
+    # generator with the file and line. An option written with Rails' own
+    # default (`strict_loading: false`) or nil says nothing.
+    #
+    # A record holds what is built on the association or added to it while
+    # one of the two is unsaved: `post.comments.build(body: "x")` is in
+    # `post.comments` after the rows, and `post.save` saves it after the
+    # post, in one transaction; a child that is not valid makes the post
+    # invalid ("Comments is invalid"). A child that was saved before and
+    # changed is saved with the post only with `autosave: true`, which also
+    # destroys those that {#mark_for_destruction} marked. `autosave: false`
+    # saves none. `validate: false` leaves the children out of the post's
+    # {#valid?}; one that does not save still stops its save.
+    #
+    # `post.comments << comment`, `create`, `post.comments = [...]` and
+    # `comment_ids = [...]` save at once when the post is saved. `delete`,
+    # `clear`, `delete_all` and `=` take rows off the post by `dependent:`
+    # (without it they set the key to NULL) and `destroy` and `destroy_all`
+    # destroy them. All of these reach only the rows that the scope shows.
+    #
+    # The children hold their owner: `post.comments.first.post` is the post
+    # itself, without a query, also after `includes`, `build`, `create` and
+    # `<<`. The {.belongs_to} that leads back is found as Rails finds it:
+    # by this model's name (or `as:`) and the same key, when neither line
+    # has a `foreign_key:` and the belongs_to no scope. `inverse_of:` names
+    # it otherwise, and `inverse_of: false` turns it off.
+    #
+    # A lambda after the name is the scope of the association, a query on the
+    # children: `has_many :latest, -> { order(id: :desc) }, class_name:
+    # "Comment"`. The reader has it, and so have `includes`, `joins` (its
+    # conditions), `dependent:` and `latest_ids`; `build` and `create` start
+    # with the values of its `where`. It may take this record
+    # (`->(post) { where("stars >= ?", post.least) }`): `includes` then
+    # sends one query for each record, and `joins` raises. So does
+    # `includes` of a scope with a `limit`, which would be one for all the
+    # records together. `group` is not read; write `distinct`. The scope
+    # stands beside this record's key; `unscope(where: :post_id)` takes the
+    # key off for the reader, and `includes` still loads by it.
     #
     # `through:` names another association of this model (a has_many,
     # has_one or belongs_to) and reads the records an association of that
     # model leads to: `has_many :tags, through: :taggings` reads each
     # Tagging's `tag` (or `tags`; `source:` names it otherwise) as one
-    # Relation over Tag, with a subquery, so each tag comes once and it
-    # chains like any other. It takes no `dependent:`, `class_name:` or
-    # `foreign_key:`, goes one level deep (neither association may be a
-    # through), and writes (`tag_ids=`, `<<`) through a has_many of join
-    # records only (docs/design.md D152). No scope lambda, `inverse_of` or
-    # `counter_cache:` (that goes on the {.belongs_to}).
+    # Relation over Tag, joined with `taggings`: `order(taggings: { id:
+    # :desc })` and `where(taggings: { ... })` work on it, and as in Rails a
+    # tag comes once for each tagging (`post.tags.distinct` has each once).
+    # `joins(:taggings, :tags)` joins the taggings twice, the second time
+    # under an alias; the other order raises.
+    # The scopes of the associations on the way hold too. Either may be a
+    # through itself; `source_type: "Post"` picks the model of a polymorphic
+    # source. A through of a has_many of join records is written as any
+    # has_many, but that `delete`, `destroy_all` and the others remove the
+    # join records and never a tag; any other through is only read, and
+    # writing it raises. It takes no `foreign_key:`, no `counter_cache:`
+    # (that goes on the {.belongs_to}) and of `dependent:` only the
+    # `:restrict_with_` ones.
     # @example
     #   has_many :comments, dependent: :destroy
     #   has_many :drafts, class_name: "Post", foreign_key: :author_id
     #   has_many :tags, through: :taggings
     #   has_many :labels, through: :taggings, source: :tag
     #   has_many :comments, as: :commentable
+    #   has_many :edited_posts, class_name: "Post", inverse_of: :editor
+    #   has_many :invoices, dependent: :restrict_with_error
+    #   has_many :latest_comments, -> { order(id: :desc) }, class_name: "Comment"
     # @param name [Symbol] the reader's name
-    # @param dependent [Symbol, nil] `:destroy`, `:delete_all` or `:nullify`
+    # @param scope [Proc, nil] a lambda with a query on the children
+    # @param dependent [Symbol, nil] `:destroy`, `:delete_all`, `:nullify`,
+    #   `:restrict_with_error` or `:restrict_with_exception`
     # @param class_name [String, Symbol, nil] the children's model
     # @param foreign_key [Symbol, String, nil] the children's key column
-    def self.has_many(name, dependent: nil, class_name: nil, foreign_key: nil, through: nil, source: nil, as: nil) = nil
+    #   (inferred; with `inverse_of:`, that association's)
+    # @param primary_key [Symbol, String, nil] the column of this table that
+    #   the key holds the value of
+    # @param through [Symbol, nil] the association of this model that leads
+    #   to the records
+    # @param source [Symbol, nil] the association of the model between that
+    #   reads them, with `through:`
+    # @param source_type [String, nil] the model they are of, when that is a
+    #   polymorphic {.belongs_to}
+    # @param as [Symbol, nil] the children's polymorphic {.belongs_to}
+    # @param foreign_type [Symbol, String, nil] with `as:`, their type column
+    #   (inferred `<as>_type`)
+    # @param inverse_of [Symbol, String, false, nil] the {.belongs_to} of the
+    #   children that is given this record
+    # @param autosave [Boolean, nil] true saves changed children with the
+    #   record as new ones, false saves neither; new ones only without it
+    # @param validate [Boolean] whether the record is invalid with a child it
+    #   would save
+    # @return [nil]
+    # @api public
+    def self.has_many(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
+                      through: nil, source: nil, source_type: nil, as: nil, foreign_type: nil, inverse_of: nil,
+                      validate: true, autosave: false, strict_loading: false, index_errors: false,
+                      disable_joins: false, counter_cache: false)
+      dependent_line__assoc(name) unless dependent.nil?
+      association_line__assoc(name, :many)
+      nil
+    end
+
+    # Declares that the records of this model and of another go together many
+    # to many, by a table of the two ids: `has_and_belongs_to_many :tags`
+    # reads the tags whose id stands beside this record's in `posts_tags`,
+    # the names of both tables in alphabetical order. The join table needs no
+    # model and no id column (`create_table :posts_tags, id: false`); the
+    # other model may have the line too, or not. Read as text by the
+    # generator, like {.has_many}: alone on its line, literal options only.
+    #
+    # `post.tags` is a Relation over Tag, joined with the table, so a tag
+    # that stands there twice comes twice. `post.tags << tag`, `create`,
+    # `delete`, `clear`, `post.tags = [...]` and `post.tag_ids = [...]` write
+    # its rows and never delete a tag; those of a new record are written when
+    # it is saved, and {#destroy} deletes the rows of the record first.
+    # Such a row has no validation and no callback, and only its created_at
+    # and updated_at are filled in: for more, give the table an id and a model
+    # and write `has_many :tags, through: :taggings`.
+    # @example
+    #   has_and_belongs_to_many :tags
+    #   has_and_belongs_to_many :shown_tags, -> { where(hidden: false) }, class_name: "Tag"
+    #   has_and_belongs_to_many :friends, class_name: "User", join_table: :friendships,
+    #                                     association_foreign_key: :friend_id
+    # @param name [Symbol] the reader's name
+    # @param scope [Proc, nil] a lambda with a query on the other model, as
+    #   {.has_many}'s
+    # @param class_name [String, Symbol, nil] the other model (inferred `Tag`)
+    # @param join_table [Symbol, String, nil] the table of the ids
+    # @param foreign_key [Symbol, String, nil] its column for this record's id
+    #   (inferred `<singular of this table>_id`)
+    # @param association_foreign_key [Symbol, String, nil] its column for the
+    #   other's (inferred `tag_id`)
+    # @param autosave [Boolean, nil] as {.has_many}'s
+    # @param validate [Boolean] as {.has_many}'s
+    # @return [nil]
+    # @api public
+    def self.has_and_belongs_to_many(name, scope = nil, class_name: nil, join_table: nil, foreign_key: nil,
+                                     association_foreign_key: nil, validate: true, autosave: false,
+                                     strict_loading: false)
+      association_line__assoc(name, :many)
+      nil
+    end
 
     # Declares that each record has at most one child: `has_one :profile`
     # reads `Profile.find_by(user_id: id)` (nil when there is none). Read as
     # text by the generator, like {.has_many}: alone on its line, literal
     # options only, the same options; a
     # has_one on a foreign key replaces the has_many the key would give.
+    # The two records hold each other (`inverse_of:`, as {.has_many}'s):
+    # `user.profile.user` is the user itself, and `profile.user.profile` the
+    # profile.
+    #
+    # `user.profile = profile` saves the profile at once when the user is
+    # saved, and the one before goes by `dependent:` (without it its key
+    # becomes NULL); one that does not save raises {RecordNotSaved} and
+    # leaves the one before. nil takes it off. `user.build_profile(bio: "x")`
+    # answers a new one that `user.save` saves, `user.create_profile` (and
+    # `create_profile!`) a saved one; `user.reload_profile` reads it again
+    # and `user.reset_profile` forgets it. A new user saves its profile after
+    # itself, and is invalid with one that is ("Profile is invalid"). Of a
+    # has_one with `through:` there are only the reader, `reload_` and
+    # `reset_`.
     # @example
     #   has_one :profile, dependent: :destroy
+    #   has_one :last_comment, -> { order(id: :desc) }, class_name: "Comment"
     # @param name [Symbol] the reader's name
-    # @param dependent [Symbol, nil] `:destroy`, `:delete_all` or `:nullify`
+    # @param scope [Proc, nil] a lambda with a query, as {.has_many}'s; the
+    #   first record of its order is the child
+    # @param dependent [Symbol, nil] `:destroy`, `:delete`, `:nullify`,
+    #   `:restrict_with_error` or `:restrict_with_exception`
     # @param class_name [String, Symbol, nil] the child's model (inferred
     #   `Profile`)
     # @param foreign_key [Symbol, String, nil] the child's key column
     #   (inferred `<singular of this table>_id`)
+    # @param primary_key [Symbol, String, nil] as {.has_many}'s
+    # @param foreign_type [Symbol, String, nil] as {.has_many}'s
+    # @param inverse_of [Symbol, String, false, nil] as {.has_many}'s
     # @param as [Symbol, nil] the child's polymorphic {.belongs_to}, as
     #   {.has_many}'s
     # @param through [Symbol, nil] reads the one record an association of
     #   this model leads to (D152), as {.has_many}'s through:
     # @param source [Symbol, nil] that association's name, with through:
+    # @param source_type [String, nil] as {.has_many}'s
+    # @param autosave [Boolean, nil] as {.has_many}'s
+    # @param validate [Boolean] true validates a changed child too
     # @return [nil]
     # @api public
-    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, through: nil, source: nil, as: nil) = nil
+    def self.has_one(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
+                     through: nil, source: nil, source_type: nil, as: nil, foreign_type: nil, inverse_of: nil,
+                     validate: false, autosave: false, strict_loading: false, disable_joins: false, touch: false,
+                     required: false)
+      dependent_line__assoc(name) unless dependent.nil?
+      association_line__assoc(name, :one)
+      nil
+    end
 
     # Declares the parent a record points to: `belongs_to :author` reads
     # `Author.find_by(id: author_id)` and keeps it until `author_id`
@@ -622,17 +784,28 @@ module Cybertrain
     #
     # `record.author = author` (also `new(author: author)`) stores the
     # author's id in `author_id` and keeps the record; nil clears the key,
-    # and another model's record raises ArgumentError. Save the author
-    # first: an unsaved one has the id 0 (docs/design.md D230).
+    # and another model's record raises ArgumentError. An unsaved author
+    # leaves the key nil until this record's {#save}, which saves the author
+    # first, in the same transaction; one that is not valid makes this
+    # record invalid ("Author is invalid"). A saved and changed author is
+    # saved with this record only with `autosave: true`.
+    # `record.build_author(name: "x")`, `create_author` and `create_author!`
+    # make one and assign it, `reload_author` reads it again and
+    # `reset_author` forgets it.
     #
     # Unless `optional: true`, the record is invalid while the key is nil
-    # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}).
+    # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}). With
+    # a scope it is also when the scope shows no parent for a key that
+    # changed ("must exist").
     # `counter_cache: true` keeps the parent's `<children>_count` column
     # (`posts.comments_count`, or `<has_many name>_count` when the parent
     # declares one over this key) in step: +1 after create, -1 after
     # destroy (from the key the row holds, read inside destroy's
     # transaction), and a move to another parent counted on both sides; the
-    # update and both counts run in one transaction. The column must exist;
+    # update and both counts run in one transaction. The parent this record
+    # holds shows the new count too, before the after_ callbacks run and
+    # with nothing to save; a rollback leaves it there ({#reload} reads the
+    # row's), as in Rails. The column must exist;
     # the parent's own {#save} leaves it alone (its copy may be stale).
     #
     # `polymorphic: true` points to a record of one of several models: the
@@ -644,27 +817,60 @@ module Cybertrain
     # and raises ArgumentError for a type that is none of them. The writer
     # `record.<name> = parent` (also `new(<name>: parent)`) sets both
     # columns. Without `optional: true`, both columns are validated. No
-    # `class_name:`, `foreign_key:` or `counter_cache:` with it
-    # (docs/design.md D94).
+    # `class_name:`, `primary_key:` or `counter_cache:` with it
+    # (docs/design.md D94); `foreign_type:` and `foreign_key:` name columns
+    # of other names.
+    #
+    # `default:` is a lambda with the record as `self`, whose value the
+    # record gets before each validation while its parent is nil, at the
+    # place of this line among the {.before_validation} callbacks.
+    # `dependent:` removes the parent after this record's own DELETE, at the
+    # place of this line among the {.after_destroy} ones:
+    # `:destroy` with its callbacks (one that keeps it keeps this record
+    # too), `:delete` without.
     # @example
     #   belongs_to :post, counter_cache: true
     #   belongs_to :author, class_name: "User", optional: true
     #   belongs_to :commentable, polymorphic: true
+    #   belongs_to :creator, class_name: "User", default: -> { Current.user }
     # @param name [Symbol] the reader's and the writer's name
+    # @param scope [Proc, nil] a lambda with a query, as {.has_many}'s: a
+    #   parent outside it is nil; not with `polymorphic: true`
     # @param class_name [String, Symbol, nil] the parent's model (inferred
     #   from the name)
     # @param foreign_key [Symbol, String, nil] this table's key column
     #   (inferred `<name>_id`)
+    # @param primary_key [Symbol, String, nil] the parent's column that the
+    #   key holds the value of (`id` without it)
+    # @param foreign_type [Symbol, String, nil] with `polymorphic: true`, the
+    #   type column (inferred `<name>_type`)
+    # @param inverse_of [Symbol, String, false, nil] the parent's {.has_one}
+    #   or {.has_many} that is given this record: a new one is then saved
+    #   with the parent too
+    # @param autosave [Boolean, nil] true saves a changed parent with the
+    #   record, false not even a new one
+    # @param validate [Boolean] true validates a saved parent too
+    # @param default [Proc, nil] what the record belongs to when nothing says
+    # @param dependent [Symbol, nil] `:destroy` or `:delete`
+    # @param required [Boolean] the opposite of `optional:`
     # @param optional [Boolean] skip the foreign key validation
     # @param counter_cache [Boolean] count the children on the parent
     # @param polymorphic [Boolean] the parent's model is in `<name>_type`
-    # @param touch [Boolean, Symbol] {#touch} the parent after this record
-    #   is saved, destroyed or touched (a Symbol: that column of the parent
-    #   as well); not with `polymorphic: true` (docs/design.md D146)
+    # @param touch [Boolean, Symbol] {#touch} the parent (the object this
+    #   record holds, or one read) after this record is saved, destroyed or
+    #   touched (a Symbol: that column of the parent as well); not with
+    #   `polymorphic: true` (docs/design.md D146)
     # @return [nil]
     # @api public
-    def self.belongs_to(name, class_name: nil, foreign_key: nil, optional: false, counter_cache: false,
-                        polymorphic: false, touch: false) = nil
+    def self.belongs_to(name, scope = nil, class_name: nil, foreign_key: nil, primary_key: nil, optional: false,
+                        required: true, default: nil, dependent: nil, counter_cache: false, polymorphic: false,
+                        foreign_type: nil, touch: false, inverse_of: nil, validate: false,
+                        autosave: false, strict_loading: false)
+      dependent_parent_line__assoc(name) unless dependent.nil?
+      default_line__assoc(name) unless default.nil?
+      association_line__assoc(name, :parent)
+      nil
+    end
 
     # A record that is one of several models (docs/design.md D164), as
     # Rails' delegated_type: a polymorphic {.belongs_to} named `name`
@@ -682,7 +888,33 @@ module Cybertrain
     # @param optional [Boolean] a record may point to none
     # @return [nil]
     # @api public
-    def self.delegated_type(name, types:, dependent: nil, optional: false) = nil
+    def self.delegated_type(name, types:, dependent: nil, optional: false)
+      dependent_parent_line__assoc(name) unless dependent.nil?
+      association_line__assoc(name, :parent)
+      nil
+    end
+
+    # The callbacks an association line stands for, at its place among the
+    # model's own as in Rails: the `dependent:` of a has_many or has_one
+    # before the DELETE, a belongs_to's after it, its `default:` before the
+    # validation. The generated model has what each does, by name.
+    # @api private
+    def self.dependent_line__assoc(name)
+      assoc = Key.string_of(name)
+      framework_line__callbacks(:destroy, :before, proc { |record| record.run_dependent__assoc(assoc) }, true)
+    end
+
+    # @api private
+    def self.dependent_parent_line__assoc(name)
+      assoc = Key.string_of(name)
+      framework_line__callbacks(:destroy, :after, proc { |record| record.run_dependent_parent__assoc(assoc) }, false)
+    end
+
+    # @api private
+    def self.default_line__assoc(name)
+      assoc = Key.string_of(name)
+      framework_line__callbacks(:validation, :before, proc { |record| record.run_default__assoc(assoc) }, false)
+    end
 
     # `has_one_attached :avatar`: one file attached to each record, kept in
     # Rails' Active Storage tables (docs/design.md D166, require
@@ -796,8 +1028,8 @@ module Cybertrain
     # Rails' `accepts_nested_attributes_for :comments, allow_destroy: true,
     # reject_if: :all_blank` (`update_only: true` for a has_one): `spin run
     # gen` reads the line and writes `comments_attributes` handling into the
-    # model (D151), so it does nothing at run time. A has_many or has_one
-    # only; `reject_if:` takes only `:all_blank`.
+    # model (D151), so it does nothing at run time. The association then
+    # saves as with `autosave: true`. A has_many or has_one only; `reject_if:` takes only `:all_blank`.
     # @param names [Array<Symbol>]
     # @return [nil]
     # @api public
@@ -805,20 +1037,20 @@ module Cybertrain
       nil
     end
 
-    # The ids `tag_ids=` takes (D152): Integers or Strings, blank ones (the
-    # hidden "" collection_check_boxes sends) and repeats dropped.
+    # The ids `tag_ids=` takes (D152), as Rails reads them: an Integer or a
+    # String, or an Array of them; nil and blank ones (the hidden ""
+    # collection_check_boxes sends) are dropped. What is no number is 0, the
+    # id of no record, so that it is not found.
     # @api private
     def self.collection_ids(value)
       out = Array.new(0) { 0 }
-      case value
-      when Array
-        value.each do |v|
-          id = case v
-               when Integer then v
-               when String then v.strip.empty? ? 0 : v.strip.to_i
-               else 0
-               end
-          out << id if id != 0 && !out.include?(id)
+      given = value.is_a?(Array) ? value : [value]
+      given.each do |v|
+        case v
+        when nil, false then next
+        when Integer then out << v
+        when String then out << v.strip.to_i unless v.strip.empty?
+        else out << 0
         end
       end
       out
@@ -1057,7 +1289,7 @@ module Cybertrain
       end
       name = attribute.to_s
       SECURE_TOKEN_LENGTHS["#{self.name}:#{name}"] = length
-      before_create_quietly__callbacks(proc { |record| record.fill_secure_token(name, length) })
+      framework_line__callbacks(:create, :before, proc { |record| record.fill_secure_token(name, length) }, true)
     end
 
     # Rails' generate_unique_secure_token: `length` random Base58 characters.
@@ -1085,19 +1317,38 @@ module Cybertrain
       MINIMUM_TOKEN_LENGTH
     end
 
-    # The Thread.current key of the records written in this thread's open
-    # transaction, for the after_commit / after_rollback callbacks.
-    TRANSACTION_RECORDS_KEY = :cybertrain_transaction_records
+    # The Thread.current key of the TransactionLog of this thread's open
+    # transaction, for its end and the after_commit / after_rollback callbacks.
+    TRANSACTION_LOG_KEY = :cybertrain_transaction_log
 
-    # Remembers a record that wrote its row in this thread's transaction.
-    def self.enlist_transaction_record(record)
-      list = Thread.current[TRANSACTION_RECORDS_KEY]
-      if list.nil?
-        list = Array.new(0) { Model.new }
-        Thread.current[TRANSACTION_RECORDS_KEY] = list
+    # nil when nothing was written.
+    def self.log__transaction = Thread.current[TRANSACTION_LOG_KEY]
+
+    def self.log_made__transaction
+      log = Model.log__transaction
+      return log unless log.nil?
+
+      made = TransactionLog.new
+      Thread.current[TRANSACTION_LOG_KEY] = made
+      made
+    end
+
+    # The DB.after_savepoint_rollback hook: what was written since the
+    # savepoint `serial` is undone. Its records end as those of a rolled
+    # back transaction do, but that one written before it too stays what it
+    # was then, as Rails has it.
+    # @api private
+    def self.undo_savepoint__transaction(serial)
+      log = Model.log__transaction
+      return nil if log.nil?
+
+      log.log_targets.each { |target| target.undo_target(serial) }
+      undone = log.split_log(serial)
+      begin
+        Model.end_records__transaction(undone.log_records, undone.log_befores, false)
+      ensure
+        log.undo_plain(serial)
       end
-      list << record
-      nil
     end
 
     # The DB.after_transaction hook: runs the after_commit (committed) or
@@ -1109,16 +1360,42 @@ module Cybertrain
     # runs, and a rollback restores every record even when a callback
     # raises.
     def self.run_transaction_callbacks(committed)
-      list = Thread.current[TRANSACTION_RECORDS_KEY]
-      return nil if list.nil?
+      log = Model.log__transaction
+      return nil if log.nil?
 
-      Thread.current[TRANSACTION_RECORDS_KEY] = nil
+      Thread.current[TRANSACTION_LOG_KEY] = nil
+      log.log_targets.each do |target|
+        target.undo_target(0) unless committed
+        target.commit_target
+      end
+      begin
+        Model.end_records__transaction(log.log_records, Array.new(log.log_records.size) { "" }, committed)
+      ensure
+        log.undo_plain(0) unless committed
+      end
+    end
+
+    # `befores` are what the record of each write had done before it in a
+    # transaction that goes on, "" for nothing.
+    def self.end_records__transaction(list, befores, committed)
       chosen = Model.chosen_records__transaction(list)
       records = Model.unique_records__transaction(list)
       runs = records.map { |record| list[chosen[record.row_key__transaction]].object_id == record.object_id }
+      kept = Array.new(0) { "" }
+      seen = {}
+      i = -1
+      list.each do |record|
+        i += 1
+        kept << befores[i] unless seen.key?(record.object_id)
+        seen[record.object_id] = true
+      end
       entered_new = records.map { |record| record.entered_new__transaction }
       actions = records.map { |record| record.end__transaction }
-      records.each { |record| record.settle__transaction(committed) }
+      i = -1
+      records.each do |record|
+        i += 1
+        record.settle__transaction(committed) if kept[i] == ""
+      end
       begin
         i = -1
         records.each do |record|
@@ -1129,7 +1406,7 @@ module Cybertrain
         i = -1
         records.each do |record|
           i += 1
-          record.restore__transaction(actions[i], entered_new[i])
+          record.restore__transaction(actions[i], entered_new[i], kept[i])
         end unless committed
       end
       nil
@@ -1183,11 +1460,11 @@ module Cybertrain
     def self.run_before_commit_callbacks__transaction
       return nil if BEFORE_COMMIT_MODELS.empty?
 
-      list = Thread.current[TRANSACTION_RECORDS_KEY]
-      return nil if list.nil?
+      log = Model.log__transaction
+      return nil if log.nil?
 
       # A callback that saves adds to the list.
-      written = list.dup
+      written = log.log_records.dup
       chosen = Model.chosen_records__transaction(written)
       Model.unique_records__transaction(written).each do |record|
         row = record.row_key__transaction
@@ -1279,7 +1556,7 @@ module Cybertrain
     # 1), so a record answers a template by name, and these four hooks are
     # everything the template layer (Template::Interpreter#model_method,
     # FormBuilder.record_value) asks of a model besides id, persisted?,
-    # new_record?, to_param and errors:
+    # new_record?, destroyed?, to_param and errors:
     #
     #   read_attribute(name)       a column's value (`:id` too)
     #   read_association(name)     an association's record, or a has_many's records as an Array
@@ -1305,12 +1582,15 @@ module Cybertrain
     # @return [Boolean]
     # @api private
     def attribute_or_method?(name) = true
-    # Declared associations (has_many / has_one / belongs_to): the
-    # `dependent:` children, the caches {#reload} clears, and counter_cache.
+    # Declared associations (has_many / has_one / belongs_to): what the
+    # `dependent:` or `default:` of the one called name does
+    # (dependent_line__assoc), the caches {#reload} clears, and counter_cache.
     # counter_cache_created / _destroyed / _was / _moved have no stub: only
     # the generated callback blocks call them, and a block's record is typed
     # Cybertrain::Model, so a stub here would be the method they call.
-    def destroy_dependents = nil
+    def destroy_dependents__assoc(name) = nil
+    def destroy_parent_of__assoc(name) = nil
+    def assign_default__assoc(name) = nil
     def reset_association_caches = nil
     # Validations (docs/design.md D48): the generated model answers uniqueness
     # with a query, if: / unless: through a `case` over the names the model
@@ -1376,16 +1656,6 @@ module Cybertrain
     # valid?, but not :create or :update, which are the record's own (Rails).
     # @api private
     def associated_context__rule(context) = context == :create || context == :update ? nil : context
-    # The hooks gen writes for `accepts_nested_attributes_for` (D151);
-    # these answer for a model without it.
-    # @api private
-    def validate_nested__nested(context) = nil
-    # @api private
-    def nested_pending__nested? = false
-    # @api private
-    # Whether each was saved: false when a callback of one stopped it.
-    # @api private
-    def save_nested__nested = true
     # The hooks gen writes for has_one_attached / has_many_attached
     # (cybertrain/storage, D166): the files assigned before a save are
     # attached after it, a destroy purges the record's files, and
@@ -1415,40 +1685,18 @@ module Cybertrain
     # @api private
     def nested_records__nested(name) = nil
     # The end of a transaction this record was saved in: what the save
-    # wrote besides the row (nested records, a through's middle rows,
-    # attachments, rich texts) is to be written again after a rollback.
-    # @api private
-    def settle_nested__nested(committed) = nil
-    # @api private
-    def settle_collections__assoc(committed) = nil
+    # wrote besides the row (attachments, rich texts; for associations
+    # AssociationTarget) is to be written again after a rollback.
     # @api private
     def settle_attachments__storage(committed) = nil
     # @api private
     def settle_rich_texts__text(committed) = nil
-    # The hooks gen writes for writing associations (D152): `<<` and
-    # `delete` on an association's relation, and the middle rows a new
-    # record's has_many :through writes when it is saved.
+    # What gen writes for a has_many :through that is written (D152): the row
+    # between this record and the one with the id.
     # @api private
     def collection_add__assoc(name, id)
       raise ArgumentError, "#{model_name} has no association #{name} to add to"
     end
-
-    # @api private
-    def collection_delete__assoc(name, id)
-      raise ArgumentError, "#{model_name} has no association #{name} to delete from"
-    end
-
-    # @api private
-    def collections_pending__assoc? = false
-    # @api private
-    def save_collections__assoc = nil
-
-    # Whether write_attribute hands a value given under a belongs_to's name
-    # to its writer (docs/design.md D230): a record, which the writer
-    # checks, or nil. What a request sends under the name is neither, and is
-    # ignored as an unknown name's value is.
-    # @api private
-    def parent_value__assoc?(value) = value.nil? || value.is_a?(Cybertrain::Model)
 
     # Calls block number index of the model's `validates_each` calls (the
     # :each Validator's rule).
@@ -1557,7 +1805,9 @@ module Cybertrain
     def initialize
       @id = 0
       @persisted = false
-      @kept_id__write = false
+      # The id a new record was given, which a rollback leaves it.
+      @kept_id__write = 0
+      @destroyed__record = false
       # Made on first use: a page that lists loaded records never validates
       # them, and an Errors (with its Hash and seed Array) per record was a
       # few dozen allocations per request.
@@ -1571,9 +1821,15 @@ module Cybertrain
       @action__transaction = ""
       @entered_new__transaction = false
       @enlists__transaction = false
-      # Built through a parent's nested attributes (D151): its foreign key
-      # is the parent's to fill in at the save.
-      @nested_owned__nested = false
+      # Whether destroy is running, and the key by which the destroy of
+      # another record took this one with it ("" for none).
+      @destroying__callbacks = false
+      @destroyed_by__assoc = ""
+      # Associations (cybertrain/model/association_writes.rb): whether this
+      # record or one it belongs with was given and is to be saved with the
+      # other; and what is held for that, nil until there is something.
+      @linked__assoc = false
+      @state__assoc = nil
       # The columns whose last assigned value was malformed, and those whose
       # stored cell could not be read (D188).
       @malformed_names__cast = Model::NO_COLUMNS
@@ -1585,16 +1841,10 @@ module Cybertrain
       @unreadable_names__cast = Model::NO_COLUMNS
     end
 
-    # Marks a record built through a parent's `<name>_attributes` (D151):
-    # validation leaves its foreign key to the parent's save.
+    # Whether the belongs_to over `_key` has a scope and shows no parent for
+    # a key that is not saved yet; of a model with one, the generated class's.
     # @api private
-    def nested_owned__nested!
-      @nested_owned__nested = true
-      nil
-    end
-
-    # @api private
-    def nested_owned__nested? = @nested_owned__nested
+    def parent_hidden__assoc?(_key) = false
 
     # What a transaction notes of a destroy that found no row: another
     # deleted it, so no after_commit runs, as in Rails.
@@ -1840,7 +2090,8 @@ module Cybertrain
         @malformed_rejected__cast = false
       end
       @id = 0
-      @kept_id__write = false
+      @kept_id__write = 0
+      @destroyed__record = false
       @errors = nil
       @validation_context = nil
       @kept_values__rule = nil
@@ -1849,7 +2100,10 @@ module Cybertrain
       @action__transaction = ""
       @entered_new__transaction = false
       @enlists__transaction = false
-      @nested_owned__nested = false
+      @destroying__callbacks = false
+      @destroyed_by__assoc = ""
+      @linked__assoc = false
+      @state__assoc = nil
       start_copy__record
       copied__callbacks
       @persisted = false
@@ -1941,14 +2195,6 @@ module Cybertrain
       nil
     end
 
-    # Has the INSERT write this new record's id, which it leaves to the
-    # database otherwise (Relation#build_given_id__write).
-    # @api private
-    def keep_id__write
-      @kept_id__write = true
-      nil
-    end
-
     def mark_persisted!
       @persisted = true
       nil
@@ -1961,10 +2207,20 @@ module Cybertrain
       @persisted
     end
 
-    # @return [Boolean] the opposite of {#persisted?}
+    # @return [Boolean] whether {#destroy} or {#destroy!} removed the record's
+    #   row
+    # @api public
+    def destroyed? = @destroyed__record
+
+    # {#destroyed?}, which a column `destroyed` has another answer to.
+    # @api private
+    def destroyed__record? = @destroyed__record
+
+    # @return [Boolean] whether the record has no row yet; false for one that
+    #   {#destroy} removed, as in Rails
     # @api public
     def new_record?
-      !@persisted
+      !@persisted && !@destroyed__record
     end
 
     # The id as a String, what route helpers put in a URL (`"0"` for a new
@@ -2059,7 +2315,7 @@ module Cybertrain
       end
       run_custom_validations(ctx)
       @kept_values__rule = nil
-      validate_nested__nested(ctx)
+      validate_unlined__assoc(ctx)
       add_malformed_errors__cast
       errors.empty?
     end
@@ -2118,21 +2374,16 @@ module Cybertrain
     # What a save came to: :saved, :invalid, or :stopped by a callback.
     # @api private
     def save_outcome__callbacks(context, validate)
+      # As in Rails, a destroyed record is not saved again.
+      return :stopped if @destroyed__record
+
       table = callbacks_of_record
+      # With others that were given to it, in one transaction (D152).
+      return linked_outcome__assoc(table, context, validate) if @linked__assoc
       return save_with_callbacks(table, context, validate) if table.transactional_callbacks?
       return :invalid if validate && !valid?(context)
 
-      pending = nested_pending__nested? || collections_pending__assoc?
-      return write_outcome__callbacks(table) unless pending
-
-      # The nested records are written in the parent's transaction (D151):
-      # a child that fails rolls the parent's row back too, and both are put
-      # back as they were.
-      enlist__transaction!
-      return write_outcome__callbacks(table) if Cybertrain::DB.in_transaction?
-
-      upload_attachments__storage
-      transaction_outcome__callbacks(false) { write_outcome__callbacks(table) }
+      write_outcome__callbacks(table)
     end
 
     # The block's outcome, in a transaction rolled back unless it is :saved.
@@ -2181,6 +2432,9 @@ module Cybertrain
 
     # @api private
     def write_outcome__callbacks(table)
+      # A callback may give it one to save with it.
+      return linked_write__assoc(table) if @linked__assoc || table.transactional_callbacks?
+
       run_event__callbacks(table, :save) == :done ? :saved : :stopped
     end
 
@@ -2416,6 +2670,8 @@ module Cybertrain
     # @raise [ForbiddenAttributesError] for parameters nothing permitted
     # @api public
     def update(attrs)
+      return update_rows__assoc?(attrs, false) if @persisted && writes_rows__assoc?(attrs)
+
       assign_attributes(attrs)
       save
     end
@@ -2429,6 +2685,8 @@ module Cybertrain
     # @raise [UnknownAttributeError] for a name the model has no writer for
     # @api public
     def update!(attrs)
+      return update_rows__assoc?(attrs, true) if @persisted && writes_rows__assoc?(attrs)
+
       assign_attributes(attrs)
       save!
     end
@@ -2510,9 +2768,10 @@ module Cybertrain
       true
     end
 
-    # Runs {.before_destroy}, removes the `dependent:` children of
-    # {.has_many} / {.has_one}, deletes the row, runs {.after_destroy}, all
-    # in one transaction (joining one already open): a raise anywhere rolls
+    # Runs {.before_destroy}, and among them, where their lines stand, the
+    # `dependent:` of {.has_many} and {.has_one}; deletes the row; runs
+    # {.after_destroy}, a {.belongs_to}'s `dependent:` among them; all in one
+    # transaction (joining one already open): a raise anywhere rolls
     # every step back and the record stays {#persisted?}. Afterwards the
     # record keeps its attributes and id but is no longer {#persisted?}.
     #
@@ -2521,7 +2780,9 @@ module Cybertrain
     # that a callback of its own keeps.
     #
     # A record that was never saved has no row: destroy then runs no
-    # callbacks, sends no DELETE and returns false.
+    # callbacks, sends no DELETE and returns false. One whose destroy is
+    # running answers true and does nothing, so two records that destroy
+    # each other run their callbacks once.
     # @return [Boolean]
     # @api public
     def destroy = destroyed__callbacks?(false)
@@ -2531,8 +2792,23 @@ module Cybertrain
     # callback raises goes on, since the row is gone.
     # @api private
     def destroyed__callbacks?(strict)
+      if @destroying__callbacks
+        # Answered once, as in Rails: a third call destroys again.
+        @destroying__callbacks = false
+        return true
+      end
       return false unless @persisted
 
+      @destroying__callbacks = true
+      begin
+        run_destroy__callbacks(strict)
+      ensure
+        @destroying__callbacks = false
+      end
+    end
+
+    # @api private
+    def run_destroy__callbacks(strict)
       table = callbacks_of_record
       outcome = :none
 
@@ -2564,6 +2840,94 @@ module Cybertrain
       raise e if strict
 
       :refused
+    end
+
+    # What `dependent: :restrict_with_error` does while the association
+    # `name` has a record: an error on the base, and the record stays.
+    # @api private
+    def dependents_refused__assoc(name, one)
+      text = I18n.human_attribute_name(errors.model_key, name).downcase
+      type = one ? :"restrict_dependent_destroy.has_one" : :"restrict_dependent_destroy.has_many"
+      errors.add(:base, type, { record: text })
+      throw :abort
+    end
+
+    # The same of `dependent: :restrict_with_exception`.
+    # @api private
+    def dependents_raise__assoc(name, _one)
+      raise DeleteRestrictionError, "Cannot delete record because of dependent #{name}"
+    end
+
+    # What the callbacks of association lines call (dependent_line__assoc).
+    # @api private
+    def run_dependent__assoc(name) = destroy_dependents__assoc(name)
+
+    # @api private
+    def run_dependent_parent__assoc(name) = destroy_parent_of__assoc(name)
+
+    # @api private
+    def run_default__assoc(name) = assign_default__assoc(name)
+
+    # Notes that the destroy of the record its column `key` names takes this
+    # one with it, so that its counter_cache is left alone; "" ends that.
+    # @api private
+    def destroyed_by__assoc!(key)
+      @destroyed_by__assoc = key
+      nil
+    end
+
+    # What `has_many ..., dependent: :destroy` does to each of its records:
+    # one that a callback keeps raises.
+    # @api private
+    def destroy_with_owner__assoc!(key)
+      destroyed_by__assoc!(key)
+      begin
+        destroy!
+      ensure
+        destroyed_by__assoc!("")
+      end
+      nil
+    end
+
+    # What `has_one ..., dependent: :destroy` does to its record: the owner
+    # is kept when a callback keeps this one.
+    # @api private
+    def destroy_one__assoc(key)
+      destroyed_by__assoc!(key)
+      begin
+        destroy
+      ensure
+        destroyed_by__assoc!("")
+      end
+      throw :abort if @persisted
+      nil
+    end
+
+    # What a child's `belongs_to ..., dependent: :destroy` does to this
+    # record, its parent: the child is kept when a callback keeps this one.
+    # @api private
+    def destroy_parent__assoc
+      return nil unless @persisted
+      raise Cybertrain::DB::Rollback unless destroy
+
+      nil
+    end
+
+    # Of `dependent: :delete`: the row, without callbacks.
+    # @api private
+    def delete_parent__assoc
+      return nil unless @persisted
+
+      table = Cybertrain::DB::Dialect.quote_ident(self.class.table_name)
+      sql = "DELETE FROM #{table} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
+      binds = Cast.empty_binds
+      binds << @id
+      statement = statement_name__sql("Destroy")
+      Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
+      @persisted = false
+      @destroyed__record = true
+      note_write__transaction(Model::ROW_GONE)
+      nil
     end
 
     # As joined_outcome__callbacks.
@@ -2655,16 +3019,18 @@ module Cybertrain
       reset_attributes__attribute
       @missing_columns = Model::NO_COLUMNS
       reset_association_caches
+      forget_targets__assoc
       loaded__callbacks
       self
     end
 
     # Records are equal when they are the same model and the same saved row.
-    # Two unsaved records are never equal, not even a record to itself.
+    # An unsaved record is equal to itself alone.
     # @param other [Object]
     # @return [Boolean]
     # @api public
     def ==(other)
+      return true if equal?(other)
       return false unless other.is_a?(Model)
       @id != 0 && @id == other.id && model_name == other.model_name
     end
@@ -3129,8 +3495,6 @@ module Cybertrain
 
     # @api private
     def settle__transaction(committed)
-      settle_nested__nested(committed)
-      settle_collections__assoc(committed)
       settle_attachments__storage(committed)
       settle_rich_texts__text(committed)
       nil
@@ -3164,35 +3528,68 @@ module Cybertrain
     # is persisted again; an updated one has its changes pending again
     # (those of its last save, when it saved more than once).
     # @api private
-    def restore__transaction(action, entered_new)
-      if entered_new
-        @persisted = false
-        @id = 0
-        changes_rolled_back__dirty
-      elsif action == "destroy" || action == Model::ROW_GONE
+    def restore__transaction(action, entered_new, before)
+      gone = action == "destroy" || action == Model::ROW_GONE
+      if before != ""
+        # Undone to a savepoint after an earlier write, which stays.
+        undone = gone && before != "destroy" && before != Model::ROW_GONE
+        @persisted = true if undone
+        @destroyed__record = false if undone
+        changes_rolled_back__dirty unless gone
+        @action__transaction = before
+        @enlists__transaction = true
+      elsif entered_new
+        undo_create__transaction
+      elsif gone
         @persisted = true
+        @destroyed__record = false
       elsif action == "update"
         changes_rolled_back__dirty
       end
       nil
     end
 
+    # Undoes the last write noted of a record without callbacks: its destroy
+    # when it is destroyed, else its creation.
+    # @api private
+    def undo_plain__transaction
+      return undo_create__transaction unless @destroyed__record
+
+      @persisted = true
+      @destroyed__record = false
+      nil
+    end
+
+    # @api private
+    def undo_create__transaction
+      @persisted = false
+      @destroyed__record = false
+      @id = @kept_id__write
+      changes_rolled_back__dirty
+      nil
+    end
+
     private
 
-    # Enlists the record at each write, so the row's last writer is
-    # known; only inside DB.transaction, whose end runs the callbacks (a
-    # BEGIN sent through Connection#begin! has no such end).
+    # Enlists the record at each write, so the row's last writer is known; of
+    # a record without callbacks only the creation and the destroy, which a
+    # rollback undoes.
+    # Only inside DB.transaction, whose end runs the callbacks (a BEGIN sent
+    # through Connection#begin! has no such end).
     def note_write__transaction(action)
-      return nil unless @enlists__transaction || transactional_record__sti?
+      plain = !@enlists__transaction && !transactional_record__sti?
+      return nil if plain && action == "update"
       return nil if Cybertrain::DB.outside_app_transaction?
+      return Model.log_made__transaction.log_plain(self, Cybertrain::DB.savepoint_serial) if plain
 
-      if @action__transaction == ""
+      before = @action__transaction
+      if before == ""
         @action__transaction = action
         @entered_new__transaction = action == "create"
       elsif action == "destroy" || action == Model::ROW_GONE
         @action__transaction = action
       end
-      Model.enlist_transaction_record(self)
+      Model.log_made__transaction.log_write(self, Cybertrain::DB.savepoint_serial, before)
       nil
     end
 
@@ -3236,14 +3633,13 @@ module Cybertrain
     end
 
     def save_body__callbacks(table)
+      save_unlined__assoc(true)
       written = run_event__callbacks(table, @persisted ? :update : :create)
       return :refused if written == :refused
 
       # Not without a row: an around_create that did not yield.
       if @persisted
-        return :refused unless save_nested__nested
-
-        save_collections__assoc
+        save_unlined__assoc(false)
         save_attachments__storage
         save_rich_texts__text
       end
@@ -3255,6 +3651,7 @@ module Cybertrain
       # The after_* callbacks see the write as saved changes (Rails 5.1+).
       changes_applied__dirty
       note_write__transaction("create")
+      write_dues__assoc if @linked__assoc
       nil
     end
 
@@ -3268,8 +3665,12 @@ module Cybertrain
       nil
     end
 
+    # The rows of the join tables that name this record go before it: the
+    # generated model's, when it has a has_and_belongs_to_many.
+    def delete_join_rows__assoc = nil
+
     def destroy_body__callbacks
-      destroy_dependents
+      delete_join_rows__assoc
       sql = "DELETE FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       binds = Cast.empty_binds
       binds << @id
@@ -3287,6 +3688,7 @@ module Cybertrain
       end
       stale_unless_one__lock(deleted, lock, was, "destroy") unless lock == ""
       @persisted = false
+      @destroyed__record = true
       purge_attachments__storage
       delete_rich_texts__text
       note_write__transaction(deleted == 0 ? Model::ROW_GONE : "destroy")
@@ -3300,7 +3702,10 @@ module Cybertrain
       write_attribute(:created_at, now) if column?("created_at") && read_attribute(:created_at).nil?
       write_attribute(:updated_at, now) if column?("updated_at") && read_attribute(:updated_at).nil?
       row = to_row
-      kept = @kept_id__write && @id != 0
+      # The id it was given, as Rails keeps it; the database makes one for
+      # the others.
+      kept = @id != 0
+      @kept_id__write = @id
       row["id"] = @id if kept
       marks = Array.new(row.size) { "?" }
       columns = row.keys.map { |k| Cybertrain::DB::Dialect.quote_ident(k) }
@@ -3319,7 +3724,6 @@ module Cybertrain
         c.last_insert_id
       end
       @id = new_id unless kept
-      @kept_id__write = false
       @persisted = true
       @malformed_names__cast = Model::NO_COLUMNS
       @number_inputs__cast = NumberInput::NONE
@@ -3424,10 +3828,13 @@ require "cybertrain/model/bulk_writes"
 require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
+require "cybertrain/model/association_target"
+require "cybertrain/model/association_writes"
 require "cybertrain/render_json"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 
 Cybertrain::DB.before_commit { Cybertrain::Model.run_before_commit_callbacks__transaction }
 Cybertrain::DB.after_transaction { |committed| Cybertrain::Model.run_transaction_callbacks(committed) }
+Cybertrain::DB.after_savepoint_rollback { |serial| Cybertrain::Model.undo_savepoint__transaction(serial) }
 require "cybertrain/key"

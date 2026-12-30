@@ -206,7 +206,7 @@ module Cybertrain
 
         def at(node) = @scope.source.span(node.src_at, node.name.length)
 
-        def single(list) = Rec.new(list.model, list.source, list.path, nil)
+        def single(list) = @loads.one_of(list)
 
         def bound(values)
           names = @scope.names

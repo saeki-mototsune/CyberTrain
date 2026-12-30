@@ -26,7 +26,7 @@ class RoomsController < ApplicationController
     @messages = @room.messages.order(id: :desc).limit(PAGE).includes(:user, boosts: :user).to_a.reverse
     @earlier_id = @messages.size == PAGE ? @messages.first.id : 0
     @message = Message.new
-    @membership = Membership.find_by!(room_id: @room.id, user_id: @current_user.id)
+    @membership = @room.memberships.find_by!(user: @current_user)
     @members = @room.users.by_name.to_a
     @member_names = @members.map { |u| u.name.to_s }.sort_by { |n| -n.size }
     cookies[:last_room] = @room.id.to_s
@@ -59,11 +59,11 @@ class RoomsController < ApplicationController
 
   def edit
     @people = User.not_bot.by_name.to_a
-    @member_ids = Membership.where(room_id: @room.id).pluck_int(:user_id)
+    @member_ids = @room.user_ids
   end
 
   def update
-    before_ids = Membership.where(room_id: @room.id).pluck_int(:user_id)
+    before_ids = @room.user_ids
     @room.name = room_params["name"].to_s.strip unless @room.direct?
     if @room.save
       @room.set_members(member_ids, @current_user) if @room.closed?
@@ -83,7 +83,7 @@ class RoomsController < ApplicationController
       render plain: "Forbidden", status: :forbidden
       return
     end
-    member_ids = Membership.where(room_id: @room.id).pluck_int(:user_id)
+    member_ids = @room.user_ids
     @room.destroy
     RoomActivity.remove_from_sidebars(@room, member_ids)
     redirect_to root_path, status: :see_other

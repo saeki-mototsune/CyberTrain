@@ -2,6 +2,8 @@ ok   a method a class, a record, a relation or an Array of records does not have
 ok   in a model's own code, a controller's, a job's and a task's
 ok   one that is rescued is a warning, and one that expects NoMethodError nothing
 ok   a disable comment above each
+ok   what an association line lets write is known, also over a reader of the application's own
+ok   a has_and_belongs_to_many, a nested through and the tables between are known
 ok   a column or an association the model does not have
 ok   with a migration that has not run, the first fix is to run it
 ok   a query written as its method refuses it
@@ -13,6 +15,12 @@ ok   the value of params.expect, which was a Hash of its name before D266, as a 
 ok   a value of the request through a method that is nothing but it
 ok   a String of the request is a JOIN clause
 ok   a comparison with nothing sent allows any other text
+ok   rows taken off a has_many without dependent:, whose key takes no NULL
+ok   a column of SQL text that the table between has too
+ok   the hint names a table that has the column
+ok   silent: text whose columns are one table's, or are not on a through
+ok   silent: SQL text that the rule does not read to the end
+ok   silent: a scope that is more than one where, and a call that is taken back
 ok   a key a record has no attribute for
 ok   silent: queries in every form they may have
 ok   a relation as a list of its records
@@ -23,4 +31,4 @@ ok   silent: another class of a model's name, a method defined while it runs, a 
 ok   silent: a class body's other ways to define a method, and a class extended from outside
 ok   still judged beside another class of a model's name
 ok   silent: a migration, which has the tables of its time, and test/
-25 tests, 150 assertions, 0 failures
+33 tests, 170 assertions, 0 failures

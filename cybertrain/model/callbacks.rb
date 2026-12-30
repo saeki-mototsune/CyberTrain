@@ -185,8 +185,10 @@ module Cybertrain
                          binding.local_variable_get(:unless), Model.contexts__callbacks(nil), prepend)
     end
 
-    # Runs in {#destroy} before the `dependent:` children go and before the
-    # DELETE.
+    # Runs in {#destroy} before the DELETE. The `dependent:` of a
+    # {.has_many} or {.has_one} is such a callback too, at the place of its
+    # line: one declared above that line still finds the children, one
+    # below it does not.
     # @example
     #   before_destroy :keep_the_last_admin
     #
@@ -390,15 +392,16 @@ module Cybertrain
                                                 CONCERN_CALLBACKS_AT.key?(self.name), false))
     end
 
-    # A block the framework itself runs before the INSERT, which needs no
-    # transaction ({.has_secure_token}).
+    # A block the framework itself runs where the line of another macro
+    # stands ({.has_secure_token}, an association's `dependent:`). quiet:
+    # it needs no transaction of its own.
     # @api private
-    def self.before_create_quietly__callbacks(block)
+    def self.framework_line__callbacks(event, kind, block, quiet)
       list = ModelCallback.none
       none = Model.no_names__callbacks
-      list << ModelCallback.new(:before, ModelCallback::BLOCK_NAME, block, none, none, none)
-      add_line__callbacks(ModelCallbackLine.new(:append, :create, list, true,
-                                                CONCERN_CALLBACKS_AT.key?(self.name), true))
+      list << ModelCallback.new(kind, ModelCallback::BLOCK_NAME, block, none, none, none)
+      add_line__callbacks(ModelCallbackLine.new(:append, event, list, true,
+                                                CONCERN_CALLBACKS_AT.key?(self.name), quiet))
     end
 
     # @api private

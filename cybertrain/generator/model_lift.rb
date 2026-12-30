@@ -12,7 +12,7 @@ module Cybertrain
     # macros take closures, blocks and callback objects, `validate` and
     # `validates_each` closures, every `if:` and `unless:` one, and the options
     # of a rule that Rails asks each record for (`in:`, a limit, `message:`)
-    # one. The application loads the rewritten
+    # one, and a belongs_to's `default:`. The application loads the rewritten
     # copy (gen/lifted/models/**, for a concern gen/concerns/**), and
     # ModelScan and ConcernScan read it.
     #
@@ -47,10 +47,12 @@ module Cybertrain
       # with Cybertrain::Model's).
       RECORD_METHODS = %w[as_json assign_attributes attribute_changed? attribute_missing?
                           attribute_previously_changed? attributes cache_key
-                          cache_key_with_version cache_version changed? changes clone decrement decrement! destroy
-                          destroy! display dup eql? equal? errors extend freeze frozen? generate_token_for
-                          has_changes_to_save? hash id increment increment! inspect instance_of? instance_variable_get
-                          instance_variable_set invalid? is_a? itself kind_of? lock! method methods model_name
+                          cache_key_with_version cache_version changed? changed_for_autosave? changes clone
+                          decrement decrement! destroy destroy! destroyed? display dup eql? equal? errors extend
+                          freeze frozen? generate_token_for has_changes_to_save? hash id
+                          increment increment! inspect instance_of? instance_variable_get
+                          instance_variable_set invalid? is_a? itself kind_of? lock! mark_for_destruction
+                          marked_for_destruction? method methods model_name
                           new_record? nil? object_id persisted? public_send read_attribute
                           regenerate_secure_token reload respond_to? save save!
                           saved_change_to_attribute? saved_changes? send tap to_json to_param to_s toggle toggle! touch
@@ -63,7 +65,7 @@ module Cybertrain
 
       # A name gen gives a method it makes of a closure, which an application
       # may not use (the callback chain treats it as a closure's).
-      RESERVED = /(?:before|after|around|validates?|generates|skip|with)_[a-z_]*l\d+(?:_\d+)?__[a-z]/
+      RESERVED = /(?:before|after|around|validates?|generates|skip|with|belongs)_[a-z_]*l\d+(?:_\d+)?__[a-z]/
 
       def self.lift_rules
         rules = ClosureLift.no_rules
@@ -82,6 +84,7 @@ module Cybertrain
         end
         rules << LiftRule.new(["validates", "validates!"], %w[if unless], :self, "", true, values)
         rules << LiftRule.new(["generates_token_for"], %w[&self], :self, "with", true)
+        rules << LiftRule.new(["belongs_to"], %w[default], :self, "", true)
         rules
       end
 

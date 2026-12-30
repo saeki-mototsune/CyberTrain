@@ -29,7 +29,7 @@ PNG = "\x89PNG\r\n\x1A\n0000IHDR".b
 Cybertrain.config.secret_key_base = "s" * 64
 Cybertrain.config.storage_root = STORAGE_ROOT
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(ATTACHED_SCHEMA)) }
 
 def blob_count = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_blobs") }[0]["n"].to_i
 def attachment_count = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_attachments") }[0]["n"].to_i
@@ -44,7 +44,7 @@ end
 
 test "the checked-in gen/models files match the emitter (fixture stale otherwise)" do
   infos = Cybertrain::Gen::ModelScan.scan_dir(ATTACHED_FIXTURE + "/app/models")
-  outputs = Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, infos)
+  outputs = Cybertrain::Gen::ModelsEmitter.outputs(ATTACHED_SCHEMA, infos)
   outputs.each { |path, source| assert_equal File.read("#{ATTACHED_FIXTURE}/#{path}"), source }
   # No model for Rails' own tables.
   assert_equal 2, outputs.size
@@ -182,7 +182,7 @@ end
 test "has_one_attached is refused on a name the model already has" do
   info = Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", "class User < ApplicationRecord\n  has_one_attached :name\nend\n")
   message = assert_raises("Cybertrain::Gen::ModelScan::Error") do
-    Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, [info])
+    Cybertrain::Gen::ModelsEmitter.outputs(ATTACHED_SCHEMA, [info])
   end
   assert_includes message, "has_one_attached :name: name is already a column"
   bad = assert_raises("Cybertrain::Gen::ModelScan::Error") do

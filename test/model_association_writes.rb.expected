@@ -5,4 +5,4 @@ ok   tag_ids= on a saved post writes the taggings at once: removes, keeps, adds
 ok   a new post keeps tag_ids and << until its save, then writes them in its transaction
 ok   << on a through saves a new tag and writes the tagging; delete removes the tagging only
 ok   has_one :through reads the author's profile
-7 tests, 43 assertions, 0 failures
+7 tests, 41 assertions, 0 failures

@@ -407,7 +407,8 @@ is not a row, as in Rails.
   another row (`article: two`), or destroy a row nothing references.
 - Not offered: `fixtures :articles` (every file is loaded),
   `articles(:one, :two)`, polymorphic labels (`commentable: one (Article)`;
-  write the `_id` and `_type` columns), `has_and_belongs_to_many` labels,
+  write the `_id` and `_type` columns), `has_and_belongs_to_many` labels
+  (connect the rows in `setup`), a label for a `belongs_to` with `primary_key:`,
   and anchors and aliases.
 
 ### Transactional tests

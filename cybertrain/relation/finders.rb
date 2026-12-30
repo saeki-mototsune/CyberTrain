@@ -307,6 +307,7 @@ module Cybertrain
 
       made = build_given_id__write(given)
       blk.call(made) unless blk.nil?
+      hold_built__assoc(made)
       made
     end
 
@@ -315,13 +316,12 @@ module Cybertrain
     def build_given_id__write(given)
       attrs = PermittedParams.assignable(given)
       id = Cybertrain::Relation.given_id__write(attrs, create_with_attrs)
-      return build(attrs) if id.nil?
+      return made__assoc(attrs) if id.nil?
 
-      made = Cybertrain::Cast.int_fits?(id) ? build(attrs) : nil
+      made = Cybertrain::Cast.int_fits?(id) ? made__assoc(attrs) : nil
       if made.nil? || made.id == 0
         raise ArgumentError, "a new #{record_class_name} cannot have the id it is asked for by: it is no id"
       end
-      made.keep_id__write
       made
     end
 
@@ -380,9 +380,15 @@ module Cybertrain
     end
 
     # Saves what build made; a has_many :through also writes the middle row.
+    # The owner of an association must be saved, and holds a record that is
+    # not.
     def save_built__write(rec, strict)
-      strict ? rec.save! : rec.save
-      association_owner.collection_add__assoc(association_name, rec.id) if association_through? && rec.persisted?
+      check_writable__assoc
+      if @association_owners.empty?
+        strict ? rec.save! : rec.save
+      else
+        create_owned__assoc(rec, strict)
+      end
       nil
     end
 
@@ -392,6 +398,7 @@ module Cybertrain
 
       made = build_given_id__write(attrs)
       blk.call(made) unless blk.nil?
+      hold_built__assoc(made)
       made
     end
 

@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 2b87863d4210176adceab27fd590ac5ae3968b095b36c73d34aab6a5027b16d8
+source_sha256: 3fec94daa9590cdab75ff00460f5acf556a280ade09a8b0d6f157833a6a3f0da
 ---
 # 测试应用
 
@@ -200,7 +200,7 @@ two:
 - `articles(:one)` 返回该行的 `Article.find`；未知的标签会抛出 `Cybertrain::Test::FixtureNotFound`。每次调用一个标签。
 - 夹具在 gen 运行时检查，但它的错误只会让测试运行停止：`spin run gen`（因此还有 `cybertrain db migrate`，脚手架的夹具会先于它出现）会继续，而 `cybertrain test` 输出 `test/fixtures/<table>.yml:<行>: ...` 并以 1 退出。
 - 和 Rails 一样，指向某个父行的夹具会让这个父行无法删除：一旦 `comments.yml` 中有 `article: one`，脚手架的 “should destroy article” 就会因外键而失败。请声明 `has_many :comments, dependent: :destroy`，或让子夹具指向另一行（`article: two`），或删除一个没有被引用的行。
-- 不提供：`fixtures :articles`（每个文件都会加载）、`articles(:one, :two)`、多态标签（`commentable: one (Article)`；请写出 `_id` 和 `_type` 列）、`has_and_belongs_to_many` 的标签，以及锚点和别名。
+- 不提供：`fixtures :articles`（每个文件都会加载）、`articles(:one, :two)`、多态标签（`commentable: one (Article)`；请写出 `_id` 和 `_type` 列）、`has_and_belongs_to_many` 的标签（请在 `setup` 中把记录连接起来）、使用 `primary_key:` 的 `belongs_to` 的标签，以及锚点和别名。
 
 ### 事务性测试
 

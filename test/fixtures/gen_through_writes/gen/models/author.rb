@@ -77,10 +77,13 @@ class AuthorRelation < Cybertrain::Relation
       loaded = Array.new(0) { Post.new }
       groups = { 0 => Array.new(0) { Post.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Post.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -91,6 +94,7 @@ class AuthorRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].author_id)
           list = groups[key]
           unless list.nil?
+            found[j].author_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -104,15 +108,21 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("posts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "posts")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       PostRelation.new("posts").preload_nested(loaded, subs) unless subs.empty?
     when :profile
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Profile.new }
       index = { 0 => Profile.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -122,6 +132,7 @@ class AuthorRelation < Cybertrain::Relation
         while j < found.size
           key = found[j].author_id
           unless index.key?(key)
+            found[j].author_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -135,6 +146,9 @@ class AuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("profile")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "author", "profile")
+      AuthorRelation.new("authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "author")
       ProfileRelation.new("profiles").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -158,6 +172,9 @@ class Author < Cybertrain::Model
     require_attribute!("name")
     @name
   end
+
+  association_link__assoc("posts", :many, "author_id", back: "author")
+  association_link__assoc("profile", :one, "author_id", back: "author", null: false, validate: false)
 
   def initialize(attrs = {})
     super()
@@ -209,6 +226,9 @@ class Author < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
+    when :posts then self.posts = value
+    when :profile then self.profile = value
+    when :post_ids then self.post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -357,6 +377,7 @@ class Author < Cybertrain::Model
   def posts
     rel = PostRelation.new("posts").where(author_id: @id)
     rel.association_owner!(self, "posts", false)
+    rel.association_inverse!("author")
     return rel if @posts_preloaded.nil?
 
     rel.preloaded(@posts_preloaded)
@@ -369,13 +390,72 @@ class Author < Cybertrain::Model
 
   def profile
     return @profile_record if @profile_loaded
+    return nil if @id == 0
 
-    Profile.find_by(author_id: @id)
+    found = Profile.find_by(author_id: @id)
+    found.author_preload!(self) unless found.nil?
+    found
+  end
+
+  def profile=(record)
+    raise ArgumentError, "profile= takes Profile (or nil); give attributes to build_profile" unless record.nil? || record.is_a?(Profile)
+
+    replace_one__assoc("profile", self.profile, record, true)
+    profile_preload!(record)
+  end
+
+  def new_profile__assoc(attrs)
+    rel = ProfileRelation.new("profiles").where(author_id: @id)
+    rel.association_owner!(self, "profile", false)
+    rel.association_inverse!("author")
+    rel.made__assoc(attrs)
+  end
+
+  def build_profile(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "build")
+
+  def create_profile(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "create")
+
+  def create_profile!(attrs = {}, &blk) = make_profile__assoc(attrs, blk, "create!")
+
+  def make_profile__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
+    old = self.profile
+    record = new_profile__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    replace_one__assoc("profile", old, record, false)
+    profile_preload!(record)
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_profile
+    reset_profile
+    self.profile
+  end
+
+  def reset_profile
+    @profile_loaded = false
+    @profile_record = nil
+    nil
   end
 
   def profile_preload!(found)
     @profile_record = found
     @profile_loaded = true
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "profile" then @profile_loaded ? @profile_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "profile" then profile_preload!(record) if record.nil? || record.is_a?(Profile)
+    end
     nil
   end
 
@@ -424,13 +504,17 @@ class Author < Cybertrain::Model
 
   def post_ids = self.posts.ids
 
-  def collection_delete__assoc(name, id)
+  def posts=(records)
+    self.posts.replace(records)
+  end
+
+  def post_ids=(value)
+    self.posts.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "posts"
-      PostRelation.new("posts").where(author_id: @id).where(id: id).update_all(author_id: nil)
-      @posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "posts" then @posts_preloaded = nil
     end
     nil
   end
