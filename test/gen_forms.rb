@@ -20,7 +20,7 @@ def with_app(files)
 end
 
 def forms_in(dir)
-  Cybertrain::Gen::FormsEmitter.read_forms(dir, Cybertrain::Gen::ConcernScan.scan_dir("#{dir}/app/models"), Array.new(0) { "" })
+  Cybertrain::Gen::FormsEmitter.read_forms(dir, Cybertrain::Gen::FormScan.concerns(dir), Array.new(0) { "" })
 end
 
 # The names of the forms.
@@ -77,7 +77,7 @@ test "the checked-in gen/ files match the emitter (fixture stale otherwise)" do
   assert_equal File.read("#{FORMS_FIXTURE}/gen/concerns.rb"), Cybertrain::Gen::Runner.concerns_source(FORMS_FIXTURE)
   sources = Cybertrain::Gen::LiftedFiles.sources(Array.new(0) { Cybertrain::Gen::ControllerInfo.new("", "") },
                                                  forms.map { |form| form.form_info })
-  copies = Cybertrain::Gen::LiftedFiles.copies_by_path(sources, Cybertrain::Gen::ConcernScan.scan_dir("#{FORMS_FIXTURE}/app/models"))
+  copies = Cybertrain::Gen::LiftedFiles.copies_by_path(sources, Cybertrain::Gen::FormScan.concerns(FORMS_FIXTURE))
   assert_equal %w[gen/lifted/forms/fo_checkout.rb gen/lifted/forms/fo_listed.rb gen/lifted/models/fo_rules.rb], copies.keys.sort
   copies.each { |path, source| assert_equal File.read("#{FORMS_FIXTURE}/#{path}"), source }
 end
@@ -152,6 +152,82 @@ test "a form object in a folder that gen does not read" do
   end
 end
 
+BELOW = "class Below < Signup\n  validates :email, presence: true\nend\n"
+
+# What gen warns of.
+def warned(files)
+  out = Array.new(0) { "" }
+  with_app(files) { |dir| Cybertrain::Gen::FormScan.elsewhere(dir).each { |line| out << line.delete_prefix("#{dir}/") } }
+  out
+end
+
+test "a class below a form object in a folder that gen does not read" do
+  form = { "app/forms/signup.rb" => SIGNUP }
+  text = "gen makes a form object of a class below another one in app/forms or app/models alone"
+  %w[app/jobs/below.rb app/helpers/below.rb app/controllers/below.rb db/seeds.rb lib/tasks/below.rake].each do |path|
+    assert_includes refusal(form.merge({ path => BELOW })), "#{path}:1: #{text}, and the rules of Below would not run"
+  end
+  inner = "class XController < Cybertrain::Controller\n  class Inner < Signup\n    validates :email, presence: true\n  end\nend\n"
+  assert_includes refusal(form.merge({ "app/controllers/x_controller.rb" => inner })), "app/controllers/x_controller.rb:2: #{text}"
+  required = form.merge({ "app/services/below.rb" => BELOW, "config/app.rb" => "require_relative \"../app/services/below\"\n" })
+  assert_includes refusal(required), "app/services/below.rb:1: #{text}"
+  # Nothing that gen reads loads it: a warning, and so is a test's.
+  %w[app/services/below.rb test/below_test.rb].each do |path|
+    lines = warned(form.merge({ path => BELOW }))
+    assert_equal 1, lines.size
+    assert_includes lines[0].to_s, "#{path}:1: #{text}"
+  end
+  # Two steps below, through a class of the same folder.
+  again = form.merge({ "app/services/below.rb" => BELOW, "app/services/lower.rb" => "class Lower < Below\nend\n" })
+  assert_equal 2, warned(again).size
+  # Another class of the name, and one that is no form's.
+  others = { "app/jobs/a.rb" => "module Other\n  class Signup\n  end\n\n  class Below < Signup\n  end\nend\n",
+             "app/jobs/b.rb" => "class Tool < Struct\nend\n" }
+  assert_equal "", refusal(form.merge(others))
+  assert_equal [], warned(form.merge(others))
+end
+
+test "Class.new of a form object" do
+  form = { "app/forms/signup.rb" => SIGNUP }
+  made = "class Tool\n  Quick = Class.new(Signup) do\n    validates :email, presence: true\n  end\nend\n"
+  assert_includes refusal(form.merge({ "app/forms/tool.rb" => made })), "app/forms/tool.rb:2: gen makes no form object of Class.new(Signup)"
+  assert_includes refusal(form.merge({ "app/jobs/tool.rb" => made })), "app/jobs/tool.rb:2: gen makes no form object of"
+  assert_equal 1, warned(form.merge({ "app/services/tool.rb" => made })).size
+  assert_equal "", refusal(form.merge({ "app/forms/tool.rb" => "class Tool\n  Gone = Class.new(StandardError)\nend\n" }))
+end
+
+test "the concerns of app/forms are read as those of app/models" do
+  named = "module Named\n  extend ActiveSupport::Concern\n\n  included do\n    attr_accessor :nick\n" \
+          "    validates :nick, presence: true\n  end\nend\n"
+  files = { "app/forms/signup.rb" => SIGNUP.sub("  attr", "  include Named\n  attr"), "app/forms/concerns/named.rb" => named }
+  assert_includes emitted(files, "Signup"), "when :nick then self.nick = value"
+  with_app(files) do |dir|
+    assert_includes Cybertrain::Gen::Runner.concerns_source(dir), "class Signup\n  # Named"
+    assert_equal ["gen/concerns/forms/concerns/named.rb"], Cybertrain::Gen::Runner.concern_modules(dir).keys
+  end
+  source = manifest(files)
+  assert_includes source, "require_relative \"concerns/forms/concerns/named\"\n"
+  refute source.include?("../app/forms/concerns")
+end
+
+test "a form object in a module is loaded once" do
+  inner = "module Form\n  class Import\n    include ActiveModel::Model\n  end\nend\n"
+  %w[models forms].each do |folder|
+    source = manifest({ "app/#{folder}/form/import.rb" => inner })
+    assert_equal ["require_relative \"forms/form/import\"\n", "require_relative \"../app/#{folder}/form/import\"\n"],
+                 source.lines.select { |line| line.include?("import") }
+  end
+end
+
+test "gen leaves a file of gen/forms that it did not write" do
+  with_app({ "app/models/tool.rb" => PLAIN, "gen/forms/mine.rb" => "# mine\n", "gen/forms/old.rb" => "# Generated by `spin run gen` from x\n",
+             "config/routes.rb" => "Cybertrain::Routes.draw do\nend\n" }) do |dir|
+    assert_equal 0, Cybertrain::Gen::Runner.run(dir, [])
+    assert File.file?("#{dir}/gen/forms/mine.rb")
+    refute File.exist?("#{dir}/gen/forms/old.rb")
+  end
+end
+
 test "a whole run without a schema, its --check, and a form that is gone" do
   with_app({ "app/forms/signup.rb" => SIGNUP, "config/routes.rb" => "Cybertrain::Routes.draw do\nend\n" }) do |dir|
     assert_equal 0, Cybertrain::Gen::Runner.run(dir, [])
@@ -208,10 +284,44 @@ test "refused: names gen cannot read" do
   assert_includes refused("  %w[a b].each do |n|\n    define_method(n) { 1 }\n  end\n"), "4: gen cannot read the names define_method gets"
 end
 
+test "the names of a block of another class, and what is taken away" do
+  body = "  attr_accessor :a, :b, :c\n  Row = Struct.new(:l) do\n    def inner=(value)\n      self.l = value\n    end\n  end\n" \
+         "  undef_method :a=\n  private :b=\n  def d=(value); @d = value; end; def e=(value); @e = value; end\n" \
+         "  private def f=(value) = @f = value\n  public :f=\n"
+  source = emitted({ "app/forms/signup.rb" => "class Signup\n  include ActiveModel::Model\n#{body}end\n" }, "Signup")
+  written = source.scan(/then self\.(\w+) = value/).map { |found| found[0].to_s }
+  assert_equal %w[c d e f], written.sort
+end
+
+test "a splat in an option stays, and its constant may hold anything" do
+  body = "  MAX = 3\n  KINDS = %w[a b].freeze\n  attr_accessor :a\n  validates :a, length: { maximum: 2 *MAX }\n" \
+         "  validates :a,\n            inclusion: { in: [*KINDS], message: \"none of *KINDS\" }\n"
+  assert_equal "", refused(body)
+  source = "class Signup\n  include ActiveModel::Model\n#{body}end\n"
+  assert_equal source, Cybertrain::Gen::FormScan.with_names("app/forms/signup.rb", source)
+  names = "  KEYS = %i[a b].freeze\n  attr_accessor(\n    *KEYS, :c # *KEYS\n  )\n  validates *KEYS, :c, inclusion: { in: [*KEYS] }\n"
+  assert_equal "  KEYS = %i[a b].freeze\n  attr_accessor(\n    :a, :b, :c # *KEYS\n  )\n" \
+               "  validates :a, :b, :c, inclusion: { in: [*KEYS] }\n",
+               Cybertrain::Gen::FormScan.with_names("app/forms/signup.rb", names)
+end
+
+test "refused: attr_accessor in a block of one line" do
+  assert_includes refused("  KEYS = %i[a b].freeze\n  KEYS.each { |key| attr_accessor key }\n"),
+                  "4: gen cannot read the names attr_accessor gets here"
+end
+
 test "refused: a method or a variable of the validations, and an initialize without super" do
   assert_includes refused("  attr_reader :errors\n"), "3: errors belongs to the validations"
   assert_includes refused("  def initialize\n    @errors = []\n  end\n"), "4: a form object keeps its validation in this variable"
   assert_includes refused("  def self.model_name\n    1\n  end\n"), "3: a form object is named after its class"
+  assert_includes refused("  class << self\n    def model_name = ActiveModel::Name.new(self, nil, \"User\")\n  end\n"),
+                  "4: a form object is named after its class"
+  assert_includes refused("  class << self\n    def i18n_scope\n      :activerecord\n    end\n  end\n"),
+                  "4: the texts of a form object are under activemodel; leave i18n_scope out"
+  assert_includes refused("  def run_validations!\n    super\n  end\n"), "3: run_validations! belongs to the validations"
+  %w[read_attribute_for_validation(name) read_attribute(name) write_attribute(name,\ value)].each do |head|
+    assert_includes refused("  def #{head}\n    1\n  end\n"), "3: #{head[0, head.index("(").to_i]} belongs to the validations"
+  end
   assert_includes refused("  include ActiveModel::Attributes\n  attribute :a, :string\n  def initialize(a)\n    self.a = a\n  end\n"),
                   "5: initialize has to call super first"
 end
@@ -225,6 +335,9 @@ end
 test "refused: a file with two forms, a superclass that is none, one class in two folders" do
   two = "#{SIGNUP}class Other\n  include ActiveModel::Model\nend\n"
   assert_includes refusal({ "app/forms/signup.rb" => two }), "5: gen reads one form object a file"
+  nested = "class Admin\n  class Signup\n    include ActiveModel::Model\n  end\nend\n"
+  assert_equal "app/models/admin/signup.rb:2: gen reads no form object in the body of another class; write class " \
+               "Admin::Signup outside of it, as the file's one class", refusal({ "app/models/admin/signup.rb" => nested })
   under = "class Signup < Tool\n  include ActiveModel::Model\nend\n"
   assert_includes refusal({ "app/forms/signup.rb" => under, "app/models/tool.rb" => PLAIN }), "Tool is none"
   assert_equal "app/forms/signup.rb:1: Signup is a form object of app/models/signup.rb already; keep one of them",

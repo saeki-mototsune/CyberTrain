@@ -3,11 +3,15 @@ class FoListed
 
   KEYS = %i[title body].freeze
   FLAGS = ["open"].freeze
+  KINDS = %w[a b].freeze
 
   attr_accessor(:title, :body)
   attr_reader(:open)
 
+  attr_accessor :kind
+
   validates(:title, :body, presence: true)
+  validates :kind, inclusion: { in: [*KINDS, "c"], message: "is none of *KINDS" }, allow_nil: true
 
   def initialize(open: nil, **rest)
     @open = open

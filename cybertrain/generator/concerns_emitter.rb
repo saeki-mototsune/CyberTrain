@@ -235,7 +235,7 @@ module Cybertrain
       # Whether including the model concern adds callbacks, its own or those
       # of the concerns it includes.
       def self.places_callbacks?(concern, concern_infos)
-        return false unless ControllerScan.app_path(concern.concern_file).start_with?("app/models/")
+        return false unless ConcernScan.of_models?(ControllerScan.app_path(concern.concern_file))
 
         concerns = ConcernScan.expand([concern.concern_name], concern_infos)
         # Its `included` body may include others: read as text.

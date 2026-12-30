@@ -82,7 +82,7 @@ module Cybertrain
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :attribute_lines, :superclass, :class_line, :attachments, :rich_texts,
                   :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns,
-                  :constant_owners, :class_methods, :rule_calls
+                  :constant_owners, :class_methods, :rule_calls, :concern_views, :concern_writers, :concern_methods
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -121,6 +121,9 @@ module Cybertrain
         @rich_texts = AttachmentInfo.none
         @secure_passwords = SecurePasswordInfo.none
         @attr_writers = Array.new(0) { "" }
+        @concern_views = Array.new(0) { "" }
+        @concern_writers = Array.new(0) { "" }
+        @concern_methods = Array.new(0) { "" }
         @lift = ClosureLift.unchanged("")
         @model_base = ""
         @inherited_concerns = Array.new(0) { "" }
@@ -205,6 +208,15 @@ module Cybertrain
       def place(line, name)
         file = @merged_places["#{line}:#{name}"]
         "#{file.nil? ? @file : file}:#{line}"
+      end
+
+      # What a concern of the file gives it, as view_methods, attr_writers and
+      # all of its methods: concern_views, concern_writers, concern_methods.
+      def note_concern(part)
+        part.view_methods.each { |n| @concern_views << n unless @concern_views.include?(n) }
+        part.attr_writers.each { |n| @concern_writers << n unless @concern_writers.include?(n) }
+        part.callback_source.source_methods.each { |n| @concern_methods << n unless @concern_methods.include?(n) }
+        nil
       end
 
       def note_place(part, line, name)
@@ -1137,6 +1149,7 @@ module Cybertrain
         rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
         info.declares_rules! if rules
         rule_calls.each { |c| info.add_rule_call(c) }
+        parts.each { |x| info.note_concern(x) }
         parts.each { |x| info.take_declarations(x) }
         note_class_names(info, file, source, class_line, within, concerns)
         above.each { |name| info.inherited_concerns << name }
@@ -2697,7 +2710,7 @@ module Cybertrain
       # file, with the concerns of dir/concerns (and the module-only files
       # elsewhere under dir) that they include (`concerns`, as
       # ConcernScan.scan_dir reads them).
-      def self.scan_dir(dir, concerns = ConcernScan.scan_dir(dir))
+      def self.scan_dir(dir, concerns = concerns_for(dir))
         infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) }
         ModelLift.use_forms(form_paths(dir))
         bases = ModelBases.scan_dir(dir, concerns)
@@ -2721,6 +2734,13 @@ module Cybertrain
           infos[k] = again unless again.nil?
         end
         infos
+      end
+
+      # The concerns of dir, with those of app/forms beside an app/models.
+      def self.concerns_for(dir)
+        return ConcernScan.scan_dir(dir) unless dir.end_with?("/app/models")
+
+        FormScan.concerns(dir.delete_suffix("/app/models"))
       end
 
       # The files of the form objects of the application whose app/models is

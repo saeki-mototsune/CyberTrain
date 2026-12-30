@@ -16,13 +16,22 @@ ok   blocks: a message, a condition, validate, validates_each
 ok   custom validators, and with_options
 ok   callbacks run around the rules, and throw :abort stops them
 ok   names from a constant, and an initialize of the class
+ok   a splat in an option is no list of names
+ok   a writer that a class below makes private takes no value
+ok   a method that a class below makes private is no template's, and a rule above still reads it
+ok   an attribute declared again is listed once
+ok   a concern of app/forms
+ok   new(attributes: ...), to_model, to_partial_path and human_attribute_name(default:)
+ok   message: of errors.add
+ok   a class below a form that gen has not read says so
 ok   ActiveModel::Validations alone: new takes what the class says
 ok   a rule whose name gen could not read
 ok   a concern's attributes, rules and methods
 ok   a copy has attributes of its own
 ok   names and messages of a locale file, under activemodel
 ok   form_with has the form's values, and names them after its class
+ok   fields_for names the fields of address_attributes=, one for each object of a list
 ok   form_with shows the errors
 ok   a template reads the public methods
 ok   a controller answers with the form's errors
-27 tests, 152 assertions, 0 failures
+36 tests, 210 assertions, 0 failures

@@ -135,8 +135,9 @@ module Cybertrain
       # no schema.
       def models
         fact(:models, "app/models") do
-          infos = Gen::ModelScan.scan_dir("./app/models")
-          Gen::ConcernValidation.check_model_concerns(infos, Gen::ConcernScan.scan_dir("./app/models"))
+          concerns = Gen::FormScan.concerns(".")
+          infos = Gen::ModelScan.scan_dir("./app/models", concerns)
+          Gen::ConcernValidation.check_model_concerns(infos, concerns)
           known = Gen::ModelScan.class_names_in(["./app/validators", "./app/models"])
           next [] if schema.nil?
 

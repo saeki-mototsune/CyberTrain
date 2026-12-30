@@ -16,3 +16,12 @@ class FoMember
   validate :nick_is_short
   model_concern_insert_done
 end
+
+class FoStaff
+  # FoPhoned (include FoPhoned at app/forms/fo_staff.rb:4)
+  model_concern_insert_at(0)
+  attr_accessor :phone
+
+  validates :phone, length: { maximum: 5 }, allow_nil: true
+  model_concern_insert_done
+end

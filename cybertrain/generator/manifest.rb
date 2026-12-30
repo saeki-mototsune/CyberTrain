@@ -56,7 +56,7 @@ module Cybertrain
       # the scans of app/ answer, which Runner has.
       def self.emit_with_models(root, model_files, lifted = lifted_files(root),
                                 models = ModelScan.scan_dir("#{root}/app/models"),
-                                concerns_of_models = ConcernScan.scan_dir("#{root}/app/models"),
+                                concerns_of_models = FormScan.concerns(root),
                                 concerns_of_controllers = ConcernScan.scan_dir("#{root}/app/controllers"),
                                 forms = FormsEmitter.read_forms(root, concerns_of_models, model_names(model_files)))
         lines = []
@@ -106,7 +106,9 @@ module Cybertrain
         # app/forms once it has a form object, the other files first; then the
         # form objects, each after the one it inherits from.
         if FormScan.forms_folder?(root, forms.map { |form| form.form_file })
-          rb_files(root, "app/forms").each { |f| lines << "../#{f}" unless form_paths.include?(f) }
+          rb_files(root, "app/forms").each do |f|
+            lines << "../#{f}" unless form_paths.include?(f) || model_concerns.include?(f)
+          end
         end
         form_paths.each { |f| lines << app_line(f, lifted) }
         jobs = rb_files(root, "app/jobs")
@@ -181,10 +183,10 @@ module Cybertrain
       def self.lifted_files(root)
         controllers = "#{root}/app/controllers"
         models = "#{root}/app/models"
-        concerns = ConcernScan.scan_dir(models)
+        concerns = FormScan.concerns(root)
         infos = ModelScan.scan_dir(models, concerns)
         forms = FormsEmitter.read_forms(root, concerns, model_names(rb_files(root, "gen/models")))
-        infos = FormsEmitter.models_only(infos, forms) + forms.map { |form| form.form_info }
+        infos = FormsEmitter.declared(infos, forms)
         LiftedFiles.copied_paths(LiftedFiles.sources(ControllerScan.scan_dir(controllers), infos),
                                  ConcernScan.scan_dir(controllers) + concerns)
       end

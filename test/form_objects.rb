@@ -20,9 +20,14 @@ require_relative "fixtures/gen_forms/gen/forms/fo_listed"
 require_relative "fixtures/gen_forms/gen/forms/fo_member"
 require_relative "fixtures/gen_forms/gen/forms/fo_plain"
 require_relative "fixtures/gen_forms/gen/forms/fo_form/sub_import"
+require_relative "fixtures/gen_forms/gen/forms/fo_order"
+require_relative "fixtures/gen_forms/gen/forms/fo_staff"
+require_relative "fixtures/gen_forms/gen/forms/fo_guest"
+require_relative "fixtures/gen_forms/gen/forms/fo_lodger"
 require_relative "fixtures/gen_forms/app/validators/fo_odd_validator"
 require_relative "fixtures/gen_forms/app/validators/fo_pair_validator"
 require_relative "fixtures/gen_forms/gen/concerns/models/concerns/fo_named"
+require_relative "fixtures/gen_forms/gen/concerns/forms/concerns/fo_phoned"
 require_relative "fixtures/gen_forms/app/models/fo_form/import"
 require_relative "fixtures/gen_forms/gen/lifted/models/fo_rules"
 require_relative "fixtures/gen_forms/app/models/fo_types"
@@ -33,6 +38,10 @@ require_relative "fixtures/gen_forms/gen/lifted/forms/fo_listed"
 require_relative "fixtures/gen_forms/app/forms/fo_member"
 require_relative "fixtures/gen_forms/app/forms/fo_plain"
 require_relative "fixtures/gen_forms/app/models/fo_form/sub_import"
+require_relative "fixtures/gen_forms/app/forms/fo_order"
+require_relative "fixtures/gen_forms/app/forms/fo_staff"
+require_relative "fixtures/gen_forms/app/forms/fo_guest"
+require_relative "fixtures/gen_forms/app/forms/fo_lodger"
 require_relative "fixtures/gen_forms/gen/concerns"
 
 def messages(form, context = nil)
@@ -277,6 +286,96 @@ test "names from a constant, and an initialize of the class" do
                assert_raises(ActiveModel::UnknownAttributeError) { FoListed.new(zip: 1) }
 end
 
+test "a splat in an option is no list of names" do
+  assert_equal [], messages(FoListed.new(title: "t", body: "b", kind: "a"))
+  assert_equal ["Kind is none of *KINDS"], messages(FoListed.new(title: "t", body: "b", kind: "z"))
+end
+
+# "" for a value that is taken.
+def refused_name(form, name)
+  form.assign_attributes(name => "1")
+  ""
+rescue ActiveModel::UnknownAttributeError => e
+  e.message
+end
+
+test "a writer that a class below makes private takes no value" do
+  %i[role admin rank note age phone].each { |name| assert_equal "", refused_name(FoStaff.new, name) }
+  assert_equal "unknown attribute 'badge' for FoStaff.", refused_name(FoStaff.new, :badge)
+  # `private :admin=`, a definition below `private`, `undef_method`.
+  %i[admin role rank].each do |name|
+    assert_equal "unknown attribute '#{name}' for FoGuest.", refused_name(FoGuest.new, name)
+  end
+  %i[note age phone badge].each { |name| assert_equal "", refused_name(FoGuest.new, name) }
+  # The class below has them so too, but for what it shows again.
+  %i[admin rank inner].each do |name|
+    assert_equal "unknown attribute '#{name}' for FoLodger.", refused_name(FoLodger.new, name)
+  end
+  %i[note role].each { |name| assert_equal "", refused_name(FoLodger.new, name) }
+  assert_raises(ActiveModel::UnknownAttributeError) { FoGuest.new(admin: true) }
+end
+
+test "a method that a class below makes private is no template's, and a rule above still reads it" do
+  assert_equal "[1, 2]|n", view("<%= form.list %>|<%= form.note %>", FoStaff.new(note: "n"))
+  %w[list note].each do |name|
+    assert_includes assert_raises(StandardError) { view("<%= form.#{name} %>", FoGuest.new(note: "n")) },
+                    "undefined method '#{name}' for FoGuest"
+  end
+  field = "<%= form_with model: form, url: '/x' do |f| %><%= f.text_field :note %><% end %>"
+  assert_includes view(field, FoStaff.new(note: "n")), "value=\"n\""
+  assert !view(field, FoGuest.new(note: "n")).include?("value=\"n\"")
+  [FoGuest.new, FoLodger.new].each { |form| assert_equal ["Note can't be blank"], messages(form, :noted) }
+  assert_equal [], messages(FoLodger.new(note: "n"), :noted)
+end
+
+test "an attribute declared again is listed once" do
+  assert_equal %w[admin age expires], FoGuest.attribute_names
+  assert_equal 4, FoLodger.new.age
+end
+
+test "a concern of app/forms" do
+  assert_equal ["Phone is too long (maximum is 5 characters)"], messages(FoStaff.new(phone: "123456"))
+  assert_equal "tel:12", FoGuest.new(phone: "12").dial
+end
+
+test "new(attributes: ...), to_model, to_partial_path and human_attribute_name(default:)" do
+  form = FoForm::Import.new(attributes: { data: 1, kind: "a" })
+  assert_equal 1, form.data
+  assert_equal "a", form.kind
+  assert_raises(ActiveModel::UnknownAttributeError) { FoForm::Import.new(attributes: { zip: 1 }) }
+  assert form.to_model.equal?(form)
+  assert_equal "fo_form/imports/import", form.to_partial_path
+  assert_equal "Given", FoStaff.human_attribute_name(:role, default: "Given")
+  assert_equal "Role", FoStaff.human_attribute_name(:role, default: :nowhere)
+  assert_includes assert_raises(ArgumentError) { FoStaff.human_attribute_name(:role, count: 2) }, "not count:"
+end
+
+test "message: of errors.add" do
+  form = FoStaff.new
+  form.errors.add(:role, :blank, message: "is gone")
+  form.errors.add(:role, :too_long, message: "has %{count} of %{attribute}", count: 3)
+  form.errors.add(:role, :nowhere, message: :taken)
+  form.errors.add(:role, "as it is", message: "not this")
+  assert_equal ["is gone", "has 3 of Role", "has already been taken", "as it is"], form.errors[:role]
+  assert_includes assert_raises(ArgumentError) { form.errors.add(:role, :blank, message: 5) }, "message: of errors.add"
+  # A text of the locale files for that very attribute comes first.
+  I18n.install_dictionary(FormTexts.resolver, FormTexts.list_resolver)
+  form = FoForm::Import.new
+  form.errors.add(:kind, :inclusion, message: "other")
+  form.errors.add(:data, :inclusion, message: "other")
+  assert_equal ["Sort is no sort", "Data other"], form.errors.full_messages
+  I18n.install_dictionary(FormTexts.none, FormTexts.list_resolver)
+end
+
+# What gen refuses, or tells of, when it sees the class.
+class FoUnread < FoLate
+end
+
+test "a class below a form that gen has not read says so" do
+  assert_includes assert_raises(ArgumentError) { FoUnread.new(title: "t").valid? },
+                  "FoUnread is no form object that gen has read"
+end
+
 test "ActiveModel::Validations alone: new takes what the class says" do
   assert_equal ["X can't be blank"], messages(FoPlain.new)
   assert_equal [], messages(FoPlain.new(1))
@@ -341,6 +440,22 @@ test "form_with has the form's values, and names them after its class" do
   # A reader without a writer, and a method of the class.
   assert_includes view("<%= form_with model: form, url: '/x' do |f| %><%= f.text_field :label %><% end %>", FoRules.new),
                   "value=\"good\""
+end
+
+test "fields_for names the fields of address_attributes=, one for each object of a list" do
+  one = "<%= form_with model: form, url: '/x' do |f| %><%= f.fields_for :address do |a| %><%= a.text_field :title %>" \
+        "<% end %><% end %>"
+  assert_includes view(one, FoOrder.new(address_attributes: { title: "Street" })),
+                  "<input type=\"text\" name=\"fo_order[address_attributes][title]\" " \
+                  "id=\"fo_order_address_attributes_title\" value=\"Street\">"
+  assert !view(one, FoOrder.new).include?("address")
+  many = one.sub(":address", ":lines")
+  html = view(many, FoOrder.new(lines: [FoLate.new(title: "a"), FoLate.new(title: "b")]))
+  assert_includes html, "name=\"fo_order[lines_attributes][0][title]\" id=\"fo_order_lines_attributes_0_title\" value=\"a\""
+  assert_includes html, "name=\"fo_order[lines_attributes][1][title]\" id=\"fo_order_lines_attributes_1_title\" value=\"b\""
+  # Without the writer, the object given is named after the attribute.
+  assert_includes assert_raises(StandardError) { view(one.sub(":address", ":gone"), FoOrder.new) }, "undefined method 'gone'"
+  assert_includes view(one.sub(":address", ":nick"), FoMember.new), "name=\"fo_member[nick][title]\""
 end
 
 test "form_with shows the errors" do

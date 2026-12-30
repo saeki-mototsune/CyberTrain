@@ -210,7 +210,7 @@ module Cybertrain
 
       # Whether a method of the concern reads its class.
       def self.needs_class?(concern)
-        return false unless ControllerScan.app_path(concern.concern_file).start_with?("app/models/")
+        return false unless ConcernScan.of_models?(ControllerScan.app_path(concern.concern_file))
 
         source = concern.class_method_lines.join
         return false if concern.class_method_names.empty?

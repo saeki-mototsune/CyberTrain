@@ -7,6 +7,7 @@ class FoListed < Cybertrain::FormObject
     when :title then self.title
     when :body then self.body
     when :open then self.open
+    when :kind then self.kind
     else super
     end
   end
@@ -15,6 +16,7 @@ class FoListed < Cybertrain::FormObject
     case name
     when :title then self.title = value
     when :body then self.body = value
+    when :kind then self.kind = value
     else super
     end
     nil
@@ -25,13 +27,14 @@ class FoListed < Cybertrain::FormObject
     when :title then self.title
     when :body then self.body
     when :open then self.open
+    when :kind then self.kind
     else super
     end
   end
 
   def attribute_or_method?(name)
     case name
-    when :title, :body, :open then true
+    when :title, :body, :open, :kind then true
     else super
     end
   end

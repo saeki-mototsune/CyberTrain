@@ -299,14 +299,15 @@ module Cybertrain
       # `path`: looked up in the file's own class, then in the modules around
       # it; "" for none.
       def self.file_of(root, path, name)
-        around = path.delete_prefix("app/models/").delete_prefix("concerns/").delete_suffix(".rb").split("/")
+        around = path.delete_prefix("app/models/").delete_prefix("app/forms/").delete_prefix("concerns/").delete_suffix(".rb").split("/")
         around = Array.new(0) { "" } if name.start_with?("::")
         words = name.delete_prefix("::").split("::").map { |word| Inflector.underscore(word) }.join("/")
         return "" if words == ""
 
         loop do
           inner = (around + [words]).join("/")
-          ["app/models/concerns/#{inner}.rb", "app/models/#{inner}.rb"].each do |found|
+          ["app/models/concerns/#{inner}.rb", "app/models/#{inner}.rb", "app/forms/concerns/#{inner}.rb",
+           "app/forms/#{inner}.rb"].each do |found|
             return found if File.file?("#{root}#{found}")
           end
           return "" if around.empty?

@@ -189,14 +189,14 @@ module Cybertrain
         end
         outputs << ["gen/controllers.rb",
                     ControllersEmitter.emit_validated(validated_controllers, jobs_page, controller_concerns)]
-        model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        model_concerns = FormScan.concerns(root)
         FormScan.elsewhere(root).each { |line| puts "warning: #{line}" }
         infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
         # The form objects (docs/design.md D274), which are no models: what
         # follows about tables is not theirs.
         forms = FormsEmitter.read_forms(root, model_concerns, Runner.model_names)
+        declared = FormsEmitter.declared(infos, forms)
         infos = FormsEmitter.models_only(infos, forms)
-        declared = infos + forms.map { |form| form.form_info }
         ConcernValidation.check_model_concerns(declared, model_concerns)
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, declared, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
@@ -427,12 +427,14 @@ module Cybertrain
         stale
       end
 
-      # A gen/forms file whose form object is gone, and the directories that
-      # leaves empty; returns the stale count.
+      # A gen/forms file whose form object is gone (only gen's own, by their
+      # first line), and the directories that leaves empty; returns the stale
+      # count.
       def self.sweep_forms(root, form_files, check)
         stale = 0
         Manifest.rb_files(root, FormsEmitter::DIR).each do |f|
           next if form_files.include?(f + ".rb")
+          next unless File.read("#{root}/#{f}.rb").start_with?(FormsEmitter::HEADER)
 
           stale += remove_file(root, f + ".rb", check)
           remove_empty_dirs(root, File.dirname(f), FormsEmitter::DIR) unless check
@@ -547,10 +549,10 @@ module Cybertrain
       # one output.
       def self.concerns_source(root)
         ControllerScan.use_root(root)
-        model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        model_concerns = FormScan.concerns(root)
         infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
         forms = FormsEmitter.read_forms(root, model_concerns, Runner.model_names)
-        infos = FormsEmitter.models_only(infos, forms) + forms.map { |form| form.form_info }
+        infos = FormsEmitter.declared(infos, forms)
         ConcernValidation.check_model_concerns(infos, model_concerns)
         ConcernsEmitter.emit(ControllerScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/controllers"),
                              infos, model_concerns,
@@ -602,7 +604,7 @@ module Cybertrain
       # concern_files_of from root's own scans (see concerns_source).
       def self.concern_modules(root)
         ControllerScan.use_root(root)
-        concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/models"),
+        concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), FormScan.concerns(root),
                          Manifest.lifted_files(root))
       end
 

@@ -41,13 +41,16 @@ module Cybertrain
       end
 
       # What read_attribute answers.
-      def field_names = (attribute_names + virtual_names + @form_names.fields).uniq
+      def field_names = (attribute_names + virtual_names + @form_names.fields).uniq - @form_names.hidden_readers
 
       def reader_names = (field_names + @form_names.readers).uniq
 
-      def writer_names = (attribute_names + virtual_names + @form_names.writers).uniq
+      def writer_names = (attribute_names + virtual_names + @form_names.writers).uniq - @form_names.hidden_writers
 
-      def known_names = (reader_names + @form_names.form_methods).uniq
+      def known_names = (attribute_names + virtual_names + reader_names + @form_names.form_methods).uniq
+
+      # Whether it has the method, without a parameter, public or not.
+      def plain?(name) = known_names.include?(name) && (@form_names.plain?(name) || field_names.include?(name))
     end
 
     # Reads and checks the application's form objects (docs/design.md D274),
@@ -62,8 +65,12 @@ module Cybertrain
       # The methods of Cybertrain::FormObject that a rule or a condition may
       # name.
       BASE_METHODS = %w[errors persisted? to_key to_param valid? invalid? validation_context model_name].freeze
-      # Those that a class may not have: the framework calls them.
-      OWN = %w[errors model_name validation_context].freeze
+      # Those that a class may not have: the framework calls them, or Rails
+      # does, for an answer that CyberTrain would not ask for.
+      OWN = %w[errors model_name validation_context read_attribute write_attribute read_attribute_for_validation
+               run_validations!].freeze
+      # The methods of the class that Rails takes a form's name and texts from.
+      NAMES_IT = %w[model_name i18n_scope lookup_ancestors].freeze
       # The types of ActiveModel::Type, to FormCast's; "" for a value as it is
       # given.
       CASTS = {
@@ -101,21 +108,31 @@ module Cybertrain
         infos.reject { |info| forms.any? { |form| form.form_file.form_path == info.file } }
       end
 
+      # The infos of app/models and app/forms, the models' first.
+      def self.declared(infos, forms) = models_only(infos, forms) + forms.map { |form| form.form_info }
+
       # The classes that a rule may name as its validator.
       def self.class_names(root)
         ModelScan.class_names_in(["#{root}/app/validators", "#{root}/app/models", "#{root}/app/forms"])
       end
 
-      # What the concerns give the form, and the modules gen does not read.
+      # What the concerns give the form, and the modules gen does not read. A
+      # name that the class defines, or hides, itself is not a concern's.
       def self.add_concern_names(names, info)
         own = names.form_methods.dup
-        info.view_methods.each { |m| names.add_reader(m, true) unless own.include?(m) }
-        given = info.callback_source.source_methods
-        info.attr_writers.each do |w|
+        names.hidden_readers.each { |m| own << m }
+        names.hidden_writers.each { |w| own << "#{w}=" }
+        given = info.concern_methods
+        info.concern_views.each { |m| names.add_reader(m, true) unless own.include?(m) }
+        info.concern_writers.each do |w|
           names.add_field(w, true) if given.include?(w) && !own.include?(w)
           names.add_writer(w, true) unless own.include?("#{w}=")
         end
-        given.each { |m| names.note(m) }
+        given.each do |m|
+          bare = m.delete_suffix("=")
+          names.hide(m) if m.end_with?("=") && !own.include?(m) && !info.concern_writers.include?(bare)
+          names.note(m)
+        end
         others = info.includes.reject do |n|
           info.concern_names.include?(n) || FormScan::MARKERS.include?(n.delete_prefix("::").delete_prefix("ActiveModel::"))
         end
@@ -288,7 +305,7 @@ module Cybertrain
         OWN.each do |name|
           next unless form.form_names.form_methods.include?(name)
 
-          at = line_of(info, /(?:def\s+|:)#{name}\b/)
+          at = line_of(info, /(?:def\s+|:)#{Regexp.escape(name)}(?![\w?!])/)
           raise ModelScan::Error, "#{info.file}:#{at}: #{name} belongs to the validations of a form object; give yours " \
                                   "another name"
         end
@@ -297,11 +314,16 @@ module Cybertrain
           raise ModelScan::Error, "#{info.file}:#{at}: a form object keeps its validation in this variable; use errors, " \
                                   "or give yours another name"
         end
-        at = line_of(info, /\Adef\s+self\.(?:model_name|i18n_scope|lookup_ancestors)\b/)
-        return nil if at == info.class_line
+        name = NAMES_IT.find { |n| info.class_methods.include?(n) }.to_s
+        return nil if name.empty?
 
-        raise ModelScan::Error, "#{info.file}:#{at}: a form object is named after its class; leave the method out and " \
-                                "give form_with a scope: (form_with model: form, scope: :user, url: ...)"
+        at = line_of(info, /\bdef\s+(?:\w+\.)?#{name}\b/)
+        if name == "model_name"
+          raise ModelScan::Error, "#{info.file}:#{at}: a form object is named after its class; leave the method out and " \
+                                  "give form_with a scope: (form_with model: form, scope: :user, url: ...)"
+        end
+        raise ModelScan::Error, "#{info.file}:#{at}: the texts of a form object are under activemodel; leave #{name} out " \
+                                "and write them there (activemodel.errors.models.<form>)"
       end
 
       # The names that a rule, a condition or a callback calls.
@@ -420,7 +442,7 @@ module Cybertrain
         form.virtual_names.each { |n| src << "  attr_accessor :#{n}\n\n" }
         src << AttributesEmitter.default_methods(info.attribute_lines)
         src << attributes_of(form, forms)
-        src << read_methods(form)
+        src << read_methods(form, forms)
         src << conditions(info)
         src << ModelsEmitter.emit_custom_validations(ModelValidation.last_of_each(info.custom_validations),
                                                      Array.new(0) { "" }, ModelValidation.no_plans,
@@ -469,7 +491,7 @@ module Cybertrain
         src << "    attrs\n  end\n\n"
         names = "[#{decls.map { |a| "\"#{a.name}\"" }.join(", ")}]"
         names = "Array.new(0) { \"\" }" if decls.empty?
-        names = "super + #{names}" unless first
+        names = "(super + #{names}).uniq" unless first
         src << "  def self.attribute_names = #{names}\n\n"
         src << "  def attribute_names = self.class.attribute_names\n\n"
         src
@@ -488,20 +510,58 @@ module Cybertrain
         "  def start_copy__form\n#{"    super\n" unless first}#{lines}    nil\n  end\n\n"
       end
 
-      def self.read_methods(form)
+      # A name that this class hides and a form above it shows gets a line of
+      # its own: `super` would answer it.
+      def self.read_methods(form, forms)
+        above = forms[0, forms.size - 1].to_a
         src = +""
         src << table("read_attribute(name)", form.field_names.map { |n| "when :#{n} then self.#{n}" }, false)
         given = form.writer_names.map { |n| "when :#{n} then self.#{n} = value" }
+        hidden = form.form_names.hidden_writers.select { |n| above.any? { |f| f.writer_names.include?(n) } }
+        given << "when #{symbols(hidden)} then refuse_name__form(name)" unless hidden.empty?
         src << table("write_attribute(name, value)", given, true)
-        readers = form.reader_names
-        src << table("call_view_method(name)", readers.map { |n| "when :#{n} then self.#{n}" }, false)
-        unless readers.empty?
-          listed = readers.map { |n| ":#{n}" }.join(", ")
-          src << table("attribute_or_method?(name)", ["when #{listed} then true"], false)
+        readers = shown_readers(form, above)
+        arms = readers.map { |n| "when :#{n} then self.#{n}" }
+        known = readers.empty? ? Array.new(0) { "" } : ["when #{symbols(readers)} then true"]
+        hidden = hidden_readers(form, above)
+        unless hidden.empty?
+          arms << "when #{symbols(hidden)} then nil"
+          known << "when #{symbols(hidden)} then false"
         end
+        src << table("call_view_method(name)", arms, false)
+        src << table("attribute_or_method?(name)", known, false)
         src << "\n  def key_values__form = self.id.nil? ? nil : [self.id]\n" if readers.include?("id")
+        src << nested_methods(form, readers)
         src
       end
+
+      def self.symbols(names) = names.map { |n| ":#{n}" }.join(", ")
+
+      # The public readers, and those of a form above that this one makes
+      # public.
+      def self.shown_readers(form, above)
+        shown = form.form_names.shown_names.select { |n| above.any? { |f| f.plain?(n) } }
+        (form.reader_names + shown).uniq
+      end
+
+      def self.hidden_readers(form, above)
+        form.form_names.hidden_readers.select { |n| above.any? { |f| f.reader_names.include?(n) } }
+      end
+
+      # `f.fields_for :address` of a class with `address_attributes=` names its
+      # fields after that writer, as Rails does.
+      def self.nested_methods(form, readers)
+        names = form.writer_names.select { |n| n.end_with?("_attributes") }.map { |n| n.delete_suffix("_attributes") }
+        return "" if names.empty?
+
+        listed = names.map { |n| "\"#{n}\"" }.join(", ")
+        src = table("nested_kind__nested(name)", ["when #{listed} then #{NESTED}"], false)
+        arms = names.select { |n| readers.include?(n) }.map { |n| "when \"#{n}\" then self.#{n}" }
+        "#{src}#{table("nested_records__nested(name)", arms, false)}"
+      end
+
+      # What nested_kind__nested answers of a form object.
+      NESTED = 3
 
       def self.table(head, arms, answers_nil)
         return "" if arms.empty?
@@ -521,6 +581,7 @@ module Cybertrain
         fields = Array.new(0) { "" }
         known = Array.new(0) { "" }
         forms.each do |f|
+          f.form_names.hidden_readers.each { |n| fields.delete(n) }
           f.field_names.each { |n| fields << n }
           f.known_names.each { |n| known << n }
         end
@@ -533,6 +594,11 @@ module Cybertrain
           next if read.include?(c.rule_method) || fields.include?(c.rule_method)
 
           read << c.rule_method if c.rule_use == :attribute || known.include?(c.rule_method)
+        end
+        # The rules of a form above read what this one hides, as Rails does.
+        above = forms[0, forms.size - 1].to_a
+        hidden_readers(form, above).each do |n|
+          read << n unless read.include?(n) || form.form_names.gone_names.include?(n)
         end
         src << table("validated_value__rule(name)", read.map { |n| "when :#{n} then self.#{n}" }, false)
         src
