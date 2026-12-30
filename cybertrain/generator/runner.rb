@@ -17,6 +17,7 @@ require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
+require "cybertrain/generator/forms_emitter"
 require "cybertrain/generator/migrations_emitter"
 require "cybertrain/generator/environments_emitter"
 require "cybertrain/generator/views_emitter"
@@ -69,6 +70,8 @@ module Cybertrain
     # While the rewrite refuses a test file, gen/tests.rb is the refused
     # program (path:line), no copy is written and none is swept; gen still
     # succeeds.
+    # gen/forms/** holds the generated half of each form object (FormsEmitter);
+    # one whose class is gone is removed.
     # gen/tasks/** holds each lib/tasks/*.rake rewritten (TaskScan, D141); a
     # copy whose .rake file is gone is removed. A .rake file gen cannot read
     # stops it (TaskScan::Error, with the file and line) before anything is
@@ -187,9 +190,15 @@ module Cybertrain
         outputs << ["gen/controllers.rb",
                     ControllersEmitter.emit_validated(validated_controllers, jobs_page, controller_concerns)]
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        FormScan.elsewhere(root).each { |line| puts "warning: #{line}" }
         infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
-        ConcernValidation.check_model_concerns(infos, model_concerns)
-        outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns,
+        # The form objects (docs/design.md D274), which are no models: what
+        # follows about tables is not theirs.
+        forms = FormsEmitter.read_forms(root, model_concerns, Runner.model_names)
+        infos = FormsEmitter.models_only(infos, forms)
+        declared = infos + forms.map { |form| form.form_info }
+        ConcernValidation.check_model_concerns(declared, model_concerns)
+        outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, declared, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
         outputs << ["gen/views.rb", views]
         recalls = RoutesEmitter.named_routes(Cybertrain::Routes.specs).any? { |spec| spec.recalls? }
@@ -207,7 +216,12 @@ module Cybertrain
         end
         concern_files = Array.new(0) { "" }
         concerns = controller_concerns + model_concerns
-        loaded = LiftedFiles.sources(controllers, infos)
+        form_files = Array.new(0) { "" }
+        FormsEmitter.outputs(root, forms).each do |rel, source|
+          outputs << [rel, source]
+          form_files << rel
+        end
+        loaded = LiftedFiles.sources(controllers, declared)
         lifted = LiftedFiles.copied_paths(loaded, concerns)
         LiftedFiles.check_requires(root, lifted, concerns)
         concern_files_of(controller_concerns, model_concerns, lifted).each do |rel, source|
@@ -277,9 +291,11 @@ module Cybertrain
         end
         stale += sweep_concerns(root, concern_files, check)
         stale += sweep_lifted(root, lifted_files, check)
+        stale += sweep_forms(root, form_files, check)
         stale += sweep_tasks(root, task_files, check)
         stale += sweep_test_copies(root, test_copies, test_problem, check)
         if schema.nil?
+          ModelValidation.check_validator_classes(forms.map { |form| form.form_info }, FormsEmitter.class_names(root))
           stale += add_extension_outputs(root, controllers, controller_concerns, no_models, outputs, check)
           outputs << ["gen/console.rb", ConsoleEmitter.emit(Array.new(0) { "" })]
           sync_assets(root, asset_files, check)
@@ -287,12 +303,12 @@ module Cybertrain
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           on_disk = Manifest.rb_files(root, "gen/models")
           stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted, infos, model_concerns,
-                                                                       controller_concerns), check)
+                                                                       controller_concerns, forms), check)
         else
           # Scan, then the semantic validation, then the emitter (D69): a
           # model that cannot be generated raises before anything is written.
-          ModelValidation.check_validator_classes(infos,
-                                                  ModelScan.class_names_in(["#{root}/app/validators", "#{root}/app/models"]))
+          ModelValidation.check_validator_classes(declared,
+                                                  FormsEmitter.class_names(root))
           validated = ModelValidation.validate_all(schema, infos, SchemaPlaces.in_app(root))
           stale += add_extension_outputs(root, controllers, controller_concerns, validated, outputs, check)
           if File.directory?("#{root}/test")
@@ -321,7 +337,7 @@ module Cybertrain
           # The manifest lists the models the schema calls for, not the
           # files on disk, so --check reports it stale alongside them.
           stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted, infos, model_concerns,
-                                                                       controller_concerns), check)
+                                                                       controller_concerns, forms), check)
         end
         stale > 0 ? 1 : 0
       end
@@ -401,6 +417,19 @@ module Cybertrain
 
           stale += remove_file(root, f + ".rb", check)
           remove_empty_dirs(root, File.dirname(f), LiftedFiles::DIR) unless check
+        end
+        stale
+      end
+
+      # A gen/forms file whose form object is gone, and the directories that
+      # leaves empty; returns the stale count.
+      def self.sweep_forms(root, form_files, check)
+        stale = 0
+        Manifest.rb_files(root, FormsEmitter::DIR).each do |f|
+          next if form_files.include?(f + ".rb")
+
+          stale += remove_file(root, f + ".rb", check)
+          remove_empty_dirs(root, File.dirname(f), FormsEmitter::DIR) unless check
         end
         stale
       end
@@ -500,6 +529,8 @@ module Cybertrain
         ControllerScan.use_root(root)
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
         infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
+        forms = FormsEmitter.read_forms(root, model_concerns, Runner.model_names)
+        infos = FormsEmitter.models_only(infos, forms) + forms.map { |form| form.form_info }
         ConcernValidation.check_model_concerns(infos, model_concerns)
         ConcernsEmitter.emit(ControllerScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/controllers"),
                              infos, model_concerns,

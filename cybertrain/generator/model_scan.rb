@@ -9,6 +9,7 @@ require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/current_scan"
 require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/declaration_lines"
+require "cybertrain/generator/form_scan"
 require "cybertrain/generator/model_lift"
 require "cybertrain/generator/rule_scan"
 require "cybertrain/generator/scope_scan"
@@ -131,7 +132,10 @@ module Cybertrain
         @constant_owners.delete("")
         @class_methods = Array.new(0) { "" }
         @rule_calls = RuleCall.none
+        @scope_keywords = Array.new(0) { "" }
       end
+
+      attr_reader :scope_keywords
 
       # What a rule calls by its name (RuleScan), once each.
       def add_rule_call(call)
@@ -303,6 +307,14 @@ module Cybertrain
           note_place(part, part.locking_line, part.locking_column)
           assign_locking_column(part.locking_column, part.locking_line)
         end
+        nil
+      end
+
+      # The name with the modules around the class, which a form object's file
+      # may have (FormScan), and the keyword each of them is opened with.
+      def full_class_name(name, keywords)
+        @class_name = name
+        @scope_keywords = keywords
         nil
       end
 
@@ -2687,6 +2699,7 @@ module Cybertrain
       # ConcernScan.scan_dir reads them).
       def self.scan_dir(dir, concerns = ConcernScan.scan_dir(dir))
         infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) }
+        ModelLift.use_forms(form_paths(dir))
         bases = ModelBases.scan_dir(dir, concerns)
         Dir.glob(dir + "/*.rb").sort.each do |path|
           info = bases.find { |b| b.file == path }
@@ -2708,6 +2721,16 @@ module Cybertrain
           infos[k] = again unless again.nil?
         end
         infos
+      end
+
+      # The files of the form objects of the application whose app/models is
+      # dir.
+      def self.form_paths(dir)
+        return Array.new(0) { "" } unless dir.end_with?("/app/models")
+
+        FormScan.find(dir.delete_suffix("/app/models")).map { |form| form.form_path }
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # Raises Error for a model with declarations in a directory under dir:

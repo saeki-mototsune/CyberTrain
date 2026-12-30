@@ -1,0 +1,44 @@
+ok   the checked-in gen/ files match the emitter (fixture stale otherwise)
+ok   a class with one of the modules is a form object, in app/models and app/forms
+ok   a class under a form is one, and comes after it
+ok   the scopes around a form are opened as the application opens them
+ok   gen/app.rb: the base, the generated files, the others of app/forms, the forms
+ok   app/forms without a form object stays as it was, and so does an application with its own ActiveModel
+ok   a form object in a folder that gen does not read
+wrote gen/routes.rb
+wrote gen/assets.rb
+wrote gen/locales.rb
+wrote gen/controllers.rb
+wrote gen/concerns.rb
+wrote gen/views.rb
+wrote gen/helpers.rb
+wrote gen/components.rb
+wrote gen/jobs.rb
+wrote gen/forms/signup.rb
+wrote gen/console.rb
+wrote gen/public.rb
+wrote gen/app.rb
+stale: gen/forms/signup.rb
+removed gen/forms/signup.rb
+removed gen/forms/
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+ok   a whole run without a schema, its --check, and a form that is gone
+ok   refused: a macro that needs a table
+ok   refused: a line whose module the class has not, and a module CyberTrain has not
+ok   refused: a name no method has
+ok   refused: names gen cannot read
+ok   refused: a method or a variable of the validations, and an initialize without super
+ok   refused: a type and a name of attribute
+ok   refused: a file with two forms, a superclass that is none, one class in two folders
+15 tests, 93 assertions, 0 failures
