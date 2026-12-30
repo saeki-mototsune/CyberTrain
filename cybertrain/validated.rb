@@ -400,6 +400,20 @@ module Cybertrain
     # @api private
     def validated_value__rule(name) = read_attribute(name)
 
+    # The text of `%{value}` in what `errors.add` is given: the value of the
+    # record's public method of that name.
+    # @raise [NoMethodError] for a name the record does not have, as in Rails
+    # @api private
+    def added_value__errors(name)
+      return "" if name == :base
+      unless attribute_or_method?(name)
+        raise NoMethodError, "undefined method '#{name}' for an instance of #{model_name}"
+      end
+
+      value = validated_value__rule(name)
+      Cast.str(value.nil? ? call_view_method(name) : value)
+    end
+
     # Whether a rule takes that value for blank, and its length; gen's
     # answer for an attachment and a rich text.
     # @api private
@@ -479,7 +493,7 @@ module Cybertrain
 
       # The dictionary key full_messages and the validators look names
       # and messages up by ("post", "admin/post").
-      e = Errors.new(Inflector.underscore(model_name))
+      e = Errors.new(Inflector.underscore(model_name), self)
       @errors = e
       e
     end

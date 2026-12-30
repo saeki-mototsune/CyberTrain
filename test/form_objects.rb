@@ -358,6 +358,12 @@ test "message: of errors.add" do
   form.errors.add(:role, "as it is", message: "not this")
   assert_equal ["is gone", "has 3 of Role", "has already been taken", "as it is"], form.errors[:role]
   assert_includes assert_raises(ArgumentError) { form.errors.add(:role, :blank, message: 5) }, "message: of errors.add"
+  form = FoStaff.new
+  form.role = "cook"
+  form.errors.add(:role, message: "is required")
+  form.errors.add(:role, :inclusion, message: "%{value} is none")
+  assert_equal ["Role is required", "Role cook is none"], form.errors.full_messages
+  assert_includes assert_raises(NoMethodError) { form.errors.add(:nowhere, message: "%{value}") }, "nowhere"
   # A text of the locale files for that very attribute comes first.
   I18n.install_dictionary(FormTexts.resolver, FormTexts.list_resolver)
   form = FoForm::Import.new

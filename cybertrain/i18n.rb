@@ -703,6 +703,13 @@ module I18n
   #   asked to (the text names the most specific key)
   # @api public
   def self.error_message(model_key, attr, type, options = {}, value = nil)
+    text = I18n.error_template(model_key, attr, type, options)
+    I18n.fill_error(text, I18n.key_text(model_key), I18n.key_text(attr), I18n.interpolation_vars(options), value)
+  end
+
+  # The text of error_message before its `%{...}` are filled.
+  # @api private
+  def self.error_template(model_key, attr, type, options)
     mk = I18n.key_text(model_key)
     a = I18n.key_text(attr)
     ty = I18n.key_text(type)
@@ -721,9 +728,6 @@ module I18n
       keys << "errors.attributes.#{a}.#{ty}"
       keys << "errors.messages.#{ty}"
     end
-    # A Hash of its own, never @no_vars: the human names and the value are
-    # written into it below.
-    vars = I18n.interpolation_vars(options)
     count = options[:count]
     counted = count.is_a?(Integer)
     n = counted ? count.to_i : 0
@@ -734,7 +738,7 @@ module I18n
     found = said if found.nil? && given.is_a?(String)
     return I18n.missing_answer(loc, keys[0]) if found.nil?
 
-    I18n.fill_error(found, mk, a, vars, value)
+    found
   end
 
   # The text of a rule's `message:` with its `%{...}` filled, as

@@ -213,6 +213,36 @@ test "message: of errors.add, and the one key that comes before it" do
   assert_equal ["of the attribute"], post.errors[:title]
 end
 
+test "errors.add with options and no type is :invalid" do
+  reset_i18n
+  post = Post.new({ title: "" })
+  post.errors.add(:title, message: "is required")
+  post.errors.add(:title, message: :taken)
+  post.errors.add(:body)
+  assert_equal ["Title is required", "Title has already been taken", "Body is invalid"], post.errors.full_messages
+  ModelLocales::TEXTS["en.activerecord.errors.models.post.attributes.slug.invalid"] = "is no slug, by %{by}"
+  post.errors.clear
+  post.errors.add(:slug, by: "hand")
+  assert_equal ["is no slug, by hand"], post.errors[:slug]
+end
+
+test "%{value} of errors.add is the record's" do
+  reset_i18n
+  post = Post.new({ title: "Ruby", rating: 4 })
+  post.errors.add(:title, :blank, message: "%{value} is a poor %{attribute}")
+  post.errors.add(:rating, message: "is not %{value}")
+  post.errors.add(:body, :blank, message: "was <%{value}>")
+  post.errors.add(:base, :blank, message: "All of <%{value}>")
+  post.errors.add(:rating, :blank, message: "%{value}", value: "given")
+  assert_equal ["Ruby is a poor Title"], post.errors[:title]
+  assert_equal ["is not 4", "given"], post.errors[:rating]
+  assert_equal ["was <>"], post.errors[:body]
+  assert_equal ["All of <>"], post.errors[:base]
+  ModelLocales::TEXTS["en.activerecord.errors.models.post.odd"] = "cannot be %{value}"
+  post.errors.add(:slug, :odd)
+  assert_equal ["cannot be hello"], post.errors[:slug]
+end
+
 test "the model-specific key wins" do
   reset_i18n
   texts = ModelLocales::TEXTS
