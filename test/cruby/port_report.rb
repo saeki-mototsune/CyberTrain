@@ -115,8 +115,7 @@ class PortReportTest < Cybertrain::Test::Case
       found = report["findings"].select { |entry| entry["rule"] == "ruby.rails_name" }
       assert_equal [["app/jobs/sync_job.rb", 3, "Rails.application.name"],
                     ["app/jobs/sync_job.rb", 4, "Rails.error.report"],
-                    ["app/jobs/sync_job.rb", 5, "Rails.root.join"],
-                    ["app/jobs/sync_job.rb", 8, "ActiveRecord::RecordNotUnique"]],
+                    ["app/jobs/sync_job.rb", 5, "Rails.root.join"]],
                    found.map { |entry| entry.values_at("path", "line", "text") }
       lines = report["findings"].map { |entry| entry.values_at("path", "line") }
       assert_equal found.size, found.count { |entry| lines.count(entry.values_at("path", "line")) == 1 }

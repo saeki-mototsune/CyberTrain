@@ -219,7 +219,7 @@ module Cybertrain
           framework = @facts[:framework_tables]
           say("#{count(@facts[:tables], "table")} of the application's own; #{framework.size} of Active Storage and " \
               "Action Text, which the framework reads itself.") unless framework.empty?
-          found = rows.select { |rule, _| rule.area == "database" && rule.id != "database.migration" }
+          found = rows.select { |rule, _| rule.area == "database" }
           say("", *found.map { |rule, hits| "- #{rule.found} (#{hits.size}): #{rule.write}." }) unless found.empty?
           say("", "Passwords keep working. Sessions, signed ids and mailed links do not: everyone",
               "signs in again.")

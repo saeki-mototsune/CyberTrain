@@ -30,12 +30,6 @@ counterpart. *Check*: a reader has to decide.
 Size: S = one line, M = a local rewrite, L = a decision or new code.
 **Silent** = no error if you forget it, but the answer differs.
 
-### Models and database
-
-| Found | Where | Write instead | Size |
-| --- | --- | --- | --- |
-| `ActiveRecord::Migration[8.1]` | db/migrate/20261124111326_create_articles.rb:1 | `Cybertrain::Migration::Base`, same file name: `cybertrain test` builds its database from the migrations. In a database taken over from Rails their versions do not run again | S |
-
 ### Routes and controllers
 
 | Found | Where | Write instead | Size |
@@ -85,11 +79,11 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-25 edits in 18 files: 20 S, 5 M, 0 L.
+24 edits in 17 files: 19 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 16 | 15 | 4 | 12 | 0 | 0 | 0 |  |
+| 1 | shared | 15 | 14 | 4 | 11 | 0 | 0 | 0 |  |
 | 2 | articles | 15 | 10 | 9 | 6 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.

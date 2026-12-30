@@ -584,17 +584,17 @@ FILES = {
         @post.destroy!
         @post.save!
         @post.archive!
-      rescue ActiveRecord::RecordNotFound #= record_not_found
+      rescue ActiveRecord::RecordNotFound
         head :not_found
-      rescue ActiveRecord::RecordNotUnique #= record_not_unique
+      rescue ActiveRecord::RecordNotUnique
         head :conflict
-      rescue ActiveRecord::RecordInvalid => error #= error_record
+      rescue ActiveRecord::RecordInvalid => error
         @post = error.record
       end
 
       def more_errors
         yield
-      rescue ActiveRecord::RecordInvalid => error #= record_invalid
+      rescue ActiveRecord::RecordInvalid => error
         error.message
       rescue ActionController::ParameterMissing
         head :bad_request
@@ -606,14 +606,17 @@ FILES = {
         head :bad_request
       rescue ActionController::UrlGenerationError #= http_error
         head :bad_request
-      rescue ActiveRecord::StatementInvalid #= database_error
+      rescue ActiveRecord::StatementInvalid
+        head :conflict
+      rescue ActiveRecord::QueryCanceled #= database_error
         head :conflict
       end
 
       def rails
-        ActiveRecord::Base.transaction { @post.save } #= transaction
+        ActiveRecord::Base.transaction { @post.save }
         ActiveSupport::TimeZone["Tokyo"] #= time_zone
-        ActiveModel::Type::Boolean.new #= rails_constant
+        ActiveModel::Type::Boolean.new
+        ActiveRecord::Base.connection #= rails_constant
         Stripe::Charge.create #= gem_constant
         PaperTrail.request #= gem_constant
         Post::Gone.new

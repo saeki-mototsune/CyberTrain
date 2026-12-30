@@ -1,6 +1,8 @@
 require "cybertrain/test"
 require "cybertrain/cli/port/scan/models"
 require "cybertrain/generator"
+require "cybertrain/generator/runner"
+require "cybertrain/migration/rails"
 require "cybertrain/schema"
 require_relative "support/port_marks"
 
@@ -273,6 +275,192 @@ test "a concern's inverse_of: is judged for the models that include it" do
     Agreement.reported(files.merge("app/models/concerns/noted.rb" => concern.sub("KEY", name)))
   end
   assert_equal [[], ["app/models/concerns/noted.rb:4 models.association_option"]], found
+end
+
+# A form object: a line of its body, with its rule when gen refuses it.
+module FormAgreement
+  LINES = <<~'RUBY'.lines(chomp: true).freeze
+    validates :a, presence: true, length: { maximum: 9 }, if: :a?
+    validates :a, inclusion: { in: %w[b c] }
+    validate :fits
+    validates_each(:a) { |form, name, value| form.errors.add(name, "x") if value }
+    before_validation :fits
+    attribute :b, :integer, default: 1
+    attribute :b, :decimal
+    attribute :b
+    attribute :b, :date
+    attr_accessor :c, :d
+    KEYS = %i[c d].freeze\n  attr_accessor(*KEYS)
+    def persisted? = true
+    def to_param = "x"
+    def c=(value)\n    @c = value\n  end
+    attribute :b, :json #> models.active_model
+    attribute :b, :text #> models.active_model
+    attribute :b, KIND #> models.active_model
+    include ActiveModel::Dirty #> models.active_model
+    include ActiveModel::Serialization #> models.active_model
+    include ActiveModel::Conversion #> models.active_model
+    extend ActiveModel::Naming #> models.active_model
+    before_save :fits #> models.active_model
+    after_commit :fits #> models.active_model
+    has_many :comments #> models.active_model
+    belongs_to :user #> models.active_model
+    enum :a, { b: 0 } #> models.active_model
+    scope :b, -> { all } #> models.active_model
+    encrypts :a #> models.active_model
+    has_one_attached :b #> models.active_model
+    has_secure_password #> models.active_model
+    has_secure_token #> models.active_model
+    normalizes :a, with: -> { it.strip } #> models.active_model
+    alias_attribute :b, :a #> models.active_model
+    attr_readonly :a #> models.active_model
+    store_accessor :a, :b #> models.active_model
+    accepts_nested_attributes_for :b #> models.active_model
+    validates :a, uniqueness: true #> models.active_model
+    validates_uniqueness_of :a #> models.active_model
+    validates_associated :a #> models.active_model
+    def self.model_name = 1 #> models.active_model
+    def self.i18n_scope = :a #> models.active_model
+    class << self\n    def model_name = 1\n  end #> models.active_model
+    def errors = [] #> models.active_model
+    def run_validations! = true #> models.active_model
+    %w[c d].each { |name| define_method(name) { 1 } } #> models.active_model
+    validates :a, presence: true, if: "a?" #> models.validation_lambda
+  RUBY
+
+  BODY = "class Signup\n  include ActiveModel::Model\n  include ActiveModel::Attributes\n" \
+         "  include ActiveModel::Validations::Callbacks\n  attribute :a, :string\n  %s\n" \
+         "  def a? = true\n  def fits = true\nend\n".freeze
+
+  PLACES = [
+    [{ "app/forms/signup.rb" => "class Signup\n  include ActiveModel::Model\nend\n" }, []],
+    [{ "app/models/admin/signup.rb" => "module Admin\n  class Signup\n    include ActiveModel::API\n  end\nend\n" }, []],
+    [{ "app/forms/signup.rb" => "class Signup\n  include ActiveModel::Model\nend\n",
+       "app/forms/long.rb" => "class Long < Signup\nend\n" }, []],
+    [{ "app/helpers/signup.rb" => "class Signup\n  include ActiveModel::Model\nend\n" }, ["models.form_place"]],
+    [{ "app/forms/signup.rb" => "class Signup\n  include ActiveModel::Model\n  class Row\n" \
+                                "    include ActiveModel::Model\n  end\nend\n" }, ["models.form_place"]],
+    [{ "app/models/concerns/formed.rb" => "module Formed\n  extend ActiveSupport::Concern\n  included do\n" \
+                                          "    include ActiveModel::Model\n  end\nend\n" }, ["models.form_place"]],
+    [{ "app/models/post.rb" => "class Post < ApplicationRecord\n  include ActiveModel::Validations\nend\n" }, []]
+  ].freeze
+
+  def self.gen_reads?(files)
+    PortMarks.with_application(files) do |application|
+      Cybertrain::Gen::FormScan.elsewhere(application.root)
+      Cybertrain::Gen::FormsEmitter.read_forms(application.root, Cybertrain::Gen::FormScan.concerns(application.root), [])
+      true
+    rescue ArgumentError, Cybertrain::Gen::ModelScan::Error
+      false
+    end
+  end
+
+  def self.rules(files)
+    PortMarks.with_application(files) do |application|
+      Cybertrain::CLI::Port::ModelScan.new(application).run.map { |found| found.rule.id } -
+        %w[database.adapter_unknown models.unknown_constant]
+    end
+  end
+end
+
+test "a line of a form object that gen refuses is reported, and one it reads is not" do
+  FormAgreement::LINES.each do |form|
+    line, rule = form.gsub('\n', "\n").split(/ #> /)
+    files = { "app/forms/signup.rb" => format(FormAgreement::BODY, line) }
+    assert_equal [form, rule.nil?, [rule].compact],
+                 [form, FormAgreement.gen_reads?(files), FormAgreement.rules(files)]
+  end
+end
+
+test "a form object where gen reads none is reported, and one in its place is not" do
+  FormAgreement::PLACES.each do |files, rules|
+    assert_equal [files, rules.empty?, rules], [files, FormAgreement.gen_reads?(files), FormAgreement.rules(files)]
+  end
+end
+
+test "the report's lists of exceptions are the framework's" do
+  own = Cybertrain::CLI::Port::Constants::OWN.flat_map { |root, names| names.map { |name| "#{root}::#{name}" } }
+  assert_equal Cybertrain::RailsErrorNames::OWN.keys.sort, (own - ["ActiveModel::ForbiddenAttributesError"]).sort
+  missing = Cybertrain::CLI::Port::Constants::MISSING.map { |name| "ActiveRecord::#{name}" }
+  assert_equal Cybertrain::Gen::RailsErrors::MISSING.keys.grep(/\AActiveRecord/).sort, missing.sort
+  Cybertrain::Gen::RailsErrors::MISSING.each_key do |name|
+    assert_equal [name, "models.error_class"], [name, Cybertrain::CLI::Port::Constants.rule(name, [])]
+  end
+end
+
+# The steps of a Rails migration: a line of `change`, with its rule when
+# ActiveRecord::Migration refuses it.
+module MigrationAgreement
+  LINES = <<~'RUBY'.lines(chomp: true).freeze
+    create_table(:a) { |t| t.string :b, null: false, limit: 20; t.jsonb :c; t.references :d, foreign_key: true }
+    create_table(:a, id: :bigint) { |t| t.timestamptz :b }
+    create_table(:a, id: false) { |t| t.integer :b }
+    create_join_table :a, :b
+    change_table(:a) { |t| t.integer :b; t.remove :c, type: :string }
+    add_column :a, :b, :string, comment: "x"
+    add_column :a, :b, "bigint", default: 0
+    add_columns :a, :b, :c, type: :integer
+    add_index :a, :b, using: :btree, algorithm: :concurrently
+    add_index :a, %i[b c], unique: true, where: "b > 1"
+    rename_index :a, "x", "y"
+    add_timestamps :a, null: true
+    add_reference :a, :b, type: :bigint
+    add_foreign_key :a, :b, on_delete: :cascade
+    add_check_constraint :a, "b > 1", name: "c"
+    change_column_default :a, :b, from: 0, to: 1
+    drop_table(:a, id: :uuid) { |t| t.uuid :b }
+    safety_assured { remove_column :a, :b, :string }
+    reversible { |dir| dir.up { execute "SELECT 1" } }
+    enable_extension "citext" #> database.migration_step
+    create_view :a, version: 1 #> database.migration_step
+    select_value("SELECT 1") #> database.migration_step
+    add_column :a, :b, :uuid #> database.migration_step
+    add_column :a, :b, :string, array: true #> database.migration_step
+    add_index :a, :b, using: :gin #> database.migration_step
+    add_reference :a, :b, type: :uuid #> database.migration_step
+    create_table(:a) { |t| t.uuid :b } #> database.migration_step
+    create_table(:a) { |t| t.time :b } #> database.migration_step
+    create_table(:a, id: :uuid) { |t| t.string :b } #> database.migration_step
+    create_table(:a, primary_key: :b) { |t| t.string :c } #> database.migration_step
+    create_table(:a, id: false) { |t| t.string :b, primary_key: true } #> database.migration_step
+    Post.update_all(b: 1) #> database.migration_code
+    say Rails.env #> database.migration_code
+  RUBY
+
+  def self.source(line, name) = "class #{name} < ActiveRecord::Migration[7.1]\n  def change\n    #{line}\n  end\nend\n"
+
+  # Whether the migration's steps can be noted, without a database.
+  def self.runs?(line, name)
+    PortMarks.with_application("db/migrate/20260101000000_#{Cybertrain::Inflector.underscore(name)}.rb" =>
+                                 source(line, name)) do |application|
+      path = Dir["#{application.root}/db/migrate/*.rb"].first
+      eval(Cybertrain::Gen::RailsMigration.copy(application.root, path), TOPLEVEL_BINDING, path)
+      migration = Object.const_get(name).new
+      migration.attach__migration("1", nil, true)
+      migration.forward__migration
+      true
+    rescue ArgumentError, NameError, Cybertrain::Migration::Error
+      false
+    end
+  end
+
+  def self.rules(line)
+    PortMarks.with_application("db/migrate/20260101000000_a_step.rb" => source(line, "AStep")) do |application|
+      Cybertrain::CLI::Port::MigrationScan.new(application).run.map { |found| found.rule.id }
+    end
+  end
+end
+
+test "a step that ActiveRecord::Migration refuses is reported, and one it takes is not" do
+  MigrationAgreement::LINES.each_with_index do |form, at|
+    line, rule = form.split(/ #> /)
+    assert_equal [form, rule.nil?, [rule].compact],
+                 [form, MigrationAgreement.runs?(line, "AgreedStep#{at}"), MigrationAgreement.rules(line)]
+  end
+end
+
+test "the versions a migration may name are gen's" do
+  assert_equal Cybertrain::Gen::RailsMigration::VERSIONS.keys, Cybertrain::CLI::Port::MigrationScan::VERSIONS
 end
 
 Cybertrain::Test.run!

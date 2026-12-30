@@ -35,14 +35,22 @@ module Cybertrain
                write: "drop them: the framework sets SQLite's pragmas itself (WAL, `synchronous = NORMAL`)",
                doc: "docs/guide/how-it-works.md"
         define "database.migration", :rewrite, :S,
-               found: "`ActiveRecord::Migration[8.1]`",
-               write: "`Cybertrain::Migration::Base`, same file name: `cybertrain test` builds its database from " \
-                      "the migrations. In a database taken over from Rails their versions do not run again",
+               found: "a migration without the version of its Rails (`< ActiveRecord::Migration`), or with one that " \
+                      "is not from 4.2 to 8.2",
+               write: "the version of the Rails that made the file: `ActiveRecord::Migration[4.2]` where there was " \
+                      "none. The other migrations stay as they are",
                doc: models
         define "database.migration_step", :rewrite, :M,
-               found: "a migration step that is not offered (`change_table`, `create_join_table`, ...)",
-               write: "`add_column` and `add_index` for each, or `execute` with the SQL; for a join table " \
-                      "`create_table ..., id: false` with a `t.references` for each side",
+               found: "a step, a column type or an option of a migration that is not offered: `enable_extension`, " \
+                      "`create_view`, `t.uuid`, `t.time`, `array: true`, `using: :gin`, a primary key other than " \
+                      "an integer `id`, `select_value`",
+               write: "the message of `cybertrain db migrate` says what to write: `t.string` with `limit: 36` for a " \
+                      "uuid, `t.json` for an array, a plain index or none, `execute` with the SQL for the rest",
+               doc: models, marks: false
+        define "database.migration_code", :rewrite, :M,
+               found: "a migration that uses a model, `Rails` or another class of the application",
+               write: "drop the lines that only moved data, which a database taken over has behind it; " \
+                      "`execute` with the SQL for the others: `cybertrain db migrate` loads the migrations alone",
                doc: models, marks: false
         define "database.structure_sql", :rewrite, :S,
                found: "db/structure.sql",
@@ -153,10 +161,21 @@ module Cybertrain
                found: "an `include` of a module that a method makes (`include Search[:title]`)",
                write: "a concern, and a class method that names what differs",
                doc: associations
-        define "models.active_model", :unsupported, :M,
-               found: "`ActiveModel::Model`, `Validations` and others on a plain class",
-               write: "by hand: `attr_accessor`, `initialize`, and `valid?` with an Array of errors",
-               doc: "docs/guide/how-it-works.md"
+        define "models.active_model", :rewrite, :S,
+               found: "a line that a form object (`include ActiveModel::Model`, `Validations`, `Attributes`) does " \
+                      "not take: a declaration that needs a table, `normalizes`, `alias_attribute`, " \
+                      "`ActiveModel::Dirty` or `Serialization`, `model_name` or `i18n_scope` of its own, names " \
+                      "that are computed; a declaration in a class that is neither a model nor a form object",
+               write: "`cybertrain gen` says for each line what to write: a writer with `super(value.strip)` for " \
+                      "`normalizes`, `scope:` of `form_with` for `model_name`, `attr_accessor` with the names " \
+                      "written out",
+               doc: models
+        define "models.form_place", :rewrite, :S,
+               found: "a form object outside of app/forms and app/models, in the body of another class, below the " \
+                      "first of its file, or in a module that gives it `include ActiveModel::Model`",
+               write: "a file of its own in app/forms with the class's name, and the `include` in the class itself",
+               silent: "in a folder that nothing loads, gen only warns",
+               doc: models
         define "models.foreign_module", :check, :M,
                found: "an `include` or `extend` of a module that a gem or Rails defines",
                write: "gems do not load here: write out the methods the model uses",
@@ -446,20 +465,22 @@ module Cybertrain
                write: "an `after_commit` block of the model, or the work after the `transaction` call",
                doc: models
         define "models.transaction_option", :rewrite, :S,
-               found: "`transaction(isolation:)`, `joinable:`, `with_lock(\"...\")`",
-               write: "`immediate: true`, `durable: true` and `requires_new: true` are the options; `with_lock` " \
-                      "takes none",
+               found: "`transaction(joinable:)`, `with_lock(\"...\")`",
+               write: "`requires_new: true` and `isolation:` are Rails' options, `immediate: true` and " \
+                      "`durable: true` CyberTrain's; `with_lock` takes none",
                doc: models
         define "models.error_class", :rewrite, :S,
-               found: "an error class of Active Record",
-               write: "`Cybertrain::RecordNotFound`, `RecordInvalid`, `RecordNotDestroyed`, " \
-                      "`DeleteRestrictionError`, `SoleRecordExceeded`, " \
-                      "`StaleObjectError`, and `Cybertrain::DB::UniqueViolation`, `Rollback`, `Deadlock`",
+               found: "an exception of Active Record that nothing raises here (`QueryCanceled`, `ReadOnlyError`, " \
+                      "`ActiveModel::RangeError`)",
+               write: "`cybertrain gen` names what is raised in its place, such as `ActiveRecord::StatementTimeout` " \
+                      "for `QueryCanceled`; the other names are there",
                doc: models
         define "models.type_cast", :rewrite, :S,
-               found: "`ActiveModel::Type::Boolean.new.cast(value)`",
-               write: "`Cybertrain::Cast.bool(value)`, `Cast.int`, `Cast.time_or_nil`",
-               doc: "cybertrain/cast.rb"
+               found: "a class of `ActiveRecord::Type`, or one of `ActiveModel::Type` that is not there " \
+                      "(`BigInteger`, `Decimal`, `ImmutableString`)",
+               write: "`ActiveModel::Type::Boolean`, `Integer`, `Float`, `String`, `Date` or `DateTime`, without " \
+                      "options; `Cybertrain::Cast` for the rest",
+               doc: models
         define "models.dirty", :rewrite, :S,
                found: "`x_changed?(from:, to:)`, `x_will_change!`, `previously_new_record?`",
                write: "compare `x_was` and `x` (`x_change`, `saved_change_to_x`); `after_create` for a new record",

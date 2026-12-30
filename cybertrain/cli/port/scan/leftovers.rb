@@ -1,6 +1,7 @@
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/ruby"
 require "cybertrain/cli/port/scan/controllers"
+require "cybertrain/cli/port/scan/form_objects"
 
 module Cybertrain
   module CLI
@@ -78,7 +79,10 @@ module Cybertrain
           hit("ruby.rails_name", @path, node, phrase(node, around))
         end
 
-        def exists?(name) = DEFINED.include?(name) || name.match?(ControllerScan::OWN_ERRORS)
+        def exists?(name)
+          DEFINED.include?(name) || Constants.has?(name) || name.match?(ControllerScan::OWN_ERRORS) ||
+            name.match?(FormObjectScan::MARKER)
+        end
 
         def own?(name)
           parts = name.split("::")

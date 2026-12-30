@@ -1,4 +1,9 @@
 ok   a declaration that gen refuses is reported under its rule, and one it reads is not
 ok   an association that gen refuses for the model at its other end is reported too
 ok   a concern's inverse_of: is judged for the models that include it
-3 tests, 175 assertions, 0 failures
+ok   a line of a form object that gen refuses is reported, and one it reads is not
+ok   a form object where gen reads none is reported, and one in its place is not
+ok   the report's lists of exceptions are the framework's
+ok   a step that ActiveRecord::Migration refuses is reported, and one it takes is not
+ok   the versions a migration may name are gen's
+8 tests, 299 assertions, 0 failures

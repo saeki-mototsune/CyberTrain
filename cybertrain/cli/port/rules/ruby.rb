@@ -57,8 +57,7 @@ module Cybertrain
         define "ruby.rails_name", :check, :S,
                found: "a class of Rails that no other rule names",
                write: "it does not exist here. `Rails.env`, `Rails.logger` and `ActionController::Base` do, and " \
-                      "`Cybertrain.config` and `Cybertrain::RecordNotFound` answer the most common others; look " \
-                      "the rest up in the guides",
+                      "`Cybertrain.config` answers the most common other; look the rest up in the guides",
                doc: "docs/guide/migrating-from-rails.md"
         define "ruby.computed_send", :rewrite, :S,
                found: "`send` with a computed name",
