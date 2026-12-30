@@ -23,7 +23,7 @@ what to write instead.
 
 | Name | In Rails | Here | Explained in | Pinned by |
 | --- | --- | --- | --- | --- |
-| `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same, with `Cybertrain::DB::Rollback`; the block gets the connection; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
+| `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same; the block gets the connection; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
 | `DB.with` inside `DB.transaction` | n/a | uses the transaction's connection on the same thread, so a `save`, a `Job.enqueue`, a `Stream.broadcast` and a `Cache.write` in the block commit or roll back with it | D20, D74; [example](#sql-in-a-transaction) | test/db_transaction_api.rb, test/jobs.rb |
 | A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
 | `page(n)` | Kaminari and will_paginate answer a new relation | narrows the relation it is called on and answers a page object; `dup` first to keep the whole. `keyset_page` does the same | models guide, "Pagination"; D270; [example](#pages) | test/relation_chain_copies.rb |
@@ -55,6 +55,10 @@ what to write instead.
 | `protect_from_forgery` below a `before_action` | the check runs where the line stands, unless `prepend: true` | without a condition the check runs before the other callbacks wherever the line stands, so the ones above it never see the session of a request that failed it; with `if:` or `unless:` it runs where the line stands, and gen refuses `:null_session` and `:reset_session` there below a callback | configuration guide; D127; [example](#where-the-csrf-check-runs) | test/controller_declarations_rails.rb |
 | `before_action :x, only: []` | runs for no action | runs for every action, so that an empty list never leaves an action unguarded; on a skip, `only: []` skips nothing, as in Rails | requests guide, "Callbacks"; D127; [example](#an-empty-only) | test/controller_declarations_rails.rb |
 | An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D265; [example](#error-statuses) | test/controller_declarations_rails.rb |
+| `rescue ActiveRecord::StatementInvalid`, `rescue ActiveRecord::ConnectionFailed` | a failed statement; a connection lost during one | the first also takes every error of the connection, the second also one that could not be made | models guide, "Exceptions"; D274; [example](#database-errors) | test/rails_error_names.rb, test/db_error_classes.rb |
+| `RecordNotFound#id` | the value as `find` got it | an Integer or nil: nil for `find("abc")` and for several ids | models guide, "Exceptions"; D274; [example](#the-id-of-recordnotfound) | test/rails_error_names.rb |
+| A form object's `attribute :price, :decimal`, and its `model_name` | a BigDecimal; an `ActiveModel::Name` that the class may replace | a Float; no `model_name` on the class, and gen refuses one: `form_with` takes a `scope:` | models guide, "Form objects"; D274; [example](#form-objects) | test/form_objects.rb, test/gen_forms.rb |
+| An option of a Rails migration that is not kept (`comment:`, `algorithm:`, `length:`) | acts | listed at the end of `cybertrain db migrate`; one that would change the meaning (`array: true`, `using: :gin`) stops the migration | models guide, "Rails' migrations"; D274; [example](#options-of-a-migration) | test/rails_migrations.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D265; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `redirect_to url` | another host raises unless `config.action_controller` says otherwise; an option it does not know is dropped | another host always raises without `allow_other_host: true`, and so does text that is no address; an unknown option raises (`success:` needs `add_flash_types :success`); a record or an action goes into the Location as a path | requests guide, "`redirect_to`"; D271; [example](#redirects) | test/redirect_to.rb |
 | `render json: { user: user }` where the model has its own `to_json` and no `as_json`; `include: :user` where it has either | asks for `as_json` inside a Hash or a list, and for neither in an `include:`, so every column goes out | the model's own method is written there too, `as_json` before `to_json` | requests guide, "Answering"; D271; [example](#an-own-to_json) | test/render_json.rb |
@@ -110,10 +114,10 @@ order = Order.transaction do
   created
 end
 
-# CyberTrain: the exception's name; end the block with its value, never `return` or `break`
+# CyberTrain: the same; end the block with its value, never `return` or `break`
 order = Order.transaction do
   created = Order.create!(order_params)
-  raise Cybertrain::DB::Rollback unless created.payable?
+  raise ActiveRecord::Rollback unless created.payable?
   created
 end
 ```
@@ -516,6 +520,67 @@ before_action :check, only: []
 rescue_from ActionController::InvalidAuthenticityToken do
   head :unprocessable_entity
 end
+```
+
+### Database errors
+
+```ruby
+# Rails
+begin
+  Report.refresh
+rescue ActiveRecord::StatementInvalid => e
+  logger.error(e.message)              # the statement failed
+end
+
+# CyberTrain: take the errors of the connection first, if they need another answer
+begin
+  Report.refresh
+rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionFailed
+  raise
+rescue ActiveRecord::StatementInvalid => e
+  logger.error(e.message)
+end
+```
+
+### The id of RecordNotFound
+
+```ruby
+# Rails
+rescue ActiveRecord::RecordNotFound => e
+  render plain: "No article " + e.id, status: :not_found    # "abc", as it was asked for
+
+# CyberTrain: an Integer or nil; what was asked for is in the parameters
+rescue ActiveRecord::RecordNotFound
+  render plain: "No article #{params[:id]}", status: :not_found
+```
+
+### Form objects
+
+```ruby
+# Rails
+class SignupForm
+  include ActiveModel::Model
+
+  def self.model_name = ActiveModel::Name.new(self, nil, "User")
+end
+
+# CyberTrain: the class as it is, and the name in the template
+class SignupForm
+  include ActiveModel::Model
+end
+# <%= form_with model: @form, scope: :user, url: users_path do |f| %>
+```
+
+### Options of a migration
+
+```ruby
+# Rails, on PostgreSQL
+add_column :posts, :labels, :string, array: true
+add_index :posts, :title, algorithm: :concurrently
+
+# CyberTrain: `array: true` stops the migration; `algorithm:` is listed as having no effect
+add_column :posts, :labels, :json, default: []
+add_index :posts, :title
 ```
 
 ### JSON bodies

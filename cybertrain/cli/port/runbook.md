@@ -80,8 +80,7 @@ With SQLite, start from the database that was recorded:
 
 ```sh
 cp RAILS_APP/tmp/cybertrain_record/first/start.sqlite3 storage/development.sqlite3
-cp RAILS_APP/db/migrate/*.rb db/migrate/     # keep the file names
-# in each: `ActiveRecord::Migration[x.y]` becomes `Cybertrain::Migration::Base`
+cp RAILS_APP/db/migrate/*.rb db/migrate/     # keep the file names, and what is in them
 cybertrain db schema                         # writes db/schema.rb from the database
 ```
 
@@ -91,12 +90,16 @@ The migrations are needed although the database has their versions already:
 `cybertrain test` builds its database from them alone. What converts and what
 does not is in the models guide, "Taking over a database Rails created".
 
-Migrations that do more than create tables and add columns or indexes
-(`change_table`, `up_only`, models, gems) are not worth converting. Write one
-instead, from the statements that `sqlite3 storage/development.sqlite3 .schema`
-prints, without `sqlite_sequence`, `schema_migrations` and `ar_internal_metadata`,
-each in an `execute`. Give it the version of Rails' last migration, so that it
-does not run on the database that is taken over.
+Rails' migrations run as they are written, from `ActiveRecord::Migration[4.2]`
+to `[8.2]`. `cybertrain db migrate` stops at one with a step that is not there
+(a uuid column, an array, an extension, a view, a model of the application) and
+says what to write; the report lists them under `database.migration_step` and
+`database.migration_code`. Where only a few stop, change those lines. Where many
+do, write one migration instead of all of them, from the statements that `sqlite3
+storage/development.sqlite3 .schema` prints, without `sqlite_sequence`,
+`schema_migrations` and `ar_internal_metadata`, each in an `execute`. Give it the
+version of Rails' last migration, so that it does not run on the database that is
+taken over.
 
 With MySQL, restore the dump of step 1 into a database of its own and point
 `DATABASE_URL` at it. In a Rails application with
@@ -105,10 +108,8 @@ cybertrain-rails (this one is its `app/ctrain`), the database is shared:
 
 ### 4. What all resources share
 
-Port the resource `shared`: `ApplicationController`
-(keep the generated `rescue_from Cybertrain::RecordNotFound`, without which a
-missing record answers 500), `config/app.rb`, locales, the layout, stylesheets,
-JavaScript, `config/importmap.rb`, helpers. Copy images, stylesheets and
+Port the resource `shared`: `ApplicationController`, `config/app.rb`, locales,
+the layout, stylesheets, JavaScript, `config/importmap.rb`, helpers. Copy images, stylesheets and
 `public/` as they are. Port only what the first resources need of a large
 helper or `lib/`, and the rest with the resource that calls it. The end of its
 sheet names what no sheet has, such as `lib/tasks/*.rake`: a task becomes one of

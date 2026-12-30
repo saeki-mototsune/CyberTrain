@@ -88,17 +88,29 @@ PORT_DATABASE = {
     end
   RUBY
   "db/migrate/20260101000000_create_posts.rb" => <<~'RUBY',
-    class CreatePosts < ActiveRecord::Migration[8.1] #> database.migration
+    class CreatePosts < ActiveRecord::Migration[8.1]
       def change
         create_table :posts do |t|
           t.string :title
+          t.uuid :key #> database.migration_step
+          t.string :words, array: true #> database.migration_step
         end
-        change_table :posts do |t| #> database.migration_step
+        change_table :posts do |t|
           t.integer :views
         end
+        enable_extension "citext" #> database.migration_step
+        drop_table(:olds, id: :uuid) { |t| t.uuid :key }
+        reversible { |dir| dir.up { Post.update_all(views: 0) } } #> database.migration_code
         add_index :posts, :title
         execute "CREATE VIRTUAL TABLE post_index USING fts5(title)"
         execute "CREATE TRIGGER posts_ai AFTER INSERT ON posts BEGIN SELECT 1; END" #> database.trigger
+      end
+    end
+  RUBY
+  "db/migrate/20160101000000_create_users.rb" => <<~'RUBY',
+    class CreateUsers < ActiveRecord::Migration #> database.migration
+      def change
+        create_table(:users) { |t| t.string :name }
       end
     end
   RUBY
@@ -128,7 +140,7 @@ PORT_DATABASE = {
           rows.each { |row| create!(row) }
         end
         connection.raw_connection.transaction { nil } #> models.connection
-        transaction(isolation: :serializable) { nil } #> database.immediate models.transaction_option
+        transaction(isolation: :serializable) { nil } #> database.immediate
         transaction(requires_new: true) { nil } #> database.immediate
         current_transaction.after_commit { nil } #> models.transaction_hook
       end
@@ -376,8 +388,29 @@ PORT_DECLARATIONS = {
   RUBY
   "app/models/signup.rb" => <<~'RUBY',
     class Signup
-      include ActiveModel::Model #> models.active_model
+      include ActiveModel::Model
+      include ActiveModel::Attributes
+      include ActiveModel::Dirty #> models.active_model
       attr_accessor :name
+      attribute :age, :integer
+      normalizes :name, with: -> { it.strip } #> models.active_model
+      validates :name, presence: true
+
+      def self.model_name = ActiveModel::Name.new(self, nil, "User") #> models.active_model
+    end
+  RUBY
+  "app/forms/long_signup.rb" => <<~'RUBY',
+    class LongSignup < Signup
+      validates :age, presence: true
+
+      class Step #> models.form_place
+        include ActiveModel::Validations
+      end
+    end
+  RUBY
+  "app/services/importer.rb" => <<~'RUBY',
+    class Importer
+      include ActiveModel::Model #> models.form_place
     end
   RUBY
   "app/validators/name_validator.rb" => <<~'RUBY',
@@ -656,7 +689,9 @@ PORT_CODE = {
         association(:user) #> models.reflection
         Current.set(user: nil) { nil } #> models.current_set
         broadcast_append_to :posts #> models.broadcast
-      rescue ActiveRecord::RecordNotFound, ActiveRecord::SoleRecordExceeded #> models.error_class
+      rescue ActiveRecord::RecordNotFound, ActiveRecord::SoleRecordExceeded
+        nil
+      rescue ActiveRecord::QueryCanceled #> models.error_class
         nil
       end
 
@@ -672,7 +707,8 @@ PORT_CODE = {
       end
 
       def calls
-        ActiveModel::Type::Boolean.new.cast("1") #> models.type_cast
+        ActiveModel::Type::Boolean.new.cast("1")
+        ActiveModel::Type::Decimal.new.cast("1") #> models.type_cast
         BCrypt::Password.new("x") #> models.bcrypt
         Nokogiri::HTML("x") #> models.gem_class
         Stamps::Client.new #> models.unknown_constant

@@ -643,10 +643,9 @@ end
   `Cybertrain::StaleObjectError` a 409, a `Cybertrain::RecordInvalid` a 422, and
   what has no status of its own a 500. Only a failed CSRF token differs, with 403 for
   Rails' 422. An error that a handler raises itself answers the same way.
-- `rescue_from` takes a class's name as a String too. gen warns of a name it
-  finds no class for, since that line rescues nothing:
-  `"ActiveRecord::RecordNotFound"` is one, and is `Cybertrain::RecordNotFound`
-  here.
+- `rescue_from` takes Rails' names of the [exceptions](models.md#exceptions),
+  `ActiveRecord::RecordNotFound`, and a class's name as a String too. gen warns of
+  a String it finds no class for, since that line rescues nothing.
 - `logger` in a controller is `Cybertrain.logger`.
 
 ## Concerns and `helper_method`

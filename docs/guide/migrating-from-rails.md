@@ -334,9 +334,9 @@ stopped, not by copying the file under a running Rails: committed writes may
 still be in its `-wal` file. It writes
 `db/schema.rb` from the database, and the models are generated from it.
 `cybertrain test` builds its database from `db/migrate` alone, so copy Rails'
-migrations too, under the same file names, with `Cybertrain::Migration::Base`
-as their superclass: the database has their versions already, so none runs
-there again. What converts and
+migrations too, under the same file names. They run as they are written
+([Rails' migrations](models.md#rails-migrations)), and the database has their
+versions already, so none runs there again. What converts and
 what does not, join tables and non-integer keys among them, is in
 [Taking over a database Rails created](models.md#taking-over-a-database-rails-created).
 
@@ -484,6 +484,15 @@ end
   a `to_a` that is read twice, and call `page`, which narrows its relation,
   last. `has_secure_password` and `generates_token_for` stay as they are
   ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)).
+- Exceptions: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`,
+  `RecordNotUnique` and the others stay ([Exceptions](models.md#exceptions)). gen
+  names the line of one that nothing raises here.
+- Form objects: a class with `include ActiveModel::Model` stays as it is in
+  `app/forms` or `app/models`; move one that lives elsewhere there
+  ([Form objects](models.md#form-objects)).
+- Migrations: copy `db/migrate` as it is. A step that has no counterpart, such as
+  a uuid column or a model of the application, stops `cybertrain db migrate` with
+  what to write ([Rails' migrations](models.md#rails-migrations)).
 - Views: ERB is interpreted against a fixed set of methods, so a view calls
   the models' attributes and the helpers, not arbitrary Ruby; move logic into
   helpers or the controller

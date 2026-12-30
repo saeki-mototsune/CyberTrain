@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 9e7c023a10ead2bd68eeb06da04d3dc836a3c29cacf59e02f85481780f81c1d5
+source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
 ---
 # モデルとデータベース
 
@@ -66,6 +66,8 @@ concern の `class_methods` には Rails と違う点が二つあります。そ
 ## マイグレーション
 
 `db/migrate/<version>_<name>.rb` のマイグレーションは `Cybertrain::Migration::Base` のサブクラスです。その `change` はスキーマの操作（`create_table`、`add_column`、`add_index`、`rename_column`、`add_reference`、`remove_column`、`remove_index`、`drop_table`、それに[テーブルを変える](#changing-a-table)の操作）を記録します。`cybertrain db migrate` は未適用の各バージョンをそれぞれのトランザクションで適用し、データベースから `db/schema.rb` を書き直します。`cybertrain db rollback [N]` は `change` の逆を実行します。`create_table`、`add_column`、`add_index`、`rename_column` は自分で逆になります。`add_reference`、`remove_column`、`remove_index`、`drop_table` を含む `change` は、`version N is irreversible: no automatic inverse for <operation>` でロールバックを止めるので、それらには `up` と `down` を書いてください。
+
+Rails アプリケーションのマイグレーション `class X < ActiveRecord::Migration[8.0]` は、書かれたまま動きます。[Rails のマイグレーション](#rails-migrations)を見てください。二つのスーパークラスの違いもそこにあります。
 
 安全に行うためにデータの手順を必要とするスキーマの変更には、`execute(sql, binds =
 [])` を使います。これはマイグレーション内の書かれた位置で、マイグレーター自身の接続で、そのバージョンのスキーマ操作と同じトランザクションの中で実行されます。そのため、その前に追加したカラムは実行時には存在しており、失敗するとバージョン全体が取り消されます：
@@ -152,9 +154,90 @@ class BackfillSlugs < Cybertrain::Migration::Base
 end
 ```
 
-`dir.up` の文はマイグレーション時に、`dir.down` の文はロールバック時に、それぞれ書いた順に実行されます。ブロックの中に書けるのは `execute` だけです。ないもの：`create_join_table`（`create_table "posts_tags", id: false` と書き、両側にそれぞれ `t.references` を置いてください）、`change_table`、`rename_index`、`add_timestamps`。
+`dir.up` の文はマイグレーション時に、`dir.down` の文はロールバック時に、それぞれ書いた順に実行されます。ブロックの中に書けるのは `execute` だけです。`change_table`、`create_join_table`、`rename_index`、`add_timestamps`、`add_check_constraint` は、[Rails のマイグレーション](#rails-migrations)だけの操作です。
 
 `cybertrain db status` は各バージョンを一覧します。`schema_migrations` にあって `db/migrate` にファイルのないバージョン（別のツールがマイグレーションしたデータベース）は `applied (no file)` と表示され、マイグレーターはそれを実行もロールバックもしません。`cybertrain db schema` はマイグレーションせずにデータベースから `db/schema.rb` を書きます（[Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created)）。
+
+### Rails のマイグレーション
+
+Rails アプリケーションの `db/migrate` のファイルは、`ActiveRecord::Migration[4.2]` から `[8.2]` まで、変更なしで動きます：
+
+```ruby
+class ChangeArticles < ActiveRecord::Migration[7.1]
+  def change
+    change_table :articles, bulk: true do |t|
+      t.integer :views, null: false, default: 0
+      t.rename :title, :headline
+      t.index [:headline, :views]
+    end
+    create_join_table :articles, :tags
+    add_check_constraint :articles, "views >= 0", name: "articles_views"
+    reversible do |dir|
+      dir.up { execute "UPDATE articles SET views = 1" }
+    end
+  end
+end
+```
+
+どちらのスーパークラスも使え、一つのアプリケーションに両方があってもかまいません。ジェネレーターは `Cybertrain::Migration::Base` を書きます。違いは次のとおりです：
+
+| | `Cybertrain::Migration::Base` | `ActiveRecord::Migration[8.0]` |
+| --- | --- | --- |
+| `default:` | SQL の文字列：`"'draft'"`、`"0"` | Ruby の値：`"draft"`、`0` |
+| `t.references`、`add_reference` | NOT NULL で、外部キー付き | NULL を許し、`foreign_key: true` がなければ外部キーなし |
+| 操作 | 上に挙げたもの | Rails のものも使える：`change_table`、`create_join_table`、`add_columns`、`add_timestamps`、`rename_index`、`add_check_constraint`、`up_only`、`revert { }`、`if_not_exists:`、`index_exists?`、`say`、`disable_ddl_transaction!` |
+| `change` のロールバック | 上に挙げた操作 | Rails が元に戻せるすべての操作 |
+| 既存のテーブルへの外部キーや CHECK の追加（SQLite） | 拒否する | テーブルを作り直す |
+| gen が書くファイル | なし | 各マイグレーションの写しを `gen/migrate` に書く。`gen/` のほかのファイルと一緒にコミットする |
+
+Rails のマイグレーションがあるプログラムは、いくらか大きくなります。角括弧の中の番号は、バージョンの違いのうち二つで Rails と同じ働きをします。`[4.2]` のマイグレーションの `timestamps` は NULL を許し、`[7.1]` より前のマイグレーションは長いインデックスに古い形の名前を付けます。
+
+受け付けるものの、何もしないオプションもあります。`cybertrain db migrate` は最後のマイグレーションのあとに、それらを一度だけ、最初に使っているマイグレーションとともに一覧します：
+
+```text
+== options of the migrations that have no effect here
+   a jsonb column is a json column here (in 20240101000000 CreateArticles)
+   algorithm: has no effect (in 20240101000000 CreateArticles)
+   bulk: has no effect (in 20240201000000 ChangeArticles)
+```
+
+ほかには、text や小さい整数の `limit:`、datetime の `precision:`（つねに 6 です）、`collation:`、`comment:`、`unsigned:`、外部キーの `on_update:` と `name:`、インデックスの `length:`、それに `[7.1]` より前のマイグレーションでは Rails も知らないオプションがあります。`[7.1]` 以降では、知らないオプションは Rails と同じくエラーです。
+
+意味が変わってしまうものは、最初の操作の前にマイグレーションを止め、何と書けばよいかをメッセージで示します：
+
+| ないもの | 書き方 |
+| --- | --- |
+| `t.uuid`、`type: :uuid` | `limit: 36` を付けた `t.string` |
+| `id: :uuid`、`id` 以外の `primary_key:` | 整数の `id` と、一意インデックスを付けたカラム |
+| `array: true`、`t.hstore` | `t.json`、または独立したテーブル |
+| `t.inet`、`t.cidr`、`t.citext` | `t.string` |
+| `t.time` | `t.string` か `t.integer` |
+| `using: :gin` など PostgreSQL のインデックス | ふつうのインデックス、またはなし |
+| `enable_extension` | 何も書かない。行を消す |
+| `create_view`、トリガー、仮想テーブル | SQL を渡した `execute` |
+| `select_value`、`select_rows` など行を読むもの | その処理を SQL で行う一つの `execute` |
+| モデル、ヘルパー、`Rails` | SQL を渡した `execute`。`cybertrain db migrate` はマイグレーションだけを読み込む |
+
+バージョンのないクラス（`< ActiveRecord::Migration`）、知らないバージョン、ファイル名と合わない名前のクラスは、gen が行を示してそのファイルを拒否します。名前が数字で始まらないファイルは、Rails と同じく実行されません。gen はそれを警告します。
+
+失敗したマイグレーションのあとに残るもの：
+
+| | 残るもの | 次の `db migrate` |
+| --- | --- | --- |
+| 最初の操作の前：知らないオプション、存在しないカラム | 何も残らない | ファイルを直すまで同じエラー |
+| SQLite | 何も残らない。マイグレーションは一つのトランザクション | はじめからやり直す |
+| SQLite で `disable_ddl_transaction!` あり | 失敗した操作より前の操作。メッセージがその数を示す | すでに適用済みの最初の操作で止まる |
+| MySQL | 失敗した文より前の文。MySQL は文ごとにコミットする | 同上 |
+
+最後の二つの場合は、適用された分を手で元に戻すか、操作に `if_not_exists: true` を付けて、もう一度実行してください。
+
+Rails との違い：
+
+- 存在しないインデックスの `rename_index` と、存在しないカラムの `remove_column` はエラーになります。SQLite 上の Rails は素通りします。
+- `remove_foreign_key` はキーを `column:`、`on_delete:`、MySQL では `name:` でも選びます。それでも二つのキーが当てはまるときは、その操作を拒否します。SQLite はキーの名前を保存しないので、同じ形の二つのキーは区別できません。
+- `index_exists?` などの問い合わせには、最初の操作を実行する前に、データベースとそれより上に書かれた操作から答えます。スキーマを変える `execute` より下にある問い合わせは拒否します。その前で問い合わせてください。
+- `revert` はブロックを取ります。別のマイグレーションのクラスは取りません。
+- `execute` は nil を返します。
 
 ## カラムの型
 
@@ -797,7 +880,7 @@ end
 
 `validate` は、メソッドの名前（private のものも）かブロックを取り、その行は `validates` のルールのあとに順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指しするか、そのブロックやラムダの中で呼んだときにできます。何も答えない名前は gen が拒否します。
 
-`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加えます。`errors.details` はありません。
+`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加え、`errors.add(:title, message: "is odd")` は独自のメッセージを加えます。`message:` の中の `%{value}` は属性の値です。`errors.details`、`added?`、`of_kind?`、`where`、`to_hash` はありません。
 
 ### 独自のバリデータ
 
@@ -833,6 +916,105 @@ end
 `validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取り、宣言された位置で `validates` のルールに混じって実行されます。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
 
 順序は Rails と違います。Rails はすべてのバリデーションを宣言順に実行しますが、ここでは `validates` のルールと `validates_each` のブロックが先に実行され、そのあとに `validate` のメソッド、`validates_with` のクラス、バリデータのキー、`validates_associated` の検査が、それぞれのグループの中では宣言順に実行されます。
+
+## フォームオブジェクト
+
+テーブルのないクラスに `include ActiveModel::Model` と書くと、モデルと同じバリデーション、エラー、フォームが使えます：
+
+```ruby
+# app/forms/signup_form.rb
+class SignupForm
+  include ActiveModel::Model
+  include ActiveModel::Attributes
+
+  attribute :email, :string
+  attribute :age, :integer
+  attribute :terms, :boolean, default: false
+
+  validates :email, presence: true
+  validates :age, numericality: { greater_than: 17 }, allow_nil: true
+  validate :email_is_free
+
+  def save
+    return false unless valid?
+
+    User.create!(email: email)
+    true
+  end
+
+  private
+
+  def email_is_free
+    errors.add(:email, :taken) if User.exists?(email: email)
+  end
+end
+```
+
+```ruby
+form = SignupForm.new(email: "", age: "16")
+form.valid?                 # => false
+form.errors.full_messages   # => ["Email can't be blank", "Age must be greater than 17"]
+form.age                    # => 16
+form.attributes             # => {"email"=>"", "age"=>16, "terms"=>false}
+form.validate!              # raises ActiveModel::ValidationError
+SignupForm.new(nme: 1)      # raises ActiveModel::UnknownAttributeError
+```
+
+コントローラーとテンプレートはモデルの場合と同じです。`form_with` には、`url:` か、フォームの名前のルート（`signup_forms_path`）が必要です。フィールドの名前はクラス名から付きます：
+
+```ruby
+class SignupsController < ApplicationController
+  def new
+    @form = SignupForm.new
+  end
+
+  def create
+    @form = SignupForm.new(params.expect(signup_form: [:email, :age, :terms]))
+    if @form.save
+      redirect_to root_path
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+```erb
+<%= form_with model: @form, url: "/signup" do |f| %>
+  <%= f.label :email %>
+  <%= f.email_field :email %>
+  <%= f.submit %>
+<% end %>
+```
+
+`scope: :user` を付けると、フィールドは別の名前 `user[email]` になります。`f.fields_for :address` には、フォームに public の `address_attributes=` と、値を読むための `address` が必要です。
+
+| モジュール | 使えるようになるもの |
+| --- | --- |
+| `ActiveModel::Model`、`ActiveModel::API` | Hash か許可済みのパラメーターを取る `new` と `assign_attributes`、バリデーション、`persisted?`（false。自分で定義できる） |
+| `ActiveModel::Validations` | バリデーションだけ：`validates`、`validate`、`errors`、`valid?(context)`、`validate!` |
+| `ActiveModel::Attributes` | 型と既定値のある `attribute`、`attributes`、`attribute_names` |
+| `ActiveModel::Validations::Callbacks` | `before_validation`、`after_validation` |
+
+`attribute` の型は `:string`、`:immutable_string`、`:integer`、`:big_integer`、`:float`、`:decimal`、`:boolean`、`:date`、`:datetime`、`:binary` です。型を書かなければ、値は渡されたままになります。`attr_accessor` の属性も、`ActiveModel::Attributes` の有無にかかわらず一緒に使えます。名前の並びはクラスの定数でもかまいません：`KEYS = %i[a b].freeze` と `attr_accessor(*KEYS)`。
+
+これらのクラスは gen が読むので、変えたら gen を実行してください。gen が見るのは `app/forms` と `app/models` です：
+
+- フォームオブジェクトは一つのファイルに一つで、ファイルはクラスの名前にします。モジュールの中には置けますが、別のクラスの本体の中には置けません。
+- フォームオブジェクトを継承したクラスもフォームオブジェクトで、`include` は要りません。これも二つのフォルダーのどちらかに置きます。`Class.new(SignupForm)` は拒否します。
+- `app/forms` は、中のクラスが一つでもフォームオブジェクトなら読み込まれ、そのときはすべてのファイルが読み込まれます。ふつうのクラスだけのフォルダーは読み込まれません。
+- ほかのフォルダーの `include ActiveModel::Model` は、アプリケーションが読み込むファイル（`app/controllers`、`app/jobs` など）なら拒否します。どこからも読み込まれないファイルなら、gen は警告するだけです。
+
+文言は `activemodel` の下に置きます（[翻訳](i18n.md#models-and-validation-messages)）。
+
+Rails との違い：
+
+- `:decimal` は Float です。`t.exact_decimal` のないモデルと同じです。
+- クラスに `model_name` はなく、定義することもできません。`form_with` に `scope:` を渡してください。`i18n_scope` も定義できません。
+- `normalizes`、`alias_attribute`、`has_secure_password`、`validates_associated`、`uniqueness:`、`ActiveModel::Dirty`、`ActiveModel::Serialization` は、それぞれ代わりの書き方を示して拒否します。`normalizes` の代わりは、中に `super(value.to_s.strip)` と書いたライター `def email=(value)` です。
+- gen が名前を読めなければなりません。ループの中の `define_method(name)` は拒否します。
+- `render json: form.errors` は使えますが、`render json: form` は使えません。
+- `[:admin, form]` はアドレスになりません。`url:` を書いてください。
 
 ## コールバック
 
@@ -1217,7 +1399,8 @@ end
 
 Rails の `transaction` と異なる点と、避けるべきこと：
 
-- 例外は `ActiveRecord::Rollback` ではなく `Cybertrain::DB::Rollback` です。Rails と同じく、`requires_new: true` なしのネストした呼び出しの中で出すと、そこで握りつぶされて何もロールバックされません。
+- `ActiveRecord::Rollback` は `Cybertrain::DB::Rollback` の別名です。Rails と同じく、`requires_new: true` なしのネストした呼び出しの中で出すと、そこで握りつぶされて何もロールバックされません。
+- `isolation: :serializable` などの分離レベルは、MySQL のいちばん外側のトランザクションで使えます。SQLite と、別のトランザクションの中では、Rails と同じく `ActiveRecord::TransactionIsolationError` を出します。
 - 渡された `c` に対する `c.transaction { }` は、ブロックの値ではなく nil を返し、`Cybertrain::DB::Rollback` を外へ通します：`DB.transaction` をネストするか、下のブロックを使わない形を使ってください。
 - `DB.with` のブロック（これはトランザクションではありません）の中で呼んだ `DB.transaction` は、2 つ目の接続を借ります：接続が 1 つだけのプール（`:memory:` も含む）では、そのまま永遠に待ち続けます。先にトランザクションを開き、その中で処理を行ってください。
 - ブロックの中でデータベースのエラーを rescue して処理を続けないでください。「database or disk is full」や I/O エラー、ロック待ちのタイムアウトの後、SQLite はトランザクション全体を自分でロールバックすることがあります。そうなると、ブロック内のその後の文は単独でコミットされる代わりに `Cybertrain::DB::Error`（「the enclosing transaction is no longer open」）を出し、ブロックの終わりでトランザクションも例外を出します。エラーはブロックの外に出し、必要ならトランザクション全体をやり直してください。`c.exec_script("BEGIN")` で開いたトランザクションも、`COMMIT`、`END`、`ROLLBACK` で終えるまで同じ扱いになります。このときの `ROLLBACK` は、SQLite がすでにトランザクションをロールバックしているので、何もせずに成功します。
@@ -1347,13 +1530,62 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 
 `Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。`where`、`where.not`、`rewhere`、`find_by`、`find_by!`、`find_sole_by`、`delete_by`、`destroy_by`、`update_all` の最初の引数も同じです。Rails と同じく、そこに渡した String は SQL テキストなので、`where(params[:q])` はクライアントが書いた内容をそのまま実行します。`where(title: params[:q])` のようにカラム名を付けてください。前者には `cybertrain check` が警告を出します。これらと `exists?` に渡した Array は SQL テキストとその値です（`exists?(["views > ?", 10])`）。ただし、リクエストのリスト（`?ids[]=1` に対する `params[:ids]`、`params.list(:ids)`、permit したもの）は `ArgumentError` になります。`where(id: params[:ids])` と書いてください。`params[:ids].compact` のように、その要素からアプリケーションのコードが作った Array は区別されません。
 
+## 例外
+
+フレームワークが出す例外には、独自の名前のほかに Rails の名前もあります。そのため、Rails アプリケーションの `rescue`、`rescue_from`、`retry_on`、`discard_on` はそのまま使えます：
+
+```ruby
+def create
+  Vote.create!(article_id: params[:article_id], user_id: current_user.id)
+  head :created
+rescue ActiveRecord::RecordInvalid => e
+  render json: e.record.errors, status: :unprocessable_entity
+rescue ActiveRecord::RecordNotUnique
+  head :conflict
+end
+```
+
+| Rails の名前 | CyberTrain のクラス |
+| --- | --- |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`。以下すべての上位にある |
+| `ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotSaved`、`RecordNotDestroyed`、`SoleRecordExceeded`、`StaleObjectError`、`DeleteRestrictionError`、`ReadonlyAttributeError`、`UnknownAttributeError` | `Cybertrain::` の下の同じ名前 |
+| `ActiveRecord::StatementInvalid`、`AdapterError` | `Cybertrain::DB::Error` |
+| `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |
+| `ActiveRecord::InvalidForeignKey` | `Cybertrain::DB::ForeignKeyViolation` |
+| `ActiveRecord::NotNullViolation`、`CheckViolation`、`ValueTooLong` | `Cybertrain::DB::` の下の同じ名前 |
+| `ActiveRecord::RangeError` | `Cybertrain::DB::ValueOutOfRange` |
+| `ActiveRecord::Deadlocked`、`TransactionRollbackError` | `Cybertrain::DB::Deadlock` |
+| `ActiveRecord::LockWaitTimeout` | `Cybertrain::DB::LockTimeout` |
+| `ActiveRecord::StatementTimeout` | `Cybertrain::DB::StatementTimeout`。SQLite では "database is locked" |
+| `ActiveRecord::ConnectionFailed` | `Cybertrain::DB::ConnectionLost` |
+| `ActiveRecord::ConnectionNotEstablished` | `Cybertrain::DB::NotConnected` |
+| `ActiveRecord::TransactionIsolationError` | `Cybertrain::DB::IsolationError` |
+| `ActiveRecord::Rollback` | `Cybertrain::DB::Rollback` |
+| `ActiveRecord::MigrationError`、`IrreversibleMigration` | `Cybertrain::Migration::` の下の同じ名前 |
+| `ActiveModel::ValidationError`、`StrictValidationFailed`、`MissingAttributeError`、`UnknownAttributeError`、`ForbiddenAttributesError` | `Cybertrain::` の下の同じ名前 |
+
+二つの名前は同じ一つのクラスを指します。そのため、ログ、失敗したジョブ、エラー報告では `Cybertrain::RecordNotFound` と表示されます。
+
+リクエストの中で誰も rescue しなければ、`RecordNotFound` は 404、`RecordInvalid` と `RecordNotSaved` は 422、`StaleObjectError` は 409 を返します。
+
+Rails には、ここでは決して発生しない例外がほかにもあります。`ActiveRecord::QueryCanceled` などです。gen と `cybertrain check` は、`app/`、`config/`、`lib/tasks/`、`db/migrate/` にあるそうした名前を拒否し、代わりに何が発生するかを示します。アプリケーションが表の名前を自分で定義している場合も拒否します。
+
+Rails との違い：
+
+- `rescue ActiveRecord::StatementInvalid` は接続のエラーも受け、`ConnectionFailed` は確立できなかった接続も受けます。
+- `RecordNotFound#id` は `find` が探した数値か nil です。`find("abc")` と複数の id では nil になります。文字列の中では `e.id.to_s` と書いてください。
+- `DeleteRestrictionError.new` は関連付けの名前を取り、それからメッセージを作ります。
+- `config/app.rb` でブロックやメソッドの外に書くときは、先に `require "cybertrain/active_record"` が、`ActiveModel` の名前には `require "cybertrain/active_model"` が必要です。
+
+モデルの外の値は、Rails の型で変換できます：`ActiveModel::Type::Boolean.new.cast(params[:all])`。あるのは `Boolean`、`Integer`、`Float`、`String`、`Date`、`DateTime` で、オプションはありません。`Date` は `2026-02-03` と、それで始まる日時を読みますが、`Feb 3 2026` は読みません。
+
 ## Rails が作ったデータベースを引き継ぐ
 
 Rails 8 のアプリケーションが作った SQLite のファイルは、そのまま読めます：
 
 1. アプリケーションのデータベースのパスにコピーします。デフォルトは `storage/development.sqlite3` です（`storage/<env>.sqlite3`、または `CYBERTRAIN_DATABASE` が指す場所）。Rails を止めてからコピーするか、`sqlite3 FILE ".backup COPY"` を使います：Rails が動いている間は、コミット済みの行がまだ隣の `-wal` ファイルにあるかもしれません。
 2. `cybertrain db schema`（ビルドしたバイナリなら `./<app> db schema`）を実行します。`db migrate` が使うのと同じダンパーでデータベースから `db/schema.rb` を書き、`wrote .../db/schema.rb from <path>` と表示し、ほかには何もしません。そのあと `cybertrain db migrate` は適用するものを見つけず、モデルを生成します。
-3. Rails の `db/migrate/*.rb` をテストのためにコピーします。`cybertrain test` は `db/migrate` だけからデータベースを作るからです。ファイル名はそのままにし、スーパークラスを `Cybertrain::Migration::Base` にします。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンは、再び実行されません。ここにファイルがないバージョンは実行もロールバックもされず、`db status` は `applied (no file)` と一覧します。
+3. Rails の `db/migrate/*.rb` をテストのためにコピーします。`cybertrain test` は `db/migrate` だけからデータベースを作るからです。ファイル名も中身もそのままにします（マイグレーションを止めるものは [Rails のマイグレーション](#rails-migrations)にあります）。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンは、再び実行されません。ここにファイルがないバージョンは実行もロールバックもされず、`db status` は `applied (no file)` と一覧します。
 4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`）、decimal（REAL のセル、整数値なら INTEGER のセルで、どちらも Float として読めます。有効数字 15 桁を超える値は、Rails が保存した時点ですでに Float に丸められています）、json（TEXT で、Hash として読めます）、ポリモーフィックのカラムの組、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
 5. 正しく読めるものの、条件で見つけるには一手間が要るもの（Rails でも同じです）：Rails の `insert_all` と `upsert_all` が自分で埋めるタイムスタンプは小数が三桁で（`2026-03-01 09:00:00.250`）、`where` に渡したどの Time とも等しくならないので、`cybertrain db normalize` を一度実行します。古い Rails が `t` / `f` として保存した真偽値は `where(active: true)` では見つからないので、SQL で書き直します（`UPDATE shops SET active = 1 WHERE active = 't'`、`f` も同様）。`time` カラムは `t.text` としてダンプされ、Rails が保存した文字列 `2000-01-01 09:30:00` として読めます。
 6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`has_and_belongs_to_many` が使わないテーブルなら、`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。`has_and_belongs_to_many` は、モデルがなくても結合テーブルを読み書きします（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。

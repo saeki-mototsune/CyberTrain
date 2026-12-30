@@ -1,6 +1,6 @@
 ---
 description: "Задачи и эксплуатация CyberTrain: повторы, задачи every и cron, страница задач, процессы worker и feeds, кэш, консоль, задачи Rake, резервные копии, healthcheck."
-source_sha256: eacc5c886decea014de20bc51545f821ee89553a7f4dd6894f258b8bb3063d79
+source_sha256: 1c3e35d8029872b066761a3c28ae45d196aa408495d272d596db3559826dc9ac
 ---
 # Фоновая работа и эксплуатация
 
@@ -101,7 +101,9 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
   который программа определяет до задачи: класс ядра (`ArgumentError`,
   `KeyError`, ...), любой класс исключения фреймворка, как бы он ни
   назывался (`Cybertrain::RecordNotFound`, `Cybertrain::RecordInvalid`,
-  `Cybertrain::DB::Error`, ...; список — `Gen::JobScan::FRAMEWORK_ERRORS`, и
+  `Cybertrain::DB::Error`, ... или то же по [именам
+  Rails](models.md#exceptions), `ActiveRecord::RecordNotFound`; список —
+  `Gen::JobScan::FRAMEWORK_ERRORS`, и
   генератор добавляет require, нужный классу вне ядра), или класс
   приложения, определённый в `app/models/`, в `app/jobs/application_job.rb`,
   выше строки в файле самой задачи или в файле, который загружает

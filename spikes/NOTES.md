@@ -2683,6 +2683,31 @@ decision, and 77 explicitly retires a workaround.
      a call that only a test compiles may stay (measured
      2026-12-30 on 2026.12.26.20500).
 
+145. `raise SomeError, object` does not tell Spinel what
+     `SomeError#initialize` takes. A parameter has the types that the
+     program's `SomeError.new(...)` calls give it, and a `raise` with a class
+     and an argument counts as none of them. Where the application raises
+     with an object, the framework has one `SomeError.new(object)` of that
+     type, in a method that nothing need call
+     (`FormObject#record_invalid__form`, for
+     `raise ActiveRecord::RecordInvalid, form`; found 2026-12-29 on
+     2026.12.26.20500; rechecks/2026.12.26.20500/bw_raise_with_an_object.rb).
+     Kept until docs/spinel-feedback.md BW is closed.
+
+146. `attr_accessor(*KEYS)` is refused where `KEYS = %i[a b].freeze`. gen
+     writes the names of such a constant into its copy of a form object
+     (cybertrain/generator/form_scan.rb, `with_names`); the framework names its
+     attributes one by one (found 2026-12-29 on 2026.12.26.20500;
+     rechecks/2026.12.26.20500/bx_attr_accessor_of_a_constant.rb).
+     Kept until docs/spinel-feedback.md BX is closed.
+
+147. A superclass is a constant: `class A < Base[7.1]`, where a method answers
+     the class, is refused. gen/migrate has a copy of each migration of Rails
+     with `< ActiveRecord::Migration` and the version as a method
+     (cybertrain/generator/rails_migration.rb; found 2026-12-29 on
+     2026.12.26.20500; rechecks/2026.12.26.20500/by_superclass_by_a_call.rb).
+     Kept until docs/spinel-feedback.md BY is closed.
+
 ## Historical measurements (not performance budgets)
 
 The undated M0 figures below were measured on the original compiler and

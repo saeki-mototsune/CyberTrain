@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 83dddf66d884f05147ab64e6212dbb1237c0eb1f0489bec3cba0586ab801bfbd
+source_sha256: 2e5fbb792c7cdf8bfd705b61a899d2e765daa9728adcfb8508c9bcf4b55bda03
 ---
 # 升级
 
@@ -285,7 +285,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **只有最后一行 `layout` 有效**；以前是第一个适用的有效。请用一行 `layout :choose_layout` 代替多行。`layout nil` 是父类的布局，gen 会拒绝类方法中的 `layout`。
 - **skip 上的 `only: []` 什么也不跳过**；以前它会跳过所有动作。`allow_unauthenticated_access` 和 `skip_forgery_protection` 也是如此。gen 会拒绝把自己的默认值 `only: []` 原样传下去的类方法：请写 `only: nil, except: nil`。0.4 的生成器写出的 `def self.allow_unauthenticated_access(only: [], except: [])` 只要保持生成时的样子，默认仍然开放所有动作，gen 会打印警告，提醒您修改它。gen 看不出 `*actions` 是空的：在那里请不要写 `only:`。
 - **找不到回调的 skip 会被拒绝。** 如果没有任何地方声明过该回调：删除该行，或加上 `raise: false`。如果写在声明上方：移到下方。如果该回调已经对所有动作跳过，又跳过了一次：删除第二个。常见的例子是父类已经写了 `allow_unauthenticated_access`，而控制器又写了一次。
-- **没有任何 `rescue_from` 接住的错误有自己的状态码**：`RecordNotFound` 以 404 返回 `public/404.html`，`RecordInvalid` 返回 422，`StaleObjectError` 返回 409，都不再是 500，也都不作为错误上报。生成的 `rescue_from Cybertrain::RecordNotFound` 可以保留，也可以删除。
+- **没有任何 `rescue_from` 接住的错误有自己的状态码**：`RecordNotFound` 以 404 返回 `public/404.html`，`RecordInvalid` 和 `RecordNotSaved` 返回 422，`StaleObjectError` 返回 409，都不再是 500，也都不作为错误上报。生成的 `rescue_from Cybertrain::RecordNotFound` 可以保留，也可以删除。
 - **CSRF 检查是控制器的第一个回调。** 应用中只要有 `skip_forgery_protection`，`prepend_before_action` 就会在检查之前运行，令牌错误的请求也不例外。不应如此的回调请用 `before_action` 声明。此时，令牌错误的直接上传会返回 403。无论 `protect_from_forgery` 写在哪里，检查都保持这个位置，除非该行带有 `if:` 或 `unless:`：这时它在该行所在的位置运行，在 Rails 中则始终如此。
 - **块以控制器自身的身份运行。** 只写名称来调用类方法的块需要改为 `self.class.per_page`。`{ |c| c.do_thing }` 的行为与以前相同。
 - **只有一个参数的 `rescue_from` 块得到的是错误**，而不是控制器。`{ |c, e| ... }` 的行为与以前相同。`with:` 指定的方法如果有参数，也会得到错误。
@@ -542,6 +542,37 @@ scope 与枚举：
 - **concern 的 `included` 块中关于属性的声明现在会作用到模型**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、附件、`has_rich_text`、`accepts_nested_attributes_for` 和 `self.locking_column =`。以前 gen 会不加提示地忽略它们，所以请查找那些原本没有效果的行。
 - **模型的类方法优先于 concern 中同名的类方法**，与 Ruby 相同。以前 concern 的会取代它。
 - `Cybertrain::Model` 的 `add_model_callback`、`transactional_model?` 和 `counter_cached?` 已移除。它们是内部方法。
+
+### 从 0.6.1：异常、表单对象与迁移
+
+`ActiveRecord::RecordNotFound` 等 Rails 的[异常](models.md#exceptions)名称、使用 `include ActiveModel::Model` 的[表单对象](models.md#form-objects)，以及 [Rails 的迁移](models.md#rails-migrations)现在都可以使用。CyberTrain 自己的名称和 `Cybertrain::Migration::Base` 仍然保留，没有什么必须重写。请查找以下各项：
+
+异常：
+
+<!-- list: points -->
+- **自己定义了 CyberTrain 现在已有的名称时，gen 会拒绝**，例如 `app/`、`config/`、`lib/` 或 `test/` 中，写在 `module ActiveRecord` 里的 `RecordNotFound = Cybertrain::RecordNotFound`。请删除它。
+- **gen 会拒绝在这里不会被抛出的异常的 Rails 名称**，例如 `app/`、`config/`、`lib/tasks/` 和 `db/migrate/` 中的 `ActiveRecord::QueryCanceled`。消息会说明应该 rescue 什么。以前只有 Spinel 给出警告。
+- **一些数据库错误有了自己的类**：`NotNullViolation`、`CheckViolation`、`ValueTooLong`、`ValueOutOfRange`、`StatementTimeout`（"database is locked"）和 `NotConnected`，都在 `Cybertrain::DB::` 之下。它们仍然是 `Cybertrain::DB::Error`，所以 `rescue`、`rescue_from` 和 `retry_on` 都能接住；`rescue_from(Cybertrain::DB::Error, exact: true)` 则不能。日志、失败的作业和错误报告中出现的是新名称：查找 `Cybertrain::DB::Error:` 的告警或搜索需要修改。
+- **`Cybertrain::DB::ConnectionLost` 也包括被拒绝的登录、不存在的数据库和错误的 URL**，所以针对它的 `retry_on` 也会重试这些情况。
+- **`MissingAttributeError` 和 `UnknownAttributeError` 是 `NoMethodError`**，与 Rails 相同。写在它们上方的 `rescue NoMethodError` 现在会先接住它们：请把它们写在前面。
+- **保存父记录尚未保存的记录**时，如果有 `autosave: false` 且外键不接受 NULL，会抛出 `Cybertrain::DB::NotNullViolation`（500），不再是 `RecordNotSaved`。
+- 给 `find` 传入不是数字的文本：`RecordNotFound` 的 `id` 是 nil，不是 0。
+- `Cybertrain::UnknownAttributeError.new` 接受记录和属性，`DeleteRestrictionError.new` 接受关联的名称。
+- `errors.add(:title, message: "...")` 会使用以前被忽略的消息。给不是方法的名称加上含有 `%{value}` 的消息，会抛出 `NoMethodError`。
+
+表单对象：
+
+<!-- list: points -->
+- **`app/forms` 或 `app/models` 中带有 `include ActiveModel::Model` 的类现在是表单对象**，而且 `app/forms` 中只要有一个，该文件夹的所有文件都会被加载和编译。其中如果有 Spinel 无法编译的文件，构建就会停止。
+- 应用会加载的其他文件夹中的这种类，gen 会拒绝；没有被任何地方加载的文件中的，gen 会给出警告。请把它移到 `app/forms`。
+- 自己定义了 `ActiveModel::Model` 的应用保留自己的定义：gen 在那里不生成表单对象。
+
+迁移：
+
+<!-- list: points -->
+- 迁移按版本的数值排序，与 Rails 相同：`4` 排在 `20240101000000` 之前。以前按文本排序。
+- 同一列的两个键指向同一张表时，`Cybertrain::Migration::Base` 会拒绝 `remove_foreign_key`。请把该操作写在 `ActiveRecord::Migration[8.0]` 中。
+- 名称不以数字开头的 Rails 迁移文件不会运行。gen 会对此给出警告。
 
 ### 从 0.6.1：视图
 

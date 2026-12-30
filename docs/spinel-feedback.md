@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BV so far; the
-next is BW) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BY so far; the
+next is BZ) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -233,6 +233,9 @@ States:
 | BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(options = nil, **given)` (cybertrain/model.rb, relation/records.rb) |  |
 | BT | bug | 139 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. Relation has an `add_records__calc` that does nothing, which TypedRelation's takes the place of (cybertrain/relation/grouped.rb, relation/typed.rb) |  |
 | BV | bug | 141 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. The framework's loops of this kind stand in methods, those of its tests in an `each` or have no `next` |  |
+| BW | bug | 145 | open: seen in the framework on 2026.12.26.20500 (2026-12-29), the reduced program not yet run; upstream not searched. `FormObject#record_invalid__form` has the `new` that gives the parameter its type (cybertrain/form_object.rb) |  |
+| BX | bug | 146 | open: seen in an application on 2026.12.26.20500 (2026-12-29), the reduced program not yet run; upstream not searched. gen writes the names out (cybertrain/generator/form_scan.rb) |  |
+| BY | constraint | 147 | open: seen in an application on 2026.12.26.20500 (2026-12-29), the reduced program not yet run; upstream not searched. gen copies each migration of Rails with another class line (cybertrain/generator/rails_migration.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -574,6 +577,9 @@ closed as "Item register" defines it; a pass does not close an item.
 | BS | `JSON.generate` writes the `to_s` of an object whose `to_json` has named keywords after a parameter. |
 | BT | A module's method called on an object of a class that does not include the module: the C does not compile. |
 | BV | `next` in the block of `String#each_line`, `each_char` or `each_byte` ends the kept block or the lambda around it. |
+| BW | `raise SomeError, object` does not give the parameter of `SomeError#initialize` the object's type; a `SomeError.new(object)` anywhere does. |
+| BX | `attr_accessor(*KEYS)` with `KEYS = %i[a b].freeze` is refused. |
+| BY | `class A < Base[7.1]`, a superclass that a call answers, is refused. |
 
 **Passes (run), workaround still in place.**
 
@@ -821,6 +827,9 @@ no fix that names it.
   (rule 136), **BR** (rule 137), **BS** (rule 138), **BT** (rule 139) and
   **BV** (rule 141), found on 2026-12-28: reduced, not yet searched for or
   reported upstream.
+- **BW** (rule 145), **BX** (rule 146) and **BY** (rule 147), found on
+  2026-12-29 in the framework and in applications: a program is written for each,
+  to be run on Spinel before anything is reported.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -1242,6 +1251,9 @@ this inventory", for the evidence needed to change a status.
 | 138 | Item BS: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb prints `["to_s","post"]`. |
 | 139 | Item BT: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb does not compile. |
 | 141 | Item BV: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb prints the last of its four lines alone. |
+| 145 | Item BW: seen in the framework on 2026.12.26.20500; rechecks/2026.12.26.20500/bw_raise_with_an_object.rb is not yet run. |
+| 146 | Item BX: seen in an application on 2026.12.26.20500; rechecks/2026.12.26.20500/bx_attr_accessor_of_a_constant.rb is not yet run. |
+| 147 | Item BY: seen in an application on 2026.12.26.20500; rechecks/2026.12.26.20500/by_superclass_by_a_call.rb is not yet run. |
 
 ### Run on 2026-12-22
 
@@ -4537,3 +4549,90 @@ yielded to, and at the top level, and so are `Array#each`, `times`, `scan` and
   stands directly in a kept block, as a test's is, has no `next` (rule 141).
 - What would help: `next` ending the block that it stands in.
 - Program: spikes/rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb.
+
+## Found on 2026-12-29
+
+The three were met while forms, exceptions and migrations of Rails applications
+were compiled with 2026.12.26.20500 on Linux x86_64. The programs below print
+what is said of CRuby under CRuby 3.3.6. They have not been compiled yet in this
+form.
+
+### BW. `raise SomeError, object` gives `initialize` no type
+
+```ruby
+class Row
+  def title = "Row"
+end
+
+class Form
+  def title = "Form"
+end
+
+class Invalid < StandardError
+  def initialize(thing)
+    super("#{thing.title} is invalid")
+  end
+end
+
+Invalid.new(Row.new)
+begin
+  raise Invalid, Form.new
+rescue Invalid => e
+  puts e.message
+end
+```
+
+CRuby prints `Form is invalid`. In the framework, `raise
+ActiveRecord::RecordInvalid, form` took no form object as long as the program had
+only `RecordInvalid.new(model)` calls: the parameter of `initialize` has the types
+that calls of `new` give it, and the `raise` is not one of them.
+
+- What CyberTrain does with it: one method that nothing need call has the `new`,
+  `FormObject#record_invalid__form` (rule 145).
+- What would help: a `raise` with a class and an argument counted as the `new` it
+  makes.
+- Program: spikes/rechecks/2026.12.26.20500/bw_raise_with_an_object.rb.
+
+### BX. `attr_accessor` with the splat of a frozen list is refused
+
+```ruby
+class Form
+  KEYS = %i[a b].freeze
+  attr_accessor(*KEYS)
+end
+
+form = Form.new
+form.a = 1
+puts form.a
+```
+
+CRuby prints `1`. Spinel refuses the `attr_accessor` line.
+
+- What CyberTrain does with it: gen writes the names of the constant into the copy
+  of a form object that the program loads (rule 146).
+- What would help: the splat of a constant that is a literal list, with `.freeze`
+  or without.
+- Program: spikes/rechecks/2026.12.26.20500/bx_attr_accessor_of_a_constant.rb.
+
+### BY. A superclass that a call answers is refused
+
+```ruby
+class Base
+  def self.[](_version) = self
+  def name = "Base"
+end
+
+class Post < Base[7.1]
+end
+
+puts Post.new.name
+```
+
+CRuby prints `Base`. Spinel refuses the class line: a superclass has to be a
+constant. Every migration of a Rails application begins with such a line.
+
+- What CyberTrain does with it: gen/migrate has a copy of each migration with
+  `< ActiveRecord::Migration` and the version as a method (rule 147).
+- What would help: a line in docs/limitations.md; or a call whose method answers
+  `self` read as the class.
+- Program: spikes/rechecks/2026.12.26.20500/by_superclass_by_a_call.rb.

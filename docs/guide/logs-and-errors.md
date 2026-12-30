@@ -252,7 +252,7 @@ of Strings:
 
 | Reader | What |
 | --- | --- |
-| `error_class` | the exception's class name, namespaced (`"Cybertrain::DB::Error"`) |
+| `error_class` | the exception's class name, namespaced (`"Cybertrain::DB::Error"`), also for one the application rescues by [Rails' name](models.md#exceptions) |
 | `error_message` | its message |
 | `error_where` | `"ArticlesController#create"`, `"request"` (no action ran), a job's class or kind, `"cybertrain mail"`, `"job thread"`, `"schedule:<name>"`, `"feed:<name>"`, or `""` |
 | `error_request_id`, `error_request_method`, `error_request_path` | the request's, the path without its query and filtered as the request log filters it; in a job, the id of the request that enqueued it; `""` outside a request |

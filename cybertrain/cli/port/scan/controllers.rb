@@ -1,5 +1,6 @@
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/controllers"
+require "cybertrain/cli/port/scan/constants"
 require "cybertrain/cli/port/scan/routes"
 require "cybertrain/cli/port/scan/view_helpers"
 
@@ -332,20 +333,19 @@ module Cybertrain
 
         # Constants of Rails with a rule of their own.
         CONSTANTS = {
-          "ActiveRecord::RecordNotFound" => "record_not_found", "ActiveRecord::RecordNotUnique" => "record_not_unique",
-          "ActiveRecord::RecordInvalid" => "record_invalid",
           "ActiveSupport::TimeZone" => "time_zone", "ActionController::Live" => "live"
         }.freeze
         # Those cybertrain/rails_names.rb defines.
         OWN_ERRORS = /\A(ActionController::(BadRequest|InvalidAuthenticityToken|MissingFile|ParameterMissing|
                                             Redirecting::UnsafeRedirectError|RoutingError|TooManyRequests|
                                             UnfilteredParameters|UnknownFormat)|
-                          AbstractController::DoubleRenderError|ActiveModel::ForbiddenAttributesError)\z/x
+                          AbstractController::DoubleRenderError)\z/x
+        # The class methods of ActiveRecord::Base called on it, not on a model.
+        ON_BASE = %i[transaction connected_to].freeze
         HTTP_ERRORS = /\AAction(Controller|Dispatch)::([\w:]*Error|BadRequest|UnknownFormat|UnpermittedParameters|
                        InvalidAuthenticityToken|InvalidCrossOriginRequest|MethodNotAllowed|NotImplemented|
                        MissingFile)\z/x
-        DATABASE_ERRORS = /\AActiveRecord::(\w*(Error|Invalid|Violation|NotEstablished|NotSaved|NotDestroyed|
-                           Deadlocked|Timeout|Rollback|TooLong|OutOfRange|FailedToConnect)|RecordNotFound)\z/x
+        DATABASE_ERRORS = /\AActive(Record|Model)::(\w*Error|#{Constants::MISSING.join("|")})\z/
         RAILS = /\A(ActionController|ActionView|ActionDispatch|AbstractController|ActiveStorage|ActiveSupport|
                  ActiveRecord|ActiveModel|ActiveJob|ActionMailer|ActionText|ActionCable|ActionMailbox|Turbo|Rack|
                  Rails|Arel)\b/x
@@ -520,12 +520,9 @@ module Cybertrain
           nodes = Ast.each(tree).to_a
           @calls = nodes.grep(Prism::CallNode)
           @next = {}.compare_by_identity
-          # Constants a rule on the rescue around them has reported.
-          @judged = {}.compare_by_identity
           @calls.each { |call| @next[call.receiver] = call if call.receiver }
           nodes.grep(Prism::ClassNode).each { |node| read_class(node) }
           nodes.grep(Prism::DefNode).each { |node| read_def(node) }
-          nodes.grep(Prism::RescueNode).each { |node| read_rescue(node) }
           nodes.grep(Prism::ModuleNode).each { |node| add("concern_shape", node) if node.name == :ClassMethods }
           read_constants(tree)
           @calls.each { |call| read_call(call) }
@@ -552,21 +549,6 @@ module Cybertrain
         end
 
         def super?(node) = node.is_a?(Prism::SuperNode) || node.is_a?(Prism::ForwardingSuperNode)
-
-        # A rescued error whose record is read needs another shape; the class
-        # alone needs another name.
-        def read_rescue(node)
-          names = node.exceptions.map { |e| e.slice.delete_prefix("::") }
-          return unless names.include?("ActiveRecord::RecordInvalid") && node.reference.respond_to?(:name)
-
-          reads = Ast.calls(node.statements).any? do |call|
-            call.name == :record && call.receiver.respond_to?(:name) && call.receiver.name == node.reference.name
-          end
-          return unless reads
-
-          add("error_record", node)
-          node.exceptions.each { |e| @judged[e] = true }
-        end
 
         # The last relation a method gives to an instance variable that some
         # template reads.
@@ -596,7 +578,7 @@ module Cybertrain
           while (node = stack.pop)
             case node
             when Prism::ConstantPathNode, Prism::ConstantReadNode
-              constant(node) unless skipped[node] || @judged.key?(node)
+              constant(node) unless skipped[node]
               next
             when Prism::ClassNode then skipped[node.superclass] = true if node.superclass
             when Prism::CallNode then Ast.positional(node).each { |arg| skipped[arg] = true } if included?(node)
@@ -620,9 +602,9 @@ module Cybertrain
           return CONSTANTS[name] if CONSTANTS.key?(name)
 
           case name
-          when "ActiveRecord::Base" then @next[node]&.name == :transaction ? "transaction" : "rails_constant"
+          when "ActiveRecord::Base" then "rails_constant" unless ON_BASE.include?(@next[node]&.name)
           when "ActiveSupport::Concern" then nil
-          when OWN_ERRORS then nil
+          when OWN_ERRORS, Constants::OWN_NAMES then nil
           when HTTP_ERRORS then "http_error"
           when DATABASE_ERRORS then "database_error"
           when RAILS then "rails_constant"

@@ -1,5 +1,5 @@
 ---
-source_sha256: 23c7128f4f7d139b8e16dfc31586dbc3e9d31c92df2c3e3c2b72e0b6994543c9
+source_sha256: b1a53e1e50e621b45d5882ff6953d272f789dbbdde469ac0e912b20a6e65edc0
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -309,7 +309,10 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | 署名付きと暗号化した cookie は、JSON の任意の値とその期限を持つ | String を持ち、期限を守るのはブラウザーだけ（[Cookie とセッション](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` は String の Array で、大文字小文字を区別せず部分文字列で照合される（Regexp やラムダは使えない）。リクエストログと開発環境のエラーページに適用される（[フィルターされるパラメーター](configuration.md#configuration-and-environment-variables)） |
 | 多くのデータベースアダプター | FFI による SQLite か、フレームワーク自身のクライアントによる MySQL 8.0。ビルドごとに 1 つで、`bin/NAME.rb` が require するエントリーで選ばれる（[MySQL](models.md#mysql)） |
-| `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | 同じ。`Cybertrain::DB::Rollback` を使い、ブロックには接続が渡される（[トランザクション](models.md#transactions)） |
+| `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | 同じ。ブロックには接続が渡される（[トランザクション](models.md#transactions)） |
+| `ActiveRecord::RecordNotFound`、`RecordNotUnique` などの例外 | CyberTrain のクラスの別名。ここでは決して発生しない Rails の名前は拒否する（[例外](models.md#exceptions)） |
+| ふつうのクラスの `include ActiveModel::Model` とその仲間 | 同じ。`app/forms` か `app/models` のクラスで使え、`spin run gen` が読む（[フォームオブジェクト](models.md#form-objects)） |
+| `class X < ActiveRecord::Migration[8.0]` | 同じ。4.2 から 8.2 まで。PostgreSQL の型、インデックス、拡張と、アプリケーションのモデルは拒否する（[Rails のマイグレーション](models.md#rails-migrations)） |
 | `has_many :through`、enum、STI、ポリモーフィック関連 | STI はテーブルの `type` カラムで見分けるモデルのサブクラス（[単一テーブル継承](associations.md#single-table-inheritance)）。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか宣言から作られ、Rails のオプションとスコープ、中間モデルを通して書き込める `has_many ... through:`、読み取りの `has_one ... through:`、`has_and_belongs_to_many`、`delegated_type`、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](associations.md)、[違うところ](associations.md#differences-from-rails)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`having` | 同じ（[集計](models.md#aggregates)、[グループ](models.md#groups-group-and-having)）。型を名前で示す読み出し `pluck_int`、`sum_float_by` もある（[型付きの読み出し](models.md#typed-readers)） |
 | `update_counters`、`increment!`、`upsert` | はじめの二つは同じ（[1〜2 カラムの書き込み](models.md#single-column-writes-counters-and-touch)）。リレーションには `increment(:col, by: n)` もあり、`upsert` は更新の内容を SQL で受け取る（[`where` を超えるクエリ](models.md#querying-beyond-where)） |

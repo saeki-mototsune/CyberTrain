@@ -328,29 +328,14 @@ module Cybertrain
 
         # --- Other calls
 
-        define "controllers.record_not_found", :rewrite, :S, doc: "cybertrain/model.rb",
-          found: "`ActiveRecord::RecordNotFound`",
-          write: "`Cybertrain::RecordNotFound`"
-        define "controllers.record_not_unique", :rewrite, :S, doc: "cybertrain/db/error.rb",
-          found: "`ActiveRecord::RecordNotUnique`",
-          write: "`Cybertrain::DB::UniqueViolation`"
-        define "controllers.record_invalid", :rewrite, :S, doc: "cybertrain/model.rb",
-          found: "`ActiveRecord::RecordInvalid`",
-          write: "`Cybertrain::RecordInvalid`"
-        define "controllers.error_record", :rewrite, :M, doc: "cybertrain/model.rb",
-          found: "`rescue ActiveRecord::RecordInvalid => error` that reads `error.record`",
-          write: "`if article.save ... else article.errors`: the error carries a message and no record"
         define "controllers.http_error", :rewrite, :S, doc: "cybertrain/rails_names.rb",
           found: "an error of `ActionController` that does not exist here",
           write: "`BadRequest`, `ParameterMissing`, `UnfilteredParameters`, `RoutingError`, `UnknownFormat`, " \
                  "`InvalidAuthenticityToken`, `TooManyRequests`, `MissingFile` and `Redirecting::UnsafeRedirectError` exist; " \
                  "for another, `render plain: \"...\", status: :bad_request`"
-        define "controllers.database_error", :rewrite, :S, doc: "cybertrain/db/error.rb",
-          found: "another error of Active Record",
-          write: "`Cybertrain::DB::Error` or one of its subclasses, `Cybertrain::StaleObjectError`"
-        define "controllers.transaction", :rewrite, :S, doc: "cybertrain/db/base.rb",
-          found: "`ActiveRecord::Base.transaction`",
-          write: "`Cybertrain::DB.transaction`"
+        define "controllers.database_error", :rewrite, :S, doc: "docs/guide/models.md",
+          found: "an exception of Active Record that nothing raises here (`QueryCanceled`, `SerializationFailure`)",
+          write: "`cybertrain gen` names what is raised in its place, such as `ActiveRecord::StatementTimeout`"
         define "controllers.time_zone", :rewrite, :S, doc: "cybertrain/zoned_time.rb",
           found: "`ActiveSupport::TimeZone[name]`",
           write: "`Time.find_zone!(name)` and `rescue ArgumentError`: IANA names only, so a stored `Tokyo` is converted"

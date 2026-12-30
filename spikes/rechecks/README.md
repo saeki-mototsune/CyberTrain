@@ -67,6 +67,9 @@ none of them.
 | `2026.12.26.20500/bs_to_json_with_keywords.rb` | BS | 138 | BS is closed |
 | `2026.12.26.20500/bt_method_of_a_module_not_included.rb` | BT | 139 | BT is closed |
 | `2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb` | BV | 141 | BV is closed |
+| `2026.12.26.20500/bw_raise_with_an_object.rb` | BW | 145 | BW is closed |
+| `2026.12.26.20500/bx_attr_accessor_of_a_constant.rb` | BX | 146 | BX is closed |
+| `2026.12.26.20500/by_superclass_by_a_call.rb` | BY | 147 | BY is closed |
 
 ## The first four programs, 2026-11-11
 
