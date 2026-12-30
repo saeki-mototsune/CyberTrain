@@ -3,11 +3,10 @@
 # completed after it, refused calls too. It holds the names of the
 # arguments a program sent, never their values, which may be personal
 # data. A line outlives its token and its user; `agent_token:prune DAYS`
-# deletes old ones. Columns and the Cybertrain::Model superclass come from
-# gen/models/agent_event.rb.
+# deletes old ones. Columns come from gen/models/agent_event.rb.
 #
 # Written by the generator; it is yours to change.
-class AgentEvent
+class AgentEvent < ApplicationRecord
   # What a string column holds of a text the caller had a hand in: MySQL
   # refuses a longer one.
   TEXT_LIMIT = 255
