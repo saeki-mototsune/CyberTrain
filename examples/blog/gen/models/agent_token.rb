@@ -120,7 +120,7 @@ class AgentTokenRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("agent_tokens", AgentTokenRelation.new("agent_tokens"))
 
-class AgentToken < Cybertrain::Model
+class AgentToken < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
