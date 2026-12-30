@@ -1,0 +1,142 @@
+Cybertrain::Schema.define(version: "2") do |s|
+  s.create_table "books" do |t|
+    t.string "title", null: false, default: "'it''s'", limit: 80
+    t.string "isbn"
+    t.integer "pages", default: "0"
+    t.integer "copies", default: "0"
+    t.bigint "sold"
+    t.decimal "price", precision: 8, scale: 2, default: "9.5"
+    t.boolean "in_print", null: false, default: "true"
+    t.json "extra", default: "'{}'"
+    t.integer "author_id", null: false
+    t.string "shelf_type"
+    t.integer "shelf_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
+  s.create_table "people" do |t|
+    t.string "name"
+    t.integer "team_id"
+    t.datetime "created_at"
+    t.datetime "updated_at"
+  end
+
+  s.add_index "books", "title, pages DESC", name: "by_title"
+  s.add_index "books", ["author_id"], name: "index_books_on_author_id"
+  s.add_index "books", ["isbn"], unique: true, name: "index_books_on_isbn"
+  s.add_index "books", "lower(title)", name: "index_books_on_lower_title"
+  s.add_index "books", ["shelf_type", "shelf_id"], name: "index_books_on_shelf"
+
+  s.add_foreign_key "books", "people", column: "author_id", on_delete: :cascade
+
+  s.add_check_constraint "books", "pages >= 0", name: "pages_check"
+end
+ok   create_table with Rails' options and defaults
+Cybertrain::Schema.define(version: "3") do |s|
+  s.create_table "books" do |t|
+    t.string "title", null: false, default: "'it''s'", limit: 80
+    t.string "code"
+    t.integer "pages", null: false, default: "1"
+    t.integer "copies", default: "0"
+    t.decimal "price", precision: 8, scale: 2, default: "9.5"
+    t.boolean "in_print", null: false, default: "true"
+    t.json "extra", default: "'{}'"
+    t.integer "author_id", null: false
+    t.string "shelf_type"
+    t.integer "shelf_id"
+    t.text "summary"
+    t.integer "editor_id"
+  end
+
+  s.create_table "people" do |t|
+    t.string "name"
+    t.integer "team_id"
+    t.datetime "created_at"
+    t.datetime "updated_at"
+  end
+
+  s.add_index "books", ["author_id"], name: "index_books_on_author_id"
+  s.add_index "books", ["code"], unique: true, name: "index_books_on_code"
+  s.add_index "books", ["editor_id"], name: "index_books_on_editor_id"
+  s.add_index "books", "lower(title)", name: "index_books_on_lower_title"
+  s.add_index "books", ["shelf_type", "shelf_id"], name: "index_books_on_shelf"
+  s.add_index "books", ["summary"], name: "index_books_on_summary", where: "summary IS NOT NULL"
+
+  s.add_foreign_key "books", "people", column: "author_id", on_delete: :cascade
+  s.add_foreign_key "books", "people", column: "editor_id"
+
+  s.add_check_constraint "books", "pages >= 0", name: "pages_check"
+end
+ok   change_table is rolled back step by step
+t.integer "book_id", null: false
+s.add_index "books_people", ["book_id", "person_id"], unique: true, name: "index_books_people_on_book_id_and_person_id"
+ok   create_join_table names the table and its columns as Rails
+s.create_table "persons" do |t|
+s.add_index "persons", ["group_id"], name: "index_persons_on_group_id"
+s.add_foreign_key "books", "persons", column: "author_id", on_delete: :cascade
+create_table "shelves", id: false do |t|
+    t.datetime "created_at"
+    t.datetime "updated_at"
+  end
+
+  s.add_index "books", "title, pages DESC", name: "by_title"
+  s.add_index "books", ["author_id"], name: "index_books_on_author_id"
+  s.add_index "books", "lower(title)", name: "index_books_on_lower_title"
+  s.add_index "books", ["shelf_type", "shelf_id"], name: "index_books_on_shelf"
+  s.add_in
+ok   renames take the derived index names along
+ok   reversible, up_only, revert and the conditions
+version 3 is irreversible: remove_column is only reversible if given a type
+version 3 is irreversible: drop_table is only reversible if given options or a block (which can be empty)
+version 3 is irreversible: change_column has no inverse; write up and down, or reversible
+version 3 is irreversible: change_column_default is only reversible if given from: and to:
+version 3 is irreversible: execute has no inverse; write up and down, or reversible
+version 3 is irreversible: no way back
+ok   a step without an inverse stops the rollback before anything is reverted
+migration 3 stopped before its first step, nothing was applied: add_column books x: the option colation: is not known
+migration 3 stopped before its first step, nothing was applied: add_column books x: no column is an array here; use t.json, or a table of its own
+migration 3 stopped before its first step, nothing was applied: add_column books x: there is no column type uuid; write t.string with limit: 36
+migration 3 stopped before its first step, nothing was applied: create_table x: the id is always an integer, not a uuid
+migration 3 stopped before its first step, nothing was applied: add_index on books: using: gin is an index of PostgreSQL's; leave the index out, or make a plain one
+migration 3 stopped before its first step, nothing was applied: enable_extension citext: extensions are PostgreSQL's; remove the line
+migration 3 stopped before its first step, nothing was applied: remove_index: books has no index on copies
+migration 3 stopped before its first step, nothing was applied: rename_index: books has no index named a
+migration 3 stopped before its first step, nothing was applied: remove_foreign_key: books has no foreign key to shelves
+migration 3 stopped before its first step, nothing was applied: t.index takes no if_exists: or if_not_exists:; write the step outside the block, with the table's name
+migration 3 stopped before its first step, nothing was applied: t.remove is for change_table, not create_table
+migration 3 stopped before its first step, nothing was applied: create_table x: the column a is declared twice
+migration 3 stopped before its first step, nothing was applied: add_index with a condition on books: an execute above it may have changed the schema, and none has run yet; ask before the execute, or put the steps after it in a migration of their own
+ok   what a step cannot do is refused before the first one runs
+== 1 CreatePeople: migrating
+done
+== 2 CreateBooks: migrating
+done
+== 3 Notes: migrating
+-- Adding columns
+-- slowly
+   note: add_column people a: limit: 2 is not kept
+   note: a: unsigned: is not kept
+   note: add_column people a: colour: has no effect
+   note: add_column people b: limit: 100 is not kept
+   note: b: collation: is not kept
+   note: b2: a jsonb is a json column here
+   note: index_people_on_a: length: is not kept
+   note: change_column people id: an id has 64 bits as it is
+done
+== 3 Notes: reverting
+done
+ok   an option without an effect is said, once and only when migrating
+ok   questions are answered from the database and the steps above them
+UNIQUE constraint failed: people.name, people.one (sql: CREATE UNIQUE INDEX index_people_on_name_and_one ON people(name, one))
+ok   a failure in the version's transaction leaves nothing
+migration 3 failed at step 2 of 3; steps 1..1 were applied and cannot be rolled back (disable_ddl_transaction!): index index_people_on_name_and_one already exists (sql: CREATE UNIQUE INDEX index_people_on_name_and_one ON people(name, one))
+migration 3 stopped before its first step, nothing was applied: add_column: people.one is there
+ok   without a transaction it says what stays, and the next run goes on from there
+s.add_index "notification_subscriptions", ["notification_channel", "subscription_state"], name: "index_notification_subscriptions_on_notification_channel_and_subscription_state"
+s.add_index "notification_subscriptions", ["notification_channel", "subscription_state"], name: "idx_on_notification_channel_subscription_state_fe15892f22"
+ok   a long derived index name is Rails' of the version
+t.string "order", null: false
+s.add_index "group", ["order"], name: "index_group_on_order"
+ok   a name that is a word of SQL is quoted
+13 tests, 94 assertions, 0 failures

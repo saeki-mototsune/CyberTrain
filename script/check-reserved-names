@@ -349,7 +349,7 @@ NAME_HOMES = {
   "permanent" => %w[cybertrain/cookie_jar.rb],
   "html" => %w[cybertrain/format_collector.rb],
   # schema/table.rb's are the `t.json` and `t.text` column types.
-  "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb],
+  "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb],
   "turbo_stream" => %w[cybertrain/format_collector.rb],
   "csv" => %w[cybertrain/format_collector.rb],
   "xml" => %w[cybertrain/format_collector.rb],
@@ -363,7 +363,8 @@ NAME_HOMES = {
   # called on an Element; compiled and run beside FormatCollector#text and
   # TextNode#text in test/system_test_case.rb (2026-12-21, Spinel
   # 2026.12.14.16721), which keeps it compiled.
-  "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/template/ast.rb cybertrain/template/lexer.rb
+  "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb
+               cybertrain/template/ast.rb cybertrain/template/lexer.rb
                cybertrain/test/system.rb
                cybertrain/dev/indicator.rb cybertrain/cli/port/source.rb],
   # cli/attachment.rb's and cli/scaffold.rb's are the --any option
@@ -486,7 +487,9 @@ NAME_HOMES = {
   "prepend" => %w[],
   "before" => %w[],
   "after" => %w[],
-  "remove" => %w[],
+  # change_table's `t.remove`, Rails' name for it: nil, and only in a program
+  # with migrations of Rails.
+  "remove" => %w[cybertrain/migration/rails_table.rb],
   # Interpreter#call_helper answers a template value; the feature registry's
   # dispatch to a subsystem's helper is Features.feature_helper_call.
   "call_helper" => %w[cybertrain/template/interpreter.rb],
