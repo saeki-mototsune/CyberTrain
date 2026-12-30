@@ -1,6 +1,6 @@
 ---
 description: "Что приложение CyberTrain пишет в лог (уровни, строки JSON, id запроса, теги) и как исключения доходят до подписчиков и сборщика ошибок."
-source_sha256: 94c17f07c87a1ca2a931bc1c5c7fdad2f02f03af2e53bc5de76795e4f49e8421
+source_sha256: 12a4af59d5c10c7b2523acb4b01cd39d0dea473d2be56681ae181954d80c5bc0
 ---
 # Журнал и отчёты об ошибках
 
@@ -242,7 +242,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 
 | Метод чтения | Что |
 | --- | --- |
-| `error_class` | имя класса исключения с пространством имён (`"Cybertrain::DB::Error"`) |
+| `error_class` | имя класса исключения с пространством имён (`"Cybertrain::DB::Error"`), и для того исключения, которое приложение перехватывает по [имени Rails](models.md#exceptions) |
 | `error_message` | его сообщение |
 | `error_where` | `"ArticlesController#create"`, `"request"` (ни одно действие не выполнялось), класс или вид задачи, `"cybertrain mail"`, `"job thread"`, `"schedule:<name>"`, `"feed:<name>"` или `""` |
 | `error_request_id`, `error_request_method`, `error_request_path` | значения запроса, путь без строки запроса и отфильтрованный так же, как его фильтрует журнал запросов; в задаче — идентификатор запроса, который её поставил; `""` вне запроса |

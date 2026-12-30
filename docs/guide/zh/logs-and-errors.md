@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用写入日志的内容（级别、JSON 行、请求 ID、标签），以及异常如何送达订阅者和错误收集服务。"
-source_sha256: 94c17f07c87a1ca2a931bc1c5c7fdad2f02f03af2e53bc5de76795e4f49e8421
+source_sha256: 12a4af59d5c10c7b2523acb4b01cd39d0dea473d2be56681ae181954d80c5bc0
 ---
 # 日志与错误报告
 
@@ -132,7 +132,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 
 | 读取方法 | 内容 |
 | --- | --- |
-| `error_class` | 异常的类名，带命名空间（`"Cybertrain::DB::Error"`） |
+| `error_class` | 异常的类名，带命名空间（`"Cybertrain::DB::Error"`），应用用 [Rails 的名称](models.md#exceptions) rescue 的异常也一样 |
 | `error_message` | 它的消息 |
 | `error_where` | `"ArticlesController#create"`、`"request"`（没有动作运行）、作业的类或种类、`"cybertrain mail"`、`"job thread"`、`"schedule:<name>"`、`"feed:<name>"`，或 `""` |
 | `error_request_id`、`error_request_method`、`error_request_path` | 请求的这些值，路径不含查询字符串并像请求日志那样过滤；在作业中，是把它加入队列的请求的 ID；请求之外为 `""` |

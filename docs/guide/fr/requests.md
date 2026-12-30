@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
+source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
 ---
 # Requêtes
 
@@ -404,7 +404,7 @@ end
 - Un bloc ou une lambda s’exécute en tant que contrôleur&nbsp;: gen en fait une méthode privée. Il ne peut donc pas lire une variable locale du code qui l’entoure, comme un paramètre de la méthode de classe qui le déclare&nbsp;; gen refuse celui qui le fait, avec sa ligne, et veut des paramètres nommés (ni `it` ni `_1`).
 - gen lit les noms dans le texte, ce sont donc des Symbols écrits en toutes lettres&nbsp;: `before_action(*NAMES)` et `before_action(&:check)` sont refusés.
 - Une erreur qu’aucun `rescue_from` ne prend reçoit la même réponse que dans Rails&nbsp;: une `Cybertrain::RecordNotFound` ou une `ActionController::RoutingError` donne une 404 (`public/404.html`), une `ActionController::UnknownFormat` une 406, une `Cybertrain::StaleObjectError` une 409, une `Cybertrain::RecordInvalid` une 422, et ce qui n’a pas de statut prévu une 500. Seul un jeton CSRF refusé diffère, avec 403 au lieu du 422 de Rails. Une erreur que le gestionnaire lève lui-même reçoit la même réponse.
-- `rescue_from` accepte aussi le nom d’une classe en String. gen avertit quand il ne trouve aucune classe de ce nom, puisque la ligne ne prend alors rien&nbsp;: `"ActiveRecord::RecordNotFound"` en est un exemple, et s’écrit ici `Cybertrain::RecordNotFound`.
+- `rescue_from` accepte les noms que Rails donne aux [exceptions](models.md#exceptions), `ActiveRecord::RecordNotFound`, ainsi que le nom d’une classe en String. gen avertit quand il ne trouve aucune classe pour une String, puisque la ligne ne prend alors rien.
 - `logger` dans un contrôleur est `Cybertrain.logger`.
 
 ## Concerns et `helper_method`

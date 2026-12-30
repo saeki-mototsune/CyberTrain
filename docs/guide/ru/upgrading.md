@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 83dddf66d884f05147ab64e6212dbb1237c0eb1f0489bec3cba0586ab801bfbd
+source_sha256: 2e5fbb792c7cdf8bfd705b61a899d2e765daa9728adcfb8508c9bcf4b55bda03
 ---
 # Обновление
 
@@ -306,7 +306,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **Действует только последняя строка `layout`**; раньше действовала первая подходящая. Вместо нескольких строк напишите один `layout :choose_layout`. `layout nil` — это макет родителя, а `layout` в методе класса gen отклоняет.
 - **`only: []` у пропуска ничего не пропускает**; раньше он пропускал колбэк для всех действий. Это относится и к `allow_unauthenticated_access`, и к `skip_forgery_protection`. gen отклоняет метод класса, который передаёт дальше собственное значение по умолчанию `only: []`: напишите `only: nil, except: nil`. Метод `def self.allow_unauthenticated_access(only: [], except: [])`, который создавал генератор 0.4, в неизменённом виде по-прежнему открывает по умолчанию все действия, а gen выводит предупреждение с просьбой его исправить. Что `*actions` пуст, gen увидеть не может: там `only:` не пишите.
 - **Пропуск, который не находит свой колбэк, отклоняется.** Если колбэк нигде не объявлен, удалите строку или добавьте `raise: false`. Если пропуск записан выше объявления, перенесите его ниже. Если колбэк уже пропущен для всех действий, удалите второй пропуск. Часто это `allow_unauthenticated_access` в контроллере, у родителя которого он уже есть.
-- **У ошибки, которую не берёт ни один `rescue_from`, теперь свой статус**: `RecordNotFound` даёт 404 с `public/404.html`, `RecordInvalid` — 422, а `StaleObjectError` — 409, а не 500, и в отчёты об ошибках они не попадают. Сгенерированный `rescue_from Cybertrain::RecordNotFound` можно оставить или убрать.
+- **У ошибки, которую не берёт ни один `rescue_from`, теперь свой статус**: `RecordNotFound` даёт 404 с `public/404.html`, `RecordInvalid` и `RecordNotSaved` — 422, а `StaleObjectError` — 409, а не 500, и в отчёты об ошибках они не попадают. Сгенерированный `rescue_from Cybertrain::RecordNotFound` можно оставить или убрать.
 - **Проверка CSRF — первый колбэк контроллера.** Если где-то в приложении есть `skip_forgery_protection`, `prepend_before_action` выполняется раньше неё, в том числе для запроса с неверным токеном. То, что так выполняться не должно, объявите через `before_action`. Прямая загрузка с неверным токеном тогда получает ответ 403. Проверка сохраняет это место, где бы ни стояла строка `protect_from_forgery`, если в ней нет `if:` или `unless:`; с ними она выполняется на месте строки, как в Rails всегда.
 - **Блок выполняется от имени контроллера.** Тому, который вызывает метод класса просто по имени, нужно `self.class.per_page`. `{ |c| c.do_thing }` работает как раньше.
 - **Блок `rescue_from` с одним параметром получает ошибку**, а не контроллер. `{ |c, e| ... }` работает как раньше. Метод, названный в `with:`, тоже получает ошибку, если у него есть параметр.
@@ -658,6 +658,37 @@ SQL соединение промежуточной таблицы through не�
 - **То, что блок `included` concern говорит об атрибутах, доходит до модели**: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, вложения, `has_rich_text`, `accepts_nested_attributes_for` и `self.locking_column =`. Раньше gen молча их пропускал, поэтому найдите такие строки, которые ничего не делали.
 - **Метод класса модели важнее одноимённого метода concern**, как в Ruby. Раньше его заменял метод concern.
 - `add_model_callback`, `transactional_model?` и `counter_cached?` у `Cybertrain::Model` убраны. Это были внутренние методы.
+
+### С 0.6.1: исключения, объекты форм и миграции
+
+Теперь работают `ActiveRecord::RecordNotFound` и другие имена [исключений](models.md#exceptions) из Rails, [объекты форм](models.md#form-objects) с `include ActiveModel::Model` и [миграции Rails](models.md#rails-migrations). Собственные имена CyberTrain и `Cybertrain::Migration::Base` остаются, и переписывать ничего не нужно. Найдите следующее:
+
+Исключения:
+
+<!-- list: points -->
+- **gen отклоняет ваше собственное определение имени, которое теперь есть у CyberTrain**, например `RecordNotFound = Cybertrain::RecordNotFound` в `module ActiveRecord`, в `app/`, `config/`, `lib/` или `test/`. Удалите его.
+- **gen отклоняет имя из Rails для исключения, которое здесь никто не возбуждает**, например `ActiveRecord::QueryCanceled`, в `app/`, `config/`, `lib/tasks/` и `db/migrate/`. Сообщение говорит, что перехватывать. Раньше о нём только предупреждал Spinel.
+- **У некоторых ошибок базы данных появились свои классы**: `NotNullViolation`, `CheckViolation`, `ValueTooLong`, `ValueOutOfRange`, `StatementTimeout` ("database is locked") и `NotConnected`, все в `Cybertrain::DB::`. Они по-прежнему `Cybertrain::DB::Error`, поэтому `rescue`, `rescue_from` и `retry_on` их перехватывают, а `rescue_from(Cybertrain::DB::Error, exact: true)` — нет. Новые имена видны в логах, в неудавшихся задачах и в отчётах об ошибках: измените оповещение или поиск, который ищет `Cybertrain::DB::Error:`.
+- **`Cybertrain::DB::ConnectionLost` охватывает и отклонённый вход, неизвестную базу данных и неверный URL**, поэтому `retry_on` для него повторяет и эти случаи.
+- **`MissingAttributeError` и `UnknownAttributeError` — это `NoMethodError`**, как в Rails. `rescue NoMethodError`, записанный выше них, теперь их перехватывает: поставьте их первыми.
+- **Сохранение записи, родитель которой не сохранён**, при `autosave: false` и ключе, не допускающем NULL, возбуждает `Cybertrain::DB::NotNullViolation` (ответ 500), а не `RecordNotSaved`.
+- `find` с текстом, который не является числом: `id` у `RecordNotFound` — nil, а не 0.
+- `Cybertrain::UnknownAttributeError.new` принимает запись и атрибут, а `DeleteRestrictionError.new` — имя ассоциации.
+- `errors.add(:title, message: "...")` использует сообщение, которое раньше игнорировалось. Сообщение с `%{value}` для имени, которое не является методом, возбуждает `NoMethodError`.
+
+Объекты форм:
+
+<!-- list: points -->
+- **Класс в `app/forms` или `app/models` с `include ActiveModel::Model` теперь объект формы**, и если в `app/forms` есть хотя бы один, загружаются и компилируются все файлы этой папки. Файл в ней, который Spinel не может скомпилировать, останавливает сборку.
+- gen отклоняет такой класс в другой папке, которую загружает приложение, и предупреждает о классе в файле, который не загружает никто. Перенесите его в `app/forms`.
+- Приложение, которое само определяет `ActiveModel::Model`, сохраняет своё определение: gen не создаёт в нём объектов форм.
+
+Миграции:
+
+<!-- list: points -->
+- Миграции упорядочены по числу версии, как в Rails: `4` идёт раньше `20240101000000`. Раньше они сортировались как текст.
+- `Cybertrain::Migration::Base` отклоняет `remove_foreign_key`, если два ключа одного столбца ведут к одной таблице. Запишите этот шаг в `ActiveRecord::Migration[8.0]`.
+- Файл с миграцией Rails, имя которого начинается не с числа, не выполняется. gen об этом предупреждает.
 
 ### С 0.6.1: представления
 

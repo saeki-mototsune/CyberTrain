@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 23c7128f4f7d139b8e16dfc31586dbc3e9d31c92df2c3e3c2b72e0b6994543c9
+source_sha256: b1a53e1e50e621b45d5882ff6953d272f789dbbdde469ac0e912b20a6e65edc0
 ---
 
 # Как это работает
@@ -544,7 +544,10 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Подписанные и зашифрованные cookies хранят любое значение JSON и срок его действия | Они хранят String, а за сроком следит только браузер ([Cookies и сессия](requests.md#cookies-and-the-session)) |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` — массив строк, сопоставляемых по подстроке без учёта регистра (без Regexp и лямбд); применяется к логу запросов и странице ошибок в режиме разработки ([Фильтруемые параметры](configuration.md#configuration-and-environment-variables)) |
 | Множество адаптеров баз данных | SQLite через FFI или MySQL 8.0 через собственный клиент фреймворка; один на сборку, его выбирает точка входа, которую подключает `bin/NAME.rb` ([MySQL](models.md#mysql)) |
-| `Article.transaction { ... }` возвращает значение блока; `raise ActiveRecord::Rollback`; точки сохранения `requires_new: true` | То же, с `Cybertrain::DB::Rollback`; блок получает соединение ([Транзакции](models.md#transactions)) |
+| `Article.transaction { ... }` возвращает значение блока; `raise ActiveRecord::Rollback`; точки сохранения `requires_new: true` | То же; блок получает соединение ([Транзакции](models.md#transactions)) |
+| `ActiveRecord::RecordNotFound`, `RecordNotUnique` и другие исключения | Другие имена классов CyberTrain; имя из Rails, которое здесь никто не возбуждает, отклоняется ([Исключения](models.md#exceptions)) |
+| `include ActiveModel::Model` и родственные модули в обычном классе | То же, для класса в `app/forms` или `app/models`, который читает `spin run gen` ([Объекты форм](models.md#form-objects)) |
+| `class X < ActiveRecord::Migration[8.0]` | То же, от 4.2 до 8.2; типы, индексы и расширения PostgreSQL и модели приложения отклоняются ([Миграции Rails](models.md#rails-migrations)) |
 | `has_many :through`, enum, STI, полиморфные ассоциации | STI — подкласс модели, различаемый по столбцу `type` таблицы ([Наследование с одной таблицей](associations.md#single-table-inheritance)); enum пишется `enum :role, %i[...]` с опциями Rails ([Перечисления](models.md#enums)); `has_many`, `has_one` и `belongs_to` выводятся из внешних ключей или объявлений, с опциями и скоупами Rails, `has_many ... through:`, который пишет через промежуточную модель, читающим `has_one ... through:`, `has_and_belongs_to_many`, `delegated_type`, полиморфными `belongs_to ... polymorphic: true` и `has_many ... as:` и вложенными `includes` ([Ассоциации](associations.md), [в чём отличия](associations.md#differences-from-rails)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `having` | То же ([Агрегаты](models.md#aggregates), [Группы](models.md#groups-group-and-having)) и методы, которые называют свой тип, `pluck_int`, `sum_float_by` ([Типизированные методы чтения](models.md#typed-readers)) |
 | `update_counters`, `increment!`, `upsert` | Первые два такие же ([Запись одного столбца](models.md#single-column-writes-counters-and-touch)); у relation есть ещё `increment(:col, by: n)`, а `upsert` принимает SQL для обновления ([Запросы помимо `where`](models.md#querying-beyond-where)) |

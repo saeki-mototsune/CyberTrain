@@ -1,6 +1,6 @@
 ---
 description: "Ce qu’une app CyberTrain écrit dans son journal (niveaux, lignes JSON, id de requête, tags) et comment ses exceptions vont aux abonnés et collecteurs."
-source_sha256: 94c17f07c87a1ca2a931bc1c5c7fdad2f02f03af2e53bc5de76795e4f49e8421
+source_sha256: 12a4af59d5c10c7b2523acb4b01cd39d0dea473d2be56681ae181954d80c5bc0
 ---
 # Journaux et signalement des erreurs
 
@@ -253,7 +253,7 @@ L’événement est une valeur faite de Strings&nbsp;:
 
 | Lecteur | Contenu |
 | --- | --- |
-| `error_class` | le nom de classe de l’exception, avec son espace de noms (`"Cybertrain::DB::Error"`) |
+| `error_class` | le nom de classe de l’exception, avec son espace de noms (`"Cybertrain::DB::Error"`), même pour celle que l’application rattrape par son [nom dans Rails](models.md#exceptions) |
 | `error_message` | son message |
 | `error_where` | `"ArticlesController#create"`, `"request"` (aucune action n’a tourné), la classe ou le type d’un job, `"cybertrain mail"`, `"job thread"`, `"schedule:<name>"`, `"feed:<name>"`, ou `""` |
 | `error_request_id`, `error_request_method`, `error_request_path` | ceux de la requête, le chemin sans sa chaîne de requête et filtré comme le filtre le journal des requêtes&nbsp;; dans un job, l’identifiant de la requête qui l’a mis en file&nbsp;; `""` hors d’une requête |

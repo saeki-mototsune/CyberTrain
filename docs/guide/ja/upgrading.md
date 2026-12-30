@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 83dddf66d884f05147ab64e6212dbb1237c0eb1f0489bec3cba0586ab801bfbd
+source_sha256: 2e5fbb792c7cdf8bfd705b61a899d2e765daa9728adcfb8508c9bcf4b55bda03
 ---
 # アップグレード
 
@@ -285,7 +285,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **`layout` は最後の行だけが効きます。** これまでは、最初に当てはまった行でした。複数の行の代わりに `layout :choose_layout` を一つ書いてください。`layout nil` は親のレイアウトです。クラスメソッドの中の `layout` は gen が拒否します。
 - **skip に付けた `only: []` は、何も外しません。** これまでは、すべてのアクションで外していました。`allow_unauthenticated_access` と `skip_forgery_protection` も同じです。自分の既定値 `only: []` をそのまま渡すクラスメソッドは、gen が拒否します。`only: nil, except: nil` と書いてください。0.4 のジェネレーターが書いた `def self.allow_unauthenticated_access(only: [], except: [])` は、生成されたままの形なら、これまでどおり既定ですべてのアクションを開きます。gen は書き換えを促す警告を表示します。空の `*actions` は gen には見えないので、そこでは `only:` を付けないでください。
 - **外すコールバックが見つからない skip は拒否します。** どこにも宣言のないコールバックなら、行を消すか、`raise: false` を足してください。宣言より上に書いてあるなら、下に移してください。すでにすべてのアクションで外してあるコールバックをもう一度外しているなら、二つ目を消してください。親がすでに `allow_unauthenticated_access` を書いているコントローラーの `allow_unauthenticated_access` が、よくある例です。
-- **どの `rescue_from` も受けないエラーに、それぞれのステータスが付きました。** 500 ではなく、`RecordNotFound` は `public/404.html` とともに 404、`RecordInvalid` は 422、`StaleObjectError` は 409 を返し、どれもエラーとして報告されません。生成された `rescue_from Cybertrain::RecordNotFound` は、残しても消してもかまいません。
+- **どの `rescue_from` も受けないエラーに、それぞれのステータスが付きました。** 500 ではなく、`RecordNotFound` は `public/404.html` とともに 404、`RecordInvalid` と `RecordNotSaved` は 422、`StaleObjectError` は 409 を返し、どれもエラーとして報告されません。生成された `rescue_from Cybertrain::RecordNotFound` は、残しても消してもかまいません。
 - **CSRF のチェックは、コントローラーの最初のコールバックになりました。** アプリケーションのどこかに `skip_forgery_protection` があると、`prepend_before_action` はその前に、トークンの誤ったリクエストでも実行されます。それでは困るものは `before_action` で宣言してください。そのとき、トークンの誤ったダイレクトアップロードは 403 を返します。`protect_from_forgery` をどこに書いても、チェックの位置は変わりません。ただし、その行に `if:` か `unless:` があれば、その行の位置で実行します（Rails では常にそうなります）。
 - **ブロックは、コントローラー自身として動きます。** クラスメソッドを名前だけで呼んでいるものは、`self.class.per_page` と書く必要があります。`{ |c| c.do_thing }` はこれまでどおり動きます。
 - **引数が一つの `rescue_from` のブロックは、コントローラーではなくエラーを受け取ります。** `{ |c, e| ... }` はこれまでどおり動きます。`with:` で指定したメソッドも、引数があればエラーを受け取ります。
@@ -542,6 +542,37 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **コンサーンの `included` ブロックに書いた属性の宣言が、モデルに届くようになりました**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、添付ファイル、`has_rich_text`、`accepts_nested_attributes_for`、`self.locking_column =` です。これまで gen は何も言わずに見過ごしていたので、効いていなかった行がないか確かめてください。
 - **同じ名前のクラスメソッドがモデルとコンサーンにあれば、Ruby と同じくモデルのものが使われます。** これまではコンサーンのものが置き換えていました。
 - `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
+
+### 0.6.1 から：例外、フォームオブジェクト、マイグレーション
+
+`ActiveRecord::RecordNotFound` をはじめとする Rails の[例外](models.md#exceptions)の名前、`include ActiveModel::Model` を使う[フォームオブジェクト](models.md#form-objects)、[Rails のマイグレーション](models.md#rails-migrations)が使えるようになりました。CyberTrain 独自の名前と `Cybertrain::Migration::Base` は残り、書き直しが必要なものはありません。次のものを探してください：
+
+例外：
+
+<!-- list: points -->
+- **CyberTrain が持つようになった名前を自分で定義していると、gen が拒否します。** `app/`、`config/`、`lib/`、`test/` にある、`module ActiveRecord` の中の `RecordNotFound = Cybertrain::RecordNotFound` などです。消してください。
+- **ここでは決して発生しない例外の Rails の名前を、gen が拒否します。** `app/`、`config/`、`lib/tasks/`、`db/migrate/` にある `ActiveRecord::QueryCanceled` などです。何を rescue すればよいかはメッセージが示します。これまでは Spinel が警告するだけでした。
+- **データベースのエラーの一部に、専用のクラスができました。** `NotNullViolation`、`CheckViolation`、`ValueTooLong`、`ValueOutOfRange`、`StatementTimeout`（"database is locked"）、`NotConnected` で、どれも `Cybertrain::DB::` の下にあります。これまでどおり `Cybertrain::DB::Error` でもあるので、`rescue`、`rescue_from`、`retry_on` は受けますが、`rescue_from(Cybertrain::DB::Error, exact: true)` は受けません。ログ、失敗したジョブ、エラー報告には新しい名前が出ます。`Cybertrain::DB::Error:` を探しているアラートや検索は変えてください。
+- **`Cybertrain::DB::ConnectionLost` は、拒否されたログイン、存在しないデータベース、誤った URL も受けます。** そのため、これを指定した `retry_on` はそれらも再試行します。
+- **`MissingAttributeError` と `UnknownAttributeError` は、Rails と同じく `NoMethodError` の一種です。** それらの rescue より上にある `rescue NoMethodError` が受けてしまうので、それらを先に書いてください。
+- **親が保存されていないレコードの保存**は、`autosave: false` で外部キーが NULL を許さないとき、`RecordNotSaved` ではなく `Cybertrain::DB::NotNullViolation`（500）を出します。
+- 数値でない文字列を渡した `find`：`RecordNotFound` の `id` は 0 ではなく nil です。
+- `Cybertrain::UnknownAttributeError.new` はレコードと属性を、`DeleteRestrictionError.new` は関連付けの名前を取ります。
+- `errors.add(:title, message: "...")` は、これまで無視していたメッセージを使います。`%{value}` を含むメッセージを、メソッドのない名前に付けると `NoMethodError` を出します。
+
+フォームオブジェクト：
+
+<!-- list: points -->
+- **`app/forms` か `app/models` にある `include ActiveModel::Model` 付きのクラスは、フォームオブジェクトになりました。** `app/forms` に一つでもあれば、そのフォルダーのすべてのファイルが読み込まれ、コンパイルされます。Spinel がコンパイルできないファイルがそこにあると、ビルドが止まります。
+- アプリケーションが読み込むほかのフォルダーにあるそうしたクラスは、gen が拒否します。どこからも読み込まれないファイルにあるものは警告します。`app/forms` に移してください。
+- `ActiveModel::Model` を自分で定義しているアプリケーションでは、その定義がそのまま使われます。gen はそこではフォームオブジェクトを作りません。
+
+マイグレーション：
+
+<!-- list: points -->
+- マイグレーションは、Rails と同じくバージョンの数値の順に並びます。`4` は `20240101000000` より前です。これまでは文字列として並べていました。
+- `Cybertrain::Migration::Base` は、一つのカラムの二つのキーが同じテーブルを指しているときの `remove_foreign_key` を拒否します。その操作は `ActiveRecord::Migration[8.0]` に書いてください。
+- 名前が数字で始まらない Rails のマイグレーションのファイルは実行されません。gen が警告します。
 
 ### 0.6.1 から：ビュー
 

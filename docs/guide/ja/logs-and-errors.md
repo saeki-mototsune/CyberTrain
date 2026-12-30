@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのログ（レベル、JSON 行、リクエスト ID、タグ）と、例外がサブスクライバーやエラー収集サービスに届く仕組み。"
-source_sha256: 94c17f07c87a1ca2a931bc1c5c7fdad2f02f03af2e53bc5de76795e4f49e8421
+source_sha256: 12a4af59d5c10c7b2523acb4b01cd39d0dea473d2be56681ae181954d80c5bc0
 ---
 # ログとエラー報告
 
@@ -132,7 +132,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 
 | リーダー | 内容 |
 | --- | --- |
-| `error_class` | 例外のクラス名。名前空間付き（`"Cybertrain::DB::Error"`） |
+| `error_class` | 例外のクラス名。名前空間付き（`"Cybertrain::DB::Error"`）。アプリケーションが [Rails の名前](models.md#exceptions)で rescue するものも同じ |
 | `error_message` | そのメッセージ |
 | `error_where` | `"ArticlesController#create"`、`"request"`（アクションが動かなかった）、ジョブのクラスか種類、`"cybertrain mail"`、`"job thread"`、`"schedule:<name>"`、`"feed:<name>"`、または `""` |
 | `error_request_id`、`error_request_method`、`error_request_path` | リクエストのもの。パスはクエリを除き、リクエストログと同じようにフィルタされます。ジョブの中では、キューに入れたリクエストの ID。リクエストの外では `""` |
