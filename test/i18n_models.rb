@@ -196,6 +196,23 @@ test "Japanese messages and errors.format" do
   assert_equal "Body: is odd", I18n.full_message("post", "body", "is odd")
 end
 
+test "message: of errors.add, and the one key that comes before it" do
+  reset_i18n
+  post = Post.new({ title: "" })
+  post.errors.add(:title, :blank, message: "is missing")
+  post.errors.add(:title, :too_short, message: "has under %{count} letters, the %{attribute}", count: 3)
+  post.errors.add(:title, :nowhere, message: :taken)
+  assert_equal ["is missing", "has under 3 letters, the Title", "has already been taken"], post.errors[:title]
+  ModelLocales::TEXTS["en.activerecord.errors.models.post.blank"] = "of the model"
+  post.errors.clear
+  post.errors.add(:title, :blank, message: "is missing")
+  assert_equal ["is missing"], post.errors[:title]
+  ModelLocales::TEXTS["en.activerecord.errors.models.post.attributes.title.blank"] = "of the attribute"
+  post.errors.clear
+  post.errors.add(:title, :blank, message: "is missing")
+  assert_equal ["of the attribute"], post.errors[:title]
+end
+
 test "the model-specific key wins" do
   reset_i18n
   texts = ModelLocales::TEXTS

@@ -541,23 +541,13 @@ module Cybertrain
     # @api private
     def invalid_message__cast = "Validation failed: #{errors.full_messages.join(", ")}"
 
-    # The kind of the association that takes nested attributes, 0 for none.
+    # The kind of the association that takes nested attributes, 0 for none; 3
+    # for a form object's writer `name_attributes=`.
     # @api private
     def nested_kind__nested(name) = 0
 
     # @api private
     def nested_records__nested(name) = nil
-
-    # Whether a form for it edits something saved, and the id in its path.
-    # @api private
-    def persisted? = false
-
-    # @api private
-    def to_param = nil
-
-    # What dom_id writes of a form object, its to_key.
-    # @api private
-    def dom_key__form = nil
 
     # The opposite of {#valid?} (which it runs, in the same context).
     # @param context [Symbol, nil]

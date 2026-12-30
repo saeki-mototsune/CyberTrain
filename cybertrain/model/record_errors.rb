@@ -55,12 +55,13 @@ module Cybertrain
 
     def initialize(given = nil, attribute = nil)
       @record = nil
-      @attribute = attribute.nil? ? nil : attribute.to_s
+      name = "#{attribute}"
+      @attribute = attribute.nil? ? nil : name
       case given
-      when nil then super(attribute.nil? ? nil : "unknown attribute '#{attribute}'.")
+      when nil then super(attribute.nil? ? nil : "unknown attribute '#{name}'.")
       when Validated
         @record = given
-        super("unknown attribute '#{attribute}' for #{given.model_name}.")
+        super("unknown attribute '#{name}' for #{given.model_name}.")
       else super("#{given}")
       end
     end

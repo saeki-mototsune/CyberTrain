@@ -29,8 +29,10 @@ module Cybertrain
     # @param attr [Symbol]
     # @param message [String, Symbol] e.g. `"is taken"`, shown after the
     #   humanized attribute by {#full_messages}; `:invalid` when left out
-    # @param options [Hash{Symbol => Object}]
+    # @param options [Hash{Symbol => Object}] with a Symbol, `message:` says it
+    #   in other words: `errors.add(:slug, :taken, message: "is in use")`
     # @return [nil]
+    # @raise [ArgumentError] for a `message:` that is no String or Symbol
     # @api public
     def add(attr, message = :invalid, options = {})
       text = +""

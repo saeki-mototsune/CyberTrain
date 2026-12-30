@@ -437,14 +437,18 @@ module Cybertrain
       out.downcase
     end
 
-    # The name that a record's fields stand under: a model's key, and a form
-    # object's as Rails' param_key ("form/import" is form_import).
-    def self.param_key(model, key)
-      case model
-      when nil, Cybertrain::Model then key
-      else key.tr("/", "_")
-      end
+    # The name that a record's fields stand under. This and the two methods
+    # `__form` are a form object's in cybertrain/form_object/templates.rb.
+    # @api private
+    def self.param_key(_model, key) = key
+
+    # @api private
+    def self.other_record__form(given)
+      raise ArgumentError, "fields_for expects a record, got #{FormBuilder.value_text(given)}"
     end
+
+    # @api private
+    def nested_builders__form(_name, _args) = Array.new(0) { FormBuilder.new(nil, "") }
 
     # model: a record or a form object, or nil for `form_with url: ...` (fields are
     # then named after the attribute alone). scope: form_with's `scope:`,
@@ -503,9 +507,9 @@ module Cybertrain
       if args.size > 1
         given = args[1]
         case given
-        when Cybertrain::Validated then record = given
+        when Cybertrain::Model then record = given
         when nil then record = nil
-        else raise ArgumentError, "fields_for expects a record, got #{FormBuilder.value_text(given)}"
+        else record = FormBuilder.other_record__form(given)
         end
       end
       FormBuilder.new(record, field_name(name))
@@ -529,6 +533,7 @@ module Cybertrain
         out << fields_for(args)
         return out
       end
+      return nested_builders__form(name, args) if kind == 3
       records = Array.new(0) { Cybertrain::Model.new }
       source = args.size > 1 ? args[1] : model.nested_records__nested(name)
       case source

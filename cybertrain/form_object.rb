@@ -3,6 +3,8 @@ require "cybertrain/cast"
 require "cybertrain/model/record_errors"
 require "cybertrain/permitted_params"
 require "cybertrain/validated"
+require "cybertrain/form_object/texts"
+require "cybertrain/form_object/templates"
 
 module Cybertrain
   # What a class of the application inherits from once it has `include
@@ -24,11 +26,30 @@ module Cybertrain
   # @api public
   class FormObject < Validated
     # An attribute's name for people: `activemodel.attributes.<form>.<attr>`,
-    # else the attribute humanized.
+    # else the `default:`, else the attribute humanized.
+    # @param options [Hash{Symbol => Object}] `default:`, a String or the key
+    #   (a Symbol) of another text
     # @return [String]
+    # @raise [ArgumentError] for another option
     # @api public
     def self.human_attribute_name(attr, options = {})
-      I18n.human_attribute_name(Cybertrain::Inflector.underscore(self.name), attr)
+      options.each_key do |key|
+        raise ArgumentError, "human_attribute_name takes default:, not #{key}:" unless key == :default
+      end
+      form_key = Cybertrain::Inflector.underscore(self.name)
+      found = I18n.model_attribute_text(form_key, Cybertrain::Key.string_of(attr))
+      return found unless found.nil?
+
+      given = options[:default]
+      case given
+      when nil then nil
+      when String then return given
+      when Symbol
+        found = I18n.find_translation(given.to_s)
+        return found unless found.nil?
+      else raise ArgumentError, "human_attribute_name takes one String or Symbol as default:"
+      end
+      I18n.human_attribute_name(form_key, attr)
     end
 
     # Declares an attribute with a type, cast as Rails casts it: :string,
@@ -103,6 +124,18 @@ module Cybertrain
       key.map { |part| "#{part}" }.join("-")
     end
 
+    # What form_with and Rails' own helpers ask for: the object itself.
+    # @api public
+    def to_model = self
+
+    # "form/imports/import" of a Form::Import.
+    # @return [String]
+    # @api public
+    def to_partial_path
+      key = Inflector.underscore(model_name)
+      "#{Inflector.pluralize(key)}/#{key.split("/").last}"
+    end
+
     # {#valid?}
     # @api public
     def validate(context = nil) = valid?(context)
@@ -125,9 +158,6 @@ module Cybertrain
 
     # --- what gen/forms overrides -------------------------------------------
 
-    # @api private
-    def dom_key__form = to_key
-
     # Gives the attributes their defaults.
     # @api private
     def start_attributes__form = nil
@@ -145,9 +175,36 @@ module Cybertrain
     # @api private
     def key_values__form = nil
 
+    # The start of a {#valid?}: a class that gen wrote nothing for (a subclass
+    # in a file it does not read, `Class.new(SignupForm)`) would pass with the
+    # rules of the one above it.
+    # @api private
+    def start_validation__rule
+      return nil if self.class.name == model_name
+
+      raise ArgumentError, "#{self.class.name.nil? ? "a class made by Class.new(#{model_name})" : self.class.name} is no " \
+                           "form object that gen has read, so its rules would not run; keep the class in a file of its " \
+                           "own in app/forms, and run `spin run gen`"
+    end
+
+    # `new(attributes: { ... })` gives them all, as Rails' writer of that name.
     # @api private
     def write_attribute(name, value)
+      return refuse_name__form(name) unless name == :attributes
+
+      assign_attributes(value)
+      nil
+    end
+
+    # @api private
+    def refuse_name__form(name)
       raise UnknownAttributeError.new(self, "#{name}")
+    end
+
+    # A form object with `address_attributes=` and without a public `address`.
+    # @api private
+    def nested_records__nested(name)
+      raise NoMethodError, "undefined method '#{name}' for an instance of #{model_name}"
     end
 
     # @api private
