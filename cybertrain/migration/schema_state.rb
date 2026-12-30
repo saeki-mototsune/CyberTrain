@@ -64,7 +64,7 @@ module Cybertrain
         return nil if @read.include?(name)
 
         @read << name
-        found = Cybertrain::DB::SchemaDumper.dump_table(@connection, name).table(name)
+        found = Cybertrain::DB::SchemaDumper.dump(@connection, name).table(name)
         @tables << found unless found.nil?
         nil
       end
@@ -104,6 +104,8 @@ module Cybertrain
           result
         when :rename_column then copy(table, table.name, op.name, op.new_name)
         when :encrypt_column, :decrypt_column then table
+        when :drop_columns, :add_column, :add_foreign_key, :add_check_constraint, :remove_check_constraint
+          Cybertrain::DB::DDLText.table_with(table, op)
         else Cybertrain::DB::DDLText.table_after(table, op)
         end
       end

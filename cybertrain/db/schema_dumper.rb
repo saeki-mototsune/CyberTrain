@@ -25,23 +25,12 @@ module Cybertrain
     # Rails created dumps the same way. Unknown names (a table created by
     # hand) fall back to SQLite's own affinity rules.
     module SchemaDumper
-      def self.dump(connection)
+      # The live schema, or one table of it alone: `only`, and nothing when the
+      # database has no table of the name.
+      def self.dump(connection, only = "")
         definition = Cybertrain::Schema::Definition.new(max_version(connection))
-        add_tables(definition, connection, table_names(connection))
-        definition
-      end
-
-      # A Definition of one table alone, empty when the database has none of
-      # the name.
-      def self.dump_table(connection, name)
-        definition = Cybertrain::Schema::Definition.new("0")
-        names = Array.new(0) { "" }
-        names << name if Dialect.table_exists?(connection, name)
-        add_tables(definition, connection, names)
-        definition
-      end
-
-      def self.add_tables(definition, connection, names)
+        names = only == "" ? table_names(connection) : Array.new(0) { "" }
+        names << only if only != "" && Dialect.table_exists?(connection, only)
         names.each do |name|
           with_id = id_primary_key?(connection, name)
           definition.create_table(name, id: with_id) { |t| add_columns(t, connection, name, with_id) }
@@ -49,11 +38,9 @@ module Cybertrain
         names.each do |name|
           add_indexes(definition, connection, name)
           add_foreign_keys(definition, connection, name)
-          Dialect.schema_check_rows(connection, name).each do |row|
-            definition.add_check_constraint(name, row[1], name: row[0])
-          end
+          Cybertrain::Schema.schema_extras.add_live_checks(definition, connection, name)
         end
-        nil
+        definition
       end
 
       def self.dump_to_ruby(connection)
@@ -88,7 +75,8 @@ module Cybertrain
       # does not exist yet (a database no Migrator has ever touched).
       def self.max_version(connection)
         return "0" unless Dialect.table_exists?(connection, "schema_migrations")
-        rows = connection.execute("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1")
+        rows = connection.execute("SELECT version FROM schema_migrations " \
+                                  "ORDER BY LENGTH(version) DESC, version DESC LIMIT 1")
         rows.empty? ? "0" : rows[0]["version"].to_s
       end
 

@@ -139,4 +139,10 @@ ok   a long derived index name is Rails' of the version
 t.string "order", null: false
 s.add_index "group", ["order"], name: "index_group_on_order"
 ok   a name that is a word of SQL is quoted
-13 tests, 94 assertions, 0 failures
+s.create_table "people" do |t|
+s.add_foreign_key "books", "people", column: "author_id", on_delete: :cascade
+s.add_foreign_key "people", "people", column: "boss_id", on_delete: :cascade
+s.add_check_constraint "people", "boss_id > 0", name: "has_a_boss"
+Cannot add a NOT NULL column with default value NULL: people.boss_id, and the table has rows; give it a default:, or add it with null: true, fill it and use change_column_null
+ok   a foreign key, a check and a NOT NULL column are added to a table that is there
+14 tests, 97 assertions, 0 failures

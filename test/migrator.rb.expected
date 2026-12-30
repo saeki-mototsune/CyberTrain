@@ -58,7 +58,7 @@ ok   SqliteDDL.statements for :remove_column
 ok   SqliteDDL.statements for :rename_column
 ok   SqliteDDL.statements for :add_index
 ok   SqliteDDL.statements for :add_reference adds the column and its index
-ok   SqliteDDL.statements has none for :add_foreign_key, which rebuilds the table
+ok   SqliteDDL.statements for :add_foreign_key raises IrreversibleMigration
 == 20260101000000 CreatePosts: migrating
 done
 == 20260101000100 CreateComments: migrating
@@ -75,10 +75,7 @@ done
 == 20260101000400 CreateNotes: migrating
 done
 == 20260101000600 AddStandaloneForeignKey: migrating
-done
-== 20260101000600 AddStandaloneForeignKey: reverting
-done
-ok   a standalone add_foreign_key rebuilds the table with it
+ok   a standalone add_foreign_key still raises IrreversibleMigration and records nothing
 ok   SqliteDDL folds an add_foreign_key that directly follows its add_reference
 == 20260101000000 CreatePosts: migrating
 done
@@ -117,4 +114,4 @@ done
 == 20260101000100 CreateComments: migrating
 done
 ok   an applied version with no file is never pending or run, and status lists it as applied (no file)
-26 tests, 92 assertions, 0 failures
+26 tests, 91 assertions, 0 failures

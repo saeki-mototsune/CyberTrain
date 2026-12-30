@@ -1494,12 +1494,12 @@ module Cybertrain
         raise Error, message
       end
 
-      # Whether the migrator runs `op` with migrator_rebuild, which reads the
-      # live schema.
+      # Whether the migrator runs `op` with migrator_rebuild_extra, which reads
+      # the live schema.
       # @param op [Cybertrain::Migration::Operation]
       # @return [Boolean]
-      def self.migrator_rebuilds?(op)
-        op.rebuilds?
+      def self.migrator_extra_rebuild?(op)
+        op.kind == :drop_columns
       end
 
       # False: MySQL adds a foreign key to an existing table, so an
@@ -1552,6 +1552,16 @@ module Cybertrain
       # @return [nil]
       def self.migrator_rebuild(conn, op, definition)
         conn.exec_script(Cybertrain::DB::MySQL::DDL.rebuild_sql(conn, op, definition))
+        nil
+      end
+
+      # Runs a :drop_columns as one ALTER TABLE.
+      # @param conn [Cybertrain::DB::Connection]
+      # @param op [Cybertrain::Migration::Operation]
+      # @param definition [Cybertrain::Schema::Definition]
+      # @return [nil]
+      def self.migrator_rebuild_extra(conn, op, definition)
+        conn.exec_script(Cybertrain::DB::MySQL::DDL.drop_columns_sql(conn, op))
         nil
       end
     end

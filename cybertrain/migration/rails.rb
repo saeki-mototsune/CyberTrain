@@ -2,6 +2,7 @@
 # Rails application's migrations. gen/migrations.rb requires it for an
 # application that has one.
 require "cybertrain/migration"
+require "cybertrain/migration/rails_extras"
 require "cybertrain/migration/rails_table"
 require "cybertrain/migration/schema_state"
 require "cybertrain/squish"
@@ -1171,3 +1172,5 @@ module ActiveRecord
     end
   end
 end
+
+Cybertrain::Schema.use_schema_extras(Cybertrain::Migration::RailsExtras.new)

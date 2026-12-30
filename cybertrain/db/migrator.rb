@@ -131,7 +131,7 @@ module Cybertrain
           # The forward operations name the indexes the inverse drops
           # (Base#inverse turns add_index into a remove_index that keeps only
           # the columns), so they are recorded as well, for such an index.
-          if ops.any? { |op| op.kind == :remove_index && op.name == "" }
+          if unnamed_index?(ops)
             record_version(version, migration, true)
             forward = migration.operations.dup
           end
@@ -319,7 +319,7 @@ module Cybertrain
             count += 1
           elsif op.kind == :reversible_down
             nil
-          elsif Dialect.migrator_rebuilds?(op)
+          elsif rebuilds_table?(op)
             count += backfills?(op) ? 2 : 1
           elsif op.kind == :remove_index
             count += 1
@@ -354,7 +354,7 @@ module Cybertrain
             run_column_encryption(op)
           elsif op.kind == :reversible_down
             nil
-          elsif Dialect.migrator_rebuilds?(op)
+          elsif rebuilds_table?(op)
             if backfills?(op)
               @statement_at += 1
               @connection.execute(op.exec_sql, op.exec_binds)
@@ -414,12 +414,12 @@ module Cybertrain
       # "posts, comments": the tables `ops` rebuild, each once, "" for none.
       def rebuilt_tables(ops)
         names = Array.new(0) { "" }
-        ops.each_with_index do |op, i|
-          next unless Dialect.migrator_rebuilds?(op)
-          next if i > 0 && Dialect.migrator_folds_reference?(ops[i - 1], op)
-
-          name = op.table_text
-          names << name unless names.include?(name)
+        i = 0
+        while i < ops.size
+          op = ops[i]
+          folded = i > 0 && Dialect.migrator_folds_reference?(ops[i - 1], op)
+          names << op.table_text if rebuilds_table?(op) && !folded && !names.include?(op.table_text)
+          i += 1
         end
         names.join(", ")
       end
@@ -436,9 +436,17 @@ module Cybertrain
       # SQLite the table rebuilt by its procedure, with its triggers and
       # its sqlite_sequence value as they were).
       def run_rebuild(op)
-        definition = Cybertrain::DB::SchemaDumper.dump_table(@connection, op.table_text)
-        Dialect.migrator_rebuild(@connection, op, definition)
+        definition = Cybertrain::DB::SchemaDumper.dump(@connection, op.table_text)
+        if Cybertrain::Schema.schema_extras.extra_rebuild?(op)
+          Cybertrain::Schema.schema_extras.rebuild_with_extra(@connection, op, definition)
+        else
+          Dialect.migrator_rebuild(@connection, op, definition)
+        end
+        nil
       end
+
+      # Whether run_rebuild runs `op`, which reads the live schema.
+      def rebuilds_table?(op) = op.rebuilds? || Cybertrain::Schema.schema_extras.extra_rebuild?(op)
 
       # Base#up/#down start from an empty operation list, but a migration
       # that overrides up/down itself only appends to it, so running the same
@@ -464,9 +472,6 @@ module Cybertrain
       rescue Cybertrain::Migration::IrreversibleMigration => e
         message = "version #{version} is irreversible: #{e.message}; nothing of it was reverted"
         raise Cybertrain::Migration::IrreversibleMigration, message
-      rescue Cybertrain::Migration::MigrationError => e
-        message = "migration #{version} stopped before its first step, nothing was applied: #{e.message}"
-        raise Cybertrain::Migration::MigrationError, message
       rescue StandardError => e
         message = "migration #{version} stopped before its first step, nothing was applied: #{e.message}"
         raise Error, message
@@ -519,7 +524,7 @@ module Cybertrain
               run_column_encryption(op)
             elsif op.kind == :reversible_down
               nil
-            elsif Dialect.migrator_rebuilds?(op)
+            elsif rebuilds_table?(op)
               run_rebuild(op)
             elsif op.kind == :remove_index
               @connection.exec_script(Dialect.migrator_drop_index_sql(op.table_text, index_to_remove(op, forward)))
@@ -603,6 +608,17 @@ module Cybertrain
       def run_sql(statements)
         statements.each { |sql| @connection.exec_script(sql) }
         nil
+      end
+
+      # Whether `ops` drop an index they do not name.
+      def unnamed_index?(ops)
+        i = 0
+        while i < ops.size
+          return true if ops[i].kind == :remove_index && ops[i].name == ""
+
+          i += 1
+        end
+        false
       end
 
       def index_to_remove(op, forward)

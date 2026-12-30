@@ -35,7 +35,14 @@ module Cybertrain
       end
 
       def self.idents(names)
-        names.map { |name| ident(name) }.join(", ")
+        out = +""
+        i = 0
+        while i < names.size
+          out << ", " if i > 0
+          out << ident(names[i])
+          i += 1
+        end
+        out
       end
 
       # Schema::Table -> the full CREATE TABLE statement, implicit "id"
@@ -80,13 +87,17 @@ module Cybertrain
           [add_index_sql(op)]
         when :add_reference
           add_reference_statements(op)
+        when :add_foreign_key
+          raise Cybertrain::Migration::IrreversibleMigration,
+                "SQLite cannot add a foreign key to an existing table; declare it in create_table " \
+                "(or use add_reference, which adds it with the column)"
         when :rename_index
           created = index_sql(op.table_text, op.columns, op.unique, op.new_name, op.where, op.expression)
           [drop_index_sql(op.name), created]
         when :rename_table
           ["ALTER TABLE #{ident(op.table_text)} RENAME TO #{ident(op.new_name)}"]
         when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
-             :drop_columns, :add_foreign_key, :add_check_constraint, :remove_check_constraint
+             :drop_columns, :add_check_constraint, :remove_check_constraint
           message = "#{op.kind} rebuilds the table from the live schema (SqliteDDL.rebuild_table)"
           raise ArgumentError, message
         else
@@ -164,10 +175,10 @@ module Cybertrain
           case tokens[i].upcase
           when "CHECK"
             own = exact_check_size(tokens, i)
-            own = named_check_size(tokens, i) if own == 0
+            own = Cybertrain::Schema.schema_extras.kept_check_size(tokens, i) if own == 0
             return "a CHECK constraint" if own == 0
-            # An exact_decimal column's own, or one with a name: the rebuild
-            # writes both again.
+            # An exact_decimal column's own, or one with a name in a program
+            # that keeps those: the rebuild writes them again.
             i += own - 1
           when "UNIQUE" then return "a UNIQUE constraint"
           when "COLLATE" then return "a COLLATE clause"
@@ -190,21 +201,6 @@ module Cybertrain
           i += 1
         end
         refused_definition(tokens)
-      end
-
-      # How many tokens the CHECK at `at` has when it has a name
-      # (`CONSTRAINT <name> CHECK (...)`, which named_checks reads), else 0.
-      def self.named_check_size(tokens, at)
-        return 0 if at < 2 || tokens[at - 2].upcase != "CONSTRAINT" || tokens[at + 1] != "("
-
-        depth = 1
-        j = at + 2
-        while j < tokens.size && depth > 0
-          depth += 1 if tokens[j] == "("
-          depth -= 1 if tokens[j] == ")"
-          j += 1
-        end
-        j - at
       end
 
       # The CHECK constraints with a name in a CREATE TABLE text, [name,

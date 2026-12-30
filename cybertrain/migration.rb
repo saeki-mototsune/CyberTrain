@@ -100,8 +100,7 @@ module Cybertrain
       # (DB::Dialect.migrator_rebuild), whatever the adapter.
       def rebuilds?
         case @kind
-        when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
-             :drop_columns
+        when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key
           true
         else
           false

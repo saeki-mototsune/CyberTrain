@@ -13,19 +13,14 @@ module Cybertrain
       # changed column (change_column, change_column_default,
       # change_column_null), a dropped reference column with its indexes
       # and foreign keys (remove_reference), a dropped foreign key
-      # (remove_foreign_key), dropped columns with theirs (drop_columns; an
-      # index keeps its other columns), and what SQLite's ALTER TABLE cannot
-      # add: a column, a foreign key, a CHECK. `table` itself is left as it was. Raises
+      # (remove_foreign_key). `table` itself is left as it was. Raises
       # ArgumentError when the column or the foreign key does not exist.
       def self.table_after(table, op)
         result = Cybertrain::Schema::Table.new(table.name)
         result.mark_without_id if table.without_id?
-        found = op.kind == :add_column || op.kind == :drop_columns || op.kind == :add_foreign_key ||
-                op.kind == :add_check_constraint || op.kind == :remove_check_constraint
+        found = false
         table.columns.each do |c|
-          if op.kind == :drop_columns
-            result.add_column(c) unless op.columns.include?(c.name)
-          elsif c.name != op.name
+          if c.name != op.name
             result.add_column(c)
           else
             found = true
@@ -42,9 +37,6 @@ module Cybertrain
                                                                c.precision, c.scale))
             when :remove_reference
               nil
-            when :add_column
-              message = "add_column: #{table.name}.#{op.name} is there"
-              raise ArgumentError, message
             else
               result.add_column(c)
             end
@@ -54,38 +46,20 @@ module Cybertrain
           message = "#{op.kind}: no column #{table.name}.#{op.name}"
           raise ArgumentError, message
         end
-        result.add_column(op.as_column) if op.kind == :add_column
         table.indexes.each do |idx|
-          if op.kind == :drop_columns
-            add_kept_index(result, idx, op.columns)
-          else
-            result.add_index(idx) unless op.kind == :remove_reference && idx.columns.include?(op.name)
-          end
+          result.add_index(idx) unless op.kind == :remove_reference && idx.columns.include?(op.name)
         end
-        table.check_constraints.each do |check|
-          result.add_check(check) unless op.kind == :remove_check_constraint && check.check_name == op.name
-        end
-        if op.kind == :add_check_constraint
-          result.add_check(Cybertrain::Schema::CheckConstraint.new(table.name, op.name, op.where))
-        end
-        if op.kind == :remove_check_constraint && result.check_constraints.size == table.check_constraints.size
-          message = "remove_check_constraint: #{table.name} has no check constraint named #{op.name}"
-          raise ArgumentError, message
-        end
+        table.check_constraints.each { |check| result.add_check(check) }
         removed = false
         table.foreign_keys.each do |fk|
           drop = false
           drop = true if op.kind == :remove_reference && fk.column == op.name
           drop = true if op.kind == :remove_foreign_key && fk.column == op.name && fk.to_table == op.to_table
-          drop = true if op.kind == :drop_columns && op.columns.include?(fk.column)
           if drop
             removed = true
           else
             result.add_foreign_key(fk)
           end
-        end
-        if op.kind == :add_foreign_key
-          result.add_foreign_key(Cybertrain::Schema::ForeignKey.new(table.name, op.name, op.to_table, op.on_delete))
         end
         if op.kind == :remove_foreign_key && !removed
           message = "remove_foreign_key: no foreign key from #{table.name}.#{op.name} to #{op.to_table}"
@@ -94,9 +68,47 @@ module Cybertrain
         result
       end
 
+      # A copy of `table` with what Schema::Extras is for: dropped columns with
+      # their indexes and foreign keys (drop_columns; an index keeps its other
+      # columns), an added column, foreign key or CHECK, a dropped CHECK.
+      # Raises ArgumentError when the column is there, or the CHECK is not.
+      def self.table_with(table, op)
+        result = Cybertrain::Schema::Table.new(table.name)
+        result.mark_without_id if table.without_id?
+        gone = op.kind == :drop_columns ? op.columns : Array.new(0) { "" }
+        table.columns.each { |c| result.add_column(c) unless gone.include?(c.name) }
+        table.indexes.each { |idx| add_kept_index(result, idx, gone) }
+        table.foreign_keys.each { |fk| result.add_foreign_key(fk) unless gone.include?(fk.column) }
+        table.check_constraints.each do |check|
+          result.add_check(check) unless op.kind == :remove_check_constraint && check.check_name == op.name
+        end
+        case op.kind
+        when :add_column
+          unless table.column(op.name).nil?
+            message = "add_column: #{table.name}.#{op.name} is there"
+            raise ArgumentError, message
+          end
+          result.add_column(op.as_column)
+        when :add_foreign_key
+          result.add_foreign_key(Cybertrain::Schema::ForeignKey.new(table.name, op.name, op.to_table, op.on_delete))
+        when :add_check_constraint
+          result.add_check(Cybertrain::Schema::CheckConstraint.new(table.name, op.name, op.where))
+        when :remove_check_constraint
+          if result.check_constraints.size == table.check_constraints.size
+            message = "remove_check_constraint: #{table.name} has no check constraint named #{op.name}"
+            raise ArgumentError, message
+          end
+        end
+        result
+      end
+
       # Adds `idx` to `table` without the columns `dropped`; none of it is
       # left when it had no other.
       def self.add_kept_index(table, idx, dropped)
+        if dropped.empty?
+          table.add_index(idx)
+          return nil
+        end
         columns = idx.columns.reject { |c| dropped.include?(c) }
         expression = idx.key_without(dropped)
         return nil if columns.empty? && expression == ""
@@ -116,6 +128,21 @@ module Cybertrain
                   "#{op.type}: an exact_decimal is stored as a count of its last decimal place. Add a new " \
                   "column, fill it with an UPDATE and remove the old one (guide: models, \"Exact decimals\")"
         raise ArgumentError, message
+      end
+
+      # How many tokens the CHECK at `at` has when it has a name
+      # (`CONSTRAINT <name> CHECK (...)`, which SqliteDDL.named_checks reads), else 0.
+      def self.named_check_size(tokens, at)
+        return 0 if at < 2 || tokens[at - 2].upcase != "CONSTRAINT" || tokens[at + 1] != "("
+
+        depth = 1
+        j = at + 2
+        while j < tokens.size && depth > 0
+          depth += 1 if tokens[j] == "("
+          depth -= 1 if tokens[j] == ")"
+          j += 1
+        end
+        j - at
       end
 
       # CONSTRAINT <name> CHECK (<condition>); `name` quoted by the caller

@@ -249,13 +249,13 @@ test "SqliteDDL.statements for :add_reference adds the column and its index" do
   )
 end
 
-test "SqliteDDL.statements has none for :add_foreign_key, which rebuilds the table" do
+test "SqliteDDL.statements for :add_foreign_key raises IrreversibleMigration" do
   migration = CreatePosts.new
   migration.add_foreign_key("comments", "posts")
   op = migration.operations[migration.operations.size - 1]
   assert_equal :add_foreign_key, op.kind
-  message = assert_raises("ArgumentError") { DDL.statements(op) }
-  assert_includes message, "rebuilds the table"
+  message = assert_raises("IrreversibleMigration") { DDL.statements(op) }
+  assert_includes message, "declare it in create_table"
 end
 
 # --- add_reference with its default foreign_key: true folds the foreign key
@@ -276,13 +276,8 @@ class AddPostToNotes < Cybertrain::Migration::Base
 end
 
 class AddStandaloneForeignKey < Cybertrain::Migration::Base
-  def up
-    add_reference "notes", :post, null: true, foreign_key: false
+  def change
     add_foreign_key "notes", "posts"
-  end
-
-  def down
-    remove_foreign_key "notes", "posts"
   end
 end
 
@@ -308,19 +303,15 @@ test "a default add_reference adds the column, its index and the foreign key" do
   connection.close
 end
 
-test "a standalone add_foreign_key rebuilds the table with it" do
+test "a standalone add_foreign_key still raises IrreversibleMigration and records nothing" do
   connection = Cybertrain::DB::Connection.new(":memory:")
   migrator = Cybertrain::DB::Migrator.new(connection)
   migrations = fresh_migrations
   migrations << ["20260101000400", CreateNotes.new]
   migrations << ["20260101000600", AddStandaloneForeignKey.new]
-  migrator.migrate(migrations)
-  fks = connection.execute("PRAGMA foreign_key_list(notes)")
-  assert_equal 1, fks.size
-  assert_equal "posts", fks[0]["table"].to_s
-  assert_includes index_names(connection, "notes"), "index_notes_on_post_id"
-  migrator.rollback(migrations, 1)
-  assert_equal 0, connection.execute("PRAGMA foreign_key_list(notes)").size
+  message = assert_raises("IrreversibleMigration") { migrator.migrate(migrations) }
+  assert_includes message, "declare it in create_table"
+  assert_equal ["20260101000000", "20260101000100", "20260101000400"], migrator.applied_versions
   connection.close
 end
 

@@ -532,7 +532,7 @@ test "a rebuild refuses a table with constructs the schema does not model" do
   assert_equal "#{prefix}a CHECK constraint#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, n INTEGER CHECK (n > 0))")
   assert_equal "#{prefix}a CHECK constraint#{suffix}",
-               refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, n INTEGER, CHECK (n > 0))")
+               refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, n INTEGER, CONSTRAINT positive CHECK (n > 0))")
   assert_equal "#{prefix}a COLLATE clause#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, name VARCHAR COLLATE NOCASE)")
   assert_equal "#{prefix}a generated column#{suffix}",

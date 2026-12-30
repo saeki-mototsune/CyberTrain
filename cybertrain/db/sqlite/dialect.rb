@@ -1005,17 +1005,16 @@ module Cybertrain
         true
       end
 
-      # Whether the migrator runs `op` with migrator_rebuild, which reads the
-      # live schema: what SQLite's ALTER TABLE cannot do, a foreign key or a
-      # CHECK on a table that exists and a NOT NULL column without a default
-      # among it. MySQL: op.rebuilds? (its ALTER TABLE does the others).
+      # Whether the migrator runs `op` with migrator_rebuild_extra where the
+      # program has Schema::Extras: what SQLite's ALTER TABLE cannot do, a
+      # foreign key or a CHECK on a table that exists and a NOT NULL column
+      # without a default among it. MySQL: :drop_columns only (its ALTER TABLE
+      # does the others).
       # @param op [Cybertrain::Migration::Operation]
       # @return [Boolean]
-      def self.migrator_rebuilds?(op)
-        return true if op.rebuilds?
-
+      def self.migrator_extra_rebuild?(op)
         case op.kind
-        when :add_foreign_key, :add_check_constraint, :remove_check_constraint then true
+        when :drop_columns, :add_foreign_key, :add_check_constraint, :remove_check_constraint then true
         when :add_column then !op.null && op.default.nil?
         else false
         end
@@ -1086,6 +1085,31 @@ module Cybertrain
           message = "cannot #{op.kind} on #{table_name}: no such table"
           raise Cybertrain::DB::Error, message
         end
+        refused = Cybertrain::DB::SqliteDDL.rebuild_refusal(Dialect.rebuild_table_sql(conn, table_name))
+        if refused != ""
+          message = "rebuilding #{table_name} would drop #{refused}: rewrite the migration with execute"
+          raise Cybertrain::DB::Error, message
+        end
+        definition.replace_table(Cybertrain::DB::SqliteDDL.table_after(table, op))
+        if op.kind == :change_column_null && !op.null && op.exec_sql != ""
+          conn.execute(op.exec_sql, Cybertrain::DB::SqliteDDL.backfill_binds(table, op))
+        end
+        Dialect.rebuild_as_defined(conn, table_name, definition, "")
+      end
+
+      # Runs one operation that migrator_extra_rebuild? is true for, as
+      # migrator_rebuild does. MySQL: its one ALTER TABLE.
+      # @param conn [Cybertrain::DB::Connection]
+      # @param op [Cybertrain::Migration::Operation]
+      # @param definition [Cybertrain::Schema::Definition]
+      # @return [nil]
+      def self.migrator_rebuild_extra(conn, op, definition)
+        table_name = op.table_text
+        table = definition.table(table_name)
+        if table.nil?
+          message = "cannot #{op.kind} on #{table_name}: no such table"
+          raise Cybertrain::DB::Error, message
+        end
         if op.kind == :drop_columns && !op.drops_foreign_key?(table)
           return Dialect.rebuild_drop_columns(conn, table, op)
         end
@@ -1096,14 +1120,17 @@ module Cybertrain
           message = "rebuilding #{table_name} would drop #{refused}: rewrite the migration with execute"
           raise Cybertrain::DB::Error, message
         end
-        definition.replace_table(Cybertrain::DB::SqliteDDL.table_after(table, op))
+        definition.replace_table(Cybertrain::DB::DDLText.table_with(table, op))
+        Dialect.rebuild_as_defined(conn, table_name, definition, op.kind == :add_column ? op.name : "")
+      end
+
+      # SQLite only, for migrator_rebuild: the live table `table_name` made
+      # what `definition` has of it, a column `added` ("" for none) left empty.
+      # @return [nil]
+      def self.rebuild_as_defined(conn, table_name, definition, added)
         triggers = Dialect.rebuild_table_triggers(conn, table_name)
         sequence = Dialect.rebuild_table_sequence(conn, table_name)
-        if op.kind == :change_column_null && !op.null && op.exec_sql != ""
-          conn.execute(op.exec_sql, Cybertrain::DB::SqliteDDL.backfill_binds(table, op))
-        end
         rename = Cybertrain::DB::SqliteDDL.rename_new_sql(table_name)
-        added = op.kind == :add_column ? op.name : ""
         Cybertrain::DB::SqliteDDL.rebuild_table(definition, table_name, triggers, sequence, added).each do |sql|
           if sql == rename
             Dialect.rebuild_legacy_rename(conn, sql)
@@ -1119,7 +1146,7 @@ module Cybertrain
       # them. An index of several columns keeps the others.
       # @return [nil]
       def self.rebuild_drop_columns(conn, table, op)
-        after = Cybertrain::DB::SqliteDDL.table_after(table, op)
+        after = Cybertrain::DB::DDLText.table_with(table, op)
         kept = Array.new(0) { "" }
         table.indexes.each do |idx|
           next unless idx.key_columns.any? { |c| op.columns.include?(c) }

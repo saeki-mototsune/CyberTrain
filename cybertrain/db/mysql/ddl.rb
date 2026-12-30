@@ -289,14 +289,6 @@ module Cybertrain
             end
             return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(names[0])}"
           end
-          if op.kind == :drop_columns
-            drops = Array.new(0) { "" }
-            op.columns.each do |column|
-              foreign_key_names(conn, table_name, column, "").each { |name| drops << "DROP FOREIGN KEY #{q(name)}" }
-              drops << "DROP COLUMN #{q(column)}"
-            end
-            return "ALTER TABLE #{q(table_name)} " + drops.join(", ")
-          end
           if op.kind == :remove_reference
             drops = Array.new(0) { "" }
             foreign_key_names(conn, table_name, op.name, "").each { |name| drops << "DROP FOREIGN KEY #{q(name)}" }
@@ -317,6 +309,16 @@ module Cybertrain
           "ALTER TABLE #{q(table_name)} MODIFY COLUMN " +
             column_sql(column.name, column.type, column.null, column.default, column.limit,
                        column.precision, column.scale)
+        end
+
+        # The ALTER TABLE of a :drop_columns, with the foreign keys on them.
+        def self.drop_columns_sql(conn, op)
+          drops = Array.new(0) { "" }
+          op.columns.each do |column|
+            foreign_key_names(conn, op.table_text, column, "").each { |name| drops << "DROP FOREIGN KEY #{q(name)}" }
+            drops << "DROP COLUMN #{q(column)}"
+          end
+          "ALTER TABLE #{q(op.table_text)} " + drops.join(", ")
         end
 
         # The data types whose default MySQL takes only as an expression,

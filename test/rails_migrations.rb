@@ -487,4 +487,26 @@ test "a name that is a word of SQL is quoted" do
   assert_includes text, "t.string \"from\", default: \"'5'\""
 end
 
+class AddsKeys < ActiveRecord::Migration; def rails_version = 80
+  def change
+    add_column :people, :boss_id, :integer, null: false
+    add_foreign_key :people, :people, column: :boss_id, on_delete: :cascade
+    add_check_constraint :people, "boss_id > 0", name: "has_a_boss"
+  end
+end
+
+test "a foreign key, a check and a NOT NULL column are added to a table that is there" do
+  puts lines_with(after_and_back(AddsKeys.new), "people")
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  migrator.quiet!
+  list = books
+  migrator.migrate(list)
+  connection.execute("INSERT INTO people (name) VALUES ('a')")
+  list << ["3", AddsKeys.new]
+  puts assert_raises("Error") { migrator.migrate(list) }
+  assert_equal ["1", "2"], migrator.applied_versions
+  connection.close
+end
+
 Cybertrain::Test.run!
