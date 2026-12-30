@@ -6,5 +6,6 @@ ok   what opens a class of CyberTrain's again, or only looks like a definition, 
 ok   a name is of what exists or of what is refused, not of both
 ok   a job's retry_on and discard_on take the names; the handler names CyberTrain's class
 ok   gen/migrations.rb requires cybertrain/active_record for a migration that names it
+ok   a migration may raise MigrationError, and an error of Rails' runner is refused
 ok   a rescue_from String of one of the names is known
-9 tests, 51 assertions, 0 failures
+10 tests, 53 assertions, 0 failures

@@ -34,6 +34,7 @@ NAMED = {
   "ActiveRecord::DeleteRestrictionError" => ActiveRecord::DeleteRestrictionError,
   "ActiveRecord::ReadonlyAttributeError" => ActiveRecord::ReadonlyAttributeError,
   "ActiveRecord::UnknownAttributeError" => ActiveRecord::UnknownAttributeError,
+  "ActiveRecord::MigrationError" => ActiveRecord::MigrationError,
   "ActiveRecord::IrreversibleMigration" => ActiveRecord::IrreversibleMigration,
   "ActiveModel::UnknownAttributeError" => ActiveModel::UnknownAttributeError,
   "ActiveModel::MissingAttributeError" => ActiveModel::MissingAttributeError,

@@ -15,13 +15,13 @@ module Cybertrain
     # superclass mismatch.
     module RailsErrors
       NAMED = /(?<![\w:])(?:::)?(Active(?:Record|Model)::[A-Z]\w*)/
-      # What the two files define beside RailsErrorNames::OWN, with the
+      # What the two files, and cybertrain/migration/rails, define beside RailsErrorNames::OWN, with the
       # superclass a class is opened again by.
       OTHERS = {
         "ActiveRecord::Base" => "Cybertrain::Model", "ActiveModel::Validator" => "Cybertrain::RecordValidator",
         "ActiveModel::EachValidator" => "Cybertrain::EachValidator", "ActiveModel::Type" => "",
         "ActiveModel::Model" => "", "ActiveModel::API" => "", "ActiveModel::Validations" => "",
-        "ActiveModel::Attributes" => ""
+        "ActiveModel::Attributes" => "", "ActiveRecord::Migration" => "Cybertrain::Migration::Base"
       }.freeze
       # `RecordInvalid = `, and a class within the line of its module.
       ASSIGNED = /\A(\s*)((?:[A-Z]\w*::)*[A-Z]\w*)\s*=(?![=~>])/
@@ -32,11 +32,13 @@ module Cybertrain
       LOADED = "{app,config,lib,test,bin}/**/*.{rb,rake,erb}"
       # Those whose names are checked. What else lib/ holds may be loaded by
       # nothing.
-      CHECKED = ["app/**/*.{rb,erb}", "config/**/*.rb", "lib/tasks/**/*.rake"].freeze
+      CHECKED = ["app/**/*.{rb,erb}", "config/**/*.rb", "lib/tasks/**/*.rake", "db/migrate/*.rb"].freeze
 
       CLOSED = "what cannot be connected to raises ActiveRecord::ConnectionNotEstablished"
       TIMED_OUT = "a statement that ran out of its time or was stopped raises ActiveRecord::StatementTimeout"
       ARGUMENT = "the call raises an ArgumentError"
+      MIGRATING = "what goes wrong around the migrations raises ActiveRecord::MigrationError " \
+                  "or ActiveRecord::StatementInvalid"
       OTHER = "nothing raises it here; rescue what the call does raise, or raise a class of your own"
       # The exceptions of Rails that nothing raises here, and what to write.
       MISSING = {
@@ -64,6 +66,17 @@ module Cybertrain
         "ActiveRecord::SubclassNotFound" => "a row whose type names no subclass is read as the table's model",
         "ActiveRecord::UnknownPrimaryKey" => OTHER,
         "ActiveRecord::UnmodifiableRelation" => OTHER,
+        "ActiveRecord::DuplicateMigrationNameError" => MIGRATING,
+        "ActiveRecord::DuplicateMigrationVersionError" => MIGRATING,
+        "ActiveRecord::IllegalMigrationNameError" => MIGRATING,
+        "ActiveRecord::InvalidMigrationTimestampError" => MIGRATING,
+        "ActiveRecord::UnknownMigrationVersionError" => MIGRATING,
+        "ActiveRecord::PendingMigrationError" => MIGRATING,
+        "ActiveRecord::ConcurrentMigrationError" => MIGRATING,
+        "ActiveRecord::NoEnvironmentInSchemaError" => MIGRATING,
+        "ActiveRecord::ProtectedEnvironmentError" => MIGRATING,
+        "ActiveRecord::EnvironmentMismatchError" => MIGRATING,
+        "ActiveRecord::EnvironmentStorageError" => MIGRATING,
         "ActiveModel::RangeError" => "a number its column cannot hold raises ActiveRecord::RangeError on MySQL, and " \
                                      "`find` of such an id ActiveRecord::RecordNotFound"
       }.freeze

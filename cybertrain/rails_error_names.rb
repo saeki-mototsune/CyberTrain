@@ -34,6 +34,7 @@ module Cybertrain
       "ActiveRecord::DeleteRestrictionError" => "Cybertrain::DeleteRestrictionError",
       "ActiveRecord::ReadonlyAttributeError" => "Cybertrain::ReadonlyAttributeError",
       "ActiveRecord::UnknownAttributeError" => "Cybertrain::UnknownAttributeError",
+      "ActiveRecord::MigrationError" => "Cybertrain::Migration::MigrationError",
       "ActiveRecord::IrreversibleMigration" => "Cybertrain::Migration::IrreversibleMigration",
       "ActiveModel::UnknownAttributeError" => "Cybertrain::UnknownAttributeError",
       "ActiveModel::MissingAttributeError" => "Cybertrain::MissingAttributeError",

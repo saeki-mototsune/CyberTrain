@@ -284,6 +284,11 @@ module Cybertrain
         # gen/migrations.rb only once an app has a db/migrate directory (a
         # fixture or test tree with no db/ at all skips it entirely).
         outputs << ["gen/migrations.rb", MigrationsEmitter.emit(root)] if File.directory?("#{root}/db/migrate")
+        migration_copies = Array.new(0) { "" }
+        RailsMigration.outputs(root).each do |rel, source|
+          outputs << [rel, source]
+          migration_copies << rel
+        end
         task_files = Array.new(0) { "" }
         task_outputs.each do |rel, source|
           outputs << [rel, source]
@@ -292,6 +297,7 @@ module Cybertrain
         stale += sweep_concerns(root, concern_files, check)
         stale += sweep_lifted(root, lifted_files, check)
         stale += sweep_forms(root, form_files, check)
+        stale += sweep_migrations(root, migration_copies, check)
         stale += sweep_tasks(root, task_files, check)
         stale += sweep_test_copies(root, test_copies, test_problem, check)
         if schema.nil?
@@ -430,6 +436,20 @@ module Cybertrain
 
           stale += remove_file(root, f + ".rb", check)
           remove_empty_dirs(root, File.dirname(f), FormsEmitter::DIR) unless check
+        end
+        stale
+      end
+
+      # A gen/migrate copy whose migration is gone or is no longer one of
+      # Rails', and the directory when that leaves it empty; returns the stale
+      # count.
+      def self.sweep_migrations(root, migration_copies, check)
+        stale = 0
+        Manifest.rb_files(root, RailsMigration::DIR).each do |f|
+          next if migration_copies.include?(f + ".rb")
+
+          stale += remove_file(root, f + ".rb", check)
+          remove_empty_dirs(root, File.dirname(f), RailsMigration::DIR) unless check
         end
         stale
       end

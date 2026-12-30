@@ -155,6 +155,22 @@ test "gen/migrations.rb requires cybertrain/active_record for a migration that n
   end
 end
 
+test "a migration may raise MigrationError, and an error of Rails' runner is refused" do
+  path = "db/migrate/20260101000000_drop_notes.rb"
+  source = "class DropNotes < ActiveRecord::Migration[7.0]\n  def up\n    raise ActiveRecord::MigrationError, \"no\"\n  end\nend\n"
+  with_app({ path => source }) do |dir|
+    Gen::RailsErrors.check(dir)
+    assert_includes Gen::MigrationsEmitter.emit(dir), "require \"cybertrain/active_record\"\nrequire \"cybertrain/migration/rails\"\n"
+  end
+  message = ""
+  with_app({ path => source.sub("MigrationError", "PendingMigrationError") }) do |dir|
+    Gen::RailsErrors.check(dir)
+  rescue ArgumentError => e
+    message = e.message.delete_prefix("#{dir}/")
+  end
+  assert_includes message, "#{path}:3: CyberTrain has no ActiveRecord::PendingMigrationError: "
+end
+
 test "a rescue_from String of one of the names is known" do
   assert Gen::RescueNames.known?("ActiveRecord::RecordNotFound", [])
   refute Gen::RescueNames.known?("ActiveRecord::Nothing", [])
