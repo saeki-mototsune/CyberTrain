@@ -65,7 +65,14 @@ module Cybertrain
 
         @read << name
         found = Cybertrain::DB::SchemaDumper.dump(@connection, name).table(name)
-        @tables << found unless found.nil?
+        return nil if found.nil?
+
+        # In the order the dump has read them in.
+        rows = Cybertrain::DB::Dialect.schema_foreign_key_rows(@connection, name)
+        found.foreign_keys.each_with_index do |key, i|
+          key.assign_key_name(Cybertrain::Cast.str_or_nil(rows[i]["name"]).to_s)
+        end
+        @tables << found
         nil
       end
 
@@ -103,6 +110,7 @@ module Cybertrain
                                                          op.expression))
           result
         when :rename_column then copy(table, table.name, op.name, op.new_name)
+        when :remove_foreign_key then without_key(table, op)
         when :encrypt_column, :decrypt_column then table
         when :drop_columns, :add_column, :add_foreign_key, :add_check_constraint, :remove_check_constraint
           Cybertrain::DB::DDLText.table_with(table, op)
@@ -117,6 +125,17 @@ module Cybertrain
         table.indexes.each { |idx| result.add_index(idx) unless idx.name == name }
         table.foreign_keys.each { |fk| result.add_foreign_key(fk) }
         table.check_constraints.each { |check| result.add_check(check) }
+        result
+      end
+
+      # Without the one key that is settled on.
+      def without_key(table, op)
+        result = copy(table, table.name, "", "")
+        at = result.foreign_keys.index do |key|
+          key.column == op.name && key.to_table == op.to_table && key.on_delete == op.on_delete &&
+            key.key_name == op.new_name
+        end
+        result.foreign_keys.delete_at(at) unless at.nil?
         result
       end
 
@@ -137,7 +156,13 @@ module Cybertrain
         end
         table.foreign_keys.each do |fk|
           column = fk.column == from ? to : fk.column
-          result.add_foreign_key(Cybertrain::Schema::ForeignKey.new(name, column, fk.to_table, fk.on_delete))
+          key = Cybertrain::Schema::ForeignKey.new(name, column, fk.to_table, fk.on_delete)
+          # MySQL renames the keys it named itself along with the table.
+          own = "#{table.name}_ibfk_"
+          kept = fk.key_name
+          kept = "#{name}_ibfk_#{kept.delete_prefix(own)}" if kept.start_with?(own)
+          key.assign_key_name(kept)
+          result.add_foreign_key(key)
         end
         table.check_constraints.each do |check|
           result.add_check(Cybertrain::Schema::CheckConstraint.new(name, check.check_name,

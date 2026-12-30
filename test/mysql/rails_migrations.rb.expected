@@ -53,6 +53,10 @@ migration 3 stopped before its first step, so this run applied nothing of it: ad
 ok   a failure half way says what stays, records nothing, and stops the next run at its first statement
 partial indexes (where:) are not supported on MySQL
 ok   what MySQL has not is refused before the first statement
+ok   of two keys on one column the rollback of an add takes the one it added
+migration 5 failed at statement 1 of 1; nothing was applied: remove_foreign_key: 2 foreign keys from rm_books.author_id to rm_people; write the step as an ActiveRecord::Migration[8.0], which takes on_delete: and name:
+migration 5 stopped before its first step, so this run applied nothing of it: remove_foreign_key: rm_books has 2 foreign keys to rm_people on author_id; give name: (fk_ed, rm_books_ibfk_1)
+ok   of two keys on one column the one that is told apart goes
 migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: rm_books has 2 foreign keys to rm_people; give column: (editor_id, author_id)
 migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: rm_books has 2 foreign keys, none named books_nobody; give column: (editor_id, author_id)
 ok   remove_foreign_key takes the key it names, of two to one table
@@ -61,4 +65,4 @@ migration 3 failed at statement 2 of 2; statements 1..1 were applied and cannot 
 ok   a step the rows refuse says that the one before it was applied
 ok   a default of the current time takes the precision of the column
 ok   the tables go
-9 tests, 26 assertions, 0 failures
+11 tests, 36 assertions, 0 failures

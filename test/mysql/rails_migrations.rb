@@ -231,6 +231,93 @@ test "what MySQL has not is refused before the first statement" do
   conn.close
 end
 
+# Two keys on one column to one table.
+class NamedKey < ActiveRecord::Migration; def rails_version__migration = 80
+  def up
+    execute "ALTER TABLE rm_books ADD CONSTRAINT fk_ed FOREIGN KEY (author_id) REFERENCES rm_people (id)"
+    execute "ALTER TABLE rm_books DROP FOREIGN KEY rm_books_ibfk_1"
+  end
+end
+
+class SecondKey < ActiveRecord::Migration; def rails_version__migration = 80
+  def initialize(action)
+    super()
+    @action = action
+  end
+
+  def change
+    add_foreign_key :rm_books, :rm_people, column: :author_id, on_delete: @action
+  end
+end
+
+class DropsOfTwo < ActiveRecord::Migration; def rails_version__migration = 80
+  def initialize(given)
+    super()
+    @given = given
+  end
+
+  def up
+    remove_foreign_key :rm_books, :rm_people, column: :author_id if @given == "column"
+    remove_foreign_key :rm_books, :rm_people, on_delete: :cascade if @given == "cascade"
+    remove_foreign_key :rm_books, :rm_people, name: "fk_ed" if @given == "name"
+    return if @given != "renamed"
+
+    rename_table :rm_books, :rm_persons
+    remove_foreign_key :rm_persons, :rm_people, name: "rm_persons_ibfk_1"
+    remove_foreign_key :rm_persons, :rm_people, name: "fk_ed"
+    rename_table :rm_persons, :rm_books
+  end
+end
+
+class OursDrops < Cybertrain::Migration::Base
+  def up = remove_foreign_key(:rm_books, :rm_people, column: "author_id")
+end
+
+def names_of(conn)
+  conn.execute("SELECT constraint_name AS n FROM information_schema.referential_constraints " \
+               "WHERE constraint_schema = DATABASE() AND table_name = 'rm_books' ORDER BY constraint_name")
+      .map { |r| Cybertrain::Cast.str(r["n"]) }.join(", ")
+end
+
+test "of two keys on one column the rollback of an add takes the one it added" do
+  [:cascade, :no_action].each do |action|
+    conn = fresh
+    migrator = quiet_migrator(conn)
+    entries = list
+    entries << ["3", NamedKey.new]
+    entries << ["4", SecondKey.new(action)]
+    migrator.migrate(entries)
+    assert_equal "fk_ed, rm_books_ibfk_1", names_of(conn)
+    migrator.rollback(entries, 1)
+    assert_equal "fk_ed", names_of(conn)
+    conn.close
+  end
+end
+
+test "of two keys on one column the one that is told apart goes" do
+  { "column" => "fk_ed, rm_books_ibfk_1", "cascade" => "fk_ed", "name" => "rm_books_ibfk_1",
+    "renamed" => "" }.each do |given, left|
+    conn = fresh
+    migrator = quiet_migrator(conn)
+    entries = list
+    entries << ["3", NamedKey.new]
+    entries << ["4", SecondKey.new(:cascade)]
+    migrator.migrate(entries)
+    if given == "column"
+      ours = list
+      ours << ["5", OursDrops.new]
+      puts assert_raises("Error") { migrator.migrate(ours) }
+      entries << ["5", DropsOfTwo.new(given)]
+      puts assert_raises("Error") { migrator.migrate(entries) }
+    else
+      entries << ["5", DropsOfTwo.new(given)]
+      migrator.migrate(entries)
+    end
+    assert_equal left, names_of(conn)
+    conn.close
+  end
+end
+
 def keys_of(conn)
   rows = conn.execute("SELECT constraint_name AS n FROM information_schema.referential_constraints " \
                       "WHERE constraint_schema = DATABASE() AND table_name = 'rm_books'")

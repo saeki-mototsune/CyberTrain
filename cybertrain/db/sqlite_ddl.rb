@@ -507,7 +507,7 @@ module Cybertrain
         exact = type == :exact_decimal
         buf << ident(name) << " "
         if declared != "" && !exact
-          buf << declared
+          buf << declared_type(declared)
         else
           buf << sql_type(type, limit)
           buf << "(#{limit})" if limit != 0 && type == :string
@@ -523,6 +523,20 @@ module Cybertrain
         end
         buf << " " << Cybertrain::DecimalUnits.check_sql(name.to_s, precision) if exact
         buf
+      end
+
+      # The words a type cannot hold either, beside RESERVED.
+      NOT_IN_TYPE = %w[cross full indexed inner left natural outer right].freeze
+
+      # The type as PRAGMA table_info gives it, which leaves out its quotes:
+      # in quotes again, unless it is plain words and numbers. SQLite reads a
+      # type in quotes as the same one.
+      def self.declared_type(text)
+        return text if text == "\"\""
+
+        words = text.sub(/\s*\(\s*[+-]?\d+\s*(?:,\s*[+-]?\d+\s*)?\)\z/, "").split(" ")
+        plain = !words.empty? && words.all? { |word| ident(word) == word && !NOT_IN_TYPE.include?(word.downcase) }
+        plain ? text : "\"#{text.gsub("\"", "\"\"")}\""
       end
 
       # An :integer with limit 8 is a bigint.

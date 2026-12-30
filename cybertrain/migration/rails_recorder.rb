@@ -43,6 +43,8 @@ module Cybertrain
       def reverting? = @reverting
       def rails_of_migration = @migration.rails_version__migration
 
+      def hushed? = @hushed
+
       def hush(quiet)
         @hushed = quiet
         nil
@@ -146,7 +148,6 @@ module Cybertrain
         o.refuse("the name of a column is missing") if names.empty?
         step(Operation.for_drop_columns(table, names), gone, :if_exists)
       end
-
 
       # Rails 5.1 made the ids of older tables bigints. On SQLite an id has 64
       # bits anyway.
@@ -398,59 +399,107 @@ module Cybertrain
         table.foreign_keys.each do |key|
           next unless (to_table == "" || key.to_table == to_table) && (column == "" || key.column == column)
 
-          found << key unless found.any? { |other| other.to_table == key.to_table && other.column == key.column }
+          found << key
         end
         found
       end
 
-      # A key is found by its name where the database keeps one (MySQL), else
-      # by its table and column, when these leave only one.
+      # The key goes that the step leaves no doubt of. Two on one column to one
+      # table are two: `on_delete:` tells them apart, and the name where the
+      # database keeps one (MySQL).
       def settle_remove_foreign_key(op)
         table = known_table(op.table_text, "remove_foreign_key")
-        wanted = op.new_name
         keys = Cybertrain::Schema::Table.new("").foreign_keys
-        keys = foreign_keys_at(table, op.to_table, op.name) unless table.nil?
-        live = Cybertrain::DB::Dialect.schema_foreign_key_rows(@connection, op.table_text)
-        named = wanted == "" ? [] : live.select { |row| Cybertrain::Cast.str_or_nil(row["name"]).to_s == wanted }
-        if !named.empty?
-          keys = keys.select { |key| key.to_table == named[0]["table"].to_s && key.column == named[0]["from"].to_s }
-        elsif wanted != "" && keys.size == 1
-          refuse_other_name(op, keys[0], live)
+        unless table.nil?
+          keys = foreign_keys_at(table, op.to_table, op.name)
+          keys = op.guard == :added ? added_key(op, keys) : keys_meant(op, keys, table)
         end
         return nil if keys.empty? && op.guard == :if_exists
 
         if keys.size == 1
           key = keys[0]
-          name = named.empty? ? "" : wanted
-          settled(Operation.for_remove_foreign_key(op.table_text, key.to_table, key.column, name))
+          settled(Operation.for_remove_foreign_key(op.table_text, key.to_table, key.column, key.key_name,
+                                                     key.on_delete))
           return nil
         end
         what = op.to_table == "" ? "" : " to #{op.to_table}"
         what = "#{what} on #{op.name}" if op.name != ""
-        what = "#{what}#{", none" unless keys.empty?} named #{wanted}" if wanted != ""
+        what = "#{what} with on_delete: :#{op.on_delete}" if op.on_delete != :any
+        what = "#{what}#{", none" unless keys.empty?} named #{op.new_name}" if op.new_name != ""
         message = if keys.empty?
                     "remove_foreign_key: #{op.table_text} has no foreign key#{what}"
                   else
-                    "remove_foreign_key: #{op.table_text} has #{keys.size} foreign keys#{what}; give column: " \
-                      "(#{keys.map { |key| key.column }.join(", ")})"
+                    "remove_foreign_key: #{op.table_text} has #{keys.size} foreign keys#{what}; #{telling_apart(keys)}"
                   end
         raise ArgumentError, message
+      end
+
+      # What to write to say which of the keys.
+      def telling_apart(keys)
+        columns = keys.map { |key| key.column }
+        return "give column: (#{columns.join(", ")})" if columns.uniq.size == columns.size
+
+        names = keys.map { |key| key.key_name }
+        return "give name: (#{names.join(", ")})" unless names.include?("")
+
+        both = keys.map { |key| "#{key.column} :#{key.on_delete}" }
+        return "give column: and on_delete: (#{both.join(", ")})" if both.uniq.size == both.size
+
+        "some are the same (#{both.join(", ")}), and no option tells those apart"
+      end
+
+      # The keys that the options of a remove_foreign_key leave.
+      def keys_meant(op, keys, table)
+        keys = keys.select { |key| key.on_delete == op.on_delete } if op.on_delete != :any
+        wanted = op.new_name
+        return keys if wanted == ""
+
+        named = keys.select { |key| key.key_name == wanted }
+        return named if !named.empty? || table.foreign_keys.any? { |key| key.key_name == wanted }
+
+        refuse_other_name(op, keys[0]) if keys.size == 1
+        keys
+      end
+
+      # The key that an add_foreign_key being undone made, of those on its
+      # column. Two that are alike in all SQLite keeps are the same to it; on
+      # MySQL it is the one with the name of the step, the newest of those MySQL
+      # named, or the one Rails named.
+      def added_key(op, keys)
+        action = op.on_delete == :any ? :no_action : op.on_delete
+        alike = keys.select { |key| key.on_delete == action }
+        return op.on_delete == :any ? keys : alike if alike.empty?
+        return alike.first(1) if Cybertrain::DB::Dialect.transactional_ddl?
+
+        named = alike.select { |key| key.key_name == op.new_name || key.key_name == "" }
+        return named.last(1) unless named.empty?
+
+        if alike.size == 1
+          refuse_other_name(op, alike[0]) if op.new_name != ""
+          return alike
+        end
+        newest = alike.map { |key| generated_number(key.key_name) }.max.to_i
+        return alike.select { |key| generated_number(key.key_name) == newest } if newest > 0
+
+        rails = alike.select { |key| key.key_name.start_with?("fk_rails_") }
+        rails.empty? ? alike : rails
+      end
+
+      # 2 of `posts_ibfk_2`, MySQL's own name for a key; 0 for another.
+      def generated_number(name)
+        found = name.match(/_ibfk_(\d+)\z/)
+        found.nil? ? 0 : found[1].to_i
       end
 
       # The only key left is not taken for the one that was named when it has
       # another name. MySQL's own names (`posts_ibfk_1`) are those of keys whose
       # name was not kept.
-      def refuse_other_name(op, key, live)
-        live.each do |row|
-          name = Cybertrain::Cast.str_or_nil(row["name"]).to_s
-          next if name == "" || name.match?(/_ibfk_\d+\z/)
-          next unless row["table"].to_s == key.to_table && row["from"].to_s == key.column
+      def refuse_other_name(op, key)
+        return nil if key.key_name == "" || generated_number(key.key_name) > 0
 
-          message = "remove_foreign_key: #{op.table_text} has no foreign key named #{op.new_name} " \
-                    "(that on #{key.column} is #{name})"
-          raise ArgumentError, message
-        end
-        nil
+        message = "remove_foreign_key: #{op.table_text} has no foreign key named #{op.new_name} " \
+                  "(that on #{key.column} is #{key.key_name})"
+        raise ArgumentError, message
       end
 
       def check_at?(table, name)

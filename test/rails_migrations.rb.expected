@@ -153,10 +153,20 @@ migration 4 stopped before its first step, so this run applied nothing of it: re
 s.add_foreign_key "tags", "people", column: "person_id"
 ok   of two foreign keys to a table the one that is meant goes
 ok   rolling back an add_foreign_key takes the key it made
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: books has 3 foreign keys to people; give column: and on_delete: (shelf_id :no_action, author_id :cascade, shelf_id :cascade)
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: books has 2 foreign keys to people on shelf_id; give column: and on_delete: (shelf_id :no_action, shelf_id :cascade)
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: books has 3 foreign keys to people, none named fk_a; give column: and on_delete: (shelf_id :no_action, author_id :cascade, shelf_id :cascade)
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: books has no foreign key to people with on_delete: :restrict
+migration 4 stopped before its first step, so this run applied nothing of it: remove_foreign_key: books has 2 foreign keys to people on shelf_id; some are the same (shelf_id :no_action, shelf_id :no_action), and no option tells those apart
+ok   two foreign keys on one column to one table are two
+remove_foreign_key: 2 foreign keys from two.person_id to people; write the step as an ActiveRecord::Migration[8.0], which takes on_delete: and name:
+ok   a migration of CyberTrain takes neither of two such keys
 ok   a migration's own methods and variables replace nothing of the steps
 CREATE TABLE "typed" (id INTEGER PRIMARY KEY AUTOINCREMENT, flag bool DEFAULT true, at time, doc jsonb, ip inet, cost money, big UNSIGNED BIG INT, title varchar(20) NOT NULL DEFAULT 'x', w DOUBLE PRECISION, n INTEGER NOT NULL, owner_id bigint, FOREIGN KEY (owner_id) REFERENCES people(id), CONSTRAINT small CHECK (n < 100))
 t.boolean "flag", default: "true"
 ok   a rebuild leaves the types it does not know, and the values in them, as they are
+CREATE TABLE "typed" (id INTEGER PRIMARY KEY AUTOINCREMENT, flag bool DEFAULT true, n INTEGER NOT NULL, owner_id INTEGER, c0 "unique", c1 "odd'one", c2 "a ""b"" c", c3 "", c4 "left", c5 varchar(20), c6 unsigned big int, c7 decimal( 10 , 2 ), c8 "varchar /* c */ (3)", FOREIGN KEY (owner_id) REFERENCES people(id), CONSTRAINT small CHECK (n < 100))
+ok   a rebuild writes a type in quotes in quotes again
 == 1 CreatePeople: migrating
 done
 == 2 CreateBooks: migrating
@@ -200,4 +210,4 @@ ok   every option without an effect is said once, after the last migration
 SQLite cannot add a foreign key to an existing table; declare it in create_table (or use add_reference, which adds it with the column), or write the migration as an ActiveRecord::Migration[8.0], which rebuilds the table
 rebuilding books would drop a CHECK constraint: rewrite the migration with execute, or for a CHECK with a name as an ActiveRecord::Migration[8.0]
 ok   a migration of CyberTrain does what it does in a program without Rails' migrations
-22 tests, 117 assertions, 0 failures
+25 tests, 131 assertions, 0 failures

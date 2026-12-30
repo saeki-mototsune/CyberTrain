@@ -149,7 +149,7 @@ module Cybertrain
     end
 
     class ForeignKey
-      attr_reader :from_table, :column, :to_table, :on_delete
+      attr_reader :from_table, :column, :to_table, :on_delete, :key_name
 
       # on_delete: :no_action (the default; the DDL writes no ON DELETE),
       # :cascade, :nullify (SET NULL) or :restrict.
@@ -158,6 +158,14 @@ module Cybertrain
         @column = column.to_s
         @to_table = to_table.to_s
         @on_delete = on_delete
+        @key_name = ""
+      end
+
+      # The name the live table has it under, "" where that is not known or
+      # there is none (SQLite).
+      def assign_key_name(name)
+        @key_name = name
+        nil
       end
 
       # Raises unless `action` is one of the four on_delete Symbols, so a

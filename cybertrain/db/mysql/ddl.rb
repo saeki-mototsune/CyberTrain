@@ -292,13 +292,7 @@ module Cybertrain
           end
           after = Cybertrain::DB::DDLText.table_after(table, op)
           if op.kind == :remove_foreign_key
-            names = foreign_key_names(conn, table_name, op.name, op.to_table)
-            if names.empty?
-              message = "remove_foreign_key: no foreign key from #{table_name}.#{op.name} to #{op.to_table}"
-              raise ArgumentError, message
-            end
-            name = names.include?(op.new_name) ? op.new_name : names[0]
-            return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(name)}"
+            return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(foreign_key_meant(conn, table_name, op))}"
           end
           if op.kind == :remove_reference
             drops = Array.new(0) { "" }
@@ -321,6 +315,41 @@ module Cybertrain
           "ALTER TABLE #{q(table_name)} MODIFY COLUMN " +
             column_sql(column.name, column.type, column.null, column.default, column.limit,
                        column.precision, column.scale, kept[0]) + kept[1]
+        end
+
+        # The name of the key a :remove_foreign_key means: the one it names, else
+        # the newest that MySQL named itself (`posts_ibfk_2`), which a migration
+        # adds, else the only one.
+        # @return [String]
+        def self.foreign_key_meant(conn, table, op)
+          name = ""
+          number = -1
+          Cybertrain::DB::Dialect.schema_foreign_key_rows(conn, table).each do |row|
+            next unless Cybertrain::Cast.str(row["from"]) == op.name
+            next unless Cybertrain::Cast.str(row["table"]) == op.to_table
+
+            rule = Cybertrain::DB::SchemaDumper.on_delete_action(Cybertrain::Cast.str(row["on_delete"]))
+            next unless op.on_delete == :any || op.on_delete == rule
+
+            found = Cybertrain::Cast.str(row["name"])
+            return found if found == op.new_name
+
+            own = generated_number(found)
+            if name == "" || own > number
+              name = found
+              number = own
+            end
+          end
+          return name if name != ""
+
+          message = "remove_foreign_key: no foreign key from #{table}.#{op.name} to #{op.to_table}"
+          raise ArgumentError, message
+        end
+
+        # 2 of `posts_ibfk_2`, MySQL's own name for a key; -1 for another.
+        def self.generated_number(name)
+          found = name.match(/_ibfk_(\d+)\z/)
+          found.nil? ? -1 : found[1].to_i
         end
 
         # The clauses of a changed column that MODIFY COLUMN would reset: its

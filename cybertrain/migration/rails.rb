@@ -178,9 +178,10 @@ module ActiveRecord
     # @return [nil]
     # @api public
     def suppress_messages
+      before = @rec__rails.hushed?
       @rec__rails.hush(true)
       yield
-      @rec__rails.hush(false)
+      @rec__rails.hush(before)
       nil
     end
 
@@ -525,8 +526,10 @@ module ActiveRecord
       if @rec__rails.reverting?
         column = options[:column].to_s
         column = Cybertrain::Schema::ForeignKey.default_column(to_table) if column == ""
-        op = RecordedStep.for_remove_foreign_key(from_table.to_s, to_table.to_s, column)
-        return @rec__rails.undo { @rec__rails.step(op) }
+        o = StepOptions.new("add_foreign_key #{from_table}", options)
+        op = RecordedStep.for_remove_foreign_key(from_table.to_s, to_table.to_s, column, o.text_of(:name),
+                                                 o.symbol(:on_delete, :any))
+        return @rec__rails.undo { @rec__rails.step(op, true, :added) }
       end
       @rec__rails.put_foreign_key(from_table.to_s, to_table.to_s, options)
     end
@@ -548,10 +551,13 @@ module ActiveRecord
       if column == "" && to.nil? && (name == "" || Cybertrain::DB::Dialect.transactional_ddl?)
         o.refuse("give the other table or column: (a foreign key has no name here)")
       end
+      action = o.symbol(:on_delete, :any)
+      Cybertrain::Schema::ForeignKey.check_on_delete(action) if action != :any
       # The others say how to put the key back.
-      [:to_table, :primary_key, :on_delete, :on_update, :validate].each { |key| o.pass(key) }
+      [:to_table, :primary_key, :on_update, :validate].each { |key| o.pass(key) }
       @rec__rails.steps.close(o)
-      @rec__rails.step(RecordedStep.for_remove_foreign_key(from_table.to_s, to.to_s, column, name), gone, :if_exists)
+      op = RecordedStep.for_remove_foreign_key(from_table.to_s, to.to_s, column, name, action)
+      @rec__rails.step(op, gone, :if_exists)
     end
 
     # @example

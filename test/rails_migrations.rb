@@ -585,6 +585,91 @@ test "rolling back an add_foreign_key takes the key it made" do
   end
 end
 
+# Two keys on one column to one table.
+class SameColumn < ActiveRecord::Migration; def rails_version__migration = 80
+  def initialize(given, before)
+    super()
+    @given = given
+    @before = before
+  end
+
+  def up
+    add_foreign_key :books, :people, column: :shelf_id, on_delete: :cascade if @before == "cascade"
+    add_foreign_key :books, :people, column: :shelf_id if @before == "plain"
+    remove_foreign_key :books, :people if @given == "either"
+    remove_foreign_key :books, :people, column: :shelf_id if @given == "column"
+    remove_foreign_key :books, :people, name: "fk_a" if @given == "name"
+    remove_foreign_key :books, :people, column: :shelf_id, on_delete: :cascade if @given == "cascade"
+    remove_foreign_key :books, :people, on_delete: :restrict if @given == "restrict"
+  end
+end
+
+class AddsAnother < ActiveRecord::Migration; def rails_version__migration = 80
+  def initialize(cascades)
+    super()
+    @cascades = cascades
+  end
+
+  def change
+    if @cascades
+      add_foreign_key :books, :people, column: :shelf_id, on_delete: :cascade, name: "fk_b"
+    else
+      add_foreign_key :books, :people, column: :shelf_id
+    end
+  end
+end
+
+class OursRemoves < Cybertrain::Migration::Base
+  def up = remove_foreign_key(:two, :people)
+end
+
+# The keys of books on shelf_id after the migrations, each with its on_delete,
+# sorted, or the error; then again after a rollback of the last.
+def keys_after(first, second, back)
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  migrator.quiet!
+  list = books
+  list << ["3", first]
+  migrator.migrate(list)
+  list << ["4", second]
+  begin
+    migrator.migrate(list)
+    migrator.rollback(list, 1) if back
+  rescue StandardError => e
+    puts e.message
+  end
+  found = connection.execute("PRAGMA foreign_key_list(books)").select { |row| row["from"].to_s == "shelf_id" }
+  connection.close
+  found.map { |row| row["on_delete"].to_s }.sort.join(", ")
+end
+
+test "two foreign keys on one column to one table are two" do
+  assert_equal "CASCADE", keys_after(SameColumn.new("", "cascade"), AddsAnother.new(false), true)
+  assert_equal "NO ACTION", keys_after(SameColumn.new("", "plain"), AddsAnother.new(true), true)
+  assert_equal "NO ACTION", keys_after(SameColumn.new("", "plain"), AddsAnother.new(false), true)
+  assert_equal "CASCADE, NO ACTION", keys_after(SameColumn.new("", "plain"), AddsAnother.new(true), false)
+  ["either", "column", "name", "restrict"].each do |given|
+    assert_equal "NO ACTION", keys_after(SameColumn.new("", "plain"), SameColumn.new(given, "cascade"), false)
+  end
+  assert_equal "NO ACTION", keys_after(SameColumn.new("", "plain"), SameColumn.new("cascade", "cascade"), false)
+  assert_equal "NO ACTION", keys_after(SameColumn.new("", "plain"), SameColumn.new("column", "plain"), false)
+end
+
+test "a migration of CyberTrain takes neither of two such keys" do
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  migrator.quiet!
+  list = books
+  migrator.migrate(list)
+  connection.exec_script("CREATE TABLE two (id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER REFERENCES people(id) " \
+                         "ON DELETE CASCADE, FOREIGN KEY (person_id) REFERENCES people(id))")
+  list << ["3", OursRemoves.new]
+  puts assert_raises("ArgumentError") { migrator.migrate(list) }
+  assert_equal 2, connection.execute("PRAGMA foreign_key_list(two)").size
+  connection.close
+end
+
 # --- names a migration has for itself
 
 class OwnHelpers < ActiveRecord::Migration; def rails_version__migration = 80
@@ -656,11 +741,45 @@ test "a rebuild leaves the types it does not know, and the values in them, as th
   connection.close
 end
 
+QUOTED_TYPES = [
+  "\"unique\"", "[odd'one]", "\"a \"\"b\"\" c\"", "\"\"", "`left`", "\"varchar(20)\"", "unsigned big int",
+  "decimal( 10 , 2 )", "varchar /* c */ (3)"
+].freeze
+
+test "a rebuild writes a type in quotes in quotes again" do
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  migrator = Cybertrain::DB::Migrator.new(connection)
+  migrator.quiet!
+  list = books
+  migrator.migrate(list)
+  columns = Array.new(0) { "" }
+  names = Array.new(0) { "" }
+  QUOTED_TYPES.each_with_index do |type, i|
+    columns << "c#{i} #{type}"
+    names << "c#{i}"
+  end
+  connection.exec_script("CREATE TABLE typed (id INTEGER PRIMARY KEY AUTOINCREMENT, flag bool, n INTEGER, owner_id INTEGER, " \
+                         "#{columns.join(", ")})")
+  connection.exec_script("INSERT INTO typed (#{names.join(", ")}) VALUES (#{names.map { "5" }.join(", ")})")
+  look = "SELECT #{names.map { |name| "typeof(#{name})" }.join(" || ' ' || ")} AS t FROM typed"
+  types = connection.execute("PRAGMA table_info(typed)").map { |row| row["type"].to_s }
+  kinds = connection.execute(look)[0]["t"].to_s
+  list << ["3", RebuildsTyped.new]
+  migrator.migrate(list)
+  assert_equal types, connection.execute("PRAGMA table_info(typed)").map { |row| row["type"].to_s }
+  assert_equal kinds, connection.execute(look)[0]["t"].to_s
+  puts connection.execute("SELECT sql FROM sqlite_master WHERE name = 'typed'")[0]["sql"].to_s
+  connection.close
+end
+
 # --- more of Rails' ways
 
 class RailsWays < ActiveRecord::Migration; def rails_version__migration = 80
   def change
-    suppress_messages { say "not said" }
+    suppress_messages do
+      suppress_messages { say "not said" }
+      say "nor said"
+    end
     create_table :pictures do |t|
       t.references :owner, polymorphic: { null: false, default: "Person" }, null: true
       t.timestamps index: true

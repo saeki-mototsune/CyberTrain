@@ -134,7 +134,8 @@ module Cybertrain
           when :binary then t.binary(name, null: null, default: default)
           else t.text(name, null: null, default: default)
           end
-          t.declare_last(declared)
+          # A type of no characters (`d ""`) is one: the column keeps an integer.
+          t.declare_last(declared == "" ? "\"\"" : declared)
         end
         nil
       end

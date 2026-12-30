@@ -48,19 +48,22 @@ module Cybertrain
           result.add_index(idx) unless op.kind == :remove_reference && idx.columns.include?(op.name)
         end
         table.check_constraints.each { |check| result.add_check(check) }
-        removed = false
+        meant = 0
         table.foreign_keys.each do |fk|
-          drop = false
-          drop = true if op.kind == :remove_reference && fk.column == op.name
-          drop = true if op.kind == :remove_foreign_key && fk.column == op.name && fk.to_table == op.to_table
-          if drop
-            removed = true
-          else
-            result.add_foreign_key(fk)
+          drop = op.kind == :remove_reference && fk.column == op.name
+          if op.kind == :remove_foreign_key && fk.column == op.name && fk.to_table == op.to_table &&
+             (op.on_delete == :any || op.on_delete == fk.on_delete)
+            meant += 1
+            drop = meant == 1
           end
+          result.add_foreign_key(fk) unless drop
         end
-        if op.kind == :remove_foreign_key && !removed
+        if op.kind == :remove_foreign_key && (meant == 0 || (meant > 1 && op.on_delete == :any))
           message = "remove_foreign_key: no foreign key from #{table.name}.#{op.name} to #{op.to_table}"
+          if meant > 1
+            message = "remove_foreign_key: #{meant} foreign keys from #{table.name}.#{op.name} to #{op.to_table}; " \
+                      "write the step as an ActiveRecord::Migration[8.0], which takes on_delete: and name:"
+          end
           raise ArgumentError, message
         end
         result

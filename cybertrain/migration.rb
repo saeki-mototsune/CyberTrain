@@ -267,9 +267,13 @@ module Cybertrain
         new(:remove_reference, table, column, :integer, true, nil, 0, "", [], false, "")
       end
 
-      # `key_name` "": the first on the column (MySQL, where keys have names).
-      def self.for_remove_foreign_key(from_table, to_table, column, key_name = "")
-        new(:remove_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, key_name)
+      # `key_name` and `on_delete` tell two keys on one column apart: the name
+      # where the database keeps one (MySQL), "" for none, and the action, :any
+      # for whichever it is.
+      def self.for_remove_foreign_key(from_table, to_table, column, key_name = "", on_delete = :any)
+        op = new(:remove_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, key_name)
+        op.assign_on_delete(on_delete)
+        op
       end
 
       def self.for_drop_columns(table, columns)
@@ -792,7 +796,7 @@ module Cybertrain
 
       # Drops the foreign key from `from_table` to `to_table` (by rebuilding
       # the table); the column and its index stay. Not reversible inside
-      # `change`.
+      # `change`. Of two on the column to that table none is taken.
       # @param from_table [String, Symbol]
       # @param to_table [String, Symbol]
       # @param column [String] the referencing column; "" means
