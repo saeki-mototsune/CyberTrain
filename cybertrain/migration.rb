@@ -9,6 +9,12 @@ require "cybertrain/db/error"
 
 module Cybertrain
   module Migration
+    # What a migration raises to stop, Rails' ActiveRecord::MigrationError:
+    # the parent of {IrreversibleMigration}.
+    # @api public
+    class MigrationError < RecordError
+    end
+
     # Raised when rolling back a `change` that recorded an operation with no
     # automatic inverse (anything but create_table, add_column, add_index,
     # rename_column, rename_table, {Base#reversible}, {Base#encrypt_column},
@@ -17,7 +23,13 @@ module Cybertrain
     # is known, including an {Base#execute}); write `down` (and `up` where
     # `change` cannot run forward either) instead.
     # @api public
-    class IrreversibleMigration < RecordError
+    class IrreversibleMigration < MigrationError
+    end
+
+    # Raised when a migration asks for the schema while it is only looked at
+    # (DB::Migrator#check_reversible).
+    # @api private
+    class SchemaUnknown < StandardError
     end
 
     # One recorded migration step. `table` holds a String table name for
@@ -48,10 +60,17 @@ module Cybertrain
     # statement of a {Base#reversible} block in `exec_sql` / `exec_binds`;
     # the Migrator runs the up ones and skips the down ones, and `inverse`
     # swaps the two kinds.
+    #
+    # Only {ActiveRecord::Migration} records these: :drop_columns (columns,
+    # with what is on them), :rename_index (name, new_name, and the index as it
+    # is), :add_check_constraint and :remove_check_constraint (name; `where`
+    # the condition), a :remove_index with its `name`, an :add_index with an
+    # `expression`, and any kind with a `guard`, which that class has settled
+    # by the time the Migrator reads the operation.
     class Operation
       attr_reader :kind, :table, :name, :type, :null, :default, :limit,
                   :to_table, :columns, :unique, :new_name, :exec_sql, :exec_binds,
-                  :precision, :scale, :where, :on_delete, :from_default, :from_given
+                  :precision, :scale, :where, :on_delete, :from_default, :from_given, :expression, :guard
 
       def initialize(kind, table, name, type, null, default, limit, to_table, columns, unique, new_name)
         @kind = kind
@@ -73,13 +92,16 @@ module Cybertrain
         @on_delete = :no_action
         @from_default = Operation.no_default
         @from_given = false
+        @expression = ""
+        @guard = :none
       end
 
-      # true for the kinds the Migrator applies by rebuilding the table
-      # (SqliteDDL.rebuild_table).
+      # true for the kinds the Migrator applies from the live schema
+      # (DB::Dialect.migrator_rebuild), whatever the adapter.
       def rebuilds?
         case @kind
-        when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key
+        when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
+             :drop_columns
           true
         else
           false
@@ -91,6 +113,16 @@ module Cybertrain
       # (spikes/NOTES.md rules 10/34).
       def table_text
         Operation.table_name(@table)
+      end
+
+      # Whether a :drop_columns of `table` takes a foreign key with it.
+      def drops_foreign_key?(table)
+        table.foreign_keys.any? { |fk| @columns.include?(fk.column) }
+      end
+
+      # An :add_column's column.
+      def as_column
+        Cybertrain::Schema::Column.new(@name, @type, @null, @default, @limit, @precision, @scale)
       end
 
       # An empty list of operations. Seeded with its element type per
@@ -140,6 +172,18 @@ module Cybertrain
         nil
       end
 
+      def assign_expression(expression)
+        @expression = expression
+        nil
+      end
+
+      # :if_exists or :if_missing: the step is left out unless what it names
+      # is there, or is not.
+      def assign_guard(guard)
+        @guard = guard
+        nil
+      end
+
       def assign_from(given, value)
         @from_given = given
         @from_default = value
@@ -178,8 +222,9 @@ module Cybertrain
         op
       end
 
-      def self.for_remove_index(table, columns)
-        new(:remove_index, table, "", :string, true, nil, 0, "", columns, false, "")
+      # `name` "": the index on these columns.
+      def self.for_remove_index(table, columns, name = "")
+        new(:remove_index, table, name, :string, true, nil, 0, "", columns, false, "")
       end
 
       def self.for_add_reference(table, name, null, on_delete = :no_action)
@@ -215,7 +260,7 @@ module Cybertrain
       # `binds` holds the backfill value (already Cast.to_sql) or nothing.
       def self.for_change_column_null(table, name, null, binds)
         op = new(:change_column_null, table, name, :string, null, nil, 0, "", [], false, "")
-        op.assign_exec("UPDATE #{table} SET #{name} = ? WHERE #{name} IS NULL", binds) unless binds.empty?
+        op.assign_exec("UPDATE `#{table}` SET `#{name}` = ? WHERE `#{name}` IS NULL", binds) unless binds.empty?
         op
       end
 
@@ -225,6 +270,25 @@ module Cybertrain
 
       def self.for_remove_foreign_key(from_table, to_table, column)
         new(:remove_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, "")
+      end
+
+      def self.for_drop_columns(table, columns)
+        new(:drop_columns, table, "", :string, true, nil, 0, "", columns, false, "")
+      end
+
+      # `index`: the Schema::Index as it is before.
+      def self.for_rename_index(table, index, new_name)
+        op = new(:rename_index, table, index.name, :string, true, nil, 0, "", index.columns, index.unique, new_name)
+        op.assign_where(index.where)
+        op.assign_expression(index.expression)
+        op
+      end
+
+      # `kind` :add_check_constraint or :remove_check_constraint.
+      def self.for_check(kind, table, name, condition)
+        op = new(kind, table, name, :string, true, nil, 0, "", [], false, "")
+        op.assign_where(condition)
+        op
       end
 
       # `kind` :encrypt_column or :decrypt_column ({Base#encrypt_column},
@@ -268,11 +332,10 @@ module Cybertrain
     # add_column, add_index, rename_column); otherwise write `up` and `down`.
     # A data step goes through {#execute}, which runs in order with the
     # schema operations, in the same transaction.
-    # SQLite cannot add a foreign key to an existing table, so declare
-    # references in `create_table` or with {#add_reference}.
     # {#change_column}, {#change_column_default}, {#change_column_null},
-    # {#remove_reference} and {#remove_foreign_key} rebuild the table (SQLite
-    # has no ALTER COLUMN), with foreign key enforcement off for the version
+    # {#remove_reference}, {#remove_foreign_key}, an {#add_foreign_key} of its
+    # own and an {#add_column} NOT NULL without a default rebuild the table on
+    # SQLite (which has no ALTER for them), with foreign key enforcement off for the version
     # and checked before its commit. The rebuilt table is declared from the
     # schema, so a rebuild refuses (DB::Error "rebuilding <table> would drop
     # <what>: rewrite the migration with execute", before it touches the
@@ -281,10 +344,11 @@ module Cybertrain
     # COLLATE, a generated column, ON UPDATE, ON DELETE SET DEFAULT,
     # DEFERRABLE, a foreign key to a column other than id, a column with no
     # type, a primary key other than id, WITHOUT ROWID or STRICT. Write
-    # such a change as {#execute} statements. Not available:
-    # `create_join_table`, `change_table`, `rename_index`, `add_timestamps`,
-    # an expression index in {#add_index} (write it with {#execute}; the
-    # schema dump keeps it).
+    # such a change as {#execute} statements. A CHECK with a name is kept.
+    # {ActiveRecord::Migration}, the class of a Rails application's
+    # migrations, has the steps this class has not: `change_table`,
+    # `create_join_table`, `rename_index`, `add_check_constraint`,
+    # `add_timestamps`, an index on an expression, ...
     # @example
     #   class CreateComments < Cybertrain::Migration::Base
     #     def change
@@ -359,6 +423,18 @@ module Cybertrain
         nil
       end
 
+      # Whether the version runs in one transaction where the database can roll
+      # back DDL. Not in a migration of Rails with `disable_ddl_transaction!`,
+      # whose gen/migrate copy answers false.
+      def ddl_transaction? = true
+
+      # The database the migration is about to run on, or not (nil), handed
+      # over before `up` or `down` records its steps, and whether the run
+      # prints nothing. {ActiveRecord::Migration} reads the schema from it.
+      def attach(connection, quiet)
+        nil
+      end
+
       # Creates a table with an `id` primary key and the columns the block
       # declares. Reversible.
       # @param name [String, Symbol] the plural (`"articles"`)
@@ -388,8 +464,8 @@ module Cybertrain
         nil
       end
 
-      # Adds a column. Reversible. SQLite adds a NOT NULL column to an
-      # existing table only with a non-NULL `default:`.
+      # Adds a column. Reversible. A NOT NULL column without a `default:` is
+      # refused for a table that has rows.
       # @example
       #   add_column "articles", "published", :boolean, null: false, default: "false"
       # @param table [String, Symbol]
@@ -467,8 +543,8 @@ module Cybertrain
 
       # Adds `<name>_id` (an integer, NOT NULL by default), an index on it
       # and, unless `foreign_key: false`, a foreign key to the plural table.
-      # Not reversible. SQLite adds a NOT NULL column to an existing table
-      # only with a default, so pass `null: true` here; in a new table use
+      # Not reversible. A table that has rows takes no NOT NULL column without
+      # a default, so pass `null: true` for one; in a new table use
       # {Schema::TableDef#references} instead.
       # @param table [String, Symbol]
       # @param name [Symbol, String] the singular (`:author`)
@@ -862,7 +938,12 @@ module Cybertrain
 
     def self.register(version, migration)
       @entries << [version.to_s, migration]
-      @entries = @entries.sort_by { |entry| entry[0] }
+      @entries = @entries.sort_by { |entry| sort_key(entry[0]) }
+    end
+
+    # What orders versions as numbers: "9" before "10".
+    def self.sort_key(version)
+      version.rjust(20, "0")
     end
 
     def self.all

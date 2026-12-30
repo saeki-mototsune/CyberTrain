@@ -27,7 +27,21 @@ module Cybertrain
     module SchemaDumper
       def self.dump(connection)
         definition = Cybertrain::Schema::Definition.new(max_version(connection))
-        names = table_names(connection)
+        add_tables(definition, connection, table_names(connection))
+        definition
+      end
+
+      # A Definition of one table alone, empty when the database has none of
+      # the name.
+      def self.dump_table(connection, name)
+        definition = Cybertrain::Schema::Definition.new("0")
+        names = Array.new(0) { "" }
+        names << name if Dialect.table_exists?(connection, name)
+        add_tables(definition, connection, names)
+        definition
+      end
+
+      def self.add_tables(definition, connection, names)
         names.each do |name|
           with_id = id_primary_key?(connection, name)
           definition.create_table(name, id: with_id) { |t| add_columns(t, connection, name, with_id) }
@@ -35,8 +49,11 @@ module Cybertrain
         names.each do |name|
           add_indexes(definition, connection, name)
           add_foreign_keys(definition, connection, name)
+          Dialect.schema_check_rows(connection, name).each do |row|
+            definition.add_check_constraint(name, row[1], name: row[0])
+          end
         end
-        definition
+        nil
       end
 
       def self.dump_to_ruby(connection)

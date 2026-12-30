@@ -349,7 +349,7 @@ test "the new kinds record one Operation each, with the fields they reuse" do
   assert_equal "0", ops[2].from_default
   assert_equal "title", ops[3].name
   refute ops[3].null
-  assert_equal "UPDATE posts SET title = ? WHERE title IS NULL", ops[3].exec_sql
+  assert_equal "UPDATE `posts` SET `title` = ? WHERE `title` IS NULL", ops[3].exec_sql
   assert_equal 1, ops[3].exec_binds.size
   assert_equal "untitled", ops[3].exec_binds[0].to_s
   assert_equal "comments", ops[4].table
@@ -410,7 +410,7 @@ test "inverse of change_column_null flips null when the previous state can be re
   assert to_null.null
   back = m.inverse(m.operations[1])
   refute back.null
-  assert_equal "UPDATE posts SET body = ? WHERE body IS NULL", back.exec_sql
+  assert_equal "UPDATE `posts` SET `body` = ? WHERE `body` IS NULL", back.exec_sql
   assert_equal 1, back.exec_binds.size
   assert_equal "", back.exec_binds[0].to_s
   message = assert_raises("IrreversibleMigration") { m.inverse(m.operations[2]) }

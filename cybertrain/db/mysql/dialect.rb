@@ -1417,6 +1417,27 @@ module Cybertrain
                      "ORDER BY k.constraint_name, k.ordinal_position", [table])
       end
 
+      # The table's CHECK constraints, [name, condition] each, by name: the
+      # condition as MySQL prints it, its columns in backticks.
+      # @param conn [Cybertrain::DB::Connection]
+      # @param table [String]
+      # @return [Array<Array<String>>]
+      def self.schema_check_rows(conn, table)
+        rows = conn.execute("SELECT c.constraint_name AS name, c.check_clause AS clause " \
+                            "FROM information_schema.table_constraints t " \
+                            "JOIN information_schema.check_constraints c " \
+                            "ON c.constraint_schema = t.constraint_schema AND c.constraint_name = t.constraint_name " \
+                            "WHERE t.table_schema = DATABASE() AND t.table_name = ? AND t.constraint_type = 'CHECK' " \
+                            "ORDER BY c.constraint_name", [table])
+        out = Array.new(0) { ["", ""] }
+        rows.each do |r|
+          clause = Cybertrain::DB::MySQL::SchemaReader.expression_text(Cybertrain::Cast.str(r["clause"]))
+          clause = clause[1, clause.size - 2].to_s if clause.start_with?("(") && clause.end_with?(")")
+          out << [Cybertrain::Cast.str(r["name"]), clause]
+        end
+        out
+      end
+
       # --- Migrator ----------------------------------------------------------------
 
       # Whether foreign keys are checked on this session now.
@@ -1473,6 +1494,14 @@ module Cybertrain
         raise Error, message
       end
 
+      # Whether the migrator runs `op` with migrator_rebuild, which reads the
+      # live schema.
+      # @param op [Cybertrain::Migration::Operation]
+      # @return [Boolean]
+      def self.migrator_rebuilds?(op)
+        op.rebuilds?
+      end
+
       # False: MySQL adds a foreign key to an existing table, so an
       # :add_reference and its :add_foreign_key run as their own statements
       # (the Migrator's steps, without a transaction).
@@ -1495,6 +1524,12 @@ module Cybertrain
                  Cybertrain::DB::MySQL::DDL.foreign_key_sql(op.name, to_table, op.on_delete)
         stmts
       end
+
+      # A column in the key of an index with an order: quoted, which tells the
+      # key from an expression (MySQL::DDL.key_sql).
+      # @param name [String]
+      # @return [String]
+      def self.migrator_index_key(name) = Dialect.quote_ident(name)
 
       # DROP INDEX `name` ON `table` (a MySQL index belongs to its table).
       # @param table [String]

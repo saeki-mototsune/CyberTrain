@@ -96,5 +96,7 @@ module ActiveRecord
   # @api public
   UnknownAttributeError = Cybertrain::UnknownAttributeError
   # @api public
+  MigrationError = Cybertrain::Migration::MigrationError
+  # @api public
   IrreversibleMigration = Cybertrain::Migration::IrreversibleMigration
 end

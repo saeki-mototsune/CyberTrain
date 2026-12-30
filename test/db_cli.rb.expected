@@ -71,9 +71,9 @@ usage: db (migrate|rollback [N]|status|schema|schema:dump|create|backup PATH [--
 ok   rollback N accepts only a positive integer
 db rollback failed: no migration for applied version 4 (was its file in db/migrate deleted or renamed, or was it applied by Rails before the takeover?)
 Status  Migration ID    Migration Name
+    up  4  applied (no file)
   down  20260101000000  CreatePosts
   down  20260101000100  CreateComments
-    up  4  applied (no file)
 ok   rollback fails with exit code 1 when an applied version has no migration
 skipped stamps.at: without rowid (1 rows still need normalization)
 done

@@ -178,6 +178,8 @@ module Cybertrain
         ["Cybertrain::Mailer::InsecureError", "mailer"],
         ["Cybertrain::Mailer::RejectedError", "mailer"],
         ["Cybertrain::Migration::IrreversibleMigration", "migration"],
+        ["Cybertrain::Migration::MigrationError", "migration"],
+        ["Cybertrain::Migration::SchemaUnknown", "migration"],
         ["Cybertrain::MalformedInput", "model"],
         ["Cybertrain::MissingAttributeError", "model/record_errors"],
         ["Cybertrain::MissingFile", "controller"],

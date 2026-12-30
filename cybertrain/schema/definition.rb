@@ -73,6 +73,15 @@ module Cybertrain
         nil
       end
 
+      # A CHECK of the table with a name, `expression` its condition as SQL
+      # text. Returns nil and raises for an unknown table, as add_index.
+      def add_check_constraint(table_name, expression, name:)
+        target = table(table_name)
+        raise ArgumentError, "unknown table #{table_name.to_s}" if target.nil?
+        target.add_check(CheckConstraint.new(table_name, name, expression))
+        nil
+      end
+
       # Swaps in `table` for the table of the same name (the Migrator's
       # in-memory picture of a rebuild). Raises when there is none.
       def replace_table(table)

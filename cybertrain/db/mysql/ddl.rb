@@ -70,7 +70,13 @@ module Cybertrain
           when :rename_column
             ["ALTER TABLE #{q(table)} RENAME COLUMN #{q(op.name)} TO #{q(op.new_name)}"]
           when :add_index
-            [create_index_sql(table, op.columns, op.unique, op.name, op.where, "")]
+            [create_index_sql(table, op.columns, op.unique, op.name, op.where, op.expression)]
+          when :rename_index
+            ["ALTER TABLE #{q(table)} RENAME INDEX #{q(index_name(op.name))} TO #{q(index_name(op.new_name))}"]
+          when :add_check_constraint
+            ["ALTER TABLE #{q(table)} ADD " + Cybertrain::DB::DDLText.check_clause(q(op.name), op.where)]
+          when :remove_check_constraint
+            ["ALTER TABLE #{q(table)} DROP CHECK #{q(op.name)}"]
           when :remove_index
             name = op.name == "" ? Cybertrain::Schema::Index.derived_name(table, op.columns) : op.name
             ["DROP INDEX #{q(index_name(name))} ON #{q(table)}"]
@@ -81,7 +87,8 @@ module Cybertrain
             ["ALTER TABLE #{q(table)} ADD " + foreign_key_sql(op.name, op.to_table, op.on_delete)]
           when :rename_table
             ["RENAME TABLE #{q(table)} TO #{q(op.new_name)}"]
-          when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key
+          when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
+               :drop_columns
             message = "#{op.kind} reads the live schema (DB::Dialect.migrator_rebuild)"
             raise ArgumentError, message
           else
@@ -116,6 +123,9 @@ module Cybertrain
           end
           table.foreign_keys.each do |fk|
             parts << foreign_key_sql(fk.column, fk.to_table, fk.on_delete)
+          end
+          table.check_constraints.each do |check|
+            parts << Cybertrain::DB::DDLText.check_clause(q(check.check_name), check.check_sql)
           end
           buf = +"CREATE TABLE #{q(table.name)} ("
           buf << parts.join(", ")
@@ -220,10 +230,11 @@ module Cybertrain
 
         # The quoted columns, or an expression index's key as MySQL's
         # functional key part: the expression in its own parentheses, unless
-        # it starts with one (the key parts SchemaReader dumps, each in its
-        # parentheses already: "(lower(`title`)), `id`").
+        # it starts with one or with a quoted column (the key parts
+        # SchemaReader dumps, each in its parentheses already:
+        # "(lower(`title`)), `id`").
         def self.key_sql(columns, expression)
-          return expression if expression.start_with?("(")
+          return expression if expression.start_with?("(") || expression.start_with?("`")
           return "(#{expression})" if expression != ""
 
           quoted = Array.new(0) { "" }
@@ -277,6 +288,14 @@ module Cybertrain
               raise ArgumentError, message
             end
             return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(names[0])}"
+          end
+          if op.kind == :drop_columns
+            drops = Array.new(0) { "" }
+            op.columns.each do |column|
+              foreign_key_names(conn, table_name, column, "").each { |name| drops << "DROP FOREIGN KEY #{q(name)}" }
+              drops << "DROP COLUMN #{q(column)}"
+            end
+            return "ALTER TABLE #{q(table_name)} " + drops.join(", ")
           end
           if op.kind == :remove_reference
             drops = Array.new(0) { "" }
