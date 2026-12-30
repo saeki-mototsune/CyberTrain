@@ -443,12 +443,13 @@ module Cybertrain
       end
 
       # A gen/migrate copy whose migration is gone or is no longer one of
-      # Rails', and the directory when that leaves it empty; returns the stale
+      # Rails' (only gen's own, by their last line), and the directory when that leaves it empty; returns the stale
       # count.
       def self.sweep_migrations(root, migration_copies, check)
         stale = 0
         Manifest.rb_files(root, RailsMigration::DIR).each do |f|
           next if migration_copies.include?(f + ".rb")
+          next unless File.read("#{root}/#{f}.rb").include?(RailsMigration::FOOTER)
 
           stale += remove_file(root, f + ".rb", check)
           remove_empty_dirs(root, File.dirname(f), RailsMigration::DIR) unless check

@@ -22,6 +22,8 @@ module Cybertrain
         buf << "require \"cybertrain/active_record\"\n" if named
         rails = files.any? { |path| RailsMigration.class_name(path) != "" }
         buf << "require \"cybertrain/migration/rails\"\n" if rails
+        # The CHECK constraints such migrations left in the schema.
+        buf << "require \"cybertrain/migration/rails_extras\"\n" if !rails && checks?(root)
         files.each do |path|
           base = File.basename(path, ".rb")
           version = version_of(base)
@@ -38,10 +40,18 @@ module Cybertrain
         buf
       end
 
+      def self.checks?(root)
+        path = "#{root}/db/schema.rb"
+        File.exist?(path) && SourceText.ruby_text(path).include?("s.add_check_constraint")
+      end
+
       # Sorted "<version>_<name>.rb" paths under root/db/migrate ([] when the
-      # directory does not exist).
+      # directory does not exist). A file without a number is none, as for
+      # Rails, unless it holds a migration of CyberTrain.
       def self.migration_files(root)
-        SourceText.ruby_files("#{root}/db/migrate")
+        SourceText.ruby_files("#{root}/db/migrate").select do |path|
+          File.basename(path).match?(/\A\d/) || SourceText.ruby_text(path).include?("Cybertrain::Migration")
+        end
       end
 
       # "20260101000000_create_posts" -> "20260101000000".
