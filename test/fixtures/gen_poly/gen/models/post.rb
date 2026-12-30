@@ -77,10 +77,13 @@ class PostRelation < Cybertrain::Relation
       loaded = Array.new(0) { Comment.new }
       groups = { 0 => Array.new(0) { Comment.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { Comment.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -92,6 +95,7 @@ class PostRelation < Cybertrain::Relation
           key = found[j].commentable_id
           list = groups[key]
           unless list.nil?
+            found[j].commentable_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -105,15 +109,21 @@ class PostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("comments")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "commentable", "comments")
+      PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "commentable")
       CommentRelation.new("comments").preload_nested(loaded, subs) unless subs.empty?
     when :note
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Note.new }
       index = { 0 => Note.new }
       index.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       chunk = step - 1
@@ -124,6 +134,7 @@ class PostRelation < Cybertrain::Relation
         while j < found.size
           key = Cybertrain::Cast.int(found[j].notable_id)
           unless index.key?(key)
+            found[j].notable_preload!(firsts[key])
             index[key] = found[j]
             loaded << found[j]
           end
@@ -137,6 +148,9 @@ class PostRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("note")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "notable", "note")
+      PostRelation.new("posts").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "notable")
       NoteRelation.new("notes").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -160,6 +174,9 @@ class Post < Cybertrain::Model
     require_attribute!("title")
     @title
   end
+
+  association_link__assoc("comments", :many, "commentable_id", back: "commentable", null: false, dependent: :destroy, type: "commentable_type", type_value: "Post")
+  association_link__assoc("note", :one, "notable_id", back: "notable", dependent: :nullify, type: "notable_type", type_value: "Post", validate: false)
 
   def initialize(attrs = {})
     super()
@@ -211,6 +228,9 @@ class Post < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
+    when :comments then self.comments = value
+    when :note then self.note = value
+    when :comment_ids then self.comment_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -359,6 +379,7 @@ class Post < Cybertrain::Model
   def comments
     rel = CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id)
     rel.association_owner!(self, "comments", false)
+    rel.association_inverse!("commentable")
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -371,8 +392,54 @@ class Post < Cybertrain::Model
 
   def note
     return @note_record if @note_loaded
+    return nil if @id == 0
 
-    Note.find_by(notable_type: "Post", notable_id: @id)
+    found = Note.find_by(notable_type: "Post", notable_id: @id)
+    found.notable_preload!(self) unless found.nil?
+    found
+  end
+
+  def note=(record)
+    raise ArgumentError, "note= takes Note (or nil); give attributes to build_note" unless record.nil? || record.is_a?(Note)
+
+    replace_one__assoc("note", self.note, record, true)
+    note_preload!(record)
+  end
+
+  def new_note__assoc(attrs)
+    rel = NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id)
+    rel.association_owner!(self, "note", false)
+    rel.association_inverse!("notable")
+    rel.made__assoc(attrs)
+  end
+
+  def build_note(attrs = {}, &blk) = make_note__assoc(attrs, blk, "build")
+
+  def create_note(attrs = {}, &blk) = make_note__assoc(attrs, blk, "create")
+
+  def create_note!(attrs = {}, &blk) = make_note__assoc(attrs, blk, "create!")
+
+  def make_note__assoc(attrs, blk, how)
+    check_saved__assoc! unless how == "build"
+    old = self.note
+    record = new_note__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    replace_one__assoc("note", old, record, false)
+    note_preload!(record)
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_note
+    reset_note
+    self.note
+  end
+
+  def reset_note
+    @note_loaded = false
+    @note_record = nil
+    nil
   end
 
   def note_preload!(found)
@@ -381,9 +448,31 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).destroy_dependent__assoc
-    NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id).update_all(notable_id: nil, notable_type: nil)
+  def held_one__assoc(name)
+    case name
+    when "note" then @note_loaded ? @note_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "note" then note_preload!(record) if record.nil? || record.is_a?(Note)
+    end
+    nil
+  end
+
+  def destroy_dependents__assoc(name)
+    case name
+    when "comments"
+      rel = CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id)
+      rel.association_owner!(self, "comments", false)
+      rel.association_inverse!("commentable")
+      rel.loaded_before__assoc(@comments_preloaded) unless @comments_preloaded.nil?
+      rel.destroy_dependent__assoc("commentable_id")
+    when "note"
+      child = self.note
+      child.update_columns(notable_id: nil, notable_type: nil) if !child.nil? && child.persisted?
+    end
     nil
   end
 
@@ -438,13 +527,17 @@ class Post < Cybertrain::Model
 
   def comment_ids = self.comments.ids
 
-  def collection_delete__assoc(name, id)
+  def comments=(records)
+    self.comments.replace(records)
+  end
+
+  def comment_ids=(value)
+    self.comments.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "comments"
-      CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).where(id: id).destroy_all
-      @comments_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "comments" then @comments_preloaded = nil
     end
     nil
   end

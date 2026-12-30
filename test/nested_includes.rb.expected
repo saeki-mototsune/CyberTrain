@@ -8,8 +8,8 @@ ok   has_many three deep: Author.includes(articles: { comments: :likes })
 ok   first, find and find_each preload nested paths, one statement per level
 ok   a nil parent or an empty level stops the path there without a statement
 ok   preload takes the same nested forms; dup and a second includes keep and add paths
-ok   a path that comes back to its start loads each level again: comments: { article: :comments }
+ok   a path that comes back to its start ends there: comments: { article: :comments }
 ok   an unknown name at any depth raises before any statement, naming it and its model
 ok   a refused includes leaves the relation as it was
 ok   String names are taken as Symbols are
-14 tests, 68 assertions, 0 failures
+14 tests, 70 assertions, 0 failures

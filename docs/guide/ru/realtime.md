@@ -1,6 +1,6 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: 571e55ab5f473cae4b472e3f87f4c6eee99152721800d26336c18d07a24ac035
+source_sha256: dde9469423417ec335afeea20d6b49f6fe6762c042fd53665854a708f250665b
 ---
 # Реальное время: потоки в браузер
 
@@ -111,8 +111,7 @@ JavaScript (`&after=`, ниже).
 
 ```ruby app/controllers/comments_controller.rb (фрагмент)
 def create
-  @comment = Comment.new(comment_params)
-  @comment.article_id = @article.id
+  @comment = @article.comments.build(comment_params)
   if @comment.save
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            partial: "comments/comment", locals: { comment: @comment })

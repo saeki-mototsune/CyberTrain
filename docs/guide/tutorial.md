@@ -477,8 +477,7 @@ class CommentsController < ApplicationController
   before_action :set_article
 
   def create
-    @comment = Comment.new(comment_params)
-    @comment.article_id = @article.id
+    @comment = @article.comments.build(comment_params)
     if @comment.save
       flash[:notice] = "Comment was successfully created."
     else

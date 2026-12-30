@@ -86,11 +86,14 @@ class BadgeRelation < Cybertrain::Relation
       index = { 0 => Event.new }
       index.delete(0)
       loaded = Array.new(0) { Event.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].event_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -101,6 +104,7 @@ class BadgeRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].badge_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -112,6 +116,9 @@ class BadgeRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("event")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "badge", "event")
+      BadgeRelation.new("badges").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "badge")
       EventRelation.new("events").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -141,6 +148,7 @@ class Badge < Cybertrain::Model
     @color
   end
 
+  association_link__assoc("event", :parent, "event_id", null: false, validate: false)
   validates_foreign_key :event_id
 
   def initialize(attrs = {})
@@ -203,7 +211,7 @@ class Badge < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :event_id then @event_id = Cybertrain::Cast.int(value)
     when :color then @color = Cybertrain::Cast.str_or_nil(value)
-    when :event then self.event = value if parent_value__assoc?(value)
+    when :event then self.event = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -386,20 +394,73 @@ class Badge < Cybertrain::Model
     @event_record = Event.find_by(id: @event_id)
     @event_loaded = true
     @event_loaded_key = @event_id
+    @event_record.badge_preload!(self) unless @event_record.nil?
     @event_record
   end
 
   def event=(record)
-    raise ArgumentError, "event= takes Event (or nil)" unless record.nil? || record.is_a?(Event)
+    raise ArgumentError, "event= takes Event (or nil); give a key as event_id:" unless record.nil? || record.is_a?(Event)
 
-    write_attribute(:event_id, record.nil? ? nil : record.id)
+    if record.nil?
+      @event_record.badge_preload!(nil) unless @event_record.nil?
+    end
+    write_attribute(:event_id, record.nil? || record.id == 0 ? nil : record.id)
     event_preload!(record)
+    record.badge_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_event__assoc(attrs)
+    rel = EventRelation.new("events")
+    rel.made__assoc(attrs)
+  end
+
+  def build_event(attrs = {}, &blk) = make_event__assoc(attrs, blk, "build")
+
+  def create_event(attrs = {}, &blk) = make_event__assoc(attrs, blk, "create")
+
+  def create_event!(attrs = {}, &blk) = make_event__assoc(attrs, blk, "create!")
+
+  def make_event__assoc(attrs, blk, how)
+    record = new_event__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    self.event = record
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_event
+    reset_event
+    self.event
+  end
+
+  def reset_event
+    @event_loaded = false
+    @event_record = nil
+    nil
   end
 
   def event_preload!(found)
     @event_record = found
     @event_loaded = true
     @event_loaded_key = @event_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "event" then @event_loaded && @event_loaded_key == @event_id ? @event_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "event" then event_preload!(record) if record.nil? || record.is_a?(Event)
+    end
     nil
   end
 

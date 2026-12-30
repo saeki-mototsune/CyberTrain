@@ -1,5 +1,5 @@
 ---
-source_sha256: 4cb6c2ef0586c2ec47c79265511b6a541776c0428a692b50681ad7b8210bc045
+source_sha256: 6e56a5c6b6040ae962634acfcbe11c8a59eb662a3f46f4fce98830c6231458db
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -13,7 +13,7 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Installation**](install.md) — Prérequis, la commande `cybertrain`, comment Spinel et le framework sont installés
 - [**Fonctionnement**](how-it-works.md) — Génération de code à la compilation, les sous-systèmes optionnels qu’une application charge, vues interprétées, le serveur, SQLite via FFI, la boucle de développement et un tableau des différences avec Rails
 - [**Modèles et base de données**](models.md) — Migrations, types de colonnes, requêtes, validations, suivi des modifications, colonnes chiffrées, transactions, reprise d’une base Rails, MySQL
-- [**Associations et héritage**](associations.md) — `belongs_to`, `has_many` et `has_one` par clé étrangère ou déclaration, associations through et polymorphes, delegated types, `includes`, attributs imbriqués, héritage à table unique
+- [**Associations et héritage**](associations.md) — `belongs_to`, `has_many` et `has_one` par clé étrangère ou déclaration, scopes, enregistrement d’un parent avec ses enfants, associations through, `has_and_belongs_to_many` et polymorphes, delegated types, `includes`, attributs imbriqués, héritage à table unique
 - [**Fichiers attachés et texte riche**](attachments.md) — `has_one_attached` et `has_many_attached` sur les tables Active Storage de Rails, le disque ou un stockage compatible S3, `has_rich_text` avec Trix
 - [**Requêtes**](requests.md) — Routage, formats et `respond_to`, concerns, paramètres forts, cache HTTP, cookies et session chiffrée, `Current`, authentification HTTP Basic, limitation du débit, Content Security Policy, `force_ssl` et contrôle des hôtes, en-têtes, chaînes de requête et corps de requête
 - [**Authentification**](authentication.md) — `generate authentication`&nbsp;: connexion, inscription ou sur invitation, réinitialisation du mot de passe, confirmation, verrouillage, rester connecté, page de compte, administrateurs

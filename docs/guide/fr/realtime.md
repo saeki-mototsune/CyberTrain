@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: 571e55ab5f473cae4b472e3f87f4c6eee99152721800d26336c18d07a24ac035
+source_sha256: dde9469423417ec335afeea20d6b49f6fe6762c042fd53665854a708f250665b
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -115,8 +115,7 @@ Diffusez ensuite depuis l’action qui a changé quelque chose&nbsp;:
 
 ```ruby app/controllers/comments_controller.rb (extrait)
 def create
-  @comment = Comment.new(comment_params)
-  @comment.article_id = @article.id
+  @comment = @article.comments.build(comment_params)
   if @comment.save
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            partial: "comments/comment", locals: { comment: @comment })

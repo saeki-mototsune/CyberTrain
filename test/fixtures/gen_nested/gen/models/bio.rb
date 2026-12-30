@@ -86,11 +86,14 @@ class BioRelation < Cybertrain::Relation
       index = { 0 => Author.new }
       index.delete(0)
       loaded = Array.new(0) { Author.new }
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         key = records[i].author_id
         unless seen.key?(key)
           seen[key] = true
+          firsts[key] = records[i]
           ids << key
         end
         i += 1
@@ -101,6 +104,7 @@ class BioRelation < Cybertrain::Relation
         j = 0
         while j < found.size
           index[found[j].id] = found[j]
+          found[j].bio_preload!(firsts[found[j].id])
           loaded << found[j]
           j += 1
         end
@@ -112,6 +116,9 @@ class BioRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("author")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "bio", "author")
+      BioRelation.new("bios").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "bio")
       AuthorRelation.new("authors").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -141,6 +148,7 @@ class Bio < Cybertrain::Model
     @text
   end
 
+  association_link__assoc("author", :parent, "author_id", null: false, validate: false)
   validates_foreign_key :author_id
 
   def initialize(attrs = {})
@@ -203,7 +211,7 @@ class Bio < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :author_id then @author_id = Cybertrain::Cast.int(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
-    when :author then self.author = value if parent_value__assoc?(value)
+    when :author then self.author = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -386,20 +394,73 @@ class Bio < Cybertrain::Model
     @author_record = Author.find_by(id: @author_id)
     @author_loaded = true
     @author_loaded_key = @author_id
+    @author_record.bio_preload!(self) unless @author_record.nil?
     @author_record
   end
 
   def author=(record)
-    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+    raise ArgumentError, "author= takes Author (or nil); give a key as author_id:" unless record.nil? || record.is_a?(Author)
 
-    write_attribute(:author_id, record.nil? ? nil : record.id)
+    if record.nil?
+      @author_record.bio_preload!(nil) unless @author_record.nil?
+    end
+    write_attribute(:author_id, record.nil? || record.id == 0 ? nil : record.id)
     author_preload!(record)
+    record.bio_preload!(self) unless record.nil?
+    unless record.nil?
+      linked__assoc!
+      record.linked__assoc!
+    end
+  end
+
+  def new_author__assoc(attrs)
+    rel = AuthorRelation.new("authors")
+    rel.made__assoc(attrs)
+  end
+
+  def build_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "build")
+
+  def create_author(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create")
+
+  def create_author!(attrs = {}, &blk) = make_author__assoc(attrs, blk, "create!")
+
+  def make_author__assoc(attrs, blk, how)
+    record = new_author__assoc(attrs)
+    blk.call(record) unless blk.nil?
+    saved = how == "build" || record.save
+    self.author = record
+    record.created__assoc!(saved) if how == "create!"
+    record
+  end
+
+  def reload_author
+    reset_author
+    self.author
+  end
+
+  def reset_author
+    @author_loaded = false
+    @author_record = nil
+    nil
   end
 
   def author_preload!(found)
     @author_record = found
     @author_loaded = true
     @author_loaded_key = @author_id
+    nil
+  end
+
+  def held_one__assoc(name)
+    case name
+    when "author" then @author_loaded && @author_loaded_key == @author_id ? @author_record : nil
+    end
+  end
+
+  def give_one__assoc(name, record)
+    case name
+    when "author" then author_preload!(record) if record.nil? || record.is_a?(Author)
+    end
     nil
   end
 

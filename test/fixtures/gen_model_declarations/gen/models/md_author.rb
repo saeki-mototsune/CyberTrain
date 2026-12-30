@@ -70,10 +70,13 @@ class MdAuthorRelation < Cybertrain::Relation
       loaded = Array.new(0) { MdPost.new }
       groups = { 0 => Array.new(0) { MdPost.new } }
       groups.delete(0)
+      firsts = { 0 => records[0] }
+      firsts.delete(0)
       i = 0
       while i < records.size
         ids << records[i].id
         groups[records[i].id] = Array.new(0) { MdPost.new }
+        firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
         i += 1
       end
       start = 0
@@ -84,6 +87,7 @@ class MdAuthorRelation < Cybertrain::Relation
           key = Cybertrain::Cast.int(found[j].md_author_id)
           list = groups[key]
           unless list.nil?
+            found[j].md_author_preload!(firsts[key])
             list << found[j]
             loaded << found[j]
           end
@@ -97,6 +101,9 @@ class MdAuthorRelation < Cybertrain::Relation
         i += 1
       end
       subs = nested_include_paths("md_posts")
+      back = Cybertrain::Relation.paths_back__assoc(subs, "md_author", "md_posts")
+      MdAuthorRelation.new("md_authors").preload_nested(records, back) unless back.empty?
+      subs = Cybertrain::Relation.paths_on__assoc(subs, "md_author")
       MdPostRelation.new("md_posts").preload_nested(loaded, subs) unless subs.empty?
     end
     nil
@@ -125,6 +132,8 @@ class MdAuthor < Cybertrain::Model
     require_attribute!("md_posts_count")
     @md_posts_count
   end
+
+  association_link__assoc("md_posts", :many, "md_author_id", back: "md_author", dependent: :nullify)
 
   def initialize(attrs = {})
     super()
@@ -182,6 +191,8 @@ class MdAuthor < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :md_posts_count then @md_posts_count = Cybertrain::Cast.int(value)
+    when :md_posts then self.md_posts = value
+    when :md_post_ids then self.md_post_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -360,6 +371,7 @@ class MdAuthor < Cybertrain::Model
   def md_posts
     rel = MdPostRelation.new("md_posts").where(md_author_id: @id)
     rel.association_owner!(self, "md_posts", false)
+    rel.association_inverse!("md_author")
     return rel if @md_posts_preloaded.nil?
 
     rel.preloaded(@md_posts_preloaded)
@@ -370,8 +382,18 @@ class MdAuthor < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    MdPostRelation.new("md_posts").where(md_author_id: @id).update_all(md_author_id: nil)
+  def count_rows__assoc(name, by)
+    case name
+    when "md_posts" then increment!(:md_posts_count, by)
+    end
+    nil
+  end
+
+  def destroy_dependents__assoc(name)
+    case name
+    when "md_posts"
+      MdPostRelation.new("md_posts").where(md_author_id: @id).update_all(md_author_id: nil)
+    end
     nil
   end
 
@@ -419,13 +441,17 @@ class MdAuthor < Cybertrain::Model
 
   def md_post_ids = self.md_posts.ids
 
-  def collection_delete__assoc(name, id)
+  def md_posts=(records)
+    self.md_posts.replace(records)
+  end
+
+  def md_post_ids=(value)
+    self.md_posts.replace_ids__assoc(value)
+  end
+
+  def unload__assoc(name)
     case name
-    when "md_posts"
-      MdPostRelation.new("md_posts").where(md_author_id: @id).where(id: id).update_all(md_author_id: nil)
-      @md_posts_preloaded = nil
-    else
-      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    when "md_posts" then @md_posts_preloaded = nil
     end
     nil
   end

@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: 2b87863d4210176adceab27fd590ac5ae3968b095b36c73d34aab6a5027b16d8
+source_sha256: 3fec94daa9590cdab75ff00460f5acf556a280ade09a8b0d6f157833a6a3f0da
 ---
 # Тестирование приложения
 
@@ -423,10 +423,10 @@ two:
   `has_many :comments, dependent: :destroy`, направьте дочерние фикстуры
   на другую строку (`article: two`) или удаляйте строку, на которую
   ничего не ссылается.
-- Нет: `fixtures :articles` (загружается каждый файл),
-  `articles(:one, :two)`, полиморфных меток (`commentable: one (Article)`;
-  пишите столбцы `_id` и `_type`), меток `has_and_belongs_to_many`, якорей
-  и псевдонимов.
+- Нет: `fixtures :articles` (загружается каждый файл), `articles(:one, :two)`,
+  полиморфных меток (`commentable: one (Article)`; пишите столбцы `_id` и
+  `_type`), меток `has_and_belongs_to_many` (связывайте строки в `setup`),
+  метки для `belongs_to` с `primary_key:`, якорей и псевдонимов.
 
 ### Транзакционные тесты
 

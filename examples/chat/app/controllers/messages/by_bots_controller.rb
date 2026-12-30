@@ -25,7 +25,7 @@ module Messages
 
     # POST: the body is the message; an empty one is refused (422).
     def create
-      message = Message.new(room_id: @room.id, user_id: @bot.id, body: request.body.to_s.strip)
+      message = @room.messages.build(user: @bot, body: request.body.to_s.strip)
       if message.save
         RoomActivity.posted(message)
         message.deliver_webhooks
@@ -78,7 +78,7 @@ module Messages
     end
 
     def set_own_message
-      @message = @room.messages.where(user_id: @bot.id).find(params[:id])
+      @message = @room.messages.where(user: @bot).find(params[:id])
       nil
     end
   end

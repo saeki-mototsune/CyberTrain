@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: 2b87863d4210176adceab27fd590ac5ae3968b095b36c73d34aab6a5027b16d8
+source_sha256: 3fec94daa9590cdab75ff00460f5acf556a280ade09a8b0d6f157833a6a3f0da
 ---
 # Tester une application
 
@@ -445,9 +445,10 @@ n’est pas une ligne, comme dans Rails.
   supprimez une ligne que rien ne référence.
 - Non proposés&nbsp;: `fixtures :articles` (chaque fichier est chargé),
   `articles(:one, :two)`, les étiquettes polymorphes
-  (`commentable: one (Article)`&nbsp;; écrivez les colonnes `_id` et
-  `_type`), les étiquettes de `has_and_belongs_to_many`, les ancres et
-  les alias.
+  (`commentable: one (Article)`&nbsp;; écrivez les colonnes `_id` et `_type`),
+  les étiquettes de `has_and_belongs_to_many` (reliez les lignes dans `setup`),
+  une étiquette pour un `belongs_to` avec `primary_key:`, les ancres et les
+  alias.
 
 ### Tests transactionnels
 

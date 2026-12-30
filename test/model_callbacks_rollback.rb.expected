@@ -2,7 +2,7 @@ ok   the checked-in gen files match the emitters (fixture stale otherwise)
 ok   a file replaced in a save that raises is still there, and the new one is gone
 ok   a replaced, purged or destroyed file goes with the COMMIT of the application's transaction
 ok   an invalid or stopped save leaves no file behind
-ok   a nested record a callback stops stops the parent: false, or RecordNotSaved, and nothing written
+ok   a nested record a callback stops stops the parent: false, or RecordInvalid as in Rails, and nothing written
 ok   a nested _destroy a callback stops raises RecordNotDestroyed and rolls back; a has_one's stays, as in Rails
 ok   after a rollback the same record saves its nested records, genres, file and rich text again
 ok   a parent and children without callbacks are put back too

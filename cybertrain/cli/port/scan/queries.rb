@@ -141,8 +141,8 @@ module Cybertrain
         # The names that the application's declarations give a meaning.
         def names
           @attached = @index.association_names("has_one_attached", "has_many_attached")
-          singular = @index.association_names("has_one", "belongs_to")
-          @builders = singular.flat_map { |name| %W[create_#{name} create_#{name}! build_#{name} reload_#{name}] }
+          delegated = @index.association_names("delegated_type")
+          @delegated = delegated.flat_map { |name| %W[build_#{name} #{name}_class] }
           columns = @schema.tables.values.flat_map(&:columns).map(&:name)
           @scopes = @index.association_names("scope")
           definitions
@@ -333,6 +333,8 @@ module Cybertrain
           when "sanitize_sql", "sanitize_sql_array", "sanitize_sql_like"
             "models.sanitize_sql" unless sanitized_by_a_model?(node)
           when "find_by_token_for", "find_by_token_for!" then "models.token" if relation?(node.receiver)
+          when "new" then "models.query_missing" if relation?(node.receiver)
+          when "build", "create", "create!" then "models.query_missing" if given_a_list?(node)
           when CONNECTION then "models.connection" if record_class?(node.receiver)
           when "association" then "models.reflection" if first(node) && Ast.literal(first(node))
           when "variant" then "models.attachment_variants" if named_variant?(node)
@@ -343,6 +345,9 @@ module Cybertrain
         end
 
         def first(node) = Ast.positional(node).first
+
+        # `post.comments.build([{ body: "a" }, { body: "b" }])`
+        def given_a_list?(node) = first(node).is_a?(Prism::ArrayNode) && relation?(node.receiver)
 
         # Names that count only on a model or a relation.
         def of_records(node, name)
@@ -696,7 +701,7 @@ module Cybertrain
           when BROADCAST then "models.broadcast" unless @methods.include?(name)
           when /_will_change!\z/ then "models.dirty"
           when /_changed\?\z|\Asaved_change_to_\w+\?\z/ then "models.dirty" if Ast.keywords(node).any?
-          when *@builders then "models.association_builder" if node.receiver || !@methods.include?(name)
+          when *@delegated then "models.delegated_type" if node.receiver || !@methods.include?(name)
           end
         end
 

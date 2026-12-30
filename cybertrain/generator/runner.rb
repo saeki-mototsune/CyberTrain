@@ -305,8 +305,11 @@ module Cybertrain
           models = models.sort
           names = Array.new(0) { "" }
           ModelsEmitter.modelled_tables(schema).each { |t| names << ModelsEmitter.model_class_name(t.name) }
+          joined = ModelValidation.habtm_tables(validated)
           schema.tables.each do |t|
-            puts "skipped #{t.name}: no id column, so no model (reach it with Cybertrain::DB.with)" if t.without_id?
+            next if !t.without_id? || joined.include?(t.name)
+
+            puts "skipped #{t.name}: no id column, so no model (reach it with Cybertrain::DB.with)"
           end
           outputs << ["gen/console.rb", ConsoleEmitter.emit(names.sort)]
           sync_assets(root, asset_files, check)

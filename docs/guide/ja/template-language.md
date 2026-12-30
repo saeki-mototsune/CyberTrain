@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 4ac8cef2826133458b583c64ea40cd0de7c20860c9807a86c88480de007ebee1
+source_sha256: 2c4d3c8a3227a94b134f9ca9024a90b799ffff1bed77cb530d39d39a1ff2a68f
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -247,7 +247,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 `Cybertrain::Model` のサブクラス（生成された `Post`、`Note` など）は、素の名前を次の順序で解決します（`Interpreter#model_method`）：
 
-1. 常に使える 5 つの組み込み：`id`、`persisted?`、`new_record?`、`to_param`（`id.to_s`）、`errors`（`Errors`。[型ごとのメソッドテーブル](#per-type-method-table)）。
+1. 常に使える 6 つの組み込み：`id`、`persisted?`、`new_record?`、`destroyed?`、`to_param`（`id.to_s`）、`errors`（`Errors`。[型ごとのメソッドテーブル](#per-type-method-table)）。
 2. `read_attribute(:name)` — 生成されたカラム。
 3. `read_association(:name)` — 生成された `has_many`、`has_one`、`belongs_to`。
 4. `call_view_method(:name)` — モデルのジェネレーターが `app/models/**/*.rb` で見つけた、手書きの引数なしの `def`（引数を取ることは決してありません）。

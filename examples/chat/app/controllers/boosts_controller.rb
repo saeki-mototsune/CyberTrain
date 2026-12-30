@@ -10,9 +10,9 @@ class BoostsController < ApplicationController
       head :unprocessable_entity
       return
     end
-    existing = Boost.find_by(message_id: @message.id, user_id: @current_user.id, content: content)
+    existing = @message.boosts.find_by(user: @current_user, content: content)
     if existing.nil?
-      Boost.create(message_id: @message.id, user_id: @current_user.id, content: content)
+      @message.boosts.create(user: @current_user, content: content)
     else
       existing.destroy
     end

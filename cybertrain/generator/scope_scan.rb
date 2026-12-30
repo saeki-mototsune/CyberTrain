@@ -87,7 +87,72 @@ module Cybertrain
 
           stop -= 1
         end
-        read_lambda(at, name, tokens, line, k + 3, stop, ScopeInfo.new(file, name, "", "", lineno))
+        info = read_lambda(at, name, tokens, line, k + 3, stop, ScopeInfo.new(file, name, "", "", lineno))
+        refuse_unread(at, "scope :#{name}", info)
+        info
+      end
+
+      # How many characters the lambda takes that `text`, what follows the
+      # name and the comma of an association line, starts with; 0 for none.
+      def self.lambda_size(file, text)
+        tokens = LiftTokens.new(file, text)
+        head = tokens.word(0)
+        return 0 unless ["->", "lambda", "proc", "Proc"].include?(head) && tokens.word(1) != ":"
+
+        open = head == "->" && tokens.word(1) == "(" ? tokens.close_of(1) + 1 : 1
+        open += 1 while open < tokens.token_words.size && tokens.word(open) != "{"
+        close = tokens.word(open) == "{" ? tokens.close_of(open) : -1
+        close < 0 ? text.size : tokens.to_of(close)
+      end
+
+      # The ScopeInfo of an association's lambda, which takes nothing or the
+      # record that has the association.
+      # @raise [ArgumentError] "<file>:<line>: ..."
+      def self.association_scope(file, kind, name, code, lineno)
+        at = "#{file}:#{lineno}: "
+        shape = "#{kind} :#{name}: write the scope as #{kind} :#{name}, -> { ... }, option: value"
+        tokens = LiftTokens.new(file, code)
+        info = ScopeInfo.new(file, name, "", "", lineno)
+        read_lambda(at, name, tokens, code, 0, tokens.token_words.size, info, shape)
+        unless info.params == "" || info.params.match?(/\A[a-z_]\w*\z/)
+          raise ArgumentError, "#{at}#{kind} :#{name}: the scope takes nothing or the record itself: ->(owner) { ... }"
+        end
+        if calls?(info, "group")
+          raise ArgumentError, "#{at}#{kind} :#{name}: gen does not read group in an association's scope; write distinct " \
+                               "to have each record once"
+        end
+        refuse_unread(at, "#{kind} :#{name}", info)
+        info.assign_scope_shape(info.params, info.scope_optional?, info.scope_returns?)
+        info
+      end
+
+      # What Rails' relations have and these do not, with what to write.
+      UNREAD = [["readonly", "refuse the writes in the model (attr_readonly, or a before_save that throws :abort)"],
+                ["create_with", "give the values where the record is built"]].freeze
+
+      def self.refuse_unread(at, what, info)
+        UNREAD.each do |name, instead|
+          next unless calls?(info, name)
+
+          raise ArgumentError, "#{at}#{what}: gen does not read #{name} in a scope; #{instead}"
+        end
+        nil
+      end
+
+      # Whether a scope's body calls `name` on a relation, not on one of its
+      # parameters (`post.group`).
+      def self.calls?(info, name)
+        return false unless info.body.include?(name)
+
+        tokens = LiftTokens.new(info.file, info.body)
+        given = names_of(info.params)
+        tokens.token_words.each_index.any? do |k|
+          next false unless tokens.word(k) == name
+          next tokens.keyword?(k) && !given.include?(name) unless tokens.word(k - 1) == "."
+
+          k -= 2 while k > 1 && tokens.word(k - 1) == "."
+          !given.include?(tokens.word(k))
+        end
       end
 
       # Fills info in from the lambda of tokens k...stop: a scope's, or with
@@ -292,7 +357,7 @@ module Cybertrain
       def self.name_constants(info, owners)
         return nil if owners.empty?
 
-        info.scopes.each do |sc|
+        info.lambda_scopes.each do |sc|
           next unless sc.scope_owner == ""
 
           sc.assign_scope_code(with_owners(sc, sc.params, owners), with_owners(sc, sc.body, owners), "")
@@ -328,17 +393,31 @@ module Cybertrain
       # @raise [ArgumentError] for a call of a method that only the class has
       def self.scopes_of(info, class_methods, enums)
         words = enums.map { |e| Inflector.pluralize(e.enum_attr) } + CLASS_WORDS
+        others = class_only(info, class_methods, words)
+        info.scopes.map { |sc| on_relation(sc, sc.name, words, others, info.class_name) }
+      end
+
+      # The scope of an association as the relation of `info`, the model it
+      # leads to, runs it, under the method name `name`.
+      # @raise [ArgumentError] as scopes_of
+      def self.association_scope_of(info, scope, name)
+        words = info.enums.map { |e| Inflector.pluralize(e.enum_attr) } + CLASS_WORDS
+        on_relation(scope, name, words, class_only(info, info.class_methods, words), info.class_name)
+      end
+
+      def self.class_only(info, class_methods, words)
         names = info.scopes.map { |sc| sc.name }
         others = class_methods.reject { |name| names.include?(name) || words.include?(name) }
-        others = others.reject { |name| ModelScan.class_and_relation?(name) }
-        info.scopes.map do |sc|
-          copy = ScopeInfo.new(sc.file, sc.name, sc.params, sc.body, sc.line)
-          copy.assign_scope_shape(sc.scope_args, sc.scope_optional?, sc.scope_returns?)
-          locals = locals_of(sc)
-          copy.assign_scope_code(on_class(sc, sc.params, words, locals, others, info.class_name),
-                                 on_class(sc, sc.body, words, locals, others, info.class_name), sc.scope_owner)
-          copy
-        end
+        others.reject { |name| ModelScan.class_and_relation?(name) }
+      end
+
+      def self.on_relation(scope, name, words, others, class_name)
+        copy = ScopeInfo.new(scope.file, name, scope.params, scope.body, scope.line)
+        copy.assign_scope_shape(scope.scope_args, scope.scope_optional?, scope.scope_returns?)
+        locals = locals_of(scope)
+        copy.assign_scope_code(on_class(scope, scope.params, words, locals, others, class_name),
+                               on_class(scope, scope.body, words, locals, others, class_name), scope.scope_owner)
+        copy
       end
 
       def self.locals_of(scope)

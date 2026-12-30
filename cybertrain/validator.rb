@@ -105,8 +105,9 @@ module Cybertrain
   # belongs_to's foreign key gets one from Model.validates_foreign_key.
   #
   # kind is :presence, :absence, :length, :inclusion, :exclusion, :format,
-  # :numericality, :comparison, :confirmation, :acceptance, :uniqueness or
-  # :foreign_key. Unset options keep a
+  # :numericality, :comparison, :confirmation, :acceptance, :uniqueness,
+  # :foreign_key or :association (what an association's line validates,
+  # Model#validate_association__assoc). Unset options keep a
   # sentinel or nil: minimum / maximum / exact_length are -1, the Regexps and the
   # numericality limits nil (each read is guarded), message "" (the Rails
   # default then), scope_attr nil, the methods of if: and unless: and the
@@ -740,6 +741,7 @@ module Cybertrain
     def validate(record, context)
       return nil if !@on_list.empty? && !@on_list.include?(context)
       return nil if @except_list.include?(context)
+      return record.validate_association__assoc(@attr.to_s, context) if @kind == :association
 
       @if_list.each { |name| return nil unless record.validation_condition?(name) }
       @unless_list.each { |name| return nil if record.validation_condition?(name) }
@@ -777,9 +779,14 @@ module Cybertrain
         # 0 is the id of no saved record (Model#id before the first save),
         # "0" in a key kept in a string column.
         # The key stays blank, not Rails' required.
-        # A child built through nested attributes gets its parent's key at
-        # the parent's save (D151).
-        add_message(record, :blank) if (blank || value == 0 || value == "0") && !record.nested_owned__nested?
+        # A parent that was given and is not saved yet is one: its save, or
+        # this record's, fills the key in (D152).
+        if blank || value == 0 || value == "0"
+          add_message(record, :blank) unless record.key_to_come__assoc?(@attr.to_s)
+        elsif record.parent_hidden__assoc?(@attr.to_s)
+          # Only a parent whose association has a scope is looked for.
+          add_message(record, :required)
+        end
       when :length
         check_length(record, value)
       when :inclusion

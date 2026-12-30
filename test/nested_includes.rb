@@ -12,7 +12,8 @@ require_relative "support/schema_tables"
 # belong to an author; Comment belongs to its article and optionally to an
 # author and has_many :likes; Like belongs to its comment. Every claim about
 # queries is a delta of Connection#statements_run: one statement per level
-# of the path, whatever the number of records. test/includes.rb covers the
+# of the path, whatever the number of records, but for a level that leads
+# back to the records it came from. test/includes.rb covers the
 # first level. SQLite is FFI, so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 require_relative "fixtures/nested_includes_app/db/schema"
@@ -111,14 +112,15 @@ test "includes(:author, comments: { likes: :comment }) mixes a name and a Hash t
   seed
   before = statements
   articles = Article.order(id: :asc).includes(:author, comments: { likes: :comment }).to_a
-  assert_equal 5, statements - before
+  # None for the likes' comment: it is the record that they were loaded for.
+  assert_equal 4, statements - before
   assert_equal ["ann", "ann", "bob"], articles.map { |a| a.author.name }
   backs = Array.new(0) { "" }
   articles.each do |article|
     article.comments.each { |comment| comment.likes.each { |like| backs << "#{like.who}->#{like.comment.body}" } }
   end
   assert_equal ["x->c1", "y->c1", "z->c3"], backs
-  assert_equal 5, statements - before
+  assert_equal 4, statements - before
 end
 
 test "belongs_to, belongs_to, has_one: Comment.includes(article: { author: :profile })" do
@@ -137,10 +139,11 @@ test "has_one then belongs_to: Author.includes(profile: :author); a missing prof
   seed
   before = statements
   authors = Author.order(id: :asc).includes(profile: :author).to_a
-  assert_equal 3, statements - before
+  assert_equal 2, statements - before
   names = authors.map { |a| a.profile.nil? ? "#{a.name}:-" : "#{a.name}:#{a.profile.author.name}" }
   assert_equal ["ann:ann", "bob:bob", "cid:-"], names
-  assert_equal 3, statements - before
+  assert authors[0].profile.author.equal?(authors[0])
+  assert_equal 2, statements - before
 end
 
 test "has_many three deep: Author.includes(articles: { comments: :likes })" do
@@ -200,14 +203,15 @@ test "preload takes the same nested forms; dup and a second includes keep and ad
   assert_equal 4, statements - before
 end
 
-test "a path that comes back to its start loads each level again: comments: { article: :comments }" do
+test "a path that comes back to its start ends there: comments: { article: :comments }" do
   seed
   before = statements
   articles = Article.where(title: "a1").includes(comments: { article: :comments }).to_a
-  assert_equal 4, statements - before
+  assert_equal 2, statements - before
   back = articles[0].comments.first.article
+  assert back.equal?(articles[0])
   assert_equal ["c1", "c2"], back.comments.to_a.map { |c| c.body }
-  assert_equal 4, statements - before
+  assert_equal 2, statements - before
 end
 
 test "an unknown name at any depth raises before any statement, naming it and its model" do

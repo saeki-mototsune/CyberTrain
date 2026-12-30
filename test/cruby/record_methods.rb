@@ -14,12 +14,14 @@ end
 
 test "each method that Cybertrain::Model documents for an application is in RECORD_METHODS" do
   documented = []
-  doc = false
-  File.foreach("cybertrain/model.rb") do |line|
-    doc = true if line.include?("# @api public")
-    found = line.match(/\A    def ([a-z_]+[?!]?)/)
-    documented << found[1] if found && doc && !%w[initialize self].include?(found[1])
-    doc = false unless line.strip.start_with?("#")
+  ["cybertrain/model.rb", *Dir["cybertrain/model/*.rb"]].each do |file|
+    doc = false
+    File.foreach(file) do |line|
+      doc = true if line.include?("# @api public")
+      found = line.match(/\A    def ([a-z_]+[?!]?)/)
+      documented << found[1] if found && doc && !%w[initialize self].include?(found[1])
+      doc = false unless line.strip.start_with?("#")
+    end
   end
   assert_equal [], documented - RECORD_METHODS
 end

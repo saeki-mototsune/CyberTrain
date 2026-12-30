@@ -975,7 +975,7 @@ module Cybertrain
         call.call_args.each do |arg|
           next unless closures_in?(arg.arg_from, arg.arg_to)
 
-          return true if !rule.rule_leaves || CONDITIONS.include?(arg.arg_key) || !rule.rule_values.empty?
+          return true if !rule.rule_leaves || rule.rule_slots.include?(arg.arg_key) || !rule.rule_values.empty?
         end
         return false if call.call_block < 0
 

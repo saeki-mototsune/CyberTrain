@@ -99,6 +99,10 @@ module Cybertrain
       @reordered = false
       # What unscope took off (unscope_part__rewrite).
       @unscoped_parts = NO_TEXTS
+      # The tables on the way of a through (join_step__assoc).
+      @way_tables = NO_TEXTS
+      # Whether its scope unscoped a condition of a table on the way.
+      @way_unscoped = false
       # eager_load: the records are read each once, whatever the joins
       # (repeats_records__order?); and what it added, for unscope: its JOIN
       # clauses, which start with a space, and its includes paths.
@@ -150,9 +154,28 @@ module Cybertrain
       @association_owners = Relation.no_owners__assoc
       @association_name = ""
       @association_through = false
+      # Of one that was read from a record without an id: the column its
+      # conditions ask that id of, for rekey__assoc; "" for any other.
+      @waiting_key = ""
+      # Whether this is the association itself and no query made from it, so
+      # that the records its owner holds are listed too; which of them this
+      # relation has read (AssociationTarget#target_version); and whether the
+      # owner keeps what is read (`autosave: true`).
+      @whole__assoc = false
+      @held_version = -1
+      @held_merged = false
+      @autosaved__assoc = false
+      # The belongs_to by which its records lead back to the owner, "" for
+      # none.
+      @inverse_name = ""
       # The column values that make a record the owner's (its key, and type
       # of a polymorphic one).
       @owner_keys = NO_VALUES
+      # The values of an association's scope, which `<<` does not write.
+      @scope_values = NO_VALUES
+      # Why a through cannot be written, "" when it can.
+      @readonly_reason = ""
+      @readonly_nested = false
       # keyset_page (D196): whether the relation is narrowed to one already.
       @keyset_paged = false
     end
@@ -170,6 +193,8 @@ module Cybertrain
       super
       other.share_terms__copy unless other.frozen?
       share_terms__copy
+      @whole__assoc = false
+      @autosaved__assoc = false
     end
 
     def share_terms__copy
@@ -205,9 +230,51 @@ module Cybertrain
       @association_owners = owners
       @association_name = name
       @association_through = through
+      @whole__assoc = true
       @owner_keys = @create_with.dup
+      return nil unless owner.id == 0 && owner.unsaved__assoc? && @waiting_key == ""
+
+      link = owner.found_link__assoc(name)
+      @waiting_key = link.link_key unless link.nil? || link.link_kind == :through
       nil
     end
+
+    # Of a model that an association leads to, the generated Relation's: the
+    # record when it is one of its model, else nil.
+    # @api private
+    def typed_record__assoc(_record) = nil
+
+    # The owner is what its records' belongs_to `name` answers, without a
+    # query (Rails' inverse_of).
+    # @api private
+    def association_inverse!(name)
+      @inverse_name = name
+      nil
+    end
+
+    # Of a model that is an inverse, the generated Relation's: gives rec the
+    # owner as its belongs_to `name`, when it has the owner's key.
+    # @api private
+    def set_inverse__assoc(_rec, _owner, _name) = nil
+
+    # Of the dotted paths below an association, what those that start with
+    # its inverse load for the owners: the rest of each, but for the
+    # association `own` itself, which they have.
+    # @api private
+    def self.paths_back__assoc(paths, inverse, own)
+      out = Array.new(0) { "" }
+      paths.each do |path|
+        next unless Relation.path_head(path) == inverse
+
+        rest = Relation.path_rest(path)
+        out << rest unless rest == "" || Relation.unmarked__assoc(rest) == own
+      end
+      out
+    end
+
+    # The others.
+    # @api private
+    def self.paths_on__assoc(paths, inverse) = paths.reject { |path| Relation.path_head(path) == inverse }
 
     # What a record built from this relation starts with.
     # @api private
@@ -473,6 +540,9 @@ module Cybertrain
       type = rel.association_type__where(name)
       return add_polymorphic__where(rel, table, name, key, type, value, positive) unless type == ""
 
+      primary = rel.association_primary__where(name)
+      return add_keyed__where(rel, table, name, key, primary, value, positive) unless primary == "id"
+
       case value
       when Model
         association_target__where(rel, name, value.model_names__sti, value.model_name)
@@ -495,6 +565,36 @@ module Cybertrain
           end
         end
         add_condition__where(rel, table, key, ids, positive)
+      else add_condition__where(rel, table, key, value, positive)
+      end
+    end
+
+    # add_association__where of a belongs_to with a `primary_key:`: a record
+    # is its value of that column (nil finds NULL, as in Rails), a relation
+    # the ones of its rows.
+    def add_keyed__where(rel, table, name, key, primary, value, positive)
+      case value
+      when Model
+        association_target__where(rel, name, value.model_names__sti, value.model_name)
+        add_condition__where(rel, table, key, value.read_attribute(primary.to_sym), positive)
+      when Relation
+        return add_condition__where(rel, table, key, value, positive) unless value.selected_nothing__where?
+
+        association_target__where(rel, name, value.record_class_names__where, value.record_class_name)
+        picked = value.dup
+        picked.set_select([primary.to_sym])
+        add_condition__where(rel, table, key, picked, positive)
+      when Array
+        keys = Cast.empty_array
+        value.each do |v|
+          case v
+          when Model
+            association_target__where(rel, name, v.model_names__sti, v.model_name)
+            keys << v.read_attribute(primary.to_sym)
+          else keys << v
+          end
+        end
+        add_condition__where(rel, table, key, keys, positive)
       else add_condition__where(rel, table, key, value, positive)
       end
     end
@@ -573,6 +673,11 @@ module Cybertrain
     # other name.
     # @api private
     def association_key__where(name) = ""
+
+    # The column of its parent that the key of the belongs_to `name` holds
+    # the value of.
+    # @api private
+    def association_primary__where(name) = "id"
 
     # The type column of the polymorphic belongs_to `name`
     # ("commentable_type"), "" for any other name.
@@ -1104,6 +1209,7 @@ module Cybertrain
     # The WHERE text without the keyword ("" for none): the terms ANDed,
     # with `1 = 0` when the relation is `none`.
     def condition_sql
+      rekey__assoc unless @waiting_key == ""
       text = @wheres.join(" AND ")
       return text unless @none
 
@@ -1140,7 +1246,11 @@ module Cybertrain
         when String
           @joins << " #{spec.strip}"
           @join_tables << ""
-        else Relation.include_spec_paths([spec]).each { |path| join_through(path, kind) }
+        else
+          Relation.include_spec_paths([spec]).each do |path|
+            check_way__assoc(path)
+            join_through(path, kind)
+          end
         end
       end
       check_named_joins__rewrite
@@ -1160,6 +1270,7 @@ module Cybertrain
     def add_presence_joins(names, missing)
       own_joins__copy
       names.each do |name|
+        check_way__assoc(Key.string_of(name))
         table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
         id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
         add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
@@ -1182,8 +1293,13 @@ module Cybertrain
     # tables are not aliased (D148). Answers the table.
     def self.add_join(joins, tables, kind, table, on)
       clause = "#{kind}#{Relation.quote_ident(table)} ON #{on}"
-      return table if joins.include?(clause)
-      Relation.refuse_join__rewrite(table) if tables.include?(table)
+      return table if Relation.joined__assoc?(joins, clause)
+
+      Relation.refuse_way__assoc(joins, table)
+      if tables.include?(table)
+        Relation.refuse_same__assoc(joins, clause, table)
+        Relation.refuse_join__rewrite(table)
+      end
 
       joins << clause
       tables << table
@@ -1431,6 +1547,7 @@ module Cybertrain
     end
 
     def drop_preloaded
+      @held_merged = false
       @records_preloaded = false
       nil
     end
@@ -1488,7 +1605,7 @@ module Cybertrain
     # "comments" of "comments.author.profile".
     def self.path_head(path)
       dot = path.index(".")
-      return path if dot.nil?
+      return Relation.unmarked__assoc(path) if dot.nil?
 
       path[0, dot]
     end
@@ -1516,7 +1633,10 @@ module Cybertrain
       i = 0
       while i < @include_paths.size
         path = @include_paths[i]
-        out << path[prefix.size, path.size - prefix.size] if path.start_with?(prefix)
+        if path.start_with?(prefix)
+          rest = path[prefix.size, path.size - prefix.size].to_s
+          out << (eager_loaded__assoc?(path) ? rest + ONCE : rest)
+        end
         i += 1
       end
       out
@@ -1729,7 +1849,10 @@ module Cybertrain
     #   Comment.where(article_id: article.id).delete_all
     # @return [Integer] the number of rows deleted
     # @api public
-    def delete_all
+    def delete_all = delete_rows__write
+
+    # @api private
+    def delete_rows__write
       return 0 if @none
 
       sql = +"DELETE FROM #{Relation.quote_ident(@table)}"
@@ -1858,15 +1981,6 @@ module Cybertrain
     # adapter's Cybertrain::DB::Dialect.quote_ident.
     def self.quote_ident(name)
       Cybertrain::DB::Dialect.quote_ident(name)
-    end
-
-    # The condition of a `has_many ..., through:` reader (docs/design.md
-    # D93): `target`'s rows whose `target_link` is a `middle_link` of the
-    # `middle` rows whose `middle_key` is the bind.
-    # @return [String]
-    def self.through_sql(target, target_link, middle_link, middle, middle_key)
-      "#{quote_ident(target)}.#{quote_ident(target_link)} IN (SELECT #{quote_ident(middle_link)} FROM " \
-        "#{quote_ident(middle)} WHERE #{quote_ident(middle_key)} = ?)"
     end
 
     # --- LIKE, pluck, aggregates and increment (issue #74) ------------------
@@ -2189,6 +2303,12 @@ module Cybertrain
     def ids
       return Array.new(0) { 0 } if @none
 
+      # What the owner holds in place of rows (`tag_ids=` of an unsaved one).
+      target = held_target__assoc
+      if !target.nil? && rowless__assoc?(target)
+        return target.target_records.select { |record| record.persisted? }.map { |record| record.id }
+      end
+
       id = OWN + Relation.quote_ident("id")
       columns = "#{id} AS v"
       sql = select_sql(columns, order_or_id, @limit, @offset)
@@ -2306,12 +2426,14 @@ end
 
 require "cybertrain/relation/sql_binds"
 require "cybertrain/relation/aggregates"
+require "cybertrain/relation/associations"
 require "cybertrain/relation/calculations"
 require "cybertrain/relation/grouped"
 require "cybertrain/relation/keyset"
 require "cybertrain/relation/order"
 require "cybertrain/relation/rewrite"
 require "cybertrain/relation/typed"
+require "cybertrain/relation/association_writes"
 require "cybertrain/relation/finders"
 require "cybertrain/relation/records"
 require "cybertrain/relation/batches"
