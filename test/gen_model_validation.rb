@@ -3,6 +3,8 @@ require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
+require "tmpdir"
+require "fileutils"
 
 # The semantic validation of the model generator, on its own (docs/design.md
 # D69): Gen::ModelValidation checks the scanned declarations against the
@@ -169,12 +171,58 @@ test "a rule reads what is no column by its method, and only then writes a table
                   "when :title then self.title\n"
 end
 
+# What gen writes for an application whose files have this text.
+def emitted_beside(files, lines = "  attr_accessor :note\n")
+  source = ""
+  Dir.mktmpdir("cybertrain-shown") do |dir|
+    files.each do |path, text|
+      FileUtils.mkdir_p(File.dirname("#{dir}/#{path}"))
+      File.write("#{dir}/#{path}", text)
+    end
+    Cybertrain::Gen::ValidatedRead.use_root(dir)
+    source = emitted_post(lines)
+  end
+  Cybertrain::Gen::ValidatedRead.use_root("test/fixtures/none")
+  source
+end
+
+def emitted_shown(lines) = emitted_beside({ "app/a.rb" => "\"%{value}\"\n" }, lines)
+
 test "a table for the messages names only what no other table has" do
-  assert_not_includes emitted_post("  belongs_to :user\n  def summary = 1\n  def of(value) = value\n"),
-                      "shown_value__errors"
-  src = emitted_post("  attr_accessor :note\n  def title = super.to_s\n  def summary = 1\n  private\n  def hidden = 2\n")
-  table = src[/  def shown_value__errors.*?^  end$/m].to_s
-  assert_equal %w[note title hidden], table.scan(/when :(\w+) then/).flatten
+  assert_equal "", shown_table(emitted_shown("  belongs_to :user\n  def summary = 1\n  def of(value) = value\n"))
+  src = emitted_shown("  attr_accessor :note\n  def title = super.to_s\n  def summary = 1\n  private\n  def hidden = 2\n")
+  assert_equal %w[note title hidden], shown_table(src).scan(/when :(\w+) then/).flatten
+end
+
+def shown_table(src) = src[/  def shown_value__errors.*?^  end$/m].to_s
+
+test "a class that gen cannot read whole asks the class above too, and says of no name that it is none" do
+  closed = emitted_shown("  attr_accessor :note\n")
+  assert_includes shown_table(closed), "    else super\n"
+  assert_includes closed, "def all_names__errors? = true\n"
+  ["%w[a b].each { |n| define_method(n) { 1 } }", "attr_accessor(*NAMES)", "include Elsewhere"].each do |line|
+    src = emitted_shown("  attr_accessor :note\n  #{line}\n")
+    assert_includes shown_table(src), "    else super\n"
+    assert_includes src, "def all_names__errors? = false\n"
+  end
+end
+
+test "an accessor inside an if of the class's body leaves its names open" do
+  src = emitted_shown("  if ENV[\"A\"]\n    attr_accessor :note\n  end\n")
+  assert_includes src, "def all_names__errors? = false\n"
+end
+
+test "only an application whose files show a value gets the table for it" do
+  [{}, { "app/models/a.rb" => "\"\#{value} %{count}\"\n" }, { "config/app.rb" => "\"%{value}\"\n" },
+   { "public/a.yml" => "%{value}" }].each do |files|
+    src = emitted_beside(files)
+    assert_not_includes src, "shown_value__errors"
+    assert_not_includes src, "all_names__errors"
+  end
+  ["app/models/a.rb", "app/views/a.html.erb", "lib/texts/a.rb", "lib/tasks/a.rake", "config/locales/a.yml",
+   "config/locales/de/a.yaml", "config/locales/a.rb"].each do |path|
+    assert_includes emitted_beside({ path => "a: \"not %{value}\"\n" }), "shown_value__errors"
+  end
 end
 
 test "a rule on a name that nothing answers is refused with its file and line" do

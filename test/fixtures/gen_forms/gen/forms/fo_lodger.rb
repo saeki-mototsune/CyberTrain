@@ -32,6 +32,8 @@ class FoLodger < ::FoGuest
     else super
     end
   end
+
+  def all_names__errors? = false
 end
 
 I18n.add_form__i18n(["fo_lodger", "fo_guest", "fo_staff"])

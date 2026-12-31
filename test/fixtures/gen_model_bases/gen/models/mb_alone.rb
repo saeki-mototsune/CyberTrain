@@ -328,10 +328,6 @@ class MbAlone < Cybertrain::Model
     false
   end
 
-  def shown_value__errors(name)
-    attribute_or_method?(name) ? super : nil
-  end
-
   def run_callback(name)
     case name
     when :before_save_l7__mb_hooked then before_save_l7__mb_hooked

@@ -969,6 +969,8 @@ class VrSheet < ApplicationRecord
     end
   end
 
+  def all_names__errors? = true
+
   def part_ids = self.parts.ids
 
   def parts=(records)

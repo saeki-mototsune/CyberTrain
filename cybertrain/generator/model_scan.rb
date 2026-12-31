@@ -138,6 +138,7 @@ module Cybertrain
         @rule_calls = RuleCall.none
         @own_names = FormNames.new(false)
         @given_plain = Array.new(0) { "" }
+        @given_open = false
         @scope_keywords = Array.new(0) { "" }
       end
 
@@ -221,7 +222,11 @@ module Cybertrain
         out
       end
 
+      # Whether some line of those defines methods whose names gen cannot read.
+      def names_open? = @given_open || @own_names.open_names?
+
       def take_plain(part)
+        @given_open = true if part.names_open?
         part.plain_methods(Array.new(0) { "" }).each { |n| @given_plain << n unless @given_plain.include?(n) }
         nil
       end

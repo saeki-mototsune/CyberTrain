@@ -809,6 +809,8 @@ class VrGroup < ApplicationRecord
     end
   end
 
+  def all_names__errors? = true
+
   def vr_members_attributes=(value)
     Cybertrain::Model.nested_entries(value).each do |attrs|
       id = Cybertrain::Model.nested_id(attrs)

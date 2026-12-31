@@ -37,6 +37,8 @@ module FoForm
       else super
       end
     end
+
+    def all_names__errors? = true
   end
 end
 

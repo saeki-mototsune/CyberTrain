@@ -804,15 +804,6 @@ class RbAlbum < Cybertrain::Model
     false
   end
 
-  def shown_value__errors(name)
-    case name
-    when :fail_when_asked then self.fail_when_asked
-    when :stay_when_kept then self.stay_when_kept
-    when :sell then self.sell
-    else super
-    end
-  end
-
   def sleeve
     if @sleeve__is_preloaded
       return Cybertrain::Storage.preloaded_one(base_model_name__sti, id, "sleeve", @sleeve__preloaded)

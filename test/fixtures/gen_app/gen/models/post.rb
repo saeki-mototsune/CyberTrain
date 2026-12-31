@@ -990,13 +990,6 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def shown_value__errors(name)
-    case name
-    when :title_not_reserved then self.title_not_reserved
-    else super
-    end
-  end
-
   def comment_ids = self.comments.ids
 
   def comments=(records)

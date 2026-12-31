@@ -1231,4 +1231,6 @@ class MrTask < ApplicationRecord
     nil
   end
 
+
+  def all_names__errors? = true
 end

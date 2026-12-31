@@ -4,7 +4,10 @@ ok   the emitter writes the same file from a validated model as from the schema 
 ok   a declaration the schema does not bear out is refused with its file and line, without emitting
 ok   a rule reads what is no column by its method, and only then writes a table for it
 ok   a table for the messages names only what no other table has
+ok   a class that gen cannot read whole asks the class above too, and says of no name that it is none
+ok   an accessor inside an if of the class's body leaves its names open
+ok   only an application whose files show a value gets the table for it
 ok   a rule on a name that nothing answers is refused with its file and line
 ok   a table the generator cannot host is refused with the db/schema.rb line when the file's text is known
 ok   SchemaPlaces finds a table's create_table line and a column's line inside it
-9 tests, 76 assertions, 0 failures
+12 tests, 100 assertions, 0 failures

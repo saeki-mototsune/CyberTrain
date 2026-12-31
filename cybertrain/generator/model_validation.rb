@@ -1260,7 +1260,7 @@ module Cybertrain
         chain << info
         sub.assign_sti_validated_reads(validated_reads(info, chain, validated, infos))
         shown = ValidatedRead.shown_names(info, chain, validated, sub.view_methods)
-        sub.assign_sti_shown(ValidatedRead.shown_method(shown, info.callback_source.open_source?))
+        sub.assign_sti_shown(ValidatedRead.shown_method(shown, unnamed_methods?(info), true))
         sub.assign_sti_rules(info.condition_methods, last_of_each(info.custom_validations), calls)
         nil
       end
@@ -1444,6 +1444,10 @@ module Cybertrain
         source = info.callback_source
         source.open_source? || unread_module(info) != ""
       end
+
+      # Whether it may have a method that a message asks for by a name gen does
+      # not know: an accessor that a line makes of a list, too.
+      def self.unnamed_methods?(info) = hidden_methods?(info) || info.names_open?
 
       # The first module the class includes that is no concern, so that gen
       # has not read its methods; "" for none.
@@ -2347,7 +2351,7 @@ module Cybertrain
         chain = [info]
         validated.assign_validated_reads(validated_reads(info, chain, validated, infos))
         shown = ValidatedRead.shown_names(info, chain, validated, validated.view_methods)
-        validated.assign_shown(ValidatedRead.shown_method(shown, info.callback_source.open_source?))
+        validated.assign_shown(ValidatedRead.shown_method(shown, unnamed_methods?(info), false))
         i = 0
         while i < info.condition_methods.size
           name = info.condition_methods[i]

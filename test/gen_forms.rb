@@ -69,6 +69,7 @@ PLAIN = "class Tool\nend\n"
 SIGNUP = "class Signup\n  include ActiveModel::Model\n  attr_accessor :email\nend\n"
 
 test "the checked-in gen/ files match the emitter (fixture stale otherwise)" do
+  Cybertrain::Gen::ValidatedRead.use_root(FORMS_FIXTURE)
   forms = forms_in(FORMS_FIXTURE)
   outputs = Cybertrain::Gen::FormsEmitter.outputs(FORMS_FIXTURE, forms)
   assert_equal Cybertrain::Gen::Manifest.rb_files(FORMS_FIXTURE, "gen/forms").map { |f| f + ".rb" },

@@ -864,6 +864,8 @@ class VrItem < ApplicationRecord
     end
   end
 
+  def all_names__errors? = true
+
   def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
     rel = VrItemRelation.new("vr_items")
     if case_sensitive || value.nil?

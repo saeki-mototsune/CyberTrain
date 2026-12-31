@@ -92,6 +92,8 @@ class FoCheckout < Cybertrain::FormObject
     end
   end
 
+  def all_names__errors? = true
+
   def run_callback(name)
     case name
     when :before_validation_l12__fo_checkout then before_validation_l12__fo_checkout

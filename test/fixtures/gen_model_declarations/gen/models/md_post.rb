@@ -1057,14 +1057,6 @@ class MdPost < Cybertrain::Model
     nil
   end
 
-  def shown_value__errors(name)
-    case name
-    when :no_shouting then self.no_shouting
-    when :no_spam then self.no_spam
-    else super
-    end
-  end
-
   def md_remark_ids = self.md_remarks.ids
 
   def md_remarks=(records)

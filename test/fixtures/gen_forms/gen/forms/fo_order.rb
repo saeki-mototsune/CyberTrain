@@ -51,6 +51,8 @@ class FoOrder < Cybertrain::FormObject
     else super
     end
   end
+
+  def all_names__errors? = true
 end
 
 I18n.add_form__i18n(["fo_order"])

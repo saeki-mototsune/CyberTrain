@@ -446,15 +446,6 @@ class MbLabel < MbTagged
     nil
   end
 
-  def shown_value__errors(name)
-    case name
-    when :counted then self.counted
-    when :tidy then self.tidy
-    when :short_enough then self.short_enough
-    else super
-    end
-  end
-
   def regenerate_key = regenerate_secure_token(:key)
 
   def reset_attributes__attribute

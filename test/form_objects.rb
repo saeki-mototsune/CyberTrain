@@ -363,6 +363,9 @@ test "%{value} of errors.add is what the form's method of that name answers, pub
   assert_equal ["n", "b", "4", "2026-01-02", "[1, 2]"],
                %i[note badge age expires list].map { |name| texts.call(guest, name) }
   assert_raises(NoMethodError) { texts.call(guest, :nowhere) }
+  # gen cannot name what a module of nobody's gives, but asks the class above.
+  lodger = FoLodger.new(role: "r", expires: "2026-01-02")
+  assert_equal ["r", "[1, 2]", "2026-01-02", ""], %i[role list expires nowhere].map { |name| texts.call(lodger, name) }
 end
 
 test "message: of errors.add" do

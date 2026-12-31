@@ -35,4 +35,4 @@ ok   fields_for names the fields of address_attributes=, one for each object of 
 ok   form_with shows the errors
 ok   a template reads the public methods
 ok   a controller answers with the form's errors
-37 tests, 217 assertions, 0 failures
+37 tests, 218 assertions, 0 failures

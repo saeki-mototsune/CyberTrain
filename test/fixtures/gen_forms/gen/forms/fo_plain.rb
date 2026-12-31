@@ -36,6 +36,8 @@ class FoPlain < Cybertrain::FormObject
   end
 
   def key_values__form = self.id.nil? ? nil : [self.id]
+
+  def all_names__errors? = true
 end
 
 I18n.add_form__i18n(["fo_plain"])

@@ -419,10 +419,15 @@ module Cybertrain
     # What `%{value}` shows in the text that `errors.add` is given: the value
     # of the record's method of that name, public or not. gen writes the names
     # that the tables of a template do not have (Gen::ValidatedRead).
+    # Where no text of the application shows a value there is no such table:
+    # that of a package shows an attribute, an association or a public method,
+    # and nothing for another name.
     # @raise [NoMethodError] for a name the record does not have, as in Rails
     # @api private
     def shown_value__errors(name)
       unless attribute_or_method?(name)
+        return nil unless all_names__errors?
+
         raise NoMethodError, "undefined method '#{name}' for an instance of #{model_name}"
       end
 
@@ -430,6 +435,11 @@ module Cybertrain
       value = read_association(name) if value.nil?
       value.nil? ? call_view_method(name) : value
     end
+
+    # Whether gen has read the name of every method of the record, so that one
+    # it does not know is none.
+    # @api private
+    def all_names__errors? = false
 
     # Whether a rule takes that value for blank, and its length; gen's
     # answer for an attachment and a rich text.

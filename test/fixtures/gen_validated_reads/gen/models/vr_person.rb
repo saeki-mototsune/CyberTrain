@@ -403,6 +403,8 @@ class VrPerson < ApplicationRecord
     end
   end
 
+  def all_names__errors? = true
+
   def vr_member_ids = self.vr_members.ids
 
   def vr_members=(records)

@@ -1,6 +1,7 @@
 require "cybertrain/generator/model_lift"
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/secure_password_emitter"
+require "cybertrain/generator/source_text"
 
 module Cybertrain
   module Gen
@@ -11,6 +12,22 @@ module Cybertrain
     module ValidatedRead
       # The RuleCall uses that name what a rule reads.
       USES = [:attribute, :listed, :within].freeze
+      # The files whose texts reach errors.add.
+      TEXTS = "{{app,lib}/**/*.{rb,erb,rake},config/locales/**/*.{rb,yml,yaml}}"
+
+      @shows = false
+
+      # Reads whether a text of the application shows a value (`%{value}`),
+      # without which nothing calls the tables of the messages: gen writes them
+      # only then.
+      def self.use_root(root)
+        @shows = shown_in?(Dir.glob("#{root}/#{TEXTS}"))
+        nil
+      end
+
+      def self.shown_in?(paths)
+        paths.any? { |path| File.file?(path) && SourceText.ruby_text(path).include?("%{value}") }
+      end
 
       # The names among the attributes that the rules of info validate which
       # read_attribute does not answer as the model's reader does. chain:
@@ -51,17 +68,20 @@ module Cybertrain
         names.select { |name| name.match?(/\A[a-z_]\w*[?!]?\z/) && !name.match?(ModelLift::RESERVED) }
       end
 
-      # The table of those names (Validated#shown_value__errors). open: the
-      # class may have methods gen cannot read, and says of no name that it is
-      # none.
-      def self.shown_method(names, open)
-        return "" if names.empty? && !open
+      # The table of those names (Validated#shown_value__errors), and whether
+      # gen has read every method of the class (Validated#all_names__errors?).
+      # below: a class above it has said so; what that one knows, this one
+      # does.
+      def self.shown_method(names, open, below)
+        return "" unless @shows
 
-        src = +"\n  def shown_value__errors(name)\n"
-        src << "    case name\n" unless names.empty?
-        names.each { |name| src << "    when :#{name} then self.#{name}\n" }
-        other = open ? "attribute_or_method?(name) ? super : nil" : "super"
-        src << (names.empty? ? "    #{other}\n  end\n" : "    else #{other}\n    end\n  end\n")
+        src = +""
+        unless names.empty?
+          src << "\n  def shown_value__errors(name)\n    case name\n"
+          names.each { |name| src << "    when :#{name} then self.#{name}\n" }
+          src << "    else super\n    end\n  end\n"
+        end
+        src << "\n  def all_names__errors? = #{!open}\n" if open || !below
         src
       end
 

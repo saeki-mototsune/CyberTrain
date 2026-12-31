@@ -953,6 +953,8 @@ class MrEvent < ApplicationRecord
     end
   end
 
+  def all_names__errors? = true
+
   def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
     rel = MrEventRelation.new("mr_events")
     if case_sensitive || value.nil?

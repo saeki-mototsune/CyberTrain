@@ -653,7 +653,7 @@ module Cybertrain
         names = ValidatedRead.callable(plain.uniq).reject do |n|
           shown.include?(n) || form.form_names.gone_names.include?(n)
         end
-        src << ValidatedRead.shown_method(names, form.form_names.open_names?)
+        src << ValidatedRead.shown_method(names, form.form_names.open_names?, forms.size > 1)
         src
       end
     end

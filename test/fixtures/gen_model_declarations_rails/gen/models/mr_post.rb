@@ -522,6 +522,8 @@ class MrPost < ApplicationRecord
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/mr_post.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
   end
+
+  def all_names__errors? = true
 end
 
 class MrNoteRelation < Cybertrain::Relation
