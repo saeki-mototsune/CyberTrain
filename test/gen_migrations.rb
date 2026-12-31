@@ -230,14 +230,14 @@ test "a change that is not the class's own, or is private, does not win over up"
   assert_equal "up", runs_of("#{a}  def self.change\n  end\nend\n")
   assert_equal "up", runs_of("#{a}  TEXT = <<~T\n  def change\n  T\nend\n")
   assert_equal "change", runs_of("#{a}#{change}end\n")
-  assert_equal "change", runs_of("#{a}  private\n\n  def b\n  end\n\n  public\n\n  def change = 1\nend\n")
+  assert_equal "change", runs_of("#{a}  private\n\n  def b\n  end\n\n  public\n\n  def change\n  end\nend\n")
   assert_equal "change", runs_of("class Base < ActiveRecord::Migration[7.1]\n#{change}end\nclass A < Base\n  def up\n  end\nend\n")
   struct = "Row = Struct.new(:a) do\n    def change\n      1\n    end\n  end\n"
   assert_equal "up", runs_of(a.sub("  def up", "  #{struct}  def up") + "end\n")
   assert_equal "up", runs_of("#{a}  #{struct.sub(" do", " { ").sub(/end\n\z/, "}\n")}end\n")
   assert_equal "up", runs_of("#{a}  Row = Struct.new(\n    :a\n  ) do\n#{inner}  end\nend\n")
   assert_equal "up", runs_of("#{a}  Kid = Class.new(Object) do\n#{inner}  end\nend\n")
-  assert_equal "up", runs_of("#{a}  x = if true then 1 else 2 end\n  Row = Struct.new(:a) do def change; end end\nend\n")
+  assert_equal "up", runs_of("#{a}  X = if true then 1 else 2 end\n  Row = Struct.new(:a) do\n#{inner}  end\nend\n")
   # The bodies come out even, whatever their indentation.
   flat = "class A < ActiveRecord::Migration[7.1]\ndef change\nx = 1 if y\n[1].each { |z| z }\nend\ndef down\nend\nend\n"
   assert_equal "change", runs_of(flat)
@@ -252,27 +252,67 @@ def refusal_of(source)
 end
 
 test "a change that gen cannot give to a class is refused with its line, beside an up or a down" do
-  told = "gen cannot tell which of change, up and down Rails would run of A. Write each class, def and end on a line of " \
-         "its own, the end under the line it closes, outside any if or block, or take out the methods that do not run"
+  told = "gen cannot tell which of change, up and down Rails would run of A. Take out the methods that do not run, or " \
+         "leave only defs, constants, classes and private lines beside them, each def and end on a line of its own, the " \
+         "end under its def"
   a = "class A < ActiveRecord::Migration[7.1]\n  def up\n  end\n"
   change = "  def change\n  end\n"
-  assert_equal "db/migrate/1_a.rb:5: #{told}", refusal_of("#{a}  if true\n  #{change.sub("  end", "    end")}  end\nend\n")
-  assert_equal "db/migrate/1_a.rb:5: #{told}", refusal_of("#{a}  class_eval do\n    def change = 1\n  end\nend\n")
+  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  if true\n  #{change.sub("  end", "    end")}  end\nend\n")
+  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  class_eval do\n    def change = 1\n  end\nend\n")
   assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  define_method(:change) { 1 }\nend\n")
   assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  alias change up\nend\n")
-  assert_equal "db/migrate/1_a.rb:6: #{told}", refusal_of("#{a}end\nA.class_eval do\n#{change}end\n")
-  assert_equal "db/migrate/1_a.rb:2: #{told}", refusal_of("module Steps\n#{change}end\n#{a}  include Steps\nend\n")
+  assert_equal "db/migrate/1_a.rb:5: #{told}", refusal_of("#{a}end\nA.class_eval do\n#{change}end\n")
+  assert_equal "db/migrate/1_a.rb:8: #{told}", refusal_of("module Steps\n#{change}end\n#{a}  include Steps\nend\n")
   # An end that is not under its line, and a class that is not closed.
   assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  def change\n    end\nend\n")
   assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}#{change}")
-  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}#{change}  private(*NAMES)\nend\n")
+  assert_equal "db/migrate/1_a.rb:6: #{told}", refusal_of("#{a}#{change}  private(*NAMES)\nend\n")
   # With one kind of step there is nothing to choose.
   assert_equal "", refusal_of("class A < ActiveRecord::Migration[7.1]\n  if true\n    def change\n    end\n  end\nend\n")
-  held = "gen reads the up of a migration as `def up` or `def self.up`; write it so"
-  assert_equal "db/migrate/1_a.rb:3: #{held}",
-               refusal_of("class A < ActiveRecord::Migration[4.2]\n  class << self\n    def up\n    end\n  end\nend\n")
-  assert_equal "db/migrate/1_a.rb:2: #{held}",
-               refusal_of("class A < ActiveRecord::Migration[4.2]\n  def A.up\n  end\nend\n")
+end
+
+test "beside a change and an up, a line that may give or hide a method is refused" do
+  up = "class A < ActiveRecord::Migration[7.1]\n  def up\n  end\n"
+  both = "#{up}  def change\n  end\n"
+  made = "Module.new do\n    def change\n    end\n  end"
+  { "#{up}  include(#{made})\nend\n" => 4, "#{up}  prepend(#{made})\nend\n" => 4,
+    "#{up}  M = #{made}\n  include M\nend\n" => 8, "#{both}  self.include M\nend\n" => 6,
+    "#{both}  X = 1; include M\nend\n" => 6, "#{both}  include Comparable,\n          M\nend\n" => 6,
+    "#{both}  send :include, M\nend\n" => 6, "#{both}end\nA.include M\n" => 7, "#{both}  extend M\nend\n" => 6,
+    "#{both}  tidy :all\nend\n" => 6, "#{both}  send(:private, :change)\nend\n" => 6,
+    "#{both}  self.private :change\nend\n" => 6, "#{both}  true && private(:change)\nend\n" => 6,
+    "#{both}end\nclass A\n  private :change\nend\n" => 8, "#{up}  private \\\n  def change\n  end\nend\n" => 4,
+    "#{up}  attr_reader :change\nend\n" => 4, "#{up}  alias_method(\n    :change, :up\n  )\nend\n" => 4,
+    "#{up}  class_eval \"def change; end\"\nend\n" => 4, "#{up}  def change\n  end if false\nend\n" => 5,
+    "#{up}  def change = 1 if false\nend\n" => 4, "#{up}  def\n  change\n  end\nend\n" => 5, "#{up}  false && def change\n  end\nend\n" => 4,
+    "#{up}  if true\n    private\n  end\n  def change\n  end\nend\n" => 4,
+    "class A < ActiveRecord::Migration[7.1]\n  def change\n  end\n  %i[up down].each { |n| define_method(n) { 1 } }\n" \
+    "end\n" => 4,
+    "class A < ActiveRecord::Migration[7.1]; def change; end; def up; end; end\n" => 1 }.each do |source, line|
+    told = refusal_of(source).start_with?("db/migrate/1_a.rb:#{line}: gen cannot tell which of change")
+    assert told, "line #{line}: #{refusal_of(source)}\n#{source}"
+  end
+  # Not with one kind of step, nor in the body of a method.
+  assert_equal "", refusal_of("class A < ActiveRecord::Migration[7.1]\n  include M\n  tidy :up\n  def change\n  end\nend\n")
+  assert_equal "", refusal_of("class A < ActiveRecord::Migration[7.1]\n  include M\n  def up\n    add :a, :change\n  end\nend\n")
+  assert_equal "change", runs_of(both.sub("  end\n", "    send(:x, :change)\n  end\n") + "end\n")
+end
+
+test "an up or a down of the class itself that gen's copy would leave there is refused" do
+  open = "class A < ActiveRecord::Migration[7.1]"
+  { "#{open}; def self.up; add(1); end; def self.down; end; end\n" => "1: gen reads the up",
+    "#{open}; def self.up\n    add(1)\n  end\nend\n" => "1: gen reads the up",
+    "#{open}\n  if true then def self.up\n    end\n  end\nend\n" => "2: gen reads the up",
+    "#{open}\n  def self::up\n  end\nend\n" => "2: gen reads the up",
+    "#{open}\n  def self . down\n  end\nend\n" => "2: gen reads the down",
+    "#{open}\n  def self.up; add(1); end; def self.down; end\nend\n" => "2: gen reads the up",
+    "#{open}\n  class << self\n    def up\n    end\n  end\nend\n" => "3: gen reads the up",
+    "#{open}\n  def A.up\n  end\nend\n" => "2: gen reads the up" }.each do |source, start|
+    told = refusal_of(source).start_with?("db/migrate/1_a.rb:#{start} of a migration as")
+    assert told, "#{start}: #{refusal_of(source)}\n#{source}"
+  end
+  assert_equal "", refusal_of("#{open}\n  def self.up\n  end\n  def self.down; end\nend\n")
+  assert_equal "", refusal_of("#{open}\n  class Kid; def self.up; end; end\n  def up\n  end\nend\n")
 end
 
 test "a superclass gen would not see is refused with its line" do

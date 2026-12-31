@@ -23,8 +23,6 @@ module Cybertrain
       # A superclass of Rails that no CLASS_LINE has: on a line of its own, or
       # given to Class.new.
       ELSEWHERE = /(?<![\w:])(?:::)?ActiveRecord::Migration\s*(?:\[|\z)/
-      # `def self.up`, which Rails calls as well.
-      CLASS_STEPS = /\A\s*def\s+self\.(?:up|down)\b/
       # A statement on the model's connection is a step like the others.
       CONNECTION = /(?<![\w:])(?:::)?(?:ActiveRecord::Base|ApplicationRecord)\.connection\b(?!_)/
       NO_TRANSACTION = /\A(\s*)(?:self\.)?disable_ddl_transaction!\s*(?=;|\z)/
@@ -90,7 +88,7 @@ module Cybertrain
             out << line[0, size].to_s << both << line[size, line.size - size].to_s
           elsif code.chomp.match?(NO_TRANSACTION)
             out << line.sub(/(?:self\.)?disable_ddl_transaction!/, "def ddl_transaction__migration? = false")
-          elsif code.match?(CLASS_STEPS)
+          elsif code.match?(MigrationSteps::REWRITTEN)
             out << line.sub(/def\s+self\./, "def ")
           else
             out << (code.include?(".connection") ? own_connection(line, code) : line)

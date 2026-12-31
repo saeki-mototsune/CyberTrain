@@ -7,14 +7,26 @@ module Cybertrain
     # of Rails are. Rails runs a public `change` where the class has one, else
     # `up` and `down`; a wrong answer would record the version without a step of
     # it. So the file is read as nested bodies, each closed by its own `end` or
-    # brace, and refused with the line where that does not come out even.
+    # brace, and where it has both kinds, it may hold only the lines gen reads
+    # for certain (FIRST); the first line that is none is refused.
     class MigrationSteps
-      CHANGE = /\bdef\s+change\b(?!\s*[?!]|=\()/
-      UP = /\bdef\s+(?:self\.|[A-Z]\w*\.)?(?:up|down)\b(?!\s*[?!]|=\()/
-      # A step that some other line makes, names or takes away.
-      MADE = /\b(?:define_method|define_singleton_method|alias_method|alias|undef_method|remove_method|undef)\b(.*)/
-      # Of Rails 2, where gen reads `def self.up`.
-      SINGLETON = /\bclass\s*<<|\bdef\s+[A-Z]\w*\.(?:up|down)\b/
+      NAMES = ["change", "up", "down"].freeze
+      # How a statement of the class, or outside every class, may begin where
+      # the file has both.
+      FIRST = /\A(?:(?:def|end|class|module|private|protected|public|private_constant|require(?:_relative)?)\b(?!\s*\.)|
+                attr_(?:reader|writer|accessor)\b|(?:self\.)?disable_ddl_transaction!|[A-Z]\w*\s*=(?![=~]))/x
+      # What gives a class methods that no def of it shows.
+      MIXES = /\A(?:include|extend|prepend)\z/
+      MAKES = /\A(?:(?:public_)?send|__send__|(?:\w+_)?(?:eval|exec)|define_\w+|alias|alias_method|undef|undef_method|
+                remove_method)\z/x
+      VISIBILITY = ["private", "protected", "public"].freeze
+      # `:a, "b"`, with parentheses or without.
+      LISTED = /\A(?:\(\s*)?(?::\w+[?!=]?|"\w+[?!=]?"|'\w+[?!=]?')
+                 (?:\s*,\s*(?::\w+[?!=]?|"\w+[?!=]?"|'\w+[?!=]?'))*(?:\s*\))?\z/x
+      # `def self.up`, which Rails calls as well: where it is first on its line,
+      # gen's copy has `def up`.
+      REWRITTEN = /\A\s*def\s+self\.(?:up|down)\b/
+      CLASS_STEP = /\bdef\s*\(?\s*(?:self|[A-Z][\w:]*?)\s*\)?\s*(?:\.|::)\s*(up|down)\b(?!\s*[?!]|=\()/
 
       TOKEN = /(?:&?\.|::)\s*[A-Za-z_]\w*[?!]?|[@$:][A-Za-z_]\w*|[A-Za-z_]\w*[?!]?(?::(?!:))?|[{}]/
       LOOPS = ["while", "until", "for"].freeze
@@ -24,12 +36,12 @@ module Cybertrain
       BEFORE_VALUE = /(?:\A|[^\w.:@$])(?:then|do|else|elsif|and|or|not|begin|in|when|while|until|if|unless)\z/
       HOLDER = /\b(?:Struct|Data|Class|Module)\.(?:new|define)\z/
       HOLDER_LINE = /\b(?:Struct|Data|Class|Module)\.(?:new|define)\b[^(;]*\z/
-      DEF_NAME = /\A\s+(?:(self|[A-Z]\w*)\s*\.\s*)?([A-Za-z_]\w*(?:[?!]|=(?=\s*\())?|[^\w\s(]+)/
+      DEF_NAME = /\A\s+(?:(self|[A-Z]\w*)\s*(?:\.|::)\s*)?([A-Za-z_]\w*(?:[?!]|=(?=\s*\())?|[^\w\s(]+)/
 
       # One open body. body_kind: "class", "singleton", "module", "holder"
       # (`Struct.new(...) do`), "def", "{" or the word that opened it.
       class Body
-        attr_reader :body_kind, :body_name, :body_super, :body_line, :body_indent, :body_mixed, :body_hides
+        attr_reader :body_kind, :body_name, :body_super, :body_line, :body_indent, :body_hides
 
         def initialize(body_kind, body_name, body_super, body_line, body_indent)
           @body_kind = body_kind
@@ -37,7 +49,6 @@ module Cybertrain
           @body_super = body_super
           @body_line = body_line
           @body_indent = body_indent
-          @body_mixed = Array.new(0) { "" }
           @body_hides = false
         end
 
@@ -50,16 +61,14 @@ module Cybertrain
         def owns? = ["class", "singleton", "module", "holder"].include?(@body_kind)
       end
 
-      # A `def` of one of the three. step_sure: nothing stands between it and
-      # the body it is in.
+      # A `def` of one of the three.
       class Step
-        attr_reader :step_name, :step_owner, :step_line, :step_sure, :step_receiver, :step_hidden
+        attr_reader :step_name, :step_owner, :step_line, :step_receiver, :step_hidden
 
-        def initialize(step_name, step_owner, step_line, step_sure, step_receiver, step_hidden)
+        def initialize(step_name, step_owner, step_line, step_receiver, step_hidden)
           @step_name = step_name
           @step_owner = step_owner
           @step_line = step_line
-          @step_sure = step_sure
           @step_receiver = step_receiver
           @step_hidden = step_hidden
         end
@@ -73,25 +82,7 @@ module Cybertrain
       # Whether Rails runs the `change` of the class `name` and passes over the
       # `up` or `down` beside it.
       # @raise [ArgumentError] when the file does not let gen say
-      def self.change_wins?(path, view, name)
-        change = view.codes.any? { |code| code.match?(CHANGE) } || made_line(view, "change") > 0
-        up = view.codes.any? { |code| code.match?(UP) } || made_line(view, "up") > 0 || made_line(view, "down") > 0
-        singleton = view.codes.any? { |code| code.match?(SINGLETON) }
-        return false unless up && (change || singleton)
-
-        MigrationSteps.new(path, view, name).change_wins?(change)
-      end
-
-      # The first line (1-based) that makes the method in another way than
-      # `def`, 0 for none.
-      def self.made_line(view, step)
-        view.lines.each_with_index do |line, n|
-          found = line.match(MADE)
-          next if found.nil?
-          return n + 1 if found[1].to_s.match?(/(?<![\w@$.])#{step}(?![\w?!=])/)
-        end
-        0
-      end
+      def self.change_wins?(path, view, name) = MigrationSteps.new(path, view, name).change_wins?
 
       def initialize(path, view, name)
         @path = path
@@ -99,92 +90,99 @@ module Cybertrain
         @name = name
         @open = Array.new(0) { Body.new("", "", "", 0, 0) }
         @classes = Array.new(0) { Body.new("", "", "", 0, 0) }
-        @steps = Array.new(0) { Step.new("", nil_body, 0, false, "", false) }
+        @steps = Array.new(0) { Step.new("", nil_body, 0, "", false) }
+        # The lines outside every def; the statements that are not of FIRST, as
+        # [the line, that of the class around it].
+        @outside = Array.new(0) { 0 }
+        @firsts = Array.new(0) { [0, 0] }
         @even = true
+        # The first line gen does not read for certain, 0 for none.
+        @odd = 0
+        @makes = false
+        @attr_names = Array.new(0) { "" }
+        # The last line of a statement `private :a, :b`.
+        @listed_to = 0
         @loop_line = 0
         # "private" or "public" before the def of the same line.
         @given = ""
       end
 
-      # change: whether a step called change is anywhere in the file.
-      def change_wins?(change)
+      def change_wins?
         view_bodies
         chain = own_chain
-        refuse_singleton(chain)
-        return false unless change
+        refuse_class_steps(chain)
+        return false unless named?("change") && (named?("up") || named?("down"))
 
-        line = first_change
-        ["change", "up", "down"].each do |step|
-          made = MigrationSteps.made_line(@view, step)
-          refuse(made) if made > 0
-        end
-        refuse(line) if !@even || chain.empty?
+        lines = chain.map { |body| body.body_line } + [0]
+        @firsts.each { |first| odd(first[0]) if lines.include?(first[1]) }
+        refuse(@odd) if @odd > 0
+        refuse(first_change) if !@even || chain.empty?
 
-        public_one = false
-        decided = false
-        beside = false
-        chain.each do |body|
-          here = @steps.select { |step| step.step_owner.body_line == body.body_line }
-          here.each do |step|
-            beside = true unless step.step_name == "change"
-            next unless step.step_name == "change" && step.step_receiver == ""
+        own = @steps.select { |step| lines.include?(step.step_owner.body_line) && step.step_owner.body_line > 0 }
+        changes = own.select { |step| step.step_name == "change" && step.step_receiver == "" }
+        return false if changes.empty? || own.none? { |step| step.step_name != "change" }
 
-            refuse(step.step_line) unless step.step_sure
-          end
-          own = here.select { |step| step.step_name == "change" && step.step_receiver == "" }
-          next if decided || own.empty?
-
-          decided = true
-          public_one = !own[own.size - 1].step_hidden
-        end
-        refuse_others(chain)
-        beside && public_one
+        hidden = changes.count { |step| step.step_hidden }
+        refuse(changes[changes.size - 1].step_line) if hidden > 0 && hidden < changes.size
+        hidden == 0
       end
 
       private
 
       def nil_body = Body.new("", "", "", 0, 0)
 
+      # Whether the file has a method of that name, or a line that may make one.
+      def named?(name)
+        return true if @steps.any? { |step| step.step_name == name && (name != "change" || step.step_receiver == "") }
+        return true if @attr_names.include?(name)
+
+        @makes && @outside.any? { |line| @view.lines[line - 1].to_s.match?(/(?<![\w@$.])#{name}(?![\w?!=])/) }
+      end
+
       def first_change
-        @view.codes.each_with_index { |code, n| return n + 1 if code.match?(CHANGE) }
+        @steps.each { |step| return step.step_line if step.step_name == "change" }
         1
+      end
+
+      # Notes a line that gen does not read for certain.
+      def odd(line)
+        @odd = line if @odd == 0 || line < @odd
+        nil
       end
 
       def refuse(line)
         raise ArgumentError, "#{@path}:#{line}: gen cannot tell which of change, up and down Rails would run of " \
-                             "#{@name}. Write each class, def and end on a line of its own, the end under the line " \
-                             "it closes, outside any if or block, or take out the methods that do not run"
+                             "#{@name}. Take out the methods that do not run, or leave only defs, constants, classes " \
+                             "and private lines beside them, each def and end on a line of its own, the end " \
+                             "under its def"
       end
 
-      # `class << self; def up`, which would be left out without a word.
-      def refuse_singleton(chain)
+      # A `def self.up` that gen's copy would leave to the class, where nothing
+      # runs it; and `class << self; def up`.
+      def refuse_class_steps(chain)
+        lines = chain.map { |body| body.body_line }
+        names = chain.map { |body| body.body_name }
+        @view.codes.each_with_index do |code, n|
+          found = code.match(CLASS_STEP)
+          next if found.nil? || (code.match?(REWRITTEN) && code.scan(CLASS_STEP).size == 1)
+
+          here = @steps.select { |step| step.step_line == n + 1 && step.step_receiver != "" }
+          other = @even && !here.empty? && here.none? do |step|
+            step.step_receiver == @name || lines.include?(step.step_owner.body_line)
+          end
+          refuse_class_step(found[1].to_s, n + 1) unless other
+        end
         @steps.each do |step|
-          next if step.step_name == "change"
+          next if step.step_name == "change" || step.step_owner.body_kind != "singleton"
 
-          owner = step.step_owner
-          held = owner.body_kind == "singleton" || (step.step_receiver != "" && step.step_receiver != "self")
-          next unless held
-          next unless step.step_receiver == @name || chain.any? { |body| body.body_name == owner.body_name }
-
-          raise ArgumentError, "#{@path}:#{step.step_line}: gen reads the #{step.step_name} of a migration as " \
-                               "`def #{step.step_name}` or `def self.#{step.step_name}`; write it so"
+          refuse_class_step(step.step_name, step.step_line) if names.include?(step.step_owner.body_name)
         end
         nil
       end
 
-      # A change that a module of the file or a block may give the class.
-      def refuse_others(chain)
-        @steps.each do |step|
-          next unless step.step_name == "change"
-
-          owner = step.step_owner
-          refuse(step.step_line) if owner.body_kind == "" && !step.step_sure
-          next unless owner.body_kind == "module"
-
-          short = owner.body_name.split("::").last.to_s
-          refuse(step.step_line) if chain.any? { |body| body.body_mixed.include?(short) }
-        end
-        nil
+      def refuse_class_step(step, line)
+        raise ArgumentError, "#{@path}:#{line}: gen reads the #{step} of a migration as `def #{step}` or " \
+                             "`def self.#{step}`, first on its line; write it so"
       end
 
       # The bodies of the class and of those above it in the file, its own
@@ -208,8 +206,27 @@ module Cybertrain
       end
 
       def view_bodies
-        @view.codes.each_with_index { |code, n| read_line(code.chomp, n + 1) }
+        upto = 0
+        @view.codes.each_with_index do |code, n|
+          @outside << n + 1 unless in_def?
+          if n >= upto && code.strip != ""
+            upto = @view.statement_end(n) + 1
+            note_first(code.strip, n + 1)
+          end
+          read_line(code.chomp, n + 1)
+        end
         @even = false unless @open.empty?
+        nil
+      end
+
+      def in_def? = @open.any? { |body| body.body_kind == "def" }
+
+      # Whether a statement right in a class, or outside all, is of FIRST.
+      def note_first(code, line)
+        return nil unless @open.empty? || @open[@open.size - 1].body_kind == "class"
+        return nil if code.match?(FIRST) && (code.start_with?("def ") || !code.match?(/;\s*\S/))
+
+        @firsts << [line, @open.empty? ? 0 : @open[@open.size - 1].body_line]
         nil
       end
 
@@ -224,9 +241,9 @@ module Cybertrain
           before = code[0, at].to_s
           after = code[done, code.size - done].to_s
           case word
-          when "def" then done += read_def(after, line, indent)
+          when "def" then done += read_def(before, after, line, indent)
           when "class", "module" then read_class(word, after, line, indent)
-          when "end" then close_end(before, line, indent)
+          when "end" then close_end(before, after, line, indent)
           when "{" then open_block("{", before, line, indent)
           when "}" then close_brace
           when "do"
@@ -236,8 +253,8 @@ module Cybertrain
               open_block("do", before, line, indent)
             end
           when "private", "protected", "public" then read_visibility(word, before, after, line)
-          when "include", "prepend" then read_mixed(before, after)
           else
+            read_word(word, line) unless in_def?
             if OPENERS.include?(word) || (MODIFIERS.include?(word) && !modifier?(before, line))
               @open << Body.new(word, "", "", line, indent)
               @loop_line = line if LOOPS.include?(word)
@@ -245,6 +262,20 @@ module Cybertrain
           end
           found = code[done, code.size - done].to_s.match(TOKEN)
         end
+        nil
+      end
+
+      # A word outside every def that gives a class methods, or names `change`.
+      def read_word(word, line)
+        bare = word.sub(/\A(?:&?\.|::)\s*/, "")
+        @makes = true if bare.match?(MAKES)
+        odd(line) if bare.match?(MAKES) || bare.match?(MIXES)
+        odd(line) if bare != word && VISIBILITY.include?(bare)
+        odd(line) if bare.delete_prefix(":") == "change" && line > @listed_to
+        return nil unless bare.start_with?("attr_")
+
+        text = @view.text_of(line - 1, @view.statement_end(line - 1))
+        NAMES.each { |name| @attr_names << name if text.match?(/\b#{name}\b/) }
         nil
       end
 
@@ -278,15 +309,18 @@ module Cybertrain
       end
 
       # Answers how much of the text the def's name takes.
-      def read_def(after, line, indent)
+      def read_def(before, after, line, indent)
         found = after.match(DEF_NAME)
         if found.nil?
           @even = false
+          @makes = true
           return 0
         end
         size = found[0].to_s.size
         name = found[2].to_s
-        note_step(name, found[1].to_s, line) if ["change", "up", "down"].include?(name)
+        step = NAMES.include?(name)
+        note_step(name, found[1].to_s, line) if step
+        odd(line) if step && before.strip != "" && !VISIBILITY.include?(before.strip)
         @given = ""
         rest = +""
         rest << after[size, after.size - size].to_s
@@ -301,7 +335,11 @@ module Cybertrain
           @even = false if close < 0
           rest = rest[close + 1, rest.size - close - 1].to_s
         end
-        @open << Body.new("def", "", "", line, indent) unless rest.match?(/\A\s*=(?![=~>])/)
+        if rest.match?(/\A\s*=(?![=~>])/)
+          odd(line) if step || rest.match?(/;\s*\S/)
+        else
+          @open << Body.new("def", "", "", line, indent)
+        end
         size
       end
 
@@ -310,7 +348,8 @@ module Cybertrain
         at -= 1 while at >= 0 && !@open[at].owns?
         owner = at < 0 ? nil_body : @open[at]
         hidden = @given == "" ? owner.body_hides : @given != "public"
-        @steps << Step.new(name, owner, line, at == @open.size - 1, receiver, hidden)
+        odd(line) unless at == @open.size - 1
+        @steps << Step.new(name, owner, line, receiver, hidden)
         nil
       end
 
@@ -344,7 +383,7 @@ module Cybertrain
         end
       end
 
-      def close_end(before, line, indent)
+      def close_end(before, after, line, indent)
         if @open.empty? || @open[@open.size - 1].body_kind == "{"
           @even = false
           return nil
@@ -354,6 +393,7 @@ module Cybertrain
         kind = body.body_kind
         aligned = first ? body.body_indent == indent : body.body_line == line
         @even = false if !aligned && (body.owns? || kind == "def")
+        odd(line) if after.strip != "" && ["def", "class", "module"].include?(kind)
         nil
       end
 
@@ -374,23 +414,20 @@ module Cybertrain
         body = @open[@open.size - 1]
         if rest == "" || rest.start_with?(";")
           body.hide_next(word != "public")
-        elsif rest.match?(/\A\(?\s*def\b/)
+        elsif rest.match?(/\Adef\b/)
           @given = word
         else
-          text = @view.text_of(line - 1, @view.statement_end(line - 1))
-          if text.match?(/[:"'\s(\[]change\b/)
-            @steps.each { |step| step.hide(word != "public") if step.step_owner.body_line == body.body_line }
-          elsif text.match?(/\*|\(\s*[A-Z]|\s[A-Z]|["']/)
-            @even = false
-          end
+          stop = @view.statement_end(line - 1)
+          text = @view.text_of(line - 1, stop).strip.delete_prefix(word).strip
+          return odd(line) unless text.match?(LISTED)
+
+          @listed_to = stop + 1
+          return nil unless text.match?(/[:"']change\b(?![?!=])/)
+
+          here = @steps.select { |step| step.step_name == "change" && step.step_owner.body_line == body.body_line }
+          odd(line) if here.empty?
+          here.each { |step| step.hide(word != "public") }
         end
-        nil
-      end
-
-      def read_mixed(before, after)
-        return nil if @open.empty? || !@open[@open.size - 1].owns? || before.strip != ""
-
-        after.scan(/[A-Z][\w:]*/) { |found| @open[@open.size - 1].body_mixed << found.to_s.split("::").last.to_s }
         nil
       end
     end

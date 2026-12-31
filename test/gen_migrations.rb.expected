@@ -27,6 +27,8 @@ ok   the class of a file is the one its name gives
 ok   both change and up, a quoted version, self.disable_ddl_transaction! and a connection in a string
 ok   a change that is not the class's own, or is private, does not win over up
 ok   a change that gen cannot give to a class is refused with its line, beside an up or a down
+ok   beside a change and an up, a line that may give or hide a method is refused
+ok   an up or a down of the class itself that gen's copy would leave there is refused
 ok   a superclass gen would not see is refused with its line
 ok   a file without a number is no migration, unless it is one of CyberTrain's
 ok   the checks of a schema stay known when the last migration of Rails is gone
@@ -77,4 +79,4 @@ identical gen/console.rb
 identical gen/public.rb
 identical gen/app.rb
 ok   a copy goes with its migration
-20 tests, 78 assertions, 0 failures
+22 tests, 114 assertions, 0 failures

@@ -26,11 +26,15 @@ end
 
 # The output of a program of the application, which must end well.
 def ran(dir, *command)
-  env = { "CYBERTRAIN_DATABASE" => "#{dir}/app.sqlite3", "CYBERTRAIN_ENV" => "development", "DATABASE_URL" => nil }
-  ruby = [RbConfig.ruby, "-W0", "-E", "UTF-8", *LOAD_FLAGS, "-rcybertrain/preview"]
-  out, status = Open3.capture2e(env, *ruby, *command, chdir: dir)
+  out, status = finished(dir, *command)
   assert status.success?, "#{command.join(" ")}: #{out}"
   out
+end
+
+def finished(dir, *command)
+  env = { "CYBERTRAIN_DATABASE" => "#{dir}/app.sqlite3", "CYBERTRAIN_ENV" => "development", "DATABASE_URL" => nil }
+  ruby = [RbConfig.ruby, "-W0", "-E", "UTF-8", *LOAD_FLAGS, "-rcybertrain/preview"]
+  Open3.capture2e(env, *ruby, *command, chdir: dir)
 end
 
 test "the checked-in gen/ is what gen writes" do
@@ -49,6 +53,45 @@ test "bin/db.rb runs a migration that names ActiveModel alone, and each runs its
     assert_equal File.read("#{RAILS_FIXTURE}/db/schema.rb"), File.read("#{dir}/db/schema.rb")
     2.times { ran(dir, "bin/db.rb", "rollback") }
     assert_not_includes File.read("#{dir}/db/schema.rb"), "ra_notes"
+  end
+end
+
+test "a migration that would be recorded without its steps is refused by gen, and runs once it is written as told" do
+  path = "db/migrate/20260103000000_make_more.rb"
+  table = "create_table(:ra_mores) { |t| t.string :title }"
+  one_line = "class MakeMore < ActiveRecord::Migration[7.1]; def self.up; #{table}; end; def self.down; end; end\n"
+  mixed = <<~RUBY
+    class MakeMore < ActiveRecord::Migration[7.1]
+      include(Module.new do
+        def change
+          #{table}
+        end
+      end)
+
+      def up
+      end
+    end
+  RUBY
+  told = <<~RUBY
+    class MakeMore < ActiveRecord::Migration[7.1]
+      def self.up
+        #{table}
+      end
+    end
+  RUBY
+  { one_line => "#{path}:1: gen reads the up of a migration as `def up`",
+    mixed => "#{path}:2: gen cannot tell which of change, up and down Rails would run" }.each do |source, why|
+    in_copy({ path => source }) do |dir|
+      out, status = finished(dir, "bin/gen.rb")
+      refute status.success?
+      assert_includes out, why
+      refute File.exist?("#{dir}/gen/#{path.delete_prefix("db/")}")
+    end
+  end
+  in_copy({ path => told }) do |dir|
+    ran(dir, "bin/gen.rb")
+    ran(dir, "bin/db.rb", "migrate")
+    assert_includes File.read("#{dir}/db/schema.rb"), "s.create_table \"ra_mores\""
   end
 end
 
