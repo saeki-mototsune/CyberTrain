@@ -1,7 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/inflector"
-require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/migration_steps"
 
 module Cybertrain
   module Gen
@@ -60,72 +60,6 @@ module Cybertrain
                              "and has #{rails}; rename the class or the file"
       end
 
-      # Whether the class `name` of the file has a `change` and an `up` or
-      # `down` beside it, of its own or of a class of the file above it. Rails
-      # runs such a `change`, but not a private one.
-      def self.change_wins?(view, name)
-        spans = Unread.class_spans(view)
-        seen = Array.new(0) { "" }
-        change = ""
-        beside = false
-        wanted = name
-        while wanted != "" && !seen.include?(wanted)
-          seen << wanted
-          above = ""
-          spans.each do |span|
-            next unless span.span_name == wanted
-
-            above = span.span_super if span.span_super != ""
-            steps = own_steps(view, span)
-            beside = true if steps.include?("up") || steps.include?("down")
-            change = steps.include?("hidden") ? "hidden" : "public" if change == "" && steps.include?("change")
-          end
-          wanted = above
-        end
-        beside && change == "public"
-      end
-
-      # Which of change, up and down the body of the class defines, and
-      # "hidden" when its change is private.
-      def self.own_steps(view, span)
-        found = Array.new(0) { "" }
-        visibility = VisibilityReader.new
-        def_indent = -1
-        nested_indent = -1
-        n = span.span_first
-        while n < span.span_last - 1
-          raw = view.codes[n].to_s
-          code = raw.strip
-          indent = SourceText.indent_of(raw)
-          n += 1
-          next if code == ""
-
-          if def_indent >= 0
-            def_indent = -1 if indent <= def_indent && SourceText.closing_end?(code)
-            next
-          end
-          step = code.match(/\A(?:(?:private|protected|public)\s+)?(def\s+(self\.)?(\w+[?!=]?).*)\z/m)
-          if step.nil?
-            visibility.follow_line(code, indent)
-            if nested_indent >= 0
-              nested_indent = -1 if indent <= nested_indent && SourceText.closing_end?(code)
-            elsif SourceText.opens_block?(code) && !SourceText.one_line_block?(code)
-              nested_indent = indent
-            end
-            next
-          end
-          def_indent = indent if SourceText.def_opens_body?(step[1].to_s)
-          next if nested_indent >= 0
-
-          name = step[3].to_s
-          of_class = !step[2].nil?
-          visibility.follow_def(name, code) unless of_class
-          found << name if name == "up" || name == "down" || (name == "change" && !of_class)
-        end
-        found << "hidden" if visibility.hidden_names.include?("change")
-        found
-      end
-
       # The version schema_migrations has of the file: Rails records the
       # number, "1" for "001_create_posts".
       def self.recorded_version(version)
@@ -140,7 +74,7 @@ module Cybertrain
         view = SourceView.of(path, source)
         codes = view.codes
         name = class_name(path)
-        both = change_wins?(view, name) ? "; def change_wins__migration? = true" : ""
+        both = MigrationSteps.change_wins?(path, view, name) ? "; def change_wins__migration? = true" : ""
         out = +""
         source.lines.each_with_index do |line, n|
           code = codes[n].to_s

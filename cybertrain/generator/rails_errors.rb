@@ -29,7 +29,7 @@ module Cybertrain
       TOP_LEVEL = /\A\s*(?:class\s+)?::(Active(?:Record|Model)::[\w:]*\w)\s*(?:<\s*([A-Z:][\w:]*)|(=)(?![=~>]))/
       ONE_LINE = /\A\s*module\s+(Active(?:Record|Model))\s*;\s*class\s+([A-Z]\w*)\s*</
       # The files gen/app.rb loads, or that run after it.
-      LOADED = "{app,config,lib,test,bin}/**/*.{rb,rake,erb}"
+      LOADED = "{{app,config,lib,test,bin}/**/*.{rb,rake,erb},db/seeds.rb}"
       # Those whose names are checked. What else lib/ holds may be loaded by
       # nothing.
       CHECKED = ["app/**/*.{rb,erb}", "config/**/*.rb", "lib/tasks/**/*.rake", "db/migrate/*.rb"].freeze
@@ -83,12 +83,15 @@ module Cybertrain
 
       # The files of the framework that define what the application names.
       # @return [Array<String>]
-      def self.framework_specs(root)
+      def self.framework_specs(root) = specs_of(Dir.glob("#{root}/#{LOADED}"))
+
+      # Those that define what these files name, but for the name `beside`.
+      def self.specs_of(paths, beside = "")
         record = false
         model = false
-        Dir.glob("#{root}/#{LOADED}").each do |path|
+        paths.each do |path|
           names_in(path).each do |name|
-            next unless ours?(name)
+            next if !ours?(name) || name == beside
 
             record = true if name.start_with?("ActiveRecord::")
             model = true if name.start_with?("ActiveModel::")

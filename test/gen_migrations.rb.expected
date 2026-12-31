@@ -21,10 +21,12 @@ ok   runner --check is fresh once gen/migrations.rb is written
 stale: gen/migrations.rb
 ok   runner --check reports gen/migrations.rb stale after a new migration file appears
 ok   a migration of Rails is copied to gen/migrate, line by line, and registered under the version Rails records
+ok   bin/db.rb, which loads no gen/app.rb, gets the file of each name a migration uses
 ok   a superclass Rails would refuse is refused with its line, and so is a class name used twice
 ok   the class of a file is the one its name gives
 ok   both change and up, a quoted version, self.disable_ddl_transaction! and a connection in a string
 ok   a change that is not the class's own, or is private, does not win over up
+ok   a change that gen cannot give to a class is refused with its line, beside an up or a down
 ok   a superclass gen would not see is refused with its line
 ok   a file without a number is no migration, unless it is one of CyberTrain's
 ok   the checks of a schema stay known when the last migration of Rails is gone
@@ -75,4 +77,4 @@ identical gen/console.rb
 identical gen/public.rb
 identical gen/app.rb
 ok   a copy goes with its migration
-18 tests, 54 assertions, 0 failures
+20 tests, 78 assertions, 0 failures

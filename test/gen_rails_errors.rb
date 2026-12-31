@@ -45,7 +45,7 @@ MODEL = ["cybertrain/active_model"].freeze
 test "a name in any folder the program loads requires its file" do
   use = "begin\n  work\nrescue ActiveRecord::RecordNotUnique\nend\n"
   %w[app/services/a.rb app/controllers/a_controller.rb app/helpers/a_helper.rb lib/a.rb lib/tasks/a.rake config/app.rb
-     config/initializers/a.rb test/models/a_test.rb].each { |path| assert_equal RECORD, specs(path, use) }
+     config/initializers/a.rb test/models/a_test.rb db/seeds.rb].each { |path| assert_equal RECORD, specs(path, use) }
   assert_equal RECORD, specs("app/services/a.rb", "::ActiveRecord::Base.transaction { work }\n")
   assert_equal RECORD, specs("app/controllers/a_controller.rb", "rescue_from \"ActiveRecord::RecordNotFound\", with: :gone\n")
   assert_equal MODEL, specs("app/services/a.rb", "ActiveModel::Type::Boolean.new.cast(value)\n")

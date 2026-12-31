@@ -141,6 +141,26 @@ test "a migration of Rails is copied to gen/migrate, line by line, and registere
   end
 end
 
+# The requires that a migration naming these gets.
+def required_beside(names)
+  text = "class A < ActiveRecord::Migration[7.0]\n  def up\n    puts #{names}\n  end\nend\n"
+  found = Array.new(0) { "" }
+  with_migrations({ "1_a.rb" => text }) do |dir|
+    found = Cybertrain::Gen::MigrationsEmitter.emit(dir).scan(/^require "(.*)"$/).map { |m| m[0].to_s }
+  end
+  found
+end
+
+test "bin/db.rb, which loads no gen/app.rb, gets the file of each name a migration uses" do
+  record = "cybertrain/active_record"
+  model = "cybertrain/active_model"
+  both = ["cybertrain/migration", "cybertrain/migration/rails"]
+  assert_equal both, required_beside("1")
+  assert_equal [model], required_beside("ActiveModel::Type::Boolean.new.cast(1)") - both
+  assert_equal [record], required_beside("ActiveRecord::RecordNotFound") - both
+  assert_equal [record, model], required_beside("ActiveModel::Type::Boolean, ActiveRecord::RecordNotFound") - both
+end
+
 def refused_migrations(files)
   message = ""
   with_migrations(files) do |dir|
@@ -199,19 +219,60 @@ end
 test "a change that is not the class's own, or is private, does not win over up" do
   a = "class A < ActiveRecord::Migration[7.1]\n  def up\n    1\n  end\n\n  def down\n  end\n"
   change = "  def change\n    1\n  end\n"
+  inner = "    def change\n      1\n    end\n"
   assert_equal "up", runs_of("#{a}end\n\nclass Diff\n#{change}end\n")
   assert_equal "up", runs_of("class Diff\n#{change}end\n\n#{a}end\n")
   assert_equal "up", runs_of("#{a}end\n\nclass B < ActiveRecord::Migration[7.1]\n#{change}end\n")
   assert_equal "up", runs_of("#{a}\n  private\n\n#{change}end\n")
   assert_equal "up", runs_of("#{a}\n  private def change\n    1\n  end\nend\n")
   assert_equal "up", runs_of("#{a}#{change}  private :change\nend\n")
-  assert_equal "up", runs_of("#{a}  class Diff\n  #{change}  end\nend\n")
+  assert_equal "up", runs_of("#{a}  class Diff\n#{inner}  end\nend\n")
   assert_equal "up", runs_of("#{a}  def self.change\n  end\nend\n")
   assert_equal "up", runs_of("#{a}  TEXT = <<~T\n  def change\n  T\nend\n")
   assert_equal "change", runs_of("#{a}#{change}end\n")
   assert_equal "change", runs_of("#{a}  private\n\n  def b\n  end\n\n  public\n\n  def change = 1\nend\n")
   assert_equal "change", runs_of("class Base < ActiveRecord::Migration[7.1]\n#{change}end\nclass A < Base\n  def up\n  end\nend\n")
+  struct = "Row = Struct.new(:a) do\n    def change\n      1\n    end\n  end\n"
+  assert_equal "up", runs_of(a.sub("  def up", "  #{struct}  def up") + "end\n")
+  assert_equal "up", runs_of("#{a}  #{struct.sub(" do", " { ").sub(/end\n\z/, "}\n")}end\n")
+  assert_equal "up", runs_of("#{a}  Row = Struct.new(\n    :a\n  ) do\n#{inner}  end\nend\n")
+  assert_equal "up", runs_of("#{a}  Kid = Class.new(Object) do\n#{inner}  end\nend\n")
+  assert_equal "up", runs_of("#{a}  x = if true then 1 else 2 end\n  Row = Struct.new(:a) do def change; end end\nend\n")
+  # The bodies come out even, whatever their indentation.
+  flat = "class A < ActiveRecord::Migration[7.1]\ndef change\nx = 1 if y\n[1].each { |z| z }\nend\ndef down\nend\nend\n"
+  assert_equal "change", runs_of(flat)
+  assert_equal "change", runs_of("#{a}  def change(\n    b = {}\n  )\n    while b do\n      return if b\n    end\n  end\nend\n")
+  assert_equal "change", runs_of("#{a}  def change; add(1) do |t| t.x end; end\nend\n")
   assert_equal "change", runs_of("module Old\n  class Diff\n  end\nend\n#{a}#{change}end\n")
+end
+
+# What gen says of a file 1_a.rb, "" when it takes it.
+def refusal_of(source)
+  refused_migrations({ "1_a.rb" => source })
+end
+
+test "a change that gen cannot give to a class is refused with its line, beside an up or a down" do
+  told = "gen cannot tell which of change, up and down Rails would run of A. Write each class, def and end on a line of " \
+         "its own, the end under the line it closes, outside any if or block, or take out the methods that do not run"
+  a = "class A < ActiveRecord::Migration[7.1]\n  def up\n  end\n"
+  change = "  def change\n  end\n"
+  assert_equal "db/migrate/1_a.rb:5: #{told}", refusal_of("#{a}  if true\n  #{change.sub("  end", "    end")}  end\nend\n")
+  assert_equal "db/migrate/1_a.rb:5: #{told}", refusal_of("#{a}  class_eval do\n    def change = 1\n  end\nend\n")
+  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  define_method(:change) { 1 }\nend\n")
+  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  alias change up\nend\n")
+  assert_equal "db/migrate/1_a.rb:6: #{told}", refusal_of("#{a}end\nA.class_eval do\n#{change}end\n")
+  assert_equal "db/migrate/1_a.rb:2: #{told}", refusal_of("module Steps\n#{change}end\n#{a}  include Steps\nend\n")
+  # An end that is not under its line, and a class that is not closed.
+  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}  def change\n    end\nend\n")
+  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}#{change}")
+  assert_equal "db/migrate/1_a.rb:4: #{told}", refusal_of("#{a}#{change}  private(*NAMES)\nend\n")
+  # With one kind of step there is nothing to choose.
+  assert_equal "", refusal_of("class A < ActiveRecord::Migration[7.1]\n  if true\n    def change\n    end\n  end\nend\n")
+  held = "gen reads the up of a migration as `def up` or `def self.up`; write it so"
+  assert_equal "db/migrate/1_a.rb:3: #{held}",
+               refusal_of("class A < ActiveRecord::Migration[4.2]\n  class << self\n    def up\n    end\n  end\nend\n")
+  assert_equal "db/migrate/1_a.rb:2: #{held}",
+               refusal_of("class A < ActiveRecord::Migration[4.2]\n  def A.up\n  end\nend\n")
 end
 
 test "a superclass gen would not see is refused with its line" do
@@ -223,7 +284,8 @@ test "a superclass gen would not see is refused with its line" do
 end
 
 test "a file without a number is no migration, unless it is one of CyberTrain's" do
-  with_migrations({ "notes.rb" => "class Notes < ActiveRecord::Migration[7.0]\nend\n", "helper.rb" => "module Helper\nend\n",
+  with_migrations({ "notes.rb" => "class Notes < ActiveRecord::Migration[7.0]\nend\n",
+                    "helper.rb" => "# Beside an ActiveRecord::Migration.\nmodule Helper\nend\n",
                     "first_one.rb" => "class One < Cybertrain::Migration::Base\nend\n" }) do |dir|
     text = Cybertrain::Gen::MigrationsEmitter.emit(dir)
     assert_equal 1, text.scan("register").size

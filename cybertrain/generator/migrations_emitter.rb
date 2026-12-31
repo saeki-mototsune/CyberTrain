@@ -16,10 +16,7 @@ module Cybertrain
         buf << "require \"cybertrain/migration\"\n"
         files = migration_files(root)
         # bin/db.rb loads this file without gen/app.rb.
-        named = files.any? do |path|
-          RailsErrors.names_in(path).any? { |name| name != "ActiveRecord::Migration" && RailsErrors.ours?(name) }
-        end
-        buf << "require \"cybertrain/active_record\"\n" if named
+        RailsErrors.specs_of(files, "ActiveRecord::Migration").each { |spec| buf << "require \"#{spec}\"\n" }
         rails = files.any? { |path| RailsMigration.class_name(path) != "" }
         buf << "require \"cybertrain/migration/rails\"\n" if rails
         # The CHECK constraints such migrations left in the schema.
@@ -60,7 +57,7 @@ module Cybertrain
         lines = Array.new(0) { "" }
         kept = migration_files(root)
         SourceText.ruby_files("#{root}/db/migrate").each do |path|
-          next if kept.include?(path) || !SourceText.ruby_text(path).include?("ActiveRecord::Migration")
+          next if kept.include?(path) || !RailsErrors.names_in(path).include?("ActiveRecord::Migration")
 
           lines << "#{path.delete_prefix("#{root}/")}: this migration does not run, as in Rails: its file name does " \
                    "not start with a number (20260101000000_#{File.basename(path)})"
