@@ -1,0 +1,8 @@
+# An application written with Rails' names (test/rails_app.rb): migrations, a
+# form object and rescue_from. test/cruby/rails_app.rb checks its gen/.
+[package]
+name = "rails_app"
+version = "0.1.0"
+
+[dependencies]
+cybertrain = { path = "../../.." }

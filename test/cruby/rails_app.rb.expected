@@ -1,0 +1,4 @@
+ok   the checked-in gen/ is what gen writes
+ok   bin/db.rb runs a migration that names ActiveModel alone, and each runs its own up and down
+ok   an application without a schema takes a form
+3 tests, 17 assertions, 0 failures

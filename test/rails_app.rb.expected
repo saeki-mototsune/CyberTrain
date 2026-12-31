@@ -1,0 +1,6 @@
+ok   a migration whose Struct has a method change runs its own up, and one that names ActiveModel alone runs
+ok   a record that is there, and one that is not
+ok   create! of a record that is not valid is a 422 that no rescue_from takes
+ok   rescue_from takes an exception by its class and by its name
+ok   a form object validates, and what it saves answers for itself
+5 tests, 15 assertions, 0 failures
