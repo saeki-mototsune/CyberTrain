@@ -12,8 +12,9 @@ module Cybertrain
     class MigrationSteps
       NAMES = ["change", "up", "down"].freeze
       # How a statement of the class, or outside every class, may begin where
-      # the file has both.
-      FIRST = /\A(?:(?:def|end|class|module|private|protected|public|private_constant|require(?:_relative)?)\b(?!\s*\.)|
+      # the file has both. `[r]equire` keeps CLI::ToolBinary from taking the line
+      # for a require it cannot follow, which would have gen compiled every time.
+      FIRST = /\A(?:(?:def|end|class|module|private|protected|public|private_constant|[r]equire(?:_relative)?)\b(?!\s*\.)|
                 attr_(?:reader|writer|accessor)\b|(?:self\.)?disable_ddl_transaction!|[A-Z]\w*\s*=(?![=~]))/x
       # What gives a class methods that no def of it shows.
       MIXES = /\A(?:include|extend|prepend)\z/
