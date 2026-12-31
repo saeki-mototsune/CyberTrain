@@ -8,9 +8,11 @@ module Cybertrain
     module Port
       # The last scan: a line of app/ or lib/ that names a class of Rails and
       # that no other scan has a finding on. Without it a name that no rule
-      # knows would leave its file as it is.
+      # knows would leave its file as it is. In config/ and in the tasks it
+      # looks for the exceptions that gen refuses there, and for those alone.
       class LeftoverScan < Scan
         FILES = ["app/**/*.rb", "lib/**/*.rb"].freeze
+        LOADED = ["config/**/*.rb", "lib/tasks/**/*.rake"].freeze
         RAILS = /\A(Rails|Turbo|Active(Record|Model|Support|Storage|Job)|AbstractController|(Signed)?GlobalID|
                     Action(Controller|Dispatch|View|Text|Mailer|Cable|Pack|Mailbox))(::|\z)/x
         # What the framework defines under Rails' names.
@@ -39,6 +41,15 @@ module Cybertrain
           paths.each do |path|
             @path = path
             @source.guard(path) { walk(@source.ruby(path), []) }
+          end
+          @source.files(*LOADED).each { |path| @source.guard(path) { exceptions(path) } }
+        end
+
+        def exceptions(path)
+          Ast.each(@source.ruby(path)).grep(Prism::ConstantPathNode).each do |node|
+            next unless Constants.missing?(node.slice.delete_prefix("::"))
+
+            hit("models.error_class", path, node) unless @told.key?([path, node.location.start_line])
           end
         end
 
@@ -76,6 +87,8 @@ module Cybertrain
           return if @told.key?(place) || !name.match?(RAILS) || exists?(name) || own?(name)
 
           @told[place] = true
+          return hit("models.error_class", @path, node) if Constants.missing?(name)
+
           hit("ruby.rails_name", @path, node, phrase(node, around))
         end
 

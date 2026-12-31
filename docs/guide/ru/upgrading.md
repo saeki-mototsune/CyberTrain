@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 2e5fbb792c7cdf8bfd705b61a899d2e765daa9728adcfb8508c9bcf4b55bda03
+source_sha256: 73cf6529b0d736409b3f69bc4a0e8d9146a5c111e428d139414eb90cc3f17fe9
 ---
 # Обновление
 
@@ -669,12 +669,13 @@ SQL соединение промежуточной таблицы through не�
 - **gen отклоняет ваше собственное определение имени, которое теперь есть у CyberTrain**, например `RecordNotFound = Cybertrain::RecordNotFound` в `module ActiveRecord`, в `app/`, `config/`, `lib/` или `test/`. Удалите его.
 - **gen отклоняет имя из Rails для исключения, которое здесь никто не возбуждает**, например `ActiveRecord::QueryCanceled`, в `app/`, `config/`, `lib/tasks/` и `db/migrate/`. Сообщение говорит, что перехватывать. Раньше о нём только предупреждал Spinel.
 - **У некоторых ошибок базы данных появились свои классы**: `NotNullViolation`, `CheckViolation`, `ValueTooLong`, `ValueOutOfRange`, `StatementTimeout` ("database is locked") и `NotConnected`, все в `Cybertrain::DB::`. Они по-прежнему `Cybertrain::DB::Error`, поэтому `rescue`, `rescue_from` и `retry_on` их перехватывают, а `rescue_from(Cybertrain::DB::Error, exact: true)` — нет. Новые имена видны в логах, в неудавшихся задачах и в отчётах об ошибках: измените оповещение или поиск, который ищет `Cybertrain::DB::Error:`.
-- **`Cybertrain::DB::ConnectionLost` охватывает и отклонённый вход, неизвестную базу данных и неверный URL**, поэтому `retry_on` для него повторяет и эти случаи.
+- **`Cybertrain::DB::ConnectionLost` охватывает и отклонённый вход, неизвестную базу данных, неверный URL и файл SQLite, который не удаётся открыть**, поэтому `retry_on` для него повторяет и эти случаи.
 - **`MissingAttributeError` и `UnknownAttributeError` — это `NoMethodError`**, как в Rails. `rescue NoMethodError`, записанный выше них, теперь их перехватывает: поставьте их первыми.
 - **Сохранение записи, родитель которой не сохранён**, при `autosave: false` и ключе, не допускающем NULL, возбуждает `Cybertrain::DB::NotNullViolation` (ответ 500), а не `RecordNotSaved`.
 - `find` с текстом, который не является числом: `id` у `RecordNotFound` — nil, а не 0.
 - `Cybertrain::UnknownAttributeError.new` принимает запись и атрибут, а `DeleteRestrictionError.new` — имя ассоциации.
-- `errors.add(:title, message: "...")` использует сообщение, которое раньше игнорировалось. Сообщение с `%{value}` для имени, которое не является методом, возбуждает `NoMethodError`.
+- `errors.add(:title, message: "...")` и `errors.add(:title, :blank, message: "...")` используют сообщение. Раньше первый показывал сам Hash, а второй сообщение игнорировал. Сообщение с `%{value}` для имени, которое не является методом, возбуждает `NoMethodError`.
+- NaN и Infinity, присвоенные целочисленному атрибуту, становятся nil.
 
 Объекты форм:
 
@@ -687,7 +688,7 @@ SQL соединение промежуточной таблицы through не�
 
 <!-- list: points -->
 - Миграции упорядочены по числу версии, как в Rails: `4` идёт раньше `20240101000000`. Раньше они сортировались как текст.
-- `Cybertrain::Migration::Base` отклоняет `remove_foreign_key`, если два ключа одного столбца ведут к одной таблице. Запишите этот шаг в `ActiveRecord::Migration[8.0]`.
+- В SQLite `Cybertrain::Migration::Base` отклоняет `remove_foreign_key`, если два ключа одного столбца ведут к одной таблице. Запишите этот шаг в `ActiveRecord::Migration[8.0]`.
 - Файл с миграцией Rails, имя которого начинается не с числа, не выполняется. gen об этом предупреждает.
 
 ### С 0.6.1: представления

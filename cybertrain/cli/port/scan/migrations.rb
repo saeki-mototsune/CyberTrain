@@ -21,7 +21,7 @@ module Cybertrain
                    create_schema drop_schema create_virtual_table drop_virtual_table
                    create_view update_view replace_view drop_view create_trigger drop_trigger
                    select_all select_one select_rows select_value select_values exec_query exec_update exec_delete
-                   query_value schema_search_path].freeze
+                   query_value schema_search_path with_options].freeze
         TYPES = %w[string text integer int bigint float decimal numeric boolean bool datetime timestamp timestamptz
                    date binary blob json jsonb exact_decimal references belongs_to].freeze
         # The types that a `t.<type>` names and there is no column of.
@@ -73,6 +73,7 @@ module Cybertrain
         end
 
         def step(path, call)
+          return hit("database.migration_step", path, call) if call.name == :to_yaml && call.receiver
           return if call.receiver && !call.receiver.is_a?(Prism::LocalVariableReadNode) && !connection?(call.receiver)
 
           options = call.name.match?(REMOVES) ? {} : Ast.keywords(call)

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 86fe286608638ec7935ad1791d5fb896bbbd59cd66776fcf3da93e612d5b5c8b
+source_sha256: 80a6c2bd0f98efd12d123c637abe5422f7cd340ed00fbda112ea87a7a91a1daa
 ---
 # Migrer depuis Rails
 
@@ -289,7 +289,7 @@ end
 - Modèles&nbsp;: `ApplicationRecord`, les validations, les scopes, les énumérations, les callbacks, les attributs et les concerns restent tels qu’ils sont écrits&nbsp;; gen indique la ligne des quelques formes qu’il ne prend pas ([Le fichier du modèle](models.md#the-models-file)). Parmi elles&nbsp;: `default_scope` et un `attribute` d’un type à vous. Les associations restent aussi, avec leurs scopes et leurs options, `has_and_belongs_to_many` compris ([Différences avec Rails](associations.md#differences-from-rails)). Vos propres validateurs vont dans `app/validators` et s’exécutent après les règles intégrées. Une règle sur une association ou une méthode la lit, comme dans Rails&nbsp;; sur un nom auquel rien ne répond, elle arrête gen. `where`, `order`, `merge`, les recherches et les parcours par lots gardent leur écriture, à quelques formes près ([Formes qui lèvent une erreur](models.md#forms-that-raise)). De même pour `pluck`, `sum`, `maximum`, `group` et `having` ([Agrégats](models.md#aggregates)), et pour `map`, `group_by` et les autres méthodes d’une liste ([Les enregistrements comme une liste](models.md#the-records-as-a-list)). Une relation ne garde pas d’enregistrements&nbsp;: gardez donc un `to_a` qui est lu deux fois, et appelez en dernier `page`, qui restreint sa relation. `has_secure_password` et `generates_token_for` restent tels quels ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
 - Exceptions&nbsp;: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` et les autres restent ([Exceptions](models.md#exceptions)). gen indique la ligne de celle que rien ne lève ici.
 - Objets formulaire&nbsp;: une classe avec `include ActiveModel::Model` reste telle quelle dans `app/forms` ou `app/models`&nbsp;; déplacez-y celle qui se trouve ailleurs ([Objets formulaire](models.md#form-objects)).
-- Migrations&nbsp;: copiez `db/migrate` tel quel. Une étape sans équivalent, comme une colonne uuid ou un modèle de l’application, arrête `cybertrain db migrate` en disant quoi écrire ([Les migrations de Rails](models.md#rails-migrations)).
+- Migrations&nbsp;: copiez `db/migrate` tel quel. Une étape sans équivalent, comme une colonne uuid ou un modèle de l’application, arrête `cybertrain db migrate`&nbsp;; [Les migrations de Rails](models.md#rails-migrations) dit quoi écrire.
 - Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).

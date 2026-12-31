@@ -28,8 +28,9 @@ module Cybertrain
                      UnknownMigrationVersionError PendingMigrationError ConcurrentMigrationError
                      NoEnvironmentInSchemaError ProtectedEnvironmentError EnvironmentMismatchError
                      EnvironmentStorageError].freeze
+        MISSING_NAMES = /\A(ActiveRecord::(#{MISSING.join("|")})|ActiveModel::RangeError)\z/
         OWN_NAMES = /\A(#{OWN.map { |root, names| "#{root}::(#{names.join("|")})" }.join("|")}|
-                       ActiveModel::Type(::(Boolean|Integer|Float|String|Date|DateTime))?)\z/x
+                       ActiveModel::Type::(Boolean|Integer|Float|String|Date|DateTime))\z/x
         # Types a value is cast with, which have another name here.
         TYPES = %w[Boolean Integer BigInteger Float Decimal String ImmutableString Date DateTime].freeze
 
@@ -89,6 +90,9 @@ module Cybertrain
           ActionPack AbstractController Turbo HashWithIndifferentAccess Cybertrain ApplicationRecord
           ApplicationController ApplicationJob ApplicationMailer ApplicationHelper Rake Prism
         ].freeze
+
+        # Whether +name+ is an exception of Rails that gen refuses.
+        def self.missing?(name) = name.match?(MISSING_NAMES)
 
         # Whether CyberTrain has the name of Rails' models or validations.
         def self.has?(name) = name.match?(OWN_NAMES)

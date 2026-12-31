@@ -1,4 +1,5 @@
 require "cybertrain/test"
+require "cybertrain/cli/port/scan/leftovers"
 require "cybertrain/cli/port/scan/models"
 require "cybertrain/generator"
 require "cybertrain/generator/runner"
@@ -282,6 +283,7 @@ module FormAgreement
   LINES = <<~'RUBY'.lines(chomp: true).freeze
     validates :a, presence: true, length: { maximum: 9 }, if: :a?
     validates :a, inclusion: { in: %w[b c] }
+    NAMES = %i[a].freeze\n  NAMES.each do |name|\n    validates name, presence: true\n  end
     validate :fits
     validates_each(:a) { |form, name, value| form.errors.add(name, "x") if value }
     before_validation :fits
@@ -296,6 +298,9 @@ module FormAgreement
     def c=(value)\n    @c = value\n  end
     attribute :b, :json #> models.active_model
     attribute :b, :text #> models.active_model
+    %i[b c].each { |name| validates name, presence: true } #> models.active_model
+    %i[b c].each { |name| attribute name } #> models.active_model
+    %i[b c].each do |name|\n    attribute name\n  end #> models.active_model
     attribute :b, KIND #> models.active_model
     include ActiveModel::Dirty #> models.active_model
     include ActiveModel::Serialization #> models.active_model
@@ -388,6 +393,17 @@ test "the report's lists of exceptions are the framework's" do
   end
 end
 
+test "an exception that nothing raises is reported in config/, in the tasks and in a mailer" do
+  places = { "config/initializers/a.rb" => 1, "lib/tasks/a.rake" => 1, "app/mailers/a_mailer.rb" => 1, "lib/a.rb" => 1 }
+  places.each do |path, count|
+    text = "begin\n  1\nrescue ActiveRecord::NoDatabaseError, ActiveRecord::StatementInvalid\n  2\nend\n"
+    rules = PortMarks.with_application(path => text) do |application|
+      Cybertrain::CLI::Port::LeftoverScan.new(application, []).run.map { |found| found.rule.id }
+    end
+    assert_equal [path, ["models.error_class"] * count], [path, rules]
+  end
+end
+
 # The steps of a Rails migration: a line of `change`, with its rule when
 # ActiveRecord::Migration refuses it.
 module MigrationAgreement
@@ -414,6 +430,8 @@ module MigrationAgreement
     enable_extension "citext" #> database.migration_step
     create_view :a, version: 1 #> database.migration_step
     select_value("SELECT 1") #> database.migration_step
+    with_options(if_exists: true) { remove_index :a, :b } #> database.migration_step
+    add_column :a, :b, :text, default: [].to_yaml #> database.migration_step
     add_column :a, :b, :uuid #> database.migration_step
     add_column :a, :b, :string, array: true #> database.migration_step
     add_index :a, :b, using: :gin #> database.migration_step

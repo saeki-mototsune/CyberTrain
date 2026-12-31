@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
+source_sha256: acb13a6162bc6dfc35e7b8df8e0c0716ced3c4841f9b264fa4f3bb7339c02a26
 ---
 # モデルとデータベース
 
@@ -190,7 +190,7 @@ end
 | 既存のテーブルへの外部キーや CHECK の追加（SQLite） | 拒否する | テーブルを作り直す |
 | gen が書くファイル | なし | 各マイグレーションの写しを `gen/migrate` に書く。`gen/` のほかのファイルと一緒にコミットする |
 
-Rails のマイグレーションがあるプログラムは、いくらか大きくなります。角括弧の中の番号は、バージョンの違いのうち二つで Rails と同じ働きをします。`[4.2]` のマイグレーションの `timestamps` は NULL を許し、`[7.1]` より前のマイグレーションは長いインデックスに古い形の名前を付けます。
+Rails のマイグレーションがあるプログラムは、いくらか大きくなります。角括弧の中の番号は、次のバージョンの違いで Rails と同じ働きをします。`[4.2]` のマイグレーションの `timestamps` は NULL を許し、参照にはインデックスが付きません。`[6.1]` より前のマイグレーションはポリモーフィックな参照のインデックスに長いほうの名前を付け、`[7.1]` より前のマイグレーションは長いインデックスに古い形の名前を付けます。
 
 受け付けるものの、何もしないオプションもあります。`cybertrain db migrate` は最後のマイグレーションのあとに、それらを一度だけ、最初に使っているマイグレーションとともに一覧します：
 
@@ -201,9 +201,9 @@ Rails のマイグレーションがあるプログラムは、いくらか大�
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-ほかには、text や小さい整数の `limit:`、datetime の `precision:`（つねに 6 です）、`collation:`、`comment:`、`unsigned:`、外部キーの `on_update:` と `name:`、インデックスの `length:`、それに `[7.1]` より前のマイグレーションでは Rails も知らないオプションがあります。`[7.1]` 以降では、知らないオプションは Rails と同じくエラーです。
+ほかには、text や小さい整数の `limit:`、datetime の `precision:`（つねに 6 です）、`collation:`、`comment:`、`unsigned:`、外部キーの `on_update:` と `name:`、インデックスの `length:`、`validate: false`、それに `[7.1]` より前のマイグレーションでは Rails も知らないオプションがあります。`[7.1]` 以降では、知らないオプションは Rails と同じくエラーです。
 
-意味が変わってしまうものは、最初の操作の前にマイグレーションを止め、何と書けばよいかをメッセージで示します：
+意味が変わってしまうものは、最初の操作の前にマイグレーションを止めます。型、オプション、拡張の多くについては、何と書けばよいかをメッセージが示します。存在しないメソッドやクラスについては、名前だけのことがあります。書き方は次のとおりです：
 
 | ないもの | 書き方 |
 | --- | --- |
@@ -218,18 +218,18 @@ Rails のマイグレーションがあるプログラムは、いくらか大�
 | `select_value`、`select_rows` など行を読むもの | その処理を SQL で行う一つの `execute` |
 | モデル、ヘルパー、`Rails` | SQL を渡した `execute`。`cybertrain db migrate` はマイグレーションだけを読み込む |
 
-バージョンのないクラス（`< ActiveRecord::Migration`）、知らないバージョン、ファイル名と合わない名前のクラスは、gen が行を示してそのファイルを拒否します。名前が数字で始まらないファイルは、Rails と同じく実行されません。gen はそれを警告します。
+バージョンのないクラス（`< ActiveRecord::Migration`）、知らないバージョン、ファイル名と合わない名前のクラスは、gen が行を示してそのファイルを拒否します。名前が数字で始まらないファイルは、Rails と同じく実行されません。gen はそれを警告します。`up` や `down` と並んで `change` があれば、Rails と同じく `change` のほうが実行されます。その `change` がどのクラスのものか判断できないときは、gen がファイルを拒否します。
 
 失敗したマイグレーションのあとに残るもの：
 
 | | 残るもの | 次の `db migrate` |
 | --- | --- | --- |
-| 最初の操作の前：知らないオプション、存在しないカラム | 何も残らない | ファイルを直すまで同じエラー |
+| 最初の操作の前：知らないオプション、存在しない型、存在しないカラムの `change_column` | 何も残らない | ファイルを直すまで同じエラー |
 | SQLite | 何も残らない。マイグレーションは一つのトランザクション | はじめからやり直す |
 | SQLite で `disable_ddl_transaction!` あり | 失敗した操作より前の操作。メッセージがその数を示す | すでに適用済みの最初の操作で止まる |
 | MySQL | 失敗した文より前の文。MySQL は文ごとにコミットする | 同上 |
 
-最後の二つの場合は、適用された分を手で元に戻すか、操作に `if_not_exists: true` を付けて、もう一度実行してください。
+最後の二つの場合は、適用された分を手で元に戻すか、操作に `if_not_exists: true` を付けて、もう一度実行してください。そのとき、実行済みの `execute` は二度目も実行されます。取り除くか、二度実行してもよい書き方にしてください。
 
 Rails との違い：
 
@@ -880,7 +880,7 @@ end
 
 `validate` は、メソッドの名前（private のものも）かブロックを取り、その行は `validates` のルールのあとに順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指しするか、そのブロックやラムダの中で呼んだときにできます。何も答えない名前は gen が拒否します。
 
-`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加え、`errors.add(:title, message: "is odd")` は独自のメッセージを加えます。`message:` の中の `%{value}` は属性の値です。`errors.details`、`added?`、`of_kind?`、`where`、`to_hash` はありません。
+`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加え、`errors.add(:title, message: "is odd")` は独自のメッセージを加えます。`message:` の中の `%{value}` は属性の値です。Rails のほかのメソッドのうち、`errors.details`、`messages`、`added?`、`of_kind?`、`where`、`include?`、`delete`、`size`、`full_messages_for`、`to_hash` はありません。
 
 ### 独自のバリデータ
 
@@ -1547,7 +1547,7 @@ end
 
 | Rails の名前 | CyberTrain のクラス |
 | --- | --- |
-| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`。以下すべての上位にある |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`。`UnknownAttributeError` を除く、以下の `ActiveRecord` の名前の上位にある |
 | `ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotSaved`、`RecordNotDestroyed`、`SoleRecordExceeded`、`StaleObjectError`、`DeleteRestrictionError`、`ReadonlyAttributeError`、`UnknownAttributeError` | `Cybertrain::` の下の同じ名前 |
 | `ActiveRecord::StatementInvalid`、`AdapterError` | `Cybertrain::DB::Error` |
 | `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |

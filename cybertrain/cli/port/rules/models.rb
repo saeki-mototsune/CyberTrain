@@ -43,9 +43,10 @@ module Cybertrain
         define "database.migration_step", :rewrite, :M,
                found: "a step, a column type or an option of a migration that is not offered: `enable_extension`, " \
                       "`create_view`, `t.uuid`, `t.time`, `array: true`, `using: :gin`, a primary key other than " \
-                      "an integer `id`, `select_value`",
-               write: "the message of `cybertrain db migrate` says what to write: `t.string` with `limit: 36` for a " \
-                      "uuid, `t.json` for an array, a plain index or none, `execute` with the SQL for the rest",
+                      "an integer `id`, `select_value`, `with_options`, a default of `[].to_yaml`",
+               write: "what the models guide, \"Rails' migrations\", says: `t.string` with `limit: 36` for a " \
+                      "uuid, `t.json` for an array, a plain index or none, the options on each line, the text " \
+                      "itself for a default, `execute` with the SQL for the rest",
                doc: models, marks: false
         define "database.migration_code", :rewrite, :M,
                found: "a migration that uses a model, `Rails` or another class of the application",

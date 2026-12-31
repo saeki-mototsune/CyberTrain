@@ -289,9 +289,10 @@ write `Cybertrain::Migration::Base`. They differ in this:
 | Files that gen writes | none | a copy of each migration in `gen/migrate`: commit it with the rest of `gen/` |
 
 A program with Rails' migrations is somewhat larger. The number in the brackets
-has the effect it has in Rails where the versions differ in two things: a
-`[4.2]` migration makes `timestamps` that may be NULL, and one before `[7.1]`
-gives a long index its older name.
+has the effect it has in Rails where the versions differ in these things. A
+`[4.2]` migration makes `timestamps` that may be NULL, and references without an
+index. One before `[6.1]` gives the index of a polymorphic reference its longer
+name, and one before `[7.1]` gives a long index its older name.
 
 Some options are taken and do nothing. `cybertrain db migrate` lists them once,
 after the last migration, each with the first migration that has it:
@@ -303,14 +304,15 @@ after the last migration, each with the first migration that has it:
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-The others are the `limit:` of a text or of a small integer, `precision:` of a
+Others are the `limit:` of a text or of a small integer, `precision:` of a
 datetime (it is always 6), `collation:`, `comment:`, `unsigned:`, `on_update:` and `name:` of a
-foreign key, `length:` of an index, and, in a migration before `[7.1]`, an
+foreign key, `length:` of an index, `validate: false`, and, in a migration before `[7.1]`, an
 option that Rails does not know either. From `[7.1]` on an unknown option is an
 error, as in Rails.
 
-What would change the meaning stops the migration, before its first step, with a
-message that says what to write:
+What would change the meaning stops the migration before its first step. For most
+types, options and extensions the message says what to write; of a method or a class
+that is not there it may only give the name. What to write is here:
 
 | Not there | Write |
 | --- | --- |
@@ -328,19 +330,21 @@ message that says what to write:
 gen refuses a file with its line for a class without a version
 (`< ActiveRecord::Migration`), a version it does not know, and a class that has
 not the name of its file. A file whose name does not begin with a number does not
-run, as in Rails; gen warns of it.
+run, as in Rails; gen warns of it. A `change` beside an `up` or a `down` runs in their
+place, as in Rails; gen refuses the file where it cannot tell whose the `change` is.
 
 What is left after a migration that failed:
 
 | | What stays | The next `db migrate` |
 | --- | --- | --- |
-| Before the first step: an unknown option, a column that is not there | nothing | the same error, until the file is changed |
+| Before the first step: an unknown option, a type that is not there, `change_column` of a missing column | nothing | the same error, until the file is changed |
 | SQLite | nothing: a migration is one transaction | starts it again |
 | SQLite, with `disable_ddl_transaction!` | the steps before the one that failed; the message counts them | stops at the first step that is there already |
 | MySQL | the statements before the one that failed, since MySQL commits each | the same |
 
 In the last two cases undo by hand what was applied, or give the steps
-`if_not_exists: true`, and run it again.
+`if_not_exists: true`, and run it again. An `execute` that ran then runs a second
+time: take it out, or write it so that it may run twice.
 
 Where it differs from Rails:
 
@@ -1499,8 +1503,9 @@ a lambda. gen refuses a name that nothing answers.
 `errors.add` takes the message, or a key of the dictionary:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` says that it is
 invalid, and `errors.add(:title, message: "is odd")` is a message of its own.
-`%{value}` in a `message:` is the attribute's value. There is no `errors.details`,
-`added?`, `of_kind?`, `where` or `to_hash`.
+`%{value}` in a `message:` is the attribute's value. Of Rails' other methods `errors.details`,
+`messages`, `added?`, `of_kind?`, `where`, `include?`, `delete`, `size`,
+`full_messages_for` and `to_hash` are not there.
 
 ### Custom validators
 
@@ -2521,7 +2526,7 @@ end
 
 | Rails' name | CyberTrain's class |
 | --- | --- |
-| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`, above all of these |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`, above the `ActiveRecord` names below except `UnknownAttributeError` |
 | `ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotSaved`, `RecordNotDestroyed`, `SoleRecordExceeded`, `StaleObjectError`, `DeleteRestrictionError`, `ReadonlyAttributeError`, `UnknownAttributeError` | the same name under `Cybertrain::` |
 | `ActiveRecord::StatementInvalid`, `AdapterError` | `Cybertrain::DB::Error` |
 | `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |

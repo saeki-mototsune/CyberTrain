@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: b85e3866a8100636602671c6f04329f8899063df901bf7f9da31e94ad204f054
+source_sha256: acb13a6162bc6dfc35e7b8df8e0c0716ced3c4841f9b264fa4f3bb7339c02a26
 ---
 # Modèles et base de données
 
@@ -292,7 +292,7 @@ Les deux superclasses fonctionnent, y compris côte à côte dans une même appl
 | Une clé étrangère ou un CHECK ajouté à une table existante, sur SQLite | refusé | la table est reconstruite |
 | Fichiers que gen écrit | aucun | une copie de chaque migration dans `gen/migrate`&nbsp;: ajoutez-la au commit avec le reste de `gen/` |
 
-Un programme qui contient des migrations de Rails est un peu plus gros. Le numéro entre crochets a le même effet que dans Rails sur deux différences entre versions&nbsp;: une migration `[4.2]` crée des `timestamps` qui peuvent être NULL, et une migration antérieure à `[7.1]` donne à un index long son ancien nom.
+Un programme qui contient des migrations de Rails est un peu plus gros. Le numéro entre crochets a le même effet que dans Rails sur les différences suivantes entre versions. Une migration `[4.2]` crée des `timestamps` qui peuvent être NULL, et des références sans index. Une migration antérieure à `[6.1]` donne à l’index d’une référence polymorphe son nom plus long, et une migration antérieure à `[7.1]` donne à un index long son ancien nom.
 
 Certaines options sont acceptées et ne font rien. `cybertrain db migrate` les liste une seule fois, après la dernière migration, chacune avec la première migration qui la contient&nbsp;:
 
@@ -303,9 +303,9 @@ Certaines options sont acceptées et ne font rien. `cybertrain db migrate` les l
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-Les autres sont le `limit:` d’un text ou d’un petit entier, la `precision:` d’un datetime (toujours 6), `collation:`, `comment:`, `unsigned:`, `on_update:` et `name:` d’une clé étrangère, `length:` d’un index et, dans une migration antérieure à `[7.1]`, une option que Rails ne connaît pas non plus. À partir de `[7.1]`, une option inconnue est une erreur, comme dans Rails.
+D’autres sont le `limit:` d’un text ou d’un petit entier, la `precision:` d’un datetime (toujours 6), `collation:`, `comment:`, `unsigned:`, `on_update:` et `name:` d’une clé étrangère, `length:` d’un index, `validate: false` et, dans une migration antérieure à `[7.1]`, une option que Rails ne connaît pas non plus. À partir de `[7.1]`, une option inconnue est une erreur, comme dans Rails.
 
-Ce qui changerait le sens arrête la migration avant sa première étape, avec un message qui dit quoi écrire&nbsp;:
+Ce qui changerait le sens arrête la migration avant sa première étape. Pour la plupart des types, des options et des extensions, le message dit quoi écrire&nbsp;; pour une méthode ou une classe qui n’existe pas, il peut n’en donner que le nom. Voici ce qu’il faut écrire&nbsp;:
 
 | Non disponible | Écrivez |
 | --- | --- |
@@ -320,18 +320,18 @@ Ce qui changerait le sens arrête la migration avant sa première étape, avec u
 | `select_value`, `select_rows` et tout ce qui lit des lignes | un seul `execute` qui fait le travail en SQL |
 | un modèle, un helper ou `Rails` | `execute` avec le SQL&nbsp;: `cybertrain db migrate` ne charge que les migrations |
 
-gen refuse un fichier, en indiquant la ligne, pour une classe sans version (`< ActiveRecord::Migration`), pour une version qu’il ne connaît pas et pour une classe dont le nom ne correspond pas à celui du fichier. Un fichier dont le nom ne commence pas par un nombre ne s’exécute pas, comme dans Rails&nbsp;; gen le signale par un avertissement.
+gen refuse un fichier, en indiquant la ligne, pour une classe sans version (`< ActiveRecord::Migration`), pour une version qu’il ne connaît pas et pour une classe dont le nom ne correspond pas à celui du fichier. Un fichier dont le nom ne commence pas par un nombre ne s’exécute pas, comme dans Rails&nbsp;; gen le signale par un avertissement. Un `change` à côté d’un `up` ou d’un `down` s’exécute à leur place, comme dans Rails&nbsp;; gen refuse le fichier quand il ne peut pas déterminer à quelle classe appartient ce `change`.
 
 Ce qui reste après une migration qui a échoué&nbsp;:
 
 | | Ce qui reste | Le `db migrate` suivant |
 | --- | --- | --- |
-| Avant la première étape&nbsp;: une option inconnue, une colonne absente | rien | la même erreur, tant que le fichier n’est pas modifié |
+| Avant la première étape&nbsp;: une option inconnue, un type absent, `change_column` sur une colonne absente | rien | la même erreur, tant que le fichier n’est pas modifié |
 | SQLite | rien&nbsp;: une migration est une seule transaction | la recommence |
 | SQLite, avec `disable_ddl_transaction!` | les étapes qui précèdent celle qui a échoué&nbsp;; le message en donne le nombre | s’arrête à la première étape déjà faite |
 | MySQL | les instructions qui précèdent celle qui a échoué, car MySQL valide chacune d’elles | la même chose |
 
-Dans les deux derniers cas, annulez à la main ce qui a été appliqué, ou donnez `if_not_exists: true` aux étapes, puis relancez.
+Dans les deux derniers cas, annulez à la main ce qui a été appliqué, ou donnez `if_not_exists: true` aux étapes, puis relancez. Un `execute` déjà exécuté s’exécute alors une seconde fois&nbsp;: retirez-le, ou écrivez-le de sorte qu’il puisse s’exécuter deux fois.
 
 Différences avec Rails&nbsp;:
 
@@ -1493,9 +1493,10 @@ validation le nomme, ou l’appelle dans un bloc ou une lambda. gen refuse un no
 `errors.add` prend le message, ou une clé du dictionnaire&nbsp;:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` dit que la
 valeur n’est pas valide, et `errors.add(:title, message: "is odd")` donne un
-message à vous. `%{value}` dans un `message:` est la valeur de l’attribut. Il
-n’y a pas d’`errors.details`, d’`added?`, d’`of_kind?`, de `where` ni de
-`to_hash`.
+message à vous. `%{value}` dans un `message:` est la valeur de l’attribut. Parmi
+les autres méthodes de Rails, `errors.details`, `messages`, `added?`,
+`of_kind?`, `where`, `include?`, `delete`, `size`, `full_messages_for` et
+`to_hash` n’existent pas.
 
 ### Validateurs personnalisés
 
@@ -2374,7 +2375,7 @@ end
 
 | Nom dans Rails | Classe de CyberTrain |
 | --- | --- |
-| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`, au-dessus de toutes celles-ci |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`, au-dessus des noms `ActiveRecord` ci-dessous, sauf `UnknownAttributeError` |
 | `ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotSaved`, `RecordNotDestroyed`, `SoleRecordExceeded`, `StaleObjectError`, `DeleteRestrictionError`, `ReadonlyAttributeError`, `UnknownAttributeError` | le même nom sous `Cybertrain::` |
 | `ActiveRecord::StatementInvalid`, `AdapterError` | `Cybertrain::DB::Error` |
 | `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |

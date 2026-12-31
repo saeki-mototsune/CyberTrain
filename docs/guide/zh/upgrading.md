@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 2e5fbb792c7cdf8bfd705b61a899d2e765daa9728adcfb8508c9bcf4b55bda03
+source_sha256: 73cf6529b0d736409b3f69bc4a0e8d9146a5c111e428d139414eb90cc3f17fe9
 ---
 # 升级
 
@@ -553,12 +553,13 @@ scope 与枚举：
 - **自己定义了 CyberTrain 现在已有的名称时，gen 会拒绝**，例如 `app/`、`config/`、`lib/` 或 `test/` 中，写在 `module ActiveRecord` 里的 `RecordNotFound = Cybertrain::RecordNotFound`。请删除它。
 - **gen 会拒绝在这里不会被抛出的异常的 Rails 名称**，例如 `app/`、`config/`、`lib/tasks/` 和 `db/migrate/` 中的 `ActiveRecord::QueryCanceled`。消息会说明应该 rescue 什么。以前只有 Spinel 给出警告。
 - **一些数据库错误有了自己的类**：`NotNullViolation`、`CheckViolation`、`ValueTooLong`、`ValueOutOfRange`、`StatementTimeout`（"database is locked"）和 `NotConnected`，都在 `Cybertrain::DB::` 之下。它们仍然是 `Cybertrain::DB::Error`，所以 `rescue`、`rescue_from` 和 `retry_on` 都能接住；`rescue_from(Cybertrain::DB::Error, exact: true)` 则不能。日志、失败的作业和错误报告中出现的是新名称：查找 `Cybertrain::DB::Error:` 的告警或搜索需要修改。
-- **`Cybertrain::DB::ConnectionLost` 也包括被拒绝的登录、不存在的数据库和错误的 URL**，所以针对它的 `retry_on` 也会重试这些情况。
+- **`Cybertrain::DB::ConnectionLost` 也包括被拒绝的登录、不存在的数据库、错误的 URL 和无法打开的 SQLite 文件**，所以针对它的 `retry_on` 也会重试这些情况。
 - **`MissingAttributeError` 和 `UnknownAttributeError` 是 `NoMethodError`**，与 Rails 相同。写在它们上方的 `rescue NoMethodError` 现在会先接住它们：请把它们写在前面。
 - **保存父记录尚未保存的记录**时，如果有 `autosave: false` 且外键不接受 NULL，会抛出 `Cybertrain::DB::NotNullViolation`（500），不再是 `RecordNotSaved`。
 - 给 `find` 传入不是数字的文本：`RecordNotFound` 的 `id` 是 nil，不是 0。
 - `Cybertrain::UnknownAttributeError.new` 接受记录和属性，`DeleteRestrictionError.new` 接受关联的名称。
-- `errors.add(:title, message: "...")` 会使用以前被忽略的消息。给不是方法的名称加上含有 `%{value}` 的消息，会抛出 `NoMethodError`。
+- `errors.add(:title, message: "...")` 和 `errors.add(:title, :blank, message: "...")` 会使用该消息。以前前者显示整个 Hash，后者忽略消息。给不是方法的名称加上含有 `%{value}` 的消息，会抛出 `NoMethodError`。
+- 赋给整数属性的 NaN 和 Infinity 变为 nil。
 
 表单对象：
 
@@ -571,7 +572,7 @@ scope 与枚举：
 
 <!-- list: points -->
 - 迁移按版本的数值排序，与 Rails 相同：`4` 排在 `20240101000000` 之前。以前按文本排序。
-- 同一列的两个键指向同一张表时，`Cybertrain::Migration::Base` 会拒绝 `remove_foreign_key`。请把该操作写在 `ActiveRecord::Migration[8.0]` 中。
+- 在 SQLite 上，同一列的两个键指向同一张表时，`Cybertrain::Migration::Base` 会拒绝 `remove_foreign_key`。请把该操作写在 `ActiveRecord::Migration[8.0]` 中。
 - 名称不以数字开头的 Rails 迁移文件不会运行。gen 会对此给出警告。
 
 ### 从 0.6.1：视图

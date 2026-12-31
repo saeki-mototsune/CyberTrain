@@ -109,18 +109,23 @@ module Cybertrain
         end
 
         def attribute(call)
-          type = Ast.positional(call)[1]
+          name, type = Ast.positional(call)
+          return "models.active_model" if Ast.literal(name).nil?
           return "models.active_model" if type && !TYPES.include?(Ast.literal(type))
 
           DeclarationForms.new(call, @index.options(call), {}).refused
         end
 
-        # The names written out, or a literal list of the same file.
+        # The names written out, or a literal list of the same file. A rule may
+        # take its names from a loop, on a line of its own.
         def names?(entry, call)
           Ast.positional(call).all? do |node|
             next list?(entry, node.expression) if node.is_a?(Prism::SplatNode)
 
-            !Ast.literal(node).nil? || (!ATTR.include?(call.name.to_s) && !node.is_a?(Prism::LocalVariableReadNode))
+            next true unless Ast.literal(node).nil?
+
+            !ATTR.include?(call.name.to_s) &&
+              (!node.is_a?(Prism::LocalVariableReadNode) || call.location.start_line_slice.strip.empty?)
           end
         end
 
