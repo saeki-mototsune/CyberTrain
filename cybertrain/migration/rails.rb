@@ -625,6 +625,116 @@ module ActiveRecord
       raise ArgumentError, message
     end
 
+    # What reads rows, always refused: the steps run after the migration's
+    # method has.
+    # @raise [ArgumentError] always
+    # @api public
+    def select_value(*sql)
+      refuse_reading__rails("select_value")
+      ""
+    end
+
+    # (see #select_value)
+    # @api public
+    def select_values(*sql)
+      refuse_reading__rails("select_values")
+      [""]
+    end
+
+    # (see #select_value)
+    # @api public
+    def select_one(*sql)
+      refuse_reading__rails("select_one")
+      { "" => "" }
+    end
+
+    # (see #select_value)
+    # @api public
+    def select_all(*sql)
+      refuse_reading__rails("select_all")
+      [{ "" => "" }]
+    end
+
+    # (see #select_value)
+    # @api public
+    def select_rows(*sql)
+      refuse_reading__rails("select_rows")
+      [[""]]
+    end
+
+    # (see #select_value)
+    # @api public
+    def exec_query(*sql)
+      refuse_reading__rails("exec_query")
+      [{ "" => "" }]
+    end
+
+    # @api private
+    def refuse_reading__rails(step)
+      refuse_step__rails(step, "the steps run after the migration has been read, so it sees no rows; write one " \
+                               "execute that does the work in SQL")
+    end
+
+    # @api private
+    def refuse_step__rails(step, way)
+      message = "#{step}: #{way}"
+      raise ArgumentError, message
+    end
+
+    # Steps of Rails, and of its adapters and gems, that there are not here:
+    # each is refused with what to write.
+    # @raise [ArgumentError] always
+    # @api public
+    def add_unique_constraint(*args) = refuse_step__rails("add_unique_constraint", "write add_index with unique: true")
+
+    # (see #add_unique_constraint)
+    # @api public
+    def remove_unique_constraint(*args) = refuse_step__rails("remove_unique_constraint", "write remove_index")
+
+    # (see #add_unique_constraint)
+    # @api public
+    def add_exclusion_constraint(*args)
+      refuse_step__rails("add_exclusion_constraint", "an exclusion constraint is PostgreSQL's; " \
+                                                     "check for it in the model")
+    end
+
+    # (see #add_unique_constraint)
+    # @api public
+    def remove_exclusion_constraint(*args)
+      refuse_step__rails("remove_exclusion_constraint", "an exclusion constraint is PostgreSQL's; remove the line")
+    end
+
+    # (see #add_unique_constraint)
+    # @api public
+    def create_enum(*args)
+      refuse_step__rails("create_enum", "an enum type is PostgreSQL's; " \
+                                        "write the column as t.string, with an enum in the model")
+    end
+
+    # (see #add_unique_constraint)
+    # @api public
+    def drop_enum(*args) = refuse_step__rails("drop_enum", "an enum type is PostgreSQL's; remove the line")
+
+    # (see #add_unique_constraint)
+    # @api public
+    def create_trigger(*args) = refuse_step__rails("create_trigger", "write the CREATE TRIGGER statement (execute)")
+
+    # (see #add_unique_constraint)
+    # @api public
+    def drop_trigger(*args) = refuse_step__rails("drop_trigger", "write the DROP TRIGGER statement (execute)")
+
+    # (see #add_unique_constraint)
+    # @api public
+    def change_column_comment(*args)
+      refuse_step__rails("change_column_comment", "no comment is kept here; remove the line")
+    end
+
+    # (see #add_unique_constraint)
+    # @api public
+    def change_table_comment(*args)
+      refuse_step__rails("change_table_comment", "no comment is kept here; remove the line")
+    end
+
     # A statement, run where it is written among the steps; see
     # {Cybertrain::Migration::Base#execute}. Not undone.
     # @return [nil]

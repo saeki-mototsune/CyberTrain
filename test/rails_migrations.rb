@@ -288,6 +288,15 @@ class Refused < ActiveRecord::Migration
     when "condition" then change_table(:books) { |t| t.string :x, if_not_exists: true; t.index :x, if_not_exists: true }
     when "create" then create_table(:x) { |t| t.remove :a }
     when "twice" then create_table(:x) { |t| t.string :a, :a }
+    when "macaddr" then change_table(:books) { |t| t.macaddr :x }
+    when "range" then create_table(:x) { |t| t.int4range :a, null: false }
+    when "select_value" then connection.select_value("SELECT count(*) FROM books")
+    when "select_rows" then select_rows("SELECT id FROM books").each { |row| puts row[0] }
+    when "unique" then add_unique_constraint :books, [:copies], name: "one"
+    when "exclusion" then add_exclusion_constraint :books, "id WITH =", using: :gist
+    when "trigger" then create_trigger :books_after_insert, on: :books
+    when "enum" then create_enum :state, ["draft", "out"]
+    when "comment" then change_column_comment :books, :copies, from: "a", to: "b"
     when "blind"
       execute "CREATE INDEX by_copies ON books(copies)"
       add_index :books, :copies, if_not_exists: true
@@ -297,7 +306,8 @@ end
 
 test "what a step cannot do is refused before the first one runs" do
   ["option", "array", "type", "uuid", "using", "extension", "index", "rename_index", "key", "condition", "create",
-   "twice", "blind"].each do |what|
+   "twice", "macaddr", "range", "select_value", "select_rows", "unique", "exclusion", "trigger", "enum", "comment",
+   "blind"].each do |what|
     connection = Cybertrain::DB::Connection.new(":memory:")
     migrator = Cybertrain::DB::Migrator.new(connection)
     migrator.quiet!

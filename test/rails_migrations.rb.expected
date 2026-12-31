@@ -106,6 +106,15 @@ migration 3 stopped before its first step, so this run applied nothing of it: re
 migration 3 stopped before its first step, so this run applied nothing of it: t.index takes no if_exists: or if_not_exists:; write the step outside the block, with the table's name
 migration 3 stopped before its first step, so this run applied nothing of it: t.remove is for change_table, not create_table
 migration 3 stopped before its first step, so this run applied nothing of it: create_table x: the column a is declared twice
+migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: there is no column type macaddr; write t.string
+migration 3 stopped before its first step, so this run applied nothing of it: t.int4range a: there is no column type int4range; write a column for each end
+migration 3 stopped before its first step, so this run applied nothing of it: select_value: the steps run after the migration has been read, so it sees no rows; write one execute that does the work in SQL
+migration 3 stopped before its first step, so this run applied nothing of it: select_rows: the steps run after the migration has been read, so it sees no rows; write one execute that does the work in SQL
+migration 3 stopped before its first step, so this run applied nothing of it: add_unique_constraint: write add_index with unique: true
+migration 3 stopped before its first step, so this run applied nothing of it: add_exclusion_constraint: an exclusion constraint is PostgreSQL's; check for it in the model
+migration 3 stopped before its first step, so this run applied nothing of it: create_trigger: write the CREATE TRIGGER statement (execute)
+migration 3 stopped before its first step, so this run applied nothing of it: create_enum: an enum type is PostgreSQL's; write the column as t.string, with an enum in the model
+migration 3 stopped before its first step, so this run applied nothing of it: change_column_comment: no comment is kept here; remove the line
 migration 3 stopped before its first step, so this run applied nothing of it: add_index with a condition on books: an execute above it may have changed the schema, and none has run yet; ask before the execute, or put the steps after it in a migration of their own
 ok   what a step cannot do is refused before the first one runs
 == 1 CreatePeople: migrating
@@ -210,4 +219,4 @@ ok   every option without an effect is said once, after the last migration
 SQLite cannot add a foreign key to an existing table; declare it in create_table (or use add_reference, which adds it with the column), or write the migration as an ActiveRecord::Migration[8.0], which rebuilds the table
 rebuilding books would drop a CHECK constraint: rewrite the migration with execute, or for a CHECK with a name as an ActiveRecord::Migration[8.0]
 ok   a migration of CyberTrain does what it does in a program without Rails' migrations
-25 tests, 131 assertions, 0 failures
+25 tests, 158 assertions, 0 failures

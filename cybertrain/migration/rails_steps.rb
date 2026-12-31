@@ -19,11 +19,20 @@ module Cybertrain
         date: :date, binary: :binary, blob: :binary, json: :json, jsonb: :json,
         exact_decimal: :exact_decimal
       }.freeze
+      ENDS = "a column for each end"
+      NUMBERS = "t.float for each number"
       # What to write for the types of other databases.
       OTHER_TYPES = {
         uuid: "t.string with limit: 36", inet: "t.string", cidr: "t.string", citext: "t.string",
         hstore: "t.json", tsvector: "a virtual table for the search (execute)", vector: "t.binary or t.json",
-        time: "t.string or t.integer", virtual: "the expression in the model"
+        time: "t.string or t.integer", virtual: "the expression in the model",
+        macaddr: "t.string", ltree: "t.string", enum: "t.string", bit: "t.integer", bit_varying: "t.binary",
+        interval: "t.integer", money: "t.decimal", oid: "t.bigint", xml: "t.text",
+        int4range: ENDS, int8range: ENDS, numrange: ENDS, daterange: ENDS, tsrange: ENDS, tstzrange: ENDS,
+        point: NUMBERS, line: NUMBERS, lseg: NUMBERS, box: NUMBERS, path: "t.json", polygon: "t.json", circle: NUMBERS,
+        serial: "t.integer", bigserial: "t.bigint", unsigned_integer: "t.integer", unsigned_bigint: "t.bigint",
+        tinyint: "t.integer, or t.boolean", tinytext: "t.text", mediumtext: "t.text", longtext: "t.text",
+        tinyblob: "t.binary", mediumblob: "t.binary", longblob: "t.binary"
       }.freeze
       PLAIN_IDS = [:primary_key, :integer, :bigint, :serial, :bigserial].freeze
       # Rails' longest derived index name, in bytes.
