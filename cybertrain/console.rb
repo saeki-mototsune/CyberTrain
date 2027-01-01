@@ -277,12 +277,6 @@ module Cybertrain
     # binds a name for later lines, as a template's `<% x = ... %>` does.
     def self.evaluate(text, lineno, interp, env)
       node = Template::Parser.parse_statement(text, "console", lineno, constants: true)
-      case node
-      when Template::AssignNode
-        value = interp.eval_expr(Template::Compile.convert_node(node.expr), env)
-        env[node.var_name] = value
-        return value
-      end
       interp.eval_expr(Template::Compile.convert_node(node), env)
     end
 

@@ -123,7 +123,8 @@ module Cybertrain
           case node
           when T::OutputNode, T::StatementNode then read(node.expr)
           when T::NotNode then @loads.there(read(node.expr))
-          when T::AssignNode then @scope.names[node.var_name] = read(node.expr)
+          when T::AssignNode then @scope.names[node.var_name.delete_prefix("@")] = read(node.expr)
+          when T::LocalDefault then @scope.names[node.var_name] ||= read(node.expr)
           when T::IVar then @loads.touch(@scope.names[node.name])
           when T::LVar then bare(node, [], {})
           when T::NilLit then NONE
@@ -162,6 +163,16 @@ module Cybertrain
           when T::UnaryOp then read(node.operand) && nil
           when T::DynamicSym then read(node.sym_text) && nil
           when T::Splat, T::DoubleSplat then read(node.splat_expr) && nil
+          when T::StoreNode then [node.store_target, node.expr].each { |part| read(part) } && nil
+          when T::MultiAssign
+            read(node.expr)
+            assign(node.target_nodes, nil)
+          when T::JumpNode then read(node.expr) && nil
+          when T::RescueNode then @loads.join(read(node.expr), read(node.rescue_expr))
+          when T::WhileNode
+            condition = @loads.asked_by { read(node.cond) }
+            @loads.under(condition) { body(node.body_nodes) } && nil
+          when T::ForNode then for_each(node)
           when T::LambdaNode then bound(node.params.to_h { |name| [name, nil] }) { read(node.lambda_body) } && nil
           end
         end
@@ -253,6 +264,27 @@ module Cybertrain
           else
             bound(node.vars.to_h { |name| [name, nil] }) { body(node.body_nodes) }
           end
+          nil
+        end
+
+        # `for x in list`, whose variable lives on.
+        def for_each(node)
+          list = read(node.iter_expr)
+          unless list.is_a?(List)
+            assign(node.target_nodes, nil)
+            return body(node.body_nodes) && nil
+          end
+          @loads.each(@loads.rows(list, "each", line(node.iter_expr))) do |item|
+            assign(node.target_nodes, item)
+            body(node.body_nodes)
+          end
+          nil
+        end
+
+        # A single target has the item, and none of several is known.
+        def assign(targets, item)
+          names = TemplateUses.targets(targets)
+          names.each { |name| @scope.names[name.delete_prefix("@")] = names.size == 1 ? item : nil }
           nil
         end
 

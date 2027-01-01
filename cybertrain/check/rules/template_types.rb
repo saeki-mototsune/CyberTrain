@@ -58,7 +58,7 @@ module Cybertrain
 
             case value
             when T::Call then value.recv ? call(value) : render(value)
-            when T::EachNode then each(value)
+            when T::EachNode, T::ForNode then each(value)
             end
             value.instance_variables.each { |name| walk(value.instance_variable_get(name)) }
           end

@@ -408,6 +408,7 @@ module Cybertrain
       # --- calls --------------------------------------------------------------
 
       def parse_call(recv, name, safe, src_at)
+        line = @line
         list = ItemList.new
         t = peek
         command = false
@@ -421,18 +422,18 @@ module Cybertrain
           @index_at = t.tok_at if index
           parse_command_items(list, name)
         end
-        call = call_node(recv, name, list, safe, src_at)
+        call = call_node(recv, name, list, safe, line, src_at)
         mark_index(call, list) if index
         call.call_block = list.list_block
         return call unless block_ahead?(peek) && !(command && op_token?(peek, "{"))
 
         error("two blocks in '#{@src}'") unless list.list_block.nil?
-        call.call_block = parse_block
+        call.call_block = parse_block(name, BLOCK_SCOPE)
         call
       end
 
       # A pair whose key is no text goes in as `**{ key => value }`.
-      def call_node(recv, name, list, safe, src_at)
+      def call_node(recv, name, list, safe, line, src_at)
         names = Array.new(0) { "" }
         values = Node.list
         i = 0
@@ -441,14 +442,14 @@ module Cybertrain
             single = ItemList.new
             single.add_pair(list.pair_keys[i], "", "node", list.pair_values[i], list.pair_ats[i])
             names << "**"
-            values << DoubleSplat.new(single.to_hash_lit(list.pair_ats[i]), @line, list.pair_ats[i])
+            values << DoubleSplat.new(single.to_hash_lit(list.pair_ats[i]), line, list.pair_ats[i])
           else
             names << list.pair_names[i]
             values << list.pair_values[i]
           end
           i += 1
         end
-        Call.new(recv, name, list.list_items, names, values, safe, @line, list.pair_ats, src_at)
+        Call.new(recv, name, list.list_items, names, values, safe, line, list.pair_ats, src_at)
       end
 
       # `post [0]` and no more: Call#index_call.
@@ -466,7 +467,7 @@ module Cybertrain
       # the call, Ruby refuses a second one.
       def parse_command_items(list, name)
         saved = @within
-        @within = saved | NO_DO
+        @within = (saved | NO_DO) & ~STATEMENT
         loop do
           parse_item(list)
           break unless op_token?(peek, ",")
@@ -483,9 +484,11 @@ module Cybertrain
 
       # --- blocks -------------------------------------------------------------
 
-      # `{ |a, b| expr }` or `do |a, b| expr end`, from its opening word on.
-      def parse_block
-        braces = op_token?(advance, "{")
+      # `{ |a, b| ... }` or `do |a, b| ... end`, from its opening word on. Of a
+      # block that ends in another tag body_nodes are the statements, else
+      # brace_expr is their value. word: what the block is given to.
+      def parse_block(word, scope)
+        opener = advance
         names = Array.new(0) { "" }
         list = ParamList.new
         empty = accept_op("||")
@@ -495,19 +498,23 @@ module Cybertrain
           parse_params(names, list, "|")
           expect_op("|")
         end
-        body = finish_block(names, braces)
-        block = BlockNode.new(names, true, body, @line)
-        block.param_list = list
-        block
+        finish_block(names, list, opener, word, scope)
       end
 
       # The statements of a block up to its `}` or `end`; adds the implicit
       # parameters they use to names.
-      def finish_block(names, braces)
-        body = parse_body
-        braces ? expect_op("}") : expect_word("end")
+      def finish_block(names, list, opener, word, scope)
+        before = @ends
+        # `<%= f do |x| %>`: the one place where an output tag may end early.
+        advance if peek.tok_kind == :close
+        nodes = parse_scope(scope)
+        op_token?(opener, "{") ? close_braces(opener, word) : close_word(opener, word, false)
         @names.close_block.each { |name| names << name }
-        body
+        spans = @ends != before
+        block = BlockNode.new(names, !spans, spans ? NilLit.new : value_of(nodes), opener.tok_line)
+        nodes.each { |node| block.body_nodes << node } if spans
+        block.param_list = list
+        block
       end
 
       # The parameters before close: `a, (b, c), *d, e = 1; f`
@@ -583,7 +590,7 @@ module Cybertrain
           names << slot
           given = SymLit.new(t.tok_text, t.tok_at)
           item = LVar.new(slot, @line, t.tok_at, true)
-          return passed_block(names, call_node(item, t.tok_text, ItemList.new, false, t.tok_at), given)
+          return passed_block(names, call_node(item, t.tok_text, ItemList.new, false, @line, t.tok_at), given)
         elsif word?(t, "method") && glued_paren?(token_at(@pos + 1)) && token_at(@pos + 2).tok_kind == :sym
           advance
           advance
@@ -593,7 +600,7 @@ module Cybertrain
           list = ItemList.new
           list.list_items << LVar.new(slot, @line, t.tok_at, true)
           given = SymLit.new(t.tok_text, t.tok_at)
-          return passed_block(names, call_node(nil, t.tok_text, list, false, t.tok_at), given)
+          return passed_block(names, call_node(nil, t.tok_text, list, false, @line, t.tok_at), given)
         end
         given = parse_arg
         rest = "#{slot}*"
@@ -622,16 +629,19 @@ module Cybertrain
         else
           parse_params(names, list, "{")
         end
-        braces = op_token?(peek, "{")
-        braces ? advance : expect_word("do")
-        body = finish_block(names, braces)
-        LambdaNode.new(names, list, body, true, @line, t.tok_at)
+        unexpected(peek) unless op_token?(peek, "{") || word?(peek, "do")
+        lambda_node(finish_block(names, list, advance, "lambda", BLOCK_SCOPE), true, t)
       end
 
       # `lambda { |x| expr }` and `proc do |x| expr end`
       def parse_lambda_call(word, t)
-        block = parse_block
-        LambdaNode.new(block.params, block.param_list, block.brace_expr, word == "lambda", @line, t.tok_at)
+        strict = word == "lambda"
+        lambda_node(parse_block(word, strict ? BLOCK_SCOPE : PROC_SCOPE), strict, t)
+      end
+
+      def lambda_node(block, strict, t)
+        body = block.brace ? block.brace_expr : value_of(block.body_nodes)
+        LambdaNode.new(block.params, block.param_list, body, strict, t.tok_line, t.tok_at)
       end
     end
   end

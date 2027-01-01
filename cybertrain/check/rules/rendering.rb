@@ -106,14 +106,16 @@ module Cybertrain
           # --- strict locals ----------------------------------------------------
 
           def locals(site, keys)
-            strict = keys.to_h { |key| [key, @sites.template(key).strict_locals] }
+            strict = keys.to_h { |key| [key, @sites.template(key).strict] }
             return if strict.empty? || strict.value?(nil)
             return @findings.leave_unjudged unless site.locals_read
 
             given = site.locals.keys + [site.as].compact
             counter = "#{site.as}_counter"
-            given << counter if site.as && strict.each_value.all? { |names| names.include?(counter) }
-            wrong = strict.map { |key, names| [key, names - given, given - names, names] }
+            given << counter if site.as && strict.each_value.all? { |one| one.takes?(counter) }
+            wrong = strict.map do |key, one|
+              [key, one.strict_required - given, given.reject { |name| one.takes?(name) }, one]
+            end
             return if wrong.all? { |_, missing, unknown,| missing.empty? && unknown.empty? }
             return @findings.leave_unjudged if wrong.any? { |_, missing, unknown,| missing.empty? && unknown.empty? }
 
@@ -131,7 +133,7 @@ module Cybertrain
             if close && (span = local_span(site, unknown.first))
               fixes << Fix.replace("rename the local #{unknown.first} to #{close}", span, close)
             end
-            fixes << Fix.hint("give it exactly #{declared.empty? ? "no locals" : list(declared)}, " \
+            fixes << Fix.hint("give it #{wanted(declared)}, " \
                               "or change the locals: comment of #{@sites.template(key).file}")
             @findings.add("template-strict-locals", local_span(site, unknown.first) || name_span(site),
                           "partial #{partial} #{parts.join(" and ")}",
@@ -139,6 +141,16 @@ module Cybertrain
           end
 
           def list(names) = names.join(", ")
+
+          def wanted(strict)
+            required = strict.strict_required
+            free = strict.strict_names - required
+            exact = "exactly #{required.empty? ? "no locals" : list(required)}"
+            return exact if free.empty? && strict.strict_rest.empty?
+            return "#{required.empty? ? "what it takes" : list(required)}, and others as you like" if free.empty?
+
+            "#{required.empty? ? "no others than" : "#{list(required)}, and if you like"} #{list(free)}"
+          end
 
           # Where a local's name stands in the call, nil when it is not found.
           def local_span(site, name)

@@ -218,6 +218,8 @@ module Cybertrain
           javascript_importmap_tags(args.empty? ? "application" : text_arg(args, 0, name))
         when "flash" then flash_messages
         when "params" then params
+        # Where no locals were given.
+        when "local_assigns" then Cast.empty_hash
         when "request_path" then request_path
         when "url_for"
           options = Cybertrain::Gen.keywords__routes(kwargs)
@@ -522,27 +524,44 @@ module Cybertrain
         I18n.t("datetime.distance_in_words.#{key}", { count: n })
       end
 
-      # Checks the locals a partial is given against its `<%# locals: (...) %>`
-      # comment. Shared with Controller#render(partial:).
-      def self.check_locals(template, given)
+      # Checks the locals that scope holds for a template, `given`, against its
+      # `<%# locals: (...) %>` comment, moves those its `**options` takes there,
+      # and sets `local_assigns` where the template reads it. Shared with
+      # Controller#render(partial:).
+      def self.settle_locals(template, given, scope)
+        scope["local_assigns"] = assigns_of(given, scope) if template.reads_assigns?
         return nil unless template.strict_locals?
 
         # while loops: a block here allocated a Proc and its closure cells
         # on every partial render.
-        locals = template.locals
+        strict = template.strict
+        required = strict.strict_required
         i = 0
-        while i < locals.size
-          name = locals[i]
+        while i < required.size
+          name = required[i]
           raise ArgumentError, "missing local '#{name}' for #{template.name}" unless given.include?(name)
           i += 1
         end
+        rest = strict.strict_rest
+        others = Cast.empty_hash
         i = 0
         while i < given.size
           name = given[i]
-          raise ArgumentError, "unknown local '#{name}' for #{template.name}" unless locals.include?(name)
           i += 1
+          next if strict.strict_names.include?(name)
+          raise ArgumentError, "unknown local '#{name}' for #{template.name}" if rest.empty?
+
+          others[name] = scope[name]
+          scope.delete(name)
         end
+        scope[rest] = others unless rest.empty?
         nil
+      end
+
+      def self.assigns_of(given, scope)
+        out = Cast.empty_hash
+        given.each { |name| out[name] = scope[name] }
+        out
       end
 
       # The current flash messages as a Hash ("notice" => "Saved"), so that
@@ -1441,28 +1460,31 @@ module Cybertrain
         out = +""
         no_locals = Cast.empty_hash
         base = partial_env(env)
-        case value
-        when Cybertrain::Model
-          key = record_partial_local(value)
-          # One object: no counter, as in Rails.
-          html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, base)
-          out << html.to_s
-        when Array
-          i = 0
-          while i < value.size
-            record = value[i]
-            case record
-            when Cybertrain::Model
-              key = record_partial_local(record)
-              # One item at a time: the records may be of different models.
-              html = render_item(record_partial(record, key), key, record, i, no_locals, interp, base)
-              out << html.to_s
-            else record_expected!(record)
+        begin
+          case value
+          when Cybertrain::Model
+            key = record_partial_local(value)
+            # One object: no counter, as in Rails.
+            html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, base)
+            out << html.to_s
+          when Array
+            i = 0
+            while i < value.size
+              record = value[i]
+              case record
+              when Cybertrain::Model
+                key = record_partial_local(record)
+                # One item at a time: the records may be of different models.
+                html = render_item(record_partial(record, key), key, record, i, no_locals, interp, base)
+                out << html.to_s
+              else record_expected!(record)
+              end
+              i += 1
             end
-            i += 1
           end
+        ensure
+          interp.share_view_state(base, env)
         end
-        interp.share_view_state(base, env)
         SafeString.of(out)
       end
 
@@ -1493,14 +1515,17 @@ module Cybertrain
       def render_items(name, as_name, items, locals, spacer, interp, env)
         out = +""
         base = partial_env(env)
-        i = 0
-        while i < items.size
-          out << spacer if i > 0
-          html = render_item(name, as_name, items[i], i, locals, interp, base)
-          out << html.to_s
-          i += 1
+        begin
+          i = 0
+          while i < items.size
+            out << spacer if i > 0
+            html = render_item(name, as_name, items[i], i, locals, interp, base)
+            out << html.to_s
+            i += 1
+          end
+        ensure
+          interp.share_view_state(base, env)
         end
-        interp.share_view_state(base, env)
         SafeString.of(out)
       end
 
@@ -1520,7 +1545,7 @@ module Cybertrain
         end
         names << as_name unless names.include?(as_name)
         scope[as_name] = item
-        if index >= 0 && (!template.strict_locals? || template.locals.include?(counter))
+        if index >= 0 && template.strict.takes?(counter)
           names << counter unless names.include?(counter)
           scope[counter] = index
         end
@@ -1543,22 +1568,20 @@ module Cybertrain
       # the locals it is given too (`names`); env: where what it leaves for
       # the rest of the view goes.
       def render_partial_scope(template, names, interp, scope, env)
-        Helpers.check_locals(template, names)
+        Helpers.settle_locals(template, names, scope)
         html = ""
-        if @components.empty?
+        inner = !@components.empty?
+        # A partial rendered from a component's template is not the
+        # component's: a base Component (no view methods) on top of the
+        # stack keeps the component's methods out of its names.
+        component_push(Component.new) if inner
+        begin
           html = interp.render(template, scope)
-        else
-          # A partial rendered from a component's template is not the
-          # component's: a base Component (no view methods) on top of the
-          # stack keeps the component's methods out of its names.
-          component_push(Component.new)
-          begin
-            html = interp.render(template, scope)
-          ensure
-            component_pop
-          end
+        ensure
+          component_pop if inner
+          # Also of a partial that raised, as a template may rescue it.
+          interp.share_view_state(scope, env)
         end
-        interp.share_view_state(scope, env)
         SafeString.of(html)
       end
 
@@ -1589,6 +1612,7 @@ module Cybertrain
           piece = to_html(arg(args, 1, "content_for"))
         else
           piece = interp.capture(block, env)
+          return "" if interp.left_block?
         end
         before = env[key]
         env[key] = SafeString.of(before.nil? ? piece : "#{FormBuilder.value_text(before)}#{piece}")

@@ -202,7 +202,7 @@ module Cybertrain
       def self.next_token(lexer)
         lexer.next_token
       rescue Cybertrain::Template::SyntaxError
-        Template::ExprToken.new(:eof, "", false, 0, 0, "", false)
+        Template::ExprToken.new(:eof, "", false, 0, 0, "", false, 0, "")
       end
 
       # Scans the "#{...}" interpolations of a literal's `text` as code.

@@ -17,8 +17,8 @@ module Cybertrain
         ITEM = %w[first last find detect min max min_by max_by].freeze
         SAME = %w[to_a reverse sort uniq take drop select filter reject sort_by].freeze
         TRUTH = %w[empty? any? all? none? include?].freeze
-        ITEM_BLOCKS = %w[each each_with_index map collect select filter reject find detect any? all? none? count sum
-                         sort_by min_by max_by group_by].freeze
+        ITEM_BLOCKS = %w[each each_with_index reverse_each find_each map collect select filter reject find detect any?
+                         all? none? count sum sort_by min_by max_by group_by].freeze
         ERRORS = { "any?" => :bool, "empty?" => :bool, "count" => :integer, "size" => :integer }.freeze
         PAGE = { "number" => :integer, "per" => :integer, "row_offset" => :integer, "next?" => :bool, "prev?" => :bool,
                  "next_number" => :integer, "prev_number" => :integer }.freeze
@@ -56,11 +56,14 @@ module Cybertrain
           when T::TrueLit, T::FalseLit, T::NotNode then plain(:bool)
           when T::HashLit then plain(:hash)
           when T::ArrayLit then Types.array(Types.join(node.items.map { |item| type_of(item, key) }))
-          when T::IVar then name(node.name, key)
+          when T::IVar then set_in_template?(node.name) ? UNKNOWN : name(node.name, key)
           when T::LVar then bare(node, key)
           when T::Ternary then Types.join([type_of(node.then_expr, key), type_of(node.else_expr, key)])
           when T::CaseExpr then Types.join([*node.when_exprs, node.else_expr].map { |each| type_of(each, key) })
-          when T::AssignNode then type_of(node.expr, key)
+          when T::AssignNode, T::MultiAssign, T::OutputNode, T::StatementNode then type_of(node.expr, key)
+          when T::StoreNode then node.store_op.empty? ? type_of(node.expr, key) : UNKNOWN
+          when T::RescueNode then Types.join([type_of(node.expr, key), type_of(node.rescue_expr, key)])
+          when T::TextNode then plain(:string)
           when T::Seq then type_of(node.statements.last, key)
           when T::DynamicSym then plain(:symbol)
           when T::DefinedNode then Types.maybe(plain(:string))
@@ -99,6 +102,22 @@ module Cybertrain
         private
 
         def plain(kind) = Types.plain(kind)
+
+        # Whether some template assigns the instance variable: what is rendered
+        # when says which value it has then.
+        def set_in_template?(name)
+          @set_in_templates ||= @sites.keys.filter_map { |key| @sites.uses(key)&.given }
+                                      .reduce(Set.new, :|).select { |given| given.start_with?("@") }.to_set
+          @set_in_templates.include?("@#{name}")
+        end
+
+        # Whether a `next` or `break` may give a block, or its call, a value.
+        def jumps?(value)
+          return value.any? { |item| jumps?(item) } if value.is_a?(Array)
+          return false unless value.is_a?(T::Node)
+
+          value.is_a?(T::JumpNode) || value.instance_variables.any? { |name| jumps?(value.instance_variable_get(name)) }
+        end
 
         # --- where a name comes from ----------------------------------------------------
 
@@ -295,6 +314,11 @@ module Cybertrain
           return component_method(node.name, component) if component&.view_methods&.include?(node.name)
           return plain(node.name.to_sym) if BUILDERS.include?(node.name)
 
+          strict = @sites.template(key).strict
+          # What a `locals:` comment does not ask for may come from either side.
+          return plain(:hash) if strict && strict.strict_rest == node.name
+          return UNKNOWN if strict&.strict_names.to_a.include?(node.name) && !strict.strict_required.include?(node.name)
+
           case @app.template_lookup.local?(key, node.name)
           when true then name(node.name, key)
           when nil then UNKNOWN
@@ -323,6 +347,7 @@ module Cybertrain
         # --- calls ----------------------------------------------------------------------------
 
         def call(node, key)
+          return UNKNOWN if node.call_block && jumps?(node.call_block)
           return bare_call(node, key) if node.recv.nil?
 
           on = type_of(node.recv, key)
@@ -472,6 +497,7 @@ module Cybertrain
 
           case value
           when T::AssignNode then (given.values[value.var_name] ||= []) << value.expr
+          when T::MultiAssign, T::ForNode then given.unread.merge(TemplateUses.targets(value.target_nodes))
           when T::EachNode
             if value.param_list.simple?
               value.vars.each_with_index { |name, at| (given.loops[name] ||= []) << [value, at] }

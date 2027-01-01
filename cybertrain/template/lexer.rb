@@ -163,49 +163,20 @@ module Cybertrain
         n
       end
 
-      # Rails 7.1 strict locals: a `<%# locals: (post:, title:) %>` comment on
-      # line 1 declares the only locals a partial accepts.
-      def self.strict_locals?(tokens)
-        !locals_comment(tokens).empty?
-      end
+      LOCALS = "locals:"
 
-      def self.strict_locals(tokens, name)
-        names = Array.new(0) { "" }
-        comment = locals_comment(tokens)
-        return names if comment.empty?
+      # Rails' strict locals: whether a `<%# locals: (post:, title:) %>` comment
+      # says which locals a partial takes (Parser.strict_locals reads it).
+      def self.strict_locals?(tokens) = locals_comment_index(tokens) >= 0
 
-        src_at = locals_comment_at(tokens)
-        spec = comment[7, comment.length - 7].strip
-        unless spec.start_with?("(") && spec.end_with?(")")
-          raise SyntaxError.new("#{name}:1: bad strict locals comment (expected locals: (name:, ...))", src_at)
-        end
-        inner = spec[1, spec.length - 2].strip
-        return names if inner.empty?
+      # Which token is that comment, -1 without one.
+      def self.locals_comment_index(tokens)
+        i = 0
+        while i < tokens.size
+          t = tokens[i]
+          return i if t.kind == :comment && t.tag_text.start_with?(LOCALS)
 
-        inner.split(",").each do |entry|
-          e = entry.strip
-          unless e.end_with?(":") && identifier?(e[0, e.length - 1])
-            raise SyntaxError.new("#{name}:1: bad strict locals entry '#{e}' (expected name:)", src_at)
-          end
-          names << e[0, e.length - 1]
-        end
-        names
-      end
-
-      # The text of the line-1 "locals:" comment, or "" when there is none.
-      def self.locals_comment(tokens)
-        tokens.each do |t|
-          return "" if t.line > 1
-          return t.tag_text if t.kind == :comment && t.tag_text.start_with?("locals:")
-        end
-        ""
-      end
-
-      # Where that comment's text starts, -1 when there is none.
-      def self.locals_comment_at(tokens)
-        tokens.each do |t|
-          return -1 if t.line > 1
-          return t.src_at if t.kind == :comment && t.tag_text.start_with?("locals:")
+          i += 1
         end
         -1
       end

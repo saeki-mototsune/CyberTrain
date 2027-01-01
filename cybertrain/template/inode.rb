@@ -15,7 +15,8 @@
 #   K_TEXT         istr (the text)
 #   K_OUT(_RAW)    ia (expression)
 #   K_STMT         ia (expression, value discarded)
-#   K_ASSIGN       istr (local name), ia (expression); a statement, or a value in an expression
+#   K_ASSIGN       istr (the local's name, or an instance variable's with its "@"), ia (expression); a statement,
+#                  or a value in an expression
 #   K_IF/K_UNLESS  ia (condition), ikids (then), ikids2 (else; an elsif is a nested K_IF)
 #   K_CASE         ia (subject, LEAF for `case` alone), ikids (the branches, two slots each: a K_ARRAY whose ikids
 #                  are the `when` values, then a K_BODY whose ikids are the branch's body),
@@ -29,11 +30,9 @@
 #                  ikids (positional args), ipairs/ikids2 (keyword names/values), iint (1 = &.),
 #                  ib (the K_BLOCK of `name { |x| ... }` / `do |x| ... end`, or a K_BLOCK_PASS, else LEAF)
 #   K_BLOCK        inames (block params), ipairs (locals assigned in the body, as K_EACH),
-#                  ikids (what Interpreter#capture renders: the body of a do block, or one
-#                  K_VALUE_OUT of a { } block's expression), ic (the expression that is the block's
-#                  value: a { } block's, or a do block's last statement; LEAF when that last
-#                  statement is not an expression), ikids2 (a do block's statements before
-#                  that last one, run first when the value is wanted), iint (1 = { })
+#                  ikids (what Interpreter#capture renders: the body, its last statement as
+#                  K_VALUE_OUT), ic (what gives the block's value: that last statement itself),
+#                  ikids2 (the statements before it)
 #   K_STR/INT/FLOAT/SYM   istr / iint / iflt / isym
 #   K_IVAR/K_LVAR  istr (the name; an instance variable's with its "@") ; K_LVAR iint (1 = assigned
 #                  before in the template, so never a helper call)
@@ -54,13 +53,26 @@
 #   K_DEFINED      ia (a K_LVAR or K_IVAR)
 #   K_PARAMS       ikids (K_PARAMs), iint (1 = takes a lone Array argument apart). LEAF when inames, two names
 #                  at most, say it all
-#   K_PARAM        iint (a PARAM_ constant), istr (the name), ia (PARAM_DEFAULT's value), ib (PARAM_GROUP's K_PARAMS)
+#   K_PARAM        iint (a PARAM_ constant), istr (the name), ia (PARAM_DEFAULT's value, PARAM_INDEX's K_INDEX),
+#                  ib (PARAM_GROUP's K_PARAMS)
 #   K_LAMBDA       inames, ib, ipairs (as K_BLOCK), ic (the body), iint (1 = strict about its arguments)
 #   K_BLOCK_PASS   ia (what `&x` gives), istr (the name its value is kept under), ib (the K_BLOCK that calls it)
 #   K_PASSED_CALL  istr (that name), inames (one: the block's arguments as an Array)
 #   K_SPACED_CALL  `name [0]`, a K_CALL that is ikids[0] when `name` is a local
 #   K_NAME_ARRAY   its K_ARRAY: istr (the name), the item of that local when it is one
-#   K_VALUE_OUT    ia (a { } block's expression: printed when it is a String)
+#   K_VALUE_OUT    ia (the last statement of a helper's block: printed when it is a String and the block printed
+#                  nothing)
+#   K_JUMP         iint (JUMP_NEXT or JUMP_BREAK), ia (its value)
+#   K_FLOW         ia (a statement that a `next` or `break` may leave, so that what follows it must ask), ikids (it)
+#   K_WHILE        ia (condition), ikids (body), iint (bits: 1 = until, 2 = the body runs before the first question)
+#   K_FOR          ia (collection), ib (K_PARAMS: what its items are assigned to), ikids (body)
+#   K_RESCUE       ia, ib (the value when ia raises)
+#   K_MULTI        ia (the value taken apart), ib (K_PARAMS: what it is assigned to)
+#   K_STORE        ia (a K_INDEX: what is set), ib (value), iint (the kind of `+` in `+=`, 0 for `=`), istr (`+`)
+#   K_DEFAULT      istr (a local of a `locals:` comment), ia (what it is unless given)
+#   K_LOOP         ib (the K_BLOCK of `loop do`)
+#   K_NUMBERED     `x.map.with_index(1) { }`: a K_CALL of `map` on x; ikids (the first number, none for 0), iint as
+#                  K_CALL, iflt (1.0 = `x.map.each { }`, which has no numbers)
 #   K_CONST        istr (the constant's name; console only, Parser constants: true)
 # iline is the template line for error messages (0 where none is needed).
 require "cybertrain/template/ast"
@@ -132,6 +144,14 @@ module Cybertrain
       K_NAME_ARRAY = 59
       K_VALUE_OUT = 60
       K_INDEX2 = 61
+      K_FLOW = 62
+      K_JUMP = 63
+      K_WHILE = 64
+      K_FOR = 65
+      K_RESCUE = 66
+      K_MULTI = 67
+      K_STORE = 68
+      K_DEFAULT = 69
       # Binary operators, a run of their own.
       K_CMP = 70
       K_MATCH = 71
@@ -143,6 +163,8 @@ module Cybertrain
       K_BIT_AND = 77
       K_BIT_OR = 78
       K_BIT_XOR = 79
+      K_LOOP = 80
+      K_NUMBERED = 81
       # Console only (ExprParser constants: true). Numbered apart from the
       # template kinds so that kinds added to templates keep their own run.
       K_CONST = 90
@@ -152,6 +174,11 @@ module Cybertrain
       PARAM_REST = 2
       PARAM_GROUP = 3
       PARAM_LOCAL = 4
+      # `h[k]`, in a multiple assignment.
+      PARAM_INDEX = 5
+
+      JUMP_NEXT = 1
+      JUMP_BREAK = 2
 
       # Shared, never mutated: Compile always builds new Arrays for real lists.
       # The seed blocks never run; they only give the Arrays their element
@@ -192,8 +219,83 @@ module Cybertrain
     module Compile
       def self.convert(nodes)
         out = INode.list
-        nodes.each { |n| out << convert_node(n) }
+        nodes.each do |n|
+          made = convert_node(n)
+          out << (left?(made) ? flow(made) : made)
+        end
         out
+      end
+
+      def self.flow(n)
+        t = unary(INode::K_FLOW, n, 0)
+        one = INode.list
+        one << n
+        t.ikids = one
+        t
+      end
+
+      # Whether a `next` or `break` in the statement n ends the list it is in,
+      # so none of a block or a loop within n. The lists in n are converted:
+      # what ends them is a K_FLOW.
+      def self.left?(n)
+        case n.ikind
+        when INode::K_JUMP, INode::K_FLOW then true
+        when INode::K_STMT then left?(n.ia)
+        when INode::K_TERNARY then left?(n.ib) || left?(n.ic)
+        when INode::K_AND, INode::K_OR then left?(n.ib)
+        when INode::K_RESCUE then left?(n.ia) || left?(n.ib)
+        when INode::K_SEQ then any_left?(n.ikids)
+        when INode::K_IF, INode::K_UNLESS then any_left?(n.ikids) || any_left?(n.ikids2)
+        when INode::K_CASE then any_left?(n.ikids2) || n.ikids.any? { |branch| any_left?(branch.ikids) }
+        when INode::K_CASE_VALUE then left?(n.ic) || any_left?(n.ikids)
+        else false
+        end
+      end
+
+      def self.any_left?(nodes)
+        nodes.each { |n| return true if left?(n) }
+        false
+      end
+
+      # A block's body as a helper renders it: its value, the last statement's,
+      # counts when it prints nothing.
+      def self.printing(nodes)
+        out = INode.list
+        last = nodes.size - 1
+        i = 0
+        while i <= last
+          out << (i == last ? printed(nodes[i]) : nodes[i])
+          i += 1
+        end
+        out
+      end
+
+      def self.printed(n)
+        case n.ikind
+        when INode::K_STMT then return unary(INode::K_VALUE_OUT, n.ia, n.iline)
+        when INode::K_ASSIGN then return unary(INode::K_VALUE_OUT, n, 0)
+        when INode::K_FLOW then return flow(printed(n.ia))
+        when INode::K_BLOCK_CALL
+          return n.iint == 1 ? n : unary(INode::K_VALUE_OUT, n, n.iline)
+        when INode::K_IF, INode::K_UNLESS, INode::K_CASE then nil
+        else return n
+        end
+        t = unary(n.ikind, n.ia, n.iline)
+        t.ikids2 = printing(n.ikids2)
+        if n.ikind == INode::K_CASE
+          branches = INode.list
+          n.ikids.each { |branch| branches << (branch.ikind == INode::K_BODY ? body_of(branch) : branch) }
+          t.ikids = branches
+        else
+          t.ikids = printing(n.ikids)
+        end
+        t
+      end
+
+      def self.body_of(branch)
+        t = node(INode::K_BODY, branch.iline)
+        t.ikids = printing(branch.ikids)
+        t
       end
 
       def self.node(kind, line)
@@ -272,7 +374,7 @@ module Cybertrain
           t = unary(INode::K_BLOCK_CALL, convert_node(n.call_expr), n.line)
           t.inames = n.params
           t.ib = convert_params(n.params, n.param_list)
-          t.ikids = convert(n.body_nodes)
+          t.ikids = printing(convert(n.body_nodes))
           t.ipairs = assigned_names(t.ikids, t.inames)
           t.iint = n.output ? 1 : 0
           t
@@ -315,7 +417,9 @@ module Cybertrain
           t.ikids = convert(n.items)
           t
         when HashLit
-          t = node(n.plain? ? INode::K_HASH : INode::K_MIXED_HASH, 0)
+          # What is stored in an empty one (`h[1] = x`) may have any key.
+          plain = n.plain? && !n.key_names.empty?
+          t = node(plain ? INode::K_HASH : INode::K_MIXED_HASH, 0)
           t.ikids2 = convert_keys(n) unless n.plain?
           t.ipairs = frozen_names(n.key_names)
           t.ikids = convert(n.value_nodes)
@@ -391,6 +495,44 @@ module Cybertrain
           names << n.args_name
           t.inames = names
           t
+        else convert_flow(n)
+        end
+      end
+
+      def self.convert_flow(n)
+        case n
+        when JumpNode
+          t = unary(INode::K_JUMP, convert_node(n.expr), n.line)
+          t.iint = n.jump_word == "next" ? INode::JUMP_NEXT : INode::JUMP_BREAK
+          t
+        when WhileNode
+          t = unary(INode::K_WHILE, convert_node(n.cond), n.line)
+          t.ikids = convert(n.body_nodes)
+          t.iint = (n.negated ? 1 : 0) + (n.body_first ? 2 : 0)
+          t
+        when ForNode
+          t = unary(INode::K_FOR, convert_node(n.iter_expr), n.line)
+          t.ib = convert_param_list(n.target_nodes, false)
+          t.ikids = convert(n.body_nodes)
+          t
+        when RescueNode
+          t = unary(INode::K_RESCUE, convert_node(n.expr), n.line)
+          t.ib = convert_node(n.rescue_expr)
+          t
+        when MultiAssign
+          t = unary(INode::K_MULTI, convert_node(n.expr), n.line)
+          t.ib = convert_param_list(n.target_nodes, true)
+          t
+        when StoreNode
+          t = unary(INode::K_STORE, convert_node(n.store_target), n.line)
+          t.ib = convert_node(n.expr)
+          t.istr = n.store_op
+          t.iint = binary_kind(n.store_op) unless n.store_op.empty?
+          t
+        when LocalDefault
+          t = unary(INode::K_DEFAULT, convert_node(n.expr), n.line)
+          t.istr = n.var_name
+          unary(INode::K_STMT, t, n.line)
         else
           raise SyntaxError, "cannot compile #{n.to_sexp}"
         end
@@ -472,6 +614,9 @@ module Cybertrain
         when "group"
           t.iint = INode::PARAM_GROUP
           t.ib = convert_param_list(param.param_items, true)
+        when "index"
+          t.iint = INode::PARAM_INDEX
+          t.ia = convert_node(param.param_default)
         else t.iint = INode::PARAM_LOCAL
         end
         t
@@ -503,12 +648,14 @@ module Cybertrain
         return nil if kind == INode::K_NONE || kind == INode::K_TEXT
         return nil if kind == INode::K_BLOCK || kind == INode::K_LAMBDA
 
-        if kind == INode::K_ASSIGN
+        # A K_PARAM is here one of K_MULTI or K_FOR.
+        if kind == INode::K_ASSIGN || kind == INode::K_PARAM
           name = node.istr
-          out << name unless params.include?(name) || out.include?(name)
+          known = name.empty? || name.start_with?("@") || params.include?(name) || out.include?(name)
+          out << name unless known
         end
         collect_assigned_in(node.ia, params, out)
-        return nil if kind == INode::K_EACH || kind == INode::K_BLOCK_CALL
+        return nil if kind == INode::K_EACH || kind == INode::K_BLOCK_CALL || kind == INode::K_FLOW
 
         collect_assigned_in(node.ib, params, out)
         collect_assigned_in(node.ic, params, out)
@@ -516,25 +663,23 @@ module Cybertrain
         collect_assigned(node.ikids2, params, out)
       end
 
-      # Whether a K_LAMBDA is anywhere in nodes.
-      def self.lambda_in?(nodes)
-        nodes.each do |node|
-          kind = node.ikind
-          return true if kind == INode::K_LAMBDA
-          next if kind == INode::K_NONE
-
-          return true if lambda_below?(node.ia) || lambda_below?(node.ib) || lambda_below?(node.ic)
-          return true if lambda_in?(node.ikids) || lambda_in?(node.ikids2)
-        end
+      # Whether nodes hold what needs the blocks around it on the interpreter's
+      # stack: a K_LAMBDA or a K_RESCUE.
+      def self.tracks?(nodes)
+        nodes.each { |node| return true if tracks_in?(node) }
         false
       end
 
-      def self.lambda_below?(node)
-        return false if node.ikind == INode::K_NONE
+      def self.tracks_in?(node)
+        kind = node.ikind
+        return true if kind == INode::K_LAMBDA || kind == INode::K_RESCUE
+        return false if kind == INode::K_NONE
+        return true if tracks_in?(node.ib)
+        # The other slots of these hold the same nodes once more.
+        return tracks?(node.ikids) if kind == INode::K_BLOCK
+        return tracks_in?(node.ia) if kind == INode::K_FLOW
 
-        one = INode.list
-        one << node
-        lambda_in?(one)
+        tracks_in?(node.ia) || tracks_in?(node.ic) || tracks?(node.ikids) || tracks?(node.ikids2)
       end
 
       # Frozen copies of keyword or Hash-literal key names. The interpreter
@@ -605,6 +750,11 @@ module Cybertrain
       # The method Symbol is interned here, once per call site, so the
       # interpreter's dispatch `case`s compare Symbols instead of Strings.
       def self.convert_call(n)
+        b = n.call_block
+        unless b.nil?
+          made = convert_loop(n, b)
+          return made unless made.ikind == INode::K_NONE
+        end
         t = node(n.index_call ? INode::K_SPACED_CALL : INode::K_CALL, n.line)
         t.istr = n.name
         t.isym = n.name.to_sym
@@ -615,8 +765,41 @@ module Cybertrain
         t.ikids2 = convert(n.kwarg_values)
         mark_addresses(n.name, t.ikids, t.ipairs, t.ikids2) if r.nil?
         t.iint = n.safe_nav ? 1 : 0
-        b = n.call_block
         t.ib = convert_block(b) unless b.nil?
+        t
+      end
+
+      # `loop do` and `x.map.with_index(1) do`, LEAF for any other call.
+      def self.convert_loop(n, b)
+        plain = n.kwarg_names.empty?
+        from = n.recv
+        if from.nil?
+          return INode::LEAF unless n.name == "loop" && plain && n.args.empty?
+
+          t = node(INode::K_LOOP, n.line)
+          t.ib = convert_block(b)
+          return t
+        end
+        return INode::LEAF unless plain && %w[with_index each_with_index each].include?(n.name)
+
+        case from
+        when Call then return convert_numbered(n, from, b)
+        end
+        INode::LEAF
+      end
+
+      def self.convert_numbered(n, from, b)
+        list = from.recv
+        plain = from.args.empty? && from.kwarg_names.empty? && from.call_block.nil?
+        return INode::LEAF if list.nil? || !plain || !Call::WITHOUT_BLOCK.include?(from.name)
+
+        t = unary(INode::K_NUMBERED, convert_node(list), n.line)
+        t.istr = from.name
+        t.isym = from.name.to_sym
+        t.ikids = convert(n.args)
+        t.ib = convert_block(b)
+        t.iint = from.safe_nav ? 1 : 0
+        t.iflt = 1.0 if n.name == "each"
         t
       end
 
@@ -632,7 +815,6 @@ module Cybertrain
           body << unary(INode::K_VALUE_OUT, expr, b.line)
           t.ikids = body
           t.ipairs = assigned_in(expr, t.inames)
-          t.iint = 1
           given = b.passed
           return t if given.nil? || expr.ikind != INode::K_PASSED_CALL
 
@@ -642,21 +824,17 @@ module Cybertrain
           return pass
         end
         body = convert(b.body_nodes)
-        t.ikids = body
+        t.ikids = printing(body)
         t.ipairs = assigned_names(body, t.inames)
-        # The last statement that is not blank text gives the value.
         last = body.size - 1
-        last -= 1 while last >= 0 && body[last].ikind == INode::K_TEXT && body[last].istr.strip.empty?
-        if last >= 0 && body[last].ikind == INode::K_STMT
-          t.ic = body[last].ia
-          before = INode.list
-          i = 0
-          while i < last
-            before << body[i]
-            i += 1
-          end
-          t.ikids2 = before
+        t.ic = last < 0 ? node(INode::K_NIL, 0) : body[last]
+        before = INode.list
+        i = 0
+        while i < last
+          before << body[i]
+          i += 1
         end
+        t.ikids2 = before
         t
       end
 

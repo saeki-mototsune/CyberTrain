@@ -183,9 +183,6 @@ module Cybertrain
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "`request`, `session`, `cookies`, `controller_name` in a view",
           write: "a `helper_method` of the controller; `request_path` for `request.path`"
-        define "views.local_assigns", :rewrite, :S, doc: template,
-          found: "`local_assigns`",
-          write: "pass the local always, `nil` when there is none"
         define "views.field_tag", :rewrite, :S, doc: template,
           found: "`button_tag`, `radio_button_tag`, `email_field_tag` and the like",
           write: "`tag.button type: \"submit\" do`, `tag.input type: \"radio\", name: ...`"

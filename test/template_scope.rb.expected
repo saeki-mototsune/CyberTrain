@@ -7,5 +7,10 @@ ok   flash and params are in every template
 ok   a collection's items see neither the caller's locals nor each other's
 ok   a collection's items share the instance variables and content_for, and the caller has them
 ok   a layout sees the locals of render, not those the page assigned
+ok   a locals: comment gives defaults, which see the locals before them
+ok   **options takes the locals a locals: comment does not name
+ok   local_assigns has the locals a template was given
+ok   what a partial set before it raised stays when the caller rescues
+ok   a break leaves a helper, whose work is lost
 ok   a component's template sees its instance variables and its methods
-10 tests, 26 assertions, 0 failures
+15 tests, 48 assertions, 0 failures

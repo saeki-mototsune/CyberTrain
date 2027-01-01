@@ -83,31 +83,13 @@ test "unterminated tag is a SyntaxError with the line" do
   assert_equal "posts/show:2: unterminated <% tag", msg
 end
 
-test "locals comment on line 1 declares strict locals" do
+test "a locals comment makes the locals strict, wherever it stands" do
   tokens = Lexer.tokenize("<%# locals: (post:, title:) %>\n<%= post %>", "t")
   assert_equal "comment output", kinds(tokens)
   assert Lexer.strict_locals?(tokens)
-  assert_equal ["post", "title"], Lexer.strict_locals(tokens, "t")
-end
-
-test "empty locals comment means no locals are allowed" do
-  tokens = Lexer.tokenize("<%# locals: () %>\nhi", "t")
-  assert Lexer.strict_locals?(tokens)
-  assert_equal 0, Lexer.strict_locals(tokens, "t").size
-end
-
-test "no locals comment is not strict" do
-  tokens = Lexer.tokenize("<%# just a note %>\nhi", "t")
-  refute Lexer.strict_locals?(tokens)
-  assert_equal 0, Lexer.strict_locals(tokens, "t").size
-  tokens = Lexer.tokenize("\n<%# locals: (a:) %>", "t")
-  refute Lexer.strict_locals?(tokens)
-end
-
-test "malformed locals comment is a SyntaxError" do
-  tokens = Lexer.tokenize("<%# locals: (post, x:) %>", "p/_form")
-  msg = assert_raises("SyntaxError") { Lexer.strict_locals(tokens, "p/_form") }
-  assert_equal "p/_form:1: bad strict locals entry 'post' (expected name:)", msg
+  assert Lexer.strict_locals?(Lexer.tokenize("<%# locals: () -%>\nhi", "t"))
+  assert Lexer.strict_locals?(Lexer.tokenize("a\n<%# locals: (a:) %>", "t"))
+  refute Lexer.strict_locals?(Lexer.tokenize("<%# just a note %>\nhi", "t"))
 end
 
 test "a tag's src_at is where its code starts in the source, on its own line" do
@@ -124,7 +106,7 @@ end
 def fault(src)
   at = -1
   begin
-    Lexer.strict_locals(Lexer.tokenize(src, "t"), "t")
+    Lexer.tokenize(src, "t")
   rescue Cybertrain::Template::SyntaxError => e
     at = e.src_at
   end
@@ -133,8 +115,6 @@ end
 
 test "a lexer error says where it is" do
   assert_equal "<%= x\n", fault("a\nb <%= x\n")
-  assert_equal "locals: post %>", fault("<%# locals: post %>")
-  assert_equal "locals: (a) %>", fault("<%#  locals: (a) %>")
 end
 
 Cybertrain::Test.run!

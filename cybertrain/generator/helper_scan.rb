@@ -101,7 +101,7 @@ module Cybertrain
         request_query_string route route_key_of safe_join session_csrf_token
         signed_stream_name stream_source_path streams_helper string_keys_of string_url tag text_arg
         time_ago_in_words time_arg to_html truncate turbo_stream_from
-        url_for yield
+        url_for yield loop local_assigns
         select_tag options_for_select options_from_collection_for_select label_tag
         text_field_tag hidden_field_tag check_box_tag submit_tag
         csp_meta_tag javascript_tag content_security_policy_nonce form_record_url

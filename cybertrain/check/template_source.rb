@@ -18,8 +18,9 @@ module Cybertrain
       # The parser's nodes (cybertrain/template/ast.rb), nil when it does not
       # parse.
       attr_reader :nodes
-      # The names a `locals:` comment on line 1 declares, nil without one.
-      attr_reader :strict_locals
+      # What its `locals:` comment says (Template::StrictLocals), nil without
+      # one.
+      attr_reader :strict
       # The Template::SyntaxError that stopped the parse, else nil.
       attr_reader :error
 
@@ -32,7 +33,7 @@ module Cybertrain
 
         @tokens = Template::Lexer.tokenize(text, key)
         @nodes = Template::Parser.parse(@tokens, key)
-        @strict_locals = Template::Lexer.strict_locals(@tokens, key) if Template::Lexer.strict_locals?(@tokens)
+        @strict = Template::Parser.strict_locals(@tokens, key) if Template::Lexer.strict_locals?(@tokens)
       rescue Template::SyntaxError => e
         @error = e
         @nodes = nil
@@ -41,6 +42,10 @@ module Cybertrain
       # Whether there are nodes to judge: a rule passes over a template that
       # has none (template-syntax reports it).
       def valid? = !@nodes.nil?
+
+      # The names the comment gives: its locals, its `**options` among them.
+      # nil without one.
+      def strict_locals = @strict && (@strict.strict_names + [@strict.strict_rest]).reject(&:empty?)
 
       # The span of length characters at a node's or a token's src_at.
       def span(src_at, length = 0)

@@ -3,9 +3,8 @@
 # blocks around it name. Ruby reads `x -1`, `x [0]` and `x /2` by whether x is
 # a local, and so does ExprLexer.
 #
-# One object serves all tags of a template; TreeBuilder opens and closes the
-# scopes of the blocks that span tags, ExprParser those within one. The locals
-# a partial is given are not in it, as nothing in the partial says them: a
+# One object serves all tags of a template; ExprParser opens and closes the
+# scopes of its blocks. The locals a partial is given are not in it, as nothing in the partial says them: a
 # name it does not know may still be one, unless a `locals:` comment lists
 # them all (certain?).
 module Cybertrain

@@ -48,6 +48,7 @@ module Cybertrain
 
           def judge(use)
             name = use.name
+            return if name == "loop" && use.block
             return if SPECIAL.include?(name) || name.end_with?("_path", "_url") || Framework.helper?(name)
 
             if use.maybe_local?

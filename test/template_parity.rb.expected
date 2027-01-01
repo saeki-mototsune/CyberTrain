@@ -42,7 +42,7 @@ ok   errors/nope fails the same way in all three
 ok   syntax/unclosed_if fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/unclosed_tag:2: unterminated <% tag
 ok   syntax/unclosed_tag fails the same way in all three
-  Cybertrain::Template::SyntaxError: syntax/reserved_word:1: 'while' is not supported in templates
+  Cybertrain::Template::SyntaxError: syntax/reserved_word:1: 'return' is not supported in templates
 ok   syntax/reserved_word fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/constant:1: constants are not supported: 'Time'
 ok   syntax/constant fails the same way in all three

@@ -103,7 +103,7 @@ test "syntax errors name the line" do
   assert_equal "items/case:1: 'case' without 'when'", case_syntax_error("<% case kind %><% end %>")
   assert_equal "items/case:1: 'when' after 'else'", case_syntax_error("<% case kind %><% when 1 %><% else %><% when 2 %><% end %>")
   assert_equal "items/case:1: 'case' without 'end'", case_syntax_error("<% case kind %><% when 1 %>")
-  assert_equal "items/case:1: unexpected '1' in ':a then 1'", case_syntax_error("<% case kind %><% when :a then 1 %><% end %>")
+  assert_equal "items/case:1: 'when' without 'case'", case_syntax_error("<% when 1 then 2 %>")
 end
 
 Cybertrain::Test.run!

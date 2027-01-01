@@ -83,6 +83,18 @@ SCOPE_SOURCES = {
   "pages/_inner.html.erb" => "(<%= x %>)",
   "comments/_comment.html.erb" => "<%= comment.title %><%= @t %><%= comment_counter %> ",
   "pages/_requested.html.erb" => "<%= params.nil? %><%= flash[:notice] %>",
+  "pages/_optional.html.erb" => "<%# locals: (a:, b: a + 1, c: [b, items.size]) -%>\n<% items = 0 %><%= a %>|<%= b.nil? ? \"nil\" : b %>|<%= c[0] %>",
+  "pages/_defaults.html.erb" => "<%# locals: (a:, b: a + 1, c: [b, 2]) -%>\n<%= a %>|<%= b.nil? ? \"nil\" : b %>|<%= c[1] %>|<%= local_assigns.keys %>",
+  "pages/_rest.html.erb" => "<%# locals: (a:, **options) %><%= a %><%= options.keys %><%= options[:q] %><%= local_assigns.size %>",
+  "pages/_rest_item.html.erb" => "<%# locals: (rest_item:, **more) %><%= rest_item %><%= more.keys %>",
+  "pages/_numbered.html.erb" => "<%# locals: (numbered:, numbered_counter: 7) %><%= numbered_counter %>",
+  "pages/_named.html.erb" => "<%# locals: (named:) %><%= named %>",
+  "pages/_none.html.erb" => "<%# locals: () %>x",
+  "pages/_late.html.erb" => "x<%# locals: (a:) %><%= a %>",
+  "pages/_asks.html.erb" => "<%= local_assigns[:y] %><%= local_assigns.key?(:x) %><%= local_assigns.fetch(:z, 9) %><%= local_assigns.dig(:y) %>",
+  "pages/_passes.html.erb" => "<%= local_assigns.keys %><%= render \"asks\" %>",
+  "pages/_counts.html.erb" => "<%= local_assigns.keys %>",
+  "pages/_raises.html.erb" => "a<% assign_t(\"before\") %><% content_for :heading, \"kept\" %><%= nil.foo %>",
   "pages/given.html.erb" => "<%= x %><% x = \"page\" %><%= x %>",
   "pages/assigning.html.erb" => "<% y = \"page\" %><%= y %>",
   "pages/setting.html.erb" => "<% assign_t(\"page\") %><% content_for :heading, \"H\" %>p",
@@ -199,6 +211,48 @@ test "a layout sees the locals of render, not those the page assigned" do
   assert_equal "given:givenpage", framed("pages/given", "layouts/given")
   assert_equal "layouts/assigned.html.erb:1: undefined helper 'y'", framed_error("pages/assigning", "layouts/assigned")
   assert_equal "page:H:p", framed("pages/setting", "layouts/state")
+end
+
+test "a locals: comment gives defaults, which see the locals before them" do
+  assert_equal "1|2|2|[&quot;a&quot;]", scope_render("<%= render \"defaults\", a: 1 %>")
+  # nil is a value.
+  assert_equal "1|nil|2|[&quot;a&quot;, &quot;b&quot;]", scope_render("<%= render \"defaults\", a: 1, b: nil %>")
+  # Nothing of the caller's is in them.
+  assert_equal "pages/_optional.html.erb:1: undefined helper 'items'", scope_error("<%= render \"optional\", a: 1 %>")
+  assert_equal "pages/inline:1: missing local 'a' for pages/_defaults.html.erb", scope_error("<%= render \"defaults\" %>")
+  assert_equal "pages/inline:1: unknown local 'q' for pages/_defaults.html.erb", scope_error("<%= render \"defaults\", a: 1, q: 2 %>")
+  assert_equal "pages/inline:1: unknown local 'a' for pages/_none.html.erb", scope_error("<%= render \"none\", a: 1 %>")
+  assert_equal "x3", scope_render("<%= render \"late\", a: 3 %>")
+end
+
+test "**options takes the locals a locals: comment does not name" do
+  assert_equal "1[&quot;q&quot;, &quot;r&quot;]23", scope_render("<%= render \"rest\", a: 1, q: 2, r: 3 %>")
+  assert_equal "1[]1", scope_render("<%= render \"rest\", a: 1 %>")
+  assert_equal "5[&quot;rest_item_counter&quot;]", scope_render("<%= render partial: \"rest_item\", collection: [5] %>")
+  assert_equal "01", scope_render("<%= render partial: \"numbered\", collection: items %>")
+  assert_equal "ab", scope_render("<%= render partial: \"named\", collection: items %>")
+end
+
+test "local_assigns has the locals a template was given" do
+  assert_equal "2true92", scope_render("<%= render \"asks\", x: nil, y: 2 %>")
+  assert_equal "false9", scope_render("<%= render \"asks\" %>")
+  assert_equal "[&quot;x&quot;]false9", scope_render("<%= render \"passes\", x: 1 %>")
+  assert_equal "[&quot;counts&quot;, &quot;counts_counter&quot;]", scope_render("<%= render partial: \"counts\", collection: [5] %>")
+  assert_equal "0", scope_render("<%= local_assigns.size %>")
+end
+
+test "what a partial set before it raised stays when the caller rescues" do
+  env = scope_env
+  assert_equal "|sorry|before|kept", scope_render("|<%= render(\"raises\") rescue \"sorry\" %>|<%= @t %>|<%= yield :heading %>", env)
+  # What the block printed is gone with it, and the variables are as before.
+  src = "<% x = 1 %><% (content_for(:side) { items.each { |x| x.foo } }) rescue 0 %><%= x %><%= content_for?(:side) %>"
+  assert_equal "1false", scope_render(src)
+end
+
+test "a break leaves a helper, whose work is lost" do
+  assert_equal "false!", scope_render("<% content_for(:side) { break } %><%= content_for?(:side) %>!")
+  assert_equal "left", scope_render("<%= content_tag(:p) { break \"left\" } %>")
+  assert_equal "<p>k</p>", scope_render("<%= tag.p { next \"k\" } %>")
 end
 
 test "a component's template sees its instance variables and its methods" do

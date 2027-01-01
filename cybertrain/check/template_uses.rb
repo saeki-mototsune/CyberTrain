@@ -31,7 +31,8 @@ module Cybertrain
 
       # @return [Array<Use>]
       attr_reader :names
-      # Every name assigned, or a block parameter, anywhere in it.
+      # Every name assigned, or a block parameter, anywhere in it; an instance
+      # variable with its `@`.
       # @return [Set<String>]
       attr_reader :given
       # Every Call, those with a receiver too.
@@ -54,6 +55,11 @@ module Cybertrain
         end
       end
 
+      # The names a multiple assignment or a `for` assigns.
+      def self.targets(nodes)
+        nodes.flat_map { |node| [node.param_name, *targets(node.param_items)] }.reject(&:empty?)
+      end
+
       # The value of a call's keyword (the last, as at run time), nil without
       # it.
       def self.keyword(call, name)
@@ -73,7 +79,8 @@ module Cybertrain
 
       def read(node)
         case node
-        when T::AssignNode then @given << node.var_name
+        when T::AssignNode, T::LocalDefault then @given << node.var_name
+        when T::MultiAssign, T::ForNode then @given.merge(TemplateUses.targets(node.target_nodes))
         when T::EachNode then @given.merge(node.vars)
         when T::BlockNode, T::LambdaNode then @given.merge(node.params)
         when T::BlockCallNode

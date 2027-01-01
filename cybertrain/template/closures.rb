@@ -9,7 +9,9 @@
 # the blocks above that depth off (unwind) and puts them back after (rewind).
 # When a block ends, or begins its next turn, the lambdas made in it keep its
 # variables (keep_variables), and a call puts those into the environment.
-# All of it only for a template that has a lambda (Interpreter's @tracks).
+# A `rescue` ends the blocks that were left open below it (leave_scopes).
+# All of it only for a template that has one of the two (Interpreter's
+# @tracks).
 module Cybertrain
   module Template
     # The variables of a block that runs, or the ones that lambdas kept of it.
@@ -90,7 +92,6 @@ module Cybertrain
         saved_digest = @digest
         saved_tracks = @tracks
         saved_stack = @stack
-        saved_out = @out
         @tracks = true
         @stack = stack
         @name = closure.lambda_template
@@ -112,7 +113,6 @@ module Cybertrain
           @digest = saved_digest
           @tracks = saved_tracks
           @stack = saved_stack
-          @out = saved_out
         end
         result
       end
@@ -139,7 +139,9 @@ module Cybertrain
         else
           bind_arguments(code, env, args)
         end
-        eval_expr(code.ic, env)
+        value = eval_expr(code.ic, env)
+        # `next x` and `break x` both end a lambda.
+        @flow == 0 ? value : end_flow
       end
 
       # The arguments of a lambda are as many as its parameters; a proc takes
@@ -202,7 +204,7 @@ module Cybertrain
         i = 0
         while i < params.size
           kind = params[i].iint
-          needed += 1 if kind == INode::PARAM_ONE || kind == INode::PARAM_GROUP
+          needed += 1 if kind == INode::PARAM_ONE || kind == INode::PARAM_GROUP || kind == INode::PARAM_INDEX
           defaults += 1 if kind == INode::PARAM_DEFAULT
           i += 1
         end
@@ -220,6 +222,10 @@ module Cybertrain
             at += 1
           elsif kind == INode::PARAM_GROUP
             bind_group(param, env, args[at])
+            at += 1
+          elsif kind == INode::PARAM_INDEX
+            target = param.ia
+            store_item(eval_expr(target.ia, env), eval_expr(target.ib, env), args[at], target)
             at += 1
           elsif kind == INode::PARAM_DEFAULT
             if given > 0

@@ -364,7 +364,7 @@ module Cybertrain
         def bare_rails_name?(name)
           rule = T::MISSING[name]
           name == "csrf_meta_tag" || T::FLASH.include?(name) ||
-            %w[views.request_objects views.local_assigns views.turbo_tag views.action_cable_meta].include?(rule)
+            %w[views.request_objects views.turbo_tag views.action_cable_meta].include?(rule)
         end
 
         # Whether this file is a partial that is given `name`.

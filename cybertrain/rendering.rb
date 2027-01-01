@@ -52,6 +52,7 @@ module Cybertrain
         env[extra_keys[i]] = extra[extra_keys[i]]
         i += 1
       end
+      env["local_assigns"] = extra unless extra_keys.empty?
       env["flash"] = Template::Helpers.flash_messages(flash)
       env["params"] = params
       env["__template_dir"] = dir
@@ -130,7 +131,7 @@ module Cybertrain
       end
 
       path = partial_file(dir, name, format)
-      Template::Helpers.check_locals(engine.template(path), given.keys)
+      Template::Helpers.settle_locals(engine.template(path), given.keys, env)
       engine.render(path, env, helpers)
     end
 

@@ -168,7 +168,7 @@ module Cybertrain
         env[key] = locals[keys[i]]
         i += 1
       end
-      Template::Helpers.check_locals(engine.template(path), given)
+      Template::Helpers.settle_locals(engine.template(path), given, env)
       return engine.render(path, env, helpers).to_s if layout.empty?
 
       engine.render_with_layout(path, layout, env, helpers).to_s

@@ -170,12 +170,12 @@ module Cybertrain
       def range_block_method(r, sym, name, args, block, env, node)
         case sym
         when :step
-          run_block(block, env, range_step(r, args, node, name), false, name, node)
+          block_values(block, env, range_step(r, args, node, name), @no_args, WANT_NONE)
           r
-        when :each, :each_with_index, :each_slice
-          array_block_method(range_items(r, node), sym, name, args, block, env, node)
+        when :each, :each_with_index, :each_slice, :each_cons, :reverse_each
+          array_block_method(range_items(r, node), sym, name, args, block, env, node, @no_args)
           r
-        else array_block_method(range_items(r, node), sym, name, args, block, env, node)
+        else array_block_method(range_items(r, node), sym, name, args, block, env, node, @no_args)
         end
       end
 
@@ -385,7 +385,7 @@ module Cybertrain
           at = m.end(0) > m.begin(0) ? m.end(0) : m.end(0) + 1
           break if sym == :sub
         end
-        replaced(s, found, starts, block_values(block, env, found, name, node))
+        replaced(s, found, starts, block_values(block, env, found, @no_args, WANT_VALUES))
       end
 
       def replaced(s, found, starts, values)

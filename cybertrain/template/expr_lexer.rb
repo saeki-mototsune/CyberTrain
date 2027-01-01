@@ -18,6 +18,9 @@
 # A newline is a token where it ends a statement: not after an operator or a
 # comma, not inside `( )` of a call or `[ ]`, not before a line that starts
 # with `.` or `&.`.
+#
+# A template's tags are read by one lexer, which starts each anew and keeps the
+# brackets and blocks that are open: one may end in a later tag.
 require "cybertrain/template/ast"
 require "cybertrain/template/local_names"
 
@@ -25,7 +28,10 @@ module Cybertrain
   module Template
     class ExprToken
       # tok_kind: :int :float :str :sym :ivar :ident :label :op :eof
-      #   :term            a `;` or a newline that ends a statement
+      #   :term            a `;` or a newline that ends a statement, or "%>",
+      #                    the end of a `<% %>` tag
+      #   :text :out :close  a template's text, the start of a `<%= %>` (its text
+      #                    "==" for `<%== %>`) and its end (ExprParser#tag_token)
       #   :dstr            a "..." with its escapes and interpolations as written
       #   :dsym :dlabel    :"..." and "...": likewise
       #   :words :symbols  %w[ ] and %i[ ], :dwords and :dsymbols %W[ ] and %I[ ]
@@ -33,10 +39,11 @@ module Cybertrain
       # spaced: whitespace before it. tok_at: its first character (a quote,
       # `@` or `:` included), as src_at; body_at: where tok_text starts.
       # opens: of an operator, that a value starts with it (`-1`, `[1]`, `*a`)
-      # rather than that it joins two.
-      attr_reader :tok_kind, :tok_text, :spaced, :tok_at, :body_at, :tok_flags, :opens
+      # rather than that it joins two. tok_line, tok_code: the line its tag
+      # starts on and the code of the tag, for error messages.
+      attr_reader :tok_kind, :tok_text, :spaced, :tok_at, :body_at, :tok_flags, :opens, :tok_line, :tok_code
 
-      def initialize(tok_kind, tok_text, spaced, tok_at, body_at, tok_flags, opens)
+      def initialize(tok_kind, tok_text, spaced, tok_at, body_at, tok_flags, opens, tok_line, tok_code)
         @tok_kind = tok_kind
         @tok_text = tok_text
         @spaced = spaced
@@ -44,54 +51,51 @@ module Cybertrain
         @body_at = body_at
         @tok_flags = tok_flags
         @opens = opens
+        @tok_line = tok_line
+        @tok_code = tok_code
       end
     end
 
     class ExprLexer
       # Keywords no template expression has.
-      UNSUPPORTED = %w[while until def class module rescue ensure return next break redo retry for in self super undef
-                       alias __FILE__ __LINE__ __method__ BEGIN END].freeze
+      UNSUPPORTED = %w[def class module rescue ensure return redo retry in self super undef alias __FILE__ __LINE__
+                       __method__ BEGIN END].freeze
       # Those a value never starts with.
       INFIX = %w[and or then do end if unless elsif else when while until rescue ensure in].freeze
-      KEYWORDS = (UNSUPPORTED + INFIX + %w[not case begin defined?]).freeze
-      # Those that `end` closes, an `if` or `unless` only where a value starts.
-      OPENERS = %w[do case begin if unless].freeze
+      KEYWORDS = (UNSUPPORTED + INFIX + %w[not case begin defined? for next break]).freeze
+      # Those that `end` closes, as `do`, `case` and `begin`, only where a value
+      # starts.
+      CONDITIONS = %w[if unless].freeze
+      LOOPS = %w[while until for].freeze
       VALUES = %w[nil true false end self].freeze
 
       # Longest first.
-      OPERATORS = %w[<=> === ... ** == != =~ !~ <= >= << >> && || &. => -> .. :: < > = + - * / % ! ~ & | ^ ? : . , ( )
-                     [ ] { }].freeze
+      OPERATORS = %w[**= <<= >>= &&= ||= <=> === ... ** == != =~ !~ <= >= += -= *= /= %= &= |= ^= << >> && || &. => -> ..
+                     :: < > = + - * / % ! ~ & | ^ ? : . , ( ) [ ] { }].freeze
+      ASSIGNMENTS = %w[= += -= *= /= %= **= ||= &&= |= &= ^= <<= >>=].freeze
       SYMBOL_OPERATORS = %w[[]= [] <=> === == =~ != !~ ** +@ -@ << >> <= >= + - * / % < > ! ~ & | ^].freeze
 
       def initialize(source, name, line, src_at, names)
+        @name = name
+        @names = names
+        # What is open: "(" and "[" and "{" of arguments, an index, a literal
+        # (newlines mean nothing there), "s" for what holds statements, "w" for
+        # the condition of a loop, whose `do` opens nothing of its own.
+        @open = Array.new(0) { "" }
+        start(source, line, src_at)
+      end
+
+      # Reads source from here on, the code of the next tag.
+      def start(source, line, src_at)
         @src = source
         @size = source.length
-        @name = name
         @line = line
         @src_at = src_at
-        @names = names
         @i = 0
         @state = :begin
         @spaced = false
         @last = ""
-        # What is open: "(" and "[" and "{" of arguments, an index, a literal
-        # (newlines mean nothing there), "s" for what holds statements.
-        @open = Array.new(0) { "" }
-        # Where the comments after the last token start, -1 without one.
-        @comment_at = -1
-      end
-
-      # Where the comment that ends source starts, or -1. A source that does
-      # not read as tokens has none.
-      def self.comment_at(source, names)
-        return -1 unless source.include?("#")
-
-        lexer = ExprLexer.new(source, "", 0, 0, names)
-        begin
-          lexer.last_comment
-        rescue Cybertrain::Template::SyntaxError
-          -1
-        end
+        end_condition
       end
 
       # The next token; :eof again and again at the end.
@@ -103,7 +107,6 @@ module Cybertrain
         at = @i
         return token(:eof, "", at, at) if at >= @size
 
-        @comment_at = -1
         c = @src[at].to_s
         if digit?(c) then number(at)
         elsif ident_start?(c) then word(at)
@@ -114,6 +117,7 @@ module Cybertrain
         elsif c == ";"
           @i = at + 1
           ended(:begin, ";")
+          end_condition
           token(:term, ";", at, at)
         elsif c == "%" && percent_literal?(at) then percent_literal(at)
         elsif c == "/" && value_opens?(at, 1) then regex(at, at + 1, "/", "/")
@@ -121,10 +125,9 @@ module Cybertrain
         end
       end
 
-      def last_comment
-        loop { break if next_token.tok_kind == :eof }
-        @comment_at
-      end
+      # A token that is none of the source's: what stands between the tags, and
+      # where a tag ends.
+      def mark(kind, text) = ExprToken.new(kind, text, false, @src_at + @size, @src_at + @size, "", false, @line, @src)
 
       # --- quoted text, also read by ExprParser -----------------------------
 
@@ -194,7 +197,7 @@ module Cybertrain
       def char(i) = i < @size ? @src[i].to_s : " "
 
       def token(kind, text, at, body, flags = "", opens = false)
-        ExprToken.new(kind, text, @spaced, @src_at + at, @src_at + body, flags, opens)
+        ExprToken.new(kind, text, @spaced, @src_at + at, @src_at + body, flags, opens, @line, @src)
       end
 
       # Notes what was just read: the state after it, and its text when it is
@@ -226,7 +229,6 @@ module Cybertrain
           elsif c == "\\" && (char(@i + 1) == "\n" || (char(@i + 1) == "\r" && char(@i + 2) == "\n"))
             @i += 2
           elsif c == "#"
-            @comment_at = @i if @comment_at < 0
             @i += 1 while @i < @size && @src[@i] != "\n"
             @spaced = true
             return -1 if @i >= @size
@@ -244,7 +246,7 @@ module Cybertrain
 
       def ends_statement?
         return false if @state == :begin
-        return false unless @open.empty? || @open.last == "s"
+        return false unless @open.empty? || @open.last == "s" || @open.last == "w"
 
         i = @i
         while i < @size && (blank?(@src[i]) || @src[i] == "#")
@@ -261,7 +263,14 @@ module Cybertrain
 
       def newline_token(at)
         ended(:begin, "\n")
+        end_condition
         token(:term, "\n", at, at)
+      end
+
+      # Behind the condition of a loop a `do` is a block's.
+      def end_condition
+        @open[@open.size - 1] = "s" if @open.last == "w"
+        nil
       end
 
       # --- names -------------------------------------------------------------
@@ -293,9 +302,18 @@ module Cybertrain
       end
 
       def keyword(text)
-        opens = OPENERS.include?(text) && (@state == :begin || !(text == "if" || text == "unless"))
-        @open << "s" if opens
-        @open.pop if text == "end" && !@open.empty?
+        if text == "do"
+          @open.last == "w" ? end_condition : @open << "s"
+        elsif text == "end"
+          @open.pop unless @open.empty?
+        elsif LOOPS.include?(text)
+          @open << "w" if @state == :begin
+        elsif text == "case" || text == "begin" || (@state == :begin && CONDITIONS.include?(text))
+          @open << "s"
+        end
+        # `next if x`, `next [1]`
+        return ended(:arg, text) if text == "next" || text == "break"
+
         ended(VALUES.include?(text) ? :end : :begin, text)
       end
 

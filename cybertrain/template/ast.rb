@@ -52,7 +52,9 @@ module Cybertrain
 
     # One parameter of a block or a lambda. param_kind: "one"; "default", with
     # its value in param_default; "rest" (`*a`, `*`); "group" (`(a, b)`), its
-    # own in param_items; "local" (`|a; b|`).
+    # own in param_items; "local" (`|a; b|`). Also what a multiple assignment
+    # and a `for` assign to: param_name is then "@x" for an instance variable,
+    # and "index" is `h[k]`, the IndexNode in param_default.
     class ParamNode < Node
       attr_reader :param_kind, :param_name, :param_default, :param_items
 
@@ -69,6 +71,7 @@ module Cybertrain
         when "rest" then "*#{@param_name}"
         when "group" then "(#{@param_items.map { |item| item.to_sexp }.join(", ")})"
         when "local" then ";#{@param_name}"
+        when "index" then @param_default.to_sexp
         else @param_name
         end
       end
@@ -148,17 +151,128 @@ module Cybertrain
       def to_sexp = "(stmt #{@expr.to_sexp})"
     end
 
-    # <% total = expr %>: sets a template local. Within an expression its
-    # value is the one set.
+    # <% total = expr %>: sets a template local, or with "@total" as var_name
+    # an instance variable. Within an expression its value is the one set.
+    # `x += y` is `x = x + y`, and `x ||= y` is `x || x = y`.
     class AssignNode < Node
-      attr_reader :var_name, :expr
+      attr_reader :var_name, :expr, :src_at
 
-      def initialize(var_name, expr)
+      def initialize(var_name, expr, src_at = -1)
         @var_name = var_name
         @expr = expr
+        @src_at = src_at
       end
 
       def to_sexp = "(= #{@var_name} #{@expr.to_sexp})"
+    end
+
+    # h[k] = v, and h[k] += v with store_op "+" ("" for `=`).
+    class StoreNode < Node
+      attr_reader :store_target, :store_op, :expr, :line, :src_at
+
+      def initialize(store_target, store_op, expr, line, src_at = -1)
+        @store_target = store_target
+        @store_op = store_op
+        @expr = expr
+        @line = line
+        @src_at = src_at
+      end
+
+      def to_sexp = "(#{@store_op}= #{@store_target.to_sexp} #{@expr.to_sexp})"
+    end
+
+    # a, (b, *c) = expr: the targets are ParamNodes.
+    class MultiAssign < Node
+      attr_reader :target_nodes, :expr, :line, :src_at
+
+      def initialize(target_nodes, expr, line, src_at = -1)
+        @target_nodes = target_nodes
+        @expr = expr
+        @line = line
+        @src_at = src_at
+      end
+
+      def to_sexp = "(= (#{@target_nodes.map { |node| node.to_sexp }.join(", ")}) #{@expr.to_sexp})"
+    end
+
+    # What a `locals:` comment gives a local that the partial is not given.
+    class LocalDefault < Node
+      attr_reader :var_name, :expr, :line, :src_at
+
+      def initialize(var_name, expr, line, src_at = -1)
+        @var_name = var_name
+        @expr = expr
+        @line = line
+        @src_at = src_at
+      end
+
+      def to_sexp = "(default #{@var_name} #{@expr.to_sexp})"
+    end
+
+    # `next x` and `break x`; the value is a NilLit without one.
+    class JumpNode < Node
+      attr_reader :jump_word, :expr, :line, :src_at
+
+      def initialize(jump_word, expr, line, src_at = -1)
+        @jump_word = jump_word
+        @expr = expr
+        @line = line
+        @src_at = src_at
+      end
+
+      def to_sexp = "(#{@jump_word} #{@expr.to_sexp})"
+    end
+
+    # x rescue y
+    class RescueNode < Node
+      attr_reader :expr, :rescue_expr, :line, :src_at
+
+      def initialize(expr, rescue_expr, line, src_at = -1)
+        @expr = expr
+        @rescue_expr = rescue_expr
+        @line = line
+        @src_at = src_at
+      end
+
+      def to_sexp = "(rescue #{@expr.to_sexp} #{@rescue_expr.to_sexp})"
+    end
+
+    # while and until (negated), as a loop or behind a statement. body_first:
+    # `begin ... end while x`, which runs once before it asks.
+    class WhileNode < Node
+      attr_reader :cond, :body_nodes, :negated, :body_first, :line, :src_at
+
+      def initialize(cond, body_nodes, negated, body_first, line, src_at = -1)
+        @cond = cond
+        @body_nodes = body_nodes
+        @negated = negated
+        @body_first = body_first
+        @line = line
+        @src_at = src_at
+      end
+
+      def to_sexp
+        "(#{"do_" if @body_first}#{@negated ? "until" : "while"} #{@cond.to_sexp} " \
+          "(#{Cybertrain::Template.sexp_list(@body_nodes)}))"
+      end
+    end
+
+    # for a, b in expr ... end: the targets are ParamNodes.
+    class ForNode < Node
+      attr_reader :target_nodes, :iter_expr, :body_nodes, :line, :src_at
+
+      def initialize(target_nodes, iter_expr, body_nodes, line, src_at = -1)
+        @target_nodes = target_nodes
+        @iter_expr = iter_expr
+        @body_nodes = body_nodes
+        @line = line
+        @src_at = src_at
+      end
+
+      def to_sexp
+        "(for (#{@target_nodes.map { |node| node.to_sexp }.join(", ")}) #{@iter_expr.to_sexp} " \
+          "(#{Cybertrain::Template.sexp_list(@body_nodes)}))"
+      end
     end
 
     # if/elsif/else: the elsif branches are two parallel typed Arrays.
@@ -634,6 +748,10 @@ module Cybertrain
     # index_call: `name [0]`, which is the item of a local `name`, as the
     # partial may be given one, and else a call with an Array.
     class Call < Node
+      # The methods that do with the block of `x.map.with_index(1) { |a, i| }`
+      # what they do with their own.
+      WITHOUT_BLOCK = %w[map collect select filter reject group_by sort_by min_by max_by find detect].freeze
+
       attr_reader :recv, :name, :args, :kwarg_names, :kwarg_values, :safe_nav, :line, :kwarg_ats, :src_at
       attr_accessor :call_block, :index_call
 

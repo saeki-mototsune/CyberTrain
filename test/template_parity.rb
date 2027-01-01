@@ -50,7 +50,7 @@ def parity_sources
   table["errors/_broken.html.erb"] = "<p>partial</p>\n<%= name.no_such_method %>\n"
   table["syntax/unclosed_if.html.erb"] = "<% if true %>\n<p>never closed</p>\n"
   table["syntax/unclosed_tag.html.erb"] = "<p>\n<%= name\n"
-  table["syntax/reserved_word.html.erb"] = "<% while name %>x<% end %>\n"
+  table["syntax/reserved_word.html.erb"] = "<% return name %>x\n"
   table["syntax/constant.html.erb"] = "<%= Time.now %>\n"
   table["syntax/space_before_paren.html.erb"] = "<%= name.center (9) %>\n"
   table["syntax/global.html.erb"] = "<%= $x %>\n"

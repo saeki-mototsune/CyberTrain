@@ -46,19 +46,8 @@ module Cybertrain
         elsif k == INode::K_INDEX2
           index_pair(eval_expr(n.ia, env), eval_expr(n.ib, env), eval_expr(n.ic, env), n)
         elsif k == INode::K_CONST then @helpers.constant(n.istr)
-        else
-          fail_at(n, "cannot evaluate node kind #{k}")
+        else eval_statement(n, env)
         end
-      end
-
-      def eval_statements(nodes, env)
-        last = nodes.size - 1
-        i = 0
-        while i < last
-          eval_expr(nodes[i], env)
-          i += 1
-        end
-        eval_expr(nodes[last], env)
       end
 
       # --- lists --------------------------------------------------------------------
@@ -432,21 +421,29 @@ module Cybertrain
       # gets the longer one.
       def append_value(n, env)
         l = eval_expr(n.ia, env)
-        r = eval_expr(n.ib, env)
+        value = appended(l, eval_expr(n.ib, env), n)
+        case value
+        when SafeString then nil
+        when String then append_text(n, value, env)
+        end
+        value
+      end
+
+      def appended(l, r, node)
         case l
         when Integer
           case r
           when Integer then return l << r
           end
-        when Array then return append_item(l, r, n)
-        when SafeString then undefined(n, "<<", "SafeString")
+        when Array then return append_item(l, r, node)
+        when SafeString then undefined(node, "<<", "SafeString")
         when String
           case r
-          when SafeString, String then return append_text(n, "#{l}#{r.to_s}", env)
+          when SafeString, String then return "#{l}#{r.to_s}"
           end
-          fail_at(n, "no implicit conversion of #{type_name(r)} into String")
+          fail_at(node, "no implicit conversion of #{type_name(r)} into String")
         end
-        undefined(n, "<<", type_name(l))
+        undefined(node, "<<", type_name(l))
       end
 
       def append_item(list, item, node)
@@ -468,7 +465,7 @@ module Cybertrain
         when INode::K_STR, INode::K_INTERP then nil
         else fail_at(n, "'<<' adds to a String only in a local or an instance variable: write a + b")
         end
-        text
+        nil
       end
     end
   end

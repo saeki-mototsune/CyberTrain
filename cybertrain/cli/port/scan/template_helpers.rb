@@ -26,6 +26,7 @@ module Cybertrain
           "image_tag" => [1, 1, %w[alt size class]], "javascript_importmap_tags" => [0, 1, []],
           "javascript_include_tag" => [1, 1, ANY], "javascript_tag" => [0, 1, %w[nonce id type data]],
           "l" => [1, 1, ANY], "label_tag" => [1, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
+          "local_assigns" => [0, 0, []],
           "link_to_unless" => [3, 3, LINK], "link_to_unless_current" => [2, 2, LINK], "localize" => [1, 1, ANY],
           "mail_to" => [1, 2, ANY], "number_to_currency" => [1, 1, %w[unit precision format minor_units]],
           "number_to_human" => [1, 1, %w[precision units minor_units]], "number_to_human_size" => [1, 1, []],
@@ -62,7 +63,7 @@ module Cybertrain
           link_to_path lower_text model_key nested_url keyset_page_method keyset_pager_html outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
-          string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
+          string_url text_arg time_arg to_html yield loop form_record_url partial_html render_collection render_records
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
@@ -115,7 +116,6 @@ module Cybertrain
                                   turbo_exempts_page_from_cache_tag turbo_exempts_page_from_preview_tag
                                   turbo_page_requires_reload_tag],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
-          "views.local_assigns" => %w[local_assigns],
           "views.request_objects" => %w[request session cookies controller controller_name controller_path action_name
                                         response headers],
           "views.missing_helper" => %w[csrf_meta_tag debug escape_once escape_javascript j json_escape url_encode u
@@ -170,9 +170,11 @@ module Cybertrain
                     strftime count any? first last reverse join to_a sum max sort uniq compact flatten take drop
                     each_slice zip key? fetch keys values full_messages map collect select filter reject find detect
                     all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index
-                    match? match sub gsub scan split].freeze
+                    match? match sub gsub scan split each_with_object each_key each_value each_pair each_cons
+                    reverse_each times upto downto step dig].freeze
         WITH_ARGUMENTS = %w[include? start_with? end_with? round strftime join take drop each_slice zip key?
-                            fetch match? match sub gsub scan split].freeze
+                            fetch match? match sub gsub scan split each_with_object each_cons upto downto step
+                            dig].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
         RECORDS = %w[id persisted? new_record? destroyed? to_param errors created_at updated_at
@@ -189,9 +191,9 @@ module Cybertrain
           many? without excluding exclude? one? to_sentence to_json to_fs to_formatted_s inspect try try! send
           public_send presence presence_in in? is_a? kind_of? instance_of?
           respond_to? class object_id then tap dup clone
-          freeze itself method instance_variable_get each_with_object inject reduce each_char each_key each_value
-          each_pair each_entry each_cons each_line reverse_each times upto downto step partition flat_map filter_map
-          in_groups_of in_groups find_index index rindex values_at dig except slice slice! merge deep_merge to_h
+          freeze itself method instance_variable_get inject reduce each_char
+          each_entry each_line partition flat_map filter_map
+          in_groups_of in_groups find_index index rindex values_at except slice slice! merge deep_merge to_h
           transform_values transform_keys transform_keys! to_set to_proc to_sym to_str to_date to_time to_datetime
           chars bytes lines gsub! sub! tr delete delete_if squish titleize titlecase humanize
           pluralize singularize parameterize underscore camelize classify dasherize constantize truncate truncate_words

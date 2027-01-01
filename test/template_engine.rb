@@ -79,11 +79,11 @@ test "strict locals come from the line-1 comment" do
   engine = Engine.new(VIEWS)
   form = engine.template("posts/_form")
   assert form.strict_locals?
-  assert_equal ["post"], form.locals
+  assert_equal ["post"], form.strict.strict_names
   assert_equal "posts/_form.html.erb", form.name
   assert_equal "test/fixtures/views/posts/_form.html.erb", form.source_path
   refute engine.template("posts/index").strict_locals?
-  assert_equal 0, engine.template("posts/index").locals.size
+  assert_equal 0, engine.template("posts/index").strict.strict_names.size
   env = new_env
   env["post"] = TemplateEnginePost.new("A \"quoted\" title", [])
   assert_equal "<form><input name=\"post[title]\" value=\"A &quot;quoted&quot; title\"></form>\n", engine.render("posts/_form", env, helpers)

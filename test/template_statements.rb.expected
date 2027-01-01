@@ -1,0 +1,20 @@
+ok   a statement takes if, unless, while, until and rescue behind it
+ok   x rescue y
+ok   several statements in a tag
+ok   assignments
+ok   while, until, for and loop
+ok   next and break
+ok   next and break in the block of a helper
+ok   what a helper's block answers counts when it prints nothing
+ok   a block that spans tags is a value
+ok   every iterator prints its block
+ok   iterators for their value
+ok   a block may end in a later tag wherever Ruby takes one
+ok   the variables of a block are gone after it, however it ends
+ok   rescue takes errors, not what the template language lacks
+ok   the trees of statements
+ok   a statement says where it is written
+ok   what statements stay syntax errors, by name and line
+ok   what does not close, and what closes nothing
+ok   what an assignment or an iterator cannot do fails at its line
+19 tests, 231 assertions, 0 failures

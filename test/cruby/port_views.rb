@@ -127,7 +127,6 @@ HITS = {
   "views.provide" => "<% provide :title, \"x\" %>",
   "views.capture" => "<% x = capture do %>y<% end %>",
   "views.request_objects" => "<%= request.path %>",
-  "views.local_assigns" => "<%= local_assigns[:x] %>",
   "views.field_tag" => "<%= button_tag \"x\" %>",
   "views.asset_url" => "<%= image_url(\"a.png\") %>",
   "views.media_tag" => "<%= video_tag \"a.mp4\" %>",
@@ -583,9 +582,9 @@ end
 test "the values' methods are those the interpreter answers" do
   arms = SOURCE["interpreter"].scan(/when ((?::[a-z_]+[?]?(?:,\s*)?)+)/).flat_map { |(names)| names.scan(/[a-z_]+\??/) }
   assert_equal [], TABLES::VALUES - arms
-  # Only Params answers dig; a Hash has none.
-  assert_equal %w[dig], TABLES::CORE & arms
-  assert_equal [], TABLES::QUERIES & arms
+  assert_equal [], TABLES::CORE & arms
+  # An Array answers find_each here, but in a Rails view it is a query.
+  assert_equal %w[find_each], TABLES::QUERIES & arms
 end
 
 test "the helpers that need a request are those that ask for one" do
