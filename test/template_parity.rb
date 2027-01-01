@@ -50,12 +50,12 @@ def parity_sources
   table["errors/_broken.html.erb"] = "<p>partial</p>\n<%= name.no_such_method %>\n"
   table["syntax/unclosed_if.html.erb"] = "<% if true %>\n<p>never closed</p>\n"
   table["syntax/unclosed_tag.html.erb"] = "<p>\n<%= name\n"
-  table["syntax/reserved_word.html.erb"] = "<% if name and nothing %>x<% end %>\n"
+  table["syntax/reserved_word.html.erb"] = "<% while name %>x<% end %>\n"
   table["syntax/constant.html.erb"] = "<%= Time.now %>\n"
   table["syntax/space_before_paren.html.erb"] = "<%= name.center (9) %>\n"
-  table["syntax/assignment_in_output.html.erb"] = "<%= x = 1 %>\n"
+  table["syntax/global.html.erb"] = "<%= $x %>\n"
   table["syntax/stray_end.html.erb"] = "<p>x</p>\n<% end %>\n"
-  table["syntax/interpolated_key.html.erb"] = "<%= { \"a\#{1}\" => 1 }.size %>\n"
+  table["syntax/heredoc.html.erb"] = "<%= <<~TEXT %>\n"
   table
 end
 
@@ -148,7 +148,7 @@ end
 FAILURES = ["errors/undefined_helper", "errors/undefined_method", "errors/each_on_scalar", "errors/zero",
             "errors/missing_local", "errors/unknown_local", "errors/in_partial", "errors/nope",
             "syntax/unclosed_if", "syntax/unclosed_tag", "syntax/reserved_word", "syntax/constant",
-            "syntax/space_before_paren", "syntax/assignment_in_output", "syntax/stray_end", "syntax/interpolated_key"]
+            "syntax/space_before_paren", "syntax/global", "syntax/stray_end", "syntax/heredoc"]
 
 FAILURES.each do |page|
   test "#{page} fails the same way in all three" do

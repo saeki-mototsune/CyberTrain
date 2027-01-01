@@ -57,6 +57,12 @@ module Cybertrain
         @strict_locals = strict_locals
         @source_path = source_path
         @digest = ""
+        @lambdas = Compile.lambda_in?(nodes)
+      end
+
+      # Whether an expression of it makes a lambda (Interpreter's @tracks).
+      def lambdas?
+        @lambdas
       end
 
       # Sets the source digest (Template.parse).

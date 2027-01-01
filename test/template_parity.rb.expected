@@ -42,17 +42,17 @@ ok   errors/nope fails the same way in all three
 ok   syntax/unclosed_if fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/unclosed_tag:2: unterminated <% tag
 ok   syntax/unclosed_tag fails the same way in all three
-  Cybertrain::Template::SyntaxError: syntax/reserved_word:1: unexpected 'and' in 'name and nothing'
+  Cybertrain::Template::SyntaxError: syntax/reserved_word:1: 'while' is not supported in templates
 ok   syntax/reserved_word fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/constant:1: constants are not supported: 'Time'
 ok   syntax/constant fails the same way in all three
-  Cybertrain::Template::SyntaxError: syntax/space_before_paren:1: unexpected '(' in 'name.center (9)'
+  Cybertrain::Template::RuntimeError: syntax/space_before_paren:1: undefined method 'center' for String
 ok   syntax/space_before_paren fails the same way in all three
-  Cybertrain::Template::SyntaxError: syntax/assignment_in_output:1: unexpected '=' in 'x = 1'
-ok   syntax/assignment_in_output fails the same way in all three
+  Cybertrain::Template::SyntaxError: syntax/global:1: unexpected character '$'
+ok   syntax/global fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/stray_end:2: 'end' without an opening block
 ok   syntax/stray_end fails the same way in all three
-  Cybertrain::Template::SyntaxError: syntax/interpolated_key:1: a quoted key takes no interpolation in '{ "a#{1}" => 1 }.size'
-ok   syntax/interpolated_key fails the same way in all three
+  Cybertrain::Template::SyntaxError: syntax/heredoc:1: a heredoc is not supported in templates
+ok   syntax/heredoc fails the same way in all three
 ok   an edited file is picked up in development only; the cached and embedded engines keep what they parsed
 20 tests, 58 assertions, 0 failures

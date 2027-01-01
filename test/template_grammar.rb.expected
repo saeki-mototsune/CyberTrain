@@ -1,0 +1,23 @@
+ok   symbols, words and percent literals
+ok   string escapes, adjacent strings and numbers
+ok   ranges
+ok   slices
+ok   operators
+ok   regular expressions
+ok   lists and hashes in calls and literals
+ok   blocks and their parameters
+ok   lambdas
+ok   values of if, unless, case, begin and defined?
+ok   newlines and comments
+ok   what a name and a space mean
+ok   blocks of each, with any parameters
+ok   a helper's { } block prints its value as capture does
+ok   a lambda keeps the variables of its turn, and of the template
+ok   a local assigned on a way not taken is nil
+ok   case in tags, without a subject and with a list, a Range or a pattern
+ok   several lines in one tag
+ok   `<<` to a String
+ok   the options of an address are not taken from a Hash, whose keys are text
+ok   errors of values
+ok   what templates do not take is a SyntaxError
+22 tests, 197 assertions, 0 failures

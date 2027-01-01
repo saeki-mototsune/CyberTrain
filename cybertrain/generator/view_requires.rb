@@ -2,6 +2,7 @@ require "cybertrain/feature_catalog"
 require "cybertrain/generator/code_view"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/source_text"
+require "cybertrain/template/expr_lexer"
 
 module Cybertrain
   module Gen
@@ -25,7 +26,8 @@ module Cybertrain
     # `<% %>`, `<%= %>` and `<%== %>` tag (not `<%# %>` nor a literal `<%%`)
     # a helper counts where Ruby would call it: a bare name (not after `.`,
     # `::`, `@` or `:`, nor a `name:` key), outside string literals and `#`
-    # comments; inside a "#{...}" interpolation it counts.
+    # comments; inside a "#{...}" interpolation it counts. The tokens are
+    # those of the templates themselves (Template::ExprLexer).
     #
     # A `rate_limit` line of a controller or a controller concern is refused
     # the same way without cybertrain/rate_limit (docs/design.md D219):
@@ -168,124 +170,60 @@ module Cybertrain
       end
 
       # Appends a refusal for each call of a `missing` helper in a tag's
-      # Ruby `code`, whose first line is the template's line `line`.
+      # Ruby `code`, whose first line is the template's line `line`. Code
+      # that is no template's is read up to where it stops being one: what
+      # is wrong there the page's own error says.
       # @return [nil]
       def self.scan_code(code, line, path, missing, name, out)
-        j = 0
-        ln = line
-        prev = " "
-        n = code.size
-        while j < n
-          c = code[j]
-          if c == "\n"
-            ln += 1
-            j += 1
-          elsif c == " " || c == "\t" || c == "\r"
-            j += 1
-          elsif c == "#"
-            j += 1 while j < n && code[j] != "\n"
-          elsif c == "\"" || c == "'"
-            close = string_end(code, j + 1, c)
-            scan_interpolations(code, j + 1, close, ln, path, missing, name, out) if c == "\""
-            ln += newlines(code, j, close)
-            j = close + 1
-            prev = "\""
-          elsif identifier_start?(c)
-            k = j + 1
-            k += 1 while k < n && identifier_char?(code[k])
-            k += 1 if k < n && (code[k] == "?" || code[k] == "!")
-            word = code[j, k - j]
-            key = k < n && code[k] == ":" && (k + 1 >= n || code[k + 1] != ":")
-            # `x.name`, `x&.name` and `x.\n name` follow a `.`; `:name`,
-            # `X::name`, `@name` and `$name` touch theirs (a ternary's
-            # `a ? b : name` does not).
-            touching = j > 0 ? code[j - 1] : " "
-            receiver = prev == "." || touching == ":" || touching == "@" || touching == "$"
-            if !key && !receiver && missing.include?(word)
-              out << FeatureCatalog.missing_helper_message(path, ln, word, name)
+        lexer = Template::ExprLexer.new(code, path, line, 0, Template::LocalNames.new)
+        before = ""
+        while true
+          token = next_token(lexer)
+          kind = token.tok_kind
+          return nil if kind == :eof
+
+          at = line + newlines(code, 0, token.tok_at)
+          text = token.tok_text
+          if kind == :ident
+            if before != "." && before != "&." && missing.include?(text)
+              out << FeatureCatalog.missing_helper_message(path, at, text, name)
             end
-            j = k
-            prev = "a"
-          else
-            prev = c
-            j += 1
+          elsif INTERPOLATED.include?(kind)
+            scan_interpolations(text, line + newlines(code, 0, token.body_at), path, missing, name, out)
           end
+          before = kind == :op ? text : ""
         end
-        nil
       end
 
-      # The index of the quote that closes a string opened before `from`
-      # (backslash escapes skipped; a "#{...}" interpolation's braces and
-      # strings skipped too); the code's size when it is not closed.
-      # @return [Integer]
-      def self.string_end(code, from, quote)
-        j = from
-        n = code.size
-        while j < n
-          c = code[j]
-          if c == "\\"
-            j += 2
-          elsif quote == "\"" && c == "#" && j + 1 < n && code[j + 1] == "{"
-            j = interpolation_end(code, j + 2) + 1
-          elsif c == quote
-            return j
-          else
-            j += 1
-          end
-        end
-        n
+      # The tokens whose text may hold "#{...}".
+      INTERPOLATED = %i[dstr dsym dlabel dwords dsymbols regex].freeze
+
+      # The lexer's next token, :eof where the code cannot be read.
+      def self.next_token(lexer)
+        lexer.next_token
+      rescue Cybertrain::Template::SyntaxError
+        Template::ExprToken.new(:eof, "", false, 0, 0, "", false)
       end
 
-      # The index of the `}` closing an interpolation whose code starts at
-      # `from`; the code's size when it is not closed.
-      # @return [Integer]
-      def self.interpolation_end(code, from)
-        depth = 1
-        j = from
-        n = code.size
-        while j < n
-          c = code[j]
-          if c == "\"" || c == "'"
-            j = string_end(code, j + 1, c) + 1
-            next
-          end
-          depth += 1 if c == "{"
-          depth -= 1 if c == "}"
-          return j if depth == 0
-
-          j += 1
-        end
-        n
-      end
-
-      # Scans the "#{...}" interpolations of the string body code[from...to]
-      # as code.
+      # Scans the "#{...}" interpolations of a literal's `text` as code.
       # @return [nil]
-      def self.scan_interpolations(code, from, to, line, path, missing, name, out)
-        j = from
-        while j < to
-          if code[j] == "\\"
+      def self.scan_interpolations(text, line, path, missing, name, out)
+        j = 0
+        while j < text.size
+          if text[j] == "\\"
             j += 2
-          elsif code[j] == "#" && j + 1 < to && code[j + 1] == "{"
-            close = interpolation_end(code, j + 2)
-            inner_line = line + newlines(code, from, j)
-            scan_code(code[j + 2, close - j - 2], inner_line, path, missing, name, out)
-            j = close + 1
+          elsif text[j] == "#" && text[j + 1] == "{"
+            close = Template::ExprLexer.interpolation_end(text, j + 2)
+            return nil if close < 0
+
+            inner = text[j + 2, close - j - 3].to_s
+            scan_code(inner, line + newlines(text, 0, j), path, missing, name, out)
+            j = close
           else
             j += 1
           end
         end
         nil
-      end
-
-      # @return [Boolean]
-      def self.identifier_start?(c)
-        (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_"
-      end
-
-      # @return [Boolean]
-      def self.identifier_char?(c)
-        identifier_start?(c) || (c >= "0" && c <= "9")
       end
     end
   end

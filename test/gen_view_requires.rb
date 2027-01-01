@@ -72,6 +72,18 @@ test "require \"cybertrain\" alone does not: the stream helpers are a package's"
   end
 end
 
+test "a helper's name in any literal is text, and a call in its interpolation" do
+  write_bin("require \"cybertrain/core\"\n")
+  page = "#{ROOT}/app/views/articles/index.html.erb"
+  kept = File.read(page)
+  File.write(page, "<%= %q(it's turbo_stream_from) %> <%= %w[turbo_stream a] %> <%= x =~ /turbo_stream/ %>\n" \
+                   "<%= t :turbo_stream %>\n<%= %(a\n \#{turbo_stream_from x}) %>\n")
+  refusals = Cybertrain::Gen::ViewRequires.problems(ROOT)
+  File.write(page, kept)
+  assert_equal 1, (refusals.count { |line| line.start_with?("app/views/articles/index.html.erb") })
+  assert_includes refusals.join("\n"), "app/views/articles/index.html.erb:4: turbo_stream_from needs"
+end
+
 test "turbo_frame_tag and dom_id need no line and no package" do
   write_bin("require \"cybertrain/core\"\n")
   show = "#{ROOT}/app/views/articles/show.html.erb"

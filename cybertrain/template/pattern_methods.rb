@@ -1,0 +1,465 @@
+# The methods of Ranges, regular expressions and their matches that
+# Cybertrain::Template::Interpreter answers, and those of a String that take
+# one (docs/guide/template-language.md).
+module Cybertrain
+  module Template
+    class Interpreter
+      private
+
+      # --- ranges ---------------------------------------------------------------------
+
+      # The items `each` and the Array methods go over.
+      def range_items(r, node)
+        low = r.begin
+        high = r.end
+        out = []
+        case low
+        when Integer
+          fail_at(node, "cannot convert endless range to an array") if high.nil?
+          last = range_last(high, r.exclude_end?, node)
+          i = low
+          while i <= last
+            out << i
+            i += 1
+          end
+          return out
+        when String
+          case high
+          when String
+            low.upto(high, r.exclude_end?) { |text| out << text }
+            return out
+          end
+          fail_at(node, "cannot convert endless range to an array")
+        end
+        fail_at(node, "can't iterate from #{type_name(low)}")
+        out
+      end
+
+      # The last Integer of a Range that starts with one.
+      def range_last(high, exclusive, node)
+        case high
+        when Integer then return exclusive ? high - 1 : high
+        when Float
+          fail_at(node, "cannot convert endless range to an array") if high.infinite? || high.nan?
+          whole = high.floor
+          return exclusive && whole.to_f == high ? whole - 1 : whole
+        end
+        fail_at(node, "can't iterate to #{type_name(high)}")
+        0
+      end
+
+      def range_cover?(r, value)
+        low = r.begin
+        high = r.end
+        unless low.nil?
+          c = order(low, value)
+          return false if c.nil? || c > 0
+        end
+        return true if high.nil?
+
+        c = order(value, high)
+        return false if c.nil?
+
+        r.exclude_end? ? c < 0 : c <= 0
+      end
+
+      def range_method(r, sym, name, args, node)
+        case sym
+        when :begin then r.begin
+        when :end then r.end
+        when :exclude_end? then r.exclude_end?
+        when :include?, :member?, :cover?, :===
+          fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
+          range_cover?(r, args[0])
+        when :to_s then to_s_value(r)
+        when :first
+          return r.begin if args.empty? && !r.begin.nil?
+
+          range_start(r, size_arg(args, node, name), node)
+        when :last
+          return r.end if args.empty? && !r.end.nil?
+
+          items = range_items(r, node)
+          count = size_arg(args, node, name)
+          array_method(items, :drop, name, [count < items.size ? items.size - count : 0], node)
+        when :step, :% then range_step(r, args, node, name)
+        else
+          items = range_items(r, node)
+          return items if sym == :to_a || sym == :entries
+
+          array_method(items, sym, name, args, node)
+        end
+      end
+
+      # The first count items, of an endless Range too.
+      def range_start(r, count, node)
+        low = r.begin
+        high = r.end
+        case low
+        when Integer
+          return array_method(range_items(r, node), :take, "first", [count], node) unless high.nil?
+
+          out = []
+          count.times { |i| out << low + i }
+          return out
+        end
+        array_method(range_items(r, node), :take, "first", [count], node)
+      end
+
+      # Every n-th of a Range, as an Array.
+      def range_step(r, args, node, name)
+        fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
+        by = args[0]
+        low = r.begin
+        high = r.end
+        out = []
+        case low
+        when Integer
+          case by
+          when Integer
+            fail_at(node, "step can't be 0") if by == 0
+            fail_at(node, "step can't be negative") if by < 0
+            fail_at(node, "cannot convert endless range to an array") if high.nil?
+            last = range_last(high, r.exclude_end?, node)
+            i = low
+            while i <= last
+              out << i
+              i += by
+            end
+            return out
+          end
+        end
+        float_step(r, low, high, by, node)
+      end
+
+      # As Ruby: the number of steps is worked out once, so that the last is not
+      # lost to rounding.
+      def float_step(r, low, high, by, node)
+        from = float_of(low, node)
+        to = float_of(high, node)
+        unit = float_of(by, node)
+        fail_at(node, "step can't be 0") if unit == 0.0
+        fail_at(node, "step can't be negative") if unit < 0.0
+        n = (to - from) / unit
+        err = (from.abs + to.abs + (to - from).abs) / unit.abs * 2.220446049250313e-16
+        err = 0.5 if err > 0.5
+        out = []
+        return out if to < from
+
+        count = (n + err).floor
+        count -= 1 if r.exclude_end? && count.to_f * unit + from >= to
+        i = 0
+        while i <= count
+          value = i.to_f * unit + from
+          out << (value > to ? to : value)
+          i += 1
+        end
+        out
+      end
+
+      def float_of(value, node)
+        case value
+        when Integer then return value.to_f
+        when Float then return value
+        end
+        fail_at(node, "can't iterate from #{type_name(value)}")
+        0.0
+      end
+
+      # A block on a Range is one on the Array of its items.
+      def range_block_method(r, sym, name, args, block, env, node)
+        case sym
+        when :step
+          run_block(block, env, range_step(r, args, node, name), false, name, node)
+          r
+        when :each, :each_with_index, :each_slice
+          array_block_method(range_items(r, node), sym, name, args, block, env, node)
+          r
+        else array_block_method(range_items(r, node), sym, name, args, block, env, node)
+        end
+      end
+
+      # --- regular expressions --------------------------------------------------------
+
+      # `l =~ r`: where the match starts, or nil.
+      def match_at(l, r, node)
+        case l
+        when nil then return nil
+        when Regexp
+          case r
+          when nil then return nil
+          when Symbol then return l =~ r.name
+          when SafeString, String then return l =~ r.to_s
+          end
+          fail_at(node, "no implicit conversion of #{type_name(r)} into String")
+        when SafeString, String
+          case r
+          when Regexp then return r =~ l.to_s
+          end
+          fail_at(node, "wrong argument type #{type_name(r)} (expected Regexp)")
+        when Symbol
+          case r
+          when Regexp then return r =~ l.name
+          end
+        end
+        undefined(node, "=~", type_name(l))
+      end
+
+      # Whether a regular expression matches value, as `===` and `when` ask.
+      def regex_matches?(re, value)
+        case value
+        when SafeString, String then re.match?(value.to_s)
+        when Symbol then re.match?(value.name)
+        else false
+        end
+      end
+
+      def regexp_method(re, sym, name, args, node)
+        case sym
+        when :match?
+          fail_at(node, "wrong number of arguments for 'match?'") if args.empty?
+          return false if args[0].nil?
+
+          re.match?(text_of(args, 0, node, name))
+        when :match
+          fail_at(node, "wrong number of arguments for 'match'") if args.empty?
+          return nil if args[0].nil?
+
+          re.match(text_of(args, 0, node, name))
+        when :source then re.source
+        when :to_s then re.to_s
+        when :options then re.options
+        else undefined(node, name, "Regexp")
+        end
+      end
+
+      # string_arg, which a Symbol will do for too.
+      def text_of(args, i, node, name)
+        a = args.size > i ? args[i] : nil
+        case a
+        when Symbol then return a.name
+        end
+        string_arg(args, i, node, name)
+      end
+
+      def match_method(m, sym, name, args, node)
+        case sym
+        when :[]
+          fail_at(node, "wrong number of arguments for '[]'") if args.empty?
+          match_group(m, args[0], node)
+        when :to_a then value_list(m.to_a)
+        when :captures then value_list(m.captures)
+        when :named_captures
+          out = {}
+          m.names.each { |group| out[group] = m[group] }
+          out
+        when :names then m.names
+        when :pre_match then m.pre_match
+        when :post_match then m.post_match
+        when :to_s then m[0].to_s
+        when :begin then m.begin(int_arg(args, 0, node, name))
+        when :end then m.end(int_arg(args, 0, node, name))
+        when :size, :length then m.to_a.size
+        else undefined(node, name, "MatchData")
+        end
+      end
+
+      def value_list(list)
+        out = []
+        list.each { |item| out << item }
+        out
+      end
+
+      def match_group(m, key, node)
+        case key
+        when Integer then return m[key]
+        when String, Symbol
+          group = hash_key(key)
+          fail_at(node, "undefined group name reference: #{group}") unless m.names.include?(group)
+          return m[group]
+        end
+        fail_at(node, "no implicit conversion of #{type_name(key)} into Integer")
+      end
+
+      # --- Strings --------------------------------------------------------------------
+
+      # The String methods whose argument may be a regular expression.
+      def string_pattern_method(s, sym, name, args, node)
+        case sym
+        when :=~ then return match_at(s, args[0], node)
+        when :=== then return s == to_s_value(args[0])
+        when :split then return string_split(s, args, node)
+        when :[]
+          return index(s, args[0], node) if args.size == 1
+          return index_pair(s, args[0], args[1], node) if args.size == 2
+        when :sub, :gsub
+          fail_at(node, "wrong number of arguments for '#{name}'") unless args.size == 2
+          return string_replace(s, args[0], string_arg(args, 1, node, name), sym == :gsub, node, name)
+        end
+        fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
+        pattern = args[0]
+        case pattern
+        when Regexp
+          return s.match?(pattern) if sym == :match?
+          return s.match(pattern) if sym == :match
+
+          return scan_items(s, pattern)
+        end
+        text = string_arg(args, 0, node, name)
+        return literal_scan(s, text) if sym == :scan
+
+        made = pattern_of(text, node)
+        sym == :match? ? s.match?(made) : s.match(made)
+      end
+
+      # `"a.c".match?("a.")`: the text is a regular expression.
+      def pattern_of(text, node)
+        made = INode::NO_REGEX
+        message = ""
+        begin
+          made = Regexp.new(text)
+        rescue RegexpError => e
+          message = e.message
+        end
+        fail_at(node, "bad regular expression: #{message}") unless message.empty?
+        made
+      end
+
+      def scan_items(s, pattern)
+        out = []
+        s.scan(pattern).each do |found|
+          case found
+          when Array then out << value_list(found)
+          else out << found
+          end
+        end
+        out
+      end
+
+      def literal_scan(s, text)
+        out = []
+        s.scan(text).each { |found| out << found }
+        out
+      end
+
+      def string_replace(s, pattern, text, all, node, name)
+        case pattern
+        when Regexp then return all ? s.gsub(pattern, text) : s.sub(pattern, text)
+        end
+        list = []
+        list << pattern
+        what = string_arg(list, 0, node, name)
+        all ? s.gsub(what, text) : s.sub(what, text)
+      end
+
+      def string_split(s, args, node)
+        limit = args.size > 1 ? int_arg(args, 1, node, "split") : 0
+        return s.split(" ", limit) if args.empty? || args[0].nil?
+
+        pattern = args[0]
+        case pattern
+        when Regexp then return s.split(pattern, limit)
+        end
+        s.split(string_arg(args, 0, node, "split"), limit)
+      end
+
+      # `sub` and `gsub` with a block, which gets each match and whose value
+      # takes its place.
+      def string_block_method(s, sym, name, args, block, env, node)
+        fail_at(node, "wrong number of arguments for '#{name}'") unless args.size == 1
+        given = args[0]
+        pattern = INode::NO_REGEX
+        case given
+        when Regexp then pattern = given
+        else pattern = Regexp.new(Regexp.escape(string_arg(args, 0, node, name)))
+        end
+        found = []
+        starts = Array.new(0) { 0 }
+        at = 0
+        while at <= s.length
+          m = pattern.match(s, at)
+          break if m.nil?
+
+          found << m[0].to_s
+          starts << m.begin(0)
+          at = m.end(0) > m.begin(0) ? m.end(0) : m.end(0) + 1
+          break if sym == :sub
+        end
+        replaced(s, found, starts, block_values(block, env, found, name, node))
+      end
+
+      def replaced(s, found, starts, values)
+        out = +""
+        at = 0
+        i = 0
+        while i < found.size
+          from = starts[i]
+          out << s[at, from - at].to_s
+          out << to_s_value(values[i])
+          at = from + to_s_value(found[i]).length
+          i += 1
+        end
+        out << s[at, s.length - at].to_s
+        "#{out}"
+      end
+
+      # `s[key]` of a String.
+      def string_index(s, key, node)
+        case key
+        when Integer then return s[key]
+        when SafeString, String then return s.include?(key.to_s) ? key.to_s : nil
+        when Regexp then return s[key]
+        when Range
+          from = range_bound(key.begin, 0, node)
+          to = range_bound(key.end, -1, node)
+          return key.exclude_end? && !key.end.nil? ? s[from...to] : s[from..to]
+        end
+        fail_at(node, "no implicit conversion of #{type_name(key)} into Integer")
+      end
+
+      def array_slice(list, range, node)
+        from = range_bound(range.begin, 0, node)
+        to = range_bound(range.end, -1, node)
+        range.exclude_end? && !range.end.nil? ? list[from...to] : list[from..to]
+      end
+
+      def range_bound(value, open, node)
+        case value
+        when nil then return open
+        when Integer then return value
+        end
+        fail_at(node, "no implicit conversion of #{type_name(value)} into Integer")
+        0
+      end
+
+      def index_number(value, node)
+        fail_at(node, "no implicit conversion of nil into Integer") if value.nil?
+        range_bound(value, 0, node)
+      end
+
+      # recv[first, second]
+      def index_pair(recv, first, second, node)
+        case recv
+        when Closure
+          args = []
+          args << first
+          args << second
+          return call_closure(recv, args, node)
+        when Array then return recv[index_number(first, node), index_number(second, node)]
+        when SafeString, String
+          case first
+          when Regexp
+            case second
+            when Integer then return recv.to_s[first, second]
+            when String, Symbol
+              m = first.match(recv.to_s)
+              return m.nil? ? nil : match_group(m, second, node)
+            end
+          end
+          return recv.to_s[index_number(first, node), index_number(second, node)]
+        end
+        undefined(node, "[]", type_name(recv))
+      end
+    end
+  end
+end

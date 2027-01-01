@@ -1,0 +1,638 @@
+# The parts of Cybertrain::Template::ExprParser that read literals, arguments,
+# blocks and lambdas.
+module Cybertrain
+  module Template
+    # What the brackets of a call, an Array or a Hash hold. The pairs are the
+    # parallel Arrays of HashLit.
+    class ItemList
+      attr_reader :list_items, :pair_keys, :pair_names, :pair_values, :pair_ats, :pair_texts
+      # The BlockNode of an `&x`, else nil.
+      attr_accessor :list_block
+
+      def initialize
+        @list_items = Node.list
+        @pair_keys = Node.list
+        @pair_names = Array.new(0) { "" }
+        @pair_values = Node.list
+        @pair_ats = Array.new(0) { 0 }
+        @pair_texts = Array.new(0) { "" }
+        @list_block = nil
+      end
+
+      def add_pair(key, name, text, value, at)
+        @pair_keys << key
+        @pair_names << name
+        @pair_texts << text
+        @pair_values << value
+        @pair_ats << at
+        nil
+      end
+
+      def to_hash_lit(at) = HashLit.new(@pair_keys, @pair_names, @pair_values, @pair_ats, @pair_texts, at)
+    end
+
+    class ExprParser
+      private
+
+      # --- strings, symbols, words, regular expressions -----------------------
+
+      def literal(t)
+        case t.tok_kind
+        when :str, :dstr then adjacent(t)
+        when :sym then SymLit.new(t.tok_text, t.tok_at)
+        when :dsym then dynamic_symbol(t)
+        when :words, :symbols then word_list(t, t.tok_kind == :symbols)
+        when :dwords, :dsymbols then word_list(t, t.tok_kind == :dsymbols)
+        when :regex then regex_node(t)
+        else
+          unexpected(t)
+          NilLit.new
+        end
+      end
+
+      # "a" 'b' "#{c}" is one String.
+      def adjacent(t)
+        first = string_of(t)
+        return first unless peek.tok_kind == :str || peek.tok_kind == :dstr
+
+        parts = Node.list
+        add_parts(parts, first)
+        add_parts(parts, string_of(advance)) while peek.tok_kind == :str || peek.tok_kind == :dstr
+        joined(parts, t.tok_at)
+      end
+
+      def string_of(t)
+        return StrLit.new(t.tok_text, t.tok_at) if t.tok_kind == :str
+
+        joined(string_parts(t.tok_text, t.body_at, true), t.tok_at)
+      end
+
+      def add_parts(parts, node)
+        case node
+        when Interp then node.parts.each { |part| parts << part }
+        else parts << node
+        end
+        nil
+      end
+
+      # Parts as one node: a StrLit when all are.
+      def joined(parts, src_at)
+        text = +""
+        parts.each do |part|
+          case part
+          when StrLit then text << part.str_value
+          else return Interp.new(parts, src_at)
+          end
+        end
+        whole = "#{text}" # a local, rooted: see SafeString.of
+        StrLit.new(whole, src_at)
+      end
+
+      # "text #{expr} more" -> StrLit pieces and expressions. raw is as in the
+      # source, from body_at on; escapes: whether a backslash is replaced (a
+      # regular expression keeps its own).
+      def string_parts(raw, body_at, escapes)
+        parts = Node.list
+        buf = +""
+        n = raw.length
+        i = 0
+        while i < n
+          c = raw[i]
+          if c == "\\" && i + 1 < n
+            size = escapes ? escape_size(raw, i) : 2
+            buf << (escapes ? escape_text(raw, i, size) : raw[i, size].to_s)
+            i += size
+          elsif c == "#" && i + 1 < n && raw[i + 1] == "{"
+            close = ExprLexer.interpolation_end(raw, i + 2)
+            unless buf.empty?
+              piece = "#{buf}"
+              parts << StrLit.new(piece)
+            end
+            buf = +""
+            parts << embedded(raw[i + 2, close - i - 3].to_s, body_at + i + 2)
+            i = close
+          else
+            buf << c
+            i += 1
+          end
+        end
+        tail = "#{buf}"
+        parts << StrLit.new(tail) unless tail.empty?
+        parts
+      end
+
+      def embedded(code, src_at)
+        ExprParser.new(code, @name, @line, @names, src_at: src_at, constants: @constants).parse_embedded
+      end
+
+      # How many characters the escape at i takes. A run of \xNN is one: its
+      # bytes may make one character.
+      def escape_size(raw, i)
+        case raw[i + 1]
+        when "u"
+          return 6 unless raw[i + 2] == "{"
+
+          stop = raw.index("}", i)
+          error("unterminated \\u{ in a string") if stop.nil?
+          stop - i + 1
+        when "x"
+          j = i
+          j += hex?(raw[j + 3].to_s) ? 4 : 3 while raw[j, 2] == "\\x"
+          j - i
+        when "0", "1", "2", "3", "4", "5", "6", "7"
+          j = i + 2
+          j += 1 while j < i + 4 && raw[j].to_s >= "0" && raw[j].to_s <= "7" && j < raw.length
+          j - i
+        when "\r" then raw[i + 2] == "\n" ? 3 : 2
+        else 2
+        end
+      end
+
+      def hex?(c) = c.length == 1 && "0123456789abcdefABCDEF".include?(c)
+
+      def escape_text(raw, i, size)
+        c = raw[i + 1]
+        case c
+        when "n" then "\n"
+        when "t" then "\t"
+        when "r" then "\r"
+        when "e" then "\e"
+        when "s" then " "
+        when "a" then "\a"
+        when "b" then "\b"
+        when "v" then "\v"
+        when "f" then "\f"
+        when "\n", "\r" then ""
+        when "0", "1", "2", "3", "4", "5", "6", "7" then code_points(raw[i + 1, size - 1].to_s, 8)
+        when "u"
+          code_points(raw[i + 2] == "{" ? raw[i + 3, size - 4].to_s : raw[i + 2, 4].to_s, 16)
+        when "x" then escaped_bytes(raw[i, size].to_s)
+        when "c", "C", "M"
+          error("the escape \\#{c} is not supported in templates")
+          ""
+        else c.to_s
+        end
+      end
+
+      # The characters of the numbers in text, blanks between them.
+      def code_points(text, base)
+        codes = Array.new(0) { 0 }
+        text.split(" ").each do |digits|
+          code = digits.to_i(base)
+          bad = base == 16 && (digits.empty? || digits.chars.any? { |c| !hex?(c) })
+          error("bad escape \\u#{text} in a string") if bad || code > 0x10ffff
+          codes << code
+        end
+        error("bad escape \\u#{text} in a string") if codes.empty?
+        codes.pack("U*")
+      end
+
+      # "\xe3\x81\x82"
+      def escaped_bytes(text)
+        bytes = Array.new(0) { 0 }
+        text.split("\\x").each do |digits|
+          next if digits.empty?
+
+          error("bad escape \\x#{digits} in a string") unless hex?(digits[0].to_s)
+          bytes << digits.to_i(16)
+        end
+        out = bytes.pack("C*").force_encoding("UTF-8")
+        error("the escapes #{text} in a string are not UTF-8") if bytes.empty? || !out.valid_encoding?
+        out
+      end
+
+      def dynamic_symbol(t)
+        text = joined(string_parts(t.tok_text, t.body_at, true), t.tok_at)
+        case text
+        when StrLit then return SymLit.new(text.str_value, t.tok_at)
+        end
+        DynamicSym.new(text, t.tok_at)
+      end
+
+      # %w[a b], %i[a b], and %W and %I, whose words may hold interpolations.
+      def word_list(t, symbols)
+        items = Node.list
+        raw = t.tok_text
+        plain = t.tok_kind == :words || t.tok_kind == :symbols
+        i = 0
+        while i < raw.length
+          if blank?(raw[i])
+            i += 1
+            next
+          end
+          stop = word_end(raw, i, !plain)
+          at = t.body_at + i
+          word = raw[i, stop - i].to_s
+          items << (plain ? StrLit.new(unescaped_word(word), at) : joined(string_parts(word, at, true), at))
+          i = stop
+        end
+        ArrayLit.new(symbols ? symbols_of(items) : items, t.tok_at)
+      end
+
+      def blank?(c) = c == " " || c == "\n" || c == "\t" || c == "\r"
+
+      def word_end(raw, i, interpolation)
+        j = i
+        while j < raw.length && !blank?(raw[j])
+          if raw[j] == "\\" then j += 2
+          elsif interpolation && raw[j] == "#" && raw[j + 1] == "{" then j = ExprLexer.interpolation_end(raw, j + 2)
+          else j += 1
+          end
+        end
+        j > raw.length ? raw.length : j
+      end
+
+      # A backslash in %w[ ] hides a blank, a bracket or itself.
+      def unescaped_word(word)
+        buf = +""
+        i = 0
+        while i < word.length
+          hidden = word[i] == "\\" && i + 1 < word.length
+          i += 1 if hidden && (blank?(word[i + 1]) || "\\[](){}<>".include?(word[i + 1]))
+          buf << word[i]
+          i += 1
+        end
+        "#{buf}"
+      end
+
+      def symbols_of(items)
+        out = Node.list
+        items.each do |item|
+          case item
+          when StrLit then out << SymLit.new(item.str_value, item.src_at)
+          when Interp then out << DynamicSym.new(item, item.src_at)
+          end
+        end
+        out
+      end
+
+      # The options are Regexp.new's: 1 for i, 2 for x, 4 for m.
+      def regex_node(t)
+        options = 0
+        options |= 1 if t.tok_flags.include?("i")
+        options |= 2 if t.tok_flags.include?("x")
+        options |= 4 if t.tok_flags.include?("m")
+        parts = string_parts(t.tok_text, t.body_at, false)
+        whole = joined(parts, t.tok_at)
+        case whole
+        when StrLit then check_regex(whole.str_value, options)
+        end
+        RegexLit.new(parts, options, @line, t.tok_at)
+      end
+
+      def check_regex(text, options)
+        message = ""
+        begin
+          Regexp.new(text, options)
+        rescue RegexpError => e
+          message = e.message
+        end
+        error("bad regular expression: #{message}") unless message.empty?
+        nil
+      end
+
+      # --- Arrays, Hashes, arguments --------------------------------------------
+
+      def parse_array(t)
+        index = @index_at == t.tok_at
+        list = ItemList.new
+        parse_items(list, "]", COMMA)
+        list.list_items << list.to_hash_lit(list.pair_ats[0]) unless list.pair_names.empty?
+        unexpected_block(list)
+        array = ArrayLit.new(list.list_items, t.tok_at)
+        @index_array = array if index
+        array
+      end
+
+      def parse_hash(t)
+        list = ItemList.new
+        parse_items(list, "}", COMMA)
+        unexpected_block(list)
+        unless list.list_items.empty?
+          @fault_at = t.tok_at
+          error("a Hash takes pairs, 'key: value', in '#{@src}'")
+        end
+        list.to_hash_lit(t.tok_at)
+      end
+
+      def unexpected_block(list)
+        error("unexpected '&' in '#{@src}'") unless list.list_block.nil?
+        nil
+      end
+
+      # What stands between two brackets, a comma after the last item or not.
+      # within: for the first item, @within (the first argument of a call may
+      # itself be a call that takes all there is: `f(g 1, 2)`).
+      def parse_items(list, close, within)
+        saved = @within
+        @within = within
+        loop do
+          break if op_token?(peek, close)
+
+          parse_item(list)
+          @within = COMMA
+          break unless accept_op(",")
+        end
+        expect_op(close)
+        @within = saved
+        nil
+      end
+
+      # One argument, or one item of an Array or a Hash.
+      def parse_item(list)
+        t = peek
+        if t.tok_kind == :label || t.tok_kind == :dlabel
+          parse_labelled(list)
+        elsif op_token?(t, "**")
+          advance
+          splat = DoubleSplat.new(parse_arg, @line, t.tok_at)
+          list.add_pair(splat, "**", "**", splat, t.tok_at)
+        elsif op_token?(t, "&")
+          error("two blocks in '#{@src}'") unless list.list_block.nil?
+          list.list_block = parse_passed_block
+        else
+          item = op_token?(t, "*") ? parse_splat : parse_arg
+          return parse_rocket(list, item, t.tok_at) if accept_op("=>")
+
+          error("positional argument after keyword arguments in '#{@src}'") unless list.pair_names.empty?
+          list.list_items << item
+        end
+        nil
+      end
+
+      # `name: value`, `name:` and `"a #{b}": value`
+      def parse_labelled(list)
+        t = advance
+        if t.tok_kind == :dlabel
+          key = dynamic_symbol(t)
+          case key
+          when SymLit then list.add_pair(key, key.sym_name, "", pair_value, t.tok_at)
+          else list.add_pair(key, "", "node", pair_value, t.tok_at)
+          end
+          return nil
+        end
+        name = t.tok_text
+        key = SymLit.new(name, t.tok_at)
+        value = value_ahead?(peek) ? pair_value : same_name(t)
+        list.add_pair(key, name, "", value, t.tok_at)
+      end
+
+      # `f(post:)` is `f(post: post)`.
+      def same_name(t)
+        name = t.tok_text
+        unexpected(peek) unless Lexer.identifier?(name) && !ExprLexer::KEYWORDS.include?(name)
+        @names.use_implicit(name) if @names.implicit_parameter?(name)
+        LVar.new(name, @line, t.tok_at, @names.local?(name))
+      end
+
+      # `"a" => value`, `:a => value`, `x => value`
+      def parse_rocket(list, key, at)
+        value = pair_value
+        case key
+        when StrLit then list.add_pair(key, key.str_value, "text", value, at)
+        when SymLit then list.add_pair(key, key.sym_name, "", value, at)
+        when Splat then error("unexpected '=>' in '#{@src}'")
+        else list.add_pair(key, "", "node", value, at)
+        end
+        nil
+      end
+
+      def pair_value
+        saved = @within
+        @within |= COMMA
+        value = parse_arg
+        @within = saved
+        value
+      end
+
+      # --- calls --------------------------------------------------------------
+
+      def parse_call(recv, name, safe, src_at)
+        list = ItemList.new
+        t = peek
+        command = false
+        index = false
+        if joins?(t, "(") && !t.spaced
+          advance
+          parse_items(list, ")", 0)
+        elsif command_start?(t)
+          command = true
+          index = recv.nil? && op_token?(t, "[") && !@names.certain?
+          @index_at = t.tok_at if index
+          parse_command_items(list, name)
+        end
+        call = call_node(recv, name, list, safe, src_at)
+        mark_index(call, list) if index
+        call.call_block = list.list_block
+        return call unless block_ahead?(peek) && !(command && op_token?(peek, "{"))
+
+        error("two blocks in '#{@src}'") unless list.list_block.nil?
+        call.call_block = parse_block
+        call
+      end
+
+      # A pair whose key is no text goes in as `**{ key => value }`.
+      def call_node(recv, name, list, safe, src_at)
+        names = Array.new(0) { "" }
+        values = Node.list
+        i = 0
+        while i < list.pair_names.size
+          if list.pair_texts[i] == "node"
+            single = ItemList.new
+            single.add_pair(list.pair_keys[i], "", "node", list.pair_values[i], list.pair_ats[i])
+            names << "**"
+            values << DoubleSplat.new(single.to_hash_lit(list.pair_ats[i]), @line, list.pair_ats[i])
+          else
+            names << list.pair_names[i]
+            values << list.pair_values[i]
+          end
+          i += 1
+        end
+        Call.new(recv, name, list.list_items, names, values, safe, @line, list.pair_ats, src_at)
+      end
+
+      # `post [0]` and no more: Call#index_call.
+      def mark_index(call, list)
+        alone = list.list_items.size == 1 && list.pair_names.empty? && list.list_block.nil?
+        size = @index_array.items.size
+        return nil unless alone && (size == 1 || size == 2)
+
+        call.index_call = true
+        @index_array.index_of = call.name
+        nil
+      end
+
+      # Arguments without parentheses. Where a comma belongs to a list around
+      # the call, Ruby refuses a second one.
+      def parse_command_items(list, name)
+        saved = @within
+        @within = saved | NO_DO
+        loop do
+          parse_item(list)
+          break unless op_token?(peek, ",")
+
+          if (saved & COMMA) != 0
+            error("write '#{name}(...)' with parentheses among other arguments in '#{@src}'")
+          end
+          advance
+          @within = NO_DO | COMMA
+        end
+        @within = saved
+        nil
+      end
+
+      # --- blocks -------------------------------------------------------------
+
+      # `{ |a, b| expr }` or `do |a, b| expr end`, from its opening word on.
+      def parse_block
+        braces = op_token?(advance, "{")
+        names = Array.new(0) { "" }
+        list = ParamList.new
+        empty = accept_op("||")
+        pipes = !empty && accept_op("|")
+        @names.open_block(!empty && !pipes)
+        if pipes
+          parse_params(names, list, "|")
+          expect_op("|")
+        end
+        body = finish_block(names, braces)
+        block = BlockNode.new(names, true, body, @line)
+        block.param_list = list
+        block
+      end
+
+      # The statements of a block up to its `}` or `end`; adds the implicit
+      # parameters they use to names.
+      def finish_block(names, braces)
+        body = parse_body
+        braces ? expect_op("}") : expect_word("end")
+        @names.close_block.each { |name| names << name }
+        body
+      end
+
+      # The parameters before close: `a, (b, c), *d, e = 1; f`
+      def parse_params(names, list, close)
+        until params_end?(close)
+          if peek.tok_kind == :term
+            advance
+            parse_block_locals(names, list, close)
+            break
+          end
+          list.param_nodes << parse_param(names)
+          break unless accept_op(",") || peek.tok_kind == :term
+
+          list.spreads = op_token?(@toks[@pos - 1], ",") && params_end?(close)
+        end
+        nil
+      end
+
+      def params_end?(close) = op_token?(peek, close) || peek.tok_kind == :eof || word?(peek, "do")
+
+      def parse_block_locals(names, list, close)
+        until params_end?(close)
+          list.param_nodes << ParamNode.new("local", param_name(names), NilLit.new, Node.list)
+          break unless accept_op(",")
+        end
+        nil
+      end
+
+      def param_name(names)
+        t = advance
+        unexpected(t) unless t.tok_kind == :ident && Lexer.identifier?(t.tok_text)
+        unexpected(t) if ExprLexer::KEYWORDS.include?(t.tok_text)
+        names << t.tok_text
+        @names.declare_parameter(t.tok_text)
+        t.tok_text
+      end
+
+      def parse_param(names)
+        t = peek
+        if accept_op("*")
+          return ParamNode.new("rest", peek.tok_kind == :ident ? param_name(names) : "", NilLit.new, Node.list)
+        elsif accept_op("(")
+          items = Node.list
+          loop do
+            items << parse_param(names)
+            break unless accept_op(",")
+          end
+          expect_op(")")
+          return ParamNode.new("group", "", NilLit.new, items)
+        elsif t.tok_kind == :label || op_token?(t, "**")
+          error("a block's keyword parameters are not supported in templates")
+        elsif op_token?(t, "&")
+          error("a block's &block parameter is not supported in templates")
+        end
+        name = param_name(names)
+        return ParamNode.new("one", name, NilLit.new, Node.list) unless accept_op("=")
+
+        saved = @within
+        @within = NO_PIPE | COMMA
+        value = parse_ternary
+        @within = saved
+        ParamNode.new("default", name, value, Node.list)
+      end
+
+      # `&:name`, `&method(:name)` and `&x`, as a block that does the same.
+      def parse_passed_block
+        at = advance.tok_at
+        slot = "&#{at}"
+        names = Array.new(0) { "" }
+        t = peek
+        if t.tok_kind == :sym
+          advance
+          names << slot
+          given = SymLit.new(t.tok_text, t.tok_at)
+          item = LVar.new(slot, @line, t.tok_at, true)
+          return passed_block(names, call_node(item, t.tok_text, ItemList.new, false, t.tok_at), given)
+        elsif word?(t, "method") && glued_paren?(token_at(@pos + 1)) && token_at(@pos + 2).tok_kind == :sym
+          advance
+          advance
+          t = advance
+          expect_op(")")
+          names << slot
+          list = ItemList.new
+          list.list_items << LVar.new(slot, @line, t.tok_at, true)
+          given = SymLit.new(t.tok_text, t.tok_at)
+          return passed_block(names, call_node(nil, t.tok_text, list, false, t.tok_at), given)
+        end
+        given = parse_arg
+        rest = "#{slot}*"
+        names << rest
+        block = passed_block(names, PassedCall.new(slot, rest, @line), given)
+        block.param_list.param_nodes << ParamNode.new("rest", rest, NilLit.new, Node.list)
+        block
+      end
+
+      def passed_block(names, body, given)
+        block = BlockNode.new(names, true, body, @line)
+        block.passed = given
+        block
+      end
+
+      # `->(x) { expr }`, `-> x do expr end`
+      def parse_arrow(t)
+        names = Array.new(0) { "" }
+        list = ParamList.new
+        grouped = op_token?(peek, "(")
+        @names.open_block(!grouped && peek.tok_kind != :ident)
+        if grouped
+          advance
+          parse_params(names, list, ")")
+          expect_op(")")
+        else
+          parse_params(names, list, "{")
+        end
+        braces = op_token?(peek, "{")
+        braces ? advance : expect_word("do")
+        body = finish_block(names, braces)
+        LambdaNode.new(names, list, body, true, @line, t.tok_at)
+      end
+
+      # `lambda { |x| expr }` and `proc do |x| expr end`
+      def parse_lambda_call(word, t)
+        block = parse_block
+        LambdaNode.new(block.params, block.param_list, block.brace_expr, word == "lambda", @line, t.tok_at)
+      end
+    end
+  end
+end

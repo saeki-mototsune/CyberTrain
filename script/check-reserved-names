@@ -515,7 +515,7 @@ NAME_HOMES = {
   "zone" => %w[cybertrain/clock.rb cybertrain/zoned_time.rb],
   # Template::Parser#advance (the token cursor) and Time#advance(months: 1)
   # and ZonedTime's (a Time). Stream::Poller's was renamed advance_to.
-  "advance" => %w[cybertrain/template/parser.rb cybertrain/time_ext.rb],
+  "advance" => %w[cybertrain/template/expr_parser.rb cybertrain/time_ext.rb],
   # Integer#seconds and the rest answer an Integer; Net::Timer's
   # formatter was renamed format_seconds. Cron::Expression's
   # public readers minutes / hours / days answer Array<Integer>, kept apart
@@ -605,7 +605,8 @@ NAME_HOMES = {
   # (spikes/phase5/error_names.rb, deleted since).
   # Logger#error and the HttpLog#error it overrides (nil), Template::Parser's
   # two private #error (raise) and Cybertrain.error (the ErrorReporter).
-  "error" => %w[cybertrain/logger.rb spinel-http/log.rb cybertrain/template/parser.rb cybertrain/error_reporter.rb],
+  "error" => %w[cybertrain/logger.rb spinel-http/log.rb cybertrain/template/parser.rb cybertrain/template/expr_parser.rb
+                cybertrain/error_reporter.rb],
   # CLI::Toolchain.report prints; ErrorReporter#report and
   # ErrorSubscriber#report answer nil (a subscriber's override may answer
   # anything: the spike's answered an Array).

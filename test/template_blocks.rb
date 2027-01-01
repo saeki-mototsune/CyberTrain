@@ -175,7 +175,6 @@ test "a block on a method that takes none is a SyntaxError" do
   assert_equal "items/blocks:1: Array#first takes no block", blocks_syntax_error("<%= nums.first { |c| c } %>")
   assert_equal "items/blocks:1: Hash#keys takes no block", blocks_syntax_error("<%= counts.keys { |c| c } %>")
   assert_equal "items/blocks:1: LineItem#price takes no block", blocks_syntax_error("<%= line_items.first.price { |c| c } %>")
-  assert_equal "items/blocks:1: a { } block needs a receiver (helper calls take do ... end)", blocks_syntax_error("<%= shout { |c| c } %>")
   assert_equal "items/blocks:1: a do block needs a method call: '1 + 2'", blocks_syntax_error("<% 1 + 2 do |x| %><% end %>")
 end
 

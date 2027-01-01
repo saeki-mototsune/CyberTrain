@@ -15,31 +15,52 @@
 #   K_TEXT         istr (the text)
 #   K_OUT(_RAW)    ia (expression)
 #   K_STMT         ia (expression, value discarded)
-#   K_ASSIGN       istr (local name), ia (expression)
+#   K_ASSIGN       istr (local name), ia (expression); a statement, or a value in an expression
 #   K_IF/K_UNLESS  ia (condition), ikids (then), ikids2 (else; an elsif is a nested K_IF)
-#   K_CASE         ia (subject), ikids (the branches, two slots each: a K_ARRAY whose ikids
+#   K_CASE         ia (subject, LEAF for `case` alone), ikids (the branches, two slots each: a K_ARRAY whose ikids
 #                  are the `when` values, then a K_BODY whose ikids are the branch's body),
 #                  ikids2 (else)
 #   K_BODY         ikids (a list of statements; only ever a K_CASE branch, never evaluated)
 #   K_EACH         ia (collection), inames (block params), ikids (body), iint (1 = each_with_index),
-#                  ipairs (locals assigned in the body: block-local unless they exist outside)
+#                  ipairs (locals assigned in the body: block-local unless they exist outside),
+#                  ib (K_PARAMS, see below; also of K_BLOCK_CALL, K_BLOCK and K_LAMBDA)
 #   K_BLOCK_CALL   ia (the K_CALL), inames (block params), ikids (body), iint (1 = <%= %>), ipairs (as K_EACH)
 #   K_CALL         ia (receiver, LEAF for a helper call), istr/isym (method name),
 #                  ikids (positional args), ipairs/ikids2 (keyword names/values), iint (1 = &.),
-#                  ib (the K_BLOCK of `recv.name { |x| ... }` / `do |x| ... end`, else LEAF)
+#                  ib (the K_BLOCK of `name { |x| ... }` / `do |x| ... end`, or a K_BLOCK_PASS, else LEAF)
 #   K_BLOCK        inames (block params), ipairs (locals assigned in the body, as K_EACH),
 #                  ikids (what Interpreter#capture renders: the body of a do block, or one
-#                  K_OUT of a { } block's expression), ic (the expression that is the block's
+#                  K_VALUE_OUT of a { } block's expression), ic (the expression that is the block's
 #                  value: a { } block's, or a do block's last statement; LEAF when that last
 #                  statement is not an expression), ikids2 (a do block's statements before
 #                  that last one, run first when the value is wanted), iint (1 = { })
 #   K_STR/INT/FLOAT/SYM   istr / iint / iflt / isym
-#   K_IVAR/K_LVAR  istr (the name; an instance variable's with its "@")
+#   K_IVAR/K_LVAR  istr (the name; an instance variable's with its "@") ; K_LVAR iint (1 = assigned
+#                  before in the template, so never a helper call)
 #   K_ARRAY        ikids ; K_INTERP ikids
 #   K_HASH         ipairs (keys) + ikids (values) ; inames (per key, "text" when
 #                  written as a String) ; iint (1 = an address, url_literal)
 #   binary ops     ia, ib ; istr (the operator, for error messages)
-#   K_NOT          ia ; K_TERNARY ia ? ib : ic ; K_INDEX ia[ib]
+#   K_NOT          ia ; K_TERNARY ia ? ib : ic ; K_INDEX ia[ib] ; K_INDEX2 ia[ib, ic]
+#   K_UNARY        istr (-, + or ~), ia
+#   K_SEQ          ikids (evaluated in order; the last one's value)
+#   K_RANGE        ia, ib (K_NIL for an open end), iint (1 = ...)
+#   K_REGEX        irx (built once, here) ; K_REGEX_DYN ikids (as K_INTERP), iint (Regexp.new's options)
+#   K_DYNSYM       ia (the text)
+#   K_SPLAT        ia (*list: in K_ARRAY, the arguments of K_CALL, the values of a `when`)
+#   K_DSPLAT       ia (**hash: a value of K_CALL's ikids2 or of K_MIXED_HASH), iint (1 = of an address)
+#   K_MIXED_HASH   K_HASH with any keys: ikids2 (the keys, LEAF beside a K_DSPLAT), ikids, inames, iint
+#   K_CASE_VALUE   ia (as K_CASE), ikids (two slots each: a K_ARRAY of `when` values, an expression), ic (else)
+#   K_DEFINED      ia (a K_LVAR or K_IVAR)
+#   K_PARAMS       ikids (K_PARAMs), iint (1 = takes a lone Array argument apart). LEAF when inames, two names
+#                  at most, say it all
+#   K_PARAM        iint (a PARAM_ constant), istr (the name), ia (PARAM_DEFAULT's value), ib (PARAM_GROUP's K_PARAMS)
+#   K_LAMBDA       inames, ib, ipairs (as K_BLOCK), ic (the body), iint (1 = strict about its arguments)
+#   K_BLOCK_PASS   ia (what `&x` gives), istr (the name its value is kept under), ib (the K_BLOCK that calls it)
+#   K_PASSED_CALL  istr (that name), inames (one: the block's arguments as an Array)
+#   K_SPACED_CALL  `name [0]`, a K_CALL that is ikids[0] when `name` is a local
+#   K_NAME_ARRAY   its K_ARRAY: istr (the name), the item of that local when it is one
+#   K_VALUE_OUT    ia (a { } block's expression: printed when it is a String)
 #   K_CONST        istr (the constant's name; console only, Parser constants: true)
 # iline is the template line for error messages (0 where none is needed).
 require "cybertrain/template/ast"
@@ -90,17 +111,57 @@ module Cybertrain
       K_CASE = 39
       K_BODY = 40
       K_BLOCK = 41
+      # Rarely evaluated: Interpreter#eval_rare and #eval_operator.
+      K_SEQ = 42
+      K_UNARY = 43
+      K_RANGE = 44
+      K_REGEX = 45
+      K_REGEX_DYN = 46
+      K_DYNSYM = 47
+      K_SPLAT = 48
+      K_DSPLAT = 49
+      K_MIXED_HASH = 50
+      K_CASE_VALUE = 51
+      K_DEFINED = 52
+      K_PARAMS = 53
+      K_PARAM = 54
+      K_LAMBDA = 55
+      K_BLOCK_PASS = 56
+      K_PASSED_CALL = 57
+      K_SPACED_CALL = 58
+      K_NAME_ARRAY = 59
+      K_VALUE_OUT = 60
+      K_INDEX2 = 61
+      # Binary operators, a run of their own.
+      K_CMP = 70
+      K_MATCH = 71
+      K_NMATCH = 72
+      K_CASE_EQ = 73
+      K_POW = 74
+      K_LSHIFT = 75
+      K_RSHIFT = 76
+      K_BIT_AND = 77
+      K_BIT_OR = 78
+      K_BIT_XOR = 79
       # Console only (ExprParser constants: true). Numbered apart from the
       # template kinds so that kinds added to templates keep their own run.
-      K_CONST = 50
+      K_CONST = 90
+
+      PARAM_ONE = 0
+      PARAM_DEFAULT = 1
+      PARAM_REST = 2
+      PARAM_GROUP = 3
+      PARAM_LOCAL = 4
 
       # Shared, never mutated: Compile always builds new Arrays for real lists.
       # The seed blocks never run; they only give the Arrays their element
       # type (spikes/NOTES.md rule 9).
       NO_NAMES = Array.new(0) { "" }
       NO_KIDS = Array.new(0) { INode.new(K_NONE, 0) }
+      NO_REGEX = Regexp.new("(?!)")
 
-      attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline
+      attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
+                    :irx
 
       # The child slots start out pointing at the node itself so that they
       # are never nil (LEAF is built this way); Compile.node then points them
@@ -119,6 +180,7 @@ module Cybertrain
         @ikids2 = NO_KIDS
         @inames = NO_NAMES
         @ipairs = NO_NAMES
+        @irx = NO_REGEX
       end
 
       # A fresh, typed, empty Array<INode>.
@@ -162,7 +224,18 @@ module Cybertrain
         when "-" then INode::K_SUB
         when "*" then INode::K_MUL
         when "/" then INode::K_DIV
-        else INode::K_MOD
+        when "%" then INode::K_MOD
+        when "<=>" then INode::K_CMP
+        when "=~" then INode::K_MATCH
+        when "!~" then INode::K_NMATCH
+        when "===" then INode::K_CASE_EQ
+        when "**" then INode::K_POW
+        when "<<" then INode::K_LSHIFT
+        when ">>" then INode::K_RSHIFT
+        when "&" then INode::K_BIT_AND
+        when "|" then INode::K_BIT_OR
+        when "^" then INode::K_BIT_XOR
+        else raise SyntaxError, "cannot compile the operator #{op}"
         end
       end
 
@@ -190,6 +263,7 @@ module Cybertrain
         when EachNode
           t = unary(INode::K_EACH, convert_node(n.iter_expr), n.line)
           t.inames = n.vars
+          t.ib = convert_params(n.vars, n.param_list)
           t.ikids = convert(n.body_nodes)
           t.ipairs = assigned_names(t.ikids, t.inames)
           t.iint = n.with_index ? 1 : 0
@@ -197,6 +271,7 @@ module Cybertrain
         when BlockCallNode
           t = unary(INode::K_BLOCK_CALL, convert_node(n.call_expr), n.line)
           t.inames = n.params
+          t.ib = convert_params(n.params, n.param_list)
           t.ikids = convert(n.body_nodes)
           t.ipairs = assigned_names(t.ikids, t.inames)
           t.iint = n.output ? 1 : 0
@@ -205,6 +280,7 @@ module Cybertrain
         when LVar
           t = node(INode::K_LVAR, n.line)
           t.istr = n.name
+          t.iint = n.declared ? 1 : 0
           t
         when IVar
           t = node(INode::K_IVAR, 0)
@@ -234,11 +310,13 @@ module Cybertrain
         when TrueLit then node(INode::K_TRUE, 0)
         when FalseLit then node(INode::K_FALSE, 0)
         when ArrayLit
-          t = node(INode::K_ARRAY, 0)
+          t = node(n.index_of.empty? ? INode::K_ARRAY : INode::K_NAME_ARRAY, 0)
+          t.istr = n.index_of
           t.ikids = convert(n.items)
           t
         when HashLit
-          t = node(INode::K_HASH, 0)
+          t = node(n.plain? ? INode::K_HASH : INode::K_MIXED_HASH, 0)
+          t.ikids2 = convert_keys(n) unless n.plain?
           t.ipairs = frozen_names(n.key_names)
           t.ikids = convert(n.value_nodes)
           t.inames = n.key_texts
@@ -259,38 +337,204 @@ module Cybertrain
           t = node(INode::K_INTERP, 0)
           t.ikids = convert(n.parts)
           t
-        when IndexNode
-          t = unary(INode::K_INDEX, convert_node(n.index_target), n.line)
-          t.ib = convert_node(n.index_expr)
+        when IndexNode then convert_index(n)
+        else convert_rare(n)
+        end
+      end
+
+      def self.convert_index(n)
+        t = unary(INode::K_INDEX, convert_node(n.index_target), n.line)
+        key = n.index_expr
+        case key
+        when IndexPair
+          t.ikind = INode::K_INDEX2
+          t.ib = convert_node(key.pair_first)
+          t.ic = convert_node(key.pair_second)
+        else t.ib = convert_node(key)
+        end
+        t
+      end
+
+      def self.convert_rare(n)
+        case n
+        when Seq
+          t = node(INode::K_SEQ, 0)
+          t.ikids = convert(n.statements)
+          t
+        when UnaryOp
+          t = unary(INode::K_UNARY, convert_node(n.operand), n.line)
+          t.istr = n.op
+          t
+        when RangeLit
+          t = unary(INode::K_RANGE, convert_node(n.low), n.line)
+          t.ib = convert_node(n.high)
+          t.iint = n.exclusive ? 1 : 0
+          t
+        when RegexLit then convert_regex(n)
+        when DynamicSym then unary(INode::K_DYNSYM, convert_node(n.sym_text), 0)
+        when Splat then unary(INode::K_SPLAT, convert_node(n.splat_expr), n.line)
+        when DoubleSplat then unary(INode::K_DSPLAT, convert_node(n.splat_expr), n.line)
+        when CaseExpr then convert_case_value(n)
+        when DefinedNode then unary(INode::K_DEFINED, convert_node(n.defined_expr), 0)
+        when LambdaNode
+          t = node(INode::K_LAMBDA, n.line)
+          t.inames = n.params
+          t.ib = convert_params(n.params, n.param_list)
+          t.ic = convert_node(n.lambda_body)
+          t.ipairs = assigned_in(t.ic, t.inames)
+          t.iint = n.strict ? 1 : 0
+          t
+        when PassedCall
+          t = node(INode::K_PASSED_CALL, n.line)
+          t.istr = n.slot
+          names = Array.new(0) { "" }
+          names << n.args_name
+          t.inames = names
           t
         else
           raise SyntaxError, "cannot compile #{n.to_sexp}"
         end
       end
 
-      # The locals a block body assigns (through if/unless branches, but not
-      # inside nested blocks, which track their own), minus its parameters.
+      # A regular expression without an interpolation is built here, once.
+      def self.convert_regex(n)
+        text = +""
+        plain = true
+        n.regex_parts.each do |part|
+          case part
+          when StrLit then text << part.str_value
+          else plain = false
+          end
+        end
+        t = node(plain ? INode::K_REGEX : INode::K_REGEX_DYN, n.line)
+        t.iint = n.regex_options
+        if plain
+          t.irx = Regexp.new("#{text}", n.regex_options)
+        else
+          t.ikids = convert(n.regex_parts)
+        end
+        t
+      end
+
+      def self.convert_keys(n)
+        out = INode.list
+        i = 0
+        while i < n.key_names.size
+          if n.key_texts[i] == "node"
+            out << convert_node(n.key_nodes[i])
+          else
+            out << INode::LEAF
+          end
+          i += 1
+        end
+        out
+      end
+
+      # The K_PARAMS of a block's or a lambda's parameters, LEAF when the
+      # names say it all.
+      def self.convert_params(names, list)
+        return INode::LEAF if list.simple? && names.size <= 2
+
+        params = list.param_nodes
+        if params.empty?
+          # `_1` to `_3`, which the body alone names.
+          params = Node.list
+          names.each { |name| params << ParamNode.new("one", name, NilLit.new, Node.list) }
+        end
+        convert_param_list(params, list.spreads)
+      end
+
+      def self.convert_param_list(params, spreads)
+        t = node(INode::K_PARAMS, 0)
+        kids = INode.list
+        count = 0
+        params.each do |param|
+          case param
+          when ParamNode
+            kids << convert_param(param)
+            count += 1 unless param.param_kind == "local"
+          end
+        end
+        t.ikids = kids
+        t.iint = count > 1 || spreads ? 1 : 0
+        t
+      end
+
+      def self.convert_param(param)
+        t = node(INode::K_PARAM, 0)
+        t.istr = param.param_name
+        case param.param_kind
+        when "one" then t.iint = INode::PARAM_ONE
+        when "default"
+          t.iint = INode::PARAM_DEFAULT
+          t.ia = convert_node(param.param_default)
+        when "rest" then t.iint = INode::PARAM_REST
+        when "group"
+          t.iint = INode::PARAM_GROUP
+          t.ib = convert_param_list(param.param_items, true)
+        else t.iint = INode::PARAM_LOCAL
+        end
+        t
+      end
+
+      # The locals a block body assigns, minus its parameters: in branches and
+      # inside expressions too, but not in nested blocks, which track their
+      # own.
       def self.assigned_names(kids, params)
         out = Array.new(0) { "" }
         collect_assigned(kids, params, out)
         out
       end
 
+      def self.assigned_in(node, params)
+        out = Array.new(0) { "" }
+        collect_assigned_in(node, params, out)
+        out
+      end
+
       def self.collect_assigned(kids, params, out)
-        kids.each do |k|
-          kind = k.ikind
-          if kind == INode::K_ASSIGN
-            name = k.istr
-            out << name unless params.include?(name) || out.include?(name)
-          elsif kind == INode::K_IF || kind == INode::K_UNLESS
-            collect_assigned(k.ikids, params, out)
-            collect_assigned(k.ikids2, params, out)
-          elsif kind == INode::K_CASE
-            k.ikids.each { |branch| collect_assigned(branch.ikids, params, out) if branch.ikind == INode::K_BODY }
-            collect_assigned(k.ikids2, params, out)
-          end
-        end
+        kids.each { |kid| collect_assigned_in(kid, params, out) }
         nil
+      end
+
+      def self.collect_assigned_in(node, params, out)
+        kind = node.ikind
+        # LEAF's slots are LEAF itself.
+        return nil if kind == INode::K_NONE || kind == INode::K_TEXT
+        return nil if kind == INode::K_BLOCK || kind == INode::K_LAMBDA
+
+        if kind == INode::K_ASSIGN
+          name = node.istr
+          out << name unless params.include?(name) || out.include?(name)
+        end
+        collect_assigned_in(node.ia, params, out)
+        return nil if kind == INode::K_EACH || kind == INode::K_BLOCK_CALL
+
+        collect_assigned_in(node.ib, params, out)
+        collect_assigned_in(node.ic, params, out)
+        collect_assigned(node.ikids, params, out)
+        collect_assigned(node.ikids2, params, out)
+      end
+
+      # Whether a K_LAMBDA is anywhere in nodes.
+      def self.lambda_in?(nodes)
+        nodes.each do |node|
+          kind = node.ikind
+          return true if kind == INode::K_LAMBDA
+          next if kind == INode::K_NONE
+
+          return true if lambda_below?(node.ia) || lambda_below?(node.ib) || lambda_below?(node.ic)
+          return true if lambda_in?(node.ikids) || lambda_in?(node.ikids2)
+        end
+        false
+      end
+
+      def self.lambda_below?(node)
+        return false if node.ikind == INode::K_NONE
+
+        one = INode.list
+        one << node
+        lambda_in?(one)
       end
 
       # Frozen copies of keyword or Hash-literal key names. The interpreter
@@ -322,6 +566,9 @@ module Cybertrain
       def self.mark_address(node)
         case node.ikind
         when INode::K_HASH then node.iint = 1
+        when INode::K_MIXED_HASH
+          node.iint = 1
+          node.ikids.each { |value| value.iint = 1 if value.ikind == INode::K_DSPLAT }
         when INode::K_TERNARY
           mark_address(node.ib)
           mark_address(node.ic)
@@ -332,8 +579,19 @@ module Cybertrain
         nil
       end
 
+      # The helpers that read their own keywords as Symbols.
+      def self.symbol_options?(name)
+        case name
+        when "url_for", "t", "translate", "l", "localize" then true
+        else name.end_with?("_path") || name.end_with?("_url")
+        end
+      end
+
       def self.mark_addresses(name, args, kwarg_names, kwarg_values)
         args.each { |arg| mark_address(arg) } if URL_CALLS.include?(name)
+        if symbol_options?(name)
+          kwarg_values.each { |value| value.iint = 1 if value.ikind == INode::K_DSPLAT }
+        end
         return nil unless name == "form_with"
 
         i = -1
@@ -347,7 +605,7 @@ module Cybertrain
       # The method Symbol is interned here, once per call site, so the
       # interpreter's dispatch `case`s compare Symbols instead of Strings.
       def self.convert_call(n)
-        t = node(INode::K_CALL, n.line)
+        t = node(n.index_call ? INode::K_SPACED_CALL : INode::K_CALL, n.line)
         t.istr = n.name
         t.isym = n.name.to_sym
         r = n.recv
@@ -362,18 +620,26 @@ module Cybertrain
         t
       end
 
-      # The block of a call with a receiver (slot layout at the top).
+      # The block of a call (slot layout at the top).
       def self.convert_block(b)
         t = node(INode::K_BLOCK, b.line)
         t.inames = b.params
+        t.ib = convert_params(b.params, b.param_list)
         if b.brace
           expr = convert_node(b.brace_expr)
           t.ic = expr
           body = INode.list
-          body << unary(INode::K_OUT, expr, b.line)
+          body << unary(INode::K_VALUE_OUT, expr, b.line)
           t.ikids = body
+          t.ipairs = assigned_in(expr, t.inames)
           t.iint = 1
-          return t
+          given = b.passed
+          return t if given.nil? || expr.ikind != INode::K_PASSED_CALL
+
+          pass = unary(INode::K_BLOCK_PASS, convert_node(given), b.line)
+          pass.istr = expr.istr
+          pass.ib = t
+          return pass
         end
         body = convert(b.body_nodes)
         t.ikids = body
@@ -396,7 +662,7 @@ module Cybertrain
 
       # case: the slot layout is in the table at the top of this file.
       def self.convert_case(n)
-        t = unary(INode::K_CASE, convert_node(n.subject), n.line)
+        t = unary(INode::K_CASE, n.bare ? INode::LEAF : convert_node(n.subject), n.line)
         branches = INode.list
         i = -1
         n.when_values.each do |values|
@@ -410,6 +676,22 @@ module Cybertrain
         end
         t.ikids = branches
         t.ikids2 = convert(n.else_nodes)
+        t
+      end
+
+      def self.convert_case_value(n)
+        t = unary(INode::K_CASE_VALUE, n.bare ? INode::LEAF : convert_node(n.subject), n.line)
+        branches = INode.list
+        i = 0
+        while i < n.when_values.size
+          values = node(INode::K_ARRAY, n.line)
+          values.ikids = convert(n.when_values[i])
+          branches << values
+          branches << convert_node(n.when_exprs[i])
+          i += 1
+        end
+        t.ikids = branches
+        t.ic = convert_node(n.else_expr)
         t
       end
 

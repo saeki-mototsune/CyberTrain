@@ -98,13 +98,12 @@ end
 test "syntax errors name the line" do
   assert_equal "items/case:2: 'when' without 'case'", case_syntax_error("x\n<% when :a %>")
   assert_equal "items/case:1: 'when' without 'case'", case_syntax_error("<% if one %><% when 1 %><% end %>")
-  assert_equal "items/case:1: 'case' without a subject", case_syntax_error("<% case %><% when 1 %><% end %>")
   assert_equal "items/case:1: 'when' without a value", case_syntax_error("<% case kind %><% when %><% end %>")
   assert_equal "items/case:1: text between 'case' and its first 'when'", case_syntax_error("<% case kind %>x<% when :a %><% end %>")
   assert_equal "items/case:1: 'case' without 'when'", case_syntax_error("<% case kind %><% end %>")
   assert_equal "items/case:1: 'when' after 'else'", case_syntax_error("<% case kind %><% when 1 %><% else %><% when 2 %><% end %>")
   assert_equal "items/case:1: 'case' without 'end'", case_syntax_error("<% case kind %><% when 1 %>")
-  assert_equal "items/case:1: 'then' is not supported in templates", case_syntax_error("<% case kind %><% when :a then 1 %><% end %>")
+  assert_equal "items/case:1: unexpected '1' in ':a then 1'", case_syntax_error("<% case kind %><% when :a then 1 %><% end %>")
 end
 
 Cybertrain::Test.run!

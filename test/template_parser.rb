@@ -36,7 +36,7 @@ test "literals" do
   assert_equal "[1 \"a\" :b]", expr("[1, \"a\", :b]")
   assert_equal "[]", expr("[]")
   assert_equal "{a: 1, b: \"x\"}", expr("{ a: 1, b: \"x\" }")
-  assert_equal "(- 0 x)", expr("-x")
+  assert_equal "(-@ x)", expr("-x")
   assert_equal "-3", expr("-3")
 end
 
@@ -176,10 +176,9 @@ test "quoted keys: \"k\": v and \"k\" => v, in Hashes and keyword arguments" do
   # a ternary's branches stay strings, spaced or not
   assert_equal "(?: on \"a\" \"b\")", expr("on ? \"a\": \"b\"")
   assert_equal "(?: on \"a\" \"b\")", expr("on ? \"a\" : \"b\"")
-  message = assert_raises("SyntaxError") { expr("f(\"a\#{x}\" => 1)") }
-  assert_includes message, "a quoted key takes no interpolation"
-  message = assert_raises("SyntaxError") { expr("f(\"a\#{x}\": 1)") }
-  assert_includes message, "a quoted key takes no interpolation"
+  # a computed key goes in as `**{ key => value }`
+  assert_equal "(.f _ **{(str \"a\" x) => 1})", expr("f(\"a\#{x}\" => 1)")
+  assert_equal "(.f _ **{(sym (str \"a\" x)) => 1})", expr("f(\"a\#{x}\": 1)")
 end
 
 # The first node src's tag makes, its expression.
@@ -288,6 +287,39 @@ test "a syntax error says where it is, whatever line its message names" do
   assert_equal "if x %>\n<% y %>", fault("<p>\n<% if x %>\n<% y %>")
   assert_equal "end %>", fault("a <% end %>")
   assert_equal "case a %><% end %>", fault("<% case a %><% end %>")
+end
+
+test "the rest of Ruby's expressions" do
+  assert_equal "(.size [\"a\" \"b\"])", expr("%w[a b].size")
+  assert_equal "(regex \"a\" x 1)", expr("/a\#{x}/i")
+  assert_equal "(=~ x (regex \"a\" 0))", expr("x =~ /a/")
+  assert_equal "(.. 1 nil)", expr("1..")
+  assert_equal "(... 1 n)", expr("(1...n)")
+  assert_equal "(! (&& a b))", expr("not a && b")
+  assert_equal "(|| (&& a b) c)", expr("a and b or c")
+  assert_equal "(| (<< x 1) (** 2 (** 3 2)))", expr("x << 1 | 2 ** 3 ** 2")
+  assert_equal "(-@ (** x 2))", expr("-x ** 2")
+  assert_equal "(<=> (~@ x) (! y))", expr("~x <=> !y")
+  assert_equal "(?: a 1 (?: b 2 3))", expr("if a then 1 elsif b then 2 else 3 end")
+  assert_equal "(?: a nil 1)", expr("unless a then 1 end")
+  assert_equal "(case x (when (1 *y) 2) (else 3))", expr("case x when 1, *y then 2 else 3 end")
+  assert_equal "(seq 1 2)", expr("begin; 1; 2; end")
+  assert_equal "(= x (= y 1))", expr("x = y = 1")
+  assert_equal "(seq (= a 1) a)", expr("(a = 1; a)")
+  assert_equal "(defined? x)", expr("defined?(x)")
+  assert_equal "(.map [1] {|(a, b), c, ;d| a})", expr("[1].map { |(a, b), c; d| a }")
+  assert_equal "(.map x {|it| (+ it 1)})", expr("x.map { it + 1 }")
+  assert_equal "(.map x {|_1, _2| (+ _1 _2)})", expr("x.map { _1 + _2 }")
+  assert_equal "(.map x &:to_s)", expr("x.map(&:to_s)")
+  assert_equal "(.map x &f)", expr("x.map(&f)")
+  assert_equal "(.each x &:show)", expr("x.each(&method(:show))")
+  assert_equal "(.f _ *a **b c: c)", expr("f(*a, **b, c:)")
+  assert_equal "{x => 1, a: 2, **b, c: c}", expr("{ x => 1, \"a\": 2, **b, c: }")
+  assert_equal "(&.y x)", expr("x&.y")
+  assert_equal "(.x _ [0])", expr("x [0]")
+  assert_equal "(.call f 1)", expr("f.(1)")
+  assert_equal "([] x 1 2)", expr("x[1, 2]")
+  assert_equal "(.f _ (.g _ 1 2))", expr("f g 1, 2")
 end
 
 Cybertrain::Test.run!
