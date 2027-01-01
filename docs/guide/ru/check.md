@@ -1,5 +1,5 @@
 ---
-source_sha256: c7bb0359efb0c961ede6b0028444b3af75c555f4e56be7a6230777ad993df3b0
+source_sha256: a0859d6bd55437aaf3e2f6fdd4d5bddf825f68a9c87d261e69c8952329849f17
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -80,6 +80,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `stale-gen` | ошибка | файл в `gen/` не такой, каким его записывает генератор |
 | `query-request-sql` | предупреждение | значение из запроса как условие запроса к базе, то есть текст SQL: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, в том числе через локальную переменную или метод, `joins(params[:j])`, а также `where(params.list(:ids))`, который вызывает ошибку; `find_by(params.expect(:title))` — ошибка, если `title` — столбец |
 | `association-keeps-rows` | предупреждение | `delete_all`, `clear` или `delete` у `has_many` без `dependent:`: ключ ставится в NULL, а столбец не допускает NULL |
+| `integer-never-blank` | предупреждение | `present?`, `blank?`, `presence` или `nil?` у целочисленного столбца, который не принимает NULL, в том числе `id`: до сохранения он равен 0, а не nil |
 | `request-format-symbol` | предупреждение | `request.format`, то есть объект, использован как Symbol или имя через локальную переменную или внутри String: `"export.#{request.format}"` |
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |

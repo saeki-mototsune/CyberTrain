@@ -7,6 +7,7 @@
 # the local. A name that starts with "__" is the framework's ("__content").
 # Method calls go through per-type allow-lists (call_method), because Spinel
 # has no `send`; helper calls (no receiver) go to the HelperBase object.
+require "cybertrain/blank"
 require "cybertrain/html"
 require "cybertrain/errors"
 require "cybertrain/params"
@@ -982,8 +983,8 @@ module Cybertrain
         case v
         when nil then true
         when false then true
-        when SafeString then v.to_s.strip.empty?
-        when String then v.strip.empty?
+        when SafeString then Blank.text?(v.to_s)
+        when String then Blank.text?(v)
         when Array then v.empty?
         when Hash then v.empty?
         when Cybertrain::Errors then v.empty?

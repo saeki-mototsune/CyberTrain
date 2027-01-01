@@ -535,9 +535,9 @@ NAME_HOMES = {
   "hours" => %w[cybertrain/durations.rb cybertrain/cron.rb],
   "days" => %w[cybertrain/durations.rb cybertrain/cron.rb],
   "weeks" => %w[cybertrain/durations.rb],
-  # Relation#second is the second record: a relation and the Integer of
-  # `1.second` are never one receiver.
-  "second" => %w[cybertrain/durations.rb cybertrain/relation/finders.rb cybertrain/relation/typed.rb],
+  # Relation#second is the second record and Enumerable#second the second item:
+  # neither is ever one receiver with the Integer of `1.second`.
+  "second" => %w[cybertrain/core_ext/enumerable.rb cybertrain/durations.rb cybertrain/relation/finders.rb cybertrain/relation/typed.rb],
   "minute" => %w[cybertrain/durations.rb],
   "week" => %w[cybertrain/durations.rb],
   "ago" => %w[cybertrain/durations.rb],

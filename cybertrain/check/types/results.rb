@@ -39,9 +39,11 @@ module Cybertrain
 
         # The methods of an Array that give one of its items, or as many of
         # them.
-        ITEM = %w[first last sample min max pop shift find detect min_by max_by].freeze
+        ITEM = %w[first last sample min max pop shift find detect min_by max_by second third fourth fifth
+                  second_to_last third_to_last sole].freeze
         SAME = %w[select filter reject sort sort_by reverse take drop take_while drop_while uniq compact shuffle rotate
-                  to_a each each_with_index dup itself freeze first last min max sample].freeze
+                  to_a each each_with_index dup itself freeze first last min max sample compact_blank compact_blank! without
+                  excluding].freeze
         # A relation's that an Array has not, or by another name.
         LISTED = %w[entries records to_ary compact_blank find_all each_entry reverse_each - &].freeze
         # Those that hand each item to their block, as its first parameter.
@@ -62,7 +64,8 @@ module Cybertrain
 
         # What every value answers alike.
         ALWAYS = { "to_s" => :string, "inspect" => :string, "nil?" => :bool, "==" => :bool, "!=" => :bool, "!" => :bool,
-                   "is_a?" => :bool, "respond_to?" => :bool, "present?" => :bool, "blank?" => :bool }.freeze
+                   "is_a?" => :bool, "respond_to?" => :bool, "present?" => :bool, "blank?" => :bool,
+                   "in?" => :bool }.freeze
         PLAIN = {
           string: { "upcase" => :string, "downcase" => :string, "strip" => :string, "capitalize" => :string,
                     "to_i" => :integer, "size" => :integer, "length" => :integer, "empty?" => :bool },
@@ -285,9 +288,10 @@ module Cybertrain
           when "map", "collect" then mapped(items, node, place)
           when "+" then added(items, given, place)
           when "size", "length", "count" then Types.plain(:integer)
-          when "empty?", "any?", "all?", "none?", "include?" then Types.plain(:bool)
+          when "empty?", "any?", "all?", "none?", "include?", "exclude?", "many?" then Types.plain(:bool)
           when "join" then Types.plain(:string)
-          when "group_by", "to_h", "tally" then Types.plain(:hash)
+          when "presence" then Types.maybe(Types.array(items))
+          when "group_by", "to_h", "tally", "index_by", "index_with" then Types.plain(:hash)
           else UNKNOWN
           end
         end
