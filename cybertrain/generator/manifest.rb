@@ -6,6 +6,7 @@ require "cybertrain/generator/model_scan"
 require "cybertrain/generator/job_scan"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
+require "cybertrain/generator/try_emitter"
 require "cybertrain/generator/mailer_preview_scan"
 require "cybertrain/generator/extension"
 require "cybertrain/generator/forms_emitter"
@@ -14,7 +15,8 @@ require "cybertrain/generator/rails_errors"
 module Cybertrain
   module Gen
     # Writes gen/app.rb, the one file an app's binaries require to load
-    # everything: the classes above the models (ApplicationRecord), generated
+    # everything: Object#try (gen/try.rb, TryEmitter, while the application
+    # calls `try(:name)`), the classes above the models (ApplicationRecord), generated
     # models, routes, assets, the embedded public/ and
     # locales, the app's helpers and components with their generated tables,
     # the console tables, the generated controllers, then the app's
@@ -53,13 +55,17 @@ module Cybertrain
       # table that was added or dropped before gen/models is rewritten.
       # `lifted`: the controllers and models ("app/models/x.rb") that have a
       # copy under gen/lifted. `models` and the two lists of concerns: what
-      # the scans of app/ answer, which Runner has.
+      # the scans of app/ answer, which Runner has. `tries`: whether there
+      # is a gen/try.rb.
       def self.emit_with_models(root, model_files, lifted = lifted_files(root),
                                 models = ModelScan.scan_dir("#{root}/app/models"),
                                 concerns_of_models = FormScan.concerns(root),
                                 concerns_of_controllers = ConcernScan.scan_dir("#{root}/app/controllers"),
-                                forms = FormsEmitter.read_forms(root, concerns_of_models, model_names(model_files)))
+                                forms = FormsEmitter.read_forms(root, concerns_of_models, model_names(model_files)),
+                                tries = !TryEmitter.scan(root, Array.new(0) { "" }).empty?)
         lines = []
+        # Object#try, which any file below may call while it loads.
+        lines << "try" if tries
         model_concerns = concern_files(root, concerns_of_models)
         form_paths = forms.map { |form| relative(root, form.form_file.form_path) }
         # The abstract classes (ModelBases) before the generated models that

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 60995314a1042dc853b7c2a58567a31cb9f866513ca4d3d455693e6bb5638804
+source_sha256: f8219b70caa8cbbfb4cd4baca41f3823538bf2466793ce0bffe1a7db8298704d
 ---
 # アップグレード
 
@@ -588,6 +588,16 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - マイグレーションは、Rails と同じくバージョンの数値の順に並びます。`4` は `20240101000000` より前です。これまでは文字列として並べていました。
 - SQLite では、`Cybertrain::Migration::Base` は、一つのカラムの二つのキーが同じテーブルを指しているときの `remove_foreign_key` を拒否します。その操作は `ActiveRecord::Migration[8.0]` に書いてください。
 - 名前が数字で始まらない Rails のマイグレーションのファイルは実行されません。gen が警告します。
+
+### 0.6.1 から：Active Support のメソッド
+
+`present?`、`blank?`、`presence`、`in?`、`index_by`、`compact_blank`、`try(:name)` などが、すべての値で使えるようになりました（[Active Support のメソッド](migrating-from-rails.md#active-supports-methods)）。
+
+<!-- list: points -->
+- 全角スペースなど Unicode の空白だけのテキストは、Rails と同じく空の扱いです。テンプレートの `blank?` と `present?`、`params.require`、`params.expect`、`compact_blank` に当てはまります。これまでは文字として扱っていました。
+- `params` の `compact_blank` は、Rails と同じく JSON の本文の `false` も落とします。`require` と `expect` はこれまでどおり受け付けます。
+- アプリケーションが `lib/` で `Object`、`String`、`Hash` に同じ名前のメソッドを加えている場合は、フレームワークに対しても、そのメソッドが応えます。動きを変える意図がなければ削除してください。
+- `cybertrain spin run gen` を実行し、`gen/try.rb` をコミットしてください。アプリケーションが `try(:name)` を呼ぶと gen が書き出します。
 
 ### 0.6.1 から：ビュー
 

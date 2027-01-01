@@ -182,6 +182,7 @@ module Cybertrain
         # As answers?, of an Array.
         def array_answers?(name)
           return true if [].methods.include?(name.to_sym) || Framework.object?(name) ||
+                         Framework.added(%w[Enumerable]).include?(name) ||
                          @classes.object_methods.include?(name)
 
           opened = %w[Array Enumerable].filter_map { |each| @classes.owners[each] }

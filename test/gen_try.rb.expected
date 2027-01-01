@@ -1,0 +1,36 @@
+ok   the calls of an application, and the file it has
+ok   the table calls the method, and answers nil where the value has none
+ok   try! raises for a method the value has not, and a computed name needs a call that names it
+ok   what gen refuses
+ok   what is no call, and calls among other code
+wrote gen/routes.rb
+wrote gen/assets.rb
+wrote gen/locales.rb
+wrote gen/controllers.rb
+wrote gen/concerns.rb
+wrote gen/views.rb
+wrote gen/helpers.rb
+wrote gen/components.rb
+wrote gen/jobs.rb
+wrote gen/try.rb
+wrote gen/console.rb
+wrote gen/public.rb
+wrote gen/app.rb
+stale: gen/try.rb
+stale: gen/app.rb
+removed gen/try.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+lib/a.rb:1: try(:a) hands on plain arguments only: for a splat, a keyword or a block write `value&.a(...)`, or ask `respond_to?(:a)` first
+ok   gen writes the file while there is a call, and gen/app.rb loads it first
+6 tests, 49 assertions, 0 failures
