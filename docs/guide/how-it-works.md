@@ -215,7 +215,7 @@ What a missing line does:
   Both name the constant, and the table above names its line.
 - A view calling a subsystem's helper stops `spin run gen` (and `spin run
   gen -- --check`) with exit status 1:
-  `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`.
+  `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)`.
   A template rendered anyway raises `undefined helper 'turbo_stream_from'`.
   A controller's `rate_limit` line without `cybertrain/rate_limit` stops gen the
   same way, and so do a route with `agent:`

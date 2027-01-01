@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 98eadad90afee514a79e9b4d02ccbbe15e4ea87771a5ba06e48fa3c26ab415d6
+source_sha256: 2b73697113b4b2b2c9af4d096d6478657cd66e56e5b297b749c3cc9e83b95ee4
 ---
 # Mise à jour
 
@@ -200,7 +200,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou `require "cybertrain/mysql"`, cette ligne en dessous&nbsp;:

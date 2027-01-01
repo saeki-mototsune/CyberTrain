@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: b1a53e1e50e621b45d5882ff6953d272f789dbbdde469ac0e912b20a6e65edc0
+source_sha256: f043fc6ab4de588bf402870e47edfe6de882fe601dca091cd31a048b9c5fedb5
 ---
 # 工作原理
 
@@ -117,7 +117,7 @@ Spinel 会分析程序 require 的每个文件，而这种对整个程序的分�
 
 <!-- list: points -->
 - 引用了缺失子系统的 Ruby 代码（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`）可以编译，执行到时抛出 `NameError`；编译器还会打印 `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`。两者都会指出常量，上表给出对应的行。
-- 调用子系统辅助方法的视图会让 `spin run gen`（以及 `spin run gen -- --check`）以退出状态 1 停止：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`。如果模板仍被渲染，会抛出 `undefined helper 'turbo_stream_from'`。控制器中的 `rate_limit` 行缺少 `cybertrain/rate_limit` 时，也会同样让 gen 停止；`bin/gen.rb` 缺少相应软件包的那一行时，带 `agent:` 的路由（[gen 拒绝什么](agents.md#what-gen-refuses)）和 mailbox（[接收电子邮件](external-services.md#receiving-e-mail)）也是如此。
+- 调用子系统辅助方法的视图会让 `spin run gen`（以及 `spin run gen -- --check`）以退出状态 1 停止：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)`。如果模板仍被渲染，会抛出 `undefined helper 'turbo_stream_from'`。控制器中的 `rate_limit` 行缺少 `cybertrain/rate_limit` 时，也会同样让 gen 停止；`bin/gen.rb` 缺少相应软件包的那一行时，带 `agent:` 的路由（[gen 拒绝什么](agents.md#what-gen-refuses)）和 mailbox（[接收电子邮件](external-services.md#receiving-e-mail)）也是如此。
 - `./<app> worker`、`./<app> jobs` 和 `./<app> feeds` 会打印例如 `the worker role needs require "cybertrain/jobs" in bin/<app>.rb`，并以 1 退出。
 - `/up` 只报告已加载的部分：没有作业就不检查 worker 是否停滞，没有 feed 就不检查 feed 是否停滞。
 - 设置了 DSN 却没有遥测发送器的那一行，会拒绝启动：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。错误报告器本身、它的订阅者以及日志的请求 ID 都在核心中。
