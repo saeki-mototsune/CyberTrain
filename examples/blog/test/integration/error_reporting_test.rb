@@ -57,7 +57,7 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
   # attempt is logged and reported with its number and the kind's limit.
   test "a failing job is reported with its attempt and retried" do
     comment = comments(:one)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     job = BlogTestHelper.last_job
     log = StringIO.new
     # The block-less form: a failed attempt does not fail the test.
@@ -92,18 +92,18 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
     log = StringIO.new
     assert_equal 1, perform_jobs_logging_to(log)
     assert_includes log.string, " ERROR [NotifyCommentJob #{job[0]}] [#{rid}] job #{job[0]} (NotifyCommentJob) discarded: " \
-                                "Cybertrain::RecordNotFound: Couldn't find Comment with id=#{comment_id}\n"
+                                "Cybertrain::Job::DeserializationError: Error while trying to deserialize arguments: Couldn't find Comment with id=#{comment_id}\n"
     assert_nil log.string.index("retrying")
     assert_equal "discarded", BlogTestHelper.job_state(job[0].to_i)
     assert_equal 0, perform_enqueued_jobs
     Cybertrain.error.drain_reports
-    assert_equal ["Cybertrain::RecordNotFound NotifyCommentJob #{rid}"], REPORTS_SEEN
+    assert_equal ["Cybertrain::Job::DeserializationError NotifyCommentJob #{rid}"], REPORTS_SEEN
     events = @receiver.received_events(2, 1.0)
     assert_equal 1, events.size
     ev = events[0]
     assert_equal "NotifyCommentJob", ev.envelope_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", ev.envelope_field("exception.values.0.type")
-    assert_equal "Couldn't find Comment with id=#{comment_id}", ev.envelope_field("exception.values.0.value")
+    assert_equal "Cybertrain::Job::DeserializationError", ev.envelope_field("exception.values.0.type")
+    assert_equal "Error while trying to deserialize arguments: Couldn't find Comment with id=#{comment_id}", ev.envelope_field("exception.values.0.value")
     assert_equal rid, ev.envelope_field("tags.request_id")
     assert_equal "1", ev.envelope_field("extra.job.attempt")
     assert_equal "1", ev.envelope_field("extra.job.max_attempts")
@@ -133,7 +133,7 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
   end
 
   # perform_enqueued_jobs while the comments table is renamed away (the
-  # job's Comment.find fails with a Cybertrain::DB::Error), with
+  # job's comment cannot be read: a Cybertrain::DB::Error), with
   # Cybertrain.logger writing to `io`; the table and the logger are back
   # afterwards.
   def perform_jobs_with_comments_hidden(io)

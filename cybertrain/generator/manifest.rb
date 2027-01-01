@@ -167,6 +167,7 @@ module Cybertrain
           out << "class ApplicationRecord < Cybertrain::Model\nend\n"
         end
 
+        JobScan.missing_namespaces(root).each { |name| out << "module #{name}\nend\n" }
         lines.each { |l| out << "require_relative \"#{l}\"\n" }
         out
       end

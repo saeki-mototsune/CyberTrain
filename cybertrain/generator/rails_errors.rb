@@ -6,28 +6,29 @@ require "cybertrain/rails_error_names"
 
 module Cybertrain
   module Gen
-    # Where an application names Rails' `ActiveRecord::` and `ActiveModel::`
-    # (docs/design.md D267): gen/app.rb requires the file of a name only for
+    # Where an application names Rails' `ActiveRecord::`, `ActiveModel::` and
+    # `ActiveJob::` (docs/design.md D267, D290): gen/app.rb requires the file of a name only for
     # an application that uses one, and a name of an exception CyberTrain has
     # not is refused, since `rescue` of a constant that is not there raises a
     # NameError in the place of the error it was to take. So is an
     # application's own definition of a name CyberTrain has, which would be a
     # superclass mismatch.
     module RailsErrors
-      NAMED = /(?<![\w:])(?:::)?(Active(?:Record|Model)::[A-Z]\w*)/
-      # What the two files, and cybertrain/migration/rails, define beside RailsErrorNames::OWN, with the
+      NAMED = /(?<![\w:])(?:::)?(Active(?:Record|Model|Job)::[A-Z]\w*)/
+      # What the three files, and cybertrain/migration/rails, define beside RailsErrorNames::OWN, with the
       # superclass a class is opened again by.
       OTHERS = {
         "ActiveRecord::Base" => "Cybertrain::Model", "ActiveModel::Validator" => "Cybertrain::RecordValidator",
         "ActiveModel::EachValidator" => "Cybertrain::EachValidator", "ActiveModel::Type" => "",
         "ActiveModel::Model" => "", "ActiveModel::API" => "", "ActiveModel::Validations" => "",
-        "ActiveModel::Attributes" => "", "ActiveRecord::Migration" => "Cybertrain::Migration::Base"
+        "ActiveModel::Attributes" => "", "ActiveRecord::Migration" => "Cybertrain::Migration::Base",
+        "ActiveJob::Base" => "Cybertrain::Job::Base"
       }.freeze
       # `RecordInvalid = `, and a class within the line of its module.
       ASSIGNED = /\A(\s*)((?:[A-Z]\w*::)*[A-Z]\w*)\s*=(?![=~>])/
       # The same with a leading `::`, which no module around it changes.
-      TOP_LEVEL = /\A\s*(?:class\s+)?::(Active(?:Record|Model)::[\w:]*\w)\s*(?:<\s*([A-Z:][\w:]*)|(=)(?![=~>]))/
-      ONE_LINE = /\A\s*module\s+(Active(?:Record|Model))\s*;\s*class\s+([A-Z]\w*)\s*</
+      TOP_LEVEL = /\A\s*(?:class\s+)?::(Active(?:Record|Model|Job)::[\w:]*\w)\s*(?:<\s*([A-Z:][\w:]*)|(=)(?![=~>]))/
+      ONE_LINE = /\A\s*module\s+(Active(?:Record|Model|Job))\s*;\s*class\s+([A-Z]\w*)\s*</
       # The files gen/app.rb loads, or that run after it.
       LOADED = "{{app,config,lib,test,bin}/**/*.{rb,rake,erb},db/seeds.rb}"
       # Those whose names are checked. What else lib/ holds may be loaded by
@@ -89,21 +90,24 @@ module Cybertrain
       def self.specs_of(paths, beside = "")
         record = false
         model = false
+        job = false
         paths.each do |path|
           names_in(path).each do |name|
             next if !ours?(name) || name == beside
 
             record = true if name.start_with?("ActiveRecord::")
             model = true if name.start_with?("ActiveModel::")
+            job = true if name.start_with?("ActiveJob::")
           end
         end
         out = Array.new(0) { "" }
         out << "cybertrain/active_record" if record
         out << "cybertrain/active_model" if model
+        out << "cybertrain/active_job" if job
         out
       end
 
-      # Whether cybertrain/active_record or active_model defines the name.
+      # Whether cybertrain/active_record, active_model or active_job defines the name.
       def self.ours?(name) = OTHERS.key?(name) || RailsErrorNames::OWN.key?(name)
 
       # The names in a file, its Strings' too, but not its comments'.
@@ -119,6 +123,7 @@ module Cybertrain
           # No Ruby, as a template under lib/ may be: it may name either.
           out << "ActiveRecord::Base" if source.include?("ActiveRecord::")
           out << "ActiveModel::Type" if source.include?("ActiveModel::")
+          out << "ActiveJob::Base" if source.include?("ActiveJob::")
         end
         out
       end
@@ -126,7 +131,9 @@ module Cybertrain
       # "" for a link to nothing, which the scan of its directory stops at.
       def self.text_of(path) = File.file?(path) ? SourceText.ruby_text(path) : ""
 
-      def self.named?(source) = source.include?("ActiveRecord::") || source.include?("ActiveModel::")
+      def self.named?(source)
+        source.include?("ActiveRecord::") || source.include?("ActiveModel::") || source.include?("ActiveJob::")
+      end
 
       # Raises for what the application defines and CyberTrain has, and for
       # the first name of {MISSING} in the application's code, unless the
@@ -188,7 +195,7 @@ module Cybertrain
       def self.check_definitions(root)
         Dir.glob("#{root}/{app,config,lib,test}/**/*.rb").sort.each do |path|
           source = text_of(path)
-          next unless source.include?("ActiveRecord") || source.include?("ActiveModel")
+          next unless source.include?("ActiveRecord") || source.include?("ActiveModel") || source.include?("ActiveJob")
 
           definitions(path, source).each do |d|
             name = d.defined_name

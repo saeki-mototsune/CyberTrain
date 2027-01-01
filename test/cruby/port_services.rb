@@ -45,7 +45,7 @@ end
 
 test "jobs" do
   assert_marks(
-    "app/models/room.rb" => "class Room < ApplicationRecord\n  def later = DigestJob.perform_later(id) #! jobs.enqueue\nend\n",
+    "app/models/room.rb" => "class Room < ApplicationRecord\n  def later = DigestJob.perform_later(id)\nend\n",
     "app/models/import.rb" => <<~RUBY,
       class Import < ApplicationRecord
         def start
@@ -62,14 +62,14 @@ test "jobs" do
       end
     RUBY
     "app/jobs/application_job.rb" => <<~RUBY,
-      class ApplicationJob < ActiveJob::Base #! jobs.base
+      class ApplicationJob < ActiveJob::Base
         self.enqueue_after_transaction_commit = true #! jobs.setting
       end
     RUBY
     "app/jobs/digest_job.rb" => <<~RUBY,
       class DigestJob < ApplicationJob
         queue_as :low #! jobs.queue
-        discard_on ActiveJob::DeserializationError #! jobs.deserialization_error
+        discard_on ActiveJob::DeserializationError
         retry_on Timeout::Error, wait: 5, attempts: 3
         retry_on IOError, wait: :polynomially_longer
         retry_on EOFError, wait: 5.minutes #! jobs.retry_options
@@ -77,12 +77,12 @@ test "jobs" do
         limits_concurrency to: 1, key: "room_id"
         before_perform :load #! jobs.callbacks
 
-        def perform(room) #! jobs.perform
+        def perform(room, at: nil)
         end
       end
     RUBY
-    "app/jobs/room/destroy_job.rb" => "class Room::DestroyJob < ApplicationJob #! jobs.nested_name\nend\n",
-    "app/jobs/room/parts/clean_job.rb" => "class Room::Parts::CleanJob < ApplicationJob #! jobs.nested_name\nend\n",
+    "app/jobs/room/destroy_job.rb" => "class Room::DestroyJob < ApplicationJob\nend\n",
+    "app/jobs/room/parts/clean_job.rb" => "class Room::Parts::CleanJob < ApplicationJob\nend\n",
     "app/jobs/bot/webhook_job.rb" => "class Bot::WebhookJob < ApplicationJob\nend\n",
     "app/jobs/sync_job.rb" => <<~RUBY,
       class SyncJob < ApplicationJob
@@ -90,8 +90,14 @@ test "jobs" do
         retry_on StandardError, attempts: 2 #! jobs.policy_order
         discard_on IOError
         limits_concurrency to: 1, key: ->(room) { room.id } #! jobs.concurrency
+
+        def perform(*) #! jobs.perform
+        end
       end
     RUBY
+    "app/jobs/split_job.rb" => "class SplitJob < ApplicationJob\n  def perform(a, (b, c), &block) #! jobs.perform\n  end\nend\n",
+    "app/jobs/late_job.rb" => "class LateJob < ApplicationJob\n  def perform(a = 1, b) #! jobs.perform\n  end\nend\n",
+    "app/jobs/named_job.rb" => "class NamedJob < ApplicationJob\n  def perform(a, b = 1, *c, d:, e: 2, **f)\n  end\nend\n",
     "app/workers/report_worker.rb" => "class ReportWorker\n  include Sidekiq::Job #! jobs.other_library\nend\n",
     "config/recurring.yml" => <<~YAML
       production:
@@ -110,7 +116,7 @@ end
 
 test "a base job or mailer that nothing inherits is one to delete" do
   assert_marks(
-    "app/jobs/application_job.rb" => "class ApplicationJob < ActiveJob::Base #! jobs.base_unused\nend\n",
+    "app/jobs/application_job.rb" => "class ApplicationJob < ActiveJob::Base\nend\n",
     "app/mailers/application_mailer.rb" => <<~RUBY,
       class ApplicationMailer < ActionMailer::Base #! mailers.base_unused
         default from: "from@example.com"

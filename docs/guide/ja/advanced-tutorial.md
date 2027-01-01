@@ -1,5 +1,5 @@
 ---
-source_sha256: cfffdd7328dcffaf72259f6fbd7dde6543d4c4f5931fcb434cade4068323ee13
+source_sha256: c8c14ac4064518ae5ff224e4cb0cedb8bb45325fe709cfe96e0de650deb70936
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -239,17 +239,14 @@ Turbo のフォーム送信と同じように Turbo Stream を求めるリクエ
 cybertrain generate job notify_comment --retry StandardError:30:3
 ```
 
-オプションで指定した `retry_on` の行と空の `perform` を持つ `app/jobs/notify_comment_job.rb` と、テストを書き出し、`bin/blog.rb` と `bin/db.rb` に `require "cybertrain/jobs"` を追加し、`config/deploy.yml` の `worker` ロールのコメントを外します（[ステップ 19](#ship)）。`perform` の中身を書いてください。ここではログを出すだけですが、実際のアプリケーションならメールを送るところです：
+オプションで指定した `retry_on` の行と空の `perform` を持つ `app/jobs/notify_comment_job.rb` と、テスト、`app/jobs/application_job.rb` を書き出し、`bin/blog.rb` と `bin/db.rb` に `require "cybertrain/jobs"` を追加し、`config/deploy.yml` の `worker` ロールのコメントを外します（[ステップ 19](#ship)）。`perform` の中身を書いてください。ここではログを出すだけですが、実際のアプリケーションならメールを送るところです：
 
 ```ruby app/jobs/notify_comment_job.rb
-class NotifyCommentJob < Cybertrain::Job::Base
+class NotifyCommentJob < ApplicationJob
   retry_on StandardError, wait: 30, attempts: 3
 
-  def perform(args)
-    comment_id = Cybertrain::Cast.int(args["comment_id"])
-    article_id = Cybertrain::Cast.int(args["article_id"])
-    Cybertrain.logger.info("new comment #{comment_id} on article #{article_id}")
-    nil
+  def perform(comment)
+    Cybertrain.logger.info("new comment #{comment.id} on article #{comment.article_id}")
   end
 end
 ```
@@ -257,7 +254,7 @@ end
 コメントを保存した後、`create` からキューに入れます：
 
 ```ruby app/controllers/comments_controller.rb（抜粋）
-    NotifyCommentJob.perform_later("comment_id" => @comment.id, "article_id" => @article.id)
+    NotifyCommentJob.perform_later(@comment)
     # Every page subscribed with turbo_stream_from @article appends the comment.
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            component: CommentComponent.new(comment: @comment))
@@ -273,7 +270,7 @@ end
 ```
 
 <!-- list: points -->
-- `args` は `perform_later` に渡した Hash で、JSON として保存され、String のキーで読み戻されます：レコードではなく id を渡し、値は `Cybertrain::Cast` で絞り込んでください。`perform_in(seconds, args)` と `perform_at(time, args)` は、後で実行するようにキューに入れます。
+- `perform_later` は `perform` と同じ引数を受け取ります。コメントはクラスと id で保存され、ジョブがもう一度探します。`perform_in(seconds, comment)` と `perform_at(time, comment)` は、後で実行するようにキューに入れます（[ジョブクラス](background-and-operations.md#job-classes)）。
 - ジョブは `cybertrain_jobs` の行で、サーバーのプロセスの 3 本のジョブスレッドが実行します。`./blog worker` で起動した別のプロセスに実行させることもできます（[プロセスの役割](background-and-operations.md#process-roles)）。
 - `retry_on StandardError, wait: 30, attempts: 3` は、失敗した実行を 30 秒後にもう一度キューに入れ、試行は全部で 3 回です。それでも失敗した行は `failed` になり、残されます（[再試行と破棄](background-and-operations.md#retries-and-discards)）。
 - ジョブは 2 回以上実行されることがあります（実行の途中でプロセスが落ちると、そのジョブはもう一度実行されます）。`perform` は繰り返しても安全なように書いてください。

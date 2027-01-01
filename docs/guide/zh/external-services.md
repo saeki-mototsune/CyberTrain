@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
+source_sha256: 97670fe0860acba107d35c8078331d3342121adc998cfc8e458b722b9aa1b40b
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -172,11 +172,11 @@ require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Backgrou
 
   ```ruby
   # app/jobs/place_order_job.rb
-  class PlaceOrderJob < Cybertrain::Job::Base
+  class PlaceOrderJob < ApplicationJob
     retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
 
-    def perform(args)
-      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    def perform(message)
+      Cybertrain::WebSocket.send_text("orders", message, wait: 3)
     end
   end
   ```

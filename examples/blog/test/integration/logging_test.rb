@@ -39,7 +39,7 @@ class LoggingTest < ActionDispatch::IntegrationTest
 
   test "a job enqueued outside a request logs its own tag alone" do
     comment = comments(:one)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     job = BlogTestHelper.last_job
     assert_equal "", job[2]
     log = StringIO.new

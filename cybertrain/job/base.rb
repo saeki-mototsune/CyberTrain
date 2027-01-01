@@ -5,15 +5,19 @@ module Cybertrain
     #   class WelcomeJob < Cybertrain::Job::Base
     #     retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5
     #     discard_on ArgumentError
-    #     limits_concurrency to: 1, key: "user_id"
+    #     limits_concurrency to: 1
     #
-    #     def perform(args)
-    #       user = User.find(Cybertrain::Cast.int(args["user_id"]))
-    #       Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello!\n")
+    #     def perform(user, greeting: "Welcome")
+    #       Cybertrain::Mailer.deliver(to: user.email, subject: greeting, body: "Hello!\n")
     #     end
     #   end
     #
-    #   WelcomeJob.perform_later("user_id" => user.id)
+    #   WelcomeJob.perform_later(user)
+    #
+    # `perform` takes what it declares: records, which the row holds as the
+    # name of the model and the id and the job finds again
+    # ({DeserializationError} when one is gone), and the values of JSON, of
+    # which a Symbol, Time, Date, BigDecimal or Range comes back as what it was.
     #
     # `spin run gen` reads the class as text and writes its other half into
     # gen/jobs.rb: `job_kind`, `perform_later`, `perform_at`, `perform_in`,
@@ -59,7 +63,7 @@ module Cybertrain
 
       # Declares a concurrency limit, read by `spin run gen`: at most `to:`
       # jobs of the class running at once across every process, counted per
-      # value of the args field `key:` when given ({Job.register}).
+      # value of the field `key:` of a Hash given to the job, or of a keyword ({Job.register}).
       # @example
       #   limits_concurrency to: 1, key: "user_id"
       # @param opts [Hash] `to:` (Integer, default 1) and `key:` (String)
@@ -69,16 +73,44 @@ module Cybertrain
         nil
       end
 
-      # The job's work. `args` is the Hash given to `perform_later`, read
-      # back from JSON: narrow its values with {Cast.int}, {Cast.str},
-      # {Cast.hash}, {Cast.array}.
-      # @param args [Hash{String => Object}]
-      # @return [Object] ignored
-      # @raise [NotImplementedError] unless the job class defines it
+      # What `perform` was given, the keyword arguments as a Hash at the end.
+      # @return [Array]
       # @api public
-      def perform(args)
-        message = "#{self.class.name}#perform is not defined"
-        raise NotImplementedError, message
+      attr_reader :arguments
+
+      # The id of the job's row, in what `perform_later` answers
+      # and in the running job; nil before.
+      # @return [Integer, nil]
+      # @api public
+      attr_reader :provider_job_id
+
+      # Which attempt runs: 1 for the first; 0 outside the queue.
+      # @return [Integer]
+      # @api public
+      def executions = @executions || 0
+
+      # Enqueues `job` for its class's `perform_later` and answers it.
+      # @api private
+      def self.enqueue_list(job, kind, list, run_at)
+        job.assign_row(list, Job.enqueue(kind, Arguments.payload(kind, list), run_at: run_at), 0)
+        job
+      end
+
+      # Takes over a claimed row and answers its arguments.
+      # @raise [DeserializationError] when one cannot be made again
+      # @api private
+      def take_run(run, single)
+        assign_row(Arguments.list, run.run_id, run.run_attempts)
+        @arguments = Arguments.load_payload(run.run_payload, single)
+        @arguments
+      end
+
+      # @api private
+      def assign_row(list, id, attempts)
+        @arguments = list
+        @provider_job_id = id
+        @executions = attempts
+        nil
       end
 
       # Runs once when a `retry_on` policy has used its last attempt and the

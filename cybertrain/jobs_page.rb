@@ -329,7 +329,7 @@ module Cybertrain
         cells = Array.new(0) { SafeString.of("") }
         cells << Html.tag("td", {}, id.to_s)
         cells << Html.tag("td", {}, Cast.str(row["kind"]))
-        cells << Html.tag("td", {}, Cast.str(row["payload"]))
+        cells << Html.tag("td", {}, Job::Arguments.shown(Cast.str(row["payload"])))
         cells << Html.tag("td", {}, Cast.str(row["last_error"]))
         cells << Html.tag("td", {}, Cast.int(row["attempts"]).to_s)
         cells << Html.tag("td", {}, time_text(Cast.int(row["run_at"])))

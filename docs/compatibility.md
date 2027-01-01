@@ -89,7 +89,8 @@ what to write instead.
 | `request.method`, `request.method_symbol` for a form with `_method=patch` | `"POST"`, what the browser sent; `request_method` is `"PATCH"` | `"PATCH"`, the verb that was routed, and `request_method` is the same | requests guide, "What the request says"; D266; [example](#the-request) | test/request_rails.rb |
 | `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
 | `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54; [example](#the-cache) | test/cache.rb |
-| `perform_later(args)` | any serializable arguments, GlobalID | one Hash of JSON values; delivered at least once | operations guide; D28, D51, D68; [example](#job-arguments) | test/jobs.rb, test/job_threads.rb |
+| `perform_later(...)` with a wrong number of arguments or an unknown keyword | the job is queued, and fails as it runs | `ArgumentError` from `perform_later` | operations guide, "Job classes"; D290; [example](#job-arguments) | test/gen_jobs_compiles.rb |
+| A job whose record cannot be read because the database fails | `DeserializationError` | the database's own error, so `discard_on ActiveJob::DeserializationError` keeps the job | operations guide, "Job classes"; D28, D68, D290; [example](#job-arguments) | test/gen_jobs_compiles.rb |
 | `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
 | Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60; [example](#concerns) | test/gen_concerns.rb, test/gen_model_concerns.rb |
 | System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names, with a CSS selector only for `find`, `all` and `within` (no `:xpath`, no element); `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179, D182; [example](#system-tests) | test/system_test_case.rb |
@@ -136,7 +137,7 @@ ReceiptJob.perform_later(order)
 Order.transaction do |c|
   order.save!
   c.execute("UPDATE products SET stock = stock - 1 WHERE id = ?", [order.product_id])
-  ReceiptJob.perform_later("order_id" => order.id)
+  ReceiptJob.perform_later(order)
 end
 ```
 
@@ -801,22 +802,18 @@ Cybertrain::Cast.float(rates["usd"])
 ### Job arguments
 
 ```ruby
-# Rails
 class ReceiptJob < ApplicationJob
+  discard_on ActiveJob::DeserializationError
+
   def perform(order, notify: false)
     order.note_receipt if notify
   end
 end
-ReceiptJob.perform_later(order, notify: true)
 
-# CyberTrain: ids in one Hash; the job may run twice, so make it safe to repeat
-class ReceiptJob < Cybertrain::Job::Base
-  def perform(args)
-    order = Order.find(Cybertrain::Cast.int(args["order_id"]))
-    order.note_receipt if Cybertrain::Cast.bool(args["notify"])
-  end
-end
-ReceiptJob.perform_later("order_id" => order.id, "notify" => true)
+ReceiptJob.perform_later(order, notify: true)   # the same on both
+ReceiptJob.perform_later                        # Rails: queued, then fails. CyberTrain: ArgumentError here
+# The database is locked as the job starts.
+# Rails: DeserializationError, so the job is discarded. CyberTrain: the lock's own error, so it is retried
 ```
 
 ### Mailers

@@ -1,6 +1,6 @@
 ---
 description: "Задачи и эксплуатация CyberTrain: повторы, задачи every и cron, страница задач, процессы worker и feeds, кэш, консоль, задачи Rake, резервные копии, healthcheck."
-source_sha256: 1c3e35d8029872b066761a3c28ae45d196aa408495d272d596db3559826dc9ac
+source_sha256: 1d21603764f064d04ad630068efc2493ae3c308283b1aba33456d940783f6981
 ---
 # Фоновая работа и эксплуатация
 
@@ -16,12 +16,11 @@ source_sha256: 1c3e35d8029872b066761a3c28ae45d196aa408495d272d596db3559826dc9ac
 
 ```ruby
 # app/jobs/welcome_job.rb
-class WelcomeJob < Cybertrain::Job::Base
+class WelcomeJob < ApplicationJob
   retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5
-  discard_on ArgumentError
+  discard_on ActiveJob::DeserializationError   # пользователя больше нет
 
-  def perform(args)
-    user = User.find(Cybertrain::Cast.int(args["user_id"]))
+  def perform(user)
     Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello!\n")
   end
 end
@@ -29,8 +28,8 @@ end
 
 ```ruby
 # в действии, после сохранения пользователя
-WelcomeJob.perform_later("user_id" => @user.id)
-WelcomeJob.perform_in(600, "user_id" => @user.id)   # или perform_at(time, args)
+WelcomeJob.perform_later(@user)
+WelcomeJob.perform_in(600, @user)   # или perform_at(time, @user)
 ```
 
 ```ruby
@@ -72,24 +71,54 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 `spin run gen` читает каждый файл в `app/jobs/` (и во вложенных каталогах:
 `Admin::ReportJob` в `app/jobs/admin/report_job.rb`) и записывает в
-`gen/jobs.rb` вторую половину каждого класса, среди предков которого есть
-`Cybertrain::Job::Base`: `perform_later`, `perform_at`, `perform_in`,
+`gen/jobs.rb` вторую половину каждого класса, унаследованного от
+`ActiveJob::Base`: `perform_later`, `perform_at`, `perform_in`,
 `perform_now`, `job_kind` и код, который её выполняет, — и регистрирует
 класс. `cybertrain generate job send_digest --retry
-Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и тест к нему.
+Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и тест к нему,
+а также `app/jobs/application_job.rb`, если его нет. Для задачи `ActiveJob::Base`
+и `Cybertrain::Job::Base` — одно и то же.
 
-- **`args`** — это Hash, переданный в `perform_later`, сохранённый как JSON
-  и прочитанный обратно как `Hash<String, Object>`: сужайте его значения
-  через `Cybertrain::Cast.int(args["user_id"])`, `Cast.str`, `Cast.hash`,
-  `Cast.array`. Задача принимает только этот один Hash; передавайте id, а не
-  записи (так советует и Rails). `perform_later` возбуждает `ArgumentError`
-  для всего, что не Hash, а без аргумента отправляет `{}`.
-- **Постановка в очередь.** `perform_later(args)`, `perform_at(time, args)`
-  и `perform_in(seconds, args)` возвращают id строки; вид строки — имя класса
-  (`"WelcomeJob"`, `"Admin::ReportJob"`). `perform_now(args)` выполняет
+- **Аргументы** — те же, что у `perform`, как в Rails: позиционные, со
+  значениями по умолчанию, `*ids`, именованные и `**options`. Они хранятся как
+  JSON и возвращаются такими, какими были: запись (хранится как класс и id и
+  ищется снова перед `perform`), String, число, `true`, `false`, `nil`, Symbol,
+  Time, Date, BigDecimal, Range, а также Array или Hash из них, ключи которого
+  остаются String или Symbol.
+
+  ```ruby
+  class ReportJob < ApplicationJob
+    def perform(account, *sections, format: :pdf, since: nil)
+      # ...
+    end
+  end
+
+  ReportJob.perform_later(account, "sales", "stock", since: 1.week.ago)
+  ```
+
+  Всё остальное, как и несохранённая запись, при постановке в очередь возбуждает
+  `ActiveJob::SerializationError`. Time сохраняет микросекунды и возвращается в
+  UTC. Генератору нужно имя каждого параметра: он отвергает `*` без имени, блок,
+  `(a, b)` и обязательный параметр после необязательного.
+- **Записи, которой больше нет** к моменту выполнения, соответствует
+  `ActiveJob::DeserializationError`, ещё до `perform`: отбросьте её через
+  `discard_on`, иначе задача повторяется, как при любой другой ошибке. База
+  данных, которая не может ответить, возбуждает свою ошибку, а не эту, как в
+  Rails, поэтому занятая база не приводит к отбрасыванию задач.
+- **Неверное число аргументов** в `perform_later` сразу возбуждает
+  `ArgumentError`, как и именованный аргумент, которого `perform` не принимает;
+  Rails узнаёт об этом при выполнении задачи. Значение по умолчанию вычисляется
+  при выполнении задачи.
+- **Постановка в очередь.** `perform_later(...)`, `perform_at(time, ...)`
+  и `perform_in(seconds, ...)` возвращают задачу: `job.provider_job_id` — id её
+  строки, `job.arguments` — то, что ей передали. Вид строки — имя класса
+  (`"WelcomeJob"`, `"Admin::ReportJob"`). `perform_now(...)` выполняет
   `perform` в вызывающем потоке, без очереди, без политики повторов и без
-  rescue, и возвращает `nil`: как раз то, что нужно тесту.
-- **Тело класса.** Каждый класс задачи определяет `perform(args)`
+  rescue, и возвращает то, что вернул `perform`. Он получает сами объекты, без
+  сохранения.
+- **Внутри `perform`** доступны также `arguments`, `provider_job_id` и
+  `executions` (номер этой попытки, начиная с 1).
+- **Тело класса.** Каждый класс задачи определяет `perform`
   (генератор отвергает класс, который его не определяет и не наследует).
   `retry_on`, `discard_on` и `limits_concurrency` читаются как текст ([Что читает генератор](how-it-works.md#what-the-generator-reads)), по
   одному на строку, с литеральными значениями (Integer или
@@ -115,12 +144,11 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
   отбрасывает задачу, чей комментарий удалён, и повторяет всё остальное:
 
   ```ruby
-  class NotifyCommentJob < Cybertrain::Job::Base
-    discard_on Cybertrain::RecordNotFound
+  class NotifyCommentJob < ApplicationJob
+    discard_on ActiveJob::DeserializationError
     retry_on StandardError, wait: 30, attempts: 3
 
-    def perform(args)
-      comment = Comment.find(Cybertrain::Cast.int(args["comment_id"]))
+    def perform(comment)
       # ...
     end
   end
@@ -130,7 +158,7 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
   более узкий класс пишется первым; Rails проверяет сначала обработчик,
   объявленный последним, так что в приложении Rails эти две строки идут в
   обратном порядке. Отбрасывание пишется в лог как
-  `job 12 (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`.
+  `job 12 (NotifyCommentJob) discarded: Cybertrain::Job::DeserializationError: Error while trying to deserialize arguments: Couldn't find Comment with id=7`.
 
   Класс ошибки из `lib/` (например, адаптера, который лежит вне `app/`,
   чтобы его мог загрузить и обычный Ruby) называется так же, как только
@@ -151,11 +179,11 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
   end
 
   # app/jobs/pull_trades_job.rb
-  class PullTradesJob < Cybertrain::Job::Base
+  class PullTradesJob < ApplicationJob
     retry_on Counterparties::FetchError, wait: 60, attempts: 3
 
-    def perform(args)
-      Counterparties.fetch(Cybertrain::Cast.str(args["name"]))
+    def perform(name)
+      Counterparties.fetch(name)
     end
   end
   ```
@@ -164,12 +192,15 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
   останавливает `spin run gen` с указанием файла, где он определён, и
   способов это исправить:
   `PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`.
-- **`ApplicationJob`.** Класс `ApplicationJob < Cybertrain::Job::Base` в
+- **`ApplicationJob`.** Класс `ApplicationJob < ActiveJob::Base` в
   `app/jobs/application_job.rb` сам задачей не является: его строки
   `retry_on` и `discard_on` применяются к каждой унаследованной от него
   задаче после её собственных, а его `limits_concurrency` — к задаче, которая
-  своего не объявляет. Любой другой класс задачи может быть родителем; тогда
-  он сам по себе тоже задача.
+  своего не объявляет. Любой другой класс задачи может быть родителем; если у
+  него есть `perform`, он сам по себе тоже задача.
+- **`class Room::DestroyJob`** работает внутри имени модели или модуля.
+  Пространство имён, которого не определяет ни один файл
+  (`class Bot::WebhookJob`), создаёт gen, как Rails создаёт его по каталогу.
 - **`Job.handle`, короткая форма.** Блоку, зарегистрированному под видом-String,
   не нужны ни класс, ни генератор; он получает полезную нагрузку String и
   политику по умолчанию, описанную ниже:
@@ -183,8 +214,9 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
   ```
 
   Классы задач и виды `Job.handle` делят одно пространство имён, так что
-  `Job.enqueue("WelcomeJob", json)` добавляет ту же строку, что и
-  `perform_later`. `Job.enqueue` отвергает незарегистрированный вид.
+  `Job.enqueue("WelcomeJob", json)` ставит в очередь и класс: `perform` получает
+  объект JSON как свой единственный Hash или как именованные аргументы, если
+  ничего другого не принимает. `Job.enqueue` отвергает незарегистрированный вид.
 
 ### Повторы и отбрасывание
 
@@ -227,11 +259,12 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
 
 `limits_concurrency to: 1, key: "account_id"` позволяет одновременно
 выполнять не больше `to:` задач этого класса во всех процессах, разделяющих
-базу данных, считая отдельно для каждого значения `args["account_id"]`
+базу данных, считая отдельно для каждого значения `account_id`
 (`to:` без ключа считает для всего класса; для блока то же делает
 `Job.handle(kind, concurrency: n)`). Другие виды и другие ключи тем временем
-продолжают выполняться. Постановка в очередь задачи с ключом, у которой в
-`args` нет этого ключа, возбуждает `ArgumentError`. Ограничение считает
+продолжают выполняться. Ключ называет именованный аргумент `perform` или
+ключ Hash, переданного последним аргументом; постановка в очередь задачи без него
+возбуждает `ArgumentError`. Ограничение считает
 строки `running`, поэтому держится, пока держатся сердцебиения: задача, всё
 ещё выполняющаяся после того, как её сердцебиение устарело, пересекается
 со следующим выполнением восстановленной строки (см. ниже); работе, которая
@@ -268,7 +301,8 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   начинается с `*`, выполняется в обоих вхождениях, а выражение с
   фиксированным часом — один раз, как в Vixie cron.
 - **`job:`** называет вид задачи (имя класса строкой или вид `Job.handle`),
-  а `args:` — её аргументы: тогда задача по расписанию только ставит её в
+  а `args:` — Hash, который `perform(args)` получает с ключами String, а
+  `perform(scope:)` — как именованные аргументы: тогда задача по расписанию только ставит её в
   очередь, что и должна делать задача с настоящей работой. Неизвестный вид
   останавливает запуск со списком зарегистрированных.
 - **Расписание** хранится в базе данных (`cybertrain_schedules`, не входит в

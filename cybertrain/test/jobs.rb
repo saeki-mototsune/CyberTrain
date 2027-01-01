@@ -30,11 +30,14 @@ module Cybertrain
         out
       end
 
-      # Whether the parsed payload holds every key of `args` with an equal
-      # value, compared as Cast.str of both sides. A Symbol key is read as
-      # its name (the payload's keys are JSON strings).
+      # Whether the payload is of a job given `args`. An Array is the whole
+      # list of arguments. A Hash names fields ({Job::Arguments.fields}) that
+      # must be there with an equal value, compared as Cast.str of both
+      # sides; a Symbol key is read as its name.
       def self.args_match?(payload, args)
-        have = Cast.json_hash(payload)
+        return Job::Arguments.same?(payload, args) if args.is_a?(Array)
+
+        have = Job::Arguments.fields(payload)
         args.each do |k, v|
           name = k.to_s
           return false unless have.key?(name)
@@ -123,6 +126,8 @@ module Cybertrain
 
       # `{"user_id" => 1}` as the failure message shows the wanted args.
       def self.describe_args(args)
+        return Job::Arguments.shown(Job::Arguments.payload("", args)) if args.is_a?(Array)
+
         parts = Array.new(0) { "" }
         args.each { |k, v| parts << "#{k.inspect} => #{v.inspect}" }
         "{#{parts.join(", ")}}"
@@ -167,12 +172,15 @@ end
 # Passes when at least one job of `kind` is queued whose args contain every
 # given key with an equal value. Both sides are compared as `Cast.str`, so
 # `"user_id" => 1` matches a JSON 1 (and "1"). A Symbol key is read as its
-# name, so `user_id: 1` works too.
+# name, so `user_id: 1` works too. An Array is compared with all of the
+# job's arguments, a record as its class and id.
 # @example
 #   assert_enqueued_with "WelcomeJob", { "user_id" => user.id }
 #   assert_enqueued_with "WelcomeJob", user_id: user.id
+#   assert_enqueued_with "NotifyCommentJob", [comment]
 # @param kind [String] the job's kind (the class name for a Job::Base subclass)
-# @param args [Hash{String, Symbol => Object}] the keys that must match (none: any job of the kind)
+# @param args [Hash{String, Symbol => Object}, Array] the keys that must match (none: any job of the kind), or
+#   all the arguments
 # @return [void]
 # @api public
 def assert_enqueued_with(kind, args = Cybertrain::Cast.empty_hash)

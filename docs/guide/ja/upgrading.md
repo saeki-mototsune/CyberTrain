@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
+source_sha256: 13488217181a62a50b9144b8e58ad9ca4b95758f3b3c73656afe38b1eed422b5
 ---
 # アップグレード
 
@@ -543,6 +543,19 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **コンサーンの `included` ブロックに書いた属性の宣言が、モデルに届くようになりました**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、添付ファイル、`has_rich_text`、`accepts_nested_attributes_for`、`self.locking_column =` です。これまで gen は何も言わずに見過ごしていたので、効いていなかった行がないか確かめてください。
 - **同じ名前のクラスメソッドがモデルとコンサーンにあれば、Ruby と同じくモデルのものが使われます。** これまではコンサーンのものが置き換えていました。
 - `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
+
+### 0.6.1 から：ジョブの引数
+
+ジョブの `perform` は、Rails と同じく、レコードも含む自分の引数を受け取るようになりました（[ジョブクラス](background-and-operations.md#job-classes)）。Hash を 1 つ受け取る `perform(args)` もそのまま動きます。次の点を確かめてください：
+
+<!-- list: points -->
+- **Hash の Symbol のキーはそのまま残ります。** `perform_later(user_id: 1)` は、`perform(args)` に `:user_id` というキーの Hash を渡します。以前は `"user_id"` でした。`args[:user_id]` と読むか、`def perform(user_id:)` と書くほうがよいでしょう。String のキーは String のままです。
+- **引数のない `perform_later`** は、`perform(args)` に対しては `ArgumentError` になります。以前は `{}` が渡りました。`def perform` か `def perform(args = {})` と書いてください。
+- **`perform_later`、`perform_at`、`perform_in` はジョブを返します。** 行の id ではありません。id は `job.provider_job_id` です。
+- **`perform_now` は `perform` の戻り値を返します。** `nil` ではありません。渡したオブジェクトはそのまま届きます。
+- **`cybertrain_jobs` の `payload` カラム** は Active Job の JSON です（`{"job_class":"ReportJob","arguments":[...]}`）。前のリリースがキューに入れた行も実行されます。その Hash は、String のキーのまま、1 つの引数になります。`Job.handle` の種類は今までどおりです。
+- ジョブクラスの中では、`arguments`、`provider_job_id`、`executions` と、クラスメソッドの `arguments_of` がフレームワークの名前になりました。
+- gen は、`perform` に名前のない `*`、ブロック、`(a, b)` があるジョブを拒否します。
 
 ### 0.6.1 から：例外、フォームオブジェクト、マイグレーション
 

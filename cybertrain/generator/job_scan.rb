@@ -1,8 +1,10 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/rails_errors"
+require "cybertrain/generator/job_params"
 
 module Cybertrain
   module Gen
@@ -26,19 +28,22 @@ module Cybertrain
     end
 
     # What the scan found for one job class: the class (full name), its
-    # superclass's full name ("Cybertrain::Job::Base", "ApplicationJob" or
-    # another job class: `LeafJob < MidJob`), its policies in declaration
+    # superclass's full name ("Cybertrain::Job::Base", "ActiveJob::Base",
+    # "ApplicationJob" or another job class: `LeafJob < MidJob`), its policies in declaration
     # order (retry and discard interleaved), its `limits_concurrency`
     # (`to:`, 0 without the line; `key:`, "" without one), whether it
-    # defines `perform`, and the keyword ("module"
+    # defines `perform` and with what parameters, and the keyword ("module"
     # or "class") of each enclosing name segment, outermost first
     # (["module"] for Admin::ReportJob), which the emitter reopens.
+    # own_name is the class's name as its line has it: "Room::DestroyJob"
+    # where the file writes `class Room::DestroyJob`, which the emitter
+    # writes the same way, since Room may be a class.
     class JobInfo
       attr_reader :file, :class_name, :superclass_name, :policies, :concurrency_to, :concurrency_key,
-                  :has_perform, :scope_keywords
+                  :has_perform, :scope_keywords, :perform_params, :own_name
 
       def initialize(file, class_name, superclass_name, policies, concurrency_to, concurrency_key, has_perform,
-                     scope_keywords)
+                     scope_keywords, perform_params, own_name)
         @file = file
         @class_name = class_name
         @superclass_name = superclass_name
@@ -47,19 +52,22 @@ module Cybertrain
         @concurrency_key = concurrency_key
         @has_perform = has_perform
         @scope_keywords = scope_keywords
+        @perform_params = perform_params
+        @own_name = own_name
       end
     end
 
     # A `class X` line somewhere under app/: its full name, file and line,
     # its superclass as written ("" without one), its indent, whether the
-    # class is one line (`class X < Y; end`), and the keyword of each
-    # enclosing name segment (JobInfo#scope_keywords).
+    # class is one line (`class X < Y; end`), the keyword of each
+    # enclosing name segment (JobInfo#scope_keywords), and the name as the
+    # line has it (JobInfo#own_name).
     class DefinedClass
       attr_reader :defined_name, :defined_file, :defined_line, :defined_super, :defined_indent,
-                  :defined_one_line, :defined_scopes
+                  :defined_one_line, :defined_scopes, :defined_own
 
       def initialize(defined_name, defined_file, defined_line, defined_super, defined_indent, defined_one_line,
-                     defined_scopes)
+                     defined_scopes, defined_own = "")
         @defined_name = defined_name
         @defined_file = defined_file
         @defined_line = defined_line
@@ -67,6 +75,7 @@ module Cybertrain
         @defined_indent = defined_indent
         @defined_one_line = defined_one_line
         @defined_scopes = defined_scopes
+        @defined_own = defined_own
       end
     end
 
@@ -101,6 +110,8 @@ module Cybertrain
       end
 
       BASE = "Cybertrain::Job::Base"
+      # BASE and its other name (cybertrain/active_job.rb).
+      BASES = [BASE, "ActiveJob::Base"].freeze
       CLASS_LINE = /\A\s*class\s+([A-Z][\w:]*)\s*(?:<\s*([A-Z:][\w:]*))?/
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/
       MACROS = ["retry_on", "discard_on", "limits_concurrency"]
@@ -108,7 +119,8 @@ module Cybertrain
       # The class methods gen/jobs.rb writes into every job class: a job
       # may not define them itself (script/check-reserved-names keeps this
       # in step with jobs_emitter.rb).
-      RESERVED_CLASS_METHODS = ["job_kind", "perform_at", "perform_in", "perform_later", "perform_now", "run_job"]
+      RESERVED_CLASS_METHODS = ["job_kind", "perform_at", "perform_in", "perform_later", "perform_now", "run_job",
+                                "arguments_of"]
 
       # StandardError and its core subclasses, which every program has.
       CORE_ERRORS = ["StandardError", "ArgumentError", "EncodingError", "EOFError", "FloatDomainError", "FrozenError",
@@ -181,6 +193,8 @@ module Cybertrain
         ["Cybertrain::Migration::MigrationError", "migration"],
         ["Cybertrain::Migration::SchemaUnknown", "migration"],
         ["Cybertrain::MalformedInput", "model"],
+        ["Cybertrain::Job::DeserializationError", "job/arguments"],
+        ["Cybertrain::Job::SerializationError", "job/arguments"],
         ["Cybertrain::MissingAttributeError", "model/record_errors"],
         ["Cybertrain::MissingFile", "controller"],
         ["Cybertrain::MissingTemplate", "rendering"],
@@ -289,7 +303,8 @@ module Cybertrain
 
       # A JobInfo with nothing in it (class_name ""): a typed placeholder.
       def self.empty_info
-        JobInfo.new("", "", "", Array.new(0) { PolicyInfo.new("", "", 0, false, 0) }, 0, "", false, Array.new(0) { "" })
+        JobInfo.new("", "", "", Array.new(0) { PolicyInfo.new("", "", 0, false, 0) }, 0, "", false, Array.new(0) { "" },
+                    JobParams.none, "")
       end
 
       # Every job class under dir (app/jobs), in load order:
@@ -326,9 +341,9 @@ module Cybertrain
         end
         ordered.each { |path| refuse_outside(path, job_view(path, SourceText.ruby_text(path))) }
         infos.each do |info|
-          next if info.class_name == "ApplicationJob" || inherits_perform?(info, infos)
+          next if base_only?(info, infos) || inherits_perform?(info, infos)
 
-          message = "#{info.file}: #{info.class_name} defines no perform(args); a job class needs one " \
+          message = "#{info.file}: #{info.class_name} defines no perform; a job class needs one " \
                     "(Cybertrain::Job::Base#perform raises NotImplementedError)"
           raise Error, message
         end
@@ -356,6 +371,16 @@ module Cybertrain
           raise Error, "#{file}:#{span.span_first}: " + Unread.hidden_text(hidden) if hidden != ""
         end
         nil
+      end
+
+      # Whether the class is only there for others to inherit from, so that
+      # nothing is generated for it: ApplicationJob, and a class without a
+      # perform that another job inherits from.
+      def self.base_only?(info, infos)
+        return true if info.class_name == "ApplicationJob"
+        return false if inherits_perform?(info, infos)
+
+        infos.any? { |other| ancestors(other, infos).any? { |a| a.class_name == info.class_name } }
       end
 
       # Whether the job or one of its ancestors defines perform.
@@ -437,7 +462,7 @@ module Cybertrain
       def self.ancestors(info, infos)
         out = Array.new(0) { empty_info }
         name = info.superclass_name
-        while name != BASE && out.size < infos.size
+        while !BASES.include?(name) && out.size < infos.size
           found = false
           infos.each do |other|
             next unless other.class_name == name
@@ -481,7 +506,7 @@ module Cybertrain
         return "" if written == ""
 
         name = written.start_with?("::") ? written[2, written.size - 2].to_s : written
-        return BASE if name == BASE
+        return name if BASES.include?(name)
 
         lexical_candidates(written, d.defined_name).each do |candidate|
           spans.each_with_index do |other, j|
@@ -522,7 +547,7 @@ module Cybertrain
                     "which app/jobs/application_job.rb does not define"
           raise Error, message
         end
-        return nil if parent == "" || parent == BASE
+        return nil if parent == "" || BASES.include?(parent)
 
         spans.each do |p|
           next unless p.defined_name == parent
@@ -553,10 +578,12 @@ module Cybertrain
         concurrency_key = ""
         concurrency_line = 0
         has_perform = false
+        params = JobParams.none
         lineno = d.defined_line
         while !d.defined_one_line && lineno < lines.size
           raw = lines[lineno]
           lineno += 1
+          first_line = lineno
           line = raw.strip
           next if line == "" || line.start_with?("#")
 
@@ -606,11 +633,97 @@ module Cybertrain
           else
             reserved_class_method!(file, line, lineno)
             name = ModelScan.def_name(line)
-            has_perform = true if name == "perform"
+            # A parameter list may go on over the next lines.
+            while name != "" && HelperScan.open_parens(line) > 0 && lineno < lines.size
+              line = "#{line} #{lines[lineno].to_s.strip}"
+              lineno += 1
+            end
+            if name == "perform"
+              has_perform = true
+              params = perform_params(file, first_line, line)
+            end
           end
           def_indent = indent if ModelScan.def_opens_body?(line)
         end
-        JobInfo.new(file, class_name, parent, policies, concurrency_to, concurrency_key, has_perform, d.defined_scopes)
+        JobInfo.new(file, class_name, parent, policies, concurrency_to, concurrency_key, has_perform, d.defined_scopes,
+                    params, d.defined_own)
+      end
+
+      # JobParams' refusal as an Error of this scan.
+      def self.perform_params(file, lineno, text)
+        JobParams.params_in(text)
+      rescue ArgumentError => e
+        raise Error, "#{file}:#{lineno}: #{e.message}"
+      end
+
+      # The parameters `perform` of the job takes: its own, or the nearest
+      # ancestor's.
+      def self.params_of(info, infos)
+        return info.perform_params if info.has_perform
+
+        ancestors(info, infos).each { |a| return a.perform_params if a.has_perform }
+        JobParams.none
+      end
+
+      # The namespaces that `class Bot::WebhookJob` names and no file under
+      # app/ or lib/ defines, outermost first: gen/app.rb opens each as a
+      # module before the files that name it, as Rails' loader makes one of
+      # the directory app/jobs/bot.
+      def self.missing_namespaces(root)
+        infos = scan_dir("#{root}/app/jobs")
+        wanted = Array.new(0) { "" }
+        infos.each do |info|
+          parts = info.class_name.split("::")
+          own = info.own_name.split("::").size
+          (parts.size - own + 1...parts.size).each do |size|
+            name = parts[0, size].join("::")
+            wanted << name unless wanted.include?(name)
+          end
+        end
+        return wanted if wanted.empty?
+
+        defined = Array.new(0) { "" }
+        paths = SourceText.ruby_files("#{root}/app") + SourceText.ruby_files("#{root}/lib") + config_files(root)
+        paths.each do |path|
+          namespace_names(SourceText.ruby_text(path)).each { |name| defined << name }
+        end
+        missing = wanted.reject { |name| defined.include?(name) }
+        missing.each do |name|
+          parent = name.split("::")[0...-1].join("::")
+          next if parent == "" || missing.include?(parent)
+
+          message = "a job under app/jobs is named in #{name}, which nothing defines; write `module #{name.split("::").last}; end` in #{parent}"
+          raise Error, message
+        end
+        missing
+      end
+
+      # The full names of the modules and classes a file opens.
+      def self.namespace_names(source)
+        out = Array.new(0) { "" }
+        names = Array.new(0) { "" }
+        indents = Array.new(0) { 0 }
+        CodeView.of(source).codes.each do |raw|
+          line = raw.strip
+          next if line == ""
+
+          indent = SourceText.indent_of(raw)
+          if !indents.empty? && indent <= indents.last && SourceText.closing_end?(line)
+            names.pop
+            indents.pop
+            next
+          end
+          found = raw.match(/\A\s*(?:module|class)\s+([A-Z][\w:]*)/)
+          next if found.nil?
+
+          full = (names + [found[1].to_s]).join("::")
+          out << full
+          next if SourceText.one_line_block?(line)
+
+          names << found[1].to_s
+          indents << indent
+        end
+        out
       end
 
       # "retry_on", "discard_on" or "limits_concurrency" when the line calls
@@ -851,7 +964,7 @@ module Cybertrain
                 scopes << (last_of_entry ? keywords[k].to_s : "module")
               end
             end
-            out << DefinedClass.new((names + [own]).join("::"), file, lineno, cm[2].to_s, indent, one_line, scopes)
+            out << DefinedClass.new((names + [own]).join("::"), file, lineno, cm[2].to_s, indent, one_line, scopes, own)
           end
           next if one_line
 

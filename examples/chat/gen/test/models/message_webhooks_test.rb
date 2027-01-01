@@ -14,7 +14,7 @@ class MessageWebhooksTest < ActiveSupport::TestCase; def setup; super; setup_mes
   def test_a_mention_of_a_bot_in_the_room_queues_its_webhook; begin
     message = Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "@deploy bot status?")
     message.deliver_webhooks
-    assert_enqueued_with "BotWebhookJob", { "bot_id" => bot.id, "message_id" => message.id }
+    assert_enqueued_with "BotWebhookJob", [bot, message]
   end; nil; end
 
   def test_a_message_without_a_mention__or_a_mention_outside_the_room__queues_nothing; begin
@@ -38,7 +38,7 @@ class MessageWebhooksTest < ActiveSupport::TestCase; def setup; super; setup_mes
     room = Room.direct_between([users(:one), bot])
     message = Message.create(room_id: room.id, user_id: users(:one).id, body: "deploy please")
     message.deliver_webhooks
-    assert_enqueued_with "BotWebhookJob", { "bot_id" => bot.id, "message_id" => message.id }
+    assert_enqueued_with "BotWebhookJob", [bot, message]
   end; nil; end
 
   def test_a_new_bot_joins_the_open_rooms__so_it_can_be_mentioned_there; begin

@@ -15,7 +15,7 @@ module RoomActivity
     Room.where(id: room.id).update_all(last_message_at: Time.current)
     Cybertrain::Stream.broadcast_append_to(room, target: "messages",
                                                  component: MessageComponent.new(message: message))
-    RoomActivityJob.perform_later("message_id" => message.id)
+    RoomActivityJob.perform_later(message)
     nil
   end
 

@@ -1,10 +1,14 @@
 ok   the fixture's jobs: WelcomeJob and Admin::ReportJob with their policies in declaration order
 ok   WelcomeJob's run_job: the retry arm with the hook behind OUTCOME_FAILED, then the discard arm
 ok   Admin::ReportJob is reopened in its module, polynomially longer with 20 attempts, no key
-ok   perform_later raises for a non-Hash, then enqueues the class's kind with the JSON args
+ok   the enqueueing methods take perform's own parameters, and perform_list gives them back
 ok   the arms keep declaration order: discard_on written before retry_on comes first
 ok   a job without policies runs perform with no rescue; max_attempts 0
 ok   max_attempts is the largest attempts: of the retry lines
+ok   every kind of parameter: defaults are left to perform, keywords travel as a Hash at the list's end
+ok   a perform gen cannot pass on is refused with its file and the way out
+ok   class Room::DestroyJob is written as the application writes it; gen/app.rb opens a namespace nobody defines
+ok   a base class without perform is no job: its policies reach the jobs under it
 ok   no job class: gen/jobs.rb is the header alone
 ok   a class in app/jobs that does not inherit Job::Base is skipped
 ok   a macro it cannot read stops generation with the one-line message
@@ -22,4 +26,4 @@ ok   a job's superclass must load before it; < ApplicationJob needs application_
 ok   framework errors: those require "cybertrain" loads need no require line, the mailer's do
 ok   a framework exception class not named ...Error: retry_on and discard_on Cybertrain::RecordNotFound
 ok   FRAMEWORK_ERRORS names every exception class under cybertrain/ and two of a package, and PRELOADED_FILES are those cybertrain/core.rb loads
-24 tests, 157 assertions, 0 failures
+28 tests, 189 assertions, 0 failures
