@@ -1,0 +1,50 @@
+# reuse-test-binaries: on a push to main, the tests the merged pull request's
+# run compiled from the very tree that was pushed (keep-test-binaries; the
+# run is the one script/ci-evidence proved, docs/design.md D191), put where
+# the job's tests look for them. Each is still used only when its key names
+# the files it would be compiled from (script/test-binaries), and every test
+# still runs. An artifact that is missing or cannot be read fails nothing:
+# `reused` is then not `true`, and the job restores main's own cache entry.
+name: Reuse the merged pull request's test binaries
+description: Download the test binaries that a pull request's run compiled into the runner's test-binaries directory.
+
+inputs:
+  name:
+    description: The name keep-test-binaries gave them.
+    required: true
+  run-id:
+    description: The pull request's run.
+    required: true
+  token:
+    description: A token that may read the run (actions, read).
+    required: true
+
+outputs:
+  reused:
+    description: Whether the binaries are in place (`true`, or empty).
+    value: ${{ steps.unpack.outputs.reused }}
+
+runs:
+  using: composite
+  steps:
+    - id: download
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/pull-request-binaries
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.token }}
+
+    - name: Unpack the test binaries
+      id: unpack
+      if: steps.download.outcome == 'success'
+      shell: bash
+      run: |
+        if tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/pull-request-binaries/test-binaries.tgz"; then
+          echo "reused=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "the archive could not be read: the tests are compiled"
+          rm -rf "$RUNNER_TEMP/test-binaries"
+        fi
+        rm -rf "$RUNNER_TEMP/pull-request-binaries"

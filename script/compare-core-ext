@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# Runs test/core_ext_rails.rb with Active Support in the place of
+# cybertrain/core_ext and compares what it prints with the test's snapshot,
+# so that the snapshot holds Rails' answers (docs/design.md D285).
+#
+#   gem install activesupport -v "~> 8.1.0" -i /tmp/rails-core-ext   # once, outside the repository
+#   script/compare-core-ext --gems /tmp/rails-core-ext [--write]
+#
+# --write writes the snapshot. Nothing here is needed to work on CyberTrain,
+# and CI does not run it: CI compiles the test and compares it with the
+# snapshot. Exits 1 when the two differ.
+require "open3"
+require "rbconfig"
+
+TEST = File.expand_path("../test/core_ext_rails.rb", __dir__)
+LINE = "require \"cybertrain/core_ext\"\n"
+
+gems = ARGV.include?("--gems") ? ARGV[ARGV.index("--gems") + 1].to_s : ""
+source = File.read(TEST)
+abort "compare-core-ext: #{TEST} has no line #{LINE}" unless source.include?(LINE)
+
+loads = "gem \"activesupport\", \"~> 8.1.0\"\nrequire \"active_support/all\"\n"
+env = gems.empty? ? {} : { "GEM_PATH" => gems }
+answers, status = Open3.capture2e(env, RbConfig.ruby, "-E", "UTF-8", "-", stdin_data: source.sub(LINE, loads))
+abort answers unless status.success?
+
+snapshot = "#{TEST}.expected"
+if ARGV.include?("--write")
+  File.write(snapshot, answers)
+  puts "wrote #{snapshot}"
+elsif File.read(snapshot) == answers
+  puts "test/core_ext_rails.rb.expected holds the answers of Active Support"
+else
+  theirs = answers.lines
+  ours = File.readlines(snapshot)
+  (theirs - ours).each { |line| puts "Active Support: #{line}" }
+  (ours - theirs).each { |line| puts "the snapshot:   #{line}" }
+  exit 1
+end

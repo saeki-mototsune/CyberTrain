@@ -15,7 +15,10 @@ it.
 | `<name>.md` | `guide/<name>.html` |
 | `<lang>/<name>.md` | the same path under `<lang>/`: `ja/tutorial.html`, `ja/guide/install.html` |
 
-The published URLs are under `https://www.cybertrain.dev/`.
+The published URLs are under `https://www.cybertrain.dev/` for the latest
+release, and under `https://www.cybertrain.dev/next/` for `main`: an edit here
+shows under `next/` until the next release
+([site/README.md](../../site/README.md#two-versions)).
 The build also writes the old API-reference URLs of the guides as redirects:
 `api/file.<name>.html` to the guide, `api/file.walkthrough.html` to the
 tutorial.
@@ -139,7 +142,7 @@ python3 -m http.server -d site 8000   # http://localhost:8000/tutorial.html
 
 The generated files are in `.gitignore`. The Pages workflow
 ([.github/workflows/pages.yml](../../.github/workflows/pages.yml)) runs both
-scripts before each deploy, and the Gate workflow builds the pages into a
+scripts before each deploy, through `script/site-build`, and the Gate workflow builds the pages into a
 temporary directory on every pull request and every push to `main`, with the
 generator's tests (`script/guide-pages.d/test/`).
 

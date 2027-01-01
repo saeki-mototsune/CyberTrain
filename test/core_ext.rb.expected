@@ -1,0 +1,7 @@
+ok   blank?, present? and presence, for every kind of value
+ok   in? and presence_in
+ok   lists
+ok   sole and in_groups_of
+ok   try without gen's table
+ok   an Array's objects keep their class
+6 tests, 61 assertions, 0 failures

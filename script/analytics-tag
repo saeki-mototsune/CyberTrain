@@ -28,7 +28,7 @@ end
 
 count = 0
 Dir.glob("**/*.html", base: site).sort.each do |rel|
-  next if SKIP.include?(rel)
+  next if SKIP.include?(rel.delete_prefix("next/")) # next/: the development version (script/site-build)
 
   file = File.join(site, rel)
   html = File.read(file, encoding: "UTF-8")

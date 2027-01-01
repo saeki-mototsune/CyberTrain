@@ -361,6 +361,27 @@ h2 { font-size: clamp(28px, 3.3vw, 48px); line-height: 1.08; font-weight: 500; f
   .perf-stats li, .perf-stats li:nth-child(3) { padding: 20px 0; border-left: 0; border-bottom: 1px solid var(--line); }
 }
 
+/* ---------- 07 founder and contributors ---------- */
+.people-k { font-size: 20px; font-weight: 500; }
+h2 + .people-k { margin-top: 36px; }
+.founder { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px 36px; margin-top: 20px; }
+.founder > img { flex: none; width: 144px; height: 144px; border-radius: 50%; background: var(--surface); }
+.founder > div { flex: 1 1 320px; min-width: 0; }
+.founder-name { font-size: clamp(22px, 2.1vw, 30px); line-height: 1.12; font-weight: 500; font-stretch: 125%; letter-spacing: -.015em; color: var(--ink); }
+.founder .lead { margin-top: 12px; }
+.founder-facts { margin-top: 24px; border-top: 1px solid var(--line); }
+.founder-facts > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.founder-facts dt { font-size: 14px; line-height: 1.6; color: var(--ink-3); }
+.founder-facts dd { font-size: 15px; line-height: 1.6; color: var(--ink-2); }
+@media (max-width: 640px) { .founder-facts > div { grid-template-columns: minmax(0, 1fr); } }
+.founder .cta-row { margin-top: 28px; }
+.contributors { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
+.contributors p { margin-top: 20px; font-size: 15px; }
+.people { display: flex; flex-wrap: wrap; gap: 16px 32px; margin-top: 20px; }
+.people a { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; color: var(--ink-2); text-decoration: none; }
+.people a:hover { color: var(--accent); }
+.people img { width: 48px; height: 48px; border-radius: 50%; background: var(--surface); }
+
 /* ---------- closer ---------- */
 .closer { margin-top: clamp(96px, 12vw, 176px); border-top: 1px solid var(--line); background: var(--bg-raise); }
 .closer-inner { padding-block: clamp(72px, 9vw, 128px); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px clamp(32px, 6vw, 96px); align-items: start; }

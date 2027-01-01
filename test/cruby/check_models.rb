@@ -152,6 +152,40 @@ test "a disable comment above each" do
   end
 end
 
+# --- integer-never-blank ----------------------------------------------------------------
+
+test "what an integer column that is never nil is asked" do
+  app = probe(["Article.new.id.present?", "Article.first.id.blank?", "Comment.new.article_id.presence || 1", "Article.find(1).id.nil?"],
+              "app/models/comment.rb" => ["class Comment < ApplicationRecord\n",
+                                          "class Comment < ApplicationRecord\n  def saved? = id.present?\n"])
+  assert_equal [
+    "app/models/comment.rb:5 warning integer-never-blank: id is 0 before the save, not nil: present? is always true",
+    "#{PROBE}:2 warning integer-never-blank: Article.new.id is 0 before the save, not nil: present? is always true",
+    "#{PROBE}:3 warning integer-never-blank: Article.first.id is 0 before the save, not nil: blank? is always false",
+    "#{PROBE}:4 warning integer-never-blank: Comment.new.article_id is 0 before the save, not nil: presence is never nil",
+    "#{PROBE}:5 warning integer-never-blank: Article.find(1).id is 0 before the save, not nil: nil? is always false"
+  ], app.findings
+  assert_equal ["ask the record: persisted?", "ask the record: Article.new.persisted?", "ask the record: Article.first.new_record?",
+                "compare with 0: Comment.new.article_id.positive?", "ask the record: Article.find(1).new_record?"],
+               app.report.findings.map { |found| found.fixes.first.description }
+end
+
+test "an integer column that may be nil, another type and another object's id" do
+  assert_silent ["Sample.new.number.present?", "Sample.new.article_id.nil?", "Article.new.title.present?", "Article.first&.id.nil?",
+                 "Article.first.comments.present?", "Struct.new(:id).new(1).id.present?", "Sample.new.mood.present?"]
+end
+
+test "the methods of Active Support on records and their Arrays" do
+  assert_silent ["Article.first.in?([1])", "Article.first.try(:title)", "Article.recent.to_a.compact_blank.index_by(&:id)",
+                 "Article.recent.to_a.presence || []", "Article.recent.to_a.without(Article.first).second",
+                 "Article.recent.to_a.in_groups_of(2)", "Article.first.presence"]
+  assert_found "model-undefined-method", [
+    ["Article.recent.to_a.without(1).second.titel", 'Article has no method "titel"', "Article.recent.to_a.without(1).second.title"],
+    ["Article.recent.to_a.index_by { |one| one.titel }", 'Article has no method "titel"',
+     "Article.recent.to_a.index_by { |one| one.title }"]
+  ]
+end
+
 # --- model-unknown-column ----------------------------------------------------------------
 
 # Two models with a join table, and a through over it.
