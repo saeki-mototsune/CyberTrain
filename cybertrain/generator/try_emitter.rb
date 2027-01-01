@@ -48,7 +48,8 @@ module Cybertrain
           SourceText.ruby_files("#{root}/#{dir}").each { |path| out << path.delete_prefix("#{root}/") }
         end
         TaskScan.rake_files(root).each { |rel| out << rel }
-        out
+        # A link to nothing holds no call; who needs the file reports it.
+        out.select { |rel| File.file?("#{root}/#{rel}") }
       end
 
       # Adds the calls of one file's `text`.
