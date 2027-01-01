@@ -832,7 +832,7 @@ class SyncJob < ApplicationJob
   # Two timeouts, then a refused connection. Rails: the second line's first attempt, so it is tried
   # again. CyberTrain: the third run of two allowed, so the row is failed
   retry_on Cybertrain::HttpClient::TimeoutError, attempts: 5
-  retry_on Cybertrain::HttpClient::ConnectionError, attempts: 2
+  retry_on Cybertrain::HttpClient::RefusedError, attempts: 2
   # Rails: a second job of the account starts after an hour. CyberTrain: when the first has ended
   limits_concurrency key: ->(account) { account }, duration: 1.hour
 end
