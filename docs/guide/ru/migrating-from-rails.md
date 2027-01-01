@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 1103a72d0d78649b6c07cd699c1f11c0a071518d4287adb4824955b361625903
+source_sha256: 860e932d21ce94ce165b74339612e90c41246b88e124e114c390a8b69209affc
 ---
 # Переход с Rails
 
@@ -235,6 +235,7 @@ cybertrain generate authentication
 Каждое из них — подсистема, которую приложение подключает в `bin/<app>.rb` ([Подсистемы](how-it-works.md#subsystems)):
 
 <!-- list: points -->
+- Методы Active Support на классах Ruby: `present?`, `in?`, `index_by`, `try(:name)` и им подобные остаются как есть ([Методы Active Support](#active-supports-methods)).
 - Классы Active Job становятся классами заданий в `app/jobs`, с `perform_later`, `retry_on` и задачами по расписанию; очередь — таблица в базе данных приложения ([Фоновая работа](background-and-operations.md#background-work)).
 - Классы Action Mailer сохраняют свою форму: `mail(to:, subject:)`, представления, `deliver_later` ([Классы почтовиков](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` становится `Cybertrain::Cache.fetch` со значениями-строками ([Хранилище кеша](background-and-operations.md#the-cache-store)).
@@ -259,6 +260,25 @@ cybertrain generate authentication
 - Выполните `migrate` бинарного файла и направьте на него фронтовой прокси.
 
 Если потом вернуться на Rails, войти смогут только пользователи, чей дайджест всё ещё bcrypt: при выключенном `rehash_bcrypt` — те, кто с тех пор не задавал новый пароль в CyberTrain ([Вход пользователей](#signing-users-in)).
+
+### Методы Active Support
+
+Они есть в каждом приложении и отвечают как в Rails 8.1:
+
+```ruby app/controllers/articles_controller.rb (excerpt)
+name = params[:name].presence || "Anonymous"
+head :forbidden unless Current.user.role.in?(%w[admin editor])
+tags = params[:tags].to_a.compact_blank
+by_slug = Article.recent.to_a.index_by(&:slug)
+moderator = Current.user.try(:moderator?)
+```
+
+<!-- list: points -->
+- У любого значения: `blank?`, `present?`, `presence`, `presence_in`, `in?`, `try` и `try!`. Текст из одних пробельных символов считается пустым, включая символы Unicode, например полноширинный пробел японского языка.
+- У массива, хеша, диапазона и любого другого Enumerable: `many?`, `exclude?`, `index_by`, `index_with`, `compact_blank`, `without`, `excluding`, `including`, `sole`, `in_groups_of`, от `second` до `fifth`, `second_to_last` и `third_to_last`. `compact_blank!` есть у массива и хеша, а `exclude?` — и у строки.
+- `try(:name)` вызывает метод по имени, а скомпилированная программа не может делать это для любого имени. gen читает вызовы в `app/`, `lib/`, `config/`, `db/` и `test/` и пишет их таблицу, `gen/try.rb`. Поэтому `try(field)` работает для имён, которые где-то записаны как `try(:name)`, а для другого имени вызывает `ArgumentError`. gen называет строку `try` со splat, именованным аргументом или блоком рядом с именем; один блок, `try { |user| user.name }`, принимается.
+- У ещё не сохранённой записи `id` равен 0, а не nil, и 0 не пуст: `article.id.present?` всегда истинно. Спрашивайте `article.persisted?`. То же верно для любого целочисленного столбца с `null: false`; `cybertrain check` об этом предупреждает (`integer-never-blank`).
+- `squish`, `titleize`, `megabytes` и остальных нет. Строки, которые их вызывают, перечисляет `cybertrain port --report`.
 
 ## Перенос кода
 
