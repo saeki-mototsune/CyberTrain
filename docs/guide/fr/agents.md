@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: 9bef651ccd55c0f9602f95f80a66cec1b8d704a4ba0c91e26ee09ee08525176f
+source_sha256: dd3402402ba778e4e40a58d647199401437b73bbfc453adfbc7993b4120b9730
 ---
 # Agents IA et autres programmes
 
@@ -18,7 +18,7 @@ authentication` ([Authentification](authentication.md)). Si la vôtre n’en a p
 ajoutez-la d’abord&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 cybertrain generate authentication
 ```
 

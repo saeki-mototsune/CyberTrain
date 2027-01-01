@@ -1,5 +1,5 @@
 ---
-source_sha256: cfffdd7328dcffaf72259f6fbd7dde6543d4c4f5931fcb434cade4068323ee13
+source_sha256: 8f8c201db12ad9232dee4ba73a50989f78f91bb8967c7c30bb9a4097e788e192
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -357,7 +357,7 @@ $ curl http://127.0.0.1:3000/articles.json
 生成器来自软件包 cybertrain-authentication。添加它，然后运行：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 cybertrain generate authentication
 cybertrain db migrate    # 创建 users 和 sessions 表
 ```

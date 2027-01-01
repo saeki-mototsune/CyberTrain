@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: 377f6426e1d52845120ea47a2a72513cc10010c70eb4bbe19a74ace82977d60a
+source_sha256: 72b745c54df581934362b4b665a6d38b3ed47ba737ab76adf07670495b2ba4af
 ---
 # Authentification
 
@@ -11,7 +11,7 @@ source_sha256: 377f6426e1d52845120ea47a2a72513cc10010c70eb4bbe19a74ace82977d60a
 Le générateur est le paquet spin [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication). Ajoutez-le à l’application, puis lancez-le avec les options voulues&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 cybertrain generate authentication                  # une page d’inscription publique
 cybertrain generate authentication --invite-only    # sans inscription : les utilisateurs viennent de la ligne de commande ou de /setup
 cybertrain generate authentication --confirmable    # (dans les deux modes) les nouvelles adresses se confirment par courriel
