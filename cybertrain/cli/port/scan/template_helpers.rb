@@ -136,10 +136,12 @@ module Cybertrain
                                        atom_feed truncate_html content_tag_for div_for sanitize_css]
         }.flat_map { |rule, names| names.map { |name| [name, rule] } }.to_h.freeze
 
-        # Ruby's own, without a receiver.
-        KERNEL = %w[raise require block_given? rand puts print p pp binding loop format sprintf sleep lambda proc
-                    catch throw instance_variable_set instance_variable_get send public_send respond_to? method
-                    Integer Float String Array].freeze
+        # Ruby's own, without a receiver, that the template language has.
+        RUBY = %w[lambda proc loop method].freeze
+        # Those it has not.
+        KERNEL = %w[raise require block_given? rand puts print p pp binding format sprintf sleep catch throw
+                    instance_variable_set instance_variable_get send public_send respond_to? Integer Float String
+                    Array].freeze
 
         # The form builder's methods => the arguments each one reads.
         FORM = {
@@ -175,11 +177,11 @@ module Cybertrain
                     strftime count any? first last reverse join to_a sum max sort uniq compact flatten take drop
                     each_slice zip key? fetch keys values full_messages map collect select filter reject find detect
                     all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index
-                    match? match sub gsub scan split each_with_object each_key each_value each_pair each_cons
-                    reverse_each times upto downto step dig].freeze
-        WITH_ARGUMENTS = %w[include? start_with? end_with? round strftime join take drop each_slice zip key?
+                    match? match sub gsub scan split each_with_object index_by to_h tally each_key
+                    each_value each_pair each_cons reverse_each times upto downto step dig call to_proc].freeze
+        WITH_ARGUMENTS = %w[first last include? start_with? end_with? round strftime join take drop each_slice zip key?
                             fetch match? match sub gsub scan split each_with_object each_cons upto downto step
-                            dig].freeze
+                            dig call].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
         RECORDS = %w[id persisted? new_record? destroyed? to_param errors created_at updated_at
@@ -198,8 +200,8 @@ module Cybertrain
           respond_to? class object_id then tap dup clone
           freeze itself method instance_variable_get inject reduce each_char
           each_entry each_line partition flat_map filter_map
-          in_groups_of in_groups find_index index rindex values_at except slice slice! merge deep_merge to_h
-          transform_values transform_keys transform_keys! to_set to_proc to_sym to_str to_date to_time to_datetime
+          in_groups_of in_groups find_index index rindex values_at except slice slice! merge deep_merge
+          transform_values transform_keys transform_keys! to_set to_sym to_str to_date to_time to_datetime
           chars bytes lines gsub! sub! tr delete delete_if squish titleize titlecase humanize
           pluralize singularize parameterize underscore camelize classify dasherize constantize truncate truncate_words
           swapcase center ljust rjust lstrip rstrip chomp chop chr ord hex next succ prev casecmp
@@ -210,7 +212,7 @@ module Cybertrain
           wday monday? sunday? saturday? on_weekend? advance change tomorrow yesterday second third fourth fifth
           second_to_last sample shuffle rotate transpose product combination push append prepend unshift pop shift
           insert concat even? odd? divmod modulo fdiv clamp between? truncate_bytes ordinalize ordinal to_c to_r
-          lazy cycle chunk_while tally index_by index_with pick minmax
+          lazy cycle chunk_while index_with pick minmax
           minute week demodulize deconstantize in_seconds in_minutes in_hours in_days extension
           byteslice bytesize byte_size kilobytes megabytes gigabytes minutes hours days weeks months years seconds
         ].uniq.freeze

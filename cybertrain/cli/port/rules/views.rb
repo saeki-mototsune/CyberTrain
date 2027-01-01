@@ -19,83 +19,15 @@ module Cybertrain
         define "views.constant", :rewrite, :S, doc: template,
           found: "`Current.user` and other constants in views",
           write: "a `helper_method` of the controller, an application helper, or an instance variable"
-        define "views.ivar_set", :rewrite, :S, doc: template,
-          found: "`@page_title = ...` in a view",
-          write: "`<% content_for :page_title, \"...\" %>`, and `yield(:page_title)` in the layout"
-        define "views.modifier", :rewrite, :S, doc: template,
-          found: "`x if y` in a view tag",
-          write: "an `if` tag around it, or `y ? x : \"\"`"
-        define "views.nested_assignment", :rewrite, :S, doc: template,
-          found: "an assignment inside a condition or an output tag",
-          write: "assign in a tag of its own (`<% x = ... %>`), then use `x`"
-        define "views.operator_assignment", :rewrite, :S, doc: template,
-          found: "`x += 1`, `x ||= y`",
-          write: "`x = x + 1`; a value set in a loop is gone after it, so count with `size` or `sum { |i| ... }`"
-        define "views.case_without_subject", :rewrite, :S, doc: template,
-          found: "`case` without a subject",
-          write: "`if` / `elsif`"
-        define "views.next", :rewrite, :S, doc: template,
-          found: "`next`, `break` or `return` in a view",
-          write: "an `if` tag around the rest of the loop, or `reject` / `select` before it"
-        define "views.destructuring", :rewrite, :S, doc: template,
-          found: "`|(a, b), i|` or `a, b = pair`",
-          write: "one name, then `pair[0]` and `pair[1]`"
-        define "views.block_parameters", :rewrite, :S, doc: template,
-          found: "a block with no parameter on `each`, more than two, or `*`, `key:` or a default",
-          write: "one or two plain names (`each do |item|`, `each_with_index do |item, i|`)"
-        define "views.implicit_parameter", :rewrite, :S, doc: template,
-          found: "`it` or `_1` in a view's block",
-          write: "a named parameter: `{ |item| item.name }`"
-        define "views.symbol_to_proc", :rewrite, :S, doc: template,
-          found: "`&:name` or `&block` in a view",
-          write: "`{ |x| x.name }`"
-        define "views.lambda", :rewrite, :M, doc: template,
-          found: "a lambda in a view",
-          write: "a helper; for `cached: ->(x) { ... }`, put `<% cache [x, ...] do %>` inside the partial"
-        define "views.brace_block", :rewrite, :S, doc: template,
-          found: "`{ }` on a helper call or on `each`, or around markup",
-          write: "`do |x|` ... `end`"
-        define "views.shorthand", :rewrite, :S, doc: parser,
-          found: "`title:` for `title: title` in a view",
-          write: "`title: title`"
-        define "views.command_argument", :rewrite, :S, doc: template,
-          found: "a call without parentheses inside another one, or whose first argument starts with `(`, `[`, `{`, " \
-                 "`!` or `-`",
-          write: "parentheses: `link_to(\"Show\", post_path(post))`, `safe_join([a, b])`"
-        define "views.regexp", :rewrite, :S, doc: template,
-          found: "a regexp in a view",
-          write: "a String for `pattern:`; a match goes into a helper"
-        define "views.range", :rewrite, :S, doc: template,
-          found: "a range in a view",
-          write: "an Array from the controller or a helper; `take(n)` for the first ones"
-        define "views.word_operator", :rewrite, :S, doc: template,
-          found: "`and`, `or`, `not` in a view",
-          write: "`&&`, `||`, `!`"
-        define "views.percent_literal", :rewrite, :S, doc: parser,
-          found: "`%w[a b]`, `%(text)` or a heredoc in a view",
-          write: "`[\"a\", \"b\"]`, `\"text\"`"
-        define "views.quoted_symbol", :rewrite, :S, doc: template,
-          found: "`:\"a-b\"` in a view",
-          write: "a String"
-        define "views.string_escape", :rewrite, :S, doc: parser,
-          found: "`\"\\u2026\"` or another escape than `\\n`, `\\t`, `\\r`, `\\s`, `\\e`, `\\0` in a view",
-          write: "the character itself",
-          silent: "the backslash is dropped: `\\u2026` prints u2026"
-        define "views.statements", :rewrite, :S, doc: template,
-          found: "several statements, or a whole `do ... end`, in one tag",
-          write: "one tag for each; `{ |x| ... }` for a block that is part of an expression"
-        define "views.punctuation", :rewrite, :S, doc: parser,
-          found: "a comma before `]`, `}` or `)`, or a line that ends in a backslash",
-          write: "drop the comma; put the first argument on the line of the call"
-        define "views.trailing_comment", :rewrite, :S, doc: parser,
-          found: "a Ruby comment in a tag that holds code",
-          write: "`<%# note %>` in a tag of its own"
+        define "views.return", :rewrite, :S, doc: template,
+          found: "`return` in a view",
+          write: "an `if` tag around the rest of the template, or around the `render` of the partial"
         define "views.syntax", :rewrite, :S, doc: template,
-          found: "other Ruby that a template does not read",
-          write: "a helper or the controller; a template has literals, calls, `if`, `case`, loops and operators"
-        define "views.strict_locals_default", :rewrite, :S, doc: template,
-          found: "a strict local with a default (`locals: (size: 1)`)",
-          write: "bare names, `locals: (size:)`, and every caller passes each one; or drop the comment"
+          found: "Ruby that a template does not read: `begin ... rescue`, `x.y = 1`, `$1`, a heredoc, `def`",
+          write: "a helper or the controller"
+        define "views.kernel_method", :rewrite, :S, doc: template,
+          found: "`format`, `rand`, `raise`, `Array(x)` and Ruby's other functions in a view",
+          write: "`\"%.1f\" % x` for `format`; a helper for the others"
 
         # --- built-in helpers ------------------------------------------------
 
@@ -291,16 +223,9 @@ module Cybertrain
         define "views.params_method", :rewrite, :S, doc: template,
           found: "`params.permit`, `params.to_h` and others in a view",
           write: "`params[:key]`, or a value the controller made"
-        define "views.first_n", :rewrite, :S, doc: interpreter,
-          found: "`first(4)`, `last(n)` in a view",
-          write: "`take(4)`; take the last ones in the controller",
-          silent: "one element comes back"
         define "views.core_method", :rewrite, :M, doc: template,
-          found: "`split`, `many?`, `titleize` and other Ruby or Active Support methods in a view",
+          found: "`many?`, `titleize`, `to_sentence` and other Ruby or Active Support methods in a view",
           write: "a helper, a method of the model without parameters, or the controller"
-        define "views.format_operator", :rewrite, :S, doc: template,
-          found: "`\"%.1f\" % x` or `\"-\" * 3` in a view",
-          write: "`number_with_precision(x, precision: 1)`, or a helper"
         define "views.relation", :rewrite, :M, doc: template,
           found: "a query or a scope in a view",
           write: "run it in the controller, ending in `.to_a`"

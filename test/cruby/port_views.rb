@@ -79,36 +79,50 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= @article.draft? %><%= @article.kind_note? %><%= @article.titled? %><%= @article.persisted? %>
   <%= @article.image.filename %><%= @page.next_number %><%= article_url(@article) %>
   <%= paginate @page, articles_path %><%= paginate @comments, articles_path, param: :comments_page %>
+  <% @page_title = "x" %><% @page_title ||= "y" %><% x = 1 %><% x += 1 %><% x &&= 2 %><% @counts[:a] += 1 %>
+  <%= "x" if @open %><% if (x = @article.title) %><%= x %><% end %><%= (x = @article.title) && x %>
+  <% case when @open %>x<% end %><% case @state when "a", /b/ then %>x<% else %>y<% end %>
+  <% @articles.each do |a| %><% next if a.old? %><% break unless a.open? %><% end %>
+  <% a, b = @pair %><% first, *rest = @list %><% @pairs.each_with_index do |(k, v), i| %><%= k %><% end %>
+  <% @articles.each do %>x<% end %><% @rows.each do |a, b, c| %>x<% end %><% @rows.each do |a, *b| %>x<% end %>
+  <%= @articles.map { _1.title }.join %><%= @articles.map { it.title }.join %><%= @articles.map(&:title).join %>
+  <%= render partial: "a", collection: @a, locals: { x: ->(a) { a } } %><% y = lambda { |a| a } %><%= y.call(1) %>
+  <% @articles.each { |a| %>x<% } %><% @articles.each { |a| x = a.title } %>
+  <%= render "a", title: %><%= link_to "x", article_path(dom_id @article) %><%= link_to ("x"), @article %>
+  <%= @article.title.match?(/x/i) %><%= @article.title =~ /\d+/ %><% (1..3).each do |i| %>x<% end %><%= @a[1..] %>
+  <%= @a and @b %><%= not @a %><%= %w[a b].join %><%= %i[a b].size %><%= %(a "b") %><%= @a.fetch(:"a-b") %>
+  <%= "a…A" %><%= "a" "b" %><% a = 1; b = 2 %><%= [1, 2,].size %><%= @a <=> @b %><%= 1_000 + 0x1f %>
+  <%= @articles.first(4).size %><%= @articles.last(2).size %><%= "%.1f" % @x %><%= "-" * 3 %><%= [1] * 3 %>
+  <%= @articles.index_by(&:title).size %><%= @pairs.to_h.size %><%= @articles.map(&:title).tally.size %>
+  <% while x > 1 %><% x -= 1 %><% end %><% for a in @articles %>x<% end %><%= defined?(@a) %><%= @a.to_i rescue 0 %>
+  <%# locals: (title:, size: 1, **options) %><%= title %><%= tag.p(**options) %>
+ERB
+
+# Ruby outside the template grammar.
+REFUSED = <<~'ERB'.lines(chomp: true)
+  <% begin %>x<% rescue %>y<% end %>
+  <%= begin; @a.to_i; rescue; 0; end %>
+  <% def x %>y<% end %>
+  <% @a.size += 1 %>
+  <% @a.size ||= 1 %>
+  <%= $1 %>
+  <% $x = 1 %>
+  <%= @@x %>
+  <%= `ls` %>
+  <% x = self %>
+  <%= @articles.map { |a, size: 1| size }.size %>
+  <%= 3r %>
+  <%= <<~X %>
+  <% next %>
+  <% break if @a %>
 ERB
 
 # rule => a template that holds it, and nothing else that needs a change.
 HITS = {
   "views.constant" => "<%= Current.user.name %>",
-  "views.ivar_set" => "<% @page_title = \"x\" %>",
-  "views.modifier" => "<%= \"x\" if @open %>",
-  "views.nested_assignment" => "<% if (x = @article.title) %><%= x %><% end %>",
-  "views.operator_assignment" => "<% x = 1 %><% x += 1 %>",
-  "views.case_without_subject" => "<% case when @open %>x<% end %>",
-  "views.next" => "<% @articles.each do |a| %><% next %><% end %>",
-  "views.destructuring" => "<% a, b = @pair %>",
-  "views.block_parameters" => "<% @articles.each do %>x<% end %>",
-  "views.implicit_parameter" => "<%= @articles.map { _1.title }.join %>",
-  "views.symbol_to_proc" => "<%= @articles.map(&:title).join %>",
-  "views.lambda" => "<%= render partial: \"a\", collection: @a, locals: { x: ->(a) { a } } %>",
-  "views.brace_block" => "<% @articles.each { |a| %>x<% } %>",
-  "views.shorthand" => "<%= render \"a\", title: %>",
-  "views.command_argument" => "<%= link_to \"x\", article_path(dom_id @article) %>",
-  "views.regexp" => "<%= @article.title.include?(/x/) %>",
-  "views.range" => "<% (1..3).each do |i| %>x<% end %>",
-  "views.word_operator" => "<%= @a and @b %>",
-  "views.percent_literal" => "<%= %w[a b].join %>",
-  "views.quoted_symbol" => "<%= @a.fetch(:\"a-b\") %>",
-  "views.string_escape" => "<%= \"a\\u2026\" %>",
-  "views.statements" => "<% a = 1; b = 2 %>",
-  "views.punctuation" => "<%= [1, 2,].size %>",
-  "views.trailing_comment" => "<% x = 1 # one\n%>",
-  "views.syntax" => "<%= @a <=> @b %>",
-  "views.strict_locals_default" => "<%# locals: (title:, size: 1) %>x",
+  "views.return" => "<% return if @a.nil? %>x",
+  "views.syntax" => "<% @a.title = \"x\" %>",
+  "views.kernel_method" => "<%= format(\"%.1f\", @x) %>",
   "views.link_block" => "<%= link_to @article do %>x<% end %>",
   "views.link_options" => "<%= link_to \"x\", @article, target: \"y\" %>",
   "views.link_method" => "<%= link_to \"x\", @article, method: :delete %>",
@@ -159,9 +173,7 @@ HITS = {
   "views.errors_each" => "<% @article.errors.each do |e| %>x<% end %>",
   "views.errors_method" => "<%= @article.errors.messages %>",
   "views.params_method" => "<%= params.permit(:q) %>",
-  "views.first_n" => "<%= @articles.first(4).size %>",
   "views.core_method" => "<%= @article.title.squish %>",
-  "views.format_operator" => "<%= \"%.1f\" % @x %>",
   "views.relation" => "<%= @author.articles.published.order(:id).size %>",
   "views.method_arguments" => "<%= @article.editable_by?(@user) %><%= @article.excerpt_text %>",
   "views.unknown_reader" => "<%= @article.wordcount %>",
@@ -367,6 +379,25 @@ test "a template that needs no change has none" do
   CLEAN.each { |path, text| assert_equal [text, nil], [text, BY_FILE[path]] }
 end
 
+test "the template parser reads each of these, and none of what it refuses goes unsaid" do
+  AS_IS.each { |text| assert_equal [text, nil], [text, refusal(text)] }
+  REFUSED.each do |text|
+    assert refusal(text), text
+    found, _, unread = scan("app/views/a/b.html.erb" => text)
+    next if unread.any? # what Ruby does not read either
+
+    assert_equal [text, ["views.syntax"]], [text, found.map { |finding| finding.rule.id }.uniq]
+  end
+end
+
+# What the template parser says of a template it does not read.
+def refusal(text)
+  Cybertrain::Template::Parser.parse(Cybertrain::Template::Lexer.tokenize(text, "a"), "a")
+  nil
+rescue Cybertrain::Template::SyntaxError => e
+  e.message
+end
+
 test "each other file has its rules and no other" do
   FILES.each_key { |path| assert_equal [path, FILE_RULES[path]], [path, BY_FILE[path]] }
 end
@@ -400,8 +431,8 @@ test "the columns come from schema.rb, structure.sql or the migrations; without 
 end
 
 test "the line and the text of a finding are the template's own" do
-  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @xs.map { |x| %>\n<%= x %>\n<% } %>\n<%= link_to \"x\",\n  request.path %>")
-  assert_equal [["views.brace_block", 3, "@xs.map { |x|"], ["views.request_objects", 7, "request"]],
+  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @x.y = [1,\n2] %>\n<%= x %>\n<%= link_to \"x\",\n  request.path %>")
+  assert_equal [["views.syntax", 3, "@x.y = [1,"], ["views.request_objects", 7, "request"]],
                found.map { |finding| [finding.rule.id, finding.line, finding.text] }
 end
 
@@ -479,8 +510,8 @@ test "tags that only a method or a loop can hold are read, whatever Prism says" 
                                                             "<%= yield # c %>\n<%= @a.each { it } %>\n<%= request.path %>\n")
   assert_equal({}, unread)
   places = found.map { |finding| [finding.line, finding.rule.id] }.reject { |line, _| line == 7 }
-  assert_equal [[4, "views.next"], [5, "views.next"], [6, "views.trailing_comment"], [8, "views.request_objects"]],
-               places.sort - [[4, "views.modifier"]]
+  # The parser stops at the first tag it refuses.
+  assert_equal [[4, "views.syntax"], [8, "views.request_objects"]], places.sort
 end
 
 test "the tags of a template: mark, code and line, in text outside ASCII too" do
@@ -527,7 +558,7 @@ end
 
 # The Turbo Streams' helpers and builder are held to these tables by the
 # package cybertrain-hotwire, which has their sources.
-SOURCE = %w[helpers cache_helpers form_builder interpreter].to_h do |name|
+SOURCE = %w[helpers cache_helpers form_builder interpreter rare_values].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
 HELPER_CALLS = SOURCE.values_at("helpers", "cache_helpers")
@@ -586,7 +617,7 @@ test "the form builder's methods are those it answers" do
 end
 
 test "the values' methods are those the interpreter answers" do
-  arms = SOURCE["interpreter"].scan(/when ((?::[a-z_]+[?]?(?:,\s*)?)+)/).flat_map { |(names)| names.scan(/[a-z_]+\??/) }
+  arms = SOURCE.values_at("interpreter", "rare_values").join.scan(/when ((?::[a-z_]+[?]?(?:,\s*)?)+)/).flat_map { |(names)| names.scan(/[a-z_]+\??/) }
   assert_equal [], TABLES::VALUES - arms
   assert_equal [], TABLES::CORE & arms
   # An Array answers find_each here, but in a Rails view it is a query.

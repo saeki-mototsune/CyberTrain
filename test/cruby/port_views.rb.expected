@@ -1,5 +1,6 @@
 ok   each template has its rule and no other
 ok   a template that needs no change has none
+ok   the template parser reads each of these, and none of what it refuses goes unsaid
 ok   each other file has its rules and no other
 ok   every rule of views, helpers and assets is found, but the one for routed pwa templates
 ok   pwa templates that a route draws are to be moved
@@ -29,4 +30,4 @@ ok   the form builder's methods are those it answers
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-31 tests, 725 assertions, 0 failures
+32 tests, 737 assertions, 0 failures
