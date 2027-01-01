@@ -1,5 +1,5 @@
 ---
-source_sha256: 8f8c201db12ad9232dee4ba73a50989f78f91bb8967c7c30bb9a4097e788e192
+source_sha256: 9ae44c8ffc4f7ea7dcb2c0e0ca92197496b20351365de5613b4e300fd15a86fa
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -150,7 +150,7 @@ Turbo Streams — это пакет cybertrain-hotwire. Добавьте его 
 генератор, который в нём есть:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 

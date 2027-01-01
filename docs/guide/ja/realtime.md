@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: 7c5da6b9b33d27c0dc0ecc9822b334430cac69dc5c73f41809ef89349931f5b4
+source_sha256: 3b151235b35fa93ec6e73dacc3f94ce23b767b824ddef74e7db1d56e0b50ee77
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -11,7 +11,7 @@ source_sha256: 7c5da6b9b33d27c0dc0ecc9822b334430cac69dc5c73f41809ef89349931f5b4
 ブロードキャスト、ストリームエンドポイント、ストリームのヘルパーは、spin パッケージ [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire) にあります。アプリケーションに追加し、そのジェネレーターを実行します：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 

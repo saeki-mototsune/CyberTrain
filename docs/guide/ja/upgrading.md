@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 98eadad90afee514a79e9b4d02ccbbe15e4ea87771a5ba06e48fa3c26ab415d6
+source_sha256: 2b73697113b4b2b2c9af4d096d6478657cd66e56e5b297b749c3cc9e83b95ee4
 ---
 # アップグレード
 
@@ -176,7 +176,7 @@ cybertrain build
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 `bin/<app>.rb` と `bin/db.rb` に `require "cybertrain"` か `require "cybertrain/mysql"` があれば、その下に次の行も加えます：
