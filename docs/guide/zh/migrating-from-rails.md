@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: d263f56947cc0aae6b9c13d3c2dbc6498b48931c7c2ddb46c6f994b70a895574
+source_sha256: 85fcad0fc28a4a4222b87271da0564c2dc514204b6d43bbef331e2aae77cec84
 ---
 # 从 Rails 迁移
 
@@ -222,7 +222,7 @@ cd shop
 添加软件包 cybertrain-authentication，并运行它的生成器：
 
 ```shell 终端 — CyberTrain 应用的目录
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 cybertrain generate authentication
 ```
 
