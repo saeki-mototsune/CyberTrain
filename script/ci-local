@@ -41,7 +41,7 @@
 #
 # Full runs everything even after a failure: the gate, then for each CI job
 # this change starts the command the job runs: framework-tests (every shard,
-# one after another), cruby-preview, api-docs, preview-e2e (Linux) and, only
+# one after another), cruby-preview, preview-parity, api-docs, preview-e2e (Linux) and, only
 # with CYBERTRAIN_TEST_MYSQL_URL set, mysql-tests and mysql-blog. The macOS
 # jobs and setup-cybertrain are CI's alone.
 #
@@ -307,6 +307,7 @@ def full_plan(jobs)
       end
     when "cruby-preview"
       add.("the CRuby-only tests", "script/test-cruby")
+    when "preview-parity"
       linux? ? add.("every test under CRuby", "script/preview-parity") : notes << "script/preview-parity runs on Linux only"
     when "api-docs" then add.("the API reference", "script/api-docs")
     when "preview-e2e" then add.("the CRuby preview end to end", "script/preview-e2e") if linux?
@@ -462,7 +463,7 @@ def self_test
   check.("jobs: none that compile", jobs_for(jobs, { "framework" => false, "macos" => true }), %w[api-docs])
 
   # ci.yml as it is: a job renamed there and not in full_plan would go unrun.
-  known = %w[framework-tests cruby-preview api-docs preview-e2e mysql-tests mysql-blog e2e]
+  known = %w[framework-tests cruby-preview preview-parity api-docs preview-e2e mysql-tests mysql-blog e2e]
   check.("ci.yml has the jobs --full runs", known - ci_workflow["jobs"].keys, [])
   check.("ci.yml names the shards", shard_total.positive?, true)
   router = jobs_for(ci_workflow["jobs"], ci_changes(["cybertrain/router.rb"]))

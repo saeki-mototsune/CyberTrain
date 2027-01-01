@@ -78,7 +78,7 @@
       ]
     },
     "actions/runs/31/jobs?filter=latest&per_page=100": {
-      "total_count": 8,
+      "total_count": 9,
       "jobs": [
         {
           "name": "changes (dddddddddddddddddddddddddddddddddddddddd)",
@@ -103,6 +103,13 @@
         },
         {
           "name": "cruby-preview (macos-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "completed_at": "2026-12-21T09:00:00Z"
+        },
+        {
+          "name": "preview-parity",
           "status": "completed",
           "conclusion": "success",
           "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
