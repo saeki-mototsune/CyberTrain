@@ -45,7 +45,7 @@ test "the job test is in the class form and performs the job with perform_enqueu
     # app/jobs/send_digest_job.rb: perform_enqueued_jobs performs the jobs its block queues.
     class SendDigestJobTest < ActiveSupport::TestCase
       test "SendDigestJob runs" do
-        assert_equal "SendDigestJob", SendDigestJob.job_kind
+        assert_equal "SendDigestJob", SendDigestJob.new.job_kind
         performed = perform_enqueued_jobs do
           SendDigestJob.perform_later(1)
         end
