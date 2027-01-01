@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 4b6c5943563a3b82c39637823f54b655469cbbe19e34dd7613de6b64cfc1fd20
+source_sha256: 33da9ff362bd42484f9dac1f4a0d3f2aa608c89f69d8e662f5035461b5e2f1ec
 ---
 # Mise à jour
 
@@ -745,6 +745,29 @@ Migrations&nbsp;:
 - Un helper `*_url` dans un mail ou une diffusion commence par `Cybertrain.url_root` au lieu de lever `Cybertrain::Views::OutsideRequest`. Réglez-le dans `config/app.rb` avant d’en employer un là.
 - `stylesheet_link_tag` et `javascript_include_tag` écrivent comme attributs les options qu’ils ignoraient.
 - `t("x_html", default: text)` dans un template échappe le `default:`, comme dans Rails, et `render html:` échappe le texte d’une liste ou d’un autre objet, et plus seulement celui d’une String. Pour du HTML à vous, écrivez `default: raw("<b>None</b>")` et `render html: Cybertrain::Html.safe(text)`. Un texte enrichi est envoyé comme avant.
+
+### Depuis 0.6.1&nbsp;: templates
+
+Les templates acceptent maintenant presque toute la grammaire de Ruby, avec le sens qu’elle a dans Rails 8.1 ([le langage de templates](template-language.md)). Certains templates qui fonctionnaient font désormais autre chose. `cybertrain check` signale les trois premières lignes, la troisième quand le template écrit lui-même le Hash&nbsp;:
+
+| Dans un template | 0.6.1 | Maintenant, comme dans Rails |
+| --- | --- | --- |
+| `title`, alors que seul `@title` est défini | la valeur de `@title` | une erreur, `undefined helper 'title' (did you mean @title?)`&nbsp;: écrivez `@title` |
+| `title` dans un partiel, variable locale de la page qui le rend | la valeur de la page | la même erreur&nbsp;: passez-la, `render "form", title: title` |
+| `h[:size]` et `h["size"]` | une seule clé, `"size"` | deux clés&nbsp;: celle que le Hash n’a pas vaut `nil` |
+| `title` dans le template d’un composant | la valeur de `@title` | une erreur&nbsp;: écrivez `@title`, ou ajoutez `attr_reader :title` au composant |
+| `title` dans un layout, variable locale affectée par la page | la valeur de la page | une erreur&nbsp;: affectez `@title`, ou utilisez `content_for` |
+| `items.size -1` | la taille moins 1 | une erreur, car Ruby lit `size(-1)`&nbsp;: écrivez `items.size - 1` |
+| `-%>` et `<%-` sur une balise à côté de texte | supprimaient la fin de ligne et les espaces | ne changent rien&nbsp;; `<%= x -%>` supprime la fin de ligne comme avant |
+| `group_by` | ses clés étaient des String | les clés sont les valeurs du bloc&nbsp;: `groups[:draft]`, `groups[true]` |
+
+<!-- list: points -->
+- La troisième ligne est silencieuse&nbsp;: une clé absente n’affiche rien. Cherchez les Hash à clés String qu’un template lit avec un Symbol ou un nombre&nbsp;: une colonne json (`post.meta["size"]`), du JSON analysé, et `count_by` (`counts[article.id.to_s]`). `group(:article_id).count` a les nombres, `counts[article.id]` reste donc tel quel. `params` et `flash` se lisent toujours des deux façons.
+- Un Hash que du code Ruby a créé avec des clés Symbol, `{ size: 1 }`, se lit maintenant avec `h[:size]`. Il renvoyait `nil` auparavant&nbsp;: retirez donc ce qui contournait ce défaut.
+- Un Hash dont les clés sont du texte ne peut pas définir ce que fait un helper&nbsp;: `render(**hash)` avec la clé `"partial"` est une erreur. Écrivez l’option comme argument nommé.
+- Une clé dans une boucle est elle aussi ce qui a été écrit&nbsp;: après `{ draft: 1 }.each do |key, n|`, `when "draft"` ne trouve plus `:draft`.
+- Comparez le HTML d’une page dont les lignes vides comptent, comme un e-mail en texte brut ou un `<pre>`.
+- gen refuse un de vos helpers qui s’appelle `loop` ou `local_assigns`&nbsp;: ces noms sont maintenant ceux du framework.
 
 ### Depuis 0.6.1&nbsp;: e-mails
 
