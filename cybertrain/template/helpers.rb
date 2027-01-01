@@ -226,8 +226,12 @@ module Cybertrain
         when "submit_tag" then submit_tag(args, kwargs)
         when "render"
           render_given(args, kwargs, block, interp, env)
-        when "h", "escape" then SafeString.of(html_arg(args, 0, name))
-        when "raw" then SafeString.of(text_arg(args, 0, name))
+        when "h", "escape"
+          helper_arity!(name, args, 1, 1)
+          SafeString.of(html_arg(args, 0, name))
+        when "raw"
+          helper_arity!(name, args, 1, 1)
+          SafeString.of(text_arg(args, 0, name))
         when "pluralize" then pluralize(args)
         when "truncate" then truncate(args, kwargs)
         when "number_with_delimiter" then number_with_delimiter(args, kwargs)
@@ -1531,7 +1535,8 @@ module Cybertrain
       # named by as: (the partial's own name by default) with
       # `<as>_counter` from 0 (to a partial with strict locals only when it
       # declares it), locals: given to each, and spacer_template: (a
-      # partial) between items; an empty collection renders "". `render
+      # partial) between items; an empty collection gives nil, so that `render(...)
+      # || "none"` says what to show instead. `render
       # @comments` renders each record's comments/_comment the same way, and
       # `render @comment` one record.
       def render_helper(args, kwargs, interp, env)
@@ -1585,7 +1590,7 @@ module Cybertrain
         items = kwargs["collection"]
         case items
         when Array
-          return SafeString.of("") if items.empty?
+          return nil if items.empty?
 
           slash = name.rindex("/")
           as_name = slash.nil? ? name : name[slash + 1, name.size - slash - 1].to_s
@@ -1604,6 +1609,9 @@ module Cybertrain
       # `render @comments` (each record's <route key>/_<singular>) and
       # `render @comment`.
       def render_records(value, interp, env)
+        case value
+        when Array then return nil if value.empty?
+        end
         out = +""
         no_locals = Cast.empty_hash
         base = partial_env(env)

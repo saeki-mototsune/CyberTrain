@@ -181,4 +181,25 @@ test "the options of a translation come from Symbols" do
   assert_equal from_text("default"), hashes_error("<% o = { \"default\" => \"D\" } %><%= t(\"none\", **o) %>")
 end
 
+test "a record within a list or a Hash shows its class and its id alone" do
+  one = "#&lt;HashRecord id: 1&gt;"
+  assert_equal "{1 =&gt; [#{one}]}", hashes_render("<%= [records[0]].group_by { 1 } %>")
+  assert_equal "{#{one} =&gt; {a: [#{one}]}}", hashes_render("<%= { records[0] => { a: [records[0]] } } %>")
+  assert_equal "<p>{a: #{one}}</p><p>[[#{one}]]</p>", hashes_render("<%= tag.p({ a: records[0] }) %><%= content_tag :p, [[records[0]]] %>")
+  assert_equal "<a href=\"/\">{a: #{one}}</a>{a: #{one}}", hashes_render("<%= link_to({ a: records[0] }, \"/\") %><%= h({ a: records[0] }) %>")
+  assert_equal "[{a: #{one}}]", hashes_render("<%= safe_join([[{ a: records[0] }]]) %>")
+  assert_equal "{&quot;k&quot; =&gt; &quot;k&quot;, &quot;a b&quot;: 1}", hashes_render("<%= { safe => safe, \"a b\": 1 } %>")
+end
+
+test "a Symbol made of text names no option of render" do
+  assert_equal from_text("partial"), hashes_error("<% k = \"partial\" %><%= render({ \"\#{k}\": \"q\" }) %>")
+  assert_equal "1,1,true", hashes_render("<% k = \"a\" %><%= render \"q\", { \"\#{k}\": 1 } %>")
+end
+
+test "a collection with no items is nil, and a slot that nothing filled an empty text" do
+  assert_equal "none|none|", hashes_render("<%= render(partial: \"item\", collection: []) || \"none\" %>|<%= render([]) || \"none\" %>|<%= render partial: \"item\", collection: [] %>")
+  assert_equal "|true|false", hashes_render("<%= yield(:zz) || \"none\" %>|<%= yield(:zz).html_safe? %>|<%= yield(:zz).nil? %>")
+  assert_equal "t:1: wrong number of arguments for 'raw' (given 2, expected 1)", hashes_error("<%= raw (\"a\"), 2 %>")
+end
+
 Cybertrain::Test.run!

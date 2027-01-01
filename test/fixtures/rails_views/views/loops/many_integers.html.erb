@@ -1,0 +1,7 @@
+<% many = 10 ** 12 %>
+<% (1..many).each do |i| %><% break if i > 3 %><%= i %> <% end %>
+<% (1..).each_with_index do |i, at| %><% break if at > 2 %><%= i %>:<%= at %> <% end %>
+<% (5..many).each.with_index(1) do |i, at| %><% next if at == 2 %><% break if at > 3 %><%= i %>:<%= at %> <% end %>
+<% for i in 1..many do %><% break if i > 2 %><%= i %> <% end %>
+<% many.times do |i| %><% break if i > 2 %><%= i %> <% end %><% 1.step(many, 5) do |i| %><% break if i > 11 %><%= i %> <% end %><% (1..many).step(4) do |i| %><% break if i > 9 %><%= i %> <% end %>
+<%= (1..many).find { |i| i % 7 == 0 } %> <%= (1..many).any? { |i| i > 3 } %> <%= (1..many).all? { |i| i < 3 } %> <%= 5.downto(3) { |i| break i if i == 4 } %>

@@ -88,6 +88,9 @@ a=1;b=2;
 a2;b2;
 .. ___
 3,1,2,
+=== blocks/passed_again_by_a_lambda
+2.4.6.2.3
+1.2.3.2.3
 === blocks/printing_values
 3,1,2,[3, 1, 2]
 012

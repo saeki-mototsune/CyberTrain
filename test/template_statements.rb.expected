@@ -25,4 +25,7 @@ ok   a statement says where it is written
 ok   what statements stay syntax errors, by name and line
 ok   what does not close, and what closes nothing
 ok   what an assignment or an iterator cannot do fails at its line
-27 tests, 298 assertions, 0 failures
+ok   a loop over Integers makes no list, and a break ends it
+ok   a name above its first assignment is no variable
+ok   a lambda that comes to the same `&f` with another f
+30 tests, 316 assertions, 0 failures

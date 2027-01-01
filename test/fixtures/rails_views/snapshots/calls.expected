@@ -20,6 +20,14 @@ Ann-3
 3 4 3 &lt; true
 === calls/item_with_a_space_as_an_argument
 3 days 1 day
+=== calls/methods_of_nil_and_truth
+0 0 0.0 0 nil
+none none none the quick brown fox
+true true nil nil rescued
+true true false true true false 1
+=== calls/methods_of_safe_text
+<b>x</b> &lt;B&gt;X&lt;/B&gt; &lt;b&gt;x&lt;/b&gt; &lt;b&gt;x&lt;/b&gt; true false true
+34 ab too few
 === calls/nested_commands
 <p id="a">the qu...</p>
 <p class="b">3 items</p>

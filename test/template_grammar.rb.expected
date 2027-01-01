@@ -33,4 +33,10 @@ ok   errors of values
 ok   errors of a format, of `*` and of to_h
 ok   a character literal, and the ternary of a name that may be a local
 ok   what templates do not take is a SyntaxError
-35 tests, 409 assertions, 0 failures
+ok   an Array and a Hash in themselves, and what joins lists
+ok   what sort, min and max compare
+ok   the methods of nil, true and false
+ok   presence, in? and the methods of safe text and of a Hash
+ok   a safe format takes nil as no argument, as in Rails
+ok   a Range of Integers and a count answer without a list of the numbers
+41 tests, 460 assertions, 0 failures

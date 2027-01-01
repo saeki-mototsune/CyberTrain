@@ -9,6 +9,7 @@
 # has no `send`; helper calls (no receiver) go to the HelperBase object.
 require "cybertrain/blank"
 require "cybertrain/html"
+require "cybertrain/value_text"
 require "cybertrain/errors"
 require "cybertrain/params"
 require "cybertrain/model"
@@ -314,7 +315,7 @@ module Cybertrain
         when false then "false"
         when Symbol then "#{v}"
         when Time then "#{v}"
-        when Array then "[#{v.map { |x| inspect_value(x) }.join(", ")}]"
+        when Array, Hash then ValueText.inspected(v)
         when Cybertrain::Model then "#<#{v.class.name} id: #{v.id}>"
         when Range then "#{to_s_value(v.begin)}#{v.exclude_end? ? "..." : ".."}#{to_s_value(v.end)}"
         when MatchData then v[0].to_s
@@ -406,19 +407,9 @@ module Cybertrain
       # the block in call_object_method; any other block is a SyntaxError.
       def call_method(recv, name_sym, name_str, args, kwargs, block, env, node)
         case name_sym
-        when :nil?, :present?, :blank?
+        when :nil?, :present?, :blank?, :presence, :in?
           no_block(node, type_name(recv), name_str) unless block.nil?
-        end
-        case name_sym
-        when :nil?
-          no_args(args, node, name_str)
-          return recv.nil?
-        when :present?
-          no_args(args, node, name_str)
-          return !blank?(recv)
-        when :blank?
-          no_args(args, node, name_str)
-          return blank?(recv)
+          return any_method(recv, name_sym, name_str, args, node)
         end
 
         unless block.nil?
@@ -439,8 +430,13 @@ module Cybertrain
           when Cybertrain::Params then return params_block_method(recv, name_sym, name_str, args, block, env, node)
           when SafeString, String
             return string_block_method(recv, name_sym, name_str, args, block, env, node)
+          when nil
+            return nil if name_sym == :try
+
+            nil_method(name_sym, name_str, args, node)
+            no_block(node, "nil", name_str)
           when Float, Symbol, Regexp, MatchData, Closure, Cybertrain::AttributeError,
-            Cybertrain::Model, nil, true, false
+            Cybertrain::Model, true, false
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, type_name(recv), name_str)
           end
@@ -476,14 +472,8 @@ module Cybertrain
         when Regexp then regexp_method(recv, name_sym, name_str, args, node)
         when MatchData then match_method(recv, name_sym, name_str, args, node)
         when Closure then closure_method(recv, name_sym, name_str, args, node)
-        when nil
-          undefined(node, name_str, "nil") unless name_sym == :to_s
-          no_args(args, node, name_str)
-          ""
-        when true, false
-          undefined(node, name_str, recv.to_s) unless name_sym == :to_s
-          no_args(args, node, name_str)
-          recv.to_s
+        when nil then nil_method(name_sym, name_str, args, node)
+        when true, false then truth_method(recv, name_sym, name_str, args, env, node)
         else
           other_method__form(recv, name_sym, name_str, args, kwargs, block, env, node)
         end
@@ -550,7 +540,7 @@ module Cybertrain
       # `<%= helper do %>` and `<% helper do %>`; answers the helper's value.
       def exec_block_call(n, env)
         call = n.ia
-        call = env.key?(call.istr) ? call.ia : call.ib if call.ikind == INode::K_READING
+        call = local_there?(call, env) ? call.ia : call.ib if call.ikind == INode::K_READING
         v = call_helper(call.istr, eval_args(call, env), eval_kwargs(call, env), n, call, env)
         v = end_flow if @flow != 0
         @out << to_output(v) if n.iint == 1
@@ -623,7 +613,7 @@ module Cybertrain
         two = names.size > 1
         patterns = n.ib.ikind == INode::K_PARAMS
         case coll
-        when Range then coll = range_items(coll, n)
+        when Range then coll = range_items(coll, n) unless integer_range?(coll)
         when Cybertrain::Errors then coll = coll.objects
         end
         hidden = hidden_by(names, n.ilater, env)
@@ -661,6 +651,7 @@ module Cybertrain
             i += 1
           end
         when Hash then exec_each_pair(n, env, coll, fresh)
+        when Range then exec_each_number(n, env, coll, fresh)
         when nil then undefined(n, "each", "nil")
         else undefined(n, "each", type_name(coll))
         end
@@ -786,7 +777,7 @@ module Cybertrain
         nil
       end
 
-      # Notes which of the names that blocks hide the template was given.
+      # Notes which of the names (Template#later_names) the template was given.
       def note_given(names, env)
         names.each do |name|
           if env.key?(name)
@@ -831,6 +822,7 @@ module Cybertrain
 
         case recv
         when Integer then return v if n.isym == :step
+        when nil then return v if n.isym == :try
         when Cybertrain::Model then return v if @helpers.model_call?(n.isym)
         when Time, SafeString, String, Float, Symbol, Array, Hash, Range, Regexp, MatchData, Closure,
           Cybertrain::Errors, Cybertrain::Params, nil, true, false then nil
@@ -862,7 +854,9 @@ module Cybertrain
       def eval_helper_call(n, env)
         if n.istr == "yield"
           key = n.ikids.empty? ? "__content" : "__content_#{to_s_value(eval_expr(n.ikids[0], env))}"
-          return env[key]
+          content = env[key]
+          # As Rails: a slot that nothing filled is an empty text, not nil.
+          return content.nil? ? SafeString.of("") : content
         end
         block = n.ib.ikind == INode::K_NONE ? nil : call_block_of(n, env)
         v = call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), block, n, env)
@@ -1005,18 +999,7 @@ module Cybertrain
         end
       end
 
-      def inspect_value(v)
-        case v
-        when String then v.inspect
-        when nil then "nil"
-        when Symbol, Regexp, MatchData then v.inspect
-        when Range
-          low = v.begin.nil? ? "" : inspect_value(v.begin)
-          high = v.end.nil? ? "" : inspect_value(v.end)
-          "#{low}#{v.exclude_end? ? "..." : ".."}#{high}"
-        else to_s_value(v)
-        end
-      end
+      def inspect_value(v) = ValueText.inspected(v)
 
       def blank?(v)
         case v
@@ -1118,29 +1101,52 @@ module Cybertrain
         end
       end
 
-      # -1, 0 or 1; raises for values Ruby would not compare.
-      def compare(l, r, node)
+      # What order and rank answer for two values that have none.
+      NO_ORDER = 2
+
+      # -1, 0 or 1, as `<` and its kin compare; NO_ORDER for values that they do
+      # not.
+      def order(l, r)
         case l
         when Integer
           case r
           when Integer then return l <=> r
-          when Float then return l.to_f <=> r
+          when Float then return float_order(l.to_f, r)
           end
         when Float
           case r
-          when Integer then return l <=> r.to_f
-          when Float then return l <=> r
+          when Integer then return float_order(l, r.to_f)
+          when Float then return float_order(l, r)
           end
-        when String
+        when SafeString, String
           case r
-          when String then return l <=> r
+          when SafeString, String then return l.to_s <=> r.to_s
           end
         when Time
           case r
           when Time then return l <=> r
           end
+        when Symbol
+          case r
+          when Symbol then return l.name <=> r.name
+          end
         end
+        NO_ORDER
+      end
+
+      # order, and a template error where there is none.
+      def compare(l, r, node)
+        case l
+        when Integer
+          case r
+          when Integer then return l <=> r
+          end
+        end
+        c = order(l, r)
+        return c unless c == NO_ORDER
+
         fail_at(node, "comparison of #{type_name(l)} with #{type_name(r)} failed")
+        0
       end
 
       def index(recv, key, node)
@@ -1192,20 +1198,17 @@ module Cybertrain
 
       # --- per-type method tables -------------------------------------------
 
+      # A safe text's own; the answers of the others are no longer safe, as in
+      # Rails.
       def safe_string_method(s, sym, name, args, node)
-        unless args.empty?
-          case sym
-          when :to_s, :html_safe?, :size, :length, :empty? then no_args(args, node, name)
-          end
-        end
         case sym
-        when :to_s then s
-        when :html_safe? then true
-        when :size, :length then s.to_s.length
-        when :empty? then s.to_s.empty?
-        when :match?, :match, :sub, :gsub, :scan, :split, :[], :=~, :===
-          string_pattern_method(s.to_s, sym, name, args, node)
-        else undefined(node, name, "SafeString")
+        when :to_s, :html_safe
+          no_args(args, node, name)
+          s
+        when :html_safe?
+          no_args(args, node, name)
+          true
+        else string_method(s.to_s, sym, name, args, node)
         end
       end
 
@@ -1310,8 +1313,8 @@ module Cybertrain
       def array_method(a, sym, name, args, node)
         unless args.empty?
           case sym
-          when :size, :length, :count, :empty?, :any?, :reverse, :to_a, :sum, :min, :max, :sort, :uniq, :compact,
-            :flatten, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
+          when :size, :length, :count, :empty?, :any?, :none?, :reverse, :to_a, :to_s, :sum, :min, :max, :sort, :uniq,
+            :compact, :flatten, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
             no_args(args, node, name)
           when :include?, :join, :with_index, :zip then most_args(args, 1, node, name)
           end
@@ -1319,10 +1322,10 @@ module Cybertrain
         case sym
         when :size, :length, :count then a.size
         when :empty? then a.empty?
-        when :any?
+        when :any?, :none?
           found = false
           a.each { |x| found = true if truthy?(x) }
-          found
+          found == (sym == :any?)
         when :first then args.empty? ? a.first : array_method(a, :take, name, args, node)
         when :last
           return a.last if args.empty?
@@ -1339,9 +1342,9 @@ module Cybertrain
           a.each { |x| found = true if x == needle }
           found
         when :join
-          sep = args.empty? ? "" : string_arg(args, 0, node, name)
-          a.map { |x| to_s_value(x) }.join(sep)
+          join_list(a, args.empty? ? "" : string_arg(args, 0, node, name), @no_args, node)
         when :to_a then a
+        when :to_s then to_s_value(a)
         when :sum then sum_values(a, node)
         when :min then extreme(a, a, -1, node)
         when :max then extreme(a, a, 1, node)
@@ -1358,7 +1361,7 @@ module Cybertrain
           out
         when :flatten
           out = []
-          flatten_into(out, a)
+          flatten_into(out, a, @no_args, node)
           out
         when :take
           n = size_arg(args, node, name)
@@ -1384,7 +1387,7 @@ module Cybertrain
         when :reverse_each then a.reverse
         when :each, :find_each then a
         when :each_with_index, :with_index
-          zip_values(a, numbers(a.size, sym == :with_index ? first_number(args, node) : 0))
+          zip_values(a, numbers(a.size, sym == :with_index ? first_number(args, node) : 0, 1))
         when :zip
           fail_at(node, "wrong number of arguments for 'zip'") if args.empty?
           other = args[0]
@@ -1433,10 +1436,10 @@ module Cybertrain
           block_values(block, env, a, @no_args, WANT_NONE)
           a
         when :each_with_index
-          block_values(block, env, a, numbers(a.size, 0), WANT_NONE)
+          block_values(block, env, a, numbers(a.size, 0, 1), WANT_NONE)
           a
         when :with_index
-          block_values(block, env, a, numbers(a.size, first_number(args, node)), WANT_NONE)
+          block_values(block, env, a, numbers(a.size, first_number(args, node), 1), WANT_NONE)
           a
         when :each_with_object
           memo = memo_of(args, node)
@@ -1590,14 +1593,14 @@ module Cybertrain
       end
 
       # The item whose key is smallest (dir -1) or largest (dir 1), the first
-      # of equals, or nil for no items; keys compare as `<` does.
+      # of equals, or nil for no items; keys compare as `<=>` does.
       def extreme(items, keys, dir, node)
         return nil if items.empty?
 
         best = 0
         i = 1
         while i < keys.size
-          best = i if compare(keys[i], keys[best], node) * dir > 0
+          best = i if sort_order(keys[i], keys[best], node) * dir > 0
           i += 1
         end
         items[best]
@@ -1626,7 +1629,7 @@ module Cybertrain
             a = lo
             b = mid
             while a < mid && b < hi
-              if compare(keys[src[a]], keys[src[b]], node) > 0
+              if sort_order(keys[src[a]], keys[src[b]], node) > 0
                 dst << src[b]
                 b += 1
               else
@@ -1679,14 +1682,43 @@ module Cybertrain
         out
       end
 
-      def flatten_into(out, a)
+      # around: the lists that a is in.
+      def flatten_into(out, a, around, node)
         a.each do |x|
           case x
-          when Array then flatten_into(out, x)
+          when Array
+            flatten_into(out, x, lists_around(x, a, around, "tried to flatten recursive array", node), node)
           else out << x
           end
         end
         nil
+      end
+
+      # `a.join(sep)`, which joins the lists in a alike.
+      def join_list(a, sep, around, node)
+        out = +""
+        i = 0
+        while i < a.size
+          x = a[i]
+          out << sep if i > 0
+          case x
+          when String then out << x
+          when Array
+            out << join_list(x, sep, lists_around(x, a, around, "recursive array join", node), node)
+          else out << to_s_value(x)
+          end
+          i += 1
+        end
+        out
+      end
+
+      # around and a, the lists that x is in, which x must not be one of.
+      def lists_around(x, a, around, message, node)
+        lists = []
+        around.each { |list| lists << list }
+        lists << a
+        fail_at(node, message) if ValueText.in_itself?(x, lists)
+        lists
       end
 
       def slices(a, args, node)
@@ -1745,8 +1777,8 @@ module Cybertrain
       def hash_method(h, sym, name, args, node)
         unless args.empty?
           case sym
-          when :size, :length, :count, :empty?, :any?, :keys, :each_key, :values, :each_value, :to_a, :to_h, :each,
-            :each_pair
+          when :size, :length, :count, :empty?, :any?, :none?, :keys, :each_key, :values, :each_value, :to_a, :to_h,
+            :to_s, :compact, :each, :each_pair
             no_args(args, node, name)
           when :[], :key?, :has_key?, :include?, :member? then most_args(args, 1, node, name)
           when :fetch then most_args(args, 2, node, name)
@@ -1775,8 +1807,10 @@ module Cybertrain
           end
           value
         when :size, :length, :count then h.size
-        when :empty? then h.empty?
+        when :empty?, :none? then h.empty?
         when :any? then !h.empty?
+        when :compact then compact_hash(h)
+        when :to_s then to_s_value(h)
         when :keys, :each_key then h.keys
         when :values, :each_value then h.values
         when :to_a, :each, :each_pair then hash_pairs(h)
@@ -1927,5 +1961,6 @@ module Cybertrain
 end
 
 require "cybertrain/template/rare_values"
+require "cybertrain/template/value_methods"
 require "cybertrain/template/control"
 require "cybertrain/template/pattern_methods"

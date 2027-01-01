@@ -85,9 +85,9 @@ module Cybertrain
 
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.
-        IGNORES = %w[button_to content_for content_for? csrf_meta_tags csrf_token current_cycle escape fields_for flash
-                     form_with h link_to link_to_if link_to_unless link_to_unless_current paginate params pluralize
-                     rails_blob_path rails_blob_url raw request_path reset_cycle
+        IGNORES = %w[button_to content_for content_for? csrf_meta_tags csrf_token current_cycle fields_for flash
+                     form_with link_to link_to_if link_to_unless link_to_unless_current paginate params pluralize
+                     rails_blob_path rails_blob_url request_path reset_cycle
                      strip_links strip_tags time_ago_in_words truncate].freeze
 
         TAKES_BLOCK = %w[cache cache_if cache_unless content_for content_tag fields_for form_with javascript_tag render
@@ -178,10 +178,11 @@ module Cybertrain
                     each_slice zip key? fetch keys values full_messages map collect select filter reject find detect
                     all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index
                     match? match sub gsub scan split each_with_object index_by to_h tally each_key
-                    each_value each_pair each_cons reverse_each times upto downto step dig call to_proc].freeze
+                    each_value each_pair each_cons reverse_each times upto downto step dig call to_proc
+                    in? presence].freeze
         WITH_ARGUMENTS = %w[first last include? start_with? end_with? round strftime join take drop each_slice zip key?
                             fetch match? match sub gsub scan split each_with_object each_cons upto downto step
-                            dig call].freeze
+                            dig call in?].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
         RECORDS = %w[id persisted? new_record? destroyed? to_param errors created_at updated_at
@@ -199,7 +200,7 @@ module Cybertrain
         # Ruby's and Active Support's methods that no value has.
         CORE = %w[
           many? without excluding exclude? one? to_sentence to_json to_fs to_formatted_s inspect try try! send
-          public_send presence presence_in in? is_a? kind_of? instance_of?
+          public_send presence_in is_a? kind_of? instance_of?
           respond_to? class object_id then tap dup clone
           freeze itself method instance_variable_get inject reduce each_char
           each_entry each_line partition flat_map filter_map

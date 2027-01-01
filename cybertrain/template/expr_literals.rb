@@ -433,7 +433,7 @@ module Cybertrain
         name = t.tok_text
         unexpected(peek) unless Lexer.identifier?(name) && !ExprLexer::KEYWORDS.include?(name)
         @names.use_implicit(name) if @names.implicit_parameter?(name)
-        LVar.new(name, @line, t.tok_at, @names.local?(name))
+        variable(name, t.tok_at, @names.local?(name))
       end
 
       # `"a" => value`, `:a => value`, `x => value`
@@ -506,6 +506,7 @@ module Cybertrain
           other = Call.new(call.recv, call.name, inner.args, inner.kwarg_names, inner.kwarg_values, call.safe_nav,
                            call.line, inner.kwarg_ats, call.src_at)
           other.index_more = inner.index_more
+          @names.note_read(inner.index_more, other)
           other.take_block(inner.call_block) unless inner.call_block.nil?
           return other
         end
@@ -590,6 +591,8 @@ module Cybertrain
         else
           call.index_more = call.name
         end
+        @names.note_read(call.name, call)
+        @names.note_read(call.name, @index_array)
         @index_array.index_of = call.name
         @index_array.index_line = call.line
         nil

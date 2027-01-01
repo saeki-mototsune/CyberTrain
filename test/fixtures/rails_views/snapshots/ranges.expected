@@ -8,6 +8,10 @@
 9
 10
 11
+=== ranges/counting
+1000000000 1000000000 500000000500000000 1 1000000000 [1, 2] true
+9 nil 0 0 -9 [7, 8, 9] [1, 2] 3.5 3 Infinity [1, 2]
+[&quot;a&quot;, &quot;b&quot;, &quot;c&quot;]
 === ranges/in_case
 low
 mid

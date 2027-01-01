@@ -46,9 +46,13 @@ module Cybertrain
         elsif k == INode::K_PASSED_CALL then passed_call(env[n.istr], env[n.inames[0]], n, env)
         elsif k == INode::K_SPACED_CALL then spaced_call(n, env)
         elsif k == INode::K_NAME_ARRAY then spaced_index(n, env)
-        elsif k == INode::K_READING then eval_expr(env.key?(n.istr) ? n.ia : n.ib, env)
+        elsif k == INode::K_READING then eval_expr(local_there?(n, env) ? n.ia : n.ib, env)
         elsif k == INode::K_INDEX2
           index_pair(eval_expr(n.ia, env), eval_expr(n.ib, env), eval_expr(n.ic, env), n)
+        elsif k == INode::K_EARLY
+          return env[n.istr] if given?(n.istr, env)
+
+          call_helper(n.istr, @no_args, @no_kwargs, nil, n, env)
         elsif k == INode::K_CONST then @helpers.constant(n.istr)
         else eval_statement(n, env)
         end
@@ -191,16 +195,23 @@ module Cybertrain
         out
       end
 
-      def spaced_call(n, env)
-        return eval_expr(n.ikids[0], env) if env.key?(n.istr)
+      # Whether the template was given a local of this name (note_given).
+      def given?(name, env) = env.key?("=#{name}")
 
-        fail_at(n, "no local '#{n.istr}': write '#{n.istr}(...)' to call a helper here") if n.iint == 1
+      # Whether the name of n, a K_SPACED_CALL, K_NAME_ARRAY or K_READING, is a
+      # local where n stands.
+      def local_there?(n, env) = (n.iint & INode::EARLY) == 0 ? env.key?(n.istr) : given?(n.istr, env)
+
+      def spaced_call(n, env)
+        return eval_expr(n.ikids[0], env) if local_there?(n, env)
+
+        fail_at(n, "no local '#{n.istr}': write '#{n.istr}(...)' to call a helper here") if (n.iint & 1) == 1
         eval_helper_call(n, env)
       end
 
       # `name [0]`, when `name` is a local.
       def spaced_index(n, env)
-        return eval_array(n, env) unless env.key?(n.istr)
+        return eval_array(n, env) unless local_there?(n, env)
         return index(env[n.istr], eval_expr(n.ikids[0], env), n) if n.ikids.size == 1
 
         index_pair(env[n.istr], eval_expr(n.ikids[0], env), eval_expr(n.ikids[1], env), n)
@@ -208,12 +219,14 @@ module Cybertrain
 
       # --- values -------------------------------------------------------------------
 
-      # low..high, of what Ruby makes a Range of.
+      # low..high, of what has an order.
       def range_of(low, high, exclusive, node)
-        unless low.nil? || high.nil? || !order(low, high).nil?
+        from = exact_key(low)
+        to = exact_key(high)
+        unless order(from.nil? ? to : from, to.nil? ? from : to) != NO_ORDER || (from.nil? && to.nil?)
           fail_at(node, "bad value for range: #{type_name(low)}..#{type_name(high)}")
         end
-        exclusive ? (low...high) : (low..high)
+        exclusive ? (from...to) : (from..to)
       end
 
       def build_regex(n, env)
@@ -249,9 +262,10 @@ module Cybertrain
       end
 
       def defined_as(n, env)
-        return "expression" if n.ikind != INode::K_LVAR && n.ikind != INode::K_IVAR
+        early = n.ikind == INode::K_EARLY
+        return "expression" if n.ikind != INode::K_LVAR && n.ikind != INode::K_IVAR && !early
         return env.key?(n.istr) ? "instance-variable" : nil if n.ikind == INode::K_IVAR
-        return "local-variable" if n.iint == 1 || env.key?(n.istr)
+        return "local-variable" if early ? given?(n.istr, env) : n.iint == 1 || env.key?(n.istr)
 
         @helpers.helper_defined?(n.istr, self, env) ? "method" : nil
       end
@@ -311,15 +325,21 @@ module Cybertrain
       end
 
       # The block that `&x` is, or nil for `&nil`: x's value is kept in env for
-      # the K_PASSED_CALL in it.
+      # the K_PASSED_CALL in it. While the block runs, a lambda may come to the
+      # same `&x` with another x, so how deep in lambdas it is goes into the name.
       def passed_block(n, env)
         value = eval_expr(n.ia, env)
         case value
         when nil then return nil
-        when Closure, Symbol then env[n.istr] = value
+        when Closure, Symbol then nil
         else fail_at(n, "wrong argument type #{type_name(value)} (expected Proc)")
         end
-        n.ib
+        block = n.ib
+        return block unless block.ic.ikind == INode::K_PASSED_CALL
+
+        slot = @lambda_depth == 0 ? n.istr : "#{n.istr}:#{@lambda_depth}"
+        env[slot] = value
+        @lambda_depth == 0 ? block : Compile.passed_as(block, slot)
       end
 
       def passed_call(given, args, node, env)
@@ -352,7 +372,9 @@ module Cybertrain
         l = eval_expr(n.ia, env)
         r = eval_expr(n.ib, env)
         case k
-        when INode::K_CMP then order(l, r)
+        when INode::K_CMP
+          c = rank(l, r)
+          c == NO_ORDER ? nil : c
         when INode::K_MATCH then match_at(l, r, n)
         when INode::K_NMATCH then match_at(l, r, n).nil?
         when INode::K_CASE_EQ then case_equal?(r, l)
@@ -399,7 +421,7 @@ module Cybertrain
           if kind == INode::K_MUL
             case r
             when Integer then return repeat_list(l, repeat_count(r, node))
-            when SafeString, String then return l.map { |x| to_s_value(x) }.join(r.to_s)
+            when SafeString, String then return join_list(l, r.to_s, @no_args, node)
             end
           end
         end
@@ -436,6 +458,9 @@ module Cybertrain
         when Hash
           names = given
           values = list_of(given)
+        # A safe format takes `Array(given)`, as in Rails.
+        when nil then values = list_of(nil) unless safe
+        when Range then values = safe ? range_items(given, node) : list_of(given)
         else values = list_of(given)
         end
         out = +""
@@ -543,43 +568,41 @@ module Cybertrain
         0.0
       end
 
-      # -1, 0 or 1, and nil for values that have no order.
-      def order(l, r)
+      def float_order(l, r)
+        return NO_ORDER if l != l || r != r
+        return 0 if l == r
+
+        l < r ? -1 : 1
+      end
+
+      # `<=>`, by which `sort`, `min` and `max` go too: order, and lists, and any
+      # two values that are equal.
+      def rank(l, r)
+        c = order(l, r)
+        return c unless c == NO_ORDER
+
         case l
-        when Integer
-          case r
-          when Integer then return l <=> r
-          when Float then return l.to_f <=> r
-          end
-        when Float
-          case r
-          when Integer then return l <=> r.to_f
-          when Float then return l <=> r
-          end
-        when SafeString, String
-          case r
-          when SafeString, String then return l.to_s <=> r.to_s
-          end
-        when Symbol
-          case r
-          when Symbol then return l.name <=> r.name
-          end
-        when Time
-          case r
-          when Time then return l <=> r
-          end
+        when Float then return NO_ORDER
         when Array
           case r
           when Array then return array_order(l, r)
           end
         end
-        l == r ? 0 : nil
+        l == r ? 0 : NO_ORDER
+      end
+
+      def sort_order(l, r, node)
+        c = rank(l, r)
+        fail_at(node, "comparison of #{type_name(l)} with #{type_name(r)} failed") if c == NO_ORDER
+        c
       end
 
       def array_order(l, r)
+        return 0 if l.equal?(r)
+
         i = 0
         while i < l.size && i < r.size
-          c = order(l[i], r[i])
+          c = rank(l[i], r[i])
           return c unless c == 0
 
           i += 1
@@ -603,6 +626,13 @@ module Cybertrain
           end
         end
         fail_at(node, "undefined operation #{type_name(l)} ** #{type_name(r)}")
+      end
+
+      # `h.compact`: h without the keys whose value is nil.
+      def compact_hash(h)
+        out = Interpreter.empty_hash
+        h.each { |key, value| out[key] = value unless value.nil? }
+        out
       end
 
       # index_by: a Hash from each key to the last item with it.

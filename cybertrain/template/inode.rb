@@ -60,8 +60,11 @@
 #   K_LAMBDA       inames, ib, ipairs, ilater (as K_BLOCK), ic (the body), iint (1 = strict about its arguments)
 #   K_BLOCK_PASS   ia (what `&x` gives), istr (the name its value is kept under), ib (the K_BLOCK that calls it)
 #   K_PASSED_CALL  istr (that name), inames (one: the block's arguments as an Array)
-#   K_SPACED_CALL  `name [0]`, a K_CALL that is ikids[0] when `name` is a local ; iint (1 = an error when it is none)
-#   K_NAME_ARRAY   its K_ARRAY: istr (the name), the item of that local when it is one
+#   K_EARLY        a K_LVAR of a name that the template assigns only further down: in a loop that variable may be
+#                  there already, and Ruby does not see it here. istr (the name: a given local, or a helper)
+#   K_SPACED_CALL  `name [0]`, a K_CALL that is ikids[0] when `name` is a local ; iint (bits: 1 = an error when it is
+#                  none, EARLY = the name is as in K_EARLY)
+#   K_NAME_ARRAY   its K_ARRAY: istr (the name), the item of that local when it is one ; iint (EARLY)
 #   K_VALUE_OUT    ia (the last statement of a helper's block: where the block printed only blanks, they make way
 #                  for its value, a String, or for nothing)
 #   K_JUMP         iint (JUMP_NEXT or JUMP_BREAK), ia (its value)
@@ -75,7 +78,8 @@
 #   K_LOOP         ib (the K_BLOCK of `loop do`)
 #   K_NUMBERED     `x.map.with_index(1) { }`: a K_CALL of `map` on x; ikids (the first number, none for 0), iint as
 #                  K_CALL, iflt (1.0 = `x.map.each { }`, which has no numbers)
-#   K_READING      `show name [0], 1`: istr (the name), ia (the call when it is a local), ib (the call when it is not)
+#   K_READING      `show name [0], 1`: istr (the name), ia (the call when it is a local), ib (the call when it is
+#                  not), iint (EARLY)
 #   K_CONST        istr (the constant's name; console only, Parser constants: true)
 # isplat: whether a K_SPLAT or K_DSPLAT is among the ikids of a K_ARRAY, a K_NAME_ARRAY or a call, or the ikids2 of a
 # call: those that have none, most, are evaluated without a question per item.
@@ -172,6 +176,7 @@ module Cybertrain
       K_LOOP = 80
       K_NUMBERED = 81
       K_READING = 82
+      K_EARLY = 83
       # Console only (ExprParser constants: true). Numbered apart from the
       # template kinds so that kinds added to templates keep their own run.
       K_CONST = 90
@@ -183,6 +188,9 @@ module Cybertrain
       PARAM_LOCAL = 4
       # `h[k]`, in a multiple assignment.
       PARAM_INDEX = 5
+
+      # A bit beside 1.
+      EARLY = 2
 
       JUMP_NEXT = 1
       JUMP_BREAK = 2
@@ -431,7 +439,7 @@ module Cybertrain
           t
         when Call then convert_call(n)
         when LVar
-          t = node(INode::K_LVAR, n.line)
+          t = node(n.early ? INode::K_EARLY : INode::K_LVAR, n.line)
           t.istr = n.name
           t.iint = n.declared ? 1 : 0
           t
@@ -465,6 +473,7 @@ module Cybertrain
         when ArrayLit
           t = node(n.index_of.empty? ? INode::K_ARRAY : INode::K_NAME_ARRAY, n.index_line)
           t.istr = n.index_of
+          t.iint = INode::EARLY if n.early
           t.ikids = convert(n.items)
           t.isplat = splat?(t.ikids)
           t
@@ -679,7 +688,9 @@ module Cybertrain
         nil
       end
 
-      # Adds the ilater names of nodes, and of all in them, to out.
+      # Adds to out the names that the interpreter asks of whether the template
+      # was given them: the ilater names of nodes, those read early, and all in
+      # them.
       def self.later_names(nodes, out)
         nodes.each { |node| later_names_in(node, out) }
         nil
@@ -690,6 +701,7 @@ module Cybertrain
         return nil if kind == INode::K_NONE || kind == INode::K_TEXT
 
         node.ilater.each { |name| out << "#{name}" unless out.include?(name) }
+        out << "#{node.istr}" if early?(node) && !out.include?(node.istr)
         later_names_in(node.ia, out)
         # The other slots of a K_FLOW hold the same node once more.
         return nil if kind == INode::K_FLOW
@@ -699,6 +711,14 @@ module Cybertrain
         later_names(node.ikids2, out)
         # Those of a K_BLOCK are what ic and ikids2 hold.
         later_names(node.ikids, out) unless kind == INode::K_BLOCK
+      end
+
+      def self.early?(node)
+        case node.ikind
+        when INode::K_EARLY then true
+        when INode::K_SPACED_CALL, INode::K_NAME_ARRAY, INode::K_READING then (node.iint & INode::EARLY) != 0
+        else false
+        end
       end
 
       # Whether nodes hold what needs the blocks around it on the interpreter's
@@ -755,12 +775,14 @@ module Cybertrain
       # Hash literals in it that are an address theirs.
       def self.refuse_text(t)
         name = t.istr
-        t.ikids.each { |arg| address_keys(arg) } if URL_CALLS.include?(name)
+        t.ikids.each { |arg| option_keys(arg, INode::TEXT_ADDRESS) } if URL_CALLS.include?(name)
+        # Without a partial's name the Hash in braces is the call's own options.
+        t.ikids.each { |arg| option_keys(arg, INode::TEXT_NONE) } if name == "render" && t.ikids.size == 1
         rule = -1
         i = -1
         t.ikids2.each do |value|
           i += 1
-          address_keys(value) if name == "form_with" && t.ipairs[i] == "url"
+          option_keys(value, INode::TEXT_ADDRESS) if name == "form_with" && t.ipairs[i] == "url"
           next unless value.ikind == INode::K_DSPLAT
 
           rule = text_rule(name, t.ikids) if rule < 0
@@ -773,15 +795,16 @@ module Cybertrain
         nil
       end
 
-      def self.address_keys(node)
+      # Gives rule to the Hash literal that node is, or may give.
+      def self.option_keys(node, rule)
         case node.ikind
-        when INode::K_MIXED_HASH then node.iint = INode::TEXT_ADDRESS
+        when INode::K_MIXED_HASH then node.iint = rule
         when INode::K_TERNARY
-          address_keys(node.ib)
-          address_keys(node.ic)
+          option_keys(node.ib, rule)
+          option_keys(node.ic, rule)
         when INode::K_OR, INode::K_AND
-          address_keys(node.ia)
-          address_keys(node.ib)
+          option_keys(node.ia, rule)
+          option_keys(node.ib, rule)
         end
         nil
       end
@@ -793,6 +816,7 @@ module Cybertrain
         unless other.nil?
           t = unary(INode::K_READING, convert_call(other), n.line)
           t.istr = other.index_more
+          t.iint = INode::EARLY if other.early
           t.ib = convert_plain_call(n)
           return t
         end
@@ -816,6 +840,7 @@ module Cybertrain
         t.isplat = splat?(t.ikids) || splat?(t.ikids2)
         refuse_text(t) if r.nil?
         t.iint = n.safe_nav || n.index_only ? 1 : 0
+        t.iint |= INode::EARLY if n.index_call && n.early
         return t if b.nil?
 
         t.ib = convert_block(b)
@@ -915,6 +940,23 @@ module Cybertrain
         end
         t.ikids2 = before
         t
+      end
+
+      # The block of an `&x`, t, with its value kept under slot.
+      def self.passed_as(t, slot)
+        call = node(INode::K_PASSED_CALL, t.ic.iline)
+        call.istr = slot
+        call.inames = t.ic.inames
+        made = node(INode::K_BLOCK, t.iline)
+        made.inames = t.inames
+        made.ib = t.ib
+        made.ipairs = t.ipairs
+        made.ilater = t.ilater
+        made.ic = call
+        body = INode.list
+        body << unary(INode::K_VALUE_OUT, call, t.iline)
+        made.ikids = body
+        made
       end
 
       # case: the slot layout is in the table at the top of this file.

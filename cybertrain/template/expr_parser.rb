@@ -436,7 +436,13 @@ module Cybertrain
         end
 
         @names.use_implicit(word) if @names.implicit_parameter?(word)
-        LVar.new(word, @line, t.tok_at, local)
+        variable(word, t.tok_at, local)
+      end
+
+      def variable(name, at, local)
+        node = LVar.new(name, @line, at, local)
+        @names.note_read(name, node) unless local
+        node
       end
 
       def block_ahead?(tok) = joins?(tok, "{") || (word?(tok, "do") && (@within & NO_DO) == 0)

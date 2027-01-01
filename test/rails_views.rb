@@ -32,7 +32,6 @@ RAILS_VIEWS_DIFFER = {
   "options/data_with_lists" => "a Hash under `data:` is refused, not written as JSON",
   "options/options_as_a_hash" => "truncate ignores options given as a Hash in braces",
   "output/safe_join_of_nested_lists" => "safe_join does not flatten",
-  "partials/collection_empty_is_nil" => "an empty collection renders as an empty text, not nil",
   "partials/collection_iteration" => "a collection's partial gets no `_iteration`",
   "partials/object" => "no `object:` of render yet",
   "partials/partial_and_a_layout" => "render ignores `layout:` of a partial",

@@ -63,6 +63,7 @@ module Cybertrain
       when false then "false"
       when Symbol then "#{v}"
       when Time then "#{v}"
+      when Array, Hash then ValueText.inspected(v)
       else "#{v.to_s}"
       end
     end

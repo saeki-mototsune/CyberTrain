@@ -526,13 +526,14 @@ module Cybertrain
     # index_line: then its line.
     class ArrayLit < Node
       attr_reader :items, :src_at
-      attr_accessor :index_of, :index_line
+      attr_accessor :index_of, :index_line, :early
 
       def initialize(items, src_at = -1)
         @items = items
         @src_at = src_at
         @index_of = ""
         @index_line = 0
+        @early = false
       end
 
       def to_sexp = "[#{Cybertrain::Template.sexp_list(@items)}]"
@@ -618,12 +619,15 @@ module Cybertrain
     # the template assigns it before, so it is a local, nil until then.
     class LVar < Node
       attr_reader :name, :line, :src_at, :declared
+      # early: whether the template assigns the name, but only further down.
+      attr_accessor :early
 
       def initialize(name, line, src_at = -1, declared = false)
         @name = name
         @line = line
         @src_at = src_at
         @declared = declared
+        @early = false
       end
 
       def to_sexp = @name
@@ -772,7 +776,7 @@ module Cybertrain
       WITHOUT_BLOCK = %w[map collect select filter reject group_by sort_by min_by max_by find detect].freeze
 
       attr_reader :recv, :name, :args, :kwarg_names, :kwarg_values, :safe_nav, :line, :kwarg_ats, :src_at
-      attr_accessor :index_call, :index_only, :index_more, :local_reading
+      attr_accessor :index_call, :index_only, :index_more, :local_reading, :early
       attr_reader :call_block
 
       def initialize(recv, name, args, kwarg_names, kwarg_values, safe_nav, line, kwarg_ats, src_at = -1)
@@ -789,6 +793,7 @@ module Cybertrain
         @index_call = false
         @index_only = false
         @index_more = ""
+        @early = false
         @local_reading = nil
       end
 

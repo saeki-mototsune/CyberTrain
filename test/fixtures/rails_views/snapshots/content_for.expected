@@ -1,3 +1,5 @@
+=== content_for/a_slot_with_nothing
+|true|false
 === content_for/appending
 
 a<b>b</b>c&lt;

@@ -118,15 +118,26 @@ module Cybertrain
       def for_loop(n, env)
         given = eval_expr(n.ia, env)
         items = @no_args
+        # How many turns there are, -1 for no end, and the first Integer.
+        count = 0
+        from = 0
+        counted = false
         case given
         when Array then items = given
         when Hash then items = hash_pairs(given)
-        when Range then items = range_items(given, n)
+        when Range
+          counted = integer_range?(given)
+          if counted
+            from = first_integer(given)
+            count = range_count(given, n)
+          else
+            items = range_items(given, n)
+          end
         else undefined(n, "each", type_name(given))
         end
         i = 0
-        while i < items.size
-          bind_arguments(n, env, list_of(items[i]))
+        while counted ? count < 0 || i < count : i < items.size
+          bind_arguments(n, env, list_of(counted ? from + i : items[i]))
           exec_nodes(n.ikids, env)
           return end_flow if @flow != 0 && left_loop?
 
@@ -171,10 +182,10 @@ module Cybertrain
         value = nil
         case recv
         when Array
-          seconds = n.iflt > 0.0 ? @no_args : numbers(recv.size, from)
+          seconds = n.iflt > 0.0 ? @no_args : numbers(recv.size, from, 1)
           value = array_block_method(recv, n.isym, n.istr, @no_args, block, env, n, seconds)
         when Hash
-          seconds = n.iflt > 0.0 ? @no_args : numbers(recv.size, from)
+          seconds = n.iflt > 0.0 ? @no_args : numbers(recv.size, from, 1)
           value = hash_block_method(recv, n.isym, n.istr, @no_args, block, env, n, seconds)
         else undefined(n, n.istr, type_name(recv))
         end
@@ -262,12 +273,12 @@ module Cybertrain
         eval_expr(block.ic, env)
       end
 
-      # from, from + 1 ...: count of them.
-      def numbers(count, from)
+      # from, from + by ...: count of them.
+      def numbers(count, from, by)
         out = []
         i = 0
         while i < count
-          out << from + i
+          out << from + (i * by)
           i += 1
         end
         out
@@ -304,7 +315,12 @@ module Cybertrain
       def integer_block_method(n, sym, name, args, kwargs, block, env, node)
         case sym
         when :times, :upto, :downto, :step
-          block_values(block, env, integer_items(n, sym, name, args, kwargs, node), @no_args, WANT_NONE)
+          run = integer_run(n, sym, name, args, kwargs, node)
+          if run.empty?
+            block_values(block, env, integer_items(n, sym, name, args, kwargs, node), @no_args, WANT_NONE)
+          else
+            block_numbers(block, env, run[0], run[1], run[2], false, 0, WANT_NONE)
+          end
           n
         else
           integer_method(n, sym, name, args, kwargs, node)
@@ -314,6 +330,26 @@ module Cybertrain
 
       # What `3.times`, `1.upto(3)`, `3.downto(1)` and `1.step(9, 2)` go over.
       def integer_items(n, sym, name, args, kwargs, node)
+        run = integer_run(n, sym, name, args, kwargs, node)
+        return numbers(run[2], run[0], run[1]) unless run.empty?
+
+        given = step_arguments(args, kwargs, node)
+        float_step(n..n, n, given[0], given[1], node)
+      end
+
+      # The limit and the step of `step`.
+      def step_arguments(args, kwargs, node)
+        most_args(args, 2, node, "step")
+        given = []
+        given << (args.empty? ? kwargs["to"] : args[0])
+        given << (args.size > 1 ? args[1] : (kwargs.key?("by") ? kwargs["by"] : 1))
+        unknown_call(node, "'step' needs a limit in templates") if given[0].nil?
+        given
+      end
+
+      # That as its first Integer, the step and how many there are; empty for
+      # a step that is a Float.
+      def integer_run(n, sym, name, args, kwargs, node)
         case sym
         when :times
           no_args(args, node, name)
@@ -321,14 +357,10 @@ module Cybertrain
         when :upto then return steps(n, limit_of(args, node, name), 1)
         when :downto then return steps(n, limit_of(args, node, name), -1)
         end
-        most_args(args, 2, node, name)
-        given = []
-        given << (args.empty? ? kwargs["to"] : args[0])
-        given << (args.size > 1 ? args[1] : (kwargs.key?("by") ? kwargs["by"] : 1))
-        unknown_call(node, "'step' needs a limit in templates") if given[0].nil?
+        given = step_arguments(args, kwargs, node)
         by = given[1]
         case by
-        when Float then return float_step(n..n, n, given[0], by, node)
+        when Float then return Array.new(0) { 0 }
         end
         unit = int_arg(given, 1, node, name)
         fail_at(node, "step can't be 0") if unit == 0
@@ -349,13 +381,8 @@ module Cybertrain
       end
 
       def steps(from, to, by)
-        out = []
-        i = from
-        while by > 0 ? i <= to : i >= to
-          out << i
-          i += by
-        end
-        out
+        way = by > 0 ? to - from : from - to
+        [from, by, way < 0 ? 0 : (way / by.abs) + 1]
       end
 
       # --- rescue ---------------------------------------------------------------------

@@ -7,6 +7,8 @@
 # scopes of its blocks. The locals a partial is given are not in it, as nothing in the partial says them: a
 # name it does not know may still be one, unless a `locals:` comment lists
 # them all (certain?).
+require "cybertrain/template/ast"
+
 module Cybertrain
   module Template
     # The names of one block, or of the template outside any.
@@ -56,6 +58,9 @@ module Cybertrain
         @certain = certain
         @scopes = Array.new(0) { NameScope.new(false) }
         @scopes << NameScope.new(false)
+        # What was read as no local, and its names, until one is assigned.
+        @read_names = Array.new(0) { "" }
+        @read_nodes = Node.list
       end
 
       def local?(name)
@@ -67,7 +72,17 @@ module Cybertrain
       def certain? = @certain
 
       def declare(name)
-        @scopes.last.own(name) unless local?(name)
+        return nil if local?(name)
+
+        @scopes.last.own(name)
+        mark_early(name)
+      end
+
+      # Notes that node, a LVar, a Call or an ArrayLit, reads name, which is no
+      # local yet.
+      def note_read(name, node)
+        @read_names << name
+        @read_nodes << node
         nil
       end
 
@@ -119,6 +134,22 @@ module Cybertrain
       end
 
       private
+
+      def mark_early(name)
+        at = @read_names.index(name)
+        until at.nil?
+          node = @read_nodes[at]
+          case node
+          when LVar then node.early = true
+          when Call then node.early = true
+          when ArrayLit then node.early = true
+          end
+          @read_names.delete_at(at)
+          @read_nodes.delete_at(at)
+          at = @read_names.index(name)
+        end
+        nil
+      end
 
       # 1 for "_1" .. 9 for "_9", else 0.
       def numbered_parameter(name)

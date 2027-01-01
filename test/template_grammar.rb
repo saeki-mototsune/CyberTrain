@@ -459,7 +459,7 @@ end
 test "errors of values" do
   assert_equal "t:1: bad value for range: Integer..String", grammar_runtime_error("<%= 1..\"a\" %>")
   assert_equal "t:1: cannot convert endless range to an array",
-               grammar_runtime_error("<% (1..).each do |i| %><% end %>")
+               grammar_runtime_error("<% (1..).map { |i| i } %>")
   assert_equal "t:1: can't iterate from Float", grammar_runtime_error("<% (1.5..2).each do |i| %><% end %>")
   assert_equal "t:1: no implicit conversion of Integer into Hash", grammar_runtime_error("<%= show(**x) %>")
   assert_equal "t:1: wrong argument type Integer (expected Proc)", grammar_runtime_error("<%= n.map(&x) %>")
@@ -499,6 +499,72 @@ test "what templates do not take is a SyntaxError" do
   assert_equal "t:1: a block's keyword parameters are not supported in templates",
                grammar_syntax_error("<%= n.map { |a:| a } %>")
   assert_equal "t:1: the escape \\C is not supported in templates", grammar_syntax_error("<%= \"\\C-a\" %>")
+end
+
+test "an Array and a Hash in themselves, and what joins lists" do
+  assert_equal "[1, [...]]", grammar_render("<% a = [1] %><% a << a %><%= a %>")
+  assert_equal "{a: {...}}", grammar_render("<% a = {} %><% a[:a] = a %><%= a %>")
+  assert_equal "t:1: recursive array join", grammar_runtime_error("<% a = [1] %><% a << a %><%= a.join %>")
+  assert_equal "t:1: tried to flatten recursive array", grammar_runtime_error("<% a = [1] %><% a << a %><%= a.flatten %>")
+  assert_equal '"1-2-3--a"', grammar_value('[1, [2, [3, nil]], ["a"]].join("-")')
+  assert_equal '"1,2,3"', grammar_value('[[1, 2], [3]] * ","')
+end
+
+test "what sort, min and max compare" do
+  assert_equal "[[1, 2], [1, 3], [2, 1]]", grammar_value("[[2, 1], [1, 3], [1, 2]].sort")
+  assert_equal "[[1, 5], :b, [:a, :b], nil]", grammar_value("[[[2], [1, 5]].min, [:b, :a].max, [:b, :a].sort, [z, z].max]")
+  assert_equal '["a", "b", "c"]', grammar_value('["b", "a".html_safe, "c"].sort')
+  assert_equal "[true, true, true]", grammar_value('["a".html_safe < "b", "a" < "b".html_safe, :a < :b]')
+  assert_equal "[-1, nil, 0]", grammar_value('[[1, 2] <=> [1, 3], 1 <=> "a", z <=> z]')
+  assert_equal "t:1: comparison of Array with Array failed", grammar_runtime_error("<%= [1] < [2] %>")
+  assert_equal "t:1: comparison of String with Integer failed", grammar_runtime_error("<%= [1, \"a\"].max %>")
+  assert_equal '["a", "b"]', grammar_value('("a".html_safe.."b".html_safe).to_a')
+  assert_equal "t:2: bad value for range: Array..Array", grammar_runtime_error("a\n<%= [1]..[2] %>")
+end
+
+test "the methods of nil, true and false" do
+  assert_equal '[[], 0, 0.0, {}, "nil", nil, nil]',
+               grammar_value("[z.to_a, z.to_i, z.to_f, z.to_h, z.inspect, z.presence, z.try(:upcase)]")
+  assert_equal "[nil, nil]", grammar_value("[z.try(:round, half: 1), z.try { |v| v }]")
+  assert_equal '["true", true, "false", nil, nil, "true"]',
+               grammar_value("[true.inspect, true.presence, false.inspect, false.presence, true.try(:upcase), true.try(:to_s)]")
+  # A method that is missing here only is no reason for the fallback.
+  %w[z.to_json z.dup z.is_a?(1) z.rationalize true.then false.as_json].each do |src|
+    name = src[/\.(\w+\??)/, 1]
+    on = src.start_with?("z") ? "nil" : src[/\A\w+/]
+    assert_equal "t:1: undefined method '#{name}' for #{on}", grammar_unknown_call("<%= #{src} rescue 1 %>")
+  end
+  assert_equal "[1, 1]", grammar_value("[(z.upcase rescue 1), (true.to_i rescue 1)]")
+end
+
+test "presence, in? and the methods of safe text and of a Hash" do
+  assert_equal '[nil, "a", [1]]', grammar_value('[" ".presence, "a".presence, [1].presence]')
+  assert_equal "[true, true, true, true, false]",
+               grammar_value('[2.in?(1..3), "a".in?("cat"), :a.in?({ a: 1 }), z.in?([z]), 4.in?(n)]')
+  assert_equal "t:1: the argument of in? must respond to include?, got Integer", grammar_runtime_error("<%= 1.in?(5) %>")
+  assert_equal "&lt;A&gt;&lt;a&gt;true|<a>", grammar_render('<% a = "<a>".html_safe %><%= a.upcase %><%= a.downcase %><%= a.start_with?("<") %>|<%= a.html_safe %>')
+  assert_equal "[{b: 1}, \"{a: nil}\", true, false, true]",
+               grammar_value("[{ a: z, b: 1 }.compact, { a: z }.to_s, {}.none?, n.none?, [z, false].none?]")
+end
+
+test "a safe format takes nil as no argument, as in Rails" do
+  assert_equal "t:1: too few arguments", grammar_runtime_error('<%= "a%sb".html_safe % z %>')
+  assert_equal "ab|34|3..4", grammar_render('<%= "a%sb" % z %>|<%= "%s%s".html_safe % (3..4) %>|<%= "%s" % (3..4) %>')
+end
+
+# A Range of 10 ** 9 numbers, and a count as long, has no list.
+# More of them would have a sum that no Integer of Spinel holds.
+test "a Range of Integers and a count answer without a list of the numbers" do
+  env = "<% big = 10 ** 9 %>"
+  assert_equal "1000000000 1000000000 500000000500000000",
+               grammar_render("#{env}<%= (1..big).size %> <%= (0...big).count %> <%= (1..big).sum %>")
+  assert_equal "1 1000000000 999999999 true false",
+               grammar_render("#{env}<%= (1..big).min %> <%= (1..big).max %> <%= (1...big).max %> <%= (1..big).any? %> <%= (1..big).empty? %>")
+  assert_equal "[1, 2] [999999999, 1000000000] true 7",
+               grammar_render("#{env}<%= (1..big).first(2) %> <%= (1..big).last(2) %> <%= (1..big).include?(9) %> <%= (1..big).find { |v| v > 6 } %>")
+  assert_equal "[0, nil, nil, 0, [], Infinity, 3, 3.5, 6, 21]",
+               grammar_value("[(3..1).size, (3..1).min, (3..1).max, (3..1).sum, (3..1).last(2), (1..).size, (1..3.5).size, (1..3.5).max, (1..3.5).sum, (1..6).sum]")
+  assert_equal "t:1: cannot get the maximum of endless range", grammar_runtime_error("<%= (1..).max %>")
 end
 
 Cybertrain::Test.run!

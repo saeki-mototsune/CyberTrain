@@ -1,0 +1,4 @@
+<%= nothing.to_a.size %> <%= nothing.to_i %> <%= nothing.to_f %> <%= nothing.to_h.size %> <%= nothing.inspect %>
+<%= nothing.presence || "none" %> <%= nothing.try(:upcase) || "none" %> <%= blank.presence || "none" %> <%= text.presence %>
+<%= yes.inspect %> <%= yes.presence %> <%= no.presence.inspect %> <%= yes.try(:upcase).inspect %> <%= nothing.upcase rescue "rescued" %>
+<%= 2.in?(numbers) %> <%= "tea".in?(stock) %> <%= 9.in?(span) %> <%= "quick".in?(text) %> <%= [nothing, no].none? %> <%= stock.none? %> <%= { a: nil, b: 1 }.compact.size %>

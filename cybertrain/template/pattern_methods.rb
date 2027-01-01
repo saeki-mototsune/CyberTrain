@@ -101,9 +101,14 @@ module Cybertrain
           range_start(r, size_arg(args, node, name), node)
         when :last
           return r.end if args.empty? && !r.end.nil?
+          return counted_range(r, sym, name, args, node) if integer_range?(r)
 
           array_method(range_items(r, node), sym, name, args, node)
         when :step, :% then range_step(r, args, node, name)
+        when :each, :find_each, :size, :length, :count, :empty?, :any?, :none?, :min, :max, :sum, :take
+          return counted_range(r, sym, name, args, node) if integer_range?(r)
+
+          array_method(range_items(r, node), sym, name, args, node)
         else
           items = range_items(r, node)
           return items if sym == :to_a || sym == :entries
@@ -114,16 +119,8 @@ module Cybertrain
 
       # The first count items, of an endless Range too.
       def range_start(r, count, node)
-        low = r.begin
-        high = r.end
-        case low
-        when Integer
-          return array_method(range_items(r, node), :take, "first", list_of(count), node) unless high.nil?
+        return counted_range(r, :first, "first", list_of(count), node) if integer_range?(r)
 
-          out = []
-          count.times { |i| out << low + i }
-          return out
-        end
         array_method(range_items(r, node), :take, "first", list_of(count), node)
       end
 
@@ -133,24 +130,24 @@ module Cybertrain
         by = args[0]
         low = r.begin
         high = r.end
-        out = []
         case low
         when Integer
           case by
           when Integer
-            fail_at(node, "step can't be 0") if by == 0
-            fail_at(node, "step can't be negative") if by < 0
-            fail_at(node, "cannot convert endless range to an array") if high.nil?
-            last = range_last(high, r.exclude_end?, node)
-            i = low
-            while i <= last
-              out << i
-              i += by
-            end
-            return out
+            count = step_count(r, by, node)
+            fail_at(node, "cannot convert endless range to an array") if count < 0
+            return numbers(count, low, by)
           end
         end
         float_step(r, low, high, by, node)
+      end
+
+      # How many steps of by a Range of Integers has, -1 for no end.
+      def step_count(r, by, node)
+        fail_at(node, "step can't be 0") if by == 0
+        fail_at(node, "step can't be negative") if by < 0
+        count = range_count(r, node)
+        count < 0 ? -1 : (count + by - 1) / by
       end
 
       # As Ruby: the number of steps is worked out once, so that the last is not
@@ -189,15 +186,26 @@ module Cybertrain
 
       # A block on a Range is one on the Array of its items.
       def range_block_method(r, sym, name, args, block, env, node)
+        return number_loop(r, sym, args, block, env, node) if NUMBER_LOOPS.include?(sym) && integer_range?(r)
+
         case sym
-        when :step
-          block_values(block, env, range_step(r, args, node, name), @no_args, WANT_NONE)
+        when :step, :%
+          step_loop(r, args, block, env, node, name)
           r
         when :each, :each_with_index, :each_slice, :each_cons, :reverse_each
           array_block_method(range_items(r, node), sym, name, args, block, env, node, @no_args)
           r
         else array_block_method(range_items(r, node), sym, name, args, block, env, node, @no_args)
         end
+      end
+
+      def step_loop(r, args, block, env, node, name)
+        by = args[0] if args.size == 1
+        if integer_range?(r) && by.is_a?(Integer)
+          return block_numbers(block, env, first_integer(r), by, step_count(r, by, node), false, 0, WANT_NONE)
+        end
+        most_args(args, 1, node, name)
+        block_values(block, env, range_step(r, args, node, name), @no_args, WANT_NONE)
       end
 
       # --- regular expressions --------------------------------------------------------

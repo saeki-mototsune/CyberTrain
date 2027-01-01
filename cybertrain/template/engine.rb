@@ -27,7 +27,7 @@ module Cybertrain
     # One parsed template: its compiled nodes plus the strict locals its
     # `<%# locals: (post:) %>` comment declares.
     class Template
-      # later_names: what Interpreter#hidden_by asks for.
+      # later_names: what Interpreter#hidden_by and #given? ask for.
       attr_reader :name, :nodes, :source_path, :digest, :strict, :later_names
 
       def self.parse(source, name, source_path = "")

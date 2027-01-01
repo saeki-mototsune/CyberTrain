@@ -10,4 +10,7 @@ ok   the options of render come from Symbols, never from text
 ok   the keywords of an application's helper and of form_with come from Symbols
 ok   a Symbol in a variable is an option of an address, text none
 ok   the options of a translation come from Symbols
-12 tests, 83 assertions, 0 failures
+ok   a record within a list or a Hash shows its class and its id alone
+ok   a Symbol made of text names no option of render
+ok   a collection with no items is nil, and a slot that nothing filled an empty text
+15 tests, 94 assertions, 0 failures

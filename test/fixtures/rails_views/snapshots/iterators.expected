@@ -13,6 +13,10 @@ big[3, 2];small[1];
 apple,␠
 &lt;fig&gt;,␠
 cherry
+=== iterators/nested_lists
+x-1-2-y-3-4 x,1,2,y,3,4 123
+[1, [...]] recursive recursive
+x [[1, 2], [1, 3], [2, 1]] [:a, :b] a b no order
 === iterators/nested_table
 <table>
   <tr>

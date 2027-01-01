@@ -1,0 +1,2 @@
+<% words.each do |word| %>[<%= defined?(seen).inspect %> <%= seen rescue "none" %> <%= title %>]<% seen = word %><% title = word %><% end %>
+<% turn = 0 %><% while turn < 2 %>(<%= numbers [0] %> <%= current_cycle %>)<% numbers = [turn] %><% current_cycle = 8 %><% turn += 1 %><% end %>

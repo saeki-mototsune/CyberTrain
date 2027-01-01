@@ -30,8 +30,6 @@ Cybertrain::Template::RuntimeError: options/data_with_lists.html.erb:1: attribut
 the qui... the quick brown fox
 === output/safe_join_of_nested_lists
 <b>|[&quot;&lt;i&gt;&quot;, [1, nil]]
-=== partials/collection_empty_is_nil
-
 === partials/collection_iteration
 Cybertrain::Template::RuntimeError: partials/_step.html.erb:1: undefined helper 'word_iteration'
 === partials/object

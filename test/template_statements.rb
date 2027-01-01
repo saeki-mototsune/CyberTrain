@@ -430,4 +430,34 @@ test "what an assignment or an iterator cannot do fails at its line" do
                statements_unknown_call("<% n.each_with_object(\"\") { |y, memo| memo << \"a\" } %>")
 end
 
+test "a loop over Integers makes no list, and a break ends it" do
+  assert_equal "123", statements_render("<% (1..).each do |i| %><% break if i > 3 %><%= i %><% end %>")
+  big = "<% big = 10 ** 15 %>"
+  assert_equal "12|10:1 11:2 |5", statements_render("#{big}<% (1..big).each do |i| %><% break if i > 2 %><%= i %><% end %>|<% (10..big).each.with_index(1) { |i, at| %><% break if at > 2 %><%= i %>:<%= at %> <% } %>|<%= (1..big).each { |i| break i if i == 5 } %>")
+  assert_equal "01|89|98|147", statements_render("#{big}<% big.times do |i| %><% break if i > 1 %><%= i %><% end %>|<% 8.upto(big) do |i| %><% break if i > 9 %><%= i %><% end %>|<% 9.downto(-big) do |i| %><% break if i < 8 %><%= i %><% end %>|<% 1.step(big, 3) do |i| %><% break if i > 7 %><%= i %><% end %>")
+  assert_equal "12|1,5,|100:0", statements_render("#{big}<% for i in 1..big do %><% break if i > 2 %><%= i %><% end %>|<% (1..big).step(4) do |i| %><% break if i > 5 %><%= i %>,<% end %>|<% (100..big).each_with_index do |i, at| %><%= i %>:<%= at %><% break %><% end %>")
+  assert_equal "321|95|3|3", statements_render("<% (1..3).reverse_each do |i| %><%= i %><% end %>|<% 9.step(2, -4) do |i| %><%= i %><% end %>|<%= 3.times { } %>|<% a = 1 %><% (2..3).each { |i| a = i } %><%= a %>")
+  assert_equal "", statements_render("<% (3..1).each do |i| %>x<% end %><% 0.times do %>x<% end %><% for i in 3..1 %>x<% end %>")
+end
+
+# Ruby reads a name above its first assignment as a call, whichever turn of a
+# loop it is.
+test "a name above its first assignment is no variable" do
+  assert_equal "t:1: undefined helper 'last'", statements_runtime_error("<% n.each do |y| %><%= last %><% last = y %><% end %>")
+  assert_equal "[-][-][-]", statements_render("<% n.each do |y| %>[<%= last rescue \"-\" %>]<% last = y %><% end %>")
+  assert_equal "--", statements_render("<% i = 0 %><% while i < 2 %><%= last rescue \"-\" %><% last = 1 %><% i += 1 %><% end %>")
+  assert_equal "nil,nil,", statements_render("<% items.each do |y| %><%= defined?(last) || \"nil\" %>,<% last = y %><% end %>")
+  # A local that the template was given is the one variable.
+  assert_equal "5312", statements_render("<%= x %><% n.each do |y| %><% x = y %><%= x %><% end %>")
+  assert_equal "53", statements_render("<% items.each do |y| %><%= x %><% x = 3 %><% end %>")
+  assert_equal "3a", statements_render("<% items.each do |y| %><%= n [0] %><% n = [y] %><% end %>")
+  assert_equal "t:1: undefined helper 'last'", statements_unknown_call("<% n.each do |y| %><%= (last [0]) if y < 3 %><% last = [y] %><% end %>")
+end
+
+test "a lambda that comes to the same `&f` with another f" do
+  src = "<% apply = ->(f, d) { [1, 2, 3].map(&f).join(\".\") } %>"
+  assert_equal "2.4.6.2.3", statements_render("#{src}<%= apply.call(->(a) { a == 1 ? apply.call(->(b) { b * 2 }, 1) : a }, 0) %>")
+  assert_equal "1.2.3.2.3", statements_render("#{src}<%= apply.call(->(a) { a == 1 ? apply.call(:to_s, 1) : a }, 0) %>")
+end
+
 Cybertrain::Test.run!
