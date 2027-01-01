@@ -940,7 +940,9 @@ def standalone_compiles(files, cache, compiled)
 
   dir = File.join(cache, $mysql ? "mysql" : "spin")
   FileUtils.mkdir_p(dir)
-  out, = Open3.capture2("ruby", "script/test-binaries", "key", *files, chdir: ROOT)
+  # The runner's build directory is part of its keys.
+  runner = $mysql ? %w[--build build/test-mysql] : []
+  out, = Open3.capture2("ruby", "script/test-binaries", "key", *runner, *files, chdir: ROOT)
   keys = out.lines.to_h { |line| line.chomp.split(" ", 2) }
   FileUtils.mkdir_p(File.join(ROOT, BUILD, "standalone"))
   files.filter_map do |file|
