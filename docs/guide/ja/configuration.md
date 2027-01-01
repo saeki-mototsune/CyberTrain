@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
+source_sha256: e7540404765f9913f117e0c03b0dff59cb8c8f79ceffefad20b64ff0e9e16bd0
 ---
 # 設定
 
@@ -47,6 +47,7 @@ end
 | `CYBERTRAIN_RELEASE` | `release` | `""`：各エラー報告と一緒に送るバージョンかコミット |
 | `CYBERTRAIN_WORKER` | `worker` | `true`。`0` または `false` にすると、`server` プロセスは定期タスク、ジョブ、WebSocket のフィードを実行しない（[プロセスの役割](background-and-operations.md#process-roles)を参照）。`./<app> worker` と `feeds` はこれを無視する |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`：1 つのプロセスが同時に実行するジョブの数（[バックグラウンド処理](background-and-operations.md#background-work)を参照）。1 以上 |
+| `CYBERTRAIN_JOB_QUEUES` | `job_queues` | 空：すべてのキューのジョブ。カンマ区切りの名前を書くと、プロセスはそのキューだけを、その順に空にします。`mail*` は名前がそれで始まるすべてのキューです（[ジョブクラス](background-and-operations.md#job-classes)を参照）。`./<app> worker mail default` も同じ意味です |
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`：アプリケーションのゾーン。`Asia/Tokyo` のような IANA の名前で、`Time.zone`、日と月の境界、`Date.current`、`l` と `time_tag` に使う（[タイムゾーン](#time-zones)を参照）。システムの zoneinfo にないゾーンでは起動が止まる |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | 設定しなければ `time_zone`：`tz:` のない `Scheduler.cron` のタスクを読むゾーン。IANA の名前（[タイムゾーン](#time-zones)を参照）。システムの zoneinfo にないゾーンでは起動が止まる |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`：[ジョブページ](background-and-operations.md#the-jobs-page-and-the-jobs-command)のリストごとの行数。1 以上 |
@@ -141,7 +142,7 @@ cookie が書かれてから `session_refresh_interval` 以上たったリクエ
 
 **`skip_forgery_protection`：** Rails と同じく、コントローラー側でチェックを外すこともできます。クラス本体に `skip_forgery_protection` と書くか、`only:`、`except:`、`if:`、`unless:` で範囲を限ります。サブクラスにも引き継がれます。チェックはコントローラーの最初のコールバック `verify_authenticity_token` なので、`skip_before_action :verify_authenticity_token` も同じ働きをします。トークンが通らなければ 403 を返します。`protect_from_forgery with: :null_session` なら代わりに空のセッションでアクションを実行し、`with: :reset_session` なら訪問者のセッションを空にします。`protect_from_forgery` をどの行に書いても、チェックはほかのコールバックより先に実行します（Rails では `prepend: true` が要ります）。`if:` か `unless:` を付けると、Rails と同じくその行の位置で実行します。そのとき、ほかのコールバックより下にある `:null_session` と `:reset_session` は gen が拒否するので、`prepend: true` を付けてください。`ActionController::API` の下のコントローラーにはチェックがありません。セッションはあるので、それでサインインを扱うものには `protect_from_forgery` を宣言してください。ほかの API の呼び出し元は、独自の資格情報で認証してください（`authenticate_or_request_with_http_token`）。
 
-**ジョブとストリーム：** 上の変数のほかに、`config/app.rb` では `scheduler_interval`（1 秒、スケジューラーのティック）、`job_poll_interval`（1 秒、手の空いたジョブスレッドが待つ時間）、`job_max_attempts`（5）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒、間隔より長く）、`job_drain_timeout`（10 秒、`SIGTERM` が実行中のジョブを待つ時間）、`scheduler_lease_ttl`（30 秒、`scheduler_interval` の 2 倍以上）と、ストリームの設定 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message`、`stream_max_backlog`（[上限と設定](realtime.md#limits-and-settings)）を設定します。範囲外の値なら、起動はその名前を示すメッセージを出して止まります。
+**ジョブとストリーム：** 上の変数のほかに、`config/app.rb` では `scheduler_interval`（1 秒、スケジューラーのティック）、`job_poll_interval`（1 秒、手の空いたジョブスレッドが待つ時間）、`job_max_attempts`（1。`retry_on` のないジョブを何回試すか）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒、間隔より長く）、`job_drain_timeout`（10 秒、`SIGTERM` が実行中のジョブを待つ時間）、`scheduler_lease_ttl`（30 秒、`scheduler_interval` の 2 倍以上）と、ストリームの設定 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message`、`stream_max_backlog`（[上限と設定](realtime.md#limits-and-settings)）を設定します。範囲外の値なら、起動はその名前を示すメッセージを出して止まります。
 
 **セキュリティヘッダー：** サーバーが書き出すすべてのレスポンス（アクション、静的ファイルのミドルウェア、エラーページと開発環境の診断ページ、サーバー自身の 400/411/413/500、そして HEAD）は、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Permissions-Policy: camera=(), microphone=(), geolocation=()` を持ちます。ただし、レスポンスがすでにその名前のヘッダー（大文字小文字は問わない）を設定している場合は別です：`Response#to_http` はレスポンス自身のヘッダーの後に、ないときだけこれらを追加するので、アクションで `response.set_header("X-Frame-Options", "DENY")` とすれば、指定した値がちょうど 1 回送られます。`c.permissions_policy` は三つ目の値を置き換え（`"camera=(), microphone=(), geolocation=(self)"`）、`""` なら送らず、CR や LF を含むと起動が止まります。アプリ全体で最初の二つを無効にする `Config` のスイッチは意図的に用意していません。埋め込み可能なウィジェットは、自身のレスポンスでヘッダーを上書きします（現在のブラウザーでは、`Content-Security-Policy: frame-ancestors ...` ヘッダーが `X-Frame-Options` より優先されます）。`nosniff` があるため、ブラウザーは `Content-Type` を文字どおりに受け取ります：静的ファイルのミドルウェアは `public/` によくある拡張子（html、css、js/mjs、webp と avif を含む画像、フォント、wasm、pdf、音声と動画、json、csv、xml）を知っており、それ以外は `application/octet-stream`、つまりダウンロードとして配信されます。アプリが別の拡張子をインラインで必要とする場合は、`Cybertrain::Static::EXTENSIONS` に追加してください。`public/` を自分で配信するリバースプロキシは、これらのヘッダーを経由しません（[docs/deploy.en.md](../deploy.en.md) を参照）。`Cybertrain::Test::Client` はアプリをプロセス内で呼び出し、レスポンスをシリアライズしないので、これらのデフォルトは見えません。`response.to_http` に対してアサートしてください。
 

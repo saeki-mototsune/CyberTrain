@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
+source_sha256: e7540404765f9913f117e0c03b0dff59cb8c8f79ceffefad20b64ff0e9e16bd0
 ---
 # Конфигурация
 
@@ -47,6 +47,7 @@ end
 | `CYBERTRAIN_RELEASE` | `release` | `""`: версия или коммит, отправляемые с каждым отчётом об ошибке |
 | `CYBERTRAIN_WORKER` | `worker` | `true`; `0` или `false` не даёт процессу `server` выполнять задачи по расписанию, фоновые задачи и фиды WebSocket (см. [Роли процессов](background-and-operations.md#process-roles)); `./<app> worker` и `feeds` его игнорируют |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`: сколько задач один процесс выполняет одновременно (см. [Фоновая работа](background-and-operations.md#background-work)); не меньше 1 |
+| `CYBERTRAIN_JOB_QUEUES` | `job_queues` | пусто: задачи всех очередей. Имена через запятую, опустошаемые в этом порядке, — для процесса, который берёт только их; `mail*` — все очереди, чьи имена так начинаются (см. [Классы задач](background-and-operations.md#job-classes)). `./<app> worker mail default` говорит то же самое |
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`: пояс приложения, имя IANA вроде `Asia/Tokyo`, для `Time.zone`, границ дней и месяцев, `Date.current`, `l` и `time_tag` (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone`, если не задан: пояс, в котором читается задача `Scheduler.cron` без `tz:`, имя IANA (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`: строк в списке на [странице задач](background-and-operations.md#the-jobs-page-and-the-jobs-command); не меньше 1 |
@@ -198,7 +199,7 @@ c.session_refresh_interval = 1.day
 **Задачи и потоки:** помимо переменных выше, `config/app.rb` задаёт
 `scheduler_interval` (1 с, такт планировщика), `job_poll_interval` (1 с,
 сколько ждёт свободный поток задач),
-`job_max_attempts` (5), `job_heartbeat_interval` (30 с),
+`job_max_attempts` (1: сколько раз пробуется задача без `retry_on`), `job_heartbeat_interval` (30 с),
 `job_heartbeat_stale` (300 с, больше интервала), `job_drain_timeout`
 (10 с, сколько `SIGTERM` ждёт выполняющиеся задачи) и
 `scheduler_lease_ttl` (30 с, не меньше двух `scheduler_interval`), а также

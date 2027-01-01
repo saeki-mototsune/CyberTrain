@@ -24,7 +24,7 @@ module Cybertrain::Job::Arguments
 end
 
 class AnnounceJob < Cybertrain::Job::Base
-  def self.job_kind
+  def job_kind
     "AnnounceJob"
   end
 
@@ -34,20 +34,23 @@ class AnnounceJob < Cybertrain::Job::Base
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current)
-  end
-
-  def self.perform_at(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), job_time)
-  end
-
-  def self.perform_in(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)
+    new.perform_later(args)
   end
 
   def self.perform_now(args)
-    new.perform_list(arguments_of(args))
+    job = new
+    job.assign_arguments(arguments_of(args))
+    job.perform_now
+  end
+
+  def perform_later(args)
+    assign_arguments(::AnnounceJob.arguments_of(args))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -55,12 +58,6 @@ class AnnounceJob < Cybertrain::Job::Base
     args = job_list[0]
     perform(args)
   end
-
-  def self.run_job(run)
-    job = new
-    job.perform_list(job.take_run(run, true))
-    nil
-  end
 end
 
-Cybertrain::Job.register("AnnounceJob", concurrency: 0, concurrency_key: "", max_attempts: 0) { |run| AnnounceJob.run_job(run) }
+Cybertrain::Job.register_class("AnnounceJob", ::AnnounceJob.new, proc { |payload, at| ::AnnounceJob.new.enqueue_payload(payload, at) }) { |run| ::AnnounceJob.new.run_claimed(run) }

@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
+source_sha256: e7540404765f9913f117e0c03b0dff59cb8c8f79ceffefad20b64ff0e9e16bd0
 ---
 # Configuration
 
@@ -48,6 +48,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_RELEASE` | `release` | `""`&nbsp;: la version ou le commit envoyé avec chaque rapport d’erreur |
 | `CYBERTRAIN_WORKER` | `worker` | `true`&nbsp;; `0` ou `false` empêche un processus `server` d’exécuter les tâches planifiées, les jobs et les flux WebSocket (voir [Rôles des processus](background-and-operations.md#process-roles))&nbsp;; `./<app> worker` et `feeds` l’ignorent |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`&nbsp;: le nombre de jobs qu’un processus exécute en même temps (voir [Tâches de fond](background-and-operations.md#background-work))&nbsp;; au moins 1 |
+| `CYBERTRAIN_JOB_QUEUES` | `job_queues` | vide&nbsp;: les jobs de toutes les files. Des noms séparés par des virgules, vidés dans cet ordre, pour un processus qui ne prend que celles-là&nbsp;; `mail*` désigne toutes les files dont le nom commence ainsi (voir [Les classes de job](background-and-operations.md#job-classes)). `./<app> worker mail default` dit la même chose |
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`&nbsp;: le fuseau de l’application, un nom IANA comme `Asia/Tokyo`, pour `Time.zone`, les limites des jours et des mois, `Date.current`, `l` et `time_tag` (voir [Fuseaux horaires](#time-zones))&nbsp;; un fuseau absent du zoneinfo du système arrête le démarrage |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone` quand il n’est pas réglé&nbsp;: le fuseau dans lequel se lit une tâche `Scheduler.cron` sans `tz:`, un nom IANA (voir [Fuseaux horaires](#time-zones))&nbsp;; un fuseau absent du zoneinfo du système arrête le démarrage |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`&nbsp;: lignes par liste sur la [page des jobs](background-and-operations.md#the-jobs-page-and-the-jobs-command)&nbsp;; au moins 1 |
@@ -203,7 +204,7 @@ appelants d’une API avec leur propre identifiant
 
 **Jobs et flux&nbsp;:** en plus des variables ci-dessus, `config/app.rb` règle
 `scheduler_interval` (1&nbsp;s, le tick du scheduler), `job_poll_interval`
-(1&nbsp;s, l’attente d’un thread de jobs inoccupé), `job_max_attempts` (5), `job_heartbeat_interval`
+(1&nbsp;s, l’attente d’un thread de jobs inoccupé), `job_max_attempts` (1&nbsp;: le nombre d’essais d’un job sans `retry_on`), `job_heartbeat_interval`
 (30&nbsp;s), `job_heartbeat_stale` (300&nbsp;s, plus que l’intervalle),
 `job_drain_timeout` (10&nbsp;s, le temps que `SIGTERM` attend les jobs en
 cours) et `scheduler_lease_ttl` (30&nbsp;s, au moins deux fois

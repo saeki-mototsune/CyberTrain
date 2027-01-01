@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 1e2f8b07f2793d08fe59fe78699711330834d2b9a782cf93a8a3d3ed5b5b85de
+source_sha256: 0093107707f8166c6a0027f95f4be4fee5c380dbb4384a7bc44aa7ab92cd8e3a
 ---
 # Переход с Rails
 
@@ -236,7 +236,7 @@ cybertrain generate authentication
 
 <!-- list: points -->
 - Методы Active Support на классах Ruby: `present?`, `in?`, `index_by`, `try(:name)` и им подобные остаются как есть ([Методы Active Support](#active-supports-methods)).
-- Классы Active Job остаются в `app/jobs` со своими именами, со своим `perform` и его аргументами, включая записи; `retry_on` принимает литеральные значения, а очередь — таблица в базе данных приложения ([Фоновая работа](background-and-operations.md#background-work)).
+- Классы Active Job остаются в `app/jobs` как есть: `perform` и его аргументы, `queue_as`, `retry_on` и `discard_on` с их блоками, колбэки, `limits_concurrency` и concerns. `config/recurring.yml` тоже остаётся. Очередь — таблица в базе данных приложения ([Фоновая работа](background-and-operations.md#background-work)).
 - Классы Action Mailer сохраняют свою форму: `mail(to:, subject:)`, представления, `deliver_later` ([Классы почтовиков](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` становится `Cybertrain::Cache.fetch` со значениями-строками ([Хранилище кеша](background-and-operations.md#the-cache-store)).
 - Рассылки Action Cable и Turbo Streams находятся в пакете cybertrain-hotwire, сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).

@@ -217,7 +217,7 @@ end
 #   post "/signup", ...
 #   assert_equal 1, perform_enqueued_jobs
 # @example the block form
-#   performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, { "id" => 1 }) }
+#   performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
 # @param now [Time]
 # @return [Integer]
 # @raise [Cybertrain::Test::AssertionFailed] after 10,000 jobs in one call

@@ -209,9 +209,9 @@ test "--retry writes a retry_on line each, and spin run gen's scan reads them" d
   infos = Cybertrain::Gen::JobScan.scan_dir("shop/app/jobs")
   assert_equal ["ApplicationJob", "Admin::ReportJob", "SendDigestJob"], infos.map { |i| i.class_name }
   out = Cybertrain::Gen::JobsEmitter.emit(infos)
-  assert_includes out, "retry_later(run, e, 60, false, 5)"
-  assert_includes out, "retry_later(run, e, 0, true, 20)"
-  assert_includes out, "Cybertrain::Job.register(\"Admin::ReportJob\", concurrency: 0, concurrency_key: \"\", max_attempts: 20)"
+  assert_includes out, "return true if retried?(error, 60, 5)"
+  assert_includes out, "return true if retried?(error, executions**4 + 2, 20)"
+  assert_includes out, "    def most_attempts\n      [super, 20, 5].max\n"
 end
 
 test "an existing, different file is refused unless --force" do

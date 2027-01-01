@@ -25,7 +25,7 @@ LOG = StringIO.new
 Cybertrain.logger = Cybertrain::Logger.new(LOG)
 
 Cybertrain::Job.handle("Mailer") { |payload| nil }
-Cybertrain::Job.register("Welcome", concurrency: 1, concurrency_key: "user_id") { |payload| nil }
+Cybertrain::Job.register("Welcome", concurrency: 1) { |run| nil }
 
 def resolver = ->(name, args, options) { "/" }
 
@@ -83,11 +83,10 @@ test "jobs list prints a table of failed rows by default, or of the state named"
   assert_equal 1, run(["jobs", "list", "failed", "extra"])
 end
 
-test "jobs retry ID requeues a failed row with its key; retry --all every failed row" do
+test "jobs retry ID requeues a failed row; retry --all every failed row" do
   assert_equal 0, run(["jobs", "retry", "2"])
   assert_equal "queued", job_field(2, "state")
   assert_equal "0", job_field(2, "attempts")
-  assert_equal "3", job_field(2, "concurrency_key")
   assert_equal 1, run(["jobs", "retry", "2"])
   assert_equal 1, run(["jobs", "retry", "99"])
   assert_equal 1, run(["jobs", "retry", "x"])

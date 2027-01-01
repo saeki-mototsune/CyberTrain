@@ -23,8 +23,9 @@ module Cybertrain
   # worker starts) and leaves out of `db/schema.rb`.
   #
   # An application writes job classes in app/jobs ({Job::Base}: `perform`,
-  # `retry_on`, `discard_on`, `limits_concurrency`); `spin run gen` writes
-  # their `perform_later` and the {Job.register} call into gen/jobs.rb. A
+  # `queue_as`, `retry_on`, `limits_concurrency`, the callbacks); `spin run
+  # gen` writes their `perform_later` and the {Job.register_class} call into
+  # gen/jobs.rb. A
   # block registered under a String kind is the short form:
   #
   #   # bin/<app>.rb (or a file it requires), before Cybertrain::Main.run:
@@ -37,20 +38,22 @@ module Cybertrain
   #   Cybertrain::Job.enqueue("welcome_mail", JSON.generate({ "email" => user.email }))
   #   WelcomeJob.perform_later(user)   # a job class
   #
-  # A row is `queued`, `running`, `done`, `failed` or `discarded`. A kind
-  # registered with a `concurrency_key:` stores {Job.concurrency_key_for}
-  # in the row's `concurrency_key` column, and its limit counts per key.
+  # A row is `queued`, `running`, `done`, `failed` or `discarded`. That of a
+  # kind with a concurrency limit has the key it is counted under in its
+  # `concurrency_key` column.
   # The framework registers one kind itself, "cybertrain mail"
   # (Mailer.deliver_later, cybertrain/mailer/later.rb), so every
   # application that requires "cybertrain" has a handler.
   #
   # A process that runs jobs (`./<app> server` unless {Config#worker} is
   # off, and `./<app> worker`) starts {Config#job_threads} job threads
-  # ({Job.start!}). Each claims the oldest due row, runs its handler and
-  # marks it `done`, then looks again, waiting {Config#job_poll_interval}
-  # seconds when nothing is due; a handler that raises is retried after 1,
-  # 5, 15 and then 60 minutes, until {Config#job_max_attempts} attempts have
-  # failed, when the row is left `failed` with the error in `last_error`.
+  # ({Job.start!}). Each claims a due row, the smallest priority first and
+  # the oldest of those, runs its handler and marks it `done`, then looks
+  # again, waiting {Config#job_poll_interval} seconds when nothing is due. A
+  # job that raises is left `failed` with the error in `last_error`, as in
+  # Rails, unless its class has a `retry_on` for the error; with a
+  # {Config#job_max_attempts} above 1 it is tried again after 1, 5, 15 and
+  # then 60 minutes, until that many attempts have failed.
   # A heartbeat thread marks the process's running rows alive every
   # {Config#job_heartbeat_interval} seconds, and {Job.recover!} queues again
   # the rows of a process that stopped beating ({Config#job_heartbeat_stale}),
@@ -71,22 +74,34 @@ module Cybertrain
     class Handler
       # handler_run_block: the Proc that runs a job, given its {Job::Run}
       # ({Job.handle}'s payload block is wrapped in one).
-      # handler_concurrency: the most jobs of this kind that may be
+      # handler_concurrency: the most jobs of one concurrency key that may be
       # `running` at once across every process sharing the database; 0 for
-      # no limit. handler_concurrency_key: the args key a concurrency limit
-      # is counted per; "" for the whole kind. handler_max_attempts: the
-      # most attempts any of the kind's retry policies allows; 0 for
-      # {Config#job_max_attempts} ({Job.recovery_limit}).
-      attr_reader :handler_kind, :handler_run_block, :handler_concurrency,
-                  :handler_concurrency_key, :handler_max_attempts
+      # no limit. handler_group: what the keys of its rows start with, the
+      # kind itself or the group several job classes share.
+      # handler_discards: a job over the limit is dropped instead of waiting.
+      # handler_max_attempts: the most attempts any of the kind's retry
+      # policies allows; 0 for {Config#job_max_attempts}
+      # ({Job.recovery_limit}). handler_enqueue_block: for a job class, the
+      # Proc that enqueues a payload through an instance of it, with its
+      # callbacks, queue and key; handler_class whether there is one.
+      attr_reader :handler_kind, :handler_run_block, :handler_concurrency, :handler_group, :handler_discards,
+                  :handler_max_attempts, :handler_enqueue_block, :handler_class
 
-      def initialize(handler_kind, handler_run_block, handler_concurrency, handler_concurrency_key,
-                     handler_max_attempts)
+      def initialize(handler_kind, handler_run_block, handler_concurrency, handler_group, handler_discards,
+                     handler_max_attempts, handler_enqueue_block, handler_class)
         @handler_kind = handler_kind
         @handler_run_block = handler_run_block
         @handler_concurrency = handler_concurrency
-        @handler_concurrency_key = handler_concurrency_key
+        @handler_group = handler_group
+        @handler_discards = handler_discards
         @handler_max_attempts = handler_max_attempts
+        @handler_enqueue_block = handler_enqueue_block
+        @handler_class = handler_class
+      end
+
+      # Whether the kind has a limit that rows of `key` count towards.
+      def counts_key?(key)
+        @handler_concurrency > 0 && (key == @handler_group || key.start_with?("#{@handler_group}/"))
       end
     end
 
@@ -124,6 +139,12 @@ module Cybertrain
       #   job's log lines carry it
       # @api public
       attr_reader :run_request_id
+      # @return [String] the queue the job is in
+      # @api public
+      attr_reader :run_queue
+      # @return [Integer]
+      # @api public
+      attr_reader :run_priority
 
       # @param run_id [Integer]
       # @param run_kind [String]
@@ -133,7 +154,8 @@ module Cybertrain
       # @param run_now [Integer] epoch seconds
       # @param run_request_id [String] the enqueuing request's id, "" for none
       # @api public
-      def initialize(run_id, run_kind, run_payload, run_attempts, run_claimed_by, run_now, run_request_id = "")
+      def initialize(run_id, run_kind, run_payload, run_attempts, run_claimed_by, run_now, run_request_id = "",
+                     run_queue = "default", run_priority = 0)
         @run_id = run_id
         @run_kind = run_kind
         @run_payload = run_payload
@@ -141,6 +163,8 @@ module Cybertrain
         @run_claimed_by = run_claimed_by
         @run_now = run_now
         @run_request_id = run_request_id
+        @run_queue = run_queue
+        @run_priority = run_priority
         @run_args = Cast.empty_hash
         @run_args_parsed = false
         @run_written = false
@@ -178,7 +202,7 @@ module Cybertrain
 
     # The registry: a constant (class variables are not GC roots, NOTES
     # rule 64), seeded with its element type and emptied (rule 9).
-    HANDLERS = Array.new(0) { Handler.new("", nil, 0, "", 0) }
+    HANDLERS = Array.new(0) { Handler.new("", nil, 0, "", false, 0, nil, false) }
 
     # What {Job.retry_later} and {Job.discard} answer: the row was queued
     # again.
@@ -237,23 +261,20 @@ module Cybertrain
     # @api public
     def self.handle(kind, concurrency: 0, &block)
       check_registration("Job.handle", kind, concurrency, 0)
-      HANDLERS << Handler.new(kind, proc { |run| block.call(run.run_payload) }, concurrency, "", 0)
+      HANDLERS << Handler.new(kind, proc { |run| block.call(run.run_payload) }, concurrency, kind, false, 0, nil, false)
       nil
     end
 
     # Registers the code that runs jobs of `kind`, as {Job.handle} does,
     # with a block that receives the attempt as a {Job::Run}: its parsed
     # args, its attempt number, and what {Job.retry_later} and
-    # {Job.discard} need to write its outcome themselves (the code
-    # generated for `app/jobs` classes uses it). A block that returns
+    # {Job.discard} need to write its outcome themselves. A block that returns
     # without writing an outcome ends the job `done`; one that raises
-    # without writing one follows the default retry policy.
+    # without writing one follows the default policy.
     # @example
-    #   Cybertrain::Job.register("ReportJob", max_attempts: 10) { |run| ReportJob.run_job(run) }
+    #   Cybertrain::Job.register("report", max_attempts: 10) { |run| Report.write(run.run_args) }
     # @param kind [String] the name jobs are enqueued under
     # @param concurrency [Integer] the most running at once; 0 for no limit
-    # @param concurrency_key [String] the args key the limit is counted
-    #   per; "" for the whole kind
     # @param max_attempts [Integer] the most attempts any of the kind's
     #   policies allows; 0 for {Config#job_max_attempts}. Stale-heartbeat
     #   recovery fails a row only once it reached {Job.recovery_limit}.
@@ -262,9 +283,24 @@ module Cybertrain
     # @raise [ArgumentError] for an empty kind, one already registered, or a
     #   negative concurrency or max_attempts
     # @api public
-    def self.register(kind, concurrency: 0, concurrency_key: "", max_attempts: 0, &block)
+    def self.register(kind, concurrency: 0, max_attempts: 0, &block)
       check_registration("Job.register", kind, concurrency, max_attempts)
-      HANDLERS << Handler.new(kind, block, concurrency, concurrency_key, max_attempts)
+      HANDLERS << Handler.new(kind, block, concurrency, kind, false, max_attempts, nil, false)
+      nil
+    end
+
+    # Registers a job class of app/jobs; gen/jobs.rb calls it for each.
+    # @param job [Job::Base] an instance, which answers the class's limit
+    # @param enqueue [Proc] enqueues a payload at an epoch second
+    # @yieldparam run [Job::Run]
+    # @return [nil]
+    # @api private
+    def self.register_class(kind, job, enqueue, &block)
+      concurrency = job.concurrency_limit
+      check_registration("Job.register_class", kind, concurrency, 0)
+      group = concurrency > 0 ? job.concurrency_group : kind
+      HANDLERS << Handler.new(kind, block, concurrency, group, job.concurrency_discards?, job.most_attempts,
+                              enqueue, true)
       nil
     end
 
@@ -330,9 +366,7 @@ module Cybertrain
     # Starts {Config#job_threads} job threads and the heartbeat thread,
     # unless no handler is registered or they already run. It first
     # creates the table if needed, queues again the rows whose heartbeat
-    # is stale ({Job.recover!}), and then keys the queued rows enqueued
-    # before their kind had a concurrency key ({Job.backfill_keys}). The
-    # database must be connected.
+    # is stale ({Job.recover!}). The database must be connected.
     # Application#serve calls it (when {Config#worker} is on) after
     # Scheduler.start!, and so does `./<app> worker`; the caller decides
     # whether this process runs jobs.
@@ -396,8 +430,8 @@ module Cybertrain
     # process connected to the database, whether or not it runs the worker.
     # Inside a {DB.transaction} block the row is part of the transaction, so
     # a job is only enqueued if the work that asked for it commits.
-    # A kind registered with a `concurrency_key:` stores the payload's
-    # {Job.concurrency_key_for} with the row; its limit then counts per key.
+    # That of a job class goes through an instance of it: its callbacks run,
+    # and its queue, its priority and its concurrency key are the row's.
     # Enqueued inside a request, the row records the request's id (this
     # thread's {Logger.current_scope}), and the job's log lines carry it;
     # enqueued by a job, it records the request id that job carries, so a
@@ -407,81 +441,30 @@ module Cybertrain
     # @param kind [String] a kind registered with {Job.handle}
     # @param payload [String] handed to the handler as it is
     # @param run_at [Time] the earliest time to run it (now by default)
-    # @return [Integer] the job's id
-    # @raise [ArgumentError] when no handler is registered for kind, or the
-    #   kind has a concurrency key and the payload cannot be keyed: the
-    #   field is missing, its value is an empty String or null, or the
-    #   payload is not a JSON object
+    # @param queue [String] what a worker may be told to take
+    # @param priority [Integer] the smallest first among the due jobs
+    # @return [Integer] the job's id; 0 when a callback of a job class
+    #   stopped it or its `on_conflict: :discard` dropped it
+    # @raise [ArgumentError] when no handler is registered for kind
     # @raise [Cybertrain::DB::Error] when the database is not connected or
     #   the insert fails
     # @api public
-    def self.enqueue(kind, payload, run_at: Time.current)
-      raise ArgumentError, "Job.enqueue: no handler registered for #{kind.inspect}" if handler_index(kind) < 0
-
-      key = concurrency_key_for(kind, payload)
-      name = job_key_name(kind)
-      if key.empty? && !name.empty?
-        message = "Job.enqueue #{kind.inspect}: the payload has no #{name.inspect} field for limits_concurrency"
-        raise ArgumentError, message
-      end
-      Store.insert(kind, payload, run_at.to_i, key, Logger.current_scope.scope_request_id)
-    end
-
-    # The concurrency key a job of `kind` with `payload` is counted under:
-    # of the payload parsed as a JSON object, or of the Hash at the end of a
-    # job class's arguments, the field the kind's
-    # `concurrency_key:` names ({Job.register}), as a String (`true` is
-    # "true", `7` is "7"). "" when the kind has no key (or no handler),
-    # when the payload is not a JSON object, and when the field is missing
-    # or null. {Job.enqueue}, {Job.backfill_keys} and {Job.recover!} all
-    # derive the key here, so they cannot disagree.
-    # @param kind [String]
-    # @param payload [String]
-    # @return [String]
-    # @api public
-    def self.concurrency_key_for(kind, payload)
-      name = job_key_name(kind)
-      return "" if name.empty?
-
-      Cast.str(Arguments.fields(payload)[name])
-    end
-
-    # The args field kind's handler counts its limit per; "" for none.
-    def self.job_key_name(kind)
+    def self.enqueue(kind, payload, run_at: Time.current, queue: "default", priority: 0)
       index = handler_index(kind)
-      return "" if index < 0
+      raise ArgumentError, "Job.enqueue: no handler registered for #{kind.inspect}" if index < 0
 
-      HANDLERS[index].handler_concurrency_key
-    end
+      handler = HANDLERS[index]
+      return Cast.int(handler.handler_enqueue_block.call(payload, run_at.to_i)) if handler.handler_class
 
-    # The registered kinds with a concurrency key.
-    def self.keyed_kinds
-      out = Array.new(0) { "" }
-      HANDLERS.each { |h| out << h.handler_kind unless h.handler_concurrency_key.empty? }
-      out
-    end
-
-    # Keys the `queued` rows of each keyed kind that still carry "" (rows
-    # enqueued before the kind had a key, or before the column existed),
-    # with {Job.concurrency_key_for}, a batch of 1000 rows at a
-    # time, each UPDATE only while the row is still unkeyed. A row the
-    # derivation leaves "" (no such field, or not a JSON object) stays in
-    # the "" bucket, which has the kind's limit of its own, and is listed
-    # once at warn with its id. {Job.start!} calls it after {Job.recover!};
-    # a second call finds nothing to key.
-    # @param now [Integer] epoch seconds (the start's clock; the rows'
-    #   updated_at is left as it is: the UPDATE writes only the key)
-    # @return [Integer] how many rows were keyed
-    # @api public
-    def self.backfill_keys(now)
-      Store.backfill_keys(now)
+      key = handler.handler_concurrency > 0 ? handler.handler_group : ""
+      Store.insert(kind, payload, run_at.to_i, key, Logger.current_scope.scope_request_id, queue, priority, 0, 0)
     end
 
     # Creates the table and its indexes if they are missing, and adds the
     # columns a table made by an earlier release lacks (`claimed_by`,
     # `heartbeat_at`; a row such a release left `running` keeps a NULL
-    # heartbeat, which {Job.recover!} requeues at once; `concurrency_key`,
-    # "" until {Job.backfill_keys} or {Job.recover!} keys the row). The
+    # heartbeat, which {Job.recover!} requeues at once; a row of a release
+    # before concurrency keys counts towards no limit). The
     # job threads and {Job.enqueue} call it once per connected database;
     # call it yourself only to create the table ahead of time.
     # @return [nil]
@@ -507,11 +490,7 @@ module Cybertrain
     # when the row was claimed, so a row whose stopped attempt was its
     # last (its kind's {Job.recovery_limit}) is left `failed` instead
     # (`Job::Store.fail_exhausted`): a payload that kills its process is not
-    # requeued for ever. A row of a kind with a concurrency key is
-    # requeued with its {Job.concurrency_key_for} written in the same
-    # UPDATE, so no claim sees it queued under the wrong key (a row left
-    # by a release before the key, still running when the new workers
-    # started, is keyed here).
+    # requeued for ever.
     # @param now [Integer] epoch seconds
     # @param stale [Integer] seconds without a heartbeat that make a row
     #   abandoned (by default the {Config#job_heartbeat_stale} of the
@@ -523,20 +502,18 @@ module Cybertrain
     end
 
     # The attempt count at which stale-heartbeat recovery ({Job.recover!})
-    # fails a row of `kind` instead of queueing it again: the larger of
-    # {Config#job_max_attempts} and the kind's `max_attempts:`
-    # ({Job.register}), so a policy that allows more attempts is honoured
-    # and one that allows fewer does not fail a row the default policy may
-    # still retry. A kind no longer registered gets the config value.
+    # fails a row of `kind` instead of queueing it again: the largest of
+    # {RetryPolicy::RECOVERIES}, {Config#job_max_attempts} and the kind's
+    # own `max_attempts:`. A process that stopped is no failure of the job,
+    # so a job without a retry policy is run again too.
     # @param kind [String]
     # @return [Integer]
     # @api public
     def self.recovery_limit(kind)
       default = Cybertrain.config.job_max_attempts
       index = handler_index(kind)
-      return default if index < 0
-
-      RetryPolicy.recovery_limit(HANDLERS[index].handler_max_attempts, default)
+      own = index < 0 ? 0 : HANDLERS[index].handler_max_attempts
+      RetryPolicy.recovery_limit(own, default)
     end
 
     # The stale default of recover!.
@@ -601,17 +578,19 @@ module Cybertrain
       false
     end
 
-    # Claims and runs the oldest due job, if there is one, and records the
-    # outcome: `done`; `queued` again with `run_at` pushed back (by 60, 300,
-    # 900, then 3600 seconds, or as a `retry_on` of the job class says)
-    # after a failure; `failed` once {Config#job_max_attempts} attempts have
-    # failed, or at once when no handler is registered for its kind. The
+    # Claims and runs the next due job, if there is one, and records the
+    # outcome: `done`; `queued` again with `run_at` pushed back after a
+    # failure that a `retry_on` of the job class takes (or, by 60, 300, 900,
+    # then 3600 seconds, below {Config#job_max_attempts}); `failed` after any
+    # other, or when no handler is registered for its kind. The
     # worker calls it; tests call it with a fixed `now` instead of waiting.
     # @param now [Integer] epoch seconds: jobs with run_at <= now are due
+    # @param queues [Array<String>] those it takes a job of, the first named
+    #   first, as {Config#job_queues} names them; every queue without them
     # @return [Boolean] true when a job was claimed
     # @api public
-    def self.work_one(now)
-      Executor.work_one(now)
+    def self.work_one(now, queues = Store::EVERY_QUEUE)
+      Executor.work_one(now, queues)
     end
 
     # Claims and runs the queued job with the lowest id above `floor` and

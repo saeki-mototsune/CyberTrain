@@ -18,6 +18,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
@@ -37,6 +38,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/test/models/article_test.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
@@ -56,6 +58,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 identical gen/console.rb
@@ -76,6 +79,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/test/models/article_test.rb
 wrote gen/test/models/other_test.rb
 wrote gen/tests.rb
@@ -97,6 +101,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
@@ -119,6 +124,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/test/test_helper.rb
 wrote gen/test/controllers/pages_test.rb
 wrote gen/test/models/article_test.rb
@@ -141,6 +147,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
@@ -161,6 +168,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/migrations.rb
 identical gen/console.rb
 identical gen/public.rb
@@ -178,6 +186,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/migrations.rb
 wrote gen/console.rb
 identical gen/public.rb

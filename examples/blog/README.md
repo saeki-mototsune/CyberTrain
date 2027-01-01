@@ -195,12 +195,12 @@ cybertrain db migrate
   process that runs jobs finds the comment again and logs `new comment <id> on article <id>`. Two
   policies cover its failures. A comment deleted before the job runs is
   gone for good: that raises `ActiveJob::DeserializationError`, and
-  `discard_on ActiveJob::DeserializationError`, written before the `retry_on`
-  line (the first arm that matches wins), ends the job at once, the row
+  `discard_on ActiveJob::DeserializationError`, written after the `retry_on`
+  line (of the lines that match, the last one wins), ends the job at once, the row
   `discarded`. Anything else may pass: `retry_on StandardError, wait: 30, attempts: 3` queues a
   failed run again 30 seconds later, three attempts in all, then leaves
   the row `failed`. `spin run gen` writes the class's other half
-  (`perform_later`, each policy as a `rescue` arm) into `gen/jobs.rb`.
+  (`perform_later`, each policy as a `when`) into `gen/jobs.rb`.
 - **A cron task.** Every comment leaves a `done` row in the jobs table, so
   `config/app.rb` registers `Cybertrain::Scheduler.cron("0 4 * * *", "prune
   done jobs")`: every day at 04:00 (`CYBERTRAIN_SCHEDULER_TZ`, UTC by default)

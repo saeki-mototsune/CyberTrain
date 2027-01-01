@@ -6,7 +6,7 @@ require "cybertrain/test/client"
 # A handler, an expectation or a retry policy that names Cybertrain::DB::Error
 # keeps catching the constraint failures, which are now its subclasses
 # (UniqueViolation, ForeignKeyViolation): rescue_from and assert_raises compare
-# classes by name, a job's retry_on is a literal `rescue` arm. SQLite is FFI,
+# classes by name, a job's retry_on is a `when` arm. SQLite is FFI,
 # so the snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
 DB = Cybertrain::DB
@@ -56,33 +56,30 @@ end
 
 # What gen/jobs.rb has for `retry_on Cybertrain::DB::Error, wait: 60, attempts: 3`.
 class OrphanNoteJob < Cybertrain::Job::Base
-  def self.job_kind
-    "OrphanNoteJob"
-  end
+  def job_kind = "OrphanNoteJob"
 
-  def self.perform_at(time, args = {})
-    Cybertrain::Job.enqueue(job_kind, JSON.generate(args), run_at: time)
-  end
-
-  def perform(args)
+  def perform_list(job_list)
     DB.with { |c| c.execute("INSERT INTO notes (item_id) VALUES (?)", [99]) }
     nil
   end
 
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform(run.run_args)
-    rescue ::Cybertrain::DB::Error => e
-      if Cybertrain::Job.retry_later(run, e, 60, false, 3) == Cybertrain::Job::OUTCOME_FAILED
-        job.retries_exhausted(e)
-      end
+  def job_rescued?(error)
+    case error
+    when ::Cybertrain::DB::Error
+      return true if retried?(error, 60, 3)
+
+      retries_end(error)
+    else
+      super
     end
-    nil
   end
+
+  def most_attempts = [super, 3].max
 end
 
-Cybertrain::Job.register("OrphanNoteJob", concurrency: 0, concurrency_key: "", max_attempts: 0) { |run| OrphanNoteJob.run_job(run) }
+Job.register_class("OrphanNoteJob", OrphanNoteJob.new, proc { |payload, at| OrphanNoteJob.new.enqueue_payload(payload, at) }) do |run|
+  OrphanNoteJob.new.run_claimed(run)
+end
 
 test "rescue_from Cybertrain::DB::Error handles a unique violation" do
   fresh_db
@@ -118,7 +115,7 @@ end
 
 test "a job with retry_on Cybertrain::DB::Error is requeued on a foreign key violation" do
   fresh_db
-  id = OrphanNoteJob.perform_at(Time.at(1000), {})
+  id = Job.enqueue("OrphanNoteJob", "{}", run_at: Time.at(1000))
   assert Job.work_one(1000)
   rows = DB.with { |c| c.execute("SELECT state, attempts, run_at FROM cybertrain_jobs WHERE id = ?", [id]) }
   assert_equal "queued", Cybertrain::Cast.str(rows[0]["state"])

@@ -7,4 +7,6 @@ ok   the report's lists of exceptions are the framework's
 ok   an exception that nothing raises is reported in config/, in the tasks and in a mailer
 ok   a step that ActiveRecord::Migration refuses is reported, and one it takes is not
 ok   the versions a migration may name are gen's
-9 tests, 309 assertions, 0 failures
+ok   a job's declaration and a recurring task that gen refuses are reported, and the ones it reads are not
+ok   the exception classes the report knows are the ones gen does
+11 tests, 346 assertions, 0 failures

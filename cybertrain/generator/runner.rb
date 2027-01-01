@@ -27,6 +27,7 @@ require "cybertrain/generator/helpers_emitter"
 require "cybertrain/generator/components_emitter"
 require "cybertrain/generator/console_emitter"
 require "cybertrain/generator/jobs_emitter"
+require "cybertrain/generator/recurring_emitter"
 require "cybertrain/generator/mailers_emitter"
 require "cybertrain/generator/assets_emitter"
 require "cybertrain/generator/locale_scan"
@@ -215,6 +216,14 @@ module Cybertrain
         outputs << ["gen/components.rb", ComponentsEmitter.emit(ComponentScan.scan_dir("#{root}/app/components"))]
         jobs = JobScan.scan_dir("#{root}/app/jobs")
         outputs << ["gen/jobs.rb", JobsEmitter.emit(jobs, job_records(infos), exact_decimals?)]
+        # gen/recurring.rb while there is a config/recurring.yml (D291).
+        recurring_rb = "#{root}/#{RecurringEmitter::PATH}"
+        if RecurringEmitter.recurring_file?(root)
+          recurring = File.read("#{root}/#{RecurringFile::PATH}")
+          outputs << [RecurringEmitter::PATH, RecurringEmitter.recurring_source(recurring, JobScan.queued_names(jobs))]
+        elsif File.exist?(recurring_rb) && File.read(recurring_rb).start_with?(RecurringEmitter::HEADER)
+          stale_files += remove_file(root, RecurringEmitter::PATH, check)
+        end
         # gen/mailers.rb only while app/mailers has a mailer class (D98); a
         # file gen wrote is removed once none is left.
         mailers = MailerScan.scan_dir("#{root}/app/mailers")
@@ -232,6 +241,7 @@ module Cybertrain
           form_files << rel
         end
         loaded = LiftedFiles.sources(controllers, declared)
+        LiftedFiles.add_jobs(loaded, "#{root}/app/jobs")
         lifted = LiftedFiles.copied_paths(loaded, concerns)
         LiftedFiles.check_requires(root, lifted, concerns)
         concern_files_of(controller_concerns, model_concerns, lifted).each do |rel, source|

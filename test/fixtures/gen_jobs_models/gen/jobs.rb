@@ -23,8 +23,22 @@ module Cybertrain::Job::Arguments
   end
 end
 
+class ShareApplicationJob < ActiveJob::Base
+  def job_rescued?(error)
+    case error
+    when ::Cybertrain::Job::DeserializationError
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    else
+      super
+    end
+  end
+end
+
 class Post::ShareJob < ShareApplicationJob
-  def self.job_kind
+  def job_kind
     "Post::ShareJob"
   end
 
@@ -41,20 +55,23 @@ class Post::ShareJob < ShareApplicationJob
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    enqueue_list(new, job_kind, arguments_of(post, comment, *days, by: by, at: at, **options), Time.current)
-  end
-
-  def self.perform_at(job_time, post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    enqueue_list(new, job_kind, arguments_of(post, comment, *days, by: by, at: at, **options), job_time)
-  end
-
-  def self.perform_in(job_time, post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    enqueue_list(new, job_kind, arguments_of(post, comment, *days, by: by, at: at, **options), Time.current + job_time)
+    new.perform_later(post, comment, *days, by: by, at: at, **options)
   end
 
   def self.perform_now(post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    new.perform_list(arguments_of(post, comment, *days, by: by, at: at, **options))
+    job = new
+    job.assign_arguments(arguments_of(post, comment, *days, by: by, at: at, **options))
+    job.perform_now
+  end
+
+  def perform_later(post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
+    assign_arguments(::Post::ShareJob.arguments_of(post, comment, *days, by: by, at: at, **options))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -69,20 +86,10 @@ class Post::ShareJob < ShareApplicationJob
     options = job_keywords.reject { |key, _| ["by", "at"].include?(key.to_s) }
     perform(post, comment, *days, by: by, at: at, **options)
   end
-
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::Cybertrain::Job::DeserializationError => e
-      Cybertrain::Job.discard(run, e)
-    end
-    nil
-  end
 end
 
 class Post::ReshareJob < Post::ShareJob
-  def self.job_kind
+  def job_kind
     "Post::ReshareJob"
   end
 
@@ -99,20 +106,23 @@ class Post::ReshareJob < Post::ShareJob
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    enqueue_list(new, job_kind, arguments_of(post, comment, *days, by: by, at: at, **options), Time.current)
-  end
-
-  def self.perform_at(job_time, post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    enqueue_list(new, job_kind, arguments_of(post, comment, *days, by: by, at: at, **options), job_time)
-  end
-
-  def self.perform_in(job_time, post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    enqueue_list(new, job_kind, arguments_of(post, comment, *days, by: by, at: at, **options), Time.current + job_time)
+    new.perform_later(post, comment, *days, by: by, at: at, **options)
   end
 
   def self.perform_now(post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
-    new.perform_list(arguments_of(post, comment, *days, by: by, at: at, **options))
+    job = new
+    job.assign_arguments(arguments_of(post, comment, *days, by: by, at: at, **options))
+    job.perform_now
+  end
+
+  def perform_later(post, comment = Cybertrain::Job::Arguments::LEFT_OUT, *days, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **options)
+    assign_arguments(::Post::ReshareJob.arguments_of(post, comment, *days, by: by, at: at, **options))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -127,20 +137,10 @@ class Post::ReshareJob < Post::ShareJob
     options = job_keywords.reject { |key, _| ["by", "at"].include?(key.to_s) }
     perform(post, comment, *days, by: by, at: at, **options)
   end
-
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::Cybertrain::Job::DeserializationError => e
-      Cybertrain::Job.discard(run, e)
-    end
-    nil
-  end
 end
 
 class TallyJob < ActiveJob::Base
-  def self.job_kind
+  def job_kind
     "TallyJob"
   end
 
@@ -153,20 +153,23 @@ class TallyJob < ActiveJob::Base
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(counts, posts: Cybertrain::Job::Arguments::LEFT_OUT)
-    enqueue_list(new, job_kind, arguments_of(counts, posts: posts), Time.current)
-  end
-
-  def self.perform_at(job_time, counts, posts: Cybertrain::Job::Arguments::LEFT_OUT)
-    enqueue_list(new, job_kind, arguments_of(counts, posts: posts), job_time)
-  end
-
-  def self.perform_in(job_time, counts, posts: Cybertrain::Job::Arguments::LEFT_OUT)
-    enqueue_list(new, job_kind, arguments_of(counts, posts: posts), Time.current + job_time)
+    new.perform_later(counts, posts: posts)
   end
 
   def self.perform_now(counts, posts: Cybertrain::Job::Arguments::LEFT_OUT)
-    new.perform_list(arguments_of(counts, posts: posts))
+    job = new
+    job.assign_arguments(arguments_of(counts, posts: posts))
+    job.perform_now
+  end
+
+  def perform_later(counts, posts: Cybertrain::Job::Arguments::LEFT_OUT)
+    assign_arguments(::TallyJob.arguments_of(counts, posts: posts))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -178,21 +181,24 @@ class TallyJob < ActiveJob::Base
     perform(counts, posts: posts)
   end
 
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::StandardError => e
-      if Cybertrain::Job.retry_later(run, e, 5, false, 2) == Cybertrain::Job::OUTCOME_FAILED
-        job.retries_exhausted(e)
-      end
+  def job_rescued?(error)
+    case error
+    when ::StandardError
+      return true if retried?(error, 5, 2)
+
+      retries_end(error)
+    else
+      super
     end
-    nil
+  end
+
+  def most_attempts
+    [super, 2].max
   end
 end
 
 class SweepJob < ActiveJob::Base
-  def self.job_kind
+  def job_kind
     "SweepJob"
   end
 
@@ -201,20 +207,23 @@ class SweepJob < ActiveJob::Base
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later
-    enqueue_list(new, job_kind, arguments_of, Time.current)
-  end
-
-  def self.perform_at(job_time)
-    enqueue_list(new, job_kind, arguments_of, job_time)
-  end
-
-  def self.perform_in(job_time)
-    enqueue_list(new, job_kind, arguments_of, Time.current + job_time)
+    new.perform_later
   end
 
   def self.perform_now
-    new.perform_list(arguments_of)
+    job = new
+    job.assign_arguments(arguments_of)
+    job.perform_now
+  end
+
+  def perform_later
+    assign_arguments(::SweepJob.arguments_of)
+    enqueue
   end
 
   def perform_list(job_list)
@@ -222,15 +231,13 @@ class SweepJob < ActiveJob::Base
     perform
   end
 
-  def self.run_job(run)
-    job = new
-    job.perform_list(job.take_run(run, false))
-    nil
+  def positional_arguments?
+    false
   end
 end
 
 class TouchPostJob < Cybertrain::Job::Base
-  def self.job_kind
+  def job_kind
     "TouchPostJob"
   end
 
@@ -240,20 +247,23 @@ class TouchPostJob < Cybertrain::Job::Base
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current)
-  end
-
-  def self.perform_at(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), job_time)
-  end
-
-  def self.perform_in(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)
+    new.perform_later(args)
   end
 
   def self.perform_now(args)
-    new.perform_list(arguments_of(args))
+    job = new
+    job.assign_arguments(arguments_of(args))
+    job.perform_now
+  end
+
+  def perform_later(args)
+    assign_arguments(::TouchPostJob.arguments_of(args))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -262,19 +272,21 @@ class TouchPostJob < Cybertrain::Job::Base
     perform(args)
   end
 
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::Cybertrain::RecordNotFound => e
-      Cybertrain::Job.discard(run, e)
+  def job_rescued?(error)
+    case error
+    when ::Cybertrain::RecordNotFound
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    else
+      super
     end
-    nil
   end
 end
 
-Cybertrain::Job.register("Post::ShareJob", concurrency: 0, concurrency_key: "", max_attempts: 0) { |run| Post::ShareJob.run_job(run) }
-Cybertrain::Job.register("Post::ReshareJob", concurrency: 0, concurrency_key: "", max_attempts: 0) { |run| Post::ReshareJob.run_job(run) }
-Cybertrain::Job.register("TallyJob", concurrency: 0, concurrency_key: "", max_attempts: 2) { |run| TallyJob.run_job(run) }
-Cybertrain::Job.register("SweepJob", concurrency: 0, concurrency_key: "", max_attempts: 0) { |run| SweepJob.run_job(run) }
-Cybertrain::Job.register("TouchPostJob", concurrency: 0, concurrency_key: "", max_attempts: 0) { |run| TouchPostJob.run_job(run) }
+Cybertrain::Job.register_class("Post::ShareJob", ::Post::ShareJob.new, proc { |payload, at| ::Post::ShareJob.new.enqueue_payload(payload, at) }) { |run| ::Post::ShareJob.new.run_claimed(run) }
+Cybertrain::Job.register_class("Post::ReshareJob", ::Post::ReshareJob.new, proc { |payload, at| ::Post::ReshareJob.new.enqueue_payload(payload, at) }) { |run| ::Post::ReshareJob.new.run_claimed(run) }
+Cybertrain::Job.register_class("TallyJob", ::TallyJob.new, proc { |payload, at| ::TallyJob.new.enqueue_payload(payload, at) }) { |run| ::TallyJob.new.run_claimed(run) }
+Cybertrain::Job.register_class("SweepJob", ::SweepJob.new, proc { |payload, at| ::SweepJob.new.enqueue_payload(payload, at) }) { |run| ::SweepJob.new.run_claimed(run) }
+Cybertrain::Job.register_class("TouchPostJob", ::TouchPostJob.new, proc { |payload, at| ::TouchPostJob.new.enqueue_payload(payload, at) }) { |run| ::TouchPostJob.new.run_claimed(run) }

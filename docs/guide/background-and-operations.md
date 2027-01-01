@@ -16,7 +16,8 @@ class in `app/jobs/`, as in Rails. Jobs and scheduled tasks need
 ```ruby
 # app/jobs/welcome_job.rb
 class WelcomeJob < ApplicationJob
-  retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5
+  queue_as :mail
+  retry_on Cybertrain::Mailer::TimeoutError, wait: 1.minute, attempts: 5
   discard_on ActiveJob::DeserializationError   # the user is gone
 
   def perform(user)
@@ -28,7 +29,7 @@ end
 ```ruby
 # in an action, after saving the user
 WelcomeJob.perform_later(@user)
-WelcomeJob.perform_in(600, @user)   # or perform_at(time, @user)
+WelcomeJob.set(wait: 10.minutes).perform_later(@user)   # or wait_until: time
 ```
 
 ```ruby
@@ -54,21 +55,20 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 - **The table.** Jobs are rows of `cybertrain_jobs`, which the framework
   creates itself (`CREATE TABLE IF NOT EXISTS`, on first use) and leaves out
   of `db/schema.rb`. Inside a `DB.transaction` the row commits or rolls back
-  with the rest. Each job thread claims the oldest due row in a short
-  transaction (`BEGIN IMMEDIATE` on SQLite, `SELECT ... FOR UPDATE` on
+  with the rest. Each job thread claims the due row of the smallest
+  priority, the oldest of those, in a short transaction (`BEGIN IMMEDIATE` on SQLite, `SELECT ... FOR UPDATE` on
   MySQL), runs it outside the transaction and looks
   for the next; with nothing due it waits `job_poll_interval` seconds (1),
   so a job enqueued by a request starts within about a second. A row is
-  `queued`, `running`, `done`, `failed` (its retries ran out; it stays for
-  you to look at) or `discarded` (a `discard_on` stopped it).
+  `queued`, `running`, `done`, `failed` (it raised, and nothing tries it
+  again; it stays for you to look at) or `discarded` (a `discard_on` stopped it).
 
 ### Job classes
 
 `spin run gen` reads every file under `app/jobs/` (nested directories too:
 `Admin::ReportJob` in `app/jobs/admin/report_job.rb`) and writes the other
 half of each class under `ActiveJob::Base` into
-`gen/jobs.rb`: `perform_later`, `perform_at`, `perform_in`, `perform_now`,
-`job_kind` and the code that runs it, and registers the class. `cybertrain
+`gen/jobs.rb`: `perform_later`, `perform_now`, `set` and the code that runs it, and registers the class. `cybertrain
 generate job send_digest --retry Cybertrain::Mailer::TimeoutError:60:5`
 writes a class file and a test for it, and `app/jobs/application_job.rb`
 when there is none. `ActiveJob::Base` and `Cybertrain::Job::Base` are the same
@@ -97,27 +97,44 @@ to a job.
   `(a, b)` and a required parameter after an optional one.
 - **A record that is gone** when the job runs raises
   `ActiveJob::DeserializationError`, before `perform`: `discard_on` it, or the
-  job is retried like any other failure. A database that cannot answer raises its
+  job is left `failed` like any other. A database that cannot answer raises its
   own error, not this one as in Rails, so a busy database discards nothing.
 - **A wrong number of arguments** given to `perform_later` raises `ArgumentError`
   there, as does a keyword that `perform` does not take; Rails finds out as the job runs.
   A default is worked out as the job runs.
-- **Enqueueing.** `perform_later(...)`, `perform_at(time, ...)` and
-  `perform_in(seconds, ...)` return the job: `job.provider_job_id` is its row's
-  id, `job.arguments` what it was given. The row's kind is the
-  class name (`"WelcomeJob"`, `"Admin::ReportJob"`).
-  `perform_now(...)` runs `perform` on the calling thread, with no queue,
-  no retry policy and no rescue, and returns what `perform` returns. It gets the
-  very objects, which are not stored.
-- **Inside `perform`**, `arguments`, `provider_job_id` and `executions` (this
-  attempt's number, from 1) are there too.
+- **Enqueueing.** `perform_later(...)` returns the job: `job.provider_job_id`
+  is its row's id, `job.arguments` what it was given; or `false` when a callback
+  stopped it. `set(wait: 10.minutes, queue: :low, priority: 5)` before it says
+  when (`wait_until: time` too), where and how soon for this one job.
+  `ActiveJob.perform_all_later(jobs)` queues `WelcomeJob.new(user)` and others in
+  one transaction, without their enqueue callbacks, as in Rails. The row's kind
+  is the class name (`"WelcomeJob"`, `"Admin::ReportJob"`).
+- **`perform_now(...)`** runs the job on the calling thread, with its callbacks
+  and its policies, and returns what `perform` returns. It gets the very
+  objects, which are not stored. An error that a `retry_on` takes queues the job
+  for its next attempt, and the error is what is returned; one that no policy
+  takes is raised.
+- **Queues and priorities.** `queue_as :mail` (or a block) names the queue,
+  `"default"` without one, and `queue_with_priority 5` the priority, 0 without
+  one: the smallest runs first. A process takes jobs of every queue, unless it is
+  told which: `./<app> worker mail default`, or `CYBERTRAIN_JOB_QUEUES=mail,default`.
+  The queues named first are emptied first, `mail*` is every queue whose name
+  starts so, and `*` is all of them. A queue that no process takes waits for ever.
+- **Inside `perform`**, `arguments`, `provider_job_id`, `queue_name`, `priority`
+  and `executions` (this attempt's number, from 1) are there too, and
+  `retry_job(wait: 30)` queues the job again.
+- **Callbacks.** `before_enqueue`, `around_enqueue`, `after_enqueue`,
+  `before_perform`, `around_perform` and `after_perform` take methods' names or a
+  block, with `if:` and `unless:`. They run in Rails' order, those of
+  `ApplicationJob` first. `throw :abort` in a before callback stops the job.
 - **The class body.** Every job class defines `perform` (the generator
-  refuses one that neither defines nor inherits it). `retry_on`,
-  `discard_on` and `limits_concurrency` are read as text ([What the generator reads](how-it-works.md#what-the-generator-reads)), one per line with
-  literal values (an Integer or `:polynomially_longer` for `wait:`, an
-  Integer for `attempts:` and `to:`, a quoted String for `key:`); a block,
-  a lambda, `5.minutes` or a hashrocket stops `spin run
-  gen` with the file, the line and what to write instead.
+  refuses one that neither defines nor inherits it). The declarations are read as
+  text ([What the generator reads](how-it-works.md#what-the-generator-reads)).
+  Their values, lambdas and blocks are Ruby of any kind (`wait: 5.minutes`);
+  exception classes and options are written out. `retry_on(*ERRORS)`, or an option
+  that Rails does not have, stops `spin run gen` with the file and the line.
+- **Concerns.** A module in `app/jobs/concerns` with an `included do` block gives
+  its declarations to each job that includes it.
 - **Which exception classes.** A `retry_on` or `discard_on` names a class
   the program defines before the job: a core class (`ArgumentError`,
   `KeyError`, ...), any exception class of the framework, whatever its name
@@ -137,8 +154,8 @@ to a job.
 
   ```ruby
   class NotifyCommentJob < ApplicationJob
-    discard_on ActiveJob::DeserializationError
     retry_on StandardError, wait: 30, attempts: 3
+    discard_on ActiveJob::DeserializationError
 
     def perform(comment)
       # ...
@@ -146,9 +163,8 @@ to a job.
   end
   ```
 
-  The arms are tried in the order written and the first that matches wins,
-  so the narrower class comes first; Rails checks the handler declared last
-  first, so in a Rails application these two lines go the other way round.
+  Of the lines that match an error the last one declared is used, as in Rails, so
+  the narrower class comes last.
   The discard is logged as
   `job 12 (NotifyCommentJob) discarded: Cybertrain::Job::DeserializationError: Error while trying to deserialize arguments: Couldn't find Comment with id=7`.
 
@@ -184,9 +200,10 @@ to a job.
   `spin run gen` with the file that defines it and the ways to fix it:
   `PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`.
 - **`ApplicationJob`.** A class `ApplicationJob < ActiveJob::Base` in
-  `app/jobs/application_job.rb` is not a job of its own: its `retry_on` and
-  `discard_on` lines apply to every job inheriting it, after the job's own,
-  and its `limits_concurrency` to a job that sets none. Any other job class
+  `app/jobs/application_job.rb` is not a job of its own: its
+  declarations apply to every job inheriting it. Its `retry_on` and `discard_on`
+  lines are asked after the job's own, and a job's own queue, priority or
+  `limits_concurrency` takes the place of its. Any other job class
   can be a parent; with a `perform` it is then a job in its own right.
 - **`class Room::DestroyJob`** works, inside a model's name or a module's. A
   namespace that no file defines (`class Bot::WebhookJob`) is made by gen, as
@@ -210,48 +227,59 @@ to a job.
 
 ### Retries and discards
 
-- **The default policy.** An exception that no line of the class matches
-  (and any exception of a `Job.handle` block) is retried 1, 5, 15 and then 60
-  minutes later, with `Class: message` (up to 1000 characters) in
-  `last_error`, until `job_max_attempts` (5) attempts have failed; the row is
-  then `failed`. A `NotImplementedError` (a helper not written yet), a
-  `SystemStackError` or another `ScriptError` from the job's code takes this
-  policy too, although none is a `StandardError`; any other exception outside
+- **Without a policy** a job that raises is not tried again, as in Rails: the
+  row is `failed`, with `Class: message` (up to 1000 characters) in
+  `last_error`. `c.job_max_attempts = 5` in `config/app.rb` has every such job,
+  and a `Job.handle` block, tried four times more, 1, 5, 15 and then 60 minutes
+  later. A `NotImplementedError` (a helper not written yet), a
+  `SystemStackError` or another `ScriptError` from the job's code fails it
+  too, although none is a `StandardError`; any other exception outside
   `StandardError` is logged (`ERROR Job thread N: ...`) and
   [reported](logs-and-errors.md#error-reporting), the job thread
   carries on, and the row stays `running` until recovery (below) takes it.
-- **`retry_on Klass, wait: 60, attempts: 5`.** `wait:` is seconds (3 when
-  left out, Rails' default) or `:polynomially_longer` (`attempts ** 4 + 2`
-  seconds: 3, 18, 83, 258, ...); `attempts:` (5 when left out) counts every
-  attempt, the first included. Several lines may be given: the first whose
-  class matches the exception (a subclass matches) wins, so write the
-  narrower class first. `retry_on StandardError` before `discard_on
-  ArgumentError` retries the `ArgumentError`.
+- **`retry_on Klass, Other, wait: 1.minute, attempts: 5`.** `wait:` is seconds (3
+  when left out, Rails' default), `:polynomially_longer` (`executions ** 4 + 2`
+  seconds: 3, 18, 83, 258, ...) or a lambda that is given the number of
+  executions; `jitter: 0.15` adds up to that part of it at random. `attempts:` (5
+  when left out, or `:unlimited`) counts every run of the job, the first included.
+  `queue:` and `priority:` are those of the next attempt. An error raised by another
+  (its `cause`) is taken by a line for either.
+- **When the attempts ran out** the row is `failed` and the class's
+  `retries_exhausted(error)` is called, if it has one. With a block,
+  `retry_on Klass do |job, error| ... end`, the block is called instead and the
+  row is `discarded`, as Rails takes the block for the answer to the error.
 - **`discard_on Klass`** stops at once: the row is `discarded`, with the
-  error in `last_error`, and is never retried. The log says
+  error in `last_error`, and is never retried; a block is called with the job and
+  the error. The log says
   `ERROR [<Kind> <id>] [<request id>] job <id> (<Kind>) discarded: <Class>: <message>`
   (the request id when a request enqueued the job), and the discard is
   [reported](logs-and-errors.md#error-reporting) once, with `job.max_attempts` equal to
   `job.attempt`.
-- **`def retries_exhausted(error)`** runs when a `retry_on` line's attempts
-  ran out, once the row is really `failed` (never for an attempt another
-  worker took over, whose own run may still succeed). It is Rails' `retry_on
-  ... do |job, error|` block; an exception it raises is logged.
+- **`rescue_from Klass, with: :name`** (or a block) handles the error itself: the
+  job is `done` when the handler returns, and it may call `retry_job`.
+- **`after_discard { |job, error| ... }`** runs whenever a job will not be tried
+  again: a `discard_on`, the last attempt, or an error without a policy.
 - **Recovery** (below) follows the class too: a row of a class with
   `attempts: 20` whose process died on attempt 5 is queued again, not
-  failed.
+  failed. A process that stops is no failure of the job, so one without a
+  `retry_on` is queued again too, until its fifth run.
 
 ### Concurrency per kind and per key
 
-`limits_concurrency to: 1, key: "account_id"` lets at most `to:` jobs of the
-class run at once across every process sharing the database, counted per
-value of `account_id` (`to:` alone counts for the whole class;
-`Job.handle(kind, concurrency: n)` is the same for a block). Other kinds,
-and other keys, go on running meanwhile. The key names a keyword of
-`perform`, or a key of the Hash that is its last argument; enqueueing a job
-without it raises `ArgumentError`. The limit counts `running` rows, so it
-holds as long as heartbeats do: a job still running after its heartbeat went
-stale is overlapped by the recovered row's next run (below); work that must
+`limits_concurrency to: 1, key: ->(account) { account }` lets at most `to:` jobs
+(1 when left out) of the class run at once across every process sharing the
+database, counted per key. The lambda gets the arguments of `perform` and answers
+a record or a value; a text, `key: "imports"`, is the same key for every job, and
+without `key:` the whole class is counted (`Job.handle(kind, concurrency: n)` is
+that for a block). Jobs of several classes with the same `group: "account"` are
+counted together. Other jobs, and other keys, go on running meanwhile.
+
+The jobs over the limit wait, or are not queued at all with
+`on_conflict: :discard`: then `perform_later` returns `false` while `to:` jobs of
+the key are queued or running. Solid Queue's `duration:` is accepted and not
+needed: the limit counts `running` rows, so a slot is free as soon as its job
+ends or its process's heartbeat is stale. A job still running after its heartbeat
+went stale is overlapped by the recovered row's next run (below); work that must
 never overlap needs a guard of its own.
 
 ### Scheduled tasks
@@ -266,6 +294,35 @@ Cybertrain::Scheduler.cron("0 9 * * 1-5", "morning report", tz: "Asia/Tokyo",
                            job: "MorningReportJob", args: { "scope" => "all" })
 Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.poll }
 ```
+
+#### config/recurring.yml
+
+The file of Solid Queue's recurring tasks works as it is:
+
+```yaml
+production:
+  nightly_digest:
+    class: DigestJob
+    args: [ 100, { format: "html" } ]
+    queue: low
+    schedule: every day at 4am Asia/Tokyo
+  sweep_sessions:
+    command: "Session.sweep"
+    schedule: every hour at minute 12
+```
+
+`spin run gen` compiles it into `gen/recurring.rb`, which registers the tasks of
+the environment the program runs in; tasks that stand under no environment are
+those of every environment without tasks of its own. `class:` queues the job with
+`args:`, `queue:` and `priority:`, and `command:` is Ruby that runs in a job of its
+own. `schedule:` is a cron expression, `@daily` and its kin, or English: `every 5
+minutes`, `every weekday at 18:00`, `every monday at 9am America/New_York`. Anchors
+and `<<: *default` are followed. What gen cannot read stops it with the line: ERB,
+a class that is no job, and a schedule that no one cron expression says, such as
+`every 90 minutes` (which Rails runs every hour).
+`SolidQueue::Job.clear_finished_in_batches` deletes the jobs done for a day.
+
+#### The scheduler
 
 - **The expression.** Minute, hour, day of month, month, day of week, with
   `*`, `*/n`, `a-b`, `a,b`, `a-b/n` and the names `jan`-`dec` and
@@ -371,7 +428,7 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   A `running` row whose heartbeat is older than `job_heartbeat_stale` (a
   process that crashed or was stopped mid-job) is queued again by whichever
   process looks next, at its start and then once a minute, unless that
-  attempt was its last (the larger of `job_max_attempts` and the class's
+  attempt was its last (the largest of 5, `job_max_attempts` and the class's
   largest `attempts:`):
   then the row is left `failed`, with `process stopped (heartbeat stale)` in
   `last_error`, so a job that kills its process is not retried for ever.
@@ -410,9 +467,9 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
 What a release changes for jobs and scheduled tasks is listed by version in
 [Upgrading](upgrading.md#notes-by-version).
 
-Not built: job priority, queue names and uniqueness, an inline job mode for
-tests (`perform_now` and `perform_enqueued_jobs` cover tests). The design:
-`docs/design.md` D28 and D51 to D53.
+Not built: `ActiveJob::Continuable`, pausing a queue, and `config/queue.yml`: say
+with `job_threads` and the worker's arguments how many threads take which queues.
+The design: `docs/design.md` D28, D51 to D53, D290 and D291.
 
 ## Process roles
 

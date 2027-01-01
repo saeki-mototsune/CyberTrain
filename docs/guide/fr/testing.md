@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: 76b2c9108c67e1353156fc6aae6370de0cc63ba0f8dd72e5864de5368b64afd5
+source_sha256: bee10742bf16a9c2b24ec634546d0d615a02ec77b7e682c630a9ac18307afa79
 ---
 # Tester une application
 
@@ -865,7 +865,7 @@ class NotifyCommentJobTest < ActiveSupport::TestCase
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
+    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
     assert_equal 1, performed
   end
 end
@@ -890,8 +890,7 @@ end
   passez un `now` plus tardif. Les deux formes font échouer le test après
   10 000 jobs (un job qui se remet lui-même en file).
 - `clear_enqueued_jobs` supprime les jobs en file&nbsp;;
-  `WelcomeJob.perform_now(args)` en exécute un directement, une exception
-  remontant jusqu’au test.
+  `WelcomeJob.perform_now(args)` en exécute un directement, et une exception qu’aucune politique du job ne prend remonte jusqu’au test.
 - Les tâches planifiées s’exécutent un tour à la fois avec
   `Cybertrain::Scheduler.run_due(Time.current.to_i)` (des secondes epoch).
 
