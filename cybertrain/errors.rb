@@ -32,6 +32,13 @@ module Cybertrain
     # @return [String] `"can't be blank"`
     # @api public
     attr_reader :message
+    # {#message}, for {Errors}' own methods. There Spinel does not know the
+    # element's class from the start, and `error.message` would take in the
+    # `message` of every exception, Net::SMTP's among them: an application
+    # with cybertrain/mailer then compiled twice as many methods, and was
+    # refused for a Hash elsewhere.
+    # @api private
+    def text__errors = @message
 
     # @api private
     def initialize(model_key, attribute, type, options, message)
@@ -214,7 +221,7 @@ module Cybertrain
     def [](attr)
       name = attr.to_sym
       out = Array.new(0) { "" }
-      @list.each { |error| out << error.message if error.attribute == name }
+      @list.each { |error| out << error.text__errors if error.attribute == name }
       out
     end
 
@@ -257,7 +264,7 @@ module Cybertrain
       return nil if gone.empty?
 
       @list = @list.reject { |error| error.match?(attr, type, **options) }
-      gone.map(&:message)
+      gone.map(&:text__errors)
     end
 
     # @param attr [Symbol, String]
@@ -369,7 +376,7 @@ module Cybertrain
       out.delete(:base)
       @list.each do |error|
         out[error.attribute] = Array.new(0) { "" } unless out.key?(error.attribute)
-        out[error.attribute] << (full_messages ? error.full_message : error.message)
+        out[error.attribute] << (full_messages ? error.full_message : error.text__errors)
       end
       out
     end
