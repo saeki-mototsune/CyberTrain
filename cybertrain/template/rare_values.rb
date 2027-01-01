@@ -51,6 +51,22 @@ module Cybertrain
 
       # --- lists --------------------------------------------------------------------
 
+      # eval_array and eval_args of a list with a `*value` in it.
+      def splat_list(nodes, env)
+        items = []
+        i = 0
+        while i < nodes.size
+          node = nodes[i]
+          i += 1
+          if node.ikind == INode::K_SPLAT
+            add_splat(items, node, env)
+          else
+            items << eval_expr(node, env)
+          end
+        end
+        items
+      end
+
       def add_splat(items, node, env)
         splat_items(eval_expr(node.ia, env), node).each { |item| items << item }
         nil
@@ -65,25 +81,60 @@ module Cybertrain
         when Hash then return hash_pairs(value)
         when Range then return range_items(value, node)
         end
+        list_of(value)
+      end
+
+      # An Array of one value, of the type every list of arguments has: what a
+      # literal's type is depends on what is in it.
+      def list_of(value)
         one = []
         one << value
         one
       end
 
-      # Adds what `**value` stands for to kwargs, whose keys are text.
-      def splat_keywords(kwargs, node, env)
+      # eval_kwargs of a call with a `**value`.
+      def splat_kwargs(n, env)
+        keys = n.ipairs
+        kwargs = {}
+        i = 0
+        while i < keys.size
+          value = n.ikids2[i]
+          if value.ikind == INode::K_DSPLAT
+            given = splat_hash(value, env)
+            names = splat_names(given, value)
+            j = 0
+            given.each_value do |v|
+              kwargs[names[j]] = v
+              j += 1
+            end
+          else
+            kwargs[keys[i]] = eval_expr(value, env)
+          end
+          i += 1
+        end
+        kwargs
+      end
+
+      # The Hash that node, a `**value`, stands for: an empty one for nil.
+      def splat_hash(node, env)
         value = eval_expr(node.ia, env)
         case value
-        when nil then nil
-        when Hash
-          value.each_key do |key|
-            name = hash_key(key)
-            option_key!(name, node) if node.iint == 1
-            kwargs[name] = value[key]
-          end
-        else fail_at(node, "no implicit conversion of #{type_name(value)} into Hash")
+        when nil then return @no_kwargs
+        when Hash then return value
         end
-        nil
+        fail_at(node, "no implicit conversion of #{type_name(value)} into Hash")
+        @no_kwargs
+      end
+
+      # The keys of it, which are text.
+      def splat_names(hash, node)
+        names = Array.new(0) { "" }
+        hash.each_key do |key|
+          name = "#{hash_key(key)}"
+          option_key!(name, node) if node.iint == 1
+          names << name
+        end
+        names
       end
 
       def option_key!(name, node)
@@ -102,7 +153,13 @@ module Cybertrain
         while i < keys.size
           value = n.ikids[i]
           if value.ikind == INode::K_DSPLAT
-            splat_keywords(out, value, env)
+            given = splat_hash(value, env)
+            names = splat_names(given, value)
+            j = 0
+            given.each_value do |v|
+              out[names[j]] = v
+              j += 1
+            end
           elsif n.inames[i] == "node"
             key = eval_expr(n.ikids2[i], env)
             out[computed_key(key, n)] = eval_expr(value, env)
@@ -135,7 +192,7 @@ module Cybertrain
 
       # `name [0]`, when `name` is a local.
       def spaced_index(n, env)
-        return eval_array(n.ikids, env) unless env.key?(n.istr)
+        return eval_array(n, env) unless env.key?(n.istr)
         return index(env[n.istr], eval_expr(n.ikids[0], env), n) if n.ikids.size == 1
 
         index_pair(env[n.istr], eval_expr(n.ikids[0], env), eval_expr(n.ikids[1], env), n)
@@ -260,13 +317,20 @@ module Cybertrain
       def passed_call(given, args, node, env)
         list = []
         case args
-        when Array then list = args
+        when Array then args.each { |arg| list << arg }
         end
         case given
         when Closure then return call_closure(given, list, node)
         when Symbol
           fail_at(node, "no receiver given") if list.empty?
-          return call_method(list[0], given, given.name, list.drop(1), @no_kwargs, nil, env, node)
+          recv = list[0]
+          rest = []
+          i = 1
+          while i < list.size
+            rest << list[i]
+            i += 1
+          end
+          return call_method(recv, given, given.name, rest, @no_kwargs, nil, env, node)
         end
         nil
       end

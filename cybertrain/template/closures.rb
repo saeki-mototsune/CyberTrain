@@ -129,7 +129,7 @@ module Cybertrain
         end
         names = code.inames
         fresh = fresh_locals(env, code.ipairs)
-        open_scope(names, fresh, save_locals(env, names))
+        open_scope(names, fresh, save_scope(env, names))
         reset_locals(env, fresh)
         params = code.ib
         if code.iint == 1 && params.ikind == INode::K_PARAMS
@@ -260,6 +260,32 @@ module Cybertrain
 
       # --- the variables of blocks ------------------------------------------------
 
+      # save_locals and restore_locals for a BlockScope. Its names and values come
+      # out of an Array of objects, so Spinel does not know their types; through
+      # one method the blocks of every template would lose them too.
+      def save_scope(env, names)
+        saved = {}
+        i = 0
+        while i < names.size
+          saved[names[i]] = env[names[i]] if env.key?(names[i])
+          i += 1
+        end
+        saved
+      end
+
+      def restore_scope(env, names, saved)
+        i = 0
+        while i < names.size
+          if saved.key?(names[i])
+            env[names[i]] = saved[names[i]]
+          else
+            env.delete(names[i])
+          end
+          i += 1
+        end
+        nil
+      end
+
       # Puts a block that begins on the stack; answers how deep.
       def open_scope(names, fresh, saved)
         scopes = @stack.stack_scopes
@@ -273,7 +299,7 @@ module Cybertrain
         scope = scopes[scopes.size - 1]
         keep_variables(env)
         stash(env, scope.scope_names, scope.scope_values) if scope.scope_kept
-        restore_locals(env, scope.scope_names, scope.scope_saved)
+        restore_scope(env, scope.scope_names, scope.scope_saved)
         drop_locals(env, scope.scope_fresh)
         scopes.pop
         nil
@@ -320,7 +346,7 @@ module Cybertrain
       end
 
       def enter_kept_scope(env, kept)
-        scope = BlockScope.new(kept.scope_names, INode::NO_NAMES, save_locals(env, kept.scope_names), true)
+        scope = BlockScope.new(kept.scope_names, INode::NO_NAMES, save_scope(env, kept.scope_names), true)
         scope.scope_values = kept.scope_values
         @stack.stack_scopes << scope
         fill(env, scope.scope_names, scope.scope_values)
@@ -337,7 +363,7 @@ module Cybertrain
           scope.scope_values = {} unless scope.scope_kept
           stash(env, scope.scope_names, scope.scope_values)
           stash(env, scope.scope_fresh, scope.scope_values)
-          restore_locals(env, scope.scope_names, scope.scope_saved)
+          restore_scope(env, scope.scope_names, scope.scope_saved)
           drop_locals(env, scope.scope_fresh)
           above << scope
         end
@@ -348,7 +374,7 @@ module Cybertrain
         i = above.size - 1
         while i >= 0
           scope = above[i]
-          scope.scope_saved = save_locals(env, scope.scope_names)
+          scope.scope_saved = save_scope(env, scope.scope_names)
           fill(env, scope.scope_names, scope.scope_values)
           fill(env, scope.scope_fresh, scope.scope_values)
           @stack.stack_scopes << scope

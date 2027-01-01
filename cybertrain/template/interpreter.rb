@@ -368,7 +368,7 @@ module Cybertrain
           buf
         elsif k == INode::K_INDEX then index(eval_expr(n.ia, env), eval_expr(n.ib, env), n)
         elsif k == INode::K_FLOAT then n.iflt
-        elsif k == INode::K_ARRAY then eval_array(n.ikids, env)
+        elsif k == INode::K_ARRAY then eval_array(n, env)
         elsif k == INode::K_HASH
           # while, not each_with_index: a block that captures n, env and
           # hash makes Spinel allocate a heap cell for each of them on every
@@ -590,7 +590,7 @@ module Cybertrain
         case r
         when Range then return range_cover?(r, l)
         when Regexp then return regex_matches?(r, l)
-        when Closure then return truthy?(call_closure(r, [l], r.lambda_node))
+        when Closure then return truthy?(call_closure(r, list_of(l), r.lambda_node))
         end
         l == r
       end
@@ -609,12 +609,14 @@ module Cybertrain
         saved = save_locals(env, names)
         fresh = fresh_locals(env, n.ipairs)
         depth = @tracks ? open_scope(names, fresh, saved) : -1
+        # A block whose locals are its parameters has nothing to do between turns.
+        turns = @tracks || !fresh.empty?
         case coll
         when Array
           i = 0
           while i < coll.size
             item = coll[i]
-            next_turn(env, fresh)
+            next_turn(env, fresh) if turns
             if patterns
               bind_turn(n, env, item, i)
             elsif n.iint == 1
@@ -637,34 +639,42 @@ module Cybertrain
 
             i += 1
           end
-        when Hash
-          i = 0
-          coll.each do |key, value|
-            next_turn(env, fresh)
-            if two && n.iint == 0 && !patterns
-              env[names[0]] = key
-              env[names[1]] = value
-            else
-              pair = []
-              pair << key
-              pair << value
-              if patterns
-                bind_turn(n, env, pair, i)
-              else
-                env[names[0]] = pair if one
-                env[names[1]] = i if two
-              end
-            end
-            exec_nodes(n.ikids, env)
-            break if @flow != 0 && left_loop?
-
-            i += 1
-          end
+        when Hash then exec_each_pair(n, env, coll, fresh)
         when nil then undefined(n, "each", "nil")
         else undefined(n, "each", type_name(coll))
         end
         end_block(env, depth, names, fresh, saved)
         @flow == 0 ? given : end_flow
+      end
+
+      # exec_each over a Hash. Apart from it, as what a block captures costs the
+      # method it is in an allocation each, whatever the collection is.
+      def exec_each_pair(n, env, coll, fresh)
+        names = n.inames
+        patterns = n.ib.ikind == INode::K_PARAMS
+        i = 0
+        coll.each do |key, value|
+          next_turn(env, fresh)
+          if names.size > 1 && n.iint == 0 && !patterns
+            env[names[0]] = key
+            env[names[1]] = value
+          else
+            pair = []
+            pair << key
+            pair << value
+            if patterns
+              bind_turn(n, env, pair, i)
+            else
+              env[names[0]] = pair unless names.empty?
+              env[names[1]] = i if names.size > 1
+            end
+          end
+          exec_nodes(n.ikids, env)
+          break if @flow != 0 && left_loop?
+
+          i += 1
+        end
+        nil
       end
 
       # One turn's arguments, for parameters that are not one or two names.
@@ -754,7 +764,7 @@ module Cybertrain
 
         return keyword_call(recv, n, env) unless n.ipairs.empty?
 
-        block = call_block_of(n, env)
+        block = n.ib.ikind == INode::K_NONE ? nil : call_block_of(n, env)
         v = call_method(recv, n.isym, n.istr, eval_args(n, env), @no_kwargs, block, env, n)
         @flow == 0 ? v : end_flow
       end
@@ -777,7 +787,8 @@ module Cybertrain
         fail_at(n, "'#{n.istr}' of #{type_name(recv)} takes no keywords")
       end
 
-      # The K_BLOCK of a call, else nil.
+      # The K_BLOCK of a call, else nil. Most calls have none: the two frequent
+      # ones ask that themselves.
       def call_block_of(n, env)
         blk = n.ib
         return nil if blk.ikind == INode::K_NONE
@@ -826,7 +837,8 @@ module Cybertrain
           key = n.ikids.empty? ? "__content" : "__content_#{to_s_value(eval_expr(n.ikids[0], env))}"
           return env[key]
         end
-        v = call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), call_block_of(n, env), n, env)
+        block = n.ib.ikind == INode::K_NONE ? nil : call_block_of(n, env)
+        v = call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), block, n, env)
         @flow == 0 ? v : end_flow
       end
 
@@ -853,17 +865,15 @@ module Cybertrain
       end
 
       # The items of an Array literal.
-      def eval_array(elems, env)
+      def eval_array(n, env)
+        return splat_list(n.ikids, env) if n.isplat
+
+        elems = n.ikids
         items = []
         i = 0
         while i < elems.size
-          elem = elems[i]
+          items << eval_expr(elems[i], env)
           i += 1
-          if elem.ikind == INode::K_SPLAT
-            add_splat(items, elem, env)
-          else
-            items << eval_expr(elem, env)
-          end
         end
         items
       end
@@ -873,6 +883,7 @@ module Cybertrain
       # args or kwargs.
       def eval_args(n, env)
         return @no_args if n.ikids.empty?
+        return splat_list(n.ikids, env) if n.isplat
 
         # while, not each: a block here was a Proc and its closure cells per
         # call, and this runs for nearly every call in a template.
@@ -880,31 +891,22 @@ module Cybertrain
         args = []
         i = 0
         while i < kids.size
-          kid = kids[i]
+          args << eval_expr(kids[i], env)
           i += 1
-          if kid.ikind == INode::K_SPLAT
-            add_splat(args, kid, env)
-          else
-            args << eval_expr(kid, env)
-          end
         end
         args
       end
 
       def eval_kwargs(n, env)
         return @no_kwargs if n.ipairs.empty?
+        return splat_kwargs(n, env) if n.isplat
 
         keys = n.ipairs
         values = n.ikids2
         kwargs = {}
         i = 0
         while i < keys.size
-          value = values[i]
-          if value.ikind == INode::K_DSPLAT
-            splat_keywords(kwargs, value, env)
-          else
-            kwargs[keys[i]] = eval_expr(value, env)
-          end
+          kwargs[keys[i]] = eval_expr(values[i], env)
           i += 1
         end
         kwargs

@@ -71,7 +71,7 @@ module Cybertrain
         case low
         when String
           fail_at(node, "cannot determine inclusion in beginless/endless ranges") if high.nil?
-          return array_method(range_items(r, node), :include?, "include?", [value], node)
+          return array_method(range_items(r, node), :include?, "include?", list_of(value), node)
         when nil
           case high
           when String then fail_at(node, "cannot determine inclusion in beginless/endless ranges")
@@ -118,13 +118,13 @@ module Cybertrain
         high = r.end
         case low
         when Integer
-          return array_method(range_items(r, node), :take, "first", [count], node) unless high.nil?
+          return array_method(range_items(r, node), :take, "first", list_of(count), node) unless high.nil?
 
           out = []
           count.times { |i| out << low + i }
           return out
         end
-        array_method(range_items(r, node), :take, "first", [count], node)
+        array_method(range_items(r, node), :take, "first", list_of(count), node)
       end
 
       # Every n-th of a Range, as an Array.
@@ -383,9 +383,7 @@ module Cybertrain
         case pattern
         when Regexp then return all ? s.gsub(pattern, text) : s.sub(pattern, text)
         end
-        list = []
-        list << pattern
-        what = string_arg(list, 0, node, name)
+        what = string_arg(list_of(pattern), 0, node, name)
         all ? s.gsub(what, text) : s.sub(what, text)
       end
 

@@ -74,6 +74,8 @@
 #   K_NUMBERED     `x.map.with_index(1) { }`: a K_CALL of `map` on x; ikids (the first number, none for 0), iint as
 #                  K_CALL, iflt (1.0 = `x.map.each { }`, which has no numbers)
 #   K_CONST        istr (the constant's name; console only, Parser constants: true)
+# isplat: whether a K_SPLAT or K_DSPLAT is among the ikids of a K_ARRAY, a K_NAME_ARRAY or a call, or the ikids2 of a
+# call: those that have none, most, are evaluated without a question per item.
 # iline is the template line for error messages (0 where none is needed).
 require "cybertrain/template/ast"
 
@@ -188,7 +190,7 @@ module Cybertrain
       NO_REGEX = Regexp.new("(?!)")
 
       attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
-                    :irx
+                    :irx, :isplat
 
       # The child slots start out pointing at the node itself so that they
       # are never nil (LEAF is built this way); Compile.node then points them
@@ -208,6 +210,7 @@ module Cybertrain
         @inames = NO_NAMES
         @ipairs = NO_NAMES
         @irx = NO_REGEX
+        @isplat = false
       end
 
       # A fresh, typed, empty Array<INode>.
@@ -226,8 +229,28 @@ module Cybertrain
         out
       end
 
+      # An item of a list of nodes, typed: Spinel does not know what is in an
+      # Array of objects, and a slot of INode one such value is stored in would
+      # be a boxed one in every node.
+      def self.inode_of(item)
+        case item
+        when INode then return item
+        end
+        INode::LEAF
+      end
+
+      # Names out of the AST, typed as those of INode are for the same reason.
+      # Frozen: the interpreter stores a value under a keyword's or a Hash
+      # literal's name on every evaluation (eval_kwargs, the K_HASH case of
+      # eval_expr), and a Hash copies an unfrozen String key.
+      def self.names_of(list)
+        out = Array.new(0) { "" }
+        list.each { |name| out << "#{name}".freeze }
+        out
+      end
+
       def self.flow(n)
-        t = unary(INode::K_FLOW, n, 0)
+        t = unary(INode::K_FLOW, inode_of(n), 0)
         one = INode.list
         one << n
         t.ikids = one
@@ -252,6 +275,11 @@ module Cybertrain
         end
       end
 
+      def self.splat?(nodes)
+        nodes.each { |n| return true if n.ikind == INode::K_SPLAT || n.ikind == INode::K_DSPLAT }
+        false
+      end
+
       def self.any_left?(nodes)
         nodes.each { |n| return true if left?(n) }
         false
@@ -272,15 +300,15 @@ module Cybertrain
 
       def self.printed(n)
         case n.ikind
-        when INode::K_STMT then return unary(INode::K_VALUE_OUT, n.ia, n.iline)
-        when INode::K_ASSIGN then return unary(INode::K_VALUE_OUT, n, 0)
+        when INode::K_STMT then return unary(INode::K_VALUE_OUT, inode_of(n.ia), n.iline)
+        when INode::K_ASSIGN then return unary(INode::K_VALUE_OUT, inode_of(n), 0)
         when INode::K_FLOW then return flow(printed(n.ia))
         when INode::K_BLOCK_CALL
-          return n.iint == 1 ? n : unary(INode::K_VALUE_OUT, n, n.iline)
+          return n.iint == 1 ? n : unary(INode::K_VALUE_OUT, inode_of(n), n.iline)
         when INode::K_IF, INode::K_UNLESS, INode::K_CASE then nil
         else return n
         end
-        t = unary(n.ikind, n.ia, n.iline)
+        t = unary(n.ikind, inode_of(n.ia), n.iline)
         t.ikids2 = printing(n.ikids2)
         if n.ikind == INode::K_CASE
           branches = INode.list
@@ -364,7 +392,7 @@ module Cybertrain
           t
         when EachNode
           t = unary(INode::K_EACH, convert_node(n.iter_expr), n.line)
-          t.inames = n.vars
+          t.inames = names_of(n.vars)
           t.ib = convert_params(n.vars, n.param_list)
           t.ikids = convert(n.body_nodes)
           t.ipairs = assigned_names(t.ikids, t.inames)
@@ -372,7 +400,7 @@ module Cybertrain
           t
         when BlockCallNode
           t = unary(INode::K_BLOCK_CALL, convert_node(n.call_expr), n.line)
-          t.inames = n.params
+          t.inames = names_of(n.params)
           t.ib = convert_params(n.params, n.param_list)
           t.ikids = printing(convert(n.body_nodes))
           t.ipairs = assigned_names(t.ikids, t.inames)
@@ -415,15 +443,16 @@ module Cybertrain
           t = node(n.index_of.empty? ? INode::K_ARRAY : INode::K_NAME_ARRAY, n.index_line)
           t.istr = n.index_of
           t.ikids = convert(n.items)
+          t.isplat = splat?(t.ikids)
           t
         when HashLit
           # What is stored in an empty one (`h[1] = x`) may have any key.
           plain = n.plain? && !n.key_names.empty?
           t = node(plain ? INode::K_HASH : INode::K_MIXED_HASH, n.line)
           t.ikids2 = convert_keys(n) unless n.plain?
-          t.ipairs = frozen_names(n.key_names)
+          t.ipairs = names_of(n.key_names)
           t.ikids = convert(n.value_nodes)
-          t.inames = n.key_texts
+          t.inames = names_of(n.key_texts)
           t
         when BinOp
           t = node(binary_kind(n.op), n.line)
@@ -482,7 +511,7 @@ module Cybertrain
         when DefinedNode then unary(INode::K_DEFINED, convert_node(n.defined_expr), 0)
         when LambdaNode
           t = node(INode::K_LAMBDA, n.line)
-          t.inames = n.params
+          t.inames = names_of(n.params)
           t.ib = convert_params(n.params, n.param_list)
           t.ic = convert_node(n.lambda_body)
           t.ipairs = assigned_in(t.ic, t.inames)
@@ -492,7 +521,7 @@ module Cybertrain
           t = node(INode::K_PASSED_CALL, n.line)
           t.istr = n.slot
           names = Array.new(0) { "" }
-          names << n.args_name
+          names << "#{n.args_name}"
           t.inames = names
           t
         else convert_flow(n)
@@ -652,7 +681,7 @@ module Cybertrain
         if kind == INode::K_ASSIGN || kind == INode::K_PARAM
           name = node.istr
           known = name.empty? || name.start_with?("@") || params.include?(name) || out.include?(name)
-          out << name unless known
+          out << "#{name}" unless known
         end
         collect_assigned_in(node.ia, params, out)
         return nil if kind == INode::K_EACH || kind == INode::K_BLOCK_CALL || kind == INode::K_FLOW
@@ -680,23 +709,6 @@ module Cybertrain
         return tracks_in?(node.ia) if kind == INode::K_FLOW
 
         tracks_in?(node.ia) || tracks_in?(node.ic) || tracks?(node.ikids) || tracks?(node.ikids2)
-      end
-
-      # Frozen copies of keyword or Hash-literal key names. The interpreter
-      # stores a value under each name on every evaluation (eval_kwargs, the
-      # K_HASH case of eval_expr), and a Hash copies an unfrozen String key:
-      # frozen, the name itself is the key.
-      def self.frozen_names(names)
-        return names if names.empty?
-
-        out = Array.new(0) { "" }
-        i = 0
-        while i < names.size
-          name = names[i].dup
-          out << name.freeze
-          i += 1
-        end
-        out
       end
 
       # The helpers that take an address, a Hash with the options of one
@@ -761,8 +773,9 @@ module Cybertrain
         r = n.recv
         t.ia = convert_node(r) unless r.nil?
         t.ikids = convert(n.args)
-        t.ipairs = frozen_names(n.kwarg_names)
+        t.ipairs = names_of(n.kwarg_names)
         t.ikids2 = convert(n.kwarg_values)
+        t.isplat = splat?(t.ikids) || splat?(t.ikids2)
         mark_addresses(n.name, t.ikids, t.ipairs, t.ikids2) if r.nil?
         t.iint = n.safe_nav || n.index_only ? 1 : 0
         t.ib = convert_block(b) unless b.nil?
@@ -797,6 +810,7 @@ module Cybertrain
         t.istr = from.name
         t.isym = from.name.to_sym
         t.ikids = convert(n.args)
+        t.isplat = splat?(t.ikids)
         t.ib = convert_block(b)
         t.iint = from.safe_nav ? 1 : 0
         t.iflt = 1.0 if n.name == "each"
@@ -806,7 +820,7 @@ module Cybertrain
       # The block of a call (slot layout at the top).
       def self.convert_block(b)
         t = node(INode::K_BLOCK, b.line)
-        t.inames = b.params
+        t.inames = names_of(b.params)
         t.ib = convert_params(b.params, b.param_list)
         if b.brace
           expr = convert_node(b.brace_expr)
@@ -827,7 +841,7 @@ module Cybertrain
         t.ikids = printing(body)
         t.ipairs = assigned_names(body, t.inames)
         last = body.size - 1
-        t.ic = last < 0 ? node(INode::K_NIL, 0) : body[last]
+        t.ic = last < 0 ? node(INode::K_NIL, 0) : inode_of(body[last])
         before = INode.list
         i = 0
         while i < last

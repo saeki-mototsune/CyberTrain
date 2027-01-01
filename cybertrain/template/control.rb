@@ -48,7 +48,7 @@ module Cybertrain
           nil
         elsif k == INode::K_MULTI
           value = eval_expr(n.ia, env)
-          bind_arguments(n, env, [value])
+          bind_arguments(n, env, list_of(value))
           value
         elsif k == INode::K_STORE then store_value(n, env)
         elsif k == INode::K_RESCUE then rescued_value(n, env)
@@ -126,7 +126,7 @@ module Cybertrain
         end
         i = 0
         while i < items.size
-          bind_arguments(n, env, [items[i]])
+          bind_arguments(n, env, list_of(items[i]))
           exec_nodes(n.ikids, env)
           return end_flow if @flow != 0 && left_loop?
 
@@ -195,15 +195,18 @@ module Cybertrain
         saved = save_locals(env, names)
         fresh = fresh_locals(env, block.ipairs)
         paired = !seconds.empty?
+        turns = @tracks || !fresh.empty?
         out = []
         depth = @tracks ? open_scope(names, fresh, saved) : -1
         begin
           i = 0
           while i < items.size
             item = items[i]
-            next_turn(env, fresh)
+            next_turn(env, fresh) if turns
             if paired
-              bind_arguments(block, env, [item, seconds[i]])
+              pair = list_of(item)
+              pair << seconds[i]
+              bind_arguments(block, env, pair)
             else
               bind_item(block, env, item)
             end
@@ -231,7 +234,7 @@ module Cybertrain
       def bind_item(block, env, item)
         names = block.inames
         if block.ib.ikind == INode::K_PARAMS
-          bind_arguments(block, env, [item])
+          bind_arguments(block, env, list_of(item))
         elsif names.size > 1
           case item
           when Array
