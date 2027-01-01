@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 4b6c5943563a3b82c39637823f54b655469cbbe19e34dd7613de6b64cfc1fd20
+source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
 ---
 # アップグレード
 
@@ -544,6 +544,12 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **同じ名前のクラスメソッドがモデルとコンサーンにあれば、Ruby と同じくモデルのものが使われます。** これまではコンサーンのものが置き換えていました。
 - `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
 
+名前とテーブル：
+
+<!-- list: points -->
+- モデルをモジュールの中に置けて、別の名前のテーブルも読めます（[モジュールの中のモデルとテーブル名](models.md#models-in-modules-and-table-names)）。
+- **gen は `test/fixtures` のディレクトリの中のフィクスチャも読みます。** これまでは読まずに通り過ぎていました。どのテーブルにも行き着かないファイルは拒否します。
+
 ### 0.6.1 から：ジョブの引数
 
 ジョブの `perform` は、Rails と同じく、レコードも含む自分の引数を受け取るようになりました（[ジョブクラス](background-and-operations.md#job-classes)）。Hash を 1 つ受け取る `perform(args)` もそのまま動きます。次の点を確かめてください：
@@ -556,6 +562,24 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **`cybertrain_jobs` の `payload` カラム** は Active Job の JSON です（`{"job_class":"ReportJob","arguments":[...]}`）。前のリリースがキューに入れた行も実行されます。その Hash は、String のキーのまま、1 つの引数になります。`Job.handle` の種類は今までどおりです。
 - ジョブクラスの中では、`arguments`、`provider_job_id`、`executions` と、クラスメソッドの `arguments_of` がフレームワークの名前になりました。
 - gen は、`perform` に名前のない `*`、ブロック、`(a, b)` があるジョブを拒否します。
+
+### 0.6.1 から：バリデーションとそのエラー
+
+<!-- list: points -->
+- **すべてのバリデーションが、行の書かれた順に実行されます。** Rails と同じです。これまでは `validates` のルールが先で、`validate` のメソッド、`validates_with`、独自のバリデータ、`validates_associated` はそのあとでした。エラーも新しい順に並ぶので、`full_messages.first` が別のものになることがあります。
+- **`errors.each` は、ブロックにエラーを一つ渡します。** 属性とメッセージの二つではありません。古い書き方は、テンプレートの中でも `cybertrain check` がエラーにします（`errors-each-pair`）：
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`、`map`、`select` もエラーを渡します。`errors.to_a` は `full_messages` と同じ、完全なメッセージの一覧です。
+- `errors.add` は、nil ではなくそのエラーを返します。
 
 ### 0.6.1 から：例外、フォームオブジェクト、マイグレーション
 
@@ -598,6 +622,7 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - `params` の `compact_blank` は、Rails と同じく JSON の本文の `false` も落とします。`require` と `expect` はこれまでどおり受け付けます。
 - アプリケーションが `lib/` で `Object`、`String`、`Hash` に同じ名前のメソッドを加えている場合は、フレームワークに対しても、そのメソッドが応えます。動きを変える意図がなければ削除してください。
 - `cybertrain spin run gen` を実行し、`gen/try.rb` をコミットしてください。アプリケーションが `try(:name)` を呼ぶと gen が書き出します。
+- `truncate_bytes` が切ったテキストの末尾には、Rails と同じく "…"（3 バイト）が付きます。複数のコードポイントからなる絵文字は途中で切れません。これまでどおり何も付けない場合は `omission: ""` と書いてください。該当する呼び出しは `cybertrain check` が示します（`truncate-bytes-omission`）。
 
 ### 0.6.1 から：ビュー
 
@@ -836,7 +861,7 @@ end
 6. Integer の端を持つ `where(x: a..b)` は範囲の条件です（以前は Range のテキストとの等値で、一致することはありませんでした）。Time と Date の端は `where_between` を使います。
 7. `Cybertrain::Cast.iso8601` は表示用の形です：これで SQL のテキストを組み立てていたコードは `Cast.sql_datetime` に替え、`Cast.binds` は Time を保存用の形でバインドします。
 8. `validates` の行の `allow_blank: true` は、Rails と同じく、その行の `presence` にも空の値を通させます（以前は `length` にだけ効きました）。
-9. すべてのモデルが持つようになったメソッドと同じ名前のカラム（`update_columns`、`destroy_dependents`、`run_custom_validations` など）は `<column>_column` として生成されます（[カラム名](models.md#column-names)）。
+9. すべてのモデルが持つようになったメソッドと同じ名前のカラム（`update_columns`、`destroy_dependents` など）は `<column>_column` として生成されます（[カラム名](models.md#column-names)）。
 10. `belongs_to` の読み出しは、外部キーが変わるまで読んだ親を覚えています（以前は呼ぶたびに読みました）：別のプロセスによる変更を見るには `reload` を呼んでください。
 
 ### 0.4 から：認証

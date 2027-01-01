@@ -18,4 +18,4 @@ ok   Ruby that only looks like a model's macro passes
 ok   jobs and mailers: a macro behind a statement, on a class line or below a crooked end is refused
 ok   helpers: public def is one, a heredoc's text is none, a def out of sight is refused
 ok   components and Current read the same lines
-20 tests, 129 assertions, 0 failures
+20 tests, 128 assertions, 0 failures

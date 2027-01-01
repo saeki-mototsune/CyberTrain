@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 4b6c5943563a3b82c39637823f54b655469cbbe19e34dd7613de6b64cfc1fd20
+source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
 ---
 # 升级
 
@@ -544,6 +544,12 @@ scope 与枚举：
 - **模型的类方法优先于 concern 中同名的类方法**，与 Ruby 相同。以前 concern 的会取代它。
 - `Cybertrain::Model` 的 `add_model_callback`、`transactional_model?` 和 `counter_cached?` 已移除。它们是内部方法。
 
+名字与表：
+
+<!-- list: points -->
+- 模型可以放在模块中，也可以读取其他名字的表（[模块中的模型与表名](models.md#models-in-modules-and-table-names)）。
+- **gen 会读取 `test/fixtures` 各目录中的夹具**，以前会跳过它们；其中对应不到任何表的文件会被拒绝。
+
 ### 从 0.6.1：作业的参数
 
 作业的 `perform` 现在接收它自己的参数，包括记录，与 Rails 一样（[作业类](background-and-operations.md#job-classes)）。接收一个 Hash 的 `perform(args)` 仍然可用。请检查以下几点：
@@ -556,6 +562,24 @@ scope 与枚举：
 - **`cybertrain_jobs` 的 `payload` 列**保存 Active Job 的 JSON（`{"job_class":"ReportJob","arguments":[...]}`）。之前的版本入队的行仍会运行：它们的 Hash 以 String 为键，就是那一个参数。`Job.handle` 的种类没有变化。
 - 在作业类中，`arguments`、`provider_job_id`、`executions` 以及类方法 `arguments_of` 现在是框架的名字。
 - 如果 `perform` 有没有名字的 `*`、块或 `(a, b)`，gen 会拒绝这个作业。
+
+### 从 0.6.1：校验及其错误
+
+<!-- list: points -->
+- **每个校验都按其所在行的顺序运行**，与 Rails 相同。以前先运行 `validates` 规则，然后才是 `validate` 方法、`validates_with`、自己的校验器和 `validates_associated`。错误也按新的顺序排列，所以 `full_messages.first` 可能是另一条。
+- **`errors.each` 给块一个错误**，而不是属性和消息。`cybertrain check` 会把旧写法报告为错误（`errors-each-pair`），模板中也是如此：
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`、`map` 和 `select` 给出的也是错误。`errors.to_a` 与 `full_messages` 一样，是完整的消息。
+- `errors.add` 返回该错误，而不是 nil。
 
 ### 从 0.6.1：异常、表单对象与迁移
 
@@ -598,6 +622,7 @@ scope 与枚举：
 - `params` 的 `compact_blank` 与 Rails 一样会去掉 JSON 正文中的 `false`。`require` 和 `expect` 仍然接受它。
 - 如果应用在 `lib/` 中给 `Object`、`String` 或 `Hash` 加了同名方法，应答的仍是应用自己的方法，对框架也是如此。除非有意不同，请删除它。
 - 运行 `cybertrain spin run gen` 并提交 `gen/try.rb`：应用一旦调用 `try(:name)`，gen 就会写出这个文件。
+- 被 `truncate_bytes` 截断的文本与 Rails 一样以 "…" 结尾（占其中 3 个字节），由多个码点组成的表情符号不会被切开。若要像以前那样不加标记，请写 `omission: ""`；`cybertrain check` 会指出这些调用（`truncate-bytes-omission`）。
 
 ### 从 0.6.1：视图
 
@@ -836,7 +861,7 @@ end
 6. Integer 端点的 `where(x: a..b)` 是范围条件（以前是与 Range 文本的相等比较，永远不会匹配）；Time 和 Date 边界使用 `where_between`。
 7. `Cybertrain::Cast.iso8601` 是显示格式：用它拼 SQL 文本的代码改用 `Cast.sql_datetime`，`Cast.binds` 以存储格式绑定 Time。
 8. `validates` 行上的 `allow_blank: true` 也让该行的 `presence` 放过空白值，与 Rails 相同（以前只作用于 `length`）。
-9. 与每个模型现在都有的方法同名的列（`update_columns`、`destroy_dependents`、`run_custom_validations` 等）会生成为 `<column>_column`（[列名](models.md#column-names)）。
+9. 与每个模型现在都有的方法同名的列（`update_columns`、`destroy_dependents` 等）会生成为 `<column>_column`（[列名](models.md#column-names)）。
 10. `belongs_to` 读取方法会记住读到的父记录，直到外键改变（以前每次调用都会重新读取）：要看到其他进程所做的修改，请调用 `reload`。
 
 ### 从 0.4：认证

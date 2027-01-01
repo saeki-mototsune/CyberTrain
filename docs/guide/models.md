@@ -87,6 +87,48 @@ Two things differ from Rails in a concern's `class_methods`: a method under
 `private` there can be called from outside, and `super` in a class method of
 the model does not reach the concern's.
 
+### Models in modules and table names
+
+A model may stand in a module or in another model, and read a table of another
+name, as in Rails:
+
+```ruby
+# app/models/account/import.rb: the table account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: the table feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- A class in a model has the model's name before its table (`account_imports`).
+  One in a module has not (`sources`), unless the module has a
+  `table_name_prefix`.
+- An association finds the class beside its own model first:
+  `has_many :imports` in `Account` is `Account::Import`. Write
+  `class_name: "::Import"` for the one outside.
+- A polymorphic type is the full name (`"Account::Import"`). Forms, routes and
+  DOM ids take `account_import`, partials `account/imports/_import`, and the
+  dictionaries `account/import`.
+- A table that no class reads has a model named after the table
+  (`audit_lines`: `AuditLine`).
+- gen needs the names before the program runs, so it refuses a `table_name` or
+  `table_name_prefix` that is not written out as a String or a Symbol, and
+  `table_name_suffix`. It also refuses two models of one table, and an abstract
+  class inside a model: give that one a module.
+
 ## Migrations
 
 A migration in `db/migrate/<version>_<name>.rb` is a `Cybertrain::Migration::Base`
@@ -1492,8 +1534,8 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` takes the names of methods, private ones too, or a block, and its
-lines run after the `validates` rules, in order. `if:` and `unless:` take a
+`validate` takes the names of methods, private ones too, or a block. Every
+validation runs where its line stands, `validates` and `validate` alike. `if:` and `unless:` take a
 Symbol, a lambda or an Array of both. A Symbol names a method of the model, a
 column, an association or a predicate: `published?` of a boolean column, or
 `title?` of another, true when the title is not blank. A boolean column has its
@@ -1503,9 +1545,21 @@ a lambda. gen refuses a name that nothing answers.
 `errors.add` takes the message, or a key of the dictionary:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` says that it is
 invalid, and `errors.add(:title, message: "is odd")` is a message of its own.
-`%{value}` in a `message:` is the attribute's value. Of Rails' other methods `errors.details`,
-`messages`, `added?`, `of_kind?`, `where`, `include?`, `delete`, `size`,
-`full_messages_for` and `to_hash` are not there.
+`%{value}` in a `message:` is the attribute's value.
+
+`errors.each` gives one error at a time, with its `attribute`, `type`, `options`,
+`message` and `full_message`. Rails' other methods are there too: `details`,
+`messages`, `where`, `added?`, `of_kind?`, `delete`, `full_messages_for`,
+`import`, `merge!` and the rest:
+
+```ruby
+article.errors.each { |error| puts "#{error.attribute}: #{error.message}" }
+article.errors.added?(:title, :too_short, count: 8)
+article.errors.details   # => { title: [{ error: :too_short, count: 8 }] }
+```
+
+A message keeps the language it was added in; Rails reads it again in the
+language of the moment.
 
 ### Custom validators
 
@@ -1551,14 +1605,9 @@ on `validate` lines, and `allow_nil:`, `allow_blank:` and `strict:` reach
 the validator's options.
 
 `validates_each` takes `allow_nil:`, `allow_blank:`, `on:`, `if:` and
-`unless:` and runs where it is declared, among the `validates` rules.
+`unless:`.
 `validates_associated` adds "is invalid" to the association when one of
 its records (every record of a `has_many`) is invalid.
-
-The order differs from Rails, which runs every validation in declaration
-order: here the `validates` rules and `validates_each` blocks run first,
-then the `validate` methods, `validates_with` classes, validator keys and
-`validates_associated` checks, each group in declaration order.
 
 ## Form objects
 

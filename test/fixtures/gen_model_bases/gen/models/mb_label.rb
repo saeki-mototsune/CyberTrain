@@ -440,9 +440,14 @@ class MbLabel < MbTagged
     end
   end
 
-  def run_custom_validations(context)
-    self.short_enough
-    self.counted
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "short_enough"
+      self.short_enough
+    when "counted"
+      self.counted
+    else super
+    end
     nil
   end
 

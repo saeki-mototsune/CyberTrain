@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
+source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
 ---
 # Associations et héritage
 
@@ -433,8 +433,7 @@ Comment.includes(:commentable).to_a  # one query per type found
   touche qu’eux (`:nullify` met les deux colonnes à NULL, qui doivent donc
   accepter NULL). `includes` précharge l’un ou l’autre côté.
 - Non disponible&nbsp;: `class_name:`, `primary_key:`, `counter_cache:`,
-  `touch:` ou un scope avec `polymorphic: true`, les noms de classe avec espace
-  de noms dans la colonne de type (`Admin::Post`) et une étiquette de fixture
+  `touch:` ou un scope avec `polymorphic: true`, et une étiquette de fixture
   pour le parent (`commentable: one (Post)`&nbsp;; remplissez les deux
   colonnes).
 
@@ -628,8 +627,8 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- Le modèle de la table est la classe nommée d'après la table (`users` ->
-  `User`) ; gen écrit chaque sous-classe et sa Relation dans le fichier
+- Le modèle de la table est la classe qui
+  [lit la table](models.md#models-in-modules-and-table-names) (`users` -> `User`) ; gen écrit chaque sous-classe et sa Relation dans le fichier
   `gen/models` du modèle de la table. La table a besoin d'une colonne
   chaîne nommée `type`, dans laquelle un nouvel enregistrement d'une
   sous-classe commence avec le nom de sa classe, de même qu’une ligne de

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: bd8d7db511118453ea8efc8ede068d4bd5566246d99483acfc0ce779fc04c80b
+source_sha256: e0b6cdc26e4ea3179236e7c08389d55fe2aae1424da00788392babbc65157d37
 ---
 # アプリをテストする
 
@@ -198,6 +198,7 @@ two:
 - 日時は UTC です。行が省いた `created_at` と `updated_at` は、各テストの前にその行を挿入した時点の時計の時刻になります。
 - モデルが `encrypts` するカラム（[暗号化されたカラム](models.md#encrypted-columns)）には、そのテキストを書きます（`secret: secret-plain`）。行はそれを `CYBERTRAIN_ENCRYPTION_KEY` で暗号化して保存し、フィクスチャを読み込むたびに新しい暗号文を作るので、レコードはテキストを読み、テーブルには `1:...` が入ります。起動と同じくテストにも鍵が要ります：鍵がなければ、読み込みはカラムと変数を名指しする `Cybertrain::Encryptor::Error` で失敗します。
 - `articles(:one)` はその行の `Article.find` を返します。未知のラベルは `Cybertrain::Test::FixtureNotFound` を発生させます。1 回の呼び出しで 1 つのラベルです。
+- モジュールの中のモデルのフィクスチャは、Rails と同じくディレクトリに置きます：`test/fixtures/account/imports.yml` を `account_imports(:one)` で読みます。`files`、`active_storage`、`action_text` のディレクトリは読みません。
 - フィクスチャは gen の実行時に検査されますが、そのエラーで止まるのはテストの実行だけです：`spin run gen` は先に進みます。スキャフォールドはマイグレーションより先にフィクスチャを書くので、`cybertrain db migrate`（先に gen を実行します）も止まりません。そして`cybertrain test` が `test/fixtures/<table>.yml:<行>: ...` を出して 1 で終わります。
 - Rails と同じく、親を指すフィクスチャがあると、その親は削除できません：`comments.yml` に `article: one` があると、スキャフォールドの「should destroy article」は外部キーで失敗します。`has_many :comments, dependent: :destroy` を宣言するか、子のフィクスチャを別の行に向けるか（`article: two`）、何からも参照されていない行を削除してください。
 - 提供しないもの：`fixtures :articles`（どのファイルも読み込まれます）、`articles(:one, :two)`、ポリモーフィックなラベル（`commentable: one (Article)`。`_id` と `_type` のカラムを書いてください）、`has_and_belongs_to_many` のラベル（`setup` で行を結んでください）、`primary_key:` のある `belongs_to` のラベル、アンカーとエイリアス。

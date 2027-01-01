@@ -75,6 +75,7 @@ ARGUMENTS = {
   "count_by" => "(:word)", "count_by_sql" => "(\"word\")", "sum_int_by" => "(:word, :number)",
   "sum_float_by" => "(:word, :ratio)", "pluck_int" => "(:number)", "pluck_str" => "(:word)", "pluck_float" => "(:ratio)",
   "page" => "(1)", "keyset_page" => "", "assign_attributes" => "(word: \"w\")", "decrement" => "(:number)",
+  "truncate" => "(1)", "truncate_words" => "(1)", "truncate_bytes" => "(3)", "to_query" => "(:q)",
   "toggle" => "(:flag)", "toggle!" => "(:flag)", "update" => "(word: \"w\")", "update_columns" => "(word: \"w\")",
   "update_attribute" => "(:word, \"w\")", "strftime" => "(\"%Y\")", "at" => "(0)", "is_a?" => "(String)",
   "respond_to?" => "(:x)", "in?" => "([1])", "include?" => "(Sample.first)", "member?" => "(Mark.new)", "exclude?" => "(Sample.first)", "==" => "(1)", "!=" => "(1)"
@@ -312,7 +313,7 @@ test "what a template reads from a record, and nothing from a relation" do
 end
 
 test "what a loop goes over" do
-  assert_equal %w[array hash], TRUTH["loops"].select { |_, loops| loops }.keys
+  assert_equal %w[array hash errors], TRUTH["loops"].select { |_, loops| loops }.keys
 end
 
 Cybertrain::Test.run!

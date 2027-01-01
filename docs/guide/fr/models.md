@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: a7b147a08a936bcd44d72107f60d58b446d2711d011d098bc0fee657f2432473
+source_sha256: fc3d53dac853a03953f8b987d6b9e5e8cdd686d1ae71bf1e0aa1b47df73128c0
 ---
 # Modèles et base de données
 
@@ -82,6 +82,49 @@ Sont toujours refusés&nbsp;:
 Deux choses diffèrent de Rails dans le `class_methods` d’un concern&nbsp;: une méthode
 placée sous `private` peut y être appelée de l’extérieur, et `super` dans une
 méthode de classe du modèle n’atteint pas celle du concern.
+
+### Modèles dans des modules et noms de tables
+
+Un modèle peut se trouver dans un module ou dans un autre modèle, et lire une
+table d’un autre nom, comme dans Rails&nbsp;:
+
+```ruby
+# app/models/account/import.rb: la table account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: la table feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- Une classe dans un modèle a le nom de ce modèle devant sa table
+  (`account_imports`). Une classe dans un module ne l’a pas (`sources`), sauf si
+  le module a un `table_name_prefix`.
+- Une association trouve d’abord la classe placée dans son propre modèle&nbsp;:
+  `has_many :imports` dans `Account` est `Account::Import`. Écrivez
+  `class_name: "::Import"` pour celle de l’extérieur.
+- Un type polymorphe est le nom complet (`"Account::Import"`). Les formulaires,
+  les routes et les ids du DOM prennent `account_import`, les partiels
+  `account/imports/_import` et les dictionnaires `account/import`.
+- Une table qu’aucune classe ne lit a un modèle nommé d’après elle
+  (`audit_lines`&nbsp;: `AuditLine`).
+- gen a besoin des noms avant que le programme ne tourne&nbsp;: il refuse donc un
+  `table_name` ou un `table_name_prefix` qui n’est pas écrit en toutes lettres,
+  en String ou en Symbol, ainsi que `table_name_suffix`. Il refuse aussi deux
+  modèles d’une même table, et une classe abstraite dans un modèle&nbsp;:
+  donnez-lui un module.
 
 ## Migrations
 
@@ -1482,8 +1525,8 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` prend des noms de méthodes, privées comprises, ou un bloc, et ses
-lignes s’exécutent après les règles `validates`, dans l’ordre. `if:` et `unless:`
+`validate` prend des noms de méthodes, privées comprises, ou un bloc. Chaque
+validation s’exécute là où se trouve sa ligne, `validates` comme `validate`. `if:` et `unless:`
 prennent un Symbol, une lambda ou un Array des deux. Un Symbol nomme une méthode
 du modèle, une colonne, une association ou un prédicat&nbsp;: `published?` pour une
 colonne booléenne, ou `title?` pour une autre, vrai quand le titre n’est pas vide.
@@ -1493,10 +1536,21 @@ validation le nomme, ou l’appelle dans un bloc ou une lambda. gen refuse un no
 `errors.add` prend le message, ou une clé du dictionnaire&nbsp;:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` dit que la
 valeur n’est pas valide, et `errors.add(:title, message: "is odd")` donne un
-message à vous. `%{value}` dans un `message:` est la valeur de l’attribut. Parmi
-les autres méthodes de Rails, `errors.details`, `messages`, `added?`,
-`of_kind?`, `where`, `include?`, `delete`, `size`, `full_messages_for` et
-`to_hash` n’existent pas.
+message à vous. `%{value}` dans un `message:` est la valeur de l’attribut.
+
+`errors.each` donne une erreur à la fois, avec ses `attribute`, `type`, `options`,
+`message` et `full_message`. Les autres méthodes de Rails sont là aussi&nbsp;:
+`details`, `messages`, `where`, `added?`, `of_kind?`, `delete`,
+`full_messages_for`, `import`, `merge!` et le reste&nbsp;:
+
+```ruby
+article.errors.each { |error| puts "#{error.attribute}: #{error.message}" }
+article.errors.added?(:title, :too_short, count: 8)
+article.errors.details   # => { title: [{ error: :too_short, count: 8 }] }
+```
+
+Un message garde la langue dans laquelle il a été ajouté&nbsp;; Rails le relit
+dans la langue du moment.
 
 ### Validateurs personnalisés
 
@@ -1544,16 +1598,10 @@ et `allow_nil:`, `allow_blank:` et `strict:` arrivent dans les options du
 validateur.
 
 `validates_each` prend `allow_nil:`, `allow_blank:`, `on:`, `if:` et
-`unless:` et s’exécute là où il est déclaré, parmi les règles `validates`.
+`unless:`.
 `validates_associated` ajoute «&nbsp;is
 invalid&nbsp;» à l’association quand l’un de ses enregistrements (chaque
 enregistrement d’un `has_many`) est invalide.
-
-L’ordre diffère de Rails, qui exécute toutes les validations dans l’ordre de
-déclaration&nbsp;: ici, les règles `validates` et les blocs `validates_each`
-passent d’abord, puis les méthodes `validate`, les classes `validates_with`,
-les clés de validateurs et les contrôles `validates_associated`, chaque
-groupe dans l’ordre de déclaration.
 
 ## Objets formulaire
 

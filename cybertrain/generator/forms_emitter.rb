@@ -485,9 +485,9 @@ module Cybertrain
         src << attributes_of(form, forms)
         src << read_methods(form, forms)
         src << conditions(info)
-        src << ModelsEmitter.emit_custom_validations(ModelValidation.last_of_each(info.custom_validations),
-                                                     Array.new(0) { "" }, ModelValidation.no_plans,
-                                                     Array.new(0) { "" }, inherits)
+        src << ModelsEmitter.emit_own_rules(ModelValidation.last_of_each(info.custom_validations),
+                                            Array.new(0) { "" }, ModelValidation.no_plans, SecurePasswordInfo.none,
+                                            inherits ? form.name : "")
         src << rule_methods(form, forms)
         src << ModelCallbackEmitter.methods(Cybertrain::Schema::Table.new(""), info.callback_source,
                                             Array.new(0) { ModelCallbackSource.new })

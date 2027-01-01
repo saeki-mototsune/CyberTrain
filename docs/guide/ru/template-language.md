@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: dcdb146831f6aa3b4dd289f6317725d05977b0bf2768be7f1cb6d2cf7b671bf8
+source_sha256: 69f574811e20621f0651cdb01be2b3fb7258324f0dc8ac5a42bd98fdaa85eae9
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -232,7 +232,8 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (Array из Array) `zip(other)`, а также методы с блоком из раздела [Блоки](#blocks) | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (пары `[key, value]`), а также `h[key]` и методы с блоком из раздела [Блоки](#blocks) | `flash.key?(:notice)` |
-| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, а также `errors[:attr]` | `post.errors.full_messages.join(', ')` |
+| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`, а также `errors[:attr]` и методы с блоком из раздела [Блоки](#blocks) | `post.errors.full_messages.join(', ')` |
+| `Error` (одна из `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, а также `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
@@ -285,7 +286,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `h`, `escape` | `h(text)` | экранирует; `SafeString` проходит без экранирования |
 | `raw` | `raw(text)` | оборачивает текст в `SafeString` (выводится без экранирования) |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`; `pluralize(2, "mouse")` → `"2 mice"` (английские правила словоизменения Rails по умолчанию, через `Cybertrain::Inflector`, только на английской странице: в другой локали слово остаётся как есть; правила, определённые приложением, не поддерживаются); явный третий аргумент всегда побеждает |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`; считает символы. Для ограничения в байтах в коде на Ruby есть `String#truncate_bytes(limit, omission: "")`: не больше `limit` байт, символ UTF-8 не разрезается пополам (без `omission` ничего не добавляется; Rails добавляет "…" и не разрывает графемные кластеры) |
+| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`; считает символы. Для ограничения в байтах в коде на Ruby есть `String#truncate_bytes(limit)`: не больше `limit` байт вместе с "…" в конце обрезанного текста, символ не разрезается пополам (`omission: ""` — без знака) |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | список разрешённого Rails (`b`, `i`, `a`, `p`, `ul`, `img` ... с `href`, `src`, `class`, `title` ...): прочие теги убираются с сохранением текста, `script`, `style`, `iframe` и подобные — вместе с содержимым, комментарии тоже; `href`/`src` остаются только для `http`, `https`, `mailto`, `tel`, `ftp` или относительного URL, прочитанного после раскодирования ссылок на символы (`java&#x09;script:` убирается); незакрытые теги закрываются |
 | `strip_tags`, `strip_links` | `strip_tags(html)`, `strip_links(html)` | текст без тегов (и без элементов `script` и `form`); HTML без тегов `<a>` |
 | `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`, текст сначала проходит sanitize (`sanitize: false` выводит его как есть, как Rails); остальные ключевые слова — атрибуты обёртки |

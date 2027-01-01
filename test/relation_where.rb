@@ -495,4 +495,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- its Event keeps the generated shape, whose callbacks and validations are found by model_name, the class's own name; test/query_extras.rb defines Event too (D143)
+# cybertrain-test: bundle fixtures_a -- other tests define classes of the same names (D143)

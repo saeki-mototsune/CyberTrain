@@ -568,8 +568,12 @@ class MrCount < ApplicationRecord
     end
   end
 
-  def run_custom_validations(context)
-    self.validate_l28__mr_count if context == :added
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "validate_l28__mr_count"
+      self.validate_l28__mr_count if context == :added
+    else super
+    end
     nil
   end
 

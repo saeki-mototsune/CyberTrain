@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: aaed28766af9bdfd0882a8cbebc683754ba812cccdeee637dc079678c4417e36
+source_sha256: a3971beff5e9ccadb6116abb455e0466481b3ca5577dde95f60c46caa8ed26c2
 ---
 # 从 Rails 迁移
 
@@ -278,7 +278,12 @@ moderator = Current.user.try(:moderator?)
 - 数组、哈希、范围以及其他 Enumerable：`many?`、`exclude?`、`index_by`、`index_with`、`compact_blank`、`without`、`excluding`、`including`、`sole`、`in_groups_of`，从 `second` 到 `fifth`，以及 `second_to_last` 和 `third_to_last`。`compact_blank!` 属于数组和哈希，字符串也有 `exclude?`。
 - `try(:name)` 按名称调用方法，而编译后的程序无法对任意名称这样做。gen 读取 `app/`、`lib/`、`config/`、`db/` 和 `test/` 中的调用，把它们的对照表写入 `gen/try.rb`。因此 `try(field)` 只对某个 `try(:name)` 写出过的名称有效，其他名称会抛出 `ArgumentError`。对带有 splat、关键字参数，或在名称之外还带块的 `try`，gen 会指出所在的行；只有块的 `try { |user| user.name }` 可以使用。
 - 尚未保存的记录的 `id` 是 0 而不是 nil，而 0 不算空：`article.id.present?` 总是 true。请改问 `article.persisted?`。所有带 `null: false` 的整数列都是如此；`cybertrain check` 会对此给出警告（`integer-never-blank`）。
-- 没有 `squish`、`titleize`、`megabytes` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
+- 字符串：`squish`、`truncate`、`truncate_words`、`truncate_bytes`、`humanize`、`titleize`、`parameterize`、`pluralize`、`singularize`、`camelize`、`underscore`、`dasherize`、`demodulize`、`tableize`、`classify`、`inquiry`、`starts_with?`、`ends_with?`、`strip_heredoc`、`upcase_first` 和 `downcase_first`。词形变化采用 Rails 默认的英语规则，不认识应用用 `inflect.irregular` 添加的单词。
+- 数字：从 `kilobytes` 到 `petabytes`、`ordinalize`，以及 `to_fs`（`:delimited`、`:rounded`、`:currency`、`:percentage`、`:human` 或 `:human_size`，不接受数字辅助方法的选项）。
+- 哈希：`symbolize_keys`、`stringify_keys`、`deep_symbolize_keys`、`deep_stringify_keys`、`deep_transform_keys`、`deep_transform_values`、`deep_merge`、`reverse_merge`、`with_defaults`、`assert_valid_keys` 和 `to_query`。数组有 `to_sentence`（使用当前语言环境的连接词）和 `in_groups`，任何值都有 `deep_dup`。
+- 没有 `symbolize_keys!`、`stringify_keys!` 及其 deep 形式：编译后的哈希会保持键的类。请写 `options = options.symbolize_keys`。
+- Time 和 Date：`to_fs(:short)` 及其他格式名。记录的 UTC 时间按 `Time.zone` 书写，`:db` 按 UTC 书写。应用可用 `Time::DATE_FORMATS[:clock] = "%H:%M"` 添加格式，但不接受 lambda。
+- 没有 `with_indifferent_access`、`past?`、`all_day` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
 
 ## 移植代码
 
@@ -306,7 +311,7 @@ end
 <!-- list: points -->
 - 路由：把 `config/routes.rb` 和 `config/routes/` 原样复制过来。gen 画出与 Rails 相同的路径、辅助方法和次序，并指出它不接受的行：`mount`、Rack 应用、Devise 的调用、读取周围变量的 lambda（[路由](requests.md#routing)）。约束的类还要在 `config/app.rb` 中 require。
 - 控制器：类的声明行、`def new` 和回调都保持不变，包括它们的块、lambda 和条件；块不能读取周围的局部变量（[回调](requests.md#callbacks)）。concern 放在 `app/controllers/concerns` 中，在构建时展开（[Concern](requests.md#concerns-and-helper_method)）。
-- 模型：`ApplicationRecord`、校验、作用域、枚举、回调、属性和 concern 都保持原样；对少数不接受的形式，gen 会指出所在的行（[模型文件](models.md#the-models-file)）。其中有 `default_scope`，以及使用自定义类型的 `attribute`。关联连同其作用域和选项也保持原样，包括 `has_and_belongs_to_many`（[与 Rails 的不同](associations.md#differences-from-rails)）。自己的校验器放在 `app/validators`，在内置规则之后运行。针对关联或方法的规则与 Rails 一样读取它；针对没有任何东西回应的名字的规则会让 gen 停下。`where`、`order`、`merge`、查找方法和分批方法保持原来的写法，只有少数形式例外（[会抛出异常的写法](models.md#forms-that-raise)）。`pluck`、`sum`、`maximum`、`group` 和 `having` 也是如此（[聚合](models.md#aggregates)），还有 `map`、`group_by` 等列表的方法（[把记录当作列表](models.md#the-records-as-a-list)）。relation 不保存记录，所以要读两次的 `to_a` 请存入变量；`page` 会收窄它的 relation，请最后调用。`has_secure_password` 和 `generates_token_for` 保持原样（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
+- 模型：`ApplicationRecord`、校验、作用域、枚举、回调、属性和 concern 都保持原样；对少数不接受的形式，gen 会指出所在的行（[模型文件](models.md#the-models-file)）。其中有 `default_scope`，以及使用自定义类型的 `attribute`。模块中的模型保留其名字、表和夹具（[模块中的模型与表名](models.md#models-in-modules-and-table-names)）。关联连同其作用域和选项也保持原样，包括 `has_and_belongs_to_many`（[与 Rails 的不同](associations.md#differences-from-rails)）。自己的校验器放在 `app/validators`。针对关联或方法的规则与 Rails 一样读取它；针对没有任何东西回应的名字的规则会让 gen 停下。`where`、`order`、`merge`、查找方法和分批方法保持原来的写法，只有少数形式例外（[会抛出异常的写法](models.md#forms-that-raise)）。`pluck`、`sum`、`maximum`、`group` 和 `having` 也是如此（[聚合](models.md#aggregates)），还有 `map`、`group_by` 等列表的方法（[把记录当作列表](models.md#the-records-as-a-list)）。relation 不保存记录，所以要读两次的 `to_a` 请存入变量；`page` 会收窄它的 relation，请最后调用。`has_secure_password` 和 `generates_token_for` 保持原样（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 - 异常：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` 等保持原样（[异常](models.md#exceptions)）。对在这里不会被抛出的异常，gen 会指出所在的行。
 - 表单对象：带有 `include ActiveModel::Model` 的类在 `app/forms` 或 `app/models` 中保持原样；放在别处的请移到那里（[表单对象](models.md#form-objects)）。
 - 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如 uuid 列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。

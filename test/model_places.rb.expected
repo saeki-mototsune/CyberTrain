@@ -1,0 +1,9 @@
+ok   a model in another one has its table, its name and its own rows
+ok   an association finds the class in its own model first, and `::` the one outside
+ok   table_name, with a String, a Symbol and a module's prefix
+ok   a table without a class keeps the name of the table
+ok   a polymorphic type is the full name
+ok   single table inheritance in a module
+ok   an abstract class in a module gives its models what it declares
+ok   partials, DOM ids, links and forms take Rails' names
+8 tests, 42 assertions, 0 failures

@@ -44,7 +44,7 @@ module Cybertrain
           [/\AActive(Record|Model)::Type::(#{TYPES.join("|")})\z/, "models.type_cast"],
           [/\AActive(Record|Model)::Type\b/, "models.reflection"],
           [/\AActive(Model|Record)::Validations::\w+Validator\z/, "models.validator_class"],
-          [/\AActiveModel::(Each)?Validator\z/, nil],
+          [/\AActiveModel::((Each)?Validator|Errors?)\z/, nil],
           [/\AActiveModel::(Model|API|Attribute\w*|Validations|Naming|Conversion|Dirty|Seriali\w+s?|Callbacks|
                               Translation|SecurePassword|ForbiddenAttributesProtection)\b(?<!Serializer)/x, nil],
           [/\AActiveModel::Serializer\b/, "models.gem_class"],

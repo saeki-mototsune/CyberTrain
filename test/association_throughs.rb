@@ -13,7 +13,7 @@ require_relative "support/schema_tables"
 # (test/fixtures/gen_association_scopes), but for what a test says otherwise.
 # SQLite is FFI, so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- it loads gen_association_scopes, whose classes other tests define too (D143)
+# cybertrain-test: bundle fixtures_e -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_association_scopes/db/schema"
 require_relative "fixtures/gen_association_scopes/app/models/application_record"
 require_relative "fixtures/gen_association_scopes/gen/models/comment"

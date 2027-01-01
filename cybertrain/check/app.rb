@@ -97,7 +97,9 @@ module Cybertrain
         fact(:schema, "db/schema.rb") do
           Schema.reset!
           load_data("db/schema.rb")
-          Schema.current
+          found = Schema.current
+          Gen::ModelPlaces.name_tables(found, Gen::ModelPlaces.scan_dir("./app/models")) unless found.nil?
+          found
         end
       end
 

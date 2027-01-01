@@ -643,10 +643,20 @@ module Cybertrain
         @validated_reads = Array.new(0) { "" }
         @association_scopes = ModelValidation.no_scopes
         @listed = false
+        @hidden_models = Array.new(0) { "" }
       end
 
       # Whether a has_many leads to this model or to an STI subclass of it:
       # its Relation then takes records given to the owner.
+      # The names of other models (Export) that are, in the body of this one,
+      # classes of its own (Account::Export).
+      def hidden_models = @hidden_models
+
+      def assign_hidden_models(names)
+        @hidden_models = names
+        nil
+      end
+
       def listed? = @listed
 
       def listed!
@@ -846,7 +856,7 @@ module Cybertrain
       def self.validate_all(definition, infos, places)
         out = Array.new(0) { ValidatedModel.placeholder }
         ModelNaming.modelled_tables(definition).each do |table|
-          model = ModelNaming.model_class_name(table.name)
+          model = ModelNaming.class_of(table)
           validated = validate_table(table, definition, view_methods_for(model, infos),
                                      scopes_for(model, infos), infos, places)
           validated.assign_sti_subclasses(sti_subclasses_of(validated, definition, infos, places))
@@ -858,7 +868,25 @@ module Cybertrain
           link_counters(validated, out)
           give_association_scopes(validated, out, infos)
         end
+        hide_models(out)
         out
+      end
+
+      # Gives each model the hidden_models of it.
+      def self.hide_models(all)
+        names = Array.new(0) { "" }
+        all.each do |validated|
+          names << validated.model
+          validated.sti_subclasses.each { |sub| names << sub.name }
+        end
+        tops = names.map { |name| name.split("::").first.to_s }
+        all.each do |validated|
+          head = "#{validated.model}::"
+          inner = names.select { |name| name.start_with?(head) }.map { |name| name.delete_prefix(head) }
+          own = inner.map { |name| name.split("::").first.to_s }
+          validated.assign_hidden_models(own.select { |name| tops.include?(name) }.uniq)
+        end
+        nil
       end
 
       # Finds the counter_cache columns that a DELETE or UPDATE of a
@@ -1108,7 +1136,7 @@ module Cybertrain
         out = StiSubclass.none
         table = validated.source_table
         tables = Array.new(0) { "" }
-        ModelNaming.modelled_tables(definition).each { |t| tables << ModelNaming.model_class_name(t.name) }
+        ModelNaming.modelled_tables(definition).each { |t| tables << ModelNaming.class_of(t) }
         parents = [validated.model]
         while !parents.empty?
           parent = parents.shift
@@ -1701,7 +1729,7 @@ module Cybertrain
         check_scope_names(table, scopes)
         plans = association_plans(table, definition, infos, places)
         check_association_ivars(table, plans, places)
-        model = ModelNaming.model_class_name(table.name)
+        model = ModelNaming.class_of(table)
         own_scopes = scopes
         scopes = no_scopes
         own_scopes.each { |sc| scopes << sc }
@@ -2334,7 +2362,7 @@ module Cybertrain
       # `validate` line must be a method the model has -- a `def` in its
       # file, or one gen or the framework writes -- or this raises
       # ModelScan::Error with the file and line, rather than the generated
-      # validation_condition? / run_custom_validations failing to compile.
+      # validation_condition? / run_own_rule__rule failing to compile.
       def self.check_validation_methods(model, info, plans, validated, infos)
         known = known_methods(info, validated)
         hidden = hidden_methods?(info)
@@ -2388,7 +2416,7 @@ module Cybertrain
             next if hidden || generated_method?(name, validated)
 
             raise ModelScan::Error, "#{info.place(v.line, v.name)}: #{what} names no method of #{model}: " \
-                                    "define it in #{written_in(info.place(v.line, v.name), info, infos)} (the generated run_custom_validations calls it)"
+                                    "define it in #{written_in(info.place(v.line, v.name), info, infos)} (the generated run_own_rule__rule calls it)"
           end
         end
         nil
@@ -2470,7 +2498,7 @@ module Cybertrain
         got = ModelNaming.reader_type(column)
         return nil if Ident.type_fits?(want, got)
 
-        model = ModelNaming.model_class_name(table.name)
+        model = ModelNaming.class_of(table)
         method = Ident.framework_method(column.name)
         raise ArgumentError, "#{places.at(table.name, column.name)}table #{table.name}: column #{column.name.inspect} is " \
                              "#{column.type}, so model #{model}'s reader #{column.name} would answer #{got}, but the " \
@@ -2603,7 +2631,7 @@ module Cybertrain
         assoc_names = Array.new(0) { "" }
         plans = no_plans
         throughs = Array.new(0) { AssociationInfo.new("", :has_many, "", "", "", :none, false, false, 0) }
-        associations_for(ModelNaming.model_class_name(table.name), infos).each do |a|
+        associations_for(ModelNaming.class_of(table), infos).each do |a|
           if a.through_name != ""
             if owned?(a.name, taken, assoc_names)
               raise ModelScan::Error, "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: the reader #{a.name} is taken (a " \
@@ -2638,7 +2666,7 @@ module Cybertrain
           notes = Array.new(0) { "" }
           notes << association_note("belongs_to " + col, plain, name) if name != plain
           notes << ModelNaming.shadow_note("belongs_to reader", name) if Ident.shadowing_column?(name)
-          plan = AssociationPlan.new(:belongs_to, name, ModelNaming.model_class_name(fk.to_table), fk.to_table,
+          plan = AssociationPlan.new(:belongs_to, name, ModelNaming.class_of_name(definition, fk.to_table), fk.to_table,
                                      col, column.null,
                                      column.type == :integer, :none, true, false, "", false, notes)
           plan.set_fk_text(column.type == :string || column.type == :text)
@@ -2673,7 +2701,7 @@ module Cybertrain
             notes = Array.new(0) { "" }
             notes << association_note("has_many #{other.name}", plain, name) if name != plain
             notes << ModelNaming.shadow_note("has_many reader", name) if Ident.shadowing_column?(name)
-            plans << AssociationPlan.new(:has_many, name, ModelNaming.model_class_name(other.name), other.name,
+            plans << AssociationPlan.new(:has_many, name, ModelNaming.class_of(other), other.name,
                                          fk.column, false,
                                          true, :none, true, false, "", false, notes)
           end
@@ -2696,7 +2724,7 @@ module Cybertrain
       # says how to read it.
       def self.through_plan(definition, infos, places, table, a, direct, seen)
         at = "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: "
-        model = ModelNaming.model_class_name(table.name)
+        model = ModelNaming.class_of(table)
         way = seen + ["#{model}##{a.name}"]
         if seen.include?(way.last)
           raise ModelScan::Error, at + "it goes through itself (#{way.join(", ")}); name another association in " \
@@ -2736,15 +2764,15 @@ module Cybertrain
             raise ModelScan::Error, at + "the source #{via.model}##{source.name} is a polymorphic association; name the " \
                                          "model to read with source_type:"
           end
-          target = table_for_model(definition, a.source_type)
+          target = table_for_model(definition, a.source_type.delete_prefix("::"))
           raise ModelScan::Error, at + "source_type: #{a.source_type} is not a model" if target.nil?
 
-          target_model = a.source_type
+          target_model = ModelNaming.class_of(target)
           target_table = target.name
         elsif a.source_type != ""
           raise ModelScan::Error, at + "source_type: the source #{via.model}##{source.name} is not polymorphic; remove it"
         end
-        if a.class_name != "" && a.class_name != target_model
+        if a.class_name != "" && declared_class(a, model, definition) != target_model
           raise ModelScan::Error, at + "class_name: the source #{via.model}##{source.name} is a #{target_model}; " \
                                        "remove class_name: or set source:"
         end
@@ -2788,13 +2816,13 @@ module Cybertrain
       # needs no model; its rows are written without one.
       def self.habtm_plan(table, definition, a, taken, assoc_names)
         at = "#{a.file}:#{a.line}: has_and_belongs_to_many :#{a.name}: "
-        model = ModelNaming.model_class_name(table.name)
+        model = ModelNaming.class_of(table)
         if owned?(a.name, taken, assoc_names)
           raise ModelScan::Error, at + "the reader #{a.name} is taken (a column, another association, a " \
                                        "Cybertrain::Model method or a Ruby keyword); rename the association and set " \
                                        "class_name:"
         end
-        target_model = declared_class(a)
+        target_model = declared_class(a, model, definition)
         target = table_for_model(definition, target_model)
         if target.nil?
           hint = a.class_name == "" ? "; set class_name:" : ""
@@ -2868,7 +2896,7 @@ module Cybertrain
       def self.association_named(definition, infos, places, table, names, direct, way)
         names.each do |name|
           direct.each { |plan| return [plan] if plan.name == name }
-          associations_for(ModelNaming.model_class_name(table.name), infos).each do |a|
+          associations_for(ModelNaming.class_of(table), infos).each do |a|
             next unless a.through_name != "" && a.name == name
 
             return [through_plan(definition, infos, places, table, a, direct, way)]
@@ -2936,28 +2964,33 @@ module Cybertrain
 
       # The table whose generated model is `class_name`, or nil.
       def self.table_for_model(definition, class_name)
-        definition.tables.each { |t| return t if !t.without_id? && ModelNaming.model_class_name(t.name) == class_name }
+        definition.tables.each { |t| return t if !t.without_id? && ModelNaming.class_of(t) == class_name }
         nil
       end
 
-      # The model a declaration names: its class_name, else has_many
-      # `comments` -> Comment, has_one / belongs_to `author` -> Author.
-      def self.declared_class(a)
-        return a.class_name if a.class_name != ""
-
-        many = a.kind == :has_many || a.kind == :has_and_belongs_to_many
-        many ? ModelNaming.model_class_name(a.name) : Inflector.camelize(a.name)
+      # The model a declaration of `owner` names: its class_name, else has_many
+      # `comments` -> Comment, has_one / belongs_to `author` -> Author; looked
+      # up as Rails' compute_type does, in the owner, then in the modules and
+      # classes around it: Account's `has_many :imports` is Account::Import
+      # when there is one, else Import.
+      def self.declared_class(a, owner, definition)
+        name = a.class_name
+        if name == ""
+          many = a.kind == :has_many || a.kind == :has_and_belongs_to_many
+          name = many ? ModelNaming.model_class_name(a.name) : Inflector.camelize(a.name)
+        end
+        ModelNaming.class_seen_from(definition, owner, name)
       end
 
       # The foreign key column a declaration uses: its foreign_key, else
       # belongs_to `author` -> author_id (on this table), has_many / has_one
       # -> that of the association `inverse_of:` names, or `<singular of
       # this table>_id` (on the children's table).
-      def self.declared_key(a, table, infos)
+      def self.declared_key(a, table, infos, definition)
         return a.foreign_key if a.foreign_key != ""
         return a.as_name + "_id" if a.as_name != ""
         if a.kind != :belongs_to && a.inverse_use == :named
-          associations_for(declared_class(a), infos).each do |back|
+          associations_for(declared_class(a, ModelNaming.class_of(table), definition), infos).each do |back|
             return back.foreign_key if back.name == a.inverse_of && back.foreign_key != ""
           end
           return a.inverse_of + "_id"
@@ -2970,11 +3003,12 @@ module Cybertrain
       # `child`: `<has_many name>_count` on the parent, from the parent's
       # declared has_many over the same foreign key, else `<child table>_count`
       # (posts.comments_count).
-      def self.counter_column(child, fk, parent, infos)
-        associations_for(ModelNaming.model_class_name(parent.name), infos).each do |h|
+      def self.counter_column(child, fk, parent, infos, definition)
+        owner = ModelNaming.class_of(parent)
+        associations_for(owner, infos).each do |h|
           next unless h.kind == :has_many && h.through_name == "" && !h.scoped__assoc? &&
-            declared_class(h) == ModelNaming.model_class_name(child.name)
-          return h.name + "_count" if declared_key(h, parent, infos) == fk
+            declared_class(h, owner, definition) == ModelNaming.class_of(child)
+          return h.name + "_count" if declared_key(h, parent, infos, definition) == fk
         end
         child.name + "_count"
       end
@@ -2988,13 +3022,13 @@ module Cybertrain
         return polymorphic_plan(table, definition, infos, a, taken, assoc_names) if a.polymorphic
 
         at = "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: "
-        cls = declared_class(a)
+        cls = declared_class(a, ModelNaming.class_of(table), definition)
         target = table_for_model(definition, cls)
         if target.nil?
           raise ModelScan::Error, at + "#{cls} is not a model (no table of db/schema.rb generates it); set class_name:"
         end
 
-        fk = declared_key(a, table, infos)
+        fk = declared_key(a, table, infos, definition)
         owner = a.kind == :belongs_to ? table : target
         column = owner.column(fk)
         if column.nil?
@@ -3017,7 +3051,7 @@ module Cybertrain
 
         counter = ""
         if a.counter_cache
-          counter = counter_column(table, fk, target, infos)
+          counter = counter_column(table, fk, target, infos, definition)
           counted = target.column(counter)
           if counted.nil? || counted.type != :integer
             raise ModelScan::Error, at + "counter_cache: needs the integer column #{target.name}.#{counter}"
@@ -3044,7 +3078,7 @@ module Cybertrain
         if a.dependent == :nullify && type_column.null == false
           raise ModelScan::Error, at + "dependent: :nullify needs #{target.name}.#{type_column.name} to be nullable"
         end
-        plan.polymorphic!(type_column.name, type_column.null, ModelNaming.model_class_name(table.name),
+        plan.polymorphic!(type_column.name, type_column.null, ModelNaming.class_of(table),
                           Array.new(0) { "" }, Array.new(0) { "" })
         plan
       end
@@ -3093,7 +3127,7 @@ module Cybertrain
       # declaration that no model answers stops the generator.
       def self.polymorphic_plan(table, definition, infos, a, taken, assoc_names)
         at = "#{a.file}:#{a.line}: belongs_to :#{a.name}: "
-        key = declared_key(a, table, infos)
+        key = declared_key(a, table, infos, definition)
         id_column = table.column(key)
         raise ModelScan::Error, at + "no column #{table.name}.#{key} for its key " \
                                      "(t.references :#{a.name}, polymorphic: true creates it)" if id_column.nil?
@@ -3103,7 +3137,7 @@ module Cybertrain
           raise ModelScan::Error, at + "the reader #{a.name} is taken (a column, another association, a " \
                                        "Cybertrain::Model method or a Ruby keyword); rename the association"
         end
-        model = ModelNaming.model_class_name(table.name)
+        model = ModelNaming.class_of(table)
         targets = Array.new(0) { "" }
         target_tables = Array.new(0) { "" }
         # delegated_type (D164): the models its types: lists.
@@ -3123,7 +3157,8 @@ module Cybertrain
           next if parent.nil?
 
           info.associations.each do |h|
-            next unless h.kind != :belongs_to && h.as_name == a.name && declared_class(h) == model
+            next unless h.kind != :belongs_to && h.as_name == a.name &&
+              declared_class(h, info.class_name, definition) == model
             next if targets.include?(info.class_name)
 
             targets << info.class_name
@@ -3196,16 +3231,17 @@ module Cybertrain
       # model's own file.
       def self.counter_columns_on(table, definition, infos)
         out = Array.new(0) { "" }
-        model = ModelNaming.model_class_name(table.name)
+        model = ModelNaming.class_of(table)
         infos.each do |info|
           info.associations.each do |a|
-            next unless a.kind == :belongs_to && a.counter_cache && declared_class(a) == model
+            next unless a.kind == :belongs_to && a.counter_cache &&
+              declared_class(a, info.class_name, definition) == model
 
             # Looked up last: it reads every table's name.
             child = table_for_model(definition, info.class_name)
             next if child.nil?
 
-            name = counter_column(child, declared_key(a, child, infos), table, infos)
+            name = counter_column(child, declared_key(a, child, infos, definition), table, infos, definition)
             out << name unless table.column(name).nil? || out.include?(name)
           end
         end

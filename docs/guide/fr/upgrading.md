@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 4b6c5943563a3b82c39637823f54b655469cbbe19e34dd7613de6b64cfc1fd20
+source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
 ---
 # Mise à jour
 
@@ -672,6 +672,12 @@ Attributs et concerns&nbsp;:
 - **Une méthode de classe du modèle l’emporte sur celle d’un concern qui a le même nom**, comme en Ruby. Celle du concern la remplaçait.
 - `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
 
+Noms et tables&nbsp;:
+
+<!-- list: points -->
+- Les modèles peuvent se trouver dans des modules et lire une table d’un autre nom ([Modèles dans des modules et noms de tables](models.md#models-in-modules-and-table-names)).
+- **gen lit les fixtures dans les répertoires de `test/fixtures`**, qu’il ignorait, et refuse un fichier qui n’y mène à aucune table.
+
 ### Depuis 0.6.1&nbsp;: les arguments des jobs
 
 Le `perform` d’un job prend maintenant ses propres paramètres, enregistrements
@@ -695,6 +701,24 @@ compris, comme dans Rails ([Les classes de job](background-and-operations.md#job
 - `arguments`, `provider_job_id`, `executions` et la méthode de classe `arguments_of` sont
   maintenant des noms du framework dans une classe de job.
 - gen refuse un job dont le `perform` a un `*` sans nom, un bloc ou `(a, b)`.
+
+### Depuis 0.6.1&nbsp;: validations et leurs erreurs
+
+<!-- list: points -->
+- **Chaque validation s’exécute là où se trouve sa ligne**, comme dans Rails. Les règles `validates` passaient d’abord, puis les méthodes `validate`, `validates_with`, vos propres validateurs et `validates_associated`. Les erreurs suivent le nouvel ordre&nbsp;: `full_messages.first` peut donc en être une autre.
+- **`errors.each` donne une seule erreur à son bloc**, et non l’attribut et le message. `cybertrain check` signale l’ancienne forme comme une erreur (`errors-each-pair`), dans un gabarit aussi&nbsp;:
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`, `map` et `select` donnent aussi des erreurs. `errors.to_a` est la liste des messages complets, comme `full_messages`.
+- `errors.add` renvoie l’erreur, et non nil.
 
 ### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
 
@@ -737,6 +761,7 @@ Migrations&nbsp;:
 - `compact_blank` de `params` retire un `false` d’un corps JSON, comme dans Rails. `require` et `expect` l’acceptent toujours.
 - Là où l’application ajoute dans `lib/` une méthode d’un de ces noms à `Object`, `String` ou `Hash`, c’est toujours la sienne qui répond, aussi pour le framework. Supprimez-la, sauf si elle doit différer.
 - Lancez `cybertrain spin run gen` et commitez `gen/try.rb`, que gen écrit dès que l’application appelle `try(:name)`.
+- Un texte que `truncate_bytes` coupe finit par "…", trois de ses octets, comme dans Rails, et un emoji de plusieurs points de code reste ou part en entier. Écrivez `omission: ""` pour la coupe sans marque d’avant&nbsp;; `cybertrain check` signale les appels (`truncate-bytes-omission`).
 
 ### Depuis 0.6.1&nbsp;: vues
 
@@ -1127,7 +1152,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
    cette ligne accepter une valeur vide, comme dans Rails (il ne s’appliquait
    qu’à `length`).
 9. Une colonne nommée comme une méthode qu’a maintenant chaque modèle
-   (`update_columns`, `destroy_dependents`, `run_custom_validations`, ...) est
+   (`update_columns`, `destroy_dependents`, ...) est
    générée sous `<column>_column` ([Noms de colonnes](models.md#column-names)).
 10. Un lecteur `belongs_to` garde le parent qu’il a lu jusqu’à ce que la clé
     étrangère change (il le relisait à chaque appel)&nbsp;: appelez `reload`

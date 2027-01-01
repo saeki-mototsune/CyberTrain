@@ -4,6 +4,7 @@ require "cybertrain/test"
 require "cybertrain/main"
 require "cybertrain/db/sqlite/cli"
 require_relative "support/log_capture"
+# cybertrain-test: standalone -- it lists every setting the program declares, other tests' too (D143)
 
 # Application-defined settings (Config#setting_string / setting_int /
 # setting_bool): typed values read once from the environment, the

@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: bd8d7db511118453ea8efc8ede068d4bd5566246d99483acfc0ce779fc04c80b
+source_sha256: e0b6cdc26e4ea3179236e7c08389d55fe2aae1424da00788392babbc65157d37
 ---
 # 测试应用
 
@@ -198,6 +198,7 @@ two:
 - 日期时间是 UTC。行中省略的 `created_at` 和 `updated_at` 取每个测试之前插入该行时时钟的时间。
 - 模型 `encrypts` 的列（[加密列](models.md#encrypted-columns)）写成它的文本（`secret: secret-plain`）。该行用 `CYBERTRAIN_ENCRYPTION_KEY` 加密后存储，每次加载 fixture 都生成新的密文，所以记录读到的是文本，表中存的是 `1:...`。和启动一样，测试也需要这个密钥：没有它，加载会以 `Cybertrain::Encryptor::Error` 失败，并指出列和变量。
 - `articles(:one)` 返回该行的 `Article.find`；未知的标签会抛出 `Cybertrain::Test::FixtureNotFound`。每次调用一个标签。
+- 模块中模型的夹具与 Rails 一样放在目录中：`test/fixtures/account/imports.yml`，用 `account_imports(:one)` 读取。目录 `files`、`active_storage` 和 `action_text` 会被跳过。
 - 夹具在 gen 运行时检查，但它的错误只会让测试运行停止：`spin run gen`（因此还有 `cybertrain db migrate`，脚手架的夹具会先于它出现）会继续，而 `cybertrain test` 输出 `test/fixtures/<table>.yml:<行>: ...` 并以 1 退出。
 - 和 Rails 一样，指向某个父行的夹具会让这个父行无法删除：一旦 `comments.yml` 中有 `article: one`，脚手架的 “should destroy article” 就会因外键而失败。请声明 `has_many :comments, dependent: :destroy`，或让子夹具指向另一行（`article: two`），或删除一个没有被引用的行。
 - 不提供：`fixtures :articles`（每个文件都会加载）、`articles(:one, :two)`、多态标签（`commentable: one (Article)`；请写出 `_id` 和 `_type` 列）、`has_and_belongs_to_many` 的标签（请在 `setup` 中把记录连接起来）、使用 `primary_key:` 的 `belongs_to` 的标签，以及锚点和别名。

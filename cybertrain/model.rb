@@ -80,12 +80,15 @@ module Cybertrain
 
     # Rails' `validates_associated :comments`: each associated record
     # (every one of a has_many) must be valid, else the association gets
-    # "is invalid". gen writes the check into run_custom_validations; at
-    # run time this method does nothing.
+    # "is invalid". gen writes the check into run_own_rule__rule.
     # @param args [Array<Symbol, Hash>]
     # @return [nil]
     # @api public
-    def self.validates_associated(*args) = nil
+    def self.validates_associated(*args)
+      keys = Array.new(0) { "" }
+      args.each { |a| keys << "associated #{a}" unless a.is_a?(Hash) }
+      add_own_rules__rule(keys)
+    end
 
     # Encrypts columns at rest: `encrypts :api_key, :notes`. The generator
     # reads the line as text: the generated load_row decrypts each column
@@ -825,7 +828,7 @@ module Cybertrain
     # @api private
     def self.nested_errors(parent, name, child)
       parent.malformed_nested__cast! if child.malformed_rejected__cast?
-      child.errors.each { |attr, message| parent.errors.add("#{name}.#{attr}".to_sym, message) }
+      child.errors.objects.each { |error| parent.errors.import(error, attribute: "#{name}.#{error.attribute}") }
       nil
     end
 
@@ -860,7 +863,9 @@ module Cybertrain
     # @param reset_token [Boolean]
     # @return [nil]
     # @api public
-    def self.has_secure_password(attribute = :password, validations: true, reset_token: true) = nil
+    def self.has_secure_password(attribute = :password, validations: true, reset_token: true)
+      add_own_rules__rule(validations ? ["password #{attribute}"] : Array.new(0) { "" })
+    end
 
     # Declares an enum attribute, as Rails' `enum` (docs/design.md D136):
     # labels for the values of an integer column (`enum :role,
@@ -886,7 +891,7 @@ module Cybertrain
     # another model (`Device::IOS`), with `.freeze`, `.map`, `.index_by` or
     # `.index_with` and `&:itself`, `&:to_s` or `&:to_sym` after them. The
     # form before Rails 8, `enum role: [...], _prefix: true`, is read too. At
-    # run time this method does nothing; it exists so the model file loads.
+    # run time this method notes the place of the `validate:` alone.
     # @example
     #   enum :role, %i[member administrator bot], default: :member
     #   enum :status, { draft: 0, published: 5 }, prefix: true
@@ -896,7 +901,21 @@ module Cybertrain
     # @param values [Array<Symbol, String>, Hash{Symbol => Integer, String}]
     # @return [nil]
     # @api public
-    def self.enum(name = nil, values = nil, **options) = nil
+    def self.enum(name = nil, values = nil, **options)
+      keys = Array.new(0) { "" }
+      attribute = ""
+      options.each do |key, value|
+        attribute = key.to_s if name.nil? && attribute == ""
+        next if value == false || value.nil?
+
+        if name.nil?
+          keys << "enum #{attribute}" if key == :_validate
+        elsif key == :validate && !values.nil?
+          keys << "enum #{name}"
+        end
+      end
+      add_own_rules__rule(keys)
+    end
 
     # "Model:attribute" => the length {.has_secure_token} declared.
     SECURE_TOKEN_LENGTHS = { "" => 0 }
@@ -1155,6 +1174,24 @@ module Cybertrain
     # define crashes the compiler (spikes/NOTES.md rule 3).
 
     def self.table_name = ""
+
+    # `self.table_name = "display_ads"` in a model's file (docs/design.md
+    # D276): gen reads the line and writes that table into the model, so there
+    # is nothing left to set.
+    # @param _name [String, Symbol]
+    # @return [nil]
+    # @api public
+    def self.table_name=(_name)
+      nil
+    end
+
+    # `self.table_name_prefix = "users_"`, the same.
+    # @param _text [String, Symbol]
+    # @return [nil]
+    # @api public
+    def self.table_name_prefix=(_text)
+      nil
+    end
     def self.column_names = Array.new(0) { "" }
     # What a statement this record runs is called in a log record
     # ({TraceSink.statement_name}): `Article Update`.
@@ -1686,12 +1723,12 @@ module Cybertrain
 
         key = Relation.exact_scale_of(self.class.table_name, column) >= 0 ? :not_a_number : :invalid
         text = I18n.error_message(errors.model_key, column.to_sym, key, {}, "")
-        errors.replace_messages__cast(column.to_sym, text)
+        errors.replace_messages__cast(column.to_sym, key, text)
         @malformed_rejected__cast = true
       end
       non_finite_columns__cast.each do |column|
         text = I18n.error_message(errors.model_key, column.to_sym, :not_a_number, {}, "")
-        errors.replace_messages__cast(column.to_sym, text)
+        errors.replace_messages__cast(column.to_sym, :not_a_number, text)
         @malformed_rejected__cast = true
       end
       nil

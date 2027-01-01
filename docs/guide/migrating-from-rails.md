@@ -464,7 +464,27 @@ moderator = Current.user.try(:moderator?)
   `article.id.present?` is always true. Ask `article.persisted?`. So it is for
   every integer column with `null: false`; `cybertrain check` warns of it
   (`integer-never-blank`).
-- `squish`, `titleize`, `megabytes` and the rest are not there.
+- On a String: `squish`, `truncate`, `truncate_words`, `truncate_bytes`,
+  `humanize`, `titleize`, `parameterize`, `pluralize`, `singularize`,
+  `camelize`, `underscore`, `dasherize`, `demodulize`, `tableize`, `classify`,
+  `inquiry`, `starts_with?`, `ends_with?`, `strip_heredoc`, `upcase_first` and
+  `downcase_first`. The inflections are Rails' default English ones: a word
+  that the application adds with `inflect.irregular` is not known.
+- On a number: `kilobytes` to `petabytes`, `ordinalize`, and `to_fs` with
+  `:delimited`, `:rounded`, `:currency`, `:percentage`, `:human` or
+  `:human_size`, without the number helpers' options.
+- On a Hash: `symbolize_keys`, `stringify_keys`, `deep_symbolize_keys`,
+  `deep_stringify_keys`, `deep_transform_keys`, `deep_transform_values`,
+  `deep_merge`, `reverse_merge`, `with_defaults`, `assert_valid_keys` and
+  `to_query`. On an Array, `to_sentence`, in the words of the locale, and
+  `in_groups`. On every value, `deep_dup`.
+- `symbolize_keys!`, `stringify_keys!` and their deep forms are not there: a
+  compiled Hash keeps the class of its keys. Write
+  `options = options.symbolize_keys`.
+- On a Time and a Date: `to_fs(:short)` and its other names, in `Time.zone` for
+  the UTC Time of a record, `:db` in UTC. An application adds a format as
+  `Time::DATE_FORMATS[:clock] = "%H:%M"`; a lambda is not taken.
+- `with_indifferent_access`, `past?`, `all_day` and the rest are not there.
   `cybertrain port --report` lists the lines that call them.
 
 ## Porting the code
@@ -507,10 +527,12 @@ end
   attributes and concerns stay as they are written; gen names the line of the
   few forms it does not take ([The model's file](models.md#the-models-file)).
   Among those are `default_scope` and an `attribute` with a type of your own.
+  Models in modules keep their names, tables and fixtures ([Models in modules
+  and table names](models.md#models-in-modules-and-table-names)).
   Associations stay too, with their scopes and options,
   `has_and_belongs_to_many` included ([Differences from
   Rails](associations.md#differences-from-rails)). Validators of your own go to
-  `app/validators`, and run after the built-in rules. A rule on an association
+  `app/validators`. A rule on an association
   or a method reads it, as in Rails; one on a name that nothing answers stops
   gen. `where`, `order`, `merge`, the finders and the batches keep their
   spelling, but for a few forms ([Forms that

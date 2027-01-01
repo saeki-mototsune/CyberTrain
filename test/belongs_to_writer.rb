@@ -1,4 +1,4 @@
-# cybertrain-test: standalone -- it loads the gen_belongs_to fixture's models, whose names other tests define (D143)
+# cybertrain-test: bundle fixtures_a -- other tests define classes of the same names (D143)
 require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"

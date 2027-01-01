@@ -397,6 +397,9 @@ is not a row, as in Rails.
   `Cybertrain::Encryptor::Error`, naming the column and the variable.
 - `articles(:one)` answers `Article.find` of that row; an unknown label
   raises `Cybertrain::Test::FixtureNotFound`. One label per call.
+- A model in a module has its fixtures in a directory, as in Rails:
+  `test/fixtures/account/imports.yml`, read with `account_imports(:one)`. The
+  directories `files`, `active_storage` and `action_text` are passed over.
 - A fixture is checked when gen runs, but its error stops only the test
   run: `spin run gen` (and so `cybertrain db migrate`, which a scaffold's
   fixture comes before) goes on, and `cybertrain test` prints

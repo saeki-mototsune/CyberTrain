@@ -1,0 +1,8 @@
+ok   a class in a model has the model's name before its table, one in a module has not
+ok   a module's table_name_prefix, in any of its files, and a class's table_name
+ok   a class without a superclass is a model outside every module only
+ok   a subclass of a model shares its table
+ok   a name that is worked out is refused at its line
+ok   two models of one table, and a table whose own class reads another, are refused
+ok   a model that Ruby could not load in its place is refused
+7 tests, 19 assertions, 0 failures

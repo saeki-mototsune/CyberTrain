@@ -750,7 +750,9 @@ jobs:
     needs: [changes, preview-parity]
     if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.framework == 'true' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    # A shard that compiles all its programs took 29 to 44 minutes on
+    # 2027-01-01, by the runner's speed, and some did not finish in 45.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

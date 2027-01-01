@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: dcdb146831f6aa3b4dd289f6317725d05977b0bf2768be7f1cb6d2cf7b671bf8
+source_sha256: 69f574811e20621f0651cdb01be2b3fb7258324f0dc8ac5a42bd98fdaa85eae9
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -232,7 +232,8 @@ Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (un Array d’Arrays) `zip(other)`, et les méthodes à bloc de [Blocs](#blocks) | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (les paires `[key, value]`), plus `h[key]` et les méthodes à bloc de [Blocs](#blocks) | `flash.key?(:notice)` |
-| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
+| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`, plus `errors[:attr]` et les méthodes à bloc de [Blocs](#blocks) | `post.errors.full_messages.join(', ')` |
+| `Error` (une de `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
@@ -285,7 +286,7 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 | `h`, `escape` | `h(text)` | échappe&nbsp;; une `SafeString` passe sans être échappée |
 | `raw` | `raw(text)` | enveloppe le texte dans une `SafeString` (affiché sans échappement) |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`&nbsp;; `pluralize(2, "mouse")` → `"2 mice"` (les inflexions anglaises par défaut de Rails, via `Cybertrain::Inflector`, dans une page en anglais seulement&nbsp;: dans une autre locale le mot reste tel quel&nbsp;; les inflexions définies par l’application ne sont pas prises en charge)&nbsp;; un troisième argument explicite l’emporte toujours |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."` ; compte des caractères. Pour une limite en octets, le code Ruby dispose de `String#truncate_bytes(limit, omission: "")` : au plus `limit` octets, sans jamais couper un caractère UTF-8 (aucune marque de coupure sauf si on en donne une ; Rails ajoute "…" et garde entiers les groupes de graphèmes) |
+| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."` ; compte des caractères. Pour une limite en octets, le code Ruby dispose de `String#truncate_bytes(limit)` : au plus `limit` octets, le "…" à la fin d’un texte coupé compris, sans jamais couper un caractère (`omission: ""` pour aucune marque) |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | la liste autorisée de Rails (`b`, `i`, `a`, `p`, `ul`, `img` ... avec `href`, `src`, `class`, `title` ...)&nbsp;: les autres balises sont retirées en gardant leur texte, `script`, `style`, `iframe` et semblables avec leur contenu, les commentaires aussi&nbsp;; `href`/`src` ne restent que pour `http`, `https`, `mailto`, `tel`, `ftp` ou une URL relative, lue après décodage des références de caractères (`java&#x09;script:` est retiré)&nbsp;; les balises non fermées sont fermées |
 | `strip_tags`, `strip_links` | `strip_tags(html)`, `strip_links(html)` | le texte sans aucune balise (ni éléments `script` et `form`)&nbsp;; le HTML sans ses balises `<a>` |
 | `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`, le texte passé d’abord par sanitize (`sanitize: false` l’écrit tel quel, comme Rails)&nbsp;; les autres mots-clés sont les attributs de l’enveloppe |

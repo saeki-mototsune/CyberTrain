@@ -67,7 +67,8 @@ module Cybertrain
           component_pop component_push content data_attrs turbo_head flash_messages form_action form_record
           helper_arity!
           helper_call helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
-          link_to_path lower_text model_key nested_url keyset_page_method keyset_pager_html outside_request!
+          link_to_path lower_text model_key model_key__routes nested_url keyset_page_method keyset_pager_html
+          outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
           string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
@@ -184,7 +185,10 @@ module Cybertrain
                      number per row_offset next? prev? next_number prev_number next_cursor first?].freeze
         ATTACHABLE = %w[attachable_sgid to_attachable_partial_path attachable_plain_text_representation
                         attachable_content_type to_editor_content_attachment_partial_path].freeze
-        ERRORS = %w[any? empty? count size full_messages key? include? present? blank? nil? [] each].freeze
+        ERRORS = %w[any? empty? none? count size length full_messages full_messages_for to_a attribute_names keys messages
+                    to_hash messages_for details objects first take drop added? of_kind? key? has_key? include? present? blank?
+                    nil? [] each map collect select filter reject find detect all? sum sort_by min_by max_by
+                    group_by].freeze
         PARAMS = %w[[] key? has_key? include? member? fetch dig empty? present? blank? nil?].freeze
 
         # Ruby's and Active Support's methods that no value has.

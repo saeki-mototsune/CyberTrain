@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: bd8d7db511118453ea8efc8ede068d4bd5566246d99483acfc0ce779fc04c80b
+source_sha256: e0b6cdc26e4ea3179236e7c08389d55fe2aae1424da00788392babbc65157d37
 ---
 # Tester une application
 
@@ -433,6 +433,10 @@ n’est pas une ligne, comme dans Rails.
 - `articles(:one)` renvoie `Article.find` de cette ligne&nbsp;; une étiquette
   inconnue lève `Cybertrain::Test::FixtureNotFound`. Une étiquette par
   appel.
+- Un modèle dans un module a ses fixtures dans un répertoire, comme dans
+  Rails&nbsp;: `test/fixtures/account/imports.yml`, lu avec
+  `account_imports(:one)`. Les répertoires `files`, `active_storage` et
+  `action_text` sont ignorés.
 - Une fixture est vérifiée quand gen s’exécute, mais son erreur n’arrête
   que l’exécution des tests&nbsp;: `spin run gen` (et donc
   `cybertrain db migrate`, que la fixture d’un scaffold précède) continue,

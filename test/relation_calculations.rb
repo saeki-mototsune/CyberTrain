@@ -11,7 +11,7 @@ require_relative "support/schema_tables"
 # CyberTrain does not answer raises by name. On the checked-in models of
 # test/fixtures/gen_calculations. SQLite is FFI, so the snapshot comes from
 # the compiled binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- it loads gen_calculations, whose classes other tests define too (D143)
+# cybertrain-test: bundle fixtures_b -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_calculations/db/schema"
 require_relative "fixtures/gen_calculations/gen/models/author"
 require_relative "fixtures/gen_calculations/gen/models/book"

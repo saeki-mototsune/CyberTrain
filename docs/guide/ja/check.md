@@ -1,5 +1,5 @@
 ---
-source_sha256: a0859d6bd55437aaf3e2f6fdd4d5bddf825f68a9c87d261e69c8952329849f17
+source_sha256: 6bdc01fcc5024883f85c4036da775987a6d561a9160cc56413dbfc2a15ba1349
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -82,7 +82,9 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `association-keeps-rows` | 警告 | `dependent:` のない `has_many` への `delete_all`、`clear`、`delete`。キーを NULL にするが、カラムが NULL を許さないもの |
 | `integer-never-blank` | 警告 | `id` など、NULL を受け付けない整数のカラムへの `present?`、`blank?`、`presence`、`nil?`：保存前の値は nil ではなく 0 |
 | `request-format-symbol` | 警告 | オブジェクトである `request.format` を、ローカル変数を通して、または String の中で、Symbol や名前として使うもの：`"export.#{request.format}"` |
+| `errors-each-pair` | エラー | 属性とメッセージを受け取る `errors.each` のブロック。渡されるのは一つのエラー。ほかのオブジェクトかもしれないときは警告 |
 | `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
+| `truncate-bytes-omission` | 警告 | `omission:` のない `truncate_bytes(20)`：切られたテキストの末尾に "…" が付くようになった |
 | `redirect-other-host` | 警告 | 別のホストの URL を渡し、`allow_other_host: true` のない `redirect_to`。`redirect_to "articles"` のように、パスでも URL でもないテキストはエラー |
 | `json-empty-only` | 警告 | すべてのカラムを書き出す `as_json(only: [])` と `to_json(only: [])` |
 | `answer-is-true` | 警告 | `return unless require_admin`、`return if !require_admin`、`require_admin or return` のうち、アプリケーションのそのメソッドが、true を返す `redirect_to`、`render`、`head` で終わるもの。アクションは先へ進む |

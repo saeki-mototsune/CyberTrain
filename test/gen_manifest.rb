@@ -32,7 +32,7 @@ CONCERN_SOURCES = {
 }
 TREE_DIRS.each { |d| Dir.mkdir("#{ROOT}/#{d}") }
 TREE_FILES.each do |f|
-  name = Cybertrain::Inflector.camelize(f.delete_prefix("app/controllers/").delete_suffix(".rb"))
+  name = Cybertrain::Inflector.camelize(f.delete_prefix("app/controllers/").delete_prefix("app/models/").delete_suffix(".rb"))
   parent = name == "ApplicationController" ? "Cybertrain::Controller" : "ApplicationController"
   File.write("#{ROOT}/#{f}", CONCERN_SOURCES[f] || "class #{name} < #{parent}\nend\n")
 end
@@ -101,6 +101,16 @@ test "cybertrain/active_model is loaded for an application that names it" do
   assert_equal [], Cybertrain::Gen::Manifest.framework_specs(dir)
   File.write("#{dir}/app/validators/a_validator.rb", "class AValidator < ActiveModel::EachValidator\nend\n")
   assert_equal ["cybertrain/active_model"], Cybertrain::Gen::Manifest.framework_specs(dir)
+  FileUtils.rm_rf(dir)
+end
+
+test "cybertrain/core_ext/inquiry is loaded for an application that calls it" do
+  dir = Dir.mktmpdir("cybertrain-inquiry")
+  FileUtils.mkdir_p("#{dir}/app/models")
+  File.write("#{dir}/app/models/role.rb", "class Role\n  def inquiry_text = name\nend\n")
+  assert_equal [], Cybertrain::Gen::Manifest.framework_specs(dir)
+  File.write("#{dir}/app/models/role.rb", "class Role\n  def asked = name.inquiry\nend\n")
+  assert_equal ["cybertrain/core_ext/inquiry"], Cybertrain::Gen::Manifest.framework_specs(dir)
   FileUtils.rm_rf(dir)
 end
 
@@ -358,4 +368,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- the gen runner writes files for every model the program defines, other tests' included (D143)
+# cybertrain-test: bundle gen_bare -- it runs gen, which writes files for every model the program defines (D143)

@@ -1256,6 +1256,14 @@ Attributes and concerns:
 - `add_model_callback`, `transactional_model?` and `counter_cached?` of
   `Cybertrain::Model` are gone. They were internal.
 
+Names and tables:
+
+<!-- list: points -->
+- Models may stand in modules and read a table of another name
+  ([Models in modules and table names](models.md#models-in-modules-and-table-names)).
+- **gen reads the fixtures in the directories of `test/fixtures`**, which it passed
+  over, and refuses a file there that leads to no table.
+
 ### From 0.6.1: the arguments of jobs
 
 A job's `perform` takes its own parameters now, records among them, as in Rails
@@ -1277,6 +1285,30 @@ Hash still works. Look for these:
 - `arguments`, `provider_job_id`, `executions` and the class method `arguments_of` are names of
   the framework in a job class now.
 - gen refuses a job whose `perform` has an unnamed `*`, a block or `(a, b)`.
+
+### From 0.6.1: validations and their errors
+
+<!-- list: points -->
+- **Every validation runs where its line stands**, as in Rails. The `validates`
+  rules ran first, and `validate` methods, `validates_with`, validators of your
+  own and `validates_associated` after them. The errors come in the new order,
+  so `full_messages.first` may be another one.
+- **`errors.each` gives its block one error**, not the attribute and the message.
+  `cybertrain check` stops at the old form (`errors-each-pair`); in a template
+  too:
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`, `map` and `select` give errors as well. `errors.to_a` is the
+  full messages, as `full_messages` is.
+- `errors.add` answers the error, not nil.
 
 ### From 0.6.1: exceptions, form objects and migrations
 
@@ -1357,6 +1389,10 @@ Migrations:
   framework. Remove it, unless it is meant to differ.
 - Run `cybertrain spin run gen` and commit `gen/try.rb`, which gen writes once the
   application calls `try(:name)`.
+- A text that `truncate_bytes` cuts ends with "…", three of its bytes, as in
+  Rails, and an emoji of several code points stays or goes as a whole. Write
+  `omission: ""` for the cut without a mark that it was; `cybertrain check`
+  names the calls (`truncate-bytes-omission`).
 
 ### From 0.6.1: views
 
@@ -1897,7 +1933,7 @@ CyberTrain 0.4:
 8. `allow_blank: true` on a `validates` line also lets `presence` on that
    line pass a blank value, as in Rails (it applied to `length` only).
 9. A column named like a method every model now has (`update_columns`,
-   `destroy_dependents`, `run_custom_validations`, ...) is generated as
+   `destroy_dependents`, ...) is generated as
    `<column>_column` ([Column names](models.md#column-names)).
 10. A `belongs_to` reader keeps the parent it read until the foreign key
     changes (it read it again on every call): call `reload` to see a change
