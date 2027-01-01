@@ -489,10 +489,14 @@ module Cybertrain
         if first
           return if first.is_a?(T::NilLit)
 
-          return add_partial(key, call, first, locals: given, locals_read: true, judged: true,
-                                               records: given.empty? && TemplateUses.literal(first).nil?)
+          read = !given.key?("**")
+          records = given.empty? && TemplateUses.literal(first).nil? && !first.is_a?(T::Splat)
+          return add_partial(key, call, first, locals: given.except("**"), locals_read: read, judged: true,
+                                               records: records)
         end
         return add_component(key, call, given) if given.key?("component")
+        # `render(**options)` may be of any partial.
+        return add_partial(key, call, given["**"], locals: {}, locals_read: false, judged: false) if given.key?("**")
         return unless given.key?("partial")
 
         locals, read = template_locals(given["locals"])
@@ -510,7 +514,10 @@ module Cybertrain
       def template_locals(node)
         return [{}, true] if node.nil? || node.is_a?(T::NilLit)
 
-        node.is_a?(T::HashLit) ? [node.key_names.zip(node.value_nodes).to_h, true] : [{}, false]
+        return [{}, false] unless node.is_a?(T::HashLit)
+
+        pairs = node.key_names.zip(node.value_nodes, node.key_texts).reject { |_, _, text| %w[node **].include?(text) }
+        [pairs.to_h { |name, value, _| [name, value] }, node.plain?]
       end
 
       def add_partial(key, call, target, **about)
@@ -522,7 +529,7 @@ module Cybertrain
         target = given["component"]
         @sites << Site.new(way: :component, name: TemplateUses.literal(target), prefix: prefix_of(target),
                            target: target, node: call, source: @templates[key], from: key,
-                           locals: given, locals_read: true)
+                           locals: given.except("**"), locals_read: !given.key?("**"))
       end
 
       def prefix_of(node)

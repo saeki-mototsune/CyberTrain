@@ -101,7 +101,7 @@ module Cybertrain
         # A block given to a component, or a partial it renders: whose
         # method the name is depends on where it runs.
         return @components.any? { |other| method_of?(other, use.name) } ? nil : UNDEFINED if info.nil?
-        return [:any] if use.argument_count.zero? && info.view_methods.include?(use.name)
+        return [:any] if use.argument_count&.zero? && info.view_methods.include?(use.name)
 
         found = info.arg_methods.find { |method| method.name == use.name }
         return [found] if found

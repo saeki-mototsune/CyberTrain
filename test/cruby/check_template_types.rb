@@ -291,4 +291,29 @@ test "an action or a method of a name the framework has for others leaves the ru
   refute app.findings.any? { |line| line.include?("template-unknown-method") && line.include?("titel") }
 end
 
+test "a method the value does not have, in and around the rarer expressions" do
+  assert_found [
+    ["<%= (1; @article.titel) %>", 'Article has no column, association or method "titel"',
+     "<%= (1; @article.title) %>"],
+    ["<%= case @word when /a/ then @article.titel end %>", 'Article has no column, association or method "titel"',
+     "<%= case @word when /a/ then @article.title end %>"],
+    ["<%= @articles.sum { it.titel.size } %>", 'Article has no column, association or method "titel"',
+     "<%= @articles.sum { it.title.size } %>"],
+    ["<%= [*@articles, @article.titel].size %>", 'Article has no column, association or method "titel"',
+     "<%= [*@articles, @article.title].size %>"],
+    ["<%= ->(word) { @article.titel }.call(1) %>", 'Article has no column, association or method "titel"',
+     "<%= ->(word) { @article.title }.call(1) %>"]
+  ]
+end
+
+test "what a lambda, a taken-apart item and a list give is not judged" do
+  assert_silent [
+    "<% show = ->(one) { one.whatever } %><%= show.call(@article) %>",
+    "<% @articles.each_with_index do |(one, two), at| %><%= one.whatever %><%= at + 1 %><% end %>",
+    "<%= @articles.map(&:title).join %>",
+    "<%= @word =~ /a/ ? @word.sub(/a/, \"b\") : nil %>",
+    "<%= either(*[true]).upcase %>"
+  ]
+end
+
 Cybertrain::Test.run!

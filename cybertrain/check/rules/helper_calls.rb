@@ -50,7 +50,7 @@ module Cybertrain
             name = use.name
             return if SPECIAL.include?(name) || name.end_with?("_path", "_url") || Framework.helper?(name)
 
-            if use.bare?
+            if use.maybe_local?
               local = @lookup.local?(@key, name)
               return if local
               return @findings.leave_unjudged if local.nil?
@@ -127,12 +127,12 @@ module Cybertrain
             count = use.argument_count
             least = method.required.size
             most = least + method.optional.size
-            if count < least || count > most
+            if count && (count < least || count > most)
               return [:count, "wrong number of arguments for \"#{use.name}\" (given #{count}, expected " \
                               "#{least == most ? least : "#{least}..#{most}"})"]
             end
             given = use.keywords
-            missing = method.keywords_required - given
+            missing = use.keywords_read? ? method.keywords_required - given : []
             unknown = given - method.keywords_required - method.keywords_optional
             return nil if missing.empty? && unknown.empty?
 

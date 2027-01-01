@@ -132,11 +132,16 @@ module Cybertrain
             either(node.cond, node.then_nodes, [*node.elsif_conds.zip(node.elsif_bodies), [nil, node.else_nodes]])
           when T::UnlessNode then either(node.cond, node.else_nodes, [[nil, node.then_nodes]])
           when T::CaseNode
-            condition = @loads.asked_by { read(node.subject) }
+            condition = @loads.asked_by do
+              read(node.subject)
+              node.when_values.flatten.each { |value| read(value) }
+            end
             branches((node.when_bodies + [node.else_nodes]).map { |nodes| [nodes, [condition]] })
           when T::Ternary
             condition = @loads.asked_by { read(node.cond) }
             @loads.under(condition) { @loads.join(read(node.then_expr), read(node.else_expr)) }
+          when T::CaseExpr then case_value(node)
+          when T::Seq then node.statements.map { |each| read(each) }.last
           when T::EachNode then each(node)
           when T::BlockCallNode then block_call(node)
           when T::Call then call(node)
@@ -149,9 +154,26 @@ module Cybertrain
           when T::ArrayLit
             node.items.each { |item| read(item) }
             node.items.empty? ? NONE : nil
-          when T::HashLit then node.value_nodes.each { |value| read(value) } && nil
+          when T::HashLit then (node.key_nodes + node.value_nodes).each { |value| read(value) } && nil
           when T::Interp then node.parts.each { |part| read(part) } && nil
+          when T::RegexLit then node.regex_parts.each { |part| read(part) } && nil
+          when T::RangeLit then [node.low, node.high].each { |bound| read(bound) } && nil
+          when T::IndexPair then [node.pair_first, node.pair_second].each { |part| read(part) } && nil
+          when T::UnaryOp then read(node.operand) && nil
+          when T::DynamicSym then read(node.sym_text) && nil
+          when T::Splat, T::DoubleSplat then read(node.splat_expr) && nil
+          when T::LambdaNode then bound(node.params.to_h { |name| [name, nil] }) { read(node.lambda_body) } && nil
           end
+        end
+
+        # `case` as a value: its condition is asked first.
+        def case_value(node)
+          condition = @loads.asked_by do
+            read(node.subject)
+            node.when_values.flatten.each { |value| read(value) }
+          end
+          [*node.when_exprs, node.else_expr].map { |each| @loads.under(condition) { read(each) } }
+                                            .reduce { |all, one| @loads.join(all, one) }
         end
 
         def operator(node)

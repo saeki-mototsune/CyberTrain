@@ -169,9 +169,10 @@ module Cybertrain
                     start_with? end_with? zero? positive? negative? abs round floor ceil year month day hour min sec
                     strftime count any? first last reverse join to_a sum max sort uniq compact flatten take drop
                     each_slice zip key? fetch keys values full_messages map collect select filter reject find detect
-                    all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index].freeze
+                    all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index
+                    match? match sub gsub scan split].freeze
         WITH_ARGUMENTS = %w[include? start_with? end_with? round strftime join take drop each_slice zip key?
-                            fetch].freeze
+                            fetch match? match sub gsub scan split].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
         RECORDS = %w[id persisted? new_record? destroyed? to_param errors created_at updated_at
@@ -185,16 +186,16 @@ module Cybertrain
 
         # Ruby's and Active Support's methods that no value has.
         CORE = %w[
-          split many? without excluding exclude? one? to_sentence to_json to_fs to_formatted_s inspect try try! send
+          many? without excluding exclude? one? to_sentence to_json to_fs to_formatted_s inspect try try! send
           public_send presence presence_in in? is_a? kind_of? instance_of?
           respond_to? class object_id then tap dup clone
           freeze itself method instance_variable_get each_with_object inject reduce each_char each_key each_value
           each_pair each_entry each_cons each_line reverse_each times upto downto step partition flat_map filter_map
           in_groups_of in_groups find_index index rindex values_at dig except slice slice! merge deep_merge to_h
           transform_values transform_keys transform_keys! to_set to_proc to_sym to_str to_date to_time to_datetime
-          chars bytes lines gsub sub gsub! sub! tr delete delete_if squish titleize titlecase humanize
+          chars bytes lines gsub! sub! tr delete delete_if squish titleize titlecase humanize
           pluralize singularize parameterize underscore camelize classify dasherize constantize truncate truncate_words
-          swapcase center ljust rjust lstrip rstrip chomp chop chr ord hex next succ prev match match? scan casecmp
+          swapcase center ljust rjust lstrip rstrip chomp chop chr ord hex next succ prev casecmp
           casecmp? encode force_encoding unicode_normalize html_escape ago from_now since until
           iso8601 httpdate xmlschema
           beginning_of_day end_of_day beginning_of_week end_of_week beginning_of_month end_of_month beginning_of_year

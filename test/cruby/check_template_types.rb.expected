@@ -6,4 +6,6 @@ ok   silent: what records, lists and values answer
 ok   silent: a value that may be more than one thing, and one of which nothing is known
 ok   misspelled calls are found in an application that fills Strings, Hashes and Arrays of its own
 ok   an action or a method of a name the framework has for others leaves the rules as they are
-8 tests, 39 assertions, 0 failures
+ok   a method the value does not have, in and around the rarer expressions
+ok   what a lambda, a taken-apart item and a list give is not judged
+10 tests, 43 assertions, 0 failures

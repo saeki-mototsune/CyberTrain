@@ -70,9 +70,9 @@ module Cybertrain
             name = use.name
             wanted = segments(name)
             given = use.argument_count
-            return if wanted && given >= wanted.size
+            return if wanted && (given.nil? || given >= wanted.size)
 
-            local = use.bare? ? @lookup.local?(key, name) : false
+            local = use.maybe_local? ? @lookup.local?(key, name) : false
             return if local
 
             found = @lookup.meanings(key, use)
@@ -84,7 +84,7 @@ module Cybertrain
             source = @sites.template(key)
             severity = @sites.severity(key)
             span = source.name_span(use.node.src_at, name) || source.span(use.node.src_at)
-            wanted ? too_few(name, wanted, given, span, severity) : unknown(name, given, span, severity)
+            wanted ? too_few(name, wanted, given, span, severity) : unknown(name, given.to_i, span, severity)
           end
 
           def route_call?(call) = call.own? && call.source.file.match?(RUBY) && call.name.match?(NAME)

@@ -9,11 +9,24 @@ module Cybertrain
       T = Cybertrain::Template
 
       # A name without a receiver. node: its LVar (bare: a local, or else a
-      # helper) or Call. block: it was given a `do ... end` block.
+      # helper) or Call. block: it was given a block.
       Use = Struct.new(:name, :node, :block) do
         def bare? = node.is_a?(T::LVar)
-        def argument_count = bare? ? 0 : node.args.size
-        def keywords = bare? ? [] : node.kwarg_names.uniq
+        # Whether a local of the name would be what it reads: `name [0]` is one
+        # of its items.
+        def maybe_local? = bare? || node.index_call
+
+        # How many arguments it gives, nil when a `*list` is among them.
+        def argument_count
+          return 0 if bare?
+
+          node.args.size unless node.args.any?(T::Splat)
+        end
+
+        def keywords = bare? ? [] : node.kwarg_names.uniq - ["**"]
+
+        # Whether keywords are all it gives: no `**hash` is among them.
+        def keywords_read? = bare? || !node.kwarg_names.include?("**")
       end
 
       # @return [Array<Use>]
@@ -62,14 +75,14 @@ module Cybertrain
         case node
         when T::AssignNode then @given << node.var_name
         when T::EachNode then @given.merge(node.vars)
-        when T::BlockNode then @given.merge(node.params)
+        when T::BlockNode, T::LambdaNode then @given.merge(node.params)
         when T::BlockCallNode
           @given.merge(node.params)
           @blocks << node.call_expr
         when T::LVar then @names << Use.new(node.name, node, false)
         when T::Call
           @calls << node
-          @names << Use.new(node.name, node, @blocks.include?(node)) if node.recv.nil?
+          @names << Use.new(node.name, node, @blocks.include?(node) || !node.call_block.nil?) if node.recv.nil?
         end
       end
     end

@@ -200,6 +200,9 @@ module Cybertrain
 
         def call(node)
           on = builder(node.recv)
+          if on || (node.recv.nil? && TAGS.include?(node.name))
+            partial("options given as a Hash") if node.kwarg_names.include?("**")
+          end
           if on then field(node, *on) if FIELDS.include?(node.name)
           elsif node.recv.nil? && TAGS.include?(node.name) then tag(node)
           elsif node.recv.nil? then name(node)

@@ -155,7 +155,7 @@ HITS = {
   "views.errors_method" => "<%= @article.errors.messages %>",
   "views.params_method" => "<%= params.permit(:q) %>",
   "views.first_n" => "<%= @articles.first(4).size %>",
-  "views.core_method" => "<%= @article.title.split(\" \").size %>",
+  "views.core_method" => "<%= @article.title.squish %>",
   "views.format_operator" => "<%= \"%.1f\" % @x %>",
   "views.relation" => "<%= @author.articles.published.order(:id).size %>",
   "views.method_arguments" => "<%= @article.editable_by?(@user) %><%= @article.excerpt_text %>",

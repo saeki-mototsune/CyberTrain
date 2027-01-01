@@ -37,7 +37,7 @@ module Cybertrain
 
             call.kwarg_names.each_with_index do |name, at|
               value = call.kwarg_values[at]
-              next if known.include?(name) || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
+              next if known.include?(name) || name == "**" || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
 
               ignored(findings, source, call, name, call.kwarg_ats[at], known)
             end

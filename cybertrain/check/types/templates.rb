@@ -11,14 +11,14 @@ module Cybertrain
       # together, and unknown when one is.
       class Templates
         T = Cybertrain::Template
-        COMPARISONS = %w[== != < > <= >=].freeze
+        COMPARISONS = %w[== != < > <= >= === !~].freeze
         # The interpreter's Array methods: those that give one of the items, as
         # many of them, and a truth.
         ITEM = %w[first last find detect min max min_by max_by].freeze
         SAME = %w[to_a reverse sort uniq take drop select filter reject sort_by].freeze
         TRUTH = %w[empty? any? all? none? include?].freeze
-        ITEM_BLOCKS = %w[map collect select filter reject find detect any? all? none? count sum sort_by min_by max_by
-                         group_by].freeze
+        ITEM_BLOCKS = %w[each each_with_index map collect select filter reject find detect any? all? none? count sum
+                         sort_by min_by max_by group_by].freeze
         ERRORS = { "any?" => :bool, "empty?" => :bool, "count" => :integer, "size" => :integer }.freeze
         PAGE = { "number" => :integer, "per" => :integer, "row_offset" => :integer, "next?" => :bool, "prev?" => :bool,
                  "next_number" => :integer, "prev_number" => :integer }.freeze
@@ -59,6 +59,12 @@ module Cybertrain
           when T::IVar then name(node.name, key)
           when T::LVar then bare(node, key)
           when T::Ternary then Types.join([type_of(node.then_expr, key), type_of(node.else_expr, key)])
+          when T::CaseExpr then Types.join([*node.when_exprs, node.else_expr].map { |each| type_of(each, key) })
+          when T::AssignNode then type_of(node.expr, key)
+          when T::Seq then type_of(node.statements.last, key)
+          when T::DynamicSym then plain(:symbol)
+          when T::DefinedNode then Types.maybe(plain(:string))
+          when T::UnaryOp then signed(type_of(node.operand, key))
           when T::BinOp then operation(node, key)
           when T::IndexNode then index(node, key)
           when T::Call then call(node, key)
@@ -327,7 +333,10 @@ module Cybertrain
           node.safe_nav ? Types.maybe(given) : given
         end
 
+        # `name [0]` may be of a local.
         def bare_call(node, key)
+          return UNKNOWN if node.index_call
+
           BUILDERS.include?(node.name) ? plain(node.name.to_sym) : helper(node, key)
         end
 
@@ -413,6 +422,8 @@ module Cybertrain
         def operation(node, key)
           return plain(:bool) if COMPARISONS.include?(node.op)
 
+          return Types.maybe(plain(:integer)) if %w[=~ <=>].include?(node.op)
+
           left = type_of(node.left, key)
           right = type_of(node.right, key)
           case node.op
@@ -421,6 +432,9 @@ module Cybertrain
           else left == right && %i[integer string].include?(left.only&.kind) ? left : UNKNOWN
           end
         end
+
+        # `-x`: a String is itself under `-` and `+`.
+        def signed(type) = %i[integer float].include?(type.only&.kind) ? type : UNKNOWN
 
         # --- what the template gives values -----------------------------------------------------
 
@@ -458,16 +472,23 @@ module Cybertrain
 
           case value
           when T::AssignNode then (given.values[value.var_name] ||= []) << value.expr
-          when T::EachNode then value.vars.each_with_index { |name, at| (given.loops[name] ||= []) << [value, at] }
-          when T::BlockCallNode then block(value.params, value.call_expr, given)
-          when T::Call then block(value.call_block.params, value, given) if value.call_block
+          when T::EachNode
+            if value.param_list.simple?
+              value.vars.each_with_index { |name, at| (given.loops[name] ||= []) << [value, at] }
+            else
+              given.unread.merge(value.vars)
+            end
+          when T::BlockCallNode then block(value, value.call_expr, given)
+          when T::LambdaNode then given.unread.merge(value.params)
+          when T::Call then block(value.call_block, value, given) if value.call_block
           end
           value.instance_variables.each { |name| walk(value.instance_variable_get(name), given) }
         end
 
-        def block(params, call, given)
+        def block(node, call, given)
+          params = node.params
           # Several take an item apart that is an Array.
-          return given.unread.merge(params) if params.size > 1
+          return given.unread.merge(params) if params.size > 1 || !node.param_list.simple?
 
           params.each { |name| (given.blocks[name] ||= []) << call }
         end
