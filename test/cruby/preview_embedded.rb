@@ -325,6 +325,13 @@ test "a load_iseq that answers before the loader's is an error that says so" do
   end
 end
 
+test "every module the framework shares with Rails is renamed" do
+  names = Dir.glob(File.join(FRAMEWORK, "cybertrain/**/*.rb")).flat_map do |file|
+    File.read(file, encoding: "UTF-8").scan(/^module ([A-Z]\w*)/).flatten
+  end
+  assert_equal [], names.uniq.map(&:to_sym) - EmbeddedLoader::ALWAYS_RENAMED - %i[Cybertrain SpinelHttp]
+end
+
 test "a renamed constant is renamed wherever it is written, on its own line" do
   assert_equal "# frozen_string_literal: true\n\n#{USING}CybertrainI18n.t(:a)\n::CybertrainI18n.t(:b)\n",
                rewrite("# frozen_string_literal: true\n\nI18n.t(:a)\n::I18n.t(:b)\n")

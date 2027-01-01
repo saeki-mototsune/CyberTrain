@@ -30,7 +30,7 @@ module Cybertrain
       # whatever {load} is given.
       # @api public
       ALWAYS_RENAMED = %i[I18n ActiveSupport ActiveModel ActiveRecord ActiveJob ActionMailer ActionDispatch
-                          ActionController Rails ViewComponent ApplicationController ApplicationHelpers
+                          ActionController AbstractController Arel Rails ViewComponent ApplicationController ApplicationHelpers
                           ApplicationHelper ApplicationRecord ApplicationJob ApplicationMailer].freeze
       PREFIX = "Cybertrain".freeze
 
