@@ -707,6 +707,13 @@ way; the script or workflow step that checks it says so in its comment.
   (and shellcheck, which it calls for the `run:` scripts) the same command
   runs locally. The commit gate does not run it.
 
+The site has two versions: www.cybertrain.dev shows the latest release, and
+what is merged to `main` shows under `/next/` until it is released. So a pull
+request documents its feature in `site/` and `docs/guide/` as usual. A
+correction that the released pages need too is listed in
+`script/site-build.d/backports` ([site/README.md](site/README.md), "Two
+versions").
+
 One convention is not enforced by CI. **The site is published in five
 languages**: a change to an English page under `site/` changes `ja/`, `zh/`,
 `ru/` and `fr/` with it. Neither the gate nor a workflow checks this, so run
@@ -1128,6 +1135,10 @@ before the gem is pushed:
      GitHub cancels all but the newest waiting one, which is harmless (each
      would move `latest` to the same image). Nothing else pushes `latest`;
      to repair it, re-run that job.
+   - Its `site` job starts the Pages workflow, which moves the top of
+     www.cybertrain.dev to the release ([site/README.md](site/README.md),
+     "Two versions"). Check that run too; the lines of
+     `script/site-build.d/backports` it reports as released can then go.
    - Its `spinel-prebuilt` job builds (beside the checks) and its
      `spinel-prebuilt-attach` job attaches a Linux build of the fork's latest
      Spinel release to the release (`spinel-<tag>-linux-x86_64.tar.gz`, for
