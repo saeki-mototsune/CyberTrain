@@ -63,7 +63,7 @@ module Cybertrain
       # ReservedParameterError for the same name).
       RESERVED_NAME = "content"
       # `attr_reader :title, :tone`, with its visibility before it or not.
-      READERS = /\A(?:(?:private|protected|public)[ (]+)?attr_(?:reader|accessor)\b[ (]*(.*)\z/
+      READERS = /\A(?:(?:private|protected|public)[ (]+)?(attr_(?:reader|accessor))\b[ (]*(.*)\z/
       # gen/components.rb writes `def self.with_collection` (a
       # ComponentCollection); an app's own would replace it, or be replaced,
       # with another return type (spikes/NOTES.md rule 34).
@@ -217,12 +217,15 @@ module Cybertrain
           names.each { |n| ivars << n unless ivars.include?(n) }
           readers = line.match(READERS)
           if readers
-            text = SourceText.strip_comment(readers[1].to_s)
-            while text.end_with?(",") && i < lines.size
+            start_line = i
+            text = SourceText.strip_comment(line)
+            while (text.end_with?(",") || HelperScan.open_parens(text) > 0) && i < lines.size
               text = "#{text} #{SourceText.strip_comment(lines[i].strip)}"
               i += 1
             end
-            reader_names(text).each { |n| methods << n unless methods.include?(n) }
+            listed = text.match(READERS)
+            names = reader_names(file, start_line, readers[1].to_s, listed.nil? ? "" : listed[2].to_s)
+            names.each { |n| methods << n unless methods.include?(n) }
             next
           end
           if SourceText.opens_block?(line)
@@ -279,10 +282,16 @@ module Cybertrain
         info
       end
 
-      # "title" and "tone" of `:title, :tone`; `content` is the block's output.
-      def self.reader_names(text)
+      # "title" and "tone" of `attr_reader :title, :tone` (text: what follows
+      # the word); `content` is the block's output. The names a splat stands
+      # for are not in the text, or not as names.
+      def self.reader_names(file, line_no, word, text)
         names = Array.new(0) { "" }
         text.delete("()").split(",").each do |part|
+          if part.strip.start_with?("*")
+            raise Error, "#{file}:#{line_no}: gen reads the names of #{word} as they are written; " \
+                         "write each one (:title, :tone) in place of the *"
+          end
           m = part.strip.match(/\A[:"']([a-z_]\w*)["']?\z/)
           names << m[1].to_s unless m.nil? || m[1].to_s == RESERVED_NAME
         end

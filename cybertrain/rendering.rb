@@ -49,12 +49,18 @@ module Cybertrain
       extra_keys = extra.keys
       i = 0
       while i < extra_keys.size
+        Template::Helpers.local_name!(extra_keys[i])
         env[extra_keys[i]] = extra[extra_keys[i]]
         i += 1
       end
       env["local_assigns"] = extra unless extra_keys.empty?
-      env["flash"] = Template::Helpers.flash_messages(flash)
-      env["params"] = params
+      # Under the framework's names too, for the partials: a local of the
+      # page's own takes the plain one (Template::Helpers#partial_env).
+      messages = Template::Helpers.flash_messages(flash)
+      env["__flash"] = messages
+      env["__params"] = params
+      env["flash"] = messages unless extra.key?("flash")
+      env["params"] = params unless extra.key?("params")
       env["__template_dir"] = dir
       env
     end

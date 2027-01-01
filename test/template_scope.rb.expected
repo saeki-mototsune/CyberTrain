@@ -4,6 +4,9 @@ ok   a partial sees the instance variables and not its caller's locals
 ok   a partial in a partial needs the local passed again
 ok   a partial's instance variables and content_for reach the caller
 ok   flash and params are in every template
+ok   a local named flash or params stops at the partial it is given to
+ok   a local cannot have a name of the framework's or of an instance variable
+ok   a route helper that is none says which instance variable there is
 ok   a collection's items see neither the caller's locals nor each other's
 ok   a collection's items share the instance variables and content_for, and the caller has them
 ok   a layout sees the locals of render, not those the page assigned
@@ -13,4 +16,4 @@ ok   local_assigns has the locals a template was given
 ok   what a partial set before it raised stays when the caller rescues
 ok   a break leaves a helper, whose work is lost
 ok   a component's template sees its instance variables and its methods
-15 tests, 48 assertions, 0 failures
+18 tests, 61 assertions, 0 failures

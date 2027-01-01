@@ -94,6 +94,29 @@ test "attr_reader makes a name the template calls, a private one too" do
   assert_equal ["title"], info.keywords_required
 end
 
+test "attr_reader takes its names from the lines after its parenthesis" do
+  info = scan(<<~'RUBY', "row_component.rb")
+    class RowComponent < Cybertrain::Component
+      attr_reader(
+        :title, # the heading (a text)
+        :tone
+      )
+      private attr_reader(
+        :size
+      )
+      def label = "x"
+    end
+  RUBY
+  assert_equal ["title", "tone", "size", "label"], info.view_methods
+end
+
+test "attr_reader with a splat is an error" do
+  ["attr_reader(*%i[a b])", "attr_reader *NAMES", "attr_accessor :a, *NAMES"].each do |line|
+    message = scan_error("class RowComponent < Cybertrain::Component\n  #{line}\nend\n", "row_component.rb")
+    assert_equal "app/components/row_component.rb:2: gen reads the names of #{line[/attr_\w+/]} as they are written; write each one (:title, :tone) in place of the *", message
+  end
+end
+
 test "a class that is not a component is skipped, and so is ApplicationComponent" do
   assert_nil scan("class Card < Struct\nend\n")
   assert_nil scan("class ApplicationComponent < Cybertrain::Component\nend\n", "application_component.rb")

@@ -82,7 +82,8 @@ SCOPE_SOURCES = {
   "pages/_passing.html.erb" => "<%= x %><%= render \"inner\", x: x %>",
   "pages/_inner.html.erb" => "(<%= x %>)",
   "comments/_comment.html.erb" => "<%= comment.title %><%= @t %><%= comment_counter %> ",
-  "pages/_requested.html.erb" => "<%= params.nil? %><%= flash[:notice] %>",
+  "pages/_requested.html.erb" => "<%= params[:a] %><%= flash[:notice] %>",
+  "pages/_requests.html.erb" => "<%= params[:a] %><%= flash[:notice] %>|<%= render \"requested\" %>",
   "pages/_optional.html.erb" => "<%# locals: (a:, b: a + 1, c: [b, items.size]) -%>\n<% items = 0 %><%= a %>|<%= b.nil? ? \"nil\" : b %>|<%= c[0] %>",
   "pages/_defaults.html.erb" => "<%# locals: (a:, b: a + 1, c: [b, 2]) -%>\n<%= a %>|<%= b.nil? ? \"nil\" : b %>|<%= c[1] %>|<%= local_assigns.keys %>",
   "pages/_rest.html.erb" => "<%# locals: (a:, **options) %><%= a %><%= options.keys %><%= options[:q] %><%= local_assigns.size %>",
@@ -121,14 +122,31 @@ def scope_render(src, env = scope_env)
   Cybertrain::Template::Interpreter.new(ScopeHelpers.new(nil)).render(template, env)
 end
 
-def scope_error(src)
+def scope_error(src, env = scope_env)
   msg = ""
   begin
-    scope_render(src)
+    scope_render(src, env)
   rescue StandardError => e
     msg = e.message
   end
   msg
+end
+
+# What a controller's page sees, with these locals.
+def requested_env(locals = {})
+  flash = Cybertrain::Flash.new
+  flash.now[:notice] = "saved"
+  Cybertrain::Rendering.page_env({ "t" => "ivar" }, locals, flash, Cybertrain::Params.of_hash({ "a" => "1" }), "pages")
+end
+
+def assert_raise_scope(message)
+  found = ""
+  begin
+    yield
+  rescue ArgumentError => e
+    found = e.message
+  end
+  assert_equal message, found
 end
 
 def framed(page, layout)
@@ -189,10 +207,36 @@ test "a partial's instance variables and content_for reach the caller" do
 end
 
 test "flash and params are in every template" do
+  assert_equal "1saved", scope_render("<%= params[:a] %><%= flash[:notice] %>", requested_env)
+  assert_equal "1saved", scope_render("<%= render \"requested\" %>", requested_env)
+end
+
+test "a local named flash or params stops at the partial it is given to" do
+  assert_equal "1mine", scope_render("<%= render \"requested\", flash: { notice: \"mine\" } %>", requested_env)
+  assert_equal "2saved|1saved|1saved", scope_render("<%= render \"requests\", params: { a: 2 } %>|<%= render \"requested\" %>", requested_env)
+  assert_equal "2saved|1saved", scope_render("<%= render partial: \"requests\", collection: [{ a: 2 }], as: :params %>", requested_env)
+  # A page's own local is the page's.
+  locals = { "params" => { "a" => "2" } }
+  assert_equal "2|1saved", scope_render("<%= params[:a] %>|<%= render \"requested\" %>", requested_env(locals))
+end
+
+test "a local cannot have a name of the framework's or of an instance variable" do
+  refused = "is no name for a local"
+  assert_equal "pages/inline:1: '__template_dir' #{refused}", scope_error("<%= render \"given\", __template_dir: \"x\" %>")
+  assert_equal "pages/inline:1: '@x' #{refused}", scope_error("<%= render \"given\", \"@x\": 1 %>")
+  assert_equal "pages/inline:1: '__x' #{refused}", scope_error("<%= render partial: \"given\", collection: items, as: :__x %>")
+  assert_raise_scope("'__content' #{refused}") { requested_env({ "__content" => "x" }) }
+  assert_raise_scope("'__x' #{refused}") { Cybertrain::Views.render_partial("pages/given", { __x: 1 }) }
+end
+
+test "a route helper that is none says which instance variable there is" do
   env = scope_env
-  env["params"] = nil
-  env["flash"] = { "notice" => "saved" }
-  assert_equal "truesaved", scope_render("<%= render \"requested\" %>", env)
+  env["@file_path"] = "a.txt"
+  env["@site_url"] = "b"
+  Cybertrain::Views.url_resolver = ->(name, args, options) { raise ArgumentError, "unknown route helper '#{name}'" }
+  assert_equal "pages/inline:1: unknown route helper 'file_path' (did you mean @file_path?)", scope_error("<%= file_path %>", env)
+  assert_equal "pages/inline:1: unknown route helper 'site_url' (did you mean @site_url?)", scope_error("<%= site_url %>", env)
+  assert_equal "pages/inline:1: unknown route helper 'fil_path'", scope_error("<%= fil_path %>", env)
 end
 
 test "a collection's items see neither the caller's locals nor each other's" do

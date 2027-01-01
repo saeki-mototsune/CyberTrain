@@ -300,7 +300,7 @@ module Cybertrain
 
           # A `*_url` needs no request either: it starts with
           # Cybertrain.url_root, so a mail's view can write one.
-          return route(name, args, kwargs) if name.end_with?("_path") || name.end_with?("_url")
+          return route_or_hint(name, args, kwargs, env) if name.end_with?("_path") || name.end_with?("_url")
 
           app_helper_call(name, args, kwargs, block, interp, env)
         end
@@ -524,11 +524,24 @@ module Cybertrain
         I18n.t("datetime.distance_in_words.#{key}", { count: n })
       end
 
+      # Refuses a local that would be an instance variable, or a name of the
+      # framework's, which the partials below see too.
+      def self.local_name!(name)
+        return nil unless name.start_with?("__") || name.start_with?("@")
+
+        raise ArgumentError, "'#{name}' is no name for a local"
+      end
+
       # Checks the locals that scope holds for a template, `given`, against its
       # `<%# locals: (...) %>` comment, moves those its `**options` takes there,
       # and sets `local_assigns` where the template reads it. Shared with
       # Controller#render(partial:).
       def self.settle_locals(template, given, scope)
+        i = 0
+        while i < given.size
+          local_name!(given[i])
+          i += 1
+        end
         scope["local_assigns"] = assigns_of(given, scope) if template.reads_assigns?
         return nil unless template.strict_locals?
 
@@ -885,6 +898,16 @@ module Cybertrain
         asked = Cybertrain::Gen.with_recall__routes(Cybertrain::Gen.without_address__routes(options), recall)
         url = Views.url_resolver.call(name, args, asked).to_s
         Cybertrain::Gen.moved_root__routes(url, request_base__routes, options)
+      end
+
+      # A template's route helper: the error for one that is none, or that
+      # lacks an argument, says when there is an instance variable of the name.
+      def route_or_hint(name, args, keywords, env)
+        route(name, args, keywords)
+      rescue ArgumentError => e
+        raise e unless env.key?("@#{name}")
+
+        raise ArgumentError, "#{e.message} (did you mean @#{name}?)"
       end
 
       # The path of a route by its name, `options` a Ruby call's.
@@ -1553,14 +1576,15 @@ module Cybertrain
       end
 
       # What a partial sees of its caller's env, in a Hash of its own: the
-      # instance variables, the names every template has (`flash`, `params`)
-      # and the framework's own ("__template_dir").
+      # instance variables, the framework's names ("__template_dir") and the
+      # page's `flash` and `params`, not the caller's local of that name.
       def partial_env(env)
         scope = Cast.empty_hash
         env.each_key do |key|
-          shared = key.start_with?("@") || key.start_with?("__") || key == "flash" || key == "params"
-          scope[key] = env[key] if shared
+          scope[key] = env[key] if key.start_with?("@") || key.start_with?("__")
         end
+        scope["flash"] = env["__flash"] if env.key?("__flash")
+        scope["params"] = env["__params"] if env.key?("__params")
         scope
       end
 
