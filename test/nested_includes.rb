@@ -252,4 +252,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the nested_includes_app fixture models (Article, Author, Comment), which other fixture apps define differently (D143)
+# cybertrain-test: bundle fixtures_f -- other tests define classes of the same names (D143)

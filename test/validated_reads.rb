@@ -13,7 +13,7 @@ require_relative "support/schema_tables"
 # checked-in gen/ of test/fixtures/gen_validated_reads. What each test expects
 # is what the same models answer under ActiveRecord 8.0.2; the files and the
 # rich text, what Active Storage and Action Text do.
-# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
+# cybertrain-test: bundle fixtures_a -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_validated_reads/db/schema"
 require_relative "fixtures/gen_validated_reads/gen/concerns/models/concerns/vr_noted"
 require_relative "fixtures/gen_validated_reads/gen/concerns/models/concerns/vr_stamped"

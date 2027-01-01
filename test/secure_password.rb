@@ -205,4 +205,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_secure_password fixture models (Account, Note), which other fixtures define differently (D143)
+# cybertrain-test: bundle fixtures_f -- other tests define classes of the same names (D143)
