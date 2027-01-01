@@ -726,6 +726,7 @@ module Cybertrain
               keywords = Ast.keywords(call)
               keywords.each_key { |key| found[key] = true }
               hash_keys(keywords["locals"]).each { |key| found[key] = true }
+              hash_keys(Ast.positional(call)[1]).each { |key| found[key] = true }
               as = Ast.literal(keywords["as"])
               found[as] = true if as
             end

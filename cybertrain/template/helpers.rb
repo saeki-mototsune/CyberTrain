@@ -225,9 +225,7 @@ module Cybertrain
         when "check_box_tag" then check_box_tag(args, kwargs)
         when "submit_tag" then submit_tag(args, kwargs)
         when "render"
-          return render_component_helper(kwargs, block, interp, env) if args.empty? && !kwargs["component"].nil?
-
-          render_helper(args, kwargs, interp, env)
+          render_given(args, kwargs, block, interp, env)
         when "h", "escape" then SafeString.of(html_arg(args, 0, name))
         when "raw" then SafeString.of(text_arg(args, 0, name))
         when "pluralize" then pluralize(args)
@@ -270,7 +268,7 @@ module Cybertrain
         when "flash" then flash_messages
         when "params" then params
         # Where no locals were given.
-        when "local_assigns" then Cast.empty_hash
+        when "local_assigns" then Interpreter.empty_hash
         when "request_path" then request_path
         when "url_for"
           options = Cybertrain::Gen.keywords__routes(kwargs)
@@ -486,7 +484,7 @@ module Cybertrain
       end
 
       # The partial `name` (found as `render` finds it from this template)
-      # with `locals` (String keys), checked against its strict locals: what
+      # with `locals`, checked against its strict locals: what
       # the template's turbo_stream builder renders for `partial:`.
       # @return [SafeString]
       def partial_html(name, locals, interp, env)
@@ -495,8 +493,9 @@ module Cybertrain
         scope = partial_env(env)
         names = Array.new(0) { "" }
         locals.each_key do |key|
-          names << key
-          scope[key] = locals[key]
+          name = Key.string_of(key)
+          names << name
+          scope[name] = locals[key]
         end
         render_partial_scope(template, names, interp, scope, env)
       end
@@ -647,30 +646,29 @@ module Cybertrain
 
       # Moves what a `locals:` comment does not name to its `**options`.
       def self.gather_rest(strict, given, scope)
-        others = Cast.empty_hash
+        others = Interpreter.empty_hash
         given.each do |name|
           next if strict.strict_names.include?(name)
 
-          others[name] = scope[name]
+          others[name.to_sym] = scope[name]
           scope.delete(name)
         end
         scope[strict.strict_rest] = others
         nil
       end
 
+      # `local_assigns`: the locals by their names, as Symbols.
       def self.assigns_of(given, scope)
-        out = Cast.empty_hash
-        given.each { |name| out[name] = scope[name] }
+        out = Interpreter.empty_hash
+        given.each { |name| out[name.to_sym] = scope[name] }
         out
       end
 
-      # The current flash messages as a Hash ("notice" => "Saved"), so that
-      # `flash[:notice]` indexes it: the interpreter's [] knows Hash, not
-      # Flash. Empty without a flash (no SessionStore).
+      # The current flash messages ("notice" => "Saved") in a Hash that is read
+      # by Symbol and String alike: the interpreter's [] knows Hash, not Flash.
+      # Empty without a flash (no SessionStore).
       def self.flash_messages(flash)
-        messages = {}
-        messages[""] = ""
-        messages.clear
+        messages = PermittedParams.fresh
         return messages if flash.nil?
 
         flash.keys.each { |key| messages[key] = flash[key] }
@@ -1491,6 +1489,36 @@ module Cybertrain
 
       # --- partials and content_for ----------------------------------------
 
+      # `render` in any of its forms.
+      def render_given(args, kwargs, block, interp, env)
+        if args.size == 1 && kwargs.empty?
+          first = args[0]
+          case first
+          when Hash
+            args = []
+            kwargs = render_keywords(first)
+          end
+        end
+        return render_component_helper(kwargs, block, interp, env) if args.empty? && !kwargs["component"].nil?
+
+        render_helper(args, kwargs, interp, env)
+      end
+
+      # `render(options)`: its keywords in a Hash, none of them from text, which
+      # may be a request's (docs/design.md D271).
+      def render_keywords(given)
+        out = Cast.empty_hash
+        given.each_key do |key|
+          name = Key.string_of(key)
+          unless key.is_a?(Symbol)
+            raise ArgumentError, "the option #{name} must not come from text: write '#{name}: value', with a Symbol"
+          end
+
+          out[name] = given[key]
+        end
+        out
+      end
+
       # render "form", post: @post  /  render partial: "form", locals: { post: @post }
       # The partial sees the instance variables and the locals it is given
       # (partial_env), not its caller's; the instance variables it sets and
@@ -1515,8 +1543,8 @@ module Cybertrain
 
           given = kwargs["locals"]
           case given
-          when Hash then locals = given
-          when nil then locals = {}
+          when Hash then locals = string_keys_of(given)
+          when nil then locals = Cast.empty_hash
           else raise ArgumentError, "render locals: must be a Hash"
           end
           return render_collection(name, kwargs, locals, interp, env) if kwargs.key?("collection")
@@ -1963,7 +1991,7 @@ module Cybertrain
                                            minor_units: Helpers.number_minor_units(kwargs))
       end
 
-      # units: { thousand: "lt" } is a template Hash (String keys); the
+      # units: { thousand: "lt" } is a Hash with either kind of keys; the
       # other names are number.human.decimal_units.units.*.
       def number_to_human(args, kwargs)
         helper_arity!("number_to_human", args, 1, 1)
@@ -1981,10 +2009,11 @@ module Cybertrain
         end
         case given
         when Hash
+          own = string_keys_of(given)
           i = 0
           while i < NumberHelper::UNIT_KEYS.length
             key = NumberHelper::UNIT_KEYS[i].name
-            names[i] = FormBuilder.value_text(given[key]) if given.key?(key)
+            names[i] = FormBuilder.value_text(own[key]) if own.key?(key)
             i += 1
           end
         when nil then nil

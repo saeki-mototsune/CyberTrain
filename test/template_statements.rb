@@ -5,7 +5,7 @@ require "cybertrain/template"
 # The statements a template takes (docs/guide/template-language.md): what
 # stands behind one, several in a tag, assignments, loops, `next` and `break`,
 # and blocks over several tags. What statements_render is expected to answer
-# is what Rails 8.1 renders, but for the keys of a Hash, which are Strings.
+# is what Rails 8.1 renders.
 class StatementHelpers < Cybertrain::Template::HelperBase
   def helper_call(name, args, kwargs, block, interp, env)
     case name

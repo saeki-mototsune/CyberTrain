@@ -97,7 +97,7 @@ module Cybertrain
         keyset_page_method keyset_pager_html
         outside_request! page_method pager_base pager_href pager_html pager_rest paginate params
         partial_file pluralize raw render
-        render_component_helper render_helper request_bound! request_path
+        render_component_helper render_given render_helper render_keywords request_bound! request_path
         request_query_string route route_key_of safe_join session_csrf_token
         signed_stream_name stream_source_path streams_helper string_keys_of string_url tag text_arg
         time_ago_in_words time_arg to_html truncate turbo_stream_from

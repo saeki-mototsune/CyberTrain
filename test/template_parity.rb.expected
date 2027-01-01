@@ -4,7 +4,7 @@
 <p>&lt;world&gt; <world> &lt;WORLD&gt; 7</p>
 <p>a2b q sym ||</p>
 <p>many fallback |</p>
-<p>a a  6 1</p>
+<p>a a 1 6 1</p>
 </body></html>
 ok   pages/expressions renders the same from files, from cached files and from the embedded table
 <html><title></title><body>
@@ -24,9 +24,9 @@ ok   pages/statements renders the same from files, from cached files and from th
 ok   pages/partials renders the same from files, from cached files and from the embedded table
   Cybertrain::Template::RuntimeError: errors/undefined_helper:2: undefined helper 'no_such_helper'
 ok   errors/undefined_helper fails the same way in all three
-  Cybertrain::Template::RuntimeError: errors/undefined_method:3: undefined method 'no_such_method' for String
+  Cybertrain::Template::UnknownCall: errors/undefined_method:3: undefined method 'no_such_method' for String
 ok   errors/undefined_method fails the same way in all three
-  Cybertrain::Template::RuntimeError: errors/each_on_scalar:1: undefined method 'each' for Integer
+  Cybertrain::Template::UnknownCall: errors/each_on_scalar:1: undefined method 'each' for Integer
 ok   errors/each_on_scalar fails the same way in all three
   Cybertrain::Template::RuntimeError: errors/zero:1: divided by 0
 ok   errors/zero fails the same way in all three
@@ -34,7 +34,7 @@ ok   errors/zero fails the same way in all three
 ok   errors/missing_local fails the same way in all three
   Cybertrain::Template::RuntimeError: errors/unknown_local:1: unknown local 'extra' for pages/_item
 ok   errors/unknown_local fails the same way in all three
-  Cybertrain::Template::RuntimeError: errors/_broken:2: undefined method 'no_such_method' for String
+  Cybertrain::Template::UnknownCall: errors/_broken:2: undefined method 'no_such_method' for String
 ok   errors/in_partial fails the same way in all three
   Cybertrain::Template::MissingTemplate: Missing template errors/nope
 ok   errors/nope fails the same way in all three
@@ -46,7 +46,7 @@ ok   syntax/unclosed_tag fails the same way in all three
 ok   syntax/reserved_word fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/constant:1: constants are not supported: 'Time'
 ok   syntax/constant fails the same way in all three
-  Cybertrain::Template::RuntimeError: syntax/space_before_paren:1: undefined method 'center' for String
+  Cybertrain::Template::UnknownCall: syntax/space_before_paren:1: undefined method 'center' for String
 ok   syntax/space_before_paren fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/global:1: unexpected character '$'
 ok   syntax/global fails the same way in all three

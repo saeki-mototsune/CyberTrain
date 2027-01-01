@@ -26,7 +26,7 @@ ok   a local assigned on a way not taken is nil
 ok   case in tags, without a subject and with a list, a Range or a pattern
 ok   several lines in one tag
 ok   `<<` to a String
-ok   the options of an address are not taken from a Hash, whose keys are text
+ok   text in a Hash does not name the options of an address
 ok   the first and the last few
 ok   a surplus argument is an error, not dropped
 ok   errors of values

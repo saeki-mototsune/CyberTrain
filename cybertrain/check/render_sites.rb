@@ -487,8 +487,20 @@ module Cybertrain
 
       def template_render(key, call, given)
         first = call.args.first
+        if first.is_a?(T::HashLit) && call.args.size == 1
+          # Its options in a Hash.
+          return unless first.plain?
+
+          given = first.key_names.zip(first.value_nodes).to_h
+          first = nil
+        end
         if first
           return if first.is_a?(T::NilLit)
+
+          if call.args.size > 1
+            locals, read = template_locals(call.args[1])
+            return add_partial(key, call, first, locals: locals, locals_read: read, judged: true)
+          end
 
           read = !given.key?("**")
           records = given.empty? && TemplateUses.literal(first).nil? && !first.is_a?(T::Splat)

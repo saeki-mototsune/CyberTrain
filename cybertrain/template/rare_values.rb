@@ -6,18 +6,22 @@ require "cybertrain/template/closures"
 module Cybertrain
   module Template
     class Interpreter
-      # The options of an address, and those of a translation, that a `**hash`
-      # must not give: the keys of a Hash are text here, which may be a
-      # request's, and as text they would be parameters in Rails
-      # (docs/design.md D271).
-      OPTION_KEYS = %w[host protocol port only_path anchor format params action controller subdomain domain tld_length
-                       trailing_slash script_name original_script_name use_route user password _recall default locale
-                       scope raise throw].freeze
+      # What a key that is text must not name in the `**hash` of an address, of
+      # a translation and of a form (INode, TEXT_ADDRESS and on): only a Symbol
+      # does, and text would be a parameter, a value or an attribute in Rails.
+      ADDRESS_OPTIONS = %w[host protocol port only_path anchor format params action controller subdomain domain
+                           tld_length trailing_slash script_name original_script_name use_route user password
+                           _recall].freeze
+      TRANSLATION_OPTIONS = %w[default locale scope raise throw format count].freeze
+      FORM_OPTIONS = %w[model scope url method format multipart].freeze
 
       # Seeded with the kinds of keys and of values.
       MIXED_HASH = { "" => [nil, 0, 0.0, "", true, :a][0], 1 => [nil, 0, 0.0, "", true, :a][0],
                      nil => [nil, 0, 0.0, "", true, :a][0], a: [nil, 0, 0.0, "", true, :a][0] }
       MIXED_HASH.clear
+
+      # A Hash that takes keys and values of any kind.
+      def self.empty_hash = MIXED_HASH.dup
 
       private
 
@@ -93,8 +97,19 @@ module Cybertrain
         one
       end
 
-      # eval_kwargs of a call with a `**value`.
-      def splat_kwargs(n, env)
+      # splat_kwargs of a method's call: those of a form builder and of `tag`
+      # are attributes, those of a subsystem's object options of its own, which
+      # render a partial too.
+      def method_kwargs(recv, n, env)
+        case recv
+        when HelperObject then return splat_kwargs(n, env, INode::TEXT_NONE)
+        end
+        splat_kwargs(n, env)
+      end
+
+      # eval_kwargs of a call with a `**value`. least: a TEXT_ constant, over
+      # the one of the `**value` when that is smaller.
+      def splat_kwargs(n, env, least = INode::TEXT_FREE)
         keys = n.ipairs
         kwargs = {}
         i = 0
@@ -102,7 +117,7 @@ module Cybertrain
           value = n.ikids2[i]
           if value.ikind == INode::K_DSPLAT
             given = splat_hash(value, env)
-            names = splat_names(given, value)
+            names = splat_names(given, value, value.iint < least ? least : value.iint)
             j = 0
             given.each_value do |v|
               kwargs[names[j]] = v
@@ -127,61 +142,53 @@ module Cybertrain
         @no_kwargs
       end
 
-      # The keys of it, which are text.
-      def splat_names(hash, node)
+      # The keys of it as the names of keywords.
+      def splat_names(hash, node, rule)
         names = Array.new(0) { "" }
         hash.each_key do |key|
           name = "#{hash_key(key)}"
-          option_key!(name, node) if node.iint == 1
+          case key
+          when Symbol then nil
+          else refuse_name(name, rule, node)
+          end
           names << name
         end
         names
       end
 
-      def option_key!(name, node)
-        return nil unless OPTION_KEYS.include?(name)
+      # Fails when a key that is text, or made of text, names what rule, a
+      # TEXT_ constant, keeps for Symbols.
+      def refuse_name(name, rule, node)
+        return nil if rule == INode::TEXT_FREE
 
-        fail_at(node, "`**` must not give the option #{name}: write '#{name}: value' in the call")
+        refused = true
+        if rule == INode::TEXT_ADDRESS then refused = ADDRESS_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_TRANSLATION then refused = TRANSLATION_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_FORM then refused = FORM_OPTIONS.include?(name)
+        end
+        return nil unless refused
+
+        fail_at(node, "the option #{name} must not come from text: write '#{name}: value', with a Symbol")
       end
 
-      # A Hash literal with computed keys or `**hash`. A key that is text or a
-      # Symbol is text in it, as in every Hash of a template, and another
-      # (`1 => x`) is kept.
+      # A Hash literal with computed keys or `**hash`, every key as it is.
       def mixed_hash(n, env)
         out = MIXED_HASH.dup
-        keys = n.ipairs
+        keys = n.ikids2
         i = 0
         while i < keys.size
           value = n.ikids[i]
           if value.ikind == INode::K_DSPLAT
-            given = splat_hash(value, env)
-            names = splat_names(given, value)
-            j = 0
-            given.each_value do |v|
-              out[names[j]] = v
-              j += 1
-            end
-          elsif n.inames[i] == "node"
-            key = eval_expr(n.ikids2[i], env)
-            out[computed_key(key, n)] = eval_expr(value, env)
-          elsif n.iint == 1 && n.inames[i] != "text"
-            out[keys[i].to_sym] = eval_expr(value, env)
+            splat_hash(value, env).each { |name, given| out[name] = given }
           else
-            out[keys[i]] = eval_expr(value, env)
+            key = exact_key(eval_expr(keys[i], env))
+            # `"#{x}": value`, whose Symbol is made of text.
+            refuse_name(hash_key(key), n.iint, n) if keys[i].ikind == INode::K_DYNSYM
+            out[key] = eval_expr(value, env)
           end
           i += 1
         end
         out
-      end
-
-      def computed_key(key, node)
-        case key
-        when Symbol
-          option_key!(key.name, node) if node.iint == 1
-          key.name
-        when SafeString then key.to_s
-        else key
-        end
       end
 
       def spaced_call(n, env)

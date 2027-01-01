@@ -400,17 +400,11 @@ module Cybertrain
         store_item(recv, key, operate(op, was, eval_expr(n.ib, env), n), target)
       end
 
-      # A Hash of a template has text where Ruby has a Symbol (hash_key).
       def store_item(recv, key, value, node)
         message = ""
         begin
           case recv
-          when Hash
-            case key
-            when Symbol then recv[key.name] = value
-            when SafeString then recv[key.to_s] = value
-            else recv[key] = value
-            end
+          when Hash then recv[exact_key(key)] = value
           when Array
             case key
             when Integer then recv[key] = value

@@ -383,6 +383,16 @@ test "locals with a default, and the rest of them" do
                app.findings
 end
 
+test "the locals in a Hash, and render's options in one" do
+  files = { "app/views/comments/_row.html.erb" => "<%# locals: (a:) %>\n<%= a %>\n" }
+  assert_silent show("<% o = { a: 1 } %><%= render \"comments/row\", o %><%= render \"comments/row\", { a: 1 } %>" \
+                     "<%= render({ partial: \"comments/row\", locals: { a: 1 } }) %><% o = { partial: \"x\" } %><%= render(o) %>", files)
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row misses a and is given b, which it does not declare"],
+               show("<%= render \"comments/row\", { b: 1 } %>", files).findings
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row misses a"],
+               show("<%= render({ partial: \"comments/row\" }) %>", files).findings
+end
+
 test "names that statements give: multiple assignment, for, loops and their jumps" do
   assert_silent show("<% a, (b, *c) = 1, [2, 3] %><%= a %><%= b %><%= c.size %><% for x in c do %><%= x %><% end %><%= x %>" \
                      "<% loop do %><% n = a if a %><% break if n %><% end %><% a += 1 while a < 9 %><%= (a.foo rescue b) %>")

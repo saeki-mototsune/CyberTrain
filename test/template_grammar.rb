@@ -202,16 +202,16 @@ test "lists and hashes in calls and literals" do
   assert_equal "x|Y;", grammar_render('<%= show "x", shout("y") %>')
   assert_equal "x|HELLO WORLD;", grammar_render('<%= show "x", shout(s) %>')
   assert_equal "x|Y;k=5", grammar_render('<%= show "x", shout("y"), k: x %>')
-  assert_equal "5;x=5|a=1|b=2|c5=3", grammar_render('<%= show x, x:, **h, "c#{x}" => 3 %>')
+  assert_equal "5;x=5|a=1|b=2|c5=3", grammar_render('<%= show x, x:, **{ a: 1, "b": 2 }, "c#{x}": 3 %>')
   assert_equal "3|1|2|9;", grammar_render("<%= show(*n, 9,) %>")
   assert_equal "1|2|3|4|5;", grammar_render("<%= show(*z, *r) %>")
   assert_equal ";", grammar_render("<%= show(**z) %>")
   assert_equal "[3, 1, 2, 4]", grammar_value("[*n, 4]")
   assert_equal "[0, 3, 1, 2, 1, 2]", grammar_value("[0, *n, *z, *1..2]")
   assert_equal '[["a", 1], ["b", 2], ["c", 3]]', grammar_value('{ **h, "c" => 3 }.to_a')
-  assert_equal "[[5, 1], [\"a\", 2], [\"a5\", 3]]", grammar_value('{ x => 1, "a": 2, "a#{x}": 3 }.to_a')
+  assert_equal "[[5, 1], [:a, 2], [:a5, 3]]", grammar_value('{ x => 1, "a": 2, "a#{x}": 3 }.to_a')
   assert_equal '[5, "hello world"]', grammar_value("{ x:, s: }.values")
-  assert_equal "[[\"if\", 1], [\"class\", 2]]", grammar_value("{ if: 1, class: 2, }.to_a")
+  assert_equal "[[:if, 1], [:class, 2]]", grammar_value("{ if: 1, class: 2, }.to_a")
   assert_equal "[1, 2]", grammar_value("[1, 2,]")
 end
 
@@ -422,11 +422,11 @@ test "`<<` to a String" do
                grammar_runtime_error("<% shout(s) << \"b\" %>")
 end
 
-test "the options of an address are not taken from a Hash, whose keys are text" do
+test "text in a Hash does not name the options of an address" do
   assert_equal "url", grammar_render("<%= url_for(**{ \"page\" => 1 }) %>")
-  assert_equal "t:1: `**` must not give the option host: write 'host: value' in the call",
+  assert_equal "t:1: the option host must not come from text: write 'host: value', with a Symbol",
                grammar_runtime_error("<%= url_for(**{ \"host\" => \"evil.example\" }) %>")
-  assert_equal "t:1: `**` must not give the option host: write 'host: value' in the call",
+  assert_equal "t:1: the option host must not come from text: write 'host: value', with a Symbol",
                grammar_runtime_error("<%= url_for(\"\#{z}host\" => \"evil.example\") %>")
 end
 
@@ -465,7 +465,7 @@ test "errors of values" do
   assert_equal "t:1: wrong argument type Integer (expected Proc)", grammar_runtime_error("<%= n.map(&x) %>")
   assert_equal "t:1: a negative power of an Integer is not supported: 2 ** -1", grammar_unknown_call("<%= 2 ** -1 %>")
   assert_equal "t:2: undefined method '[]' for Integer", grammar_unknown_call("a\n<%= x [0] %>")
-  assert_equal "t:2: `**` must not give the option host: write 'host: value' in the call",
+  assert_equal "t:2: the option host must not come from text: write 'host: value', with a Symbol",
                grammar_runtime_error("a\n<%= url_for({ \"\#{z}host\": 1 }) %>")
   assert_equal "t:1: undefined operation nil ** Integer", grammar_runtime_error("<%= z ** 2 %>")
   assert_equal "t:1: undefined operation String & Integer", grammar_runtime_error("<%= s & 1 %>")

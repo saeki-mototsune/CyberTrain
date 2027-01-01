@@ -38,8 +38,7 @@
 #   K_IVAR/K_LVAR  istr (the name; an instance variable's with its "@") ; K_LVAR iint (1 = assigned
 #                  before in the template, so never a helper call)
 #   K_ARRAY        ikids ; K_INTERP ikids
-#   K_HASH         ipairs (keys) + ikids (values) ; inames (per key, "text" when
-#                  written as a String) ; iint (1 = an address, url_literal)
+#   K_HASH         ikids2 (the keys, K_SYM or K_STR) + ikids (the values)
 #   binary ops     ia, ib ; istr (the operator, for error messages)
 #   K_NOT          ia ; K_TERNARY ia ? ib : ic ; K_INDEX ia[ib] ; K_INDEX2 ia[ib, ic]
 #   K_UNARY        istr (-, + or ~), ia
@@ -48,8 +47,10 @@
 #   K_REGEX        irx (built once, here) ; K_REGEX_DYN ikids (as K_INTERP), iint (Regexp.new's options)
 #   K_DYNSYM       ia (the text)
 #   K_SPLAT        ia (*list: in K_ARRAY, the arguments of K_CALL, the values of a `when`)
-#   K_DSPLAT       ia (**hash: a value of K_CALL's ikids2 or of K_MIXED_HASH), iint (1 = of an address)
-#   K_MIXED_HASH   K_HASH with any keys: ikids2 (the keys, LEAF beside a K_DSPLAT), ikids, inames, iint
+#   K_DSPLAT       ia (**hash: a value of K_CALL's ikids2 or of K_MIXED_HASH), iint (a TEXT_ constant: which text
+#                  keys the call refuses in it)
+#   K_MIXED_HASH   K_HASH with any keys (LEAF beside a K_DSPLAT), iint (a TEXT_ constant: what `"#{x}": value` may
+#                  not name)
 #   K_CASE_VALUE   ia (as K_CASE), ikids (two slots each: a K_ARRAY of `when` values, an expression), ic (else)
 #   K_DEFINED      ia (a K_LVAR or K_IVAR)
 #   K_PARAMS       ikids (K_PARAMs), iint (1 = takes a lone Array argument apart). LEAF when inames, two names
@@ -193,6 +194,15 @@ module Cybertrain
       NO_KIDS = Array.new(0) { INode.new(K_NONE, 0) }
       NO_REGEX = Regexp.new("(?!)")
 
+      # What the keys of a call's `**hash` that are text, so maybe a request's,
+      # must not name (Compile.text_rule): nothing, or the options that a Symbol
+      # names in an address, in a translation and in form_with, or anything.
+      TEXT_FREE = 0
+      TEXT_ADDRESS = 1
+      TEXT_TRANSLATION = 2
+      TEXT_FORM = 3
+      TEXT_NONE = 4
+
       attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
                     :irx, :isplat, :ilater
 
@@ -245,9 +255,8 @@ module Cybertrain
       end
 
       # Names out of the AST, typed as those of INode are for the same reason.
-      # Frozen: the interpreter stores a value under a keyword's or a Hash
-      # literal's name on every evaluation (eval_kwargs, the K_HASH case of
-      # eval_expr), and a Hash copies an unfrozen String key.
+      # Frozen: the interpreter stores a value under a keyword's name on every
+      # evaluation (eval_kwargs), and a Hash copies an unfrozen String key.
       def self.names_of(list)
         out = Array.new(0) { "" }
         list.each { |name| out << "#{name}".freeze }
@@ -463,10 +472,8 @@ module Cybertrain
           # What is stored in an empty one (`h[1] = x`) may have any key.
           plain = n.plain? && !n.key_names.empty?
           t = node(plain ? INode::K_HASH : INode::K_MIXED_HASH, n.line)
-          t.ikids2 = convert_keys(n) unless n.plain?
-          t.ipairs = names_of(n.key_names)
+          t.ikids2 = convert_keys(n)
           t.ikids = convert(n.value_nodes)
-          t.inames = names_of(n.key_texts)
           t
         when BinOp
           t = node(binary_kind(n.op), n.line)
@@ -604,12 +611,11 @@ module Cybertrain
       def self.convert_keys(n)
         out = INode.list
         i = 0
-        while i < n.key_names.size
-          if n.key_texts[i] == "node"
-            out << convert_node(n.key_nodes[i])
-          else
-            out << INode::LEAF
-          end
+        while i < n.key_nodes.size
+          key = n.key_texts[i] == "**" ? INode::LEAF : convert_node(n.key_nodes[i])
+          # Frozen, as names_of has it.
+          key.istr = "#{key.istr}".freeze if key.ikind == INode::K_STR
+          out << key
           i += 1
         end
         out
@@ -720,44 +726,62 @@ module Cybertrain
                      polymorphic_path polymorphic_url edit_polymorphic_path edit_polymorphic_url
                      new_polymorphic_path new_polymorphic_url].freeze
 
-      # Marks the Hash literals that are an address: their Symbols name the
-      # options of it (`host:`), where the keys of any other Hash are text,
-      # which may be a request's (docs/design.md D271).
-      def self.mark_address(node)
-        case node.ikind
-        when INode::K_HASH then node.iint = 1
-        when INode::K_MIXED_HASH
-          node.iint = 1
-          node.ikids.each { |value| value.iint = 1 if value.ikind == INode::K_DSPLAT }
-        when INode::K_TERNARY
-          mark_address(node.ib)
-          mark_address(node.ic)
-        when INode::K_OR, INode::K_AND
-          mark_address(node.ia)
-          mark_address(node.ib)
+      # The helpers that write the keywords they do not know as attributes, or
+      # read their own by any kind of key, as Rails' do.
+      TEXT_KEYWORDS = %w[link_to link_to_if link_to_unless link_to_unless_current button_to mail_to content_tag
+                         time_tag turbo_frame_tag class_names simple_format select_tag label_tag text_field_tag
+                         hidden_field_tag check_box_tag submit_tag image_tag stylesheet_link_tag
+                         javascript_include_tag javascript_tag number_with_delimiter number_with_precision
+                         number_to_human number_to_percentage number_to_currency number_to_human_size].freeze
+
+      # Which keys that are text a helper refuses in its `**hash`: text may be a
+      # request's, and a Symbol is the template's or the application's own
+      # (docs/design.md D271). An application's helper and a component have
+      # keywords, which text never names in Ruby.
+      def self.text_rule(name, args)
+        case name
+        when "url_for" then return INode::TEXT_ADDRESS
+        when "t", "translate", "l", "localize" then return INode::TEXT_TRANSLATION
+        when "form_with" then return INode::TEXT_FORM
+        # Behind a partial's name they are locals.
+        when "render" then return args.empty? || splat?(args) ? INode::TEXT_NONE : INode::TEXT_FREE
+        end
+        return INode::TEXT_ADDRESS if name.end_with?("_path") || name.end_with?("_url")
+
+        TEXT_KEYWORDS.include?(name) ? INode::TEXT_FREE : INode::TEXT_NONE
+      end
+
+      # Gives the `**hash` among the keywords of t, a helper's K_CALL, its rule, and the
+      # Hash literals in it that are an address theirs.
+      def self.refuse_text(t)
+        name = t.istr
+        t.ikids.each { |arg| address_keys(arg) } if URL_CALLS.include?(name)
+        rule = -1
+        i = -1
+        t.ikids2.each do |value|
+          i += 1
+          address_keys(value) if name == "form_with" && t.ipairs[i] == "url"
+          next unless value.ikind == INode::K_DSPLAT
+
+          rule = text_rule(name, t.ikids) if rule < 0
+          value.iint = rule
+          next unless value.ia.ikind == INode::K_MIXED_HASH
+
+          # A Symbol made of text is one, for a keyword of the application's.
+          value.ia.iint = rule == INode::TEXT_NONE && name != "render" ? INode::TEXT_FREE : rule
         end
         nil
       end
 
-      # The helpers that read their own keywords as Symbols.
-      def self.symbol_options?(name)
-        case name
-        when "url_for", "t", "translate", "l", "localize" then true
-        else name.end_with?("_path") || name.end_with?("_url")
-        end
-      end
-
-      def self.mark_addresses(name, args, kwarg_names, kwarg_values)
-        args.each { |arg| mark_address(arg) } if URL_CALLS.include?(name)
-        if symbol_options?(name)
-          kwarg_values.each { |value| value.iint = 1 if value.ikind == INode::K_DSPLAT }
-        end
-        return nil unless name == "form_with"
-
-        i = -1
-        kwarg_names.each do |key|
-          i += 1
-          mark_address(kwarg_values[i]) if key == "url"
+      def self.address_keys(node)
+        case node.ikind
+        when INode::K_MIXED_HASH then node.iint = INode::TEXT_ADDRESS
+        when INode::K_TERNARY
+          address_keys(node.ib)
+          address_keys(node.ic)
+        when INode::K_OR, INode::K_AND
+          address_keys(node.ia)
+          address_keys(node.ib)
         end
         nil
       end
@@ -790,7 +814,7 @@ module Cybertrain
         t.ipairs = names_of(n.kwarg_names)
         t.ikids2 = convert(n.kwarg_values)
         t.isplat = splat?(t.ikids) || splat?(t.ikids2)
-        mark_addresses(n.name, t.ikids, t.ipairs, t.ikids2) if r.nil?
+        refuse_text(t) if r.nil?
         t.iint = n.safe_nav || n.index_only ? 1 : 0
         return t if b.nil?
 

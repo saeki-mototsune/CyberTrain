@@ -53,7 +53,7 @@ module Cybertrain
         env[extra_keys[i]] = extra[extra_keys[i]]
         i += 1
       end
-      env["local_assigns"] = extra unless extra_keys.empty?
+      env["local_assigns"] = Template::Helpers.assigns_of(extra_keys, extra) unless extra_keys.empty?
       # Under the framework's names too, for the partials: a local of the
       # page's own takes the plain one (Template::Helpers#partial_env).
       messages = Template::Helpers.flash_messages(flash)

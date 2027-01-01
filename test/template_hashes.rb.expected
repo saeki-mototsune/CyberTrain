@@ -1,0 +1,13 @@
+ok   a literal's keys are the Symbols and the text that are written
+ok   any value is a key
+ok   assignments keep the key
+ok   group_by, each_with_object, select and the blocks of a Hash keep the keys
+ok   a Hash of the application has the keys it was made with
+ok   flash and params are read by Symbol and by text
+ok   a helper reads the keys of its options of either kind
+ok   locals are named by either kind, and local_assigns and **rest have Symbols
+ok   the options of render come from Symbols, never from text
+ok   the keywords of an application's helper and of form_with come from Symbols
+ok   a Symbol in a variable is an option of an address, text none
+ok   the options of a translation come from Symbols
+12 tests, 83 assertions, 0 failures

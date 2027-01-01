@@ -16,6 +16,7 @@ require "cybertrain/trace_sink"
 require "cybertrain/template/ast"
 require "cybertrain/template/inode"
 require "cybertrain/template/limits"
+require "cybertrain/template/helper_object"
 
 module Cybertrain
   module Views
@@ -381,14 +382,17 @@ module Cybertrain
           # hash makes Spinel allocate a heap cell for each of them on every
           # call of eval_expr, Hash literal or not (three objects per
           # expression evaluated; docs/performance-next.md 9).
-          return url_literal(n, env) if n.iint == 1
-
           hash = {}
-          keys = n.ipairs
+          keys = n.ikids2
           vals = n.ikids
           j = 0
           while j < keys.size
-            hash[keys[j]] = eval_expr(vals[j], env)
+            key = keys[j]
+            if key.ikind == INode::K_SYM
+              hash[key.isym] = eval_expr(vals[j], env)
+            else
+              hash[key.istr] = eval_expr(vals[j], env)
+            end
             j += 1
           end
           hash
@@ -816,7 +820,7 @@ module Cybertrain
       # A method call with keywords. Of the values with a table here only an
       # Integer reads any, `1.step(by: 2, to: 9)`; the others must not lose them.
       def keyword_call(recv, n, env)
-        kwargs = eval_kwargs(n, env)
+        kwargs = n.isplat ? method_kwargs(recv, n, env) : eval_kwargs(n, env)
         v = call_method(recv, n.isym, n.istr, eval_args(n, env), kwargs, call_block_of(n, env), env, n)
         return end_flow if @flow != 0
         return v if kwargs.empty?
@@ -850,31 +854,6 @@ module Cybertrain
 
         from.ikind == INode::K_LVAR || (from.ikind == INode::K_CALL && from.ia.ikind == INode::K_NONE)
       end
-
-      # `link_to "x", { action: :index, host: "a.example" }`: the keys written
-      # as Symbols are Symbols, the options a helper takes from Ruby; a key
-      # written as text stays a parameter (Compile.mark_address). A Hash that
-      # is a value in it is none of this: its keys are text.
-      def url_literal(n, env)
-        keys = n.ipairs
-        texts = n.inames
-        out = URL_LITERAL.dup
-        j = 0
-        while j < keys.size
-          value = eval_expr(n.ikids[j], env)
-          if texts[j] == "text"
-            out[keys[j]] = value
-          else
-            out[keys[j].to_sym] = value
-          end
-          j += 1
-        end
-        out
-      end
-
-      # Seeded with both kinds of keys, and the kinds of values.
-      URL_LITERAL = { "" => [nil, 0, 0.0, "", true, :a][0], a: [nil, 0, 0.0, "", true, :a][0] }
-      URL_LITERAL.clear
 
       def eval_helper_call(n, env)
         if n.istr == "yield"
@@ -1168,7 +1147,7 @@ module Cybertrain
           when Range then return array_slice(recv, key, node)
           end
           fail_at(node, "no implicit conversion of #{type_name(key)} into Integer")
-        when Hash then return recv[key_in(recv, key)]
+        when Hash then return recv[exact_key(key)]
         when Cybertrain::Errors then return recv[symbol_key(key)]
         when Cybertrain::Params then return recv[hash_key(key)]
         when SafeString, String then return string_index(recv.to_s, key, node)
@@ -1182,7 +1161,7 @@ module Cybertrain
         end
       end
 
-      # Template hashes are keyed by String; :key and "key" both find "key".
+      # The text of a key of what is read by Symbol and String alike: params.
       def hash_key(key)
         case key
         when String then key
@@ -1191,13 +1170,11 @@ module Cybertrain
         end
       end
 
-      # The key of `h` that `key` finds: itself where the Hash is keyed by
-      # what the columns hold (group(:article_id).count), else its text.
-      def key_in(h, key)
+      # A Hash's key: itself, as in Ruby, where a SafeString is a String.
+      def exact_key(key)
         case key
-        when String then key
-        when Symbol then key.name
-        else h.key?(key) ? key : to_s_value(key)
+        when SafeString then key.to_s
+        else key
         end
       end
 
@@ -1476,7 +1453,7 @@ module Cybertrain
         case sym
         when :fetch
           fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
-          key = key_in(h, args[0])
+          key = exact_key(args[0])
           h.key?(key) ? h[key] : block_value(args[0], block, env)
         when :select, :filter, :reject
           no_args(args, node, name)
@@ -1665,13 +1642,13 @@ module Cybertrain
         src
       end
 
-      # group_by: a Hash from each key (as a String, like every template
-      # Hash) to the items with that key, in first-seen order.
+      # group_by: a Hash from each key to the items with that key, in
+      # first-seen order.
       def group_values(items, keys)
-        groups = {}
+        groups = Interpreter.empty_hash
         i = 0
         while i < items.size
-          key = hash_key(keys[i])
+          key = exact_key(keys[i])
           list = groups[key]
           if list.nil?
             list = []
@@ -1769,19 +1746,19 @@ module Cybertrain
         case sym
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
-          h[key_in(h, args[0])]
+          h[exact_key(args[0])]
         when :key?, :has_key?, :include?, :member?
           fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
-          h.key?(key_in(h, args[0]))
+          h.key?(exact_key(args[0]))
         when :fetch
           fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
-          key = key_in(h, args[0])
+          key = exact_key(args[0])
           return h[key] if h.key?(key)
           return args[1] if args.size > 1
           fail_at(node, "key not found: #{inspect_value(args[0])}")
         when :dig
           fail_at(node, "wrong number of arguments for 'dig'") if args.empty?
-          value = h[key_in(h, args[0])]
+          value = h[exact_key(args[0])]
           i = 1
           while i < args.size && !value.nil?
             value = index(value, args[i], node)

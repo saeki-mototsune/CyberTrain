@@ -162,7 +162,7 @@ module Cybertrain
             own = at && site.locals[name].equal?(call.kwarg_values[at])
             return site.source.name_span(call.kwarg_ats[at], name) if own
 
-            given = call.kwarg_values[call.kwarg_names.index("locals") || -1]
+            given = call.kwarg_values[call.kwarg_names.index("locals") || -1] || call.args[1]
             at = given.is_a?(Template::HashLit) ? given.key_names.index(name) : nil
             at && site.source.name_span(given.key_ats[at], name)
           end

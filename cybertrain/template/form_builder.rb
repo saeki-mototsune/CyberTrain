@@ -137,7 +137,7 @@ module Cybertrain
         value.each_key do |sub|
           sub_value = value[sub]
           unless sub_value.nil?
-            sub_name = "#{name}-#{sub.tr("_", "-")}"
+            sub_name = "#{name}-#{Key.string_of(sub).tr("_", "-")}"
             unless Html.attribute_name?(sub_name)
               msg = "invalid attribute name '#{sub_name}'"
               raise ArgumentError, msg

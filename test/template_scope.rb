@@ -219,14 +219,14 @@ test "a local named flash or params stops at the partial it is given to" do
   assert_equal "2saved|1saved|1saved", scope_render("<%= render \"requests\", params: { a: 2 } %>|<%= render \"requested\" %>", requested_env)
   assert_equal "2saved|1saved", scope_render("<%= render partial: \"requests\", collection: [{ a: 2 }], as: :params %>", requested_env)
   # A page's own local is the page's.
-  locals = { "params" => { "a" => "2" } }
+  locals = { "params" => { a: "2" } }
   assert_equal "2|1saved", scope_render("<%= params[:a] %>|<%= render \"requested\" %>", requested_env(locals))
 end
 
 test "a local of a locals: comment named params or flash has its default when it is not given" do
   env = scope_env
   env["params"] = { "a" => 1, "b" => 2 }
-  env["flash"] = { "notice" => "N" }
+  env["flash"] = Cybertrain::PermittedParams.of({ "notice" => "N" })
   assert_equal "12|2", scope_render('<%= render "own_params" %>|<%= params.size %>', env)
   assert_equal "02", scope_render('<%= render "own_params", params: "" %>', env)
 end
@@ -275,9 +275,9 @@ test "a layout sees the locals of render, not those the page assigned" do
 end
 
 test "a locals: comment gives defaults, which see the locals before them" do
-  assert_equal "1|2|2|[&quot;a&quot;]", scope_render("<%= render \"defaults\", a: 1 %>")
+  assert_equal "1|2|2|[:a]", scope_render("<%= render \"defaults\", a: 1 %>")
   # nil is a value.
-  assert_equal "1|nil|2|[&quot;a&quot;, &quot;b&quot;]", scope_render("<%= render \"defaults\", a: 1, b: nil %>")
+  assert_equal "1|nil|2|[:a, :b]", scope_render("<%= render \"defaults\", a: 1, b: nil %>")
   # Nothing of the caller's is in them.
   assert_equal "pages/_optional.html.erb:1: undefined helper 'items'", scope_error("<%= render \"optional\", a: 1 %>")
   assert_equal "pages/inline:1: missing local 'a' for pages/_defaults.html.erb", scope_error("<%= render \"defaults\" %>")
@@ -287,9 +287,9 @@ test "a locals: comment gives defaults, which see the locals before them" do
 end
 
 test "**options takes the locals a locals: comment does not name" do
-  assert_equal "1[&quot;q&quot;, &quot;r&quot;]23", scope_render("<%= render \"rest\", a: 1, q: 2, r: 3 %>")
+  assert_equal "1[:q, :r]23", scope_render("<%= render \"rest\", a: 1, q: 2, r: 3 %>")
   assert_equal "1[]1", scope_render("<%= render \"rest\", a: 1 %>")
-  assert_equal "5[&quot;rest_item_counter&quot;]", scope_render("<%= render partial: \"rest_item\", collection: [5] %>")
+  assert_equal "5[:rest_item_counter]", scope_render("<%= render partial: \"rest_item\", collection: [5] %>")
   assert_equal "01", scope_render("<%= render partial: \"numbered\", collection: items %>")
   assert_equal "ab", scope_render("<%= render partial: \"named\", collection: items %>")
 end
@@ -297,8 +297,8 @@ end
 test "local_assigns has the locals a template was given" do
   assert_equal "2true92", scope_render("<%= render \"asks\", x: nil, y: 2 %>")
   assert_equal "false9", scope_render("<%= render \"asks\" %>")
-  assert_equal "[&quot;x&quot;]false9", scope_render("<%= render \"passes\", x: 1 %>")
-  assert_equal "[&quot;counts&quot;, &quot;counts_counter&quot;]", scope_render("<%= render partial: \"counts\", collection: [5] %>")
+  assert_equal "[:x]false9", scope_render("<%= render \"passes\", x: 1 %>")
+  assert_equal "[:counts, :counts_counter]", scope_render("<%= render partial: \"counts\", collection: [5] %>")
   assert_equal "0", scope_render("<%= local_assigns.size %>")
 end
 
