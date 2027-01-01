@@ -628,6 +628,14 @@ module Cybertrain
         nil
       end
 
+      # Whether a template takes the locals of these names, for a package that
+      # renders one itself and builds its scope (cybertrain-hotwire 0.2.0).
+      # settle_locals does this and the rest of a `locals:` comment.
+      def self.check_locals(template, given)
+        refuse_locals!(template, given) if template.strict_locals?
+        nil
+      end
+
       # Takes out of scope what the page has under the names (`params`, `flash`)
       # of locals that were not given: those have their defaults then.
       def self.drop_ungiven(strict, given, scope)
