@@ -508,8 +508,8 @@ module Cybertrain
                doc: "docs/guide/how-it-works.md"
         define "models.broadcast", :rewrite, :S,
                found: "`broadcast_append_to` and others on a record",
-               write: "`Cybertrain::Stream.broadcast_append_to(stream, target:, partial:, locals:)`, with one String " \
-                      "for the stream",
+               write: "`Cybertrain::Stream.broadcast_append_to(stream, target:, partial:, locals:)`, the stream " \
+                      "written as in Rails (`@room, :messages`)",
                doc: "docs/guide/realtime.md"
         define "models.render", :rewrite, :M,
                found: "`ApplicationController.render`, `helpers` outside a view",

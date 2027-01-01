@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: dde9469423417ec335afeea20d6b49f6fe6762c042fd53665854a708f250665b
+source_sha256: 7c5da6b9b33d27c0dc0ecc9822b334430cac69dc5c73f41809ef89349931f5b4
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -99,9 +99,16 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` prend des Strings et des enregistrements, 16 au plus,
-et écrit un seul élément `<turbo-stream-source>` dont l’URL porte un
-seul jeton pour tous. Turbo l’ouvre comme un `EventSource`&nbsp;;
+`turbo_stream_from` écrit un seul élément `<turbo-stream-source>`. Ses
+arguments sont les parties du nom d’un seul flux, comme dans Rails (des
+Strings, des Symbols et des enregistrements)&nbsp;:
+`turbo_stream_from @article, :comments` est le flux `"articles:12:comments"`,
+auquel `broadcast_append_to(@article, :comments, target: "comments", ...)`
+envoie. `turbo_stream_from streams: [@article, [@user, :alerts]]` abonne la
+page à plusieurs flux, 16 au plus, avec un seul élément et un seul jeton. Toute
+autre option (`id:`, `class:`, `data:`) est un attribut de l’élément.
+
+Turbo l’ouvre comme un `EventSource`&nbsp;;
 `turbo_stream_from @article, ws: true` donne à la place une URL `ws://`
 (`wss://` derrière HTTPS), que Turbo ouvre comme un WebSocket. Dans les deux
 cas, la page n’a besoin d’aucun JavaScript de votre part. Turbo ne rouvre
@@ -159,13 +166,20 @@ def destroy
 end
 ```
 
-`turbo_stream` construit `replace`, `update`, `append`, `prepend`, `before`
-et `after` (une cible et, au choix, `partial:` avec `locals:` ou `html:`),
-ainsi que `remove`. Un `format.turbo_stream` sans bloc rend
+`turbo_stream` construit `replace`, `update`, `append`, `prepend`, `before`,
+`after` et `remove`, chacun aussi sous la forme `replace_all`, etc., avec un
+sélecteur CSS pour cible, ainsi que `refresh`. La cible est un id DOM, un
+enregistrement ou `[record, :prefix]`. Le contenu est l’un de&nbsp;: un second
+argument (un enregistrement est rendu avec son propre partial&nbsp;; un texte
+est échappé sauf s’il s’agit d’une `SafeString`), `partial:` avec `locals:` ou
+`collection:`, `template:`, `html:` et, dans un template, un bloc&nbsp;; sans
+aucun d’eux, un enregistrement donné pour cible est rendu avec son partial.
+`method: :morph` demande à Turbo le morphing de l’élément. Un
+`format.turbo_stream` sans bloc rend
 `<action>.turbo_stream.erb`, sans le layout, et le même constructeur y est un
 helper (`<%= turbo_stream.append "comments", html: render(component: "comment", comment: @comment) %>`, tiré du `create.turbo_stream.erb` d’examples/blog). Hors d’un
 contrôleur ou d’un template, `Cybertrain::Turbo` construit les éléments&nbsp;:
-les sept mêmes et `refresh`.
+les mêmes actions.
 
 ### Diffuser depuis un job, une tâche ou un flux
 

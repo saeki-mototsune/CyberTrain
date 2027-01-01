@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: dde9469423417ec335afeea20d6b49f6fe6762c042fd53665854a708f250665b
+source_sha256: 7c5da6b9b33d27c0dc0ecc9822b334430cac69dc5c73f41809ef89349931f5b4
 ---
 # 实时：推送到浏览器的流
 
@@ -52,7 +52,9 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` 最多接受 16 个 String 和记录，并输出一个 `<turbo-stream-source>` 元素，其 URL 为它们全部携带一个令牌。Turbo 把它作为 `EventSource` 打开；`turbo_stream_from @article, ws: true` 则改为给出一个 `ws://` URL（在 HTTPS 之后为 `wss://`），Turbo 把它作为 WebSocket 打开。无论哪种方式，页面都不需要你写任何 JavaScript。不过 Turbo 不会重新打开丢失的 WebSocket（网络中断、服务器重启）：那个页面在重新加载之前收不到更多更新，而 `EventSource` 会自行重连并重放错过的内容。除非确实需要 WebSocket，否则请保留默认方式，或者用你自己的 JavaScript 重连（见下文的 `&after=`）。
+`turbo_stream_from` 输出一个 `<turbo-stream-source>` 元素。与 Rails 一样，它的参数是同一个流的名称的各个部分（String、Symbol 和记录）：`turbo_stream_from @article, :comments` 就是流 `"articles:12:comments"`，由 `broadcast_append_to(@article, :comments, target: "comments", ...)` 向它发送。`turbo_stream_from streams: [@article, [@user, :alerts]]` 用一个元素和一个令牌让页面订阅多个流，最多 16 个。其他选项（`id:`、`class:`、`data:`）成为该元素的属性。
+
+Turbo 把它作为 `EventSource` 打开；`turbo_stream_from @article, ws: true` 则改为给出一个 `ws://` URL（在 HTTPS 之后为 `wss://`），Turbo 把它作为 WebSocket 打开。无论哪种方式，页面都不需要你写任何 JavaScript。不过 Turbo 不会重新打开丢失的 WebSocket（网络中断、服务器重启）：那个页面在重新加载之前收不到更多更新，而 `EventSource` 会自行重连并重放错过的内容。除非确实需要 WebSocket，否则请保留默认方式，或者用你自己的 JavaScript 重连（见下文的 `&after=`）。
 
 然后在改变了数据的动作中广播：
 
@@ -86,7 +88,7 @@ def destroy
 end
 ```
 
-`turbo_stream` 构建 `replace`、`update`、`append`、`prepend`、`before`、`after`（一个目标，加上带 `locals:` 的 `partial:` 或 `html:` 之一）和 `remove`。不带块的 `format.turbo_stream` 会渲染 `<action>.turbo_stream.erb`，不套布局，在那里同一个构建器是一个辅助方法（`<%= turbo_stream.append "comments", html: render(component: "comment", comment: @comment) %>`，出自 examples/blog 的 `create.turbo_stream.erb`）。在控制器和模板之外，由 `Cybertrain::Turbo` 构建这些元素：同样的七种，再加上 `refresh`。
+`turbo_stream` 构建 `replace`、`update`、`append`、`prepend`、`before`、`after` 和 `remove`，它们各有以 CSS 选择器为目标的 `_all` 形式（`replace_all` 等），此外还有 `refresh`。目标是一个 DOM id、一条记录或 `[record, :prefix]`。内容是以下之一：第二个参数（记录用它自己的 partial 渲染；文本除非是 `SafeString`，否则会被转义）、带 `locals:` 或 `collection:` 的 `partial:`、`template:`、`html:`，在模板中还可以是块；如果都没有，作为目标给出的记录会用它的 partial 渲染。`method: :morph` 让 Turbo 以变形方式更新元素。不带块的 `format.turbo_stream` 会渲染 `<action>.turbo_stream.erb`，不套布局，在那里同一个构建器是一个辅助方法（`<%= turbo_stream.append "comments", html: render(component: "comment", comment: @comment) %>`，出自 examples/blog 的 `create.turbo_stream.erb`）。在控制器和模板之外，由 `Cybertrain::Turbo` 构建这些元素：同样的动作。
 
 ### 从作业、定时任务或数据订阅中广播
 

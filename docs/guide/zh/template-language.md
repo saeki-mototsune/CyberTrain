@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 2c4d3c8a3227a94b134f9ca9024a90b799ffff1bed77cb530d39d39a1ff2a68f
+source_sha256: 1aca591fddb96bebc40bc16894ac03afdda1bfecea2b25a5149a6916c36d4726
 ---
 # Cybertrain 模板语言参考
 
@@ -325,11 +325,14 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `safe_join` | `safe_join(array, sep = "")`（没有关键字参数） | 连接成一个 `SafeString`，转义每个尚不是 `SafeString` 的元素和分隔符：`safe_join([tag.b("a"), "<"], " ")` → `<b>a</b> &lt;` |
 | `class_names` | `class_names(*values)` | Rails 的 `class_names`/`token_list`：String 和 Symbol 中的单词、Array（包括嵌套的）中的单词，以及值为真的每个 Hash 键的单词，每个单词只出现一次；关键字参数相当于再多一个这样的 Hash：`class_names("btn", active: @on, big: false)` → `"btn active"` |
 | `dom_id` | `dom_id(record, prefix = "")`（前缀是位置参数，与 Rails 相同） | `"article_12"`，未保存的记录为 `"new_article"`，`dom_id(@article, "edit")` → `"edit_article_12"`（Ruby 中为 `Cybertrain::Html.dom_id`） |
-| `turbo_stream_from` | `turbo_stream_from(*streams, ws: false)` | 一个让页面订阅这些流（String，或名为 `"articles:12"` 这样的记录）的 `<turbo-stream-source>`；`ws: true` 给出 `ws://`/`wss://` URL，并且需要请求。参见[实时](realtime.md#turbo-streams) |
-| `signed_stream_name` | `signed_stream_name(*streams)` | 只有签名令牌，供手写的 JavaScript 使用 |
-| `stream_source_path` | `stream_source_path(*streams, mode: "json")` | 带令牌和 `mode=json`（或 `"raw"`）的流端点路径 |
+| `turbo_stream_from` | `turbo_stream_from(*stream, streams: [], ws: false, **attributes)` | 一个 `<turbo-stream-source>`，让页面订阅由各参数共同命名的流（String、Symbol 和记录：`turbo_stream_from @article, :comments` 就是 `"articles:12:comments"`）；`streams:` 改为接受一个流的列表；`ws: true` 给出 `ws://`/`wss://` URL，并且需要请求；其他选项是属性。参见[实时](realtime.md#turbo-streams) |
+| `signed_stream_name` | `signed_stream_name(*stream, streams: [])` | 只有签名令牌，供手写的 JavaScript 使用 |
+| `stream_source_path` | `stream_source_path(*stream, streams: [], mode: "json")` | 带令牌和 `mode=json`（或 `"raw"`）的流端点路径 |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`；记录会给出它的 `dom_id`；每个属性只在给出时写出 |
-| `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | 一个 `<turbo-stream action="...">` 元素，用于 `*.turbo_stream.erb` 模板；目标是 DOM id 或记录；块、`partial:`（带 `locals:`）和 `html:` 恰好其一 |
+| `turbo_stream` | `turbo_stream.replace(target, content, partial:, locals:, method:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)`, `.replace_all(selector, ...)` (`_all`), `.refresh` | 一个 `<turbo-stream action="...">` 元素，用于 `*.turbo_stream.erb` 模板；目标是 DOM id、记录或 `[record, :prefix]`，`_all` 形式的目标是 CSS 选择器；第二个参数、块、`partial:`（带 `locals:` 或 `collection:`）、`template:` 和 `html:` 至多其一 |
+| `turbo_stream_action_tag` | `turbo_stream_action_tag(action, target:, targets:, template:, **attributes)` | 任意动作的元素，用于你自己的动作 |
+| `turbo_refreshes_with` | `turbo_refreshes_with(method: :morph, scroll: :preserve)` | Turbo 刷新页面的方式，放入布局的 `<head>`（`content_for :head`） |
+| `turbo_exempts_page_from_cache`, `turbo_exempts_page_from_preview`, `turbo_page_requires_reload` | `turbo_exempts_page_from_cache` | Turbo 如何缓存、预览和重新加载页面，放入布局的 `<head>` |
 | `cache` | `cache key, expires_in:, skip_digest: do ... end`；`cache_if cond, key do`、`cache_unless cond, key do` | 块的 HTML，保存在 `views/<模板>:<摘要>/<键>` 下，键不变时从缓存返回（[片段缓存](background-and-operations.md#fragment-caching)） |
 | `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)`，或带块 | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`；Date 给出 `2026-11-10`；没有 `format:` 时文本是语言区域的 `:default` 格式；`format:` 是格式名（`:short`、`:long` 或词典中的任何其他格式，由 `l` 按请求的语言区域格式化），或 strftime 的 String（使用英语的星期名和月份名；未知的指令会抛出异常，strftime 会读成别的意思的宽度或标志也一样：`%6L`，请用 `%6N`；`:` 只能用在 `%:z` 中；`%F %T %D %R %r %c %x %X %v` 不能带填充标志；数字上的宽度会替换它的填充，`%5e` 得到 `"    5"`） |
 

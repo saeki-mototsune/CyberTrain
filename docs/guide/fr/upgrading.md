@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
+source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
 ---
 # Mise à jour
 
@@ -194,7 +194,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 
 ### Depuis 0.6.1&nbsp;: Turbo Streams
 
-**Turbo Streams est désormais le paquet cybertrain-hotwire** ([Ajouter le paquet](realtime.md#adding-the-package))&nbsp;: les diffusions (`Cybertrain::Stream`), le point d’accès des flux et son serveur WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, le constructeur `turbo_stream`, ainsi que `assert_broadcasts`, `assert_no_broadcasts` et `assert_turbo_stream`. `require "cybertrain"` et `require "cybertrain/mysql"` ne les chargent plus. La ligne `require "cybertrain/streams"` est la même qu’avant, et aucun appel ne change.
+**Turbo Streams est désormais le paquet cybertrain-hotwire** ([Ajouter le paquet](realtime.md#adding-the-package))&nbsp;: les diffusions (`Cybertrain::Stream`), le point d’accès des flux et son serveur WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, le constructeur `turbo_stream`, ainsi que `assert_broadcasts`, `assert_no_broadcasts` et `assert_turbo_stream`. `require "cybertrain"` et `require "cybertrain/mysql"` ne les chargent plus. La ligne `require "cybertrain/streams"` est la même qu’avant, et seul un `turbo_stream_from` à plusieurs arguments change (le premier point ci-dessous).
 
 `cybertrain update` fait passer une application qui s’en sert, et affiche ce qu’il a ajouté et où il a trouvé la première utilisation. À la main, ajoutez le paquet à `spin.toml`, avant `cybertrain spin lock`&nbsp;:
 
@@ -210,6 +210,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- Plusieurs arguments de `turbo_stream_from`, `signed_stream_name` et `stream_source_path` sont les parties du nom d’un seul flux, comme dans Rails. Dans la 0.6.1, chacun était un flux à part. Écrivez `turbo_stream_from @article, "news"` sous la forme `turbo_stream_from streams: [@article, "news"]`. Rien ne signale l’ancienne ligne&nbsp;: sa page ouvre le flux `"articles:12:news"` et ne reçoit aucune mise à jour. Cherchez les `turbo_stream_from` qui ont une virgule.
 - gen nomme la ligne et le paquet pour un helper de vue et pour une assertion de test. Il ne le fait pas pour du code Ruby&nbsp;: une application qui ne fait qu’appeler `Cybertrain::Stream.broadcast*` se compile même sans la ligne, avec l’avertissement `uninitialized constant Cybertrain::Stream` du compilateur, et lève `NameError` quand elle atteint l’appel. Cherchez `Stream.broadcast` si vous faites le passage à la main.
 - Un fichier que vous lancez avec `cybertrain spin test` et qui utilise les assertions de diffusion ajoute `require "cybertrain/test_help/streams"`&nbsp;: `cybertrain/test_help/all` ne les contient plus.
 - `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, les réglages `stream_*` et les Server-Sent Events d’une action (`stream`, `Cybertrain::SSE`) n’ont pas besoin du paquet. Une application sur `cybertrain/core` qui n’a la ligne des flux que pour `Cybertrain::SSE` peut requérir `cybertrain/http/sse` à la place.
