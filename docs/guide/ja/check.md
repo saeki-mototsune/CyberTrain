@@ -1,5 +1,5 @@
 ---
-source_sha256: a0859d6bd55437aaf3e2f6fdd4d5bddf825f68a9c87d261e69c8952329849f17
+source_sha256: 43abf53facf13fed5fd16a012aacc8b206ce980474b680786f16a56dcf2484a0
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -130,7 +130,7 @@ render :edti, status: :unprocessable_entity
 ```
 
 ```text 出力 — cybertrain check
-show.html.erb: unexpected 'do' in 'admin? do' [template-syntax]
+show.html.erb: 'admin?' without 'end' [template-syntax]
 show.html.erb: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
 show.html.erb: component comment takes no keyword coment: [template-component]
 new.html.erb: partial articles/form misses article and is given post, which it does not declare [template-strict-locals]

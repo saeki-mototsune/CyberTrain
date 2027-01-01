@@ -1,5 +1,5 @@
 ---
-source_sha256: a9d698bb398a53bb72c0050cccf4e58c3beb50c200539bf9a7da8e926e842c49
+source_sha256: 2ddcce7b92dc13907682faa34f1f0a01c3ccf328761d7b250bc366b96a6f70c4
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -58,12 +58,12 @@ end
 единственный метод:
 
 ```erb app/components/comment_component.html.erb
-<div class="comment" id="<%= dom_id(comment) %>">
-  <p><%= comment_author(comment) %> wrote:</p>
+<div class="comment" id="<%= dom_id(@comment) %>">
+  <p><%= comment_author(@comment) %> wrote:</p>
 
-  <p><%= comment.body %></p>
+  <p><%= @comment.body %></p>
 
-  <%= button_to "Destroy comment", article_comment_path(comment.article_id, comment), method: :delete %>
+  <%= button_to "Destroy comment", article_comment_path(@comment.article_id, @comment), method: :delete %>
 </div>
 ```
 
@@ -90,11 +90,11 @@ end
 ```
 
 <!-- list: points -->
-- Шаблон видит переменные экземпляра компонента как локальные (`comment`), а
-  его публичные методы без параметров — по имени. Ему передаётся только
-  комментарий, без `@article` страницы, поэтому путь для кнопки строится из
-  `comment.article_id`.
-- `dom_id(comment)` — это `comment_7` для комментария с id 7: id элемента, на
+- Шаблон читает переменные экземпляра компонента (`@comment`) и вызывает его
+  публичные методы по имени. У него есть только то, что принадлежит
+  компоненту, без `@article` страницы, поэтому путь для кнопки строится из
+  `@comment.article_id`.
+- `dom_id(@comment)` — это `comment_7` для комментария с id 7: id элемента, на
   который нацелены рассылки следующего шага.
 - Компонент называют так же, как партиал, — по его имени в snake_case без
   `_component`: шаблоны не могут называть константы.

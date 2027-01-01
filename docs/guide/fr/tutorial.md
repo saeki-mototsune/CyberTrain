@@ -1,5 +1,5 @@
 ---
-source_sha256: d365b9ca524e217d7bd3c6a9fb9571fc83d0e821c9589635d61da7018b851319
+source_sha256: 2660fe27df3fd29c7e2aad5fe088c9ed490d5f7f9494e68388fe623f722ff7ff
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -619,15 +619,16 @@ partir du bloc `resources` imbriqué ci-dessus. Le formulaire reçoit son
 commentaire comme variable locale, pour que l’[étape 14](advanced-tutorial.md#turbo) puisse le
 rendre de nouveau avec un commentaire neuf.
 
-> [!RULE] Les vues forment une grammaire fermée
-> ### Les vues forment une grammaire fermée, pas du Ruby
+> [!RULE] Les vues sont interprétées
+> ### Les vues sont interprétées, avec une liste de méthodes
 >
-> Spinel n’a pas d’`eval`, les templates sont donc interprétés selon une
-> grammaire fixe. `link_to` n’a pas d’option `method:`&nbsp;; utilisez
-> `button_to`. `each` accepte un ou deux paramètres de bloc. Un commentaire de
-> locals stricts comme `<%# locals: (comment:) %>` n’accepte pas de valeurs par
-> défaut. Un partiel reçoit une copie de l’environnement de l’appelant, donc
-> `@article` est visible dans `comments/_form`.
+> Spinel n’a pas d’`eval`, les templates sont donc interprétés&nbsp;: la
+> grammaire est celle de Ruby, et les méthodes auxquelles répond une valeur
+> sont [une liste](template-language.md#per-type-method-table). Les constantes
+> comme `Time.now` n’y sont pas. `link_to` n’a pas d’option `method:`&nbsp;;
+> utilisez `button_to`. Comme dans Rails, un partiel voit les variables
+> d’instance et les variables locales qu’on lui passe&nbsp;: `comments/_form`
+> lit donc `@article` et reçoit `comment`.
 
 > [!EXAMPLE] L’index avec le nombre de commentaires et un filtre par date
 > ### L’index avec le nombre de commentaires et un filtre par date

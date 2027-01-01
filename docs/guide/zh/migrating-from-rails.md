@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: aaed28766af9bdfd0882a8cbebc683754ba812cccdeee637dc079678c4417e36
+source_sha256: f8017acb9f8d17321536430392bd33bcb9e94e5f69dafccdee88a4d0985e58d9
 ---
 # 从 Rails 迁移
 
@@ -310,7 +310,7 @@ end
 - 异常：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` 等保持原样（[异常](models.md#exceptions)）。对在这里不会被抛出的异常，gen 会指出所在的行。
 - 表单对象：带有 `include ActiveModel::Model` 的类在 `app/forms` 或 `app/models` 中保持原样；放在别处的请移到那里（[表单对象](models.md#form-objects)）。
 - 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如 uuid 列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。
-- 视图：ERB 针对一组固定的方法解释执行，所以视图调用的是模型的属性和辅助方法，而不是任意 Ruby；把逻辑移到辅助方法或控制器中（[与 Rails ERB 的差异](template-language.md#differences-from-rails-erb)）。
+- 视图：块、lambda、赋值、范围、正则表达式、`local_assigns` 以及带默认值的 `locals:` 注释都保持原样，含义也与 Rails 中相同。视图能调用的内容是一份清单：模型的属性、辅助方法，以及[各类型的方法](template-language.md#per-type-method-table)。常量（`Time.now`、`Post::STATES`）、heredoc、`$1` 和 `begin ... rescue` 要移到辅助方法或控制器中（[模板中不能写的内容](template-language.md#what-a-template-cannot-say)）。
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
 - 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。
 - 配置：用 `config/app.rb`、`config/environments/*.rb`（[环境](configuration.md#environments)）和环境变量代替 `config/application.rb` 和 credentials。

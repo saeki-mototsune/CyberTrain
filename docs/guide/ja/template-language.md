@@ -1,16 +1,35 @@
 ---
-description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: dcdb146831f6aa3b4dd289f6317725d05977b0bf2768be7f1cb6d2cf7b671bf8
+description: "CyberTrain のビューに書けるもの：Rails の ERB のタグと Ruby の文法を、実行時に解釈します。テンプレートから呼べるメソッド、ヘルパー、コンポーネント、フォームビルダー。"
+source_sha256: 8cb4933a1421861d4f522ad9dd962a66d75ce8185a7f1a654261eca08503a378
 ---
 # Cybertrain テンプレート言語リファレンス
 
-Cybertrain のビュー（`app/views/**/*.html.erb`）は Rails の ERB のように見えますが、Ruby ではありません：実行時に読み込まれ（開発環境とテスト環境ではディスク上の `app/views/` から、本番用のバイナリでは `cybertrain build` が `gen/views.rb` 経由で埋め込む文字列テーブルから）、トークンに分割されて AST にパースされ、一度だけフラットなノードツリーにコンパイルされ、木を辿るインタープリターによって実行されます。
-
-この文書は、このパイプラインが何を受け付け、何を実行するかを正確に説明します。`docs/design.md`（D9、テンプレートに関する決定）や Rails の開発者が期待するものと食い違う場合はコードが正しく、この文書はその旨を記しています（「**As built**」（実装の実態）で検索してください）。
+Cybertrain のビュー（`app/views/**/*.html.erb`）は、Rails のビューと同じように書きます。タグも、Ruby の文法のほぼすべても使え、パーシャル、ローカル変数、Hash は Rails 8.1 と同じように振る舞います。ただし、コンパイルされた Ruby ではなく、解釈されるものです。そのため、テンプレートから呼べるものは決まった一覧になります。このページがその一覧で、ないものも挙げています。
 
 ## ここで Ruby であるもの、そうでないもの
 
-テンプレートは Ruby **ではありません**。Spinel（cybertrain が対象とする、Matz の Ruby の AOT コンパイラ）には `eval` がないので、「リクエスト時にビュー自身の Ruby を解釈する」ことは最初から選択肢にありませんでした（`docs/design.md` の D9）。代わりに動くのは、ERB や Ruby のような見た目の構文をまとっただけの、小さな閉じた文法です。タグの中に任意の Ruby を書くことはできません — 書けるのは、`ExprParser`（`parser.rb`）が文または式として認識するものだけです。`eval`、`send`、`instance_eval`、メソッド・クラス・モジュールの定義、`require`、例外（`begin/rescue`）、範囲、正規表現、多重代入はありません。ブロックがあるのは、この文書が挙げる場所だけです：`each`/`each_with_index`/`each_slice` のループ、Array と Hash の決まったメソッド（`map`、`select`、`sum`、`group_by` など — [ブロック](#blocks)を参照）、ヘルパーの呼び出し（`form_with(...) do |f| ... end`）、そして `tag` ビルダーです。すべてのメソッド呼び出し（`recv.name`）は、`interpreter.rb` に手書きされた `case` のディスパッチテーブルで、レシーバーの実行時の Ruby のクラスをキーにして解決されます。その型のテーブルにない名前は `RuntimeError` で失敗します — `method_missing` もリフレクションもなく、（`Interpreter#call_method` にあるとおり）これがメタプログラミングによる検索ではなく `case` になっているのは、まさに Spinel に `send` がないためです。テンプレートにできるのは、この文書に書かれていることだけです。
+コンパイラの Spinel には `eval` がないので、テンプレートはパースされたあと、インタープリターが実行します（`docs/design.md` の D9）。これは開発環境でも本番環境でも同じです。文法は Ruby のものですが、メソッドは違います：型ごとに決まったテーブルがあり（[型ごとのメソッドテーブル](#per-type-method-table)）、`send` も `method_missing` もありません。テーブルにないメソッドは、その名前を示すエラーになります。黙って無視されるものはありません。
+
+### テンプレートに書けないもの
+
+次のものはどれも、行番号の付いた `SyntaxError` になります。[`cybertrain check`](check.md) と、バイナリの起動時に見つかります：
+
+| テンプレートに書けないもの | 代わりに書くもの |
+| --- | --- |
+| 定数：`Time.now`、`Post::STATES`、`when String` | コントローラーから渡した値か、[ヘルパー](#application-helpers) |
+| `begin ... rescue ... end`、`ensure` | `value rescue other`（[`rescue`](#rescue)）か、ヘルパー |
+| `def`、`class`、`module`、`return`、`self` | ヘルパー。ブロックから抜けるには `next if x` |
+| ヒアドキュメント | 複数行にわたる String |
+| `$1`、`$~` などのグローバル変数 | `m = text.match(/(\d+)/)` としてから `m[1]` |
+| ブロックやラムダのキーワードパラメーターと `&block` パラメーター | 位置パラメーター |
+| `record.title = "x"` | ローカル変数か、コントローラー |
+| `case ... in` のパターン、`3r`、`2i` | `when`、Float |
+
+さらに 3 つ、テンプレートの実行時に違いが出るものがあります：
+
+- **String は共有されません。** `b = a; a << "x"` のあと、Ruby では両方が変わりますが、ここでは `b` は元のテキストのままです。String への `<<` は、左辺がローカル変数かインスタンス変数でなければなりません。Array と Hash は、Ruby と同じく共有されます。
+- **`rescue` は、インタープリターにないメソッドを捕まえません**（[`rescue`](#rescue)）。
+- **ラムダの呼び出しを囲むブロックとラムダは、最大 24 段です。** 自分自身を呼ぶラムダも、それより深くは進めません。
 
 <details><summary>ソースのどこにあるか — テンプレートのパイプラインを成すファイル</summary>
 
@@ -18,11 +37,13 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は Rails の ERB のよ�
 
 | ファイル | 役割 |
 | --- | --- |
-| `lexer.rb` | ソースを `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` のタグとプレーンテキストに分割する |
-| `parser.rb` | `TreeBuilder` がタグを AST にネストさせ、`ExprParser` が 1 つのタグの中の式の文法をパースする |
+| `lexer.rb` | ソースを `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` のタグとテキストに分割し、Rails と同じように空白を取り除く |
+| `parser.rb`、`expr_parser.rb`、`expr_lexer.rb`、`expr_literals.rb`、`statements.rb`、`control_flow.rb` | テンプレートのすべてのタグを 1 つの Ruby プログラムとして読み、AST にする |
+| `local_names.rb` | パーサーがこれまでに代入を見たローカル変数 |
 | `ast.rb` | パーサーが生成する AST ノードのクラス |
 | `inode.rb` | `Compile` が AST を、高速に解釈できるよう単相の `INode`（整数の「種類」と型付きのスロット）に平坦化する |
-| `interpreter.rb` | `env`（`Hash<String, value>`）に対して `INode` を辿る。型ごとの「どのメソッドがあるか」のテーブルはすべてここにある |
+| `interpreter.rb` | `INode` を辿る。型ごとの「どのメソッドがあるか」のテーブルを持つ |
+| `rare_values.rb`、`control.rb`、`closures.rb`、`pattern_methods.rb` | インタープリターのうち、使う機会の少ない演算子、文、ラムダ、範囲と正規表現のメソッド |
 | `helpers.rb` | `link_to`、`form_with`、`render`、`pluralize` など — テンプレートがレシーバーなしで呼ぶものすべて |
 | `form_builder.rb` | `form_with(...) do \|f\| ... end` が渡す `f` |
 | `engine.rb` | `.html.erb` のソースを読み込み — ルート以下のディスクから、または埋め込まれた `gen/views.rb` のテーブル（`Engine.embedded`）から — パースし（必要ならキャッシュし）、レイアウト付きでレンダリングする |
@@ -36,212 +57,183 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は Rails の ERB のよ�
 
 | タグ | 意味 |
 | --- | --- |
-| `<% code %>` | 文を実行する。何も出力しない |
-| `<%= expr %>` | `expr` を評価し、HTML エスケープして出力する |
-| `<%== expr %>` | `expr` を評価し、エスケープ**せずに**出力する |
-| `<%# comment %>` | 無視される（下記の 1 行目の `locals:` の形を除く） |
+| `<% code %>` | 文を実行する。それ自体は何も出力しない |
+| `<%= expr %>` | 値を HTML エスケープして出力する |
+| `<%== expr %>` | 値をエスケープ**せずに**出力する |
+| `<%# comment %>` | 無視される（[`locals:` のコメント](#the-strict-locals-comment)を除く） |
 
-空白の制御（`Lexer.tokenize`）：
+空白と改行の扱いは Rails と同じです：
 
-- その行にある**唯一の**ものである `<% %>`/`<%# %>` タグ（両側から改行までの間に空白とタブしかない）は、Rails の ERB のトリムモードのように、自身のインデントと末尾の改行を黙って取り除きます。`<%= %>`/`<%== %>` は、1 行に単独でいても、このように自動でトリムされることは**決して**ありません。
-- `<%-` はタグの前の空白とタブを明示的に取り除き、`-%>` はタグの直後の改行を 1 つ取り除きます — どの種類のタグでも同じです。行のその側に空白以外のものがある場合は、どちらも何もしません。
-- テキスト中の `<%%` はリテラルの `<%` です。タグの中の `%%>` はリテラルの `%>` で、タグを閉じません。
-- `<% # a Ruby-style comment %>`（内容が `#` で始まるコードのタグ）は `<%# %>` と同じく無視されます。同じタグの中で実際のコードの**後に**コメントを書くことはサポートされていません — `<% x = 1 # note %>` は `SyntaxError` です。
-- 閉じられていないタグは字句解析の時点で例外を出します：`"posts/show:2: unterminated <% tag"`。
+- 行に単独で置いた `<% %>` や `<%# %>` のタグは、その行ごと消えます。そのため、制御構文が HTML に空行を残すことはありません。
+- `<%= x -%>` は、直後の改行を取り除きます。ほかのタグでは、`-%>` と `<%-` は何も変えません。
+- テキスト中の `<%%` は、次の `%>` までを含めてリテラルの `<%` です。タグの中の `%%>` はリテラルの `%>` で、タグを閉じません。
+- タグの末尾にコメントを書けます（`<% x = 1 # note %>`）。
+
+1 つのタグには、改行か `;` で区切って、いくつでも文を書けます。あるタグで始めた文を、後ろのタグで終えることもできます。
 
 ### strict locals のコメント
 
-内容が `locals:` で始まり、**かつ 1 行目にある**コメントタグは、テンプレート（ほとんどの場合パーシャル）が受け付ける唯一のローカル変数を宣言します：
+`locals:` で始まるコメントは、テンプレート（ほとんどの場合パーシャル）が受け取るローカル変数を宣言します：
 
 ```erb
-<%# locals: (post:, comment:) %>
-<%= post.title %>
+<%# locals: (post:, size: 1, label: "No. #{size}", **options) %>
+<%= tag.h2 post.title, **options %>
 ```
 
-- `<%# locals: () %>`（空のリスト）は「このパーシャルはローカル変数を取らない」という意味です。
-- 各エントリーは、素の小文字の `name:` でなければなりません（`Lexer.identifier?` は `[a-z_][a-z0-9_]*` だけを受け付けます）。**As built（実装の実態）：** Rails 7.1 と異なり、エントリーにデフォルト値を付けることはできません — Rails 7.1 がサポートするまさにその形 `<%# locals: (post:, comment: nil) %>` は `SyntaxError` になります：`"t:1: bad strict locals entry 'comment: nil' (expected name:)"`。`comment: nil` が `:` で終わっていないためです。宣言したローカル変数は、事実上すべて必須です。形式の壊れた指定（括弧がない）は `"t:1: bad strict locals comment (expected locals: (name:, ...))"` を出します。
-- このコメントが**ない**場合、テンプレートはローカル変数のリストを宣言しません：`render` は与えられたローカル変数を検査せずにそのまま渡し、テンプレートは呼び出し元の環境にすでにあるものを何でも読めます（[レイアウト、`yield`、`content_for`、パーシャル](#layouts-yield-content_for-partials)を参照）。
-- コメントより前の行に何かがある場合（空行 1 行でも）、それはローカル変数の宣言ではなく、何の効果もない普通のコメントです。
+- デフォルト値のない名前は必須です。デフォルト値では、それより前の名前を使えます。`**options` は、残りを Symbol のキーを持つ Hash として受け取ります。`<%# locals: () %>` は、ローカル変数を取らないパーシャルという意味です。
+- 足りないローカル変数や知らないローカル変数はエラーです：`"missing local 'post' for posts/_form.html.erb"`、`"unknown local 'extra' for posts/_form.html.erb"`。
+- Rails と同じく、このコメントはファイルのどこにあってもかまいませんが、1 行に収め、`<%#` の後に空白を置きます。`<%#locals: ... %>` や、複数行にわたるコメントは、ただのコメントです。
+- このコメントがなければ、パーシャルは渡されたものを何でも受け取ります。`local_assigns` はその Hash です（`local_assigns[:size]`、`local_assigns.key?(:size)`、`local_assigns.fetch(:size, 1)`）。
 
 ## 式
 
 ### リテラル
 
-| リテラル | 構文 | 注記 |
-| --- | --- | --- |
-| Integer | `1`、`1_000` | アンダースコアを使える。16 進・8 進・2 進・指数はない |
-| Float | `2.5`、`12_3.4_5` | `.` の両側に数字が必要。指数形式はない |
-| String | `"..."`、`'...'` | ダブルクォートは式展開とエスケープをサポートする。シングルクォートが理解するのは `\'` と `\\` だけ |
-| Symbol | `:title` | 識別子の文字だけ — `:"quoted"` も、`:+` のような演算子のシンボルもない |
-| `nil` / `true` / `false` | | |
-| Array | `[1, "a", :b]`、`[]` | 要素は完全な式 |
-| Hash | `{ a: 1, b: "x" }`、`{ "data-id": 1 }`、`{ "data-id" => 1, :b => 2 }`、`{}` | キーワード引数でも同じキーが書ける（`class_names("item", "item--unread" => @unread)`）。キーはすべて String なので `:b` と `"b"` は同じキー。引用符のキーに式展開は使えない |
+数値、String、Symbol、Array、Hash、範囲、正規表現は Ruby と同じように書きます：`1_000`、`0xff`、`1e3`、`"a #{b}"`、`%w[a b]`、`%i[a b]`、`:"a b"`、`[*list, 4]`、`{ id:, "data-x" => 1, **rest }`、`1..5`、`/ab+/i`。
 
-ダブルクォートの文字列は `#{...}`（任意の完全な式で、ネストできる）を展開し、`\n \t \r \0 \e \s`、`\"`、`\\` をサポートします。それ以外のエスケープされた文字はそのまま通ります。`#{}` のない文字列は素のリテラルに、式展開のある文字列はリテラルの断片と式の列にコンパイルされます。
+Hash のキーは、Ruby と同じく、書いたとおりのものです。`{ size: 1 }` のキーは Symbol の `:size`、`{ "size" => 1 }` のキーは文字列で、一方でもう一方を引くことはできません：
+
+```erb
+<% h = { size: 1 } %>
+<%= h[:size] %>         <%# 1 %>
+<%= h["size"] %>        <%# nothing: there is no such key %>
+<%= counts[post.id] %>  <%# the key 7 of Comment.group(:post_id).count %>
+```
+
+`params` と `flash` は、Symbol でも文字列でも読めます。
 
 ### 変数
 
-- **`@ivar`** は `env["ivar"]` を直接読みます — `@` は表面上の構文にすぎません。D9 にあるとおり、ひとつの環境の Hash の中で「post は `@post` でもあり、ローカル変数 `post` でもある」のです。存在しないインスタンス変数は単に `nil` です：`[<%= @missing %>]` は `[]` をレンダリングし、決してエラーになりません。
-- **素のローカル変数名**（`post`、`title`）も `env["name"]` を読みますが、キーが**まったく**存在しない場合、インタープリターは代わりに引数なしのヘルパー呼び出しとして扱います。キーが存在する場合は（`render "row", post: nil` のように `nil` に束縛されていても）、ヘルパーにフォールバックせずにその値を返します。これが、`<%= csrf_meta_tags %>` と `<%= flash %>` が括弧なしで動き、`<%= nope %>` が「no such local」のエラーではなく `"undefined helper 'nope'"` で失敗する理由です。
-- ローカル変数は、`each`/`each_with_index` のブロックパラメーター、`form_with` のブロックパラメーター、パーシャルの strict locals、そして `<% name = expr %>` から来ます。
+- **`@title` と `title` は別の変数です。** `@title` はアクションが設定したインスタンス変数で、どこでも設定していなければ `nil` です。`title` は、ローカル変数か、ヘルパー `title` の呼び出しです。
+- そのどちらでもない素の名前はエラーです。同じ名前のインスタンス変数があれば、ヒントが付きます：`"undefined helper 'title' (did you mean @title?)"`。
+- ローカル変数になるのは、代入、ブロックのパラメーター、`render "form", post: @post`、コントローラーの `render locals:` です。どのテンプレートから何が見えるかは、[パーシャルから見えるもの](#what-a-partial-sees)にあります。
 
 ### メソッド呼び出し
 
 ```erb
-recv.method
-recv.method(arg1, key: value)
-recv&.method             # nil 安全：recv が nil なら引数を評価せず nil に短絡する
-method(arg1, key: value) # ヘルパー呼び出し：レシーバーなし
-method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマンド」構文）
+post.title
+post.comments.first(3)
+post.author&.name               <%# nil when there is no author %>
+link_to "Show", post_path(post), class: "button"
+link_to("Show", post, **options)
+names.map(&:upcase)
 ```
 
-- 括弧なしの（「コマンド」の）引数リストが開かれるのは、式の中の**最も外側の**呼び出しだけです：`link_to "Show", post_path(post)` は動きますが、`link_to "Show", post_path post` は `SyntaxError` です — 内側の呼び出しには自分の括弧が必要です。
-- 呼び出し対象と開き括弧 `(` の間に空白は置けません：`link_to("x")` と `link_to "x"` はどちらも動きますが、`link_to ("x")` は `SyntaxError` です。
-- `yield` と `yield :key` は常に呼び出しとしてパースされます（[レイアウト、`yield`、`content_for`、パーシャル](#layouts-yield-content_for-partials)を参照）。
-- 大文字で始まる素の単語は即座に拒否されます — `"constants are not supported: 'Time'"` — テンプレートは Ruby の定数に到達できません。
-- 次の単語は予約されており、式が来るべき場所ではどこでも専用のメッセージ（`"'x' is not supported in templates"`）で拒否されます：`and or not do end if unless elsif else then while until def class module begin rescue return`。`case` と `when` はそれ自体が文です（[`case`](#case)）。式の中（`<%= case x %>`）では同じように拒否されます。
+空白と括弧は、Ruby と同じように読まれます。それが表に出るのは 2 か所です。`items.size -1` は `size` を引数 `-1` で呼ぶのでエラーです：`items.size - 1` と書きます。`show (1), 2` や `list [0]` は、その名前がローカル変数かどうかによって、Ruby と同じ意味になります。
 
-### 演算子と優先順位（低いものから高いものへ）
+ヘルパーのオプションは、キーワードか `**options` で渡します。波括弧の Hash を読まないヘルパーがまだあるので、オプションを `{ }` で囲まないでください。
 
-```
-?:            ternary, right-associative on both branches
-||
-&&
-==  !=
-<  >  <=  >=
-+  -
-*  /  %
-!  -            (unary, prefix)
-.  &.  []       (method call / safe-nav / indexing, left-to-right chaining)
-```
+クライアントが送ったもののように、キーが文字列の Hash では、ヘルパーの動作を変えるオプションを設定できません：キー `"partial"` を持つ `render(**hash)` はエラーで、パスヘルパーでの `"host"` はクエリパラメーターになります。
 
-`&&`/`||` は、真偽値に変換したものではなく、オペランドそのものを返します（`nothing || title` は `true` ではなく `title` に評価されます）。条件は**真偽性**で判定します：Ruby と同じく、偽になるのは `nil` と `false` だけです — `0`、`""`、空の配列やハッシュは真です（`<% if 0 %>yes<% end %>` は `yes` を出力します）。
+### 演算子
 
-インデックスは `target[index]` で、`[` の前に**空白を置きません**（`items [0]` は構文エラーで、`items[0]` はそうではありません）。他の後置のものと同じように連鎖できます：`h["k"].first`、`params[:id]`。
+Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四則演算と `**`、`==` `!=` `<=>` `===` `<` `>` `<=` `>=`、`=~` `!~`、`&&` `||` `!`、`and` `or` `not`、`? :`、`..` `...`、`&.`、`<<`、`& | ^ ~`、`defined?`。
+
+- 算術の対象は Integer と Float です。`+` は String と Array もつなぎ、`-`、`&`、`|` は Array にも使えます。`*` は String や Array を繰り返し、`"%d of %d" % [1, 2]` は書式を整えます。
+- 有理数がないので、Integer の負のべき乗はエラーです。Integer を 0 で割ると、エラー `"divided by 0"` になります。
+- 保存済みのレコード同士の `==` は、モデルと `id` を比べます。`SafeString` は、同じテキストの String と等しくなります。
 
 ## 文
 
-`<% %>` タグはちょうど 1 つの文を保持します：代入、または副作用のために評価される式（値は捨てられます）です。`<%= %>`/`<%== %>` が保持するのは常に式だけです — `<%= x = 1 %>` は `SyntaxError` です。
-
-### 条件分岐
+### 条件分岐と `case`
 
 ```erb
-<% if cond %>...<% elsif other %>...<% else %>...<% end %>
-<% unless cond %>...<% else %>...<% end %>
-```
+<% if @posts.empty? %>None<% elsif @posts.size > 9 %>Many<% else %>Some<% end %>
+<%= link_to "Edit", edit_post_path(@post) if admin? %>
 
-`unless`/`else`/`elsif` は Ruby の規則に従います。`else` の後の `elsif`、迷子の `else`/`elsif`/`end`、`end` で閉じられないブロックは、どれも開始行を示す `SyntaxError` です。
-
-### `case`
-
-```erb
-<% case @article.status %>
-  <% when :draft, :review %>
-  <span class="badge">unpublished</span>
-  <% when :published %>
-  <span class="badge">live</span>
-  <% else %>
-  <span class="badge">?</span>
+<% case @post.status %>
+<% when "draft", "review" %>unpublished
+<% when /\Apub/ %>live
+<% else %>?
 <% end %>
 ```
 
-- 対象は 1 回だけ評価されます。各 `when` の値（1 つ以上、カンマ区切り）は、順にテンプレートの `==` で比較され、等しい値を持つ最初の分岐が実行されます。数値は値で比較されます（`1` は `1.0` に一致します）。String と Symbol は値と型で比較されます（`"a"` は `:a` に一致しません）。レコードは `==` と同じく（モデル名と `id` による。保存済みのレコードのみ）、Array と Hash も `==` と同じく（値で、要素ごとに）比較されます。同じテキストの `SafeString` と `String` は等しくなります。`===` はありません：`when` の後に範囲、クラス、正規表現は書けません。
-- `else` は、どの値も一致しなかったときに実行されます。`else` がなく一致もしなければ、何も出力されません。
-- `case` と最初の `when` の間に置けるのは空白のテキスト（インデント、改行）だけで、それは捨てられます。それ以外のものがあると `SyntaxError`（`"text between 'case' and its first 'when'"`）です。
-- `case` の外の `when`（`"'when' without 'case'"`）、対象や `when` のない `case`、値のない `when` や `else` の後の `when`、`end` で閉じられない `case` は、行を示す `SyntaxError` です。`then` は予約されたままです：`<% when :a then x %>` は `SyntaxError` です。
-- 分岐の中で初めて代入されたローカル変数は、`if` と同じく、それを囲むブロックのブロックローカルの規則に従います。
+`if`、`unless`、`case` は値にもなります：`<% css = if @on then "on" else "off" end %>`。`when` は、値、範囲、正規表現に対して Ruby の `===` と同じように比べます。クラスは定数なので、テンプレートには書けません。対象のない `case` には、条件を並べます。
 
 ### ループ
 
 ```erb
-<% @posts.each do |post| %>...<% end %>
-<% @counts.each do |name, n| %>...<% end %>          <%# Hash: name=key, n=value %>
-<% items.each_with_index do |item, i| %>...<% end %>
+<% @posts.each_with_index do |post, i| %>
+  <% next if post.hidden? %>
+  <%= i + 1 %>. <%= post.title %>
+  <% break if i == 9 %>
+<% end %>
 ```
 
-- `each`/`each_with_index` が認識されるのは、ブロックの先頭の接尾辞（`x.each do |...|`）としてだけです。コレクションは任意の式でよく、ブロックを取る呼び出しも含まれます（`<% items.group_by { |i| i.kind }.each do |kind, list| %>`）。**As built（実装の実態）では**、どちらもブロックパラメーターを 1 つか 2 つ宣言する必要があります — 素の Ruby ではゼロでもかまいませんが、`xs.each do end` は `SyntaxError`（「takes one or two block parameters」）です。
-- `<% x.each_slice(n) do |slice| %>...<% end %>` は `n` 個ずつの区切り（最後は短いこともあります）を順にたどり、これもパラメーターを 1 つか 2 つ必要とします。2 つなら区切りは分解され（`do |a, b|`）、区切りが短いときは 2 つ目が `nil` になります。
-- Array とパラメーター 1 つ：要素。Array とパラメーター 2 つ：`Array` の要素は分解され（`a, b = item[0], item[1]`）、そうでなければ 2 つ目は `nil` です。
-- Array に対する `each_with_index`：`item, i`。Hash に対しては：最初のパラメーターが `[key, value]` のペア、2 つ目がインデックスです。
-- Hash に対するパラメーター 2 つの `each`：`key, value` を直接。パラメーター 1 つでは `[key, value]` のペアです。
-- `nil`、`Time`、その他のスカラーを反復すると `RuntimeError`（`"undefined method 'each' for Time"`）です — 黙って何もしないことは決してありません。
-- ブロックパラメーターが同じ名前の外側のローカル変数を覆い隠すのはループの間だけで、その後は取り除かれます（ループの終了後は `refute env.key?("item")`）。ブロックの前から存在した変数は、ブロックの中でも*同じ*変数です（ループの後にも見えます）。ブロックの**中で初めて代入された**変数はブロックローカルです — 各反復の開始時には `nil` で、その後は消えます。
-
-### ブロック付きの呼び出し（ヘルパー）
-
-`do ... end` は、レシーバーのないヘルパー呼び出しがブロックを受け取る方法でもあります（レシーバーのある呼び出しについては[ブロック](#blocks)を参照）：
-
-```erb
-<%= form_with(model: @post) do |f| %>...<% end %>   <%# printed: form_with returns the <form> HTML %>
-<% content_for :title do %>Hi<% end %>              <%# not printed: content_for returns "" %>
-```
-
-ブロックの結果が出力されるかどうかはタグに従います：`<%= helper do |x| %>` は出力し、`<% helper do |x| %>` は捨てます。束縛されるブロックパラメーターは常にちょうど 1 つです。ヘルパーのブロックがインデックスや 2 つ目の値を受け取ることはありません。
+`each` とその仲間、`3.times`、`1.upto(5)`、`for x in list`、`while`、`until`、`loop do` は、1 回ごとに中身を出力します。`next` と `break` も使え、値を付けられます。`next` と `break` は、単独の文として書きます：`y = x || next` ではなく `<% next if x %>` です。
 
 ### ブロック
 
-レシーバーのある呼び出しは、パラメーターが 0〜2 個のブロック `{ |x| expr }` または `do |x| ... end` を取れます。どのメソッドがブロックを受け付けるかは型ごとに決まっています。それ以外の場所のブロックは、呼び出しの実行時に出る `SyntaxError`（`"String#upcase takes no block"`）で、型にないメソッドは、ブロックの有無にかかわらず、いつもの `"undefined method 'x' for Array"` です。
+ブロックは `{ |x| ... }` か `do |x| ... end` で、1 つのタグに収めても、複数のタグにわたってもかまいません。Ruby の位置パラメーターが使えます：`|a, b = 1, *rest|`、`|(key, value), i|`、`it`、`_1`。`&:name`、`&method(:helper)`、`&block` はブロックを引き渡します。
 
-| レシーバー | ブロックを取るメソッド | ブロックの値の使われ方 |
-| --- | --- | --- |
-| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 変換後の値、判定、加える値、並べ替えのキー、グループのキー |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同じで、ブロックには `\|key, value\|` が渡されます（パラメーターが 1 つなら `[key, value]` の組）。`select`/`filter`/`reject` は Hash を返し、ほかは組に対して Array のメソッドが返すものを返します |
-| `tag` ビルダー | すべての要素（`tag.div do ... end`） | その**出力**が要素の内容になります（[tag ビルダー](#the-tag-builder)） |
+| 呼び出す相手 | ブロックを取るメソッド |
+| --- | --- |
+| Array、範囲 | `each` `each_with_index` `each_with_object` `each_slice` `each_cons` `reverse_each` `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` `index_by` `to_h` |
+| Hash | 同じものを、キーと値のペアに対して。`each_pair` `each_key` `each_value`、`fetch(key) { }` |
+| Integer | `times` `upto` `downto` `step` |
+| String | `sub` `gsub` |
+| ヘルパー | `form_with`、`content_for`、`content_tag`、`tag.div` などと、[自分のヘルパー](#application-helpers) |
+
+- `with_index` は、`each` や `map` などの後に続けます：`<% posts.each.with_index(1) do |post, n| %>`。
+- Hash の `select` と `reject` は Hash を返します。`group_by` のキーは、ブロックの値そのものです。Symbol や数値も、そのままキーになります。
+- `sum` は数値を足します。String には `join` を使ってください。
+- `inject`、`reduce`、`flat_map`、`filter_map`、`partition`、`sort { }` はありません。`each_with_object`、`sum`、`map`、`sort_by` を使うか、ヘルパーで値を計算してください。
+- Ruby と同じく、ブロックの中で初めて代入した変数は、ブロックとともに消えます。外側の変数は、ブロックの中でも同じ変数です。
+
+### ラムダ
 
 ```erb
-<%= @items.map { |i| i.name }.join(", ") %>
-<%= @line_items.sum { |li| li.price } %>
-<% @items.group_by { |i| i.kind }.each do |kind, list| %>
-  <h2><%= kind %></h2> <%= list.size %>
+<% row = ->(name, value = "-") do %>
+  <tr><th><%= name %></th><td><%= value %></td></tr>
 <% end %>
-<% total = @line_items.sum do |li| %>
-  <% li.price * li.quantity %>
-<% end %>
+<% row.call("Author", @post.author) %>
+<% row.("Views") %>
 ```
 
-- **出力ではなく値。** Array と Hash のメソッドでは、ブロックの*値*が意味を持ちます：`{ }` のブロックなら式、`do` のブロックなら最後の文で、これは式の文（`<% x * 2 %>`）でなければなりません。そうでなければ（代入やテキスト）`"map's block must end in a value"` です。`do` のブロックの手前の文が出力したものは捨てられます。そうしたメソッドの `do` のブロックは、代入する（`<% total = items.sum do |li| %>`）か出力する（`<%= items.map do |x| %>`）形で、それだけのタグに置きます。
-- **変更はできない。** テンプレートには累積値を変える手段がないので、`each_with_object` と `inject` は表にありません（`"undefined method 'each_with_object' for Array"`）：`map`、`select`、`sum`、`group_by` を使ってください。
-- パラメーターが 2 つなら、`each` と同じく Array の要素を分解します（`pairs.map { |a, b| a }`）。
-- 空の Array の `sum` は `0` です。Integer の合計は Integer で、どこかに Float があれば Float になります（Ruby と同じ補正付きで足されるので、`[0.1, 0.2, 0.3].sum` は `0.6` です）。String は拒否され（`"sum: use join for Strings"`）、数値でないものもすべて同様です。
-- `sort_by`、`min_by`、`max_by`（とブロックなしの `sort`、`min`、`max`）は `<` と同じように比較します（数値、String、Time。それ以外は `"comparison of String with Integer failed"`）。`sort_by` は安定で、等しいキーは順序を保ちます。空の Array の `min_by`/`max_by` は `nil` です。
-- `group_by` は、**String にした**各キー（`:fruit` と `"fruit"` は 1 つのグループ）から、そのキーを持つ要素への Hash を、最初に現れた順で返します。
-- `each`、`each_with_index`、`each_slice` は、ブロックを `<% %>` タグで取ります（[ループ](#loops)）。`items.each { |x| x }` は `SyntaxError` です。
-- `FormBuilder` や `Page` のメソッドへのブロックも同じように拒否され（`"FormBuilder#label takes no block"`）、ブロックなしの Array のメソッドは引数を取りません（`nums.sum(10)` は `"wrong number of arguments for 'sum'"`）。
-- ブロックが例外を出した場合、エラーが呼び出しから出ていく前に、そのパラメーターとローカル変数は元に戻されます。
-- `{ }` のブロックにはレシーバーが必要です：`shout { |x| x }` は `SyntaxError` です（ヘルパー呼び出しは `do ... end` を取ります）。
-- ブロックパラメーターは呼び出しの間だけ外側の名前を隠し、その後で元に戻されます。`do` のブロックの中で初めて代入されたローカル変数は、`each` と同じくブロックローカルです。
+`lambda { }`、`proc { }`、`->(x) { }` からは、まわりの変数が見えます。`.call`、`.()`、`[]` で呼び出すか、`&row` として渡します。
 
 ### 代入
 
 ```erb
-<% total = 0 %><% total = total + 2 %><%= total %>   <%# => 2 %>
+<% total = 0 %>
+<% @posts.each { |post| total += post.views } %>
+<% first, *rest = @posts.to_a %>
+<% @title ||= "Posts" %>
+<% options[:class] = "wide" %>
 ```
 
-使えるのは、1 つの素のローカル変数に対する `name = expr` だけです — `@ivar = ...` も、`arr[0] = ...`/`h[:k] = ...` も、`a, b = ...` もありません。`each` と同じブロックローカルの規則が、ブロック内にネストした `if`/`unless` の中の代入にも適用されます。
+ローカル変数、インスタンス変数、Array や Hash の要素には、`=` と、`op=` の形のすべてが使えます。`a, (b, *c) = list` はリストを分解します。代入は値にもなります：`<% if (user = @post.author) %>`。
+
+### `rescue`
+
+`<%= @post.author.name rescue "unknown" %>` は、値に関する失敗を捕まえます：`nil` に対するメソッド呼び出し、String と数値の比較、ゼロによる除算、ヘルパーが出したエラーです。
+
+ここに存在しないメソッドや、引数付きで呼んだ存在しないヘルパーは捕まえません（`title.titleise rescue "-"`）。捕まえると、足りない機能や綴りの間違いが、代わりの値の裏に隠れてしまうからです。このときのエラーは `Cybertrain::Template::UnknownCall` です。
 
 ## 型ごとのメソッドテーブル
 
-`nil?`、`present?`、`blank?` は型ごとのディスパッチの**前に**確認されるので、モデルやヘルパーが返したオブジェクトも含めて、どの値に対しても使えます（`blank?` は、`nil`/`false`、空か空白（Unicode の空白も含む）だけの `SafeString` や `String`、空の `Array`/`Hash`/`Errors`/`Params` 以外では `false` です）。算術（`+ - * / %`）と比較（`== != < > <= >=`）は**中置演算子**としてだけ存在し、決して `.method` の呼び出しにはなりません — この文法では、演算子の記号が `.` の後に来ることはありえません。
+値に対しては、[演算子](#operators)と[ブロック](#blocks)のメソッドのほかに、次のメソッドを呼べます。`nil?`、`present?`、`blank?` はどの値にもあります。空白だけのテキストは blank で、Unicode の空白も含みます。
 
 | 型 | メソッド | 例 |
 | --- | --- | --- |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?` | `raw('<b>').size` |
-| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s)` `end_with?(s)` | `title.strip.upcase` |
+| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`、`s[0]`、`s[0..3]`、`s[/re/]` | `title.strip.upcase` |
+| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?` と、String のメソッドのうちパターンを取るもの（その結果はもう安全ではない） | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)`（Array の Array） `zip(other)`、および[ブロック](#blocks)のブロック付きメソッド | `post.comments.any?` |
-| `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a`（`[key, value]` の組）、および `h[key]` と[ブロック](#blocks)のブロック付きメソッド | `flash.key?(:notice)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`、`a[0]`、`a[1..]`、`a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a` と、Array のメソッド | `(1..5).to_a.join(" ")` |
+| `Regexp`、`MatchData` | `match?(s)` `match(s)` `source`。`m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
+| ラムダ、proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`、および `errors[:attr]` | `post.errors.full_messages.join(', ')` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`、および `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol` | `to_s` | `:draft.to_s` |
-| `true`/`false` | `to_s` | `published.to_s` |
-| `nil` | `to_s`（`""` を返す） | |
+| `Symbol`、`true`、`false`、`nil` | `to_s` | `:draft.to_s` |
 
-インデックス（`x[key]`）は `.[]` の呼び出しではなく、独立した文法の規則です（[式](#expressions)）：`Array`/`String` は整数のインデックスを取り、`Hash` は Symbol をそのテキストで照合し（`h[:k]` と `h["k"]` は同じエントリー）、ほかのキーはまずそのまま、次にそのテキストで照合し（`counts[article.id]` は、`group(:article_id).count` が持つキー `1` も、キー `"1"` も見つけます）、`Errors` はシンボルで、`Params` は `to_s` で照合します。
+一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）になり、一覧にあるメソッドが取らない引数を渡した場合も同じです。
 
-上の `to_s` 以外の出力（`<%= %>` や式展開）：`Array` は inspect のようなリストとして出力されます — `[1, "a", nil]` はテキスト `[1, "a", nil]` をレンダリングします（その後エスケープされるので、引用符は `&quot;` になります）。`Hash` は Ruby 自身の `Hash#to_s` にフォールバックします。`Cybertrain::Model` は `#<Post id: 7>` と出力されます（属性は決して出力されません）。それ以外は自身の `to_s` で出力されます。上記のどの型でも、一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）です。`Integer` のゼロによる除算・剰余は `"divided by 0"` です。`Float` の除算は代わりに IEEE-754 に従います（`Infinity`/`NaN` で、エラーにはなりません）。`Float` のゼロによる剰余は `Float#%` に任されます（CRuby では `ZeroDivisionError` を出します）。
+`<%= %>` で出力すると、Array と Hash は `inspect` と同じ形で、引用符をエスケープして表示されます。レコードは `#<Post id: 7>` と出力され、属性は決して出ません。それ以外のものは `to_s` を出力します。
 
 ## テンプレート内のモデル
 
@@ -428,7 +420,7 @@ end
 
 ```erb app/components/card_component.html.erb
 <%= tag.div(class: class_names("card", tone_class)) do %>
-  <h3><%= title %></h3><p><%= value_text %></p><%= content %>
+  <h3><%= @title %></h3><p><%= value_text %></p><%= content %>
 <% end %>
 ```
 
@@ -439,7 +431,7 @@ end
 <% end %>
 ```
 
-- テンプレートからは、コンポーネントのインスタンス変数がローカル変数（`title`）として、パラメーターのない公開メソッドが名前（`value_text`）で、パラメーターのある公開メソッドがヘルパーと同じく引数を確かめる呼び出し（`label_for(user, tone: "warm")`）で、そして `do` のブロックが出力したもの `content`（ブロックがなければ `""`）が見えます。レイアウトなしでレンダリングされ、パーシャルやほかのコンポーネントをレンダリングでき、パーシャルと同じく `max_render_depth` に数えられます。コンポーネントがレンダリングしたパーシャルからは、コンポーネントのメソッドは見えません。コンポーネントのテンプレート内でディレクトリのないパーシャル名（`render "chip"`）は `app/components/` の下（`app/components/_chip.html.erb`）から探され、ディレクトリ付きの名前（`render "shared/note"`）は通常どおり `app/views/` の下から探されます。
+- テンプレートからは、コンポーネントのインスタンス変数（`@title`）が見え、パラメーターのない公開メソッドと `attr_reader` は名前で（`value_text`。`title` と書くには `attr_reader :title` が必要です）、パラメーターのある公開メソッドはヘルパーと同じく引数を確かめる呼び出し（`label_for(user, tone: "warm")`）で使えます。`content` は、`do` のブロックが出力したものです（ブロックがなければ `""`）。レイアウトなしでレンダリングされ、パーシャルやほかのコンポーネントをレンダリングでき、パーシャルと同じく `max_render_depth` に数えられます。コンポーネントがレンダリングしたパーシャルからは、コンポーネントのインスタンス変数は見えますが、メソッドは見えません。フレームワークのヘルパーの名前が優先されます：`attr_reader :tag` があっても `tag` はビルダーのままなので、`@tag` を読んでください。コンポーネントのテンプレート内でディレクトリのないパーシャル名（`render "chip"`）は `app/components/` の下（`app/components/_chip.html.erb`）から探され、ディレクトリ付きの名前（`render "shared/note"`）は通常どおり `app/views/` の下から探されます。
 - コンポーネントは、パーシャルがパスで指定されるのと同じく、`_component` を除いたスネークケースの名前で指定します：`CardComponent` なら `"card"`、`Admin::UserRowComponent`（`app/components/admin/user_row_component.rb`）なら `"admin/user_row"` です。テンプレートは定数を名指しできません。
 - `spin run gen` は、ヘルパーと同じく字句的な走査から `gen/components.rb` を書きます：クラスの行、`@x =` の代入、公開の `def` とそのパラメーター（ヘルパーと同じく読みます。ブロック、`*rest`、`...` を取るものは拒否します）、`initialize` のキーワードです。`initialize` はキーワードだけを取り（省略可能なものは 3 つまで）、テンプレートがなければなりません。キーワードの不足や未知のキーワードはレンダリング時の `ArgumentError` です。未知のコンポーネントは `Cybertrain::Component::Unknown` です：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` は予約されています：その名前の `initialize` のキーワードや `@content` インスタンス変数はブロックの出力で上書きされてしまうので、`spin run gen` はファイルと行を示して拒否します。`app/views/components/` はほかと同じビューのディレクトリのままです（`ComponentsController` のもの）。予約されているのは、コンポーネントのテンプレートが置かれる名前の `app/views/__components/` だけです。
 - `cybertrain generate component card title value:integer` は、クラス、そのテンプレート、そして `render_inline` でそれをレンダリングし `assert_select` で確かめるテストを書きます（[ストリームとコンポーネントのテスト](testing.md#testing-streams-and-components)）。
@@ -457,14 +449,14 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 
 ## レイアウト、`yield`、`content_for`、パーシャル
 
-`Engine#render_with_layout(name, layout, env, helpers)` は `name` を `env["__content"]`（`SafeString`）にレンダリングし、その後、同じ `env` に対して `layout` をレンダリングします：
+まずページが、次にそれを囲むレイアウトがレンダリングされます：
 
 ```erb
 <title><%= yield :title %></title>
 <%= yield %>
 ```
 
-`yield` は `env["__content"]` を出力し、`yield :key` は `env["__content_key"]` を出力します。設定されていなければ何も出力しません。`yield` はインタープリターの中で直接特別扱いされており、ヘルパーとして上書きすることはできません。ページは本文のどこででも `content_for` でスロットを埋めます（`yield` との前後関係は問題になりません — ページはレイアウトより前に完全にレンダリングされます）：
+`yield` はページを出力し、`yield :key` は `content_for :key` が集めたものを出力します。なければ何も出力しません。レイアウトからは、インスタンス変数（ページが代入したものも含みます）と、コントローラーの `render locals:` のローカル変数が見えますが、ページが代入したローカル変数は見えません：`@heading` か `content_for` で渡してください。ページは本文のどこででも `content_for` でスロットを埋めます（`yield` との前後関係は問題になりません — ページはレイアウトより前に完全にレンダリングされます）：
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -500,9 +492,12 @@ end
 ```
 
 - `/` を含まない素の名前は、**現在のテンプレート自身のディレクトリ**で解決されます（レンダリングの仕組みが設定する環境のキー `__template_dir` によって）：`posts/show` からの `render "form"` は `posts/_form.html.erb` を探します。`/` を含む名前は明示的なパスで、最後のセグメントにだけ `_` の接頭辞が付きます（`"comments/comment"` → `comments/_comment.html.erb`）。
-- パーシャルは、**呼び出し元の環境全体の複製**（インスタンス変数と、すでにスコープにあるローカル変数）に加えて、`render` に与えた明示的なローカル変数を受け取ります — 渡されたものだけに隔離されるわけではありません。strict locals が宣言されたリストに対して検査するのは、**その `render` の呼び出しに明示的に与えた**名前だけです。パーシャルが呼び出し元の環境から受け継いだ別の名前を読むことは止めません。
-- パーシャルのスコープから呼び出し元のスコープに書き戻されるのは、`content_for` のキー（`__content_*`）だけです。パーシャルが代入した普通のローカル変数は外に漏れません。
-- `<%# locals: %>` の宣言に対してローカル変数が足りない・余分な場合は `RuntimeError` です：`"missing local 'post' for posts/_form.html.erb"`、`"unknown local 'extra' for posts/_form.html.erb"`。
+- ローカル変数は Hash でも渡せます：`render "form", options` か `render "form", **options`。
+
+### パーシャルから見えるもの
+
+- 見えるのは、インスタンス変数、`params`、`flash` と、渡されたローカル変数です。呼び出し元のローカル変数は見えません：`post: post` と渡してください。
+- 呼び出し元に返るのは、代入したインスタンス変数と `content_for` です。パーシャル自身のローカル変数は、そこで終わります。[コンポーネント](#components)が返すのは HTML だけです。
 
 ### コレクション
 
@@ -525,10 +520,11 @@ end
 
 ## エラー
 
-例外クラスは 2 つで、どちらも `ast.rb` の `Cybertrain::Template` 名前空間にあります（`::SyntaxError`/`::RuntimeError` とは別のものです）：
+例外クラスは、`ast.rb` の `Cybertrain::Template` 名前空間にあります（`::SyntaxError`/`::RuntimeError` とは別のものです）：
 
-- **`SyntaxError`** — トークン分割やパースの最中、解釈が始まる前に出ます。形：`"<template>:<line>: <what>"`。例えば `"posts/show:2: 'if' without 'end'"`、`"posts/show:1: unterminated <% tag"`、`"posts/show:1: unexpected ')' in 'foo(1))'"`。ページやレイアウトのファイルがパースに失敗したとき、`Engine#template`（したがって `#render`/`#render_with_layout`）から直接出され、インタープリターに捕まえられたり包み直されたりすることは決してありません。
+- **`SyntaxError`** — テンプレートのパース中、どの部分も実行されないうちに出ます。形：`"<template>:<line>: <what>"`。例えば `"posts/show:2: 'if' without 'end'"`、`"posts/show:1: unterminated <% tag"`、`"posts/show:1: constants are not supported: 'Time'"`。ページやレイアウトのファイルがパースに失敗したとき、`Engine#template`（したがって `#render`/`#render_with_layout`）から直接出され、インタープリターに捕まえられたり包み直されたりすることは決してありません。
 - **`RuntimeError`** — 評価の最中に出ます。メッセージの形は同じですが、`<template>` は*そのときレンダリング中の*テンプレートです（`Interpreter#render` が `@name` を入れ替えます）— パーシャル自身のエラーは、呼び出し元ではなくパーシャルの名前と行を保ちます：`"posts/_row:1: undefined method 'bogus' for String"`。
+- **`UnknownCall`** — ここに存在しないメソッドやヘルパー、またはメソッドが取らない引数に対する `RuntimeError` です。テンプレートの `rescue` はこれを通します（[`rescue`](#rescue)）。
 
 ヘルパーや `FormBuilder`・独自オブジェクトのメソッド呼び出しから出た素の `StandardError`（素の `raise "text"`、`ArgumentError`、`KeyError`、さらにはネストした `render` からの `Cybertrain::Template::RuntimeError`）は捕まえられて「再配置」されます：`"<current template>:<current line>: <original message>"` に書き換えられます。ただし、それがすでに最後に再配置したメッセージとまったく同じ場合（ネストした `render` がすでに、より具体的な自分の位置を付けている場合）は、変更されずにそのまま通ります。ヘルパーが出した `Cybertrain::Template::SyntaxError`（レンダリング中にパースに失敗したパーシャル）は決して包み直されません — 自身の `"<partial>:<line>: ..."` のメッセージとクラスを保つので、壊れたパーシャルは常に、それをレンダリングした側についての `RuntimeError` ではなく、自分自身についての `SyntaxError` として報告されます。
 
@@ -540,22 +536,19 @@ end
 
 | Rails の ERB | Cybertrain |
 | --- | --- |
-| Ruby のメソッドにコンパイルされる。どんな Ruby でも、どんなオブジェクトでも、どんなメソッドでも動く | 型ごとに固定されたディスパッチテーブルに対して解釈される。呼び出せるのは[型ごとのメソッドテーブル](#per-type-method-table)に挙げたものだけ |
-| `ActiveSupport::SafeBuffer` は `String` のサブクラス | `SafeString` は独立したラッパークラス — 呼び出せるのは `to_s`/`html_safe?`/`size`/`length`/`empty?` だけ |
-| ブロック：`each`、`{ }`、`map`、任意の Enumerable のメソッド | Array/Hash の決まったメソッド（`each_with_object`、`inject` はない）への `{ }` と `do...end`、`each`/`each_with_index`/`each_slice` のループ、ヘルパー呼び出し、`tag` |
-| `xs.each { }` — ブロックパラメーターがゼロでもかまわない | `each`/`each_with_index` はブロックパラメーターを 1 つか 2 つ宣言する必要がある |
+| Ruby のメソッドにコンパイルされる。どんなオブジェクトの、どんなメソッドでも動く | 解釈される。値にあるのは[型ごとのメソッドテーブル](#per-type-method-table)のメソッド |
+| 定数、ヒアドキュメント、`$1`、`begin ... rescue ... end`、`def` | どれもない（[テンプレートに書けないもの](#what-a-template-cannot-say)） |
+| ブロックやラムダは、キーワードパラメーターと `&block` を取れる | 位置パラメーターだけ |
+| `b = a; a << "x"` のあと、両方の String が変わっている | `b` は元のテキストのまま |
+| `x.typo rescue "-"` は `-` を出力する | エラーのまま。`rescue` は、インタープリターにないメソッドを捕まえない（[`rescue`](#rescue)） |
+| ラムダは自分自身を何千回でも呼べる | ラムダの呼び出しを囲むブロックとラムダは、最大 24 段 |
+| `ActiveSupport::SafeBuffer` は `String` のサブクラス | `SafeString` は独立したクラスで、String のメソッドは少ししかない |
 | `link_to text, path, method: :delete`（JS 駆動） | `link_to` に `method:` はない — GET 以外の本物のフォームには `button_to` を使う |
-| strict locals は `name: default_expr` を受け付ける（Rails 7.1） | 素の `name:`（必須）だけ。デフォルト値付きのエントリーは `SyntaxError` |
-| 未定義のインスタンス変数やローカル変数は Ruby やビューコンテキストのメソッドで解決される | `@x` は決して失敗しない単純な環境の参照。未定義の素のローカル変数は、明示的で閉じたヘルパー呼び出しの試み（一致しなければ `"undefined helper"`） |
-| `===` による `case/when`（範囲、クラス、正規表現） | `==` だけによる `case/when`（数値は値で比較） |
-| `and`/`or`/`not`、範囲、正規表現、多重代入がすべて動く | どれも存在しない。式の先頭にある予約語は「not supported in templates」という専用のメッセージで失敗し（`<%= not x %>`）、式の後ろにある予約語はパーサーの `unexpected 'and' in 'a and b'` で失敗する |
-| 数値リテラル：16 進、8 進、2 進、指数、有理数 | `_` の区切りを使える 10 進の整数と浮動小数点数だけ |
-| `:"quoted symbol"`、`:+` の演算子シンボル | シンボルは識別子の文字だけ |
-| `foo (x)`、`foo [x]`（空白は許容され、警告が出ることもある） | どちらも厳格な `SyntaxError` — 呼び出しの `(` やインデックスの `[` の前に空白は置けない |
-| ネストした括弧なしの呼び出しは Ruby 自身のパーサーが解決する | 括弧なしの引数を取れるのは、式の中の最も外側の呼び出しだけ |
+| 定義されていない名前は、ビューのコンテキストから探される | ローカル変数でも、一覧にある[ヘルパー](#helpers-and-the-form-builder)でもなければエラー（`"undefined helper 'x'"`） |
+| `when String` | `when` が取るのは、値、範囲、正規表現。クラスは定数 |
 | 宣言されていない・綴りを間違えた属性は確実に `NoMethodError` を出す | 生成されたモデルは `"undefined method 'x' for Post"`（`Template::RuntimeError`）を出し、存在する `nil` の属性は空としてレンダリングする。`attribute_or_method?` をオーバーライドしていない手書きのモデルは、未知の名前を空としてレンダリングする |
 | `1 / 0` は `ZeroDivisionError` を出し、`1.0 / 0` は `Infinity` | 同じ。ただし `Integer` のゼロによる除算・剰余は `Template::RuntimeError`（`"divided by 0"`）を出す。`Float` の除算は IEEE-754 に従い（`Infinity`/`NaN`）、エラーにならない。`Float` のゼロによる剰余は `Float#%` に任される（CRuby では `ZeroDivisionError`） |
 | `distance_of_time_in_words` や複数形化は i18n のロケールをサポートする | `time_ago_in_words`、`distance_of_time_in_words`、数値ヘルパー、`time_tag` はロケールの辞書を読む。`pluralize` の語形変化は英語だけ（[国際化](i18n.md#helpers-that-follow-the-locale)） |
 | `app/helpers` のモジュールはすべて混ぜ込まれる。シグネチャは自由で、ヘルパーがフレームワークのものを上書きできる | モジュールはビルド時に走査され、生成された `case` になる：名前付きのパラメーターだけ、省略可能なものは 3 つまで、フレームワークのヘルパー名と `_path`/`_url` で終わる名前は不可（[アプリケーションのヘルパー](#application-helpers)） |
 | ViewComponent：`render CardComponent.new(title: "x")`、`with_collection`、スロット | 名前による `render component: "card", title: "x"`、ブロックからの `content`、ただ一つの必須キーワードと同じ名前のコンポーネントには `collection:`。スロットはない（[コンポーネント](#components)、[コレクション](#collections)） |
-| 後の `layout` の行が前のものを置き換える | 最初に当てはまった `layout` の宣言が勝つ（[コントローラーごとのレイアウト](#per-controller-layouts)） |
+| `capture`、`provide`、`content_for(:key)` での読み取り、`render object:`、コレクションの中の `post_iteration` | どれもない。`render partial:` は `layout:` を、エラーを出さずに無視する |
