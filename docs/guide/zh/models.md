@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 2a09973122b379847c20793110d5263ee8838bc729b1672585dba6a0784dc20b
+source_sha256: 8a0ca3a503e746984db7f2a928f70f58a5f910270147c24e3a766acbff3aea72
 ---
 # 模型与数据库
 
@@ -468,10 +468,10 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 - `a.merge(b)` 对 b 设有条件的列，用 b 的条件替换 a 的条件，采用 b 的 limit 和 offset，并加上 b 的排序、`select`、连接和 `includes`。b 也可以是被连接表的模型的 relation（[表连接](#joining-tables)）。`merge` 也接受由查询各部分组成的 Hash：`merge(where: { state: "draft" })`；`merge(state: "draft")` 与 Rails 一样会抛出异常。
 - 对 json 列或加密列用 `where` 会抛出 `ArgumentError`。
 - `select(:title, :views)` 只把这些列和 `id` 读入记录（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）；`exists?`、`pluck` 和聚合不变。`select` 只写了一列时，`count` 数的是这一列，所以与 Rails 一样不计入该列为 NULL 的行；`count(:all)` 数所有的行。再次调用 `select` 会把列加到列表中。被略去的列，其读取方法和 `read_attribute` 会抛出 `Cybertrain::MissingAttributeError`（略去外键时 belongs_to 的读取方法也一样），也不出现在 `attributes` 和 `to_json` 中。`save` 只写已读取的列，所以请 select 验证要读取的列；`update` 和 `write_attribute` 会让所写的列变为已读取，date 和 datetime 列的普通写入方法也会；对其他类型的略去的列使用普通写入方法（`record.body = ...`）则不会，`save` 也不会写它。`includes` 可以使用，belongs_to 需要 select 其外键。
-- `distinct` 让读取列的方法对每个值只返回一次，并让聚合读取去重后的输入（`SUM(DISTINCT x)`）。`to_a` 和 `size` 不变，因为每条记录都有自己的 id；`count` 也不变，只有在 `select` 一列之后例外：`Article.select(:state).distinct.count` 是 state 的种数。在 `select` 多列之后，`distinct.count` 会抛出异常：请写 `count(:all)`。`average` 会抛出异常，因为 Rails 在那里不看 `distinct`：请去掉它，或写 `average_sql("DISTINCT views")`。
+- `distinct` 让读取列的方法对每个值只返回一次，并让聚合读取去重后的输入（`SUM(DISTINCT x)`）。在 `select` 之后，与 Rails 一样，记录就是所选列的不同的行：`Article.select(:state).distinct` 每种 state 有一条记录，`size` 数的就是它们。这些记录没有 id（`record.id` 为 0，在 `attributes` 和 `to_json` 中为 nil）：需要时请写 `select(:id, :state)`。`Article.select(:state).distinct.count` 不计入没有 state 的行。在 `select` 多列之后，`distinct.count` 会抛出异常：请写 `count(:all)`。`average` 会抛出异常，因为 Rails 在那里不看 `distinct`：请去掉它，或写 `average_sql("DISTINCT views")`。
 - `update_all(hash)` 像 `save` 存储时那样转换和舍入（只是在数值、布尔、日期或 json 列中 `""` 绑定为 NULL，而 `save` 会存 0 / false / `{}`），不改 `updated_at`，也不运行回调；`destroy_all` 逐条销毁记录，包括回调和 `dependent:`。
 - `update_all` 也接受 SQL 的 `SET` 列表，用于从行计算出的值：`User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`、不带值的 String，或 `update_all(views: Arel.sql("views + 1"))`。每个表达式读取的都是行原来的值。`update_all_sql(sql, binds = [])` 是它较早的名字。
-- `find_each`、`find_in_batches` 和 `in_batches` 按 id 遍历（`order: :desc` 从最大的开始，`start:` 和 `finish:` 只取一段），并遵守 relation 的 limit 和 offset。relation 的排序会被忽略，并在日志中留下警告。`in_batches` 交给块的是 relation；不带块时逐批写入：`Article.where(state: "old").in_batches(of: 500).delete_all`。
+- `find_each`、`find_in_batches` 和 `in_batches` 按 id 遍历（`order: :desc` 从最大的开始，`start:` 和 `finish:` 只取一段），并遵守 relation 的 limit 和 offset。relation 的排序会被忽略，并在日志中留下警告。被连接找到两次的行，与 Rails 一样在 `of:` 中算两次。`in_batches` 交给块的是 relation；不带块时逐批写入：`Article.where(state: "old").in_batches(of: 500).delete_all`。
 - 在 relation 上用 `find_or_create_by`、`find_or_initialize_by`、`first_or_create` 或 `create` 创建的记录，一开始就带有 relation 的相等条件：`Article.where(state: "draft").find_or_create_by(title: "Hi")` 保存的是一篇草稿。以 SQL 文本写的条件不在其中。
 - `find_or_create_by` 先查找；如果其间另一个进程插入了该行，而唯一索引拒绝了这次插入，它会返回那一行。`create_or_find_by` 先插入，被拒绝后再查找。如果这些列上没有唯一索引，两者都可能产生重复的行。
 - 两者都接受属性的 Hash，`find_or_initialize_by` 也是；传入 SQL 文本会抛出 `ArgumentError`。
@@ -620,9 +620,9 @@ Order.sum(Arel.sql("price * quantity"))
 ```
 
 - `sum`、`minimum` 和 `maximum` 按列的类型返回：Integer、Float，[精确的 decimal](#exact-decimals) 为 BigDecimal，后两个还可以是 Time、Date 或 String。对 enum，`minimum` 和 `maximum` 返回存储的值。
-- `sum` 只接受数值列。布尔列请用 `where(featured: true).count` 计数。
+- `sum` 和 `average` 只接受数值列。布尔列请用 `where(featured: true).count` 计数。
 - 带有 limit 或 offset 的 relation，其 `sum`、`minimum` 和 `maximum` 会抛出异常（[会抛出异常的写法](#forms-that-raise)）。`average` 求的是窗口内各行的平均值，而 Rails 会看所有的行。
-- `average` 接受列名；SQL 请写在 `average_sql("price * quantity")` 中。在 `group` 之后，它与其他聚合一样也接受 `Arel.sql(...)`。
+- `average` 接受列名（布尔列得到的是 true 的比例）；SQL 请写在 `average_sql("price * quantity")` 中。在 `group` 之后，它与其他聚合一样也接受 `Arel.sql(...)`。
 - 对 `has_many` 或 `has_one` 用了 `includes` 之后，`sum` 和 `average` 与 `pluck` 一样会抛出异常：Rails 在这里会连接该关联，记录有几个子记录，就被计算几次。请用 `preload`，它不改变任何计算。`includes` 之后的 `count(:state)` 与 Rails 一样，数的是不同的值。
 
 ### 分组：`group` 与 `having`
@@ -1100,7 +1100,6 @@ end
 
 - 就地修改的 String（`post.title << "!"`）不算变更：快照是同一个 String，所以 `save` 也不会写入它。请赋一个新的值（`post.title = post.title + "!"`）。就地修改 json 列的 Hash（`post.meta["k"] = 2`）则算变更，与 Rails 相同。
 - 没有 `title_changed?(from:, to:)` 和 `attribute_will_change!`。
-- 在没有回调的模型中，被回滚的更新（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
 - id 也会被追踪，新记录的 id 为 0：创建时 id 的已保存变更是 `[0, 5]`（Rails 中为 `[nil, 5]`）。`update_columns` 还会忘记它所写列的已保存变更。
 - 与这些方法同名的列或关联保留自己的读取器，该方法不会生成。
 
@@ -1436,8 +1435,8 @@ end
 - `after_commit` 中抛出的异常在 `COMMIT` 之后从 `save`（或 `transaction` 调用）传出，其后记录的回调不再运行。
 - 验证失败的 `save` 不运行 `after_rollback`（它没有写入任何内容）。
 - 只有用 `transaction` 打开的事务才会运行它们：在 `c.begin!` 和 `c.commit!` 之间的保存不运行任何回调。
-- 回滚之后，在事务中保存过多次的记录只有最后一次保存的变更重新待保存。
-- 在没有回调的模型中，回滚也会使所创建的记录重新成为新记录，使被销毁的记录重新成为已保存的记录；被更新的记录保持块所留下的状态。
+- 回滚之后，带有 `lock_version` 的记录可以再次保存。在 Rails 中，这次保存会抛出 `StaleObjectError`。
+- `requires_new: true` 也是如此：在其中保存的变更重新待保存；而如果该记录在此之前也写入过，Rails 会认为它已保存。
 - 没有事务本身的回调（`ActiveRecord.after_all_transactions_commit`）。
 
 ## 列名
