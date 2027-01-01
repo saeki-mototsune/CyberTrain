@@ -61,6 +61,26 @@ test "a code tag sharing its line with text is not trimmed" do
   assert_equal ["a ", "if x", "b\n"], texts(tokens)
 end
 
+test "a tag's line is taken as Rails takes it" do
+  assert_equal ["a\n", "x", "\nb"], texts(Lexer.tokenize("a\n  <% x -%>\n\nb", "t"))
+  # Not alone on its line, <%- and -%> take nothing.
+  assert_equal ["a ", "x", " b\n  ", "y", " c\n"], texts(Lexer.tokenize("a <%- x -%> b\n  <%- y -%> c\n", "t"))
+  assert_equal ["a", "x", "\nb"], texts(Lexer.tokenize("a<% x -%>\nb", "t"))
+  assert_equal ["x", " y\n"], texts(Lexer.tokenize("<%= x -%> y\n", "t"))
+  assert_equal ["x", "y", "b"], texts(Lexer.tokenize("<%= x -%>  \n  <% y %>\t\nb", "t"))
+  # The end of the source is no line end.
+  assert_equal ["a\n  ", "x"], texts(Lexer.tokenize("a\n  <% x %>", "t"))
+  assert_equal ["x", "y", "\nb"], texts(Lexer.tokenize("<% x %><% y %>\nb", "t"))
+end
+
+test "a line end is a newline in the page, whatever the source has" do
+  assert_equal ["a\n", "x", "b\n"], texts(Lexer.tokenize("a\r\n  <% x %>\r\nb\r\n", "t"))
+  assert_equal ["a\nb ", "x", "c\n"], texts(Lexer.tokenize("a\r\nb <%= x -%>\r\nc\r\n", "t"))
+  tokens = Lexer.tokenize("\r\n<% x %>\r\nb<%=\r\n  y %>", "t")
+  assert_equal [1, 2, 3, 3], tokens.map { |t| t.line }
+  assert_equal [1, 2, 3, 4], tokens.map { |t| t.code_line }
+end
+
 test "explicit <%- -%> trimming" do
   tokens = Lexer.tokenize("a\n    <%- x -%>\nb\n", "t")
   assert_equal "text code text", kinds(tokens)
@@ -73,6 +93,7 @@ test "<%% is a literal <% and %%> inside a tag is a literal %>" do
   tokens = Lexer.tokenize("a <%% b %> c", "t")
   assert_equal "text", kinds(tokens)
   assert_equal "a <% b %> c", tokens[0].text
+  assert_equal ["<% b %>\n", "x", "c"], texts(Lexer.tokenize("<%% b %>\n  <% x %>\nc", "t"))
   tokens = Lexer.tokenize("<%= \"50%%>\" %>", "t")
   assert_equal "output", kinds(tokens)
   assert_equal "\"50%>\"", tokens[0].text
