@@ -60,6 +60,7 @@ module CiEvidence
   JOBS = {
     "api-docs" => ["api-docs"],
     "cruby-preview" => ["cruby-preview (ubuntu-26.04)", "cruby-preview (macos-latest)"],
+    "preview-parity" => ["preview-parity"],
     "setup-cybertrain" => ["setup-cybertrain (ubuntu-26.04, git)", "setup-cybertrain (ubuntu-26.04, framework-path)",
                            "setup-cybertrain (macos-latest, git)"],
   }.freeze
@@ -380,11 +381,11 @@ module CiEvidence
       # One job's evidence.
       expect("no answer for the jobs", []) { |w| w["api"].delete_if { |path, _| path.include?("/jobs?") } }
       expect("jobs on another page", []) { |w| answer(w, "/jobs?")["total_count"] += 1 }
-      expect("no macOS leg on the pull request", %w[api-docs]) do |w|
+      expect("no macOS leg on the pull request", %w[api-docs preview-parity]) do |w|
         kept = jobs(w).reject { |ran| ran["name"].include?("macos-latest") }
         answer(w, "/jobs?").merge!("jobs" => kept, "total_count" => kept.size)
       end
-      expect("a job skipped whole (its matrix not expanded)", %w[api-docs cruby-preview]) do |w|
+      expect("a job skipped whole (its matrix not expanded)", %w[api-docs cruby-preview preview-parity]) do |w|
         kept = jobs(w).reject { |ran| ran["name"].start_with?("setup-cybertrain") }
         kept << job(w, "api-docs").merge("name" => "setup-cybertrain", "conclusion" => "skipped")
         answer(w, "/jobs?").merge!("jobs" => kept, "total_count" => kept.size)
@@ -395,7 +396,7 @@ module CiEvidence
       expect("a pull request that changes comments alone", %w[api-docs]) do |w|
         w["changed"] = ["cybertrain/cli/toolchain.rb"]
         ran = jobs(w).select { |one| one["name"].start_with?("changes (") || one["name"] == "api-docs" }
-        ["cruby-preview", "framework-tests", "framework-tests-macos", "mysql-tests", "mysql-blog", "preview-e2e",
+        ["cruby-preview", "preview-parity", "framework-tests", "framework-tests-macos", "mysql-tests", "mysql-blog", "preview-e2e",
          "e2e (${{ matrix.leg }})", "e2e-macos", "setup-cybertrain (${{ matrix.os }}, ${{ matrix.route }})"].each do |name|
           ran << job(w, "api-docs").merge("name" => name, "conclusion" => "skipped")
         end
@@ -407,20 +408,20 @@ module CiEvidence
         jobs(w).each { |one| one["conclusion"] = "skipped" unless one["name"].match?(/\A(changes|api-docs)/) }
       end
       %w[failure cancelled skipped].each do |conclusion|
-        expect("one leg #{conclusion}", %w[api-docs setup-cybertrain]) do |w|
+        expect("one leg #{conclusion}", %w[api-docs preview-parity setup-cybertrain]) do |w|
           job(w, "cruby-preview (macos")["conclusion"] = conclusion
         end
       end
-      expect("one leg listed twice", %w[cruby-preview setup-cybertrain]) do |w|
+      expect("one leg listed twice", %w[cruby-preview preview-parity setup-cybertrain]) do |w|
         add(answer(w, "/jobs?"), "jobs", job(w, "api-docs").dup)
       end
-      expect("a job of another head", %w[cruby-preview setup-cybertrain]) { |w| job(w, "api-docs")["head_sha"] = other }
-      expect("a job more than a day old", %w[cruby-preview setup-cybertrain]) do |w|
+      expect("a job of another head", %w[cruby-preview preview-parity setup-cybertrain]) { |w| job(w, "api-docs")["head_sha"] = other }
+      expect("a job more than a day old", %w[cruby-preview preview-parity setup-cybertrain]) do |w|
         job(w, "api-docs")["completed_at"] = "2026-12-20T09:00:00Z"
       end
-      expect("a job without a time", %w[cruby-preview setup-cybertrain]) { |w| job(w, "api-docs")["completed_at"] = nil }
-      expect("a new pin", %w[api-docs cruby-preview]) { |w| w["changed"] << PIN }
-      expect("the changed files unknown", %w[api-docs cruby-preview]) { |w| w["changed"] = nil }
+      expect("a job without a time", %w[cruby-preview preview-parity setup-cybertrain]) { |w| job(w, "api-docs")["completed_at"] = nil }
+      expect("a new pin", %w[api-docs cruby-preview preview-parity]) { |w| w["changed"] << PIN }
+      expect("the changed files unknown", %w[api-docs cruby-preview preview-parity]) { |w| w["changed"] = nil }
     end
 
     def check(condition, message)
