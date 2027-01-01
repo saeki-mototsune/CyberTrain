@@ -41,7 +41,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       known = response
       follow_redirect!
       known_page = response.body
-      assert_enqueued_jobs 1, only: "cybertrain mail"
+      assert_enqueued_jobs 1, "cybertrain mail"
       request_reset("nobody@example.com", "evil.example")
       unknown = response
       assert_equal 303, known.status
@@ -53,7 +53,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       assert_includes known_page, SENT
       assert_includes response.body, SENT
       # One mail, for the registered address only.
-      assert_enqueued_jobs 1, only: "cybertrain mail"
+      assert_enqueued_jobs 1, "cybertrain mail"
     end
     assert_equal 1, perform_enqueued_jobs
     link = last_mail_link
@@ -137,7 +137,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       Cybertrain::Request.trusted_proxy = trusted
       Cybertrain::Request.trusted_proxies = proxies
     end
-    assert_no_enqueued_jobs only: "cybertrain mail"
+    assert_no_enqueued_jobs "cybertrain mail"
     assert_includes log.string, " ERROR "
     assert_includes log.string, "password reset mail not sent: the request came over http; set BLOG_BASE_URL to the https address (or CYBERTRAIN_TRUSTED_PROXY behind a TLS proxy)\n"
     # Production with base_url: base_url, whatever the Host.
@@ -157,7 +157,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       follow_redirect!
       assert_includes response.body, SENT
     end
-    assert_no_enqueued_jobs only: "cybertrain mail"
+    assert_no_enqueued_jobs "cybertrain mail"
     assert_includes log.string, " ERROR "
     assert_includes log.string, "password reset mail not sent: set BLOG_BASE_URL (or CYBERTRAIN_HOSTS)\n"
   end; nil; end
@@ -182,7 +182,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       follow_redirect!
       assert_includes response.body, SENT
     end
-    assert_no_enqueued_jobs only: "cybertrain mail"
+    assert_no_enqueued_jobs "cybertrain mail"
     assert_includes log.string, " ERROR "
     assert_includes log.string, "password reset mail not sent: set BLOG_BASE_URL (or CYBERTRAIN_HOSTS)\n"
     assert log.string.index("evil.example").nil?
@@ -205,7 +205,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       assert_equal refused.header("Location"), response.header("Location")
       assert_equal refused.body, response.body
     end
-    assert_no_enqueued_jobs only: "cybertrain mail"
+    assert_no_enqueued_jobs "cybertrain mail"
     assert_includes log.string, " ERROR "
     assert_includes log.string, "password reset mail not sent: the to address contains a space, a control character or a non-ASCII byte\n"
   end; nil; end
@@ -372,7 +372,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     with_config("test", NO_HOSTS, "https://shop.example/") do
       request_reset("one@example.com")
     end
-    assert_enqueued_jobs 1, only: "cybertrain mail"
+    assert_enqueued_jobs 1, "cybertrain mail"
     # The sender is Config#smtp_from (CYBERTRAIN_SMTP_FROM): set here,
     # so that the mail's is pinned whatever the environment gives.
     from = Cybertrain.config.smtp_from
@@ -412,7 +412,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
       assert_redirected_to "/passwords/new"
       follow_redirect!
       assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
-      assert_no_enqueued_jobs only: "cybertrain mail"
+      assert_no_enqueued_jobs "cybertrain mail"
       Cybertrain::RateLimit.reset_all!
     end
   end; nil; end

@@ -271,6 +271,16 @@ module Cybertrain
         nil
       end
 
+      # The `only:` of an assertion that got a kind by position, as the tests
+      # of cybertrain-authentication 0.1.5 write the framework's own. Any
+      # other kind is refused: it was 0.6.1's form.
+      def self.framework_kind(kind, only)
+        return only if kind.to_s == ""
+        return kind.to_s if FRAMEWORK_KINDS.include?(kind.to_s)
+
+        raise ArgumentError, "a job class is given as `only: #{kind}`"
+      end
+
       # `{"user_id" => 1}` as the failure message shows the wanted args.
       def self.describe_args(args)
         return "[#{Job::Arguments.shown(Job::Arguments.payload("", args))}]" if args.is_a?(Array)
@@ -290,19 +300,20 @@ end
 #     post "/comments", params: { comment: { body: "Hi" } }
 #   end
 # @param number [Integer]
+# @param kind [String] for the framework's own tests; use `only:`
 # @param only [Class, String, Array, nil] counts these job classes alone; a
 #   job that is no class by its kind, as {Cybertrain::Job.enqueue} was given it
 # @param except [Class, String, Array, nil] counts all others
 # @param queue [String, Symbol, nil] counts the jobs of this queue
 # @return [void]
 # @api public
-def assert_enqueued_jobs(number, only: nil, except: nil, queue: nil)
+def assert_enqueued_jobs(number, kind = "", only: nil, except: nil, queue: nil)
   floor = 0
   if block_given?
     floor = Cybertrain::Test::Jobs.max_id
     yield
   end
-  filter = Cybertrain::Test::JobFilter.new(only, except, queue, nil, floor)
+  filter = Cybertrain::Test::JobFilter.new(Cybertrain::Test::Jobs.framework_kind(kind, only), except, queue, nil, floor)
   Cybertrain::Test::Jobs.check_count(number, Cybertrain::Test::Jobs.rows(filter).size, "enqueued")
 end
 
@@ -312,13 +323,13 @@ end
 #   assert_no_enqueued_jobs only: WelcomeJob
 # @return [void]
 # @api public
-def assert_no_enqueued_jobs(only: nil, except: nil, queue: nil)
+def assert_no_enqueued_jobs(kind = "", only: nil, except: nil, queue: nil)
   floor = 0
   if block_given?
     floor = Cybertrain::Test::Jobs.max_id
     yield
   end
-  filter = Cybertrain::Test::JobFilter.new(only, except, queue, nil, floor)
+  filter = Cybertrain::Test::JobFilter.new(Cybertrain::Test::Jobs.framework_kind(kind, only), except, queue, nil, floor)
   Cybertrain::Test::Jobs.check_count(0, Cybertrain::Test::Jobs.rows(filter).size, "enqueued")
 end
 

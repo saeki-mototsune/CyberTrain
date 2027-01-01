@@ -65,6 +65,19 @@ test "assert_no_enqueued_jobs passes on an empty queue and names what is queued"
   assert_equal "0 jobs expected, but 1 were enqueued", message
 end
 
+test "a kind by position: the framework's own counts, any other names the form to write" do
+  fresh_db
+  assert_no_enqueued_jobs "cybertrain mail"
+  Job.enqueue("digest", "{}")
+  Job.enqueue("cybertrain mail", "{}")
+  assert_enqueued_jobs 1, "cybertrain mail"
+  message = assert_raises("AssertionFailed") { assert_no_enqueued_jobs "cybertrain mail" }
+  assert_equal "0 jobs expected, but 1 were enqueued", message
+  message = assert_raises("ArgumentError") { assert_enqueued_jobs 1, "digest" }
+  assert_equal "a job class is given as `only: digest`", message
+  assert_raises("ArgumentError") { assert_no_enqueued_jobs "digest" }
+end
+
 test "assert_enqueued_with matches a kind and args by Cast.str, so 1 matches a JSON 1" do
   fresh_db
   Job.enqueue("welcome", "{\"user_id\":1,\"mode\":\"ok\"}")
