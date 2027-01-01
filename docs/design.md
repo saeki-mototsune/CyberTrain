@@ -143,12 +143,12 @@ Each entry describes what the framework does about its subject and the invariant
 - Models: attributes and associations are read by name through the generated `read_attribute(:title)` / `read_association(:comments)`. A hand-written argument-less `def name` of a model is callable from a template through the generated `call_view_method(name)` `case` table (gen scans `app/models/**/*.rb`); the generated `attribute_or_method?(name)` makes a name the model does not have an error (D71). No non-literal `send` is used.
 - Instance variables reach a template through the per-controller generated `view_assigns` (`gen/controllers.rb`); `render :show, locals: { post: @post }` passes locals explicitly, to the layout too. The layout does not see the locals the page's template assigns.
 - A partial sees the instance variables, `flash`, `params` and the locals it is given, not its caller's (`Template::Helpers#partial_env`; a collection makes that Hash once and copies it for each item). The instance variables it sets and its `content_for` reach the caller (`Interpreter#share_view_state`). `test/template_scope.rb` pins these.
-- Partials declare their locals with a strict-locals comment `<%# locals: (post:, tone: "info", **options) %>` (`Parser.strict_locals`); `<%= render "form", post: @post %>` takes literal names only.
+- Partials declare their locals with a strict-locals comment `<%# locals: (post:, tone: "info", **options) %>` (`Parser.strict_locals`).
 - Layouts: `application` by default, or the controller's own (`Controller.layout`, D62). `<%= yield %>`, `content_for :title` and `yield :title` (`cybertrain/template/helpers.rb`).
 - Escaping: `<%= %>` escapes; `<%== %>` and `raw` do not. Helper return values are `SafeString` (`cybertrain/html.rb`), a wrapper, not a subclass of `String`.
 - The tags of a template are parsed as the one Ruby program ERB makes of them (`ExprParser`), so a statement may begin in one tag and end in another, with modifiers, assignments, loops, `next` and `break` (cybertrain/template/statements.rb, control_flow.rb; run by control.rb). Only a statement that holds a `next` or `break` is followed by a look at whether one ran.
-- The grammar includes `case` / `when` (compared with `==`), blocks (`{ |x| ... }` and `do |x| ... end`) on a fixed list of Array and Hash methods, and the `tag` builder with `content_tag`, `safe_join`, `class_names` and `dom_id` (D38). Application helpers (`app/helpers/**/*.rb`) and view components (`app/components/`, `<%= render component: "card", title: "x" %>`) reach templates through generated `case` tables. An application helper may not reuse a framework or built-in helper name, nor end in `_path` / `_url` (`HelperScan::RESERVED_HELPER_NAMES`, guarded by `script/check-reserved-names`). docs/guide/template-language.md is the reference for the grammar.
-- Arbitrary Ruby cannot be written in templates, and a type error in a template appears at run time, on the development error page. A template that does not parse, and a partial, component, helper, route or translation it names that is not there, or a method that its value is certain not to have, are found by `cybertrain check` before that (D237).
+- The grammar is Ruby's but for a list of constructs; the methods of a value are a fixed table for its type (D275). Application helpers (`app/helpers/**/*.rb`) and view components (`app/components/`, `<%= render component: "card", title: "x" %>`) reach templates through generated `case` tables. An application helper may not reuse a framework or built-in helper name, nor end in `_path` / `_url` (`HelperScan::RESERVED_HELPER_NAMES`, guarded by `script/check-reserved-names`). docs/guide/template-language.md is the reference.
+- A method outside the tables cannot be called in a template, and a type error in a template appears at run time, on the development error page. A template that does not parse, and a partial, component, helper, route or translation it names that is not there, or a method that its value is certain not to have, are found by `cybertrain check` before that (D237).
 
 ### D10. Models
 
@@ -1661,9 +1661,9 @@ Request-path code keeps its allocations down by three patterns, which new code t
 
 ### D128. Template Hashes and keyword arguments take quoted and `=>` keys
 
-- The expression tokenizer (cybertrain/template/parser.rb) reads a quoted string followed by `:` and a space (or the end) as a label, unless it follows `?` (a ternary's branch, as Ruby reads `on ? "a": "b"`). `=>` is an operator. A Hash literal and an argument list take `"key" =>`, `'key' =>` and `:key =>` keys as well as labels.
-- Every key is a String (`:b` and `"b"` are one key). A quoted key with interpolation or an escape is refused ("a quoted key takes no interpolation"). The keys reach helpers as keyword arguments.
-- Tested in test/template_parser.rb, test/template_tag.rb, test/template_parity.rb, test/template_lexer.rb, test/template_interpreter.rb.
+- The expression tokenizer (cybertrain/template/expr_lexer.rb) reads a quoted string followed by `:` and a space (or the end) as a label, unless it follows `?` (a ternary's branch, as Ruby reads `on ? "a": "b"`). `=>` is an operator. A Hash literal and an argument list take `"key" =>`, `'key' =>` and `:key =>` keys as well as labels.
+- A Hash has the keys that were written: `b: 1` and `"b": 1` the Symbol `:b`, `"b" => 1` text, `x => 1` the value of `x` (D275). Keywords reach a helper by their text; which of them text may name is in D271.
+- Tested in test/template_parser.rb, test/template_tag.rb, test/template_parity.rb, test/template_lexer.rb, test/template_interpreter.rb, test/template_hashes.rb.
 
 ### D129. A component's template calls its methods with arguments
 
@@ -2845,6 +2845,24 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Not chosen: loading the application's migration through a method `[]` on the class (Spinel refuses the line itself), and copying the models' declarations into a table in memory for the forms.
 - Compatibility: [docs/guide/upgrading.md](guide/upgrading.md), [docs/compatibility.md](compatibility.md), and "Exceptions", "Form objects" and "Rails' migrations" of the [models guide](guide/models.md).
 - Tests: test/rails_error_names.rb, active_model_names.rb, db_error_classes.rb, gen_rails_errors.rb; form_objects.rb, gen_forms.rb, gen_model_validation.rb, validated_reads.rb; rails_migrations.rb, gen_migrations.rb, mysql/rails_migrations.rb; test/cruby/port_gen_agreement.rb, which asks `port` and the framework about the same lines.
+
+### D275. A template means what it means in Rails
+
+- Why: of the findings of `cybertrain port --report` in the five applications it is measured on, 1,503 were Ruby's grammar in a template: a modifier, a block, a Range, a second statement in a tag. Each was a rewrite by hand. And three names meant something else than in Rails without a word: `title` read `@title`, a partial read its caller's locals, and a Hash had one key for `:a` and `"a"`.
+- The interpreter stays (D9, D225). `ExprParser` reads all tags of a template as the one Ruby program that ERB makes of them, and the text between them is a statement that prints, so a block, an `if` or a loop may begin and end in any tag. Ruby reads `x -1` and `x [0]` by whether `x` is a local, and so does the parser, which keeps the locals it has seen (`LocalNames`). In a partial a name may still be a local that it was given: then the interpreter looks when it runs (`K_SPACED_CALL`, `K_READING`).
+- What is not there is a `SyntaxError` at parse time that names the construct and the line, never a wrong result: constants, heredocs, `$1` and the other globals, `begin ... rescue`, `def`, `return`, `obj.name = x`, a block's keyword and `&block` parameters. A constant would need a table of names from gen, and the value has a place already, the controller or a helper.
+- `@title` and `title` are two keys of the environment (D9), and a name that is neither a local nor a helper says `did you mean @title?` when there is such an instance variable. A partial gets the instance variables, `flash`, `params` and its locals; a layout does not see what the page assigned to a local.
+- The keys of a Hash are what was written or what the application put there. `params` and `flash` hold what a client or a cookie sent, and are read by either kind. Where a request's text could become a helper's option, D271 has the rule.
+- Blanks and line ends around tags are Erubi's as Rails configures it (`Lexer.tokenize`).
+- A variable's scope is settled by the parser: which variables are a block's own (`NameScope#own_names`), and which have the name of one that a block around it assigns further down. The interpreter does not ask what the page happens to have.
+- `next` and `break` set a flag, not an exception, and stand only as statements of their own: an expression half evaluated cannot be left without a check after every step of it.
+- `rescue` behind a statement catches the errors of values and of helpers. It lets `Template::UnknownCall` through, a method, a helper called with arguments, or arguments that the interpreter does not have: it cannot tell a method that Ruby has from a typo, and a fallback that nobody notices is worse than an error.
+- A String is replaced by `<<`, not changed in place, so another variable keeps the old text, and `<<` needs a local or an instance variable.
+- At most 24 blocks and lambdas stand around a lambda's call (`MAX_LAMBDA_DEPTH`, cybertrain/template/closures.rb): each level is a recursion of the interpreter, and a thread's native stack is small.
+- Statements, lambdas, patterns and rarer operators have files of their own (control.rb, closures.rb, pattern_methods.rb, rare_values.rb), behind the kinds of node that most templates are made of: `eval_expr` and `exec_nodes` ask for the frequent kinds first.
+- Rails' answers are the tests': `script/rails-view-parity` renders the templates of test/fixtures/rails_views with Action View 8.1 and writes the snapshots that test/rails_views.rb compares with. A case that differs is listed there with its reason.
+- Compatibility: a template that relied on the old names, keys or blanks changes; [docs/guide/upgrading.md](guide/upgrading.md) ("templates") has each with what to write, and `cybertrain check` finds the names and the keys it can be sure of.
+- Tests: test/template_grammar.rb, template_statements.rb, template_scope.rb, template_hashes.rb, template_lexer.rb, rails_views.rb.
 
 ### D285. What Active Support adds to Ruby's classes
 

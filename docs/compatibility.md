@@ -1,8 +1,8 @@
 # Same names, different meanings: the compatibility contract
 
 CyberTrain uses Rails' vocabulary and ERB's syntax, and it is not Rails:
-the framework compiles ahead of time under Spinel, and its templates are a
-language of their own. For someone porting an application, the dangerous
+the framework compiles ahead of time under Spinel, and its templates are
+interpreted, with Ruby's grammar and a list of methods. For someone porting an application, the dangerous
 differences are not the missing features (those fail loudly) but the names
 that exist on both sides and mean something else. This page is the list of
 those, each with where it is explained and the test that pins it, the
@@ -94,7 +94,9 @@ what to write instead.
 | `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
 | Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60; [example](#concerns) | test/gen_concerns.rb, test/gen_model_concerns.rb |
 | System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names, with a CSS selector only for `find`, `all` and `within` (no `:xpath`, no element); `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179, D182; [example](#system-tests) | test/system_test_case.rb |
-| ERB | Ruby | a template language with ERB's tags (below) | template language reference; D9; [example](#templates) | test/template_*.rb |
+| ERB | Ruby | Ruby's grammar, interpreted, with a list of methods per type and no constants (below) | template language reference; D9, D275; [example](#templates) | test/template_*.rb, test/rails_views.rb |
+| `a << "x"` in a template, after `b = a` | changes both | changes `a` alone | template language reference; D275; [example](#templates) | (not pinned: a documented difference) |
+| `x.typo rescue "-"` in a template | `"-"` | the error, for a method that the interpreter does not have | template language reference, "rescue"; D275; [example](#templates) | test/template_statements.rb |
 
 A row is added when a new API takes a Rails name with a different meaning,
 in the pull request that adds the API, with its example below.
@@ -863,21 +865,20 @@ assert_equal "New order", find("h1").text
 
 ```erb
 <%# Rails %>
-<% if @orders.any? and not @orders.empty? %>
+<% if @orders.any? %>
   <%= number_to_currency(@orders.sum(&:total_cents) / 100.0) %>
 <% end %>
 <% Order::STATUSES.each do |status| %><%= status %><% end %>
 
-<%# CyberTrain: operators, and what Ruby computes comes from the controller %>
-<% if @orders.any? && !@orders.empty? %>
-  <%= number_to_currency(@total, minor_units: 2) %>
+<%# CyberTrain: the same, and what a constant holds comes from the controller %>
+<% if @orders.any? %>
+  <%= number_to_currency(@orders.sum(&:total_cents) / 100.0) %>
 <% end %>
 <% @statuses.each do |status| %><%= status %><% end %>
 ```
 
 ```ruby
 # the CyberTrain controller
-@total = @orders.sum(&:total_cents)
 @statuses = Order::STATUSES
 ```
 
@@ -945,18 +946,23 @@ MySQL 8.0.46 on tables of the old shape holding a row.
 
 ## The template language
 
-The grammar, the callable methods per type and the helpers are the
-[reference](guide/template-language.md). The contract behind it:
+What a template cannot say, the callable methods per type and the helpers are
+the [reference](guide/template-language.md). The contract behind it:
 
-**What is supported is what the reference lists.** There is no fallback to
-Ruby: a construct the grammar does not have and a method the per-type table
-does not list are errors, never evaluated some other way.
+**What a template takes means what it means in Rails.** test/rails_views.rb
+renders the templates of test/fixtures/rails_views and compares the pages,
+white space included, with those that Rails 8.1 makes; it lists each template
+that differs, with the reason.
+
+**There is no fallback to Ruby.** A construct the grammar does not have and a
+method the per-type table does not list are errors, never evaluated some
+other way. A `rescue` in a template does not catch such a method.
 
 **Every unsupported construct is rejected with a message that names the
 template, the line and the construct.** The words Ruby has and templates do
-not (`and`, `or`, `not`, `while`, `def`, `begin`, `rescue`, ...) and
-constants each have their own message, not a generic parse error. A new
-grammar feature comes with the message for its misuse.
+not (`def`, `return`, `ensure`, ...), constants and heredocs each have their own
+message, not a generic parse error. A new grammar feature comes with the
+message for its misuse.
 
 **Errors come in three stages**, each with its own class:
 
@@ -970,9 +976,9 @@ grammar feature comes with the message for its misuse.
 
 | What is unknown | Result |
 | --- | --- |
-| a bare name that is neither a local nor a helper | `RuntimeError`: `undefined helper 'x'` |
-| a method the receiver's type does not list | `RuntimeError`: `undefined method 'x' for <Type>` |
-| an attribute, association or view method a generated model does not have | `RuntimeError`: `undefined method 'x' for <Model>` (D71). A name that exists and is nil renders empty. A hand-written `Cybertrain::Model` subclass that does not override `attribute_or_method?` keeps the old answer, nil |
+| a bare name that is neither a local nor a helper | `RuntimeError`: `undefined helper 'x'`, with `(did you mean @x?)` when there is such an instance variable |
+| a method the receiver's type does not list | `UnknownCall`, a `RuntimeError`: `undefined method 'x' for <Type>` |
+| an attribute, association or view method a generated model does not have | `UnknownCall`: `undefined method 'x' for <Model>` (D71). A name that exists and is nil renders empty. A hand-written `Cybertrain::Model` subclass that does not override `attribute_or_method?` keeps the old answer, nil |
 | a local a partial's strict locals do not declare, or a declared one not passed | `RuntimeError`: `unknown local` / `missing local` |
 | `@name` never assigned | nil, rendered empty: the exception, kept because a layout reads optional instance variables (`@title`) |
 | a request-bound helper (`csrf_token`, `params`, `flash`) outside a request | `Cybertrain::Views::OutsideRequest`, not relocated, so `Views.render_partial`'s caller can rescue it |
