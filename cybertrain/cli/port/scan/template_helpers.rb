@@ -67,7 +67,7 @@ module Cybertrain
           current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call call_object_method
           component_pop component_push content data_attrs turbo_head flash_messages form_action form_record
           helper_arity!
-          helper_call helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
+          helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
           link_to_path lower_text model_key nested_url keyset_page_method keyset_pager_html outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of

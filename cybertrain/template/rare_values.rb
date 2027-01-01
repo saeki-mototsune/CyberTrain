@@ -188,19 +188,7 @@ module Cybertrain
         return env.key?(n.istr) ? "instance-variable" : nil if n.ikind == INode::K_IVAR
         return "local-variable" if n.iint == 1 || env.key?(n.istr)
 
-        helper_defined?(n.istr, env) ? "method" : nil
-      end
-
-      # Nothing lists the helpers, so the name is called: whatever else comes
-      # of it, one that no one answers is "undefined".
-      def helper_defined?(name, env)
-        found = true
-        begin
-          @helpers.helper_call(name, @no_args, @no_kwargs, nil, self, env)
-        rescue StandardError => e
-          found = e.message != HelperBase.undefined_helper(name, env)
-        end
-        found
+        @helpers.helper_defined?(n.istr, self, env) ? "method" : nil
       end
 
       # `case` within a tag, for its value.

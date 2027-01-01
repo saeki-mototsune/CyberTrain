@@ -312,6 +312,18 @@ test "update, destroy, first, last, find_by, exists?, pluck and a local" do
   assert_equal expected, session(lines)
 end
 
+test "an error in a block leaves the locals as they were" do
+  lines = +""
+  lines << "x = 5\n"
+  lines << "content_tag(:p) { |x| x = 6; x.boom }\n"
+  lines << "[1].each { |x| x.boom }\n"
+  lines << "x\n"
+  lines << "defined?(sql)\n"
+  out = session(lines)
+  assert_includes out, ">> Error: undefined method 'boom' for Integer\n" \
+                       ">> Error: undefined method 'boom' for Integer\n>> 5\n>> \"method\"\n"
+end
+
 test "sql, tables, help, a syntax error and a long value" do
   long = "a" * 100
   lines = +""

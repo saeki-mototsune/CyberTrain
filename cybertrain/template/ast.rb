@@ -534,15 +534,16 @@ module Cybertrain
       # as a String (`"host" => x`), "" for a Symbol, "node" (and the name "")
       # for any other expression, "**" (the name too) for `**hash`, whose
       # value is a DoubleSplat.
-      attr_reader :key_nodes, :key_names, :value_nodes, :key_ats, :key_texts, :src_at
+      attr_reader :key_nodes, :key_names, :value_nodes, :key_ats, :key_texts, :src_at, :line
 
-      def initialize(key_nodes, key_names, value_nodes, key_ats, key_texts, src_at = -1)
+      def initialize(key_nodes, key_names, value_nodes, key_ats, key_texts, src_at, line)
         @key_nodes = key_nodes
         @key_names = key_names
         @value_nodes = value_nodes
         @key_ats = key_ats
         @key_texts = key_texts
         @src_at = src_at
+        @line = line
       end
 
       # Whether every key is text, so that key_names are all of them.

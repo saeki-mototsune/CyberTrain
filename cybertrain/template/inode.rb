@@ -419,7 +419,7 @@ module Cybertrain
         when HashLit
           # What is stored in an empty one (`h[1] = x`) may have any key.
           plain = n.plain? && !n.key_names.empty?
-          t = node(plain ? INode::K_HASH : INode::K_MIXED_HASH, 0)
+          t = node(plain ? INode::K_HASH : INode::K_MIXED_HASH, n.line)
           t.ikids2 = convert_keys(n) unless n.plain?
           t.ipairs = frozen_names(n.key_names)
           t.ikids = convert(n.value_nodes)

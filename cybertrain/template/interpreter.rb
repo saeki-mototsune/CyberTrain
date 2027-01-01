@@ -49,6 +49,11 @@ module Cybertrain
         raise RuntimeError, HelperBase.undefined_helper(name, env)
       end
 
+      # Whether helper_call answers the name, found out without calling it.
+      def helper_defined?(name, interp, env)
+        false
+      end
+
       # The message for a name that is neither a local nor a helper.
       def self.undefined_helper(name, env)
         hint = env.key?("@#{name}") ? " (did you mean @#{name}?)" : ""
@@ -211,8 +216,9 @@ module Cybertrain
         @out = String.new
         begin
           if block.ib.ikind == INode::K_PARAMS || names.size > 1
+            # Without one a lambda (`&f`) is called with none.
             args = []
-            args << arg
+            args << arg unless arg.nil?
             bind_arguments(block, env, args)
           elsif names.size == 1
             env[names[0]] = arg

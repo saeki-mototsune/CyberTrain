@@ -25,8 +25,8 @@ module Cybertrain
     # The views are app/views/**/*.erb and app/components/**/*.erb. In each
     # `<% %>`, `<%= %>` and `<%== %>` tag (not `<%# %>` nor a literal `<%%`)
     # a helper counts where Ruby would call it: a bare name (not after `.`,
-    # `::`, `@` or `:`, nor a `name:` key), outside string literals and `#`
-    # comments; inside a "#{...}" interpolation it counts. The tokens are
+    # `::`, `@` or `:`, nor a `name:` key) or the one in `method(:name)`,
+    # outside string literals and `#` comments; inside a "#{...}" interpolation it counts. The tokens are
     # those of the templates themselves (Template::ExprLexer).
     #
     # A `rate_limit` line of a controller or a controller concern is refused
@@ -177,6 +177,7 @@ module Cybertrain
       def self.scan_code(code, line, path, missing, name, out)
         lexer = Template::ExprLexer.new(code, path, line, 0, Template::LocalNames.new)
         before = ""
+        named = false # behind `method(`
         while true
           token = next_token(lexer)
           kind = token.tok_kind
@@ -184,14 +185,15 @@ module Cybertrain
 
           at = line + newlines(code, 0, token.tok_at)
           text = token.tok_text
-          if kind == :ident
+          if kind == :ident || (kind == :sym && named)
             if before != "." && before != "&." && missing.include?(text)
               out << FeatureCatalog.missing_helper_message(path, at, text, name)
             end
           elsif INTERPOLATED.include?(kind)
             scan_interpolations(text, line + newlines(code, 0, token.body_at), path, missing, name, out)
           end
-          before = kind == :op ? text : ""
+          named = text == "(" && before == "method"
+          before = kind == :op || text == "method" ? text : ""
         end
       end
 
@@ -213,7 +215,7 @@ module Cybertrain
           if text[j] == "\\"
             j += 2
           elsif text[j] == "#" && text[j + 1] == "{"
-            close = Template::ExprLexer.interpolation_end(text, j + 2)
+            close = Template::ExprLexer.interpolation_end(text, j + 2, path, line, 0)
             return nil if close < 0
 
             inner = text[j + 2, close - j - 3].to_s

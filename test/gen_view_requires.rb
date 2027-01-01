@@ -84,6 +84,20 @@ test "a helper's name in any literal is text, and a call in its interpolation" d
   assert_includes refusals.join("\n"), "app/views/articles/index.html.erb:4: turbo_stream_from needs"
 end
 
+test "a helper given as a method is a call of it" do
+  write_bin("require \"cybertrain/core\"\n")
+  page = "#{ROOT}/app/views/articles/index.html.erb"
+  kept = File.read(page)
+  File.write(page, "<%= x.map(&method(:raw)) %>\n<%= x.map(&method(:turbo_stream_from)) %>\n" \
+                   "<%= x.map(&:turbo_stream) %>\n<%= \"\#{x.sub(/'/, \"\")}\" %><%= \"\#{turbo_stream_from x}\" %>\n")
+  refusals = Cybertrain::Gen::ViewRequires.problems(ROOT)
+  File.write(page, kept)
+  found = refusals.select { |line| line.start_with?("app/views/articles/index.html.erb") }
+  assert_equal 2, found.size
+  assert_includes found[0], "app/views/articles/index.html.erb:2: turbo_stream_from needs"
+  assert_includes found[1], "app/views/articles/index.html.erb:4: turbo_stream_from needs"
+end
+
 test "turbo_frame_tag and dom_id need no line and no package" do
   write_bin("require \"cybertrain/core\"\n")
   show = "#{ROOT}/app/views/articles/show.html.erb"

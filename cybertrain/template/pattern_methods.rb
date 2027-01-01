@@ -63,6 +63,23 @@ module Cybertrain
         r.exclude_end? ? c < 0 : c <= 0
       end
 
+      # A Range of text includes what `each` would give: "bb" is not in
+      # "a".."z", though it lies between the two.
+      def range_include?(r, value, node)
+        low = r.begin
+        high = r.end
+        case low
+        when String
+          fail_at(node, "cannot determine inclusion in beginless/endless ranges") if high.nil?
+          return array_method(range_items(r, node), :include?, "include?", [value], node)
+        when nil
+          case high
+          when String then fail_at(node, "cannot determine inclusion in beginless/endless ranges")
+          end
+        end
+        range_cover?(r, value)
+      end
+
       def range_method(r, sym, name, args, node)
         unless args.empty?
           case sym
@@ -76,7 +93,7 @@ module Cybertrain
         when :exclude_end? then r.exclude_end?
         when :include?, :member?, :cover?, :===
           fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
-          range_cover?(r, args[0])
+          sym == :include? || sym == :member? ? range_include?(r, args[0], node) : range_cover?(r, args[0])
         when :to_s then to_s_value(r)
         when :first
           return r.begin if args.empty? && !r.begin.nil?

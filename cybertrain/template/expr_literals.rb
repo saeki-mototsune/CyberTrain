@@ -28,7 +28,9 @@ module Cybertrain
         nil
       end
 
-      def to_hash_lit(at) = HashLit.new(@pair_keys, @pair_names, @pair_values, @pair_ats, @pair_texts, at)
+      def to_hash_lit(at, line)
+        HashLit.new(@pair_keys, @pair_names, @pair_values, @pair_ats, @pair_texts, at, line)
+      end
     end
 
     class ExprParser
@@ -102,8 +104,20 @@ module Cybertrain
             size = escapes ? escape_size(raw, i) : 2
             buf << (escapes ? escape_text(raw, i, size) : raw[i, size].to_s)
             i += size
+          elsif c == "\r" && i + 1 < n && raw[i + 1] == "\n"
+            # A line end is "\n" to Ruby.
+            i += 1
+          elsif c == "#" && variable_end(raw, i + 1) > 0
+            close = variable_end(raw, i + 1)
+            unless buf.empty?
+              piece = "#{buf}"
+              parts << StrLit.new(piece)
+            end
+            buf = +""
+            parts << IVar.new(raw[i + 2, close - i - 2].to_s, body_at + i + 1)
+            i = close
           elsif c == "#" && i + 1 < n && raw[i + 1] == "{"
-            close = ExprLexer.interpolation_end(raw, i + 2)
+            close = interpolation_end(raw, i + 2, body_at)
             unless buf.empty?
               piece = "#{buf}"
               parts << StrLit.new(piece)
@@ -119,6 +133,34 @@ module Cybertrain
         tail = "#{buf}"
         parts << StrLit.new(tail) unless tail.empty?
         parts
+      end
+
+      def interpolation_end(raw, i, body_at)
+        close = ExprLexer.interpolation_end(raw, i, @name, @line, body_at)
+        error("unterminated interpolation in '#{@src}'") if close < 0
+        close
+      end
+
+      # Where the variable of a `"#@name"` ends, whose `@` is at i; 0 for a `#`
+      # that is text.
+      def variable_end(raw, i)
+        c = raw[i].to_s
+        nxt = raw[i + 1].to_s
+        if c == "$" && !nxt.empty? && (name_char?(nxt) || "~*$?!@/\\;,.=:<>\"&`'+".include?(nxt))
+          error("'\#$#{nxt}' in a string is a global variable, which templates do not support")
+        end
+        return 0 if c != "@"
+
+        error("'\#@@' in a string is a class variable, which templates do not support") if nxt == "@"
+        return 0 if nxt.empty? || !name_char?(nxt) || (nxt >= "0" && nxt <= "9")
+
+        j = i + 1
+        j += 1 while j < raw.length && name_char?(raw[j].to_s)
+        j
+      end
+
+      def name_char?(c)
+        (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_" || (c >= "0" && c <= "9")
       end
 
       def embedded(code, src_at)
@@ -220,7 +262,7 @@ module Cybertrain
             i += 1
             next
           end
-          stop = word_end(raw, i, !plain)
+          stop = word_end(raw, i, !plain, t.body_at)
           at = t.body_at + i
           word = raw[i, stop - i].to_s
           items << (plain ? StrLit.new(unescaped_word(word), at) : joined(string_parts(word, at, true), at))
@@ -231,11 +273,11 @@ module Cybertrain
 
       def blank?(c) = c == " " || c == "\n" || c == "\t" || c == "\r"
 
-      def word_end(raw, i, interpolation)
+      def word_end(raw, i, interpolation, at)
         j = i
         while j < raw.length && !blank?(raw[j])
           if raw[j] == "\\" then j += 2
-          elsif interpolation && raw[j] == "#" && raw[j + 1] == "{" then j = ExprLexer.interpolation_end(raw, j + 2)
+          elsif interpolation && raw[j] == "#" && raw[j + 1] == "{" then j = interpolation_end(raw, j + 2, at)
           else j += 1
           end
         end
@@ -297,7 +339,7 @@ module Cybertrain
         index = @index_at == t.tok_at
         list = ItemList.new
         parse_items(list, "]", COMMA)
-        list.list_items << list.to_hash_lit(list.pair_ats[0]) unless list.pair_names.empty?
+        list.list_items << list.to_hash_lit(list.pair_ats[0], @line) unless list.pair_names.empty?
         unexpected_block(list)
         array = ArrayLit.new(list.list_items, t.tok_at)
         @index_array = array if index
@@ -312,7 +354,7 @@ module Cybertrain
           @fault_at = t.tok_at
           error("a Hash takes pairs, 'key: value', in '#{@src}'")
         end
-        list.to_hash_lit(t.tok_at)
+        list.to_hash_lit(t.tok_at, t.tok_line)
       end
 
       def unexpected_block(list)
@@ -441,7 +483,7 @@ module Cybertrain
             single = ItemList.new
             single.add_pair(list.pair_keys[i], "", "node", list.pair_values[i], list.pair_ats[i])
             names << "**"
-            values << DoubleSplat.new(single.to_hash_lit(list.pair_ats[i]), line, list.pair_ats[i])
+            values << DoubleSplat.new(single.to_hash_lit(list.pair_ats[i], line), line, list.pair_ats[i])
           else
             names << list.pair_names[i]
             values << list.pair_values[i]

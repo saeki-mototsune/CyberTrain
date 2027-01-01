@@ -157,6 +157,57 @@ module Cybertrain
         nil
       end
 
+      # The names #helper_call answers itself (script/check-reserved-names holds
+      # the list to its `when`s).
+      BUILT_IN = %w[
+        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
+        truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
+        number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for
+        content_for? csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce javascript_tag
+        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags flash
+        params local_assigns request_path url_for polymorphic_path edit_polymorphic_path
+        new_polymorphic_path polymorphic_url edit_polymorphic_url new_polymorphic_url rails_blob_path
+        rails_blob_url paginate tag content_tag safe_join class_names dom_id turbo_frame_tag time_tag t
+        translate l localize current_page? sanitize strip_tags strip_links simple_format highlight
+        excerpt word_wrap mail_to cycle current_cycle reset_cycle link_to_if link_to_unless
+        link_to_unless_current fields_for
+      ].freeze
+
+      # Whether a template has a helper of the name, for `defined?(name)`. None
+      # is run to find out: those of the application are asked through the
+      # dispatch gen wrote, with more arguments than any of them takes, which it
+      # refuses before it calls one. A route's address is worked out, and not
+      # used.
+      def helper_defined?(name, interp, env)
+        return true if BUILT_IN.include?(name) || Features.helper_index(name) >= 0
+
+        depth = @components.size
+        if depth > 0
+          component = @components[depth - 1]
+          return true if component.view_method?(name) || component.view_method_with_args?(name)
+        end
+        controller = @controller
+        return true if !controller.nil? && controller.helper_method?(name)
+
+        surplus = []
+        100.times { surplus << nil }
+        missing = HelperBase.undefined_helper(name, env)
+        begin
+          if name.end_with?("_path") || name.end_with?("_url")
+            missing = "unknown route helper '#{name}'"
+            route(name, surplus, Cast.empty_hash)
+          else
+            app_helper_call(name, surplus, Cast.empty_hash, nil, interp, env)
+          end
+        rescue Views::NoRoutes
+          return false
+        rescue StandardError => e
+          return e.message != missing
+        end
+        true
+      end
+
       def helper_call(name, args, kwargs, block, interp, env)
         # "#{name}", not name: it is untyped to Spinel, and an untyped value
         # makes each of these some seventy `when`s a boxed comparison, a

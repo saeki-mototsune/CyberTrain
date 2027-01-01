@@ -19,6 +19,10 @@ class GrammarHelpers < Cybertrain::Template::HelperBase
     end
   end
 
+  def helper_defined?(name, interp, env)
+    name == "shout"
+  end
+
   def grammar_keywords(kwargs, interp)
     out = Array.new(0) { "" }
     kwargs.each { |key, value| out << "#{key}=#{interp.to_s_value(value)}" }
@@ -95,6 +99,41 @@ test "string escapes, adjacent strings and numbers" do
   assert_equal "1255", grammar_value("1_000 + 0xff")
   assert_equal "1000.0", grammar_value("1e3")
   assert_equal '"}5"', grammar_value('"#{"}"}#{"#{x}"}"')
+end
+
+test "what an interpolation may hold" do
+  assert_equal '"hellxo"', grammar_value("\"\#{\"hell'o\".sub(/'/, \"x\")}\"")
+  assert_equal '"hell} world!"', grammar_value('"#{s.sub(/o/, "}")}!"')
+  assert_equal '"nil|3"', grammar_value('"#{(s =~ /}/).nil? ? "nil" : 1}|#{%w[a } b].size}"')
+  assert_equal '"[1, 0, 1]"', grammar_either('"#{n.map { |v| v /2 }}"')
+  assert_equal '"5}"', grammar_value("\"\#{x # a } in a note\n}}\"")
+  assert_equal '"[3, 1, 2]3"', grammar_value('"#{n.map { |v| { "a" => v }["a"] }}#{"#{n.size}"}"')
+  assert_equal "t:1: unexpected character '$'", grammar_syntax_error('<%= "#{$1}" %>')
+end
+
+test "an instance variable in a string without braces" do
+  assert_equal '["7", "a7 b", "77"]', grammar_value('["#@i", "a#@i b", "#@i#@i"]')
+  assert_equal '["a7", "b"]', grammar_value('%W[a#@i b]')
+  assert_equal "true", grammar_value('/a#@i/.match?("a7")')
+  assert_equal "4", grammar_value("'\#@i'.size + \"\\\#@\".size - 1")
+  assert_equal "t:1: '\#$x' in a string is a global variable, which templates do not support",
+               grammar_syntax_error('<%= "#$x" %>')
+  assert_equal "t:1: '\#@@' in a string is a class variable, which templates do not support",
+               grammar_syntax_error('<%= "#@@x" %>')
+end
+
+test "a line end of a string is a newline, whatever the file has" do
+  assert_equal '["a\\nb", "a\\nb", "ab", ["a", "b"]]',
+               grammar_value("[\"a\r\nb\", 'a\r\nb', \"a\\\r\nb\", %w[a\r\nb]]")
+end
+
+test "a Range of text includes what it goes over" do
+  assert_equal "[false, true, true, true, false]",
+               grammar_value('[("a".."z").include?("bb"), ("a".."z").member?("b"), ("a".."z").cover?("bb"), ' \
+                             '("a".."z") === "bb", ("a".."z").include?(5)]')
+  assert_equal "true", grammar_value('("1".."10").include?("5")')
+  assert_equal "t:1: cannot determine inclusion in beginless/endless ranges",
+               grammar_runtime_error('<%= ("a"..).include?("b") %>')
 end
 
 test "ranges" do
@@ -326,6 +365,7 @@ test "a helper's { } block prints its value as capture does" do
   assert_equal "[5]", grammar_render("<%= wrap 5 do |v| v.to_s end %>")
   assert_equal "[6]", grammar_render("<% f2 = ->(v) { (v + 1).to_s } %><%= wrap(5, &f2) %>")
   assert_equal "[none]", grammar_render("<%= wrap(&nil) %>")
+  assert_equal "[z]", grammar_render("<% g = -> { \"z\" } %><%= wrap(&g) %>")
 end
 
 test "a lambda keeps the variables of its turn, and of the template" do
@@ -411,6 +451,9 @@ test "errors of values" do
   assert_equal "t:1: no implicit conversion of Integer into Hash", grammar_runtime_error("<%= show(**x) %>")
   assert_equal "t:1: wrong argument type Integer (expected Proc)", grammar_runtime_error("<%= n.map(&x) %>")
   assert_equal "t:1: a negative power of an Integer is not supported: 2 ** -1", grammar_runtime_error("<%= 2 ** -1 %>")
+  assert_equal "t:2: undefined method '[]' for Integer", grammar_runtime_error("a\n<%= x [0] %>")
+  assert_equal "t:2: `**` must not give the option host: write 'host: value' in the call",
+               grammar_runtime_error("a\n<%= url_for({ \"\#{z}host\": 1 }) %>")
   assert_equal "t:1: undefined operation nil ** Integer", grammar_runtime_error("<%= z ** 2 %>")
   assert_equal "t:1: undefined operation String & Integer", grammar_runtime_error("<%= s & 1 %>")
 end

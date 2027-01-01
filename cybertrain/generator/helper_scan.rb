@@ -89,7 +89,7 @@ module Cybertrain
         content_for content_for? content_tag csrf_meta_tags csrf_token
         data_attrs distance_of_time_in_words dom_id escape flash
         flash_messages form_action form_record form_with h helper_arity!
-        helper_call helper_keywords! helper_no_keywords! hidden_fields
+        helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields
         html_arg initialize int_text kwarg_attr link_to link_to_path
         lower_text model_key nested_url number_to_currency number_to_human
         number_to_human_size number_to_percentage number_with_delimiter

@@ -156,8 +156,12 @@ base = interpreter_source[/class HelperBase\b.*?\n    end\n/m].to_s
 helper_names.concat(base.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
 # helper_call's arms.
 dispatch = helpers_source[/def helper_call\(.*?\n      end\n/m].to_s
-dispatch.scan(/^\s*when ((?:"[^"]+"(?:,\s*)?)+)/) { |(list)| helper_names.concat(list.scan(/"([^"]+)"/).flatten) }
-helper_names = helper_names.uniq.sort
+answered = dispatch.scan(/^\s*when ((?:"[^"]+"(?:,\s*)?)+)/).flatten.flat_map { |list| list.scan(/"([^"]+)"/).flatten }
+# The list `defined?(name)` in a template goes by.
+built_in = helpers_source[/^      BUILT_IN = %w\[(.*?)\]/m, 1].to_s.split
+abort "check-reserved-names: Template::Helpers::BUILT_IN is not what helper_call answers: " \
+      "#{((answered | built_in) - (answered & built_in)).join(", ")}" unless answered.sort == built_in.sort
+helper_names = (helper_names + answered).uniq.sort
 helpers_missing = helper_names - Cybertrain::Gen::HelperScan::RESERVED_HELPER_NAMES
 
 # A model's `scope :x` is generated as `def x` on its Relation and

@@ -53,6 +53,13 @@ module Cybertrain
         end
       end
 
+      def helper_defined?(name, interp, env)
+        case name
+        when "sql", "tables", "help", "_" then true
+        else super(name, interp, env)
+        end
+      end
+
       def helper_call(name, args, kwargs, block, interp, env)
         begin
           case name

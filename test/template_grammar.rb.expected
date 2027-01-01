@@ -1,5 +1,9 @@
 ok   symbols, words and percent literals
 ok   string escapes, adjacent strings and numbers
+ok   what an interpolation may hold
+ok   an instance variable in a string without braces
+ok   a line end of a string is a newline, whatever the file has
+ok   a Range of text includes what it goes over
 ok   ranges
 ok   slices
 ok   operators
@@ -26,4 +30,4 @@ ok   the first and the last few
 ok   a surplus argument is an error, not dropped
 ok   errors of values
 ok   what templates do not take is a SyntaxError
-28 tests, 347 assertions, 0 failures
+32 tests, 374 assertions, 0 failures

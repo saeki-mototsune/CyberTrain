@@ -129,17 +129,43 @@ module Cybertrain
       # where a tag ends.
       def mark(kind, text) = ExprToken.new(kind, text, false, @src_at + @size, @src_at + @size, "", false, @line, @src)
 
-      # --- quoted text, also read by ExprParser -----------------------------
+      # --- quoted text ------------------------------------------------------
+
+      # Just past the "}" that closes an interpolation of text whose code starts
+      # at i, or -1. The rest is as initialize's, for what is wrong in the code.
+      # It knows no locals: those of the blocks in the code are not read yet.
+      def self.interpolation_end(text, i, name, line, src_at)
+        ExprLexer.new(text, name, line, src_at, LocalNames.new).code_end(i)
+      end
+
+      # Reads from i on, up to just past the "}" that nothing here opened: its
+      # end, or -1. Only its tokens say what a brace or a quote in the code is:
+      # `s.sub(/'/, "}")`.
+      def code_end(i)
+        @i = i
+        depth = 0
+        while depth >= 0
+          t = next_token
+          return -1 if t.tok_kind == :eof
+          next if t.tok_kind != :op
+
+          depth += 1 if t.tok_text == "{"
+          depth -= 1 if t.tok_text == "}"
+        end
+        @i
+      end
+
+      private
 
       # The index of the `close` that ends what was opened before i, or -1.
       # Brackets nest; a backslash hides the next character; with
       # interpolation, a `#{ }` is stepped over.
-      def self.close_of(s, i, open, close, interpolation)
-        n = s.length
+      def close_of(i, open, close, interpolation)
+        n = @size
         depth = 0
         j = i
         while j < n
-          c = s[j]
+          c = @src[j]
           if c == "\\"
             j += 2
           elsif c == close
@@ -150,8 +176,8 @@ module Cybertrain
           elsif c == open
             depth += 1
             j += 1
-          elsif interpolation && c == "#" && j + 1 < n && s[j + 1] == "{"
-            j = interpolation_end(s, j + 2)
+          elsif interpolation && c == "#" && j + 1 < n && @src[j + 1] == "{"
+            j = ExprLexer.interpolation_end(@src, j + 2, @name, @line, @src_at)
             return -1 if j < 0
           else
             j += 1
@@ -159,30 +185,6 @@ module Cybertrain
         end
         -1
       end
-
-      # Just past the "}" that closes an interpolation whose code starts at i,
-      # or -1.
-      def self.interpolation_end(s, i)
-        n = s.length
-        depth = 1
-        j = i
-        while j < n
-          c = s[j]
-          if c == "\"" || c == "'" || c == "`"
-            j = close_of(s, j + 1, c, c, c != "'")
-            return -1 if j < 0
-          elsif c == "{"
-            depth += 1
-          elsif c == "}"
-            depth -= 1
-            return j + 1 if depth == 0
-          end
-          j += 1
-        end
-        -1
-      end
-
-      private
 
       def fail_at(at, message)
         raise SyntaxError.new("#{@name}:#{@line}: #{message}", @src_at + at)
@@ -410,7 +412,7 @@ module Cybertrain
       # --- quotes --------------------------------------------------------------
 
       def quoted_end(at, body, open, close, interpolation, what = "string")
-        j = ExprLexer.close_of(@src, body, open, close, interpolation)
+        j = close_of(body, open, close, interpolation)
         fail_at(at, "unterminated #{what}") if j < 0
         j
       end
@@ -441,7 +443,8 @@ module Cybertrain
       end
 
       # Text in which a backslash only hides itself and the delimiters.
-      def plain(text, open, close)
+      def plain(raw, open, close)
+        text = raw.include?("\r") ? raw.gsub("\r\n", "\n") : raw
         return text unless text.include?("\\")
 
         buf = +""
