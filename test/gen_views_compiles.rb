@@ -17,4 +17,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the embed_app fixture's generated Gen::Views, which embed_ctrl defines differently (D143)
+# cybertrain-test: bundle fixtures_c -- other tests define classes of the same names (D143)

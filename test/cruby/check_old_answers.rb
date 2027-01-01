@@ -143,4 +143,14 @@ test "an id is a number where the variable surely holds a record" do
   end
 end
 
+test "truncate_bytes without an omission, which was none" do
+  assert_equal ["truncate-bytes-omission: a text that is cut ends with \"…\" now, 3 of the bytes, as in Rails | write " \
+                "omission: \"…\", or omission: \"\" for a cut without a mark"],
+               found_in("head :ok if @article.title.truncate_bytes(20) == \"\"")
+  ["@article.title.truncate_bytes(20, omission: \"\")", "@article.title.truncate(20)", "truncate_bytes(20)"].each do |line|
+    assert_equal [line, []], [line, rules_in("head :ok if #{line} == \"\"") - ["model-undefined-method"]]
+  end
+  assert_equal [], rules_in("head :ok if @article.title.truncate_bytes(20) == \"\"", "def truncate_bytes(n) = n")
+end
+
 Cybertrain::Test.run!

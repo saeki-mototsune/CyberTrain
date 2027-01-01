@@ -104,6 +104,16 @@ test "cybertrain/active_model is loaded for an application that names it" do
   FileUtils.rm_rf(dir)
 end
 
+test "cybertrain/core_ext/inquiry is loaded for an application that calls it" do
+  dir = Dir.mktmpdir("cybertrain-inquiry")
+  FileUtils.mkdir_p("#{dir}/app/models")
+  File.write("#{dir}/app/models/role.rb", "class Role\n  def inquiry_text = name\nend\n")
+  assert_equal [], Cybertrain::Gen::Manifest.framework_specs(dir)
+  File.write("#{dir}/app/models/role.rb", "class Role\n  def asked = name.inquiry\nend\n")
+  assert_equal ["cybertrain/core_ext/inquiry"], Cybertrain::Gen::Manifest.framework_specs(dir)
+  FileUtils.rm_rf(dir)
+end
+
 test "validator files load after the files of the validators they subclass; class names carry their modules" do
   dir = Dir.mktmpdir("cybertrain-validators")
   Dir.mkdir("#{dir}/app")
@@ -358,4 +368,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- the gen runner writes files for every model the program defines, other tests' included (D143)
+# cybertrain-test: bundle gen_bare -- it runs gen, which writes files for every model the program defines (D143)

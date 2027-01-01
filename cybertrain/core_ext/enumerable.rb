@@ -107,6 +107,28 @@ module Enumerable
     rows.each { |row| yield row }
   end
 
+  # The items in `number` rows of about the same size, the shorter ones
+  # filled up with `fill_with`, or left short when that is false.
+  # @return [Array<Array>]
+  # @api public
+  def in_groups(number, fill_with = nil)
+    items = to_a
+    least = items.size / number
+    longer = items.size % number
+    rows = []
+    start = 0
+    number.times do |index|
+      size = least + (index < longer ? 1 : 0)
+      row = items[start, size] || []
+      row << fill_with if fill_with != false && longer > 0 && size == least
+      rows << row
+      start += size
+    end
+    return rows unless block_given?
+
+    rows.each { |row| yield row }
+  end
+
   # @return [Object, nil] the second item
   # @api public
   def second = first(2)[1]

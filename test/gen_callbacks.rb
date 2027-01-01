@@ -231,4 +231,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_callbacks fixture app, whose generated Gen and ApplicationController differ from gen_app's (D143)
+# cybertrain-test: bundle fixtures_f -- other tests define classes of the same names (D143)

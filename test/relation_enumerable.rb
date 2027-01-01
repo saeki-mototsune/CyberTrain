@@ -11,7 +11,7 @@ require_relative "support/schema_tables"
 # no query. The expected values are ActiveRecord 8.0.2's for the same calls.
 # On the checked-in models of test/fixtures/gen_joins. SQLite is FFI, so the
 # snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- it loads gen_joins, whose classes other tests define too (D143)
+# cybertrain-test: bundle fixtures_d -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_joins/db/schema"
 require_relative "fixtures/gen_joins/gen/models/casting"
 require_relative "fixtures/gen_joins/gen/models/critic"

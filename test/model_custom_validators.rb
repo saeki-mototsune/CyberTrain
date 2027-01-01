@@ -128,4 +128,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_validators fixture models (Note), which associations defines differently (D143)
+# cybertrain-test: bundle fixtures_d -- other tests define classes of the same names (D143)

@@ -140,4 +140,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- gen writes extra files for the models other tests define, so its directory checks differ (D143)
+# cybertrain-test: bundle gen_bare -- it runs gen, which writes files for every model the program defines (D143)

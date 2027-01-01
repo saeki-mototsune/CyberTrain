@@ -13,7 +13,7 @@ require_relative "support/schema_tables"
 # app/models files, driven against SQLite. The order and the answers are
 # those of Rails 8.0. SQLite is FFI, so the snapshot comes from the compiled
 # binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
+# cybertrain-test: bundle fixtures_a -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_model_callbacks/db/schema"
 require_relative "fixtures/gen_model_callbacks/gen/concerns/models/concerns/cb_tracked"
 require_relative "fixtures/gen_model_callbacks/gen/models/cb_post"

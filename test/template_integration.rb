@@ -386,4 +386,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- its Note keeps the generated shape, whose callbacks and validations are found by model_name, the class's own name, and its NotesController's templates are found by the class's name; other tests define both (D143)
+# cybertrain-test: bundle fixtures_g -- other tests define classes of the same names (D143)

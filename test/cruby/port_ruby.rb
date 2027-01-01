@@ -23,7 +23,8 @@ PORT_RUBY = {
 
       def self.build(names)
         names.reject(&:blank?).map { it.strip } #> ruby.block_it
-        names.map(&:titleize) #> ruby.core_extension
+        names.map(&:titleize)
+        names.select(&:past?) #> ruby.core_extension
         names.map { _1.strip } #> ruby.block_it
         names.map { |name| name.strip }
         names.first(2).include?("a")
@@ -36,14 +37,16 @@ PORT_RUBY = {
         value.try(field) #> ruby.try
         value.try(:sum, *names) #> ruby.try
         value.try!(:find, limit: 1) #> ruby.try
-        5.megabytes #> ruby.core_extension
+        5.megabytes
         2.days.ago
         3.months.ago #> ruby.calendar_duration
         1.year.ago #> ruby.calendar_duration
         date.year
         summarize(value)
-        value.squish #> ruby.core_extension
-        value.truncate_bytes(9) #> ruby.truncate_bytes
+        value.squish
+        value.with_indifferent_access #> ruby.core_extension
+        value.symbolize_keys! #> ruby.core_extension
+        value.truncate_bytes(9)
         value.truncate_bytes(9, omission: "")
       end
 

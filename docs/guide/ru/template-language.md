@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: c00d73df039c456540e90a561c24c86c36aab27ed6fb17432fd9f9aae9f859fa
+source_sha256: 69f574811e20621f0651cdb01be2b3fb7258324f0dc8ac5a42bd98fdaa85eae9
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -286,7 +286,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `h`, `escape` | `h(text)` | экранирует; `SafeString` проходит без экранирования |
 | `raw` | `raw(text)` | оборачивает текст в `SafeString` (выводится без экранирования) |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`; `pluralize(2, "mouse")` → `"2 mice"` (английские правила словоизменения Rails по умолчанию, через `Cybertrain::Inflector`, только на английской странице: в другой локали слово остаётся как есть; правила, определённые приложением, не поддерживаются); явный третий аргумент всегда побеждает |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`; считает символы. Для ограничения в байтах в коде на Ruby есть `String#truncate_bytes(limit, omission: "")`: не больше `limit` байт, символ UTF-8 не разрезается пополам (без `omission` ничего не добавляется; Rails добавляет "…" и не разрывает графемные кластеры) |
+| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`; считает символы. Для ограничения в байтах в коде на Ruby есть `String#truncate_bytes(limit)`: не больше `limit` байт вместе с "…" в конце обрезанного текста, символ не разрезается пополам (`omission: ""` — без знака) |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | список разрешённого Rails (`b`, `i`, `a`, `p`, `ul`, `img` ... с `href`, `src`, `class`, `title` ...): прочие теги убираются с сохранением текста, `script`, `style`, `iframe` и подобные — вместе с содержимым, комментарии тоже; `href`/`src` остаются только для `http`, `https`, `mailto`, `tel`, `ftp` или относительного URL, прочитанного после раскодирования ссылок на символы (`java&#x09;script:` убирается); незакрытые теги закрываются |
 | `strip_tags`, `strip_links` | `strip_tags(html)`, `strip_links(html)` | текст без тегов (и без элементов `script` и `form`); HTML без тегов `<a>` |
 | `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`, текст сначала проходит sanitize (`sanitize: false` выводит его как есть, как Rails); остальные ключевые слова — атрибуты обёртки |

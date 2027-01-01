@@ -2,6 +2,7 @@ require "stringio"
 require "cybertrain/db"
 require "cybertrain/test"
 require "cybertrain/controller"
+# cybertrain-test: standalone -- it expects its own file in a logged line (D143)
 
 # `rescue_from` takes a subclass of its class, as a `rescue` clause does
 # (issue #300): the handler of the nearest class in the raised class's

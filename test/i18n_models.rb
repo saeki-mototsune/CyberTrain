@@ -373,4 +373,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- its Post keeps the generated shape, whose validations are found by model_name, the class's own name; gen_app's fixture defines Post too (D143)
+# cybertrain-test: bundle fixtures_d -- other tests define classes of the same names (D143)
