@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: bcb651da661af1d5afcdd79d785d0d657a7a04a10d93716a107cf22d3e35c967
+source_sha256: 1e2f8b07f2793d08fe59fe78699711330834d2b9a782cf93a8a3d3ed5b5b85de
 ---
 # Переход с Rails
 
@@ -278,7 +278,12 @@ moderator = Current.user.try(:moderator?)
 - У массива, хеша, диапазона и любого другого Enumerable: `many?`, `exclude?`, `index_by`, `index_with`, `compact_blank`, `without`, `excluding`, `including`, `sole`, `in_groups_of`, от `second` до `fifth`, `second_to_last` и `third_to_last`. `compact_blank!` есть у массива и хеша, а `exclude?` — и у строки.
 - `try(:name)` вызывает метод по имени, а скомпилированная программа не может делать это для любого имени. gen читает вызовы в `app/`, `lib/`, `config/`, `db/` и `test/` и пишет их таблицу, `gen/try.rb`. Поэтому `try(field)` работает для имён, которые где-то записаны как `try(:name)`, а для другого имени вызывает `ArgumentError`. gen называет строку `try` со splat, именованным аргументом или блоком рядом с именем; один блок, `try { |user| user.name }`, принимается.
 - У ещё не сохранённой записи `id` равен 0, а не nil, и 0 не пуст: `article.id.present?` всегда истинно. Спрашивайте `article.persisted?`. То же верно для любого целочисленного столбца с `null: false`; `cybertrain check` об этом предупреждает (`integer-never-blank`).
-- `squish`, `titleize`, `megabytes` и остальных нет. Строки, которые их вызывают, перечисляет `cybertrain port --report`.
+- У строки: `squish`, `truncate`, `truncate_words`, `truncate_bytes`, `humanize`, `titleize`, `parameterize`, `pluralize`, `singularize`, `camelize`, `underscore`, `dasherize`, `demodulize`, `tableize`, `classify`, `inquiry`, `starts_with?`, `ends_with?`, `strip_heredoc`, `upcase_first` и `downcase_first`. Словоизменение — стандартное английское из Rails: слово, которое приложение добавляет через `inflect.irregular`, неизвестно.
+- У числа: от `kilobytes` до `petabytes`, `ordinalize` и `to_fs` с `:delimited`, `:rounded`, `:currency`, `:percentage`, `:human` или `:human_size`, без параметров числовых хелперов.
+- У хеша: `symbolize_keys`, `stringify_keys`, `deep_symbolize_keys`, `deep_stringify_keys`, `deep_transform_keys`, `deep_transform_values`, `deep_merge`, `reverse_merge`, `with_defaults`, `assert_valid_keys` и `to_query`. У массива — `to_sentence` со словами локали и `in_groups`. У любого значения — `deep_dup`.
+- `symbolize_keys!`, `stringify_keys!` и их deep-вариантов нет: скомпилированный хеш сохраняет класс своих ключей. Пишите `options = options.symbolize_keys`.
+- У Time и Date: `to_fs(:short)` и другие имена форматов; время записи, хранимое в UTC, пишется в `Time.zone`, а `:db` — в UTC. Приложение добавляет формат так: `Time::DATE_FORMATS[:clock] = "%H:%M"`; лямбда не принимается.
+- `with_indifferent_access`, `past?`, `all_day` и остальных нет. Строки, которые их вызывают, перечисляет `cybertrain port --report`.
 
 ## Перенос кода
 

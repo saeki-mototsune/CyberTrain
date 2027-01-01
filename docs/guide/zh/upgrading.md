@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: ebe582594a46fe63d2459362bdd5c5da6c6cdf13cd4274f34f5e6578ba029222
+source_sha256: 80bec0380a5b37653fab9fec8d0d9cefb2fef7d39d73f7558b162bbb77e1ddad
 ---
 # 升级
 
@@ -616,6 +616,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - `params` 的 `compact_blank` 与 Rails 一样会去掉 JSON 正文中的 `false`。`require` 和 `expect` 仍然接受它。
 - 如果应用在 `lib/` 中给 `Object`、`String` 或 `Hash` 加了同名方法，应答的仍是应用自己的方法，对框架也是如此。除非有意不同，请删除它。
 - 运行 `cybertrain spin run gen` 并提交 `gen/try.rb`：应用一旦调用 `try(:name)`，gen 就会写出这个文件。
+- 被 `truncate_bytes` 截断的文本与 Rails 一样以 "…" 结尾（占其中 3 个字节），由多个码点组成的表情符号不会被切开。若要像以前那样不加标记，请写 `omission: ""`；`cybertrain check` 会指出这些调用（`truncate-bytes-omission`）。
 
 ### 从 0.6.1：视图
 

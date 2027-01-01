@@ -5,4 +5,5 @@ ok   a session value compared with the text it was
 ok   a session value looked up among texts, or matched by when
 ok   silent: a session value that is text, or compared as what it is
 ok   an id is a number where the variable surely holds a record
-7 tests, 94 assertions, 0 failures
+ok   truncate_bytes without an omission, which was none
+8 tests, 99 assertions, 0 failures

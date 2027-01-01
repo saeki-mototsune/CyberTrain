@@ -13,15 +13,15 @@ require "open3"
 require "rbconfig"
 
 TEST = File.expand_path("../test/core_ext_rails.rb", __dir__)
-LINE = "require \"cybertrain/core_ext\"\n"
+LINE = /^require "cybertrain\/core_ext.*\n/
 
 gems = ARGV.include?("--gems") ? ARGV[ARGV.index("--gems") + 1].to_s : ""
-source = File.read(TEST)
-abort "compare-core-ext: #{TEST} has no line #{LINE}" unless source.include?(LINE)
+source = File.read(TEST, encoding: "UTF-8")
+abort "compare-core-ext: #{TEST} requires no cybertrain/core_ext" unless source.match?(LINE)
 
 loads = "gem \"activesupport\", \"~> 8.1.0\"\nrequire \"active_support/all\"\n"
 env = gems.empty? ? {} : { "GEM_PATH" => gems }
-answers, status = Open3.capture2e(env, RbConfig.ruby, "-E", "UTF-8", "-", stdin_data: source.sub(LINE, loads))
+answers, status = Open3.capture2e(env, RbConfig.ruby, "-E", "UTF-8", "-", stdin_data: "# encoding: UTF-8\n#{loads}#{source.gsub(LINE, "")}")
 abort answers unless status.success?
 
 snapshot = "#{TEST}.expected"

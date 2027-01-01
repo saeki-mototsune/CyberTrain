@@ -3,5 +3,12 @@ ok   in? and presence_in
 ok   lists
 ok   sole and in_groups_of
 ok   try without gen's table
+ok   strings
+["a、b", "a、b、c"]
+ok   to_sentence in the locale's words
+ok   numbers of bytes
+ok   the keys of a Hash
+ok   to_query
+ok   to_fs, in Time.zone for a UTC Time
 ok   an Array's objects keep their class
-6 tests, 61 assertions, 0 failures
+12 tests, 88 assertions, 0 failures
