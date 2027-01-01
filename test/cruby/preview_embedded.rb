@@ -329,7 +329,9 @@ test "every module the framework shares with Rails is renamed" do
   names = Dir.glob(File.join(FRAMEWORK, "cybertrain/**/*.rb")).flat_map do |file|
     File.read(file, encoding: "UTF-8").scan(/^module ([A-Z]\w*)/).flatten
   end
-  assert_equal [], names.uniq.map(&:to_sym) - EmbeddedLoader::ALWAYS_RENAMED - %i[Cybertrain SpinelHttp]
+  # Ruby's own (Enumerable) keep their names; their methods are refinements.
+  own = EmbeddedLoader::CoreExtensions::NAMES + %i[Cybertrain SpinelHttp]
+  assert_equal [], names.uniq.map(&:to_sym) - EmbeddedLoader::ALWAYS_RENAMED - own
 end
 
 test "a renamed constant is renamed wherever it is written, on its own line" do
