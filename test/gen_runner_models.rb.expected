@@ -11,6 +11,7 @@ wrote gen/concerns/controllers/concerns/admin_gate.rb
 wrote gen/concerns/controllers/concerns/auditing.rb
 wrote gen/concerns/controllers/concerns/stamped.rb
 wrote gen/concerns/models/concerns/visible.rb
+wrote gen/lifted/jobs/welcome_job.rb
 wrote gen/models/comment.rb
 wrote gen/models/post.rb
 wrote gen/console.rb
@@ -36,6 +37,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 wrote gen/models/tag.rb
@@ -60,6 +62,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 wrote gen/console.rb
@@ -81,6 +84,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/models/comment.rb
 wrote gen/models/post.rb
 wrote gen/models/tag.rb
@@ -100,6 +104,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/models/comment.rb
 wrote gen/models/post.rb
 wrote gen/console.rb
@@ -125,6 +130,7 @@ identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
 wrote gen/lifted/models/comment.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/models/comment.rb
 wrote gen/models/post.rb
 identical gen/console.rb
@@ -132,7 +138,6 @@ identical gen/public.rb
 wrote gen/app.rb
 removed gen/lifted/models/comment.rb
 removed gen/lifted/models/
-removed gen/lifted/
 identical gen/routes.rb
 identical gen/assets.rb
 identical gen/locales.rb
@@ -146,10 +151,11 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/models/comment.rb
 wrote gen/models/post.rb
 identical gen/console.rb
 identical gen/public.rb
 wrote gen/app.rb
 ok   a model's text is read as UTF-8 in any locale
-8 tests, 44 assertions, 0 failures
+8 tests, 45 assertions, 0 failures

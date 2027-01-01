@@ -4,55 +4,30 @@ require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/rails_errors"
+require "cybertrain/generator/job_body"
+require "cybertrain/generator/job_lift"
 require "cybertrain/generator/job_params"
 
 module Cybertrain
   module Gen
-    # One `retry_on` / `discard_on` line of a job class (docs/design.md D51).
-    # policy_kind is "retry" or "discard"; exception_class the class the
-    # generated `rescue` arm names, in full (`Stuck` written inside
-    # `NestedJob` is "NestedJob::Stuck"); wait_base the seconds of `wait:`
-    # (3 when not given, Rails' default), or 0 with polynomial true for
-    # `wait: :polynomially_longer`; attempts the `attempts:` (5 when not
-    # given); a discard line has 0, false, 0.
-    class PolicyInfo
-      attr_reader :policy_kind, :exception_class, :wait_base, :polynomial, :attempts
-
-      def initialize(policy_kind, exception_class, wait_base, polynomial, attempts)
-        @policy_kind = policy_kind
-        @exception_class = exception_class
-        @wait_base = wait_base
-        @polynomial = polynomial
-        @attempts = attempts
-      end
-    end
-
     # What the scan found for one job class: the class (full name), its
     # superclass's full name ("Cybertrain::Job::Base", "ActiveJob::Base",
-    # "ApplicationJob" or another job class: `LeafJob < MidJob`), its policies in declaration
-    # order (retry and discard interleaved), its `limits_concurrency`
-    # (`to:`, 0 without the line; `key:`, "" without one), whether it
-    # defines `perform` and with what parameters, and the keyword ("module"
-    # or "class") of each enclosing name segment, outermost first
+    # "ApplicationJob" or another job class: `LeafJob < MidJob`), what its
+    # body declares (JobBody), and the keyword ("module" or "class") of each
+    # enclosing name segment, outermost first
     # (["module"] for Admin::ReportJob), which the emitter reopens.
     # own_name is the class's name as its line has it: "Room::DestroyJob"
     # where the file writes `class Room::DestroyJob`, which the emitter
     # writes the same way, since Room may be a class.
     class JobInfo
-      attr_reader :file, :class_name, :superclass_name, :policies, :concurrency_to, :concurrency_key,
-                  :has_perform, :scope_keywords, :perform_params, :own_name
+      attr_reader :file, :class_name, :superclass_name, :job_body, :scope_keywords, :own_name
 
-      def initialize(file, class_name, superclass_name, policies, concurrency_to, concurrency_key, has_perform,
-                     scope_keywords, perform_params, own_name)
+      def initialize(file, class_name, superclass_name, job_body, scope_keywords, own_name)
         @file = file
         @class_name = class_name
         @superclass_name = superclass_name
-        @policies = policies
-        @concurrency_to = concurrency_to
-        @concurrency_key = concurrency_key
-        @has_perform = has_perform
+        @job_body = job_body
         @scope_keywords = scope_keywords
-        @perform_params = perform_params
         @own_name = own_name
       end
     end
@@ -79,18 +54,36 @@ module Cybertrain
       end
     end
 
+    # What the exception classes named by the declaration on line `lineno` of a
+    # job's file are in full (JobScan.resolve_class).
+    class JobErrorNames
+      def initialize(file, lineno, origin, class_name, defined, early, base_file)
+        @file = file
+        @lineno = lineno
+        @origin = origin
+        @class_name = class_name
+        @defined = defined
+        @early = early
+        @base_file = base_file
+      end
+
+      def full_name(written)
+        JobScan.resolve_class(@file, @lineno, @origin, written, @class_name, @defined, @early, @base_file)
+      end
+    end
+
     # Reads app/jobs/**/*.rb as text (docs/design.md D51), as ComponentScan
     # reads app/components: every class that descends from
     # Cybertrain::Job::Base (directly, through ApplicationJob, or through
     # another job class: `LeafJob < MidJob`), wherever it sits in a file
-    # (several per file, nested in a module or a class), with one
-    # `retry_on` / `discard_on` / `limits_concurrency` macro per line with
-    # literal values, and the `def perform`
-    # lines. A class that descends from none of these is skipped (a helper
-    # may live there). A job inherits its ancestors' policies (its own
-    # arms first, then each ancestor's outward) and the nearest limit; a
-    # superclass must load before its subclass. ApplicationJob itself is
-    # scanned but is not a job: JobsEmitter writes nothing for it.
+    # (several per file, nested in a module or a class), with its
+    # declarations (JobDeclarations), those of the concerns of
+    # app/jobs/concerns it includes, and its `def` lines. The files are read
+    # as JobLift leaves them: a closure is a method's name. A class that
+    # descends from none of these is skipped (a helper may live there). A job
+    # inherits its ancestors' declarations; a superclass must load before its
+    # subclass. ApplicationJob itself is scanned but is not a job: it is not
+    # registered.
     #
     # Every exception class a macro names must be defined in the program
     # before the job's class body evaluates it (spikes/NOTES.md rule 89: a
@@ -114,16 +107,18 @@ module Cybertrain
       BASES = [BASE, "ActiveJob::Base"].freeze
       CLASS_LINE = /\A\s*class\s+([A-Z][\w:]*)\s*(?:<\s*([A-Z:][\w:]*))?/
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/
-      MACROS = ["retry_on", "discard_on", "limits_concurrency"]
+      MACROS = JobLift::MACROS
+      INCLUDE = /\A(?:include|prepend)[ (]\s*([A-Z:][\w:, ]*)\)?\z/
 
       # The class methods gen/jobs.rb writes into every job class: a job
       # may not define them itself (script/check-reserved-names keeps this
       # in step with jobs_emitter.rb).
-      RESERVED_CLASS_METHODS = ["job_kind", "perform_at", "perform_in", "perform_later", "perform_now", "run_job",
-                                "arguments_of"]
+      RESERVED_CLASS_METHODS = ["job_kind", "perform_later", "perform_now", "set", "arguments_of"]
 
-      # StandardError and its core subclasses, which every program has.
-      CORE_ERRORS = ["StandardError", "ArgumentError", "EncodingError", "EOFError", "FloatDomainError", "FrozenError",
+      # Exception, StandardError and its core subclasses, which every program
+      # has. Of what is no StandardError a job's policies see what run_handler
+      # survives (NotImplementedError and its like).
+      CORE_ERRORS = ["Exception", "NotImplementedError", "StandardError", "ArgumentError", "EncodingError", "EOFError", "FloatDomainError", "FrozenError",
                      "IndexError", "IOError", "KeyError", "NameError", "NoMethodError", "RangeError", "RegexpError",
                      "RuntimeError", "StopIteration", "ThreadError", "TypeError", "ZeroDivisionError"]
 
@@ -292,8 +287,8 @@ module Cybertrain
       def self.framework_files(infos)
         files = Array.new(0) { "" }
         infos.each do |info|
-          info.policies.each do |policy|
-            file = framework_file(policy.exception_class)
+          error_names(info).each do |name|
+            file = framework_file(name)
             next if file == "" || files.include?(file) || PRELOADED_FILES.include?(file)
 
             files << file
@@ -302,10 +297,23 @@ module Cybertrain
         files.sort
       end
 
+      # The full names of the exception classes the job's policies name.
+      def self.error_names(info)
+        names = Array.new(0) { "" }
+        info.job_body.policies.each { |policy| policy.policy_errors.each { |name| names << name } }
+        names
+      end
+
       # A JobInfo with nothing in it (class_name ""): a typed placeholder.
       def self.empty_info
-        JobInfo.new("", "", "", Array.new(0) { PolicyInfo.new("", "", 0, false, 0) }, 0, "", false, Array.new(0) { "" },
-                    JobParams.none, "")
+        JobInfo.new("", "", "", JobBody.new, Array.new(0) { "" }, "")
+      end
+
+      # The text of a file of app/jobs as the scan reads it.
+      def self.job_text(path)
+        JobLift.lifted(path, SourceText.ruby_text(path)).lift_text
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # Every job class under dir (app/jobs), in load order:
@@ -325,11 +333,20 @@ module Cybertrain
         (SourceText.ruby_files("#{root}/lib") + early).each { |path| sources << path unless sources.include?(path) }
         defined = Array.new(0) { empty_class }
         sources.each do |path|
-          class_definitions(path, SourceText.ruby_text(path)).each { |d| defined << d }
+          text = jobs.include?(path) ? job_text(path) : SourceText.ruby_text(path)
+          class_definitions(path, text).each { |d| defined << d }
         end
         ordered = Array.new(0) { "" }
         ordered << base_file if jobs.include?(base_file)
-        jobs.each { |path| ordered << path unless path == base_file }
+        jobs.each { |path| ordered << path unless path == base_file || JobLift.concern?(path) }
+        names = Array.new(0) { "" }
+        concerns = Array.new(0) { JobBody.new }
+        jobs.each do |path|
+          next unless JobLift.concern?(path)
+
+          names << concern_name(path, "#{dir}/concerns/")
+          concerns << scan_concern(path, names.last.to_s, defined, early, base_file)
+        end
         spans = Array.new(0) { empty_class }
         ordered.each { |path| defined.each { |d| spans << d if d.defined_file == path } }
         parents = job_parents(spans)
@@ -337,10 +354,12 @@ module Cybertrain
           check_parent(d, spans, parents[i], ordered)
           next if parents[i] == ""
 
-          lines = job_view(d.defined_file, SourceText.ruby_text(d.defined_file)).lines
-          infos << scan_body(d, lines, parents[i], defined, early, base_file)
+          view = job_view(d.defined_file, job_text(d.defined_file))
+          body = JobBody.new
+          read_body(body, view, d, names, concerns, defined, early, base_file) unless d.defined_one_line
+          infos << JobInfo.new(d.defined_file, d.defined_name, parents[i], body, d.defined_scopes, d.defined_own)
         end
-        ordered.each { |path| refuse_outside(path, job_view(path, SourceText.ruby_text(path))) }
+        ordered.each { |path| refuse_outside(path, job_view(path, job_text(path))) }
         infos.each do |info|
           next if base_only?(info, infos) || inherits_perform?(info, infos)
 
@@ -365,11 +384,11 @@ module Cybertrain
         at = Unread.outside_line(view, MACROS, spans)
         unless at == 0
           macro = Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS)
-          raise Error, "#{file}:#{at}: " + Unread.outside_text(view, macro)
+          raise Error, "#{file}:#{view.origin_of(at)}: " + Unread.outside_text(view, macro)
         end
         spans.each do |span|
           hidden = Unread.hidden_macro(view.codes[span.span_first - 1].to_s.strip, MACROS, false)
-          raise Error, "#{file}:#{span.span_first}: " + Unread.hidden_text(hidden) if hidden != ""
+          raise Error, "#{file}:#{view.origin_of(span.span_first)}: " + Unread.hidden_text(hidden) if hidden != ""
         end
         nil
       end
@@ -384,11 +403,18 @@ module Cybertrain
         infos.any? { |other| ancestors(other, infos).any? { |a| a.class_name == info.class_name } }
       end
 
+      # The classes that can be queued.
+      # @param infos [Array<JobInfo>]
+      # @return [Array<String>]
+      def self.queued_names(infos)
+        infos.reject { |info| base_only?(info, infos) }.map { |info| info.class_name }
+      end
+
       # Whether the job or one of its ancestors defines perform.
       def self.inherits_perform?(info, infos)
-        return true if info.has_perform
+        return true if info.job_body.has_perform
 
-        ancestors(info, infos).each { |a| return true if a.has_perform }
+        ancestors(info, infos).each { |a| return true if a.job_body.has_perform }
         false
       end
 
@@ -565,89 +591,126 @@ module Cybertrain
         nil
       end
 
-      # The body of job class `d` (its file's `lines`): its macros, perform
-      # and retries_exhausted, with nested classes, modules and method
-      # bodies skipped (a nested job class is a span of its own).
-      def self.scan_body(d, lines, parent, defined, early, base_file)
+      # The module a concern's path asks for: "Smtp::Retries" for
+      # smtp/retries.rb.
+      def self.concern_name(path, dir) = Inflector.camelize(path.delete_prefix(dir).delete_suffix(".rb"))
+
+      # What the concern `name` declares in its `included do` and defines.
+      def self.scan_concern(path, name, defined, early, base_file)
+        view = job_view(path, job_text(path))
+        body = JobBody.new
+        d = DefinedClass.new(name, path, 0, "", -1, false, Array.new(0) { "" })
+        view.codes.each_with_index do |code, i|
+          line = code.strip
+          if code.match?(JobLift::INCLUDED)
+            block = DefinedClass.new(name, path, i + 1, "", SourceText.indent_of(code), false, Array.new(0) { "" })
+            read_body(body, view, block, Array.new(0) { "" }, Array.new(0) { body }, defined, early, base_file)
+          elsif code.match?(JobLift::CLASS_METHODS)
+            body.class_modules << name
+          elsif line.start_with?("def ")
+            read_def(body, view, d, i, line)
+          end
+        end
+        body
+      end
+
+      # Reads the body of job class `d` into `body`: its declarations and
+      # methods, with nested classes, modules and method bodies skipped (a
+      # nested job class is a span of its own).
+      def self.read_body(body, view, d, names, concerns, defined, early, base_file)
         file = d.defined_file
-        class_name = d.defined_name
-        class_indent = d.defined_indent
         skip_indent = -1
         def_indent = -1
-        policies = Array.new(0) { PolicyInfo.new("", "", 0, false, 0) }
-        concurrency_to = 0
-        concurrency_key = ""
-        concurrency_line = 0
-        has_perform = false
-        params = JobParams.none
-        lineno = d.defined_line
-        while !d.defined_one_line && lineno < lines.size
-          raw = lines[lineno]
-          lineno += 1
-          first_line = lineno
-          line = raw.strip
-          next if line == "" || line.start_with?("#")
+        limited = 0
+        i = d.defined_line
+        while i < view.codes.size
+          code = view.codes[i].to_s
+          at = i
+          i += 1
+          line = code.strip
+          next if line == ""
 
-          indent = SourceText.indent_of(raw)
+          indent = SourceText.indent_of(code)
           if skip_indent >= 0
             skip_indent = -1 if indent == skip_indent && SourceText.closing_end?(line)
             next
           end
-          break if indent <= class_indent && SourceText.closing_end?(line)
+          break if indent <= d.defined_indent && SourceText.closing_end?(line)
 
+          place = "#{file}:#{view.origin_of(at + 1)}"
+          macro = Unread.macro_at(line, MACROS)
           if def_indent >= 0
-            name = macro_name(line)
-            raise Error, "#{file}:#{lineno}: " + Unread.swallowed_text(name) if name != "" && indent <= def_indent
+            raise Error, "#{place}: " + Unread.swallowed_text(macro) if macro != "" && indent <= def_indent
 
             def_indent = -1 if indent == def_indent && SourceText.closing_end?(line)
             next
           end
-          hidden = macro_name(line) == "" ? Unread.hidden_macro(SourceText.blank_quoted(line), MACROS, true) : ""
-          raise Error, "#{file}:#{lineno}: " + Unread.hidden_text(hidden) if hidden != ""
+          hidden = macro == "" ? Unread.hidden_macro(line, MACROS, true) : ""
+          raise Error, "#{place}: " + Unread.hidden_text(hidden) if hidden != ""
 
           if SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
             next
           end
-          macro = macro_name(line)
-          if macro == "retry_on" || macro == "discard_on"
-            policies << policy_on(file, line, lineno, macro, class_name, defined, early, base_file)
-          elsif macro == "limits_concurrency"
-            if concurrency_line > 0
-              message = "#{file}:#{lineno}: limits_concurrency is declared twice (first on line #{concurrency_line})"
-              raise Error, message
+          if macro != ""
+            last = view.statement_end(at)
+            i = last + 1
+            if macro == "limits_concurrency"
+              if limited > 0
+                raise Error, "#{place}: limits_concurrency is declared twice (first on line #{view.origin_of(limited)})"
+              end
+              limited = at + 1
             end
-            names = Array.new(0) { "" }
-            values = Array.new(0) { "" }
-            macro_options(file, line, lineno, macro, names, values)
-            concurrency_to = 1
-            names.each_with_index do |name, i|
-              if name == "to"
-                concurrency_to = positive_int(file, line, lineno, values[i])
-              elsif name == "key" && ModelScan.quoted_literal?(values[i]) && values[i].size > 2
-                concurrency_key = ModelScan.literal_text(values[i])
-              else
-                raise Error, shape(file, line, lineno)
+            errors = JobErrorNames.new(file, at + 1, view.origin_of(at + 1), d.defined_name, defined, early, base_file)
+            declare(body, macro, view.text_of(at, last), view.code_of(at, last), place, errors)
+            next
+          end
+          included = line.match(INCLUDE)
+          unless included.nil?
+            included[1].to_s.split(",").each do |written|
+              lexical_candidates(written.strip, "#{d.defined_name}::_").each do |name|
+                k = names.index(name)
+                next if k.nil?
+
+                body.absorb(concerns[k])
+                break
               end
             end
-            concurrency_line = lineno
-          else
-            reserved_class_method!(file, line, lineno)
-            name = ModelScan.def_name(line)
-            # A parameter list may go on over the next lines.
-            while name != "" && HelperScan.open_parens(line) > 0 && lineno < lines.size
-              line = "#{line} #{lines[lineno].to_s.strip}"
-              lineno += 1
-            end
-            if name == "perform"
-              has_perform = true
-              params = perform_params(file, first_line, line)
-            end
+            next
           end
+          read_def(body, view, d, at, line)
           def_indent = indent if ModelScan.def_opens_body?(line)
         end
-        JobInfo.new(file, class_name, parent, policies, concurrency_to, concurrency_key, has_perform, d.defined_scopes,
-                    params, d.defined_own)
+        nil
+      end
+
+      def self.declare(body, macro, text, code, place, errors)
+        JobDeclarations.read_declaration(body, macro, text, code, place, errors)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # Notes the method that line `at` (an index) defines, if it does.
+      def self.read_def(body, view, d, at, line)
+        file = d.defined_file
+        reserved_class_method!(file, line, view.origin_of(at + 1))
+        name = ModelScan.def_name(line)
+        return nil if name == ""
+
+        # A parameter list may go on over the next lines.
+        text = view.lines[at].to_s.strip
+        k = at + 1
+        while HelperScan.open_parens(text) > 0 && k < view.lines.size
+          text = "#{text} #{view.lines[k].to_s.strip}"
+          k += 1
+        end
+        rest = text.delete_prefix("def").lstrip.delete_prefix(name)
+        body.job_methods[name] = rest.start_with?("(") ? HelperScan.inside_parens(rest) : JobParams.bare_list(rest)
+        return nil unless name == "perform"
+
+        body.has_perform = true
+        body.perform_params = perform_params(file, view.origin_of(at + 1), text)
+        nil
       end
 
       # JobParams' refusal as an Error of this scan.
@@ -660,9 +723,9 @@ module Cybertrain
       # The parameters `perform` of the job takes: its own, or the nearest
       # ancestor's.
       def self.params_of(info, infos)
-        return info.perform_params if info.has_perform
+        return info.job_body.perform_params if info.job_body.has_perform
 
-        ancestors(info, infos).each { |a| return a.perform_params if a.has_perform }
+        ancestors(info, infos).each { |a| return a.job_body.perform_params if a.job_body.has_perform }
         JobParams.none
       end
 
@@ -727,27 +790,6 @@ module Cybertrain
         out
       end
 
-      # "retry_on", "discard_on" or "limits_concurrency" when the line calls
-      # that macro; "" otherwise (`retry_on = 1` and `retry_on.x` are code).
-      def self.macro_name(line)
-        MACROS.each do |m|
-          next unless line.start_with?(m)
-
-          rest = line[m.size, line.size - m.size].to_s
-          next unless rest == "" || rest.start_with?(" ") || rest.start_with?("(")
-
-          tail = rest.lstrip
-          next if (tail.start_with?("=") && !tail.start_with?("=>")) || tail.start_with?(".")
-
-          return m
-        end
-        ""
-      end
-
-      def self.shape(file, line, lineno)
-        "#{file}:#{lineno}: #{line.strip} -- write retry_on/discard_on/limits_concurrency on one line with literal values"
-      end
-
       # Refuses `def self.<name>` for a class method gen/jobs.rb writes.
       def self.reserved_class_method!(file, line, lineno)
         return nil unless line.start_with?("def self.")
@@ -759,113 +801,6 @@ module Cybertrain
         raise Error, message
       end
 
-      # A literal Integer of 1 or more, else the shape Error.
-      def self.positive_int(file, line, lineno, value)
-        raise Error, shape(file, line, lineno) unless digits?(value)
-
-        n = value.to_i
-        raise Error, shape(file, line, lineno) if n < 1
-
-        n
-      end
-
-      def self.digits?(text)
-        return false if text == ""
-
-        text.each_char { |ch| return false unless ch >= "0" && ch <= "9" }
-        true
-      end
-
-      # One retry_on / discard_on line as a PolicyInfo.
-      def self.policy_on(file, line, lineno, macro, class_name, defined, early, base_file)
-        names = Array.new(0) { "" }
-        values = Array.new(0) { "" }
-        klass = macro_options(file, line, lineno, macro, names, values)
-        resolved = resolve_class(file, lineno, klass, class_name, defined, early, base_file)
-        return PolicyInfo.new("discard", resolved, 0, false, 0) if macro == "discard_on" && names.empty?
-        raise Error, shape(file, line, lineno) if macro == "discard_on"
-
-        wait = 3
-        polynomial = false
-        attempts = 5
-        names.each_with_index do |name, i|
-          value = values[i]
-          if name == "wait" && value == ":polynomially_longer"
-            wait = 0
-            polynomial = true
-          elsif name == "wait" && digits?(value)
-            wait = value.to_i
-          elsif name == "attempts"
-            attempts = positive_int(file, line, lineno, value)
-          else
-            raise Error, shape(file, line, lineno)
-          end
-        end
-        PolicyInfo.new("retry", resolved, wait, polynomial, attempts)
-      end
-
-      # Reads `macro Klass, name: value, ...` (or `macro(...)`;
-      # limits_concurrency has no Klass): the option names and literal
-      # values into `names` / `values` (each name once), returning the
-      # class as written ("" for limits_concurrency). A value is digits, a
-      # Symbol, a String without escapes or interpolation, true or false;
-      # anything else (a block, a lambda, `5.minutes`, `:wait => 5`, a line
-      # continued on the next) is the shape Error.
-      def self.macro_options(file, line, lineno, macro, names, values)
-        bad = shape(file, line, lineno)
-        text = line.strip
-        raise Error, bad if ModelScan.continued?(text)
-
-        rest = text[macro.size, text.size - macro.size].to_s.strip
-        if rest.start_with?("(")
-          raise Error, bad unless rest.end_with?(")")
-
-          rest = rest[1, rest.size - 2].to_s.strip
-        end
-        klass = ""
-        unless macro == "limits_concurrency"
-          klass = constant_path_at(rest)
-          raise Error, bad unless constant_path?(klass)
-
-          rest = rest[klass.size, rest.size - klass.size].to_s.lstrip
-        end
-        first = true
-        while rest != ""
-          if klass != "" || !first
-            raise Error, bad unless rest.start_with?(",")
-
-            rest = rest[1, rest.size - 1].to_s.lstrip
-          end
-          first = false
-          name = ModelScan.word_at(rest, 0)
-          raise Error, bad if name == "" || rest[name.size, 1] != ":" || rest[name.size + 1, 1] == ":"
-          raise Error, bad if names.include?(name)
-
-          rest = rest[name.size + 1, rest.size - name.size - 1].to_s.lstrip
-          size = value_size(rest)
-          raise Error, bad if size == 0
-
-          names << name
-          values << rest[0, size].to_s
-          rest = rest[size, rest.size - size].to_s.lstrip
-        end
-        raise Error, bad if macro == "limits_concurrency" && names.empty?
-
-        klass
-      end
-
-      # The length of the literal at the start of text: digits, or
-      # ModelScan.literal_size's Symbol / String / true / false.
-      def self.value_size(text)
-        word = ModelScan.word_at(text, 0)
-        return word.size if digits?(word)
-        return 0 if word != "" && word != "true" && word != "false"
-
-        ModelScan.literal_size(text)
-      end
-
-      def self.constant_path_at(text) = SourceText.constant_path_at(text)
-
       # "A::B" or "::A": segments that are constant names.
       def self.constant_path?(text)
         body = text.start_with?("::") ? text[2, text.size - 2].to_s : text
@@ -875,12 +810,13 @@ module Cybertrain
         true
       end
 
-      # The full name of the class `written` names on line `lineno` of
-      # `file` inside the class `class_name`, looked up as Ruby does from
-      # the innermost namespace out ("Stuck" in NestedJob is
-      # NestedJob::Stuck when that is defined), accepting only a class that
-      # loads before the job's body (see the module comment).
-      def self.resolve_class(file, lineno, written, class_name, defined, early, base_file)
+      # The full name of the class `written` names on line `lineno` of `file`
+      # (`origin` in the file as the application has it) inside the class
+      # `class_name`, looked up as Ruby does from the innermost namespace out
+      # ("Stuck" in NestedJob is NestedJob::Stuck when that is defined),
+      # accepting only a class that loads before the job's body (see the
+      # module comment).
+      def self.resolve_class(file, lineno, origin, written, class_name, defined, early, base_file)
         name = written.start_with?("::") ? written[2, written.size - 2].to_s : written
         candidates = lexical_candidates(written, "#{class_name}::_")
         candidates.each do |candidate|
@@ -896,14 +832,14 @@ module Cybertrain
           end
           next if elsewhere == ""
 
-          message = "#{file}:#{lineno}: #{written} is defined in #{elsewhere}, which does not load before this job -- " \
+          message = "#{file}:#{origin}: #{written} is defined in #{elsewhere}, which does not load before this job -- " \
                     "define it in app/models, app/jobs/application_job.rb or this file, " \
                     "or require_relative its file from config/app.rb"
           raise Error, message
         end
         missing = RailsErrors.missing(name)
         missing = "#{written} is not a class this program defines (spikes/NOTES.md rule 89)" if missing == ""
-        raise Error, "#{file}:#{lineno}: #{missing}"
+        raise Error, "#{file}:#{origin}: #{missing}"
       end
 
       # Whether the class line `d` has run when line `lineno` of `file`

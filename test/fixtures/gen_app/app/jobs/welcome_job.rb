@@ -9,7 +9,7 @@ WELCOME_LOG = Array.new(0) { "" }
 class WelcomeJob < Cybertrain::Job::Base
   retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5
   discard_on ArgumentError
-  limits_concurrency to: 1, key: "user_id"
+  limits_concurrency to: 1, key: ->(args) { args["user_id"] }
 
   def perform(args)
     mode = Cybertrain::Cast.str(args["mode"])

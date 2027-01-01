@@ -3,8 +3,8 @@
 # RoomActivity.posted; run by `./chat worker`, or by the server itself
 # unless CYBERTRAIN_WORKER=0. Running it twice marks nothing twice.
 class RoomActivityJob < ApplicationJob
-  discard_on ActiveJob::DeserializationError
   retry_on StandardError, wait: 10, attempts: 3
+  discard_on ActiveJob::DeserializationError
 
   def perform(message)
     RoomActivity.mark_unread(message)

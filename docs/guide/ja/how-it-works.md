@@ -1,5 +1,5 @@
 ---
-source_sha256: 992240e655e559f4a1afcef7967f9fcd8b927e290978dfe63062cac4f8e23322
+source_sha256: 8e18420c9ecf0cb2611eefbafbb69cbcd03adea943057727c2676f0f15dc41f2
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -19,7 +19,8 @@ description: "CyberTrain のアプリがどうビルドされ動くか。ビル�
 - `gen/concerns.rb` と `gen/concerns/**`：コンサーンの `included` ブロックを include する各クラスに差し込んだものと、そのブロックを空にしたコンサーンのモジュール（[コンサーン](requests.md#concerns-and-helper_method)）
 - `gen/helpers.rb`：テンプレートの呼び出しをアプリケーションのヘルパーモジュールへ振り分けるディスパッチ（[アプリケーションのヘルパー](template-language.md#application-helpers)）
 - `gen/components.rb`：コンポーネントごとの `view_assigns` とメソッドの表、コンポーネントの名前からクラスへの表（[コンポーネント](template-language.md#components)）
-- `gen/jobs.rb`：ジョブクラスごとの `perform_later` とリトライの分岐
+- `gen/jobs.rb`：各ジョブクラスの `perform_later`、ポリシー、コールバック
+- `gen/recurring.rb`：`config/recurring.yml` があれば、そのタスク
 - `gen/mailers.rb`：メーラークラスごとの、クラスメソッドとしてのアクション、`with(params)`、`view_assigns`（[メーラークラス](external-services.md#mailer-classes)）
 - `gen/console.rb`：コンソールが名前で指せるモデル（[コンソール](background-and-operations.md#the-console)）
 - `gen/assets.rb`：ダイジェスト付きのアセットのパスとインポートマップ（[アセット](assets.md)）。ダイジェスト付きのファイルは `public/assets/` に置く
@@ -45,7 +46,8 @@ gen はアプリケーションのファイルをテキストとして読み、�
 | `app/models/current.rb` | `attribute` | 可 |
 | `app/helpers/**/*.rb` | 公開の `def` とその引数 | 引数リストは可 |
 | `app/components/**/*.rb` | クラスの行（`Cybertrain::Component` か `ApplicationComponent` を直接継承するもの）、公開の `def`、`initialize` のキーワード、`@x =` | 引数リストは可 |
-| `app/jobs/**/*.rb` | `retry_on`、`discard_on`、`limits_concurrency` | 不可 |
+| `app/jobs/**/*.rb`、`app/jobs/concerns` | `perform` の引数、`queue_as`、`queue_with_priority`、`retry_on`、`discard_on`、`rescue_from`、`limits_concurrency`、コールバック、concern の `include` | 可 |
+| `config/recurring.yml` | [定期タスク](background-and-operations.md#configrecurringyml) | YAML として |
 | `app/mailers/**/*.rb` | `default from:`、`layout`、公開の `def`、`@x =` | 不可 |
 | `app/mailboxes/**/*.rb`（パッケージ [cybertrain-mailbox](external-services.md#receiving-e-mail) があるとき） | トップレベルのクラスの中に 2 つの空白で字下げした `routing`、`before_processing`、`after_processing` | 不可 |
 
@@ -329,7 +331,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | `Net::HTTP`、Faraday | Webhook や API には `Cybertrain::HttpClient`：すべての待ちに上限があり、公開されていない宛先はデフォルトで拒否され、リダイレクトは求められたときだけ、ストリーミングと gzip のレスポンス、Server-Sent Events のパーサーがあり、keep-alive は求められたときだけ（[外向きの HTTP](external-services.md#outbound-http) を参照）。`Net::HTTP` もコンパイルできるが、リクエスト全体の上限はない |
 | Action Mailer（`deliver_later`、メーラークラス、ビュー） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` はプレーンテキスト、またはパーシャルからレンダーした HTML の部分（`Views.render_mail`）を持つ `multipart/alternative` を SMTP で送る（STARTTLS、暗黙の TLS、または平文で、平文ではループバック以外のアドレスに認証情報を送らない。AUTH PLAIN。すべての待ちに上限がある）。`Mailer.deliver_later` は組み込みのジョブから送る。メーラークラス（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、ビュー `user_mailer/welcome.html.erb` と `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）が `gen/mailers.rb` を通して使え、アクションは、ジョブの中ではなく、呼ばれたときに実行されてレンダーされる。メソッドが `Cybertrain::MailMessage` を返すモジュールも使え、生成される `PasswordsMailer` がその例。添付ファイルとインライン添付（`multipart/mixed`、`multipart/related`）がある。`cc:`、`bcc:`、`reply_to:`、表示名、インターセプター、プレビューがある（[メーラークラス](external-services.md#mailer-classes)と[Cc、Bcc、表示名、インターセプター、プレビュー](external-services.md#cc-bcc-display-names-interceptors-and-previews)を参照） |
 | Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base` に Regexp、String、`all:` のルーティング。mailbox は `process`、`before_processing` / `after_processing`、`bounce_with`。Rails の relay ingress とテーブル。lambda のルーティング、サービスごとの ingress、incineration はない。パッケージ cybertrain-mailbox にある（[メールを受け取る](external-services.md#receiving-e-mail)） |
-| Active Job、`perform_later`、`solid_queue`、定期タスク、Mission Control | `app/jobs` のジョブクラス（`class ReportJob < ApplicationJob`、レコードも含む自分の引数を持つ `perform`、`perform_later`、`retry_on`、`discard_on`、キー付きの `limits_concurrency`）、短い形の `Job.handle(kind)`。タイムゾーンとデータベースに保存される時刻表を持つ `Scheduler.every` と `Scheduler.cron`。ジョブページ（ルートの `jobs_page`）と `./<app> jobs`。サーバーか `./<app> worker` のプロセスで、プロセスあたり `job_threads` 本のスレッド。少なくとも 1 回の配信（[バックグラウンド処理](background-and-operations.md#background-work)） |
+| Active Job、`perform_later`、`solid_queue`、定期タスク、Mission Control | `app/jobs` のジョブクラス（`class ReportJob < ApplicationJob`、レコードも含む自分の引数を持つ `perform`、`perform_later`、`set`、キューと優先度、コールバック、`retry_on`、`discard_on`、`rescue_from`、`limits_concurrency`）、短い形の `Job.handle(kind)`。`config/recurring.yml` と、タイムゾーンとデータベースに保存される時刻表を持つ `Scheduler.every` と `Scheduler.cron`。ジョブページ（ルートの `jobs_page`）と `./<app> jobs`。サーバーか `./<app> worker` のプロセスで、プロセスあたり `job_threads` 本のスレッド。少なくとも 1 回の配信（[バックグラウンド処理](background-and-operations.md#background-work)） |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | アプリケーションのデータベースの `Cybertrain::Cache.fetch`。オプションは同じ。値は String で、それ以外は `fetch_hash`、`fetch_array`、`fetch_int`。メモリや Redis のストアはない（[キャッシュストア](background-and-operations.md#the-cache-store)） |
 | ActionCable クライアント、faye-websocket、websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` はサーバーの動作中、フィードを接続したまま保つ（再接続、ping、無音の検出）。同期的な 1 本の接続には `WebSocket::Client`。外向きのみ（[WebSocket フィードを購読する](external-services.md#consuming-websocket-feeds)） |
 | `Time.zone = "Asia/Tokyo"`、`time.in_time_zone`、ActiveSupport に同梱のタイムゾーンデータ | `Cybertrain::TimeZone.find("Asia/Tokyo")` はシステムの TZif ファイル（`/usr/share/zoneinfo`、または `TZDIR`）を読み、Integer のエポック秒を変換する（`utc_offset_at`、`utc_to_local`、`local_to_utc`）。`c.time_zone` がアプリケーション全体の `Time.zone` を決め、`in_time_zone` は壁時計の値と、そのゾーンでの境界（`beginning_of_day` など）を持つ小さな値を返し、Time は UTC の瞬間のまま（TimeWithZone はなく、`time.hour` は UTC）（[タイムゾーン](configuration.md#time-zones)） |

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのログ（レベル、JSON 行、リクエスト ID、タグ）と、例外がサブスクライバーやエラー収集サービスに届く仕組み。"
-source_sha256: 12a4af59d5c10c7b2523acb4b01cd39d0dea473d2be56681ae181954d80c5bc0
+source_sha256: 15db0e17c91c9c81bebee08b16f6652c61231125c104d2c45b321a21f82836f1
 ---
 # ログとエラー報告
 
@@ -145,7 +145,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 **自分で何も書かなくても報告されるもの：**
 
 - 500 で終わったリクエスト。1 回だけです（その後エラーページを返す処理が新しい例外を投げたとき、たとえば `public/500.html` が読めないときは、それも報告され、報告は 2 件になります。どちらも本当の失敗です）。`Cybertrain::ClientError.status_for` が 500 以上に対応させる例外です。4xx（不正なパラメーター、CSRF の失敗、404）と、`rescue_from` が処理したものは報告しません。
-- ジョブの失敗した試行（`where` はそのクラスか種類。コンテキストに `job.attempt` と `job.max_attempts`）。デフォルトのポリシー、`retry_on`、`discard_on` のどれでも報告されます。ジョブの中では重複除去のキーにジョブの ID も入ります（[配送](#error-reporting)、後述）。同じ種類の 2 つのジョブが同じように失敗すれば 2 件の報告になり、1 つのジョブの試行が、1 分以内に報告された自身の試行と同じクラスとメッセージで失敗したときは、ログに出ますがもう一度は報告されません（デフォルトのポリシーでは最初の再試行まで 1 分待つので各試行が報告されますが、`retry_on ..., wait: 30` では報告された試行の 30 秒後の試行は報告されません）。破棄は 1 回報告されます。`job.max_attempts` は、デフォルトのポリシーでは `job_max_attempts`、`retry_on` ではポリシーの `attempts:`、`discard_on` では破棄されたときの試行回数です。失敗した `deliver_later` のメールは `cybertrain mail` ジョブのものです。ジョブのスレッドのループから漏れた例外や、そこでのデータベースのエラーは `where` が `job thread` です。
+- ジョブの失敗した試行（`where` はそのクラスか種類。コンテキストに `job.attempt` と `job.max_attempts`）。`retry_on`、`discard_on`、ポリシーなしのどれでも報告されます。ジョブの中では重複除去のキーにジョブの ID も入ります（[配送](#error-reporting)、後述）。同じ種類の 2 つのジョブが同じように失敗すれば 2 件の報告になり、1 つのジョブの試行が、1 分以内に報告された自身の試行と同じクラスとメッセージで失敗したときは、ログに出ますがもう一度は報告されません（`retry_on ..., wait: 30` では、報告された試行の 30 秒後の試行は報告されません）。破棄は 1 回報告されます。`job.max_attempts` は、`retry_on` ではポリシーの `attempts:`、`discard_on` では破棄されたときの試行回数、ポリシーがなければ `job_max_attempts` です。ジョブの `rescue_from` が処理したエラーは報告されません。失敗した `deliver_later` のメールは `cybertrain mail` ジョブのものです。ジョブのスレッドのループから漏れた例外や、そこでのデータベースのエラーは `where` が `job thread` です。
 - ブロックが例外を投げた定期タスク、または 5 年以内に次の実行がない `cron` タスク（`schedule:<name>`）。
 - 例外を投げたフィードの `on_open`、`on_message`、`on_tick`、死んだフィードのスレッド、フィードをあきらめたスーパーバイザー（`Cybertrain::Background::FeedFailed`。裏にクラスのない名前だけで、メッセージは `feed <name> restarted <n> times in <w> s; exiting`）。どれも `feed:<name>` です。
 

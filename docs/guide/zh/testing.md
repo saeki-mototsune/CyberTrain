@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: e0b6cdc26e4ea3179236e7c08389d55fe2aae1424da00788392babbc65157d37
+source_sha256: b83ad52e462a0859bd0dee677118350789d9b7c9403918a45a338391dfcdb941
 ---
 # 测试应用
 
@@ -437,7 +437,7 @@ class NotifyCommentJobTest < ActiveSupport::TestCase
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
+    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
     assert_equal 1, performed
   end
 end
@@ -447,7 +447,7 @@ end
 - `assert_enqueued_with(kind, [comment, 7])` 要求队列中有一个该种类的作业，其参数正好是这些。传入 Hash 的 `assert_enqueued_with(kind, user_id: 7)` 要求某个作业的关键字参数，或作为最后一个参数的 Hash，以相等的值包含每个给定的键。
 - `perform_enqueued_jobs { }` 是 Rails 的内联形式：运行块，然后运行块中排队的每个作业以及它们再排队的作业，不管其 `run_at`，并返回运行了多少个。抛出异常的作业会让测试带着它的类和错误失败，并且不会重试；应用丢弃的作业（`discard_on`）算作已运行。
 - 不带块的 `perform_enqueued_jobs(now = Time.current)` 逐个运行在 `now` 到期的作业，直到没有到期的为止。安排在以后的重试会留在队列中：用 `travel` 越过它，或传入更晚的 `now`。两种形式都会在 10,000 个作业之后让测试失败（一个不断把自己重新排队的作业）。
-- `clear_enqueued_jobs` 删除队列中的作业；`WelcomeJob.perform_now(args)` 直接运行一个作业，异常会传到测试。
+- `clear_enqueued_jobs` 删除队列中的作业；`WelcomeJob.perform_now(args)` 直接运行一个作业，作业的策略都不处理的异常会传到测试。
 - 计划任务用 `Cybertrain::Scheduler.run_due(Time.current.to_i)` （纪元秒数） 一次运行一轮。
 
 ## 测试出站调用

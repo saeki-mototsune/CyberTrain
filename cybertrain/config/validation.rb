@@ -365,7 +365,7 @@ module Cybertrain
     end
 
     # The error Application#boot reports when scheduler_interval,
-    # job_poll_interval, job_max_attempts, job_threads,
+    # job_poll_interval, job_max_attempts, job_threads, job_queues,
     # job_heartbeat_interval, job_heartbeat_stale, job_drain_timeout,
     # jobs_page_per_page, cache_prune_interval or scheduler_lease_ttl is
     # below 1, job_heartbeat_stale is not more
@@ -380,6 +380,11 @@ module Cybertrain
       return "job_poll_interval must be at least 1 (got #{@job_poll_interval})" if @job_poll_interval < 1
       return "job_max_attempts must be at least 1 (got #{@job_max_attempts})" if @job_max_attempts < 1
       return "job_threads must be at least 1 (got #{@job_threads})" if @job_threads < 1
+      @job_queues.each do |queue|
+        next if !queue.empty? && !queue.delete_suffix("*").include?("*")
+
+        return "job_queues: #{queue.inspect} is no queue's name (a * stands only at its end)"
+      end
       return "job_heartbeat_interval must be at least 1 (got #{@job_heartbeat_interval})" if @job_heartbeat_interval < 1
       return "job_heartbeat_stale must be at least 1 (got #{@job_heartbeat_stale})" if @job_heartbeat_stale < 1
       if @job_heartbeat_stale <= @job_heartbeat_interval

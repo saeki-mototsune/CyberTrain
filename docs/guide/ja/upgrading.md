@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
+source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
 ---
 # アップグレード
 
@@ -414,6 +414,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
 18. **STI のサブクラスに対する一括書き込み。** `Admin.insert_all(rows)` と `Admin.upsert_all(rows)` は、`type` を書いていない行の `type` に `Admin` を書き込むようになりました。`insert` と `upsert` も同じです。以前の `insert_all` は nil のままにしていたので、`Admin.all` はその行を見つけませんでした。`upsert_all` は衝突した行にも `type` を書き込みます（`update_only:` に含めなければ書き込みません）。そのため、別のクラスの既存の行は `Admin` に変わります。以前は元の `type` のままでした。`conflict:` を渡した `upsert` が変えるのは、`update:` に書いたものだけです。`type` のない行を書くなら、テーブルのモデルに対して呼んでください（`User.insert_all`）。
 19. **一括書き込みの `normalizes`。** `insert_all`、`upsert_all`、`insert`、`upsert` は、`save` と同じく正規化した値を保存するようになりました。以前は渡された値をそのまま保存していました。以前に書いた行には、`where` では見つからない値が残っている場合があります。`User.normalize_value_for` を使って書き直してください。
+20. **ロールバックされた更新。** ロールバックのあとは、コールバックのないモデルでも、そのトランザクションで保存した変更がすべて保存待ちに戻り、次の `save` が書き込みます。Rails と同じです。以前はレコードがその変更を保存済みとみなしたため、エラーもなく失われていました。行の値に戻したいときは `reload` を呼んでください。
 
 ### 0.6.1 から：リレーションと計算
 
@@ -452,6 +453,9 @@ visible(articles)             # 報告されない
 - **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラム（モデル自身の `to_json` だけが省いているものも含む）があれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
 - **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。
+- **`select(:state).distinct` のレコードは、state ごとに一つになります。** Rails と同じで、`size` もそれを数えます。以前は id も読んでいたので、どの行も一つのレコードでした。このレコードには id がありません。以前の結果には `select(:id, :state)` と書いてください。
+- **`in_batches` と `in_batches.each` は、結合が見つけた回数だけ行を数えます。** Rails と同じです。結合したリレーションでは、区切りの位置が変わります。以前の区切りには `distinct` を付けてください。
+- **テキストや日付のカラムの `average` は例外になります。** `sum` と同じです。以前は 0.0 や、年の平均を返していました。
 
 ### 0.6.1 から：関連付け
 
@@ -557,7 +561,7 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 <!-- list: points -->
 - **Hash の Symbol のキーはそのまま残ります。** `perform_later(user_id: 1)` は、`perform(args)` に `:user_id` というキーの Hash を渡します。以前は `"user_id"` でした。`args[:user_id]` と読むか、`def perform(user_id:)` と書くほうがよいでしょう。String のキーは String のままです。
 - **引数のない `perform_later`** は、`perform(args)` に対しては `ArgumentError` になります。以前は `{}` が渡りました。`def perform` か `def perform(args = {})` と書いてください。
-- **`perform_later`、`perform_at`、`perform_in` はジョブを返します。** 行の id ではありません。id は `job.provider_job_id` です。
+- **`perform_later` はジョブを返します。** 行の id ではありません。id は `job.provider_job_id` です。
 - **`perform_now` は `perform` の戻り値を返します。** `nil` ではありません。渡したオブジェクトはそのまま届きます。
 - **`cybertrain_jobs` の `payload` カラム** は Active Job の JSON です（`{"job_class":"ReportJob","arguments":[...]}`）。前のリリースがキューに入れた行も実行されます。その Hash は、String のキーのまま、1 つの引数になります。`Job.handle` の種類は今までどおりです。
 - ジョブクラスの中では、`arguments`、`provider_job_id`、`executions` と、クラスメソッドの `arguments_of` がフレームワークの名前になりました。
@@ -580,6 +584,22 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 <!-- list: points -->
 - `errors.first`、`map`、`select` もエラーを渡します。`errors.to_a` は `full_messages` と同じ、完全なメッセージの一覧です。
 - `errors.add` は、nil ではなくそのエラーを返します。
+
+### 0.6.1 から：ジョブの再試行、キュー、定期タスク
+
+[ジョブクラス](background-and-operations.md#job-classes)で、キュー、優先度、コールバック、`rescue_from`、ブロック付きの `retry_on`、`config/recurring.yml` が使えるようになり、ポリシーは Rails の規則に従います。次のうち最初の 3 つは `cybertrain check` が見つけます。
+
+<!-- list: points -->
+- **`perform_at` と `perform_in` はなくなりました。** `ReportJob.set(wait_until: time).perform_later(...)` と `ReportJob.set(wait: 1.hour).perform_later(...)` と書きます。
+- **エラーに一致するポリシーのうち、最初ではなく最後のものが使われます。** `retry_on StandardError` は狭い行より上に書いてください。下に書くと、それらのエラーも受け持ちます。
+- **`limits_concurrency` のキーは値かラムダです。** 引数の名前ではなくなりました。`key: "user_id"` は、クラスのすべてのジョブで 1 つのキーになります。`key: ->(args) { args[:user_id] }` と書いてください。アップグレードのときにキューにあるジョブのキーは変わりません。
+- **`retry_on` のないジョブは再試行されません。** 最初のエラーで `failed` になります。`Job.handle` のブロックも同じです。`config/app.rb` に `c.job_max_attempts = 5` と書くと、これまでどおり 5 回試されます。プロセスが死んだジョブは、今までどおりもう一度実行されます。
+- **`perform_now` もポリシーに従います。** `retry_on` が受け持つエラーではジョブがキューに入り、そのエラーが返ります。`discard_on` が受け持つエラーも返ります。`perform_now` を囲む `rescue` と、エラーを期待しているテストを確かめてください。
+- **`retry_on` の `attempts:` は、ジョブのすべての実行を数えます。** どのエラーで終わったかは問いません。
+- **上限なしでキューに入った行**は、後でクラスが上限を宣言しても、どの上限にも数えられません。
+- **`job_kind` はインスタンスのメソッドです**（`WelcomeJob.new.job_kind`）。種類はクラスの名前です。
+- **`cybertrain_jobs` に列が 2 つ増えます。** `queue` と `priority` で、最初に使うときにフレームワークが自分で足します。
+- **Rails にないオプションがあると gen は拒否します。** `config/recurring.yml` の、正確に表せないスケジュールも同じです。Solid Queue のためにこのファイルを残したまま、同じタスクを `config/app.rb` にも書いていたなら、どちらかを消してください。残すと 2 回実行されます。
 
 ### 0.6.1 から：例外、フォームオブジェクト、マイグレーション
 

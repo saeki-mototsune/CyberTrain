@@ -157,7 +157,7 @@ test "retry resets attempts and requeues; discard and delete act only on failed 
   assert_equal "0", job_value(failed, "attempts")
   assert_equal "", job_value(failed, "last_error")
   assert Cybertrain::Cast.int(job_value(failed, "run_at")) >= before, "run_at is now"
-  assert_equal "7", job_value(failed, "concurrency_key")
+  assert_equal "WelcomeJob/7", job_value(failed, "concurrency_key")
   assert_includes client.get("/admin/jobs?admin=1").body, "<p class=\"notice\">Job #{failed} was queued again.</p>"
   # A queued row is left alone by every action.
   client.post("/admin/jobs/#{queued}/discard", { "authenticity_token" => token, "admin" => "1" })
@@ -189,30 +189,15 @@ test "retry resets attempts and requeues; discard and delete act only on failed 
   assert_equal "Job 0 was not retried: it is not failed or discarded.", JobsPage.retry_notice("abc")
 end
 
-test "retry keys a legacy failed row of a keyed kind in the same statement" do
-  clear_jobs
-  now = Time.now.to_i
-  DB.with do |c|
-    c.execute("INSERT INTO cybertrain_jobs (kind, payload, run_at, attempts, last_error, state, created_at, updated_at, concurrency_key) " \
-              "VALUES ('WelcomeJob', '{\"user_id\":3}', ?, 5, 'old', 'failed', ?, ?, '')", Cybertrain::Cast.binds(now, now, now))
-  end
-  rows = DB.with { |c| c.execute("SELECT MAX(id) AS id FROM cybertrain_jobs") }
-  id = Cybertrain::Cast.int(rows[0]["id"])
-  assert JobsPage.retry_job(id)
-  assert_equal "queued", job_value(id, "state")
-  assert_equal "3", job_value(id, "concurrency_key")
-end
-
 test "retry_all and discard_all_failed count the rows" do
   clear_jobs
   a = job_in("failed", 1, "x")
   b = job_in("failed", 2, "x")
   c = job_in("discarded", 3, "x")
   d = job_in("queued", 4, "x")
-  DB.with { |conn| conn.execute("UPDATE cybertrain_jobs SET concurrency_key = '' WHERE id = ?", [b]) }
   assert_equal 2, JobsPage.retry_all
   assert_equal "queued", job_value(a, "state")
-  assert_equal "2", job_value(b, "concurrency_key")
+  assert_equal "queued", job_value(b, "state")
   assert_equal "discarded", job_value(c, "state")
   assert_equal 0, JobsPage.retry_all
   e = job_in("failed", 5, "x")

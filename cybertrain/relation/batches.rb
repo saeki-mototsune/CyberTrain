@@ -97,8 +97,9 @@ module Cybertrain
       terms << "(#{where})" unless where == ""
       clause = cursor.condition__batch(id, binds)
       terms << clause unless clause == ""
-      once = ids ? !@joins.empty? : @distinct || repeats_records__order?
-      sql = +"#{once ? "SELECT DISTINCT" : "SELECT"} #{ids ? id : record_columns_sql}"
+      # A row that a join repeats counts each time, as in Rails.
+      once = @distinct || repeats_records__order?
+      sql = +"#{once ? "SELECT DISTINCT" : "SELECT"} #{ids ? id : record_columns_sql(true)}"
       sql << " FROM " << Relation.quote_ident(@table) << @joins.join("")
       sql << " WHERE " << terms.join(" AND ") unless terms.empty?
       sql << " ORDER BY " << id << cursor.direction__batch
@@ -136,7 +137,10 @@ module Cybertrain
       @offset = 0
       @offset_given = false
       ids = Cast.empty_array
-      rows.each { |row| ids << Cast.int(row["id"]) }
+      rows.each do |row|
+        id = Cast.int(row["id"])
+        ids << id unless ids.size > 0 && ids[ids.size - 1] == id
+      end
       return add_conditions__where({ id: ids }, Cast.empty_array) unless bare
 
       first = Cast.int(ids[0])

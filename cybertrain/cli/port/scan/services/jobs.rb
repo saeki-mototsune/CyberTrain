@@ -1,39 +1,38 @@
 require "cybertrain/cli/port/scan/services/class_bodies"
+require "cybertrain/generator/recurring_emitter"
 
 module Cybertrain
   module CLI
     module Port
       class JobScan < ClassScan
         JOBS = ["app/jobs/**/*.rb", "app/workers/**/*.rb", "app/sidekiq/**/*.rb"].freeze
-        CALLBACKS = %i[before_enqueue after_enqueue around_enqueue before_perform after_perform around_perform
-                       rescue_from after_discard].freeze
+        POLICIES = %i[retry_on discard_on rescue_from].freeze
+        CALLBACKS = %i[before_enqueue after_enqueue around_enqueue before_perform after_perform around_perform].freeze
         MACROS = {
-          queue_as: "jobs.queue", queue_with_priority: "jobs.queue",
-          retry_on: :policy_rule, discard_on: :policy_rule, limits_concurrency: :concurrency_rule,
-          include: :include_rule, prepend: :include_rule,
+          limits_concurrency: :concurrency_rule, include: :include_rule, prepend: :include_rule,
           sidekiq_options: "jobs.other_library", sidekiq_retry_in: "jobs.other_library",
-          "queue_adapter=": "jobs.setting", "enqueue_after_transaction_commit=": "jobs.setting"
-        }.merge(CALLBACKS.to_h { |name| [name, "jobs.callbacks"] }).freeze
+          "queue_adapter=": "jobs.setting"
+        }.merge(POLICIES.to_h { |name| [name, :policy_rule] }, CALLBACKS.to_h { |name| [name, :callback_rule] }).freeze
         INCLUDES = { "ActiveJob::Continuable" => "jobs.continuation", "Sidekiq::Job" => "jobs.other_library",
                      "Sidekiq::Worker" => "jobs.other_library" }.freeze
-        ENQUEUES = { set: :set_rule, perform_all_later: "jobs.perform_all" }.freeze
-        BROAD = %w[StandardError Exception].freeze
+        # The options gen reads (Gen::JobDeclarations).
+        OPTIONS = { retry_on: %w[wait attempts queue priority jitter report], discard_on: %w[report],
+                    rescue_from: %w[with], limits_concurrency: %w[to key group duration on_conflict] }.freeze
+        # Gen::JobScan::CORE_ERRORS.
+        CORE_ERRORS = %w[Exception NotImplementedError StandardError ArgumentError EncodingError EOFError
+                         FloatDomainError FrozenError IndexError IOError KeyError NameError NoMethodError RangeError
+                         RegexpError RuntimeError StopIteration ThreadError TypeError ZeroDivisionError].freeze
 
         private
 
         def scan
-          @subclasses = 0
-          each_class(*JOBS) do |path, body|
-            @subclasses += 1 unless body.superclass == "ActiveJob::Base" && body.name == "ApplicationJob"
-            scan_job(path, body)
-          end
-          scan_files(ENQUEUES, "app/**/*.rb", "lib/**/*.rb")
+          each_class(*JOBS) { |path, body| scan_job(path, body) }
           @source.guard("config/recurring.yml") { scan_recurring }
         end
 
         def scan_job(path, body)
           scan_calls(path, body.macros, MACROS)
-          scan_policy_order(path, body.macros)
+          body.macros.each { |call| scan_errors(path, call) if POLICIES.include?(call.name) }
           scan_perform(path, body)
         end
 
@@ -50,64 +49,68 @@ module Cybertrain
           named && list.block.nil? && list.posts.empty? && list.requireds.all?(Prism::RequiredParameterNode)
         end
 
-        # The rule reads the first line that matches, where Rails reads the last.
-        def scan_policy_order(path, macros)
-          policies = macros.select { |call| %i[retry_on discard_on].include?(call.name) }
-          broad = policies[0...-1].to_a.find { |call| Ast.positional(call).any? { |arg| BROAD.include?(arg.slice) } }
-          hit("jobs.policy_order", path, broad) if broad
+        # The classes of a policy that no file here defines, unless CyberTrain
+        # has them: those of a gem, and of Ruby's own network library.
+        def scan_errors(path, call)
+          foreign = Ast.positional(call).select { |arg| constant?(arg) && !known_error?(arg.slice.delete_prefix("::")) }
+          hit("jobs.error_class", path, call, foreign.map(&:slice).join(", ")) unless foreign.empty?
+        end
+
+        def known_error?(name)
+          return true if CORE_ERRORS.include?(name) || name.match?(/\A(?:Cybertrain|ActiveJob|ActiveRecord)::/)
+
+          last = name.split("::").last
+          @source.files("app/**/*.rb", "lib/**/*.rb").any? do |path|
+            @source.text(path).match?(/^\s*(?:class\s+(?:\w+::)*#{last}\b|#{last}\s*=)/)
+          end
         end
 
         def policy_rule(call)
-          classes = Ast.positional(call)
-          options = Ast.keywords(call)
-          plain = classes.size == 1 && call.block.nil? && call.location.start_line == call.location.end_line &&
-                  options.all? { |name, value| policy_option?(call.name, name, value) }
-          "jobs.retry_options" unless plain
+          plain = Ast.positional(call).all? { |arg| constant?(arg) } && options_known?(call)
+          "jobs.retry_options" unless plain && Ast.literal(Ast.keywords(call)["wait"]) != "exponentially_longer"
         end
 
-        def policy_option?(macro, name, value)
-          return false if macro == :discard_on
+        def concurrency_rule(call) = ("jobs.concurrency" unless options_known?(call))
 
-          case name
-          when "wait" then value.is_a?(Prism::IntegerNode) || Ast.literal(value) == "polynomially_longer"
-          when "attempts" then value.is_a?(Prism::IntegerNode)
-          end
-        end
+        def options_known?(call) = (Ast.keywords(call).keys - OPTIONS.fetch(call.name)).empty?
 
-        def concurrency_rule(call)
+        def callback_rule(call)
+          named = Ast.positional(call).all?(Prism::SymbolNode)
           plain = Ast.keywords(call).all? do |name, value|
-            (name == "to" && value.is_a?(Prism::IntegerNode)) || (name == "key" && value.is_a?(Prism::StringNode))
+            %w[if unless].include?(name) && (value.is_a?(Prism::ArrayNode) ? value.elements : [value]).all? do |part|
+              part.is_a?(Prism::SymbolNode) || part.is_a?(Prism::LambdaNode)
+            end
           end
-          "jobs.concurrency" unless plain
+          "jobs.callbacks" unless named && plain
         end
 
         def include_rule(call)
           Ast.positional(call).filter_map { |arg| INCLUDES[arg.slice.delete_prefix("::")] }.first
         end
 
-        def set_rule(call) = ("jobs.set" if constant?(call.receiver) && call.receiver.slice.end_with?("Job"))
-
         def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
 
-        # config/recurring.yml, as text: ERB and any YAML may be in it. The
-        # tasks of `production` are read where it names them.
+        # What gen refuses in config/recurring.yml, with its reason: each line
+        # with ERB, or the first line that it cannot read, or each such task.
         def scan_recurring
-          path = "config/recurring.yml"
+          path = Gen::RecurringFile::PATH
           return unless @source.exist?(path)
 
-          lines = @source.text(path).lines.each_with_index.reject { |line, _| line.match?(/\A\s*(#|$)/) }
-          start = lines.index { |line, _| line.match?(/\Aproduction:\s*(&\w+\s*)?$/) }
-          lines = lines[start + 1..].take_while { |line, _| !line.match?(/\A\w/) } if start
-          lines.each do |line, index|
-            work = line[/\A\s+(?:class|command):\s*(.+?)\s*$/, 1] or next
-            hit(recurring_rule(work), path, index + 1, work.delete_prefix("\"").delete_suffix("\"")[0, 90])
+          text = @source.text(path)
+          erb = text.lines.each_with_index.select { |line, _| line.include?("<%") && !line.match?(/\A\s*#/) }
+          return erb.each { |line, index| hit("jobs.recurring", path, index + 1, line.strip[0, 90]) } if erb.any?
+
+          refused(path) { Gen::RecurringFile.tasks_of(text) }.to_a.uniq(&:task_line).each do |task|
+            refused(path) { Gen::RecurringEmitter.task_source(task, "  ") }
           end
         end
 
-        def recurring_rule(work)
-          return "jobs.recurring" unless work.include?("SolidQueue::")
-
-          @subclasses.zero? ? "jobs.cleanup_unused" : "jobs.cleanup"
+        def refused(path)
+          yield
+        rescue ArgumentError => e
+          line, why = e.message.delete_prefix("#{path}:").split(": ", 2)
+          hit("jobs.recurring", path, line.to_i, why.to_s[0, 90])
+          nil
         end
       end
     end

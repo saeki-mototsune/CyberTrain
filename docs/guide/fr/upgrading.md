@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
+source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
 ---
 # Mise à jour
 
@@ -451,6 +451,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
 18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
 19. **`normalizes` dans les écritures en masse.** `insert_all`, `upsert_all`, `insert` et `upsert` stockent maintenant les valeurs normalisées, comme `save`&nbsp;; elles les stockaient telles quelles. Les lignes écrites auparavant peuvent garder une valeur que `where` ne trouve pas&nbsp;: réécrivez-les avec `User.normalize_value_for`.
+20. **Une mise à jour annulée.** Après un rollback, toute modification que la transaction avait sauvegardée est de nouveau en attente, même dans un modèle sans callbacks, et le `save` suivant l’écrit, comme dans Rails. L’enregistrement tenait ces modifications pour sauvegardées&nbsp;: elles étaient perdues sans erreur. Si l’enregistrement doit garder ce que contient la ligne, appelez `reload`.
 
 ### Depuis 0.6.1&nbsp;: relations et calculs
 
@@ -489,6 +490,9 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée, y compris celle que seul le `to_json` du modèle omet ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
+- **`select(:state).distinct` donne un enregistrement par état**, comme dans Rails, et `size` les compte. Chaque ligne était un enregistrement, puisque chacune venait avec son id. Ces enregistrements n’ont plus d’id&nbsp;: écrivez `select(:id, :state)` pour retrouver les anciens.
+- **`in_batches` et `in_batches.each` comptent une ligne autant de fois qu’une jointure la trouve**, comme dans Rails&nbsp;: les lots d’une relation jointe sont donc coupés ailleurs. Ajoutez `distinct` pour retrouver les anciens.
+- **`average` d’une colonne de textes ou de dates lève une erreur**, comme `sum`. Il renvoyait 0.0, ou la moyenne des années.
 
 ### Depuis 0.6.1&nbsp;: associations
 
@@ -690,8 +694,8 @@ compris, comme dans Rails ([Les classes de job](background-and-operations.md#job
   écrivez `def perform(user_id:)`. Les clés String restent des String.
 - **`perform_later` sans argument** lève `ArgumentError` pour un `perform(args)`, qui recevait
   `{}`. Écrivez `def perform`, ou `def perform(args = {})`.
-- **`perform_later`, `perform_at` et `perform_in` renvoient le job**, et non l’id de sa
-  ligne&nbsp;: c’est `job.provider_job_id`.
+- **`perform_later` renvoie le job**, et non l’id de sa ligne&nbsp;: c’est
+  `job.provider_job_id`.
 - **`perform_now` renvoie ce que renvoie `perform`**, et non `nil`, et lui donne les objets
   eux-mêmes.
 - **La colonne `payload` de `cybertrain_jobs`** contient le JSON d’Active Job
@@ -719,6 +723,44 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 <!-- list: points -->
 - `errors.first`, `map` et `select` donnent aussi des erreurs. `errors.to_a` est la liste des messages complets, comme `full_messages`.
 - `errors.add` renvoie l’erreur, et non nil.
+
+### Depuis 0.6.1&nbsp;: nouvelles tentatives, files et tâches récurrentes des jobs
+
+Les files, les priorités, les callbacks, `rescue_from`, `retry_on` avec un bloc et
+`config/recurring.yml` fonctionnent dans les
+[classes de job](background-and-operations.md#job-classes), et les politiques suivent les
+règles de Rails. `cybertrain check` trouve les trois premiers points&nbsp;:
+
+<!-- list: points -->
+- **`perform_at` et `perform_in` ont disparu.** Écrivez
+  `ReportJob.set(wait_until: time).perform_later(...)` et
+  `ReportJob.set(wait: 1.hour).perform_later(...)`.
+- **La dernière politique qui reconnaît une erreur est utilisée**, et non la première.
+  Placez `retry_on StandardError` au-dessus des lignes plus étroites&nbsp;: en dessous,
+  elle prend leurs erreurs.
+- **La clé de `limits_concurrency` est une valeur ou une lambda**, et non plus le nom d’un
+  argument. `key: "user_id"` est désormais une seule clé pour tous les jobs de la classe.
+  Écrivez `key: ->(args) { args[:user_id] }`. Les jobs en file au moment de la mise à
+  niveau gardent leur clé.
+- **Un job sans `retry_on` n’est pas réessayé**&nbsp;: il passe à `failed` à sa première
+  erreur, et celui d’un bloc `Job.handle` aussi. `c.job_max_attempts = 5` dans
+  `config/app.rb` les fait essayer cinq fois comme avant. Un job dont le processus est mort
+  est toujours exécuté de nouveau.
+- **`perform_now` suit les politiques**&nbsp;: une erreur que prend un `retry_on` met le job
+  en file et est renvoyée, et une erreur que prend un `discard_on` est renvoyée. Cherchez
+  un `rescue` autour d’un `perform_now`, et un test qui attend l’erreur.
+- **Le `attempts:` d’un `retry_on` compte chaque exécution du job**, quelle que soit
+  l’erreur qui l’a terminée.
+- **Les lignes mises en file sans limite**, avant qu’une classe en déclare une, ne comptent
+  dans aucune.
+- **`job_kind` est une méthode de l’instance**, `WelcomeJob.new.job_kind`&nbsp;; un kind est
+  le nom de la classe.
+- **`cybertrain_jobs` a deux colonnes de plus**, `queue` et `priority`, que le framework
+  ajoute lui-même à la première utilisation.
+- **gen refuse une option que Rails n’a pas** dans ces déclarations, et dans
+  `config/recurring.yml` un horaire qu’il ne peut pas dire exactement. Si vous aviez gardé
+  ce fichier pour Solid Queue alors que ses tâches étaient aussi dans `config/app.rb`,
+  retirez l’un des deux, sinon elles s’exécutent deux fois.
 
 ### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
 

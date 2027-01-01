@@ -46,6 +46,7 @@ end
 test "jobs" do
   assert_marks(
     "app/models/room.rb" => "class Room < ApplicationRecord\n  def later = DigestJob.perform_later(id)\nend\n",
+    "app/models/paid.rb" => "module Paid\n  class Refused < StandardError; end\n  Late = Class.new(Refused)\nend\n",
     "app/models/import.rb" => <<~RUBY,
       class Import < ApplicationRecord
         def start
@@ -55,27 +56,36 @@ test "jobs" do
           perform_later(id)
           settings.set(:a, 1)
           DigestJob
-            .set(wait: 5.minutes) #! jobs.set
+            .set(wait: 5.minutes)
             .perform_later("id" => id)
-          ActiveJob.perform_all_later(jobs) #! jobs.perform_all
+          ActiveJob.perform_all_later(jobs)
         end
       end
     RUBY
     "app/jobs/application_job.rb" => <<~RUBY,
       class ApplicationJob < ActiveJob::Base
-        self.enqueue_after_transaction_commit = true #! jobs.setting
+        self.enqueue_after_transaction_commit = true
+        self.queue_adapter = :async #! jobs.setting
       end
     RUBY
     "app/jobs/digest_job.rb" => <<~RUBY,
       class DigestJob < ApplicationJob
-        queue_as :low #! jobs.queue
+        queue_as :low
         discard_on ActiveJob::DeserializationError
-        retry_on Timeout::Error, wait: 5, attempts: 3
+        retry_on Timeout::Error, wait: 5, attempts: 3 #! jobs.error_class
         retry_on IOError, wait: :polynomially_longer
-        retry_on EOFError, wait: 5.minutes #! jobs.retry_options
-        discard_on ArgumentError, KeyError #! jobs.retry_options
+        retry_on EOFError, wait: 5.minutes
+        retry_on(Paid::Refused, Paid::Late) { |job, error| job.give_up(error) }
+        retry_on(*NET_ERRORS) #! jobs.retry_options
+        retry_on IOError, wait: :exponentially_longer #! jobs.retry_options
+        retry_on Net::OpenTimeout, Faraday::Error, EOFError #! jobs.error_class
+        discard_on ArgumentError, KeyError
+        rescue_from Paid::Refused, with: :refused
         limits_concurrency to: 1, key: "room_id"
-        before_perform :load #! jobs.callbacks
+        before_perform :load, if: -> { ready? }
+        around_perform { |_job, block| block.call }
+        after_perform Notifier.new #! jobs.callbacks
+        before_enqueue :load, if: READY #! jobs.callbacks
 
         def perform(room, at: nil)
         end
@@ -87,9 +97,10 @@ test "jobs" do
     "app/jobs/sync_job.rb" => <<~RUBY,
       class SyncJob < ApplicationJob
         include ActiveJob::Continuable #! jobs.continuation
-        retry_on StandardError, attempts: 2 #! jobs.policy_order
+        retry_on StandardError, attempts: 2
         discard_on IOError
-        limits_concurrency to: 1, key: ->(room) { room.id } #! jobs.concurrency
+        limits_concurrency to: 1, key: ->(room) { room.id }
+        limits_concurrency to: 1, queue: "a" #! jobs.concurrency
 
         def perform(*) #! jobs.perform
         end
@@ -102,13 +113,16 @@ test "jobs" do
     "config/recurring.yml" => <<~YAML
       production:
         clean:
-          command: "SolidQueue::Job.clear_finished_in_batches" #! jobs.cleanup
+          command: "SolidQueue::Job.clear_finished_in_batches"
           schedule: every hour
         digest:
-          class: DigestJob #! jobs.recurring
+          class: DigestJob
           schedule: every day at 4am
+        odd: #! jobs.recurring
+          class: DigestJob
+          schedule: every 90 minutes
       development:
-        digest:
+        digest: #! jobs.recurring
           class: DigestJob
     YAML
   )
@@ -123,7 +137,7 @@ test "a base job or mailer that nothing inherits is one to delete" do
         layout "mailer"
       end
     RUBY
-    "config/recurring.yml" => "production:\n  clean:\n    command: \"SolidQueue::Job.clear_finished_in_batches\" #! jobs.cleanup_unused\n"
+    "config/recurring.yml" => "a:\n  class: <%= NAME %> #! jobs.recurring\n"
   )
 end
 

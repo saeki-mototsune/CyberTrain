@@ -56,7 +56,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | --- | --- | --- | --- |
 | `ApplicationMailer` (no subclass) | app/mailers/application_mailer.rb:1 | delete it, or `Cybertrain::Mailer::Base` | S |
 | `filter_parameters` | config/initializers/filter_parameter_logging.rb:6 | add the names as Strings in config/app.rb. **Silent**: `email`, `otp`, `cvv` and others would reach the log | S |
-| Solid Queue clean-up in config/recurring.yml | config/recurring.yml:14 | delete: there is no job | S |
 | `assert_difference("Article.count")` ×2 | test/controllers/articles_controller_test.rb:19, 42 | `assert_difference(-> { Article.count })` | S |
 | `parallelize` | test/test_helper.rb:8 | use the generated file | S |
 
@@ -77,11 +76,11 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-22 edits in 16 files: 17 S, 5 M, 0 L.
+21 edits in 15 files: 16 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 15 | 13 | 5 | 10 | 0 | 0 | 0 |  |
+| 1 | shared | 14 | 12 | 5 | 9 | 0 | 0 | 0 |  |
 | 2 | articles | 15 | 9 | 9 | 6 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.

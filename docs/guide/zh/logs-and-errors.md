@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用写入日志的内容（级别、JSON 行、请求 ID、标签），以及异常如何送达订阅者和错误收集服务。"
-source_sha256: 12a4af59d5c10c7b2523acb4b01cd39d0dea473d2be56681ae181954d80c5bc0
+source_sha256: 15db0e17c91c9c81bebee08b16f6652c61231125c104d2c45b321a21f82836f1
 ---
 # 日志与错误报告
 
@@ -145,7 +145,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 **不用你写一行就会报告的：**
 
 - 以 500 结束的请求，只报告一次（如果之后返回错误页面时又抛出新的异常，比如 `public/500.html` 无法读取，那个异常也会被报告：两个报告，各自都是真实的失败）：`Cybertrain::ClientError.status_for` 映射为 500 或以上的异常。从不报告 4xx（错误的参数、CSRF 失败、404），也从不报告 `rescue_from` 处理过的异常。
-- 作业的失败尝试（`where` 是它的类或种类；上下文中有 `job.attempt` 和 `job.max_attempts`），无论是默认策略、`retry_on` 还是 `discard_on`。在作业中，去重的键也包含作业的 ID（[投递](#error-reporting)，见下文）：同一种类的两个作业以相同方式失败是两个报告；一个作业的某次尝试如果以它自己一分钟内已报告的尝试的类和消息失败，会被记录但不会再次报告（默认策略下第一次重试要等一分钟，所以每次尝试都会报告；`retry_on ..., wait: 30` 时，已报告的尝试 30 秒后的那次尝试不会报告）。丢弃报告一次。`job.max_attempts` 在默认策略下是 `job_max_attempts`，在 `retry_on` 下是策略的 `attempts:`，在 `discard_on` 下是结束时的尝试次数。失败的 `deliver_later` 邮件属于 `cybertrain mail` 作业。从作业线程的循环中逃出的异常，或那里的数据库错误，`where` 为 `job thread`。
+- 作业的失败尝试（`where` 是它的类或种类；上下文中有 `job.attempt` 和 `job.max_attempts`），无论有 `retry_on`、`discard_on` 还是没有策略。在作业中，去重的键也包含作业的 ID（[投递](#error-reporting)，见下文）：同一种类的两个作业以相同方式失败是两个报告；一个作业的某次尝试如果以它自己一分钟内已报告的尝试的类和消息失败，会被记录但不会再次报告（`retry_on ..., wait: 30` 时，已报告的尝试 30 秒后的那次尝试不会报告）。丢弃报告一次。`job.max_attempts` 在 `retry_on` 下是策略的 `attempts:`，在 `discard_on` 下是结束时的尝试次数，没有策略时是 `job_max_attempts`。由作业的 `rescue_from` 处理的错误不会报告。失败的 `deliver_later` 邮件属于 `cybertrain mail` 作业。从作业线程的循环中逃出的异常，或那里的数据库错误，`where` 为 `job thread`。
 - 块抛出异常的定时任务，或五年内没有下一次运行的 `cron` 任务（`schedule:<name>`）。
 - 抛出异常的数据订阅的 `on_open`、`on_message` 或 `on_tick`、死掉的数据订阅线程，以及放弃某个数据订阅的监督线程（`Cybertrain::Background::FeedFailed`，一个背后没有类的名字，消息为 `feed <name> restarted <n> times in <w> s; exiting`），都是 `feed:<name>`。
 

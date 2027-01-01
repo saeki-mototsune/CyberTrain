@@ -227,6 +227,7 @@ test "every rule has a family, a name of its own and a severity" do
                   route-unloaded-class route-encoded-pattern
                   route-missing-action callback-undefined-method callback-declared-again callback-after-order
                   csrf-unprotected-session request-format-symbol session-value-text truncate-bytes-omission errors-each-pair
+                  job-old-call job-hidden-policy job-constant-key
                   render-refused-option redirect-other-host answered-twice json-empty-only answer-is-true model-undefined-method
                   integer-never-blank model-unknown-column
                   query-unsupported query-request-sql association-keeps-rows query-ambiguous-column relation-result-unused

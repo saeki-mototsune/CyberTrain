@@ -6,17 +6,17 @@ require "cybertrain/test/client"
 require "cybertrain/test/http_receiver"
 require "cybertrain/mailer"
 # The gen fixture's job classes and its checked-in gen/jobs.rb, in the order
-# gen/app.rb loads them (as test/gen_jobs_compiles.rb does): perform_in is
-# the emitter's own code.
+# gen/app.rb loads them (as test/gen_jobs_compiles.rb does): set is the
+# emitter's own code.
 require_relative "fixtures/gen_app/app/jobs/admin/report_job"
 require_relative "fixtures/gen_app/app/jobs/digest_job"
-require_relative "fixtures/gen_app/app/jobs/welcome_job"
+require_relative "fixtures/gen_app/gen/lifted/jobs/welcome_job"
 require_relative "fixtures/gen_app/gen/jobs"
 
 # docs/design.md D81: the framework's times follow
 # Cybertrain::Clock, so travel_to / travel / freeze_time move them all: a
 # model's timestamps, a cache entry's expiry, a job's run_at and the
-# emitted perform_in, a rate-limit window (memory store, through a
+# emitted set(wait:), a rate-limit window (memory store, through a
 # controller), a session's stamped absolute lifetime, a signed token's
 # expiry. Waits stay on the monotonic clock, so an HTTP receiver wait ends
 # under freeze_time. (The idle limit lives in the generated Authentication
@@ -164,10 +164,10 @@ test "a cache entry expires after travel" do
   assert_nil Cybertrain::Cache.read("k")
 end
 
-test "a job's run_at and perform_in follow the clock" do
+test "a job's run_at and set(wait:) follow the clock" do
   travel_to(Time.at(1_000_000)) do
     assert_equal 1_000_000, run_at_of(Cybertrain::Job.enqueue("noop", "{}"))
-    assert_equal 1_000_060, run_at_of(DigestJob.perform_in(60, {}).provider_job_id)
+    assert_equal 1_000_060, run_at_of(DigestJob.set(wait: 60).perform_later({}).provider_job_id)
   end
 end
 

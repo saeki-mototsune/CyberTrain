@@ -226,6 +226,7 @@ module Cybertrain
                              "then: leave distinct out for every row, or write average_sql(\"DISTINCT ...\") for each " \
                              "value once"
       end
+      column__calc("average", column).check__calc("average")
       Cast.float_or_nil(aggregate_cell("average", "AVG", column))
     end
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 992240e655e559f4a1afcef7967f9fcd8b927e290978dfe63062cac4f8e23322
+source_sha256: 8e18420c9ecf0cb2611eefbafbb69cbcd03adea943057727c2676f0f15dc41f2
 ---
 # 工作原理
 
@@ -19,7 +19,8 @@ source_sha256: 992240e655e559f4a1afcef7967f9fcd8b927e290978dfe63062cac4f8e23322
 - `gen/concerns.rb` 和 `gen/concerns/**`：插入到每个包含类中的 concern 的 `included` 块，以及清空了这些块的 concern 模块（[Concern](requests.md#concerns-and-helper_method)）；
 - `gen/helpers.rb`：把模板中的调用分派到应用的辅助方法模块（[应用的辅助方法](template-language.md#application-helpers)）；
 - `gen/components.rb`：每个组件的 `view_assigns` 和方法表，以及从组件名到其类的表（[组件](template-language.md#components)）；
-- `gen/jobs.rb`：每个作业类的 `perform_later` 和重试分支；
+- `gen/jobs.rb`：每个作业类的 `perform_later`、策略和回调；
+- `gen/recurring.rb`：存在 `config/recurring.yml` 时，其中的任务；
 - `gen/mailers.rb`：每个邮件类的动作（作为类方法）、`with(params)` 和 `view_assigns`（[邮件类](external-services.md#mailer-classes)）；
 - `gen/console.rb`：控制台可以按名称引用的模型（[控制台](background-and-operations.md#the-console)）；
 - `gen/assets.rb`：带摘要的资源路径和 import map（[资源](assets.md)），带摘要的文件放在 `public/assets/` 中；
@@ -45,7 +46,8 @@ gen 把应用的文件当作文本读取，从不运行它们。它在每个文�
 | `app/models/current.rb` | `attribute` | 能 |
 | `app/helpers/**/*.rb` | 公开的 `def` 及其参数 | 参数列表能 |
 | `app/components/**/*.rb` | 类定义行（直接继承 `Cybertrain::Component` 或 `ApplicationComponent`）、公开的 `def`、`initialize` 的关键字和 `@x =` | 参数列表能 |
-| `app/jobs/**/*.rb` | `retry_on`、`discard_on`、`limits_concurrency` | 不能 |
+| `app/jobs/**/*.rb`、`app/jobs/concerns` | `perform` 的参数、`queue_as`、`queue_with_priority`、`retry_on`、`discard_on`、`rescue_from`、`limits_concurrency`、回调、concern 的 `include` | 能 |
+| `config/recurring.yml` | [周期性任务](background-and-operations.md#configrecurringyml) | 作为 YAML |
 | `app/mailers/**/*.rb` | `default from:`、`layout`、公开的 `def` 和 `@x =` | 不能 |
 | `app/mailboxes/**/*.rb`（使用软件包 [cybertrain-mailbox](external-services.md#receiving-e-mail) 时） | 顶层类中缩进两个空格的 `routing`、`before_processing`、`after_processing` | 不能 |
 
@@ -329,7 +331,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；`Net::HTTP` 也能编译，但不限制整个请求的时间 |
 | Action Mailer（`deliver_later`、邮件程序类、视图） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` 通过 SMTP 发送纯文本，或带有从局部模板渲染的 HTML 部分（`Views.render_mail`）的 `multipart/alternative`（STARTTLS、隐式 TLS，或明文，明文不会向非环回地址发送凭据；AUTH PLAIN；每次等待都有上限）；`Mailer.deliver_later` 从一个内置作业发送；邮件程序类（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、视图 `user_mailer/welcome.html.erb` 和 `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）通过 `gen/mailers.rb` 工作，动作在被调用时运行并渲染，而不是在作业中；方法返回 `Cybertrain::MailMessage` 的模块同样可用，生成的 `PasswordsMailer` 就是如此；有附件和内嵌附件（`multipart/mixed`、`multipart/related`）；支持 `cc:`、`bcc:`、`reply_to:`、显示名称、拦截器和预览（参见[邮件程序类](external-services.md#mailer-classes)和[Cc、Bcc、显示名称、拦截器与预览](external-services.md#cc-bcc-display-names-interceptors-and-previews)） |
 | Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base`，支持 Regexp、String 和 `all:` 路由，mailbox 有 `process`、`before_processing` / `after_processing` 和 `bounce_with`，使用 Rails 的 relay ingress 和表；没有 lambda 路由、各服务的 ingress 和 incineration；来自软件包 cybertrain-mailbox（[接收电子邮件](external-services.md#receiving-e-mail)） |
-| Active Job、`perform_later`、`solid_queue`、周期性任务、Mission Control | `app/jobs` 中的作业类（`class ReportJob < ApplicationJob`，`perform` 带有自己的参数，包括记录，`perform_later`、`retry_on`、`discard_on`、带键的 `limits_concurrency`），`Job.handle(kind)` 作为简短形式；带时区和保存在数据库中的时间表的 `Scheduler.every` 与 `Scheduler.cron`；作业页面（路由中的 `jobs_page`）和 `./<app> jobs`；每个进程 `job_threads` 个线程，在服务器或 `./<app> worker` 进程中运行，至少投递一次（[后台任务](background-and-operations.md#background-work)） |
+| Active Job、`perform_later`、`solid_queue`、周期性任务、Mission Control | `app/jobs` 中的作业类（`class ReportJob < ApplicationJob`，`perform` 带有自己的参数，包括记录，`perform_later`、`set`、队列和优先级、回调、`retry_on`、`discard_on`、`rescue_from`、`limits_concurrency`），`Job.handle(kind)` 作为简短形式；`config/recurring.yml`，以及带时区和保存在数据库中的时间表的 `Scheduler.every` 与 `Scheduler.cron`；作业页面（路由中的 `jobs_page`）和 `./<app> jobs`；每个进程 `job_threads` 个线程，在服务器或 `./<app> worker` 进程中运行，至少投递一次（[后台任务](background-and-operations.md#background-work)） |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | 应用数据库中的 `Cybertrain::Cache.fetch`，选项相同；值是 String，其他类型用 `fetch_hash`、`fetch_array` 和 `fetch_int`；没有内存或 Redis 存储（[缓存存储](background-and-operations.md#the-cache-store)） |
 | ActionCable 客户端、faye-websocket、websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` 在服务器运行期间保持订阅连接（重连、ping、静默检测）；`WebSocket::Client` 用于单个同步连接；仅限出站（[订阅 WebSocket 数据流](external-services.md#consuming-websocket-feeds)） |
 | `Time.zone = "Asia/Tokyo"`、`time.in_time_zone`、ActiveSupport 自带的时区数据 | `Cybertrain::TimeZone.find("Asia/Tokyo")` 读取系统的 TZif 文件（`/usr/share/zoneinfo`，或 `TZDIR`），并转换 Integer 类型的纪元秒数（`utc_offset_at`、`utc_to_local`、`local_to_utc`）；`c.time_zone` 为整个应用设置 `Time.zone`，`in_time_zone` 返回带墙上时间字段及其边界（`beginning_of_day` 等）的小值对象，Time 仍是 UTC 瞬间（没有 TimeWithZone，`time.hour` 是 UTC）（[时区](configuration.md#time-zones)） |

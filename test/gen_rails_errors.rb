@@ -130,7 +130,8 @@ test "a job's retry_on and discard_on take the names; the handler names CyberTra
   base = "class ApplicationJob < Cybertrain::Job::Base\nend\n"
   with_app({ "app/jobs/application_job.rb" => base, "app/jobs/sync_job.rb" => job }) do |dir|
     infos = Gen::JobScan.scan_dir("#{dir}/app/jobs")
-    assert_equal ["Cybertrain::DB::Deadlock", "Cybertrain::RecordNotFound"], infos[1].policies.map { |p| p.exception_class }
+    assert_equal [["Cybertrain::DB::Deadlock"], ["Cybertrain::RecordNotFound"]],
+                 infos[1].job_body.policies.map { |policy| policy.policy_errors }
     assert_equal RECORD, Gen::Manifest.framework_specs(dir)
   end
   message = ""

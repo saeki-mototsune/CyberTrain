@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: e0b6cdc26e4ea3179236e7c08389d55fe2aae1424da00788392babbc65157d37
+source_sha256: b83ad52e462a0859bd0dee677118350789d9b7c9403918a45a338391dfcdb941
 ---
 # アプリをテストする
 
@@ -437,7 +437,7 @@ class NotifyCommentJobTest < ActiveSupport::TestCase
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
+    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
     assert_equal 1, performed
   end
 end
@@ -447,7 +447,7 @@ end
 - `assert_enqueued_with(kind, [comment, 7])` は、その種類のジョブで、引数がちょうどこのとおりのものがキューにあることを求めます。Hash を渡した `assert_enqueued_with(kind, user_id: 7)` は、キーワードか、最後の引数の Hash が、指定したキーをすべて同じ値で持つものを求めます。
 - `perform_enqueued_jobs { }` は Rails のインラインの形で、ブロックを実行し、そのあとブロックの間にキューに入ったジョブと、それらがキューに入れたジョブを、`run_at` にかかわらずすべて実行し、実行した数を返します。例外を出したジョブはそのクラスとエラーでテストを失敗させ、再試行されません。アプリケーションが破棄したジョブ（`discard_on`）は実行済みと数えます。
 - ブロックのない `perform_enqueued_jobs(now = Time.current)` は、`now` の時点で期限の来たジョブを 1 つずつ、なくなるまで実行します。あとに予定された再試行はキューに残ります：その時刻を過ぎるまで `travel` するか、もっと遅い `now` を渡してください。どちらの形も、10,000 件のジョブのあとテストを失敗させます（自分自身を再びキューに入れるジョブ）。
-- `clear_enqueued_jobs` はキューにあるジョブを削除します。`WelcomeJob.perform_now(args)` はジョブを 1 つ直接実行し、例外はテストまで届きます。
+- `clear_enqueued_jobs` はキューにあるジョブを削除します。`WelcomeJob.perform_now(args)` はジョブを 1 つ直接実行し、ジョブのどのポリシーも受け持たない例外はテストまで届きます。
 - 定期タスクは `Cybertrain::Scheduler.run_due(Time.current.to_i)` （エポック秒） で 1 回ずつ実行します。
 
 ## 外向きの呼び出しをテストする

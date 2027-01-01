@@ -81,17 +81,18 @@ module Cybertrain
         nil
       end
 
-      # {Job.work_one}: claims the oldest job due at `now`, runs it and has
+      # {Job.work_one}: claims the next job due at `now`, runs it and has
       # its outcome written. True when a job was claimed.
-      def self.work_one(now)
-        work_one_under(now, NO_TICKET)
+      def self.work_one(now, queues)
+        work_one_under(now, NO_TICKET, queues)
       end
 
       # work_one for a caller whose claim can be withdrawn while it waits
       # for the write lock: `ticket` is what {Job.claim_open?} is asked
-      # about under that lock (a job thread passes its pool's generation).
-      def self.work_one_under(now, ticket)
-        run = Store.claim(now, Job.process_label, ticket)
+      # about under that lock (a job thread passes its pool's generation),
+      # `queues` those it takes jobs of.
+      def self.work_one_under(now, ticket, queues)
+        run = Store.claim(now, Job.process_label, ticket, queues)
         return false if run.run_id < 0
 
         finish_in_flight(run)
@@ -178,7 +179,7 @@ module Cybertrain
       def self.work_due(now, limit)
         count = 0
         while count < limit
-          break unless work_one(now)
+          break unless work_one(now, Store::EVERY_QUEUE)
           count += 1
         end
         count
@@ -238,7 +239,7 @@ module Cybertrain
         if RetryPolicy.exhausted?(attempts, attempts_limit)
           return OUTCOME_STALE unless settle(run, "failed", now, message)
 
-          Cybertrain.logger.error("job #{id} (#{kind}) failed after #{attempts} attempts: #{message}")
+          Cybertrain.logger.error("job #{id} (#{kind}) failed after #{attempts} attempt#{"s" if attempts != 1}: #{message}")
           return OUTCOME_FAILED
         end
         return OUTCOME_STALE unless settle(run, "queued", now + wait, message)
@@ -312,6 +313,23 @@ module Cybertrain
         message = RetryPolicy.error_text(error.class.name, error.message)
         run.run_outcome_written!
         settle_failure(run, message, wait, attempts_limit)
+      end
+
+      # {Job::Base#enqueue} of a job that runs: its row is queued again, due
+      # at `run_at`, under the queue and the priority the job has now. False
+      # when another claim has the row.
+      def self.requeue(run, run_at, queue, priority, message)
+        Store.move(run.run_id, run.run_claimed_by, run.run_attempts, queue, priority)
+        run.run_outcome_written!
+        settle(run, "queued", run_at, message)
+      end
+
+      # Reports an attempt that a `retry_on` tries again, `job.max_attempts`
+      # the policy's `attempts:`.
+      def self.report_attempt(kind, error, attempts_limit)
+        limit = { "job.max_attempts" => attempts_limit.to_s }
+        Cybertrain.error.report_unhandled(error, kind, limit)
+        nil
       end
 
       # {Job.discard}: the row becomes `discarded`, written once and marked

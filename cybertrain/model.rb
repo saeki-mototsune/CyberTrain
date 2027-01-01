@@ -1005,7 +1005,7 @@ module Cybertrain
       begin
         Model.end_records__transaction(undone.log_records, undone.log_befores, false)
       ensure
-        log.undo_plain(serial)
+        log.undo_since(serial)
       end
     end
 
@@ -1029,7 +1029,7 @@ module Cybertrain
       begin
         Model.end_records__transaction(log.log_records, Array.new(log.log_records.size) { "" }, committed)
       ensure
-        log.undo_plain(0) unless committed
+        log.undo_since(0) unless committed
       end
     end
 
@@ -1399,6 +1399,7 @@ module Cybertrain
       @action__transaction = ""
       @entered_new__transaction = false
       @enlists__transaction = false
+      @saves__transaction = 0
       # Whether destroy is running, and the key by which the destroy of
       # another record took this one with it ("" for none).
       @destroying__callbacks = false
@@ -1676,6 +1677,7 @@ module Cybertrain
       @action__transaction = ""
       @entered_new__transaction = false
       @enlists__transaction = false
+      @saves__transaction = 0
       @destroying__callbacks = false
       @destroyed_by__assoc = ""
       @linked__assoc = false
@@ -2089,7 +2091,9 @@ module Cybertrain
         sets << "#{quoted_lock} = COALESCE(#{quoted_lock}, 0) + 1"
         current = read_attribute(lock.to_sym)
         case current
-        when Integer then write_attribute(lock.to_sym, current + 1)
+        when Integer
+          write_attribute(lock.to_sym, current + 1)
+          note_lock__transaction(current)
         else write_attribute(lock.to_sym, 1)
         end
       end
@@ -2187,6 +2191,7 @@ module Cybertrain
         names = Array.new(0) { "" }
         locked.each { |k, _v| names << k }
         write_columns(locked, names, lock, was)
+        note_lock__transaction(was)
       end
       note_write__transaction("update")
       run_event__callbacks(callbacks_of_record, :touch)
@@ -2584,7 +2589,7 @@ module Cybertrain
     # @return [Hash{String => Object}]
     # @api public
     def attributes
-      attrs = { "id" => read_attribute(:id) }
+      attrs = { "id" => attribute_missing?("id") ? nil : read_attribute(:id) }
       self.class.column_names.each do |column|
         next if column == "id" || attribute_missing?(column)
 
@@ -3057,8 +3062,8 @@ module Cybertrain
     # back as it was before the transaction, as Rails'
     # restore_transaction_record_state: one that was new is new again (no
     # id, its changes pending), whatever it did afterwards; a destroyed one
-    # is persisted again; an updated one has its changes pending again
-    # (those of its last save, when it saved more than once).
+    # is persisted again. An update is undone by its own note
+    # (undo__transaction).
     # @api private
     def restore__transaction(action, entered_new, before)
       gone = action == "destroy" || action == Model::ROW_GONE
@@ -3067,7 +3072,6 @@ module Cybertrain
         undone = gone && before != "destroy" && before != Model::ROW_GONE
         @persisted = true if undone
         @destroyed__record = false if undone
-        changes_rolled_back__dirty unless gone
         @action__transaction = before
         @enlists__transaction = true
       elsif entered_new
@@ -3075,9 +3079,49 @@ module Cybertrain
       elsif gone
         @persisted = true
         @destroyed__record = false
-      elsif action == "update"
-        changes_rolled_back__dirty
       end
+      nil
+    end
+
+    # Undoes one write (RecordUndo).
+    # @api private
+    def undo__transaction(undo)
+      case undo.undo_kind
+      when :changes then undo_changes__transaction(undo.undo_values, undo.undo_number)
+      when :lock then undo_lock__transaction(undo.undo_number)
+      else undo_plain__transaction
+      end
+      nil
+    end
+
+    # Makes the changes of an update pending again: the record keeps its
+    # values, and knows again what the row holds. The snapshots of the last
+    # save are still there; an earlier one's values were noted. The
+    # optimistic lock alone goes back, for the next save asks the row for it.
+    # @api private
+    def undo_changes__transaction(values, save)
+      if save == @saves__transaction
+        changes_rolled_back__dirty
+        @saves__transaction += 1
+      else
+        values.each do |name, was|
+          key = name.to_sym
+          now = read_attribute(key)
+          write_attribute(key, was)
+          clear_attribute_change__dirty(name)
+          write_attribute(key, now)
+        end
+      end
+      lock = locking_column__lock
+      write_attribute(lock.to_sym, values[lock]) if lock != "" && values.key?(lock)
+      nil
+    end
+
+    # @api private
+    def undo_lock__transaction(was)
+      lock = locking_column__lock
+      write_attribute(lock.to_sym, was)
+      clear_attribute_change__dirty(lock)
       nil
     end
 
@@ -3103,6 +3147,29 @@ module Cybertrain
 
     private
 
+    # Notes what an update that has just been applied changed, for a rollback.
+    def note_changes__transaction
+      return nil if Cybertrain::DB.outside_app_transaction?
+
+      values = Dirty.no_values
+      changed_names__dirty(true).each { |name| values[name] = change_pair__dirty(name, true)[0] unless name == "id" }
+      return nil if values.empty?
+
+      @saves__transaction += 1
+      note_undo__transaction(:changes, @saves__transaction, values)
+    end
+
+    # Notes what the optimistic lock was before a touch or a counter moved it.
+    def note_lock__transaction(was)
+      return nil if Cybertrain::DB.outside_app_transaction?
+
+      note_undo__transaction(:lock, was, Dirty::NO_VALUES)
+    end
+
+    def note_undo__transaction(kind, number, values)
+      Model.log_made__transaction.log_undo(RecordUndo.new(self, Cybertrain::DB.savepoint_serial, kind, number, values))
+    end
+
     # Enlists the record at each write, so the row's last writer is known; of
     # a record without callbacks only the creation and the destroy, which a
     # rollback undoes.
@@ -3112,7 +3179,7 @@ module Cybertrain
       plain = !@enlists__transaction && !transactional_record__sti?
       return nil if plain && action == "update"
       return nil if Cybertrain::DB.outside_app_transaction?
-      return Model.log_made__transaction.log_plain(self, Cybertrain::DB.savepoint_serial) if plain
+      return note_undo__transaction(:written, 0, Dirty::NO_VALUES) if plain
 
       before = @action__transaction
       if before == ""
@@ -3193,6 +3260,7 @@ module Cybertrain
       @malformed_names__cast = Model::NO_COLUMNS
       @number_inputs__cast = NumberInput::NONE
       changes_applied__dirty
+      note_changes__transaction
       note_write__transaction("update")
       nil
     end

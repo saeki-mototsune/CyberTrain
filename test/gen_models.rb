@@ -3532,7 +3532,7 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
       r = first_row
   RUBY
   assert_lines(TYPED_RELATION, ["return @preloaded.last"])
-  assert_lines(ASSOCIATION_WRITES, ["records_preloaded? ? @preloaded.size : count_rows__sql",
+  assert_lines(ASSOCIATION_WRITES, ["records_preloaded? ? @preloaded.size : selected_rows__sql",
                                     "records_preloaded? ? @preloaded.empty? : !exists?"])
 end
 

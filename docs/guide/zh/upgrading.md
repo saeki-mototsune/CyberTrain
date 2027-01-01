@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
+source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
 ---
 # 升级
 
@@ -414,6 +414,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 17. **`select` 未加载的 date 或 datetime 列**，赋值后（`event.held_on = day`）即视为已写入：`save` 现在会保存它，原来则保持该列不变。
 18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
 19. **批量写入中的 `normalizes`。** `insert_all`、`upsert_all`、`insert` 和 `upsert` 现在与 `save` 一样保存规范化后的值，原来则原样保存。以前由它们写入的行可能含有 `where` 找不到的值：请用 `User.normalize_value_for` 重新写入。
+20. **被回滚的更新。** 回滚之后，该事务保存过的所有变更都重新待保存，没有回调的模型也是如此，下一次 `save` 会写入它们，与 Rails 一样。以前记录会把这些变更当作已保存，于是它们在没有错误的情况下丢失。若要让记录回到行中的值，请调用 `reload`。
 
 ### 从 0.6.1：relation 与计算
 
@@ -452,6 +453,9 @@ visible(articles)             # 不会被报告
 - **Hash 或 Array 中的记录或 relation 在 `to_json` 和 `JSON.generate` 时会抛出异常**：`{ article: @article }.to_json`。请写会将其写出的 `render json: { article: @article }`，或写 `{ article: @article.as_json }.to_json`，有不该显示的列（包括只有模型自己的 `to_json` 才省略的列）时加上 `only:` 或 `except:`（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。
 - **同一行的两条记录视为相同**：作为 Hash 的键，以及对 `uniq`、`-`、`&` 和 `|`，都与 `==` 一致了。要把每个副本分开计算，请写 `uniq(&:object_id)` 或 `{}.compare_by_identity`。
 - **模板中 Hash 的 `select` 和 `reject` 保留原来的键**；以前每个键都变成 String。查找时（`counts[article.id]`），先按键的原样、再按其文本查找。
+- **`select(:state).distinct` 为每种 state 给出一条记录**，与 Rails 一样，`size` 数的就是它们。以前连 id 也一起读取，所以每一行都是一条记录。这些记录现在没有 id：要以前的结果请写 `select(:id, :state)`。
+- **`in_batches` 和 `in_batches.each` 按连接找到的次数计算一行**，与 Rails 一样，所以带连接的 relation 的分批位置会改变。要以前的分批，请加上 `distinct`。
+- **对文本列或日期列求 `average` 会抛出异常**，与 `sum` 一样。以前返回 0.0，或年份的平均值。
 
 ### 从 0.6.1：关联
 
@@ -557,7 +561,7 @@ scope 与枚举：
 <!-- list: points -->
 - **Hash 保留它的 Symbol 键。** `perform_later(user_id: 1)` 传给 `perform(args)` 的 Hash，键是 `:user_id`；以前是 `"user_id"`。请读取 `args[:user_id]`，更好的写法是 `def perform(user_id:)`。String 键仍是 String。
 - **不带参数的 `perform_later`** 对 `perform(args)` 会抛出 `ArgumentError`，以前它得到 `{}`。请写成 `def perform` 或 `def perform(args = {})`。
-- **`perform_later`、`perform_at` 和 `perform_in` 返回作业**，而不是该行的 id：id 是 `job.provider_job_id`。
+- **`perform_later` 返回作业**，而不是该行的 id：id 是 `job.provider_job_id`。
 - **`perform_now` 返回 `perform` 的返回值**，而不是 `nil`，并把传入的对象本身交给它。
 - **`cybertrain_jobs` 的 `payload` 列**保存 Active Job 的 JSON（`{"job_class":"ReportJob","arguments":[...]}`）。之前的版本入队的行仍会运行：它们的 Hash 以 String 为键，就是那一个参数。`Job.handle` 的种类没有变化。
 - 在作业类中，`arguments`、`provider_job_id`、`executions` 以及类方法 `arguments_of` 现在是框架的名字。
@@ -580,6 +584,22 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 <!-- list: points -->
 - `errors.first`、`map` 和 `select` 给出的也是错误。`errors.to_a` 与 `full_messages` 一样，是完整的消息。
 - `errors.add` 返回该错误，而不是 nil。
+
+### 从 0.6.1 起：作业的重试、队列和周期性任务
+
+队列、优先级、回调、`rescue_from`、带块的 `retry_on` 以及 `config/recurring.yml` 可以在[作业类](background-and-operations.md#job-classes)中使用了，策略也遵循 Rails 的规则。`cybertrain check` 能找出下面的前三项：
+
+<!-- list: points -->
+- **`perform_at` 和 `perform_in` 已移除。** 请写 `ReportJob.set(wait_until: time).perform_later(...)` 和 `ReportJob.set(wait: 1.hour).perform_later(...)`。
+- **使用匹配错误的最后一条策略**，而不是第一条。把 `retry_on StandardError` 写在较窄的行之上：写在下面时，它会处理那些行的错误。
+- **`limits_concurrency` 的键是一个值或 lambda**，不再是参数的名字。`key: "user_id"` 现在是该类所有作业共用的一个键。请写 `key: ->(args) { args[:user_id] }`。升级时已在队列中的作业保留原来的键。
+- **没有 `retry_on` 的作业不会再试**：它在第一次出错时就变为 `failed`，`Job.handle` 块的作业也一样。在 `config/app.rb` 中写 `c.job_max_attempts = 5`，它们就会像以前一样尝试五次。进程死掉的作业仍会再次运行。
+- **`perform_now` 遵循策略**：由 `retry_on` 处理的错误会让作业入队，并返回这个错误；由 `discard_on` 处理的错误也会返回。请检查 `perform_now` 外面的 `rescue`，以及期待该错误的测试。
+- **`retry_on` 的 `attempts:` 计算作业的每一次运行**，无论它以哪个错误结束。
+- **没有上限时入队的行**，即在类声明上限之前入队的行，不计入任何上限。
+- **`job_kind` 是实例方法**，即 `WelcomeJob.new.job_kind`；种类就是类名。
+- **`cybertrain_jobs` 多了两列**，`queue` 和 `priority`，框架会在首次使用时自己添加。
+- **gen 拒绝 Rails 没有的选项**，也拒绝 `config/recurring.yml` 中无法准确表示的时间安排。如果你为 Solid Queue 保留了这个文件，而它的任务也写在 `config/app.rb` 中，请去掉其中一份，否则它们会运行两次。
 
 ### 从 0.6.1：异常、表单对象与迁移
 

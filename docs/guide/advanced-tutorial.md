@@ -342,8 +342,8 @@ response is written, so the order of the lines can differ:
 
 <!-- list: points -->
 - `perform_later` takes what `perform` takes. The comment is stored as its class
-  and id, and the job finds it again. `perform_in(seconds, comment)` and
-  `perform_at(time, comment)` queue it for later
+  and id, and the job finds it again.
+  `NotifyCommentJob.set(wait: 1.hour).perform_later(comment)` queues it for later
   ([Job classes](background-and-operations.md#job-classes)).
 - Jobs are rows of `cybertrain_jobs`, run by three job threads of the serving
   process, or of a separate one started with `./blog worker`
@@ -360,13 +360,14 @@ response is written, so the order of the lines can differ:
   the page for you
   ([The jobs page](background-and-operations.md#the-jobs-page-and-the-jobs-command)).
 
-> [!RULE] Spinel rule: job policies are read as text
-> ### Job policies are read as text
+> [!RULE] Spinel rule: a job's declarations are read as text
+> ### A job's declarations are read as text
 >
 > `spin run gen` reads each class under `app/jobs/` and writes its other half
-> into `gen/jobs.rb`: `perform_later`, and each `retry_on` as a `rescue` arm.
-> So `retry_on`, `discard_on` and `limits_concurrency` take one line each with
-> literal values: `wait: 30`, not `wait: 30.seconds` or a lambda.
+> into `gen/jobs.rb`: `perform_later`, and each `retry_on` as a `when` of a method.
+> So the class names and the options of `retry_on`, `discard_on` and
+> `limits_concurrency` are written out, not computed; a value can be any Ruby
+> (`wait: 30.seconds`, or a lambda).
 
 > [!EXAMPLE] Deleting finished jobs every night
 > ### Deleting finished jobs every night

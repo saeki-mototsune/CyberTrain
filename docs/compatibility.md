@@ -38,7 +38,8 @@ what to write instead.
 | `limit(5).sum(:x)`, `minimum`, `maximum`, `average` | every row: SQL cuts after the calculation | `sum`, `minimum` and `maximum` raise `ArgumentError`; `average` is that of the five | models guide, "Aggregates"; D270; [example](#calculations-of-a-window) | test/relation_calculations.rb |
 | `includes(:comments).pluck(:x)`, `sum`, `average` | joins the association, so a record counts once for each comment | `ArgumentError`, except for a `belongs_to`; `eager_load` joins, `preload` does not | models guide, "Aggregates"; D270; [example](#calculations-after-includes) | test/relation_calculations.rb |
 | `distinct.average(:x)` | the average of every row | `ArgumentError` | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb |
-| `select(:kind).distinct.size` | the number of kinds | the number of records, which have their id here, as `to_a` has; `count` is the number of kinds | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb (`count`) |
+| `select(:kind).distinct.first.id` | nil | 0, as a new record's; nil in `attributes` and `to_json` | models guide, "Conditions and finders"; D295; [example](#distinct) | test/relation_calculations.rb |
+| A record with `lock_version` whose update was rolled back | the next `save` raises `StaleObjectError` | the next `save` writes the changes | models guide, "Transaction callbacks"; D295; [example](#a-rolled-back-update) | test/model_locking.rb |
 | `group(:status)` | a relation, whose records may be read too; `orders_status` names the group in `order` and `having` | answers `count`, `sum`, `minimum`, `maximum` and `average` only; a reader of records and Rails' name of a group raise `ArgumentError`, and there is no `regroup` | models guide, "Groups: `group` and `having`"; D270; [example](#groups) | test/relation_calculations.rb |
 | STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
 | `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, `minimum`, `maximum` and `group` raise, and `pluck` decrypts (`pluck_str` answers the payload); an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb, test/relation_calculations.rb (`pluck`) |
@@ -91,6 +92,9 @@ what to write instead.
 | `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54; [example](#the-cache) | test/cache.rb |
 | `perform_later(...)` with a wrong number of arguments or an unknown keyword | the job is queued, and fails as it runs | `ArgumentError` from `perform_later` | operations guide, "Job classes"; D290; [example](#job-arguments) | test/gen_jobs_compiles.rb |
 | A job whose record cannot be read because the database fails | `DeserializationError` | the database's own error, so `discard_on ActiveJob::DeserializationError` keeps the job | operations guide, "Job classes"; D28, D68, D290; [example](#job-arguments) | test/gen_jobs_compiles.rb |
+| `retry_on Klass, attempts: 3` in a job with another `retry_on` | each line counts the runs that its own errors ended | every run of the job counts, whatever ended it | operations guide, "Retries and discards"; D291; [example](#recurring-tasks-and-limits) | test/gen_jobs_compiles.rb |
+| `limits_concurrency duration: 1.hour` | the slot is freed after an hour, whatever the job does | accepted and unused: the slot is free when the job ends or its process's heartbeat is stale | operations guide, "Concurrency per kind and per key"; D291; [example](#recurring-tasks-and-limits) | test/gen_jobs.rb |
+| `config/recurring.yml`: `schedule: every 90 minutes`, and ERB | runs every hour (Fugit's reading), and ERB is evaluated at the boot | `spin run gen` refuses both, with the line: the file is compiled in | operations guide, "config/recurring.yml"; D291; [example](#recurring-tasks-and-limits) | test/gen_recurring.rb |
 | `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
 | Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60; [example](#concerns) | test/gen_concerns.rb, test/gen_model_concerns.rb |
 | System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names, with a CSS selector only for `find`, `all` and `within` (no `:xpath`, no element); `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179, D182; [example](#system-tests) | test/system_test_case.rb |
@@ -269,12 +273,25 @@ Article.eager_load(:comments).sum(:views)            # Rails' answer
 ```ruby
 # Rails
 Order.distinct.average(:total_cents)                 # every order
-Order.select(:status).distinct.size                  # the number of statuses
+Order.select(:status).distinct.first.id              # nil
 
 # CyberTrain
 Order.average(:total_cents)                          # every order
 Order.average_sql("DISTINCT total_cents")            # each value once
-Order.distinct.count(:status)                        # the number of statuses
+Order.select(:status).distinct.first.id              # 0: select(:id, :status) reads it
+```
+
+### A rolled back update
+
+```ruby
+Order.transaction do
+  order.update!(status: "paid")
+  raise ActiveRecord::Rollback
+end
+
+# Rails: StaleObjectError, so reload and assign again
+# CyberTrain: writes "paid"
+order.save
 ```
 
 ### Groups
@@ -810,7 +827,29 @@ end
 ReceiptJob.perform_later(order, notify: true)   # the same on both
 ReceiptJob.perform_later                        # Rails: queued, then fails. CyberTrain: ArgumentError here
 # The database is locked as the job starts.
-# Rails: DeserializationError, so the job is discarded. CyberTrain: the lock's own error, so it is retried
+# Rails: DeserializationError, so the job is discarded. CyberTrain: the lock's own error, which a
+# retry_on can take; without one the row is kept as failed
+```
+
+### Recurring tasks and limits
+
+```yaml
+# config/recurring.yml
+production:
+  sweep:
+    class: SweepJob
+    schedule: every 90 minutes   # Rails: every hour. CyberTrain: gen stops here; write "0 * * * *"
+```
+
+```ruby
+class SyncJob < ApplicationJob
+  # Two timeouts, then a refused connection. Rails: the second line's first attempt, so it is tried
+  # again. CyberTrain: the third run of two allowed, so the row is failed
+  retry_on Cybertrain::HttpClient::TimeoutError, attempts: 5
+  retry_on Cybertrain::HttpClient::RefusedError, attempts: 2
+  # Rails: a second job of the account starts after an hour. CyberTrain: when the first has ended
+  limits_concurrency key: ->(account) { account }, duration: 1.hour
+end
 ```
 
 ### Mailers

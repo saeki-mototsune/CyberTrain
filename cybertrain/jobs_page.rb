@@ -111,9 +111,7 @@ module Cybertrain
 
     # Queues a `failed` or `discarded` job again: `state = 'queued'`,
     # `run_at` now, `attempts = 0` (the retry policy starts afresh),
-    # `last_error = ''`, and the {Job.concurrency_key_for} of its kind and
-    # payload written in the same UPDATE (a row failed before its kind had
-    # a key gets one).
+    # `last_error = ''`.
     # @param id [Integer]
     # @return [Boolean] false when there is no such row or it is not
     #   failed or discarded
@@ -122,10 +120,10 @@ module Cybertrain
       Job.ensure_installed
       changed = 0
       DB.with do |c|
-        rows = c.execute("SELECT kind, payload FROM cybertrain_jobs WHERE id = ? AND state IN ('failed', 'discarded')",
+        rows = c.execute("SELECT id FROM cybertrain_jobs WHERE id = ? AND state IN ('failed', 'discarded')",
                          [id])
         unless rows.empty?
-          changed = requeue(c, id, Cast.str(rows[0]["kind"]), Cast.str(rows[0]["payload"]), SharedClock.shared_seconds)
+          changed = requeue(c, id, SharedClock.shared_seconds)
         end
       end
       changed > 0
@@ -178,9 +176,9 @@ module Cybertrain
       now = SharedClock.shared_seconds
       count = 0
       DB.transaction(immediate: true) do |c|
-        rows = c.execute("SELECT id, kind, payload FROM cybertrain_jobs WHERE state = 'failed' ORDER BY id")
+        rows = c.execute("SELECT id FROM cybertrain_jobs WHERE state = 'failed' ORDER BY id")
         rows.each do |row|
-          count += requeue(c, Cast.int(row["id"]), Cast.str(row["kind"]), Cast.str(row["payload"]), now)
+          count += requeue(c, Cast.int(row["id"]), now)
         end
       end
       count
@@ -265,11 +263,10 @@ module Cybertrain
 
     # The requeue UPDATE of retry_job and retry_all, fenced by state; the
     # number of rows changed (0 or 1).
-    def self.requeue(conn, id, kind, payload, now)
-      key = Job.concurrency_key_for(kind, payload)
+    def self.requeue(conn, id, now)
       conn.execute("UPDATE cybertrain_jobs SET state = 'queued', run_at = ?, attempts = 0, last_error = '', " \
-                   "concurrency_key = ?, updated_at = ? WHERE id = ? AND state IN ('failed', 'discarded')",
-                   Cast.binds(now, key, now, id))
+                   "updated_at = ? WHERE id = ? AND state IN ('failed', 'discarded')",
+                   Cast.binds(now, now, id))
       conn.changes
     end
 

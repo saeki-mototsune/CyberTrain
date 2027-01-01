@@ -207,6 +207,15 @@ AGGREGATES = {
   "count of a select's window" => [
     -> { shown([Book.select(:pages).order(:id).limit(3).count, Book.select(:pages).distinct.limit(3).count]) }, "[2, 2]", 2
   ],
+  "size of a distinct select" => [
+    -> { shown([Book.select(:pages).distinct.size, Book.select(:id, :pages).distinct.size, Book.select(:pages).size]) }, "[3, 4, 4]", 3
+  ],
+  "records of a distinct select" => [
+    -> { shown(Book.select(:pages).distinct.order(:pages).map { |book| book.pages }) }, "[nil, 100, 200]", 1
+  ],
+  "JSON of a distinct select" => [
+    -> { shown(Book.select(:title).distinct.order(:title).to_a[0].as_json) }, '{"id"=>nil, "title"=>"One"}', 1
+  ],
   "count of a distinct select's rows" => [
     -> { shown([Book.select(:pages).distinct.count(:all), Book.select(:title, :pages).distinct.count(:all)]) }, "[3, 3]", 2
   ],
@@ -351,6 +360,9 @@ REFUSED = {
   "sum of texts" => [-> { Book.sum(:title) }, "sum on a string column (title) is not supported: it takes a column of numbers"],
   "sum of dates" => [-> { Book.group(:kind).sum(:out_on) },
                      "sum on a date column (out_on) is not supported: it takes a column of numbers"],
+  "average of texts" => [-> { Book.average(:title) }, "average on a string column (title) is not supported: it takes a column of numbers"],
+  "grouped average of dates" => [-> { Book.group(:kind).average(:out_on) },
+                                 "average on a date column (out_on) is not supported: it takes a column of numbers"],
   "sum of json" => [-> { Book.sum(:meta) }, "sum on a json column (meta) is not supported"],
   "maximum of json" => [-> { Book.maximum(:meta) }, "maximum on a json column (meta) is not supported"],
   "group of json" => [-> { Book.group(:meta) }, "group on a json column (meta) is not supported"],

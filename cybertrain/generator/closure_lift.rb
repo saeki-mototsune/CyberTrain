@@ -23,7 +23,10 @@ module Cybertrain
     # the chain; :argument: one value (`rescue_from(X) { |e| }`), or with two
     # parameters the object and the value; :nothing: no parameter; :each: the
     # object, an attribute and its value (`validates_each`), with the class as
-    # `self`.
+    # `self`; :pair: the object, and with two parameters a value after it
+    # (`retry_on(X) { |job, error| }`), its `wait:` lambda one value; :own:
+    # values the caller gives by the parameters as they are written, which the
+    # method keeps (`key: ->(room, *) { }`).
     #
     # rule_block_option: the keyword a trailing block's name goes under
     # ("with" for rescue_from), "" to add it to the positional arguments.
@@ -656,7 +659,7 @@ module Cybertrain
       end
 
       def self.add_method(file, method, pad, out, origins)
-        out << "\n#{pad}# #{file}:#{method.lifted_line} (#{method.lifted_macro})\n"
+        out << "\n#{pad}# #{ControllerScan.app_path(file)}:#{method.lifted_line} (#{method.lifted_macro})\n"
         params = method.lifted_params == "" ? "" : "(#{method.lifted_params})"
         out << "#{pad}def #{method.lifted_name}#{params}\n"
         3.times { origins << method.lifted_line }
@@ -1811,6 +1814,7 @@ module Cybertrain
         condition = CONDITIONS.include?(slot)
         gives = rule.rule_gives if gives == :rule
         gives = :self if condition
+        gives = :argument if slot == "wait"
         check_shape(closure, macro, line)
         owner_line = line_at(place.place_owner_end)
         if !@tokens.starts_line?(place.place_owner_end) || owner_line == line
@@ -1880,8 +1884,10 @@ module Cybertrain
 
       # The parameters of the method, the closure's others in `locals`.
       def method_params(closure, gives, macro, line, locals)
+        return own_params(closure) if gives == :own
+
         given = closure.closure_params
-        most = { self: 1, around: 2, argument: 2, nothing: 0, value: 1, message: 2, each: 3 }.fetch(gives, 0)
+        most = { self: 1, around: 2, argument: 2, pair: 2, nothing: 0, value: 1, message: 2, each: 3 }.fetch(gives, 0)
         given.each do |name|
           next if name != "" && SourceText.word_at(name, 0) == name && !(name[0, 1] >= "0" && name[0, 1] <= "9")
 
@@ -1911,7 +1917,23 @@ module Cybertrain
           return given.last.to_s
         end
         locals << given[0]
+        return given[1].to_s if gives == :pair && given.size == 2
+
         given.size == 2 ? "&#{given[1]}" : ""
+      end
+
+      # The parameters of an :own closure as the file has them.
+      def own_params(closure)
+        from = closure.closure_from + 1
+        to = closure.closure_open - 1
+        if word(closure.closure_open + 1) == "|"
+          from = closure.closure_open + 1
+          to = closure.closure_body - 1
+        end
+        return "" if to < from || word(closure.closure_open + 1) == "||"
+
+        text = plain_text(from, to)
+        text.start_with?("(") || text.start_with?("|") ? text[1, text.size - 2].to_s : text
       end
 
       # Refuses a local of the code around: a method cannot see it.

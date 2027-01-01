@@ -450,8 +450,8 @@ test "merge of a Hash takes the parts of a query, not columns" do
   assert_equal [1], film_ids(Film.merge(where: ["title = ? AND year = ?", "Alpha", 2001]))
   assert_equal [2], film_ids(Film.all.merge(where: "title = 'Beta'"))
   joined = Film.merge(joins: [:studio, :critiques], where: { studio: { name: "Acme" } }, select: [:title], distinct: true)
-  assert_equal "SELECT DISTINCT `films`.`id`, `films`.`title` FROM `films`", joined.to_sql[0, 58]
-  assert_equal [1, 2], sorted_ids(joined)
+  assert_equal "SELECT DISTINCT `films`.`title` FROM `films`", joined.to_sql[0, 44]
+  assert_equal ["Alpha", "Beta"], joined.map { |film| film.title }.sort
   assert_equal [1, 2, 3, 4], sorted_ids(Film.merge(left_outer_joins: :studio))
   assert_equal "SELECT * FROM `films`", Film.order(:id).merge(unscope: :order).to_sql
   films = Film.merge(includes: [:critiques, :studio], eager_load: :castings).order(:id).to_a

@@ -1,6 +1,6 @@
 ---
 description: "Ce qu’une app CyberTrain écrit dans son journal (niveaux, lignes JSON, id de requête, tags) et comment ses exceptions vont aux abonnés et collecteurs."
-source_sha256: 12a4af59d5c10c7b2523acb4b01cd39d0dea473d2be56681ae181954d80c5bc0
+source_sha256: 15db0e17c91c9c81bebee08b16f6652c61231125c104d2c45b321a21f82836f1
 ---
 # Journaux et signalement des erreurs
 
@@ -272,20 +272,14 @@ L’événement est une valeur faite de Strings&nbsp;:
   (un `public/500.html` illisible), celle-ci est signalée aussi&nbsp;: deux
   rapports, chacun un vrai échec.
 - Les tentatives échouées d’un job (`where` sa classe ou son type&nbsp;;
-  `job.attempt` et `job.max_attempts` dans le contexte), sous la politique
-  par défaut, `retry_on` ou `discard_on`. Dans un job, la clé de
+  `job.attempt` et `job.max_attempts` dans le contexte), avec un `retry_on`, un `discard_on` ou sans politique. Dans un job, la clé de
   dédoublonnage contient aussi l’identifiant du job
   ([Livraison](#error-reporting), ci-dessous)&nbsp;: deux jobs d’un même
   type qui échouent pareil font deux rapports, et une tentative d’un job qui
   échoue avec la classe et le message de sa propre tentative signalée moins
-  d’une minute avant est journalisée mais pas signalée de nouveau (sous la
-  politique par défaut la première reprise attend une minute, donc chaque
-  tentative est signalée&nbsp;; avec `retry_on ..., wait: 30` la tentative
+  d’une minute avant est journalisée mais pas signalée de nouveau (avec `retry_on ..., wait: 30` la tentative
   qui suit de 30 secondes une tentative signalée ne l’est pas). Un abandon
-  est signalé une fois. `job.max_attempts` vaut
-  `job_max_attempts` sous la politique par défaut, le `attempts:` de la
-  politique sous `retry_on`, et la tentative à laquelle il s’est arrêté sous
-  `discard_on`. Un courriel `deliver_later` qui échoue relève du job
+  est signalé une fois. `job.max_attempts` vaut le `attempts:` de la politique sous `retry_on`, la tentative à laquelle il s’est arrêté sous `discard_on`, et `job_max_attempts` sans politique. Une erreur qu’un `rescue_from` du job traite n’est pas signalée. Un courriel `deliver_later` qui échoue relève du job
   `cybertrain mail`. Une exception qui s’échappe de la boucle d’un thread de
   jobs, ou une erreur de base de données à cet endroit, a pour `where`
   `job thread`.

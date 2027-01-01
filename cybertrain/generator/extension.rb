@@ -169,9 +169,9 @@ module Cybertrain
         return "" unless named
 
         JobScan.scan_dir(dir).each do |info|
-          info.policies.each do |policy|
+          JobScan.error_names(info).each do |name|
             errors.each do |pair|
-              next unless pair[0] == policy.exception_class
+              next unless pair[0] == name
 
               return "#{info.file.delete_prefix("#{root}/")}: #{pair[0]} needs #{FeatureCatalog.gen_requirement(pair[1])}"
             end
