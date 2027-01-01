@@ -232,8 +232,8 @@ module Agreement
     ["has_many :notes\nhas_many :writers, through: :notes, source: :writer", "",
      "belongs_to :account\nbelongs_to :writer, class_name: \"Account\", foreign_key: :account_id, " \
      "inverse_of: :writers"],
-    ["has_one :note, foreign_key: :id #> models.association_option", "", ""],
-    ["", "", "belongs_to :account, foreign_key: \"id\" #> models.association_option"]
+    ["has_one :note, foreign_key: :id", "", ""],
+    ["", "", "belongs_to :account, foreign_key: \"id\""]
   ].freeze
 
   # path => text of the three models.
@@ -435,15 +435,20 @@ module MigrationAgreement
     select_value("SELECT 1") #> database.migration_step
     with_options(if_exists: true) { remove_index :a, :b } #> database.migration_step
     add_column :a, :b, :text, default: [].to_yaml #> database.migration_step
-    add_column :a, :b, :uuid #> database.migration_step
+    add_column :a, :b, :uuid
     add_column :a, :b, :string, array: true #> database.migration_step
     add_index :a, :b, using: :gin #> database.migration_step
-    add_reference :a, :b, type: :uuid #> database.migration_step
-    create_table(:a) { |t| t.uuid :b } #> database.migration_step
+    add_reference :a, :b, type: :uuid
+    create_table(:a) { |t| t.uuid :b }
     create_table(:a) { |t| t.time :b } #> database.migration_step
-    create_table(:a, id: :uuid) { |t| t.string :b } #> database.migration_step
-    create_table(:a, primary_key: :b) { |t| t.string :c } #> database.migration_step
-    create_table(:a, id: false) { |t| t.string :b, primary_key: true } #> database.migration_step
+    create_table(:a, id: :uuid) { |t| t.string :b }
+    create_table(:a, primary_key: :b) { |t| t.string :c }
+    create_table(:a, id: false) { |t| t.string :b, primary_key: true }
+    create_table(:a, id: { type: :string, limit: 20 }) { |t| t.string :b }
+    create_table(:a, id: :inet) { |t| t.string :b } #> database.migration_step
+    create_table(:a, primary_key: %i[b c]) { |t| t.string :b } #> database.migration_step
+    add_column :a, :b, :string, primary_key: true #> database.migration_step
+    add_reference :a, :b, type: :inet #> database.migration_step
     Post.update_all(b: 1) #> database.migration_code
     say Rails.env #> database.migration_code
   RUBY

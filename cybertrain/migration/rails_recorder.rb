@@ -130,7 +130,7 @@ module Cybertrain
 
       def put_foreign_key(table, to_table, options)
         key = @steps.foreign_key("add_foreign_key", table, to_table, StepOptions.without(options, :if_not_exists))
-        op = Operation.for_add_foreign_key(table, to_table, key.column, key.on_delete)
+        op = Operation.for_add_foreign_key(table, to_table, key.column, key.on_delete, key.to_key)
         step(op, StepOptions.on?(options, :if_not_exists), :if_missing)
       end
 
@@ -170,18 +170,13 @@ module Cybertrain
         table = Cybertrain::Schema::Table.new(name)
         id = options[:id]
         o.pass(:id)
+        key = o.text_of(:primary_key)
+        key = "id" if key == "" || key == "false"
+        o.refuse("a primary key is one column here; give id: false, and the columns a unique index") if many?(o)
         if id == false
           table.mark_without_id
-        elsif o.nested?(:id)
-          type = o.nested(:id).symbol(:type, :primary_key)
-          refuse_id(o, type)
-        elsif !id.nil? && id != true
-          refuse_id(o, id.to_s.to_sym)
-        end
-        key = options[:primary_key]
-        o.pass(:primary_key)
-        unless key.nil? || key == false || key.to_s == "id"
-          o.refuse("the primary key is always id, not #{key}")
+        else
+          assign_key(table, o, id, key)
         end
         o.refuse("temporary: is not offered; create it with execute") if o.flag(:temporary, false)
         o.refuse("as: is not offered; write the columns, and the rows with execute") unless o.value(:as).nil?
@@ -191,10 +186,34 @@ module Cybertrain
         RailsTable.new(@migration, @steps, table, false)
       end
 
-      def refuse_id(options, type)
-        return nil if RailsSteps::PLAIN_IDS.include?(type)
+      def many?(options)
+        case options.value(:primary_key)
+        when Array then true
+        else false
+        end
+      end
 
-        options.refuse("the id is always an integer, not a #{type}")
+      # `id:` as a type, or as `{ type: :string, limit: 20 }`.
+      def assign_key(table, options, id, name)
+        type = id.nil? || id == true ? :primary_key : id.to_s.to_sym
+        limit = options.whole(:limit, 0)
+        if options.nested?(:id)
+          given = options.nested(:id)
+          type = given.symbol(:type, :primary_key)
+          limit = given.whole(:limit, 0)
+          @steps.not_kept(given, "a primary key", [:default, :collation, :comment, :null, :unsigned, :charset])
+          given.finish
+        end
+        @steps.not_kept(options, "a primary key", [:default])
+        refuse_key(options, type)
+        table.assign_key(name, type, limit)
+        nil
+      end
+
+      def refuse_key(options, type)
+        return nil if RailsSteps::KEYS.include?(type)
+
+        options.refuse("a primary key is an integer, a :uuid or a :string, not a #{type}")
       end
 
       # The operations that create `t`'s table.

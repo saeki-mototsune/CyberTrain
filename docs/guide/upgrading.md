@@ -1276,6 +1276,12 @@ Names and tables:
   ([Models in modules and table names](models.md#models-in-modules-and-table-names)).
 - **gen reads the fixtures in the directories of `test/fixtures`**, which it passed
   over, and refuses a file there that leads to no table.
+- A key may be a UUID or another String, or have another name ([Keys that are not
+  an integer `id`](models.md#keys-that-are-not-an-integer-id)).
+- **A table with such a key was in `db/schema.rb` with `id: false`, and had no
+  model.** `cybertrain db schema` and the next migration write its key, and gen
+  then makes its model. A table whose `id` is no integer needs `type: :uuid` or
+  `type: :string` on the references to it.
 
 ### From 0.6.1: the arguments of jobs
 

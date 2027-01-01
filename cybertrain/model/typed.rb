@@ -39,14 +39,18 @@ module Cybertrain
       # for, while it holds; nil for any other token.
       def find_by_token_for(purpose, token)
         text = token.to_s
-        id = Cybertrain::Token.id_from(text)
-        return nil if id == 0
-
-        rec = find_by(id: id)
+        rec = token_record__secure(text)
         return nil if rec.nil?
         return nil unless rec.token_for__secure?(purpose.to_s, text)
 
         rec
+      end
+
+      # The record whose id the token carries, which is not verified here.
+      # @api private
+      def token_record__secure(text)
+        id = Cybertrain::Token.id_from(text)
+        id == 0 ? nil : find_by(id: id)
       end
 
       # find_by_token_for, raising Cybertrain::InvalidToken for nil.

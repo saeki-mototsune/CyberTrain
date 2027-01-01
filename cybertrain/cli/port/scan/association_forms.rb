@@ -68,8 +68,6 @@ module Cybertrain
           case key
           when "default" then closure?(value)
           when "as" then value.is_a?(Prism::SymbolNode)
-          # gen counts no `id` among the columns.
-          when "foreign_key" then ![nil, "id"].include?(Ast.literal(value))
           when "touch" then flag?(value) || !Ast.literal(value).nil?
           when "inverse_of" then value.is_a?(Prism::FalseNode) || !Ast.literal(value).nil?
           else !Ast.literal(value).nil?

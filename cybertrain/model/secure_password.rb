@@ -119,7 +119,12 @@ module Cybertrain
     def generate_token_for(purpose)
       lifetime = TOKEN_LIFETIMES[Model.token_key__secure(model_names__sti, purpose.to_s)]
       label = Model.token_label__secure(base_model_name__sti, purpose.to_s)
-      Cybertrain::Token.issue(label, @id, lifetime, token_binding__secure(purpose.to_s))
+      issue_token__secure(label, lifetime, token_binding__secure(purpose.to_s))
+    end
+
+    # @api private
+    def issue_token__secure(label, lifetime, binding)
+      Cybertrain::Token.issue(label, @id, lifetime, binding)
     end
 
     # What a token of `purpose` is bound to now, as text.
@@ -173,10 +178,10 @@ module Cybertrain
     def replace_digest__secure(column, held, fresh)
       table = Cybertrain::DB::Dialect.quote_ident(self.class.table_name)
       name = Cybertrain::DB::Dialect.quote_ident(column)
-      id_column = Cybertrain::DB::Dialect.quote_ident("id")
+      id_column = Cybertrain::DB::Dialect.quote_ident(key_name__id)
       binds = Cast.empty_binds
       binds << fresh
-      binds << @id
+      binds << key_value__id
       binds << held
       sql = "UPDATE #{table} SET #{name} = ? WHERE #{id_column} = ? AND #{name} = ?"
       statement = statement_name__sql("Update")
@@ -195,9 +200,9 @@ module Cybertrain
     def stored_digest__secure(column)
       table = Cybertrain::DB::Dialect.quote_ident(self.class.table_name)
       name = Cybertrain::DB::Dialect.quote_ident(column)
-      id_column = Cybertrain::DB::Dialect.quote_ident("id")
+      id_column = Cybertrain::DB::Dialect.quote_ident(key_name__id)
       binds = Cast.empty_binds
-      binds << @id
+      binds << key_value__id
       found = Relation.select_rows("SELECT #{name} AS digest FROM #{table} WHERE #{id_column} = ?", binds,
                                    statement_name__sql("Load"))
       found.empty? ? "" : Cast.str(found[0]["digest"])

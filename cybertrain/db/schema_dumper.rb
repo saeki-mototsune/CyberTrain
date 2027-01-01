@@ -32,8 +32,10 @@ module Cybertrain
         names = only == "" ? table_names(connection) : Array.new(0) { "" }
         names << only if only != "" && Dialect.table_exists?(connection, only)
         names.each do |name|
-          with_id = id_primary_key?(connection, name)
-          definition.create_table(name, id: with_id) { |t| add_columns(t, connection, name, with_id) }
+          key = primary_key_of(connection, name)
+          kept = key.nil?
+          made = definition.create_table(name, id: !kept) { |t| add_columns(t, connection, name, !kept) }
+          made.copy_key(key) unless key.nil?
         end
         names.each do |name|
           add_indexes(definition, connection, name)
@@ -80,22 +82,26 @@ module Cybertrain
         rows.empty? ? "0" : rows[0]["version"].to_s
       end
 
-      # Whether the table's primary key is an integer column named id (any
-      # case), as every table the framework (or Rails, by default) creates
-      # has: its declared type has INTEGER affinity (contains INT: integer,
-      # bigint). A table without one -- a Rails join table, or Rails'
-      # `id: :uuid` / `id: :string` (a varchar id, which a model reading
-      # ids as Integers would save to no row) -- is dumped as
-      # `create_table "x", id: false`, with every column; the PRIMARY KEY
-      # of a kept column is not recorded.
-      def self.id_primary_key?(connection, table_name)
-        rows = Dialect.schema_columns(connection, table_name)
-        rows.each do |r|
-          next unless Cybertrain::Cast.int(r["pk"]) != 0 && r["name"].to_s.downcase == "id"
+      # A table without columns that has the table's primary key, when that
+      # is one column whose declared type is an integer's or a text's; nil
+      # otherwise. Such a table -- a Rails join table, or one with a key of
+      # several columns -- is dumped as `create_table "x", id: false`, with
+      # every column; the PRIMARY KEY of a kept column is not recorded.
+      def self.primary_key_of(connection, table_name)
+        keys = Dialect.schema_columns(connection, table_name).reject { |r| Cybertrain::Cast.int(r["pk"]) == 0 }
+        return nil unless keys.size == 1
 
-          return r["type"].to_s.upcase.include?("INT")
+        declared = keys[0]["type"].to_s
+        return nil unless Cybertrain::Schema::Table.key_type?(declared)
+
+        name = keys[0]["name"].to_s
+        found = Cybertrain::Schema::Table.new(table_name)
+        if declared.upcase.include?("INT")
+          found.assign_key(name.downcase == "id" ? "id" : name, :integer)
+        else
+          found.assign_key(name, :string, text_limit(declared))
         end
-        false
+        found
       end
 
       # The declared columns; the primary key is left out when it is the
@@ -109,7 +115,7 @@ module Cybertrain
           default = Cybertrain::Cast.str_or_nil(r["dflt_value"])
           default = default_sql(default.to_s) unless default.nil?
           declared = r["type"].to_s
-          limit = type_limit(declared)
+          limit = text_limit(declared)
           case column_type(declared)
           when :string then t.string(name, null: null, default: default, limit: limit)
           when :text then t.text(name, null: null, default: default)
@@ -222,7 +228,7 @@ module Cybertrain
         paren = base.index("(")
         base = base[0, paren].strip unless paren.nil?
         case base
-        when "VARCHAR" then :string
+        when "VARCHAR", "UUID" then :string
         when "TEXT" then :text
         when "INTEGER", "INT", "BIGINT" then :integer
         when "REAL", "FLOAT", "DOUBLE" then :float
@@ -244,6 +250,12 @@ module Cybertrain
             :text
           end
         end
+      end
+
+      # type_limit, and the length of a UUID for the "uuid" Rails declares on
+      # SQLite.
+      def self.text_limit(declared)
+        declared.upcase == "UUID" ? Cybertrain::Schema::Table::UUID_LIMIT : type_limit(declared)
       end
 
       # "VARCHAR(80)" -> 80; 0 when the declared type has no length.
@@ -443,8 +455,10 @@ module Cybertrain
       def self.add_foreign_keys(definition, connection, table_name)
         rows = Dialect.schema_foreign_key_rows(connection, table_name)
         rows.each do |r|
+          key = r["to"].to_s
           definition.add_foreign_key(table_name, r["table"].to_s, column: r["from"].to_s,
-                                                                  on_delete: on_delete_action(r["on_delete"].to_s))
+                                                                  on_delete: on_delete_action(r["on_delete"].to_s),
+                                                                  primary_key: key == "" ? "id" : key)
         end
         nil
       end

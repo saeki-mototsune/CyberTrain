@@ -42,6 +42,13 @@ module Cybertrain
       add_orders__order(args)
     end
 
+    # @api private
+    def set_default_order__id
+      return set_order(:id) if implicit_order__id == ""
+
+      append_order__order(default_order__id)
+    end
+
     # A raw ORDER BY fragment, added as given: order_sql("lower(title) DESC").
     # Never pass request data here.
     def add_order_sql(sql)
@@ -307,7 +314,8 @@ module Cybertrain
       i = 0
       while i < @joins.size
         table = @join_tables[i + 1]
-        one = Relation.quote_ident(table) + "." + Relation.quote_ident("id") + " = "
+        one = Relation.quote_ident(table) + "." +
+              Relation.quote_ident(Relation.of_table__where(table).key_name__id) + " = "
         return true if table == "" || !Relation.join_condition__rewrite(@joins[i]).start_with?(one)
 
         i += 1
@@ -317,13 +325,13 @@ module Cybertrain
 
     # Whether a SELECT of `columns` is one of records or their ids.
     def record_cells__order?(columns)
-      id = OWN + Relation.quote_ident("id")
+      id = OWN + Relation.quote_ident(key_name__id)
       columns == "#{OWN}*" || columns == id || columns == "#{id} AS v" || columns == record_columns_sql
     end
 
     # An order by the id alone, which a SELECT DISTINCT may have.
-    def self.id_order__order?(order)
-      id = OWN + Relation.quote_ident("id")
+    def id_order__order?(order)
+      id = OWN + Relation.quote_ident(key_name__id)
       order == id || order == "#{id} ASC" || order == "#{id} DESC"
     end
 
@@ -332,7 +340,7 @@ module Cybertrain
     # on MySQL, DISTINCT rows have those. The binds are the conditions' and
     # then the order's, as in every SELECT.
     def ranked_sql__order(columns, order)
-      id = Relation.quote_ident("id")
+      id = Relation.quote_ident(key_name__id)
       rows = "SELECT #{OWN}#{id} AS id, ROW_NUMBER() OVER cybertrain_order AS place#{from_sql__order} " \
              "WINDOW cybertrain_order AS (ORDER BY #{order})"
       "SELECT #{columns} FROM #{Relation.quote_ident(@table)} INNER JOIN (SELECT id, MIN(place) AS place FROM " \

@@ -96,8 +96,8 @@ version 3 is irreversible: no way back
 ok   a step without an inverse stops the rollback before anything is reverted
 migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: the option colation: is not known
 migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: no column is an array here; use t.json, or a table of its own
-migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: there is no column type uuid; write t.string with limit: 36
-migration 3 stopped before its first step, so this run applied nothing of it: create_table x: the id is always an integer, not a uuid
+migration 3 stopped before its first step, so this run applied nothing of it: add_column books x: there is no column type inet; write t.string
+migration 3 stopped before its first step, so this run applied nothing of it: create_table x: a primary key is an integer, a :uuid or a :string, not a date
 migration 3 stopped before its first step, so this run applied nothing of it: add_index on books: using: gin is an index of PostgreSQL's; leave the index out, or make a plain one
 migration 3 stopped before its first step, so this run applied nothing of it: enable_extension citext: extensions are PostgreSQL's; remove the line
 migration 3 stopped before its first step, so this run applied nothing of it: remove_index: books has no index on copies

@@ -840,7 +840,9 @@ module Cybertrain
         # `where(id: 3)`: a single row.
         def one_row?(pairs)
           pairs.elements.grep(Prism::AssocNode).any? do |pair|
-            Classes.literal(pair.key) == "id" && pair.value.is_a?(Prism::IntegerNode)
+            next false unless Classes.literal(pair.key) == "id"
+
+            pair.value.is_a?(Prism::IntegerNode) || pair.value.is_a?(Prism::StringNode)
           end
         end
 

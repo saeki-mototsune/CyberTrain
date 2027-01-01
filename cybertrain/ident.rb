@@ -31,7 +31,9 @@ module Cybertrain
       # `persisted` -> @errors, @persisted)
       "errors", "persisted", "attributes", "save", "update", "update_columns", "destroy",
       "reload", "model_name", "to_json", "as_json", "to_param", "to_row",
-      "load_row", "set_id", "kept_id__write", "insert_row", "update_row",
+      "load_row", "set_id", "kept_id__write",
+      "drop_key__id", "issue_token__secure", "keep_key__id", "key_name__id", "key_value__id", "make_key__id",
+      "restore_key__id", "insert_row", "update_row",
       "read_attribute", "write_attribute", "assign_attributes",
       "read_association", "call_view_method", "initialize", "json_with", "json_shown__render", "json_included__render", "as_json_with__render", "json_asked__render", "json_listed__render", "association_json",
       # declared associations: dependent:, the caches reload clears,

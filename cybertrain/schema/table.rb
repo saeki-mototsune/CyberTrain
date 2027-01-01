@@ -43,6 +43,19 @@ module Cybertrain
         column
       end
 
+      # The column of a reference to a key of `type`.
+      def self.reference(name, type, null, limit)
+        case type
+        when :integer then Column.new(name, :integer, null, nil, 0)
+        when :bigint then Column.new(name, :integer, null, nil, 8)
+        when :uuid then Column.new(name, :string, null, nil, Table::UUID_LIMIT)
+        when :string then Column.new(name, :string, null, nil, limit)
+        else
+          message = "#{name}: type: is :integer, :bigint, :uuid or :string, not #{type.inspect}"
+          raise ArgumentError, message
+        end
+      end
+
       # Raises when `default:` is blank (`""`): a default is SQL literal
       # text, so a blank one would write `DEFAULT` with nothing after it,
       # which the database refuses with a bare syntax error. An empty
@@ -149,7 +162,7 @@ module Cybertrain
     end
 
     class ForeignKey
-      attr_reader :from_table, :column, :to_table, :on_delete, :key_name
+      attr_reader :from_table, :column, :to_table, :on_delete, :key_name, :to_key
 
       # on_delete: :no_action (the default; the DDL writes no ON DELETE),
       # :cascade, :nullify (SET NULL) or :restrict.
@@ -159,6 +172,13 @@ module Cybertrain
         @to_table = to_table.to_s
         @on_delete = on_delete
         @key_name = ""
+        @to_key = "id"
+      end
+
+      # The column of `to_table` it refers to, for one that is not "id".
+      def assign_to_key(name)
+        @to_key = name
+        nil
       end
 
       # The name the live table has it under, "" where that is not known or
@@ -222,7 +242,11 @@ module Cybertrain
     class Table
       # model_class: the class of app/models that reads the table, "" for none
       # (Gen::ModelPlaces.name_tables, which sets it).
-      attr_reader :name, :columns, :indexes, :foreign_keys, :check_constraints, :model_class
+      # key_name, key_type, key_limit: the primary key, which is no entry of
+      # `columns` -- :integer, which the database numbers, or :string; one of
+      # 36 characters is a UUID the model makes (docs/design.md D277).
+      attr_reader :name, :columns, :indexes, :foreign_keys, :check_constraints, :model_class, :key_name, :key_type,
+                  :key_limit
 
       def initialize(name)
         @name = name.to_s
@@ -234,11 +258,40 @@ module Cybertrain
         @foreign_keys = Array.new(0) { ForeignKey.new("", "", "") }
         @check_constraints = Array.new(0) { CheckConstraint.new("", "", "") }
         @without_id = false
+        @key_name = "id"
+        @key_type = :integer
+        @key_limit = 0
+        @implicit_order = ""
+      end
+
+      # The column that the model's `implicit_order_column` names, "" for
+      # none (Gen::ModelPlaces.name_tables).
+      attr_reader :implicit_order
+
+      def assign_implicit_order(name)
+        @implicit_order = name
+        nil
+      end
+
+      # Makes a String column of a table without a key its key: the model
+      # says so with `self.primary_key =`.
+      def take_key(column)
+        assign_key(column.name, :string, column.limit)
+        @without_id = false
+        @columns.reject! { |c| c.name == column.name }
+        nil
+      end
+
+      # The column `name`, the key as one called "id".
+      def column_or_key(name)
+        return column(name) if @without_id || (name != @key_name && name != "id")
+
+        Column.new("id", @key_type, false, nil, @key_limit)
       end
 
       # True for a table declared `create_table "x", id: false` (a join
-      # table, or one a dump found with no `id INTEGER PRIMARY KEY`): its
-      # DDL has no implicit id, and the generator makes no model of it.
+      # table, or one a dump found with no primary key of one column): its
+      # DDL has no primary key, and the generator makes no model of it.
       def without_id?
         @without_id
       end
@@ -259,6 +312,49 @@ module Cybertrain
         @without_id = false
         nil
       end
+
+      # The length of a UUID as text.
+      UUID_LIMIT = 36
+
+      # The primary key, as `create_table` is given it: `type` is a type of
+      # column, or :primary_key. Raises for a type no key has.
+      def assign_key(name, type, limit = 0)
+        @key_name = name.to_s
+        case type
+        when :primary_key, :integer, :bigint, :serial, :bigserial
+          @key_type = :integer
+          @key_limit = 0
+        when :uuid
+          @key_type = :string
+          @key_limit = UUID_LIMIT
+        when :string
+          @key_type = :string
+          @key_limit = limit
+        else
+          message = "create_table #{@name}: a primary key is an :integer, a :uuid or a :string, not #{type.inspect}"
+          raise ArgumentError, message
+        end
+        nil
+      end
+
+      # Whether a column of the declared SQL type `text` can be a key here:
+      # an integer, or a text ("uuid" is what Rails declares one as on SQLite).
+      def self.key_type?(text)
+        declared = text.to_s.upcase
+        declared.include?("INT") || declared.include?("CHAR") || declared.include?("TEXT") || declared == "UUID"
+      end
+
+      # The primary key of `other`, or none as it has none.
+      def copy_key(other)
+        @without_id = other.without_id?
+        @key_name = other.key_name
+        @key_type = other.key_type
+        @key_limit = other.key_limit
+        nil
+      end
+
+      def text_key? = @key_type == :string
+      def uuid_key? = text_key? && @key_limit == UUID_LIMIT
 
       def column(name)
         target = name.to_s
@@ -303,8 +399,9 @@ module Cybertrain
 
     # The `t` a `create_table` block yields.
     #
-    # Every table also gets `id INTEGER PRIMARY KEY AUTOINCREMENT`; do not
-    # declare it. The types are those below; there is no `time`.
+    # Every table also gets its primary key, `id INTEGER PRIMARY KEY
+    # AUTOINCREMENT` unless `create_table` says otherwise; do not declare it.
+    # The types are those below; there is no `time`.
     # `default:` is SQL literal text, and a new
     # record starts with it when it is a plain literal.
     # @example
@@ -330,6 +427,17 @@ module Cybertrain
       # @api public
       def string(name, null: true, default: nil, limit: 0)
         push_column(name, :string, null, default, limit)
+      end
+
+      # A UUID as text, a String in the model: a `VARCHAR(36)` column, the
+      # same as `t.string` with `limit: 36`.
+      # @param name [String, Symbol]
+      # @param null [Boolean] false adds NOT NULL
+      # @param default [String, nil] SQL literal text
+      # @return [nil]
+      # @api public
+      def uuid(name, null: true, default: nil)
+        push_column(name, :string, null, default, Table::UUID_LIMIT)
       end
 
       # A `TEXT` column, a String in the model.
@@ -478,7 +586,7 @@ module Cybertrain
         push_column(name, :binary, null, default, limit)
       end
 
-      # Adds "<name>_id" (Integer), an index on it, and -- unless
+      # Adds "<name>_id" (an Integer, unless `type:` says otherwise), an index on it, and -- unless
       # `foreign_key: false` -- a foreign key to the pluralized table name
       # ("post" -> "posts", "person" -> "people" via Cybertrain::Inflector).
       #
@@ -494,6 +602,9 @@ module Cybertrain
       #   row too), `:nullify` (sets the column NULL; pass `null: true`) or
       #   `:restrict`
       # @param index [Boolean] false skips the index
+      # @param type [Symbol] the type of the primary key it refers to:
+      #   `:integer`, `:bigint`, `:uuid` or `:string`
+      # @param limit [Integer] of a `:string` one
       # @param polymorphic [Boolean] a reference to one of several tables
       #   (`belongs_to :commentable, polymorphic: true`): the columns
       #   `<name>_type` (a string, the parent's class name) and `<name>_id`,
@@ -503,7 +614,8 @@ module Cybertrain
       #   stay `:no_action`)
       # @return [nil]
       # @api public
-      def references(name, null: false, foreign_key: true, on_delete: :no_action, index: true, polymorphic: false)
+      def references(name, null: false, foreign_key: true, on_delete: :no_action, index: true, polymorphic: false,
+                     type: :integer, limit: 0)
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
         Cybertrain::Schema::ForeignKey.check_nullify(on_delete, null)
         column_name = "#{name}_id"
@@ -511,12 +623,12 @@ module Cybertrain
           Cybertrain::Schema::ForeignKey.check_polymorphic_on_delete(on_delete)
           type_name = "#{name}_type"
           push_column(type_name, :string, null, nil, 0)
-          push_column(column_name, :integer, null, nil, 0)
+          @table.add_column(Column.reference(column_name, type, null, limit))
           index_name = Cybertrain::Schema::Index.polymorphic_name(@table.name, name.to_s)
           @table.add_index(Index.new(@table.name, [type_name, column_name], false, index_name)) if index
           return nil
         end
-        push_column(column_name, :integer, null, nil, 0)
+        @table.add_column(Column.reference(column_name, type, null, limit))
         @table.add_index(Index.new(@table.name, [column_name], false)) if index
         if foreign_key
           to_table = Cybertrain::Inflector.pluralize(name.to_s)

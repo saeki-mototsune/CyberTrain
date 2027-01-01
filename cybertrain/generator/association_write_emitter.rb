@@ -94,7 +94,7 @@ module Cybertrain
 
       # The value of a belongs_to's key as its cache keeps it.
       def self.asked_key(plan)
-        key = ModelNaming.ivar_name(plan.foreign_key)
+        key = plan.key_ivar
         return ModelsEmitter.key_expr(plan, key) if plan.polymorphic?
         return "Cybertrain::Cast.str(#{key})" unless plan.fk_integer
 

@@ -278,8 +278,8 @@ class Refused < ActiveRecord::Migration
     case @what
     when "option" then add_column :books, :x, :string, colation: "nocase"
     when "array" then add_column :books, :x, :string, array: true
-    when "type" then change_table(:books) { |t| t.uuid :x }
-    when "uuid" then create_table(:x, id: :uuid) { |t| t.string :a }
+    when "type" then change_table(:books) { |t| t.inet :x }
+    when "id" then create_table(:x, id: :date) { |t| t.string :a }
     when "using" then add_index :books, :extra, using: :gin
     when "extension" then enable_extension "citext"
     when "index" then remove_index :books, :copies
@@ -305,7 +305,7 @@ class Refused < ActiveRecord::Migration
 end
 
 test "what a step cannot do is refused before the first one runs" do
-  ["option", "array", "type", "uuid", "using", "extension", "index", "rename_index", "key", "condition", "create",
+  ["option", "array", "type", "id", "using", "extension", "index", "rename_index", "key", "condition", "create",
    "twice", "macaddr", "range", "select_value", "select_rows", "unique", "exclusion", "trigger", "enum", "comment",
    "blind"].each do |what|
     connection = Cybertrain::DB::Connection.new(":memory:")

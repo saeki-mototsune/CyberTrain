@@ -56,7 +56,7 @@ module Cybertrain
 
           # Whether an index's first column is one of these.
           def led?(table, columns)
-            columns.include?("id") || table.indexes.any? do |index|
+            columns.include?("id") || columns.include?(table.key_name) || table.indexes.any? do |index|
               index.expression.empty? ? columns.include?(index.columns.first) : names?(index.expression, columns)
             end
           end

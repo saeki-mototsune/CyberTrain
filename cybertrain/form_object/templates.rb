@@ -48,15 +48,15 @@ module Cybertrain
       case item
       when Cybertrain::Model
         builder = FormBuilder.new(item, scope)
-        builder.nested_record_id!(item.persisted? ? item.id : 0)
+        builder.nested_record_id!(item.id.to_s) if item.persisted?
         builder
       when FormObject
         builder = FormBuilder.new(item, scope)
         if item.persisted?
           id = (item.to_key || [0])[0]
           case id
-          when Integer then builder.nested_record_id!(id)
-          else raise ArgumentError, "fields_for: the id of a saved #{item.model_name} has to be an Integer"
+          when Integer, String then builder.nested_record_id!(id.to_s)
+          else raise ArgumentError, "fields_for: the id of a saved #{item.model_name} has to be an Integer or a String"
           end
         end
         builder

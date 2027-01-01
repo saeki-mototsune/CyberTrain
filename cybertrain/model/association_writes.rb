@@ -507,7 +507,7 @@ module Cybertrain
           record.give_one__assoc(link.link_name, self)
           resave__assoc(record, link)
         else
-          record.collection_add__assoc(link.link_name, @id)
+          record.collection_add__assoc(link.link_name, key_value__id)
         end
       end
       nil
@@ -976,7 +976,7 @@ module Cybertrain
           record.destroy!
         end
       else
-        rows.add_where({ "id" => saved.map { |record| record.id } })
+        rows.add_where({ rows.key_name__id => saved.map { |record| record.id } })
         remove_rows__assoc(link, rows, link.link_dependent == :delete_all)
       end
       nil

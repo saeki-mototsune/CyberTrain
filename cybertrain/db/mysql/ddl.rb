@@ -81,10 +81,10 @@ module Cybertrain
             name = op.name == "" ? Cybertrain::Schema::Index.derived_name(table, op.columns) : op.name
             ["DROP INDEX #{q(index_name(name))} ON #{q(table)}"]
           when :add_reference
-            ["ALTER TABLE #{q(table)} ADD COLUMN " + column_sql(op.name, :integer, op.null, nil, 0),
+            ["ALTER TABLE #{q(table)} ADD COLUMN " + column_sql(op.name, op.type, op.null, nil, op.limit),
              create_index_sql(table, [op.name], false, "", "", "")]
           when :add_foreign_key
-            ["ALTER TABLE #{q(table)} ADD " + foreign_key_sql(op.name, op.to_table, op.on_delete)]
+            ["ALTER TABLE #{q(table)} ADD " + foreign_key_sql(op.name, op.to_table, op.on_delete, op.to_key)]
           when :rename_table
             ["RENAME TABLE #{q(table)} TO #{q(op.new_name)}"]
           when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
@@ -114,7 +114,7 @@ module Cybertrain
         # @return [String]
         def self.create_table_sql(table)
           parts = Array.new(0) { "" }
-          parts << "#{q("id")} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY" unless table.without_id?
+          parts << key_sql_of(table) unless table.without_id?
           table.columns.each do |c|
             parts << column_sql(c.name, c.type, c.null, c.default, c.limit, c.precision, c.scale)
           end
@@ -122,7 +122,7 @@ module Cybertrain
             parts << index_clause(table.name, idx.columns, idx.unique, idx.name, idx.where, idx.expression)
           end
           table.foreign_keys.each do |fk|
-            parts << foreign_key_sql(fk.column, fk.to_table, fk.on_delete)
+            parts << foreign_key_sql(fk.column, fk.to_table, fk.on_delete, fk.to_key)
           end
           table.check_constraints.each do |check|
             parts << Cybertrain::DB::DDLText.check_clause(q(check.check_name), check.check_sql)
@@ -132,6 +132,12 @@ module Cybertrain
           buf << ")"
           buf << TABLE_OPTIONS
           buf
+        end
+
+        def self.key_sql_of(table)
+          return "#{q(table.key_name)} BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY" unless table.text_key?
+
+          "#{column_sql(table.key_name, :string, false, nil, table.key_limit)} PRIMARY KEY"
         end
 
         # One column's definition. precision/scale: a decimal's; 0 and -1
@@ -260,8 +266,8 @@ module Cybertrain
 
         # FOREIGN KEY (`column`) REFERENCES `to_table` (`id`) [ON DELETE ...].
         # @return [String]
-        def self.foreign_key_sql(column, to_table, on_delete)
-          "FOREIGN KEY (#{q(column)}) REFERENCES #{q(to_table)} (#{q("id")})" +
+        def self.foreign_key_sql(column, to_table, on_delete, to_key = "id")
+          "FOREIGN KEY (#{q(column)}) REFERENCES #{q(to_table)} (#{q(to_key)})" +
             Cybertrain::DB::DDLText.on_delete_clause(on_delete)
         end
 

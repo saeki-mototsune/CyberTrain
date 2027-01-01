@@ -1,5 +1,6 @@
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/enum_emitter"
+require "cybertrain/generator/key_emitter"
 
 module Cybertrain
   module Gen
@@ -28,7 +29,13 @@ module Cybertrain
     # ...), which Model stubs and calls on implicit self only
     # (spikes/NOTES.md rule 88).
     module DirtyEmitter
-      def self.ivar(column) = ModelNaming.ivar_name(column.name)
+      def self.ivar(column)
+        # A String key is no variable of Model's (KeyEmitter).
+        return KeyEmitter.ivar(true) if column.name == "id" && column.type == :string
+
+        ModelNaming.ivar_name(column.name)
+      end
+
       def self.was_ivar(column) = ivar(column) + (json?(column) ? "__was_json" : "__was")
       def self.saved_ivar(column) = ivar(column) + (json?(column) ? "__saved_was_json" : "__saved_was")
       def self.json?(column) = column.type == :json
@@ -38,7 +45,7 @@ module Cybertrain
       # has it after a create (`"id" => [0, 5]`: a new record's id is 0,
       # where Rails' is nil), then the table's.
       def self.dirty_columns(table)
-        list = [Cybertrain::Schema::Column.new("id", :integer, false, nil, nil)]
+        list = [Cybertrain::Schema::Column.new("id", KeyEmitter.column_type(table), false, nil, nil)]
         table.columns.each { |c| list << c }
         list
       end
@@ -132,7 +139,15 @@ module Cybertrain
         dirty_columns(table).each do |c|
           src << column_methods(model, c, enums, taken, numbers)
         end
-        src << hooks_source(model, table, enums, numbers)
+        hooks = hooks_source(model, table, enums, numbers)
+        if KeyEmitter.renamed?(table)
+          name = ModelNaming.reader_name(table.key_name)
+          src << column_methods(model, dirty_columns(table)[0], enums, taken, numbers, name)
+          # The changes name it as its column.
+          hooks = hooks.gsub("names << \"id\" ", "names << \"#{table.key_name}\" ")
+                       .gsub("when \"id\"", "when \"id\", \"#{table.key_name}\"")
+        end
+        src << hooks
         src << record_methods(taken)
         src
       end

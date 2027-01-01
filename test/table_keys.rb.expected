@@ -1,0 +1,112 @@
+Cybertrain::Schema.define(version: "1") do |s|
+  s.create_table "accounts", id: :uuid do |t|
+    t.string "name"
+  end
+
+  s.create_table "countries", id: :string, limit: 2, primary_key: "code" do |t|
+    t.string "name"
+  end
+
+  s.create_table "follows", primary_key: "account_id" do |t|
+    t.integer "rank"
+  end
+
+  s.create_table "imports", id: :uuid do |t|
+    t.uuid "account_id", null: false
+    t.uuid "token"
+    t.string "record_type"
+    t.uuid "record_id"
+  end
+
+  s.create_table "legacy", id: :string, limit: 8, primary_key: "code" do |t|
+  end
+
+  s.create_table "settings", id: :string, limit: 20, primary_key: "key" do |t|
+    t.text "value"
+  end
+
+  s.add_index "imports", ["account_id"], name: "index_imports_on_account_id"
+  s.add_index "imports", ["record_type", "record_id"], name: "index_imports_on_record"
+
+  s.add_foreign_key "imports", "accounts", column: "account_id"
+end
+ok   a Rails migration declares keys of every kind
+  s.create_table "accounts", id: :uuid do |t|
+  s.create_table "imports", id: :uuid do |t|
+    t.uuid "account_id", null: false
+    t.uuid "token"
+    t.uuid "record_id"
+    t.uuid "uid"
+    t.string "country_id", limit: 2
+  s.create_table "legacy", id: :string, limit: 8, primary_key: "code" do |t|
+  s.add_index "imports", ["country_id"], name: "index_imports_on_country_id"
+  s.add_foreign_key "imports", "accounts", column: "account_id"
+  s.add_foreign_key "imports", "countries", column: "country_id", primary_key: "code"
+  s.add_foreign_key "legacy", "settings", column: "code", primary_key: "key"
+ok   a reference and a foreign key to such a key, and back
+Cybertrain::Schema.define(version: "9") do |s|
+  s.create_table "notes", id: :uuid do |t|
+    t.string "title", null: false
+    t.uuid "parent_id"
+  end
+
+  s.create_table "words", id: :string, limit: 30, primary_key: "word" do |t|
+    t.integer "uses", default: "1"
+    t.uuid "note_id"
+  end
+
+  s.add_index "notes", ["parent_id"], name: "index_notes_on_parent_id"
+  s.add_index "words", ["note_id"], name: "index_words_on_note_id"
+
+  s.add_foreign_key "words", "notes", column: "note_id"
+end
+ok   CyberTrain's own migrations take them too, and a rebuild keeps the key and the rows
+Cybertrain::Schema.define(version: "3") do |s|
+  s.create_table "countries", id: :string, limit: 2, primary_key: "code" do |t|
+    t.string "name"
+  end
+
+  s.create_table "follows", primary_key: "account_id" do |t|
+    t.integer "rank"
+  end
+
+  s.create_table "imports", id: :uuid do |t|
+    t.uuid "account_id", null: false
+    t.string "country_id", null: false, limit: 2
+  end
+
+  s.create_table "joins", id: false do |t|
+    t.bigint "a_id"
+  end
+
+  s.add_index "imports", ["country_id"], name: "index_imports_on_country_id"
+
+  s.add_foreign_key "imports", "countries", column: "country_id", primary_key: "code"
+end
+CREATE TABLE countries (code VARCHAR(2) NOT NULL PRIMARY KEY, name VARCHAR)
+CREATE TABLE imports (id VARCHAR(36) NOT NULL PRIMARY KEY, account_id VARCHAR(36) NOT NULL, country_id VARCHAR(2) NOT NULL, FOREIGN KEY (country_id) REFERENCES countries(code))
+CREATE TABLE `countries` (`code` VARCHAR(2) NOT NULL PRIMARY KEY, `name` VARCHAR(255)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+CREATE TABLE `follows` (`account_id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, `rank` INT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+CREATE TABLE `imports` (`id` VARCHAR(36) NOT NULL PRIMARY KEY, `account_id` VARCHAR(36) NOT NULL, `country_id` VARCHAR(2) NOT NULL, KEY `index_imports_on_country_id` (`country_id`), FOREIGN KEY (`country_id`) REFERENCES `countries` (`code`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+CREATE TABLE `joins` (`a_id` BIGINT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+ok   db/schema.rb as it is dumped loads as what it was
+Cybertrain::Schema.define(version: "0") do |s|
+  s.create_table "cards", id: :uuid do |t|
+    t.uuid "board_id"
+    t.date "at"
+  end
+
+  s.create_table "days", id: false do |t|
+    t.date "day", null: false
+    t.integer "n"
+  end
+
+  s.create_table "pairs", id: false do |t|
+    t.integer "a", null: false
+    t.integer "b", null: false
+  end
+
+end
+ok   a database that Rails made
+ok   a type no key has is refused
+6 tests, 9 assertions, 0 failures

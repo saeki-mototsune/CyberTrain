@@ -26,7 +26,7 @@ module Cybertrain
 
         foreign_keys = collect_foreign_keys(definition)
         foreign_keys.each do |fk|
-          buf << "  s.add_foreign_key \"#{fk.from_table}\", \"#{fk.to_table}\", column: \"#{fk.column}\"#{on_delete_option(fk)}\n"
+          buf << "  s.add_foreign_key \"#{fk.from_table}\", \"#{fk.to_table}\", column: \"#{fk.column}\"#{foreign_key_options(fk)}\n"
         end
 
         checks = Cybertrain::Schema.schema_extras.checks_as_ruby(definition)
@@ -39,8 +39,7 @@ module Cybertrain
 
       def self.table_block(table)
         buf = +""
-        id_option = table.without_id? ? ", id: false" : ""
-        buf << "  s.create_table \"#{table.name}\"#{id_option} do |t|\n"
+        buf << "  s.create_table \"#{table.name}\"#{key_options(table)} do |t|\n"
         table.columns.each do |c|
           buf << "    t.#{column_method(c)} \"#{c.name}\"#{column_options(c)}\n"
         end
@@ -48,15 +47,30 @@ module Cybertrain
         buf
       end
 
+      def self.key_options(table)
+        return ", id: false" if table.without_id?
+
+        opts = +""
+        opts << (table.uuid_key? ? ", id: :uuid" : ", id: :string") if table.text_key?
+        opts << ", limit: #{table.key_limit}" if table.key_limit != 0 && !table.uuid_key?
+        opts << ", primary_key: \"#{table.key_name}\"" if table.key_name != "id"
+        opts
+      end
+
       # The TableDef method a column is declared with: its type, except
-      # `bigint` for an integer with limit 8.
+      # `bigint` for an integer with limit 8 and `uuid` for a string of 36.
       def self.column_method(c)
         return "bigint" if bigint?(c)
+        return "uuid" if uuid?(c)
         c.type.to_s
       end
 
       def self.bigint?(c)
         c.type == :integer && c.limit == 8
+      end
+
+      def self.uuid?(c)
+        c.type == :string && c.limit == Table::UUID_LIMIT
       end
 
       def self.column_options(c)
@@ -65,7 +79,7 @@ module Cybertrain
         opts << ", scale: #{c.scale}" if c.precision > 0 && c.scale >= 0
         opts << ", null: false" unless c.null
         opts << ", default: \"#{escape_string_literal(c.default)}\"" unless c.default.nil?
-        opts << ", limit: #{c.limit}" if c.limit != 0 && !bigint?(c)
+        opts << ", limit: #{c.limit}" if c.limit != 0 && !bigint?(c) && !uuid?(c)
         opts
       end
 
@@ -105,9 +119,11 @@ module Cybertrain
         array_literal(i.columns)
       end
 
-      def self.on_delete_option(fk)
-        return "" if fk.on_delete == :no_action
-        ", on_delete: :#{fk.on_delete}"
+      def self.foreign_key_options(fk)
+        opts = +""
+        opts << ", on_delete: :#{fk.on_delete}" if fk.on_delete != :no_action
+        opts << ", primary_key: \"#{fk.to_key}\"" if fk.to_key != "id"
+        opts
       end
 
       def self.array_literal(strings)

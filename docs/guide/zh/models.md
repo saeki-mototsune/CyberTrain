@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: b2e75fedef4c3085bbed25153ffd61bf4e48461b0a8a5df2020ea32c84a2d20b
+source_sha256: 79fb457068a630b48c70f9e68eed7ffc00539496abff62257326ed29d37b60fb
 ---
 # 模型与数据库
 
@@ -93,6 +93,39 @@ end
 - 多态类型是完整的名字（`"Account::Import"`）。表单、路由和 DOM id 用 `account_import`，局部视图用 `account/imports/_import`，词典用 `account/import`。
 - 没有类读取的表，其模型以表名命名（`audit_lines`：`AuditLine`）。
 - gen 在程序运行之前就需要这些名字，因此会拒绝没有直接写成字符串或符号的 `table_name` 和 `table_name_prefix`，以及 `table_name_suffix`。它也拒绝一个表有两个模型，以及模型中的抽象类：请把抽象类放进模块。
+
+### 不是整数 `id` 的主键
+
+与 Rails 一样，主键可以是 UUID、其他字符串，或另一个名字的整数：
+
+```ruby
+# 迁移
+create_table :accounts, id: :uuid do |t|
+  t.string :name, null: false
+  t.datetime :created_at, null: false
+end
+create_table :posts, id: :uuid do |t|
+  t.references :account, type: :uuid, null: false, foreign_key: true
+end
+create_table :countries, primary_key: :code, id: :string, limit: 2 do |t|
+  t.string :name, null: false
+end
+
+# app/models/account.rb
+class Account < ApplicationRecord
+  self.implicit_order_column = "created_at"
+  has_many :posts
+end
+```
+
+- UUID 在 SQLite 和 MySQL 中都是 36 个字符的字符串。应用在 INSERT 之前生成它（版本 4）；`before_create` 已设置的会保留。`t.uuid` 是这个长度的字符串列。
+- 其他字符串主键由你设置：保存没有 `code` 的新 `Country` 会抛出 `ArgumentError`。
+- 另一个名字的主键既可用 `country.code` 也可用 `country.id` 读取，`where` 两者都接受。
+- `first` 和 `last` 按主键排序，而 UUID 的顺序与创建时间无关。请用 `self.implicit_order_column =` 指定排序的列。
+- `self.primary_key = "key"` 让 `id: false` 的表的一个字符串列成为主键。在其他表中，它必须是 `db/schema.rb` 中主键的名字。
+- Active Storage 和 Action Text 的表保留整数 id。让它们的 `record` 与你的主键类型一致：`t.references :record, polymorphic: true, type: :uuid`。整数主键的记录也能放进该列。
+- 夹具的标签代表与 Rails 相同的 UUID。
+- 没有的：多个列的主键，以及其他类型的主键。用整数引用字符串主键的表，gen 也会拒绝。
 
 ## 迁移
 
@@ -238,8 +271,7 @@ end
 
 | 不提供 | 请写 |
 | --- | --- |
-| `t.uuid`、`type: :uuid` | 带 `limit: 36` 的 `t.string` |
-| `id: :uuid`、`id` 以外的 `primary_key:` | 整数 `id`，加上一个带唯一索引的列 |
+| 多个列的 `primary_key:`，既不是整数也不是 `:uuid` 或 `:string` 的 `id:` | 其中之一，加上这些列的唯一索引 |
 | `array: true`、`t.hstore` | `t.json`，或单独的一张表 |
 | `t.inet`、`t.cidr`、`t.citext` | `t.string` |
 | `t.time` | `t.string` 或 `t.integer` |
@@ -275,6 +307,7 @@ end
 | Schema DSL | SQL | Ruby 属性 |
 | --- | --- | --- |
 | `t.string`, `t.text` | `VARCHAR(n)` / `VARCHAR`, `TEXT` | String |
+| `t.uuid` | `VARCHAR(36)` | String |
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float，存储时按 scale 舍入，精确到 15 位有效数字 |
@@ -1615,7 +1648,7 @@ Rails 8 应用创建的 SQLite 文件可以直接读取：
 3. 为了测试，复制 Rails 的 `db/migrate/*.rb`：`cybertrain test` 只用 `db/migrate` 建立它的数据库。文件名和文件内容都保持原样（哪些写法会让迁移停止，见 [Rails 的迁移](#rails-migrations)）。`schema_migrations`（两边是同一张表）中已有的 Rails 版本不会再次运行。在这里没有文件的版本既不运行也不回滚，`db status` 把它们列为 `applied (no file)`。
 4. 不需要转换的：日期时间（Rails 的格式就是存储格式）、布尔值（`1` / `0`）、decimal（REAL 单元格，整数值则为 INTEGER 单元格，两者都读作 Float；超过 15 位有效数字的值，Rails 在存储时就已舍入为 Float）、json（TEXT，读作 Hash）、多态列对，以及 Rails 写的类型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分索引、表达式索引和 `ON DELETE` 动作也会导出。
 5. 能正确读取、但要先处理一步条件才能找到的（在 Rails 中也一样）：Rails 的 `insert_all` 和 `upsert_all` 自行填入的时间戳只有三位小数（`2026-03-01 09:00:00.250`），不等于 `where` 中的任何 Time，所以要运行一次 `cybertrain db normalize`；旧版 Rails 存为 `t` / `f` 的布尔值会被 `where(active: true)` 漏掉，用 SQL 改写（`UPDATE shops SET active = 1 WHERE active = 't'`，`f` 同理）。`time` 列导出为 `t.text`，读作 Rails 存储的字符串 `2000-01-01 09:30:00`。
-6. 限制：主键不是 `id` 列的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（没有 `has_and_belongs_to_many` 使用它时，`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；`has_and_belongs_to_many` 无需模型即可读写连接表（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）；不是整数的 `id` 主键（Rails 的 `id: :uuid` 或 `id: :string`）也同样导出，`id` 保留为没有 PRIMARY KEY 的普通列；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。
+6. 限制：没有单列主键的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（没有 `has_and_belongs_to_many` 使用它时，`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；`has_and_belongs_to_many` 无需模型即可读写连接表（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）；整数或文本的主键连同其名字和类型一起导出（[不是整数 `id` 的主键](#keys-that-are-not-an-integer-id)）；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。
 
 然后按本页所示的形式，在 `app/models/*.rb` 中写出 Rails 模型原有的校验、关联和 scope。
 

@@ -29,7 +29,7 @@ PORT_DATABASE = {
       create_table "action_text_rich_texts", force: :cascade do |t|
         t.string "name", null: false
       end
-      create_table "active_storage_blobs", id: :uuid, force: :cascade do |t|
+      create_table "active_storage_blobs", id: :uuid, force: :cascade do |t| #> database.key_type
         t.string "key", null: false
       end
       create_table "posts", force: :cascade do |t|
@@ -49,7 +49,10 @@ PORT_DATABASE = {
         t.string "name"
         t.float "score"
       end
-      create_table "events", id: :uuid, force: :cascade do |t| #> database.key_type
+      create_table "visits", primary_key: ["day", "path"], force: :cascade do |t| #> database.key_type
+        t.string "path"
+      end
+      create_table "events", id: :uuid, force: :cascade do |t|
         t.string "kind"
       end
       create_table "events_posts", id: false, force: :cascade do |t| #> database.no_id
@@ -92,7 +95,8 @@ PORT_DATABASE = {
       def change
         create_table :posts do |t|
           t.string :title
-          t.uuid :key #> database.migration_step
+          t.uuid :key
+          t.inet :address #> database.migration_step
           t.string :words, array: true #> database.migration_step
         end
         change_table :posts do |t|
@@ -157,7 +161,7 @@ PORT_DECLARATIONS = {
   "app/models/account.rb" => <<~'RUBY',
     class Account < ApplicationRecord
       self.table_name = "tenants"
-      self.primary_key = "code" #> models.primary_key
+      self.primary_key = CODE #> models.primary_key
       self.ignored_columns = ["old"] #> models.class_setting
       self.locking_column = "version"
 
@@ -816,7 +820,7 @@ end
 
 test "facts: tables, models, adapter and transactions" do
   _, facts = scan_application(PORT_DATABASE)
-  assert_equal 9, facts[:tables]
+  assert_equal 10, facts[:tables]
   assert_equal "sqlite3", facts[:adapter]
   assert_equal %w[action_text_rich_texts active_storage_blobs], facts[:framework_tables]
   assert_equal 3, facts[:transactions]
@@ -919,6 +923,37 @@ test "a join table goes by the model that declares it, and by the class of class
     found = Cybertrain::CLI::Port::ModelScan.new(application).run.select { |f| f.rule.id == "database.no_id" }
     named = found.map { |finding| joins[(finding.line - 2) / 3] }
     assert_equal %w[articles_tags drafts_posts notes_tags posts_related], named
+  end
+end
+
+test "self.primary_key is reported when it is not the key gen would read" do
+  files = {
+    "db/schema.rb" => <<~'RUBY',
+      ActiveRecord::Schema[8.1].define(version: 1) do
+        create_table "codes", primary_key: "code", id: :string, force: :cascade do |t|
+          t.string "name"
+        end
+        create_table "settings", id: false, force: :cascade do |t|
+          t.string "key"
+        end
+        create_table "counts", id: false, force: :cascade do |t|
+          t.integer "number"
+        end
+        create_table "orders", force: :cascade do |t|
+          t.string "number"
+        end
+      end
+    RUBY
+    "app/models/code.rb" => "class Code < ApplicationRecord\n  self.primary_key = :code\n  self.implicit_order_column = \"name\"\nend\n",
+    "app/models/setting.rb" => "class Setting < ApplicationRecord\n  self.primary_key = \"key\"\nend\n",
+    "app/models/count.rb" => "class Count < ApplicationRecord\n  self.primary_key = \"number\"\nend\n",
+    "app/models/order.rb" => "class Order < ApplicationRecord\n  self.primary_key = \"number\"\nend\n"
+  }
+  PortMarks.with_application(files) do |application|
+    found = Cybertrain::CLI::Port::ModelScan.new(application).run.map { |f| [f.rule.id, f.path, f.line] }
+    found.reject! { |id, _| id == "database.adapter_unknown" }
+    assert_equal [["database.no_id", "db/schema.rb", 8], ["models.primary_key", "app/models/count.rb", 2],
+                  ["models.primary_key", "app/models/order.rb", 2]], found.sort
   end
 end
 

@@ -255,7 +255,8 @@ module Cybertrain
       end
 
       def self.load_record(gid)
-        parts = gid.delete_prefix(RECORD_PREFIX).split("/")
+        # A key that is a String may have a "/" of its own.
+        parts = gid.delete_prefix(RECORD_PREFIX).split("/", 2)
         unless gid.start_with?(RECORD_PREFIX) && parts.size == 2
           message = "#{gid.inspect} is not a record of this application"
           raise ArgumentError, message

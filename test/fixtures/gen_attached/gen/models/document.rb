@@ -44,7 +44,7 @@ class DocumentRelation < Cybertrain::Relation
       records.each { |r| ids << r.id }
       found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "file")
       records.each do |r|
-        list = found[r.id]
+        list = found[r.id.to_s]
         r.file_attachment_preload!(list) unless list.nil?
       end
     end
