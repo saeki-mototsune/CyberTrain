@@ -5,7 +5,8 @@ require "cybertrain/generator/mailer_lift"
 
 module Cybertrain
   module Gen
-    # One callback of a mailer class: kept_kind "before", "after" or "around",
+    # One callback of a mailer class: kept_kind "before", "after" or "around" (an
+    # action), or "before_deliver" and its like,
     # kept_condition the Ruby of its `if:` and `unless:` ("" without), and the
     # actions it runs for: kept_only (all when empty) without kept_except.
     class MailerCallback
@@ -18,6 +19,9 @@ module Cybertrain
         @kept_only = kept_only
         @kept_except = kept_except
       end
+
+      # Whether it is a before_deliver or its like.
+      def for_delivery? = @kept_kind.end_with?("_deliver")
 
       def for_action?(name) = (@kept_only.empty? || @kept_only.include?(name)) && !@kept_except.include?(name)
     end
@@ -49,7 +53,7 @@ module Cybertrain
       attr_accessor :mailer_layout_code
 
       def initialize
-        @mailer_actions = Array.new(0) { MailerAction.new("", "", "") }
+        @mailer_actions = Array.new(0) { MailerAction.new("", "") }
         @mailer_ivars = Array.new(0) { "" }
         @mailer_defaults = { "" => "" }
         @mailer_defaults.delete("")
@@ -244,7 +248,11 @@ module Cybertrain
         conditions = Array.new(0) { "" }
         only = Array.new(0) { "" }
         except = Array.new(0) { "" }
+        delivery = macro.end_with?("_deliver")
         options.each do |name, value|
+          if delivery && %w[only except].include?(name)
+            JobDeclarations.refuse(place, "#{macro} takes if: and unless:, as in Rails (`if: -> { action_name == \"welcome\" }`)")
+          end
           unless %w[if unless only except].include?(name)
             JobDeclarations.refuse(place, "#{macro} takes no #{name}: (got #{value})")
           end

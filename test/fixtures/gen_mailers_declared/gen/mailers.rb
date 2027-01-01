@@ -106,25 +106,36 @@ class Notice::BundleMailer < ApplicationMailer
     nil
   end
 
-  def news__mail(recipient, *rest, **options)
+  def news__mail(job_list)
+    job_list = job_list.dup
+    job_keywords = Cybertrain::Job::Arguments.take_keywords(job_list, 1, Array.new(0) { "" }, true)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, -1)
+    recipient = job_list[0]
+    rest = job_list.drop(1)
+    options = job_keywords
     callbacks__mail { news(recipient, *rest, **options) }
+    nil
+  end
+
+  def mailer_process(action, job_list)
+    case action
+    when "news" then news__mail(job_list)
+    else super
+    end
   end
 
   # Notice::BundleMailer.with(key: value).action: the action with those params.
-  class Parameterized
-    def initialize(params)
-      @params = params
-    end
+  class Parameterized < Cybertrain::Mailer::Parameterized
+    def to_s = "Notice::BundleMailer"
 
     def news(recipient, *rest, **options)
-      mailer = Notice::BundleMailer.new
-      mailer.mailer_setup(@params, "news")
-      begin
-        mailer.news__mail(recipient, *rest, **options)
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      job_list << recipient
+      rest.each { |value| job_list << value }
+      job_keywords = Cybertrain::Job::Arguments.keys
+      options.each { |key, value| job_keywords[key] = value }
+      job_list << job_keywords unless job_keywords.empty?
+      Cybertrain::MailDelivery.new(::Notice::BundleMailer.new, "news", @mailer_params, job_list)
     end
   end
 
@@ -262,145 +273,124 @@ class OrderMailer < ApplicationMailer
     nil
   end
 
-  def created__mail
+  def created__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks__mail { created }
+    nil
   end
 
-  def held__mail
+  def held__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks2__mail { held }
+    nil
   end
 
-  def closed__mail
+  def closed__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks3__mail { closed }
+    nil
   end
 
-  def parts__mail
+  def parts__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks__mail { parts }
+    nil
   end
 
-  def one_part__mail
+  def one_part__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks__mail { one_part }
+    nil
   end
 
-  def html_body__mail
+  def html_body__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks__mail { html_body }
+    nil
   end
 
-  def broken__mail
+  def broken__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks__mail { broken }
+    nil
   end
 
-  def missing__mail
+  def missing__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
     callbacks__mail { missing }
+    nil
   end
 
-  def thread__mail(ids)
+  def thread__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+    ids = job_list[0]
     callbacks4__mail { thread(ids) }
+    nil
+  end
+
+  def mailer_process(action, job_list)
+    case action
+    when "created" then created__mail(job_list)
+    when "held" then held__mail(job_list)
+    when "closed" then closed__mail(job_list)
+    when "parts" then parts__mail(job_list)
+    when "one_part" then one_part__mail(job_list)
+    when "html_body" then html_body__mail(job_list)
+    when "broken" then broken__mail(job_list)
+    when "missing" then missing__mail(job_list)
+    when "thread" then thread__mail(job_list)
+    else super
+    end
   end
 
   # OrderMailer.with(key: value).action: the action with those params.
-  class Parameterized
-    def initialize(params)
-      @params = params
-    end
+  class Parameterized < Cybertrain::Mailer::Parameterized
+    def to_s = "OrderMailer"
 
     def created
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "created")
-      begin
-        mailer.created__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "created", @mailer_params, job_list)
     end
 
     def held
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "held")
-      begin
-        mailer.held__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "held", @mailer_params, job_list)
     end
 
     def closed
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "closed")
-      begin
-        mailer.closed__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "closed", @mailer_params, job_list)
     end
 
     def parts
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "parts")
-      begin
-        mailer.parts__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "parts", @mailer_params, job_list)
     end
 
     def one_part
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "one_part")
-      begin
-        mailer.one_part__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "one_part", @mailer_params, job_list)
     end
 
     def html_body
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "html_body")
-      begin
-        mailer.html_body__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "html_body", @mailer_params, job_list)
     end
 
     def broken
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "broken")
-      begin
-        mailer.broken__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "broken", @mailer_params, job_list)
     end
 
     def missing
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "missing")
-      begin
-        mailer.missing__mail
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "missing", @mailer_params, job_list)
     end
 
     def thread(ids)
-      mailer = OrderMailer.new
-      mailer.mailer_setup(@params, "thread")
-      begin
-        mailer.thread__mail(ids)
-      rescue StandardError => error
-        mailer.rescue_mail(error)
-      end
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      job_list << ids
+      Cybertrain::MailDelivery.new(::OrderMailer.new, "thread", @mailer_params, job_list)
     end
   end
 
@@ -442,5 +432,15 @@ class OrderMailer < ApplicationMailer
 
   def self.thread(ids)
     with({}).thread(ids)
+  end
+end
+
+class Cybertrain::Mailer
+  def self.mailer_named(name)
+    case name
+    when "Notice::BundleMailer" then ::Notice::BundleMailer.new
+    when "OrderMailer" then ::OrderMailer.new
+    else UnknownMailer.new(name)
+    end
   end
 end

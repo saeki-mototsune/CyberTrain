@@ -581,7 +581,7 @@ NAME_HOMES = {
   "node_attr" => %w[cybertrain/test/html_reader.rb],
   "node_text" => %w[cybertrain/test/html_reader.rb],
   "node_html" => %w[cybertrain/test/html_reader.rb],
-  "deliveries" => %w[cybertrain/mailer.rb],
+  "deliveries" => %w[cybertrain/mailer.rb cybertrain/mailer/base.rb],
   # The last Response everywhere: Test::Client's, the Context's, the
   # Controller's and IntegrationTest's.
   "response" => %w[cybertrain/test/client.rb cybertrain/context.rb cybertrain/controller.rb cybertrain/test/integration.rb],

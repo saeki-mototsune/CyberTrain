@@ -161,7 +161,8 @@ test "mailers and mailboxes" do
       class UserMailer < ApplicationMailer
         after_action :log, only: %i[welcome], if: -> { @user }
         after_action Log.new #! mailers.callbacks
-        before_deliver :check #! mailers.callbacks
+        before_deliver :check, if: :held?
+        around_deliver :check, only: :welcome #! mailers.callbacks
         rescue_from Redis::Down, with: :log #! jobs.error_class
 
         def welcome(user, name: nil)
@@ -188,13 +189,15 @@ test "mailers and mailboxes" do
         def greet
           UserMailer.welcome(self).deliver_later
           UserMailer.welcome(self).deliver_later(wait: 1.hour)
-          UserMailer.welcome(self).deliver_later(queue: "low") #! mailers.wait_until
+          UserMailer.welcome(self).deliver_later(wait_until: Date.tomorrow.noon, queue: "low", priority: 5)
           deliver_later
         end
       end
     RUBY
-    "test/mailers/previews/user_mailer_preview.rb" => "class UserMailerPreview < ActionMailer::Preview #! mailers.preview\nend\n",
-    "config/initializers/mail.rb" => "ActionMailer::Base.register_interceptor(Staging) #! mailers.hook\n",
+    "test/mailers/previews/user_mailer_preview.rb" => "class UserMailerPreview < ActionMailer::Preview\nend\n",
+    "spec/mailers/previews/user_mailer_preview.rb" => "class UserMailerPreview < ActionMailer::Preview #! mailers.preview\nend\n",
+    "config/initializers/mail.rb" => "ActionMailer::Base.register_interceptor(Staging)\n" \
+                                   "ActionMailer::Base.register_observers(Seen) #! mailers.hook\n",
     "app/mailboxes/application_mailbox.rb" => <<~RUBY,
       class ApplicationMailbox < ActionMailbox::Base #! mailboxes.base
         routing(/support/i => :support) #! mailboxes.routing
@@ -395,7 +398,10 @@ test "tests" do
           file_fixture("a.txt").read #! tests.file_fixture
           skip "later" #! tests.skip
           list.skip(1)
-          assert_enqueued_with(job: DigestJob) { @room.digest } #! tests.job_helpers
+          assert_enqueued_with(job: DigestJob, queue: "low", at: 1.hour.from_now) { @room.digest }
+          assert_enqueued_jobs(1, only: ->(job) { job }) { @room.digest } #! tests.job_helpers
+          assert_equal 1, enqueued_jobs.size #! tests.job_helpers
+          assert_performed_jobs(1, only: DigestJob) { @room.digest }
           assert_enqueued_jobs(1) { @room.digest }
           assert_turbo_stream_broadcasts("rooms") { @room.touch } #! tests.turbo_broadcasts
         end

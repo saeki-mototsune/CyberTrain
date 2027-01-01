@@ -549,6 +549,17 @@ module Cybertrain
       @deliveries
     end
 
+    # Whether the mails that mailers build from now on are sent (Rails'
+    # `perform_deliveries`); a message's own says it for that one.
+    # @return [Boolean]
+    # @api public
+    def self.perform_deliveries = @perform_deliveries
+
+    # @api public
+    def self.perform_deliveries=(value)
+      @perform_deliveries = value ? true : false
+    end
+
     # Appends `message` to {.deliveries}, under a lock (request and job
     # threads may deliver at once), and answers {STORED_REPLY}.
     def self.store_delivery(message)
@@ -1020,6 +1031,7 @@ require "cybertrain/mailer/addresses"
 require "cybertrain/mailer/headers"
 require "cybertrain/mailer/message"
 require "cybertrain/mailer/mail_message"
+require "cybertrain/mailer/readers"
 require "cybertrain/mailer/log_delivery"
 require "cybertrain/mailer/previews"
 
@@ -1028,6 +1040,7 @@ module Cybertrain
     # {.deliveries}: seeded with its element type (spikes/NOTES.md rule 9),
     # once MailMessage is defined.
     @deliveries = Array.new(0) { MailMessage.new(to: "", subject: "", body: "") }
+    @perform_deliveries = true
     DELIVERIES_LOCK = Mutex.new
 
     # The header side of a delivery: the sender and To items as given

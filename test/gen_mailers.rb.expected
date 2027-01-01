@@ -8,4 +8,4 @@ ok   refusals: blocks, reserved names, a layout or default that is not written o
 ok   private and protected methods are not actions; public after them is
 ok   no mailer class: nothing to write, and the manifest requires no gen/mailers
 ok   the manifest loads application_mailer first, then the others, then gen/mailers
-10 tests, 64 assertions, 0 failures
+10 tests, 61 assertions, 0 failures

@@ -124,10 +124,9 @@ end
 
 test "a line break in a header's value is refused when it is sent" do
   Cybertrain.config.mail_delivery_method = :test
-  m = OrderMailer.with(order: 3).broken
-  e = assert_raises("ArgumentError") { m.deliver_now }
-  assert_includes e, "subject"
-  MailTrail.take
+  # rescue_from goes round the sending too, as in Rails.
+  OrderMailer.with(order: 3).broken.deliver_now
+  assert_includes MailTrail.take, "failed: the subject contains CR, LF or NUL"
 end
 
 test "headers of a thread, a skipped callback" do

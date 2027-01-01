@@ -10,4 +10,4 @@ ok   rescue_from takes an error of the action; the mail is skipped
 ok   a line break in a header's value is refused when it is sent
 ok   headers of a thread, a skipped callback
 ok   a mailer named in a class: a concern, an appended view path, splats
-12 tests, 47 assertions, 0 failures
+12 tests, 46 assertions, 0 failures

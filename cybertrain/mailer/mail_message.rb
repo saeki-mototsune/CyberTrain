@@ -217,16 +217,18 @@ module Cybertrain
     # ({Mailer.deliver_message}). A skipped message sends nothing.
     # @example
     #   WelcomeMailer.welcome(user).deliver_now
-    # @return [nil]
+    # @return [MailMessage] the message
     # @raise [Mailer::Error] a subclass, when the server cannot be reached or
     #   refuses the message
     # @raise [ArgumentError] for an address, subject or body refused
     # @api public
     def deliver_now
-      return nil if @mail_skipped
-
-      Mailer.deliver_message(self)
-      nil
+      Mailer.deliver_message(self) unless @mail_skipped
+      self
     end
+
+    # @return [MailMessage]
+    # @api public
+    def deliver_now! = deliver_now
   end
 end

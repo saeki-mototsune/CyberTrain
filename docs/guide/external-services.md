@@ -693,19 +693,19 @@ the job has no view context. It returns the job's id.
   attempts, then the row is `failed`. A `5xx` reply (an address that does
   not exist, a refused login) discards the row at once: retrying would not
   change the answer.
-- **Mistakes are discarded too.** An `ArgumentError` when the job runs is
-  discarded with nothing sent: that covers a configuration mistake (no
-  `CYBERTRAIN_SMTP_HOST`, no sender) as well as a payload edited in the
-  database. Such mail is lost until someone reads the jobs page or `./<app>
-  jobs list discarded`; fix the configuration, then `./<app> jobs retry ID`
-  queues it again (the same goes for a discarded `535` login failure).
+- **Any other error fails the row at once**, as in a job without a
+  `retry_on`: a configuration mistake (no `CYBERTRAIN_SMTP_HOST`, no sender), or
+  an exception of the mailer's action or its views. Nothing was sent. Read
+  `./<app> jobs list failed`, mend the cause, and `./<app> jobs retry ID` queues
+  the mail again (the same goes for a `535` login failure, which is under
+  `jobs list discarded`).
 - **One message, every recipient.** A message to several recipients is one
   SMTP transaction: when the server refuses one of them with a `5xx`, the
   whole job is discarded and the others do not get it either. Enqueue one
   message per recipient when they should not depend on each other.
 - **The message sits in the database** (the job row's payload, shown on the
   jobs page) until the job has run, and for as long as the finished row is
-  kept.
+  kept. Of a [mailer class](#mailer-classes)'s mail only the arguments do.
 - Registering the job means every process that runs jobs starts its job
   threads, also in an application with no job class of its own.
 
@@ -714,7 +714,7 @@ the job has no view context. It returns the job's id.
 A mailer is written as in Rails: a class under `app/mailers` whose public
 methods are its actions, each ending with `mail`, and a view per action
 under `app/views/<mailer>/`. `cybertrain generate mailer user welcome`
-writes one with its views and test, the `ApplicationMailer` and the mailer
+writes one with its views, test and preview, the `ApplicationMailer` and the mailer
 layouts when they are missing, and adds `require "cybertrain/mailer"` and
 `require "cybertrain/mailer/later"` to `bin/<app>.rb` and `bin/db.rb`:
 
@@ -742,7 +742,7 @@ class UserMailer < ApplicationMailer
 end
 
 UserMailer.welcome(user).deliver_later
-UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
+UserMailer.with(user: user).digest.deliver_later(wait: 1.hour, queue: :low)
 UserMailer.welcome(user).deliver_now
 ```
 
@@ -779,14 +779,21 @@ UserMailer.welcome(user).deliver_now
   ```
 
   The text part comes first in the message, whatever the order here.
-- **The message is built when the action is called.**
-  `UserMailer.welcome(user)` runs the action and renders it at once, and
-  answers the `Cybertrain::MailMessage` (`mail_to`, `mail_subject`,
-  `mail_body`, `mail_html`, `mail_from`, `mail_attachments`);
-  `deliver_later` queues that finished message, so the job needs neither
-  the records nor a view. Rails renders in the job instead, from arguments
-  it serialises. An action that returns before `mail` answers a message
-  that `deliver_now` and `deliver_later` leave unsent (`mail_skipped?`).
+- **The action runs when the mail is read or sent.** `UserMailer.welcome(user)`
+  only keeps its arguments. `deliver_now`, or a reader such as `mail.subject`,
+  runs the action and renders the views. An action that returns before `mail`
+  makes a mail that is never sent.
+- **`deliver_later` queues the arguments**, and the job runs the action: it finds
+  each record again and renders what is saved by then, in the locale of the
+  `deliver_later`. The arguments are those a job takes
+  ([Job classes](background-and-operations.md#job-classes)). It takes `wait:`,
+  `wait_until:`, `queue:` and `priority:`. A mail that was already read raises a
+  `RuntimeError` there, since a change made to it would be lost.
+- **Reading a mail.** The names are those of Rails' mail gem: `mail.subject`,
+  `mail.to`, `cc`, `bcc`, `from` and `reply_to` (Arrays of plain addresses),
+  `mail.body.encoded`, `mail.html_part.body`, `mail.text_part`, `mail["X-Shop"]`
+  and `mail.attachments`. The `mail_` readers of `Cybertrain::MailMessage`
+  answer the fields as Strings: `mail_to`, `mail_body`, `mail_html`.
 - **`with(params)`** gives the action `params` (a Hash with Symbol keys:
   `params[:user]`). An action's parameters may have defaults, keywords, `*` and
   `**` (`def welcome(user, greeting = "Hi", copy: false)`). `&` and `...` are
@@ -858,7 +865,13 @@ end
 - **`rescue_from`** takes an error of the action or of its callbacks, or of the
   views, by a method or a block. The last declared line that matches is used.
   The mail is then left unsent, unless `mail` had built it. An error of the
-  delivery does not reach it.
+  delivery reaches it too, in `deliver_now` and in the job, and so does a record
+  that the job does not find (`ActiveJob::DeserializationError`).
+- **`before_deliver`**, `around_deliver` and `after_deliver` run around the
+  sending, by a method's name or a block, with `if:` and `unless:`. `throw :abort`
+  in a `before_deliver` leaves the mail unsent. `message.perform_deliveries =
+  false` does so from anywhere in the mailer, and
+  `ActionMailer::Base.perform_deliveries = false` for every mail built after it.
 - **`helper_method`** makes the mailer's own methods callable in its views. Every
   module of `app/helpers` is there without a `helper` line.
 - **`layout`** also takes a method's name as a Symbol, or a lambda.
@@ -894,15 +907,14 @@ end
   is its Content-ID, so it may hold only letters, digits and `._-+`.
 - A file name is refused (`ArgumentError`) when it is empty, longer than
   255 bytes, not UTF-8, or holds a control character, `/` or `\`.
-- `deliver_later` keeps the files in the job's payload, base64-encoded, so
-  they sit in the database until the job has run (and for as long as the
-  finished row is kept), and the submission server's size limit applies
-  as for any mail.
+- The files of a mailer class are made in the job. `deliver_later` of a
+  `MailMessage` built by hand keeps them in the job's payload, base64-encoded, for
+  as long as the row is kept.
 - `Mailer.deliver_message(message)` sends a `MailMessage` built by hand with
   `attachments:` (an Array of `Cybertrain::Mailer::Attachment`).
 
-Tests read a mail's files from `Mailer.deliveries` (`mail_attachments`) and
-count queued mail with `assert_enqueued_emails`
+Tests read a mail's files with `mail.attachments` (`attachments.first.filename`,
+`attachments["terms.pdf"].decoded`) and count queued mail with `assert_enqueued_emails`
 ([Testing mail](testing.md#testing-mail)).
 
 ### Cc, Bcc, display names, interceptors and previews
@@ -912,14 +924,14 @@ mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ad
      cc: "team@example.com", bcc: "audit@example.com",
      reply_to: "Help Desk <help@example.com>", subject: "Welcome")
 
-class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+class SandboxEmailInterceptor          # bin/<app>.rb, below require_relative "../gen/app"
   def self.delivering_email(message)
-    message.mail_to = "sandbox@example.com"
-    message.mail_cc = ""
-    message.mail_bcc = ""
+    message.to = ["sandbox@example.com"]
+    message.cc = nil
+    message.bcc = nil
   end
 end
-Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+ActionMailer::Base.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
 ```
 
 - `cc:`, `bcc:` and `reply_to:` are taken by `mail`, `Mailer.deliver`,
@@ -934,21 +946,21 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   name when needed. A name that is not ASCII is RFC 2047-encoded in the
   header; the SMTP envelope takes the bare address. A name may not hold CR,
   LF or NUL, nor be longer than 200 bytes.
-- `Mailer.register_interceptor(klass)` calls `klass.delivering_email(message)`
+- `register_interceptor(klass)` calls `klass.delivering_email(message)`
   before each delivery (`deliver_now`, the `deliver_later` job and test
   deliveries), and `register_observer(klass)` calls
   `klass.delivered_email(message)` after it. An interceptor may change
-  `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to`, `mail_from`,
-  `mail_subject`, `mail_body` and `mail_html`, set a header
-  (`message.set_header("X-Env", "staging")`), or
-  set `mail_perform_deliveries = false` to send nothing (Rails'
-  `perform_deliveries`). Register them once, at boot.
-- **Previews.** A class in `test/mailers/previews` whose public methods
-  answer a mail is a preview, as in Rails:
+  the addresses and the subject, `mail_body` and `mail_html`, set a header
+  (`message["X-Env"] = "staging"`), or set `message.perform_deliveries = false`
+  to send nothing. Register them once, at boot.
+  Without mailer classes they are `Cybertrain::Mailer.register_interceptor` and
+  `register_observer`.
+- **Previews.** A class in `test/mailers/previews`, or a directory in it, whose
+  public methods answer a mail is a preview, as in Rails:
 
   ```ruby
   # test/mailers/previews/user_mailer_preview.rb
-  class UserMailerPreview < Cybertrain::MailerPreview
+  class UserMailerPreview < ActionMailer::Preview
     def welcome
       UserMailer.welcome(User.first)
     end
@@ -963,7 +975,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   path is an ordinary route. Rails' path is `/rails/mailers`, and Rails also
   offers a part switcher and locale selection, which this page has not.
 
-The design: [docs/design.md](../design.md) D27, D57, D98, D156 and D292.
+The design: [docs/design.md](../design.md) D27, D57, D98, D156, D292 and D293.
 
 ## Receiving e-mail
 

@@ -146,13 +146,13 @@ module Cybertrain
         @message = message
       end
 
-      # The header's value, nil without one. `"To"`, `"Subject"` and the other
-      # names `mail` takes answer what the message has so far.
+      # The header, nil without one: `headers["To"].to_s`. `"To"`, `"Subject"`
+      # and the other names `mail` takes answer what the message has so far.
       # @param name [String, Symbol]
-      # @return [String, nil]
+      # @return [MailField, nil]
       # @api public
       def [](name)
-        @message.header_text(name)
+        @message[name]
       end
 
       # Sets a header; nil removes it. An Array is joined by commas.

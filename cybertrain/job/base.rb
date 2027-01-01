@@ -377,6 +377,7 @@ module Cybertrain
         @job_queue = run.run_queue
         @job_priority = run.run_priority
         @job_prioritized = true
+        Arguments.use_locale(Cast.json_hash(run.run_payload))
         perform_now
         nil
       end

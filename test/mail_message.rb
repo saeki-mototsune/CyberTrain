@@ -63,14 +63,16 @@ test "deliver_later queues the mail and the job sends it" do
   smtp_to(smtp.start)
   id = reset_mail.deliver_later
   assert id > 0
-  assert_enqueued_jobs 1, "cybertrain mail"
-  assert_enqueued_with "cybertrain mail", { "to" => "bob@example.org", "subject" => "Reset your password",
-                                            "body" => "Open the link.\n", "html" => "<p>Open the link.</p>", "from" => "" }
+  assert_enqueued_jobs 1, only: "cybertrain mail"
+  assert_enqueued_with(job: "cybertrain mail", args: {
+    "to" => "bob@example.org", "subject" => "Reset your password",
+    "body" => "Open the link.\n", "html" => "<p>Open the link.</p>", "from" => ""
+  })
   assert_equal 1, perform_enqueued_jobs
   mail = smtp.received_message
   smtp.stop
   smtp_reset
-  assert_no_enqueued_jobs "cybertrain mail"
+  assert_no_enqueued_jobs only: "cybertrain mail"
   assert_equal "Reset your password", mail.message_header("Subject")
   assert_equal "config@example.com", mail.envelope_from
   assert_equal ["bob@example.org"], mail.envelope_recipients
@@ -91,7 +93,7 @@ test "deliver_now sends at once and queues nothing" do
   smtp = Cybertrain::Test::SmtpReceiver.new
   smtp_to(smtp.start)
   m = Cybertrain::MailMessage.new(to: "ann@example.com", subject: "Welcome", body: "Hello Ann\n", from: "boss@example.com")
-  assert_nil m.deliver_now
+  assert_equal "Welcome", m.deliver_now.subject
   mail = smtp.received_message
   smtp.stop
   smtp_reset

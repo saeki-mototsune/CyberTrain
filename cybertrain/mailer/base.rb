@@ -29,6 +29,7 @@ require "cybertrain/mailer"
 require "cybertrain/cast"
 require "cybertrain/views"
 require "cybertrain/template/helper_owner"
+require "cybertrain/mailer/delivery"
 require "cybertrain/mailer/formats"
 require "cybertrain/i18n"
 
@@ -37,10 +38,10 @@ module Cybertrain
     # The base of an application's mailers (`ApplicationMailer <
     # Cybertrain::Mailer::Base`; a Rails application's may call it
     # ActionMailer::Base). An action is a public instance method that ends
-    # with {#mail}; `spin run gen` writes the class methods that build its
-    # message ({MailMessage}), so `UserMailer.welcome(user)` and
-    # `UserMailer.with(user: user).welcome` answer the message, rendered now,
-    # to `deliver_now` or `deliver_later`.
+    # with {#mail}; `spin run gen` writes the class methods of its name, so
+    # `UserMailer.welcome(user)` and `UserMailer.with(user: user).welcome`
+    # answer its mail ({MailDelivery}), which is built when it is read or
+    # delivered, to `deliver_now` or `deliver_later`.
     #
     # The class methods below are declarations gen reads; the file's own class
     # body runs them for nothing. A subclass inherits them, and a concern of
@@ -103,7 +104,50 @@ module Cybertrain
       # @api public
       def self.skip_around_action(*names, **options) = nil
 
-      # What to do about an exception of an action or a callback: the method
+      # Methods run before the mail is delivered, in the order declared;
+      # `throw :abort` stops it.
+      # @example
+      #   before_deliver :check_recipient, if: :outside?
+      # @return [nil]
+      # @api public
+      def self.before_deliver(*names, **options) = nil
+
+      # Methods run after the mail is delivered, the last declared first.
+      # @return [nil]
+      # @api public
+      def self.after_deliver(*names, **options) = nil
+
+      # Methods that deliver the mail by `yield`.
+      # @return [nil]
+      # @api public
+      def self.around_deliver(*names, **options) = nil
+
+      # {Mailer.deliveries}: what the tests' delivery method keeps.
+      # @return [Array<MailMessage>]
+      # @api public
+      def self.deliveries = Mailer.deliveries
+
+      # {Mailer.register_interceptor}
+      # @return [nil]
+      # @api public
+      def self.register_interceptor(interceptor) = Mailer.register_interceptor(interceptor)
+
+      # {Mailer.register_observer}
+      # @return [nil]
+      # @api public
+      def self.register_observer(observer) = Mailer.register_observer(observer)
+
+      # {Mailer.perform_deliveries}, the same for every mailer.
+      # @return [Boolean]
+      # @api public
+      def self.perform_deliveries = Mailer.perform_deliveries
+
+      # @api public
+      def self.perform_deliveries=(value)
+        Mailer.perform_deliveries = value
+      end
+
+      # What to do about an exception of an action, a callback or the delivery: the method
       # of `with:`, or the block. The last declared that matches takes it; the
       # mail is the one built before it, or none.
       # @example
@@ -130,6 +174,7 @@ module Cybertrain
         @mailer_action = ""
         @attachments = Attachments.new
         @mail_message = MailMessage.new(to: "", subject: "", body: "")
+        @mail_message.mail_perform_deliveries = Mailer.perform_deliveries
         @mail_headers = MailHeaders.new(@mail_message)
         @mail_called = false
         @mail_rendered = false
@@ -454,6 +499,21 @@ module Cybertrain
 
       # @return [String, nil] the value, as {#mail} would be given it
       def mailer_default(name)
+        nil
+      end
+
+      # Runs an action, inside its callbacks, with the arguments of the list.
+      # @api private
+      def mailer_process(action, job_list)
+        message = "#{mailer_class_name} has no action #{action}"
+        raise ArgumentError, message
+      end
+
+      # Runs the block, which delivers the mail, inside the class's
+      # `before_deliver` and its like.
+      # @api private
+      def deliver_callbacks
+        yield
         nil
       end
 

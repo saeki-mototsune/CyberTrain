@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: c6ff49226c1920aa116e3dc32ac12d7ecfc388d4a8eec4391ba63bba1cbd4540
+source_sha256: 644c07b5d9c3927e2b8371b7920248c607fe0902d84a78a06734dcd0a64166d2
 ---
 # Mise à jour
 
@@ -840,6 +840,37 @@ lambdas, `mail` avec un bloc, concerns
 - Une action de mailer ne peut pas porter le nom d’une des nouvelles méthodes&nbsp;:
   `headers`, `message`, `render`, `process`, `default_i18n_subject`, ou celui d’un
   callback. gen nomme la ligne.
+- **Un courriel est rendu dans le job.** `UserMailer.welcome(user).deliver_later`
+  enregistre les arguments, et l’action s’exécute dans le job. Cherchez une action qui lit
+  ce que seule la requête a, comme `Current.user`, et donnez-le en argument. Un argument
+  doit être de ceux qu’un job accepte&nbsp;: un enregistrement, un String, un nombre, et
+  des Arrays et des Hash de ceux-ci, pas un objet à vous. Les courriels mis en file par la
+  version précédente sont envoyés tels quels.
+- **L’action s’exécute quand le courriel est lu ou envoyé**&nbsp;: `UserMailer.welcome(user)`
+  seul ne lève plus rien, et un `rescue` a sa place autour de `deliver_now`. Un courriel
+  déjà lu lève une exception à `deliver_later`.
+- **Un job de courriel qui lève une exception est `failed`**, et non `discarded`, quand les
+  réglages SMTP ou le message sont en cause. Regardez `./<app> jobs list failed`.
+- `deliver_later` prend `wait_until:`, `queue:` et `priority:`. `deliver_now` répond le
+  message&nbsp;; c’était `nil`.
+
+### Depuis 0.6.1&nbsp;: tests des jobs et des courriels
+
+Les helpers prennent les arguments de Rails
+([Tester les jobs](testing.md#testing-jobs), [Tester les courriels](testing.md#testing-mail)).
+Les formes de 0.6.1 lèvent une `ArgumentError`&nbsp;:
+
+| 0.6.1 | Maintenant |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+`perform_enqueued_jobs` sans bloc exécute une fois chaque job en file, même dû plus tard,
+et fait échouer le test quand un job échoue. Pour le test d’un job qui échoue, appelez
+`Cybertrain::Job.work_due(Time.current.to_i)`, qui exécute ce qui est dû, comme un worker.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: c6ff49226c1920aa116e3dc32ac12d7ecfc388d4a8eec4391ba63bba1cbd4540
+source_sha256: 644c07b5d9c3927e2b8371b7920248c607fe0902d84a78a06734dcd0a64166d2
 ---
 # Обновление
 
@@ -823,6 +823,38 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - Действие мейлера не может называться как один из новых методов: `headers`,
   `message`, `render`, `process`, `default_i18n_subject` — или как колбэк. gen
   называет строку.
+- **Письмо отрисовывается в задаче.** `UserMailer.welcome(user).deliver_later` сохраняет
+  аргументы, а действие выполняется в задаче. Найдите действия, которые читают то, что есть
+  только у запроса, например `Current.user`, и передайте это аргументом. Аргумент должен
+  быть таким, какой принимает задача: запись, String, число, Array и Hash из них, но не
+  ваш собственный объект. Письма, поставленные в очередь прежним выпуском, отправляются как
+  были.
+- **Действие выполняется, когда письмо читают или отправляют**, поэтому само по себе
+  `UserMailer.welcome(user)` больше ничего не бросает: место `rescue` — вокруг
+  `deliver_now`. Прочитанное письмо бросает исключение при `deliver_later`.
+- **Почтовая задача, бросившая исключение, становится `failed`**, а не `discarded`, когда
+  виноваты настройки SMTP или сообщение. Смотрите `./<app> jobs list failed`.
+- `deliver_later` принимает `wait_until:`, `queue:` и `priority:`. `deliver_now`
+  возвращает сообщение; раньше был `nil`.
+
+### С 0.6.1: тесты задач и почты
+
+Помощники принимают аргументы Rails
+([Тестирование задач](testing.md#testing-jobs), [Тестирование почты](testing.md#testing-mail)).
+Формы из 0.6.1 бросают `ArgumentError`:
+
+| 0.6.1 | Теперь |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+`perform_enqueued_jobs` без блока выполняет по одному разу каждую задачу в очереди, даже
+назначенную на потом, и валит тест, когда задача падает. В тесте падающей задачи вызовите
+`Cybertrain::Job.work_due(Time.current.to_i)`: он выполняет то, срок чего наступил, как
+воркер.
 
 ### С 0.6.1: развёртывание
 

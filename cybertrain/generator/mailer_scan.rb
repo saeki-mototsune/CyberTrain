@@ -12,16 +12,13 @@ module Cybertrain
   module Gen
     # One action of a mailer class: its name, its parameter list as
     # written between the parentheses (`user, greeting = "Hi", copy: false`,
-    # "" for none), and the arguments that pass those parameters on
-    # (`user, greeting, copy: copy`). A `*` or `**` without a name has one
-    # there.
+    # "" for none). A `*` or `**` without a name has one there.
     class MailerAction
-      attr_reader :action_name, :action_params, :action_args
+      attr_reader :action_name, :action_params
 
-      def initialize(action_name, action_params, action_args)
+      def initialize(action_name, action_params)
         @action_name = action_name
         @action_params = action_params
-        @action_args = action_args
       end
     end
 
@@ -84,24 +81,27 @@ module Cybertrain
       # an action may not take one of these names (script/check-reserved-names
       # keeps the list in step with cybertrain/mailer/base.rb).
       RESERVED_ACTIONS = ["action_name", "attachments", "call_helper_method", "default_i18n_subject",
-                          "email_address_with_name", "find_view", "headers", "helper_method?", "mail", "mail_format=",
-                          "mail_halted?", "mail_halts?", "mail_options", "mail_rescued?", "mail_views",
-                          "mailer_class_name", "mailer_default", "mailer_default_names",
-                          "mailer_layout", "mailer_path", "mailer_result", "mailer_setup", "mailer_view_dirs",
-                          "message", "missing_view", "params", "process", "render", "render_named", "render_parts", "render_view",
+                          "deliver_callbacks", "email_address_with_name", "find_view", "headers",
+                          "helper_method?", "mail", "mail_format=", "mail_halted?", "mail_halts?",
+                          "mail_options", "mail_rescued?", "mail_views", "mailer_class_name", "mailer_default",
+                          "mailer_default_names", "mailer_layout", "mailer_path", "mailer_process",
+                          "mailer_result", "mailer_setup", "mailer_view_dirs", "message", "missing_view",
+                          "params", "process", "render", "render_named", "render_parts", "render_view",
                           "rescue_mail", "view_assigns"]
 
       # The class methods gen/mailers.rb writes, Mailer::Base's macros, and
       # the class's own constructor: no action may be named so either.
-      RESERVED_CLASS_METHODS = ["after_action", "around_action", "before_action", "default", "helper", "helper_method",
-                                "html_body?", "layout", "new", "rescue_from", "skip_after_action", "skip_around_action",
-                                "skip_before_action", "with"]
+      RESERVED_CLASS_METHODS = ["after_action", "after_deliver", "around_action", "around_deliver",
+                                "before_action", "before_deliver", "default", "deliveries", "helper",
+                                "helper_method", "html_body?", "layout", "new", "perform_deliveries",
+                                "perform_deliveries=", "register_interceptor", "register_observer",
+                                "rescue_from", "skip_after_action", "skip_around_action", "skip_before_action", "with"]
       # A `def` behind a visibility or `helper_method`, in order.
       DEF_LINE = /\A((?:(?:private|protected|public|helper_method)\s+)*)def\s/
       INCLUDE = /\Ainclude[\s(]+([A-Z][\w:]*(?:\s*,\s*[A-Z][\w:]*)*)\s*\)?\z/
 
       def self.empty_action
-        MailerAction.new("", "", "")
+        MailerAction.new("", "")
       end
 
       def self.empty_info
@@ -425,7 +425,6 @@ module Cybertrain
           params = MailerScan.before_semicolon(HelperScan.strip_comment(rest)).strip
         end
         written = Array.new(0) { "" }
-        args = Array.new(0) { "" }
         HelperScan.split_params(params).each do |raw_param|
           param = raw_param.strip
           next if param == ""
@@ -438,19 +437,14 @@ module Cybertrain
           param = "*rest__args" if param == "*"
           param = "**rest__options" if param == "**"
           written << param
-          km = param.match(/\A([a-z_]\w*):/)
-          if param.start_with?("*")
-            args << param
-          elsif km
-            args << "#{km[1]}: #{km[1]}"
-          else
-            om = param.match(/\A([a-z_]\w*)/)
-            raise Error, "#{file}:#{lineno}: #{name}: cannot read the parameter '#{param}'" if om.nil?
-
-            args << om[1].to_s
-          end
         end
-        MailerAction.new(name, written.join(", "), args.join(", "))
+        text = written.join(", ")
+        begin
+          JobParams.list_of(text)
+        rescue ArgumentError => e
+          raise Error, "#{file}:#{lineno}: #{e.message.sub("perform:", "#{name}:")}"
+        end
+        MailerAction.new(name, text)
       end
 
       # `text` up to its first `;` outside quotes and brackets (the end of a

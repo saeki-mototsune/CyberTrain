@@ -64,7 +64,6 @@ test "the fixture's mailer classes in load order, the module left out" do
   user = infos[2]
   assert_equal ["welcome", "reset", "plain_note", "empty_note", "signin", "html_partial_only"], user.mailer_actions.map { |a| a.action_name }
   assert_equal "user, greeting = \"Hello\", copy: false", user.mailer_actions[0].action_params
-  assert_equal "user, greeting, copy: copy", user.mailer_actions[0].action_args
   assert_equal "", user.mailer_actions[1].action_params
   assert_equal ["name", "greeting", "logo", "user", "url", "link"], user.mailer_ivars
 end
@@ -77,23 +76,21 @@ test "view_assigns takes the ancestors' instance variables after the class's own
   out = Cybertrain::Gen::MailersEmitter.emit(scan_mailers(FIXTURE))
   assert out.include?("    { \"name\" => @name, \"greeting\" => @greeting, \"logo\" => @logo, \"user\" => @user, \"url\" => @url, " \
                       "\"link\" => @link, \"footer\" => @footer }\n")
-  assert out.include?("  def self.welcome(user, greeting = \"Hello\", copy: false)\n    with({}).welcome(user, greeting, copy: copy)\n  end\n")
+  assert out.include?("    greeting = job_list.size > 1 ? job_list[1] : (\"Hello\")\n")
 end
 
 test "a parameter list continued over lines is read whole" do
   infos = scan_mailers(one_mailer("  def note(to,\n           subject: \"x\")\n    mail(to: to, subject: subject)\n  end\n"))
   assert_equal "to, subject: \"x\"", infos[1].mailer_actions[0].action_params.gsub(/\s+/, " ")
-  assert_equal "to, subject: subject", infos[1].mailer_actions[0].action_args
 end
 
 test "a parameter list without parentheses ends at the semicolon of a one-line def" do
   infos = scan_mailers(one_mailer("  def note to, subject = \"a;b\"; mail(to: to, subject: subject); end\n"))
   assert_equal "to, subject = \"a;b\"", infos[1].mailer_actions[0].action_params
-  assert_equal "to, subject", infos[1].mailer_actions[0].action_args
   escaped = scan_mailers(one_mailer("  def note to, subject = \"a\\\";b\"; mail(to: to, subject: subject); end\n"))
   assert_equal "to, subject = \"a\\\";b\"", escaped[1].mailer_actions[0].action_params
   comma = scan_mailers(one_mailer("  def note to, subject = \"a\\\",b\"; mail(to: to, subject: subject); end\n"))
-  assert_equal "to, subject", comma[1].mailer_actions[0].action_args
+  assert_equal "to, subject = \"a\\\",b\"", comma[1].mailer_actions[0].action_params
 end
 
 test "a subclass dispatches its ancestors' actions through itself, its own first" do
@@ -105,12 +102,13 @@ test "a subclass dispatches its ancestors' actions through itself, its own first
   out = Cybertrain::Gen::MailersEmitter.emit(scan_mailers(root))
   from = out.index("class BChildMailer").to_i
   child = out[from, out.index("class CEmptyMailer").to_i - from].to_s
-  assert child.include?("      mailer = BChildMailer.new\n      mailer.mailer_setup(@params, \"receipt\")\n      mailer.receipt(order)\n")
-  assert child.include?("      mailer = BChildMailer.new\n      mailer.mailer_setup(@params, \"welcome\")\n")
-  assert_not child.include?("mailer.receipt\n")
+  assert child.include?("    def receipt(order)\n      job_list = Cybertrain::Job::Arguments.list\n      job_list << order\n      " \
+                        "Cybertrain::MailDelivery.new(::BChildMailer.new, \"receipt\", @mailer_params, job_list)\n")
+  assert child.include?("Cybertrain::MailDelivery.new(::BChildMailer.new, \"welcome\", @mailer_params, job_list)\n")
+  assert_not child.include?("    def receipt\n")
   empty = out[out.index("class CEmptyMailer"), out.size].to_s
   assert empty.include?("  def self.with(params)\n")
-  assert empty.include?("      mailer = CEmptyMailer.new\n      mailer.mailer_setup(@params, \"welcome\")\n")
+  assert empty.include?("Cybertrain::MailDelivery.new(::CEmptyMailer.new, \"welcome\", @mailer_params, job_list)\n")
 end
 
 test "refusals: blocks, reserved names, a layout or default that is not written out, the load order" do

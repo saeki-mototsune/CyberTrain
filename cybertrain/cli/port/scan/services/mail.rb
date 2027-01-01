@@ -12,16 +12,14 @@ module Cybertrain
           default: :default_rule, layout: :layout_rule, helper: :helper_rule, helper_method: :helper_method_rule,
           before_action: :callback_rule, after_action: :callback_rule, around_action: :callback_rule,
           skip_before_action: :callback_rule, skip_after_action: :callback_rule, skip_around_action: :callback_rule,
-          before_deliver: "mailers.callbacks", after_deliver: "mailers.callbacks", around_deliver: "mailers.callbacks",
+          before_deliver: :callback_rule, after_deliver: :callback_rule, around_deliver: :callback_rule,
           append_view_path: :view_path_rule, prepend_view_path: :view_path_rule,
           "default_url_options=": "mailers.setting", "smtp_settings=": "mailers.setting",
           "delivery_method=": "mailers.setting", "delivery_job=": "mailers.setting", "asset_host=": "mailers.setting"
         }.freeze
         # What `mail` refuses (Mailer::Base::UNKNOWN_OPTIONS).
         NO_OPTIONS = %w[delivery_method delivery_method_options parts_order mime_version].freeze
-        DELIVER = { deliver_later: :deliver_rule }.freeze
-        HOOKS = { register_interceptor: :hook_rule, register_observer: :hook_rule,
-                  register_interceptors: :hook_rule, register_observers: :hook_rule }.freeze
+        HOOKS = { register_interceptors: :hook_rule, register_observers: :hook_rule }.freeze
         # What `mail` answers in a mailbox: public methods of InboundMail, the
         # package cybertrain-mailbox's, which compares this list with them.
         INBOUND_MAIL = %i[header subject from to cc bcc reply_to recipients message_id in_reply_to date multipart?
@@ -31,10 +29,9 @@ module Cybertrain
 
         def scan
           scan_mailers
-          each_class("test/mailers/previews/**/*.rb", "spec/mailers/previews/**/*.rb") do |path, body|
+          each_class("spec/mailers/previews/**/*.rb") do |path, body|
             hit("mailers.preview", path, body.node) if body.superclass == "ActionMailer::Preview"
           end
-          scan_files(DELIVER, "app/**/*.rb", "lib/**/*.rb")
           scan_files(HOOKS, "config/**/*.rb")
           each_class("app/mailboxes/**/*.rb") { |path, body| scan_mailbox(path, body) }
         end
@@ -98,7 +95,7 @@ module Cybertrain
 
         def callback_rule(call)
           named = Ast.positional(call).all? { |arg| arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::LambdaNode) }
-          allowed = call.name.start_with?("skip_") ? %w[only except] : %w[only except if unless]
+          allowed = callback_options(call.name)
           plain = Ast.keywords(call).all? do |name, value|
             allowed.include?(name) && (value.is_a?(Prism::ArrayNode) ? value.elements : [value]).all? do |part|
               part.is_a?(Prism::SymbolNode) || (part.is_a?(Prism::LambdaNode) && %w[if unless].include?(name))
@@ -107,13 +104,15 @@ module Cybertrain
           "mailers.callbacks" unless named && plain
         end
 
+        def callback_options(name)
+          return %w[if unless] if name.end_with?("_deliver")
+
+          name.start_with?("skip_") ? %w[only except] : %w[only except if unless]
+        end
+
         def view_path_rule(call)
           text = call.slice[/["']([^"']*)["']\s*\)*\z/, 1].to_s.delete_prefix("/")
           "mailers.setting" unless text.match?(%r{\Aapp/views(/|\z)})
-        end
-
-        def deliver_rule(call)
-          "mailers.wait_until" unless call.receiver.nil? || (Ast.keywords(call).keys - ["wait"]).empty?
         end
 
         def hook_rule(call) = ("mailers.hook" if Ast.receiver(call) == MAILER_BASE)

@@ -14,16 +14,18 @@ module Cybertrain
     module MailerLift
       CONCERNS = "app/mailers/concerns/"
       CALLBACKS = %w[before_action after_action around_action].freeze
+      DELIVERIES = %w[before_deliver after_deliver around_deliver].freeze
       SKIPS = %w[skip_before_action skip_after_action skip_around_action].freeze
       VIEW_PATHS = %w[append_view_path prepend_view_path].freeze
       # The declarations of a mailer class that gen reads.
-      MACROS = (%w[default layout rescue_from helper helper_method] + CALLBACKS + SKIPS + VIEW_PATHS).freeze
+      MACROS = (%w[default layout rescue_from helper helper_method] + CALLBACKS + DELIVERIES + SKIPS +
+                VIEW_PATHS).freeze
       URL_HELPERS = /\A(?:include|helper)[\s(]+Rails\.application\.(?:routes\.url_helpers|helpers)\b/
 
       def self.lift_rules
         rules = ClosureLift.no_rules
-        rules << LiftRule.new(%w[before_action after_action], %w[* & if unless], :self)
-        rules << LiftRule.new(%w[around_action], %w[* & if unless], :around)
+        rules << LiftRule.new(%w[before_action after_action before_deliver after_deliver], %w[* & if unless], :self)
+        rules << LiftRule.new(%w[around_action around_deliver], %w[* & if unless], :around)
         rules << LiftRule.new(SKIPS, %w[if unless], :self)
         rules << LiftRule.new(%w[rescue_from], %w[& with], :argument, "with")
         rules << LiftRule.new(%w[default], %w[**], :self)

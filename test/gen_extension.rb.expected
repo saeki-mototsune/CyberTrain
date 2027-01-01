@@ -107,7 +107,7 @@ identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
 identical gen/jobs.rb
-identical gen/mailers.rb
+wrote gen/mailers.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/tasks/notes.rb
 wrote gen/note.rb
@@ -130,7 +130,7 @@ identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
 identical gen/jobs.rb
-identical gen/mailers.rb
+wrote gen/mailers.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/tasks/notes.rb
 identical gen/note.rb
@@ -189,7 +189,7 @@ identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
 identical gen/jobs.rb
-identical gen/mailers.rb
+wrote gen/mailers.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/tasks/notes.rb
 identical gen/note.rb
@@ -301,6 +301,7 @@ identical gen/app.rb
 ok   a require of the package's parser alone, and an editor's lock that links to nothing, need no extension
 stale: gen/mailboxes.rb
 stale: gen/jobs.rb
+stale: gen/mailers.rb
 stale: gen/app.rb
 removed gen/mailboxes.rb
 identical gen/routes.rb
@@ -312,7 +313,7 @@ identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
 wrote gen/jobs.rb
-identical gen/mailers.rb
+wrote gen/mailers.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/tasks/notes.rb
 identical gen/note.rb

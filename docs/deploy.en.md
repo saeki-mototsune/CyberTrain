@@ -1301,10 +1301,10 @@ dist/notes feeds status                       # each feed's last reported status
   one row, and `prune` deletes failed and discarded rows older than 7 days
   (or `--before DAYS`). An app that mounts the jobs page
   (`jobs_page` in `config/routes.rb`) does the same from the browser.
-- A mail sent with `deliver_later` is discarded, not retried, when the SMTP
-  settings are wrong (no `CYBERTRAIN_SMTP_HOST`, a refused login): after
-  fixing `/etc/notes/notes.env`, look at `jobs list discarded` and `jobs
-  retry` the mail jobs.
+- A mail sent with `deliver_later` is not retried when the SMTP settings are
+  wrong: it is failed without a `CYBERTRAIN_SMTP_HOST`, and discarded after a
+  refused login. After fixing `/etc/notes/notes.env`, look at `jobs list
+  failed` and `jobs list discarded`, and `jobs retry` the mail jobs.
 - `feeds status` prints each feed's last reported status: connected or not,
   the process, how long ago it last received something, its restarts and
   how old the row is.

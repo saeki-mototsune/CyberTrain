@@ -187,7 +187,7 @@ end
 test "every failed job attempt is reported, with the job's context and its request id" do
   clear_enqueued_jobs
   id = boom_in_request
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   ev = only_event
   assert_equal ["RuntimeError", "boom", "BoomJob", "req-77", "", ""],
                [ev.error_class, ev.error_message, ev.error_where, ev.error_request_id, ev.error_request_method,
@@ -211,12 +211,12 @@ test "a job's second attempt past the dedupe window is reported; one inside it i
   clear_enqueued_jobs
   travel_to JOB_AT
   id = boom_in_request
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   assert_equal 1, events_after_drain.size
   # Past the dedupe window by the Clock; worked a day on, so the row (due
   # 60 s after attempt 1) runs once.
   travel PAST_DEDUPE
-  perform_enqueued_jobs(Time.current + 86_400)
+  Cybertrain::Job.work_due((Time.current + 86_400).to_i)
   assert_equal 2, job_attempts(id)
   events = events_after_drain
   assert_equal 2, events.size
@@ -227,7 +227,7 @@ test "a job's second attempt past the dedupe window is reported; one inside it i
   assert_equal JOB_AT.to_i + PAST_DEDUPE, ev.error_occurred_at.to_i
   # Attempt 3 inside the window (the Clock has not moved): logged, not
   # reported again.
-  perform_enqueued_jobs(Time.current + 2 * 86_400)
+  Cybertrain::Job.work_due((Time.current + 2 * 86_400).to_i)
   assert_equal 3, job_attempts(id)
   assert_logged LOG.string, "ERROR", "job #{id} (BoomJob) attempt 3 of 5 failed: RuntimeError: boom; retrying in "
   assert_equal 2, events_after_drain.size
@@ -241,7 +241,7 @@ test "two jobs of one kind failing alike inside the window are two events" do
   travel_to JOB_AT
   first = BoomJob.perform_later
   second = BoomJob.perform_later
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   events = events_after_drain
   assert_equal 2, events.size
   assert_equal [["RuntimeError", "boom", "BoomJob", first.to_s], ["RuntimeError", "boom", "BoomJob", second.to_s]],
@@ -252,7 +252,7 @@ test "a retry_on attempt carries the policy's attempts, the second one past the 
   clear_enqueued_jobs
   travel_to JOB_AT
   retried = RetryJob.perform_later
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   ev = only_event
   assert_equal ["RuntimeError", "try again", "RetryJob", ""],
                [ev.error_class, ev.error_message, ev.error_where, ev.error_request_id]
@@ -260,14 +260,14 @@ test "a retry_on attempt carries the policy's attempts, the second one past the 
   assert_equal "queued", job_state(retried)
   # Due 60 s on; the Clock past the window.
   travel PAST_DEDUPE
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   assert_equal 2, job_attempts(retried)
   events = events_after_drain
   assert_equal 2, events.size
   assert_equal({ "job.id" => retried.to_s, "job.attempt" => "2", "job.max_attempts" => "3" }, events[1].error_context)
   # Attempt 3, the policy's last, inside the window: the row fails, and
   # the report is collapsed into attempt 2's.
-  perform_enqueued_jobs(Time.current + 3600)
+  Cybertrain::Job.work_due((Time.current + 3600).to_i)
   assert_equal "failed", job_state(retried)
   assert_equal 2, events_after_drain.size
 end
@@ -275,7 +275,7 @@ end
 test "a discard_on is reported once" do
   clear_enqueued_jobs
   discarded = DiscardJob.perform_later
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   ev = only_event
   assert_equal ["ArgumentError", "no such thing", "DiscardJob"], [ev.error_class, ev.error_message, ev.error_where]
   assert_equal({ "job.id" => discarded.to_s, "job.attempt" => "1", "job.max_attempts" => "1" }, ev.error_context)
@@ -288,10 +288,10 @@ test "a deliver_later that fails is reported as cybertrain mail" do
   # is enqueued as an older process would have.
   payload = JSON.generate({ "to" => "a b@example.com", "subject" => "S", "body" => "b" })
   id = Job.enqueue("cybertrain mail", payload)
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   ev = only_event
   assert_equal ["ArgumentError", "cybertrain mail"], [ev.error_class, ev.error_where]
-  assert_equal "discarded", job_state(id)
+  assert_equal "queued", job_state(id)
   refute ev.error_message.empty?
 end
 
@@ -301,7 +301,7 @@ test "two deliver_later jobs failing alike inside the window are two events, whe
   payload = JSON.generate({ "to" => "a b@example.com", "subject" => "S", "body" => "b" })
   first = Job.enqueue("cybertrain mail", payload)
   second = Job.enqueue("cybertrain mail", payload)
-  perform_enqueued_jobs
+  Cybertrain::Job.work_due(Time.current.to_i)
   events = events_after_drain
   assert_equal 2, events.size
   assert_equal [["cybertrain mail", first.to_s], ["cybertrain mail", second.to_s]],

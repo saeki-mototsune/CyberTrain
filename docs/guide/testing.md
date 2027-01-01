@@ -170,9 +170,9 @@ come with its line, with nothing to add to `test/test_helper.rb`:
 
 | Line in `bin/<app>.rb` | Test helpers |
 | --- | --- |
-| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
-| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
-| `cybertrain/mailer/later` | those of the two above, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with`, `assert_performed_jobs`, `assert_no_performed_jobs`, `assert_performed_with`, `ActiveJob::TestCase` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `capture_emails`, `read_fixture`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | those of the two above, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with`, `deliver_enqueued_emails` |
 | `cybertrain/streams`, from the package [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
@@ -792,21 +792,20 @@ test "a reset mails a link" do
   assert_emails 1 do
     post passwords_path, params: { email_address: users(:one).email_address }
   end
-  mail = Cybertrain::Mailer.deliveries.last
-  assert_equal "Reset your password", mail.mail_subject
-  assert_includes mail.mail_body, "/passwords/"
+  mail = ActionMailer::Base.deliveries.last
+  assert_equal "Reset your password", mail.subject
+  assert_includes mail.text_part.body.to_s, "/passwords/"
 end
 ```
 
 `assert_emails(count) { }` counts the mail the block delivered; mail queued
 in it with `deliver_later` is delivered first, and a mail job that fails
-fails the assertion with its error. `assert_no_emails { }` wants none. A
-message's readers are `mail_to`, `mail_from`, `mail_subject`, `mail_body`,
-`mail_html` and `mail_attachments` (each file's `attachment_filename`,
-`attachment_mime_type` and `attachment_content`).
+fails the assertion with its error. `assert_no_emails { }` wants none, and
+`capture_emails { }` answers the mails themselves. An application without mailer
+classes reads `Cybertrain::Mailer.deliveries`, which is the same list. A
+mail's readers are in [Mailer classes](external-services.md#mailer-classes).
 
-A [mailer class](external-services.md#mailer-classes)'s action answers its
-rendered message, so a mailer test reads it without sending anything, in an
+Reading a mail of a mailer class runs its action, so a mailer test sends nothing, in an
 `ActionMailer::TestCase` (what `cybertrain generate mailer` writes):
 
 ```ruby test/mailers/user_mailer_test.rb
@@ -815,25 +814,27 @@ require "test_helper"
 class UserMailerTest < ActionMailer::TestCase
   test "welcome" do
     mail = UserMailer.welcome(users(:one))
-    assert_equal "Welcome to My Site", mail.mail_subject
-    assert_equal users(:one).email_address, mail.mail_to
-    assert_match "Welcome", mail.mail_body
+    assert_equal "Welcome to My Site", mail.subject
+    assert_equal [users(:one).email_address], mail.to
+    assert_match "Welcome", mail.body.encoded
   end
 
   test "the digest is queued" do
     assert_enqueued_emails 1 do
       UserMailer.with(user: users(:one)).digest.deliver_later
     end
-    assert_enqueued_email_with UserMailer, :digest, to: users(:one).email_address
+    assert_enqueued_email_with UserMailer, :digest, params: { user: users(:one) }
   end
 end
 ```
 
 `assert_enqueued_emails(count) { }` counts the mail the block queued with
 `deliver_later` and delivers none of it; `assert_no_enqueued_emails { }`
-wants none; `assert_enqueued_email_with(mailer, action, to:)` wants a queued
-mail that action built. The message was rendered when it was queued, so
-Rails' `args:` and `params:` are not compared; `to:` is. A test of the SMTP path itself sets
+wants none; `assert_enqueued_email_with(mailer, action, params:, args:, queue:)`
+wants a queued mail of that action with exactly these arguments, and with none
+when they are left out. `deliver_enqueued_emails { }` sends what its block
+queued. `read_fixture("welcome")` in `UserMailerTest` answers the lines of
+`test/fixtures/user_mailer/welcome`. A test of the SMTP path itself sets
 `Cybertrain.config.mail_delivery_method = :smtp` and puts `:test` back in
 `teardown` (the setting is not reset between tests), as in
 [Testing outbound calls](#testing-outbound-calls). Outside the test
@@ -844,38 +845,44 @@ environment `:test` boots with a warning, and no mail is sent.
 ```ruby test/jobs/notify_comment_job_test.rb
 require "test_helper"
 
-class NotifyCommentJobTest < ActiveSupport::TestCase
+class NotifyCommentJobTest < ActiveJob::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
     NotifyCommentJob.perform_later(comment)
-    assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", [comment]
+    assert_enqueued_jobs 1, only: NotifyCommentJob
+    assert_enqueued_with(job: NotifyCommentJob, args: [comment])
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
-    assert_equal 1, performed
+    perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
+    assert_performed_with(job: ReminderJob, args: [1])
   end
 end
 ```
 
-- `assert_enqueued_jobs(count, kind = "")` counts the queued jobs (of one
-  kind when given); `assert_no_enqueued_jobs(kind = "")` wants none.
-- `assert_enqueued_with(kind, [comment, 7])` wants a queued job of that kind with
-  exactly these arguments. With a Hash, `assert_enqueued_with(kind, user_id: 7)`,
-  it wants one whose keywords, or whose last argument, a Hash, hold every given
-  key with an equal value.
-- `perform_enqueued_jobs { }`, Rails' inline form, runs the block, then
-  every job queued in it and the jobs those queue, whatever their `run_at`,
-  and answers how many ran. A job that raises fails the test with its class
-  and error, and is not retried; a job the application discards
-  (`discard_on`) counts as run.
-- `perform_enqueued_jobs(now = Time.current)` without a block runs every
-  job due at `now`, one by one, until none is due. A retry scheduled for
-  later stays queued: `travel` past it, or pass a later `now`. Either form
-  fails the test after 10,000 jobs (a job that queues itself again).
+The assertions are those of Rails' `ActiveJob::TestHelper`, and every test has
+them. With a block each is about the jobs of the block:
+
+- `assert_enqueued_jobs(count, only:, except:, queue:)` counts the queued jobs;
+  `assert_no_enqueued_jobs` wants none. `only:` and `except:` take a class, a
+  name, or an Array of them.
+- `assert_enqueued_with(job:, args:, at:, queue:, priority:)` wants a queued job
+  that is like what is given. `args:` is the whole list of arguments. A Hash in its
+  place, `args: { user_id: 7 }`, is compared with the keywords, or with the last
+  argument, by the keys it has.
+- `perform_enqueued_jobs { }` runs the block, then every job queued in it and the
+  jobs those queue, whatever the time they are due, and answers how many ran. The
+  retries of a `retry_on` run at once too.
+- `perform_enqueued_jobs` without a block runs each job that is queued now once. A
+  job that one of them queues, and a retry, stays queued. `only:`, `except:` and
+  `queue:` choose among them, and `at:` takes those due by then.
+- In both, a job whose error no policy takes fails the test with its class and error; a
+  job the application discards (`discard_on`) counts as run. A test
+  fails after 10,000 jobs (a job that queues itself again).
+- `assert_performed_jobs`, `assert_no_performed_jobs` and `assert_performed_with`
+  are about the jobs that ran; with a block they run what it queues first.
 - `clear_enqueued_jobs` deletes the queued jobs; `WelcomeJob.perform_now(args)`
   runs one directly: an exception that no policy of the job takes reaches the test.
 - Scheduled tasks run one tick at a time with `Cybertrain::Scheduler.run_due(Time.current.to_i)`

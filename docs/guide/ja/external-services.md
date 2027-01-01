@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: ea4b81898d14a76cdfdbbd5ae95cc737858353221a353a46d564d063c7347b3c
+source_sha256: d866f340c959ba7139fe274a2b6e1ad2125e44923ac1e070d0e42756cbc0ee4f
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -298,14 +298,14 @@ Cybertrain::Mailer.deliver_later(to: user.email, subject: "Welcome", body: text,
 `deliver_later` には `bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/mailer/later"`（または `require "cybertrain"`）が必要です。`deliver` と同じ引数を取ってその場で確かめ（拒否されるアドレスや件名はここで例外になり、何もキューに入りません）、組み込みのジョブ `"cybertrain mail"` を、できあがったメッセージとともにキューに入れます。ジョブスレッド（[バックグラウンド処理](background-and-operations.md#background-work)）が、その時点の SMTP の設定で送ります。本文は呼び出す前にレンダーしてください。ジョブにはビューのコンテキストがありません。戻り値はジョブの id です。
 
 - **再試行。** タイムアウト、拒否された接続、`4xx` の応答（グレイリスティング、`421`、`452`）は 60 秒後に再試行され、5 回の試行の後、行は `failed` になります。`5xx` の応答（存在しないアドレス、拒否されたログイン）は、行をすぐに破棄します。再試行しても答えは変わらないからです。
-- **間違いも破棄されます。** ジョブの実行時の `ArgumentError` は、何も送らずに破棄されます。これは、データベースで書き換えられたペイロードだけでなく、設定の間違い（`CYBERTRAIN_SMTP_HOST` がない、送信者がない）も含みます。そうしたメールは、誰かがジョブページか `./<app> jobs list discarded` を見るまで失われたままです。設定を直してから `./<app> jobs retry ID` でキューに戻してください（破棄された `535` のログイン失敗も同じです）。
+- **ほかのエラーでは、行がすぐに failed になります。** `retry_on` のないジョブと同じです。設定の間違い（`CYBERTRAIN_SMTP_HOST` がない、送信者がない）や、メーラーのアクションやビューの例外がこれにあたります。何も送られていません。`./<app> jobs list failed` を読み、原因を直してから、`./<app> jobs retry ID` でメールをキューに戻してください（`535` のログイン失敗も同じですが、こちらは `jobs list discarded` にあります）。
 - **1 つのメッセージ、すべての受信者。** 複数の受信者へのメッセージは 1 つの SMTP のトランザクションです。サーバーがそのうち 1 人を `5xx` で拒否すると、ジョブ全体が破棄され、ほかの受信者にも届きません。受信者どうしが互いに左右されてはならないときは、受信者ごとに 1 つのメッセージをキューに入れてください。
-- **メッセージはデータベースに残ります**（ジョブの行のペイロード。ジョブページに表示されます）。ジョブが実行されるまで、そして終わった行を残している間ずっとです。
+- **メッセージはデータベースに残ります**（ジョブの行のペイロード。ジョブページに表示されます）。ジョブが実行されるまで、そして終わった行を残している間ずっとです。[メーラークラス](#mailer-classes)のメールでは、残るのは引数だけです。
 - このジョブが登録されるので、ジョブを実行するプロセスはどれも、自分のジョブクラスがないアプリケーションでもジョブスレッドを起動します。
 
 ### メーラークラス
 
-メーラーは Rails と同じように書きます。`app/mailers` の下のクラスで、公開メソッドがそのアクションになり、どれも `mail` で終わります。アクションごとに `app/views/<mailer>/` の下にビューが 1 つあります。`cybertrain generate mailer user welcome` は、そのビューとテスト、足りなければ `ApplicationMailer` とメーラーのレイアウトを書き出し、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/mailer"` と `require "cybertrain/mailer/later"` を追加します：
+メーラーは Rails と同じように書きます。`app/mailers` の下のクラスで、公開メソッドがそのアクションになり、どれも `mail` で終わります。アクションごとに `app/views/<mailer>/` の下にビューが 1 つあります。`cybertrain generate mailer user welcome` は、そのビューとテストとプレビュー、足りなければ `ApplicationMailer` とメーラーのレイアウトを書き出し、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/mailer"` と `require "cybertrain/mailer/later"` を追加します：
 
 ```ruby
 # app/mailers/application_mailer.rb
@@ -331,7 +331,7 @@ class UserMailer < ApplicationMailer
 end
 
 UserMailer.welcome(user).deliver_later
-UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
+UserMailer.with(user: user).digest.deliver_later(wait: 1.hour, queue: :low)
 UserMailer.welcome(user).deliver_now
 ```
 
@@ -347,7 +347,9 @@ UserMailer.welcome(user).deliver_now
   ```
 
   ここでの順番にかかわらず、メッセージではテキストパートが先になります。
-- **メッセージはアクションを呼んだときに作られる。** `UserMailer.welcome(user)` はアクションを実行してすぐにレンダーし、`Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）を返します。`deliver_later` はそのできあがったメッセージをキューに入れるので、ジョブにはレコードもビューも要りません。Rails は代わりに、シリアライズした引数からジョブの中でレンダーします。`mail` の前で戻るアクションは、`deliver_now` と `deliver_later` が送らないメッセージを返します（`mail_skipped?`）。
+- **アクションはメールを読むか送るときに実行される。** `UserMailer.welcome(user)` は引数を持つだけです。`deliver_now` か、`mail.subject` のような読み取りメソッドが、アクションを実行してビューをレンダーします。`mail` の前で戻るアクションは、送られないメールになります。
+- **`deliver_later` は引数をキューに入れ**、ジョブがアクションを実行します。ジョブは各レコードを読み直し、そのときに保存されている内容を、`deliver_later` を呼んだときのロケールでレンダーします。引数はジョブが受け取れるものです（[ジョブクラス](background-and-operations.md#job-classes)）。`wait:`、`wait_until:`、`queue:`、`priority:` を受け取ります。すでに読んだメールでは `RuntimeError` になります。メールに加えた変更が失われるからです。
+- **メールを読む。** 名前は Rails の mail gem のものです：`mail.subject`、`mail.to`、`cc`、`bcc`、`from`、`reply_to`（アドレスだけの Array）、`mail.body.encoded`、`mail.html_part.body`、`mail.text_part`、`mail["X-Shop"]`、`mail.attachments`。`Cybertrain::MailMessage` の `mail_` で始まる読み取りメソッドは、各項目を String で返します：`mail_to`、`mail_body`、`mail_html`。
 - **`with(params)`** はアクションに `params`（Symbol をキーにした Hash：`params[:user]`）を渡します。アクションの引数は、デフォルト値、キーワード、`*`、`**` を持てます（`def welcome(user, greeting = "Hi", copy: false)`）。`&` と `...` は、gen がそれらを渡していくクラスメソッドを書くため、拒否されます。
 - **gen がすること。** Rails は `UserMailer.welcome` に `method_missing` で応えますが、ここでは `spin run gen` が `app/mailers` をテキストとして読み（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、`gen/mailers.rb` を書きます：クラスごとに、クラスメソッド `UserMailer.welcome(...)` と `UserMailer.with(...)`、ビューのディレクトリ、レイアウト、既定値、各アクションを囲むコールバック、ビューが読むインスタンス変数です。アクションには `Cybertrain::Mailer::Base` のメソッド（`mail`、`params`、`attachments` など。どれかは gen が教えます）と同じ名前を付けられません。生成される `PasswordsMailer` のようなメーラーモジュールは、これまでどおり読み込まれます。
 
@@ -391,7 +393,8 @@ end
 - **ヘッダー。** `headers["Name"] = value` は 1 つ、`headers("Name" => value)` はいくつかを設定します。`mail(..., "Name" => value)` も同じです。`nil` で取り除きます。`mail` の前でも後でも使えます。`Message-ID`、`In-Reply-To`、`References` の id は `<>` があってもなくてもよく、`Date` は `Time` を取り、`Return-Path` は不達通知が届く送信者です。改行を含む値は拒否される（`ArgumentError`）ので、ヘッダーから別のヘッダーが増えることはありません。`Content-Type` など、パートが決めるヘッダーも拒否されます。同じ名前に 2 つ目の値を入れると、1 つ目を置き換えます。`Message-ID` を設定しなければ、メールサーバーが付けます。`Mailer.deliver` と `Mailer.deliver_later` も `headers:` を取ります。
 - **`default`** は、`mail` で指定しなかったものを、そのクラスとサブクラスのすべてのメールに与えます。どのオプションやヘッダーでもよく、値か lambda で書きます。lambda はメールごとにメーラーの中で実行されます。`mail(from: nil)` は既定値を使いません。
 - **コールバック。** `before_action`、`after_action`、`around_action` はメソッド名かブロックを取り、`only:`、`except:`、`if:`、`unless:` を付けられます。`skip_before_action` などで外せます。実行順は Rails と同じで、`after_action` は最後に宣言したものから順に動きます。`before_action` の中の `mail` がビューを描画すると、アクションはそこで終わり、`after_action` も動きません。`mail(body: ...)` ならアクションは続きます。
-- **`rescue_from`** は、アクション、そのコールバック、ビューのエラーを、メソッドかブロックで受け取ります。合うもののうち、最後に宣言した行が使われます。`mail` がすでにメールを作っていなければ、メールは送られません。配信のエラーは届きません。
+- **`rescue_from`** は、アクション、そのコールバック、ビューのエラーを、メソッドかブロックで受け取ります。合うもののうち、最後に宣言した行が使われます。`mail` がすでにメールを作っていなければ、メールは送られません。配信のエラーも、`deliver_now` とジョブのどちらでも届きます。ジョブが見つけられなかったレコード（`ActiveJob::DeserializationError`）も同じです。
+- **`before_deliver`**、`around_deliver`、`after_deliver` は、送信の前後に実行されます。メソッド名かブロックで書き、`if:` と `unless:` を付けられます。`before_deliver` の中の `throw :abort` で、メールは送られません。`message.perform_deliveries = false` はメーラーのどこからでも同じことをし、`ActionMailer::Base.perform_deliveries = false` はそのあとに作られるすべてのメールに効きます。
 - **`helper_method`** は、メーラー自身のメソッドをビューから呼べるようにします。`app/helpers` のモジュールは、`helper` の行がなくてもすべて使えます。
 - **`layout`** は、Symbol で書いたメソッド名や lambda も取ります。**`append_view_path "app/views/mailers"`** は、ビューとレイアウトを探す `app/views` の中のディレクトリを加え、`prepend_view_path` は最初に探すディレクトリを加えます。
 - `app/mailers/concerns` の **concern** は、`included do` にこれらを、`class_methods do` にクラスメソッドを持てます。
@@ -412,10 +415,10 @@ end
 - 添付ファイルのあるメッセージは `multipart/mixed` になります：まずテキスト（またはテキストと HTML の `multipart/alternative`）、次に各ファイルが base64 で、`Content-Type`（拡張子から決まります：`pdf`、`png`、`jpg`、`csv`、`zip`、`ics` など。それ以外は `application/octet-stream`。`attach(..., mime_type:)` で別のものを指定できます）と、ファイル名を示す `Content-Disposition: attachment`（名前が ASCII だけでないときは RFC 2231 でエンコード）を伴います。同じ名前のファイルは最初のものを置き換えます。
 - インラインのファイルは、HTML の部分とともに `multipart/related` に入り、`Content-ID: <logo.png>` を持ちます。HTML では `cid:logo.png` として参照します。名前がそのまま Content-ID なので、使えるのは英数字と `._-+` だけです。
 - ファイル名は、空、255 バイトより長い、UTF-8 でない、制御文字、`/`、`\` を含む、のいずれかのとき拒否されます（`ArgumentError`）。
-- `deliver_later` はファイルを base64 にしてジョブのペイロードに保持するので、ジョブが実行されるまで（そして終わった行を残している間ずっと）データベースに置かれ、サブミッションサーバーのサイズ制限は通常のメールと同じく適用されます。
+- メーラークラスのファイルはジョブの中で作られます。手で組み立てた `MailMessage` の `deliver_later` は、ファイルを base64 にしてジョブのペイロードに入れ、行が残っている間ずっと保持します。
 - `Mailer.deliver_message(message)` は、`attachments:`（`Cybertrain::Mailer::Attachment` の Array）を付けて手で作った `MailMessage` を送ります。
 
-テストは `Mailer.deliveries`（`mail_attachments`）からメールのファイルを読み、キューに入ったメールを `assert_enqueued_emails` で数えます（[メールのテスト](testing.md#testing-mail)）。
+テストはメールのファイルを `mail.attachments`（`attachments.first.filename`、`attachments["terms.pdf"].decoded`）で読み、キューに入ったメールを `assert_enqueued_emails` で数えます（[メールのテスト](testing.md#testing-mail)）。
 
 ### Cc、Bcc、表示名、インターセプタ、プレビュー
 
@@ -424,24 +427,24 @@ mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ad
      cc: "team@example.com", bcc: "audit@example.com",
      reply_to: "Help Desk <help@example.com>", subject: "Welcome")
 
-class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+class SandboxEmailInterceptor          # bin/<app>.rb, below require_relative "../gen/app"
   def self.delivering_email(message)
-    message.mail_to = "sandbox@example.com"
-    message.mail_cc = ""
-    message.mail_bcc = ""
+    message.to = ["sandbox@example.com"]
+    message.cc = nil
+    message.bcc = nil
   end
 end
-Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+ActionMailer::Base.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
 ```
 
 - `cc:`、`bcc:`、`reply_to:` は `to:` と同じく、`mail`、`Mailer.deliver`、`deliver_later`、`MailMessage.new` が受け取ります（1 つのアドレスか、カンマ区切りの複数）。To、Cc、Bcc のすべてのアドレスに `RCPT TO` を送り（合計 100 まで）、`Cc` と `Reply-To` ヘッダーは書きますが `Bcc` は決して書きません。Bcc だけのメッセージも送れます（そのとき `To` ヘッダーはありません）。
 - どのアドレスにも表示名を付けられます：`Ada Lovelace <ada@example.com>`、名前にカンマなどの特殊文字があれば `"Lovelace, Ada" <ada@example.com>`。`email_address_with_name(address, name)`（メーラー内、および `Cybertrain::Mailer.email_address_with_name`）は必要に応じて名前を引用して書きます。ASCII でない名前はヘッダーで RFC 2047 エンコードされ、SMTP のエンベロープには素のアドレスが渡ります。名前に CR、LF、NUL は使えず、200 バイトまでです。
-- `Mailer.register_interceptor(klass)` は配信のたび（`deliver_now`、`deliver_later` のジョブ、テストでの配信）の前に `klass.delivering_email(message)` を呼び、`register_observer(klass)` は後に `klass.delivered_email(message)` を呼びます。インターセプタは `mail_to`、`mail_cc`、`mail_bcc`、`mail_reply_to`、`mail_from`、`mail_subject`、`mail_body`、`mail_html` を変えたり、ヘッダーを設定したり（`message.set_header("X-Env", "staging")`）でき、`mail_perform_deliveries = false` で何も送らないようにできます（Rails の `perform_deliveries`）。起動時に一度だけ登録してください。
-- **プレビュー。** Rails と同じく、`test/mailers/previews` にあり、public メソッドがメールを返すクラスがプレビューです：
+- `register_interceptor(klass)` は配信のたび（`deliver_now`、`deliver_later` のジョブ、テストでの配信）の前に `klass.delivering_email(message)` を呼び、`register_observer(klass)` は後に `klass.delivered_email(message)` を呼びます。インターセプタはアドレス、件名、`mail_body`、`mail_html` を変えたり、ヘッダーを設定したり（`message["X-Env"] = "staging"`）でき、`message.perform_deliveries = false` で何も送らないようにできます。起動時に一度だけ登録してください。メーラークラスがないなら、`Cybertrain::Mailer.register_interceptor` と `register_observer` です。
+- **プレビュー。** Rails と同じく、`test/mailers/previews` かその中のディレクトリにあり、public メソッドがメールを返すクラスがプレビューです：
 
   ```ruby
   # test/mailers/previews/user_mailer_preview.rb
-  class UserMailerPreview < Cybertrain::MailerPreview
+  class UserMailerPreview < ActionMailer::Preview
     def welcome
       UserMailer.welcome(User.first)
     end
@@ -450,7 +453,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
 
   開発環境では `/cybertrain/mailers` が一覧を、`/cybertrain/mailers/user_mailer/welcome` がヘッダー、HTML パート、テキストパートを表示します。`spin run gen` がファイルを読み（`private` より前の引数なしの public メソッド）、`gen/mailers.rb` の末尾に登録を書きます。ページは開発環境でだけ配信され、それ以外ではこのパスは普通のルートです。Rails のパスは `/rails/mailers` で、Rails にはパートの切り替えやロケールの選択もありますが、このページにはありません。
 
-設計：[docs/design.md](../design.md) D27、D57、D98、D156、D292。
+設計：[docs/design.md](../design.md) D27、D57、D98、D156、D292、D293。
 
 ## メールを受け取る
 

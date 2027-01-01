@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: ea4b81898d14a76cdfdbbd5ae95cc737858353221a353a46d564d063c7347b3c
+source_sha256: d866f340c959ba7139fe274a2b6e1ad2125e44923ac1e070d0e42756cbc0ee4f
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -716,13 +716,11 @@ Cybertrain::Mailer.deliver_later(to: user.email, subject: "Welcome", body: text,
   `421`, `452`) повторяется через 60 секунд, до 5 попыток, после чего строка
   становится `failed`. Ответ `5xx` (несуществующий адрес, отвергнутый вход)
   сразу отбрасывает строку: повтор не изменил бы ответа.
-- **Ошибки тоже отбрасываются.** `ArgumentError` при выполнении задачи
-  отбрасывается, и ничего не отправляется: это касается и ошибки
-  конфигурации (нет `CYBERTRAIN_SMTP_HOST`, нет отправителя), и полезной
-  нагрузки, изменённой в базе. Такое письмо потеряно, пока кто-нибудь не
-  заглянет на страницу задач или в `./<app> jobs list discarded`; исправьте
-  конфигурацию, затем `./<app> jobs retry ID` снова ставит его в очередь (то
-  же касается отброшенной неудачи входа `535`).
+- **Любая другая ошибка сразу делает строку `failed`**, как у задачи без `retry_on`:
+  ошибка настройки (нет `CYBERTRAIN_SMTP_HOST`, нет отправителя) или исключение
+  действия мейлера либо его представлений. Ничего не отправлено. Посмотрите
+  `./<app> jobs list failed`, устраните причину, и `./<app> jobs retry ID` вернёт письмо
+  в очередь (то же с отказом входа `535`, который находится в `jobs list discarded`).
 - **Одно сообщение — все получатели.** Сообщение нескольким получателям — это
   одна транзакция SMTP: когда сервер отвергает одного из них с `5xx`, вся
   задача отбрасывается, и остальные тоже его не получают. Ставьте в очередь
@@ -730,6 +728,7 @@ Cybertrain::Mailer.deliver_later(to: user.email, subject: "Welcome", body: text,
 - **Сообщение лежит в базе данных** (полезная нагрузка строки задачи,
   показанная на странице задач), пока задача не выполнится, и столько, сколько
   хранится завершённая строка.
+  От письма [класса мейлера](#mailer-classes) там остаются только аргументы.
 - Регистрация этой задачи означает, что каждый процесс, выполняющий задачи,
   запускает свои потоки задач, даже в приложении без собственного класса
   задачи.
@@ -739,7 +738,7 @@ Cybertrain::Mailer.deliver_later(to: user.email, subject: "Welcome", body: text,
 Мейлер пишется как в Rails: класс в `app/mailers`, чьи публичные методы —
 его действия, каждое заканчивается вызовом `mail`, и по одному представлению
 на действие в `app/views/<mailer>/`. `cybertrain generate mailer user welcome`
-пишет такой класс с его представлениями и тестом, а также `ApplicationMailer`
+пишет такой класс с его представлениями, тестом и предпросмотром, а также `ApplicationMailer`
 и макеты мейлеров, если их нет, и добавляет `require "cybertrain/mailer"` и
 `require "cybertrain/mailer/later"` в `bin/<app>.rb` и `bin/db.rb`:
 
@@ -767,7 +766,7 @@ class UserMailer < ApplicationMailer
 end
 
 UserMailer.welcome(user).deliver_later
-UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
+UserMailer.with(user: user).digest.deliver_later(wait: 1.hour, queue: :low)
 UserMailer.welcome(user).deliver_now
 ```
 
@@ -806,15 +805,21 @@ UserMailer.welcome(user).deliver_now
   ```
 
   Текстовая часть в письме всегда первая, каким бы ни был порядок здесь.
-- **Сообщение строится при вызове действия.** `UserMailer.welcome(user)`
-  сразу выполняет действие и отрисовывает его и возвращает
-  `Cybertrain::MailMessage` (`mail_to`, `mail_subject`, `mail_body`,
-  `mail_html`, `mail_from`, `mail_attachments`); `deliver_later` ставит в
-  очередь это готовое сообщение, так что задаче не нужны ни записи, ни
-  представление. Rails вместо этого рендерит в задаче, по аргументам,
-  которые сериализует. Действие, вернувшееся до `mail`, возвращает
-  сообщение, которое `deliver_now` и `deliver_later` не отправляют
-  (`mail_skipped?`).
+- **Действие выполняется, когда письмо читают или отправляют.** `UserMailer.welcome(user)`
+  только хранит аргументы. `deliver_now` или читатель, например `mail.subject`, выполняет
+  действие и отрисовывает представления. Действие, которое вернулось до `mail`, даёт
+  письмо, которое никогда не отправляется.
+- **`deliver_later` ставит в очередь аргументы**, а действие выполняет задача: она заново
+  находит каждую запись и отрисовывает то, что сохранено к этому времени, в локали вызова
+  `deliver_later`. Аргументы — те, что принимает задача
+  ([Классы задач](background-and-operations.md#job-classes)). Он принимает `wait:`,
+  `wait_until:`, `queue:` и `priority:`. Для уже прочитанного письма он бросает
+  `RuntimeError`, потому что изменение в нём потерялось бы.
+- **Чтение письма.** Имена те же, что в геме mail из Rails: `mail.subject`, `mail.to`,
+  `cc`, `bcc`, `from` и `reply_to` (Array из одних адресов), `mail.body.encoded`,
+  `mail.html_part.body`, `mail.text_part`, `mail["X-Shop"]` и `mail.attachments`.
+  Читатели `Cybertrain::MailMessage` с `mail_` отвечают полями в виде String: `mail_to`,
+  `mail_body`, `mail_html`.
 - **`with(params)`** передаёт действию `params` (Hash с ключами-Symbol:
   `params[:user]`). У параметров действия могут быть значения по умолчанию,
   ключевые слова, `*` и `**` (`def welcome(user, greeting = "Hi", copy: false)`).
@@ -888,8 +893,14 @@ end
   `mail(body: ...)` действие продолжается.
 - **`rescue_from`** принимает ошибку действия, его колбэков или представлений,
   методом или блоком. Используется последняя объявленная подходящая строка. Письмо
-  тогда не отправляется, если только `mail` уже не собрал его. Ошибка доставки сюда
-  не попадает.
+  тогда не отправляется, если только `mail` уже не собрал его. Ошибка доставки тоже
+  попадает сюда, в `deliver_now` и в задаче, как и запись, которую задача не нашла
+  (`ActiveJob::DeserializationError`).
+- **`before_deliver`**, `around_deliver` и `after_deliver` выполняются вокруг отправки;
+  они принимают имя метода или блок, с `if:` и `unless:`. `throw :abort` в
+  `before_deliver` оставляет письмо неотправленным. `message.perform_deliveries = false`
+  делает это из любого места мейлера, а `ActionMailer::Base.perform_deliveries = false` —
+  для каждого письма, построенного после этого.
 - **`helper_method`** позволяет вызывать методы мейлера в его представлениях.
   Каждый модуль из `app/helpers` доступен и без строки `helper`.
 - **`layout`** принимает также имя метода как Symbol или лямбду.
@@ -927,16 +938,14 @@ end
   `._-+`.
 - Имя файла отвергается (`ArgumentError`), когда оно пусто, длиннее 255
   байт, не в UTF-8 или содержит управляющий символ, `/` или `\`.
-- `deliver_later` хранит файлы в полезной нагрузке задачи в кодировке
-  base64, так что они лежат в базе данных, пока задача не выполнится (и
-  столько, сколько хранится завершённая строка), а ограничение размера
-  сервера отправки действует, как для любого письма.
+- Файлы класса мейлера создаются в задаче. `deliver_later` у `MailMessage`, собранного
+  вручную, хранит их в данных задачи, в base64, пока хранится строка.
 - `Mailer.deliver_message(message)` отправляет `MailMessage`, собранное
   вручную с `attachments:` (Array из `Cybertrain::Mailer::Attachment`).
 
-Тесты читают файлы письма из `Mailer.deliveries` (`mail_attachments`) и
-считают письма в очереди через `assert_enqueued_emails`
-([Тестирование почты](testing.md#testing-mail)).
+Тесты читают файлы письма через `mail.attachments` (`attachments.first.filename`,
+`attachments["terms.pdf"].decoded`) и считают письма в очереди через
+`assert_enqueued_emails` ([Тестирование почты](testing.md#testing-mail)).
 
 ### Cc, Bcc, отображаемые имена, перехватчики и превью
 
@@ -945,14 +954,14 @@ mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ad
      cc: "team@example.com", bcc: "audit@example.com",
      reply_to: "Help Desk <help@example.com>", subject: "Welcome")
 
-class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+class SandboxEmailInterceptor          # bin/<app>.rb, below require_relative "../gen/app"
   def self.delivering_email(message)
-    message.mail_to = "sandbox@example.com"
-    message.mail_cc = ""
-    message.mail_bcc = ""
+    message.to = ["sandbox@example.com"]
+    message.cc = nil
+    message.bcc = nil
   end
 end
-Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+ActionMailer::Base.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
 ```
 
 - `cc:`, `bcc:` и `reply_to:` принимают `mail`, `Mailer.deliver`,
@@ -967,19 +976,19 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   его, беря имя в кавычки при необходимости. Не-ASCII имя кодируется по
   RFC 2047 в заголовке; в конверт SMTP идёт голый адрес. Имя не может
   содержать CR, LF или NUL и быть длиннее 200 байт.
-- `Mailer.register_interceptor(klass)` вызывает
-  `klass.delivering_email(message)` перед каждой доставкой (`deliver_now`,
-  задача `deliver_later` и тестовые доставки), а `register_observer(klass)`
-  вызывает `klass.delivered_email(message)` после неё. Перехватчик может
-  менять `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to`, `mail_from`, `mail_subject`, `mail_body` и `mail_html`, задать заголовок (`message.set_header("X-Env", "staging")`) или выставить `mail_perform_deliveries = false`, чтобы ничего не
-  отправлять (`perform_deliveries` в Rails). Регистрируйте их один раз при
-  загрузке.
-- **Превью.** Класс в `test/mailers/previews`, чьи публичные методы
-  отвечают письмом, — это превью, как в Rails:
+- `register_interceptor(klass)` вызывает `klass.delivering_email(message)` перед каждой
+  доставкой (`deliver_now`, задача `deliver_later` и тестовые доставки), а
+  `register_observer(klass)` вызывает `klass.delivered_email(message)` после неё.
+  Перехватчик может менять адреса и тему, `mail_body` и `mail_html`, задать заголовок
+  (`message["X-Env"] = "staging"`) или задать `message.perform_deliveries = false`, чтобы
+  ничего не отправлять. Регистрируйте их один раз, при запуске. Без классов мейлеров это
+  `Cybertrain::Mailer.register_interceptor` и `register_observer`.
+- **Предпросмотр.** Класс в `test/mailers/previews` или в каталоге внутри него, открытые
+  методы которого отвечают письмом, — это предпросмотр, как в Rails:
 
   ```ruby
   # test/mailers/previews/user_mailer_preview.rb
-  class UserMailerPreview < Cybertrain::MailerPreview
+  class UserMailerPreview < ActionMailer::Preview
     def welcome
       UserMailer.welcome(User.first)
     end
@@ -994,7 +1003,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   обычный маршрут. Путь в Rails — `/rails/mailers`, и Rails ещё умеет
   переключать части и выбирать локаль, чего на этой странице нет.
 
-Проектное решение: [docs/design.md](../design.md) D27, D57, D98, D156 и D292.
+Проектное решение: [docs/design.md](../design.md) D27, D57, D98, D156, D292 и D293.
 
 ## Получение электронной почты
 

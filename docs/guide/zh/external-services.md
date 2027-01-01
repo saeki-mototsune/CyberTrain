@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: ea4b81898d14a76cdfdbbd5ae95cc737858353221a353a46d564d063c7347b3c
+source_sha256: d866f340c959ba7139fe274a2b6e1ad2125e44923ac1e070d0e42756cbc0ee4f
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -298,14 +298,14 @@ Cybertrain::Mailer.deliver_later(to: user.email, subject: "Welcome", body: text,
 `deliver_later` 需要在 `bin/<app>.rb` 和 `bin/db.rb` 中写 `require "cybertrain/mailer/later"`（或 `require "cybertrain"`）。它接收与 `deliver` 相同的参数，并立即检查它们（被拒绝的地址或主题会在这里抛出异常，什么也不会入队），然后把内置作业 `"cybertrain mail"` 连同完成的邮件一起入队；一个作业线程（[后台任务](background-and-operations.md#background-work)）会用那时生效的 SMTP 设置发送它。请在调用之前渲染好正文：作业没有视图上下文。它返回作业的 id。
 
 - **重试。** 超时、被拒绝的连接或 `4xx` 应答（灰名单、`421`、`452`）会在 60 秒后重试，最多 5 次尝试，然后这一行变为 `failed`。`5xx` 应答（不存在的地址、被拒绝的登录）会立即丢弃这一行：重试不会改变答复。
-- **错误也会被丢弃。** 作业运行时的 `ArgumentError` 会被丢弃，什么也不发送：这既包括配置错误（没有 `CYBERTRAIN_SMTP_HOST`、没有发件人），也包括在数据库中被修改过的负载。这样的邮件会一直丢失，直到有人查看作业页面或 `./<app> jobs list discarded`；修正配置之后，`./<app> jobs retry ID` 会把它重新入队（被丢弃的 `535` 登录失败也一样）。
+- **其他任何错误都会让该行立刻变为 `failed`**，与没有 `retry_on` 的作业一样：配置错误（没有 `CYBERTRAIN_SMTP_HOST`、没有发件人），或者邮件程序的动作或视图抛出的异常。什么都没有发送。查看 `./<app> jobs list failed`，消除原因，然后用 `./<app> jobs retry ID` 把邮件重新排队（`535` 登录失败也一样，它在 `jobs list discarded` 中）。
 - **一封邮件，所有收件人。** 发给多个收件人的邮件是一个 SMTP 事务：当服务器以 `5xx` 拒绝其中一个收件人时，整个作业都会被丢弃，其他收件人也收不到。当收件人之间不应相互影响时，请为每个收件人入队一封邮件。
-- **邮件保存在数据库中**（作业行的负载，显示在作业页面上），直到作业运行完毕，并且在完成的行被保留期间一直存在。
+- **邮件保存在数据库中**（作业行的负载，显示在作业页面上），直到作业运行完毕，并且在完成的行被保留期间一直存在。[邮件程序类](#mailer-classes)的邮件只在其中保留参数。
 - 注册这个作业意味着每个运行作业的进程都会启动它的作业线程，即使应用自己没有任何作业类。
 
 ### 邮件程序类
 
-邮件程序的写法与 Rails 相同：`app/mailers` 下的一个类，其公开方法就是它的动作，每个动作都以 `mail` 结尾，每个动作在 `app/views/<mailer>/` 下有一个视图。`cybertrain generate mailer user welcome` 会写出它的视图和测试，在缺少时写出 `ApplicationMailer` 和邮件布局，并把 `require "cybertrain/mailer"` 和 `require "cybertrain/mailer/later"` 添加到 `bin/<app>.rb` 和 `bin/db.rb`：
+邮件程序的写法与 Rails 相同：`app/mailers` 下的一个类，其公开方法就是它的动作，每个动作都以 `mail` 结尾，每个动作在 `app/views/<mailer>/` 下有一个视图。`cybertrain generate mailer user welcome` 会写出它的视图、测试和预览，在缺少时写出 `ApplicationMailer` 和邮件布局，并把 `require "cybertrain/mailer"` 和 `require "cybertrain/mailer/later"` 添加到 `bin/<app>.rb` 和 `bin/db.rb`：
 
 ```ruby
 # app/mailers/application_mailer.rb
@@ -331,7 +331,7 @@ class UserMailer < ApplicationMailer
 end
 
 UserMailer.welcome(user).deliver_later
-UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
+UserMailer.with(user: user).digest.deliver_later(wait: 1.hour, queue: :low)
 UserMailer.welcome(user).deliver_now
 ```
 
@@ -347,7 +347,9 @@ UserMailer.welcome(user).deliver_now
   ```
 
   无论这里的顺序如何，文本部分在邮件中都排在前面。
-- **邮件在调用动作时构建。** `UserMailer.welcome(user)` 会立即运行动作并渲染，返回 `Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）；`deliver_later` 把这封完成的邮件入队，所以作业既不需要记录也不需要视图。Rails 则是在作业中，根据它序列化的参数来渲染。在 `mail` 之前就返回的动作会返回一封 `deliver_now` 和 `deliver_later` 都不会发送的邮件（`mail_skipped?`）。
+- **动作在邮件被读取或发送时运行。** `UserMailer.welcome(user)` 只保存它的参数。`deliver_now`，或者像 `mail.subject` 这样的读取方法，才会运行动作并渲染视图。在 `mail` 之前返回的动作得到一封永远不会发送的邮件。
+- **`deliver_later` 把参数排入队列**，由作业运行动作：它重新查找每条记录，并以调用 `deliver_later` 时的语言环境渲染那时已保存的内容。参数就是作业所接受的那些（[作业类](background-and-operations.md#job-classes)）。它接受 `wait:`、`wait_until:`、`queue:` 和 `priority:`。对已经读取过的邮件，它会抛出 `RuntimeError`，因为对邮件所做的修改会丢失。
+- **读取邮件。** 名称与 Rails 的 mail gem 相同：`mail.subject`、`mail.to`、`cc`、`bcc`、`from` 和 `reply_to`（只含地址的 Array）、`mail.body.encoded`、`mail.html_part.body`、`mail.text_part`、`mail["X-Shop"]` 和 `mail.attachments`。`Cybertrain::MailMessage` 以 `mail_` 开头的读取方法以 String 返回各字段：`mail_to`、`mail_body`、`mail_html`。
 - **`with(params)`** 给动作提供 `params`（键为 Symbol 的 Hash：`params[:user]`）。动作的参数可以有默认值、关键字参数、`*` 和 `**`（`def welcome(user, greeting = "Hi", copy: false)`）。`&` 和 `...` 会被拒绝，因为 gen 要写出把它们传下去的类方法。
 - **gen 做什么。** Rails 通过 `method_missing` 响应 `UserMailer.welcome`；在这里由 `spin run gen` 把 `app/mailers` 当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)），并写出 `gen/mailers.rb`：每个类的类方法 `UserMailer.welcome(...)` 和 `UserMailer.with(...)`、视图目录、布局、默认值、每个动作外围的回调，以及视图读取的实例变量。动作不能与 `Cybertrain::Mailer::Base` 的方法同名（`mail`、`params`、`attachments` 等；gen 会指出是哪一个）。邮件程序模块，例如生成的 `PasswordsMailer`，仍与以前一样加载。
 
@@ -391,7 +393,8 @@ end
 - **邮件头。** `headers["Name"] = value` 设置一个，`headers("Name" => value)` 设置多个，`mail(..., "Name" => value)` 也一样；`nil` 会移除它。在 `mail` 之前和之后都可以使用。`Message-ID`、`In-Reply-To` 和 `References` 的 id 带不带 `<>` 都行，`Date` 接受 `Time`，`Return-Path` 是接收退信的发件人。带换行的值会被拒绝（`ArgumentError`），因此一个邮件头不会带出另一个；`Content-Type` 等由各部分决定的邮件头同样会被拒绝。同一名称的第二个值会替换第一个。您没有设置 `Message-ID` 时，由邮件服务器添加。`Mailer.deliver` 和 `Mailer.deliver_later` 也接受 `headers:`。
 - **`default`** 把 `mail` 没有给出的内容提供给该类及其子类的每封邮件：任何选项或邮件头，用一个值或一个 lambda 写出，lambda 对每封邮件在邮件程序中运行。`mail(from: nil)` 不使用默认值。
 - **回调。** `before_action`、`after_action` 和 `around_action` 接受方法名或块，可带 `only:`、`except:`、`if:` 和 `unless:`；`skip_before_action` 等可以去掉某个回调。运行顺序与 Rails 相同：`after_action` 从最后声明的到最先声明的。`before_action` 中的 `mail` 渲染了视图时，动作到此结束，`after_action` 也不运行；用 `mail(body: ...)` 时动作会继续。
-- **`rescue_from`** 用方法或块接收动作、其回调或视图的错误。使用匹配的声明中最后的一行。此时邮件不会发送，除非 `mail` 已经构建好它。投递的错误不会到达这里。
+- **`rescue_from`** 用方法或块接收动作、其回调或视图的错误。使用匹配的声明中最后的一行。此时邮件不会发送，除非 `mail` 已经构建好它。投递的错误也会到达这里，无论是在 `deliver_now` 中还是在作业中，作业找不到的记录（`ActiveJob::DeserializationError`）也是如此。
+- **`before_deliver`**、`around_deliver` 和 `after_deliver` 在发送前后运行，接受方法名或块，并可带 `if:` 和 `unless:`。`before_deliver` 中的 `throw :abort` 会让邮件不被发送。`message.perform_deliveries = false` 在邮件程序的任何位置都有同样的效果，而 `ActionMailer::Base.perform_deliveries = false` 则作用于此后构建的每一封邮件。
 - **`helper_method`** 让视图可以调用邮件程序自己的方法。`app/helpers` 的所有模块不写 `helper` 行也都可用。
 - **`layout`** 还接受用 Symbol 写的方法名，或一个 lambda。**`append_view_path "app/views/mailers"`** 增加一个 `app/views` 中的目录，用来查找视图和布局；`prepend_view_path` 增加一个最先查找的目录。
 - `app/mailers/concerns` 中的 **concern** 可以在 `included do` 里写以上任何内容，在 `class_methods do` 里写类方法。
@@ -412,10 +415,10 @@ end
 - 带附件的邮件是 `multipart/mixed`：先是文本（或文本与 HTML 的 `multipart/alternative`），然后是每个文件，以 base64 编码，带有 `Content-Type`（由扩展名决定：`pdf`、`png`、`jpg`、`csv`、`zip`、`ics` 等，其他一律为 `application/octet-stream`；`attach(..., mime_type:)` 可指定别的类型）和写明文件名的 `Content-Disposition: attachment`（名称不是纯 ASCII 时按 RFC 2231 编码）。同名的文件会替换第一个。
 - 内嵌文件与 HTML 部分一起放进 `multipart/related`，带有 `Content-ID: <logo.png>`；HTML 以 `cid:logo.png` 引用它。它的名称就是它的 Content-ID，所以只能包含字母、数字和 `._-+`。
 - 文件名为空、长于 255 字节、不是 UTF-8，或含有控制字符、`/` 或 `\` 时会被拒绝（`ArgumentError`）。
-- `deliver_later` 把文件以 base64 编码保存在作业的负载中，所以在作业运行完毕之前（以及完成的行被保留期间）它们都在数据库里，并且提交服务器的大小限制与任何邮件一样适用。
+- 邮件程序类的文件在作业中生成。手工构建的 `MailMessage` 的 `deliver_later` 会把文件以 base64 编码保存在作业的负载中，该行保留多久就保存多久。
 - `Mailer.deliver_message(message)` 发送手工构建、带有 `attachments:`（`Cybertrain::Mailer::Attachment` 的 Array）的 `MailMessage`。
 
-测试从 `Mailer.deliveries` 读取邮件的文件（`mail_attachments`），并用 `assert_enqueued_emails` 统计入队的邮件（[测试邮件](testing.md#testing-mail)）。
+测试用 `mail.attachments`（`attachments.first.filename`、`attachments["terms.pdf"].decoded`）读取邮件的文件，并用 `assert_enqueued_emails` 统计已排队的邮件（[测试邮件](testing.md#testing-mail)）。
 
 ### Cc、Bcc、显示名称、拦截器与预览
 
@@ -424,24 +427,24 @@ mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ad
      cc: "team@example.com", bcc: "audit@example.com",
      reply_to: "Help Desk <help@example.com>", subject: "Welcome")
 
-class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+class SandboxEmailInterceptor          # bin/<app>.rb, below require_relative "../gen/app"
   def self.delivering_email(message)
-    message.mail_to = "sandbox@example.com"
-    message.mail_cc = ""
-    message.mail_bcc = ""
+    message.to = ["sandbox@example.com"]
+    message.cc = nil
+    message.bcc = nil
   end
 end
-Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+ActionMailer::Base.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
 ```
 
 - `mail`、`Mailer.deliver`、`deliver_later` 和 `MailMessage.new` 与 `to:` 一样接受 `cc:`、`bcc:` 和 `reply_to:`：一个地址，或用逗号分隔的多个地址。To、Cc 和 Bcc 的每个地址都会得到一条 `RCPT TO`（合计最多 100 个）；会写出 `Cc` 和 `Reply-To` 头，但从不写 `Bcc`。邮件可以只有 Bcc 收件人（此时没有 `To` 头）。
 - 任何地址都可以带显示名称：`Ada Lovelace <ada@example.com>`，名称含逗号等特殊字符时写作 `"Lovelace, Ada" <ada@example.com>`。`email_address_with_name(address, name)`（在邮件程序中，以及 `Cybertrain::Mailer.email_address_with_name`）会按需给名称加引号。非 ASCII 的名称在头中按 RFC 2047 编码；SMTP 信封使用纯地址。名称不能含 CR、LF 或 NUL，最长 200 字节。
-- `Mailer.register_interceptor(klass)` 在每次投递（`deliver_now`、`deliver_later` 的作业以及测试投递）之前调用 `klass.delivering_email(message)`，`register_observer(klass)` 在之后调用 `klass.delivered_email(message)`。拦截器可以修改 `mail_to`、`mail_cc`、`mail_bcc`、`mail_reply_to`、`mail_from`、`mail_subject`、`mail_body` 和 `mail_html`，设置邮件头（`message.set_header("X-Env", "staging")`），或设置 `mail_perform_deliveries = false` 以不发送（Rails 的 `perform_deliveries`）。请在启动时注册一次。
-- **预览。** 与 Rails 相同，`test/mailers/previews` 中其 public 方法返回邮件的类就是预览：
+- `register_interceptor(klass)` 在每次投递（`deliver_now`、`deliver_later` 的作业以及测试中的投递）之前调用 `klass.delivering_email(message)`，`register_observer(klass)` 在之后调用 `klass.delivered_email(message)`。拦截器可以修改地址和主题、`mail_body` 和 `mail_html`，设置邮件头（`message["X-Env"] = "staging"`），或者设置 `message.perform_deliveries = false` 以不发送任何内容。在启动时注册一次即可。没有邮件程序类时，它们是 `Cybertrain::Mailer.register_interceptor` 和 `register_observer`。
+- **预览。** 与 Rails 一样，`test/mailers/previews` 或其子目录中、公开方法返回邮件的类就是预览：
 
   ```ruby
   # test/mailers/previews/user_mailer_preview.rb
-  class UserMailerPreview < Cybertrain::MailerPreview
+  class UserMailerPreview < ActionMailer::Preview
     def welcome
       UserMailer.welcome(User.first)
     end
@@ -450,7 +453,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
 
   在开发环境中，`/cybertrain/mailers` 列出它们，`/cybertrain/mailers/user_mailer/welcome` 显示头、HTML 部分和文本部分。`spin run gen` 读取这些文件（`private` 之前不带参数的 public 方法），并在 `gen/mailers.rb` 末尾写出注册。页面只在开发环境中提供；在其他环境中该路径是普通路由。Rails 的路径是 `/rails/mailers`，Rails 还提供部分切换和语言选择，此页面没有。
 
-设计说明：[docs/design.md](../design.md) D27、D57、D98、D156 和 D292。
+设计说明：[docs/design.md](../design.md) D27、D57、D98、D156、D292 和 D293。
 
 ## 接收电子邮件
 

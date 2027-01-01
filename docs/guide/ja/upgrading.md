@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: c6ff49226c1920aa116e3dc32ac12d7ecfc388d4a8eec4391ba63bba1cbd4540
+source_sha256: 644c07b5d9c3927e2b8371b7920248c607fe0902d84a78a06734dcd0a64166d2
 ---
 # アップグレード
 
@@ -667,6 +667,24 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - `mail(subject: "")` は空の件名で送ります。0.6.1 では `subject:` がないのと同じでした。辞書の件名を使うなら、オプションを省いてください。
 - `mail(from: nil)` は、クラスの `default from:` を使わないメールで、`CYBERTRAIN_SMTP_FROM` から送られます。
 - メーラーのアクションには、新しいメソッドの名前（`headers`、`message`、`render`、`process`、`default_i18n_subject`、コールバックの名前）を付けられません。gen がその行を示します。
+- **メールはジョブの中でレンダーされます。** `UserMailer.welcome(user).deliver_later` は引数を保存し、アクションはジョブの中で実行されます。`Current.user` のように、リクエストにしかないものを読むアクションを探し、引数で渡してください。引数は、ジョブが受け取れるもの（レコード、String、数値、それらの Array と Hash）に限られ、自作のオブジェクトは渡せません。前のリリースがキューに入れたメールは、そのまま送られます。
+- **アクションはメールを読むか送るときに実行されます。** `UserMailer.welcome(user)` だけでは、もう例外は起きません。`rescue` は `deliver_now` のまわりに書きます。読んだあとのメールは `deliver_later` で例外になります。
+- **例外を出したメールのジョブは `failed`** になります。SMTP の設定やメッセージに問題があるとき、以前は `discarded` でした。`./<app> jobs list failed` を見てください。
+- `deliver_later` は `wait_until:`、`queue:`、`priority:` を受け取ります。`deliver_now` はメッセージを返します。以前は `nil` でした。
+
+### 0.6.1 から：ジョブとメールのテスト
+
+ヘルパーは Rails の引数を受け取ります（[ジョブのテスト](testing.md#testing-jobs)、[メールのテスト](testing.md#testing-mail)）。0.6.1 の書き方は `ArgumentError` になります：
+
+| 0.6.1 | これから |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+ブロックのない `perform_enqueued_jobs` は、あとに予定されたものも含めて、キューにあるジョブを 1 回ずつ実行し、ジョブが失敗するとテストを失敗させます。失敗するジョブのテストでは `Cybertrain::Job.work_due(Time.current.to_i)` を呼んでください。ワーカーと同じく、時刻の来たものを実行します。
 
 ### 0.6.1 から：デプロイ
 
