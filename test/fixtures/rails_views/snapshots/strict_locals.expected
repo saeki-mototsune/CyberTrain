@@ -1,0 +1,61 @@
+=== strict_locals/below_the_first_line
+unknown
+<p>
+  1)
+</p>
+
+=== strict_locals/collection
+apple
+&lt;fig&gt;
+cherry
+
+<b class="x">0apple</b>
+<b class="x">1&lt;fig&gt;</b>
+<b class="x">2cherry</b>
+
+=== strict_locals/defaults
+<p>Hello, you Ann!! 2</p>
+
+<p>Bye Ann!! 2</p>
+
+<p>- Ann!!! 2</p>
+
+=== strict_locals/defaults_read_ivars
+<h1>Ivar title</h1>
+<h1>given</h1>
+
+=== strict_locals/defaults_read_others
+2x4=8
+2x9=18
+
+=== strict_locals/nil_and_false_are_given
+false nil
+
+true default
+
+=== strict_locals/no_space_after_the_mark
+1 2
+
+=== strict_locals/none
+plain
+
+takes none
+=== strict_locals/over_lines
+1 an ordinary comment
+
+=== strict_locals/required
+<p>Ann, 30</p>
+
+missing
+unknown
+=== strict_locals/reserved_words_as_names
+a
+
+=== strict_locals/rest
+1 2 2 true
+
+1 0  false
+
+=== strict_locals/without_a_dash
+1
+|

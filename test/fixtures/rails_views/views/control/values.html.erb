@@ -1,0 +1,6 @@
+<%= if yes then "a" else "b" end %>
+<% label = if count > 2 then "many" else "few" end %><%= label %>
+<% label = case kind when :draft then "Draft" else "Other" end %><%= label %>
+<% label = unless no then "fine" end %><%= label %>
+<%= [if yes then 1 end, (2 unless yes), 3].size %>
+<%= if no then "x" end %>|

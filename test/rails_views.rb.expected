@@ -1,0 +1,23 @@
+ok   assignments renders as in Rails
+ok   blocks renders as in Rails
+ok   calls renders as in Rails
+ok   content_for renders as in Rails
+ok   control renders as in Rails
+ok   hash_keys renders as in Rails
+ok   iterators renders as in Rails
+ok   layout renders as in Rails
+ok   literals renders as in Rails
+ok   local_assigns renders as in Rails
+ok   loops renders as in Rails
+ok   operators renders as in Rails
+ok   options renders as in Rails
+ok   output renders as in Rails
+ok   pages renders as in Rails
+ok   partials renders as in Rails
+ok   ranges renders as in Rails
+ok   regexps renders as in Rails
+ok   scope renders as in Rails
+ok   strict_locals renders as in Rails
+ok   trim renders as in Rails
+ok   every case listed as different is there
+22 tests, 43 assertions, 0 failures

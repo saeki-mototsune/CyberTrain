@@ -1,0 +1,3 @@
+<% stock.each_pair do |key, value| %><%= key %><%= value %>;<% end %>
+<% stock.each_key do |key| %><%= key %>;<% end %> <% stock.each_value do |value| %><%= value %>;<% end %>
+<% stock.sort_by { |_, value| value }.each do |key, value| %><%= key %><%= value %>;<% end %>

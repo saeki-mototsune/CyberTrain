@@ -1,0 +1,4 @@
+<%= class_names("a", "b" => yes, "c" => no, d: yes, e: nil) %>
+<%= class_names("row", { "row--current": count == 3 }, ["x", nil, "y"]) %>
+<%= tag.p name, class: ["a", { "b" => yes, c: no }] %>
+<%= content_tag :p, name, class: { active: yes, "is-off": no, "x y" => yes } %>

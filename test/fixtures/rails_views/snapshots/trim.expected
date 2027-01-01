@@ -1,0 +1,87 @@
+=== trim/blank_lines
+<p>
+
+
+
+
+</p>
+=== trim/carriage_returns
+<p>
+  <b>Ann</b>
+3</p>
+=== trim/carriage_returns_in_a_tag
+1-2
+=== trim/code_beside_text
+a␠
+ b
+ ␠
+34
+=== trim/code_line_with_trailing_spaces
+<p>
+  1
+</p>
+=== trim/code_lines
+<ul>
+  <li>Ann</li>
+</ul>
+=== trim/comment_lines
+<p>
+   text
+  text␠
+</p>
+=== trim/comment_over_lines
+<p>one</p>
+<p>two</p>
+<p>three</p>
+=== trim/dash_closer_of_code_beside_text
+a
+b␠
+c␠
+d
+=== trim/dash_closers
+  <b>shown</b>
+Ann3.
+Ann x
+=== trim/dash_openers
+<div>
+    <i>apple</i>
+    <i>&lt;fig&gt;</i>
+    <i>cherry</i>
+  text  more
+  text␠
+2</div>
+=== trim/empty_tags
+ab
+de
+=== trim/escaped_opener_runs_to_the_next_closer
+a<%>b <%% c <%= name %> d
+Ann
+=== trim/no_indentation_kept
+<table>
+        <tr><td>a</td>
+           ␠
+        </tr>
+        <tr><td>b</td>
+            <td>big</td>
+        </tr>
+</table>
+=== trim/output_keeps_its_line
+<div>
+  Ann
+ ␠
+ ␠
+</div>
+=== trim/percent_literals
+<% not a tag %>
+<p><%= name %></p>
+50% 50% %> done
+=== trim/quotes_and_backslashes_in_text
+<p>it's a "quote" \ and \\ two, \n no line, #{name} no value, `tick`</p>
+=== trim/several_lines_in_a_tag
+<div>
+  apple cherry
+</div>
+=== trim/tags_side_by_side
+b
+b
+c

@@ -1,0 +1,72 @@
+=== pages/comment_thread
+  <ul data-level="0">
+    <li>a</li>
+  <ul data-level="1">
+    <li>b</li>
+  </ul>
+    <li>c</li>
+  </ul>
+=== pages/filters
+<a class="filter" href="/?by=all">All</a>
+<a class="filter filter--current" href="/?by=mine">Mine</a>
+<a class="filter" href="/?by=since-2020">New</a>
+=== pages/heading_block
+<header>  <h1 class="title title--long">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</h1>
+</header>
+=== pages/mail_table
+<table style="width:100%;">
+<tr>
+<td style="color:#000;">tea: 3 left</td>
+<td style="color:#f00;">milk: sold out</td>
+</tr>
+</table>
+=== pages/pagination
+<nav>
+<a href="?page=4">&laquo;</a>
+ ␠
+  <a href="?page=3">3</a>
+ ␠
+  <a href="?page=4">4</a>
+  <b>5</b> ␠
+  <a href="?page=6">6</a>
+ ␠
+  <a href="?page=7">7</a>
+…
+</nav>
+=== pages/settings_rows
+<dl>
+    <dt>Name</dt>
+    <dd>Ann</dd>
+    <dt>Price</dt>
+    <dd>12.5</dd>
+    <dt>Kind</dt>
+    <dd>draft</dd>
+    <dt>Extra</dt>
+    <dd>&mdash;</dd>
+</dl>
+=== pages/status_badge
+<span class="badge badge--bad">Stopped</span>
+=== pages/story_list
+<ol class="stories">
+    <li id="story_1" class="first">
+      1. Ann <em>new</em>
+<span class="tag tag-x">x</span><span class="tag tag-y">y</span>
+
+    </li>
+    <li id="story_2" class="">
+      2. Bob <em>new</em>
+<span class="tag tag-z">z</span>
+
+    </li>
+    <li id="story_3" class=" hidden">
+      3. Cy
+<span class="tag tag-x">x</span>
+
+    </li>
+</ol>
+=== pages/totals
+<p>3 people, 85 years, Ann is the oldest;
+2 with x!</p>
+=== pages/truncated_preview
+<p title="the quick brown fox">the quick …</p>
+<p>the quick and 2 words more</p>

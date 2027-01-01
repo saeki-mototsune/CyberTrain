@@ -1,0 +1,3 @@
+<% list = [] %><% words.each do |word| %><% list << word.size %><% end %><%= list %>
+<% parts = []; parts << "a" if yes; parts << "b" if no; parts << "c" unless no %><%= parts.join(" ") %>
+<% (list ||= []) << 1 << 2 %><%= list.size %>

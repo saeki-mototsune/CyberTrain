@@ -1,0 +1,55 @@
+=== output/accented_text
+<p>日本語 é 2 été —</p>
+=== output/arrays
+[3, 1, 2]
+[&quot;apple&quot;, &quot;&lt;fig&gt;&quot;, &quot;cherry&quot;]
+[nil, true, :a, 1.5, &quot;q\&quot;q&quot;]
+[[&quot;a&quot;, 1], [&quot;b&quot;, 2]]
+[]
+=== output/escaped_arrays
+["apple", "<fig>", "cherry"]
+apple<br><fig><br>cherry
+=== output/escaping
+Tea &amp; &lt;b&gt;cake&lt;/b&gt;
+&lt;b&gt; a &amp; b &quot;double&quot; &#39;single&#39;
+&amp;amp;
+=== output/h
+Tea &amp; &lt;b&gt;cake&lt;/b&gt;
+Tea &amp; &lt;b&gt;cake&lt;/b&gt;
+x
+=== output/in_attributes
+<a title="Tea &amp; &lt;b&gt;cake&lt;/b&gt;" data-n='3,1,2' checked>x</a>
+<input value="a&quot;b">
+=== output/interpolated_markup
+&lt;b&gt;Tea &amp; &lt;b&gt;cake&lt;/b&gt;&lt;/b&gt;
+<b><i>x</i></b>
+&lt;hr&gt;
+=== output/kinds_of_value
+12 1.5 1.0 1000000 sym true false
+[] [] 1.0e+20 1.0e-05 1000000.0
+=== output/safe_join
+apple, &lt;fig&gt;, cherry
+apple<br>&lt;fig&gt;<br>cherry
+<b>|&lt;i&gt;|1|
+<b>apple</b><b>&lt;fig&gt;</b><b>cherry</b>
+=== output/safe_join_of_nested_lists
+<b>|&lt;i&gt;|1|
+=== output/safe_text
+true false true
+<b> 3 <b>
+=== output/safe_text_operators
+<b><i>
+<b>&lt;i&gt;
+<b><b>
+=== output/span
+1..5 1...3 a..c
+=== output/text_plus_safe_text
+x&lt;&lt;b&gt;
+=== output/time
+2026-01-02 03:04:05 UTC
+2026-1 2026/01/02 03:04
+=== output/unescaped
+Tea & <b>cake</b>
+Tea & <b>cake</b>
+Tea & <b>cake</b>
+Tea & <b>cake</b> x

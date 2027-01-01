@@ -1,0 +1,29 @@
+=== local_assigns/fetch_with_a_block
+2
+ 5
+
+=== local_assigns/keys
+[:a, :b] true 1
+=== local_assigns/keys_in_a_collection
+[:keys, :keys_counter, :keys_iteration] true␠
+=== local_assigns/of_a_page
+Ann false
+=== local_assigns/optional
+<h2>T</h2>
+
+<b>T</b>
+<i>new</i>
+
+=== local_assigns/passed_on
+1|true|none|2
+
+
+=== local_assigns/passed_on_as_a_hash
+1|true|none|2
+
+
+=== local_assigns/reading
+1|true|none|2
+
+|false|none|0
+

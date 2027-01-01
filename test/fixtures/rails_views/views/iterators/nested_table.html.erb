@@ -1,0 +1,10 @@
+<table>
+<% pairs.each do |key, top| %>
+  <tr>
+  <% numbers.sort.each do |n| %>
+    <td class="<%= n % 2 == 0 ? "even" : "odd" %>"><%= n <= top ? n : "-" %></td>
+  <% end %>
+    <th><%= key %></th>
+  </tr>
+<% end %>
+</table>

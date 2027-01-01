@@ -1,0 +1,2 @@
+<% content_for :list, "a" %><% content_for :list do %><b>b</b><% end %><% content_for(:list) { "c<" } %>
+<%= yield :list %>

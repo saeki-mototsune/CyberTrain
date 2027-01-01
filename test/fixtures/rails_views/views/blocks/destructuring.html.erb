@@ -1,0 +1,4 @@
+<% nested.each do |key, (a, b)| %><%= key %>:<%= a %>+<%= b %>;<% end %>
+<% pairs.each_with_index do |(key, value), i| %><%= i %><%= key %><%= value %>;<% end %>
+<%= [[1, 2, 3, 4]].map { |a, *b, c| b.size + a + c }.first %> <%= pairs.map { |_, value| value }.sum %>
+<%= nested.map { |key, (a, *)| "#{key}#{a}" }.join(",") %> <%= pairs.map { |a, b = 9, c| c }.join("|") %>

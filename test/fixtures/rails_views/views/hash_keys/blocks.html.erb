@@ -1,0 +1,2 @@
+<% { a: 1, "b" => 2 }.each do |key, value| %><%= key %>:<%= key == :a %>:<%= value %>;<% end %>
+<%= { a: 1, b: 2 }.select { |key, _| key == :a }.size %> <%= { a: 1 }.any? { |key, _| key == "a" } %>

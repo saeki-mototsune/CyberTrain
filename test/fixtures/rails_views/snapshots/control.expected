@@ -1,0 +1,100 @@
+=== control/assignment_in_a_condition
+apple
+true
+7
+=== control/begin_block
+3 1
+2
+=== control/case_first_when_in_the_tag
+  <i>draft</i>
+=== control/case_kinds_of_when
+zero
+digit
+a word
+nothing
+a word
+digit
+other
+=== control/case_matches_nothing
+ac
+true
+=== control/case_symbols
+  <i>not yet</i>
+=== control/case_with_a_list
+small
+small
+=== control/case_without_subject
+  some
+=== control/comment_after_a_block_opener
+  apple
+  &lt;fig&gt;
+  cherry
+a
+=== control/comments_in_code
+1
+2
+a # b 1 1
+=== control/condition_over_lines
+  shown
+  too
+=== control/else_on_the_same_line
+<p>b</p>
+<p class="on">x</p>
+=== control/empty_branches
+
+
+
+.
+=== control/if_elsif_else
+  <p>some</p>
+c
+=== control/modifiers_together
+Ann
+true
+1
+=== control/nested
+      <b>deep</b>
+=== control/several_closers
+apple,&lt;fig&gt;,cherry,
+1
+=== control/then
+a
+1
+5
+=== control/trailing_if
+1
+true
+shown||
+shown||
+2
+3
+=== control/trailing_if_of_a_block
+apple,&lt;fig&gt;,cherry,
+.
+apple,&lt;fig&gt;,cherry,
+=== control/trailing_loop
+10
+2
+7
+=== control/trailing_rescue
+none
+0
+1
+b
+4 &lt;zero&gt;
+=== control/unless
+  <p>none</p>
+.
+=== control/values
+a
+many
+Draft
+fine
+3
+|
+=== control/values_in_a_hash_or_a_call
+1 d1
+<p class="x">a</p>
+=== control/values_over_lines
+some
+Draft

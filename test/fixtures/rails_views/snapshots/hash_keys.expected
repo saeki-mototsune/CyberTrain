@@ -1,0 +1,39 @@
+=== hash_keys/blocks
+a:true:1;b:false:2;
+1 false
+=== hash_keys/case_on_keys
+a symbol
+live
+=== hash_keys/comparison
+true false true
+=== hash_keys/each_with_object
+5 true
+5 true
+=== hash_keys/group_by
+2 true [30, 25]
+[:short, :long] [3, 1]
+=== hash_keys/index_by
+25
+=== hash_keys/inspected
+a [:a, &quot;a&quot;] [[:a, 1]] [[&quot;a&quot;, 1]] [[:a, 1]]
+=== hash_keys/interpolated_keys
+2 1 2
+=== hash_keys/made_in_ruby
+L true 3 true Zoe [:size, :color]
+Ann 30 x/y;Bob 25 z;Cy 30 x;
+=== hash_keys/merging
+1 2 3
+=== hash_keys/nested
+1 7 true 1
+=== hash_keys/other_keys
+one half nil yes list name s true true
+=== hash_keys/symbol_and_string_side_by_side
+2 1 2
+7 4
+=== hash_keys/to_h_and_tally
+1 1 6 2
+=== hash_keys/written_as_strings
+1 true 2 [&quot;a&quot;, &quot;b-c&quot;] true false
+=== hash_keys/written_as_symbols
+1 true 2 true 3 [:a, :b, :&quot;c d&quot;]
+true false 1 none

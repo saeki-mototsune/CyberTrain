@@ -1,0 +1,44 @@
+=== operators/arithmetic
+3 -4 1 2 3.5 1024 0.5 512
+-4 3 9 0.30000000000000004 25.0 3 -3
+=== operators/bits
+2 7 5 -7 16 64 3
+=== operators/comparison
+-1 1 true -1
+true false true true false true
+true true true true
+=== operators/defined
+local-variable true instance-variable true
+b
+Ann method
+c
+=== operators/format
+012.5|Ann|x   | 50%
+=== operators/lists
+[1, 2, 3] [1] [2] [1, 2, 3]
+3
+=== operators/lists_times
+[0, 0, 0] 1-2
+=== operators/logic
+fallback | Ann false true
+false true true zero is true
+=== operators/safe_navigation
+true 3 true||
+1 | ann
+=== operators/ternary
+a c Ann
+many 2 1
+1 y
+tags
+=== operators/text
+abcd ababab abc
+abc
+=== operators/without_spaces
+2 2 2 6 1 1 3
+3 12 false
+=== operators/words
+both
+either
+false Ann Ann
+nothing
+Ann

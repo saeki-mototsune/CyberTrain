@@ -1,0 +1,10 @@
+<% depth = 0 %>
+<% walk = ->(list, level) do %>
+  <ul data-level="<%= level %>">
+  <% list.each do |text, children| %>
+    <li><%= text %></li>
+    <% walk.call(children, level + 1) if children.any? %>
+  <% end %>
+  </ul>
+<% end %>
+<% walk.call([["a", [["b", []]]], ["c", []]], depth) %>

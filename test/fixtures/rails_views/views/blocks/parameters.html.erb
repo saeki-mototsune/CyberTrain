@@ -1,0 +1,4 @@
+<% pairs.each do |key, value| %><%= key %>=<%= value %>;<% end %>
+<% pairs.each do |pair| %><%= pair.first %><%= pair.size %>;<% end %>
+<% 2.times do %>.<% end %> <% words.each do |_| %>_<% end %>
+<% numbers.each { |n| %><%= n %>,<% } %>

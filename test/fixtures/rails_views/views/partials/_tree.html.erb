@@ -1,0 +1,1 @@
+<ul><li><%= node.first %><% node.last.each do |child| %><%= render "tree", node: child %><% end %></li></ul>

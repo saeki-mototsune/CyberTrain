@@ -1,0 +1,8 @@
+<ol class="stories">
+  <% people.each_with_index do |person, i| %>
+    <%- shown = i < 2 -%>
+    <li id="story_<%= i + 1 %>" class="<%= "first" if i.zero? %><%= " hidden" unless shown %>">
+      <%= render "story", person: person, position: i + 1, **(shown ? { badge: "new" } : {}) %>
+    </li>
+  <% end %>
+</ol>

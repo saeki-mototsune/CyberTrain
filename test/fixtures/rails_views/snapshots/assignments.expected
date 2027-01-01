@@ -1,0 +1,45 @@
+=== assignments/appending
+[5, 5, 6]
+a c
+5
+=== assignments/conditional_values
+L
+M XS
+true false
+=== assignments/inside_expressions
+4 [1, 2] 55
+brown
+=== assignments/instance_variables
+1 2 b new
+Tea &amp; &lt;b&gt;cake&lt;/b&gt; true
+=== assignments/items
+4 5 true
+2 7 2
+16
+2
+=== assignments/lists_without_brackets
+[1, 2] [1, 2, 3] [3, 1, 2, 4]
+=== assignments/operators
+8
+6
+14
+ab [1, 2, 3]
+set
+=== assignments/several
+12 21
+apple|2
+[3, 1]|2
+[1, 2, 3, 4]
+9|true true
+h3[1, 2]
+=== assignments/several_statements
+3
+10
+big
+2
+=== assignments/simple
+2
+6
+&lt;b&gt; <b>
+4 4
+changed

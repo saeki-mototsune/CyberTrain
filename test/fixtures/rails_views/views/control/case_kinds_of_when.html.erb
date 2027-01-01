@@ -1,0 +1,10 @@
+<% [0, 7, "abc", nil, :a, 2.5, [1]].each do |value| -%>
+<%= case value
+    when 0 then "zero"
+    when 1..9 then "digit"
+    when /^a/ then "a word"
+    when nil then "nothing"
+    when :a, :b then "a symbol"
+    else "other"
+    end %>
+<% end -%>

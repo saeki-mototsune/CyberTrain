@@ -1,0 +1,3 @@
+<% shouted = words.map do |word| %><% word.size * 2 %><% end %><%= shouted %>
+<% numbers.map do |n| %>x<% n end.each do |n| %><%= n %><% end %>
+<%= (numbers.map do |n| %>.<% n + 1 end).join("-") %>
