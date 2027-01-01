@@ -196,9 +196,8 @@ module Cybertrain
           found: "`video_tag`, `audio_tag`, `favicon_link_tag` and the like",
           write: "`tag.video src: asset_path(\"x.mp4\")`, `tag.link rel: \"icon\", href: asset_path(\"x.png\")`"
         define "views.turbo_tag", :rewrite, :S, doc: helpers,
-          found: "`turbo_stream_action_tag`, `turbo_refreshes_with` and other Turbo tags",
-          write: "the element by hand: `<turbo-stream action=\"x\" target=\"y\">`, " \
-                 "`<meta name=\"turbo-cache-control\" content=\"no-preview\">`"
+          found: "`turbo_include_tags`",
+          write: "drop it: `import \"@hotwired/turbo\"` in app/javascript/application.js"
         define "views.missing_helper", :rewrite, :M, doc: template,
           found: "a Rails helper that templates do not have",
           write: "an application helper of that kind in app/helpers; `time_ago_in_words` for " \
@@ -323,15 +322,15 @@ module Cybertrain
         # --- Turbo Streams ---------------------------------------------------
 
         define "views.stream_arguments", :rewrite, :S, doc: "docs/guide/realtime.md",
-          found: "`turbo_stream.append` with a positional body, `collection:`, `template:` or `method: :morph`",
-          write: "a block around `render`, `partial:` with `locals:`, or `html:`"
+          found: "`turbo_stream.append` with `layout:`, `formats:`, `object:` and other options of `render`",
+          write: "a block around `render`, `partial:` with `locals:` or `collection:`, `template:` or `html:`"
         define "views.stream_action", :rewrite, :S, doc: "docs/guide/realtime.md",
-          found: "`turbo_stream.refresh`, `replace_all` and other actions",
-          write: "`<turbo-stream action=\"refresh\"></turbo-stream>`, with `targets=` for the `_all` ones"
+          found: "an action added to `turbo_stream`",
+          write: "`turbo_stream_action_tag :highlight, target: @comment`"
         define "views.stream_channel", :rewrite, :M, doc: realtime,
           found: "`turbo_stream_from ..., channel:`",
-          write: "drop `channel:` and check access in the action that renders the page",
-          silent: "the channel's `subscribed` check is gone: the signed name alone opens the stream"
+          write: "drop `channel:` and check access in the action that renders the page: the channel's " \
+                 "`subscribed` is not called, and the signed name alone opens the stream"
         define "views.action_cable_meta", :unsupported, :S, doc: "docs/guide/how-it-works.md",
           found: "`action_cable_meta_tag`",
           write: "drop it: `turbo_stream_from` carries its own URL"

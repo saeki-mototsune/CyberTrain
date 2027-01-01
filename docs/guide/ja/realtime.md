@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: dde9469423417ec335afeea20d6b49f6fe6762c042fd53665854a708f250665b
+source_sha256: 7c5da6b9b33d27c0dc0ecc9822b334430cac69dc5c73f41809ef89349931f5b4
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -52,7 +52,9 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` は String とレコードを最大 16 個まで受け取り、そのすべてに 1 つのトークンを持つ URL の `<turbo-stream-source>` 要素を 1 つ書き出します。Turbo はそれを `EventSource` として開きます。`turbo_stream_from @article, ws: true` とすると代わりに `ws://` の URL（HTTPS の後ろでは `wss://`）になり、Turbo はそれを WebSocket として開きます。どちらの場合も、ページにあなたの JavaScript は要りません。ただし Turbo は、失った WebSocket（ネットワークの切断、サーバーの再起動）を開き直しません。そのページは再読み込みされるまで更新を受け取れなくなります。`EventSource` なら自分で再接続し、見逃した分を再送してもらえます。WebSocket が必要でなければデフォルトのままにするか、自分の JavaScript で再接続してください（後述の `&after=`）。
+`turbo_stream_from` は `<turbo-stream-source>` 要素を 1 つ書き出します。引数は Rails と同じく 1 つのストリームの名前の部分です（String、Symbol、レコード）。`turbo_stream_from @article, :comments` はストリーム `"articles:12:comments"` で、`broadcast_append_to(@article, :comments, target: "comments", ...)` がそこへ送ります。`turbo_stream_from streams: [@article, [@user, :alerts]]` は、1 つの要素と 1 つのトークンで、ページを複数のストリーム（最大 16 個）に購読させます。ほかのオプション（`id:`、`class:`、`data:`）は要素の属性になります。
+
+Turbo はそれを `EventSource` として開きます。`turbo_stream_from @article, ws: true` とすると代わりに `ws://` の URL（HTTPS の後ろでは `wss://`）になり、Turbo はそれを WebSocket として開きます。どちらの場合も、ページにあなたの JavaScript は要りません。ただし Turbo は、失った WebSocket（ネットワークの切断、サーバーの再起動）を開き直しません。そのページは再読み込みされるまで更新を受け取れなくなります。`EventSource` なら自分で再接続し、見逃した分を再送してもらえます。WebSocket が必要でなければデフォルトのままにするか、自分の JavaScript で再接続してください（後述の `&after=`）。
 
 あとは、何かを変えたアクションからブロードキャストします：
 
@@ -86,7 +88,7 @@ def destroy
 end
 ```
 
-`turbo_stream` は `replace`、`update`、`append`、`prepend`、`before`、`after`（ターゲットと、`locals:` 付きの `partial:` か `html:` のどちらか）と `remove` を組み立てます。ブロックのない `format.turbo_stream` は、レイアウトなしで `<action>.turbo_stream.erb` をレンダリングし、そこでは同じビルダーがヘルパーとして使えます（`<%= turbo_stream.append "comments", html: render(component: "comment", comment: @comment) %>`。examples/blog の `create.turbo_stream.erb` より）。コントローラーやテンプレートの外では、`Cybertrain::Turbo` が要素を組み立てます：同じ 7 つと `refresh` です。
+`turbo_stream` は `replace`、`update`、`append`、`prepend`、`before`、`after`、`remove` と、ターゲットを CSS セレクターで指定する `replace_all` などの `_all` 付きの形、そして `refresh` を組み立てます。ターゲットは DOM の id、レコード、`[record, :prefix]` のいずれかです。内容は、2 番目の引数（レコードはそのパーシャルでレンダリングし、テキストは `SafeString` でなければエスケープ）、`locals:` か `collection:` を伴う `partial:`、`template:`、`html:`、テンプレートではブロックの、いずれか 1 つです。どれもなければ、ターゲットに渡したレコードをそのパーシャルでレンダリングします。`method: :morph` を付けると、Turbo は要素をモーフィングします。ブロックのない `format.turbo_stream` は、レイアウトなしで `<action>.turbo_stream.erb` をレンダリングし、そこでは同じビルダーがヘルパーとして使えます（`<%= turbo_stream.append "comments", html: render(component: "comment", comment: @comment) %>`。examples/blog の `create.turbo_stream.erb` より）。コントローラーやテンプレートの外では、`Cybertrain::Turbo` が要素を組み立てます：同じアクションです。
 
 ### ジョブ・タスク・フィードからブロードキャストする
 

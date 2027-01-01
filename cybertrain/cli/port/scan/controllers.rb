@@ -314,7 +314,8 @@ module Cybertrain
           all any atom bmp css csv gif gzip html ics jpeg js json m4a md mp3 mp4 mpeg multipart_form ogg otf pdf png rss
           svg text tiff ttf turbo_stream url_encoded_form vcf vtt webm webp woff woff2 xml yaml zip
         ].freeze
-        TURBO_STREAMS = %i[replace update append prepend before after remove].freeze
+        TURBO_STREAMS = %i[replace update append prepend before after remove
+                           replace_all update_all append_all prepend_all before_all after_all remove_all refresh].freeze
         BROADCAST = /\Abroadcast_\w+_to\z/
         # The calls whose answer is a relation, whatever the model.
         RELATIONS = %i[all where order includes preload eager_load joins left_joins limit offset distinct reorder

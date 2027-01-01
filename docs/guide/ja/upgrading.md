@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
+source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
 ---
 # アップグレード
 
@@ -170,7 +170,7 @@ cybertrain build
 
 ### 0.6.1 から：Turbo Streams
 
-**Turbo Streams はパッケージ cybertrain-hotwire になりました**（[パッケージを追加する](realtime.md#adding-the-package)）。移ったのは、ブロードキャスト（`Cybertrain::Stream`）、ストリームエンドポイントとその WebSocket サーバー、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` ビルダー、`assert_broadcasts`、`assert_no_broadcasts`、`assert_turbo_stream` です。`require "cybertrain"` と `require "cybertrain/mysql"` は、これらを読み込まなくなりました。`require "cybertrain/streams"` の行はこれまでと同じで、呼び出しも変わりません。
+**Turbo Streams はパッケージ cybertrain-hotwire になりました**（[パッケージを追加する](realtime.md#adding-the-package)）。移ったのは、ブロードキャスト（`Cybertrain::Stream`）、ストリームエンドポイントとその WebSocket サーバー、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` ビルダー、`assert_broadcasts`、`assert_no_broadcasts`、`assert_turbo_stream` です。`require "cybertrain"` と `require "cybertrain/mysql"` は、これらを読み込まなくなりました。`require "cybertrain/streams"` の行はこれまでと同じで、変わる呼び出しは、引数が複数の `turbo_stream_from` だけです（下の最初の項目）。
 
 `cybertrain update` は、これらを使うアプリケーションを移し、追加したものと、最初に見つけた使用箇所を表示します。手で移すときは、`cybertrain spin lock` の前に、`spin.toml` にパッケージを加えます：
 
@@ -186,6 +186,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- `turbo_stream_from`、`signed_stream_name`、`stream_source_path` の複数の引数は、Rails と同じく 1 つのストリームの名前の部分になりました。0.6.1 では、それぞれが別のストリームでした。`turbo_stream_from @article, "news"` は `turbo_stream_from streams: [@article, "news"]` と書き換えてください。元の行のままでもエラーは出ません。そのページはストリーム `"articles:12:news"` を開き、更新を受け取れなくなります。コンマの付いた `turbo_stream_from` を検索してください。
 - ビューのヘルパーとテストのアサーションについては、gen が足りない行とパッケージを示します。Ruby のコードについては示しません。`Cybertrain::Stream.broadcast*` を呼ぶだけのアプリケーションは、この行がなくてもビルドできます。コンパイラーは警告 `uninitialized constant Cybertrain::Stream` を出すだけで、呼び出しに届いたときに `NameError` が発生します。手で移すときは `Stream.broadcast` を検索してください。
 - `cybertrain spin test` で実行する、ブロードキャストのアサーションを使うファイルには、`require "cybertrain/test_help/streams"` を加えます。`cybertrain/test_help/all` には、もう含まれていません。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` の設定、アクション自身の Server-Sent Events（`stream`、`Cybertrain::SSE`）には、パッケージは要りません。`cybertrain/core` のアプリケーションで、ストリームの行が `Cybertrain::SSE` のためだけにあるなら、代わりに `cybertrain/http/sse` を require できます。

@@ -40,13 +40,20 @@ module Cybertrain
           "rails_blob_path" => [1, 1, %w[disposition]], "rails_blob_url" => [1, 1, %w[disposition]],
           "raw" => [1, 1, []], "render" => [0, 99, ANY], "request_path" => [0, 0, []], "reset_cycle" => [0, 1, []],
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],
-          "signed_stream_name" => [1, 99, []], "simple_format" => [1, 1, ANY],
-          "stream_source_path" => [1, 99, %w[mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
+          "signed_stream_name" => [0, 99, %w[streams]], "simple_format" => [1, 1, ANY],
+          "stream_source_path" => [0, 99, %w[streams mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
           "stylesheet_link_tag" => [1, 1, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
           "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, []],
           "time_tag" => [1, 2, %w[format zone class id title data]], "translate" => [1, 1, ANY],
           "truncate" => [1, 1, %w[length omission]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
-          "turbo_stream" => [0, 0, []], "turbo_stream_from" => [1, 99, %w[ws]], "url_for" => [0, 1, ANY],
+          "turbo_stream" => [0, 0, []], "turbo_stream_from" => [0, 99, ANY],
+          "turbo_stream_action_tag" => [1, 1, ANY], "turbo_stream_refresh_tag" => [0, 0, ANY],
+          "turbo_refreshes_with" => [0, 0, %w[method scroll]], "turbo_refresh_method_tag" => [0, 1, []],
+          "turbo_refresh_scroll_tag" => [0, 1, []],
+          "turbo_exempts_page_from_cache" => [0, 0, []], "turbo_exempts_page_from_cache_tag" => [0, 0, []],
+          "turbo_exempts_page_from_preview" => [0, 0, []], "turbo_exempts_page_from_preview_tag" => [0, 0, []],
+          "turbo_page_requires_reload" => [0, 0, []], "turbo_page_requires_reload_tag" => [0, 0, []],
+          "url_for" => [0, 1, ANY],
           "word_wrap" => [1, 1, %w[line_width break_sequence]]
         }.freeze
 
@@ -57,7 +64,8 @@ module Cybertrain
           record_route fields_for_helper link_to_condition sanitize_helper simple_format_helper highlight_helper
           excerpt_helper word_wrap_helper mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper constant
           current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call call_object_method
-          component_pop component_push content data_attrs flash_messages form_action form_record helper_arity!
+          component_pop component_push content data_attrs turbo_head flash_messages form_action form_record
+          helper_arity!
           helper_call helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
           link_to_path lower_text model_key nested_url keyset_page_method keyset_pager_html outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
@@ -77,8 +85,8 @@ module Cybertrain
         # they do not know; the others raise.
         IGNORES = %w[button_to content_for content_for? csrf_meta_tags csrf_token current_cycle escape fields_for flash
                      form_with h link_to link_to_if link_to_unless link_to_unless_current paginate params pluralize
-                     rails_blob_path rails_blob_url raw request_path reset_cycle signed_stream_name stream_source_path
-                     strip_links strip_tags time_ago_in_words truncate turbo_stream_from].freeze
+                     rails_blob_path rails_blob_url raw request_path reset_cycle
+                     strip_links strip_tags time_ago_in_words truncate].freeze
 
         TAKES_BLOCK = %w[cache cache_if cache_unless content_for content_tag fields_for form_with javascript_tag render
                          tag time_tag turbo_frame_tag turbo_stream].freeze
@@ -109,11 +117,7 @@ module Cybertrain
           "views.capture" => %w[capture concat],
           "views.media_tag" => %w[video_tag audio_tag picture_tag favicon_link_tag preload_link_tag
                                   auto_discovery_link_tag],
-          "views.turbo_tag" => %w[turbo_stream_action_tag turbo_refreshes_with turbo_refresh_method_tag
-                                  turbo_refresh_scroll_tag turbo_exempts_page_from_cache
-                                  turbo_exempts_page_from_preview turbo_page_requires_reload turbo_include_tags
-                                  turbo_exempts_page_from_cache_tag turbo_exempts_page_from_preview_tag
-                                  turbo_page_requires_reload_tag],
+          "views.turbo_tag" => %w[turbo_include_tags],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
           "views.local_assigns" => %w[local_assigns],
           "views.request_objects" => %w[request session cookies controller controller_name controller_path action_name
@@ -215,13 +219,19 @@ module Cybertrain
                      left_outer_joins pluck pick distinct exists? find_by find_by! all unscoped loaded? ids
                      find_each find_in_batches reload load build].freeze
 
-        STREAM_ACTIONS = %w[replace update append prepend before after remove].freeze
+        STREAM_ACTIONS = %w[replace update append prepend before after remove
+                            replace_all update_all append_all prepend_all before_all after_all
+                            remove_all refresh].freeze
+        # Those that take a content, and the keywords they give it with.
+        STREAM_CONTENTS = (STREAM_ACTIONS - %w[remove remove_all refresh]).freeze
+        STREAM_KEYWORDS = %w[partial locals collection as spacer_template template html method].freeze
 
         # Called from Ruby (app/helpers), these are the template's versions:
         # the ones that write an element, and those that work as they are.
         ELEMENTS = (%w[tag content_tag image_tag link_to link_to_if link_to_unless link_to_unless_current button_to
-                       form_with fields_for turbo_frame_tag turbo_stream_from turbo_stream stylesheet_link_tag
-                       javascript_include_tag javascript_tag label_tag text_field_tag hidden_field_tag check_box_tag
+                       form_with fields_for turbo_frame_tag turbo_stream_from turbo_stream turbo_stream_action_tag
+                       turbo_refreshes_with stylesheet_link_tag javascript_include_tag
+                       javascript_tag label_tag text_field_tag hidden_field_tag check_box_tag
                        select_tag submit_tag mail_to time_tag render] +
                     MISSING.select { |_, rule| rule.match?(/form_for|field_tag|media_tag|turbo_tag/) }.keys).freeze
         WORKS_IN_RUBY = %w[asset_path csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce params

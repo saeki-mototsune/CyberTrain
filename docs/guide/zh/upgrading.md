@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
+source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
 ---
 # 升级
 
@@ -170,7 +170,7 @@ cybertrain build
 
 ### 从 0.6.1：Turbo Streams
 
-**Turbo Streams 现在是软件包 cybertrain-hotwire**（[添加软件包](realtime.md#adding-the-package)）：包括广播（`Cybertrain::Stream`）、流端点及其 WebSocket 服务器、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` 构建器，以及 `assert_broadcasts`、`assert_no_broadcasts` 和 `assert_turbo_stream`。`require "cybertrain"` 和 `require "cybertrain/mysql"` 不再加载它们。`require "cybertrain/streams"` 这一行与以前相同，调用也都不变。
+**Turbo Streams 现在是软件包 cybertrain-hotwire**（[添加软件包](realtime.md#adding-the-package)）：包括广播（`Cybertrain::Stream`）、流端点及其 WebSocket 服务器、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` 构建器，以及 `assert_broadcasts`、`assert_no_broadcasts` 和 `assert_turbo_stream`。`require "cybertrain"` 和 `require "cybertrain/mysql"` 不再加载它们。`require "cybertrain/streams"` 这一行与以前相同，只有带多个参数的 `turbo_stream_from` 调用有变化（见下面第一点）。
 
 `cybertrain update` 会迁移用到它们的应用，并打印它添加了什么，以及在哪里找到第一处使用。手动迁移时，在运行 `cybertrain spin lock` 之前把软件包加入 `spin.toml`：
 
@@ -186,6 +186,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- `turbo_stream_from`、`signed_stream_name` 和 `stream_source_path` 的多个参数是同一个流的名称的各个部分，与 Rails 一样。在 0.6.1 中，每个参数各是一个流。请把 `turbo_stream_from @article, "news"` 写成 `turbo_stream_from streams: [@article, "news"]`。旧的写法不会有任何提示：它的页面会打开流 `"articles:12:news"`，收不到更新。请搜索带逗号的 `turbo_stream_from`。
 - 对于视图辅助方法和测试断言，gen 会指出缺少的行和软件包；对于 Ruby 代码则不会：只调用 `Cybertrain::Stream.broadcast*` 的应用没有这一行也能构建，编译器只给出警告 `uninitialized constant Cybertrain::Stream`，执行到该调用时才抛出 `NameError`。手动迁移时，请搜索 `Stream.broadcast`。
 - 用 `cybertrain spin test` 运行、并且用到广播断言的文件，要加上 `require "cybertrain/test_help/streams"`：`cybertrain/test_help/all` 不再包含它们。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` 设置，以及动作自己的 Server-Sent Events（`stream`、`Cybertrain::SSE`）不需要软件包。基于 `cybertrain/core` 的应用如果只是为了 `Cybertrain::SSE` 才写了流的那一行，可以改为 require `cybertrain/http/sse`。

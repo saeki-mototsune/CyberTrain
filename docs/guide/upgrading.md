@@ -310,7 +310,8 @@ the framework as it is, and the procedure above names no release.
 `turbo_stream` builder, and `assert_broadcasts`, `assert_no_broadcasts` and
 `assert_turbo_stream`. `require "cybertrain"` and `require "cybertrain/mysql"`
 no longer load them. `require "cybertrain/streams"` is the same line as before,
-and no call changes.
+and only a `turbo_stream_from` with several arguments changes (the first point
+below).
 
 `cybertrain update` moves an application that uses them, and prints what it
 added and where it found the first use. By hand, add the package to `spin.toml`,
@@ -329,6 +330,12 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- Several arguments of `turbo_stream_from`, `signed_stream_name` and
+  `stream_source_path` are the parts of one stream's name, as in Rails. In 0.6.1
+  each was a stream of its own. Write `turbo_stream_from @article, "news"` as
+  `turbo_stream_from streams: [@article, "news"]`. Nothing reports the old line:
+  its page opens the stream `"articles:12:news"` and gets no updates. Search for
+  `turbo_stream_from` with a comma.
 - gen names the line and the package for a view helper and a test assertion. It
   does not for Ruby code: an application that only calls
   `Cybertrain::Stream.broadcast*` still builds without the line, with the

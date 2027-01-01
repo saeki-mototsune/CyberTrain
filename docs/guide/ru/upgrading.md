@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
+source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
 ---
 # Обновление
 
@@ -191,7 +191,7 @@ cybertrain build
 
 ### С 0.6.1: Turbo Streams
 
-**Turbo Streams теперь — пакет cybertrain-hotwire** ([Добавление пакета](realtime.md#adding-the-package)): рассылки (`Cybertrain::Stream`), конечная точка потоков и её сервер WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, построитель `turbo_stream`, а также `assert_broadcasts`, `assert_no_broadcasts` и `assert_turbo_stream`. `require "cybertrain"` и `require "cybertrain/mysql"` их больше не загружают. Строка `require "cybertrain/streams"` осталась прежней, и ни один вызов не меняется.
+**Turbo Streams теперь — пакет cybertrain-hotwire** ([Добавление пакета](realtime.md#adding-the-package)): рассылки (`Cybertrain::Stream`), конечная точка потоков и её сервер WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, построитель `turbo_stream`, а также `assert_broadcasts`, `assert_no_broadcasts` и `assert_turbo_stream`. `require "cybertrain"` и `require "cybertrain/mysql"` их больше не загружают. Строка `require "cybertrain/streams"` осталась прежней, и меняется только `turbo_stream_from` с несколькими аргументами (первый пункт ниже).
 
 `cybertrain update` переводит приложение, которое ими пользуется, и печатает, что добавил и где нашёл первое использование. Вручную добавьте пакет в `spin.toml` до `cybertrain spin lock`:
 
@@ -207,6 +207,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- Несколько аргументов `turbo_stream_from`, `signed_stream_name` и `stream_source_path` — это части имени одного потока, как в Rails. В 0.6.1 каждый был отдельным потоком. Вместо `turbo_stream_from @article, "news"` пишите `turbo_stream_from streams: [@article, "news"]`. О старой строке ничто не сообщит: её страница откроет поток `"articles:12:news"` и не получит обновлений. Найдите вызовы `turbo_stream_from` с запятой.
 - Для хелпера представления и проверки в тесте gen называет строку и пакет. Для кода на Ruby — нет: приложение, которое только вызывает `Cybertrain::Stream.broadcast*`, собирается и без этой строки — компилятор лишь предупреждает `uninitialized constant Cybertrain::Stream`, — а дойдя до вызова, выбрасывает `NameError`. Переводя приложение вручную, найдите в нём `Stream.broadcast`.
 - Файл, который вы запускаете через `cybertrain spin test` и который использует проверки рассылок, добавляет `require "cybertrain/test_help/streams"`: в `cybertrain/test_help/all` их больше нет.
 - Для `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, настроек `stream_*` и собственных Server-Sent Events действия (`stream`, `Cybertrain::SSE`) пакет не нужен. Приложение на `cybertrain/core`, у которого строка потоков стоит только ради `Cybertrain::SSE`, может вместо неё подключить `cybertrain/http/sse`.

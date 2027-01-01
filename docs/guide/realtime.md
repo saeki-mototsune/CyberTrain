@@ -91,9 +91,16 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` takes Strings and records, up to 16 of them, and
-writes one `<turbo-stream-source>` element whose URL carries one token for
-all of them. Turbo opens it as an `EventSource`; `turbo_stream_from @article,
+`turbo_stream_from` writes one `<turbo-stream-source>` element. Its
+arguments are the parts of one stream's name, as in Rails (Strings, Symbols
+and records): `turbo_stream_from @article, :comments` is the stream
+`"articles:12:comments"`, which
+`broadcast_append_to(@article, :comments, target: "comments", ...)` sends to.
+`turbo_stream_from streams: [@article, [@user, :alerts]]` subscribes the page to
+several streams, up to 16, with one element and one token. Any other option
+(`id:`, `class:`, `data:`) is an attribute of the element.
+
+Turbo opens it as an `EventSource`; `turbo_stream_from @article,
 ws: true` gives a `ws://` URL (`wss://` behind HTTPS) instead, which Turbo
 opens as a WebSocket. Either way the page needs no JavaScript of yours. Turbo
 does not reopen a WebSocket it lost (a network cut, a restart of the server):
@@ -147,13 +154,19 @@ def destroy
 end
 ```
 
-`turbo_stream` builds `replace`, `update`, `append`, `prepend`, `before` and
-`after` (a target and one of `partial:` with `locals:` or `html:`) and
-`remove`. A `format.turbo_stream` without a block renders
+`turbo_stream` builds `replace`, `update`, `append`, `prepend`, `before`,
+`after` and `remove`, each also as `replace_all` and so on with a CSS selector
+for the target, and `refresh`. The target is a DOM id, a record or
+`[record, :prefix]`. The content is one of a second argument (a record is
+rendered with its own partial; text is escaped unless it is a `SafeString`),
+`partial:` with `locals:` or `collection:`, `template:`, `html:` and, in a
+template, a block; with none of them, a record given as the target is rendered
+with its partial. `method: :morph` makes Turbo morph the element. A
+`format.turbo_stream` without a block renders
 `<action>.turbo_stream.erb`, without the layout, and there the same builder
 is a helper (`<%= turbo_stream.append "comments", html: render(component: "comment", comment: @comment) %>`, from examples/blog's `create.turbo_stream.erb`). Outside a
 controller or a template, `Cybertrain::Turbo` builds the elements: the same
-seven and `refresh`.
+actions.
 
 ### Broadcasting from a job, a task or a feed
 

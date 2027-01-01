@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 2c4d3c8a3227a94b134f9ca9024a90b799ffff1bed77cb530d39d39a1ff2a68f
+source_sha256: 1aca591fddb96bebc40bc16894ac03afdda1bfecea2b25a5149a6916c36d4726
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -325,11 +325,14 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `safe_join` | `safe_join(array, sep = "")` (без именованных аргументов) | соединяет в `SafeString`, экранируя каждый элемент и разделитель, которые ещё не `SafeString`: `safe_join([tag.b("a"), "<"], " ")` → `<b>a</b> &lt;` |
 | `class_names` | `class_names(*values)` | `class_names`/`token_list` из Rails: слова из String и Symbol, из Array (в том числе вложенных) и из каждого ключа Hash с истинным значением, каждое слово один раз; именованные аргументы — ещё один такой Hash: `class_names("btn", active: @on, big: false)` → `"btn active"` |
 | `dom_id` | `dom_id(record, prefix = "")` (префикс позиционный, как в Rails) | `"article_12"`, `"new_article"` для несохранённой записи, `dom_id(@article, "edit")` → `"edit_article_12"` (`Cybertrain::Html.dom_id` в Ruby) |
-| `turbo_stream_from` | `turbo_stream_from(*streams, ws: false)` | один `<turbo-stream-source>`, подписывающий страницу на потоки (String или записи с именами вида `"articles:12"`); `ws: true` даёт URL `ws://`/`wss://` и требует запроса. См. [Реальное время](realtime.md#turbo-streams) |
-| `signed_stream_name` | `signed_stream_name(*streams)` | только подписанный токен, для написанного вручную JavaScript |
-| `stream_source_path` | `stream_source_path(*streams, mode: "json")` | путь точки входа потоков с токеном и `mode=json` (или `"raw"`) |
+| `turbo_stream_from` | `turbo_stream_from(*stream, streams: [], ws: false, **attributes)` | один `<turbo-stream-source>`, подписывающий страницу на поток, имя которого составляют все аргументы вместе (String, Symbol и записи: `turbo_stream_from @article, :comments` — это `"articles:12:comments"`); `streams:` принимает вместо этого список потоков; `ws: true` даёт URL `ws://`/`wss://` и требует запроса; остальные опции — атрибуты. См. [Реальное время](realtime.md#turbo-streams) |
+| `signed_stream_name` | `signed_stream_name(*stream, streams: [])` | только подписанный токен, для написанного вручную JavaScript |
+| `stream_source_path` | `stream_source_path(*stream, streams: [], mode: "json")` | путь точки входа потоков с токеном и `mode=json` (или `"raw"`) |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`; запись даёт свой `dom_id`; каждый атрибут — только если задан |
-| `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | один элемент `<turbo-stream action="...">` для шаблона `*.turbo_stream.erb`; цель — DOM id или запись; ровно одно из: блок, `partial:` (с `locals:`) или `html:` |
+| `turbo_stream` | `turbo_stream.replace(target, content, partial:, locals:, method:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)`, `.replace_all(selector, ...)` (`_all`), `.refresh` | один элемент `<turbo-stream action="...">` для шаблона `*.turbo_stream.erb`; цель — DOM id, запись или `[record, :prefix]`, а для форм с `_all` — селектор CSS; не больше одного из: второй аргумент, блок, `partial:` (с `locals:` или `collection:`), `template:` и `html:` |
+| `turbo_stream_action_tag` | `turbo_stream_action_tag(action, target:, targets:, template:, **attributes)` | элемент любого действия, для ваших собственных действий |
+| `turbo_refreshes_with` | `turbo_refreshes_with(method: :morph, scroll: :preserve)` | как Turbo обновляет страницу; попадает в `<head>` макета (`content_for :head`) |
+| `turbo_exempts_page_from_cache`, `turbo_exempts_page_from_preview`, `turbo_page_requires_reload` | `turbo_exempts_page_from_cache` | как Turbo кэширует, предварительно показывает и перезагружает страницу; попадает в `<head>` макета |
 | `cache` | `cache key, expires_in:, skip_digest: do ... end`; `cache_if cond, key do`, `cache_unless cond, key do` | HTML блока, сохранённый под `views/<шаблон>:<дайджест>/<ключ>` и отдаваемый из кэша, пока ключ тот же ([Кэширование фрагментов](background-and-operations.md#fragment-caching)) |
 | `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)` или с блоком | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`; Date даёт `2026-11-10`; без `format:` текст — формат `:default` локали; `format:` — имя формата (`:short`, `:long` или любое другое из словарей), которое форматирует `l` в локали запроса, или String для strftime (с английскими названиями дней и месяцев; неизвестная директива вызывает исключение, как и ширина или флаг, которые strftime прочитал бы иначе: `%6L`, используйте `%6N`; `:` только в `%:z`; никаких флагов заполнения у `%F %T %D %R %r %c %x %X %v`; ширина у числа заменяет его заполнение, `%5e` даёт `"    5"`) |
 
