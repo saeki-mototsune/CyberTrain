@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: ce66361d9025767bfa6147c101a001bf71a4b60a3d1c52be767b189aa41d56ee
+source_sha256: 3105c4272c236b3262632509eed0524f6cc80848211e226ed0c4a2115c88887a
 ---
 # Обновление
 
@@ -197,7 +197,7 @@ cybertrain build
 
 ```toml spin.toml (фрагмент)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 а если в `bin/<app>.rb` и `bin/db.rb` стоит `require "cybertrain"` или `require "cybertrain/mysql"`, то ниже — и эту строку:

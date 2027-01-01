@@ -1,5 +1,5 @@
 ---
-source_sha256: 8f8c201db12ad9232dee4ba73a50989f78f91bb8967c7c30bb9a4097e788e192
+source_sha256: 9ae44c8ffc4f7ea7dcb2c0e0ca92197496b20351365de5613b4e300fd15a86fa
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -114,7 +114,7 @@ end
 Turbo Streams はパッケージ cybertrain-hotwire です。追加して、付属のジェネレーターを実行します：
 
 ```shell ターミナル — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 

@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: b1a53e1e50e621b45d5882ff6953d272f789dbbdde469ac0e912b20a6e65edc0
+source_sha256: f043fc6ab4de588bf402870e47edfe6de882fe601dca091cd31a048b9c5fedb5
 ---
 
 # Как это работает
@@ -204,7 +204,7 @@ cybertrain-agent — `cybertrain/agent`; остальные строки рас�
   Оба сообщения называют константу, а таблица выше — нужную строку.
 - Представление, вызывающее хелпер подсистемы, останавливает `spin run gen`
   (и `spin run gen -- --check`) с кодом выхода 1:
-  `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`.
+  `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)`.
   Шаблон, отрисованный несмотря на это, выбрасывает `undefined helper 'turbo_stream_from'`.
   Строка `rate_limit` в контроллере без `cybertrain/rate_limit` останавливает
   gen так же, как и маршрут с `agent:`

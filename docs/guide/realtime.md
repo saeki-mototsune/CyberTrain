@@ -14,7 +14,7 @@ package [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwi
 Add it to the application and run its generator:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 
