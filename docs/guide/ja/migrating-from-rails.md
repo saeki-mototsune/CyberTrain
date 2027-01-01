@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 1f5add46bdf190c428060a2c0ac79ed73468623f5a10171eceb33dbf395f9bb8
+source_sha256: a4db02a6b3a8bd900a5d5be5d0e9193e40219e7cc876da9f502edf1106175959
 ---
 # Rails からの移行
 
@@ -235,6 +235,7 @@ cybertrain generate authentication
 どれも、アプリケーションが `bin/<app>.rb` で require するサブシステムです（[サブシステム](how-it-works.md#subsystems)）：
 
 <!-- list: points -->
+- Active Support が Ruby のクラスに加えるメソッド：`present?`、`in?`、`index_by`、`try(:name)` などはそのまま使えます（[Active Support のメソッド](#active-supports-methods)）。
 - Active Job のクラスは、`app/jobs` のジョブクラスになり、`perform_later`、`retry_on`、定期タスクが使えます。キューはアプリケーションのデータベースのテーブルです（[バックグラウンド処理](background-and-operations.md#background-work)）。
 - Action Mailer のクラスは同じ形のままです：`mail(to:, subject:)`、ビュー、`deliver_later`（[メーラークラス](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` は `Cybertrain::Cache.fetch` になり、値は String です（[キャッシュストア](background-and-operations.md#the-cache-store)）。
@@ -259,6 +260,25 @@ Rails の minitest のクラスはおおむねそのまま持ち込めます。`
 - バイナリの `migrate` を実行し、フロントのプロキシをそちらに向けます。
 
 そのあと Rails に戻したときにサインインできるのは、ダイジェストがまだ bcrypt のユーザーだけです。`rehash_bcrypt` を切っていれば、それ以降 CyberTrain で新しいパスワードを設定していないユーザーです（[ユーザーのサインイン](#signing-users-in)）。
+
+### Active Support のメソッド
+
+どのアプリケーションでも次のメソッドが使え、答えは Rails 8.1 と同じです：
+
+```ruby app/controllers/articles_controller.rb (excerpt)
+name = params[:name].presence || "Anonymous"
+head :forbidden unless Current.user.role.in?(%w[admin editor])
+tags = params[:tags].to_a.compact_blank
+by_slug = Article.recent.to_a.index_by(&:slug)
+moderator = Current.user.try(:moderator?)
+```
+
+<!-- list: points -->
+- すべての値：`blank?`、`present?`、`presence`、`presence_in`、`in?`、`try`、`try!`。空白だけのテキストは空の扱いです。全角スペースなど、Unicode の空白も含みます。
+- 配列、ハッシュ、範囲、そのほかの Enumerable：`many?`、`exclude?`、`index_by`、`index_with`、`compact_blank`、`without`、`excluding`、`including`、`sole`、`in_groups_of`、`second` から `fifth` まで、`second_to_last`、`third_to_last`。`compact_blank!` は配列とハッシュにあり、文字列にも `exclude?` があります。
+- `try(:name)` はメソッドを名前で呼びますが、コンパイルしたプログラムは任意の名前では呼べません。gen が `app/`、`lib/`、`config/`、`db/`、`test/` の呼び出しを読み、その対応表を `gen/try.rb` に書きます。そのため `try(field)` は、どこかの `try(:name)` に書かれている名前なら動き、ほかの名前では `ArgumentError` になります。スプラット、キーワード、名前に添えたブロックのある `try` は、gen がその行を示します。ブロックだけの `try { |user| user.name }` は使えます。
+- まだ保存していないレコードの `id` は nil ではなく 0 で、0 は空ではありません。`article.id.present?` は常に true になるので、`article.persisted?` で確かめてください。`null: false` の整数のカラムはすべて同じで、`cybertrain check` が警告します（`integer-never-blank`）。
+- `squish`、`titleize`、`megabytes` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
 
 ## コードの移植
 

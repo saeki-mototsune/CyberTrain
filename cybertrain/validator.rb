@@ -1,3 +1,4 @@
+require "cybertrain/blank"
 require "cybertrain/cast"
 require "cybertrain/decimal_units"
 require "cybertrain/errors"
@@ -1686,34 +1687,17 @@ module Cybertrain
 
     def self.digit?(ch) = ch >= "0" && ch <= "9"
 
-    # The white space beyond ASCII that Ruby's [[:space:]] has.
-    WIDE_SPACES = "\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" \
-                  "\u2028\u2029\u202f\u205f\u3000"
-
     # Rails' blank?: nil, false, a String of white space only, an empty
     # Array or Hash, a relation without records.
     def self.blank?(value)
       case value
       when nil, false then true
-      when String then blank_text?(value)
+      when String then Blank.text?(value)
       when Array then value.empty?
       when Hash then value.empty?
       when Relation then value.collection_size__rule == 0
       else false
       end
-    end
-
-    def self.blank_text?(value)
-      text = value.to_s # NOTES rule 62
-      return true if Cast.blank_text?(text)
-      # The first byte tells for most text: it is no space, or starts one of
-      # WIDE_SPACES.
-      first = text.getbyte(0).to_i
-      return false if first > 32 && ![0xc2, 0xe1, 0xe2, 0xe3].include?(first)
-      return false unless text.valid_encoding?
-
-      text.each_char { |ch| return false unless WIDE_SPACES.include?(ch) || Cast.blank_text?(ch) }
-      true
     end
 
     def self.length_of(value)

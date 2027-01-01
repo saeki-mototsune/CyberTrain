@@ -1,5 +1,5 @@
 ---
-source_sha256: 1a3486b4f8d4f96693294eab82a5b0c5314ac33581dea586ef562b9ed80d44c7
+source_sha256: 07c273c336a51cdb932a8b0828dc2a6159d7152eca0ce8e8f54271e6e5692d3c
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -80,6 +80,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `stale-gen` | erreur | un fichier de `gen/` n’est pas ce qu’écrit le générateur |
 | `query-request-sql` | avertissement | une valeur de la requête comme condition d’une requête SQL, qui est alors du texte SQL&nbsp;: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, aussi par une variable locale ou une méthode, `joins(params[:j])`, et `where(params.list(:ids))`, qui lève une erreur&nbsp;; une erreur pour `find_by(params.expect(:title))` si `title` est une colonne |
 | `association-keeps-rows` | avertissement | `delete_all`, `clear` ou `delete` sur un `has_many` sans `dependent:`, qui met la clé à NULL, là où la colonne n’accepte pas NULL |
+| `integer-never-blank` | avertissement | `present?`, `blank?`, `presence` ou `nil?` sur une colonne entière qui n’accepte pas NULL, `id` compris&nbsp;: elle vaut 0 avant la sauvegarde, pas nil |
 | `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
 | `errors-each-pair` | erreur | un bloc de `errors.each` qui prend l’attribut et le message&nbsp;: il reçoit une seule erreur&nbsp;; un avertissement là où l’objet peut être autre chose |
 | `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |

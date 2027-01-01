@@ -24,6 +24,7 @@
 # loading Query beside Config there miscompiles ENV reads
 # (docs/spinel-feedback.md AS), so this file must not load client_error.rb.
 require "json"
+require "cybertrain/blank"
 require "cybertrain/http/params"
 require "cybertrain/http/parameter_filter"
 require "cybertrain/http/extra_faults"
@@ -416,7 +417,7 @@ module Cybertrain
     # @return [Params] self
     # @api public
     def compact_blank!
-      level_names.each { |k| drop_entry(k) if Params.blank_value?(self[k]) }
+      level_names.each { |k| drop_entry(k) if Params.blank_or_false?(self[k]) }
       self
     end
 
@@ -609,15 +610,24 @@ module Cybertrain
       value
     end
 
-    # Rails' blank?, for a value of any kind.
+    # Rails' blank?, for a value of any kind but false: `require` and `expect`
+    # take a false that was sent.
     def self.blank_value?(value)
       case value
       when nil then true
-      when String then value.strip.empty?
+      when String then Blank.text?(value)
       when Params then value.empty?
       when Hash then value.empty?
       when Array then value.empty?
       else false
+      end
+    end
+
+    # Rails' blank?, which `compact_blank` goes by.
+    def self.blank_or_false?(value)
+      case value
+      when false then true
+      else blank_value?(value)
       end
     end
 

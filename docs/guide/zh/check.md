@@ -1,5 +1,5 @@
 ---
-source_sha256: 1a3486b4f8d4f96693294eab82a5b0c5314ac33581dea586ef562b9ed80d44c7
+source_sha256: 07c273c336a51cdb932a8b0828dc2a6159d7152eca0ce8e8f54271e6e5692d3c
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -80,6 +80,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `stale-gen` | 错误 | `gen/` 中的某个文件不是生成器会写出的内容 |
 | `query-request-sql` | 警告 | 请求中的值直接作为查询条件，会被当作 SQL 文本：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`，经局部变量或方法传递的也算，还有 `joins(params[:j])`，以及会抛出异常的 `where(params.list(:ids))`；当 `title` 是列时，`find_by(params.expect(:title))` 是错误 |
 | `association-keeps-rows` | 警告 | 在没有 `dependent:` 的 `has_many` 上调用 `delete_all`、`clear` 或 `delete`：它会把键设为 NULL，而该列不允许 NULL |
+| `integer-never-blank` | 警告 | 对不接受 NULL 的整数列（包括 `id`）调用 `present?`、`blank?`、`presence` 或 `nil?`：保存之前它是 0，不是 nil |
 | `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
 | `errors-each-pair` | 错误 | `errors.each` 的块接收属性和消息，而它得到的是一个错误；对象可能是别的东西时为警告 |
 | `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |

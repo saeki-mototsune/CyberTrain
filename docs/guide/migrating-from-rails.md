@@ -378,6 +378,9 @@ Each of these is a subsystem the application requires in `bin/<app>.rb`
 ([Subsystems](how-it-works.md#subsystems)):
 
 <!-- list: points -->
+- Active Support's methods on Ruby's classes: `present?`, `in?`, `index_by`,
+  `try(:name)` and their kin stay ([Active Support's
+  methods](#active-supports-methods)).
 - Active Job classes become job classes in `app/jobs`, with `perform_later`,
   `retry_on` and recurring tasks; the queue is a table of the application's
   database ([Background work](background-and-operations.md#background-work)).
@@ -429,6 +432,40 @@ described on the [deploy page](site:deploy.html). To switch:
 A switch back to Rails afterwards signs in only the users whose digest is
 still bcrypt: with `rehash_bcrypt` off, those who have not set a new password
 in CyberTrain since ([Signing users in](#signing-users-in)).
+
+### Active Support's methods
+
+Every application has these, with the answers of Rails 8.1:
+
+```ruby app/controllers/articles_controller.rb (excerpt)
+name = params[:name].presence || "Anonymous"
+head :forbidden unless Current.user.role.in?(%w[admin editor])
+tags = params[:tags].to_a.compact_blank
+by_slug = Article.recent.to_a.index_by(&:slug)
+moderator = Current.user.try(:moderator?)
+```
+
+<!-- list: points -->
+- On every value: `blank?`, `present?`, `presence`, `presence_in`, `in?`, `try`
+  and `try!`. Text of nothing but white space is blank, Unicode's included,
+  such as the full-width space of Japanese.
+- On an Array, a Hash, a Range and any other Enumerable: `many?`, `exclude?`,
+  `index_by`, `index_with`, `compact_blank`, `without`, `excluding`,
+  `including`, `sole`, `in_groups_of`, and `second` to `fifth`,
+  `second_to_last` and `third_to_last`. `compact_blank!` is an Array's and a
+  Hash's, and a String has `exclude?` too.
+- `try(:name)` calls a method by its name, which a compiled program cannot do
+  for any name. gen reads the calls in `app/`, `lib/`, `config/`, `db/` and
+  `test/` and writes a table of them, `gen/try.rb`. So `try(field)` works for
+  the names that some `try(:name)` has written out, and raises `ArgumentError`
+  for another. gen names the line of a `try` with a splat, a keyword, or a
+  block beside the name; a block alone, `try { |user| user.name }`, is taken.
+- A record that is not saved yet has the `id` 0, not nil, and 0 is not blank:
+  `article.id.present?` is always true. Ask `article.persisted?`. So it is for
+  every integer column with `null: false`; `cybertrain check` warns of it
+  (`integer-never-blank`).
+- `squish`, `titleize`, `megabytes` and the rest are not there.
+  `cybertrain port --report` lists the lines that call them.
 
 ## Porting the code
 

@@ -79,6 +79,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `stale-gen` | error | a file of `gen/` is not what the generator writes |
 | `query-request-sql` | warning | a value of the request as a query's condition, which is SQL text: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, through a local variable or a method too, `joins(params[:j])`, and `where(params.list(:ids))`, which raises; an error for `find_by(params.expect(:title))` where `title` is a column |
 | `association-keeps-rows` | warning | `delete_all`, `clear` or `delete` on a `has_many` without `dependent:`, which sets the key to NULL, where the column takes no NULL |
+| `integer-never-blank` | warning | `present?`, `blank?`, `presence` or `nil?` of an integer column that takes no NULL, `id` among them: it is 0 before the save, not nil |
 | `request-format-symbol` | warning | `request.format`, an object, used as a Symbol or a name through a local variable or in a String, `"export.#{request.format}"` |
 | `errors-each-pair` | error | a block of `errors.each` that takes the attribute and the message; it is given one error; a warning where the object may be something else |
 | `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |

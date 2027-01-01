@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 492d580528c7a9f21a982059b42ee4fe801c9be1458099cffe112e9f912987c3
+source_sha256: 0c6b1313f68838f24a2d7537758f33d7723c6535e13cfb38824b23027f0cfe24
 ---
 # Mise à jour
 
@@ -721,6 +721,16 @@ Migrations&nbsp;:
 - Les migrations sont ordonnées par le nombre de leur version, comme dans Rails&nbsp;: `4` vient avant `20240101000000`. Elles étaient ordonnées comme du texte.
 - Sur SQLite, `Cybertrain::Migration::Base` refuse `remove_foreign_key` quand deux clés d’une même colonne mènent à la même table. Écrivez cette étape dans une `ActiveRecord::Migration[8.0]`.
 - Un fichier contenant une migration de Rails dont le nom ne commence pas par un nombre ne s’exécute pas. gen le signale par un avertissement.
+
+### Depuis 0.6.1&nbsp;: les méthodes d’Active Support
+
+`present?`, `blank?`, `presence`, `in?`, `index_by`, `compact_blank`, `try(:name)` et d’autres existent sur toute valeur ([Les méthodes d’Active Support](migrating-from-rails.md#active-supports-methods)).
+
+<!-- list: points -->
+- Un texte fait seulement d’espaces d’Unicode, comme l’espace pleine chasse, est vide, comme dans Rails&nbsp;: pour `blank?` et `present?` dans un template, et pour `params.require`, `params.expect` et `compact_blank`. Il comptait comme du texte.
+- `compact_blank` de `params` retire un `false` d’un corps JSON, comme dans Rails. `require` et `expect` l’acceptent toujours.
+- Là où l’application ajoute dans `lib/` une méthode d’un de ces noms à `Object`, `String` ou `Hash`, c’est toujours la sienne qui répond, aussi pour le framework. Supprimez-la, sauf si elle doit différer.
+- Lancez `cybertrain spin run gen` et commitez `gen/try.rb`, que gen écrit dès que l’application appelle `try(:name)`.
 
 ### Depuis 0.6.1&nbsp;: vues
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 1a3486b4f8d4f96693294eab82a5b0c5314ac33581dea586ef562b9ed80d44c7
+source_sha256: 07c273c336a51cdb932a8b0828dc2a6159d7152eca0ce8e8f54271e6e5692d3c
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -80,6 +80,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `stale-gen` | エラー | ジェネレーターの書くとおりでない `gen/` のファイル |
 | `query-request-sql` | 警告 | クエリの条件にそのまま渡した、リクエストの値。SQL テキストとして扱われる：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`、ローカル変数やメソッドを通したもの、`joins(params[:j])`、および例外になる `where(params.list(:ids))`。`title` がカラムのときの `find_by(params.expect(:title))` はエラー |
 | `association-keeps-rows` | 警告 | `dependent:` のない `has_many` への `delete_all`、`clear`、`delete`。キーを NULL にするが、カラムが NULL を許さないもの |
+| `integer-never-blank` | 警告 | `id` など、NULL を受け付けない整数のカラムへの `present?`、`blank?`、`presence`、`nil?`：保存前の値は nil ではなく 0 |
 | `request-format-symbol` | 警告 | オブジェクトである `request.format` を、ローカル変数を通して、または String の中で、Symbol や名前として使うもの：`"export.#{request.format}"` |
 | `errors-each-pair` | エラー | 属性とメッセージを受け取る `errors.each` のブロック。渡されるのは一つのエラー。ほかのオブジェクトかもしれないときは警告 |
 | `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |

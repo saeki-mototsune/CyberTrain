@@ -22,14 +22,20 @@ PORT_RUBY = {
       class_attribute :limit #> ruby.class_macro
 
       def self.build(names)
-        names.reject(&:blank?).map { it.strip } #> ruby.core_extension ruby.block_it
+        names.reject(&:blank?).map { it.strip } #> ruby.block_it
+        names.map(&:titleize) #> ruby.core_extension
         names.map { _1.strip } #> ruby.block_it
         names.map { |name| name.strip }
         names.first(2).include?("a")
       end
 
       def extensions(value)
-        value.in?([1, 2]) #> ruby.core_extension
+        value.in?([1, 2])
+        value.try(:name) || value.try(:[], "name") || value.try { |v| v.name }
+        value.try(:each) { |v| v } #> ruby.try
+        value.try(field) #> ruby.try
+        value.try(:sum, *names) #> ruby.try
+        value.try!(:find, limit: 1) #> ruby.try
         5.megabytes #> ruby.core_extension
         2.days.ago
         3.months.ago #> ruby.calendar_duration

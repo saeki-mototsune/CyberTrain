@@ -238,6 +238,7 @@ module Cybertrain
         ["Cybertrain::WebSocket::TooLargeError", "websocket/frame"],
         ["Cybertrain::WebSocket::ClosedError", "websocket/frame"],
         ["Cybertrain::WebSocket::OutboxFullError", "websocket/frame"],
+        ["Enumerable::SoleItemExpectedError", "core_ext/enumerable"],
         ["I18n::InvalidLocale", "i18n"],
         ["I18n::MissingInterpolationArgument", "i18n"],
         ["I18n::MissingTranslationData", "i18n"]
@@ -257,7 +258,7 @@ module Cybertrain
       # mailer, HttpClient, Net, the WebSocket frame) gen/app.rb requires
       # before the jobs. test/gen_jobs.rb checks this against core.rb.
       PRELOADED_FILES = [
-        "assets", "blob_store", "console", "controller", "db/error", "encryptor", "errors",
+        "assets", "blob_store", "console", "controller", "core_ext/enumerable", "db/error", "encryptor", "errors",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
         "migration", "model", "model/record_errors", "model/secure_password", "pagination", "params",
         "permitted_params", "redirect_target", "relation/finders", "rendering", "session", "stale_object_error",

@@ -77,7 +77,7 @@ ARGUMENTS = {
   "page" => "(1)", "keyset_page" => "", "assign_attributes" => "(word: \"w\")", "decrement" => "(:number)",
   "toggle" => "(:flag)", "toggle!" => "(:flag)", "update" => "(word: \"w\")", "update_columns" => "(word: \"w\")",
   "update_attribute" => "(:word, \"w\")", "strftime" => "(\"%Y\")", "at" => "(0)", "is_a?" => "(String)",
-  "respond_to?" => "(:x)", "include?" => "(Sample.first)", "member?" => "(Mark.new)", "exclude?" => "(Sample.first)", "==" => "(1)", "!=" => "(1)"
+  "respond_to?" => "(:x)", "in?" => "([1])", "include?" => "(Sample.first)", "member?" => "(Mark.new)", "exclude?" => "(Sample.first)", "==" => "(1)", "!=" => "(1)"
 }.freeze
 CLASS_CALLS = { "update_counters" => "update_counters(1, number: 1)" }.freeze
 BLOCKS = Hash.new("true").merge("sum" => "1", "sort_by" => "item.id", "min_by" => "item.id", "max_by" => "item.id",
@@ -132,6 +132,8 @@ CHAINED = {
   "replace" => "first.marks.replace([Mark.new])", "clear" => "first.marks.clear"
 }.freeze
 ARRAY = {
+  "sole" => "first(1).sole", "presence" => "first(1).presence", "many?" => "many?", "exclude?" => "exclude?(Sample.first)",
+  "index_by" => "index_by(&:id)", "index_with" => "index_with(1)",
   "sort" => "sort { |a, b| a.id <=> b.id }", "min" => "min { |a, b| a.id <=> b.id }", "max" => "max { |a, b| a.id <=> b.id }",
   "find" => "find { true }", "detect" => "detect { true }", "min_by" => "min_by(&:id)", "max_by" => "max_by(&:id)",
   "sort_by" => "sort_by(&:id)", "select" => "select { true }", "filter" => "filter { true }", "reject" => "reject { false }",

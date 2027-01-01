@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 492d580528c7a9f21a982059b42ee4fe801c9be1458099cffe112e9f912987c3
+source_sha256: 0c6b1313f68838f24a2d7537758f33d7723c6535e13cfb38824b23027f0cfe24
 ---
 # Обновление
 
@@ -709,6 +709,16 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - Миграции упорядочены по числу версии, как в Rails: `4` идёт раньше `20240101000000`. Раньше они сортировались как текст.
 - В SQLite `Cybertrain::Migration::Base` отклоняет `remove_foreign_key`, если два ключа одного столбца ведут к одной таблице. Запишите этот шаг в `ActiveRecord::Migration[8.0]`.
 - Файл с миграцией Rails, имя которого начинается не с числа, не выполняется. gen об этом предупреждает.
+
+### С 0.6.1: методы Active Support
+
+`present?`, `blank?`, `presence`, `in?`, `index_by`, `compact_blank`, `try(:name)` и другие есть у любого значения ([Методы Active Support](migrating-from-rails.md#active-supports-methods)).
+
+<!-- list: points -->
+- Текст из одних пробельных символов Unicode, например полноширинного пробела, считается пустым, как в Rails: для `blank?` и `present?` в шаблоне, для `params.require`, `params.expect` и `compact_blank`. Раньше он считался текстом.
+- `compact_blank` у `params` убирает `false` из тела JSON, как в Rails. `require` и `expect` по-прежнему его принимают.
+- Если приложение в `lib/` добавляет метод с одним из этих имён в `Object`, `String` или `Hash`, отвечает по-прежнему его метод, в том числе фреймворку. Удалите его, если он не должен отличаться.
+- Запустите `cybertrain spin run gen` и закоммитьте `gen/try.rb`: gen пишет его, как только приложение вызывает `try(:name)`.
 
 ### С 0.6.1: представления
 

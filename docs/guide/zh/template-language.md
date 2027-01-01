@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: bc382bdea07b3568e09b33476e2b51a9d3ffd0bb53974deb9f610176e7389539
+source_sha256: c00d73df039c456540e90a561c24c86c36aab27ed6fb17432fd9f9aae9f859fa
 ---
 # Cybertrain 模板语言参考
 
@@ -221,7 +221,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 ## 各类型的方法表
 
-`nil?`、`present?` 和 `blank?` 在按类型分派**之前**检查，所以它们对每个值都有效，包括模型和辅助方法返回的对象（除了 `nil`/`false`、为空或只含空白的 `SafeString` 或 `String`，以及空的 `Array`/`Hash`/`Errors`/`Params` 之外，`blank?` 对任何值都为 `false`）。算术运算（`+ - * / %`）和比较运算（`== != < > <= >=`）只以**中缀运算符**的形式存在，从不作为 `.method` 调用——在这套语法中，运算符符号永远不能跟在 `.` 之后。
+`nil?`、`present?` 和 `blank?` 在按类型分派**之前**检查，所以它们对每个值都有效，包括模型和辅助方法返回的对象（除了 `nil`/`false`、为空或只含空白（包括 Unicode 的空白）的 `SafeString` 或 `String`，以及空的 `Array`/`Hash`/`Errors`/`Params` 之外，`blank?` 对任何值都为 `false`）。算术运算（`+ - * / %`）和比较运算（`== != < > <= >=`）只以**中缀运算符**的形式存在，从不作为 `.method` 调用——在这套语法中，运算符符号永远不能跟在 `.` 之后。
 
 | 类型 | 方法 | 示例 |
 | --- | --- | --- |

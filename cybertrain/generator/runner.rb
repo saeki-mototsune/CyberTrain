@@ -36,6 +36,7 @@ require "cybertrain/generator/tests_emitter"
 require "cybertrain/generator/test_data_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/task_scan"
+require "cybertrain/generator/try_emitter"
 
 module Cybertrain
   module Gen
@@ -133,6 +134,13 @@ module Cybertrain
         environments = EnvironmentsEmitter.problem(root)
         unless environments.empty?
           puts environments
+          return 1
+        end
+        # A `try(:name)` its table cannot write out.
+        refused_tries = Array.new(0) { "" }
+        tries = TryEmitter.scan(root, refused_tries)
+        unless refused_tries.empty?
+          refused_tries.each { |line| puts line }
           return 1
         end
         # The tasks are read first: a refused .rake file writes nothing.
@@ -242,6 +250,13 @@ module Cybertrain
         elsif File.exist?(environments_rb) && File.read(environments_rb).start_with?(EnvironmentsEmitter::HEADER)
           stale_files += remove_file(root, EnvironmentsEmitter::PATH, check)
         end
+        # gen/try.rb while the application calls try(:name).
+        try_rb = "#{root}/#{TryEmitter::PATH}"
+        if !tries.empty?
+          outputs << [TryEmitter::PATH, TryEmitter.emit(tries)]
+        elsif File.exist?(try_rb) && File.read(try_rb).start_with?(TryEmitter::HEADER)
+          stale_files += remove_file(root, TryEmitter::PATH, check)
+        end
         stale = stale_files
         # The schema db/schema.rb loaded, nil without one: gen/test/data.rb
         # and gen/models/<model>.rb per table are written only with it.
@@ -311,7 +326,8 @@ module Cybertrain
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           on_disk = Manifest.rb_files(root, "gen/models")
           stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted, infos, model_concerns,
-                                                                       controller_concerns, forms), check)
+                                                                       controller_concerns, forms, !tries.empty?),
+                             check)
         else
           # Scan, then the semantic validation, then the emitter (D69): a
           # model that cannot be generated raises before anything is written.
@@ -345,7 +361,8 @@ module Cybertrain
           # The manifest lists the models the schema calls for, not the
           # files on disk, so --check reports it stale alongside them.
           stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted, infos, model_concerns,
-                                                                       controller_concerns, forms), check)
+                                                                       controller_concerns, forms, !tries.empty?),
+                             check)
         end
         stale > 0 ? 1 : 0
       end
