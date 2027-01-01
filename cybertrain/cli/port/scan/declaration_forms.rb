@@ -234,7 +234,7 @@ module Cybertrain
         def delegated_type?
           types = @options["types"]
           (@options.keys - %w[types dependent optional]).empty? && types.is_a?(Prism::ArrayNode) &&
-            types.elements.all? { |type| Ast.literal(type)&.match?(/\A[A-Z]\w*\z/) }
+            types.elements.all? { |type| Ast.literal(type)&.match?(/\A[A-Z]\w*(?:::[A-Z]\w*)*\z/) }
         end
 
         def nested_attributes?

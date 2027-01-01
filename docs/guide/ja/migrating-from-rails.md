@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: d6f05c131168a240937e98a2698c79a5d5b36b23f3694100e2b998a6bf0ba235
+source_sha256: d6fadacb20ab914d45baa4dbb9bbf45948fb83d6df190f814b3b1569710cf36a
 ---
 # Rails からの移行
 
@@ -311,7 +311,7 @@ end
 <!-- list: points -->
 - ルート：`config/routes.rb` と `config/routes/` をそのままコピーします。gen は Rails と同じパス、ヘルパー、並び順でルートを引き、受け付けないものの行を示します：`mount`、Rack アプリケーション、Devise の呼び出し、まわりの変数を読むラムダです（[ルーティング](requests.md#routing)）。制約のクラスは `config/app.rb` でも require してください。
 - コントローラー：クラスの行、`def new`、コールバックは、ブロック、ラムダ、条件も含めてそのままです。ブロックは、まわりのローカル変数を読めません（[コールバック](requests.md#callbacks)）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
-- モデル：`ApplicationRecord`、バリデーション、スコープ、enum、コールバック、属性、concern は書かれたまま使えます。受け付けない少数の形は、gen がその行を示します（[モデルのファイル](models.md#the-models-file)）。`default_scope`、独自の型の `attribute` などです。関連付けも、`has_and_belongs_to_many` を含めて、スコープやオプションごとそのまま使えます（[Rails との違い](associations.md#differences-from-rails)）。独自のバリデータは `app/validators` に置きます。関連付けやメソッドへのルールは Rails と同じくそれを読み、何も応えない名前へのルールでは gen が止まります。`where`、`order`、`merge`、検索のメソッド、一括の読み進めは、少数の形（[例外になる書き方](models.md#forms-that-raise)）を除いて書き方が変わりません。`pluck`、`sum`、`maximum`、`group`、`having`（[集計](models.md#aggregates)）も、`map`、`group_by` などの一覧のメソッド（[一覧としてのレコード](models.md#the-records-as-a-list)）も同じです。リレーションはレコードを持たないので、二度読む `to_a` は変数に入れ、呼び出したリレーションを絞る `page` は最後に呼びます。`has_secure_password` と `generates_token_for` はそのまま使えます（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
+- モデル：`ApplicationRecord`、バリデーション、スコープ、enum、コールバック、属性、concern は書かれたまま使えます。受け付けない少数の形は、gen がその行を示します（[モデルのファイル](models.md#the-models-file)）。`default_scope`、独自の型の `attribute` などです。モジュールの中のモデルは、名前、テーブル、フィクスチャをそのまま使えます（[モジュールの中のモデルとテーブル名](models.md#models-in-modules-and-table-names)）。関連付けも、`has_and_belongs_to_many` を含めて、スコープやオプションごとそのまま使えます（[Rails との違い](associations.md#differences-from-rails)）。独自のバリデータは `app/validators` に置きます。関連付けやメソッドへのルールは Rails と同じくそれを読み、何も応えない名前へのルールでは gen が止まります。`where`、`order`、`merge`、検索のメソッド、一括の読み進めは、少数の形（[例外になる書き方](models.md#forms-that-raise)）を除いて書き方が変わりません。`pluck`、`sum`、`maximum`、`group`、`having`（[集計](models.md#aggregates)）も、`map`、`group_by` などの一覧のメソッド（[一覧としてのレコード](models.md#the-records-as-a-list)）も同じです。リレーションはレコードを持たないので、二度読む `to_a` は変数に入れ、呼び出したリレーションを絞る `page` は最後に呼びます。`has_secure_password` と `generates_token_for` はそのまま使えます（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 - 例外：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` などはそのまま使えます（[例外](models.md#exceptions)）。ここでは決して発生しないものは、gen がその行を示します。
 - フォームオブジェクト：`include ActiveModel::Model` のあるクラスは、`app/forms` か `app/models` にあればそのまま使えます。ほかの場所にあるものは、そこへ移してください（[フォームオブジェクト](models.md#form-objects)）。
 - マイグレーション：`db/migrate` をそのままコピーします。uuid のカラムやアプリケーションのモデルなど、対応するもののない操作は `cybertrain db migrate` を止めます。何と書けばよいかは [Rails のマイグレーション](models.md#rails-migrations)にあります。

@@ -399,8 +399,7 @@ Comment.includes(:commentable).to_a  # one query per type found
   those alone (`:nullify` sets both columns to NULL, so both must be
   nullable). `includes` preloads either side.
 - Not available: `class_name:`, `primary_key:`, `counter_cache:`, `touch:` or a
-  scope with `polymorphic: true`, namespaced class names in the type column
-  (`Admin::Post`), and a fixture label for the parent
+  scope with `polymorphic: true`, and a fixture label for the parent
   (`commentable: one (Post)`; set the two columns).
 
 ## Delegated types
@@ -614,8 +613,8 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- The table's model is the class named after the table (`users` ->
-  `User`); gen writes each subclass and its Relation into the table
+- The table's model is the class that [reads the table](models.md#models-in-modules-and-table-names)
+  (`users` -> `User`); gen writes each subclass and its Relation into the table
   model's `gen/models` file. The table needs a string column named `type`,
   which a new record of a subclass starts with its class name, and so does a
   row of `insert`, `upsert`, `insert_all` or `upsert_all` on the subclass

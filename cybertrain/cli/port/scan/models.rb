@@ -123,11 +123,31 @@ module Cybertrain
           setting(entry, :table_name=) || named_table(entry)
         end
 
+        # As gen does (cybertrain/generator/model_places.rb); a prefix that no
+        # file writes, as a gem's, is told by the schema.
         def named_table(entry)
           short = Inflector.pluralize(Inflector.underscore(entry.name.split("::").last))
-          prefix = Inflector.underscore(@index.namespace(entry)).tr("/", "_")
-          names = prefix.empty? ? [short] : ["#{prefix}_#{short}", short]
-          names.find { |name| @schema.tables.key?(name) } || names.first
+          around = @index.namespace(entry)
+          return short if around.empty?
+
+          above = @index.models.find { |model| model.name == around }
+          name = above ? "#{Inflector.singularize(table(above))}_#{short}" : "#{prefix(around)}#{short}"
+          [name, "#{Inflector.underscore(around).tr("/", "_")}_#{short}"].find { |n| @schema.tables.key?(n) } || name
+        end
+
+        # The table_name_prefix of the nearest module around a class.
+        def prefix(around)
+          parts = around.split("::")
+          until parts.empty?
+            @index.entries.each do |entry|
+              next unless entry.name == parts.join("::")
+
+              node = statements(entry.node).find { |n| n.is_a?(Prism::DefNode) && n.name == :table_name_prefix }
+              return Ast.literal(node.body.body.first) if node && text_method?(node)
+            end
+            parts.pop
+          end
+          ""
         end
 
         def setting(entry, name)
@@ -153,14 +173,8 @@ module Cybertrain
         def class_line(entry)
           case entry.kind
           when :base then nil
-          when :model then hit("models.namespaced", entry.path, entry.node) if entry.name.include?("::")
-          when :sti then hit("models.sti", entry.path, entry.node) if nested?(entry)
           when :current then current_attributes(entry)
           end
-        end
-
-        def nested?(entry)
-          entry.name.include?("::") || !entry.path.match?(%r{\Aapp/models/(concerns/.*|[^/]+)\z})
         end
 
         def current_attributes(entry)
@@ -176,12 +190,27 @@ module Cybertrain
           statements(entry.node).each do |node|
             case node
             when Prism::CallNode
+              next if table_written?(node)
+
               rule = SETTINGS[node.name] if node.receiver.is_a?(Prism::SelfNode)
               hit(rule, entry.path, node) if rule
             when Prism::DefNode
-              hit("models.table_name", entry.path, node) if node.receiver && node.name == :table_name_prefix
+              next unless node.receiver && %i[table_name table_name_prefix table_name_suffix].include?(node.name)
+
+              hit("models.table_name", entry.path, node) unless node.name != :table_name_suffix && text_method?(node)
             end
           end
+        end
+
+        # `self.table_name = "display_ads"`, which gen reads.
+        def table_written?(call)
+          %i[table_name= table_name_prefix=].include?(call.name) && !Ast.literal(call.arguments&.arguments&.first).nil?
+        end
+
+        # A method that answers one String.
+        def text_method?(node)
+          body = node.body.is_a?(Prism::StatementsNode) ? node.body.body : []
+          body.size == 1 && !Ast.literal(body.first).nil?
         end
 
         def class_self(entry)

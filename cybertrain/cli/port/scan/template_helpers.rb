@@ -68,7 +68,8 @@ module Cybertrain
           component_pop component_push content data_attrs turbo_head flash_messages form_action form_record
           helper_arity!
           helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
-          link_to_path lower_text model_key nested_url keyset_page_method keyset_pager_html outside_request!
+          link_to_path lower_text model_key model_key__routes nested_url keyset_page_method keyset_pager_html
+          outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper
           render_given render_helper render_keywords
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of

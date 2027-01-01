@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
+source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
 ---
 # Ассоциации и наследование
 
@@ -414,8 +414,7 @@ Comment.includes(:commentable).to_a  # one query per type found
   ставит NULL в оба столбца, так что оба должны допускать NULL). `includes`
   предзагружает любую сторону.
 - Недоступно: `class_name:`, `primary_key:`, `counter_cache:`, `touch:` или
-  скоуп вместе с `polymorphic: true`, имена классов с пространством имён в
-  столбце типа (`Admin::Post`) и метка родителя в фикстуре
+  скоуп вместе с `polymorphic: true` и метка родителя в фикстуре
   (`commentable: one (Post)`; заполните два столбца).
 
 ## Делегированные типы
@@ -604,7 +603,8 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- Модель таблицы — класс, названный по таблице (`users` -> `User`); gen
+- Модель таблицы — класс, который
+  [читает таблицу](models.md#models-in-modules-and-table-names) (`users` -> `User`); gen
   пишет каждый подкласс и его Relation в файл `gen/models` модели таблицы.
   Таблице нужен строковый столбец `type`, в котором новая запись подкласса
   начинается с имени своего класса, как и строка `insert`, `upsert`,

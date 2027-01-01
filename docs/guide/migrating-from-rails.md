@@ -527,6 +527,8 @@ end
   attributes and concerns stay as they are written; gen names the line of the
   few forms it does not take ([The model's file](models.md#the-models-file)).
   Among those are `default_scope` and an `attribute` with a type of your own.
+  Models in modules keep their names, tables and fixtures ([Models in modules
+  and table names](models.md#models-in-modules-and-table-names)).
   Associations stay too, with their scopes and options,
   `has_and_belongs_to_many` included ([Differences from
   Rails](associations.md#differences-from-rails)). Validators of your own go to

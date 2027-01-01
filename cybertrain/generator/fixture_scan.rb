@@ -47,10 +47,11 @@ module Cybertrain
     # <line>\t<association>", checked against the parent's file by scan.
     # row_encrypted holds the text of each value of an `encrypts` column,
     # in column order, and row_encrypted_columns those columns: each is a
-    # `?` of row_values, all before the timestamps' (D110).
+    # `?` of row_values, all before the timestamps' (D110). row_file is the
+    # file under test/fixtures without its .yml ("posts", "account/imports").
     class FixtureRow
       attr_reader :row_table, :row_label, :row_id, :row_columns, :row_values, :row_line, :row_timestamps, :row_refs,
-                  :row_encrypted, :row_encrypted_columns
+                  :row_encrypted, :row_encrypted_columns, :row_file
 
       def initialize(table, label, id, columns, values, line, timestamps, refs)
         @row_table = table
@@ -63,7 +64,17 @@ module Cybertrain
         @row_refs = refs
         @row_encrypted = Array.new(0) { "" }
         @row_encrypted_columns = Array.new(0) { "" }
+        @row_file = table
       end
+
+      def assign_file(name)
+        @row_file = name
+        nil
+      end
+
+      # The accessor's name, as Rails': account_imports of
+      # account/imports.yml.
+      def row_set = @row_file.tr("/", "_")
 
       # Sets row_encrypted and row_encrypted_columns after `new`, so the
       # eight arguments every caller passes stay as they are.
@@ -105,20 +116,63 @@ module Cybertrain
       INT64_MAX = "9223372036854775807".freeze
       INT64_MIN = "9223372036854775808".freeze
 
-      # Every row of root/test/fixtures/*.yml, the files in name order and
+      # Directories of test/fixtures whose files are no rows of a model: the
+      # files a test uploads, and the tables that the framework writes itself.
+      OTHER_DIRS = %w[files active_storage action_text].freeze
+
+      # Every row of root/test/fixtures/**/*.yml, the files in name order and
       # each file's labels in file order.
       def self.scan(root, schema, model_infos)
         rows = Array.new(0) { FixtureScan.empty_row }
         dir = "#{root}/test/fixtures"
         return rows unless File.directory?(dir)
 
-        names = Dir.children(dir).select { |n| n.end_with?(".yml") && File.file?("#{dir}/#{n}") }.sort
-        names.each do |name|
+        # The file of each table that has one.
+        files = { "" => "" }
+        files.delete("")
+        FixtureScan.names_under(dir, "").each do |name|
           FixtureScan.scan_file(root, name, schema, model_infos).each { |r| rows << r }
+          table = FixtureScan.table_of_file(schema, name.delete_suffix(".yml"))
+          files[table.name] = name unless table.nil?
         end
-        tables = names.map { |n| n.delete_suffix(".yml") }
-        rows.each { |r| r.row_refs.each { |ref| FixtureScan.check_ref(r, ref, tables, rows) } }
+        rows.each { |r| r.row_refs.each { |ref| FixtureScan.check_ref(r, ref, files, rows) } }
         rows
+      end
+
+      # "posts.yml", "account/imports.yml": dir's own files, sorted, then those
+      # of each directory in it.
+      def self.names_under(dir, prefix)
+        names = Array.new(0) { "" }
+        below = Array.new(0) { "" }
+        Dir.children(dir).sort.each do |entry|
+          path = "#{dir}/#{entry}"
+          if File.directory?(path)
+            next if prefix == "" && OTHER_DIRS.include?(entry)
+
+            names_under(path, "#{prefix}#{entry}/").each { |name| below << name }
+          elsif entry.end_with?(".yml") && File.file?(path)
+            names << "#{prefix}#{entry}"
+          end
+        end
+        below.each { |name| names << name }
+        names
+      end
+
+      # The table of a fixture file, as Rails finds it: that of the class the
+      # path names (billboards of Billboard, whose table_name is display_ads),
+      # else the table of that name; nil for none.
+      def self.table_of_file(schema, name)
+        class_name = Inflector.camelize(Inflector.singularize(name))
+        schema.tables.each { |table| return table if table.model_class == class_name }
+        schema.table(name.tr("/", "_"))
+      end
+
+      # The table of the model a belongs_to (or a has_and_belongs_to_many)
+      # leads to.
+      def self.table_led_to(association, info, schema)
+        class_name = ModelValidation.declared_class(association, info.class_name, schema)
+        table = ModelValidation.table_for_model(schema, class_name)
+        table.nil? ? Inflector.pluralize(Inflector.underscore(class_name)) : table.name
       end
 
       # A belongs_to label checked against the parent's file, when there is
@@ -126,15 +180,16 @@ module Cybertrain
       # (Rails' rule; an explicit `id:` is not what the label stands for).
       # Without the parent's file the database's foreign-key check at load
       # time reports it (Test::Database).
-      def self.check_ref(row, ref, tables, rows)
+      def self.check_ref(row, ref, files, rows)
         parts = ref.split("\t")
         parent = parts[0].to_s
         label = parts[1].to_s
         line = parts[2].to_i
         name = parts[3].to_s
-        return nil unless tables.include?(parent)
+        return nil unless files.key?(parent)
 
-        path = "test/fixtures/#{row.row_table}.yml"
+        path = "test/fixtures/#{row.row_file}.yml"
+        parent_path = "test/fixtures/#{files[parent]}"
         found = FixtureScan.empty_row
         hit = false
         rows.each do |r|
@@ -143,11 +198,11 @@ module Cybertrain
           found = r
           hit = true
         end
-        FixtureScan.refuse_fixture(path, line, "#{row.row_table}: #{name} #{label.inspect} names no label of test/fixtures/#{parent}.yml") unless hit
+        FixtureScan.refuse_fixture(path, line, "#{row.row_table}: #{name} #{label.inspect} names no label of #{parent_path}") unless hit
         id = Crc32.fixture_id(label)
         unless found.row_id == id
           message = "#{row.row_table}: #{name} #{label.inspect} stands for id #{id} (Rails' id for the label), but that label has " \
-                    "id: #{found.row_id} in test/fixtures/#{parent}.yml; write #{name}_id: #{found.row_id}"
+                    "id: #{found.row_id} in #{parent_path}; write #{name}_id: #{found.row_id}"
           FixtureScan.refuse_fixture(path, line, message)
         end
         nil
@@ -160,11 +215,11 @@ module Cybertrain
       def self.refuse_accessor_clashes(rows, files)
         seen = Array.new(0) { "" }
         rows.each do |r|
-          set = r.row_table
+          set = r.row_set
           next if seen.include?(set) || r.row_id < 0
 
           seen << set
-          path = "test/fixtures/#{set}.yml"
+          path = "test/fixtures/#{r.row_file}.yml"
           if TAKEN_NAMES.include?(set)
             FixtureScan.refuse_fixture(path, 1, "the fixture accessor #{set}(label) would replace the top-level #{set} of the test harness or Kernel, or lose to a test class's own #{set}")
           end
@@ -192,13 +247,16 @@ module Cybertrain
         erb = text.index("<%")
         FixtureScan.refuse_fixture(path, FixtureScan.line_at(text, erb.to_i), ERB_REFUSAL) unless erb.nil?
         table_name = name.delete_suffix(".yml")
-        table = schema.table(table_name)
-        FixtureScan.refuse_fixture(path, 1, "no table named #{table_name.inspect} in db/schema.rb") if table.nil?
+        table = FixtureScan.table_of_file(schema, table_name)
+        if table.nil?
+          wanted = table_name.tr("/", "_")
+          FixtureScan.refuse_fixture(path, 1, "no table named #{wanted.inspect} in db/schema.rb")
+        end
 
         mappings = { "" => 0 }
         mappings.delete("")
         entries = LocaleYaml.parse_recording(text, path, mappings, false)
-        info = FixtureScan.model_info(table_name, model_infos)
+        info = FixtureScan.model_info(table, model_infos)
         rows = Array.new(0) { FixtureScan.empty_row }
         label = ""
         label_line = 0
@@ -211,7 +269,7 @@ module Cybertrain
             if entry.entry_is_list || !entry.entry_null
               FixtureScan.refuse_fixture(path, entry.entry_line, NESTED_REFUSAL)
             end
-            rows << FixtureScan.build_row(path, table, info, label, label_line, keys) unless label.empty?
+            rows << FixtureScan.build_row(path, table, info, label, label_line, keys, schema) unless label.empty?
             label = key
             label_line = entry.entry_line
             keys = LocaleYaml.no_locale_entries
@@ -221,7 +279,7 @@ module Cybertrain
           column = key[dot + 1, key.size - dot - 1].to_s
           FixtureScan.refuse_fixture(path, entry.entry_line, NESTED_REFUSAL) if entry.entry_is_list || column.include?(".")
           if owner != label
-            rows << FixtureScan.build_row(path, table, info, label, label_line, keys) unless label.empty?
+            rows << FixtureScan.build_row(path, table, info, label, label_line, keys, schema) unless label.empty?
             label = owner
             label_line = mappings.key?(owner) ? mappings[owner] : entry.entry_line
             keys = LocaleYaml.no_locale_entries
@@ -229,18 +287,21 @@ module Cybertrain
           keys << LocaleEntry.new(column, entry.entry_text, Array.new(0) { "" }, false, path, entry.entry_line,
                                   entry.entry_null)
         end
-        rows << FixtureScan.build_row(path, table, info, label, label_line, keys) unless label.empty?
+        rows << FixtureScan.build_row(path, table, info, label, label_line, keys, schema) unless label.empty?
         # DEFAULTS is checked like any label but never inserted: Rails
         # deletes it (it only carries anchors, which this reader refuses).
         kept = Array.new(0) { FixtureScan.empty_row }
-        rows.each { |r| kept << r unless r.row_label == DEFAULTS_LABEL }
+        rows.each do |r|
+          r.assign_file(table_name)
+          kept << r unless r.row_label == DEFAULTS_LABEL
+        end
         FixtureScan.refuse_same_ids(path, table_name, kept)
         kept
       end
 
       # One label's row from its keys (each a LocaleEntry whose entry_key
       # is the column as written).
-      def self.build_row(path, table, info, label, line, keys)
+      def self.build_row(path, table, info, label, line, keys, schema)
         columns = Array.new(0) { "" }
         values = Array.new(0) { "" }
         refs = Array.new(0) { "" }
@@ -266,7 +327,7 @@ module Cybertrain
           if column.nil?
             association = FixtureScan.belongs_to_named(info, name)
             if association.nil?
-              FixtureScan.refuse_labels(path, k, info, table)
+              FixtureScan.refuse_labels(path, k, info, table, schema)
               FixtureScan.refuse_fixture(path, k.entry_line, "#{table.name} has no column or belongs_to named #{name.inspect}")
             elsif association.polymorphic
               # docs/design.md D94: no `commentable: one (Post)` labels.
@@ -282,8 +343,7 @@ module Cybertrain
               target = association.foreign_key.empty? ? "#{name}_id" : association.foreign_key
               unless k.entry_null
                 literal = Crc32.fixture_id(k.entry_text).to_s
-                model = association.class_name.empty? ? name : Inflector.underscore(association.class_name)
-                refs << "#{Inflector.pluralize(model)}\t#{k.entry_text}\t#{k.entry_line}\t#{name}"
+                refs << "#{FixtureScan.table_led_to(association, info, schema)}\t#{k.entry_text}\t#{k.entry_line}\t#{name}"
               end
             end
           elsif !k.entry_null && !FixtureScan.enum_named(info, name).nil?
@@ -445,8 +505,8 @@ module Cybertrain
       end
 
       # The ModelInfo of the table's model, or nil when app/models has none.
-      def self.model_info(table_name, model_infos)
-        class_name = ModelNaming.model_class_name(table_name)
+      def self.model_info(table, model_infos)
+        class_name = ModelNaming.class_of(table)
         model_infos.each { |info| return info if info.class_name == class_name }
         nil
       end
@@ -508,14 +568,14 @@ module Cybertrain
 
       # `tags: a, b` under a has_and_belongs_to_many: its rows are in a table
       # of their own, which has a fixture file as any other.
-      def self.refuse_labels(path, entry, info, table)
+      def self.refuse_labels(path, entry, info, table, schema)
         return nil if info.nil?
 
         name = entry.entry_key
         found = info.associations.find { |a| a.kind == :has_and_belongs_to_many && a.name == name }
         return nil if found.nil?
 
-        other = found.class_name.empty? ? name : Inflector.pluralize(Inflector.underscore(found.class_name))
+        other = FixtureScan.table_led_to(found, info, schema)
         join = found.join_table.empty? ? ModelValidation.join_table_name(table.name, other) : found.join_table
         refuse_fixture(path, entry.entry_line, "#{name} is a has_and_belongs_to_many: write its rows in " \
                                                "test/fixtures/#{join}.yml, with the ids of both records")

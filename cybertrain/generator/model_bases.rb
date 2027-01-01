@@ -41,8 +41,6 @@ module Cybertrain
       APPLICATION = "ApplicationRecord"
       ACTIVE_RECORD = "ActiveRecord::Base"
 
-      ABSTRACT_LINE = /\A(?:self\.)?(?:primary_abstract_class\s*(?:\(\s*\))?\z|abstract_class\s*=\s*true\b)/
-
       # What does nothing as the class loads, gen having written it into the
       # models, and cannot be compiled or run there: a scope's body calls what
       # only the models answer (`where`), and an application's validator is
@@ -53,44 +51,28 @@ module Cybertrain
       # Calls about a second database, which no line of the model can give.
       DATABASES = %w[connects_to establish_connection connected_to].freeze
 
-      # Whether the class of span (Unread.class_spans) is one.
-      def self.abstract_span?(view, span)
-        return true if span.span_name == APPLICATION
-
-        i = span.span_first
-        while i < span.span_last
-          return true if view.codes[i].to_s.strip.match?(ABSTRACT_LINE)
-
-          i += 1
-        end
-        false
-      end
-
       # The infos of the abstract classes of dir's files, each after the one
-      # it inherits from. `concerns`: those under dir.
-      def self.scan_dir(dir, concerns)
+      # it inherits from. `concerns`: those under dir; places: its classes.
+      def self.scan_dir(dir, concerns, places = ModelScan.places_of(dir))
         paths = Array.new(0) { "" }
         names = Array.new(0) { "" }
         above = Array.new(0) { "" }
-        Dir.glob(dir + "/*.rb").sort.each do |path|
-          source = SourceText.ruby_text(path)
-          next unless source.include?("abstract_class") || path.end_with?("/application_record.rb")
+        places.each do |place|
+          next unless place.place_kind == :abstract
 
-          view = ModelScan.model_view(path, source)
-          line = ModelScan.class_line_of(path, view, Array.new(0) { "" })
-          Unread.class_spans(view).each do |span|
-            next unless span.span_first == line && abstract_span?(view, span)
+          view = ModelScan.model_view(place.place_file, SourceText.ruby_text(place.place_file))
+          next unless ModelScan.class_line_of(place.place_file, view, Array.new(0) { "" }) == place.place_line
 
-            paths << path
-            names << span.span_name
-            above << span.span_super
-          end
+          paths << place.place_file
+          names << place.place_name
+          above << place.place_super
         end
         infos = ModelBases.none
         until paths.empty?
           k = 0
           names.each_with_index { |_name, n| k = n if names.include?(above[k]) && !names.include?(above[n]) }
-          info = ModelScan.scan_source(paths[k], SourceText.ruby_text(paths[k]), concerns, Array.new(0) { "" }, infos)
+          info = ModelScan.scan_source(paths[k], SourceText.ruby_text(paths[k]), concerns, Array.new(0) { "" }, infos,
+                                       Array.new(0) { "" }, places)
           unless info.nil?
             info.abstract!
             info.read_from(loaded(info))

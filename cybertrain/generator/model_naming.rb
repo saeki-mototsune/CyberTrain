@@ -1,5 +1,7 @@
 require "cybertrain/schema"
+require "cybertrain/generator/code_view"
 require "cybertrain/generator/inflector"
+require "cybertrain/generator/source_text"
 require "cybertrain/ident"
 
 module Cybertrain
@@ -15,9 +17,77 @@ module Cybertrain
         Inflector.camelize(Inflector.singularize(table.to_s))
       end
 
-      # "posts" -> "post.rb".
+      # The class of a table: the one of app/models that reads it
+      # (ModelPlaces.name_tables), else the one its name gives.
+      def self.class_of(table)
+        table.model_class == "" ? model_class_name(table.name) : table.model_class
+      end
+
+      # class_of the table of that name.
+      def self.class_of_name(definition, name)
+        table = definition.table(name)
+        table.nil? ? model_class_name(name) : class_of(table)
+      end
+
+      # The model that `name`, written in the class `owner`, is: owner's
+      # own (`Account::Import` of `Import` in Account), then one of what is
+      # around it, else the name itself.
+      def self.class_seen_from(definition, owner, name)
+        return name.delete_prefix("::") if name.start_with?("::")
+
+        outer = owner.split("::")
+        until outer.empty?
+          full = "#{outer.join("::")}::#{name}"
+          return full if definition.tables.any? { |table| table.model_class == full }
+
+          outer.pop
+        end
+        name
+      end
+
+      # The file of a table's model, under app/models and gen/models:
+      # "post.rb", "account/import.rb" of Account::Import.
       def self.file_name(table)
-        Inflector.singularize(table.to_s) + ".rb"
+        return Inflector.singularize(table.name) + ".rb" if table.model_class == ""
+
+        Inflector.underscore(table.model_class) + ".rb"
+      end
+
+      # The generated lines of a model's body with each of `names` (and its
+      # relation) from the top level, `::Export`: in `class Account`, which has
+      # an Account::Export, Ruby reads Export as that.
+      def self.from_top(source, names)
+        return source if names.empty?
+
+        codes = CodeView.of(source).codes
+        out = +""
+        source.each_line.with_index do |line, n|
+          code = codes[n].to_s
+          at = 0
+          names_at(code, names).each do |found|
+            out << line[at, found - at].to_s << "::"
+            at = found
+          end
+          out << line[at, line.size - at].to_s
+        end
+        out
+      end
+
+      def self.names_at(code, names)
+        out = Array.new(0) { 0 }
+        i = 0
+        while i < code.size
+          word = SourceText.word_at(code, i)
+          if word == ""
+            i += 1
+            next
+          end
+          before = i == 0 ? "" : code[i - 1, 1].to_s
+          known = names.include?(word) || names.include?(word.delete_suffix("Relation"))
+          out << i if known && (before == "" || !":.@$".include?(before))
+          i += word.size
+        end
+        out
       end
 
       # The tables that get a model: every table but an `id: false` one (a

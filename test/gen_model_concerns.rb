@@ -322,10 +322,9 @@ test "a file of a model's directory that holds a concern is no model" do
   root = model_tree({ "post.rb" => "class Post < ApplicationRecord\n  include Expiry\nend\n", "post/expiry.rb" => wrapped })
   infos = Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models")
   assert_equal [["Post"], ["Post::Expiry"]], [infos.map { |i| i.class_name }, infos[0].concern_names]
-  # Of its own it declares: callbacks alone are enough.
+  # A class with a model's superclass is one.
   root = model_tree({ "post/tag.rb" => "class Post::Tag < ApplicationRecord\n  before_save { LOG << 1 }\nend\n" })
-  msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models") }
-  assert_includes msg, "post/tag.rb:1: gen reads the models of app/models/*.rb, not of its directories; move Post::Tag"
+  assert_equal ["Post::Tag"], Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models").map { |i| i.class_name }
 end
 
 test "a concern of an STI parent, included again below it, brings in nothing" do

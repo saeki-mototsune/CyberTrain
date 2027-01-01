@@ -220,10 +220,13 @@ module Cybertrain
     end
 
     class Table
-      attr_reader :name, :columns, :indexes, :foreign_keys, :check_constraints
+      # model_class: the class of app/models that reads the table, "" for none
+      # (Gen::ModelPlaces.name_tables, which sets it).
+      attr_reader :name, :columns, :indexes, :foreign_keys, :check_constraints, :model_class
 
       def initialize(name)
         @name = name.to_s
+        @model_class = ""
         # Seeded with their element type per spikes/NOTES.md rule 9, so a
         # table that never gets a column/index/foreign key still compiles.
         @columns = Array.new(0) { Column.new("", :string, true, nil, 0) }
@@ -238,6 +241,11 @@ module Cybertrain
       # DDL has no implicit id, and the generator makes no model of it.
       def without_id?
         @without_id
+      end
+
+      def assign_model_class(name)
+        @model_class = name
+        nil
       end
 
       # Package-internal: Definition#create_table's `id: false`.
