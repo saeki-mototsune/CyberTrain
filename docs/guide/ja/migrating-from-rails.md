@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: aaed28766af9bdfd0882a8cbebc683754ba812cccdeee637dc079678c4417e36
+source_sha256: f8017acb9f8d17321536430392bd33bcb9e94e5f69dafccdee88a4d0985e58d9
 ---
 # Rails からの移行
 
@@ -310,7 +310,7 @@ end
 - 例外：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` などはそのまま使えます（[例外](models.md#exceptions)）。ここでは決して発生しないものは、gen がその行を示します。
 - フォームオブジェクト：`include ActiveModel::Model` のあるクラスは、`app/forms` か `app/models` にあればそのまま使えます。ほかの場所にあるものは、そこへ移してください（[フォームオブジェクト](models.md#form-objects)）。
 - マイグレーション：`db/migrate` をそのままコピーします。uuid のカラムやアプリケーションのモデルなど、対応するもののない操作は `cybertrain db migrate` を止めます。何と書けばよいかは [Rails のマイグレーション](models.md#rails-migrations)にあります。
-- ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。
+- ビュー：ブロック、ラムダ、代入、範囲、正規表現、`local_assigns`、デフォルト値付きの `locals:` コメントは、書いてあるままで使え、意味も Rails と同じです。ビューから呼べるものは一覧で決まっています：モデルの属性、ヘルパー、そして[型ごとのメソッド](template-language.md#per-type-method-table)です。定数（`Time.now`、`Post::STATES`）、ヒアドキュメント、`$1`、`begin ... rescue` は、ヘルパーかコントローラーに移します（[テンプレートに書けないもの](template-language.md#what-a-template-cannot-say)）。
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
 - 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。
 - 設定：`config/application.rb` と credentials の代わりに、`config/app.rb`、`config/environments/*.rb`（[環境](configuration.md#environments)）、環境変数を使います。

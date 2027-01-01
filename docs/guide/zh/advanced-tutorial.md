@@ -1,5 +1,5 @@
 ---
-source_sha256: a9d698bb398a53bb72c0050cccf4e58c3beb50c200539bf9a7da8e926e842c49
+source_sha256: 2ddcce7b92dc13907682faa34f1f0a01c3ccf328761d7b250bc366b96a6f70c4
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -45,12 +45,12 @@ end
 把生成的模板换成评论的标记，并为辅助模块写上它唯一的方法：
 
 ```erb app/components/comment_component.html.erb
-<div class="comment" id="<%= dom_id(comment) %>">
-  <p><%= comment_author(comment) %> wrote:</p>
+<div class="comment" id="<%= dom_id(@comment) %>">
+  <p><%= comment_author(@comment) %> wrote:</p>
 
-  <p><%= comment.body %></p>
+  <p><%= @comment.body %></p>
 
-  <%= button_to "Destroy comment", article_comment_path(comment.article_id, comment), method: :delete %>
+  <%= button_to "Destroy comment", article_comment_path(@comment.article_id, @comment), method: :delete %>
 </div>
 ```
 
@@ -76,8 +76,8 @@ end
 ```
 
 <!-- list: points -->
-- 模板把组件的实例变量看作局部变量（`comment`），并按名称看到它不带参数的公开方法。它只拿到评论，拿不到页面的 `@article`，所以按钮的路径由 `comment.article_id` 构建。
-- 对于 id 为 7 的评论，`dom_id(comment)` 是 `comment_7`：下一步的广播瞄准的就是这个元素 id。
+- 模板读取组件的实例变量（`@comment`），并按名称调用它的公开方法。它只有组件自己的变量，看不到页面的 `@article`，所以按钮的路径由 `@comment.article_id` 构建。
+- 对于 id 为 7 的评论，`dom_id(@comment)` 是 `comment_7`：下一步的广播瞄准的就是这个元素 id。
 - 组件和局部视图一样按名称指定，用的是去掉 `_component` 的 snake_case 名称：模板不能指名常量。
 - `Cybertrain::Html.tag` 会转义其内容并返回 `SafeString`，模板会原样输出它；辅助方法返回的普通 `String` 则会被转义。
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: a9d698bb398a53bb72c0050cccf4e58c3beb50c200539bf9a7da8e926e842c49
+source_sha256: 2ddcce7b92dc13907682faa34f1f0a01c3ccf328761d7b250bc366b96a6f70c4
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -59,12 +59,12 @@ Remplacez le template généré par le balisage du commentaire, et donnez au
 helper son unique méthode&nbsp;:
 
 ```erb app/components/comment_component.html.erb
-<div class="comment" id="<%= dom_id(comment) %>">
-  <p><%= comment_author(comment) %> wrote:</p>
+<div class="comment" id="<%= dom_id(@comment) %>">
+  <p><%= comment_author(@comment) %> wrote:</p>
 
-  <p><%= comment.body %></p>
+  <p><%= @comment.body %></p>
 
-  <%= button_to "Destroy comment", article_comment_path(comment.article_id, comment), method: :delete %>
+  <%= button_to "Destroy comment", article_comment_path(@comment.article_id, @comment), method: :delete %>
 </div>
 ```
 
@@ -91,11 +91,11 @@ Rendez ensuite le composant là où la page rendait le partiel, et supprimez
 ```
 
 <!-- list: points -->
-- Le template voit les variables d’instance du composant comme des variables
-  locales (`comment`) et ses méthodes publiques sans paramètre par leur nom.
-  Il ne reçoit que le commentaire, pas le `@article` de la page&nbsp;: le
-  chemin du bouton est donc construit à partir de `comment.article_id`.
-- `dom_id(comment)` vaut `comment_7` pour le commentaire d’id 7&nbsp;: c’est
+- Le template lit les variables d’instance du composant (`@comment`) et appelle
+  ses méthodes publiques par leur nom. Il n’a que celles du composant, pas le
+  `@article` de la page&nbsp;: le chemin du bouton est donc construit à partir
+  de `@comment.article_id`.
+- `dom_id(@comment)` vaut `comment_7` pour le commentaire d’id 7&nbsp;: c’est
   l’id d’élément que visent les diffusions de l’étape suivante.
 - Un composant est désigné comme l’est un partiel, par son nom en snake_case
   sans `_component`&nbsp;: les templates ne peuvent pas nommer de constantes.

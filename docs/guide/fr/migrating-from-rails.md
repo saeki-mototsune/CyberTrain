@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: aaed28766af9bdfd0882a8cbebc683754ba812cccdeee637dc079678c4417e36
+source_sha256: f8017acb9f8d17321536430392bd33bcb9e94e5f69dafccdee88a4d0985e58d9
 ---
 # Migrer depuis Rails
 
@@ -310,7 +310,7 @@ end
 - Exceptions&nbsp;: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` et les autres restent ([Exceptions](models.md#exceptions)). gen indique la ligne de celle que rien ne lève ici.
 - Objets formulaire&nbsp;: une classe avec `include ActiveModel::Model` reste telle quelle dans `app/forms` ou `app/models`&nbsp;; déplacez-y celle qui se trouve ailleurs ([Objets formulaire](models.md#form-objects)).
 - Migrations&nbsp;: copiez `db/migrate` tel quel. Une étape sans équivalent, comme une colonne uuid ou un modèle de l’application, arrête `cybertrain db migrate`&nbsp;; [Les migrations de Rails](models.md#rails-migrations) dit quoi écrire.
-- Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).
+- Vues&nbsp;: les blocs, les lambdas, les affectations, les intervalles, les expressions régulières, `local_assigns` et le commentaire `locals:` avec valeurs par défaut restent tels quels, et ont le même sens que dans Rails. Ce qu’une vue peut appeler est une liste&nbsp;: les attributs des modèles, les helpers et [les méthodes de chaque type](template-language.md#per-type-method-table). Les constantes (`Time.now`, `Post::STATES`), les heredocs, `$1` et `begin ... rescue` passent dans un helper ou dans le contrôleur ([Ce qu’un template ne peut pas dire](template-language.md#what-a-template-cannot-say)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).
 - Configuration&nbsp;: `config/app.rb`, `config/environments/*.rb` ([Environnements](configuration.md#environments)) et les variables d’environnement, à la place de `config/application.rb` et des credentials.
