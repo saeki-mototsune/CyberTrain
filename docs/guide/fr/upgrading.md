@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 331609fe0d6741455bd65ed03de8d7363776308ab5365ac73bd5b0a0d64c6c6f
+source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
 ---
 # Mise à jour
 
@@ -451,6 +451,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
 18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
 19. **`normalizes` dans les écritures en masse.** `insert_all`, `upsert_all`, `insert` et `upsert` stockent maintenant les valeurs normalisées, comme `save`&nbsp;; elles les stockaient telles quelles. Les lignes écrites auparavant peuvent garder une valeur que `where` ne trouve pas&nbsp;: réécrivez-les avec `User.normalize_value_for`.
+20. **Une mise à jour annulée.** Après un rollback, toute modification que la transaction avait sauvegardée est de nouveau en attente, même dans un modèle sans callbacks, et le `save` suivant l’écrit, comme dans Rails. L’enregistrement tenait ces modifications pour sauvegardées&nbsp;: elles étaient perdues sans erreur. Si l’enregistrement doit garder ce que contient la ligne, appelez `reload`.
 
 ### Depuis 0.6.1&nbsp;: relations et calculs
 
@@ -489,6 +490,9 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée, y compris celle que seul le `to_json` du modèle omet ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
+- **`select(:state).distinct` donne un enregistrement par état**, comme dans Rails, et `size` les compte. Chaque ligne était un enregistrement, puisque chacune venait avec son id. Ces enregistrements n’ont plus d’id&nbsp;: écrivez `select(:id, :state)` pour retrouver les anciens.
+- **`in_batches` et `in_batches.each` comptent une ligne autant de fois qu’une jointure la trouve**, comme dans Rails&nbsp;: les lots d’une relation jointe sont donc coupés ailleurs. Ajoutez `distinct` pour retrouver les anciens.
+- **`average` d’une colonne de textes ou de dates lève une erreur**, comme `sum`. Il renvoyait 0.0, ou la moyenne des années.
 
 ### Depuis 0.6.1&nbsp;: associations
 
@@ -671,6 +675,12 @@ Attributs et concerns&nbsp;:
 - **Ce que le bloc `included` d’un concern dit des attributs atteint le modèle**&nbsp;: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, les pièces jointes, `has_rich_text`, `accepts_nested_attributes_for` et `self.locking_column =`. gen les ignorait sans rien dire&nbsp;: cherchez donc les lignes de ce genre qui ne faisaient rien.
 - **Une méthode de classe du modèle l’emporte sur celle d’un concern qui a le même nom**, comme en Ruby. Celle du concern la remplaçait.
 - `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
+
+Noms et tables&nbsp;:
+
+<!-- list: points -->
+- Les modèles peuvent se trouver dans des modules et lire une table d’un autre nom ([Modèles dans des modules et noms de tables](models.md#models-in-modules-and-table-names)).
+- **gen lit les fixtures dans les répertoires de `test/fixtures`**, qu’il ignorait, et refuse un fichier qui n’y mène à aucune table.
 
 ### Depuis 0.6.1&nbsp;: les arguments des jobs
 

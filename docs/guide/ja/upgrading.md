@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 331609fe0d6741455bd65ed03de8d7363776308ab5365ac73bd5b0a0d64c6c6f
+source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
 ---
 # アップグレード
 
@@ -414,6 +414,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
 18. **STI のサブクラスに対する一括書き込み。** `Admin.insert_all(rows)` と `Admin.upsert_all(rows)` は、`type` を書いていない行の `type` に `Admin` を書き込むようになりました。`insert` と `upsert` も同じです。以前の `insert_all` は nil のままにしていたので、`Admin.all` はその行を見つけませんでした。`upsert_all` は衝突した行にも `type` を書き込みます（`update_only:` に含めなければ書き込みません）。そのため、別のクラスの既存の行は `Admin` に変わります。以前は元の `type` のままでした。`conflict:` を渡した `upsert` が変えるのは、`update:` に書いたものだけです。`type` のない行を書くなら、テーブルのモデルに対して呼んでください（`User.insert_all`）。
 19. **一括書き込みの `normalizes`。** `insert_all`、`upsert_all`、`insert`、`upsert` は、`save` と同じく正規化した値を保存するようになりました。以前は渡された値をそのまま保存していました。以前に書いた行には、`where` では見つからない値が残っている場合があります。`User.normalize_value_for` を使って書き直してください。
+20. **ロールバックされた更新。** ロールバックのあとは、コールバックのないモデルでも、そのトランザクションで保存した変更がすべて保存待ちに戻り、次の `save` が書き込みます。Rails と同じです。以前はレコードがその変更を保存済みとみなしたため、エラーもなく失われていました。行の値に戻したいときは `reload` を呼んでください。
 
 ### 0.6.1 から：リレーションと計算
 
@@ -452,6 +453,9 @@ visible(articles)             # 報告されない
 - **Hash や Array の中のレコードやリレーションは、`to_json` と `JSON.generate` で例外になります**：`{ article: @article }.to_json`。書き出してくれる `render json: { article: @article }` を使うか、`{ article: @article.as_json }.to_json` と書き、見せてはならないカラム（モデル自身の `to_json` だけが省いているものも含む）があれば `only:` か `except:` を付けてください（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 - **同じ行の二つのレコードは、同じものとして扱われます**：Hash のキー、`uniq`、`-`、`&`、`|` でも、`==` と同じになりました。読み込んだものごとに区別するなら、`uniq(&:object_id)` か `{}.compare_by_identity` と書いてください。
 - **テンプレートの中の Hash の `select` と `reject` は、キーをそのまま残します。** 以前はどのキーも String にしました。`counts[article.id]` のような参照は、キーをまずそのまま、次にそのテキストで探します。
+- **`select(:state).distinct` のレコードは、state ごとに一つになります。** Rails と同じで、`size` もそれを数えます。以前は id も読んでいたので、どの行も一つのレコードでした。このレコードには id がありません。以前の結果には `select(:id, :state)` と書いてください。
+- **`in_batches` と `in_batches.each` は、結合が見つけた回数だけ行を数えます。** Rails と同じです。結合したリレーションでは、区切りの位置が変わります。以前の区切りには `distinct` を付けてください。
+- **テキストや日付のカラムの `average` は例外になります。** `sum` と同じです。以前は 0.0 や、年の平均を返していました。
 
 ### 0.6.1 から：関連付け
 
@@ -543,6 +547,12 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **コンサーンの `included` ブロックに書いた属性の宣言が、モデルに届くようになりました**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、添付ファイル、`has_rich_text`、`accepts_nested_attributes_for`、`self.locking_column =` です。これまで gen は何も言わずに見過ごしていたので、効いていなかった行がないか確かめてください。
 - **同じ名前のクラスメソッドがモデルとコンサーンにあれば、Ruby と同じくモデルのものが使われます。** これまではコンサーンのものが置き換えていました。
 - `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
+
+名前とテーブル：
+
+<!-- list: points -->
+- モデルをモジュールの中に置けて、別の名前のテーブルも読めます（[モジュールの中のモデルとテーブル名](models.md#models-in-modules-and-table-names)）。
+- **gen は `test/fixtures` のディレクトリの中のフィクスチャも読みます。** これまでは読まずに通り過ぎていました。どのテーブルにも行き着かないファイルは拒否します。
 
 ### 0.6.1 から：ジョブの引数
 

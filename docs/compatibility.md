@@ -38,7 +38,8 @@ what to write instead.
 | `limit(5).sum(:x)`, `minimum`, `maximum`, `average` | every row: SQL cuts after the calculation | `sum`, `minimum` and `maximum` raise `ArgumentError`; `average` is that of the five | models guide, "Aggregates"; D270; [example](#calculations-of-a-window) | test/relation_calculations.rb |
 | `includes(:comments).pluck(:x)`, `sum`, `average` | joins the association, so a record counts once for each comment | `ArgumentError`, except for a `belongs_to`; `eager_load` joins, `preload` does not | models guide, "Aggregates"; D270; [example](#calculations-after-includes) | test/relation_calculations.rb |
 | `distinct.average(:x)` | the average of every row | `ArgumentError` | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb |
-| `select(:kind).distinct.size` | the number of kinds | the number of records, which have their id here, as `to_a` has; `count` is the number of kinds | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb (`count`) |
+| `select(:kind).distinct.first.id` | nil | 0, as a new record's; nil in `attributes` and `to_json` | models guide, "Conditions and finders"; D295; [example](#distinct) | test/relation_calculations.rb |
+| A record with `lock_version` whose update was rolled back | the next `save` raises `StaleObjectError` | the next `save` writes the changes | models guide, "Transaction callbacks"; D295; [example](#a-rolled-back-update) | test/model_locking.rb |
 | `group(:status)` | a relation, whose records may be read too; `orders_status` names the group in `order` and `having` | answers `count`, `sum`, `minimum`, `maximum` and `average` only; a reader of records and Rails' name of a group raise `ArgumentError`, and there is no `regroup` | models guide, "Groups: `group` and `having`"; D270; [example](#groups) | test/relation_calculations.rb |
 | STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
 | `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, `minimum`, `maximum` and `group` raise, and `pluck` decrypts (`pluck_str` answers the payload); an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb, test/relation_calculations.rb (`pluck`) |
@@ -272,12 +273,25 @@ Article.eager_load(:comments).sum(:views)            # Rails' answer
 ```ruby
 # Rails
 Order.distinct.average(:total_cents)                 # every order
-Order.select(:status).distinct.size                  # the number of statuses
+Order.select(:status).distinct.first.id              # nil
 
 # CyberTrain
 Order.average(:total_cents)                          # every order
 Order.average_sql("DISTINCT total_cents")            # each value once
-Order.distinct.count(:status)                        # the number of statuses
+Order.select(:status).distinct.first.id              # 0: select(:id, :status) reads it
+```
+
+### A rolled back update
+
+```ruby
+Order.transaction do
+  order.update!(status: "paid")
+  raise ActiveRecord::Rollback
+end
+
+# Rails: StaleObjectError, so reload and assign again
+# CyberTrain: writes "paid"
+order.save
 ```
 
 ### Groups

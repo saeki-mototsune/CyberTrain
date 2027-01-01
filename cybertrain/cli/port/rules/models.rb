@@ -110,28 +110,16 @@ module Cybertrain
                doc: models
 
         # --- classes
-        define "models.namespaced", :rewrite, :M,
-               found: "a model in a namespace (`Push::Subscription`)",
-               write: "the class of the table's name, in app/models itself: `PushSubscription` for " \
-                      "`push_subscriptions`; rename its callers",
-               doc: "cybertrain/generator/model_scan.rb"
-        define "models.sti", :rewrite, :M,
-               found: "an STI class in a namespace (`Rooms::Open < Room`)",
-               write: "`OpenRoom` in app/models itself, and one `UPDATE rooms SET type`; from then on Rails cannot " \
-                      "share the table",
-               silent: "every row reads as a plain `Room`",
-               doc: associations
         define "models.sti_declaration", :rewrite, :M,
                found: "an association, `enum`, uniqueness, `encrypts` or another declaration of the table in an " \
                       "STI subclass",
                write: "move it to the table's model; a subclass takes scopes, callbacks, the other validations, " \
                       "`attribute`, `normalizes` and methods",
                doc: associations
-        define "models.table_name", :rewrite, :M,
-               found: "`self.table_name =`, `table_name_prefix`",
-               write: "delete it: the class is named after the table (`people` is `Person`); rename its callers",
-               silent: "gen writes the model under the table's own name, and this line sets nothing",
-               doc: "cybertrain/generator/model_naming.rb"
+        define "models.table_name", :rewrite, :S,
+               found: "a `table_name` or `table_name_prefix` worked out at run time, and `table_name_suffix`",
+               write: "the table's name as a String: `self.table_name = \"display_ads\"`",
+               doc: "cybertrain/generator/model_places.rb"
         define "models.primary_key", :unsupported, :L,
                found: "`self.primary_key =`",
                write: "an integer `id`; a table without one gets no model",
@@ -210,8 +198,8 @@ module Cybertrain
                       "gen` says for each line what to write",
                doc: associations
         define "models.association_class", :rewrite, :S,
-               found: "`class_name:` with a namespace or a leading `::`",
-               write: "the flat class name: `class_name: \"PushSubscription\"`",
+               found: "`class_name:` that is not written out",
+               write: "the class's name as a String: `class_name: \"Push::Subscription\"`",
                doc: "cybertrain/generator/model_scan.rb"
         define "models.polymorphic", :rewrite, :M,
                found: "a polymorphic `belongs_to` that no model answers with `as:`",

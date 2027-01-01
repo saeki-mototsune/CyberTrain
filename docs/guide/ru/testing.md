@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: bee10742bf16a9c2b24ec634546d0d615a02ec77b7e682c630a9ac18307afa79
+source_sha256: 1009c85e3ff9c4a5f4c87e99394e001252296ba8fee31618e67698a7ef533f05
 ---
 # Тестирование приложения
 
@@ -412,6 +412,9 @@ two:
   `Cybertrain::Encryptor::Error` с именем столбца и переменной.
 - `articles(:one)` возвращает `Article.find` этой строки; неизвестная
   метка вызывает `Cybertrain::Test::FixtureNotFound`. Одна метка за вызов.
+- Фикстуры модели из модуля лежат в каталоге, как в Rails:
+  `test/fixtures/account/imports.yml`, читаются через `account_imports(:one)`.
+  Каталоги `files`, `active_storage` и `action_text` пропускаются.
 - Фикстура проверяется при запуске gen, но её ошибка останавливает только
   прогон тестов: `spin run gen` (а значит, и `cybertrain db migrate`, к
   которому фикстура скаффолда появляется раньше) продолжает работу, а

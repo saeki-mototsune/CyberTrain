@@ -113,11 +113,30 @@ module Cybertrain
     end
   end
 
+  # What a rollback undoes of one write: `:written` the creation or the
+  # destroy, `:changes` an update, `:lock` the optimistic lock that a touch or
+  # a counter moved on.
+  # @api private
+  class RecordUndo
+    # `undo_number` is the number of the record's save, or what the lock was;
+    # `undo_values` the values before the update, by column.
+    attr_reader :undo_record, :undo_savepoint, :undo_kind, :undo_number, :undo_values
+
+    def initialize(record, savepoint, kind, number, values)
+      @undo_record = record
+      @undo_savepoint = savepoint
+      @undo_kind = kind
+      @undo_number = number
+      @undo_values = values
+    end
+  end
+
   # What the open transaction of a thread has written: a record for each
   # write, with the savepoint it was in and what the record had done in the
-  # transaction before; and the AssociationTargets it wrote from. Of a plain
-  # record, which has nothing to do at a commit, only its creation and its
-  # destroy are here, apart from the others: there may be thousands.
+  # transaction before; and the AssociationTargets it wrote from. Apart from
+  # them, for there may be thousands, what a rollback alone undoes: the
+  # creation and the destroy of a plain record, which has nothing to do at a
+  # commit, and of every record the changes of its updates and its locks.
   # @api private
   class TransactionLog
     attr_reader :log_records, :log_befores, :log_targets
@@ -127,23 +146,20 @@ module Cybertrain
       @log_savepoints = Array.new(0) { 0 }
       @log_befores = Array.new(0) { "" }
       @log_targets = Array.new(0) { AssociationTarget.new }
-      @log_plain = Array.new(0) { Model.new }
-      @log_plain_at = Array.new(0) { 0 }
+      @log_undos = Array.new(0) { RecordUndo.new(Model.new, 0, :written, 0, Dirty.no_values) }
     end
 
-    def log_plain(record, savepoint)
-      @log_plain << record
-      @log_plain_at << savepoint
+    def log_undo(undo)
+      @log_undos << undo
       nil
     end
 
-    # Puts the plain records written since the savepoint `serial` back, the
-    # last write first.
-    def undo_plain(serial)
-      while !@log_plain_at.empty? && @log_plain_at[@log_plain_at.size - 1] >= serial
-        @log_plain_at.pop
-        record = @log_plain.pop
-        record.undo_plain__transaction unless record.nil?
+    # Puts back what was written since the savepoint `serial`, the last write
+    # first.
+    def undo_since(serial)
+      while !@log_undos.empty? && @log_undos[@log_undos.size - 1].undo_savepoint >= serial
+        undo = @log_undos.pop
+        undo.undo_record.undo__transaction(undo) unless undo.nil?
       end
       nil
     end

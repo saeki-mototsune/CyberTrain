@@ -67,7 +67,8 @@ module Cybertrain
           component_pop component_push content data_attrs turbo_head flash_messages form_action form_record
           helper_arity!
           helper_call helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
-          link_to_path lower_text model_key nested_url keyset_page_method keyset_pager_html outside_request!
+          link_to_path lower_text model_key model_key__routes nested_url keyset_page_method keyset_pager_html
+          outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
           string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
@@ -178,7 +179,7 @@ module Cybertrain
                             fetch].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
-        RECORDS = %w[id persisted? new_record? destroyed? to_param errors created_at updated_at
+        RECORDS = %w[id persisted? new_record? destroyed? marked_for_destruction? to_param errors created_at updated_at
                      attached? filename content_type byte_size checksum key signed_id url image? variable? width height
                      analyzed? name processed? to_plain_text body
                      number per row_offset next? prev? next_number prev_number next_cursor first?].freeze

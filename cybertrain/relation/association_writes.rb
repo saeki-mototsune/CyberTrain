@@ -408,9 +408,8 @@ module Cybertrain
     end
 
     # From memory when preloaded (Rails' size on a loaded relation), else how
-    # many records to_a has: a select's carry their id, so distinct takes
-    # none of them away.
-    def size = records_preloaded? ? @preloaded.size : count_rows__sql
+    # many records to_a has.
+    def size = records_preloaded? ? @preloaded.size : selected_rows__sql
     def empty? = records_preloaded? ? @preloaded.empty? : !exists?
 
     # TypedAssociation's, for `autosave: true`.
@@ -598,9 +597,9 @@ module Cybertrain
     # The new records that the owner holds count too.
     def size
       beside = beside_rows__assoc
-      return count_rows__sql + beside if beside > 0
+      return selected_rows__sql + beside if beside > 0
 
-      records_preloaded? ? @preloaded.size : count_rows__sql
+      records_preloaded? ? @preloaded.size : selected_rows__sql
     end
 
     def empty?

@@ -1,0 +1,7 @@
+en:
+  activerecord:
+    models:
+      account/import: Delivery
+    attributes:
+      account/import:
+        label: Ticket

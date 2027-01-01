@@ -697,11 +697,11 @@ module Cybertrain
         when Cybertrain::Model
           return url_for(model) if model.persisted?
 
-          resolved = Cybertrain::Gen.resolved_route(model_key(model))
+          resolved = Cybertrain::Gen.resolved_route(model_key__routes(model))
           return named_path__routes("#{resolved}_path", [model], Cybertrain::Gen::NO_OPTIONS) unless resolved.empty?
 
           # Bound step by step (see I18n.humanize_attribute).
-          named_path__routes("#{route_key_of(model_key(model))}_path", [], Cybertrain::Gen::NO_OPTIONS)
+          named_path__routes("#{route_key_of(model_key__routes(model))}_path", [], Cybertrain::Gen::NO_OPTIONS)
         when Array then url_for(model)
         else
           path = path_of__form(model, Cybertrain::Gen::NO_OPTIONS)
@@ -1024,7 +1024,7 @@ module Cybertrain
           name << "_"
           case item
           when Cybertrain::Model
-            name << model_key(item)
+            name << model_key__routes(item)
             route_args << item unless i == items.size - 1 && (action == "new" || item.new_record?)
           when Symbol then name << FormBuilder.value_text(item)
           else raise ArgumentError, "a polymorphic path takes records and Symbols"
@@ -1061,12 +1061,13 @@ module Cybertrain
           when Cybertrain::Model
             case child
             when Cybertrain::Model
-              parent_key = model_key(parent)
+              parent_key = model_key__routes(parent)
               if child.new_record?
-                return named_path__routes("#{parent_key}_#{route_key_of(model_key(child))}_path", [parent], options)
+                child_key = route_key_of(model_key__routes(child))
+                return named_path__routes("#{parent_key}_#{child_key}_path", [parent], options)
               end
 
-              return named_path__routes("#{parent_key}_#{model_key(child)}_path", [parent, child], options)
+              return named_path__routes("#{parent_key}_#{model_key__routes(child)}_path", [parent, child], options)
             end
           end
         end
@@ -1082,9 +1083,9 @@ module Cybertrain
           when Cybertrain::Model
             last = i == items.size - 1
             if last && item.new_record?
-              name << route_key_of(model_key(item))
+              name << route_key_of(model_key__routes(item))
             else
-              name << model_key(item)
+              name << model_key__routes(item)
               route_args << item
             end
             name << "_" unless last
@@ -1103,10 +1104,14 @@ module Cybertrain
       # The route a record's URL takes: config/routes.rb's resolve for its
       # model (D155), else the model key ("post" -> post_path).
       def record_route(record)
-        key = model_key(record)
+        key = model_key__routes(record)
         resolved = Cybertrain::Gen.resolved_route(key)
         resolved.empty? ? key : resolved
       end
+
+      # A model's key in the name of a route, as Rails': account_import of an
+      # Account::Import.
+      def model_key__routes(record) = Html.dom_key(model_key(record))
 
       def model_key(record)
         model_name = record.model_name

@@ -302,7 +302,8 @@ module Cybertrain
         define "tests.fixtures_named", :rewrite, :S, doc: testing,
                found: "`fixtures :articles`", write: "delete: every fixture file is loaded"
         define "tests.fixture_path", :rewrite, :S, doc: testing,
-               found: "fixtures in subdirectories", write: "`test/fixtures/<table>.yml`", silent: "not loaded"
+               found: "fixtures of Active Storage and Action Text",
+               write: "attach or write the text in the test's `setup`", silent: "not loaded"
         define "tests.fixture_erb", :rewrite, :S, doc: testing,
                found: "ERB in fixtures", write: "write the values out"
         define "tests.fixture_anchor", :rewrite, :S, doc: testing,

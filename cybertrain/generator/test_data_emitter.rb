@@ -10,7 +10,7 @@
 #   FIXTURE_ENCRYPTED / FIXTURE_ENCRYPTED_COLUMNS, those values' text and
 #   their "<table>.<column>", in statement order (D110: Test::Database
 #   encrypts them with the configured key at load time);
-# - per fixture file, LABELS_<table> and IDS_<table>, parallel;
+# - per fixture file, LABELS_<file> and IDS_<file>, parallel;
 # - Gen::TestFixtures.<table>(label), answering `<Model>.find(<label's id>)`
 #   and raising Cybertrain::Test::FixtureNotFound for an unknown label,
 #   with one-line forwarders as instance methods of ActiveSupport::TestCase
@@ -62,7 +62,7 @@ module Cybertrain
           labels = Array.new(0) { "" }
           ids = Array.new(0) { "" }
           rows.each do |r|
-            next unless r.row_table == set
+            next unless r.row_set == set
 
             labels << r.row_label
             ids << r.row_id.to_s
@@ -74,7 +74,7 @@ module Cybertrain
         src << "  # One accessor per fixture file: posts(:one) is Post.find(one's id).\n"
         src << "  module TestFixtures\n"
         sets.each do |set|
-          model = ModelNaming.model_class_name(set)
+          model = TestDataEmitter.class_of_set(schema, rows, set)
           src << "    def self.#{set}(label) = #{model}.find(Cybertrain::Test.fixture_id(#{ModelsEmitter.ruby_string(set)}, label, " \
                  "TestData::LABELS_#{set}, TestData::IDS_#{set}))\n"
         end
@@ -95,12 +95,18 @@ module Cybertrain
         "INSERT INTO #{dialect.quote_ident(row.row_table)} (#{columns}) VALUES (#{row.row_values.join(", ")})"
       end
 
-      # The tables that have an accessor (an id column and at least one
-      # row), in the rows' order.
+      # The files that have an accessor (a table with an id column, and at
+      # least one row), in the rows' order.
       def self.fixture_sets(rows)
         sets = Array.new(0) { "" }
-        rows.each { |r| sets << r.row_table if r.row_id >= 0 && !sets.include?(r.row_table) }
+        rows.each { |r| sets << r.row_set if r.row_id >= 0 && !sets.include?(r.row_set) }
         sets
+      end
+
+      # The model that the accessor of a file finds its rows with.
+      def self.class_of_set(schema, rows, set)
+        rows.each { |r| return ModelNaming.class_of_name(schema, r.row_table) if r.row_set == set }
+        ""
       end
 
       # A Ruby Array literal of Strings, one per line once it has any.

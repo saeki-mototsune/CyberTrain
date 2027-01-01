@@ -76,7 +76,7 @@ module Cybertrain
           end
         end
 
-        def class_name?(value) = !Ast.literal(value).nil? && !Ast.literal(value).include?("::")
+        def class_name?(value) = !Ast.literal(value).nil?
 
         # Whether no option stands beside one that it does not go with.
         def together?

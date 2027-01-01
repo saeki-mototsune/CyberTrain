@@ -585,6 +585,16 @@ test "in_batches yields relations, and writes without a block" do
   refused("in_batches: batch must be at least 1 (got 0)") { Film.in_batches(of: 0) }
 end
 
+test "in_batches counts a row once for each row that a join finds, as Rails" do
+  reset!
+  [1, 1, 1, 2, 3].each { |id| Critique.create!(film_id: id, critic_id: 1) }
+  seen = Array.new(0) { "" }
+  Film.joins(:critiques).in_batches(of: 2) { |films| seen << films.order(:id).ids.join(",") }
+  Film.joins(:critiques).distinct.in_batches(of: 2) { |films| seen << films.order(:id).ids.join(",") }
+  assert_equal ["1,1,1", "2,3", "1,2", "3"], seen
+  assert_equal 3, Film.joins(:critiques).in_batches(of: 2).update_all(year: 7)
+end
+
 test "a batch holds the rows it read and no other that comes to match" do
   reset!
   Film.where(year: 2001).in_batches(of: 2) do |films|

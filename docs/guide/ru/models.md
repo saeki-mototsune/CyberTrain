@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 2a09973122b379847c20793110d5263ee8838bc729b1672585dba6a0784dc20b
+source_sha256: b2e75fedef4c3085bbed25153ffd61bf4e48461b0a8a5df2020ea32c84a2d20b
 ---
 # Модели и база данных
 
@@ -85,6 +85,48 @@ gen читает объявления как текст
 В `class_methods` concern два отличия от Rails: метод, стоящий там под `private`,
 можно вызвать снаружи, а `super` в методе класса модели не доходит до метода
 concern.
+
+### Модели в модулях и имена таблиц
+
+Модель может находиться в модуле или в другой модели и читать таблицу с другим
+именем, как в Rails:
+
+```ruby
+# app/models/account/import.rb: таблица account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: таблица feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- У класса внутри модели перед именем таблицы стоит имя этой модели
+  (`account_imports`). У класса в модуле его нет (`sources`), если только у модуля
+  нет `table_name_prefix`.
+- Ассоциация сначала ищет класс внутри своей модели: `has_many :imports` в
+  `Account` — это `Account::Import`. Для внешнего класса пишите
+  `class_name: "::Import"`.
+- Полиморфный тип — полное имя (`"Account::Import"`). Формы, маршруты и id в DOM
+  берут `account_import`, паршалы — `account/imports/_import`, словари —
+  `account/import`.
+- У таблицы, которую не читает ни один класс, есть модель, названная по таблице
+  (`audit_lines`: `AuditLine`).
+- gen нужны имена до запуска программы, поэтому он отказывает `table_name` и
+  `table_name_prefix`, которые не записаны прямо строкой или символом, а также
+  `table_name_suffix`. Отказывает он и двум моделям одной таблицы, и абстрактному
+  классу внутри модели: поместите его в модуль.
 
 ## Миграции
 
@@ -802,8 +844,11 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   (`record.body = ...`) — нет, и `save` его не записывает. `includes` работает, belongs_to нужен выбранный внешний ключ.
 - `distinct` заставляет методы чтения столбцов возвращать каждое значение
   один раз, а агрегаты — читать различающиеся значения (`SUM(DISTINCT x)`).
-  `to_a` и `size` не меняются, ведь у каждой записи свой id, как и `count`, кроме как после
-  `select` одного столбца: `Article.select(:state).distinct.count` — это число состояний.
+  После `select` записи — это различающиеся строки его столбцов, как в Rails:
+  `Article.select(:state).distinct` содержит по одной на каждое состояние, и `size`
+  их считает. У них нет id (`record.id` равен 0, а в `attributes` и `to_json` —
+  nil): если он нужен, пишите `select(:id, :state)`.
+  `Article.select(:state).distinct.count` не учитывает строки без состояния.
   После `select` нескольких столбцов `distinct.count` вызывает ошибку: пишите
   `count(:all)`. `average` вызывает ошибку, поскольку Rails там на `distinct` не смотрит: уберите его или
   пишите `average_sql("DISTINCT views")`.
@@ -820,6 +865,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 - `find_each`, `find_in_batches` и `in_batches` идут по id (`order: :desc` — с
   наибольшего, `start:` и `finish:` — только часть) и соблюдают limit и offset
   relation. Порядок relation игнорируется, с предупреждением в журнале.
+  Строка, которую соединение находит дважды, считается в `of:` дважды, как в Rails.
   `in_batches` передаёт в блок relation, а без блока пишет пачка за пачкой:
   `Article.where(state: "old").in_batches(of: 500).delete_all`.
 - Запись, которую `find_or_create_by`, `find_or_initialize_by`,
@@ -1048,12 +1094,12 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`, `minimum` и `maximum` отвечают по типу столбца: Integer, Float, BigDecimal для
   [точного decimal](#exact-decimals), а два последних ещё и Time, Date или String.
   `minimum` и `maximum` по enum — это хранимое значение.
-- `sum` принимает столбец чисел. Строки по логическому столбцу считайте через
+- `sum` и `average` принимают столбец чисел. Строки по логическому столбцу считайте через
   `where(featured: true).count`.
 - `sum`, `minimum` и `maximum` у relation с limit или offset вызывают ошибку
   ([Формы, которые вызывают ошибку](#forms-that-raise)). `average` усредняет строки
   окна, а Rails — все строки.
-- `average` принимает имя столбца; SQL пишется в `average_sql("price * quantity")`.
+- `average` принимает имя столбца (для логического это доля true); SQL пишется в `average_sql("price * quantity")`.
   После `group` он, как и остальные, принимает и `Arel.sql(...)`.
 - После `includes` ассоциации `has_many` или `has_one` методы `sum` и `average` вызывают ошибку, как и
   `pluck`: Rails тогда соединяет таблицу и считает запись по разу на каждого ребёнка.
@@ -1691,7 +1737,6 @@ end
 
 - String, изменённая на месте (`post.title << "!"`), изменением не считается: снимок — та же самая String, поэтому `save` её и не записывает. Присвойте новую (`post.title = post.title + "!"`). Hash столбца json, изменённый на месте (`post.meta["k"] = 2`), изменением считается, как в Rails.
 - `title_changed?(from:, to:)` и `attribute_will_change!` недоступны.
-- В модели без колбэков откаченное обновление (исключение внутри `transaction`) сохраняет изменения, которые оно уже перенесло в сохранённые.
 - id тоже отслеживается, и у новой записи он равен 0: сохранённое изменение id при создании — `[0, 5]` (в Rails `[nil, 5]`). `update_columns` также забывает сохранённое изменение записанных им столбцов.
 - Столбец или ассоциация с именем одного из этих методов сохраняют свой читатель, и метод не генерируется.
 
@@ -2197,8 +2242,8 @@ end
 - Исключение из `after_commit` выходит из `save` (или вызова `transaction`) после `COMMIT`, и колбэки следующих записей не выполняются.
 - `save`, не прошедший валидацию, не выполняет `after_rollback` (он ничего не записал).
 - Их выполняет только транзакция, открытая через `transaction`: сохранение между `c.begin!` и `c.commit!` не выполняет ни одного.
-- После отката у записи, сохранённой в транзакции несколько раз, ожидают сохранения только изменения последнего сохранения.
-- И в модели без колбэков откат делает созданные записи снова новыми, а уничтоженные — снова сохранёнными; обновлённая запись остаётся такой, какой её оставил блок.
+- После отката запись с `lock_version` можно сохранить снова. В Rails такой `save` вызывает `StaleObjectError`.
+- То же верно для `requires_new: true`: сохранённое внутри снова ожидает сохранения, тогда как Rails считает его сохранённым, если запись была записана и до этого.
 - Нет колбэков самой транзакции (`ActiveRecord.after_all_transactions_commit`).
 
 ## Имена столбцов

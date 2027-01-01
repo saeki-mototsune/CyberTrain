@@ -87,6 +87,48 @@ Two things differ from Rails in a concern's `class_methods`: a method under
 `private` there can be called from outside, and `super` in a class method of
 the model does not reach the concern's.
 
+### Models in modules and table names
+
+A model may stand in a module or in another model, and read a table of another
+name, as in Rails:
+
+```ruby
+# app/models/account/import.rb: the table account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: the table feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- A class in a model has the model's name before its table (`account_imports`).
+  One in a module has not (`sources`), unless the module has a
+  `table_name_prefix`.
+- An association finds the class beside its own model first:
+  `has_many :imports` in `Account` is `Account::Import`. Write
+  `class_name: "::Import"` for the one outside.
+- A polymorphic type is the full name (`"Account::Import"`). Forms, routes and
+  DOM ids take `account_import`, partials `account/imports/_import`, and the
+  dictionaries `account/import`.
+- A table that no class reads has a model named after the table
+  (`audit_lines`: `AuditLine`).
+- gen needs the names before the program runs, so it refuses a `table_name` or
+  `table_name_prefix` that is not written out as a String or a Symbol, and
+  `table_name_suffix`. It also refuses two models of one table, and an abstract
+  class inside a model: give that one a module.
+
 ## Migrations
 
 A migration in `db/migrate/<version>_<name>.rb` is a `Cybertrain::Migration::Base`
@@ -813,10 +855,12 @@ Rails spelling works as written: `Article.where.not(body: nil)`,
   (`record.body = ...`) of a left-out column does not, and `save` leaves it
   unwritten. `includes` works, a belongs_to needing its foreign key selected.
 - `distinct` makes the column readers return each value once and the
-  aggregates read distinct inputs (`SUM(DISTINCT x)`). `to_a` and `size` are
-  unchanged, since every record has its own id, and so is `count`, except behind
-  a `select` of one column: `Article.select(:state).distinct.count` is the number
-  of states. After a `select` of several columns `distinct.count` raises: write `count(:all)`. `average` raises, since Rails does not look at `distinct` there:
+  aggregates read distinct inputs (`SUM(DISTINCT x)`). After a `select`
+  the records are the different rows of its columns, as in Rails:
+  `Article.select(:state).distinct` has one for each state, and `size` counts
+  them. They have no id (`record.id` is 0, and nil in `attributes` and
+  `to_json`): write `select(:id, :state)` where you need it.
+  `Article.select(:state).distinct.count` leaves out the rows without a state. After a `select` of several columns `distinct.count` raises: write `count(:all)`. `average` raises, since Rails does not look at `distinct` there:
   leave it out, or write `average_sql("DISTINCT views")`.
 - `update_all(hash)` casts and rounds as `save` stores, except that `""`
   binds NULL in a numeric, boolean, date or json column (where `save` would
@@ -830,7 +874,8 @@ Rails spelling works as written: `Article.where.not(body: nil)`,
 - `find_each`, `find_in_batches` and `in_batches` walk by id
   (`order: :desc` for the highest first, `start:` and `finish:` for a part) and
   hold to the relation's limit and offset. An order of the relation is
-  ignored, with a warning in the log. `in_batches` yields relations and, with
+  ignored, with a warning in the log. A row that a join finds twice counts
+  twice in `of:`, as in Rails. `in_batches` yields relations and, with
   no block, writes batch by batch:
   `Article.where(state: "old").in_batches(of: 500).delete_all`.
 - A record that `find_or_create_by`, `find_or_initialize_by`, `first_or_create`
@@ -1058,12 +1103,12 @@ Order.sum(Arel.sql("price * quantity"))
   Float, a BigDecimal for an [exact decimal](#exact-decimals), and for the last
   two a Time, a Date or a String. `minimum` and `maximum` of an enum are the
   stored value.
-- `sum` takes a column of numbers. Count a boolean's rows with
+- `sum` and `average` take a column of numbers. Count a boolean's rows with
   `where(featured: true).count`.
 - `sum`, `minimum` and `maximum` of a relation with a limit or an offset raise
   ([Forms that raise](#forms-that-raise)). `average` averages the rows of the
   window, where Rails looks at all of them.
-- `average` takes a column's name; SQL goes in `average_sql("price * quantity")`.
+- `average` takes a column's name (of a boolean, it is the share of true); SQL goes in `average_sql("price * quantity")`.
   Behind a `group` it takes `Arel.sql(...)` too, as the others do.
 - After `includes` of a `has_many` or `has_one`, `sum` and `average` raise, as `pluck` does:
   Rails joins the association then and counts a record once for each child. Use
@@ -1811,8 +1856,6 @@ What differs from Rails:
   changed in place is one (`post.meta["k"] = 2`), as in Rails.
 - `title_changed?(from:, to:)` and `attribute_will_change!` are not
   available.
-- An update rolled back (a raise inside `transaction`) keeps, in a model
-  without callbacks, the changes it had moved to the saved changes.
 - The id is tracked too, and a new record's is 0: a create's saved change
   of the id is `[0, 5]` (Rails: `[nil, 5]`). `update_columns` also forgets
   the saved change of the columns it writes.
@@ -2352,10 +2395,10 @@ Where it differs from Rails:
 - A `save` that fails validation runs no `after_rollback` (it wrote nothing).
 - Only a transaction opened with `transaction` runs them: a save between
   `c.begin!` and `c.commit!` runs none.
-- After a rollback, a record saved more than once in the transaction has
-  the changes of its last save pending, not all of them.
-- In a model without callbacks a rollback puts back the records it created or
-  destroyed too; one that it updated stays as the block left it.
+- After a rollback a record with a `lock_version` can be saved again. In Rails
+  that save raises `StaleObjectError`.
+- The same holds for `requires_new: true`: what was saved inside is pending
+  again, where Rails takes it for saved when the record was written before it too.
 - There are no callbacks on the transaction itself
   (`ActiveRecord.after_all_transactions_commit`).
 

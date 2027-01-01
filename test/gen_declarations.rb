@@ -281,9 +281,8 @@ test "a model file's model is the class named after it; another model with decla
   assert_equal "3: gen reads one model a file; move Tag to a file named after it in app/models", source_refusal(other)
   assert_equal "", source_refusal(other.sub("  scope :a, -> { limit(1) }\n", "  def a = 1\n"))
   root = declared_tree("app/models/admin/post.rb", "class Admin::Post < ApplicationRecord\n  has_many :comments\nend\n")
-  msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models") }
-  assert_equal "#{root}/app/models/admin/post.rb:1: gen reads the models of app/models/*.rb, not of its directories; " \
-               "move Admin::Post to app/models", msg
+  nested = Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models")
+  assert_equal [["Admin::Post"], ["comments"]], [nested.map { |i| i.class_name }, nested[0].associations.map { |a| a.name }]
 end
 
 test "Ruby that only looks like a model's macro passes" do

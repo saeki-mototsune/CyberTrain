@@ -7,5 +7,8 @@ ok   increment! and the counters move the lock on unchecked; update_columns leav
 ok   a model's own locking_column; a NULL lock refuses the save; no lock, no check
 ok   lock adds nothing to SQLite's SELECT; lock! re-reads and refuses pending changes
 ok   with_lock runs the block in a transaction with the record re-read
+ok   an update rolled back is pending again, without callbacks too, and the next save writes it
+ok   a rolled back savepoint undoes the saves in it alone
+ok   a touch and a counter rolled back give the lock back
 ok   touch_all moves the optimistic lock on, as Rails
-10 tests, 63 assertions, 0 failures
+13 tests, 81 assertions, 0 failures
