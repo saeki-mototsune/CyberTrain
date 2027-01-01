@@ -301,7 +301,7 @@ test "errors.inspect has the messages and not the record" do
   record = sheet
   assert_equal "#<ActiveModel::Errors []>", record.errors.inspect
   record.errors.add(:title, :blank)
-  assert_equal "#<ActiveModel::Errors [#<ActiveModel::Error attribute=title, message=can't be blank>]>",
+  assert_equal "#<ActiveModel::Errors [#<ActiveModel::Error attribute=title, type=blank, message=can't be blank>]>",
                record.errors.inspect
 end
 

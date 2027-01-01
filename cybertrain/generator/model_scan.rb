@@ -716,7 +716,7 @@ module Cybertrain
         names__callbacks no_names__callbacks note_lineage__callbacks callbacks_for table__callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
         has_and_belongs_to_many
-        add_validators__rule insert_each__rule validates_absence_of validates_acceptance_of validates_comparison_of
+        add_validators__rule add_own_rules__rule own_rule_below__rule? validates_absence_of validates_acceptance_of validates_comparison_of
         validates_confirmation_of validates_exclusion_of validates_format_of validates_inclusion_of
         validates_length_of validates_numericality_of validates_presence_of validates_size_of validates_uniqueness_of
         model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
@@ -966,7 +966,6 @@ module Cybertrain
         model_base = ""
         base = nil
         parts = ModelBases.none
-        rules = false
         rule_calls = RuleCall.none
         in_private = false
         lineno = 0
@@ -1040,14 +1039,17 @@ module Cybertrain
                               virtual_lines, validations, code)
             RuleScan.calls_on(call_parts(text, "validates", code), lineno).each { |c| rule_calls << c }
           elsif def_indent < 0 && validate_line?(line)
+            validates_calls += 1
             validate_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_with")
+            validates_calls += 1
             validates_with_on(file, line, lineno).each { |v| validations << v }
             RuleScan.listed_attributes(call_parts(line, "validates_with"), lineno).each { |c| rule_calls << c }
           elsif def_indent < 0 && macro_line?(line, "validates_associated")
+            validates_calls += 1
             validates_associated_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_each")
-            rules = true
+            validates_calls += 1
             head = line
             at = head.index(" do")
             at = head.index("{") if at.nil?
@@ -1071,6 +1073,7 @@ module Cybertrain
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
           elsif def_indent < 0 && SecurePasswordEmitter.line?(line)
+            validates_calls += 1
             secure_passwords << secure_password_on(file, line, lineno)
           elsif def_indent < 0 && nested_line?(line)
             nested_on(file, line, lineno).each { |n| nested << n }
@@ -1087,6 +1090,7 @@ module Cybertrain
             locking_column = locking_column_on(file, line, lineno)
             locking_line = lineno
           elsif def_indent < 0 && EnumScan.enum_line?(line)
+            validates_calls += 1
             enums << enum_on(file, line, lineno, enums, literals_of(file, source, concerns, concern_names, base))
           elsif def_indent < 0 && raw.match?(INCLUDE_LINE)
             names_text = ""
@@ -1181,7 +1185,7 @@ module Cybertrain
         info.assign_attribute_lines(attribute_lines)
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
-        rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
+        rules = validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
         info.declares_rules! if rules
         rule_calls.each { |c| info.add_rule_call(c) }
         info.assign_own_names(FormScan.names_of(file, source, class_line, false))

@@ -2362,7 +2362,7 @@ module Cybertrain
       # `validate` line must be a method the model has -- a `def` in its
       # file, or one gen or the framework writes -- or this raises
       # ModelScan::Error with the file and line, rather than the generated
-      # validation_condition? / run_custom_validations failing to compile.
+      # validation_condition? / run_own_rule__rule failing to compile.
       def self.check_validation_methods(model, info, plans, validated, infos)
         known = known_methods(info, validated)
         hidden = hidden_methods?(info)
@@ -2416,7 +2416,7 @@ module Cybertrain
             next if hidden || generated_method?(name, validated)
 
             raise ModelScan::Error, "#{info.place(v.line, v.name)}: #{what} names no method of #{model}: " \
-                                    "define it in #{written_in(info.place(v.line, v.name), info, infos)} (the generated run_custom_validations calls it)"
+                                    "define it in #{written_in(info.place(v.line, v.name), info, infos)} (the generated run_own_rule__rule calls it)"
           end
         end
         nil

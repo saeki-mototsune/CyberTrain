@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 68e6d27134d6186d8c677e88285c96e64e3fe3c36194293da8f57666e9272bb5
+source_sha256: fc3d53dac853a03953f8b987d6b9e5e8cdd686d1ae71bf1e0aa1b47df73128c0
 ---
 # Modèles et base de données
 
@@ -1525,8 +1525,8 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` prend des noms de méthodes, privées comprises, ou un bloc, et ses
-lignes s’exécutent après les règles `validates`, dans l’ordre. `if:` et `unless:`
+`validate` prend des noms de méthodes, privées comprises, ou un bloc. Chaque
+validation s’exécute là où se trouve sa ligne, `validates` comme `validate`. `if:` et `unless:`
 prennent un Symbol, une lambda ou un Array des deux. Un Symbol nomme une méthode
 du modèle, une colonne, une association ou un prédicat&nbsp;: `published?` pour une
 colonne booléenne, ou `title?` pour une autre, vrai quand le titre n’est pas vide.
@@ -1536,10 +1536,21 @@ validation le nomme, ou l’appelle dans un bloc ou une lambda. gen refuse un no
 `errors.add` prend le message, ou une clé du dictionnaire&nbsp;:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` dit que la
 valeur n’est pas valide, et `errors.add(:title, message: "is odd")` donne un
-message à vous. `%{value}` dans un `message:` est la valeur de l’attribut. Parmi
-les autres méthodes de Rails, `errors.details`, `messages`, `added?`,
-`of_kind?`, `where`, `include?`, `delete`, `size`, `full_messages_for` et
-`to_hash` n’existent pas.
+message à vous. `%{value}` dans un `message:` est la valeur de l’attribut.
+
+`errors.each` donne une erreur à la fois, avec ses `attribute`, `type`, `options`,
+`message` et `full_message`. Les autres méthodes de Rails sont là aussi&nbsp;:
+`details`, `messages`, `where`, `added?`, `of_kind?`, `delete`,
+`full_messages_for`, `import`, `merge!` et le reste&nbsp;:
+
+```ruby
+article.errors.each { |error| puts "#{error.attribute}: #{error.message}" }
+article.errors.added?(:title, :too_short, count: 8)
+article.errors.details   # => { title: [{ error: :too_short, count: 8 }] }
+```
+
+Un message garde la langue dans laquelle il a été ajouté&nbsp;; Rails le relit
+dans la langue du moment.
 
 ### Validateurs personnalisés
 
@@ -1587,16 +1598,10 @@ et `allow_nil:`, `allow_blank:` et `strict:` arrivent dans les options du
 validateur.
 
 `validates_each` prend `allow_nil:`, `allow_blank:`, `on:`, `if:` et
-`unless:` et s’exécute là où il est déclaré, parmi les règles `validates`.
+`unless:`.
 `validates_associated` ajoute «&nbsp;is
 invalid&nbsp;» à l’association quand l’un de ses enregistrements (chaque
 enregistrement d’un `has_many`) est invalide.
-
-L’ordre diffère de Rails, qui exécute toutes les validations dans l’ordre de
-déclaration&nbsp;: ici, les règles `validates` et les blocs `validates_each`
-passent d’abord, puis les méthodes `validate`, les classes `validates_with`,
-les clés de validateurs et les contrôles `validates_associated`, chaque
-groupe dans l’ordre de déclaration.
 
 ## Objets formulaire
 

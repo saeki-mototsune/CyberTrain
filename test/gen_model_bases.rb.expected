@@ -9,6 +9,7 @@ ok   a method of an abstract class that gen writes into the models is refused
 ok   so is one a line makes by name; one that hides nothing is not
 ok   a class method with the name of a scope above is refused: a relation would call the scope
 ok   validate with a name given again runs once, where the last line says; a block each time
+ok   a validates_with of an abstract class keeps its place, with the names of its classes
 ok   a second database is refused
 ok   an application's validator in an abstract class is refused, for the class is loaded before it
 ok   an include over several lines, in parentheses and from the top level
@@ -22,4 +23,4 @@ ok   class_methods with a method made some other way is refused
 ok   an included hook that opens the class and extends ClassMethods is taken apart
 ok   a hook that gen would lose a part of is refused
 ok   a line inside class << self gives the record no method
-24 tests, 106 assertions, 0 failures
+25 tests, 107 assertions, 0 failures

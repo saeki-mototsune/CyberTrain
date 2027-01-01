@@ -715,21 +715,26 @@ class Task < Cybertrain::Model
     false
   end
 
-  def run_custom_validations(context)
-    state__enum_validate
-    kind__enum_validate
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "enum state"
+      state__enum_validate
+    when "enum kind"
+      kind__enum_validate
+    else super
+    end
     nil
   end
   def state__enum_validate
     included = @state__invalid.nil?
     included = false if @state.nil? && included
-    errors.add(:state, I18n.error_message("task", :state, :inclusion)) unless included
+    errors.add(:state, :inclusion, { value: read_attribute(:state) }) unless included
     nil
   end
 
   def kind__enum_validate
     included = @kind__invalid.nil?
-    errors.add(:kind, I18n.error_message("task", :kind, :inclusion)) unless included
+    errors.add(:kind, :inclusion, { value: read_attribute(:kind) }) unless included
     nil
   end
 

@@ -389,10 +389,16 @@ class MbCard < ApplicationRecord
     end
   end
 
-  def run_custom_validations(context)
-    self.short_enough
-    self.counted
-    self.validate_l6__mb_checked
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "short_enough"
+      self.short_enough
+    when "counted"
+      self.counted
+    when "validate_l6__mb_checked"
+      self.validate_l6__mb_checked
+    else super
+    end
     nil
   end
 

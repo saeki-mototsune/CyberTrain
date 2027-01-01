@@ -1369,7 +1369,7 @@ end
 # file: unique_value_taken? (here a recorder answering from a list, not a
 # query: test/gen_models_compiles.rb runs the generated query),
 # validation_condition? (the `case` over the if:/unless: names) and
-# run_custom_validations (the `validate :method` calls).
+# run_own_rule__rule (the `validate :method` calls).
 
 UNIQUENESS_CALLS = Array.new(0) { "" }
 
@@ -1533,9 +1533,12 @@ class Thing < Cybertrain::Model
     end
   end
 
-  def run_custom_validations(context)
-    self.name_not_admin if validation_condition?(:strict?)
-    self.handle_not_root if context == :update
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "name_not_admin" then self.name_not_admin if validation_condition?(:strict?)
+    when "handle_not_root" then self.handle_not_root if context == :update
+    else super
+    end
     nil
   end
 end
@@ -1953,11 +1956,11 @@ test "Errors collects messages per attribute in insertion order" do
   assert_equal ["can't be blank", "is too short (minimum is 3 characters)"], errors[:title]
   assert_equal [], errors[:body]
   # Rails' humanize drops a trailing _id (phase 4b).
-  assert_equal ["Title can't be blank", "Title is too short (minimum is 3 characters)", "Post is invalid"],
+  assert_equal ["Title can't be blank", "Post is invalid", "Title is too short (minimum is 3 characters)"],
                errors.full_messages
   seen = []
-  errors.each { |attr, message| seen << "#{attr}: #{message}" }
-  assert_equal ["title: can't be blank", "title: is too short (minimum is 3 characters)", "post_id: is invalid"], seen
+  errors.each { |error| seen << "#{error.attribute}: #{error.message}" }
+  assert_equal ["title: can't be blank", "post_id: is invalid", "title: is too short (minimum is 3 characters)"], seen
   errors.clear
   assert errors.empty?
   assert_equal 0, errors.count
@@ -2781,7 +2784,7 @@ test "one validates line for two attributes, under if:" do
   assert_equal ["is invalid"], thing.errors[:slug]
 end
 
-test "run_custom_validations runs after the declared rules with the context" do
+test "a validate method runs in the place of its line, with the context" do
   thing = Thing.new(name: "admin", handle: "root")
   assert thing.valid?
   thing.strict = true
@@ -2791,6 +2794,11 @@ test "run_custom_validations runs after the declared rules with the context" do
   assert thing.save
   refute thing.valid?
   assert_equal ["Handle is root"], thing.errors.full_messages
+  thing = Thing.new(name: "admin", handle: "root", qty: 1000, tier: 9)
+  thing.strict = true
+  refute thing.valid?
+  assert_equal ["Qty must be less than 100", "Name is not allowed", "Tier is not included in the list"],
+               thing.errors.full_messages
 end
 
 test "an unknown option, a lambda condition and an on: that is no context name raise ArgumentError" do
@@ -2860,7 +2868,7 @@ test "model_concern_insert_at puts a concern's validates calls after the model's
   Thing.validates :age, presence: true
   Thing.model_concern_insert_done
   # One included below every call of the model.
-  Thing.model_concern_insert_at(23)
+  Thing.model_concern_insert_at(25)
   Thing.validates :level, presence: true
   Thing.model_concern_insert_done
   Thing.validates :ratio, presence: true

@@ -184,7 +184,7 @@ end
 test "except_on: of a validate line" do
   v = ModelForms.scan(["validate :a, on: :create, except_on: %i[x y]"]).custom_validations[0]
   assert_equal "create !x !y", v.on
-  src = Cybertrain::Gen::ModelsEmitter.emit_custom_validations([v])
+  src = Cybertrain::Gen::ModelsEmitter.emit_own_rules([v])
   assert_includes src, "    self.a if context == :create && context != :x && context != :y\n"
 end
 

@@ -174,7 +174,7 @@ module Cybertrain
           string: %w[string_method safe_string_method], safe: %w[safe_string_method],
           integer: %w[integer_method], float: %w[float_method], time: %w[time_method],
           array: %w[array_method array_block_method], hash: %w[hash_method hash_block_method],
-          errors: %w[errors_method], params: %w[params_method]
+          errors: %w[errors_method array_block_method], error: %w[record_error_method], params: %w[params_method]
         }.freeze
         # Those of other classes: file, class and method.
         OTHER_TABLES = {

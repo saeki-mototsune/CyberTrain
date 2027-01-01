@@ -905,12 +905,20 @@ class MrEvent < ApplicationRecord
     end
   end
 
-  def run_custom_validations(context)
-    MrUpperValidator.new({ attributes: [:code], allow_nil: true }).validate(self)
-    MrPrefixValidator.new({ prefix: "X" }).validate(self) if context == :archive
-    self.validate_l39__mr_event if (context == :create || context == :publish)
-    self.validate_l42__mr_event
-    self.open_day if context == :publish && self.titled? && self.open
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "rule mr_upper code"
+      MrUpperValidator.new({ attributes: [:code], allow_nil: true }).validate(self)
+    when "with MrPrefixValidator"
+      MrPrefixValidator.new({ prefix: "X" }).validate(self) if context == :archive
+    when "validate_l39__mr_event"
+      self.validate_l39__mr_event if (context == :create || context == :publish)
+    when "validate_l42__mr_event"
+      self.validate_l42__mr_event
+    when "open_day"
+      self.open_day if context == :publish && self.titled? && self.open
+    else super
+    end
     nil
   end
 
@@ -1158,10 +1166,16 @@ class MrParty < MrEvent
     end
   end
 
-  def run_custom_validations(context)
-    super
-    MrUpperValidator.new({ attributes: [:kind] }).validate(self) if !self.titled?
-    self.guests
+  def run_own_rule__rule(owner, key, context)
+    return super unless owner == "MrParty"
+
+    case key
+    when "rule mr_upper kind"
+      MrUpperValidator.new({ attributes: [:kind] }).validate(self) if !self.titled?
+    when "guests"
+      self.guests
+    else super
+    end
     nil
   end
 

@@ -113,7 +113,7 @@ module Cybertrain
         # Those only the STI subclasses define are in their tables.
         conditions = validated.condition_methods - validated.callback_source.source_deferred_conditions
         rules = emit_validations(model, table, conditions, validated.custom_validations, encrypted,
-                                 enums, plans, SecurePasswordEmitter.validation_lines(validated.secure_passwords))
+                                 enums, plans, validated.secure_passwords)
         unless validated.attribute_aliases.empty?
           head = "    rel = #{model}Relation.new(\"#{table.name}\")\n"
           rules = rules.sub(head, "#{head}    attr = rel.column_name__alias(attr.to_s).to_sym\n")
@@ -326,8 +326,7 @@ module Cybertrain
         src << AttributesEmitter.alias_methods(name, table, validated.enums, sub.sti_lines, sub.sti_lines_above,
                                                dirty_taken_names(table, validated.plans), validated.number_attributes)
         src << emit_sti_conditions(sub)
-        src << emit_custom_validations(sub.sti_validations, Array.new(0) { "" }, validated.plans,
-                                       Array.new(0) { "" }, true)
+        src << emit_own_rules(sub.sti_validations, Array.new(0) { "" }, validated.plans, SecurePasswordInfo.none, name)
         src << RuleEmitter.methods(sub.sti_rule_calls)
         src << ValidatedRead.methods(sub.sti_validated_reads, validated, sub.sti_callbacks.source_methods)
         src << sub.sti_shown
@@ -385,18 +384,18 @@ module Cybertrain
       # The validation hooks Cybertrain::Model stubs (docs/design.md D48):
       # unique_value_taken? for every model, then validation_condition? (a
       # `case` over the if: / unless: names of the model file's `validates`
-      # lines) and run_custom_validations (its `validate` lines) when the
+      # lines) and run_own_rule__rule (its `validate` lines) when the
       # file has any. Each name is a method the model has
       # (ModelValidation.check_validation_methods).
       def self.emit_validations(model, table, names, validations, encrypted, enums = ModelInfo.no_enums,
-                                plans = ModelValidation.no_plans, passwords = Array.new(0) { "" })
+                                plans = ModelValidation.no_plans, passwords = SecurePasswordInfo.none)
         src = +"\n"
         src << emit_unique_value_taken(model, table, encrypted)
         src << emit_validation_condition(names, "app/models/#{file_name(table)}")
         validated = Array.new(0) { "" }
         enums.each { |e| validated << e.enum_attr if e.enum_validate }
-        src << emit_custom_validations(validations, validated, plans, passwords)
-        enums.each { |e| src << EnumEmitter.enum_validation_method(model, e) if e.enum_validate }
+        src << emit_own_rules(validations, validated, plans, passwords)
+        enums.each { |e| src << EnumEmitter.enum_validation_method(e) if e.enum_validate }
         src
       end
 
@@ -475,52 +474,87 @@ module Cybertrain
         src
       end
 
-      # `run_custom_validations(context)`: each `validate` method in source
-      # order, called when its on: matches `context` and its if: / unless:
-      # methods allow it. "" without any: the stub stays. An enum's
-      # `validate:` (`enums`: the attributes) runs first, as Rails declares
-      # its inclusion validation at the `enum` line.
-      # A has_secure_password's own (`passwords`) come next.
-      def self.emit_custom_validations(validations, enums = Array.new(0) { "" }, plans = ModelValidation.no_plans,
-                                       passwords = Array.new(0) { "" }, inherited = false)
-        return "" if validations.empty? && enums.empty? && passwords.empty?
+      # `run_own_rule__rule(owner, key, context)`: a `when` for each rule of
+      # the application's, by the key its line has at run time
+      # (Validated.validate and the others), with the calls behind their on:,
+      # if: and unless:. "" without any: the stub stays. `enums` are the
+      # attributes of the enums with `validate:`, `passwords` the
+      # has_secure_password calls by their names. `owner`: the class, for one
+      # whose superclass has rules of its own (an STI subclass, a form object
+      # under another).
+      def self.emit_own_rules(validations, enums = Array.new(0) { "" }, plans = ModelValidation.no_plans,
+                              passwords = SecurePasswordInfo.none, owner = "")
+        keys = Array.new(0) { "" }
+        bodies = Array.new(0) { "" }
+        enums.each do |name|
+          keys << "enum #{name}"
+          bodies << "      #{name}__enum_validate\n"
+        end
+        passwords.each do |info|
+          next unless info.secure_validations
+
+          keys << "password #{info.secure_name}"
+          bodies << "      #{SecurePasswordEmitter.validation_line(info)}\n"
+        end
+        validations.each do |v|
+          key = own_rule_key(v)
+          at = keys.index(key)
+          if at.nil?
+            keys << key
+            bodies << own_rule_call(v, plans)
+          else
+            bodies[at] = bodies[at] + own_rule_call(v, plans)
+          end
+        end
+        return "" if keys.empty?
 
         src = +"\n"
-        src << "  def run_custom_validations(context)\n"
-        src << "    super\n" if inherited
-        enums.each { |name| src << "    #{name}__enum_validate\n" }
-        passwords.each { |call| src << "    #{call}\n" }
-        validations.each do |v|
-          call = custom_validation_call(v, plans)
-          checks = Array.new(0) { "" }
-          if v.on != ""
-            only = v.on.split(" ").reject { |name| name.start_with?("!") }
-            contexts = only.map { |name| "context == :#{name}" }
-            checks << (contexts.size == 1 ? contexts[0] : "(#{contexts.join(" || ")})") unless contexts.empty?
-            (v.on.split(" ") - only).each { |name| checks << "context != :#{name.delete_prefix("!")}" }
-          end
-          v.condition_if.split(" ").each { |name| checks << "self.#{name}" }
-          v.condition_unless.split(" ").each { |name| checks << "!self.#{name}" }
-          if v.kind == :associated && !checks.empty?
-            src << "    if #{checks.join(" && ")}\n"
-            src << "      #{call}\n"
-            src << "    end\n"
-            next
-          end
-          src << "    #{call}"
-          src << " if " << checks.join(" && ") unless checks.empty?
-          src << "\n"
-        end
+        src << "  def run_own_rule__rule(owner, key, context)\n"
+        src << "    return super unless owner == \"#{owner}\"\n\n" unless owner == ""
+        src << "    case key\n"
+        keys.each_with_index { |key, k| src << "    when \"#{key}\"\n" << bodies[k] }
+        src << "    else super\n"
+        src << "    end\n"
         src << "    nil\n"
         src << "  end\n"
         src
       end
 
-      # The statement run_custom_validations runs for one entry: the
+      # What the line of v puts among the rules at run time.
+      def self.own_rule_key(v)
+        case v.kind
+        when :with then "with #{v.name.split("::").last}"
+        when :associated then "associated #{v.name}"
+        when :rule
+          attrs = v.options[/\Aattributes: \[([^\]]*)\]/, 1].to_s.split(",").map { |a| a.strip.delete_prefix(":") }
+          "rule #{rule_option(v.name)} #{attrs.join(",")}"
+        else v.name
+        end
+      end
+
+      # The statement of a rule, with the conditions of its line.
+      def self.own_rule_call(v, plans)
+        checks = Array.new(0) { "" }
+        if v.on != ""
+          only = v.on.split(" ").reject { |name| name.start_with?("!") }
+          contexts = only.map { |name| "context == :#{name}" }
+          checks << (contexts.size == 1 ? contexts[0] : "(#{contexts.join(" || ")})") unless contexts.empty?
+          (v.on.split(" ") - only).each { |name| checks << "context != :#{name.delete_prefix("!")}" }
+        end
+        v.condition_if.split(" ").each { |name| checks << "self.#{name}" }
+        v.condition_unless.split(" ").each { |name| checks << "!self.#{name}" }
+        call = own_rule_statement(v, plans)
+        return "      #{call}\n" if checks.empty?
+        return "      #{call} if #{checks.join(" && ")}\n" unless v.kind == :associated
+
+        "      if #{checks.join(" && ")}\n        #{call}\n      end\n"
+      end
+
+      # The statement of one entry: the
       # `validate` method; a validator class built with the line's options
       # (D145: Spinel cannot look a class up by name, so gen names it);
       # for validates_associated, the association's records' valid?.
-      def self.custom_validation_call(v, plans)
+      def self.own_rule_statement(v, plans)
         case v.kind
         when :with, :rule then "#{v.name}.new({#{v.options == "" ? "" : " #{v.options} "}}).validate(self)"
         when :associated
@@ -545,20 +579,26 @@ module Cybertrain
         validations.each do |v|
           next unless v.kind == :rule
 
-          base = v.name.delete_suffix("Validator")
-          key = +""
-          i = 0
-          while i < base.size
-            ch = base[i, 1]
-            key << "_" if i > 0 && ch >= "A" && ch <= "Z"
-            key << ch.downcase
-            i += 1
-          end
+          key = rule_option(v.name)
           keys << key unless keys.include?(key)
         end
         return "" if keys.empty?
 
         "  custom_validation_keys #{keys.map { |k| ":#{k}" }.join(", ")}\n"
+      end
+
+      # `email` of EmailValidator.
+      def self.rule_option(name)
+        base = name.delete_suffix("Validator")
+        key = +""
+        i = 0
+        while i < base.size
+          ch = base[i, 1]
+          key << "_" if i > 0 && ch >= "A" && ch <= "Z"
+          key << ch.downcase
+          i += 1
+        end
+        key
       end
 
       # The `when` keys of read_attribute / write_attribute for a column: its

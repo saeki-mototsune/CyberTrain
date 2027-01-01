@@ -427,10 +427,16 @@ class MdEntry < Cybertrain::Model
     end
   end
 
-  def run_custom_validations(context)
-    self.validate_l7__md_stamped
-    self.validate_l10__md_entry
-    self.validate_l11__md_entry if self.counted? && self.validate_if_l11__md_entry
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "validate_l7__md_stamped"
+      self.validate_l7__md_stamped
+    when "validate_l10__md_entry"
+      self.validate_l10__md_entry
+    when "validate_l11__md_entry"
+      self.validate_l11__md_entry if self.counted? && self.validate_if_l11__md_entry
+    else super
+    end
     nil
   end
 
