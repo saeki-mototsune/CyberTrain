@@ -1618,9 +1618,9 @@ test "model_class_name singularizes and camelizes the table name" do
 end
 
 test "file_name is the singular table name" do
-  assert_equal "post.rb", Cybertrain::Gen::ModelsEmitter.file_name("posts")
-  assert_equal "blog_post.rb", Cybertrain::Gen::ModelsEmitter.file_name("blog_posts")
-  assert_equal "person.rb", Cybertrain::Gen::ModelsEmitter.file_name("people")
+  { "posts" => "post.rb", "blog_posts" => "blog_post.rb", "people" => "person.rb" }.each do |table, file|
+    assert_equal file, Cybertrain::Gen::ModelsEmitter.file_name(Cybertrain::Schema::Table.new(table))
+  end
 end
 
 # ---- the exact shape of test/model.rb -------------------------------------

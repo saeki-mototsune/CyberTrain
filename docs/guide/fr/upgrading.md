@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: d0a9423b796857c81a2cd377a8c8d7190ae34890972a624ee7638707148b4fc2
+source_sha256: 10105ebfa1c70747e27a5c288f653a0286f94cd4ff71a6a2304010b4707f7924
 ---
 # Mise à jour
 
@@ -675,6 +675,12 @@ Attributs et concerns&nbsp;:
 - **Ce que le bloc `included` d’un concern dit des attributs atteint le modèle**&nbsp;: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, les pièces jointes, `has_rich_text`, `accepts_nested_attributes_for` et `self.locking_column =`. gen les ignorait sans rien dire&nbsp;: cherchez donc les lignes de ce genre qui ne faisaient rien.
 - **Une méthode de classe du modèle l’emporte sur celle d’un concern qui a le même nom**, comme en Ruby. Celle du concern la remplaçait.
 - `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
+
+Noms et tables&nbsp;:
+
+<!-- list: points -->
+- Les modèles peuvent se trouver dans des modules et lire une table d’un autre nom ([Modèles dans des modules et noms de tables](models.md#models-in-modules-and-table-names)).
+- **gen lit les fixtures dans les répertoires de `test/fixtures`**, qu’il ignorait, et refuse un fichier qui n’y mène à aucune table.
 
 ### Depuis 0.6.1&nbsp;: les arguments des jobs
 

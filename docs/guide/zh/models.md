@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 8a0ca3a503e746984db7f2a928f70f58a5f910270147c24e3a766acbff3aea72
+source_sha256: b2e75fedef4c3085bbed25153ffd61bf4e48461b0a8a5df2020ea32c84a2d20b
 ---
 # 模型与数据库
 
@@ -62,6 +62,37 @@ gen 把声明当作文本读取（[生成器读取什么](how-it-works.md#what-t
 - 在抽象类中，与 gen 写进各模型的方法同名的方法（`def title`），以及按键书写的[自定义校验器](#custom-validators)：后者请用 `validates_with`。
 
 concern 的 `class_methods` 有两点与 Rails 不同：其中 `private` 之下的方法可以从外部调用；模型类方法中的 `super` 到不了 concern 的方法。
+
+### 模块中的模型与表名
+
+与 Rails 一样，模型可以放在模块或另一个模型中，也可以读取其他名字的表：
+
+```ruby
+# app/models/account/import.rb: 表为 account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: 表为 feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- 模型中的类，其表名前带有该模型的名字（`account_imports`）。模块中的类则没有（`sources`），除非模块有 `table_name_prefix`。
+- 关联先在自己的模型中查找类：`Account` 中的 `has_many :imports` 是 `Account::Import`。要用外面的那个，请写 `class_name: "::Import"`。
+- 多态类型是完整的名字（`"Account::Import"`）。表单、路由和 DOM id 用 `account_import`，局部视图用 `account/imports/_import`，词典用 `account/import`。
+- 没有类读取的表，其模型以表名命名（`audit_lines`：`AuditLine`）。
+- gen 在程序运行之前就需要这些名字，因此会拒绝没有直接写成字符串或符号的 `table_name` 和 `table_name_prefix`，以及 `table_name_suffix`。它也拒绝一个表有两个模型，以及模型中的抽象类：请把抽象类放进模块。
 
 ## 迁移
 

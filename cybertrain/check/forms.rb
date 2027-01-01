@@ -78,13 +78,16 @@ module Cybertrain
         named = keyword(node, "scope")
         scope = if named then literal(named)
                 elsif parts.empty? then ""
-                elsif model then Inflector.underscore(model)
+                elsif model then key_of(model)
                 end
         form = Form.new(key, node, scope, model, targets(node, parts, key), [], @outside ? "an input outside it" : nil)
         form.partial ||= "its scope is not known" if scope.nil?
         Reader.new(self, @app, form, model).read(params, body)
         form
       end
+
+      # "account_import" of Account::Import, as params and routes name it.
+      def key_of(model) = Inflector.underscore(model).tr("/", "_")
 
       # The class of a record, nil when it may be another. A page that shows
       # the form has one.
@@ -142,7 +145,7 @@ module Cybertrain
 
       # form_record_url: a new record's collection, a saved one's own path.
       def to_record(parts, key)
-        names = parts.map { |part| literal(part) || model_of(part, key)&.then { |name| Inflector.underscore(name) } }
+        names = parts.map { |part| literal(part) || model_of(part, key)&.then { |name| key_of(name) } }
         return [] if names.empty? || names.include?(nil) || @app.routes.resolve_keys.any?
 
         *outer, last = names

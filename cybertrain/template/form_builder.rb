@@ -440,7 +440,7 @@ module Cybertrain
     # The name that a record's fields stand under. This and the two methods
     # `__form` are a form object's in cybertrain/form_object/templates.rb.
     # @api private
-    def self.param_key(_model, key) = key
+    def self.param_key(_model, key) = Html.dom_key(key)
 
     # @api private
     def self.other_record__form(given)

@@ -181,7 +181,6 @@ module Cybertrain
           when Prism::ConstantReadNode, Prism::ConstantPathNode
             constant(node)
             return
-          when Prism::StringNode then class_name(node)
           end
           node&.compact_child_nodes&.each { |child| walk(child, scope, locals) }
         end
@@ -740,13 +739,6 @@ module Cybertrain
         end
 
         # --- constants
-
-        # `where(type: "Rooms::Open")`: the class gets another name, and the
-        # String has to follow.
-        def class_name(node)
-          @nested ||= @index.models.select { |entry| entry.kind == :sti && entry.name.include?("::") }.map(&:name)
-          hit("models.sti", @path, node) if @nested.include?(node.unescaped)
-        end
 
         def constant(node)
           return if @queries_only
