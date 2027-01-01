@@ -11,8 +11,6 @@ module Cybertrain
         realtime = "docs/guide/realtime.md"
         helpers = "cybertrain/template/helpers.rb"
         builder = "cybertrain/template/form_builder.rb"
-        parser = "cybertrain/template/parser.rb"
-        interpreter = "cybertrain/template/interpreter.rb"
 
         # --- what a tag may hold ---------------------------------------------
 

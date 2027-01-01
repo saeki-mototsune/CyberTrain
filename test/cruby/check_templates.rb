@@ -536,6 +536,8 @@ test "a local of the caller's that a partial is not given: an error, and the edi
   app = show("#{loop.call('render "comments/row"')}<%= render \"comments/row\" %>", files)
   assert_equal [[told], ["pass it: item: item"], []],
                [app.findings, one(app).fixes.map(&:description), one(app).fixes.flat_map(&:edits)]
+  app = show(loop.call('render({ partial: "comments/row" })'), files)
+  assert_equal [[told], []], [app.findings, one(app).fixes.flat_map(&:edits)]
   # A block that is over: the caller has none there.
   app = show('<% @article.comments.to_a.each do |item| %><% end %><%= render "comments/row" %>', files)
   assert_equal ["#{row}:1 error template-unknown-helper: \"item\" is no local here and no helper"], app.findings

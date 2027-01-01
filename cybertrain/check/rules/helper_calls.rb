@@ -153,7 +153,8 @@ module Cybertrain
           # The edit that makes a render pass its local or instance variable of
           # the name; nil where the text does not show one.
           def passing(site, name)
-            return nil if site.ruby? || site.name.nil?
+            # `render({ partial: "x" })`
+            return nil if site.ruby? || site.name.nil? || site.node.args.first.is_a?(Template::HashLit)
 
             value = if caller_local?(site, name) then name
                     elsif @sites.variable?(site.from, name) then "@#{name}"
