@@ -1,6 +1,9 @@
 ok   an element with no content, a void element
-ok   attributes: nil and false drop, true is bare, Arrays join, data and aria nest
-ok   attribute values are always escaped, SafeStrings too
+ok   attributes: nil drops, a boolean one has its name as its value, Arrays join, data and aria nest
+ok   what Rails writes for every kind of value
+ok   data: writes JSON for lists and Hashes, aria: words
+ok   the attributes a helper reads itself are left out, and its class is added
+ok   attribute values are escaped once: a SafeString keeps its entities and cannot close its quotes
 ok   content is escaped; a SafeString content and a block's SafeString are not
 ok   element and attribute names are checked
 ok   safe_join escapes what is not safe
@@ -8,4 +11,4 @@ ok   class_names
 ok   dom_id
 ok   the tag builder prints as nothing
 ok   class Hashes and Arrays go through class_names; other Hashes are refused
-10 tests, 56 assertions, 0 failures
+13 tests, 75 assertions, 0 failures

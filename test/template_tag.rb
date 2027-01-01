@@ -47,7 +47,7 @@ end
 test "content, attributes, void and custom elements" do
   env = tag_env
   assert_equal "<span class=\"x\">t</span>", render_tag("<%= tag.span \"t\", class: \"x\" %>", env)
-  assert_equal "<input type=\"text\" name=\"q\" disabled>", render_tag("<%= tag.input type: \"text\", name: \"q\", disabled: true, hidden: false %>", env)
+  assert_equal "<input type=\"text\" name=\"q\" disabled=\"disabled\">", render_tag("<%= tag.input type: \"text\", name: \"q\", disabled: true, hidden: false %>", env)
   assert_equal "<path d=\"M0 0\"></path>", render_tag("<%= tag.path d: \"M0 0\" %>", env)
   assert_equal "<br>", render_tag("<%= tag.br %>", env)
   assert_equal "<my-widget data-turbo-frame=\"f\"></my-widget>", render_tag("<%= tag.my_widget data: { turbo_frame: \"f\" } %>", env)
@@ -60,9 +60,9 @@ test "class takes class_names values; other Hash values are refused" do
   env = tag_env
   assert_equal "<i class=\"a c\"></i>", render_tag("<%= tag.i(class: { a: true, b: false, c: 1 }) %>", env)
   assert_equal "<i class=\"x y\"></i>", render_tag("<%= tag.i(class: [\"x\", { y: true }]) %>", env)
-  assert_equal "<i data-ids=\"1 2\"></i>", render_tag("<%= tag.i(data: { ids: [1, 2] }) %>", env)
+  assert_equal "<i data-ids=\"[1,2]\"></i>", render_tag("<%= tag.i(data: { ids: [1, 2] }) %>", env)
   assert_equal "items/tag:1: attribute 'title' cannot be a Hash", tag_runtime_error("<%= tag.i(title: { a: 1 }) %>")
-  assert_equal "items/tag:1: attribute 'data-x' cannot be a Hash", tag_runtime_error("<%= tag.i(data: { x: { a: 1 } }) %>")
+  assert_equal "<i data-x=\"{&quot;a&quot;:1}\"></i>", render_tag("<%= tag.i(data: { x: { a: 1 } }) %>", env)
   assert_equal "", render_tag("<%= tag %>", env)
 end
 
@@ -84,6 +84,11 @@ test "content_tag" do
   assert_equal "<p class=\"n\">&lt;i&gt;</p>", render_tag("<%= content_tag \"p\", \"<i>\", class: \"n\" %>", env)
   assert_equal "<p>hi &lt;Ann&gt;</p>", render_tag("<%= content_tag :p do %>hi <%= name %><% end %>", env)
   assert_equal "<hr>", render_tag("<%= content_tag(:hr) %>", env)
+  # Options in braces are its options; beside keywords they are one argument too many, as in Ruby.
+  assert_equal "<p class=\"n\">x</p>", render_tag("<%= content_tag :p, \"x\", { class: \"n\" } %>", env)
+  assert_equal "<p class=\"n\">y</p>", render_tag("<%= content_tag :p, { \"class\" => \"n\" } do %>y<% end %>", env)
+  assert_equal "items/tag:1: content_tag takes a name and at most one content argument",
+               tag_runtime_error("<%= content_tag :p, \"x\", { class: \"n\" }, id: \"i\" %>")
 end
 
 test "safe_join, class_names, dom_id" do

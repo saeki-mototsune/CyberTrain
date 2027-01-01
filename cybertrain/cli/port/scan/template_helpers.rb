@@ -65,14 +65,14 @@ module Cybertrain
           record_route fields_for_helper link_to_condition sanitize_helper simple_format_helper highlight_helper
           excerpt_helper word_wrap_helper mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper constant
           current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call call_object_method
-          component_pop component_push content data_attrs turbo_head flash_messages form_action form_record
+          component_pop component_push content turbo_head flash_messages form_action form_record
           helper_arity!
           helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
           link_to_path lower_text model_key model_key__routes nested_url keyset_page_method keyset_pager_html
           outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper
           render_given render_helper render_keywords
-          request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
+          request_bound! request_query_string route route_key_of session_csrf_token streams_helper
           string_url text_arg time_arg to_html yield loop form_record_url partial_html render_collection render_records
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render

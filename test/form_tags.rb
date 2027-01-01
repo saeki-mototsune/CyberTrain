@@ -102,7 +102,7 @@ test "label_tag, text_field_tag, hidden_field_tag and submit_tag" do
                render_inline("<%= text_field_tag :term, '\"a\"', id: 'search', required: true %>")
   assert_equal "<input type=\"hidden\" name=\"t\" id=\"t\" value=\"1\" autocomplete=\"off\">", render_inline("<%= hidden_field_tag(:t, '1') %>")
   assert_equal "<input type=\"submit\" name=\"commit\" value=\"Save changes\">", render_inline("<%= submit_tag %>")
-  assert_equal "<input type=\"submit\" name=\"commit\" value=\"Go &lt;\" data-turbo-submits-with=\"Going\" class=\"b\">",
+  assert_equal "<input type=\"submit\" name=\"commit\" value=\"Go &lt;\" class=\"b\" data-turbo-submits-with=\"Going\">",
                render_inline("<%= submit_tag 'Go <', class: 'b', data: { turbo_submits_with: 'Going' } %>")
 end
 
@@ -154,7 +154,7 @@ end
 # and the option helpers test those classes with no Time arm before them.
 test "a Time takes no Array or Hash arm in attributes, class names, safe_join and options" do
   stamp = "2026-09-25 14:30:05 UTC"
-  assert_equal "<p class=\"#{stamp}\" title=\"#{stamp}\" data-at=\"#{stamp}\">x</p>",
+  assert_equal "<p class=\"#{stamp}\" title=\"#{stamp}\" data-at=\"&quot;2026-09-25T14:30:05.000Z&quot;\">x</p>",
                render_time("<%= tag.p 'x', class: t, title: t, data: { at: t } %>")
   assert_equal "<p class=\"a #{stamp}\" title=\"b c\">x</p>", render_time("<%= tag.p 'x', class: ['a', t], title: ['b', 'c'] %>")
   assert_equal "#{stamp} a b", render_time("<%= class_names(t, 'a', ['b', t]) %>")
@@ -170,7 +170,7 @@ test "a Time takes no Array or Hash arm in attributes, class names, safe_join an
                render_time("<%= options_for_select([['G', ['a', 'b']], ['H', t]]) %>")
   msg = assert_raises("RuntimeError") { render_time("<%= options_from_collection_for_select(t, :id, :name) %>") }
   assert_equal "search/index:1: options_from_collection_for_select expects an Array of records, got #{stamp}", msg
-  assert_equal "<input type=\"text\" name=\"a\" id=\"a\" value=\"#{stamp}\" data-at=\"#{stamp}\" title=\"#{stamp}\">",
+  assert_equal "<input type=\"text\" name=\"a\" id=\"a\" value=\"#{stamp}\" data-at=\"&quot;2026-09-25T14:30:05.000Z&quot;\" title=\"#{stamp}\">",
                render_time("<%= text_field_tag 'a', t, data: { at: t }, title: t %>")
 end
 

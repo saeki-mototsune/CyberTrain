@@ -1,0 +1,8 @@
+<%= tag.p "x", class: [] %>
+<%= tag.p "x", class: nil %>
+<%= tag.p "x", class: "" %>
+<%= tag.p "x", class: {} %>
+<%= tag.p "x", class: ["a", "a", nil, "", " ", "b  c", ["d", { e: yes, "f g" => 1, h: no, i: nil }], 1, :j, no] %>
+<%= tag.p "x", class: { "a<": yes, b: no, "" => yes } %>
+<%= tag.p "x", class: no %>
+<%= tag.p "x", class: :a, id: "b" %>

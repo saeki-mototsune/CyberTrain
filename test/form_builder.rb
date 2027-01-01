@@ -364,7 +364,7 @@ test "select escapes text and values once, compares values as strings, takes htm
                field(article("x"), "f.select :status, [1, 2], selected: '2'")
   assert_equal "<select name=\"article[id]\" id=\"article_id\"><option selected=\"selected\" value=\"3\">three</option></select>",
                field(article(nil), "f.select :id, [['three', '3']]")
-  assert_equal "<select name=\"article[status]\" id=\"article_status\" data-role=\"s&lt;\" class=\"pick\"><option value=\"d\">d</option></select>",
+  assert_equal "<select name=\"article[status]\" id=\"article_status\" class=\"pick\" data-role=\"s&lt;\"><option value=\"d\">d</option></select>",
                field(article(nil), "f.select :status, ['d'], class: 'pick', data: { role: 's<' }")
   a = article(nil)
   a.errors.add(:status, "is invalid")

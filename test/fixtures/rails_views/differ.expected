@@ -19,13 +19,6 @@ Cybertrain::Template::UnknownCall: hash_keys/group_by.html.erb:2: undefined meth
 Cybertrain::Template::RuntimeError: layouts/layout/content_for_with_a_fallback.html.erb:1: wrong number of arguments for 'content_for'
 === local_assigns/keys_in_a_collection
 [:keys, :keys_counter] true␠
-=== options/booleans_and_nils
-<input type="checkbox" checked>
-<p hidden title="" data-x="1">x</p>
-=== options/content_tag_with_a_hash
-Cybertrain::Template::RuntimeError: options/content_tag_with_a_hash.html.erb:1: content_tag takes a name and at most one content argument
-=== options/data_with_lists
-Cybertrain::Template::RuntimeError: options/data_with_lists.html.erb:1: attribute 'data-map' cannot be a Hash
 === options/options_as_a_hash
 the qui... the quick brown fox
 === output/safe_join_of_nested_lists

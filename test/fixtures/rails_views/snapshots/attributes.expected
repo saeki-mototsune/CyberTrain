@@ -1,0 +1,46 @@
+=== attributes/aria
+<p>x</p>
+<p aria="x">x</p>
+<p aria-label="a &amp; b" aria-current-page="page" aria-level="2" aria-hidden="false" aria-busy="true" aria-empty="">x</p>
+<p aria-labelledby="a b c d" aria-describedby="e">x</p>
+=== attributes/booleans
+<input type="checkbox" checked="checked" readonly="readonly">
+<p hidden="hidden" inert="inert" itemscope="itemscope">x</p>
+<p title="true" draggable="false" contenteditable="true" tabindex="0">x</p>
+<p>x</p>
+=== attributes/classes
+<p class="">x</p>
+<p>x</p>
+<p class="">x</p>
+<p class="">x</p>
+<p class="a a b  c d e f g 1 j">x</p>
+<p class="a&lt;">x</p>
+<p class="false">x</p>
+<p class="a" id="b">x</p>
+=== attributes/data
+<p>x</p>
+<p data="x">x</p>
+<p>x</p>
+<p data-a="s" data-b-c="sym" data-d-e="1" data-f="1.5" data-g="true" data-h="false" data-j="">x</p>
+<p data-ids="[1,2]" data-none="[]" data-text="[&quot;a b&quot;,&quot;\u003c\u0026\u003e&quot;,&quot;&#39;&quot;,&quot;\&quot;&quot;,null,&quot;s&quot;,true]" data-@x="1">x</p>
+<p data-map="{&quot;a_b&quot;:{&quot;c&quot;:[1]}}" data-empty="{}" data-span="&quot;1..5&quot;" data-at="&quot;2026-01-02T03:04:05.000Z&quot;" data-list="[&quot;2026-01-02T03:04:05.000Z&quot;]">x</p>
+<p data-disabled="true" data-class="[&quot;a&quot;]" data-x="1 2" data_y="1">x</p>
+=== attributes/helpers
+<p class="a b" data-ids="[1]" hidden="hidden" title="false">x</p>
+<p>x</p>
+<p class="a" id="b">y</p>
+<p class="c" data-a-b="1">x</p>c
+<input type="text" name="q" id="q" class="a" disabled="disabled" aria-label="x" />
+<input type="text" name="q" id="q" value="v" data-ids="[1,&quot;a&quot;]" title="false" />
+<label class="a" for="q">Q</label>
+<select name="q" id="q" class="a" required="required"><option>1</option></select>
+<input type="checkbox" name="q" id="q" value="1" class="a" tabindex="0" checked="checked" />
+=== attributes/safe_values
+<p title="&amp; <b> &quot;q&quot;" rel="&lt; &amp;lt;">x</p>
+<p class="&lt; &amp;lt;" id="&quot;">x</p>
+<p data-a="&amp; &quot;q&quot;" data-b="[&quot;\u0026amp; \u003cb\u003e&quot;]" aria-label="&lt;&quot;" aria-a="&lt; &lt;">x</p>
+=== attributes/values
+<p title="a &amp; &lt;b&gt; &quot;c&quot; &#39;d&#39;" id="sym" lang="1" size="1.5" about="">x</p>
+<p title="2026-01-02 03:04:05 UTC" pattern="a&quot;b&lt;\d+">x</p>
+<p rel="a  &lt; b c 1" style="color: red" dir="">x</p>
+<p @click="go()" x-on:click.prevent="a" a_b="1" xml:lang="en">x</p>

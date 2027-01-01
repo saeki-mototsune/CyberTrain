@@ -14,6 +14,12 @@ require "cybertrain/zoned_time"
 require "cybertrain/generator/inflector"
 
 module Cybertrain
+  # Reopened: a value of `data:` with records, times or relations in it.
+  module Html
+    # @api private
+    def self.data_json__view(value) = RenderJson.json_text(value, nil)
+  end
+
   # The options `render json:` hands to as_json.
   # @api private
   class JsonOptions

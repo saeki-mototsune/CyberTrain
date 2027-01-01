@@ -1,0 +1,9 @@
+<%= content_tag :p, "x", { class: ["a", "b"], data: { ids: [1] }, hidden: yes, title: no } %>
+<%= content_tag :p, "x", nil %>
+<%= content_tag :p, { class: "a", "id" => "b" } do %>y<% end %>
+<% given = { class: "c", data: { a_b: 1 } } %><%= content_tag :p, "x", given %><%= given[:class] %>
+<%= text_field_tag "q", nil, { class: ["a", nil], disabled: yes, autofocus: no, aria: { label: "x" } } %>
+<%= text_field_tag "q", "v", data: { ids: [1, "a"] }, title: no %>
+<%= label_tag "q", "Q", { class: { a: yes } } %>
+<%= select_tag "q", raw("<option>1</option>"), { class: "a", required: yes } %>
+<%= check_box_tag "q", "1", yes, { class: "a", tabindex: 0 } %>

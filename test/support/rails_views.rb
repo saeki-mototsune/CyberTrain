@@ -68,6 +68,63 @@ module RailsViews
     text.gsub("\r", "␍").gsub(" \n", "␠\n")
   end
 
+  # A page with what has no meaning in HTML taken out, which is how two pages
+  # are compared: the order of a tag's attributes (they are sorted by name,
+  # the white space between them staying where it is) and the slash at the
+  # end of an element that has no closing tag (`<br />`).
+  def self.normalized(html)
+    out = +""
+    from = 0
+    while from < html.size
+      at = html.index("<", from)
+      break if at.nil?
+
+      out << html[from, at - from].to_s
+      tag = opening_tag(html[at, html.size - at].to_s)
+      if tag.empty?
+        out << "<"
+        from = at + 1
+      else
+        out << sorted_tag(tag)
+        from = at + tag.size
+      end
+    end
+    out << html[from, html.size - from].to_s
+    out
+  end
+
+  VOID = %w[area base br col embed hr img input link meta source track wbr]
+  ATTRIBUTE = /\A(\s+)([^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)/
+
+  # The opening tag that text starts with, "" for none.
+  def self.opening_tag(text)
+    text[/\A<[a-zA-Z][^\s\/>]*(?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/].to_s
+  end
+
+  def self.sorted_tag(tag)
+    name = tag[/\A<[^\s\/>]+/].to_s
+    rest = tag[name.size, tag.size - name.size].to_s
+    spaces = Array.new(0) { "" }
+    attributes = Array.new(0) { "" }
+    while (found = ATTRIBUTE.match(rest))
+      spaces << found[1].to_s
+      attributes << found[2].to_s
+      size = found[0].to_s.size
+      rest = rest[size, rest.size - size].to_s
+    end
+    rest = ">" if VOID.include?(name[1, name.size - 1].to_s) && rest.strip == "/>"
+    out = +""
+    out << name
+    i = 0
+    # The whole text, so that a name written twice has one order too.
+    attributes.sort.each do |attribute|
+      out << spaces[i] << attribute
+      i += 1
+    end
+    out << rest
+    out
+  end
+
   def self.snapshot_path(subject)
     "#{ROOT}/snapshots/#{subject}.expected"
   end

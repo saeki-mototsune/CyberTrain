@@ -77,78 +77,12 @@ module Cybertrain
       end
     end
 
-    # A template value as a double-quoted attribute value: a SafeString
-    # keeps its entities but has its `"` escaped (Rails' tag_option), since
-    # HTML safe as content can still close the attribute; anything else
-    # escaped as text.
-    def self.attr_text(v)
-      case v
-      when SafeString then Html.escape_quotes(v.to_s)
-      else Html.escape(FormBuilder.value_text(v))
-      end
-    end
+    # A template value as what stands between an attribute's quotes.
+    def self.attr_text(v) = Html.attribute_value(v)
 
     # ` name="value"` for any value (attr_text).
     def self.text_attr(name, value)
       " #{name}=\"#{FormBuilder.attr_text(value)}\""
-    end
-
-    # Keyword arguments become attributes in the order given, skipping the
-    # keys in skip: `true` as name="name", false/nil dropped, `data:` and
-    # `aria:` Hashes as data-*/aria-* attributes; extra_class (the error
-    # class, or "") joins `class:` at the end.
-    def self.attrs_html(kwargs, skip, extra_class)
-      return "" if kwargs.empty? && extra_class.empty?
-
-      out = +""
-      classes = +""
-      kwargs.each_key do |key|
-        unless skip.include?(key)
-          value = kwargs[key]
-          if key == "class"
-            # A SafeString class keeps its entities (attr_text).
-            classes << FormBuilder.attr_text(value)
-          else
-            out << FormBuilder.attr_html(key.tr("_", "-"), value)
-          end
-        end
-      end
-      unless extra_class.empty?
-        classes << " " unless classes.empty?
-        classes << Html.escape(extra_class)
-      end
-      out << " class=\"" << classes << "\"" unless classes.empty?
-      out
-    end
-
-    # One keyword's attribute(s), or "" when it is dropped.
-    def self.attr_html(name, value)
-      case value
-      when nil, false then ""
-      when true then " #{name}=\"#{name}\""
-      # Time before Hash, the order spikes/NOTES.md rule 8 asks for (seen
-      # on Spinel 2026.09.12; status 8 has its probe on the pinned build).
-      when Time then " #{name}=\"#{FormBuilder.attr_text(value)}\""
-      when Hash
-        unless name == "data" || name == "aria"
-          msg = "attribute '#{name}' cannot be a Hash"
-          raise ArgumentError, msg
-        end
-        out = +""
-        value.each_key do |sub|
-          sub_value = value[sub]
-          unless sub_value.nil?
-            sub_name = "#{name}-#{Key.string_of(sub).tr("_", "-")}"
-            unless Html.attribute_name?(sub_name)
-              msg = "invalid attribute name '#{sub_name}'"
-              raise ArgumentError, msg
-            end
-            out << " " << sub_name << "=\"" << FormBuilder.attr_text(sub_value) << "\""
-          end
-        end
-        out
-      else " #{name}=\"#{FormBuilder.attr_text(value)}\""
-      end
     end
 
     # A value (or an Array of them) as the Strings a selected:/disabled:
@@ -366,7 +300,7 @@ module Cybertrain
       given_id = kwargs["id"]
       id = given_id.nil? ? Html.escape(FormBuilder.tag_id(name)) : FormBuilder.attr_text(given_id)
       shown = value.nil? ? "" : " value=\"#{FormBuilder.attr_text(value)}\""
-      "<input type=\"#{type}\" name=\"#{Html.escape(name)}\" id=\"#{id}\"#{shown}#{tail}#{FormBuilder.attrs_html(kwargs, TAG_INPUT_KEYS, "")}>"
+      "<input type=\"#{type}\" name=\"#{Html.escape(name)}\" id=\"#{id}\"#{shown}#{tail}#{Html.tag_attributes_without(kwargs, TAG_INPUT_KEYS, "")}>"
     end
 
     # [-a-zA-Z0-9:.]: the bytes an id keeps as they are.
@@ -949,9 +883,9 @@ module Cybertrain
     end
 
     # The keywords not in skip as attributes; the error class joins
-    # `class:` (FormBuilder.attrs_html).
+    # `class:`.
     def option_attrs(kwargs, skip, with_errors)
-      FormBuilder.attrs_html(kwargs, skip, with_errors ? ERROR_CLASS : "")
+      Html.tag_attributes_without(kwargs, skip, with_errors ? ERROR_CLASS : "")
     end
   end
 end

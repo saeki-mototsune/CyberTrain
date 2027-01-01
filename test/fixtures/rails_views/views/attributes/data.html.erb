@@ -1,0 +1,7 @@
+<%= tag.p "x", data: nil %>
+<%= tag.p "x", data: "x" %>
+<%= tag.p "x", data: {} %>
+<%= tag.p "x", data: { a: "s", b_c: :sym, "d_e" => 1, f: 1.5, g: true, h: false, i: nil, j: "" } %>
+<%= tag.p "x", data: { ids: [1, 2], none: [], text: ["a b", "<&>", "'", "\"", nil, :s, true], "@x": 1 } %>
+<%= tag.p "x", data: { map: { a_b: { "c" => [1] } }, empty: {}, span: span, at: time, list: [time] } %>
+<%= tag.p "x", "data" => { disabled: true, class: ["a"] }, "data-x": [1, 2], data_y: 1 %>

@@ -31,6 +31,11 @@ class HelpersPost < Cybertrain::Model
   end
 end
 
+# A record whose own as_json leaves a column out.
+class HelpersUser < HelpersPost
+  def as_json(_options = nil) = { "id" => @id }
+end
+
 Views = Cybertrain::Views
 Views.configure("test/fixtures/views", cache: true)
 
@@ -145,6 +150,24 @@ test "link_to and button_to check data: keys; a SafeString attribute is escaped 
   assert_equal "<img src=\"/x.png\" alt=\"A &amp; B\" class=\"a&amp;b\">", render_inline("<%= image_tag '/x.png', alt: raw('A &amp; B'), class: raw('a&amp;b') %>")
   assert_equal "<img src=\"/x.png\" alt=\"A &amp; B\">", render_inline("<%= image_tag '/x.png', alt: 'A & B' %>")
   assert_equal "<link rel=\"stylesheet\" href=\"/x.css\" media=\"a&amp;b\">", render_inline("<%= stylesheet_link_tag '/x.css', media: raw('a&amp;b') %>")
+end
+
+test "a record under data: is the JSON of its own as_json" do
+  env = {}
+  env["user"] = HelpersUser.new(7, "secret")
+  html = render_inline("<%= tag.p data: { user: user, all: [user], at: nil } %>", env)
+  assert_equal "<p data-user=\"{&quot;id&quot;:7}\" data-all=\"[{&quot;id&quot;:7}]\"></p>", html
+end
+
+test "a tag helper takes its attributes as a Hash in braces too" do
+  env = {}
+  env["attributes"] = { class: ["a", "b"], "data" => { ids: [1] } }
+  assert_equal "<label for=\"q\" class=\"a b\" data-ids=\"[1]\">Q</label>", render_inline("<%= label_tag :q, 'Q', attributes %>", env)
+  assert_equal "<input type=\"text\" name=\"q\" id=\"q\" disabled=\"disabled\">", render_inline("<%= text_field_tag :q, nil, { disabled: true, readonly: false } %>")
+  assert_equal "<input type=\"text\" name=\"q\" id=\"q\">", render_inline("<%= text_field_tag :q, nil, nil %>")
+  assert_equal "<input type=\"submit\" name=\"commit\" value=\"Go\" id=\"x\">", render_inline("<%= submit_tag 'Go', { id: 'x' } %>")
+  msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= label_tag :q, 'Q', { class: 'a' }, id: 'b' %>") }
+  assert_includes msg, "wrong number of arguments for 'label_tag'"
 end
 
 test "button_to emits the hidden _method and the authenticity token" do

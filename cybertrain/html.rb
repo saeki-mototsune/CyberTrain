@@ -1,6 +1,8 @@
 # Cybertrain::Html -- escaping helpers and Cybertrain::SafeString, the marker
 # type views use to say "this string is already safe to drop into HTML",
 # and the tag builder (Html.tag and friends).
+require "json"
+require "cybertrain/blank"
 require "cybertrain/generator/inflector"
 require "cybertrain/key"
 
@@ -230,15 +232,26 @@ module Cybertrain
     # @api public
     VOID_ELEMENTS = %w[area base br col embed hr img input link meta source track wbr]
 
+    # Attributes that are there or not, whatever their value
+    # (`disabled="disabled"`): Action View's BOOLEAN_ATTRIBUTES.
+    # @api public
+    BOOLEAN_ATTRIBUTES = %w[
+      allowfullscreen allowpaymentrequest async autofocus autoplay checked compact controls declare default
+      defaultchecked defaultmuted defaultselected defer disabled enabled formnovalidate hidden indeterminate inert
+      ismap itemscope loop multiple muted nohref nomodule noresize noshade novalidate nowrap open pauseonexit
+      playsinline readonly required reversed scoped seamless selected sortable truespeed typemustmatch visible
+    ]
+    # The same by name, to look one up.
+    BOOLEAN_NAMES = { "" => true }
+    BOOLEAN_NAMES.delete("")
+    BOOLEAN_ATTRIBUTES.each { |name| BOOLEAN_NAMES[name] = true }
+    NO_NAMES = Array.new(0) { "" }
+
     # An element: `Html.tag("a", { href: "/x", class: ["btn", "big"] }, "Go")`
     # is `<a href="/x" class="btn big">Go</a>`. The block's value, when
     # given, is the content instead of `content`. Content that is not a
     # SafeString is escaped; a void element (`br`, `input`, ...) takes none.
-    # Attributes: `nil` and `false` drop the attribute, `true` writes it bare
-    # (`disabled`), an Array joins its non-nil items with spaces, `data:` and
-    # `aria:` Hashes become `data-*` / `aria-*` attributes (underscores
-    # become dashes, `true`/`false` are written out), and every value is
-    # escaped, a SafeString too.
+    # The attributes are {tag_attributes}'s.
     # @param name [String] the element name, `[a-z][a-z0-9-]*`
     # @param attrs [Hash{String, Symbol => Object}]
     # @param content [Object, nil]
@@ -275,71 +288,241 @@ module Cybertrain
       SafeString.of("<#{tag_name}#{attr_text}>#{inner}</#{tag_name}>")
     end
 
-    # The attributes of Html.tag as HTML, each with its leading space ("" for
-    # none). Not named `attributes`: Model#attributes returns a Hash, and one
+    # The attributes of a Hash as HTML, each with its leading space ("" for
+    # none), as Rails writes them; every helper's attributes come from here.
+    #
+    # - nil drops the attribute.
+    # - One of BOOLEAN_ATTRIBUTES is written as `disabled="disabled"` for any
+    #   value but nil and false.
+    # - A Hash for `data:` is one `data-*` attribute for each key that is not
+    #   nil, with `_` in the key written `-`. Text, Symbols and numbers are
+    #   written as they are, anything else as JSON.
+    # - A Hash for `aria:` is the same with `aria-*`, but an Array or a Hash in
+    #   it is a list of words, left out when there are none.
+    # - An Array or a Hash for `class:` is its words: each text, and each key
+    #   whose value is not nil or false.
+    # - Any other Array is joined by spaces; any other Hash raises.
+    # - All else is its text, `true` and `false` too.
+    #
+    # Values are escaped; a SafeString keeps its entities and has its `"`
+    # escaped.
+    #
+    # Not named `attributes`: Model#attributes returns a Hash, and one
     # name with two return types corrupts inference (spikes/NOTES.md rule 34).
     # @param attrs [Hash{String, Symbol => Object}]
     # @return [String]
+    # @raise [ArgumentError] for an invalid attribute name
     # @api public
     def self.tag_attributes(attrs)
+      tag_attributes_without(attrs, NO_NAMES, "")
+    end
+
+    # tag_attributes without the names in skip, which a helper reads itself.
+    # extra_class joins the class ("" for none).
+    # @param skip [Array<String>]
+    # @api private
+    def self.tag_attributes_without(attrs, skip, extra_class)
       buf = +""
+      extra = extra_class
+      all = skip.empty?
       # each_key: iterating a Hash of mixed keys into a String sink can box
       # the key (spikes/NOTES.md rule 29).
       attrs.each_key do |key|
         attr_name = key_text(key)
-        value = attrs[key]
-        nested = false
-        if attr_name == "data" || attr_name == "aria"
-          case value
-          when Hash
-            nested = true
-            value.each_key do |sub|
-              sub_name = "#{attr_name}-#{key_text(sub).tr("_", "-")}"
-              buf << attribute_html(sub_name, value[sub], true)
-            end
+        if all || !skip.include?(attr_name)
+          value = attrs[key]
+          if attr_name == "class" && !extra.empty?
+            given = value.nil? ? "" : class_value(value)
+            buf << " class=\"" << given << (given.empty? ? "" : " ") << escape(extra) << "\""
+            extra = ""
+          else
+            buf << attribute_html(attr_name, value)
           end
         end
-        if !nested && attr_name == "class"
-          # class: { active: on } / ["btn", { big: x }]: Rails' class_names.
-          case value
-          when Array, Hash
-            nested = true
-            list = []
-            list << value
-            words = class_names_of(list)
-            buf << attribute_html(attr_name, words, false)
-          end
-        end
-        buf << attribute_html(attr_name, value, false) unless nested
+      end
+      buf << " class=\"" << escape(extra) << "\"" unless extra.empty?
+      buf
+    end
+
+    # What one entry of tag_attributes writes: ` name="value"`, several for
+    # the Hash of `data:` and `aria:`, "" for none.
+    # @api private
+    def self.attribute_html(attr_name, value)
+      raise ArgumentError, "invalid attribute name '#{attr_name}'" unless attribute_name?(attr_name)
+
+      known_attribute_html(attr_name, value)
+    end
+
+    # attribute_html for a name that is the framework's own.
+    # @api private
+    def self.known_attribute_html(attr_name, value)
+      return "" if value.nil?
+
+      if BOOLEAN_NAMES.key?(attr_name)
+        return value == false ? "" : " #{attr_name}=\"#{attr_name}\""
+      end
+
+      case value
+      # Most values: one interpolation.
+      when String then return " #{attr_name}=\"#{escape(value.to_s)}\""
+      when Array
+        return " class=\"#{class_value(value)}\"" if attr_name == "class"
+      when Hash
+        return " class=\"#{class_value(value)}\"" if attr_name == "class"
+        return data_attributes(value) if attr_name == "data"
+        return aria_attributes(value) if attr_name == "aria"
+
+        raise ArgumentError, "attribute '#{attr_name}' cannot be a Hash"
+      end
+      " #{attr_name}=\"#{attribute_value(value)}\""
+    end
+
+    # @api private
+    def self.data_attributes(hash)
+      buf = +""
+      hash.each_key do |key|
+        value = hash[key]
+        buf << " " << prefixed_name("data", key) << "=\"" << data_value(value) << "\"" unless value.nil?
       end
       buf
     end
 
-    # One attribute, ` name="value"` ("" when it is dropped). nested: inside
-    # data:/aria:, where true and false are written out as Rails does. An
-    # Array joins with spaces (inside data: too).
     # @api private
-    def self.attribute_html(attr_name, value, nested)
-      raise ArgumentError, "invalid attribute name '#{attr_name}'" unless attribute_name?(attr_name)
-
-      case value
-      when nil then return ""
-      when true then return nested ? " #{attr_name}=\"true\"" : " #{attr_name}"
-      when false then return nested ? " #{attr_name}=\"false\"" : ""
-      when Array
-        words = Array.new(0) { "" }
-        value.each do |item|
-          case item
-          when nil then nil
-          when Array, Hash then words << ValueText.inspected(item)
-          else words << Key.string_of(item)
-          end
+    def self.aria_attributes(hash)
+      buf = +""
+      hash.each_key do |key|
+        value = hash[key]
+        list = false
+        case value
+        when Array, Hash then list = true
         end
-        joined = words.join(" ")
-        return " #{attr_name}=\"#{escape(joined)}\""
-      when Hash then raise ArgumentError, "attribute '#{attr_name}' cannot be a Hash"
+        text = ""
+        if list
+          words = words_of(value)
+          text = words.join(" ")
+          list = false unless words.empty?
+        elsif !value.nil?
+          text = attribute_value(value)
+        end
+        buf << " " << prefixed_name("aria", key) << "=\"" << text << "\"" unless value.nil? || list
       end
-      " #{attr_name}=\"#{escape(Key.string_of(value))}\""
+      buf
+    end
+
+    # "data", :user_id -> "data-user-id"
+    # @api private
+    def self.prefixed_name(prefix, key)
+      name = "#{prefix}-#{key_text(key).tr("_", "-")}"
+      raise ArgumentError, "invalid attribute name '#{name}'" unless attribute_name?(name)
+
+      name
+    end
+
+    # A value as what stands between an attribute's quotes: a SafeString
+    # keeps its entities but has its `"` escaped, since HTML safe as content
+    # can still close the attribute; an Array is joined by spaces; the text
+    # of anything else is escaped.
+    # @api private
+    def self.attribute_value(value)
+      case value
+      when SafeString then escape_quotes(value.to_s)
+      when String then escape(value.to_s)
+      when Regexp then escape(value.source)
+      when Array then list_of(value).join(" ")
+      when Hash then escape(ValueText.inspected(value))
+      else escape(Key.string_of(value))
+      end
+    end
+
+    # The items of a list and of the lists in it, nil as "".
+    # @api private
+    def self.list_of(items)
+      out = Array.new(0) { "" }
+      items.each do |item|
+        case item
+        when nil then out << ""
+        when Array then list_of(item).each { |text| out << text }
+        else out << attribute_value(item)
+        end
+      end
+      out
+    end
+
+    # @api private
+    def self.class_value(value)
+      case value
+      when Array, Hash then words_of(value).join(" ")
+      else attribute_value(value)
+      end
+    end
+
+    # The words of a list, of the lists in it, and of each Hash key whose
+    # value is not nil or false, escaped. Blank ones are left out; one that
+    # is there twice stays so, unlike in class_names.
+    # @api private
+    def self.words_of(value)
+      out = Array.new(0) { "" }
+      case value
+      when nil, false then nil
+      when Array
+        value.each { |item| words_of(item).each { |word| out << word } }
+      when Hash
+        value.each_key do |key|
+          on = value[key]
+          text = key_text(key)
+          out << escape(text) unless on.nil? || on == false || Blank.text?(text)
+        end
+      else
+        out << attribute_value(value) unless Blank.text?(Key.string_of(value))
+      end
+      out
+    end
+
+    # A value of `data:`, as what stands between the quotes.
+    # @api private
+    def self.data_value(value)
+      case value
+      when SafeString, String, Symbol, Integer, true, false then attribute_value(value)
+      when Float then value.finite? ? "#{value}" : "null"
+      # A BigDecimal, which Rails does not write as JSON.
+      when Numeric then attribute_value(value)
+      else json_value(data_json__view(value))
+      end
+    end
+
+    # The value of `data:` as JSON. cybertrain/render_json.rb puts its own in
+    # this one's place, which knows records, times and the like; this is for
+    # a program without models.
+    # @api private
+    def self.data_json__view(value) = JSON.generate(value)
+
+    # JSON between an attribute's quotes: `&`, `<` and `>` as JSON's own
+    # escapes, as Active Support writes them, so that the text is safe in a
+    # script too; the quotes as entities.
+    # @api private
+    def self.json_value(json)
+      str = json.to_s
+      n = str.bytesize
+      buf = +""
+      start = 0
+      i = 0
+      while i < n
+        b = str.getbyte(i)
+        if b == 38 || b == 60 || b == 62 || b == 34 || b == 39
+          buf << str.byteslice(start, i - start) if i > start
+          case b
+          when 38 then buf << "\\u0026"
+          when 60 then buf << "\\u003c"
+          when 62 then buf << "\\u003e"
+          when 34 then buf << "&quot;"
+          else buf << "&#39;"
+          end
+          start = i + 1
+        end
+        i += 1
+      end
+      buf << str.byteslice(start, n - start) if n > start
+      buf
     end
 
     # Content for a tag or safe_join: a SafeString as it is, nil as nothing,
@@ -391,7 +574,8 @@ module Cybertrain
       true
     end
 
-    # [a-zA-Z_:][-a-zA-Z0-9_:.]*, which leaves no way to break out of the tag.
+    # [a-zA-Z_:@][-a-zA-Z0-9_:.@]* (`@click` is Alpine's and Vue's), which
+    # leaves no way to break out of the tag.
     # @api private
     def self.attribute_name?(text)
       s = text.to_s
@@ -401,7 +585,7 @@ module Cybertrain
       i = 0
       while i < n
         b = s.getbyte(i)
-        start = (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || b == 95 || b == 58
+        start = (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || b == 95 || b == 58 || b == 64
         ok = i == 0 ? start : (start || (b >= 48 && b <= 57) || b == 45 || b == 46)
         return false unless ok
         i += 1

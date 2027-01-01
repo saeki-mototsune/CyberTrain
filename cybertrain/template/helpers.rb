@@ -26,6 +26,7 @@ require "cybertrain/feature"
 require "cybertrain/template/engine"
 require "cybertrain/template/form_builder"
 require "cybertrain/template/helper_object"
+require "cybertrain/template/helper_options"
 require "cybertrain/strftime"
 require "cybertrain/text_helper"
 require "cybertrain/zoned_time"
@@ -45,6 +46,8 @@ module Cybertrain
       # The keywords turbo_frame_tag and time_tag take.
       TURBO_FRAME_KEYWORDS = %w[src loading target class data]
       TIME_TAG_KEYWORDS = %w[format zone class id title data]
+      # Those of them that are not attributes.
+      TIME_TAG_OWN_KEYWORDS = %w[format zone]
       # The keywords the asset tag helpers write themselves (docs/design.md
       # D63); stylesheet_link_tag and javascript_include_tag write any other
       # as an attribute.
@@ -448,14 +451,14 @@ module Cybertrain
       # takes class:, id:, title:, data_confirm: and data: as link_to does.
       # @api public
       def link_to_path(text, path, attrs = {})
-        link_to([text, path], string_keys_of(attrs))
+        link_to([text, path], HelperOptions.named(attrs))
       end
 
       # button_to for Ruby helpers: `button_to_path("Delete", article_path(a),
       # method: "delete", class: "danger")`.
       # @api public
       def button_to_path(text, path, attrs = {})
-        button_to([text, path], string_keys_of(attrs))
+        button_to([text, path], HelperOptions.named(attrs))
       end
 
       # The record methods a template calls with arguments: an attachment's
@@ -698,14 +701,6 @@ module Cybertrain
 
       private
 
-      # `class: "c"` from Ruby comes with Symbol keys; the template-facing
-      # helpers look keywords up by String (typed Hash, rule 71).
-      def string_keys_of(attrs)
-        out = Cast.empty_hash
-        attrs.each_key { |key| out[Key.string_of(key)] = attrs[key] }
-        out
-      end
-
       # --- links and forms ---------------------------------------------------
 
       # link_to "Show", post_path(post), class: "btn", title: "..."; the href may also be a
@@ -724,7 +719,7 @@ module Cybertrain
         id = kwarg_attr(kwargs, "id", "id")
         title = kwarg_attr(kwargs, "title", "title")
         confirm = kwarg_attr(kwargs, "data_confirm", "data-confirm")
-        data = kwargs["data"].nil? ? "" : data_attrs(kwargs["data"])
+        data = kwarg_attr(kwargs, "data", "data")
         SafeString.of("<a href=\"#{Html.escape(href)}\"#{css}#{id}#{title}#{confirm}#{data}>#{text}</a>")
       end
 
@@ -739,7 +734,7 @@ module Cybertrain
         # of the result when it is returned. The optional parts are "" (a
         # static literal) when absent (see kwarg_attr).
         css = kwarg_attr(kwargs, "class", "class")
-        data = kwargs["data"].nil? ? "" : data_attrs(kwargs["data"])
+        data = kwarg_attr(kwargs, "data", "data")
         SafeString.of("<form class=\"button_to\" method=\"#{verb == "get" ? "get" : "post"}\" action=\"#{Html.escape(action)}\">#{hidden_fields(verb)}<button#{css}#{data} type=\"submit\">#{text}</button></form>")
       end
 
@@ -776,8 +771,7 @@ module Cybertrain
         buf << " action=\"" << Html.escape(action) << "\""
         buf << " method=\"" << (verb == "get" ? "get" : "post") << "\""
         buf << " enctype=\"multipart/form-data\"" if multipart
-        buf << " class=\"" << Html.escape(FormBuilder.value_text(kwargs["class"])) << "\"" unless kwargs["class"].nil?
-        buf << FormBuilder.attr_html("data", kwargs["data"]) unless kwargs["data"].nil?
+        buf << kwarg_attr(kwargs, "class", "class") << kwarg_attr(kwargs, "data", "data")
         buf << ">"
         buf << hidden_fields(verb)
         buf << interp.capture(block, env, FormBuilder.new(record, scope))
@@ -870,36 +864,27 @@ module Cybertrain
       def kwarg_attr(kwargs, key, attr_name)
         return "" if kwargs[key].nil?
 
-        FormBuilder.text_attr(attr_name, kwargs[key])
-      end
-
-      # data: { turbo_confirm: "Sure?" } -> data-turbo-confirm="Sure?",
-      # through FormBuilder.attr_html, so a key that is not a valid
-      # attribute name raises as it does for every other data: Hash; a nil
-      # value is dropped.
-      def data_attrs(data)
-        case data
-        when Hash then FormBuilder.attr_html("data", data)
-        else ""
-        end
+        Html.known_attribute_html(attr_name, kwargs[key])
       end
 
       # --- form tags without a model -------------------------------------------
       #
       # Rails' standalone tag helpers. Other keywords become attributes in
-      # the order given (FormBuilder.attrs_html). Ids come from the name as
+      # the order given (Html.tag_attributes). Ids come from the name as
       # Rails' sanitize_to_id ("q[term]" -> "q_term").
 
       # select_tag "order", options_for_select(...), include_blank:, prompt:,
       # multiple: (which names order[]). option_tags is HTML: a SafeString
       # (the options_* helpers) goes in as it is, a String is escaped.
-      def select_tag(args, kwargs)
+      def select_tag(given, keywords)
+        kwargs = HelperOptions.merged(given, keywords, 2)
+        args = HelperOptions.positional(given, keywords, 2)
         helper_arity!("select_tag", args, 1, 2)
         name = text_arg(args, 0, "select_tag")
         html_name = kwargs["multiple"] == true && !name.end_with?("[]") ? "#{name}[]" : name
         prefix = FormBuilder.select_prefix(kwargs, true, "")
         options = args.size > 1 ? FormBuilder.html_text(args[1]) : ""
-        SafeString.of("<select name=\"#{Html.escape(html_name)}\" id=\"#{Html.escape(FormBuilder.tag_id(name))}\"#{FormBuilder.attrs_html(kwargs, FormBuilder::TAG_SELECT_KEYS, "")}>#{prefix}#{options}</select>")
+        SafeString.of("<select name=\"#{Html.escape(html_name)}\" id=\"#{Html.escape(FormBuilder.tag_id(name))}\"#{Html.tag_attributes_without(kwargs, FormBuilder::TAG_SELECT_KEYS, "")}>#{prefix}#{options}</select>")
       end
 
       # options_for_select(container, selected = nil): container as f.select's
@@ -924,7 +909,9 @@ module Cybertrain
 
       # label_tag(:term) -> <label for="term">Term</label>; explicit text is
       # escaped unless it is a SafeString.
-      def label_tag(args, kwargs)
+      def label_tag(given, keywords)
+        kwargs = HelperOptions.merged(given, keywords, 2)
+        args = HelperOptions.positional(given, keywords, 2)
         helper_arity!("label_tag", args, 1, 2)
         name = text_arg(args, 0, "label_tag")
         text = if args.size > 1 && !args[1].nil?
@@ -932,12 +919,14 @@ module Cybertrain
                else
                  Html.escape(I18n.humanize_attribute(name))
                end
-        SafeString.of("<label for=\"#{Html.escape(FormBuilder.tag_id(name))}\"#{FormBuilder.attrs_html(kwargs, FormBuilder::NO_KEYS, "")}>#{text}</label>")
+        SafeString.of("<label for=\"#{Html.escape(FormBuilder.tag_id(name))}\"#{Html.tag_attributes(kwargs)}>#{text}</label>")
       end
 
       # text_field_tag(:term, value = nil, placeholder: ...); id: replaces
       # the id taken from the name.
-      def text_field_tag(args, kwargs)
+      def text_field_tag(given, keywords)
+        kwargs = HelperOptions.merged(given, keywords, 2)
+        args = HelperOptions.positional(given, keywords, 2)
         helper_arity!("text_field_tag", args, 1, 2)
         name = text_arg(args, 0, "text_field_tag")
         SafeString.of(FormBuilder.input_tag("text", name, args.size > 1 ? args[1] : nil, kwargs, ""))
@@ -946,7 +935,9 @@ module Cybertrain
       # hidden_field_tag(:token, value = nil), with autocomplete="off" as
       # Rails writes it (a browser restoring the page does not refill
       # it from its form cache).
-      def hidden_field_tag(args, kwargs)
+      def hidden_field_tag(given, keywords)
+        kwargs = HelperOptions.merged(given, keywords, 2)
+        args = HelperOptions.positional(given, keywords, 2)
         helper_arity!("hidden_field_tag", args, 1, 2)
         name = text_arg(args, 0, "hidden_field_tag")
         SafeString.of(FormBuilder.input_tag("hidden", name, args.size > 1 ? args[1] : nil, kwargs, " autocomplete=\"off\""))
@@ -958,7 +949,9 @@ module Cybertrain
       # Other keywords are attributes (id: replaces the id taken from the
       # name); any truthy `checked` adds checked="checked" after them all,
       # in Rails' order.
-      def check_box_tag(args, kwargs)
+      def check_box_tag(given, keywords)
+        kwargs = HelperOptions.merged(given, keywords, 3)
+        args = HelperOptions.positional(given, keywords, 3)
         helper_arity!("check_box_tag", args, 1, 3)
         name = text_arg(args, 0, "check_box_tag")
         html = if args.size > 1
@@ -973,10 +966,12 @@ module Cybertrain
 
       # submit_tag(value = "Save changes"), named commit as f.submit is; the
       # default is cybertrain.helpers.submit.no_model in the locale.
-      def submit_tag(args, kwargs)
+      def submit_tag(given, keywords)
+        kwargs = HelperOptions.merged(given, keywords, 1)
+        args = HelperOptions.positional(given, keywords, 1)
         helper_arity!("submit_tag", args, 0, 1)
         text = args.empty? ? Html.escape(I18n.t("cybertrain.helpers.submit.no_model")) : FormBuilder.attr_text(args[0])
-        SafeString.of("<input type=\"submit\" name=\"commit\" value=\"#{text}\"#{FormBuilder.attrs_html(kwargs, FormBuilder::NO_KEYS, "")}>")
+        SafeString.of("<input type=\"submit\" name=\"commit\" value=\"#{text}\"#{Html.tag_attributes(kwargs)}>")
       end
 
       # --- routes ------------------------------------------------------------
@@ -1448,7 +1443,12 @@ module Cybertrain
       end
 
       # content_tag "p", "text", class: "x" / content_tag :p, class: "x" do ... end
-      def content_tag(args, kwargs, block, interp, env)
+      # (content_tag :p, "text", { class: "x" } too).
+      def content_tag(given, keywords, block, interp, env)
+        # With a block they stand where the content would.
+        at = block.nil? ? 2 : given.size - 1
+        kwargs = HelperOptions.merged(given, keywords, at)
+        args = HelperOptions.positional(given, keywords, at)
         element = text_arg(args, 0, "content_tag")
         raise ArgumentError, "content_tag takes a name and at most one content argument" if args.size > 2
 
@@ -1561,7 +1561,7 @@ module Cybertrain
 
           given = kwargs["locals"]
           case given
-          when Hash then locals = string_keys_of(given)
+          when Hash then locals = HelperOptions.named(given)
           when nil then locals = Cast.empty_hash
           else raise ArgumentError, "render locals: must be a Hash"
           end
@@ -1580,7 +1580,7 @@ module Cybertrain
             helper_no_keywords!("render", kwargs)
             second = args[1]
             case second
-            when Hash then locals = string_keys_of(second)
+            when Hash then locals = HelperOptions.named(second)
             else raise ArgumentError, "render takes a Hash of locals behind the partial's name"
             end
           end
@@ -2030,7 +2030,7 @@ module Cybertrain
         end
         case given
         when Hash
-          own = string_keys_of(given)
+          own = HelperOptions.named(given)
           i = 0
           while i < NumberHelper::UNIT_KEYS.length
             key = NumberHelper::UNIT_KEYS[i].name
@@ -2189,12 +2189,12 @@ module Cybertrain
         out = +"<turbo-frame"
         case target
         when Cybertrain::Model
-          out << FormBuilder.attr_html("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
+          out << FormBuilder.text_attr("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
         else
           id = dom_id_of__form(target, "")
-          out << (id.empty? ? FormBuilder.attr_html("id", target) : FormBuilder.attr_html("id", id))
+          out << (id.empty? ? Html.known_attribute_html("id", target) : FormBuilder.text_attr("id", id))
         end
-        kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) }
+        out << Html.tag_attributes(kwargs)
         out << ">"
         out << interp.capture(block, env) unless block.nil?
         out << "</turbo-frame>"
@@ -2249,8 +2249,8 @@ module Cybertrain
           raise ArgumentError, msg
         end
         out = +"<time"
-        out << FormBuilder.attr_html("datetime", datetime)
-        kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) unless key == "format" || key == "zone" }
+        out << FormBuilder.text_attr("datetime", datetime)
+        out << Html.tag_attributes_without(kwargs, TIME_TAG_OWN_KEYWORDS, "")
         out << ">"
         if args.size > 1
           out << to_html(args[1])
@@ -2358,7 +2358,7 @@ module Cybertrain
         helper_arity!("simple_format", args, 1, 1)
         sanitize = kwargs["sanitize"] != false
         tag = kwargs["wrapper_tag"].nil? ? "p" : FormBuilder.value_text(kwargs["wrapper_tag"])
-        attrs = FormBuilder.attrs_html(kwargs, SIMPLE_FORMAT_KEYS, "")
+        attrs = Html.tag_attributes_without(kwargs, SIMPLE_FORMAT_KEYS, "")
         SafeString.of(TextHelper.simple_format(FormBuilder.value_text(args[0]), attrs, sanitize, Html.escape(tag)))
       end
 
@@ -2412,7 +2412,7 @@ module Cybertrain
         href << email
         href << "?" << extras.join("&") unless extras.empty?
         content = args.size > 1 && !args[1].nil? ? to_html(args[1]) : Html.escape(email)
-        attrs = FormBuilder.attrs_html(kwargs, MAIL_TO_KEYS, "")
+        attrs = Html.tag_attributes_without(kwargs, MAIL_TO_KEYS, "")
         SafeString.of("<a href=\"#{Html.escape(href)}\"#{attrs}>#{content}</a>")
       end
 
@@ -2615,7 +2615,7 @@ module Cybertrain
       def asset_attrs(kwargs, own)
         return "" if kwargs.empty?
 
-        FormBuilder.attrs_html(kwargs, own, "")
+        Html.tag_attributes_without(kwargs, own, "")
       end
 
       # The nonce attribute: ` nonce="..."` when nonce is true and a policy
@@ -2624,7 +2624,7 @@ module Cybertrain
         return "" unless nonce == true
 
         value = content_security_policy_nonce
-        value.empty? ? "" : FormBuilder.attr_html("nonce", value)
+        value.empty? ? "" : FormBuilder.text_attr("nonce", value)
       end
 
       # stylesheet_link_tag("application", media: "print", nonce: true):
@@ -2634,7 +2634,7 @@ module Cybertrain
         helper_arity!("stylesheet_link_tag", args, 1, 1)
         href = asset_source(text_arg(args, 0, "stylesheet_link_tag"), ".css")
         out = +"<link rel=\"stylesheet\""
-        out << FormBuilder.attr_html("href", href)
+        out << FormBuilder.text_attr("href", href)
         out << FormBuilder.text_attr("media", kwargs["media"]) unless FormBuilder.value_text(kwargs["media"]).empty?
         out << nonce_attr(kwargs["nonce"])
         out << asset_attrs(kwargs, STYLESHEET_KEYWORDS)
@@ -2649,7 +2649,7 @@ module Cybertrain
         helper_arity!("javascript_include_tag", args, 1, 1)
         src = asset_source(text_arg(args, 0, "javascript_include_tag"), ".js")
         out = +"<script"
-        out << FormBuilder.attr_html("src", src)
+        out << FormBuilder.text_attr("src", src)
         out << nonce_attr(kwargs["nonce"])
         out << asset_attrs(kwargs, JAVASCRIPT_INCLUDE_KEYWORDS)
         out << "></script>"
@@ -2671,7 +2671,7 @@ module Cybertrain
         blob = first.is_a?(Cybertrain::Model) ? first.blob_path__storage("") : ""
         src = blob.empty? ? asset_source(text_arg(args, 0, "image_tag"), "") : blob
         out = +"<img"
-        out << FormBuilder.attr_html("src", src)
+        out << FormBuilder.text_attr("src", src)
         # alt: "" is written (a decorative image); an absent or nil alt: is not.
         out << FormBuilder.text_attr("alt", kwargs["alt"]) unless kwargs["alt"].nil?
         size = FormBuilder.value_text(kwargs["size"])
@@ -2679,10 +2679,10 @@ module Cybertrain
         width = x.nil? ? size : size[0, x].to_s
         height = x.nil? ? size : size[x + 1, size.size - x - 1].to_s
         if Helpers.dimension?(width) && Helpers.dimension?(height)
-          out << FormBuilder.attr_html("width", width)
-          out << FormBuilder.attr_html("height", height)
+          out << FormBuilder.text_attr("width", width)
+          out << FormBuilder.text_attr("height", height)
         end
-        out << FormBuilder.text_attr("class", kwargs["class"]) unless FormBuilder.value_text(kwargs["class"]).empty?
+        out << kwarg_attr(kwargs, "class", "class")
         out << ">"
         SafeString.of(out)
       end
@@ -2718,7 +2718,7 @@ module Cybertrain
         out = +"<script type=\"importmap\" data-turbo-track=\"reload\""
         out << nonce << ">" << Assets.importmap_json << "</script>"
         Assets.preload_paths.each do |path|
-          out << "\n<link rel=\"modulepreload\"" << FormBuilder.attr_html("href", path) << nonce << ">"
+          out << "\n<link rel=\"modulepreload\"" << FormBuilder.text_attr("href", path) << nonce << ">"
         end
         out << "\n<script type=\"module\"" << nonce << ">import " << Helpers.js_string(entry) << "</script>"
         SafeString.of(out)

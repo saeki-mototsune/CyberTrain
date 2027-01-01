@@ -1,0 +1,3 @@
+<%= tag.p "x", title: "&amp; <b> \"q\"".html_safe, rel: ["&lt;".html_safe, "&lt;"] %>
+<%= tag.p "x", class: ["&lt;".html_safe, "&lt;"], id: raw("&quot;") %>
+<%= tag.p "x", data: { a: "&amp; \"q\"".html_safe, b: ["&amp; <b>".html_safe] }, aria: { label: raw("&lt;\""), a: [raw("&lt;"), "<"] } %>

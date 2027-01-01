@@ -87,7 +87,7 @@ module Cybertrain
         constant current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call
         asset_attrs call_object_method class_names component_pop component_push content
         content_for content_for? content_tag csrf_meta_tags csrf_token
-        data_attrs distance_of_time_in_words dom_id escape flash
+        distance_of_time_in_words dom_id escape flash
         flash_messages form_action form_record form_with h helper_arity!
         helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields
         html_arg initialize int_text kwarg_attr link_to link_to_path
@@ -99,7 +99,7 @@ module Cybertrain
         partial_file pluralize raw render
         render_component_helper render_given render_helper render_keywords request_bound! request_path
         request_query_string route route_key_of safe_join session_csrf_token
-        signed_stream_name stream_source_path streams_helper string_keys_of string_url tag text_arg
+        signed_stream_name stream_source_path streams_helper string_url tag text_arg
         time_ago_in_words time_arg to_html truncate turbo_stream_from
         url_for yield loop local_assigns
         select_tag options_for_select options_from_collection_for_select label_tag
