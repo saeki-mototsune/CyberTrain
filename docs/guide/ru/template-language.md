@@ -1,6 +1,6 @@
 ---
 description: "Что можно писать в представлении CyberTrain: теги ERB из Rails и грамматика Ruby, интерпретируемые во время работы, и что шаблон может вызывать."
-source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
+source_sha256: 48f629a71c234a309eeb51beb627cad2277d9a88c7172302df72b5419c426c49
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -24,6 +24,7 @@ source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
 | именованные параметры и параметр `&block` у блока или лямбды | позиционные параметры |
 | `record.title = "x"` | локальная переменная или контроллер |
 | образцы `case ... in`, `3r`, `2i` | `when`, Float |
+| `defined?(post.title)`, `defined?(yield)` | `defined?(title)`, `defined?(@title)`: только имя переменной |
 
 Ещё три отличия проявляются при выполнении шаблона:
 
@@ -43,7 +44,7 @@ source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
 | `ast.rb` | Классы узлов AST, которые создаёт парсер |
 | `inode.rb` | `Compile` уплощает AST в мономорфные `INode` (целочисленный «вид» плюс типизированные слоты) для быстрой интерпретации |
 | `interpreter.rb` | Обходит `INode`; содержит таблицу «какие методы существуют» для каждого типа |
-| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb` | Более редкие операторы интерпретатора, его инструкции, лямбды и методы диапазонов и регулярных выражений |
+| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb`, `value_methods.rb` | Более редкие операторы интерпретатора, его инструкции, лямбды, методы диапазонов и регулярных выражений, а также методы любого значения и методы `nil`, `true` и `false` |
 | `helpers.rb` | `link_to`, `form_with`, `render`, `pluralize`, ... — всё, что шаблон вызывает без получателя |
 | `form_builder.rb` | `f`, передаваемый в `form_with(...) do \|f\| ... end` |
 | `engine.rb` | Загружает исходники `.html.erb` — с диска из корневого каталога или из встроенной таблицы `gen/views.rb` (`Engine.embedded`), — разбирает их (и при необходимости кэширует), отрисовывает с макетом |
@@ -66,7 +67,7 @@ source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
 
 - Тег `<% %>` или `<%# %>`, стоящий на строке один, убирает всю строку, поэтому управляющие конструкции не оставляют в HTML пустых строк.
 - `<%= x -%>` убирает конец строки после себя. В остальных тегах `-%>` и `<%-` ничего не меняют.
-- `<%%` в тексте — буквальный `<%`, вплоть до следующего `%>`; `%%>` внутри тега — буквальный `%>`, который его не закрывает.
+- `<%%` в тексте — буквальный `<%`, вплоть до следующего `%>`; `%%>` внутри тега — буквальный `%>`, который его не закрывает; в Rails этого нет.
 - Тег может заканчиваться комментарием (`<% x = 1 # note %>`).
 
 В одном теге может быть сколько угодно инструкций — на отдельных строках или через `;`, — и инструкция может начаться в одном теге, а закончиться в одном из следующих.
@@ -127,7 +128,7 @@ Hash с текстовыми ключами, например присланны
 
 ### Операторы
 
-Все операторы Ruby с приоритетами Ruby: арифметика и `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?`.
+Все операторы Ruby с приоритетами Ruby: арифметика и `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?` (только с именем переменной).
 
 - Арифметика работает с Integer и Float. `+` ещё соединяет String и Array, `-`, `&` и `|` принимают Array, `*` повторяет String или Array, а `"%d of %d" % [1, 2]` форматирует.
 - Integer в отрицательной степени — ошибка, потому что рациональных чисел нет; деление Integer на 0 даёт ошибку `"divided by 0"`.
@@ -161,6 +162,8 @@ Hash с текстовыми ключами, например присланны
 ```
 
 `each` и родственные методы, `3.times`, `1.upto(5)`, `for x in list`, `while`, `until` и `loop do` выводят своё тело на каждом проходе; в них есть `next` и `break`, в том числе со значением. `next` и `break` — отдельные инструкции: пишите `<% next if x %>`, а не `y = x || next`.
+
+Цикл по диапазону целых чисел не хранит их список, поэтому его длина ничего не стоит, а `(1..).each` идёт до своего `break`. `map`, `select` и `to_a` создают список.
 
 ### Блоки
 
@@ -212,17 +215,17 @@ Hash с текстовыми ключами, например присланны
 
 ## Таблица методов по типам
 
-Эти методы можно вызывать у значения помимо [операторов](#operators) и методов из раздела [Блоки](#blocks). `nil?`, `present?` и `blank?` есть у любого значения; текст из одних пробельных символов, включая символы Unicode, считается blank.
+Эти методы можно вызывать у значения помимо [операторов](#operators) и методов из раздела [Блоки](#blocks). `nil?`, `present?`, `blank?`, `presence` и `in?(list)` есть у любого значения; текст из одних пробельных символов, включая символы Unicode, считается blank.
 
 | Тип | Методы | Пример |
 | --- | --- | --- |
 | `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`, `s[0]`, `s[0..3]`, `s[/re/]` | `title.strip.upcase` |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?`, а также методы String, принимающие образец; их результат уже не безопасен | `raw('<b>').size` |
+| `SafeString` | `html_safe` `html_safe?` `to_s`, а также методы String; их результат уже не безопасен | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
-| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `none?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)` `to_s`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `none?` `keys` `values` `compact` `to_a` `to_s` | `options.fetch(:size, 1)` |
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, а также методы Array | `(1..5).to_a.join(" ")` |
 | `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | лямбда или proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
@@ -230,11 +233,13 @@ Hash с текстовыми ключами, например присланны
 | `Error` (одна из `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, а также `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol`, `true`, `false`, `nil` | `to_s` | `:draft.to_s` |
+| `Symbol` | `to_s` | `:draft.to_s` |
+| `true`, `false` | `to_s` `inspect` `try` | `admin?.to_s` |
+| `nil` | `to_s` `to_a` `to_h` `to_i` `to_f` `inspect`, а также `try`, который возвращает `nil` | `@posts.to_a.size` |
 
 Метод, которого нет в таблице, — это `RuntimeError` (`"undefined method 'first' for Time"`), как и аргументы, которых метод из таблицы не принимает.
 
-При выводе через `<%= %>` Array и Hash выглядят так, как их показывает `inspect`, с экранированными кавычками; запись выводится как `#<Post id: 7>`, никогда с атрибутами; всё остальное выводит свой `to_s`.
+При выводе через `<%= %>` Array и Hash выглядят так, как их показывает `inspect`, с экранированными кавычками (`{size: 1, "a" => nil}`, как пишет Ruby 3.4); запись выводится как `#<Post id: 7>`, в том числе внутри Array и Hash, никогда с атрибутами; всё остальное выводит свой `to_s`.
 
 ## Модели в шаблонах
 
@@ -432,7 +437,7 @@ end
 <% end %>
 ```
 
-- Шаблон читает переменные экземпляра компонента (`@title`), видит его публичные методы без параметров и его `attr_reader` по имени (`value_text`; для `title` нужен `attr_reader :title`), его публичные методы с параметрами как вызовы, чьи аргументы проверяются, как у хелпера (`label_for(user, tone: "warm")`), и `content` — то, что вывел блок `do` (`""` без него). Он отрисовывается без макета, может отрисовывать партиалы и другие компоненты и учитывается в `max_render_depth`, как партиал. Партиал, который он отрисовывает, видит переменные экземпляра компонента, но не его методы. Имя хелпера фреймворка важнее: даже с `attr_reader :tag` имя `tag` остаётся построителем, поэтому читайте `@tag`. Имя партиала без каталога в шаблоне компонента (`render "chip"`) ищется в `app/components/` (`app/components/_chip.html.erb`); имя с каталогом (`render "shared/note"`) — в `app/views/`, как обычно.
+- Шаблон читает переменные экземпляра компонента (`@title`), видит его публичные методы без параметров и его `attr_reader` по имени (`value_text`; для `title` нужен `attr_reader :title`), его публичные методы с параметрами как вызовы, чьи аргументы проверяются, как у хелпера (`label_for(user, tone: "warm")`), и `content` — то, что вывел блок `do` (`""` без него). Он отрисовывается без макета, может отрисовывать партиалы и другие компоненты и учитывается в `max_render_depth`, как партиал. Партиал, который он отрисовывает, видит переменные экземпляра компонента, но не его методы. Из родительского класса, такого как `ApplicationComponent`, он не видит ничего: ни методов, ни `attr_reader`, ни переменных экземпляра. Имя хелпера фреймворка важнее, поэтому `spin run gen` отвергает публичный метод или `attr_reader` с таким именем (`tag`): дайте ему другое имя или читайте `@tag`. Имя партиала без каталога в шаблоне компонента (`render "chip"`) ищется в `app/components/` (`app/components/_chip.html.erb`); имя с каталогом (`render "shared/note"`) — в `app/views/`, как обычно.
 - Компонент называют по его имени в snake_case без `_component`, как партиал называют по пути: `"card"` для `CardComponent`, `"admin/user_row"` для `Admin::UserRowComponent` (`app/components/admin/user_row_component.rb`). Шаблоны не могут называть константы.
 - `spin run gen` пишет `gen/components.rb` по лексическому разбору, как для хелперов: строка класса, присваивания `@x =`, публичные `def` с их параметрами (читаются, как у хелпера; принимающий блок, `*rest` или `...` отклоняется) и ключи `initialize`. `initialize` принимает только именованные аргументы (из них не больше трёх необязательных), и его шаблон должен существовать; отсутствующий или неизвестный ключ — это `ArgumentError` при отрисовке. Неизвестный компонент — `Cybertrain::Component::Unknown`: `` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``. Имя `content` зарезервировано: ключ `initialize` или переменная экземпляра `@content` с этим именем были бы перезаписаны выводом блока, поэтому `spin run gen` отказывается от них, называя файл и строку. `app/views/components/` остаётся обычным каталогом представлений (например, для `ComponentsController`); зарезервирован только `app/views/__components/` — имена, под которыми хранятся шаблоны компонентов.
 - `cybertrain generate component card title value:integer` пишет класс, его шаблон и тест, который отрисовывает его через `render_inline` и проверяет через `assert_select` ([Тестирование потоков и компонентов](testing.md#testing-streams-and-components)).
@@ -457,7 +462,7 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 <%= yield %>
 ```
 
-`yield` выводит страницу; `yield :key` выводит то, что собрал `content_for :key`, или ничего. Макет читает переменные экземпляра, в том числе присвоенные страницей, и локальные переменные из `render locals:` контроллера, но не локальную переменную, присвоенную страницей: передайте ему `@heading` или `content_for`. Страница заполняет слот через `content_for` в любом месте своего тела (порядок относительно `yield` не важен — страница полностью отрисовывается раньше макета):
+`yield` выводит страницу; `yield :key` выводит то, что собрал `content_for :key`, или пустой текст. Макет читает переменные экземпляра, в том числе присвоенные страницей, и локальные переменные из `render locals:` контроллера, но не локальную переменную, присвоенную страницей: передайте ему `@heading` или `content_for`. Страница заполняет слот через `content_for` в любом месте своего тела (порядок относительно `yield` не важен — страница полностью отрисовывается раньше макета):
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -509,7 +514,7 @@ end
 <%= render component: "comment", collection: @comments %>
 ```
 
-- `collection:` отрисовывает партиал один раз на каждый элемент массива, как локальную переменную с именем из `as:` (по умолчанию — имя самого партиала), с `<as>_counter`, считающим от 0, `locals:`, переданными каждому, и `spacer_template:` (партиал) между элементами; пустая коллекция ничего не выводит. Партиал со строгими локальными переменными получает счётчик, только если объявляет его, а элемент важнее локальной переменной с тем же именем.
+- `collection:` отрисовывает партиал один раз на каждый элемент массива, как локальную переменную с именем из `as:` (по умолчанию — имя самого партиала), с `<as>_counter`, считающим от 0, `locals:`, переданными каждому, и `spacer_template:` (партиал) между элементами; пустая коллекция ничего не выводит и возвращает `nil`, так что `<%= render(@posts) || "None yet" %>` выводит запасной текст. Партиал со строгими локальными переменными получает счётчик, только если объявляет его, а элемент важнее локальной переменной с тем же именем.
 - `render @comments` выбирает партиал каждой записи по её модели, `<plural>/_<singular>` (`admin/notes/_note` для `Admin::Note`), поэтому список может смешивать модели.
 - Компонент, единственный обязательный именованный аргумент которого назван по нему (`CommentComponent` с `comment:`), получает `CommentComponent.with_collection(items)`, и `render component: "comment", collection: @comments` отрисовывает его по разу на элемент, передавая `comment_counter:`, когда `initialize` его объявляет. `collection:` не принимает других именованных аргументов (`render component: "comment", collection: @comments, extra: 1` — ошибка, называющая его); содержимое блока не передаётся.
 

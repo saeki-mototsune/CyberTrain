@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 视图里可以写什么：Rails 的 ERB 标签和 Ruby 的语法，在运行时解释执行，以及模板可以调用的方法、辅助方法、组件和表单构建器。"
-source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
+source_sha256: 48f629a71c234a309eeb51beb627cad2277d9a88c7172302df72b5419c426c49
 ---
 # Cybertrain 模板语言参考
 
@@ -24,6 +24,7 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）和 Rails 的视图写法相�
 | 块或 lambda 的关键字参数和 `&block` 参数 | 位置参数 |
 | `record.title = "x"` | 局部变量，或控制器 |
 | `case ... in` 模式、`3r`、`2i` | `when`、Float |
+| `defined?(post.title)`、`defined?(yield)` | `defined?(title)`、`defined?(@title)`：只能是变量的名称 |
 
 另有三点差异在模板运行时才出现：
 
@@ -43,7 +44,7 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）和 Rails 的视图写法相�
 | `ast.rb` | 解析器生成的 AST 节点类 |
 | `inode.rb` | `Compile` 把 AST 展平为单态的 `INode`（一个整数“种类”加上带类型的槽位），以便快速解释执行 |
 | `interpreter.rb` | 遍历 `INode`；掌管每种类型“有哪些方法”的表格 |
-| `rare_values.rb`、`control.rb`、`closures.rb`、`pattern_methods.rb` | 解释器中较少用到的运算符、语句、lambda，以及范围和正则表达式的方法 |
+| `rare_values.rb`、`control.rb`、`closures.rb`、`pattern_methods.rb`、`value_methods.rb` | 解释器中较少用到的运算符、语句、lambda，范围和正则表达式的方法，以及每个值都有的方法和 `nil`、`true`、`false` 的方法 |
 | `helpers.rb` | `link_to`、`form_with`、`render`、`pluralize` 等——模板不带接收者调用的一切 |
 | `form_builder.rb` | `form_with(...) do \|f\| ... end` 传给块的 `f` |
 | `engine.rb` | 加载 `.html.erb` 源代码——从某个根目录下的磁盘，或从嵌入的 `gen/views.rb` 表（`Engine.embedded`）——解析它们（并可选择缓存），连同布局一起渲染 |
@@ -66,7 +67,7 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）和 Rails 的视图写法相�
 
 - 独占一行的 `<% %>` 或 `<%# %>` 标签会连同整行一起消失，所以控制流不会在 HTML 中留下空行。
 - `<%= x -%>` 去掉它后面的换行。在其他标签上，`-%>` 和 `<%-` 不改变任何东西。
-- 文本中的 `<%%` 是字面的 `<%`，直到下一个 `%>` 为止；标签内的 `%%>` 是字面的 `%>`，不会结束标签。
+- 文本中的 `<%%` 是字面的 `<%`，直到下一个 `%>` 为止；标签内的 `%%>` 是字面的 `%>`，不会结束标签；Rails 没有这种写法。
 - 标签可以以注释结尾（`<% x = 1 # note %>`）。
 
 一个标签里可以写任意多条语句，用换行或 `;` 分隔；一条语句也可以在一个标签中开始，在后面的标签中结束。
@@ -127,7 +128,7 @@ names.map(&:upcase)
 
 ### 运算符
 
-Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`==` `!=` `<=>` `===` `<` `>` `<=` `>=`、`=~` `!~`、`&&` `||` `!`、`and` `or` `not`、`? :`、`..` `...`、`&.`、`<<`、`& | ^ ~`、`defined?`。
+Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`==` `!=` `<=>` `===` `<` `>` `<=` `>=`、`=~` `!~`、`&&` `||` `!`、`and` `or` `not`、`? :`、`..` `...`、`&.`、`<<`、`& | ^ ~`、`defined?`（只接受变量的名称）。
 
 - 算术运算接受 Integer 和 Float。`+` 还可以连接 String 和 Array，`-`、`&` 和 `|` 可用于 Array，`*` 重复一个 String 或 Array，`"%d of %d" % [1, 2]` 进行格式化。
 - Integer 的负数次幂是错误，因为没有有理数；Integer 除以 0 得到错误 `"divided by 0"`。
@@ -161,6 +162,8 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 ```
 
 `each` 及其同类、`3.times`、`1.upto(5)`、`for x in list`、`while`、`until` 和 `loop do` 每一轮都输出其主体，可以使用 `next` 和 `break`，并且可以带一个值。`next` 和 `break` 要写成单独的语句：写 `<% next if x %>`，而不是 `y = x || next`。
+
+对整数范围的循环不会建立这些数的列表，因此范围再长也没有额外开销，`(1..).each` 会一直运行到它的 `break`。`map`、`select` 和 `to_a` 会建立列表。
 
 ### 块
 
@@ -212,17 +215,17 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 
 ## 各类型的方法表
 
-除了[运算符](#operators)和[块](#blocks)一节中的方法，还可以在值上调用下列方法。每个值都有 `nil?`、`present?` 和 `blank?`；只含空白的文本算 blank，包括 Unicode 的空白。
+除了[运算符](#operators)和[块](#blocks)一节中的方法，还可以在值上调用下列方法。每个值都有 `nil?`、`present?`、`blank?`、`presence` 和 `in?(list)`；只含空白的文本算 blank，包括 Unicode 的空白。
 
 | 类型 | 方法 | 示例 |
 | --- | --- | --- |
 | `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`、`s[0]`、`s[0..3]`、`s[/re/]` | `title.strip.upcase` |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?`，以及 String 中接受模式的方法，其结果不再是安全的 | `raw('<b>').size` |
+| `SafeString` | `html_safe` `html_safe?` `to_s`，以及 String 的方法，其结果不再是安全的 | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`、`a[0]`、`a[1..]`、`a[0, 2]` | `post.comments.any?` |
-| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `none?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)` `to_s`、`a[0]`、`a[1..]`、`a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `none?` `keys` `values` `compact` `to_a` `to_s` | `options.fetch(:size, 1)` |
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`，以及 Array 的方法 | `(1..5).to_a.join(" ")` |
 | `Regexp`、`MatchData` | `match?(s)` `match(s)` `source`；`m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | lambda 或 proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
@@ -230,11 +233,13 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 | `Error`（`errors` 中的一个） | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`，以及 `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol`、`true`、`false`、`nil` | `to_s` | `:draft.to_s` |
+| `Symbol` | `to_s` | `:draft.to_s` |
+| `true`、`false` | `to_s` `inspect` `try` | `admin?.to_s` |
+| `nil` | `to_s` `to_a` `to_h` `to_i` `to_f` `inspect`，以及返回 `nil` 的 `try` | `@posts.to_a.size` |
 
 调用未列出的方法是 `RuntimeError`（`"undefined method 'first' for Time"`），给已列出的方法传入它不接受的参数也是如此。
 
-用 `<%= %>` 输出时，Array 和 Hash 显示为 `inspect` 的形式，其中的引号会被转义；记录输出为 `#<Post id: 7>`，从不带属性；其他值输出其 `to_s`。
+用 `<%= %>` 输出时，Array 和 Hash 显示为 `inspect` 的形式，其中的引号会被转义（`{size: 1, "a" => nil}`，即 Ruby 3.4 的写法）；记录输出为 `#<Post id: 7>`，在 Array 或 Hash 中也一样，从不带属性；其他值输出其 `to_s`。
 
 ## 模板中的模型
 
@@ -432,7 +437,7 @@ end
 <% end %>
 ```
 
-- 模板读取组件的实例变量（`@title`），按名称看到它不带参数的公开方法和 `attr_reader`（`value_text`；要写 `title`，需要有 `attr_reader :title`），以调用的形式看到它带参数的公开方法，参数像辅助方法一样被检查（`label_for(user, tone: "warm")`），以及 `content`，即 `do` 块输出的内容（没有块时为 `""`）。它在没有布局的情况下渲染，可以渲染局部模板和其他组件，并像局部模板一样计入 `max_render_depth`。它渲染的局部模板能看到组件的实例变量，但看不到组件的方法。框架辅助方法的名称优先：即使有 `attr_reader :tag`，`tag` 仍然是构建器，所以请读取 `@tag`。组件模板中不带目录的局部模板名（`render "chip"`）在 `app/components/` 下查找（`app/components/_chip.html.erb`）；带目录的名字（`render "shared/note"`）照常在 `app/views/` 下查找。
+- 模板读取组件的实例变量（`@title`），按名称看到它不带参数的公开方法和 `attr_reader`（`value_text`；要写 `title`，需要有 `attr_reader :title`），以调用的形式看到它带参数的公开方法，参数像辅助方法一样被检查（`label_for(user, tone: "warm")`），以及 `content`，即 `do` 块输出的内容（没有块时为 `""`）。它在没有布局的情况下渲染，可以渲染局部模板和其他组件，并像局部模板一样计入 `max_render_depth`。它渲染的局部模板能看到组件的实例变量，但看不到组件的方法。它看不到 `ApplicationComponent` 这样的父类中的任何内容：方法、`attr_reader` 和实例变量都看不到。框架辅助方法的名称优先，因此 `spin run gen` 会拒绝与其同名（如 `tag`）的公开方法或 `attr_reader`：请换一个名称，或者读取 `@tag`。组件模板中不带目录的局部模板名（`render "chip"`）在 `app/components/` 下查找（`app/components/_chip.html.erb`）；带目录的名字（`render "shared/note"`）照常在 `app/views/` 下查找。
 - 组件用去掉 `_component` 的 snake_case 名称来指定，就像局部模板用路径来指定一样：`CardComponent` 为 `"card"`，`Admin::UserRowComponent`（`app/components/admin/user_row_component.rb`）为 `"admin/user_row"`。模板不能指名常量。
 - `spin run gen` 像处理辅助方法一样，通过词法扫描写出 `gen/components.rb`：类定义行、`@x =` 赋值、公开的 `def` 及其参数（像辅助方法一样读取；接受块、`*rest` 或 `...` 的会被拒绝），以及 `initialize` 的关键字。`initialize` 只接受关键字参数（其中最多三个可选），并且它的模板必须存在；缺少关键字或出现未知关键字在渲染时是 `ArgumentError`。未知的组件是 `Cybertrain::Component::Unknown`：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` 是保留名：同名的 `initialize` 关键字或 `@content` 实例变量会被块的输出覆盖，所以 `spin run gen` 会拒绝它，并指出文件和行号。`app/views/components/` 仍然是和其他目录一样的视图目录（属于 `ComponentsController`）；只有 `app/views/__components/` 是保留的，组件模板就存放在这个名称下。
 - `cybertrain generate component card title value:integer` 会写出这个类、它的模板，以及一个用 `render_inline` 渲染它、用 `assert_select` 检查它的测试（[测试流和组件](testing.md#testing-streams-and-components)）。
@@ -457,7 +462,7 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 <%= yield %>
 ```
 
-`yield` 输出页面；`yield :key` 输出 `content_for :key` 收集的内容，没有时什么都不输出。布局能读取实例变量（包括页面赋值的）和控制器 `render locals:` 的局部变量，但看不到页面赋值的局部变量：请用 `@heading` 或 `content_for` 传给它。页面用 `content_for` 填充一个槽位，可以写在页面主体的任何位置（相对于 `yield` 的顺序无关紧要——页面会在布局之前完整渲染）：
+`yield` 输出页面；`yield :key` 输出 `content_for :key` 收集的内容，没有时是空文本。布局能读取实例变量（包括页面赋值的）和控制器 `render locals:` 的局部变量，但看不到页面赋值的局部变量：请用 `@heading` 或 `content_for` 传给它。页面用 `content_for` 填充一个槽位，可以写在页面主体的任何位置（相对于 `yield` 的顺序无关紧要——页面会在布局之前完整渲染）：
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -509,7 +514,7 @@ end
 <%= render component: "comment", collection: @comments %>
 ```
 
-- `collection:` 对 Array 的每个元素渲染一次局部模板，元素作为 `as:` 指定的局部变量（默认是局部模板自己的名称），`<as>_counter` 从 0 开始计数，`locals:` 传给每一次，`spacer_template:`（一个局部模板）放在元素之间；空集合什么都不渲染。使用严格局部变量的局部模板只有声明了计数器才会得到它，并且元素优先于同名的局部变量。
+- `collection:` 对 Array 的每个元素渲染一次局部模板，元素作为 `as:` 指定的局部变量（默认是局部模板自己的名称），`<as>_counter` 从 0 开始计数，`locals:` 传给每一次，`spacer_template:`（一个局部模板）放在元素之间；空集合什么都不渲染并返回 `nil`，因此 `<%= render(@posts) || "None yet" %>` 会输出后备文本。使用严格局部变量的局部模板只有声明了计数器才会得到它，并且元素优先于同名的局部变量。
 - `render @comments` 根据每条记录的模型选择局部模板：`<plural>/_<singular>`（`Admin::Note` 对应 `admin/notes/_note`），所以列表可以混合不同的模型。
 - 唯一必需关键字以自身命名的组件（带 `comment:` 的 `CommentComponent`）会得到 `CommentComponent.with_collection(items)`，`render component: "comment", collection: @comments` 会为每个元素渲染一次，在 `initialize` 声明了 `comment_counter:` 时传入它。`collection:` 不接受其他关键字（`render component: "comment", collection: @comments, extra: 1` 是一个点出该关键字的错误）；块的内容不会被传入。
 

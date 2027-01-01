@@ -103,7 +103,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `callback-after-order` | warning | two `after_action`s of a class that use the same value, and so depend on running the last declared first |
 | `csrf-unprotected-session` | warning | a controller under `ActionController::API` that looks up a record, most often its user, by the session or a cookie, without `protect_from_forgery` |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
-| `template-helper-for-ivar` | warning | a name such as `notice` that reads a built-in helper, where only `@notice` is set |
+| `template-helper-for-ivar` | warning | a name such as `notice` that reads a built-in helper, on a page whose every action sets `@notice`, which no template reads |
 | `template-ignored-argument` | warning | an option that a template's helper ignores |
 | `i18n-locale-gap` | warning | a text that some of the available locales do not have |
 | `i18n-argument-mismatch` | warning | a text whose `%{name}` differ between the locales |

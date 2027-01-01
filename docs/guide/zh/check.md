@@ -1,5 +1,5 @@
 ---
-source_sha256: ef6d45503c3d1d3ef6e538604efb8de7e70115cbd4403546713b9775bebaf303
+source_sha256: efaf5c570d84520243a10d98e946a47f304838328dac8826520ad603bb0f2885
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -104,7 +104,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-after-order` | 警告 | 一个类中使用同一个值的两个 `after_action`，它们因此依赖从最后声明的开始执行 |
 | `csrf-unprotected-session` | 警告 | `ActionController::API` 之下、通过会话或 cookie 查找记录（多半是用户）却没有 `protect_from_forgery` 的控制器 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
-| `template-helper-for-ivar` | 警告 | 像 `notice` 这样读取内置辅助方法的名称，而实际只设置了 `@notice` |
+| `template-helper-for-ivar` | 警告 | 像 `notice` 这样读取内置辅助方法的名称，而该页面的每个动作都设置了 `@notice`，却没有模板读取它 |
 | `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |
 | `i18n-argument-mismatch` | 警告 | 各语言区域之间 `%{name}` 不同的文本 |

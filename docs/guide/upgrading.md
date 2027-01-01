@@ -1434,6 +1434,8 @@ the third where the template itself writes the Hash:
   mail or a `<pre>`.
 - gen refuses a helper of yours named `loop` or `local_assigns`, which are the
   framework's now.
+- `render` of an empty collection answers `nil`, and no longer an empty text:
+  `render(@posts) || "None yet"` prints the fallback.
 
 ### From 0.6.1: mail
 

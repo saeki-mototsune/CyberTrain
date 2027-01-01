@@ -876,6 +876,7 @@ assert_equal "New order", find("h1").text
 
 ```ruby
 # the CyberTrain controller
+@orders = Order.recent.to_a # a template asks a list, not a relation, for any?
 @statuses = Order::STATUSES
 ```
 

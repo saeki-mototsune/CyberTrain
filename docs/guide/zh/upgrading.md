@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 08faa8c8db4ff3cf4d0f83d7fa0677e80f796ea41bbe63e32020d76723d523f1
+source_sha256: b25a795692b3cca245d31aeeb7ad31fb98b7aad29b956851c2f9734fcb22f7b6
 ---
 # 升级
 
@@ -648,6 +648,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - 循环中的键也是所写的键：在 `{ draft: 1 }.each do |key, n|` 之后，`when "draft"` 不再匹配 `:draft`。
 - 对于空行有意义的页面，例如纯文本邮件或 `<pre>`，请比较它们的 HTML。
 - 如果你有名为 `loop` 或 `local_assigns` 的辅助方法，gen 会拒绝：这两个名称现在属于框架。
+- 对空集合调用 `render` 现在返回 `nil`，不再是空文本：`render(@posts) || "None yet"` 会输出后备文本。
 
 ### 从 0.6.1：邮件
 

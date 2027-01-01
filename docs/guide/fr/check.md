@@ -1,5 +1,5 @@
 ---
-source_sha256: ef6d45503c3d1d3ef6e538604efb8de7e70115cbd4403546713b9775bebaf303
+source_sha256: efaf5c570d84520243a10d98e946a47f304838328dac8826520ad603bb0f2885
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -104,7 +104,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `callback-after-order` | avertissement | deux `after_action` d’une classe qui utilisent la même valeur, et dépendent donc de l’exécution qui commence par le dernier déclaré |
 | `csrf-unprotected-session` | avertissement | un contrôleur sous `ActionController::API` qui cherche un enregistrement, le plus souvent son utilisateur, par la session ou un cookie, sans `protect_from_forgery` |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
-| `template-helper-for-ivar` | avertissement | un nom comme `notice`, qui lit un helper intégré, alors que seul `@notice` est défini |
+| `template-helper-for-ivar` | avertissement | un nom comme `notice`, qui lit un helper intégré, sur une page dont chaque action définit `@notice`, qu’aucun template ne lit |
 | `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |
 | `i18n-argument-mismatch` | avertissement | un texte dont les `%{name}` diffèrent entre les locales |

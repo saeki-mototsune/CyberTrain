@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 08faa8c8db4ff3cf4d0f83d7fa0677e80f796ea41bbe63e32020d76723d523f1
+source_sha256: b25a795692b3cca245d31aeeb7ad31fb98b7aad29b956851c2f9734fcb22f7b6
 ---
 # アップグレード
 
@@ -648,6 +648,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - ループの中のキーも、書いたとおりのものです：`{ draft: 1 }.each do |key, n|` のあと、`when "draft"` は `:draft` に一致しなくなりました。
 - プレーンテキストのメールや `<pre>` のように、空行に意味があるページは、HTML を見比べてください。
 - `loop` と `local_assigns` はフレームワークのものになったので、この名前のヘルパーがあなたのアプリケーションにあると、gen が拒否します。
+- 空のコレクションの `render` は `nil` を返し、空のテキストではなくなりました：`render(@posts) || "None yet"` は代わりのテキストを出力します。
 
 ### 0.6.1 から：メール
 

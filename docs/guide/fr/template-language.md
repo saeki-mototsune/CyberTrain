@@ -1,6 +1,6 @@
 ---
 description: "Ce que peut contenir une vue CyberTrain : les balises ERB de Rails et la grammaire de Ruby, interprétées à l’exécution, et ce qu’un template peut appeler."
-source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
+source_sha256: 48f629a71c234a309eeb51beb627cad2277d9a88c7172302df72b5419c426c49
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -24,6 +24,7 @@ Chacune de ces constructions est une `SyntaxError` qui donne la ligne, trouvée 
 | les paramètres nommés et le paramètre `&block` d’un bloc ou d’une lambda | des paramètres positionnels |
 | `record.title = "x"` | une variable locale, ou le contrôleur |
 | les motifs `case ... in`, `3r`, `2i` | `when`, un Float |
+| `defined?(post.title)`, `defined?(yield)` | `defined?(title)`, `defined?(@title)`&nbsp;: le nom d’une variable seulement |
 
 Trois autres différences apparaissent à l’exécution du template&nbsp;:
 
@@ -43,7 +44,7 @@ Le pipeline se trouve dans `cybertrain/template/`&nbsp;:
 | `ast.rb` | Les classes de nœuds de l’AST que produit le parseur |
 | `inode.rb` | `Compile` aplatit l’AST en `INode` monomorphes (un «&nbsp;kind&nbsp;» entier plus des emplacements typés) pour une interprétation rapide |
 | `interpreter.rb` | Parcourt les `INode`&nbsp;; détient, pour chaque type, la table de «&nbsp;quelles méthodes existent&nbsp;» |
-| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb` | Les opérateurs plus rares de l’interpréteur, ses instructions, ses lambdas, et les méthodes des intervalles et des expressions régulières |
+| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb`, `value_methods.rb` | Les opérateurs plus rares de l’interpréteur, ses instructions, ses lambdas, les méthodes des intervalles et des expressions régulières, et celles de toute valeur et de `nil`, `true` et `false` |
 | `helpers.rb` | `link_to`, `form_with`, `render`, `pluralize`, ... — tout ce qu’un template appelle sans receveur |
 | `form_builder.rb` | Le `f` passé par `form_with(...) do \|f\| ... end` |
 | `engine.rb` | Charge les sources `.html.erb` — depuis le disque sous une racine, ou depuis la table intégrée `gen/views.rb` (`Engine.embedded`) —, les analyse (et éventuellement les met en cache), et les rend avec un layout |
@@ -66,7 +67,7 @@ Les espaces et les fins de ligne sont ceux de Rails&nbsp;:
 
 - Une balise `<% %>` ou `<%# %>` seule sur sa ligne emporte toute la ligne&nbsp;: les structures de contrôle ne laissent donc pas de lignes vides dans le HTML.
 - `<%= x -%>` supprime la fin de ligne qui la suit. Sur les autres balises, `-%>` et `<%-` ne changent rien.
-- `<%%` dans le texte est un `<%` littéral, jusqu’au prochain `%>`&nbsp;; `%%>` dans une balise est un `%>` littéral qui ne la ferme pas.
+- `<%%` dans le texte est un `<%` littéral, jusqu’au prochain `%>`&nbsp;; `%%>` dans une balise est un `%>` littéral qui ne la ferme pas, ce que Rails n’a pas.
 - Un commentaire peut terminer une balise (`<% x = 1 # note %>`).
 
 Une balise contient autant d’instructions que vous voulez, sur des lignes ou séparées par `;`, et une instruction peut commencer dans une balise et finir dans une autre, plus loin.
@@ -127,7 +128,7 @@ Un Hash dont les clés sont du texte, comme ce que le client a envoyé, ne peut 
 
 ### Opérateurs
 
-Tous ceux de Ruby, avec la priorité de Ruby&nbsp;: l’arithmétique et `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?`.
+Tous ceux de Ruby, avec la priorité de Ruby&nbsp;: l’arithmétique et `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?` (du nom d’une variable seulement).
 
 - L’arithmétique prend des Integer et des Float. `+` joint aussi des String et des Array, `-`, `&` et `|` prennent des Array, `*` répète une String ou un Array, et `"%d of %d" % [1, 2]` met en forme.
 - Un Integer à une puissance négative est une erreur, car il n’y a pas de rationnels&nbsp;; un Integer divisé par 0 donne l’erreur `"divided by 0"`.
@@ -161,6 +162,8 @@ Tous ceux de Ruby, avec la priorité de Ruby&nbsp;: l’arithmétique et `**`, `
 ```
 
 `each` et ses semblables, `3.times`, `1.upto(5)`, `for x in list`, `while`, `until` et `loop do` affichent leur corps à chaque tour, avec `next` et `break`, qui peuvent porter une valeur. `next` et `break` sont des instructions à part entière&nbsp;: écrivez `<% next if x %>`, pas `y = x || next`.
+
+Une boucle sur un intervalle d’entiers n’en garde pas la liste&nbsp;: sa longueur ne coûte rien, et `(1..).each` tourne jusqu’à son `break`. `map`, `select` et `to_a` construisent la liste.
 
 ### Blocs
 
@@ -212,17 +215,17 @@ Il n’attrape pas une méthode, ou un helper appelé avec des arguments, qui n�
 
 ## Table des méthodes par type
 
-Ces méthodes peuvent être appelées sur une valeur, en plus des [opérateurs](#operators) et des méthodes de la section [Blocs](#blocks). `nil?`, `present?` et `blank?` existent sur toute valeur&nbsp;; un texte fait seulement d’espaces est blank, y compris ceux d’Unicode.
+Ces méthodes peuvent être appelées sur une valeur, en plus des [opérateurs](#operators) et des méthodes de la section [Blocs](#blocks). `nil?`, `present?`, `blank?`, `presence` et `in?(list)` existent sur toute valeur&nbsp;; un texte fait seulement d’espaces est blank, y compris ceux d’Unicode.
 
 | Type | Méthodes | Exemple |
 | --- | --- | --- |
 | `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`, `s[0]`, `s[0..3]`, `s[/re/]` | `title.strip.upcase` |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?`, et les méthodes d’une String qui prennent un motif, dont le résultat n’est plus sûr | `raw('<b>').size` |
+| `SafeString` | `html_safe` `html_safe?` `to_s`, et les méthodes d’une String, dont le résultat n’est plus sûr | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
-| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `none?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)` `to_s`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `none?` `keys` `values` `compact` `to_a` `to_s` | `options.fetch(:size, 1)` |
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, et les méthodes d’un Array | `(1..5).to_a.join(" ")` |
 | `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`&nbsp;; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | une lambda ou une proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
@@ -230,11 +233,13 @@ Ces méthodes peuvent être appelées sur une valeur, en plus des [opérateurs](
 | `Error` (une de `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol`, `true`, `false`, `nil` | `to_s` | `:draft.to_s` |
+| `Symbol` | `to_s` | `:draft.to_s` |
+| `true`, `false` | `to_s` `inspect` `try` | `admin?.to_s` |
+| `nil` | `to_s` `to_a` `to_h` `to_i` `to_f` `inspect`, et `try`, qui répond `nil` | `@posts.to_a.size` |
 
 Une méthode absente de la table est une `RuntimeError` (`"undefined method 'first' for Time"`), tout comme des arguments que ne prend pas une méthode qui y figure.
 
-Affichés avec `<%= %>`, un Array et un Hash apparaissent comme le montre `inspect`, guillemets échappés&nbsp;; un enregistrement s’affiche `#<Post id: 7>`, jamais avec ses attributs&nbsp;; toute autre valeur affiche son `to_s`.
+Affichés avec `<%= %>`, un Array et un Hash apparaissent comme le montre `inspect`, guillemets échappés (`{size: 1, "a" => nil}`, comme l’écrit Ruby 3.4)&nbsp;; un enregistrement s’affiche `#<Post id: 7>`, dans un Array ou un Hash aussi, jamais avec ses attributs&nbsp;; toute autre valeur affiche son `to_s`.
 
 ## Les modèles dans les templates
 
@@ -432,7 +437,7 @@ end
 <% end %>
 ```
 
-- Le template lit les variables d’instance du composant (`@title`), ses méthodes publiques sans paramètre et ses `attr_reader` par leur nom (`value_text`&nbsp;; `title` demande un `attr_reader :title`), ses méthodes publiques avec paramètres comme des appels dont les arguments sont vérifiés comme ceux d’un helper (`label_for(user, tone: "warm")`), et `content`, ce qu’a affiché le bloc `do` (`""` sans bloc). Il se rend sans layout, peut rendre des partiels et d’autres composants, et compte pour `max_render_depth` comme un partiel. Un partiel qu’il rend voit les variables d’instance du composant, pas ses méthodes. Le nom d’un helper du framework l’emporte&nbsp;: avec `attr_reader :tag`, `tag` reste le constructeur, lisez donc `@tag`. Un nom de partiel sans répertoire dans le template d’un composant (`render "chip"`) est cherché sous `app/components/` (`app/components/_chip.html.erb`) ; un nom avec répertoire (`render "shared/note"`) sous `app/views/`, comme d’habitude.
+- Le template lit les variables d’instance du composant (`@title`), ses méthodes publiques sans paramètre et ses `attr_reader` par leur nom (`value_text`&nbsp;; `title` demande un `attr_reader :title`), ses méthodes publiques avec paramètres comme des appels dont les arguments sont vérifiés comme ceux d’un helper (`label_for(user, tone: "warm")`), et `content`, ce qu’a affiché le bloc `do` (`""` sans bloc). Il se rend sans layout, peut rendre des partiels et d’autres composants, et compte pour `max_render_depth` comme un partiel. Un partiel qu’il rend voit les variables d’instance du composant, pas ses méthodes. D’une classe parente comme `ApplicationComponent` il ne voit rien&nbsp;: ni méthode, ni `attr_reader`, ni variable d’instance. Le nom d’un helper du framework l’emporte&nbsp;: `spin run gen` refuse donc une méthode publique ou un `attr_reader` du même nom (`tag`)&nbsp;; donnez-lui un autre nom, ou lisez `@tag`. Un nom de partiel sans répertoire dans le template d’un composant (`render "chip"`) est cherché sous `app/components/` (`app/components/_chip.html.erb`) ; un nom avec répertoire (`render "shared/note"`) sous `app/views/`, comme d’habitude.
 - Un composant est désigné par son nom en snake_case sans `_component`, comme un partiel l’est par son chemin&nbsp;: `"card"` pour `CardComponent`, `"admin/user_row"` pour `Admin::UserRowComponent` (`app/components/admin/user_row_component.rb`). Les templates ne peuvent pas nommer de constantes.
 - `spin run gen` écrit `gen/components.rb` à partir d’une analyse lexicale, comme pour les helpers&nbsp;: la ligne de classe, les affectations `@x =`, les `def` publics avec leurs paramètres (lus comme ceux d’un helper&nbsp;; un `def` qui prend un bloc, `*rest` ou `...` est refusé) et les mots-clés d’`initialize`. `initialize` ne prend que des mots-clés (au plus trois optionnels), et son template doit exister&nbsp;; un mot-clé manquant ou inconnu est une `ArgumentError` au rendu. Un composant inconnu est un `Cybertrain::Component::Unknown`&nbsp;: `` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``. `content` est réservé&nbsp;: un mot-clé d’`initialize` ou une variable d’instance `@content` de ce nom serait écrasé par la sortie du bloc, donc `spin run gen` le refuse en nommant le fichier et la ligne. `app/views/components/` reste un répertoire de vues comme un autre (celui d’un `ComponentsController`)&nbsp;; seul `app/views/__components/` est réservé, les noms sous lesquels sont rangés les templates des composants.
 - `cybertrain generate component card title value:integer` écrit la classe, son template et un test qui le rend avec `render_inline` et le vérifie avec `assert_select` ([Tester les flux et les composants](testing.md#testing-streams-and-components)).
@@ -457,7 +462,7 @@ La page est rendue d’abord, puis le layout qui l’entoure&nbsp;:
 <%= yield %>
 ```
 
-`yield` affiche la page&nbsp;; `yield :key` affiche ce qu’a recueilli `content_for :key`, ou rien. Le layout lit les variables d’instance, y compris celles que la page a affectées, et les variables locales du `render locals:` du contrôleur, mais pas une variable locale affectée par la page&nbsp;: donnez-lui `@heading` ou `content_for`. Une page remplit un emplacement avec `content_for`, n’importe où dans son corps (l’ordre par rapport à `yield` n’a pas d’importance — la page est entièrement rendue avant le layout)&nbsp;:
+`yield` affiche la page&nbsp;; `yield :key` affiche ce qu’a recueilli `content_for :key`, ou un texte vide. Le layout lit les variables d’instance, y compris celles que la page a affectées, et les variables locales du `render locals:` du contrôleur, mais pas une variable locale affectée par la page&nbsp;: donnez-lui `@heading` ou `content_for`. Une page remplit un emplacement avec `content_for`, n’importe où dans son corps (l’ordre par rapport à `yield` n’a pas d’importance — la page est entièrement rendue avant le layout)&nbsp;:
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -509,7 +514,7 @@ end
 <%= render component: "comment", collection: @comments %>
 ```
 
-- `collection:` rend le partiel une fois par élément d’un Array, sous la variable locale nommée par `as:` (par défaut le nom du partiel), avec `<as>_counter` qui compte à partir de 0, les `locals:` donnés à chacun et `spacer_template:` (un partiel) entre les éléments&nbsp;; une collection vide ne rend rien. Un partiel à locals stricts ne reçoit le compteur que s’il le déclare, et l’élément l’emporte sur une variable locale du même nom.
+- `collection:` rend le partiel une fois par élément d’un Array, sous la variable locale nommée par `as:` (par défaut le nom du partiel), avec `<as>_counter` qui compte à partir de 0, les `locals:` donnés à chacun et `spacer_template:` (un partiel) entre les éléments&nbsp;; une collection vide ne rend rien et répond `nil`, si bien que `<%= render(@posts) || "None yet" %>` affiche le texte de remplacement. Un partiel à locals stricts ne reçoit le compteur que s’il le déclare, et l’élément l’emporte sur une variable locale du même nom.
 - `render @comments` choisit le partiel de chaque enregistrement d’après son modèle, `<plural>/_<singular>` (`admin/notes/_note` pour un `Admin::Note`), si bien qu’une liste peut mêler des modèles.
 - Un composant dont l’unique mot-clé requis porte son nom (`CommentComponent` avec `comment:`) reçoit `CommentComponent.with_collection(items)`, et `render component: "comment", collection: @comments` le rend une fois par élément, en passant `comment_counter:` quand `initialize` le déclare. `collection:` n’accepte aucun autre mot-clé (`render component: "comment", collection: @comments, extra: 1` est une erreur qui le nomme)&nbsp;; le contenu du bloc n’est pas transmis.
 

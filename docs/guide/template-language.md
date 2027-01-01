@@ -23,6 +23,7 @@ Each of these is a `SyntaxError` with the line, found by [`cybertrain check`](ch
 | keyword parameters and a `&block` parameter of a block or a lambda | positional parameters |
 | `record.title = "x"` | a local, or the controller |
 | `case ... in` patterns, `3r`, `2i` | `when`, a Float |
+| `defined?(post.title)`, `defined?(yield)` | `defined?(title)`, `defined?(@title)`: the name of a variable only |
 
 Three more differ when the template runs:
 
@@ -42,7 +43,7 @@ The pipeline lives in `cybertrain/template/`:
 | `ast.rb` | The AST node classes the parser produces |
 | `inode.rb` | `Compile` flattens the AST into monomorphic `INode`s (an integer "kind" plus typed slots) for fast interpretation |
 | `interpreter.rb` | Walks the `INode`s; owns the "what methods exist" table of each type |
-| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb` | The interpreter's rarer operators, its statements, its lambdas, and the methods of Ranges and regular expressions |
+| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb`, `value_methods.rb` | The interpreter's rarer operators, its statements, its lambdas, the methods of Ranges and regular expressions, and those of every value and of `nil`, `true` and `false` |
 | `helpers.rb` | `link_to`, `form_with`, `render`, `pluralize`, ... — everything a template calls without a receiver |
 | `form_builder.rb` | The `f` yielded by `form_with(...) do \|f\| ... end` |
 | `engine.rb` | Loads `.html.erb` sources — from disk under a root, or from the embedded `gen/views.rb` table (`Engine.embedded`) — parses (and optionally caches) them, renders with a layout |
@@ -65,7 +66,7 @@ Blanks and line ends are Rails':
 
 - A `<% %>` or `<%# %>` tag alone on its line takes the whole line with it, so control flow leaves no blank lines in the HTML.
 - `<%= x -%>` drops the line end behind it. On the other tags `-%>` and `<%-` change nothing.
-- `<%%` in the text is a literal `<%`, up to the next `%>`; `%%>` inside a tag is a literal `%>` that does not close it.
+- `<%%` in the text is a literal `<%`, up to the next `%>`; `%%>` inside a tag is a literal `%>` that does not close it, which Rails does not have.
 - A comment may end a tag (`<% x = 1 # note %>`).
 
 A tag holds as many statements as you like, on lines or behind `;`, and a statement may begin in one tag and end in a later one.
@@ -126,7 +127,7 @@ A Hash whose keys are text, such as what the client sent, cannot set an option t
 
 ### Operators
 
-All of Ruby's, with Ruby's precedence: arithmetic and `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?`.
+All of Ruby's, with Ruby's precedence: arithmetic and `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?` (of a variable's name only).
 
 - Arithmetic takes Integers and Floats. `+` also joins Strings and Arrays, `-`, `&` and `|` take Arrays, `*` repeats a String or an Array, and `"%d of %d" % [1, 2]` formats.
 - An Integer to a negative power is an error, since there are no Rationals; an Integer divided by 0 is the error `"divided by 0"`.
@@ -160,6 +161,8 @@ All of Ruby's, with Ruby's precedence: arithmetic and `**`, `==` `!=` `<=>` `===
 ```
 
 `each` and its kin, `3.times`, `1.upto(5)`, `for x in list`, `while`, `until` and `loop do` print their body at each turn, with `next` and `break`, which may carry a value. `next` and `break` stand as statements of their own: write `<% next if x %>`, not `y = x || next`.
+
+A loop over a Range of Integers keeps no list of them, so its length costs nothing and `(1..).each` runs until its `break`. `map`, `select` and `to_a` make the list.
 
 ### Blocks
 
@@ -211,17 +214,17 @@ It does not catch a method, or a helper called with arguments, that does not exi
 
 ## Per-type method table
 
-These methods can be called on a value, beside the [operators](#operators) and the methods of [Blocks](#blocks). `nil?`, `present?` and `blank?` are there on every value; text of white space alone is blank, Unicode's included.
+These methods can be called on a value, beside the [operators](#operators) and the methods of [Blocks](#blocks). `nil?`, `present?`, `blank?`, `presence` and `in?(list)` are there on every value; text of white space alone is blank, Unicode's included.
 
 | Type | Methods | Example |
 | --- | --- | --- |
 | `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`, `s[0]`, `s[0..3]`, `s[/re/]` | `title.strip.upcase` |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?`, and the methods of a String that take a pattern, whose answer is no longer safe | `raw('<b>').size` |
+| `SafeString` | `html_safe` `html_safe?` `to_s`, and the methods of a String, whose answer is no longer safe | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
-| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `none?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)` `to_s`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `none?` `keys` `values` `compact` `to_a` `to_s` | `options.fetch(:size, 1)` |
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, and an Array's methods | `(1..5).to_a.join(" ")` |
 | `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | a lambda or proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
@@ -229,11 +232,13 @@ These methods can be called on a value, beside the [operators](#operators) and t
 | `Error` (one of `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol`, `true`, `false`, `nil` | `to_s` | `:draft.to_s` |
+| `Symbol` | `to_s` | `:draft.to_s` |
+| `true`, `false` | `to_s` `inspect` `try` | `admin?.to_s` |
+| `nil` | `to_s` `to_a` `to_h` `to_i` `to_f` `inspect`, and `try`, which answers `nil` | `@posts.to_a.size` |
 
 An unlisted method is a `RuntimeError` (`"undefined method 'first' for Time"`), and so are arguments that a listed one does not take.
 
-Printed with `<%= %>`, an Array and a Hash show as `inspect` shows them, with the quotes escaped; a record prints as `#<Post id: 7>`, never with its attributes; anything else prints its `to_s`.
+Printed with `<%= %>`, an Array and a Hash show as `inspect` shows them, with the quotes escaped (`{size: 1, "a" => nil}`, as Ruby 3.4 writes it); a record prints as `#<Post id: 7>`, in an Array or a Hash too, never with its attributes; anything else prints its `to_s`.
 
 ## Models in templates
 
@@ -431,7 +436,7 @@ end
 <% end %>
 ```
 
-- The template reads the component's instance variables (`@title`), its public methods without parameters and its `attr_reader`s by name (`value_text`; `title` needs an `attr_reader :title`), its public methods with parameters as calls whose arguments are checked as a helper's are (`label_for(user, tone: "warm")`), and `content`, what the `do` block printed (`""` without one). It renders without a layout, can render partials and other components, and counts toward `max_render_depth` like a partial. A partial it renders sees the component's instance variables, not its methods. A framework helper's name goes first: with `attr_reader :tag`, `tag` is still the builder, so read `@tag`. A bare partial name in a component template (`render "chip"`) is looked up under `app/components/` (`app/components/_chip.html.erb`); a name with a directory (`render "shared/note"`) under `app/views/` as usual.
+- The template reads the component's instance variables (`@title`), its public methods without parameters and its `attr_reader`s by name (`value_text`; `title` needs an `attr_reader :title`), its public methods with parameters as calls whose arguments are checked as a helper's are (`label_for(user, tone: "warm")`), and `content`, what the `do` block printed (`""` without one). It renders without a layout, can render partials and other components, and counts toward `max_render_depth` like a partial. A partial it renders sees the component's instance variables, not its methods. Of a parent class such as `ApplicationComponent` it sees nothing: no method, no reader and no instance variable. A framework helper's name goes first, so `spin run gen` refuses a public method or an `attr_reader` named like one (`tag`): give it another name, or read `@tag`. A bare partial name in a component template (`render "chip"`) is looked up under `app/components/` (`app/components/_chip.html.erb`); a name with a directory (`render "shared/note"`) under `app/views/` as usual.
 - A component is named by its snake-case name without `_component`, as a partial is named by its path: `"card"` for `CardComponent`, `"admin/user_row"` for `Admin::UserRowComponent` (`app/components/admin/user_row_component.rb`). Templates cannot name constants.
 - `spin run gen` writes `gen/components.rb` from a lexical scan, as for helpers: the class line, the `@x =` assignments, the public `def`s with their parameters (read as a helper's; one that takes a block, `*rest` or `...` is refused) and the `initialize` keywords. `initialize` takes keywords only (at most three of them optional), and its template must exist; a missing keyword or an unknown one is an `ArgumentError` at render time. An unknown component is `Cybertrain::Component::Unknown`: `` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``. `content` is reserved: an `initialize` keyword or an `@content` instance variable of that name would be overwritten by the block's output, so `spin run gen` refuses it, naming the file and line. `app/views/components/` stays a view directory like any other (a `ComponentsController`'s); only `app/views/__components/` is reserved, the names component templates are kept under.
 - `cybertrain generate component card title value:integer` writes the class, its template and a test that renders it with `render_inline` and checks it with `assert_select` ([Testing streams and components](testing.md#testing-streams-and-components)).
@@ -456,7 +461,7 @@ The page renders first, then its layout around it:
 <%= yield %>
 ```
 
-`yield` prints the page; `yield :key` prints what `content_for :key` collected, or nothing. The layout reads the instance variables, those that the page assigned too, and the locals of the controller's `render locals:`, but not a local that the page assigned: give it `@heading` or `content_for`. A page fills a slot with `content_for`, anywhere in its body (order relative to `yield` does not matter — the page fully renders before the layout does):
+`yield` prints the page; `yield :key` prints what `content_for :key` collected, or an empty text. The layout reads the instance variables, those that the page assigned too, and the locals of the controller's `render locals:`, but not a local that the page assigned: give it `@heading` or `content_for`. A page fills a slot with `content_for`, anywhere in its body (order relative to `yield` does not matter — the page fully renders before the layout does):
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -523,7 +528,7 @@ refuses a constant, an `if:`, and a `layout` line in a class method.
 <%= render component: "comment", collection: @comments %>
 ```
 
-- `collection:` renders the partial once per item of an Array, as the local named by `as:` (the partial's own name by default), with `<as>_counter` counting from 0, the `locals:` given to each and `spacer_template:` (a partial) between items; an empty collection renders nothing. A partial with strict locals gets the counter only when it declares it, and the item wins over a local of the same name.
+- `collection:` renders the partial once per item of an Array, as the local named by `as:` (the partial's own name by default), with `<as>_counter` counting from 0, the `locals:` given to each and `spacer_template:` (a partial) between items; an empty collection renders nothing and answers `nil`, so `<%= render(@posts) || "None yet" %>` prints the fallback. A partial with strict locals gets the counter only when it declares it, and the item wins over a local of the same name.
 - `render @comments` picks each record's partial from its model, `<plural>/_<singular>` (`admin/notes/_note` for an `Admin::Note`), so a list may mix models.
 - A component whose one required keyword is named after it (`CommentComponent` with `comment:`) gets `CommentComponent.with_collection(items)`, and `render component: "comment", collection: @comments` renders it once per item, passing `comment_counter:` when `initialize` declares it. `collection:` takes no other keyword (`render component: "comment", collection: @comments, extra: 1` is an error naming it); the block's content is not passed.
 

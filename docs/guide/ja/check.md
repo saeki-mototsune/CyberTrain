@@ -1,5 +1,5 @@
 ---
-source_sha256: ef6d45503c3d1d3ef6e538604efb8de7e70115cbd4403546713b9775bebaf303
+source_sha256: efaf5c570d84520243a10d98e946a47f304838328dac8826520ad603bb0f2885
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -104,7 +104,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-after-order` | 警告 | 同じ値を使い、そのため最後に宣言したものから実行されることに左右される、一つのクラスの二つの `after_action` |
 | `csrf-unprotected-session` | 警告 | `ActionController::API` の下にあり、`protect_from_forgery` なしに、セッションか cookie でレコード（多くは利用者）を探すコントローラー |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
-| `template-helper-for-ivar` | 警告 | `@notice` だけが設定されているのに、組み込みヘルパーを読む `notice` のような名前 |
+| `template-helper-for-ivar` | 警告 | 組み込みヘルパーを読む `notice` のような名前。ページのどのアクションも `@notice` を設定し、それを読むテンプレートがない場合 |
 | `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |
 | `i18n-argument-mismatch` | 警告 | ロケールの間で `%{name}` の異なる文言 |

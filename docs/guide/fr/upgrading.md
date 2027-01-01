@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 08faa8c8db4ff3cf4d0f83d7fa0677e80f796ea41bbe63e32020d76723d523f1
+source_sha256: b25a795692b3cca245d31aeeb7ad31fb98b7aad29b956851c2f9734fcb22f7b6
 ---
 # Mise à jour
 
@@ -787,6 +787,7 @@ Les templates acceptent maintenant presque toute la grammaire de Ruby, avec le s
 - Une clé dans une boucle est elle aussi ce qui a été écrit&nbsp;: après `{ draft: 1 }.each do |key, n|`, `when "draft"` ne trouve plus `:draft`.
 - Comparez le HTML d’une page dont les lignes vides comptent, comme un e-mail en texte brut ou un `<pre>`.
 - gen refuse un de vos helpers qui s’appelle `loop` ou `local_assigns`&nbsp;: ces noms sont maintenant ceux du framework.
+- `render` d’une collection vide répond `nil`, et non plus un texte vide&nbsp;: `render(@posts) || "None yet"` affiche le texte de remplacement.
 
 ### Depuis 0.6.1&nbsp;: e-mails
 

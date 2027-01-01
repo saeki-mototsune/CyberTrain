@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のビューに書けるもの：Rails の ERB のタグと Ruby の文法を、実行時に解釈します。テンプレートから呼べるメソッド、ヘルパー、コンポーネント、フォームビルダー。"
-source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
+source_sha256: 48f629a71c234a309eeb51beb627cad2277d9a88c7172302df72b5419c426c49
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -24,6 +24,7 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は、Rails のビュー�
 | ブロックやラムダのキーワードパラメーターと `&block` パラメーター | 位置パラメーター |
 | `record.title = "x"` | ローカル変数か、コントローラー |
 | `case ... in` のパターン、`3r`、`2i` | `when`、Float |
+| `defined?(post.title)`、`defined?(yield)` | `defined?(title)`、`defined?(@title)`：変数の名前だけ |
 
 さらに 3 つ、テンプレートの実行時に違いが出るものがあります：
 
@@ -43,7 +44,7 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は、Rails のビュー�
 | `ast.rb` | パーサーが生成する AST ノードのクラス |
 | `inode.rb` | `Compile` が AST を、高速に解釈できるよう単相の `INode`（整数の「種類」と型付きのスロット）に平坦化する |
 | `interpreter.rb` | `INode` を辿る。型ごとの「どのメソッドがあるか」のテーブルを持つ |
-| `rare_values.rb`、`control.rb`、`closures.rb`、`pattern_methods.rb` | インタープリターのうち、使う機会の少ない演算子、文、ラムダ、範囲と正規表現のメソッド |
+| `rare_values.rb`、`control.rb`、`closures.rb`、`pattern_methods.rb`、`value_methods.rb` | インタープリターのうち、使う機会の少ない演算子、文、ラムダ、範囲と正規表現のメソッド、どの値にもあるメソッドと `nil`、`true`、`false` のメソッド |
 | `helpers.rb` | `link_to`、`form_with`、`render`、`pluralize` など — テンプレートがレシーバーなしで呼ぶものすべて |
 | `form_builder.rb` | `form_with(...) do \|f\| ... end` が渡す `f` |
 | `engine.rb` | `.html.erb` のソースを読み込み — ルート以下のディスクから、または埋め込まれた `gen/views.rb` のテーブル（`Engine.embedded`）から — パースし（必要ならキャッシュし）、レイアウト付きでレンダリングする |
@@ -66,7 +67,7 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は、Rails のビュー�
 
 - 行に単独で置いた `<% %>` や `<%# %>` のタグは、その行ごと消えます。そのため、制御構文が HTML に空行を残すことはありません。
 - `<%= x -%>` は、直後の改行を取り除きます。ほかのタグでは、`-%>` と `<%-` は何も変えません。
-- テキスト中の `<%%` は、次の `%>` までを含めてリテラルの `<%` です。タグの中の `%%>` はリテラルの `%>` で、タグを閉じません。
+- テキスト中の `<%%` は、次の `%>` までを含めてリテラルの `<%` です。タグの中の `%%>` はリテラルの `%>` で、タグを閉じません。これは Rails にはありません。
 - タグの末尾にコメントを書けます（`<% x = 1 # note %>`）。
 
 1 つのタグには、改行か `;` で区切って、いくつでも文を書けます。あるタグで始めた文を、後ろのタグで終えることもできます。
@@ -127,7 +128,7 @@ names.map(&:upcase)
 
 ### 演算子
 
-Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四則演算と `**`、`==` `!=` `<=>` `===` `<` `>` `<=` `>=`、`=~` `!~`、`&&` `||` `!`、`and` `or` `not`、`? :`、`..` `...`、`&.`、`<<`、`& | ^ ~`、`defined?`。
+Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四則演算と `**`、`==` `!=` `<=>` `===` `<` `>` `<=` `>=`、`=~` `!~`、`&&` `||` `!`、`and` `or` `not`、`? :`、`..` `...`、`&.`、`<<`、`& | ^ ~`、`defined?`（変数の名前だけを取ります）。
 
 - 算術の対象は Integer と Float です。`+` は String と Array もつなぎ、`-`、`&`、`|` は Array にも使えます。`*` は String や Array を繰り返し、`"%d of %d" % [1, 2]` は書式を整えます。
 - 有理数がないので、Integer の負のべき乗はエラーです。Integer を 0 で割ると、エラー `"divided by 0"` になります。
@@ -161,6 +162,8 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 ```
 
 `each` とその仲間、`3.times`、`1.upto(5)`、`for x in list`、`while`、`until`、`loop do` は、1 回ごとに中身を出力します。`next` と `break` も使え、値を付けられます。`next` と `break` は、単独の文として書きます：`y = x || next` ではなく `<% next if x %>` です。
+
+整数の範囲のループは、数のリストを作りません。範囲が長くてもコストは増えず、`(1..).each` は `break` まで続きます。`map`、`select`、`to_a` はリストを作ります。
 
 ### ブロック
 
@@ -212,17 +215,17 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 
 ## 型ごとのメソッドテーブル
 
-値に対しては、[演算子](#operators)と[ブロック](#blocks)のメソッドのほかに、次のメソッドを呼べます。`nil?`、`present?`、`blank?` はどの値にもあります。空白だけのテキストは blank で、Unicode の空白も含みます。
+値に対しては、[演算子](#operators)と[ブロック](#blocks)のメソッドのほかに、次のメソッドを呼べます。`nil?`、`present?`、`blank?`、`presence`、`in?(list)` はどの値にもあります。空白だけのテキストは blank で、Unicode の空白も含みます。
 
 | 型 | メソッド | 例 |
 | --- | --- | --- |
 | `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`、`s[0]`、`s[0..3]`、`s[/re/]` | `title.strip.upcase` |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?` と、String のメソッドのうちパターンを取るもの（その結果はもう安全ではない） | `raw('<b>').size` |
+| `SafeString` | `html_safe` `html_safe?` `to_s` と、String のメソッド（その結果はもう安全ではない） | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`、`a[0]`、`a[1..]`、`a[0, 2]` | `post.comments.any?` |
-| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `none?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)` `to_s`、`a[0]`、`a[1..]`、`a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `none?` `keys` `values` `compact` `to_a` `to_s` | `options.fetch(:size, 1)` |
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a` と、Array のメソッド | `(1..5).to_a.join(" ")` |
 | `Regexp`、`MatchData` | `match?(s)` `match(s)` `source`。`m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | ラムダ、proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
@@ -230,11 +233,13 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 | `Error`（`errors` の一つ） | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`、および `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol`、`true`、`false`、`nil` | `to_s` | `:draft.to_s` |
+| `Symbol` | `to_s` | `:draft.to_s` |
+| `true`、`false` | `to_s` `inspect` `try` | `admin?.to_s` |
+| `nil` | `to_s` `to_a` `to_h` `to_i` `to_f` `inspect` と、`nil` を返す `try` | `@posts.to_a.size` |
 
 一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）になり、一覧にあるメソッドが取らない引数を渡した場合も同じです。
 
-`<%= %>` で出力すると、Array と Hash は `inspect` と同じ形で、引用符をエスケープして表示されます。レコードは `#<Post id: 7>` と出力され、属性は決して出ません。それ以外のものは `to_s` を出力します。
+`<%= %>` で出力すると、Array と Hash は `inspect` と同じ形で、引用符をエスケープして表示されます（`{size: 1, "a" => nil}` のように、Ruby 3.4 の書き方です）。レコードは、Array や Hash の中でも `#<Post id: 7>` と出力され、属性は決して出ません。それ以外のものは `to_s` を出力します。
 
 ## テンプレート内のモデル
 
@@ -432,7 +437,7 @@ end
 <% end %>
 ```
 
-- テンプレートからは、コンポーネントのインスタンス変数（`@title`）が見え、パラメーターのない公開メソッドと `attr_reader` は名前で（`value_text`。`title` と書くには `attr_reader :title` が必要です）、パラメーターのある公開メソッドはヘルパーと同じく引数を確かめる呼び出し（`label_for(user, tone: "warm")`）で使えます。`content` は、`do` のブロックが出力したものです（ブロックがなければ `""`）。レイアウトなしでレンダリングされ、パーシャルやほかのコンポーネントをレンダリングでき、パーシャルと同じく `max_render_depth` に数えられます。コンポーネントがレンダリングしたパーシャルからは、コンポーネントのインスタンス変数は見えますが、メソッドは見えません。フレームワークのヘルパーの名前が優先されます：`attr_reader :tag` があっても `tag` はビルダーのままなので、`@tag` を読んでください。コンポーネントのテンプレート内でディレクトリのないパーシャル名（`render "chip"`）は `app/components/` の下（`app/components/_chip.html.erb`）から探され、ディレクトリ付きの名前（`render "shared/note"`）は通常どおり `app/views/` の下から探されます。
+- テンプレートからは、コンポーネントのインスタンス変数（`@title`）が見え、パラメーターのない公開メソッドと `attr_reader` は名前で（`value_text`。`title` と書くには `attr_reader :title` が必要です）、パラメーターのある公開メソッドはヘルパーと同じく引数を確かめる呼び出し（`label_for(user, tone: "warm")`）で使えます。`content` は、`do` のブロックが出力したものです（ブロックがなければ `""`）。レイアウトなしでレンダリングされ、パーシャルやほかのコンポーネントをレンダリングでき、パーシャルと同じく `max_render_depth` に数えられます。コンポーネントがレンダリングしたパーシャルからは、コンポーネントのインスタンス変数は見えますが、メソッドは見えません。`ApplicationComponent` のような親クラスのものは、メソッドも `attr_reader` もインスタンス変数も見えません。フレームワークのヘルパーの名前が優先されるので、`spin run gen` は、ヘルパーと同じ名前（`tag` など）の公開メソッドや `attr_reader` を拒否します。別の名前にするか、`@tag` を読んでください。コンポーネントのテンプレート内でディレクトリのないパーシャル名（`render "chip"`）は `app/components/` の下（`app/components/_chip.html.erb`）から探され、ディレクトリ付きの名前（`render "shared/note"`）は通常どおり `app/views/` の下から探されます。
 - コンポーネントは、パーシャルがパスで指定されるのと同じく、`_component` を除いたスネークケースの名前で指定します：`CardComponent` なら `"card"`、`Admin::UserRowComponent`（`app/components/admin/user_row_component.rb`）なら `"admin/user_row"` です。テンプレートは定数を名指しできません。
 - `spin run gen` は、ヘルパーと同じく字句的な走査から `gen/components.rb` を書きます：クラスの行、`@x =` の代入、公開の `def` とそのパラメーター（ヘルパーと同じく読みます。ブロック、`*rest`、`...` を取るものは拒否します）、`initialize` のキーワードです。`initialize` はキーワードだけを取り（省略可能なものは 3 つまで）、テンプレートがなければなりません。キーワードの不足や未知のキーワードはレンダリング時の `ArgumentError` です。未知のコンポーネントは `Cybertrain::Component::Unknown` です：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` は予約されています：その名前の `initialize` のキーワードや `@content` インスタンス変数はブロックの出力で上書きされてしまうので、`spin run gen` はファイルと行を示して拒否します。`app/views/components/` はほかと同じビューのディレクトリのままです（`ComponentsController` のもの）。予約されているのは、コンポーネントのテンプレートが置かれる名前の `app/views/__components/` だけです。
 - `cybertrain generate component card title value:integer` は、クラス、そのテンプレート、そして `render_inline` でそれをレンダリングし `assert_select` で確かめるテストを書きます（[ストリームとコンポーネントのテスト](testing.md#testing-streams-and-components)）。
@@ -457,7 +462,7 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 <%= yield %>
 ```
 
-`yield` はページを出力し、`yield :key` は `content_for :key` が集めたものを出力します。なければ何も出力しません。レイアウトからは、インスタンス変数（ページが代入したものも含みます）と、コントローラーの `render locals:` のローカル変数が見えますが、ページが代入したローカル変数は見えません：`@heading` か `content_for` で渡してください。ページは本文のどこででも `content_for` でスロットを埋めます（`yield` との前後関係は問題になりません — ページはレイアウトより前に完全にレンダリングされます）：
+`yield` はページを出力し、`yield :key` は `content_for :key` が集めたものを出力します。なければ空のテキストです。レイアウトからは、インスタンス変数（ページが代入したものも含みます）と、コントローラーの `render locals:` のローカル変数が見えますが、ページが代入したローカル変数は見えません：`@heading` か `content_for` で渡してください。ページは本文のどこででも `content_for` でスロットを埋めます（`yield` との前後関係は問題になりません — ページはレイアウトより前に完全にレンダリングされます）：
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -509,7 +514,7 @@ end
 <%= render component: "comment", collection: @comments %>
 ```
 
-- `collection:` は Array の要素ごとにパーシャルを 1 回レンダリングします。要素は `as:` が指すローカル変数（既定はパーシャル自身の名前）になり、`<as>_counter` が 0 から数え、`locals:` はそれぞれに渡され、要素の間には `spacer_template:`（パーシャル）が入ります。空のコレクションは何も出力しません。strict locals のパーシャルがカウンターを受け取るのは、それを宣言したときだけで、同じ名前のローカル変数より要素が優先されます。
+- `collection:` は Array の要素ごとにパーシャルを 1 回レンダリングします。要素は `as:` が指すローカル変数（既定はパーシャル自身の名前）になり、`<as>_counter` が 0 から数え、`locals:` はそれぞれに渡され、要素の間には `spacer_template:`（パーシャル）が入ります。空のコレクションは何も出力せず `nil` を返すので、`<%= render(@posts) || "None yet" %>` は代わりのテキストを出力します。strict locals のパーシャルがカウンターを受け取るのは、それを宣言したときだけで、同じ名前のローカル変数より要素が優先されます。
 - `render @comments` は、各レコードのパーシャルをそのモデルから選びます：`<plural>/_<singular>`（`Admin::Note` なら `admin/notes/_note`）。そのため、一覧に複数のモデルが混ざっていても構いません。
 - ただ一つの必須キーワードが自分の名前と同じコンポーネント（`comment:` を取る `CommentComponent`）には `CommentComponent.with_collection(items)` があり、`render component: "comment", collection: @comments` は要素ごとに 1 回レンダリングし、`initialize` が `comment_counter:` を宣言していればそれも渡します。`collection:` はほかのキーワードを受け付けません（`render component: "comment", collection: @comments, extra: 1` は、そのキーワードを挙げるエラーになります）。ブロックの内容は渡されません。
 
