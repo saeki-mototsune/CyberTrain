@@ -24,7 +24,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     bot = User.create_bot("Echo", "https://example.com/echo")
     sign_in_as users(:two)
     post room_messages_path(rooms(:general)), params: { message: { body: "@Echo ping" } }, headers: TURBO
-    assert_enqueued_with "BotWebhookJob", { "bot_id" => bot.id, "message_id" => Message.last.id }
+    assert_enqueued_with "BotWebhookJob", [bot, Message.last]
   end
 
   test "an empty message is not saved" do

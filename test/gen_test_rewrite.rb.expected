@@ -16,7 +16,7 @@ identical gen/concerns.rb
 identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
-identical gen/jobs.rb
+wrote gen/jobs.rb
 identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
@@ -38,7 +38,7 @@ identical gen/concerns.rb
 identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
-identical gen/jobs.rb
+wrote gen/jobs.rb
 identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
@@ -101,7 +101,7 @@ identical gen/concerns.rb
 identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
-identical gen/jobs.rb
+wrote gen/jobs.rb
 identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb

@@ -1,0 +1,8 @@
+ok   values come back as they were, with their type
+ok   a Hash keeps which keys were Symbols, also inside another
+ok   the payload is Active Job's JSON
+ok   a value no row can hold is refused by its type
+ok   what cannot be made again is a DeserializationError that names the cause
+ok   a JSON object of the application's own: one argument, the keywords, or none
+ok   the fields a concurrency key reads, and what the jobs page shows
+7 tests, 48 assertions, 0 failures

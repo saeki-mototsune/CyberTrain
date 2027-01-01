@@ -1316,7 +1316,7 @@ class WelcomeJob < Cybertrain::Job::Base
   def self.job_kind = "WelcomeJob"
 
   # Queues the job to run as soon as a worker is free: the row's payload is
-  # `JSON.generate(args)`, which {Cybertrain::Job::Base#perform perform} receives parsed back.
+  # `JSON.generate(args)`, which `perform` receives parsed back.
   # @example
   #   WelcomeJob.perform_later("user_id" => user.id)
   # @param args [Hash{String => Object}] the job's arguments (a JSON object)
@@ -1342,7 +1342,7 @@ class WelcomeJob < Cybertrain::Job::Base
   # @api public
   def self.perform_in(seconds, args = {}); end
 
-  # Runs {Cybertrain::Job::Base#perform perform} at once on the calling thread: no row, no retry policy,
+  # Runs `perform` at once on the calling thread: no row, no retry policy,
   # no rescue (an exception propagates), the shape a test wants. The args
   # are copied with {Cybertrain::Cast.hash} (keys as Strings), which is
   # shallow: nested values stay the objects given, where a worker sees

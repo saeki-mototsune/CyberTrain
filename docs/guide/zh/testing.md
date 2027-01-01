@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 3fec94daa9590cdab75ff00460f5acf556a280ade09a8b0d6f157833a6a3f0da
+source_sha256: 76b2c9108c67e1353156fc6aae6370de0cc63ba0f8dd72e5864de5368b64afd5
 ---
 # 测试应用
 
@@ -428,22 +428,22 @@ require "test_helper"
 class NotifyCommentJobTest < ActiveSupport::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => comment.id }
+    assert_enqueued_with "NotifyCommentJob", [comment]
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, { "id" => 1 }) }
+    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
     assert_equal 1, performed
   end
 end
 ```
 
 - `assert_enqueued_jobs(count, kind = "")` 统计队列中的作业（指定种类时只统计该种类）；`assert_no_enqueued_jobs(kind = "")` 要求一个都没有。
-- `assert_enqueued_with(kind, args)` 要求队列中有一个该种类的作业，其参数以相等的值包含每个给定的键（`"comment_id" => 7` 匹配 JSON 中的 `7`；`comment_id: 7` 也可以）。
+- `assert_enqueued_with(kind, [comment, 7])` 要求队列中有一个该种类的作业，其参数正好是这些。传入 Hash 的 `assert_enqueued_with(kind, user_id: 7)` 要求某个作业的关键字参数，或作为最后一个参数的 Hash，以相等的值包含每个给定的键。
 - `perform_enqueued_jobs { }` 是 Rails 的内联形式：运行块，然后运行块中排队的每个作业以及它们再排队的作业，不管其 `run_at`，并返回运行了多少个。抛出异常的作业会让测试带着它的类和错误失败，并且不会重试；应用丢弃的作业（`discard_on`）算作已运行。
 - 不带块的 `perform_enqueued_jobs(now = Time.current)` 逐个运行在 `now` 到期的作业，直到没有到期的为止。安排在以后的重试会留在队列中：用 `travel` 越过它，或传入更晚的 `now`。两种形式都会在 10,000 个作业之后让测试失败（一个不断把自己重新排队的作业）。
 - `clear_enqueued_jobs` 删除队列中的作业；`WelcomeJob.perform_now(args)` 直接运行一个作业，异常会传到测试。
@@ -646,7 +646,7 @@ end
 
 行首的时间每次运行都不同（要比较它，就用 `freeze_time` 冻结），所以比较它之后的部分：级别、标签和消息。应用的请求日志在测试中不输出（`log_level :none`），但失败作业的 `ERROR` 行即使这样也会写出；执行失败作业的测试要像上面那样捕获日志器，否则这一行会出现在测试的行之间。
 
-错误报告送到 `Cybertrain::Test::TelemetryReceiver`，这是随 `cybertrain/telemetry` 那一行一起加载的、位于 `127.0.0.1` 上的收集器。`cybertrain test` 忽略导出的 DSN，所以测试自己赋一个 DSN，并在之后恢复。这个例子运行 examples/blog 的 `NotifyCommentJob`，它用 `Comment.find` 查找评论，评论已不存在时以 `Cybertrain::RecordNotFound` 丢弃作业（[Retries and discards](background-and-operations.md#retries-and-discards)）；教程中的作业只记录日志，所以请先给它加上那个 `Comment.find` 和 `discard_on Cybertrain::RecordNotFound`：
+错误报告送到 `Cybertrain::Test::TelemetryReceiver`，这是随 `cybertrain/telemetry` 那一行一起加载的、位于 `127.0.0.1` 上的收集器。`cybertrain test` 忽略导出的 DSN，所以测试自己赋一个 DSN，并在之后恢复。这个例子运行 examples/blog 的 `NotifyCommentJob`，它接收一条评论，评论已不存在时以 `ActiveJob::DeserializationError` 丢弃作业（[Retries and discards](background-and-operations.md#retries-and-discards)）；请先给教程中的作业加上那一行 `discard_on`，写在 `retry_on` 之上：
 
 ```ruby test/integration/error_reporting_test.rb
 require "test_helper"
@@ -667,11 +667,13 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
   end
 
   test "a job whose comment is gone is discarded and reported" do
-    NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
+    comment = comments(:one)
+    NotifyCommentJob.perform_later(comment)
+    comment.destroy
     perform_enqueued_jobs                                       # 丢弃不会让测试失败
     event = @collector.received_events(1)[0]                   # 最多等待 5 秒
     assert_equal "NotifyCommentJob", event.envelope_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
+    assert_equal "Cybertrain::Job::DeserializationError", event.envelope_field("exception.values.0.type")
   end
 end
 ```

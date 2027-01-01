@@ -1,5 +1,5 @@
 ---
-source_sha256: 8f8c201db12ad9232dee4ba73a50989f78f91bb8967c7c30bb9a4097e788e192
+source_sha256: a9d698bb398a53bb72c0050cccf4e58c3beb50c200539bf9a7da8e926e842c49
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -153,7 +153,7 @@ Turbo Streams est le paquet cybertrain-hotwire. Ajoutez-le, et lancez le
 générateur qu’il apporte&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 
@@ -312,21 +312,19 @@ cybertrain generate job notify_comment --retry StandardError:30:3
 ```
 
 Elle écrit `app/jobs/notify_comment_job.rb`, avec la ligne `retry_on` que
-demandait l’option et un `perform` vide, ainsi qu’un test, et ajoute
+demandait l’option et un `perform` vide, ainsi qu’un test et
+`app/jobs/application_job.rb`, et ajoute
 `require "cybertrain/jobs"` à `bin/blog.rb` et `bin/db.rb`, et décommente le
 rôle `worker` de `config/deploy.yml` ([étape 19](#ship)). Complétez
 `perform`&nbsp;; celui-ci se contente de journaliser, là où une vraie
 application enverrait un e-mail&nbsp;:
 
 ```ruby app/jobs/notify_comment_job.rb
-class NotifyCommentJob < Cybertrain::Job::Base
+class NotifyCommentJob < ApplicationJob
   retry_on StandardError, wait: 30, attempts: 3
 
-  def perform(args)
-    comment_id = Cybertrain::Cast.int(args["comment_id"])
-    article_id = Cybertrain::Cast.int(args["article_id"])
-    Cybertrain.logger.info("new comment #{comment_id} on article #{article_id}")
-    nil
+  def perform(comment)
+    Cybertrain.logger.info("new comment #{comment.id} on article #{comment.article_id}")
   end
 end
 ```
@@ -334,7 +332,7 @@ end
 Mettez-le en file depuis `create`, une fois le commentaire enregistré&nbsp;:
 
 ```ruby app/controllers/comments_controller.rb (extrait)
-    NotifyCommentJob.perform_later("comment_id" => @comment.id, "article_id" => @article.id)
+    NotifyCommentJob.perform_later(@comment)
     # Chaque page abonnée avec turbo_stream_from @article ajoute le commentaire à la fin de sa liste.
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            component: CommentComponent.new(comment: @comment))
@@ -353,10 +351,10 @@ qui l’a mis en file&nbsp;:
 ```
 
 <!-- list: points -->
-- `args` est le Hash donné à `perform_later`, stocké en JSON et relu avec des
-  clés String&nbsp;: passez des ids, pas des enregistrements, et restreignez
-  les valeurs avec `Cybertrain::Cast`. `perform_in(seconds, args)` et
-  `perform_at(time, args)` le mettent en file pour plus tard.
+- `perform_later` prend ce que prend `perform`. Le commentaire est stocké par sa
+  classe et son id, et le job le retrouve. `perform_in(seconds, comment)` et
+  `perform_at(time, comment)` le mettent en file pour plus tard
+  ([Les classes de job](background-and-operations.md#job-classes)).
 - Les jobs sont des lignes de `cybertrain_jobs`, exécutées par trois threads
   de jobs du processus qui sert, ou d’un processus distinct lancé avec
   `./blog worker`

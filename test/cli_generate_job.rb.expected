@@ -43,13 +43,14 @@ create test/fixtures/.keep
 create test/support/.keep
 create app/jobs/send_digest_job.rb
 create test/jobs/send_digest_job_test.rb
+create app/jobs/application_job.rb
 insert bin/shop.rb (require "cybertrain/jobs")
 insert bin/db.rb (require "cybertrain/jobs")
 insert config/deploy.yml (the worker role, uncommented)
 
 next:
   cybertrain test        # test/jobs/send_digest_job_test.rb among the others
-ok   generate job send_digest writes a Job::Base subclass with an empty perform and a test
+ok   generate job send_digest writes an ApplicationJob subclass with an empty perform and a test
 ok   the job test is in the class form and performs the job with perform_enqueued_jobs
 identical app/jobs/send_digest_job.rb
 identical test/jobs/send_digest_job_test.rb
@@ -160,6 +161,7 @@ create test/fixtures/.keep
 create test/support/.keep
 create app/jobs/audit_job.rb
 create test/jobs/audit_job_test.rb
+create app/jobs/application_job.rb
 identical bin/mall.rb (require "cybertrain" loads cybertrain/jobs)
 identical bin/db.rb (require "cybertrain" loads cybertrain/jobs)
 insert config/deploy.yml (the worker role, uncommented)
@@ -235,4 +237,4 @@ error: bad --retry 'TimeoutError:60:0': use Klass:wait:attempts (wait in seconds
 error: bad --retry 'timeout:60:3': use Klass:wait:attempts (wait in seconds or polynomially_longer, attempts 1 or more)
 error: ./config/routes.rb not found: run this inside a cybertrain app
 ok   bad names, bad --retry values and usage are rejected
-17 tests, 81 assertions, 0 failures
+17 tests, 83 assertions, 0 failures
