@@ -1256,6 +1256,14 @@ Attributes and concerns:
 - `add_model_callback`, `transactional_model?` and `counter_cached?` of
   `Cybertrain::Model` are gone. They were internal.
 
+Names and tables:
+
+<!-- list: points -->
+- Models may stand in modules and read a table of another name
+  ([Models in modules and table names](models.md#models-in-modules-and-table-names)).
+- **gen reads the fixtures in the directories of `test/fixtures`**, which it passed
+  over, and refuses a file there that leads to no table.
+
 ### From 0.6.1: exceptions, form objects and migrations
 
 `ActiveRecord::RecordNotFound` and Rails' other names of

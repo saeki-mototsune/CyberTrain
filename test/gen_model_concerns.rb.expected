@@ -20,4 +20,4 @@ ok   __FILE__ and __dir__ in a copy are the file's own
 ok   a byte order mark is no part of a file
 ok   a concern gen would lose is refused
 ok   a model's concern beside it, with an exception class of its own, is still a concern
-22 tests, 162 assertions, 0 failures
+22 tests, 161 assertions, 0 failures

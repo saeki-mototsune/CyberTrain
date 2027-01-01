@@ -2842,6 +2842,19 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Compatibility: [docs/guide/upgrading.md](guide/upgrading.md), [docs/compatibility.md](compatibility.md), and "Exceptions", "Form objects" and "Rails' migrations" of the [models guide](guide/models.md).
 - Tests: test/rails_error_names.rb, active_model_names.rb, db_error_classes.rb, gen_rails_errors.rb; form_objects.rb, gen_forms.rb, gen_model_validation.rb, validated_reads.rb; rails_migrations.rb, gen_migrations.rb, mysql/rails_migrations.rb; test/cruby/port_gen_agreement.rb, which asks `port` and the framework about the same lines.
 
+### D276. Models in modules, and the table a model reads
+
+- Why: a class in a module or in another model (`Account::Import`), an association to one and `self.table_name =` were refused or renamed by hand. In the five applications `cybertrain port --report` is measured on that was 95 places and the names of some 50 models.
+- Which class reads which table is settled once, before anything else is read: `Gen::ModelPlaces` (cybertrain/generator/model_places.rb) reads the class lines of app/models and puts the class on the table (`Schema::Table#model_class`). Every part of gen asks `ModelNaming.class_of(table)`. Until now each part made the class from the table's name, which holds only without modules. The rules are Rails' (`compute_table_name`): a class in a model has the model's name before its table, one in a module the module's `table_name_prefix` or nothing.
+- The names have to be literal, as gen writes the queries before the program runs. `self.table_name =` stays in the application's file and does nothing there.
+- One class for a table. Rails allows two; here the second would need its own readers for the same columns, and no application measured has it outside migrations and single table inheritance. An abstract class inside a model is refused too: it has to be loaded before the model around it, which has to be loaded before it.
+- A class without a superclass is a model only outside every module. This is how applications of 0.6 wrote models; in a module it would turn a plain `Search::Query` into the model of `queries`.
+- Load order: `class Account::Import` needs `Account`, with its superclass, and the generated files are in the order of their names. gen/app.rb therefore opens the modules, loads the abstract classes, opens each class that holds a model (`class Account < ApplicationRecord\nend`), and then loads the models. Nothing is written for an application without modules, so its gen/app.rb is as it was.
+- A name in an association is looked up from the owner outwards, as Ruby does (`ModelNaming.class_seen_from`). In the generated file of `Account`, whose nested classes hide those outside, gen's own parts are written with a leading `::` where a nested class has the same name.
+- The names for a request are Rails': the param key, the route and the DOM id join with `_` (`Html.dom_key`), the partial's directory and the dictionary's key with `/`. A fixture's file is below the directory of the module and its accessor joins with `_`.
+- Not read: `table_name_suffix`, and a name that is worked out. `cybertrain port` reports both as `models.table_name`.
+- Tests: test/gen_model_places.rb (the names and what is refused), test/model_places.rb with test/fixtures/gen_namespaced_models (an application with all of it, whose answers are those of Rails 8.1), test/gen_declarations.rb, test/gen_model_concerns.rb, test/gen_manifest.rb; test/cruby/port_gen_agreement.rb and port_models.rb.
+
 ## 5. Request flow
 
 1. `Server` (spinel-http's, aliased in `cybertrain/http/server.rb`) parses HTTP/1.1 on the accepted socket, and `ContextHandler` builds the `Context` around the `Request` and runs the middleware stack on it.

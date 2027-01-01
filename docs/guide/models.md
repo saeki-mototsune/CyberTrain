@@ -87,6 +87,48 @@ Two things differ from Rails in a concern's `class_methods`: a method under
 `private` there can be called from outside, and `super` in a class method of
 the model does not reach the concern's.
 
+### Models in modules and table names
+
+A model may stand in a module or in another model, and read a table of another
+name, as in Rails:
+
+```ruby
+# app/models/account/import.rb: the table account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: the table feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- A class in a model has the model's name before its table (`account_imports`).
+  One in a module has not (`sources`), unless the module has a
+  `table_name_prefix`.
+- An association finds the class beside its own model first:
+  `has_many :imports` in `Account` is `Account::Import`. Write
+  `class_name: "::Import"` for the one outside.
+- A polymorphic type is the full name (`"Account::Import"`). Forms, routes and
+  DOM ids take `account_import`, partials `account/imports/_import`, and the
+  dictionaries `account/import`.
+- A table that no class reads has a model named after the table
+  (`audit_lines`: `AuditLine`).
+- gen needs the names before the program runs, so it refuses a `table_name` or
+  `table_name_prefix` that is not written out as a String or a Symbol, and
+  `table_name_suffix`. It also refuses two models of one table, and an abstract
+  class inside a model: give that one a module.
+
 ## Migrations
 
 A migration in `db/migrate/<version>_<name>.rb` is a `Cybertrain::Migration::Base`

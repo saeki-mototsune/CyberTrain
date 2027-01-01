@@ -1155,6 +1155,24 @@ module Cybertrain
     # define crashes the compiler (spikes/NOTES.md rule 3).
 
     def self.table_name = ""
+
+    # `self.table_name = "display_ads"` in a model's file (docs/design.md
+    # D276): gen reads the line and writes that table into the model, so there
+    # is nothing left to set.
+    # @param _name [String, Symbol]
+    # @return [nil]
+    # @api public
+    def self.table_name=(_name)
+      nil
+    end
+
+    # `self.table_name_prefix = "users_"`, the same.
+    # @param _text [String, Symbol]
+    # @return [nil]
+    # @api public
+    def self.table_name_prefix=(_text)
+      nil
+    end
     def self.column_names = Array.new(0) { "" }
     # What a statement this record runs is called in a log record
     # ({TraceSink.statement_name}): `Article Update`.

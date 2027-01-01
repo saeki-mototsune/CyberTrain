@@ -28,8 +28,6 @@ module Cybertrain
         # Signing in moves when the whole application does: until then Rails
         # signs users in and passes them along.
         SIGN_IN = %w[sessions passwords registrations confirmations unlocks logins signups].freeze
-        # A rule whose change ends the sharing of the tables with Rails.
-        ENDS_SHARING = %w[models.sti].freeze
 
         Resource = Struct.new(:name, :files, :findings, :routes, :at_switch, keyword_init: true)
 
@@ -106,7 +104,7 @@ module Cybertrain
         end
 
         def at_switch?(name, findings)
-          SIGN_IN.include?(name) || findings.any? { |finding| ENDS_SHARING.include?(finding.rule.id) }
+          SIGN_IN.include?(name)
         end
 
         # The drawn and defined routes that this resource's controllers answer.

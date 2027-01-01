@@ -114,12 +114,14 @@ module Cybertrain
       end
 
       # `class X` reopened around body, inside X's modules.
-      def self.reopened_class(class_name, body, keywords = Array.new(0) { "" })
-        last = class_name.split("::").last.to_s
+      def self.reopened_class(class_name, body, keywords = Array.new(0) { "" }, of_model = false)
+        # A model's (Account::Import) stands in what gen/app.rb has opened.
+        whole = of_model && keywords.empty?
+        last = whole ? class_name : class_name.split("::").last.to_s
         source = +"class #{last}\n"
         body.each_line { |line| source << (line == "\n" ? line : "  #{line}") }
         source << "end\n"
-        SourceText.wrap_in_scopes(class_name, keywords, source)
+        whole ? source : SourceText.wrap_in_scopes(class_name, keywords, source)
       end
 
       # The reopening of every model that includes concerns: a forwarder
@@ -180,7 +182,7 @@ module Cybertrain
           next if body.empty?
 
           out << "\n"
-          out << reopened_class(info.class_name, body, info.scope_keywords)
+          out << reopened_class(info.class_name, body, info.scope_keywords, true)
         end
         out
       end

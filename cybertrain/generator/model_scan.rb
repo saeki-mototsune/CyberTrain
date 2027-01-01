@@ -11,6 +11,7 @@ require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/declaration_lines"
 require "cybertrain/generator/form_scan"
 require "cybertrain/generator/model_lift"
+require "cybertrain/generator/model_places"
 require "cybertrain/generator/rule_scan"
 require "cybertrain/generator/scope_scan"
 require "cybertrain/generator/secure_password_emitter"
@@ -915,8 +916,10 @@ module Cybertrain
       # (ModelBases.scan_dir), whose declarations are added to its own.
       # above: the concerns the model's STI parents include, which an
       # `include` here brings in no second time, as in Ruby.
+      # places: the classes of app/models (ModelPlaces.scan_dir), which say
+      # what class a superclass names; none reads it as written.
       def self.scan_source(file, source, concerns = ConcernScan.no_concern_infos, within = Array.new(0) { "" },
-                           bases = ModelBases.none, above = Array.new(0) { "" })
+                           bases = ModelBases.none, above = Array.new(0) { "" }, places = ModelPlace.none)
         # A concern's text is lifted already (scan_concern).
         lift = within.empty? ? model_lift(file, source) : ClosureLift.unchanged(source)
         source = settled(file, lift.lift_text)
@@ -999,8 +1002,11 @@ module Cybertrain
             class_name = class_name_in(line)
             if class_name != ""
               class_indent = indent
-              superclass = superclass_in(line)
-              model_base = superclass == "" ? written_superclass(line).delete_prefix("::") : superclass
+              class_name = full_class_name(file, source, lineno, class_name) if within.empty?
+              placed = ModelPlaces.class_named(places, class_name)
+              written = placed.nil? ? written_superclass(line).delete_prefix("::") : placed.place_super.delete_suffix("?")
+              superclass = MODEL_BASES.include?(written) ? "" : written
+              model_base = written
               model_base = "" if model_base == "Cybertrain::Model" || !within.empty?
               base = ModelBases.find(bases, model_base)
               superclass = "" unless base.nil?
@@ -1182,7 +1188,7 @@ module Cybertrain
         parts.each { |x| info.take_plain(x) }
         parts.each { |x| info.note_concern(x) }
         parts.each { |x| info.take_declarations(x) }
-        note_class_names(info, file, source, class_line, within, concerns)
+        note_class_names(info, file, source, class_line, within, concerns, places)
         above.each { |name| info.inherited_concerns << name }
         info.assign_model_base(model_base)
         ModelBases.merge(info, base) unless base.nil?
@@ -1230,8 +1236,21 @@ module Cybertrain
         spans = Unread.class_spans(view)
         expected = Inflector.camelize(File.basename(file, ".rb"))
         spans.each { |s| return s.span_first if s.span_name.split("::").last.to_s == expected }
+        # One in another class of the file (`class Account`, `class Import`).
+        ModelPlaces.places_in(file, view.view_source).each do |place|
+          return place.place_line if place.place_super != "" && place.place_name.split("::").last.to_s == expected
+        end
         spans.each { |s| return s.span_first if MODEL_BASES.include?(s.span_super) }
         spans.empty? ? 0 : spans[0].span_first
+      end
+
+      # The class on line first as the modules and classes around it name it:
+      # "Feeds::Source" of `class Source` in `module Feeds`.
+      def self.full_class_name(file, source, first, name)
+        ModelPlaces.places_in(file, source).each { |place| return place.place_name if place.place_line == first }
+        name.delete_prefix("::")
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # Raises Error for a macro of the class body that scan_source passes
@@ -2379,7 +2398,7 @@ module Cybertrain
 
             as_name = text
           elsif key == "class_name" || key == "source_type"
-            unless (value.start_with?(":") || quoted_literal?(value)) && constant_name?(text)
+            unless (value.start_with?(":") || quoted_literal?(value)) && constant_path?(text.delete_prefix("::"))
               raise Error, what + "#{key}: takes a model name (got #{value})"
             end
 
@@ -2538,7 +2557,7 @@ module Cybertrain
         raise Error, at + "delegated_type :#{name}: types: names no model" if types.empty?
 
         types.each do |t|
-          raise Error, at + "delegated_type :#{name}: types: #{t} is not a model name" unless constant_name?(t)
+          raise Error, at + "delegated_type :#{name}: types: #{t} is not a model name" unless constant_path?(t)
         end
         rest = rest[close + 1, rest.size - close - 1].to_s.lstrip
         destroy = false
@@ -2702,7 +2721,7 @@ module Cybertrain
       # The constants the class of line `first` sets and those of its
       # concerns, each with the name it is reached by, "" for a private one;
       # then the class's methods (info's constant_owners, class_methods).
-      def self.note_class_names(info, file, source, first, within, concerns)
+      def self.note_class_names(info, file, source, first, within, concerns, places)
         tokens = LiftTokens.of(file, source)
         owners = { "" => "" }
         owners.delete("")
@@ -2714,6 +2733,9 @@ module Cybertrain
           hidden = Array.new(0) { "" }
           ConcernMethods.constants_in(tokens, k, hidden).each do |name|
             owners[name] = hidden.include?(name) ? "" : info.class_name
+          end
+          ModelPlaces.names_around(places, file, info.class_name).each do |outer, name|
+            owners[name] = outer unless owners.key?(name)
           end
         else
           ConcernMethods.constants_of(concern).each { |name| owners[name] = concern.concern_name }
@@ -2738,30 +2760,32 @@ module Cybertrain
       end
 
       # Every app/models/*.rb under `dir` that defines a class, sorted by
-      # file, with the concerns of dir/concerns (and the module-only files
+      # file, then the models of its directories (nested_files), with the
+      # concerns of dir/concerns (and the module-only files
       # elsewhere under dir) that they include (`concerns`, as
       # ConcernScan.scan_dir reads them).
       def self.scan_dir(dir, concerns = concerns_for(dir))
         infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) }
         ModelLift.use_forms(form_paths(dir))
-        bases = ModelBases.scan_dir(dir, concerns)
-        Dir.glob(dir + "/*.rb").sort.each do |path|
+        places = places_of(dir)
+        bases = ModelBases.scan_dir(dir, concerns, places)
+        (Dir.glob(dir + "/*.rb").sort + nested_files(dir, places)).each do |path|
           info = bases.find { |b| b.file == path }
           if info.nil?
             source = SourceText.ruby_text(path)
             next if ConcernScan.concern_file?(path, source)
 
-            info = scan_source(path, source, concerns, Array.new(0) { "" }, bases)
+            info = scan_source(path, source, concerns, Array.new(0) { "" }, bases, Array.new(0) { "" }, places)
           end
           infos << info unless info.nil?
         end
-        refuse_nested_files(dir)
         # The files of the STI parents may come later.
         infos.each_with_index do |info, k|
           above = ModelBases.concerns_above(info, infos)
           next if info.abstract? || info.concern_names.none? { |name| above.include?(name) }
 
-          again = scan_source(info.file, SourceText.ruby_text(info.file), concerns, Array.new(0) { "" }, bases, above)
+          again = scan_source(info.file, SourceText.ruby_text(info.file), concerns, Array.new(0) { "" }, bases, above,
+                              places)
           infos[k] = again unless again.nil?
         end
         infos
@@ -2784,21 +2808,26 @@ module Cybertrain
         raise Error, e.message
       end
 
-      # Raises Error for a model with declarations in a directory under dir:
-      # gen writes a model per table from dir/*.rb alone.
-      def self.refuse_nested_files(dir)
-        SourceText.ruby_files(dir).each do |path|
-          next if File.dirname(path) == dir || path.start_with?("#{dir}/concerns/")
+      # ModelPlaces.scan_dir, a refusal as an Error of this scan.
+      def self.places_of(dir)
+        ModelPlaces.scan_dir(dir)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
 
-          view = model_view(path, SourceText.ruby_text(path))
-          Unread.class_spans(view).each do |span|
-            next unless MODEL_BASES.include?(span.span_super) && declares?(view, span)
+      # The files of dir's directories (not its concerns) whose class is a
+      # model, sorted: account/import.rb of `class Account::Import <
+      # ApplicationRecord`. The others are the application's own classes, which
+      # gen does not read.
+      def self.nested_files(dir, places)
+        files = Array.new(0) { "" }
+        places.each do |place|
+          next if File.dirname(place.place_file) == dir || files.include?(place.place_file)
+          next unless ModelPlaces.model?(place, places)
 
-            raise Error, "#{path}:#{span.span_first}: gen reads the models of app/models/*.rb, not of its " \
-                         "directories; move #{span.span_name} to app/models"
-          end
+          files << place.place_file
         end
-        nil
+        files
       end
 
       # The classes the files under each of dirs define (`class X` lines,

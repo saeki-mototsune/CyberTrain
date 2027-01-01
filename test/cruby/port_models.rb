@@ -156,7 +156,7 @@ PORT_DECLARATIONS = {
   RUBY
   "app/models/account.rb" => <<~'RUBY',
     class Account < ApplicationRecord
-      self.table_name = "tenants" #> models.table_name
+      self.table_name = "tenants"
       self.primary_key = "code" #> models.primary_key
       self.ignored_columns = ["old"] #> models.class_setting
       self.locking_column = "version"
@@ -186,8 +186,9 @@ PORT_DECLARATIONS = {
       has_many :drafts, dependent: :destroy_async #> models.association_async
       has_many :tags, inverse_of: :account
       has_many :labels, before_add: :named #> models.association_option
-      has_many :keys, class_name: "Api::Key" #> models.association_class
-      has_many :decks, class_name: "::Card" #> models.association_class
+      has_many :keys, class_name: "Api::Key"
+      has_many :decks, class_name: "::Card"
+      has_many :piles, class_name: CARD #> models.association_class
       has_many :guests, through: :memberships, class_name: "User"
       with_options primary_key: :code do
         has_many :codes
@@ -331,12 +332,12 @@ PORT_DECLARATIONS = {
     end
   RUBY
   "app/models/rooms/open.rb" => <<~'RUBY',
-    class Rooms::Open < Room #> models.sti
+    class Rooms::Open < Room
     end
   RUBY
   "app/models/room.rb" => <<~'RUBY',
     class Room < ApplicationRecord
-      scope :opens, -> { where(type: "Rooms::Open") } #> models.sti
+      scope :opens, -> { where(type: "Rooms::Open") }
       scope :named, -> { where(name: "Other::Open") }
     end
   RUBY
@@ -347,7 +348,7 @@ PORT_DECLARATIONS = {
     end
   RUBY
   "app/models/rooms/export.rb" => <<~'RUBY',
-    class Rooms::Export < Export #> models.sti
+    class Rooms::Export < Export
       include Eventable
       include Rails.application.routes.url_helpers #> models.url_helpers
     end
@@ -365,13 +366,16 @@ PORT_DECLARATIONS = {
   RUBY
   "app/models/push.rb" => <<~'RUBY',
     module Push
-      def self.table_name_prefix #> models.table_name
+      def self.table_name_prefix
         "push_"
       end
+
+      def self.table_name_suffix = "_x" #> models.table_name
     end
   RUBY
   "app/models/push/subscription.rb" => <<~'RUBY',
-    class Push::Subscription < ApplicationRecord #> models.namespaced
+    class Push::Subscription < ApplicationRecord
+      self.table_name = "push_#{KIND}" #> models.table_name
     end
   RUBY
   "app/models/current.rb" => <<~'RUBY',

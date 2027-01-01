@@ -83,7 +83,7 @@ module Agreement
     has_many :comments, source: :user #> models.association_option
     has_many :readers, through: :comments, class_name: "User"
     has_many :readers, through: :comments, source: :author, source_type: "User"
-    has_many :readers, through: :comments, source_type: "Blog::User" #> models.association_class
+    has_many :readers, through: :comments, source_type: "Blog::User"
     has_many :readers, through: :comments, foreign_key: :reader_id #> models.association_option
     has_many :readers, -> { distinct }, through: :comments, dependent: :restrict_with_exception
     has_one :reader, through: :comments, inverse_of: :posts #> models.association_option
@@ -92,11 +92,12 @@ module Agreement
     has_one :cover, foreign_type: :imageable_kind #> models.association_option
     has_and_belongs_to_many :tags
     has_and_belongs_to_many :tags, -> { order(:name) }, join_table: :labels, association_foreign_key: "label_id"
-    has_and_belongs_to_many :tags, class_name: "Blog::Tag" #> models.association_class
+    has_and_belongs_to_many :tags, class_name: "Blog::Tag"
     has_and_belongs_to_many :tags, dependent: :destroy #> models.association_option
     has_and_belongs_to_many :tags do\n    def names = map(&:name)\n  end #> models.association_extension
-    has_many :comments, class_name: "::Comment" #> models.association_class
-    has_many :comments, class_name: "Blog::Comment" #> models.association_class
+    has_many :comments, class_name: "::Comment"
+    has_many :comments, class_name: "Blog::Comment"
+    has_many :comments, class_name: COMMENT #> models.association_class
     has_many :comments, -> { order(:id) }
     has_many :comments, ->(post) { where(kind: post.group).order(:id) }, inverse_of: :post
     has_many :comments, lambda { |post| where(kind: post.kind) }
@@ -152,7 +153,8 @@ module Agreement
     with_options strict_loading: true do\n    has_many :comments\n  end #> models.association_option
     has_many :readers, through: :comments, dependent: :destroy #> models.association_option
     delegated_type :entry, types: %w[Note Link]
-    delegated_type :entry, types: %w[Blog::Note] #> models.declaration_form
+    delegated_type :entry, types: %w[Blog::Note]
+    delegated_type :entry, types: %w[note] #> models.declaration_form
     has_secure_token "a" #> models.declaration_form
     class << self; def b = 1; end
   RUBY

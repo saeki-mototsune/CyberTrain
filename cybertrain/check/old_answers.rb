@@ -132,7 +132,7 @@ module Cybertrain
             schema = @app.schema
             return [] if schema.nil?
 
-            Gen::ModelNaming.modelled_tables(schema).map { |table| Gen::ModelNaming.model_class_name(table.name) }
+            Gen::ModelNaming.modelled_tables(schema).map { |table| Gen::ModelNaming.class_of(table) }
           rescue App::Unavailable
             []
           end

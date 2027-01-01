@@ -35,6 +35,7 @@ module Cybertrain
     module ModelsEmitter
       # The names a generated model spells: ModelNaming's.
       def self.model_class_name(table) = ModelNaming.model_class_name(table)
+      def self.class_of(table) = ModelNaming.class_of(table)
       def self.file_name(table) = ModelNaming.file_name(table)
       def self.modelled_tables(definition) = ModelNaming.modelled_tables(definition)
       def self.reader_name(column_name) = ModelNaming.reader_name(column_name)
@@ -53,7 +54,7 @@ module Cybertrain
       def self.outputs_for(validated, dialect = Dialect.for("sqlite"))
         out = { "" => "" }
         out.delete("")
-        validated.each { |v| out["gen/models/" + file_name(v.source_table.name)] = emit_validated(v, dialect) }
+        validated.each { |v| out["gen/models/" + file_name(v.source_table)] = emit_validated(v, dialect) }
         out
       end
 
@@ -100,10 +101,13 @@ module Cybertrain
                              validated.attribute_aliases, validated.callback_source.declares_event?(:initialize),
                              validated.listed?)
         src << "\n"
-        src << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,
+        # Without what the model's file wrote: a name there is Ruby's to read.
+        hidden = validated.hidden_models
+        own = +""
+        own << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,
                                validated.virtual_readers, validated.nested, validated)
-        src << emit_persistence(model, table, scopes, encrypted, enums, !validated.normalizes.empty?)
-        src << emit_dispatch(table, plans, methods, validated.counter_columns, dialect,
+        own << emit_persistence(model, table, scopes, encrypted, enums, !validated.normalizes.empty?)
+        own << emit_dispatch(table, plans, methods, validated.counter_columns, dialect,
                              AttachmentEmitter.many_names(validated.attachments),
                              AttachmentEmitter.reset_lines(validated.attachments))
         # Those only the STI subclasses define are in their tables.
@@ -114,19 +118,20 @@ module Cybertrain
           head = "    rel = #{model}Relation.new(\"#{table.name}\")\n"
           rules = rules.sub(head, "#{head}    attr = rel.column_name__alias(attr.to_s).to_sym\n")
         end
-        src << rules
+        own << rules
+        src << ModelNaming.from_top(own, hidden)
         src << RuleEmitter.methods(validated.rule_calls)
         src << ValidatedRead.methods(validated.validated_reads, validated, validated.callback_source.source_methods)
         src << validated.shown_source
-        src << emit_unique_in_scopes(model, table, encrypted, validated.rule_calls, plans)
+        src << ModelNaming.from_top(emit_unique_in_scopes(model, table, encrypted, validated.rule_calls, plans), hidden)
         src << emit_secure_tokens(validated.secure_tokens)
         src << SecurePasswordEmitter.methods(model, validated.secure_passwords, validated.secure_defined,
                                              nullable_digests(table, validated.secure_passwords))
         src << AttachmentEmitter.methods(validated.attachments)
         src << RichTextEmitter.methods(validated.rich_texts)
         src << emit_locking(validated.locking_column)
-        src << NestedEmitter.methods(model, validated.nested, plans)
-        src << CollectionEmitter.methods(table, plans)
+        src << ModelNaming.from_top(NestedEmitter.methods(model, validated.nested, plans), hidden)
+        src << ModelNaming.from_top(CollectionEmitter.methods(table, plans), hidden)
         src << AttributesEmitter.methods(model, table, validated.attribute_lines)
         src << AttributesEmitter.alias_methods(model, table, enums, validated.attribute_lines,
                                                AttributesScan::AttributeLines.new, dirty_taken_names(table, plans),
@@ -387,7 +392,7 @@ module Cybertrain
                                 plans = ModelValidation.no_plans, passwords = Array.new(0) { "" })
         src = +"\n"
         src << emit_unique_value_taken(model, table, encrypted)
-        src << emit_validation_condition(names, "app/models/#{file_name(table.name)}")
+        src << emit_validation_condition(names, "app/models/#{file_name(table)}")
         validated = Array.new(0) { "" }
         enums.each { |e| validated << e.enum_attr if e.enum_validate }
         src << emit_custom_validations(validations, validated, plans, passwords)

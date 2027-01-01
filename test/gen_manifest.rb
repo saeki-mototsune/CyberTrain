@@ -32,7 +32,7 @@ CONCERN_SOURCES = {
 }
 TREE_DIRS.each { |d| Dir.mkdir("#{ROOT}/#{d}") }
 TREE_FILES.each do |f|
-  name = Cybertrain::Inflector.camelize(f.delete_prefix("app/controllers/").delete_suffix(".rb"))
+  name = Cybertrain::Inflector.camelize(f.delete_prefix("app/controllers/").delete_prefix("app/models/").delete_suffix(".rb"))
   parent = name == "ApplicationController" ? "Cybertrain::Controller" : "ApplicationController"
   File.write("#{ROOT}/#{f}", CONCERN_SOURCES[f] || "class #{name} < #{parent}\nend\n")
 end

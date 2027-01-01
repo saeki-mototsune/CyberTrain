@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
+source_sha256: a76f1ea91c97a459ba575f560d8133d192c2b50ca35ea8bceeeb9847e9b2e8a9
 ---
 # 升级
 
@@ -543,6 +543,12 @@ scope 与枚举：
 - **concern 的 `included` 块中关于属性的声明现在会作用到模型**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、附件、`has_rich_text`、`accepts_nested_attributes_for` 和 `self.locking_column =`。以前 gen 会不加提示地忽略它们，所以请查找那些原本没有效果的行。
 - **模型的类方法优先于 concern 中同名的类方法**，与 Ruby 相同。以前 concern 的会取代它。
 - `Cybertrain::Model` 的 `add_model_callback`、`transactional_model?` 和 `counter_cached?` 已移除。它们是内部方法。
+
+名字与表：
+
+<!-- list: points -->
+- 模型可以放在模块中，也可以读取其他名字的表（[模块中的模型与表名](models.md#models-in-modules-and-table-names)）。
+- **gen 会读取 `test/fixtures` 各目录中的夹具**，以前会跳过它们；其中对应不到任何表的文件会被拒绝。
 
 ### 从 0.6.1：异常、表单对象与迁移
 

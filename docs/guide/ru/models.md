@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: acb13a6162bc6dfc35e7b8df8e0c0716ced3c4841f9b264fa4f3bb7339c02a26
+source_sha256: f892ef4c5c14cafb8842342ac77e1651f184ace8c008d40e8b5c2fd897077575
 ---
 # Модели и база данных
 
@@ -85,6 +85,48 @@ gen читает объявления как текст
 В `class_methods` concern два отличия от Rails: метод, стоящий там под `private`,
 можно вызвать снаружи, а `super` в методе класса модели не доходит до метода
 concern.
+
+### Модели в модулях и имена таблиц
+
+Модель может находиться в модуле или в другой модели и читать таблицу с другим
+именем, как в Rails:
+
+```ruby
+# app/models/account/import.rb: таблица account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: таблица feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- У класса внутри модели перед именем таблицы стоит имя этой модели
+  (`account_imports`). У класса в модуле его нет (`sources`), если только у модуля
+  нет `table_name_prefix`.
+- Ассоциация сначала ищет класс внутри своей модели: `has_many :imports` в
+  `Account` — это `Account::Import`. Для внешнего класса пишите
+  `class_name: "::Import"`.
+- Полиморфный тип — полное имя (`"Account::Import"`). Формы, маршруты и id в DOM
+  берут `account_import`, паршалы — `account/imports/_import`, словари —
+  `account/import`.
+- У таблицы, которую не читает ни один класс, есть модель, названная по таблице
+  (`audit_lines`: `AuditLine`).
+- gen нужны имена до запуска программы, поэтому он отказывает `table_name` и
+  `table_name_prefix`, которые не записаны прямо строкой или символом, а также
+  `table_name_suffix`. Отказывает он и двум моделям одной таблицы, и абстрактному
+  классу внутри модели: поместите его в модуль.
 
 ## Миграции
 

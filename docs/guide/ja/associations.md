@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
+source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
 ---
 # 関連付けと継承
 
@@ -284,7 +284,7 @@ Comment.includes(:commentable).to_a  # one query per type found
 - リーダーは、Comment に向けて `has_many` か `has_one ..., as: :commentable` を宣言したモデルのどれかのレコードを返し、型が空か行がなければ nil を返し、それ以外の型には `ArgumentError` を上げます。Spinel のもとではリーダーの型がそれらのモデルの和なので、返せるのはそれらだけで、どのモデルも応えないポリモーフィックな `belongs_to` はジェネレーターを止めます。どのモデルにもあるメソッド（`id` や共通のカラム）は値にそのまま呼べます。それ以外は `case` で絞ってください。
 - `optional: true` がなければ両方のカラムを検証します（`commentable_type` と `commentable_id` に「can't be blank」）。
 - `as:` 付きの `has_many` と `has_one` は、型がこのモデルの名前でキーがこのレコードの id である子を読みます。`dependent:` はそれらだけに働きます（`:nullify` は両方のカラムを NULL にするので、両方とも NULL を許す必要があります）。`includes` はどちら側も先読みします。
-- ないもの：`polymorphic: true` と一緒の `class_name:`、`primary_key:`、`counter_cache:`、`touch:`、スコープ、型のカラムの名前空間付きクラス名（`Admin::Post`）、フィクスチャでの親のラベル（`commentable: one (Post)`。二つのカラムを設定してください）。
+- ないもの：`polymorphic: true` と一緒の `class_name:`、`primary_key:`、`counter_cache:`、`touch:`、スコープ、フィクスチャでの親のラベル（`commentable: one (Post)`。二つのカラムを設定してください）。
 
 ## デリゲートタイプ
 
@@ -427,7 +427,7 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- テーブルのモデルは、テーブルの名前から決まるクラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。サブクラスに対する `insert`、`upsert`、`insert_all`、`upsert_all` の行も、`type` を書かなければ同じです。テーブルのモデルは nil のままにします。
+- テーブルのモデルは、[そのテーブルを読む](models.md#models-in-modules-and-table-names)クラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。サブクラスに対する `insert`、`upsert`、`insert_all`、`upsert_all` の行も、`type` を書かなければ同じです。テーブルのモデルは nil のままにします。
 - サブクラスのクエリは、自分の名前と子孫の名前に一致します（`Admin` は `SuperAdmin` の行も読みます）。テーブルのモデルのクエリは、各行を `type` が名指すクラスとして読みます。どのサブクラスにもない型と nil は、テーブルのモデルとして読みます（Rails は未知の型に `ActiveRecord::SubclassNotFound` を上げます）。
 - サブクラスは、上のクラスのカラム、関連、スコープ、バリデーション、コールバックを持ちます。自分のファイルでは、メソッド、スコープ、コールバック（`skip_callback` も）、条件付きのものも含むバリデーション、[属性](models.md#normalizing-values-declared-attributes-and-stores)の宣言を足せます。コールバックとバリデーションは、テーブルのモデルのものを先に、続いてレコードのクラスまでの各サブクラスのものを実行します。テンプレートや `as_json(methods:)` が読むメソッドは、サブクラス自身のものでも構いません。
 - それ以外はテーブルのモデルに書きます。サブクラスでは、関連、uniqueness、confirmation と acceptance、`encrypts`、`has_secure_password`、`has_secure_token`、`enum`、ネストした属性、添付ファイル、リッチテキスト、`self.locking_column` を gen が拒否します。
