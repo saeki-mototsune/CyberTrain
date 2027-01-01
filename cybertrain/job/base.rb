@@ -413,7 +413,8 @@ module Cybertrain
 
         Executor.report_attempt(job_kind, error, limit)
         @job_error = RetryPolicy.error_text(error.class.name, error.message)
-        logger.error("job #{job_title} attempt #{@executions} failed: #{@job_error}; retrying in #{wait} s")
+        of = limit == RetryPolicy::UNLIMITED ? "" : " of #{limit}"
+        logger.error("job #{job_title} attempt #{@executions}#{of} failed: #{@job_error}; retrying in #{wait} s")
         @job_queue = queue unless queue.empty?
         retry_job(wait: wait, priority: priority)
         true
