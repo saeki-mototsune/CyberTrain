@@ -298,6 +298,22 @@ test "beside a change and an up, a line that may give or hide a method is refuse
   assert_equal "change", runs_of(both.sub("  end\n", "    send(:x, :change)\n  end\n") + "end\n")
 end
 
+test "a migration whose only step a module or a block gives to its class is refused" do
+  told = "gen does not read a step that A gets this way, so the migration would do nothing here; write `def up` in the class"
+  open = "class A < ActiveRecord::Migration[7.1]\n"
+  steps = "module M\n  def up\n    add(1)\n  end\nend\n"
+  { "#{steps}#{open}  extend M\nend\n" => 7, "#{steps}#{open}end\nA.extend(M)\n" => 8, "#{open}  extend Elsewhere\nend\n" => 2,
+    "#{open}  X = 1\n  define_singleton_method(:up) { add(1) }\nend\n" => 3,
+    "#{open}  self.extend M\n\n  def down\n  end\nend\n" => 2 }.each do |source, line|
+    assert_equal "db/migrate/1_a.rb:#{line}: #{told}", refusal_of(source)
+  end
+  # With a step of its own, with one that may come from elsewhere, and with a
+  # module that has none.
+  ["#{open}  extend M\n  def change\n  end\nend\n", "#{open}  include Steps\n  extend M\nend\n",
+   "#{open}  extend M\n  def self.up\n  end\nend\n", "module T\n  def t = 1\nend\n#{open}  extend T\nend\n", "#{open}end\n",
+   "#{open}end\nString.extend(M)\n"].each { |source| assert_equal "", refusal_of(source) }
+end
+
 test "an up or a down of the class itself that gen's copy would leave there is refused" do
   open = "class A < ActiveRecord::Migration[7.1]"
   { "#{open}; def self.up; add(1); end; def self.down; end; end\n" => "1: gen reads the up",

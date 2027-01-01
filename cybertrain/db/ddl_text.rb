@@ -91,7 +91,9 @@ module Cybertrain
           end
           result.add_column(op.as_column)
         when :add_foreign_key
-          result.add_foreign_key(Cybertrain::Schema::ForeignKey.new(table.name, op.name, op.to_table, op.on_delete))
+          key = Cybertrain::Schema::ForeignKey.new(table.name, op.name, op.to_table, op.on_delete)
+          key.assign_key_name(op.new_name)
+          result.add_foreign_key(key)
         when :add_check_constraint
           result.add_check(Cybertrain::Schema::CheckConstraint.new(table.name, op.name, op.where))
         when :remove_check_constraint

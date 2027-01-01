@@ -436,6 +436,23 @@ test "Dumper.to_ruby writes decimal, json, bigint, on_delete, expression and par
   assert_includes ruby, "  s.add_foreign_key \"trades\", \"users\", column: \"user_id\", on_delete: :nullify\n"
 end
 
+test "Dumper.to_ruby writes a name with a quote or a hash as Ruby reads it, and the name of a foreign key" do
+  definition = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table("posts") { |t| t.integer "user_id", null: false }
+    s.create_table("users") { |t| t.string "name" }
+    s.add_index "posts", ["user_id"], name: "by \"user\""
+    s.add_foreign_key "posts", "users", column: "user_id", name: "posts_\#{user}"
+    s.add_foreign_key "posts", "users", column: "other_id", name: "posts_ibfk_2"
+    s.add_foreign_key "posts", "users", column: "third_id", name: "fk_rails_0123456789"
+    s.add_check_constraint "posts", "user_id > 0", name: "a \"b\""
+  end
+  ruby = Cybertrain::Schema::Dumper.to_ruby(definition)
+  assert_includes ruby, "name: \"by \\\"user\\\"\"\n"
+  assert_includes ruby, "column: \"user_id\", name: \"posts_\\\#{user}\"\n"
+  assert_includes ruby, "column: \"other_id\"\n"
+  assert_includes ruby, "column: \"third_id\"\n"
+end
+
 test "decimal raises ArgumentError for a scale without a precision" do
   definition = Cybertrain::Schema.define(version: "1") do |s|
     s.create_table "users" do |t|
