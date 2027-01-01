@@ -347,8 +347,8 @@ after the last migration, each with the first migration that has it:
 ```
 
 Others are the `limit:` of a text or of a small integer, `precision:` of a
-datetime (it is always 6), `collation:`, `comment:`, `unsigned:`, `on_update:` and `name:` of a
-foreign key, `length:` of an index, `validate: false`, and, in a migration before `[7.1]`, an
+datetime (it is always 6), `collation:`, `comment:`, `unsigned:`, `on_update:` of a
+foreign key and, on SQLite, its `name:` (MySQL gives the key that name, and db/schema.rb keeps it), `length:` of an index, `validate: false`, and, in a migration before `[7.1]`, an
 option that Rails does not know either. From `[7.1]` on an unknown option is an
 error, as in Rails.
 
@@ -363,6 +363,8 @@ that is not there it may only give the name. What to write is here:
 | `array: true`, `t.hstore` | `t.json`, or a table of its own |
 | `t.inet`, `t.cidr`, `t.citext` | `t.string` |
 | `t.time` | `t.string` or `t.integer` |
+| `t.xml`, `t.oid` | `t.text`, `t.bigint` |
+| `t.point`, `t.line`, `t.lseg`, `t.box`, `t.circle`; `t.path`, `t.polygon` | a `t.float` for each number; `t.json` |
 | `using: :gin` and the other indexes of PostgreSQL | a plain index, or none |
 | `enable_extension` | nothing: remove the line |
 | `create_view`, triggers, virtual tables | `execute` with the SQL |
@@ -374,6 +376,8 @@ gen refuses a file with its line for a class without a version
 not the name of its file. A file whose name does not begin with a number does not
 run, as in Rails; gen warns of it. A `change` beside an `up` or a `down` runs in their
 place, as in Rails; gen refuses the file where it cannot tell whose the `change` is.
+It also refuses a migration whose only `up` comes from `extend` or
+`define_singleton_method`: write `def up` in the class.
 
 What is left after a migration that failed:
 

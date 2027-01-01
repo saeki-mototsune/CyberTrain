@@ -444,7 +444,8 @@ module Cybertrain
         rows = Dialect.schema_foreign_key_rows(connection, table_name)
         rows.each do |r|
           definition.add_foreign_key(table_name, r["table"].to_s, column: r["from"].to_s,
-                                                                  on_delete: on_delete_action(r["on_delete"].to_s))
+                                                                  on_delete: on_delete_action(r["on_delete"].to_s),
+                                                                  name: Cybertrain::Cast.str_or_nil(r["name"]).to_s)
         end
         nil
       end

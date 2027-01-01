@@ -361,7 +361,7 @@ NAME_HOMES = {
   "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb],
   "turbo_stream" => %w[cybertrain/format_collector.rb],
   "csv" => %w[cybertrain/format_collector.rb],
-  "xml" => %w[cybertrain/format_collector.rb],
+  "xml" => %w[cybertrain/format_collector.rb cybertrain/migration/rails_table.rb],
   # template/ast.rb's TextNode#text and template/lexer.rb's Token#text are
   # attr_readers (a String), never compiled next to a FormatCollector or a
   # Table receiver. dev/indicator.rb's is Dev::Indicator.text (the

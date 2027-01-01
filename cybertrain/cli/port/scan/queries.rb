@@ -250,20 +250,24 @@ module Cybertrain
         end
 
         # `room.messages`, or `messages` in Room: a has_many read through a
-        # receiver that is called like the model that declares it.
+        # receiver that is called like the model that declares it, or has a word
+        # more in front (`current_user.messages`).
         def association?(node, name)
           return false if node.arguments || node.block
 
-          owner = owner(node.receiver)
-          entry = owner && @index.find(owner, @scope)
-          !entry.nil? && collection_names(entry).include?(name)
+          owners(node.receiver).any? do |owner|
+            entry = @index.find(owner, @scope)
+            !entry.nil? && collection_names(entry).include?(name)
+          end
         end
 
-        def owner(receiver)
+        def owners(receiver)
           case receiver
-          when nil, Prism::SelfNode then @scope
+          when nil, Prism::SelfNode then [@scope].compact
           when Prism::CallNode, Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode
-            Inflector.camelize(receiver.name.to_s.delete_prefix("@"))
+            words = receiver.name.to_s.delete_prefix("@").split("_")
+            words.each_index.map { |at| Inflector.camelize(words.drop(at).join("_")) }
+          else []
           end
         end
 

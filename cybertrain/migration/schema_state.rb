@@ -67,11 +67,6 @@ module Cybertrain
         found = Cybertrain::DB::SchemaDumper.dump(@connection, name).table(name)
         return nil if found.nil?
 
-        # In the order the dump has read them in.
-        rows = Cybertrain::DB::Dialect.schema_foreign_key_rows(@connection, name)
-        found.foreign_keys.each_with_index do |key, i|
-          key.assign_key_name(Cybertrain::Cast.str_or_nil(rows[i]["name"]).to_s)
-        end
         @tables << found
         nil
       end
