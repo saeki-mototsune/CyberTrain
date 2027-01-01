@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: a6e3399edcc656c1834cd5306cabd124122ed1f05ba628a2b9a59932c7c0f4f9
+source_sha256: 22a53dce9b7b81d2a3266ac37e85729303cb6c701d3220957806739f20930265
 ---
 # 升级
 
@@ -92,7 +92,7 @@ git diff gen/
 生成器写进 `app/`、`config/` 和 `test/` 的代码属于应用，`spin run gen` 不会碰它。能把这类代码更新到最新的生成器，要在应用中再运行一次。目前这样的生成器是 `generate authentication`，适用于用了它的应用。这个生成器来自软件包 cybertrain-authentication；还没有该软件包的应用请先添加：
 
 ```shell 终端 — 应用目录
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 然后运行生成器：
@@ -250,10 +250,10 @@ require "cybertrain/generator/mailbox"
 运行生成器之前，无论是第一次运行，还是再次运行（使用 `--force`、使用 `--confirmable`，或从 0.4 升级），都要先添加软件包：
 
 ```shell 终端 — 应用目录
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
-`spin.toml` 中该软件包为旧版本的应用，必须随此版本升级到 `v0.1.4`：在其中写 `ref = "v0.1.4"`，然后运行 `cybertrain spin lock`。gen 会拒绝 0.1.0 生成的 `resume_session`（[会话值保持类型](#from-061-params-session-cookies-and-the-request)）。
+`spin.toml` 中该软件包为旧版本的应用，必须随此版本升级到 `v0.1.5`：在其中写 `ref = "v0.1.5"`，然后运行 `cybertrain spin lock`。gen 会拒绝 0.1.0 生成的 `resume_session`（[会话值保持类型](#from-061-params-session-cookies-and-the-request)）。
 
 旧生成器写出的代码保持不变，而在此版本中，它可能把上传的文件当作密码：这时密码是文件名和大小组成的文本，别人猜得到。只有设置密码的本人才能发送这样的文件。请用以前的选项再次运行 `cybertrain generate authentication`，并把它为 concern `Authentication` 和控制器打印的差异一起应用。
 
@@ -820,7 +820,7 @@ end
 
 在 0.4 生成的应用中再次运行 `cybertrain generate authentication`（[再次运行生成器](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
 
 <!-- list: points -->
 - `ApplicationController` 中 0.4 的代码块变为 `include Authentication`。`--force` 只有在它与 0.4 所写完全相同时才会替换它。

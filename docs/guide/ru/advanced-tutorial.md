@@ -1,5 +1,5 @@
 ---
-source_sha256: bdbcd807a35e469d2aa3c76ad63a486d9b964ea8546367b41f18e3f0b570adcd
+source_sha256: 9ae44c8ffc4f7ea7dcb2c0e0ca92197496b20351365de5613b4e300fd15a86fa
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -469,7 +469,7 @@ $ curl http://127.0.0.1:3000/articles.json
 генератор:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 cybertrain generate authentication
 cybertrain db migrate    # создаёт таблицы users и sessions
 ```
