@@ -10,9 +10,8 @@ module Cybertrain
   # @api private
   module AllowBrowser
     # Rails' `versions: :modern`: import maps, CSS nesting and :has, web
-    # push, badges and WebP images. A method, not a constant: Spinel
-    # refuses the constant Hash once Errors is in the program.
-    def self.modern = { "safari" => "17.2", "chrome" => "120", "firefox" => "121", "opera" => "106", "ie" => "" }
+    # push, badges and WebP images.
+    MODERN = { "safari" => "17.2", "chrome" => "120", "firefox" => "121", "opera" => "106", "ie" => "" }
 
     PAGE = "406-unsupported-browser.html"
     FALLBACK = "This browser is not supported. Please update it to continue.\n"
@@ -35,13 +34,13 @@ module Cybertrain
     end
 
     # Every rule, in declaration order; a callback keeps its index.
-    ALL = Array.new(0) { Rule.new(modern, nil) }
+    ALL = Array.new(0) { Rule.new(MODERN, nil) }
 
     # `versions:` as {Rule} keeps it.
     def self.least_versions_of(versions)
       case versions
       when Symbol
-        return modern if versions == :modern
+        return MODERN if versions == :modern
 
         message = "allow_browser: versions: takes :modern or a Hash of browsers, not #{versions.inspect}"
         raise ArgumentError, message
