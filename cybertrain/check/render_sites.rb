@@ -9,9 +9,8 @@ module Cybertrain
     # controllers, which directory its partials are looked up in, which names
     # it has.
     #
-    # A partial sees all its caller sees (Template::Helpers#
-    # render_partial_scope copies the environment), so names go from a page
-    # to its partials and to its layout. Every set here may hold too much,
+    # Names go from a page to its partials and to its layout, more of them
+    # than those see (Template::Helpers#partial_env). Every set here may hold too much,
     # never too little, unless unread or Context#names_read says so: a rule
     # that finds a name in none of them, or a file in no directory of them,
     # knows that it is missing.

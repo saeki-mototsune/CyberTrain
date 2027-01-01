@@ -150,12 +150,11 @@ module Cybertrain
         info.keywords_required[0] == base ? base : ""
       end
 
-      # The ivars a template reads as locals, without those a view method
-      # of the same name answers (the method wins, as in ViewComponent):
+      # The instance variables a template reads, by their names without `@`:
       # a typed Hash of polymorphic values even when there are none.
       def self.assigns_source(info)
         names = Array.new(0) { "" }
-        info.ivars.each { |n| names << n unless info.view_methods.include?(n) || n == "content" }
+        info.ivars.each { |n| names << n unless n == "content" }
         return "super" if names.empty?
 
         "{ " + names.map { |n| "\"#{n}\" => @#{n}" }.join(", ") + " }"

@@ -132,13 +132,14 @@ module Cybertrain
           between = partial_html("#{spacer}#{extension}", locals, interp, env).to_s
         end
         out = +""
+        base = partial_env(env)
         i = 0
         while i < records.size
           record = records[i]
           out << between if i > 0
           name = "#{record_name__render(record)}#{extension}"
           local = as_name.empty? ? record_partial_local(record) : as_name
-          html = render_item(name, local, record, one ? -1 : i, locals, interp, env)
+          html = render_item(name, local, record, one ? -1 : i, locals, interp, base)
           out << html.to_s
           i += 1
         end
@@ -323,7 +324,7 @@ module Cybertrain
           helper_no_keywords!(name, kwargs)
           return flash_messages["#{name}"]
         end
-        raise RuntimeError, "undefined helper '#{name}'"
+        raise RuntimeError, HelperBase.undefined_helper(name, env)
       end
 
       # --- for the generated ApplicationHelpers and Ruby helpers ---------------
@@ -434,9 +435,13 @@ module Cybertrain
       def partial_html(name, locals, interp, env)
         template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
                                                                  FormBuilder.value_text(env["__template_format"])))
+        scope = partial_env(env)
         names = Array.new(0) { "" }
-        locals.each_key { |key| names << key }
-        render_partial_scope(template, locals, names, interp, env)
+        locals.each_key do |key|
+          names << key
+          scope[key] = locals[key]
+        end
+        render_partial_scope(template, names, interp, scope, env)
       end
 
       # `f.label :title` and the other FormBuilder methods, `@page.next?`
@@ -1358,8 +1363,9 @@ module Cybertrain
       # --- partials and content_for ----------------------------------------
 
       # render "form", post: @post  /  render partial: "form", locals: { post: @post }
-      # The partial sees a copy of the environment plus its locals; what it
-      # adds with content_for is copied back. Not named render_partial:
+      # The partial sees the instance variables and the locals it is given
+      # (partial_env), not its caller's; the instance variables it sets and
+      # what it adds with content_for reach the caller. Not named render_partial:
       # Controller#render_partial returns nil, and two same-named methods
       # with different return types emptied `kwargs` here once both were in
       # one program (spikes/NOTES.md rules 34 and 41).
@@ -1397,9 +1403,15 @@ module Cybertrain
         end
         template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
                                                                  FormBuilder.value_text(env["__template_format"])))
-        names = []
-        locals.each_key { |key| names << key if !(args.empty? && (key == "partial" || key == "locals")) }
-        render_partial_scope(template, locals, names, interp, env)
+        scope = partial_env(env)
+        names = Array.new(0) { "" }
+        locals.each_key do |key|
+          next if args.empty? && (key == "partial" || key == "locals")
+
+          names << key
+          scope[key] = locals[key]
+        end
+        render_partial_scope(template, names, interp, scope, env)
       end
 
       # render partial:, collection:, as:, spacer_template:, locals:.
@@ -1428,11 +1440,12 @@ module Cybertrain
       def render_records(value, interp, env)
         out = +""
         no_locals = Cast.empty_hash
+        base = partial_env(env)
         case value
         when Cybertrain::Model
           key = record_partial_local(value)
           # One object: no counter, as in Rails.
-          html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, env)
+          html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, base)
           out << html.to_s
         when Array
           i = 0
@@ -1442,13 +1455,14 @@ module Cybertrain
             when Cybertrain::Model
               key = record_partial_local(record)
               # One item at a time: the records may be of different models.
-              html = render_item(record_partial(record, key), key, record, i, no_locals, interp, env)
+              html = render_item(record_partial(record, key), key, record, i, no_locals, interp, base)
               out << html.to_s
             else record_expected!(record)
             end
             i += 1
           end
         end
+        interp.share_view_state(base, env)
         SafeString.of(out)
       end
 
@@ -1478,45 +1492,58 @@ module Cybertrain
       # The partial once per item, spacer between.
       def render_items(name, as_name, items, locals, spacer, interp, env)
         out = +""
+        base = partial_env(env)
         i = 0
         while i < items.size
           out << spacer if i > 0
-          html = render_item(name, as_name, items[i], i, locals, interp, env)
+          html = render_item(name, as_name, items[i], i, locals, interp, base)
           out << html.to_s
           i += 1
         end
+        interp.share_view_state(base, env)
         SafeString.of(out)
       end
 
       # One item: locals, then the item as `as_name`, then `<as_name>_counter`
       # (index; none when it is -1) unless the partial's strict locals leave
-      # it out.
-      def render_item(name, as_name, item, index, locals, interp, env)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
-                                                                 FormBuilder.value_text(env["__template_format"])))
+      # it out. base: the collection's partial_env, made once; what an item
+      # leaves for the rest of the view is in it for the next.
+      def render_item(name, as_name, item, index, locals, interp, base)
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(base["__template_dir"]), name,
+                                                                 FormBuilder.value_text(base["__template_format"])))
         counter = "#{as_name}_counter"
-        # Cast.empty_hash written out: this runs once per item, and the call
-        # measured about 5% slower over a 200-item collection.
-        scoped = { "" => [nil, 0, 0.0, "", true][0] }
-        scoped.delete("")
-        locals.each_key { |key| scoped[key] = locals[key] }
-        scoped[as_name] = item
-        scoped[counter] = index if index >= 0 && (!template.strict_locals? || template.locals.include?(counter))
+        scope = base.dup
         names = Array.new(0) { "" }
-        scoped.each_key { |key| names << key }
-        render_partial_scope(template, scoped, names, interp, env)
+        locals.each_key do |key|
+          names << key
+          scope[key] = locals[key]
+        end
+        names << as_name unless names.include?(as_name)
+        scope[as_name] = item
+        if index >= 0 && (!template.strict_locals? || template.locals.include?(counter))
+          names << counter unless names.include?(counter)
+          scope[counter] = index
+        end
+        render_partial_scope(template, names, interp, scope, base)
       end
 
-      # The partial template with `names` of locals added to a copy of env.
-      def render_partial_scope(template, locals, names, interp, env)
-        Helpers.check_locals(template, names)
-        scope = env.dup
-        i = 0
-        while i < names.size
-          key = names[i]
-          scope[key] = locals[key]
-          i += 1
+      # What a partial sees of its caller's env, in a Hash of its own: the
+      # instance variables, the names every template has (`flash`, `params`)
+      # and the framework's own ("__template_dir").
+      def partial_env(env)
+        scope = Cast.empty_hash
+        env.each_key do |key|
+          shared = key.start_with?("@") || key.start_with?("__") || key == "flash" || key == "params"
+          scope[key] = env[key] if shared
         end
+        scope
+      end
+
+      # The partial template in scope, a partial_env of the caller's that holds
+      # the locals it is given too (`names`); env: where what it leaves for
+      # the rest of the view goes.
+      def render_partial_scope(template, names, interp, scope, env)
+        Helpers.check_locals(template, names)
         html = ""
         if @components.empty?
           html = interp.render(template, scope)
@@ -1531,7 +1558,7 @@ module Cybertrain
             component_pop
           end
         end
-        scope.each_key { |key| env[key] = scope[key] if key.start_with?("__content_") }
+        interp.share_view_state(scope, env)
         SafeString.of(html)
       end
 

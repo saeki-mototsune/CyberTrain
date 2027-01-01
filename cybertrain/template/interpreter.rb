@@ -2,7 +2,8 @@
 #
 # Values are plain Ruby objects (nil, true/false, Integer, Float, String,
 # Symbol, SafeString, Time, Array, Hash, Model, Errors, Params) held in the
-# environment Hash<String, value>: "post" is both @post and the local post.
+# environment Hash<String, value>: "@post" is the instance variable, "post"
+# the local. A name that starts with "__" is the framework's ("__content").
 # Method calls go through per-type allow-lists (call_method), because Spinel
 # has no `send`; helper calls (no receiver) go to the HelperBase object.
 require "cybertrain/html"
@@ -44,7 +45,13 @@ module Cybertrain
       # block: the K_BLOCK_CALL INode for `helper do |f| ... end`, else nil;
       # render its body with interp.capture(block, env, arg).
       def helper_call(name, args, kwargs, block, interp, env)
-        raise RuntimeError, "undefined helper '#{name}'"
+        raise RuntimeError, HelperBase.undefined_helper(name, env)
+      end
+
+      # The message for a name that is neither a local nor a helper.
+      def self.undefined_helper(name, env)
+        hint = env.key?("@#{name}") ? " (did you mean @#{name}?)" : ""
+        "undefined helper '#{name}'#{hint}"
       end
 
       # A method call on a value the interpreter has no table for (a
@@ -184,6 +191,14 @@ module Cybertrain
         restore_locals(env, names, saved)
         drop_locals(env, fresh)
         result
+      end
+
+      # Copies to env what a template rendered in scope, made from env,
+      # leaves for the rest of the view: its instance variables and its
+      # content_for blocks. Its locals stay its own.
+      def share_view_state(scope, env)
+        scope.each_key { |key| env[key] = scope[key] if key.start_with?("@") || key.start_with?("__content_") }
+        nil
       end
 
       # A `case` instead of `v == false`: `==` on a polymorphic value goes

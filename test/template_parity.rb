@@ -46,7 +46,7 @@ def parity_sources
   table["errors/zero.html.erb"] = "<%= 1 / 0 %>\n"
   table["errors/missing_local.html.erb"] = "<%= render \"pages/item\", item: name %>\n"
   table["errors/unknown_local.html.erb"] = "<%= render \"pages/item\", item: name, position: 1, extra: 2 %>\n"
-  table["errors/in_partial.html.erb"] = "<%= render \"errors/broken\" %>\n"
+  table["errors/in_partial.html.erb"] = "<%= render \"errors/broken\", name: name %>\n"
   table["errors/_broken.html.erb"] = "<p>partial</p>\n<%= name.no_such_method %>\n"
   table["syntax/unclosed_if.html.erb"] = "<% if true %>\n<p>never closed</p>\n"
   table["syntax/unclosed_tag.html.erb"] = "<p>\n<%= name\n"

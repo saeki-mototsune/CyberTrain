@@ -34,7 +34,7 @@
 #                  statement is not an expression), ikids2 (a do block's statements before
 #                  that last one, run first when the value is wanted), iint (1 = { })
 #   K_STR/INT/FLOAT/SYM   istr / iint / iflt / isym
-#   K_IVAR/K_LVAR  istr (name without "@")
+#   K_IVAR/K_LVAR  istr (the name; an instance variable's with its "@")
 #   K_ARRAY        ikids ; K_INTERP ikids
 #   K_HASH         ipairs (keys) + ikids (values) ; inames (per key, "text" when
 #                  written as a String) ; iint (1 = an address, url_literal)
@@ -208,7 +208,7 @@ module Cybertrain
           t
         when IVar
           t = node(INode::K_IVAR, 0)
-          t.istr = n.name
+          t.istr = "@#{n.name}"
           t
         when ConstRef
           t = node(INode::K_CONST, n.line)

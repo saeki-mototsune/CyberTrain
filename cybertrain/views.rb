@@ -223,7 +223,7 @@ module Cybertrain
       keys = assigns.keys
       i = 0
       while i < keys.size
-        env[keys[i]] = assigns[keys[i]]
+        env["@#{keys[i]}"] = assigns[keys[i]]
         i += 1
       end
       return engine.render(name, env, helpers).to_s if layout.empty? || !engine.exists?(layout)

@@ -12,8 +12,8 @@
 #   end
 #
 # app/components/card_component.html.erb sees the component's instance
-# variables as locals (`title`), its parameterless public methods by name
-# (`value_text`), its public methods with parameters as calls
+# variables (`@title`), its parameterless public methods and its
+# `attr_reader`s by name (`value_text`), its public methods with parameters as calls
 # (`label_for(user)`) and `content`, the block a template passed. `spin run gen`
 # writes the per-class tables (gen/components.rb): view_assigns,
 # call_view_method / view_method?, component_name, component_template, and
@@ -42,7 +42,8 @@ module Cybertrain
       out
     end
 
-    # A parameterless public method, by name (gen/components.rb); nil here.
+    # A parameterless public method or a reader, by name (gen/components.rb);
+    # nil here.
     # @api public
     def call_view_method(name)
       nil
@@ -114,7 +115,7 @@ module Cybertrain
       keys = assigns.keys
       i = 0
       while i < keys.size
-        env[keys[i]] = assigns[keys[i]]
+        env["@#{keys[i]}"] = assigns[keys[i]]
         i += 1
       end
       env["content"] = self.content

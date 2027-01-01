@@ -9,6 +9,7 @@ module Cybertrain
   module Gen
     # What the lexical scan found in one app/components file.
     class ComponentInfo
+      # view_methods: the public defs without parameters, and the readers.
       attr_reader :file, :class_name, :superclass_name, :ivars, :view_methods, :keywords_required,
         :keywords_optional, :template
       # The public defs that take parameters, as HelperDefs: a template
@@ -39,8 +40,9 @@ module Cybertrain
 
     # Reads app/components/**/*.rb as text (design D4): the `class X <
     # Cybertrain::Component` (or `< ApplicationComponent`) line, the `@x =`
-    # assignments (ControllerScan's: the template's locals), the
-    # parameterless public `def`s (ModelScan's: callable by name), the
+    # assignments (ControllerScan's: the template reads them as `@x`), the
+    # parameterless public `def`s (ModelScan's: callable by name) and the
+    # `attr_reader`s, private ones too, as the template is the component's own, the
     # public `def`s with parameters (HelperScan's reading: callable with
     # arguments, as helpers are; one that takes a block, `*rest` or `...`
     # is refused) and the keyword parameters of `initialize` (the
@@ -60,6 +62,8 @@ module Cybertrain
       # would be overwritten without a word (ViewComponent raises
       # ReservedParameterError for the same name).
       RESERVED_NAME = "content"
+      # `attr_reader :title, :tone`, with its visibility before it or not.
+      READERS = /\A(?:(?:private|protected|public)[ (]+)?attr_(?:reader|accessor)\b[ (]*(.*)\z/
       # gen/components.rb writes `def self.with_collection` (a
       # ComponentCollection); an app's own would replace it, or be replaced,
       # with another return type (spikes/NOTES.md rule 34).
@@ -211,6 +215,16 @@ module Cybertrain
             line = line.sub(ControllerScan::VISIBILITY, "")
           end
           names.each { |n| ivars << n unless ivars.include?(n) }
+          readers = line.match(READERS)
+          if readers
+            text = SourceText.strip_comment(readers[1].to_s)
+            while text.end_with?(",") && i < lines.size
+              text = "#{text} #{SourceText.strip_comment(lines[i].strip)}"
+              i += 1
+            end
+            reader_names(text).each { |n| methods << n unless methods.include?(n) }
+            next
+          end
           if SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
           elsif line == "private" || line == "protected"
@@ -263,6 +277,16 @@ module Cybertrain
         info = ComponentInfo.new(file, class_name, superclass, ivars, methods, kw_required, kw_optional, template)
         arg_methods.each { |d| info.arg_methods << d unless methods.include?(d.name) }
         info
+      end
+
+      # "title" and "tone" of `:title, :tone`; `content` is the block's output.
+      def self.reader_names(text)
+        names = Array.new(0) { "" }
+        text.delete("()").split(",").each do |part|
+          m = part.strip.match(/\A[:"']([a-z_]\w*)["']?\z/)
+          names << m[1].to_s unless m.nil? || m[1].to_s == RESERVED_NAME
+        end
+        names
       end
 
       # The HelperDef of a public `def` with parameters (text: its line,

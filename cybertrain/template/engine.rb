@@ -191,12 +191,16 @@ module Cybertrain
 
       # Renders name, then the layout around it: the layout's <%= yield %>
       # prints env["__content"], and <%= yield :title %> env["__content_title"]
-      # (which the content_for helper sets while the page renders).
+      # (which the content_for helper sets while the page renders). The
+      # layout sees the locals in env, not those the page assigned.
       def render_with_layout(name, layout, env, helpers)
         interp = Interpreter.new(helpers, @max_render_depth)
         page = template(name)
         frame = template(layout)
-        env["__content"] = SafeString.of(interp.render(page, env))
+        scope = env.dup
+        html = interp.render(page, scope)
+        interp.share_view_state(scope, env)
+        env["__content"] = SafeString.of(html)
         interp.render(frame, env)
       end
 

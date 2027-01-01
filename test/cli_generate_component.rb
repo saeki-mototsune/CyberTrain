@@ -34,8 +34,8 @@ end
 test "the template prints each attribute, then the content" do
   assert_equal <<~'ERB', File.read("shop/app/components/card_component.html.erb")
     <div class="card">
-      <p><%= title %></p>
-      <p><%= value %></p>
+      <p><%= @title %></p>
+      <p><%= @value %></p>
       <%= content %>
     </div>
   ERB

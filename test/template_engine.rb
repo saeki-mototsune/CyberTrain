@@ -40,7 +40,7 @@ def helpers = Cybertrain::Template::HelperBase.new
 def new_env
   env = {}
   env["n"] = 7
-  env["posts"] = [TemplateEnginePost.new("First <post>", ["a", "b"]), TemplateEnginePost.new("Second", [])]
+  env["@posts"] = [TemplateEnginePost.new("First <post>", ["a", "b"]), TemplateEnginePost.new("Second", [])]
   env
 end
 
@@ -71,7 +71,7 @@ end
 
 test "renders without a layout" do
   env = new_env
-  env["posts"] = []
+  env["@posts"] = []
   assert_equal "<h1>Posts</h1>\n<p>No posts yet.</p>\n", Engine.new(VIEWS).render("posts/index", env, helpers)
 end
 
