@@ -30,3 +30,5 @@ log/
 /site/sitemap.xml
 /site/llms.txt
 /site/llms-full.txt
+# Saved by script/contributors in the Pages workflow.
+/site/assets/contributors/
