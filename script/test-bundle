@@ -580,8 +580,9 @@ def relative_from(dir, target)
   (([".."] * (from.size - common)) + to[common..]).join("/")
 end
 
-# The program for the given pieces.
-def program(pieces)
+# The program for the given pieces; with models, one that loads the model
+# class whether or not a test asks for it.
+def program(pieces, models: false)
   out = +"# Written by script/test-bundle; do not edit. Runs one test file per\n"
   out << "# process: `<binary> <test name>` (docs/design.md D143).\n"
   requires = pieces.flat_map(&:requires).uniq
@@ -591,6 +592,11 @@ def program(pieces)
   # Time#xmlschema), which no single test file does but a bundle can.
   whole = 'require "cybertrain"'
   requires = [whole] + (requires - [whole]) if requires.include?(whole)
+  # cybertrain/html.rb names Cybertrain::Model without its methods, so a set
+  # whose tests load that and cybertrain/relation but no model was refused:
+  # Relation#as_json calls class methods that model.rb defines. Nearly every
+  # set has a test that loads it; the rest get it here.
+  requires |= ['require "cybertrain/model"'] if models
   out << requires.join("\n") << "\n\n"
   # A constant two files assign alike (plan refuses it otherwise) is
   # written once.
@@ -878,7 +884,7 @@ def run(args, fallback:)
   built = {}
   jobs = programs.map do |group, pieces|
     program_name = [group, name].compact.join("-")
-    -> { built[program_name] = build_program(program_name, pieces, cache) }
+    -> { built[program_name] = build_program(program_name, pieces, cache, models: group.nil? && !$mysql) }
   end
   compiled = Queue.new
   jobs.concat(standalone_compiles(standalone.map(&:first), cache, compiled)) if cache && !$mysql
@@ -948,11 +954,11 @@ end
 # binary; the pieces it does not hold as they are now; whether it was stored.
 Build = Struct.new(:state, :runnable, :changed, :stored)
 
-def build_program(name, pieces, cache)
+def build_program(name, pieces, cache, models:)
   FileUtils.mkdir_p(File.join(ROOT, BUILD, "out"))
   source = File.join(BUILD, "#{name}.rb")
   binary = File.join(BUILD, name)
-  text = program(pieces)
+  text = program(pieces, models: models)
   path = File.join(ROOT, source)
   File.write(path, text) unless File.file?(path) && File.read(path) == text
   return Build.new(*cached_compile(cache, name, source, binary, pieces)) if cache
@@ -1159,6 +1165,8 @@ def self_test
   check.call("constant in a block refused", refused.call("[1].each { X = 1 }\n", /constant assigned below/))
   check.call("nested require_relative refused", refused.call("if true\n  require_relative \"x\"\nend\n", /require_relative below/))
   check.call("require_relative in a def refused", refused.call("def h\n  require_relative \"x\"\nend\n", /require_relative below/))
+  check.call("the set's own program loads the model class",
+             program([piece], models: true).include?("require \"cybertrain/model\"\n") && !program([piece]).include?("cybertrain/model"))
   check.call("the test's name leaves ARGV", program([piece]).include?("case ARGV.shift"))
   begin
     standalone_reason("test/sample.rb", "# cybertrain-test: standalone\n")
