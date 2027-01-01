@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 7b65560e1cccdb9a9881fc580202d05b6a5f4593d21e57071e4f39a00b2e0b57
+source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
 ---
 # モデルとデータベース
 
@@ -232,7 +232,7 @@ Rails のマイグレーションがあるプログラムは、いくらか大�
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-ほかには、text や小さい整数の `limit:`、datetime の `precision:`（つねに 6 です）、`collation:`、`comment:`、`unsigned:`、外部キーの `on_update:` と `name:`、インデックスの `length:`、`validate: false`、それに `[7.1]` より前のマイグレーションでは Rails も知らないオプションがあります。`[7.1]` 以降では、知らないオプションは Rails と同じくエラーです。
+ほかには、text や小さい整数の `limit:`、datetime の `precision:`（つねに 6 です）、`collation:`、`comment:`、`unsigned:`、外部キーの `on_update:`、SQLite での外部キーの `name:`（MySQL ではその名前が付き、db/schema.rb にも残ります）、インデックスの `length:`、`validate: false`、それに `[7.1]` より前のマイグレーションでは Rails も知らないオプションがあります。`[7.1]` 以降では、知らないオプションは Rails と同じくエラーです。
 
 意味が変わってしまうものは、最初の操作の前にマイグレーションを止めます。型、オプション、拡張の多くについては、何と書けばよいかをメッセージが示します。存在しないメソッドやクラスについては、名前だけのことがあります。書き方は次のとおりです：
 
@@ -243,13 +243,15 @@ Rails のマイグレーションがあるプログラムは、いくらか大�
 | `array: true`、`t.hstore` | `t.json`、または独立したテーブル |
 | `t.inet`、`t.cidr`、`t.citext` | `t.string` |
 | `t.time` | `t.string` か `t.integer` |
+| `t.xml`、`t.oid` | `t.text`、`t.bigint` |
+| `t.point`、`t.line`、`t.lseg`、`t.box`、`t.circle`。`t.path`、`t.polygon` | 数ごとに `t.float`。`t.json` |
 | `using: :gin` など PostgreSQL のインデックス | ふつうのインデックス、またはなし |
 | `enable_extension` | 何も書かない。行を消す |
 | `create_view`、トリガー、仮想テーブル | SQL を渡した `execute` |
 | `select_value`、`select_rows` など行を読むもの | その処理を SQL で行う一つの `execute` |
 | モデル、ヘルパー、`Rails` | SQL を渡した `execute`。`cybertrain db migrate` はマイグレーションだけを読み込む |
 
-バージョンのないクラス（`< ActiveRecord::Migration`）、知らないバージョン、ファイル名と合わない名前のクラスは、gen が行を示してそのファイルを拒否します。名前が数字で始まらないファイルは、Rails と同じく実行されません。gen はそれを警告します。`up` や `down` と並んで `change` があれば、Rails と同じく `change` のほうが実行されます。その `change` がどのクラスのものか判断できないときは、gen がファイルを拒否します。
+バージョンのないクラス（`< ActiveRecord::Migration`）、知らないバージョン、ファイル名と合わない名前のクラスは、gen が行を示してそのファイルを拒否します。名前が数字で始まらないファイルは、Rails と同じく実行されません。gen はそれを警告します。`up` や `down` と並んで `change` があれば、Rails と同じく `change` のほうが実行されます。その `change` がどのクラスのものか判断できないときは、gen がファイルを拒否します。`extend` や `define_singleton_method` だけから `up` を得るマイグレーションも拒否します。クラスの中に `def up` と書いてください。
 
 失敗したマイグレーションのあとに残るもの：
 

@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 7b65560e1cccdb9a9881fc580202d05b6a5f4593d21e57071e4f39a00b2e0b57
+source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
 ---
 # 模型与数据库
 
@@ -232,7 +232,7 @@ end
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-其他这样的选项有：text 或小整数的 `limit:`、datetime 的 `precision:`（始终为 6）、`collation:`、`comment:`、`unsigned:`、外键的 `on_update:` 和 `name:`、索引的 `length:`、`validate: false`，以及在 `[7.1]` 之前的迁移中 Rails 也不认识的选项。从 `[7.1]` 起，未知的选项是错误，与 Rails 相同。
+其他这样的选项有：text 或小整数的 `limit:`、datetime 的 `precision:`（始终为 6）、`collation:`、`comment:`、`unsigned:`、外键的 `on_update:`、SQLite 上外键的 `name:`（在 MySQL 上外键会得到这个名称，db/schema.rb 也会保留）、索引的 `length:`、`validate: false`，以及在 `[7.1]` 之前的迁移中 Rails 也不认识的选项。从 `[7.1]` 起，未知的选项是错误，与 Rails 相同。
 
 会改变含义的写法，会在第一个操作之前就让迁移停止。对大多数类型、选项和扩展，消息会说明应该怎么写；对不存在的方法或类，消息可能只给出名称。应该怎么写见下表：
 
@@ -243,13 +243,15 @@ end
 | `array: true`、`t.hstore` | `t.json`，或单独的一张表 |
 | `t.inet`、`t.cidr`、`t.citext` | `t.string` |
 | `t.time` | `t.string` 或 `t.integer` |
+| `t.xml`、`t.oid` | `t.text`、`t.bigint` |
+| `t.point`、`t.line`、`t.lseg`、`t.box`、`t.circle`；`t.path`、`t.polygon` | 每个数一个 `t.float`；`t.json` |
 | `using: :gin` 及 PostgreSQL 的其他索引 | 普通索引，或不建索引 |
 | `enable_extension` | 不用写：删除该行 |
 | `create_view`、触发器、虚拟表 | 带 SQL 的 `execute` |
 | `select_value`、`select_rows` 及其他读取行的方法 | 用 SQL 完成这项工作的一个 `execute` |
 | 模型、辅助方法或 `Rails` | 带 SQL 的 `execute`：`cybertrain db migrate` 只加载迁移 |
 
-没有版本的类（`< ActiveRecord::Migration`）、不认识的版本，以及类名与文件名不符的文件，gen 都会指出所在的行并拒绝。名称不以数字开头的文件不会运行，与 Rails 相同；gen 会对此给出警告。`change` 与 `up` 或 `down` 并存时，运行的是 `change`，与 Rails 相同；gen 无法判断该 `change` 属于哪个类时，会拒绝这个文件。
+没有版本的类（`< ActiveRecord::Migration`）、不认识的版本，以及类名与文件名不符的文件，gen 都会指出所在的行并拒绝。名称不以数字开头的文件不会运行，与 Rails 相同；gen 会对此给出警告。`change` 与 `up` 或 `down` 并存时，运行的是 `change`，与 Rails 相同；gen 无法判断该 `change` 属于哪个类时，会拒绝这个文件。唯一的 `up` 来自 `extend` 或 `define_singleton_method` 的迁移也会被拒绝：请在类中写 `def up`。
 
 迁移失败之后留下的内容：
 

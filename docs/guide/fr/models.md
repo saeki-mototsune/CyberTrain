@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 7b65560e1cccdb9a9881fc580202d05b6a5f4593d21e57071e4f39a00b2e0b57
+source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
 ---
 # Modèles et base de données
 
@@ -346,7 +346,7 @@ Certaines options sont acceptées et ne font rien. `cybertrain db migrate` les l
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-D’autres sont le `limit:` d’un text ou d’un petit entier, la `precision:` d’un datetime (toujours 6), `collation:`, `comment:`, `unsigned:`, `on_update:` et `name:` d’une clé étrangère, `length:` d’un index, `validate: false` et, dans une migration antérieure à `[7.1]`, une option que Rails ne connaît pas non plus. À partir de `[7.1]`, une option inconnue est une erreur, comme dans Rails.
+D’autres sont le `limit:` d’un text ou d’un petit entier, la `precision:` d’un datetime (toujours 6), `collation:`, `comment:`, `unsigned:`, `on_update:` d’une clé étrangère et, sur SQLite, son `name:` (MySQL donne ce nom à la clé, et db/schema.rb le garde), `length:` d’un index, `validate: false` et, dans une migration antérieure à `[7.1]`, une option que Rails ne connaît pas non plus. À partir de `[7.1]`, une option inconnue est une erreur, comme dans Rails.
 
 Ce qui changerait le sens arrête la migration avant sa première étape. Pour la plupart des types, des options et des extensions, le message dit quoi écrire&nbsp;; pour une méthode ou une classe qui n’existe pas, il peut n’en donner que le nom. Voici ce qu’il faut écrire&nbsp;:
 
@@ -357,13 +357,15 @@ Ce qui changerait le sens arrête la migration avant sa première étape. Pour l
 | `array: true`, `t.hstore` | `t.json`, ou une table à part |
 | `t.inet`, `t.cidr`, `t.citext` | `t.string` |
 | `t.time` | `t.string` ou `t.integer` |
+| `t.xml`, `t.oid` | `t.text`, `t.bigint` |
+| `t.point`, `t.line`, `t.lseg`, `t.box`, `t.circle`&nbsp;; `t.path`, `t.polygon` | un `t.float` pour chaque nombre&nbsp;; `t.json` |
 | `using: :gin` et les autres index de PostgreSQL | un index ordinaire, ou aucun |
 | `enable_extension` | rien&nbsp;: supprimez la ligne |
 | `create_view`, les triggers, les tables virtuelles | `execute` avec le SQL |
 | `select_value`, `select_rows` et tout ce qui lit des lignes | un seul `execute` qui fait le travail en SQL |
 | un modèle, un helper ou `Rails` | `execute` avec le SQL&nbsp;: `cybertrain db migrate` ne charge que les migrations |
 
-gen refuse un fichier, en indiquant la ligne, pour une classe sans version (`< ActiveRecord::Migration`), pour une version qu’il ne connaît pas et pour une classe dont le nom ne correspond pas à celui du fichier. Un fichier dont le nom ne commence pas par un nombre ne s’exécute pas, comme dans Rails&nbsp;; gen le signale par un avertissement. Un `change` à côté d’un `up` ou d’un `down` s’exécute à leur place, comme dans Rails&nbsp;; gen refuse le fichier quand il ne peut pas déterminer à quelle classe appartient ce `change`.
+gen refuse un fichier, en indiquant la ligne, pour une classe sans version (`< ActiveRecord::Migration`), pour une version qu’il ne connaît pas et pour une classe dont le nom ne correspond pas à celui du fichier. Un fichier dont le nom ne commence pas par un nombre ne s’exécute pas, comme dans Rails&nbsp;; gen le signale par un avertissement. Un `change` à côté d’un `up` ou d’un `down` s’exécute à leur place, comme dans Rails&nbsp;; gen refuse le fichier quand il ne peut pas déterminer à quelle classe appartient ce `change`. Il refuse aussi une migration dont le seul `up` vient d’un `extend` ou d’un `define_singleton_method`&nbsp;: écrivez `def up` dans la classe.
 
 Ce qui reste après une migration qui a échoué&nbsp;:
 
