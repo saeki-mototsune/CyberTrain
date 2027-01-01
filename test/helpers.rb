@@ -504,6 +504,8 @@ end
 test "a template reads the Page" do
   assert_equal "2|10|10|true|true|3|1", render_inline("<%= page.number %>|<%= page.per %>|<%= page.row_offset %>|<%= page.next? %>|<%= page.prev? %>|<%= page.next_number %>|<%= page.prev_number %>", pager_env(2, true))
   assert_equal "last", render_inline("<% if page.next? %>more<% else %>last<% end %>", pager_env(4, false))
+  msg = assert_raises("RuntimeError") { render_inline("<%= page.next_number -1 %>", pager_env(2, true)) }
+  assert_equal "posts/inline:1: wrong number of arguments for 'next_number' (given 1, expected 0)", msg
 end
 
 def time_env

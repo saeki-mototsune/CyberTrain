@@ -64,6 +64,12 @@ module Cybertrain
       end
 
       def range_method(r, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :begin, :end, :exclude_end?, :to_s, :to_a, :entries then no_args(args, node, name)
+          when :include?, :member?, :cover?, :===, :step, :% then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :begin then r.begin
         when :end then r.end
@@ -79,9 +85,7 @@ module Cybertrain
         when :last
           return r.end if args.empty? && !r.end.nil?
 
-          items = range_items(r, node)
-          count = size_arg(args, node, name)
-          array_method(items, :drop, name, [count < items.size ? items.size - count : 0], node)
+          array_method(range_items(r, node), sym, name, args, node)
         when :step, :% then range_step(r, args, node, name)
         else
           items = range_items(r, node)
@@ -215,6 +219,12 @@ module Cybertrain
       end
 
       def regexp_method(re, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :match?, :match then most_args(args, 1, node, name)
+          when :source, :to_s, :options then no_args(args, node, name)
+          end
+        end
         case sym
         when :match?
           fail_at(node, "wrong number of arguments for 'match?'") if args.empty?
@@ -243,6 +253,13 @@ module Cybertrain
       end
 
       def match_method(m, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :[], :begin, :end then most_args(args, 1, node, name)
+          when :to_a, :captures, :named_captures, :names, :pre_match, :post_match, :to_s, :size, :length
+            no_args(args, node, name)
+          end
+        end
         case sym
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
@@ -286,9 +303,9 @@ module Cybertrain
       # The String methods whose argument may be a regular expression.
       def string_pattern_method(s, sym, name, args, node)
         case sym
-        when :=~ then return match_at(s, args[0], node)
-        when :=== then return s == to_s_value(args[0])
-        when :split then return string_split(s, args, node)
+        when :split
+          most_args(args, 2, node, name)
+          return string_split(s, args, node)
         when :[]
           return index(s, args[0], node) if args.size == 1
           return index_pair(s, args[0], args[1], node) if args.size == 2
@@ -296,8 +313,11 @@ module Cybertrain
           fail_at(node, "wrong number of arguments for '#{name}'") unless args.size == 2
           return string_replace(s, args[0], string_arg(args, 1, node, name), sym == :gsub, node, name)
         end
-        fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
+        fail_at(node, "wrong number of arguments for '#{name}'") unless args.size == 1
         pattern = args[0]
+        return match_at(s, pattern, node) if sym == :=~
+        return s == to_s_value(pattern) if sym == :===
+
         case pattern
         when Regexp
           return s.match?(pattern) if sym == :match?
@@ -363,10 +383,19 @@ module Cybertrain
         s.split(string_arg(args, 0, node, "split"), limit)
       end
 
-      # `sub` and `gsub` with a block, which gets each match and whose value
-      # takes its place.
-      def string_block_method(s, sym, name, args, block, env, node)
-        fail_at(node, "wrong number of arguments for '#{name}'") unless args.size == 1
+      # Only `sub` and `gsub` take a block.
+      def string_block_method(recv, sym, name, args, block, env, node)
+        case sym
+        when :sub, :gsub
+          return replace_matches(recv.to_s, sym, name, args, block, env, node) if args.size == 1
+        end
+        call_method(recv, sym, name, args, @no_kwargs, nil, env, node)
+        no_block(node, type_name(recv), name)
+      end
+
+      # `s.gsub(/o/) { |m| m.upcase }`: the block gets each match, and its value
+      # takes the match's place.
+      def replace_matches(s, sym, name, args, block, env, node)
         given = args[0]
         pattern = INode::NO_REGEX
         case given

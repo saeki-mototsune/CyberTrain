@@ -247,8 +247,12 @@ module Cybertrain
       def closure_method(closure, sym, name, args, node)
         case sym
         when :call, :yield, :[], :=== then call_closure(closure, args, node)
-        when :lambda? then closure.lambda_node.iint == 1
-        when :to_proc then closure
+        when :lambda?
+          no_args(args, node, name)
+          closure.lambda_node.iint == 1
+        when :to_proc
+          no_args(args, node, name)
+          closure
         else undefined(node, name, "Proc")
         end
       end

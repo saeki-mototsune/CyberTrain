@@ -467,11 +467,17 @@ module Cybertrain
         when Cybertrain::Page
           raise CallSyntaxError, "Page##{name_str} takes no block" unless block.nil?
 
-          page_method(recv, name_sym, name_str)
+          value = page_method(recv, name_sym, name_str)
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          value
         when Cybertrain::KeysetPage
           raise CallSyntaxError, "KeysetPage##{name_str} takes no block" unless block.nil?
 
-          keyset_page_method(recv, name_sym, name_str)
+          value = keyset_page_method(recv, name_sym, name_str)
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          value
         when Html::TagBuilder then tag_builder_call(name_str, args, kwargs, block, interp, env)
         when Cybertrain::Model
           # `user.avatar.variant(resize_to_limit: [100, 100])` (model_call?):

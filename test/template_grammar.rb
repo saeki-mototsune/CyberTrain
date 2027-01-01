@@ -377,6 +377,32 @@ test "the options of an address are not taken from a Hash, whose keys are text" 
                grammar_runtime_error("<%= url_for(\"\#{z}host\" => \"evil.example\") %>")
 end
 
+test "the first and the last few" do
+  assert_equal "[[3, 1], [1, 2], [3, 1, 2], [], []]",
+               grammar_value("[n.first(2), n.last(2), n.last(9), n.last(0), n.first(0)]")
+  assert_equal "[[1, 2], [4, 5]]", grammar_value("[r.first(2), r.last(2)]")
+  assert_equal "t:1: 'last' expects a non-negative size, got -1", grammar_runtime_error("<%= n.last -1 %>")
+  assert_equal "[true, false, true]",
+               grammar_value('[s.start_with?("x", "he"), s.start_with?("x", "y"), s.end_with?("x", "ld")]')
+end
+
+# Ruby reads `n.size -1` as `n.size(-1)`.
+test "a surplus argument is an error, not dropped" do
+  ["n.size -1", "s.length -1", "n.size *2", 'x.to_s +"a"', "x.abs(1)", "f.floor(1)", "n.reverse(1)", "n.empty?(1)",
+   "n.include?(1, 2)", "n.each_with_index(1)", "n.first(1, 2)", "n.each_slice(1, 2)", "h.keys(1)", "h.size(1)",
+   "h.key?(1, 2)", "h.fetch(1, 2, 3)", "h.any?(1)", "s.upcase(1)", "s.include?(s, s)", "s.html_safe.size(1)",
+   "s.split(s, 1, 2)", "s.match?(s, 1)", "s.scan(s, 1)", "r.begin(1)", "r.to_a(1)", "r.include?(1, 2)", "r.step(1, 2)",
+   "/a/.source(1)", '/a/.match?("a", 1)', '/a/.match("a").to_a(1)', "1.upto(2, 3)", "3.times(1)", "1.step(2, 3, 4)",
+   "z.nil?(1)", "z.to_s(1)", "true.to_s(1)", ":a.to_s(1)", "z.blank?(1)", "-> { 1 }.lambda?(1)"].each do |src|
+    name = src[/.*\.([a-z_]+\??)(?:\(| [-+*])/, 1]
+    assert_equal "t:1: wrong number of arguments for '#{name}'", grammar_runtime_error("<%= #{src} %>")
+  end
+  assert_equal "t:1: undefined method 'nope' for Array", grammar_runtime_error("<%= n.nope(1) %>")
+  assert_equal "t:1: 'size' of Array takes no keywords", grammar_runtime_error("<%= n.size(by: 1) %>")
+  assert_equal "t:1: undefined method 'size' for nil", grammar_runtime_error("<%= z.size(by: 1) %>")
+  assert_equal "[1, 3, 5]", grammar_value("1.step(by: 2, to: 6).to_a")
+end
+
 test "errors of values" do
   assert_equal "t:1: bad value for range: Integer..String", grammar_runtime_error("<%= 1..\"a\" %>")
   assert_equal "t:1: cannot convert endless range to an array",

@@ -393,18 +393,18 @@ module Cybertrain
           no_block(node, type_name(recv), name_str) unless block.nil?
         end
         case name_sym
-        when :nil? then return recv.nil?
-        when :present? then return !blank?(recv)
-        when :blank? then return blank?(recv)
+        when :nil?
+          no_args(args, node, name_str)
+          return recv.nil?
+        when :present?
+          no_args(args, node, name_str)
+          return !blank?(recv)
+        when :blank?
+          no_args(args, node, name_str)
+          return blank?(recv)
         end
 
         unless block.nil?
-          if (name_sym == :gsub || name_sym == :sub) && args.size == 1
-            case recv
-            when SafeString, String
-              return string_block_method(recv.to_s, name_sym, name_str, args, block, env, node)
-            end
-          end
           # A method the type does not have at all is the ordinary
           # "undefined method" (the blockless call raises it); one it has
           # takes no block. Time before Array (spikes/NOTES.md rule 8).
@@ -417,7 +417,9 @@ module Cybertrain
           when Range then return range_block_method(recv, name_sym, name_str, args, block, env, node)
           when Integer
             return integer_block_method(recv, name_sym, name_str, args, kwargs, block, env, node)
-          when SafeString, String, Float, Symbol, Regexp, MatchData, Closure, Cybertrain::Errors,
+          when SafeString, String
+            return string_block_method(recv, name_sym, name_str, args, block, env, node)
+          when Float, Symbol, Regexp, MatchData, Closure, Cybertrain::Errors,
             Cybertrain::Params, Cybertrain::Model, nil, true, false
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, type_name(recv), name_str)
@@ -431,8 +433,9 @@ module Cybertrain
         when Integer then integer_method(recv, name_sym, name_str, args, kwargs, node)
         when Float then float_method(recv, name_sym, name_str, args, node)
         when Symbol
-          return recv.to_s if name_sym == :to_s
-          undefined(node, name_str, "Symbol")
+          undefined(node, name_str, "Symbol") unless name_sym == :to_s
+          no_args(args, node, name_str)
+          recv.to_s
         # Time before Array, the order spikes/NOTES.md rule 8 asks for (seen
         # on Spinel 2026.09.12; status 8 has its probe on the pinned build).
         when Time then time_method(recv, name_sym, name_str, args, node)
@@ -445,17 +448,21 @@ module Cybertrain
             return object_method(recv, name_sym, name_str, args, kwargs, block, env, node)
           end
 
-          model_method(recv, name_sym, name_str, node)
+          v = model_method(recv, name_sym, name_str, node)
+          no_args(args, node, name_str)
+          v
         when Range then range_method(recv, name_sym, name_str, args, node)
         when Regexp then regexp_method(recv, name_sym, name_str, args, node)
         when MatchData then match_method(recv, name_sym, name_str, args, node)
         when Closure then closure_method(recv, name_sym, name_str, args, node)
         when nil
-          return "" if name_sym == :to_s
-          undefined(node, name_str, "nil")
+          undefined(node, name_str, "nil") unless name_sym == :to_s
+          no_args(args, node, name_str)
+          ""
         when true, false
-          return recv.to_s if name_sym == :to_s
-          undefined(node, name_str, recv.to_s)
+          undefined(node, name_str, recv.to_s) unless name_sym == :to_s
+          no_args(args, node, name_str)
+          recv.to_s
         else
           other_method__form(recv, name_sym, name_str, args, kwargs, block, env, node)
         end
@@ -739,9 +746,29 @@ module Cybertrain
         return nil if recv.nil? && n.iint == 1
         return index(recv, n.istr, n) if flash_reader?(n, recv)
 
+        return keyword_call(recv, n, env) unless n.ipairs.empty?
+
         block = call_block_of(n, env)
-        v = call_method(recv, n.isym, n.istr, eval_args(n, env), eval_kwargs(n, env), block, env, n)
+        v = call_method(recv, n.isym, n.istr, eval_args(n, env), @no_kwargs, block, env, n)
         @flow == 0 ? v : end_flow
+      end
+
+      # A method call with keywords. Of the values with a table here only an
+      # Integer reads any, `1.step(by: 2, to: 9)`; the others must not lose them.
+      def keyword_call(recv, n, env)
+        kwargs = eval_kwargs(n, env)
+        v = call_method(recv, n.isym, n.istr, eval_args(n, env), kwargs, call_block_of(n, env), env, n)
+        return end_flow if @flow != 0
+        return v if kwargs.empty?
+
+        case recv
+        when Integer then return v if n.isym == :step
+        when Cybertrain::Model then return v if @helpers.model_call?(n.isym)
+        when Time, SafeString, String, Float, Symbol, Array, Hash, Range, Regexp, MatchData, Closure,
+          Cybertrain::Errors, Cybertrain::Params, nil, true, false then nil
+        else return v
+        end
+        fail_at(n, "'#{n.istr}' of #{type_name(recv)} takes no keywords")
       end
 
       # The K_BLOCK of a call, else nil.
@@ -1120,6 +1147,11 @@ module Cybertrain
       # --- per-type method tables -------------------------------------------
 
       def safe_string_method(s, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :to_s, :html_safe?, :size, :length, :empty? then no_args(args, node, name)
+          end
+        end
         case sym
         when :to_s then s
         when :html_safe? then true
@@ -1132,6 +1164,13 @@ module Cybertrain
       end
 
       def string_method(s, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :to_s, :upcase, :downcase, :capitalize, :strip, :size, :length, :empty?, :to_i, :html_safe, :html_safe?
+            no_args(args, node, name)
+          when :include? then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :to_s then s
         when :upcase then s.upcase
@@ -1144,8 +1183,15 @@ module Cybertrain
         when :html_safe then SafeString.of(s.to_s)
         when :html_safe? then false
         when :include? then s.include?(string_arg(args, 0, node, name))
-        when :start_with? then s.start_with?(string_arg(args, 0, node, name))
-        when :end_with? then s.end_with?(string_arg(args, 0, node, name))
+        when :start_with?, :end_with?
+          i = 0
+          while i < args.size
+            text = string_arg(args, i, node, name)
+            return true if sym == :start_with? ? s.start_with?(text) : s.end_with?(text)
+
+            i += 1
+          end
+          false
         when :match?, :match, :sub, :gsub, :scan, :split, :[], :=~, :===
           string_pattern_method(s, sym, name, args, node)
         else undefined(node, name, "String")
@@ -1153,6 +1199,11 @@ module Cybertrain
       end
 
       def integer_method(n, sym, name, args, kwargs, node)
+        unless args.empty?
+          case sym
+          when :to_s, :to_i, :to_f, :zero?, :positive?, :negative?, :abs then no_args(args, node, name)
+          end
+        end
         case sym
         when :to_s then n.to_s
         when :to_i then n
@@ -1167,6 +1218,13 @@ module Cybertrain
       end
 
       def float_method(f, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :to_s, :to_i, :to_f, :zero?, :positive?, :negative?, :abs, :floor, :ceil
+            no_args(args, node, name)
+          when :round then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :to_s then f.to_s
         when :to_i then f.to_i
@@ -1183,6 +1241,12 @@ module Cybertrain
       end
 
       def time_method(t, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :year, :month, :day, :hour, :min, :sec, :to_s, :to_i then no_args(args, node, name)
+          when :strftime then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :year then t.year
         when :month then t.month
@@ -1198,6 +1262,14 @@ module Cybertrain
       end
 
       def array_method(a, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :size, :length, :count, :empty?, :any?, :reverse, :to_a, :sum, :min, :max, :sort, :uniq, :compact,
+            :flatten, :reverse_each, :each, :find_each, :each_with_index
+            no_args(args, node, name)
+          when :include?, :join, :with_index, :zip then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :size, :length, :count then a.size
         when :empty? then a.empty?
@@ -1205,8 +1277,12 @@ module Cybertrain
           found = false
           a.each { |x| found = true if truthy?(x) }
           found
-        when :first then a.first
-        when :last then a.last
+        when :first then args.empty? ? a.first : array_method(a, :take, name, args, node)
+        when :last
+          return a.last if args.empty?
+
+          count = size_arg(args, node, name)
+          a[a.size > count ? a.size - count : 0, count]
         when :reverse then a.reverse
         # Array#include? on a polymorphic receiver mis-dispatches
         # (spikes/NOTES.md rule 14): compare element by element.
@@ -1220,23 +1296,12 @@ module Cybertrain
           sep = args.empty? ? "" : string_arg(args, 0, node, name)
           a.map { |x| to_s_value(x) }.join(sep)
         when :to_a then a
-        when :sum
-          no_args(args, node, name)
-          sum_values(a, node)
-        when :min
-          no_args(args, node, name)
-          extreme(a, a, -1, node)
-        when :max
-          no_args(args, node, name)
-          extreme(a, a, 1, node)
-        when :sort
-          no_args(args, node, name)
-          pick_indices(a, sorted_indices(a, node))
-        when :uniq
-          no_args(args, node, name)
-          uniq_values(a)
+        when :sum then sum_values(a, node)
+        when :min then extreme(a, a, -1, node)
+        when :max then extreme(a, a, 1, node)
+        when :sort then pick_indices(a, sorted_indices(a, node))
+        when :uniq then uniq_values(a)
         when :compact
-          no_args(args, node, name)
           out = []
           a.each do |x|
             case x
@@ -1246,7 +1311,6 @@ module Cybertrain
           end
           out
         when :flatten
-          no_args(args, node, name)
           out = []
           flatten_into(out, a)
           out
@@ -1271,12 +1335,8 @@ module Cybertrain
         # method called on it finds them (`list.each_with_index.map { }`).
         when :each_slice then slices(a, args, node)
         when :each_cons then runs_of(a, args, node)
-        when :reverse_each
-          no_args(args, node, name)
-          a.reverse
-        when :each, :find_each
-          no_args(args, node, name)
-          a
+        when :reverse_each then a.reverse
+        when :each, :find_each then a
         when :each_with_index, :with_index
           zip_values(a, numbers(a.size, sym == :with_index ? first_number(args, node) : 0))
         when :zip
@@ -1467,6 +1527,11 @@ module Cybertrain
         nil
       end
 
+      def most_args(args, most, node, name)
+        fail_at(node, "wrong number of arguments for '#{name}'") if args.size > most
+        nil
+      end
+
       # The item whose key is smallest (dir -1) or largest (dir 1), the first
       # of equals, or nil for no items; keys compare as `<` does.
       def extreme(items, keys, dir, node)
@@ -1568,6 +1633,7 @@ module Cybertrain
       end
 
       def slices(a, args, node)
+        most_args(args, 1, node, "each_slice")
         n = int_arg(args, 0, node, "each_slice")
         fail_at(node, "'each_slice' expects a positive size, got #{n}") if n <= 0
         out = []
@@ -1587,6 +1653,7 @@ module Cybertrain
 
       # each_cons
       def runs_of(a, args, node)
+        most_args(args, 1, node, "each_cons")
         n = int_arg(args, 0, node, "each_cons")
         fail_at(node, "'each_cons' expects a positive size, got #{n}") if n <= 0
         out = []
@@ -1612,12 +1679,21 @@ module Cybertrain
       end
 
       def size_arg(args, node, name)
+        most_args(args, 1, node, name)
         n = int_arg(args, 0, node, name)
         fail_at(node, "'#{name}' expects a non-negative size, got #{n}") if n < 0
         n
       end
 
       def hash_method(h, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :size, :length, :count, :empty?, :any?, :keys, :each_key, :values, :each_value, :to_a, :each, :each_pair
+            no_args(args, node, name)
+          when :[], :key?, :has_key?, :include?, :member? then most_args(args, 1, node, name)
+          when :fetch then most_args(args, 2, node, name)
+          end
+        end
         case sym
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
@@ -1653,6 +1729,12 @@ module Cybertrain
       end
 
       def errors_method(e, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :any?, :empty?, :count, :size, :full_messages then no_args(args, node, name)
+          when :[], :key?, :include? then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :any? then e.any?
         when :empty? then e.empty?
@@ -1669,6 +1751,13 @@ module Cybertrain
       end
 
       def params_method(p, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :empty? then no_args(args, node, name)
+          when :[], :key?, :has_key?, :include?, :member? then most_args(args, 1, node, name)
+          when :fetch then most_args(args, 2, node, name)
+          end
+        end
         case sym
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?

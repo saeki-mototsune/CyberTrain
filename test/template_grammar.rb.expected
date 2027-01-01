@@ -22,6 +22,8 @@ ok   case in tags, without a subject and with a list, a Range or a pattern
 ok   several lines in one tag
 ok   `<<` to a String
 ok   the options of an address are not taken from a Hash, whose keys are text
+ok   the first and the last few
+ok   a surplus argument is an error, not dropped
 ok   errors of values
 ok   what templates do not take is a SyntaxError
-26 tests, 257 assertions, 0 failures
+28 tests, 347 assertions, 0 failures

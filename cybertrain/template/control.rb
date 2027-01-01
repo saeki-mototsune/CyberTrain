@@ -270,6 +270,7 @@ module Cybertrain
 
       # The argument of `with_index`.
       def first_number(args, node)
+        most_args(args, 1, node, "with_index")
         return 0 if args.empty? || args[0].nil?
 
         int_arg(args, 0, node, "with_index")
@@ -315,6 +316,7 @@ module Cybertrain
         when :upto then return steps(n, limit_of(args, node, name), 1)
         when :downto then return steps(n, limit_of(args, node, name), -1)
         end
+        most_args(args, 2, node, name)
         given = []
         given << (args.empty? ? kwargs["to"] : args[0])
         given << (args.size > 1 ? args[1] : (kwargs.key?("by") ? kwargs["by"] : 1))
@@ -333,6 +335,7 @@ module Cybertrain
       end
 
       def limit_of(args, node, name)
+        most_args(args, 1, node, name)
         limit = args.empty? ? nil : args[0]
         case limit
         when Float then return name == "upto" ? limit.floor : limit.ceil
