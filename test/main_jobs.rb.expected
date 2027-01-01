@@ -15,7 +15,7 @@ usage: jobs (list [queued|running|done|failed|discarded]|retry ID|retry --all|di
 usage: jobs (list [queued|running|done|failed|discarded]|retry ID|retry --all|discard ID|delete ID|prune [--before DAYS])
 2 failed job(s) queued again
 0 failed job(s) queued again
-ok   jobs retry ID requeues a failed row with its key; retry --all every failed row
+ok   jobs retry ID requeues a failed row; retry --all every failed row
 job 5 discarded
 job 1: no failed or discarded job with this id
 job 1: no failed or discarded job with this id
@@ -53,4 +53,4 @@ no failed jobs
 ok   jobs waits for the queued error reports before it returns
 error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/blog.rb
 ok   a telemetry DSN no linked sender sends is refused before jobs runs
-13 tests, 59 assertions, 0 failures
+13 tests, 58 assertions, 0 failures

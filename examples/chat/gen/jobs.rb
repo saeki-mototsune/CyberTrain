@@ -28,8 +28,22 @@ module Cybertrain::Job::Arguments
   end
 end
 
+class ApplicationJob < ActiveJob::Base
+  def job_rescued?(error)
+    case error
+    when ::Cybertrain::Job::DeserializationError
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    else
+      super
+    end
+  end
+end
+
 class BotWebhookJob < ApplicationJob
-  def self.job_kind
+  def job_kind
     "BotWebhookJob"
   end
 
@@ -40,20 +54,23 @@ class BotWebhookJob < ApplicationJob
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(bot, message)
-    enqueue_list(new, job_kind, arguments_of(bot, message), Time.current)
-  end
-
-  def self.perform_at(job_time, bot, message)
-    enqueue_list(new, job_kind, arguments_of(bot, message), job_time)
-  end
-
-  def self.perform_in(job_time, bot, message)
-    enqueue_list(new, job_kind, arguments_of(bot, message), Time.current + job_time)
+    new.perform_later(bot, message)
   end
 
   def self.perform_now(bot, message)
-    new.perform_list(arguments_of(bot, message))
+    job = new
+    job.assign_arguments(arguments_of(bot, message))
+    job.perform_now
+  end
+
+  def perform_later(bot, message)
+    assign_arguments(::BotWebhookJob.arguments_of(bot, message))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -62,20 +79,10 @@ class BotWebhookJob < ApplicationJob
     message = job_list[1]
     perform(bot, message)
   end
-
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::Cybertrain::Job::DeserializationError => e
-      Cybertrain::Job.discard(run, e)
-    end
-    nil
-  end
 end
 
 class RoomActivityJob < ApplicationJob
-  def self.job_kind
+  def job_kind
     "RoomActivityJob"
   end
 
@@ -85,20 +92,23 @@ class RoomActivityJob < ApplicationJob
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(message)
-    enqueue_list(new, job_kind, arguments_of(message), Time.current)
-  end
-
-  def self.perform_at(job_time, message)
-    enqueue_list(new, job_kind, arguments_of(message), job_time)
-  end
-
-  def self.perform_in(job_time, message)
-    enqueue_list(new, job_kind, arguments_of(message), Time.current + job_time)
+    new.perform_later(message)
   end
 
   def self.perform_now(message)
-    new.perform_list(arguments_of(message))
+    job = new
+    job.assign_arguments(arguments_of(message))
+    job.perform_now
+  end
+
+  def perform_later(message)
+    assign_arguments(::RoomActivityJob.arguments_of(message))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -107,22 +117,26 @@ class RoomActivityJob < ApplicationJob
     perform(message)
   end
 
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::Cybertrain::Job::DeserializationError => e
-      Cybertrain::Job.discard(run, e)
-    rescue ::StandardError => e
-      if Cybertrain::Job.retry_later(run, e, 10, false, 3) == Cybertrain::Job::OUTCOME_FAILED
-        job.retries_exhausted(e)
-      end
-    rescue ::Cybertrain::Job::DeserializationError => e
-      Cybertrain::Job.discard(run, e)
+  def job_rescued?(error)
+    case error
+    when ::Cybertrain::Job::DeserializationError
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    when ::StandardError
+      return true if retried?(error, 10, 3)
+
+      retries_end(error)
+    else
+      super
     end
-    nil
+  end
+
+  def most_attempts
+    [super, 3].max
   end
 end
 
-Cybertrain::Job.register("BotWebhookJob", concurrency: 0, concurrency_key: "", max_attempts: 0) { |run| BotWebhookJob.run_job(run) }
-Cybertrain::Job.register("RoomActivityJob", concurrency: 0, concurrency_key: "", max_attempts: 3) { |run| RoomActivityJob.run_job(run) }
+Cybertrain::Job.register_class("BotWebhookJob", ::BotWebhookJob.new, proc { |payload, at| ::BotWebhookJob.new.enqueue_payload(payload, at) }) { |run| ::BotWebhookJob.new.run_claimed(run) }
+Cybertrain::Job.register_class("RoomActivityJob", ::RoomActivityJob.new, proc { |payload, at| ::RoomActivityJob.new.enqueue_payload(payload, at) }) { |run| ::RoomActivityJob.new.run_claimed(run) }

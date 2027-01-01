@@ -1,5 +1,5 @@
 ---
-source_sha256: 4550a8359fde3298191690a239c4c8f5bab7b7b8ef0fc2aab0b36c0ad53b4e90
+source_sha256: b082695b6caa1e3c732e27823612cb3e41f02f88d67e110924ecc579730bc0be
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -75,6 +75,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `query-ambiguous-column` | erreur | du texte SQL sur un through ou un `has_and_belongs_to_many` qui nomme, sans sa table, une colonne que deux des tables jointes possèdent&nbsp;: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
 | `i18n-missing-argument` | erreur | une traduction dont l’appel ne donne pas le `%{name}` |
+| `job-old-call` | erreur | `perform_in` ou `perform_at` d’une classe de job, que `set(wait:)` et `set(wait_until:)` ont remplacés |
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
 | `stale-lock` | erreur | `spin.lock` n’est pas ce qu’écrit `cybertrain spin lock` |
 | `stale-gen` | erreur | un fichier de `gen/` n’est pas ce qu’écrit le générateur |
@@ -103,6 +104,8 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `callback-declared-again` | avertissement | un callback déclaré deux fois dans une classe, dont la seconde ligne perd une action que la première avait |
 | `callback-after-order` | avertissement | deux `after_action` d’une classe qui utilisent la même valeur, et dépendent donc de l’exécution qui commence par le dernier déclaré |
 | `csrf-unprotected-session` | avertissement | un contrôleur sous `ActionController::API` qui cherche un enregistrement, le plus souvent son utilisateur, par la session ou un cookie, sans `protect_from_forgery` |
+| `job-hidden-policy` | avertissement | un `retry_on`, `discard_on` ou `rescue_from` placé au-dessus d’un autre qui prend aussi ses erreurs, comme `StandardError` : parmi les lignes qui correspondent, la dernière est utilisée |
+| `job-constant-key` | avertissement | un `key:` de `limits_concurrency` qui est le nom d’un argument de `perform` sous forme de texte : c’est la même clé pour tous les jobs |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
 | `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |

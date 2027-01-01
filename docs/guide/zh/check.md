@@ -1,5 +1,5 @@
 ---
-source_sha256: 4550a8359fde3298191690a239c4c8f5bab7b7b8ef0fc2aab0b36c0ad53b4e90
+source_sha256: b082695b6caa1e3c732e27823612cb3e41f02f88d67e110924ecc579730bc0be
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -75,6 +75,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `query-ambiguous-column` | 错误 | through 或 `has_and_belongs_to_many` 上的 SQL 文本，使用了所连接的表中有两个都有的列，却没有写表名：`post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
 | `i18n-missing-argument` | 错误 | 文本中有 `%{name}`，而调用没有给出值的翻译 |
+| `job-old-call` | 错误 | 作业类的 `perform_in` 或 `perform_at`，它们已由 `set(wait:)` 和 `set(wait_until:)` 取代 |
 | `gen-refused` | 错误 | 生成器不接受的声明 |
 | `stale-lock` | 错误 | `spin.lock` 不是 `cybertrain spin lock` 会写出的内容 |
 | `stale-gen` | 错误 | `gen/` 中的某个文件不是生成器会写出的内容 |
@@ -103,6 +104,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-declared-again` | 警告 | 在一个类中声明了两次的回调，第二行漏掉了第一行有的动作 |
 | `callback-after-order` | 警告 | 一个类中使用同一个值的两个 `after_action`，它们因此依赖从最后声明的开始执行 |
 | `csrf-unprotected-session` | 警告 | `ActionController::API` 之下、通过会话或 cookie 查找记录（多半是用户）却没有 `protect_from_forgery` 的控制器 |
+| `job-hidden-policy` | 警告 | 写在另一行之上的 `retry_on`、`discard_on` 或 `rescue_from`，而下面那行（例如 `StandardError`）也处理它的错误：在匹配的各行中使用最后一行 |
+| `job-constant-key` | 警告 | `limits_concurrency` 的 `key:` 以文本写出了 `perform` 某个参数的名字：它对每个作业都是同一个键 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
 | `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |

@@ -1,5 +1,5 @@
 ---
-source_sha256: a9d698bb398a53bb72c0050cccf4e58c3beb50c200539bf9a7da8e926e842c49
+source_sha256: 96d6db9bef0f4b7d965fc21b8a35de6b0d9f594856863d3743dd30baec487c05
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -346,8 +346,7 @@ end
 
 <!-- list: points -->
 - `perform_later` принимает то же, что и `perform`. Комментарий хранится как класс
-  и id, и задача находит его снова. `perform_in(seconds, comment)` и
-  `perform_at(time, comment)` ставят задачу в очередь на потом
+  и id, и задача находит его снова. `NotifyCommentJob.set(wait: 1.hour).perform_later(comment)` ставит задачу в очередь на потом
   ([Классы задач](background-and-operations.md#job-classes)).
 - Задачи — это строки `cybertrain_jobs`; их выполняют три потока задач
   обслуживающего процесса или отдельного, запущенного командой
@@ -367,14 +366,14 @@ end
   и страницу подключает тот же генератор
   ([Страница задач](background-and-operations.md#the-jobs-page-and-the-jobs-command)).
 
-> [!RULE] Правило Spinel: политики задач читаются как текст
-> ### Политики задач читаются как текст
+> [!RULE] Правило Spinel: объявления задачи читаются как текст
+> ### Объявления задачи читаются как текст
 >
 > `spin run gen` читает каждый класс в `app/jobs/` и пишет его вторую половину
-> в `gen/jobs.rb`: `perform_later` и каждый `retry_on` в виде ветки `rescue`.
-> Поэтому `retry_on`, `discard_on` и `limits_concurrency` занимают по одной
-> строке и принимают литеральные значения: `wait: 30`, а не `wait: 30.seconds`
-> и не лямбду.
+> в `gen/jobs.rb`: `perform_later` и каждый `retry_on` в виде `when` внутри метода.
+> Поэтому имена классов и параметры `retry_on`, `discard_on` и
+> `limits_concurrency` пишутся явно, а не вычисляются; значением может быть любой
+> код на Ruby (`wait: 30.seconds` или лямбда).
 
 > [!EXAMPLE] Удаление выполненных задач каждую ночь
 > ### Удаление выполненных задач каждую ночь

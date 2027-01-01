@@ -28,14 +28,16 @@ module Cybertrain
       # claimed_by is the claiming process's {Job.process_label} and
       # heartbeat_at the last time that process said the job still runs
       # ({Job.heartbeat!}); both are NULL until the first claim.
-      # concurrency_key is the row's {Job.concurrency_key_for}, written at
-      # enqueue; "" for a kind with no key. request_id is the id of the
+      # concurrency_key is what the row is counted under for a concurrency
+      # limit, written at enqueue; "" for a kind without one. queue is the
+      # name a worker may be told to take, priority the order between due
+      # rows, the smallest first. request_id is the id of the
       # request the job was enqueued in (the enqueuing thread's log Scope),
       # the parent's for a job enqueued by a job, "" outside both; the
       # job's log lines carry it. A table made before these columns
       # existed gets them from install! (ALTER_COLUMNS), last, so an upgraded
       # table lists the same columns in the same order as a new one.
-      # The CREATE TABLE and its (state, run_at) index are the adapter's
+      # The CREATE TABLE is the adapter's
       # (DB::Dialect.job_table_sql), run by
       # DB::Dialect.framework_table_install.
 
@@ -45,11 +47,13 @@ module Cybertrain
         ["claimed_by", "ALTER TABLE cybertrain_jobs ADD COLUMN claimed_by TEXT"],
         ["heartbeat_at", "ALTER TABLE cybertrain_jobs ADD COLUMN heartbeat_at INTEGER"],
         ["concurrency_key", "ALTER TABLE cybertrain_jobs ADD COLUMN concurrency_key TEXT NOT NULL DEFAULT ''"],
-        ["request_id", "ALTER TABLE cybertrain_jobs ADD COLUMN request_id TEXT NOT NULL DEFAULT ''"]
+        ["request_id", "ALTER TABLE cybertrain_jobs ADD COLUMN request_id TEXT NOT NULL DEFAULT ''"],
+        ["queue", "ALTER TABLE cybertrain_jobs ADD COLUMN queue VARCHAR(255) NOT NULL DEFAULT 'default'"],
+        ["priority", "ALTER TABLE cybertrain_jobs ADD COLUMN priority BIGINT NOT NULL DEFAULT 0"]
       ].freeze
 
-      # Job.backfill_keys reads and keys this many rows at a time.
-      BACKFILL_BATCH = 1000
+      # What a worker that was given no queues takes ({.claim}).
+      EVERY_QUEUE = ["*"].freeze
 
       # The DB.generation the table was last ensured for; -1 for never.
       @installed_generation = -1
@@ -58,81 +62,46 @@ module Cybertrain
       @failing_outcome_writes = 0
 
       # Inserts a `queued` row and returns its id ({Job.enqueue}, which has
-      # checked the kind and derived the key, and passes the request id of
-      # the enqueuing thread's Scope: a request's, a parent job's, or "").
-      def self.insert(kind, payload, run_at, key, request_id)
+      # checked the kind, and {Job::Base#enqueue}). `attempts` is not 0 for a
+      # job that failed outside the queue and is retried in it. With `limit`
+      # above 0 the kind discards on a conflict: nothing is inserted, and the
+      # answer is -1, when that many rows of `key` run or are due.
+      def self.insert(kind, payload, run_at, key, request_id, queue, priority, attempts, limit)
         ensure_installed
         now = SharedClock.shared_seconds
-        binds = Cast.binds(kind, payload, SharedClock.from_local(run_at), now, now, key, request_id)
+        at = SharedClock.from_local(run_at)
         id = 0
-        DB.with do |c|
-          c.execute("INSERT INTO cybertrain_jobs (kind, payload, run_at, created_at, updated_at, concurrency_key, request_id) " \
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)", binds)
-          id = c.last_insert_id
+        if limit > 0 && !key.empty? && at <= now
+          ensure_slot_rows if DB::Dialect.job_claim_by_slot?
+          DB.transaction(immediate: true) do |c|
+            DB::Dialect.job_slot_lock(c, group_of(kind)) if DB::Dialect.job_claim_by_slot?
+            id = -1 if unfinished(c, key, now) >= limit
+            id = insert_row(c, kind, payload, at, now, key, request_id, queue, priority, attempts) if id == 0
+          end
+        else
+          DB.with { |c| id = insert_row(c, kind, payload, at, now, key, request_id, queue, priority, attempts) }
         end
         id
       end
 
-      # {Job.backfill_keys}: keys the unkeyed `queued` rows of each keyed
-      # kind, {BACKFILL_BATCH} rows at a time, each UPDATE only while the
-      # row is still unkeyed. Returns how many rows were keyed.
-      def self.backfill_keys(now)
-        ensure_installed
-        keyed = 0
-        Job.keyed_kinds.each { |kind| keyed += backfill_kind(kind) }
-        keyed
+      def self.insert_row(conn, kind, payload, run_at, now, key, request_id, queue, priority, attempts)
+        binds = Cast.binds(kind, payload, run_at, attempts, now, now, key, request_id, queue, priority)
+        conn.execute("INSERT INTO cybertrain_jobs (kind, payload, run_at, attempts, created_at, updated_at, " \
+                     "concurrency_key, request_id, queue, priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", binds)
+        conn.last_insert_id
       end
 
-      # backfill_keys for one kind: pages through its unkeyed queued rows by
-      # id (a row left "" is not read twice), keying each batch in one
-      # transaction.
-      def self.backfill_kind(kind)
-        name = Job.job_key_name(kind)
-        keyed = 0
-        after = 0
-        left = Array.new(0) { "" }
-        loop do
-          rows = DB.with do |c|
-            c.execute("SELECT id, payload FROM cybertrain_jobs WHERE kind = ? AND state = 'queued' " \
-                      "AND concurrency_key = '' AND id > ? ORDER BY id LIMIT ?",
-                      Cast.binds(kind, after, BACKFILL_BATCH))
-          end
-          break if rows.empty?
-
-          DB.transaction(immediate: true) do |c|
-            rows.each do |row|
-              id = Cast.int(row["id"])
-              after = id
-              key = Job.concurrency_key_for(kind, Cast.str(row["payload"]))
-              if key.empty?
-                left << id.to_s
-              else
-                c.execute("UPDATE cybertrain_jobs SET concurrency_key = ? WHERE id = ? AND concurrency_key = ''",
-                          Cast.binds(key, id))
-                keyed += c.changes
-              end
-            end
-          end
-          break if rows.size < BACKFILL_BATCH
-        end
-        unless left.empty?
-          Cybertrain.logger.warn("#{left.size} queued job(s) of #{kind} have no #{name.inspect} field to key them by; " \
-                                 "left in the \"\" bucket: ids #{capped_list(left)}")
-        end
-        keyed
+      # How many rows of `key` run, or are queued and due at `now`.
+      def self.unfinished(conn, key, now)
+        rows = conn.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE concurrency_key = ? " \
+                            "AND (state = 'running' OR (state = 'queued' AND run_at <= ?))", Cast.binds(key, now))
+        Cast.int(rows[0]["n"])
       end
 
-      # The most ids an unkeyable-row warning lists (a legacy table can hold
-      # thousands of them, and the warning comes at every start).
-      LISTED_IDS = 20
-
-      # The first LISTED_IDS of items joined with ", ", and "... and N more"
-      # when there are more.
-      def self.capped_list(items)
-        return items.join(", ") if items.size <= LISTED_IDS
-
-        shown = items[0, LISTED_IDS].join(", ")
-        "#{shown} ... and #{items.size - LISTED_IDS} more"
+      # The group a kind's limit is counted in, "" without a limit.
+      def self.group_of(kind)
+        index = Job.handler_index(kind)
+        index < 0 ? "" : Job::HANDLERS[index].handler_group
       end
 
       # {Job.install!}: creates the table and its indexes if they are
@@ -141,9 +110,8 @@ module Cybertrain
         DB.with { |c| DB::Dialect.framework_table_install(c, TABLE, DB::Dialect.job_table_sql) }
         DB.with { |c| DB::Dialect.job_slot_install(c) }
         add_missing_columns
-        # The index the claim's per-key count and the backfill read, once
-        # concurrency_key exists (after the ALTERs, for an older table).
-        DB.with { |c| DB::Dialect.job_key_index(c) }
+        # After the ALTERs: an older table has their columns only now.
+        DB.with { |c| DB::Dialect.job_indexes(c) }
         # Only a CREATE outside a transaction is remembered: one inside a
         # transaction that rolls back is gone again
         # ({DB.outside_transaction?}).
@@ -161,8 +129,8 @@ module Cybertrain
       # (BEGIN IMMEDIATE), and a "duplicate column name" from a process that
       # still won the race (inside a caller's transaction, or an older
       # release's ALTER) is taken as "already there" and the check runs again.
-      # (MySQL takes no table lock at BEGIN, so there the race is caught only
-      # by this rescue; its message is "Duplicate column name", SQLite's
+      # (On MySQL every ALTER commits, so none runs in a transaction, and the
+      # race is caught only by this rescue; its message is "Duplicate column name", SQLite's
       # "duplicate column name", hence the comparison without case.)
       def self.add_missing_columns
         add_columns_once
@@ -173,7 +141,7 @@ module Cybertrain
       end
 
       def self.add_columns_once
-        if DB.outside_transaction?
+        if DB.outside_transaction? && DB::Dialect.transactional_ddl?
           DB.transaction(immediate: true) { |c| alter_missing(c) }
         else
           DB.with { |c| alter_missing(c) }
@@ -197,72 +165,18 @@ module Cybertrain
 
       # {Job.recover!}: requeues the `running` rows whose heartbeat is NULL
       # or older than `now - stale`, after failing those whose stopped
-      # attempt was their last (fail_exhausted). A row of a keyed kind is
-      # requeued with its key written in the same UPDATE. Returns how many
-      # rows were requeued.
+      # attempt was their last (fail_exhausted). Returns how many rows were
+      # requeued.
       def self.requeue_stale(now, stale)
         ensure_installed
         fail_exhausted(now, stale)
-        keyed = Job.keyed_kinds
-        count = keyed.empty? ? 0 : recover_keyed(now, now - stale, keyed)
-        binds = Cast.binds(now, now - stale)
-        sql = +"UPDATE cybertrain_jobs SET state = 'queued', updated_at = ? WHERE state = 'running' AND (heartbeat_at IS NULL OR heartbeat_at < ?)"
-        append_kind_list(sql, binds, " AND kind NOT IN (", keyed)
-        DB.with do |c|
-          c.execute(sql, binds)
-          count += c.changes
-        end
-        count
-      end
-
-      # The part of recover! for the `keyed` kinds: each stale running row
-      # is requeued by its own UPDATE that writes its key, while it is still
-      # running and stale. A row the derivation cannot key is requeued with
-      # "" (its own bucket under the kind's limit), and those rows are listed
-      # in one warn line with their ids. Returns how many it requeued.
-      def self.recover_keyed(now, cutoff, keyed)
-        binds = Cast.binds(cutoff)
-        sql = +"SELECT id, kind, payload FROM cybertrain_jobs WHERE state = 'running' AND (heartbeat_at IS NULL OR heartbeat_at < ?)"
-        append_kind_list(sql, binds, " AND kind IN (", keyed)
-        sql << " ORDER BY id"
         count = 0
-        left = Array.new(0) { "" }
         DB.with do |c|
-          rows = c.execute(sql, binds)
-          rows.each do |row|
-            id = Cast.int(row["id"])
-            kind = Cast.str(row["kind"])
-            key = Job.concurrency_key_for(kind, Cast.str(row["payload"]))
-            c.execute("UPDATE cybertrain_jobs SET state = 'queued', concurrency_key = ?, updated_at = ? WHERE id = ? " \
-                      "AND state = 'running' AND (heartbeat_at IS NULL OR heartbeat_at < ?)",
-                      Cast.binds(key, now, id, cutoff))
-            changed = c.changes
-            count += changed
-            left << "#{id} (#{kind})" if changed > 0 && key.empty?
-          end
-        end
-        unless left.empty?
-          Cybertrain.logger.warn("#{left.size} requeued job(s) have no concurrency key field to key them by; " \
-                                 "left in the \"\" bucket: ids #{capped_list(left)}")
+          c.execute("UPDATE cybertrain_jobs SET state = 'queued', updated_at = ? WHERE state = 'running' " \
+                    "AND (heartbeat_at IS NULL OR heartbeat_at < ?)", Cast.binds(now, now - stale))
+          count = c.changes
         end
         count
-      end
-
-      # Appends `prefix` and one bound `?` per kind and ")" to sql, and the
-      # kinds to binds; nothing when kinds is empty.
-      def self.append_kind_list(sql, binds, prefix, kinds)
-        return nil if kinds.empty?
-
-        sql << prefix
-        i = 0
-        while i < kinds.size
-          sql << ", " if i > 0
-          sql << "?"
-          binds << kinds[i]
-          i += 1
-        end
-        sql << ")"
-        nil
       end
 
       # The part of recover! for rows whose stopped attempt was their last
@@ -272,10 +186,9 @@ module Cybertrain
       # queued again, so a payload that kills its process is not retried for
       # ever. Each row is updated only while it is still stale and running
       # (another process may have recovered it in between). No kind's limit
-      # is below Config#job_max_attempts, so the SELECT reads only rows at
+      # is below RetryPolicy::RECOVERIES, so the SELECT reads only rows at
       # that many attempts and each row is checked against its kind's limit.
       def self.fail_exhausted(now, stale)
-        default = Cybertrain.config.job_max_attempts
         cutoff = now - stale
         ids = Array.new(0) { 0 }
         kinds = Array.new(0) { "" }
@@ -283,7 +196,7 @@ module Cybertrain
         DB.with do |c|
           rows = c.execute("SELECT id, kind, attempts FROM cybertrain_jobs WHERE state = 'running' " \
                            "AND (heartbeat_at IS NULL OR heartbeat_at < ?) AND attempts >= ? ORDER BY id",
-                           Cast.binds(cutoff, default))
+                           Cast.binds(cutoff, RetryPolicy::RECOVERIES))
           rows.each do |row|
             kind = Cast.str(row["kind"])
             attempts = Cast.int(row["attempts"])
@@ -362,51 +275,138 @@ module Cybertrain
         !rows.empty?
       end
 
-      # What has reached its handler's limit, read on the claim's connection
-      # inside its transaction from one count of the running rows per (kind,
-      # concurrency_key). Returns the kinds limited without a key whose
-      # running rows (of every key) reached the limit, and appends to `pairs`
-      # the kind and key, one after the other, of each key of a keyed kind
-      # at its limit ("" is a key like any other there).
-      def self.kinds_at_limit(conn, pairs)
-        full = Array.new(0) { "" }
-        kinds = Array.new(0) { "" }
-        counts = Array.new(0) { 0 }
-        rows = conn.execute("SELECT kind, concurrency_key, COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'running' " \
-                            "GROUP BY kind, concurrency_key")
+      # Lets the limits hold inside a claim's transaction, from one count of
+      # the running rows per key: answers the kind and the key, one after the
+      # other, of each kind that may not run another job of a key, and
+      # discards the due rows of those that discard on a conflict. Kinds of
+      # one group share its keys, each with a limit of its own.
+      def self.keys_at_limit(conn, now)
+        pairs = Array.new(0) { "" }
+        rows = conn.execute("SELECT concurrency_key, COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'running' " \
+                            "AND concurrency_key <> '' GROUP BY concurrency_key")
         rows.each do |r|
-          kind = Cast.str(r["kind"])
-          index = Job.handler_index(kind)
-          next if index < 0
-
-          handler = Job::HANDLERS[index]
-          limit = handler.handler_concurrency
-          next unless limit > 0
-
+          key = Cast.str(r["concurrency_key"])
           n = Cast.int(r["n"])
-          if handler.handler_concurrency_key.empty?
-            at = kinds.index(kind)
-            if at.nil?
-              kinds << kind
-              counts << n
+          Job::HANDLERS.each do |handler|
+            next unless handler.counts_key?(key) && n >= handler.handler_concurrency
+
+            if handler.handler_discards
+              discard_due(conn, now, handler.handler_kind, key)
             else
-              counts[at] += n
+              pairs << handler.handler_kind
+              pairs << key
             end
-          elsif n >= limit
-            pairs << kind
-            pairs << Cast.str(r["concurrency_key"])
           end
         end
-        i = 0
-        while i < kinds.size
-          full << kinds[i] if counts[i] >= Job::HANDLERS[Job.handler_index(kinds[i])].handler_concurrency
-          i += 1
-        end
-        full
+        pairs
       end
 
-      # Claims the oldest row due at `now` for `label`: the row becomes
-      # `running` with one more attempt, `claimed_by` and a first
+      # Why a row that met its kind's `on_conflict: :discard` was not run.
+      CONFLICT = "discarded: as many jobs of its concurrency key as may run at once were running"
+
+      def self.discard_due(conn, now, kind, key)
+        conn.execute("UPDATE cybertrain_jobs SET state = 'discarded', last_error = ?, updated_at = ? " \
+                     "WHERE state = 'queued' AND kind = ? AND concurrency_key = ? AND run_at <= ?",
+                     Cast.binds(CONFLICT, now, kind, key, now))
+        nil
+      end
+
+      # Where due rows are: a queue ("" for any) and a priority, in the
+      # order a claim looks at them.
+      class Place
+        attr_reader :place_queue, :place_priority
+
+        def initialize(place_queue, place_priority)
+          @place_queue = place_queue
+          @place_priority = place_priority
+        end
+      end
+
+      # The places with a row due at `now` among `queues`: the queues in the
+      # order given, "*" for all of them together and "mail*" for those whose
+      # name starts so; within each the smallest priority first. Plain reads,
+      # each a seek in an index, so an idle thread takes no write lock and
+      # rows due later are not read one by one.
+      def self.due_places(now, queues)
+        out = Array.new(0) { Place.new("", 0) }
+        DB.with do |c|
+          queues.each do |name|
+            if name == "*"
+              add_places(c, now, "", out)
+            elsif name.end_with?("*")
+              queues_starting(c, name.delete_suffix("*")).each { |queue| add_places(c, now, queue, out) }
+            else
+              add_places(c, now, name, out)
+            end
+          end
+        end
+        out
+      end
+
+      def self.add_places(conn, now, queue, out)
+        where = queue == "" ? "state = 'queued'" : "state = 'queued' AND queue = ?"
+        binds = queue == "" ? Cast.binds : Cast.binds(queue)
+        rows = conn.execute("SELECT MIN(priority) AS p FROM cybertrain_jobs WHERE #{where}", binds)
+        while !rows.empty? && !rows[0]["p"].nil?
+          priority = Cast.int(rows[0]["p"])
+          due = conn.execute("SELECT 1 AS one FROM cybertrain_jobs WHERE #{where} AND priority = ? AND run_at <= ? LIMIT 1",
+                             binds + Cast.binds(priority, now))
+          out << Place.new(queue, priority) unless due.empty?
+          rows = conn.execute("SELECT MIN(priority) AS p FROM cybertrain_jobs WHERE #{where} AND priority > ?",
+                              binds + Cast.binds(priority))
+        end
+        nil
+      end
+
+      # The names of the queues with a queued row that start with `prefix`,
+      # sorted.
+      def self.queues_starting(conn, prefix)
+        out = Array.new(0) { "" }
+        least = "SELECT MIN(queue) AS q FROM cybertrain_jobs WHERE state = 'queued' AND queue"
+        rows = conn.execute("#{least} >= ?", [prefix])
+        while !rows.empty? && !rows[0]["q"].nil?
+          name = Cast.str(rows[0]["q"])
+          break unless name.start_with?(prefix)
+
+          out << name
+          rows = conn.execute("#{least} > ?", [name])
+        end
+        out
+      end
+
+      # The first due row of the places, one or none: that of the earliest
+      # run_at in the first place that has one whose kind and key are not in
+      # `pairs`; locked where the dialect locks rows, past those another claim
+      # holds.
+      def self.candidate(conn, now, places, pairs)
+        rows = conn.execute("SELECT id FROM cybertrain_jobs WHERE 1 = 0")
+        places.each do |place|
+          binds = Cast.binds(place.place_priority, now)
+          sql = +"SELECT id, kind, payload, attempts, request_id, queue, priority, concurrency_key " \
+                 "FROM cybertrain_jobs " \
+                 "WHERE state = 'queued' AND priority = ? AND run_at <= ?"
+          unless place.place_queue == ""
+            sql << " AND queue = ?"
+            binds << place.place_queue
+          end
+          j = 0
+          while j < pairs.size
+            sql << " AND NOT (kind = ? AND concurrency_key = ?)"
+            binds << pairs[j]
+            binds << pairs[j + 1]
+            j += 2
+          end
+          sql << " ORDER BY run_at, id LIMIT 1"
+          sql << DB::Dialect.job_claim_lock
+          rows = conn.execute(sql, binds)
+          return rows unless rows.empty?
+        end
+        rows
+      end
+
+      # Claims a row due at `now` of one of `queues` for `label`, the
+      # smallest priority first and the oldest of those ({.due_places}): the
+      # row becomes `running` with one more attempt, `claimed_by` and a first
       # heartbeat, and comes back as the {Job::Run} of that attempt. When
       # nothing is due, or another claimer took the row, the Run's run_id
       # is -1 (a typed "none": NOTES rules 11/56) and nothing was written.
@@ -418,82 +418,54 @@ module Cybertrain
       # between the two). The wait for the lock can be long (another
       # process's transaction), and what the caller checked before the wait
       # may no longer hold after it.
-      def self.claim(now, label, ticket)
+      def self.claim(now, label, ticket, queues = EVERY_QUEUE)
         ensure_installed
-        # A read outside any transaction first: an idle thread then takes no
+        # Outside any transaction first: an idle thread then takes no
         # write lock (three BEGIN IMMEDIATEs a second per process otherwise,
         # each able to hold an OS worker in the busy handler while another
         # process writes).
-        return no_run(label, now) unless due_exists?(now)
-        return claim_by_slot(now, label, ticket) if DB::Dialect.job_claim_by_slot?
+        places = due_places(now, queues)
+        return no_run(label, now) if places.empty?
+        return claim_by_slot(now, label, ticket, places) if DB::Dialect.job_claim_by_slot?
 
         run = no_run(label, now)
         # The claim is its own short BEGIN IMMEDIATE transaction: the SELECT
         # and the UPDATE run under the write lock, and the `state = 'queued'`
         # guard with the changes check refuses a row another claimer took.
         # The handler runs after the COMMIT, holding no lock.
-        # With a concurrency limit, the kinds (and the keys of keyed kinds)
-        # at their limit are read under the same lock and left out, so no two
-        # claimers (threads or processes) can both take the last free slot.
+        # With a concurrency limit, the keys at it are read under the same
+        # lock and left out, so no two claimers (threads or processes) can
+        # both take the last free slot.
         limited = Job.limits?
         DB.transaction(immediate: true) do |c|
-          # On SQLite the write lock is held from here, so this is the
-          # caller's last word on the claim; on MySQL the locks come with the
-          # statements below, and the claim is asked again after them.
+          # The write lock is held from here: the caller's last word.
           if Job.claim_open?(ticket)
-            # (MySQL takes row locks, not one write lock: the adapter makes
-            # a limited claim wait for another's COMMIT before it counts.)
-            DB::Dialect.job_claim_serialize(c, now) if limited
-            pairs = Array.new(0) { "" }
-            excluded = limited ? kinds_at_limit(c, pairs) : Array.new(0) { "" }
-            # The SELECT leaves out the `excluded` kinds (one bound `?`
-            # each, after run_at's) and then each (kind, key) of `pairs`
-            # (two bound `?`s each).
-            binds = Cast.binds(now)
-            sql = +"SELECT id, kind, payload, attempts, request_id FROM cybertrain_jobs WHERE state = 'queued' AND run_at <= ?"
-            append_kind_list(sql, binds, " AND kind NOT IN (", excluded)
-            j = 0
-            while j < pairs.size
-              sql << " AND NOT (kind = ? AND concurrency_key = ?)"
-              binds << pairs[j]
-              binds << pairs[j + 1]
-              j += 2
-            end
-            sql << " ORDER BY run_at, id LIMIT 1"
-            sql << DB::Dialect.job_claim_lock
-            found = c.execute(sql, binds)
-            # Asked again once the SELECT returned: on MySQL the BEGIN above
-            # took no lock, and the wait for one (job_claim_serialize's, or
-            # the row lock of the SELECT's FOR UPDATE) came after the first
-            # question; a stop requested during that wait is seen here,
-            # before the row is taken. (On SQLite both questions run under
-            # the write lock BEGIN IMMEDIATE took, and answer alike.)
-            run = take_first(c, found, label, now) if Job.claim_open?(ticket)
+            pairs = limited ? keys_at_limit(c, now) : Array.new(0) { "" }
+            run = take_first(c, candidate(c, now, places, pairs), label, now)
           end
         end
         run
       end
 
       # The most candidates one {claim_by_slot} looks at: each one past the
-      # first was of a limited kind (or key) found at its limit.
+      # first was of a limited key found at its limit.
       SLOT_CANDIDATES = 8
 
       # {claim} where the dialect claims by candidate (MySQL, D172). Each
-      # candidate is its own short transaction: the oldest due row no other
+      # candidate is its own short transaction: the first due row no other
       # claim holds (`FOR UPDATE SKIP LOCKED`), so claimers on any number
       # of hosts take different rows side by side; when its kind is
-      # limited, the kind's slot row is locked (a second claim of the kind
-      # waits there for the first one's COMMIT) and the running rows are
-      # counted after the lock, as that transaction's first consistent
-      # read. A kind (or, for a keyed kind, a kind and key) found at its
-      # limit is left out of the next candidate's SELECT, and the next
-      # candidate is read in a new transaction, so its count is not read
-      # from the old one's snapshot. The locks are taken in one order (the
-      # job row, which a SKIP LOCKED read never waits for, then the slot),
-      # so two claims cannot deadlock on them.
-      def self.claim_by_slot(now, label, ticket)
+      # limited, the slot row of its group is locked (a second claim of the
+      # group waits there for the first one's COMMIT) and the running rows of
+      # its key are counted after the lock, as that transaction's first
+      # consistent read. A kind and key found at the limit is left out of the
+      # next candidate's SELECT, and the next candidate is read in a new
+      # transaction, so its count is not read from the old one's snapshot.
+      # The locks are taken in one order (the job row, which a SKIP LOCKED
+      # read never waits for, then the slot), so two claims cannot deadlock
+      # on them.
+      def self.claim_by_slot(now, label, ticket, places)
         ensure_slot_rows
-        excluded = Array.new(0) { "" }
         pairs = Array.new(0) { "" }
         run = no_run(label, now)
         tries = 0
@@ -502,16 +474,16 @@ module Cybertrain
           return run unless Job.claim_open?(ticket)
 
           # 0: taken (or nothing due, or the caller stopped); 1: the
-          # candidate's kind or key was at its limit, try another.
+          # candidate's key was at its limit, try another.
           again = 0
           DB.transaction(immediate: true) do |c|
-            rows = slot_candidate(c, now, excluded, pairs)
+            rows = candidate(c, now, places, pairs)
             unless rows.empty?
-              row = rows[0]
-              kind = Cast.str(row["kind"])
-              if slot_full?(c, kind, Cast.str(row["concurrency_key"]), excluded, pairs)
+              if slot_full?(c, now, rows[0], pairs)
                 again = 1
               elsif Job.claim_open?(ticket)
+                # Asked again: the wait for the slot came after the first
+                # question.
                 run = take_first(c, rows, label, now)
               end
             end
@@ -526,15 +498,17 @@ module Cybertrain
       @slot_rows_generation = -1
       @slot_rows_handlers = -1
 
-      # Creates the slot rows of the limited kinds once per DB.connect (and
-      # again when a handler was registered since), before any claim's
-      # transaction (DB::Dialect.job_slot_rows says why).
+      # Creates the slot rows of the limited kinds' groups once per
+      # DB.connect (and again when a handler was registered since), before
+      # any claim's transaction (DB::Dialect.job_slot_rows says why).
       def self.ensure_slot_rows
         return nil if @slot_rows_generation == DB.generation && @slot_rows_handlers == Job::HANDLERS.size
 
-        kinds = Array.new(0) { "" }
-        Job::HANDLERS.each { |h| kinds << h.handler_kind if h.handler_concurrency > 0 }
-        DB.with { |c| DB::Dialect.job_slot_rows(c, kinds) } unless kinds.empty?
+        groups = Array.new(0) { "" }
+        Job::HANDLERS.each do |h|
+          groups << h.handler_group if h.handler_concurrency > 0 && !groups.include?(h.handler_group)
+        end
+        DB.with { |c| DB::Dialect.job_slot_rows(c, groups) } unless groups.empty?
         if DB.outside_transaction?
           @slot_rows_generation = DB.generation
           @slot_rows_handlers = Job::HANDLERS.size
@@ -542,53 +516,31 @@ module Cybertrain
         nil
       end
 
-      # The oldest due row no other claim holds, of a kind (and key) not
-      # left out: one row or none.
-      def self.slot_candidate(conn, now, excluded, pairs)
-        binds = Cast.binds(now)
-        sql = +"SELECT id, kind, payload, attempts, request_id, concurrency_key FROM cybertrain_jobs " \
-               "WHERE state = 'queued' AND run_at <= ?"
-        append_kind_list(sql, binds, " AND kind NOT IN (", excluded)
-        j = 0
-        while j < pairs.size
-          sql << " AND NOT (kind = ? AND concurrency_key = ?)"
-          binds << pairs[j]
-          binds << pairs[j + 1]
-          j += 2
-        end
-        sql << " ORDER BY run_at, id LIMIT 1"
-        sql << DB::Dialect.job_claim_lock
-        conn.execute(sql, binds)
-      end
-
-      # Whether `kind` (for a keyed kind, `kind` with `key`) has no free
-      # slot: false for an unlimited kind. A limited kind's slot row is
-      # locked first, then its running rows counted. When it is full the
-      # kind is added to `excluded` (a keyed kind's kind and key to
-      # `pairs`), for the next candidate.
-      def self.slot_full?(conn, kind, key, excluded, pairs)
+      # Whether the candidate `row` has no free slot: false for an unlimited
+      # kind. The slot row of its group is locked first, then the running
+      # rows of its key counted. When it is full the row is discarded, for a
+      # kind that discards on a conflict, or its kind and key are added to
+      # `pairs`, for the next candidate.
+      def self.slot_full?(conn, now, row, pairs)
+        kind = Cast.str(row["kind"])
+        key = Cast.str(row["concurrency_key"])
         index = Job.handler_index(kind)
         return false if index < 0
 
         handler = Job::HANDLERS[index]
-        limit = handler.handler_concurrency
-        return false unless limit > 0
+        return false unless handler.counts_key?(key)
 
-        DB::Dialect.job_slot_lock(conn, kind)
-        keyed = !handler.handler_concurrency_key.empty?
-        rows = if keyed
-                 conn.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'running' AND kind = ? " \
-                              "AND concurrency_key = ?", Cast.binds(kind, key))
-               else
-                 conn.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'running' AND kind = ?", [kind])
-               end
-        return false if Cast.int(rows[0]["n"]) < limit
+        DB::Dialect.job_slot_lock(conn, handler.handler_group)
+        rows = conn.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'running' AND concurrency_key = ?",
+                            [key])
+        return false if Cast.int(rows[0]["n"]) < handler.handler_concurrency
 
-        if keyed
+        if handler.handler_discards
+          conn.execute("UPDATE cybertrain_jobs SET state = 'discarded', last_error = ?, updated_at = ? WHERE id = ?",
+                       Cast.binds(CONFLICT, now, Cast.int(row["id"])))
+        else
           pairs << kind
           pairs << key
-        else
-          excluded << kind
         end
         true
       end
@@ -606,7 +558,7 @@ module Cybertrain
         ensure_installed
         run = no_run(label, now)
         DB.transaction(immediate: true) do |c|
-          sql = +"SELECT id, kind, payload, attempts, request_id FROM cybertrain_jobs WHERE state = 'queued' AND id > ? " \
+          sql = +"SELECT id, kind, payload, attempts, request_id, queue, priority FROM cybertrain_jobs WHERE state = 'queued' AND id > ? " \
                  "AND (attempts = 0 OR run_at <= ?)"
           binds = Cast.binds(floor, now)
           unless kind.empty?
@@ -643,13 +595,13 @@ module Cybertrain
         return no_run(label, now) unless conn.changes == 1
 
         Run.new(id, Cast.str(row["kind"]), Cast.str(row["payload"]), Cast.int(row["attempts"]) + 1, label, now,
-                Cast.str(row["request_id"]))
+                Cast.str(row["request_id"]), Cast.str(row["queue"]), Cast.int(row["priority"]))
       end
 
-      # Whether some queued row is due at `now` (a plain read).
-      def self.due_exists?(now)
-        rows = DB.with { |c| c.execute("SELECT 1 AS one FROM cybertrain_jobs WHERE state = 'queued' AND run_at <= ? LIMIT 1", [now]) }
-        !rows.empty?
+      # The index of a worker that is told its queues; the others have none.
+      def self.index_queues
+        DB.with { |c| DB::Dialect.job_queue_index(c) }
+        nil
       end
 
       # {Job.state_count}.
@@ -699,6 +651,17 @@ module Cybertrain
           written = c.changes == 1 ? 1 : 0
         end
         written
+      end
+
+      # Gives the row of the claim (`label`, `attempts`) another queue and
+      # priority, for a retry that names them.
+      def self.move(id, label, attempts, queue, priority)
+        DB.with do |c|
+          c.execute("UPDATE cybertrain_jobs SET queue = ?, priority = ? " \
+                    "WHERE id = ? AND state = 'running' AND claimed_by = ? AND attempts = ?",
+                    Cast.binds(queue, priority, id, label, attempts))
+        end
+        nil
       end
 
       # Makes the next `count` outcome writes raise, for tests of a database

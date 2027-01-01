@@ -32,12 +32,13 @@ module Cybertrain
     # Config#job_drain_timeout seconds). No port, no HTTP. Config#worker is
     # set: in this role it is what the process is for. Defined here, on
     # the core's Application, by cybertrain/jobs.
-    # @param argv [Array<String>] what follows `worker`; must be empty
+    # @param argv [Array<String>] what follows `worker`: the queues to take
+    #   jobs of ({Config#job_queues}), all of them without one
     # @return [Integer] the exit status
     # @api public
     def run_worker(argv)
-      unless argv.empty?
-        puts "error: worker takes no arguments (got #{argv.join(" ")})"
+      if argv.any? { |name| name.start_with?("-") }
+        puts "error: worker takes only the names of queues (got #{argv.join(" ")})"
         STDOUT.flush
         return 1
       end
@@ -49,6 +50,7 @@ module Cybertrain
       # Before boot: a stop asked for while booting is kept.
       Roles.reset_stop
       @config.worker = true
+      @config.job_queues = argv unless argv.empty?
       boot
       Roles::WorkerRunner.new(@config).run_worker
     end
@@ -153,7 +155,7 @@ module Cybertrain
     def feature_usage(name, slot)
       case slot
       when "roles"
-        "  ./#{name} worker            run jobs and scheduled tasks, without HTTP\n"
+        "  ./#{name} worker [QUEUE...] run jobs and scheduled tasks, without HTTP\n"
       when "commands"
         # The continuation lines up under "migrate" whatever the name.
         indent = "".ljust(name.size + 23)

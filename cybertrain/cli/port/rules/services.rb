@@ -21,47 +21,33 @@ module Cybertrain
         define "jobs.perform", :rewrite, :S, doc: jobs,
                found: "`perform` with an unnamed `*`, a block or `(a, b)`",
                write: "give each parameter a name: `def perform(room, *ids)`"
-        define "jobs.set", :rewrite, :S, doc: jobs,
-               found: "`set(...)` before `perform_later`",
-               write: "`perform_in(seconds, args)` or `perform_at(time, args)`; there are no queues or priorities"
-        define "jobs.perform_all", :rewrite, :S, doc: jobs,
-               found: "`perform_all_later`", write: "one `perform_later` for each job"
-        define "jobs.queue", :rewrite, :S, doc: jobs,
-               found: "`queue_as`, `queue_with_priority`",
-               write: "delete: there are no queue names or priorities. `limits_concurrency` caps slow work"
         define "jobs.retry_options", :rewrite, :S, doc: jobs,
-               found: "`retry_on` / `discard_on` with a block, several classes or other options",
-               write: "one class a line; `wait:` in seconds or `:polynomially_longer`, `attempts:` a number. " \
-                      "The block becomes `def retries_exhausted(error)`"
-        define "jobs.policy_order", :rewrite, :S, doc: jobs,
-               found: "`StandardError` declared before a narrower class",
-               write: "put `StandardError` last",
-               silent: "the first line that matches wins, not the last: the narrower rule never runs"
-        define "jobs.concurrency", :rewrite, :M, doc: jobs,
-               found: "`limits_concurrency` with a block or other options",
-               write: "`limits_concurrency to: 1, key: \"room_id\"`: the key names one field of the arguments"
-        define "jobs.callbacks", :rewrite, :M, doc: jobs,
-               found: "job callbacks and `rescue_from`",
-               write: "call the code from `perform`, with `rescue` or `ensure`"
+               found: "`retry_on`, `discard_on` or `rescue_from` with computed classes or an option gen does not read",
+               write: "write the classes' names out; `wait: :polynomially_longer`, `attempts:`, `queue:`, `priority:`, " \
+                      "`jitter:`"
+        define "jobs.error_class", :rewrite, :S, doc: jobs,
+               found: "a retry policy for an exception class of a gem or of Ruby's network library",
+               write: "the class CyberTrain's own client raises: `Cybertrain::HttpClient::TimeoutError`, " \
+                      "`Cybertrain::Mailer::TimeoutError`"
+        define "jobs.concurrency", :rewrite, :S, doc: jobs,
+               found: "`limits_concurrency` with an option gen does not read",
+               write: "`to:`, `key:`, `group:`, `duration:` and `on_conflict:`"
+        define "jobs.callbacks", :rewrite, :S, doc: jobs,
+               found: "a job callback that is an object, or has a computed condition",
+               write: "a method's name or a block; `if:` and `unless:` with a method's name or a lambda"
         define "jobs.continuation", :unsupported, :L, doc: jobs,
                found: "`ActiveJob::Continuable` (`step`)",
                write: "no counterpart: a job runs from its start again",
                decide: "Split the work into jobs that enqueue the next one, or make each step safe to repeat"
         define "jobs.setting", :rewrite, :S, doc: jobs,
-               found: "queue adapter and transaction settings of a job",
+               found: "the queue adapter of a job",
                write: "delete: jobs are rows of the application's own database"
         define "jobs.other_library", :rewrite, :M, doc: jobs,
                found: "a Sidekiq or Resque job",
                write: "`class ReportJob < ApplicationJob` with the same `perform`, run by `./<app> worker`"
         define "jobs.recurring", :rewrite, :S, doc: jobs,
-               found: "recurring tasks (config/recurring.yml)",
-               write: "`Cybertrain::Scheduler.cron(\"0 4 * * *\", \"digest\", job: \"DigestJob\")` or " \
-                      "`Scheduler.every(300, \"name\") { ... }` in config/app.rb"
-        define "jobs.cleanup", :rewrite, :S, doc: jobs,
-               found: "Solid Queue clean-up in config/recurring.yml",
-               write: "`Cybertrain::Scheduler.cron(...) { Cybertrain::Job.prune_done(...) }`"
-        define "jobs.cleanup_unused", :rewrite, :S, doc: jobs,
-               found: "Solid Queue clean-up in config/recurring.yml", write: "delete: there is no job"
+               found: "a task of config/recurring.yml that gen does not read",
+               write: "a job class or a command, and a schedule as a cron expression; no ERB"
 
         # Mailers
 

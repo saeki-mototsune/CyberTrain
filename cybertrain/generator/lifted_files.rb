@@ -1,5 +1,6 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/job_lift"
 
 module Cybertrain
   module Gen
@@ -48,6 +49,16 @@ module Cybertrain
           out << LiftedSource.new(ControllerScan.app_path(m.file), m.lift.lift_text, m.lift.lift_changed?)
         end
         out
+      end
+
+      # Adds the files of app/jobs as JobLift leaves them.
+      def self.add_jobs(sources, dir)
+        SourceText.ruby_files(dir).each do |path|
+          source = SourceText.ruby_text(path)
+          text = JobLift.loaded(path, source)
+          sources << LiftedSource.new(ControllerScan.app_path(path), text, text != source)
+        end
+        nil
       end
 
       # The application's paths of the files that have a copy: those with

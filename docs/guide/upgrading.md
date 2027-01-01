@@ -1294,7 +1294,7 @@ Hash still works. Look for these:
   `def perform(user_id:)`. String keys stay Strings.
 - **`perform_later` with no argument** raises `ArgumentError` for a `perform(args)`, which got
   `{}`. Write `def perform`, or `def perform(args = {})`.
-- **`perform_later`, `perform_at` and `perform_in` return the job**, not the id of its row: that is
+- **`perform_later` returns the job**, not the id of its row: that is
   `job.provider_job_id`.
 - **`perform_now` returns what `perform` returns**, not `nil`, and gives it the objects themselves.
 - **The `payload` column of `cybertrain_jobs`** holds Active Job's JSON
@@ -1327,6 +1327,36 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - `errors.first`, `map` and `select` give errors as well. `errors.to_a` is the
   full messages, as `full_messages` is.
 - `errors.add` answers the error, not nil.
+
+### From 0.6.1: retries, queues and recurring tasks of jobs
+
+Queues, priorities, callbacks, `rescue_from`, `retry_on` with a block, and
+`config/recurring.yml` work in [job classes](background-and-operations.md#job-classes), and the
+policies follow Rails' rules. `cybertrain check` finds the first three of these:
+
+<!-- list: points -->
+- **`perform_at` and `perform_in` are gone.** Write
+  `ReportJob.set(wait_until: time).perform_later(...)` and
+  `ReportJob.set(wait: 1.hour).perform_later(...)`.
+- **The last policy that matches an error is used**, not the first. Put
+  `retry_on StandardError` above the narrower lines: below them it takes their errors.
+- **The key of `limits_concurrency` is a value or a lambda**, no longer the name of an argument.
+  `key: "user_id"` is one key for all jobs of the class now. Write
+  `key: ->(args) { args[:user_id] }`. Jobs that are queued as you upgrade keep the key they have.
+- **A job without a `retry_on` is not tried again**: it is `failed` at its first error, and so
+  is a `Job.handle` block's. `c.job_max_attempts = 5` in `config/app.rb` has them tried five
+  times as before. A job whose process died is still run again.
+- **`perform_now` follows the policies**: an error that a `retry_on` takes queues the job and is
+  returned, and one that a `discard_on` takes is returned. Look for a `rescue` around a
+  `perform_now`, and for a test that expects the error.
+- **A `retry_on` counts every run of the job** in `attempts:`, whatever error ended it.
+- **Rows that were queued without a limit**, before a class declared one, count towards none.
+- **`job_kind` is a method of the instance**, `WelcomeJob.new.job_kind`; a kind is the class's name.
+- **`cybertrain_jobs` has two more columns**, `queue` and `priority`, which the framework adds
+  itself at its first use.
+- **gen refuses an option that Rails does not have** in these declarations, and a schedule in
+  `config/recurring.yml` that it cannot say exactly. If you kept that file for Solid Queue while
+  its tasks were also in `config/app.rb`, take one of the two away, or they run twice.
 
 ### From 0.6.1: exceptions, form objects and migrations
 

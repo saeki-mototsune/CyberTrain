@@ -128,8 +128,8 @@ test "worker with only the built-in mail job and the cache prune task boots, wai
   refute Cybertrain::Scheduler.running?
 end
 
-test "worker takes no arguments" do
-  assert_equal 1, run(["worker", "3000"])
+test "worker takes the names of queues, and no option" do
+  assert_equal 1, run(["worker", "--queue", "mail"])
 end
 
 test "worker runs a due job on its job threads and stops them" do
@@ -142,9 +142,11 @@ test "worker runs a due job on its job threads and stops them" do
   Cybertrain::DB.connect("roles.sqlite3")
   id = Cybertrain::Job.enqueue("ping", "pong", run_at: Time.at(Time.now.to_i - 1))
   stopper = spawn_stopper_when_job_ran(10)
-  assert_equal 0, run_joining(["worker"], stopper)
+  assert_equal 0, run_joining(["worker", "low", "default"], stopper)
   assert_equal "pong", DONE.join(",")
   assert_equal "done", job_state(id)
+  assert_equal ["low", "default"], Cybertrain.config.job_queues
+  Cybertrain.config.job_queues = []
   refute Cybertrain::Job.running?
   refute Cybertrain::Scheduler.running?
   assert_logged LOG.string, "INFO", "Job threads started: 3"

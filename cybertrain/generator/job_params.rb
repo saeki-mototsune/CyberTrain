@@ -28,7 +28,7 @@ module Cybertrain
       WORDS = %w[alias and begin break case class def defined? do else elsif end ensure false for if in module next
                  nil not or redo rescue retry return self super then true undef unless until when while yield].freeze
       # The generated methods' own locals.
-      OWN = %w[job_list job_keywords job_time].freeze
+      OWN = %w[job_list job_keywords].freeze
 
       def self.none = Array.new(0) { JobParam.new(:required, "", "") }
 
@@ -40,6 +40,11 @@ module Cybertrain
                else
                  bare_list(rest)
                end
+        list_of(text)
+      end
+
+      # The parameters of a list as written.
+      def self.list_of(text)
         out = none
         HelperScan.split_params(text).each do |raw|
           part = raw.strip
@@ -47,6 +52,17 @@ module Cybertrain
         end
         check_order(out)
         out
+      end
+
+      # Those of a `key:` lambda, whose `*` and `**` need no name.
+      def self.key_params(text)
+        parts = HelperScan.split_params(text).map do |raw|
+          part = raw.strip
+          part = "*job_others" if part == "*"
+          part = "**job_options" if part == "**"
+          part
+        end
+        list_of(parts.join(", "))
       end
 
       # `def perform user, board`, or "" for a `def perform = x` and a
@@ -174,8 +190,9 @@ module Cybertrain
       end
 
       # The body of `perform_list(job_list)`: `perform` with the values of the
-      # list, a default evaluated where the list has none.
-      def self.spread(params)
+      # list, a default evaluated where the list has none; or the same for
+      # another method `called`.
+      def self.spread(params, called)
         required = of_kind(params, :required).size
         optional = of_kind(params, :optional).size
         most = of_kind(params, :rest).empty? ? required + optional : -1
@@ -209,7 +226,7 @@ module Cybertrain
           at += 1 if p.param_kind == :required || p.param_kind == :optional
         end
         args = forward(params)
-        out << (args == "" ? "perform" : "perform(#{args})")
+        out << (args == "" ? called : "#{called}(#{args})")
         out
       end
     end

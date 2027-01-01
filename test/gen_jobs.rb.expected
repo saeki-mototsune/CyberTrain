@@ -1,24 +1,26 @@
 ok   the fixture's jobs: WelcomeJob and Admin::ReportJob with their policies in declaration order
-ok   WelcomeJob's run_job: the retry arm with the hook behind OUTCOME_FAILED, then the discard arm
-ok   Admin::ReportJob is reopened in its module, polynomially longer with 20 attempts, no key
+ok   WelcomeJob's policies and limit are methods, an arm per policy, the last declared first
+ok   Admin::ReportJob is reopened in its module, polynomially longer with 20 attempts, no limit
 ok   the enqueueing methods take perform's own parameters, and perform_list gives them back
-ok   the arms keep declaration order: discard_on written before retry_on comes first
-ok   a job without policies runs perform with no rescue; max_attempts 0
-ok   max_attempts is the largest attempts: of the retry lines
+ok   a job without declarations has neither policies nor a limit of its own
+ok   retry_on: every option, a block, several classes on several lines
+ok   queue, priority and limits: values, lambdas and blocks
+ok   callbacks run in Rails' order, with their conditions; rescue_from and after_discard call theirs
+ok   a concern of app/jobs/concerns: its declarations are the class's, and the module it loads as is plain
 ok   every kind of parameter: defaults are left to perform, keywords travel as a Hash at the list's end
 ok   a perform gen cannot pass on is refused with its file and the way out
 ok   class Room::DestroyJob is written as the application writes it; gen/app.rb opens a namespace nobody defines
-ok   a base class without perform is no job: its policies reach the jobs under it
+ok   a base class without perform is no job: its policies reach the jobs under it by inheritance
 ok   no job class: gen/jobs.rb is the header alone
 ok   a class in app/jobs that does not inherit Job::Base is skipped
-ok   a macro it cannot read stops generation with the one-line message
+ok   a macro it cannot read stops generation with its place and the reason
 ok   a macro inside a method is code, not a declaration
 ok   rule 89: a class the program does not define is refused
 ok   rule 89: application classes from app/models, application_job.rb and above the macro are accepted
 ok   rule 89: a class defined where it does not load before the job is refused, naming the file
 ok   rule 89: a lib/ class config/app.rb reaches through require_relative loads before the jobs
 ok   rule 89: a lib/ class config/app.rb does not reach is refused, naming its file
-ok   ApplicationJob is not a job; its policies and limit follow its subclasses' own
+ok   ApplicationJob is not a job; its policies and limit reach its subclasses by inheritance
 ok   a job class without perform, or redefining a generated class method, is refused
 ok   the manifest requires the mailer, then the job files, application_job first, then gen/jobs, before the controllers
 ok   every job class is scanned: two in one file, one nested in a class, and a grandchild
@@ -26,4 +28,4 @@ ok   a job's superclass must load before it; < ApplicationJob needs application_
 ok   framework errors: those require "cybertrain" loads need no require line, the mailer's do
 ok   a framework exception class not named ...Error: retry_on and discard_on Cybertrain::RecordNotFound
 ok   FRAMEWORK_ERRORS names every exception class under cybertrain/ and two of a package, and PRELOADED_FILES are those cybertrain/core.rb loads
-28 tests, 189 assertions, 0 failures
+30 tests, 213 assertions, 0 failures

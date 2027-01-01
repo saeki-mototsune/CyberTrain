@@ -20,6 +20,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/test/data.rb
@@ -42,6 +43,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/test/data.rb
@@ -65,6 +67,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/test/data.rb
@@ -87,6 +90,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/tests.rb
 identical gen/migrations.rb
 wrote gen/test/data.rb
@@ -109,6 +113,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/tests.rb
 identical gen/migrations.rb
 wrote gen/test/data.rb
@@ -135,6 +140,7 @@ identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
+identical gen/lifted/jobs/welcome_job.rb
 identical gen/migrations.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb

@@ -1,6 +1,7 @@
 require "cybertrain/test"
 require "cybertrain/cli/port/scan/leftovers"
 require "cybertrain/cli/port/scan/models"
+require "cybertrain/cli/port/scan/services"
 require "cybertrain/generator"
 require "cybertrain/generator/runner"
 require "cybertrain/migration/rails"
@@ -481,6 +482,92 @@ end
 
 test "the versions a migration may name are gen's" do
   assert_equal Cybertrain::Gen::RailsMigration::VERSIONS.keys, Cybertrain::CLI::Port::MigrationScan::VERSIONS
+end
+
+# The same of a job's declarations and of config/recurring.yml.
+module Agreement
+  JOB_FORMS = <<~'RUBY'.lines(chomp: true).freeze
+    queue_as :low
+    queue_as { arguments.first.urgent? ? :high : :low }
+    queue_with_priority 5
+    retry_on IOError
+    retry_on Refused, EOFError, wait: 5.minutes, attempts: :unlimited, jitter: 0.1, queue: :low, priority: 3
+    retry_on Refused, wait: ->(executions) { executions * 2 }
+    retry_on(Refused) { |job, error| job.give_up(error) }
+    retry_on(*ERRORS) #> jobs.retry_options
+    retry_on Refused, wait: :exponentially_longer #> jobs.retry_options
+    retry_on Refused, times: 3 #> jobs.retry_options
+    retry_on Net::ReadTimeout #> jobs.error_class
+    retry_on Timeout::Error, Refused #> jobs.error_class
+    retry_on Cybertrain::HttpClient::TimeoutError
+    retry_on ActiveRecord::Deadlocked
+    discard_on ActiveJob::DeserializationError, report: true
+    discard_on Refused, wait: 3 #> jobs.retry_options
+    rescue_from Refused, with: :refused
+    rescue_from(Refused) { |error| refused(error) }
+    after_discard { |job, error| job.give_up(error) }
+    limits_concurrency to: 2, key: ->(room) { room }, group: "a", duration: 5.minutes, on_conflict: :discard
+    limits_concurrency key: "a", on_limit: :block #> jobs.concurrency
+    before_perform :tidy, :stamp, if: :ready?
+    around_perform(if: [:a, -> { b }]) { |_job, block| block.call }
+    after_enqueue { tidy }
+    after_perform Tidying.new #> jobs.callbacks
+    before_enqueue :tidy, if: READY #> jobs.callbacks
+    self.enqueue_after_transaction_commit = true
+  RUBY
+
+  RECURRING_FORMS = <<~'YAML'.lines(chomp: true).freeze
+    class: TidyJob\n  schedule: every day at 4am
+    command: "Post.tidy"\n  schedule: "*/5 * * * *"
+    class: TidyJob\n  args: [1, { a: b }]\n  schedule: every hour
+    class: TidyJob #> jobs.recurring
+    class: TidyJob\n  schedule: every 90 minutes #> jobs.recurring
+    class: TidyJob\n  at: 4am #> jobs.recurring
+    command: SolidQueue::Job.clear_finished_in_batches\n  schedule: every hour
+    command: SolidQueue::Process.prune\n  schedule: every hour #> jobs.recurring
+    class: <%= A %>\n  schedule: every hour #> jobs.recurring
+  YAML
+
+  def self.job_files(line)
+    { "app/jobs/tidy_job.rb" => "class TidyJob < ApplicationJob\n  class Refused < StandardError\n  end\n\n  " \
+                                "#{line}\n\n  def perform(*args)\n  end\nend\n",
+      "app/jobs/application_job.rb" => "class ApplicationJob < ActiveJob::Base\nend\n" }
+  end
+
+  def self.recurring_files(line) = job_files("").merge("config/recurring.yml" => "a:\n  #{line}\n")
+
+  # Whether gen reads the application's jobs and recurring tasks, and the rules
+  # the report has for them.
+  def self.jobs(files)
+    PortMarks.with_application(files) do |application|
+      [gen_reads_jobs?(application), Cybertrain::CLI::Port::JobScan.new(application).run.map { |found| found.rule.id }]
+    end
+  end
+
+  def self.gen_reads_jobs?(application)
+    infos = Cybertrain::Gen::JobScan.scan_dir("#{application.root}/app/jobs")
+    Cybertrain::Gen::JobsEmitter.emit(infos)
+    text = application.exist?("config/recurring.yml") ? File.read("#{application.root}/config/recurring.yml") : ""
+    Cybertrain::Gen::RecurringEmitter.recurring_source(text, Cybertrain::Gen::JobScan.queued_names(infos))
+    true
+  rescue ArgumentError, Cybertrain::Gen::JobScan::Error
+    false
+  end
+end
+
+test "a job's declaration and a recurring task that gen refuses are reported, and the ones it reads are not" do
+  Agreement::JOB_FORMS.each do |form|
+    line, rule = form.split(" #> ")
+    assert_equal [form, rule.nil?, [rule].compact], [form, *Agreement.jobs(Agreement.job_files(line))]
+  end
+  Agreement::RECURRING_FORMS.each do |form|
+    line, rule = form.gsub('\n', "\n").split(" #> ")
+    assert_equal [form, rule.nil?, [rule].compact], [form, *Agreement.jobs(Agreement.recurring_files(line))]
+  end
+end
+
+test "the exception classes the report knows are the ones gen does" do
+  assert_equal Cybertrain::Gen::JobScan::CORE_ERRORS, Cybertrain::CLI::Port::JobScan::CORE_ERRORS
 end
 
 Cybertrain::Test.run!

@@ -1100,6 +1100,14 @@ module Cybertrain
     # @api public
     attr_accessor :job_threads
 
+    # The queues this process takes jobs of, `[]` for all of them, from
+    # `CYBERTRAIN_JOB_QUEUES` (separated by commas) or the arguments of
+    # `./<app> worker mail default`. Those named first are emptied first;
+    # `mail*` is every queue whose name starts so, `*` every one.
+    # @return [Array<String>]
+    # @api public
+    attr_accessor :job_queues
+
     # Seconds between the writes that mark this process's running jobs as
     # alive (`heartbeat_at`), `30`. At least 1.
     # @return [Integer]
@@ -1203,8 +1211,9 @@ module Cybertrain
     # @api public
     attr_accessor :feed_restart_window
 
-    # How many attempts a {Job} gets before it is left `failed`, `5` (the
-    # first run and four retries, 1, 5, 15 and 60 minutes apart).
+    # How many attempts a {Job} gets when none of its `retry_on` lines takes
+    # the error, `1`: it is left `failed` at once, as in Rails. With 5 it is
+    # tried four times more, 1, 5, 15 and 60 minutes apart.
     # @return [Integer]
     # @api public
     attr_accessor :job_max_attempts
@@ -1796,8 +1805,9 @@ module Cybertrain
       @idle_exit = Config.env_int("CYBERTRAIN_IDLE_EXIT", 0)
       @scheduler_interval = 1
       @job_poll_interval = 1
-      @job_max_attempts = 5
+      @job_max_attempts = 1
       @job_threads = Config.env_int("CYBERTRAIN_JOB_THREADS", 3)
+      @job_queues = Config.list_from(ENV["CYBERTRAIN_JOB_QUEUES"] || "")
       @job_heartbeat_interval = 30
       @job_heartbeat_stale = 300
       @job_drain_timeout = 10

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: 1d21603764f064d04ad630068efc2493ae3c308283b1aba33456d940783f6981
+source_sha256: 479e3057fc643fbc73cb49e4ba327ae729b5c45b9029563728361af75c0345dc
 ---
 # バックグラウンド処理と運用
 
@@ -11,7 +11,8 @@ source_sha256: 1d21603764f064d04ad630068efc2493ae3c308283b1aba33456d940783f6981
 ```ruby
 # app/jobs/welcome_job.rb
 class WelcomeJob < ApplicationJob
-  retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5
+  queue_as :mail
+  retry_on Cybertrain::Mailer::TimeoutError, wait: 1.minute, attempts: 5
   discard_on ActiveJob::DeserializationError   # ユーザーはもういない
 
   def perform(user)
@@ -23,7 +24,7 @@ end
 ```ruby
 # アクションの中で、ユーザーを保存した後に
 WelcomeJob.perform_later(@user)
-WelcomeJob.perform_in(600, @user)   # または perform_at(time, @user)
+WelcomeJob.set(wait: 10.minutes).perform_later(@user)   # または wait_until: time
 ```
 
 ```ruby
@@ -33,11 +34,11 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 ```
 
 - **どこで実行されるか。** ジョブは `job_threads` 本のジョブスレッド（3、`CYBERTRAIN_JOB_THREADS`）で、定期タスクはそれ専用の 1 本のスケジューラーのスレッドで実行されるので、長いジョブがタスクを遅らせることはありません。どちらも、バイナリが配信を行うとき（`./<app>`、`./<app> server`）か、ワーカーとして動くとき（`./<app> worker`。[プロセスの役割](#process-roles)を参照）に、起動処理がデータベースに接続し `SPINEL_WORKERS` を設定した後で始まります。`migrate`、`db ...`、`jobs ...`、`console`、[タスク](#tasks)では決して始まらず、`Cybertrain::Test::Client` でも始まりません。ジョブスレッドが始まるのは、ジョブの種類が 1 つでも登録されているときだけです：ジョブクラス、`Job.handle` のブロック、またはフレームワーク自身のメールのジョブで、これは `require "cybertrain/mailer/later"`（したがって `require "cybertrain"` も）が登録します（[メールを送る](external-services.md#sending-e-mail)）。1 つもなければ、ログに `No job handler registered; job threads not started` と出て、定期タスクはそのまま実行されます。
-- **テーブル。** ジョブは `cybertrain_jobs` の行です。このテーブルはフレームワークが自分で作り（最初の使用時に `CREATE TABLE IF NOT EXISTS`）、`db/schema.rb` には含めません。`DB.transaction` の中では、行は他のものと一緒にコミットまたはロールバックされます。各ジョブスレッドは、期限の来た最も古い行を短いトランザクション（SQLite では `BEGIN IMMEDIATE`、MySQL では `SELECT ... FOR UPDATE`）で確保し、トランザクションの外で実行して、次を探します。期限の来たものがなければ `job_poll_interval` 秒（1）待つので、リクエストがキューに入れたジョブは 1 秒ほどで始まります。行の状態は `queued`、`running`、`done`、`failed`（再試行を使い切ったもの。調べられるように残ります）、`discarded`（`discard_on` が止めたもの）のどれかです。
+- **テーブル。** ジョブは `cybertrain_jobs` の行です。このテーブルはフレームワークが自分で作り（最初の使用時に `CREATE TABLE IF NOT EXISTS`）、`db/schema.rb` には含めません。`DB.transaction` の中では、行は他のものと一緒にコミットまたはロールバックされます。各ジョブスレッドは、期限の来た行のうち優先度の値が最も小さいもの、その中で最も古いものを短いトランザクション（SQLite では `BEGIN IMMEDIATE`、MySQL では `SELECT ... FOR UPDATE`）で確保し、トランザクションの外で実行して、次を探します。期限の来たものがなければ `job_poll_interval` 秒（1）待つので、リクエストがキューに入れたジョブは 1 秒ほどで始まります。行の状態は `queued`、`running`、`done`、`failed`（例外を出し、もう試されないもの。調べられるように残ります）、`discarded`（`discard_on` が止めたもの）のどれかです。
 
 ### ジョブクラス
 
-`spin run gen` は `app/jobs/` の下のすべてのファイルを読み（入れ子のディレクトリも。`Admin::ReportJob` は `app/jobs/admin/report_job.rb`）、`ActiveJob::Base` の下の各クラスのもう半分、つまり `perform_later`、`perform_at`、`perform_in`、`perform_now`、`job_kind` とそれを実行するコードを `gen/jobs.rb` に書き、クラスを登録します。`cybertrain generate job send_digest --retry Cybertrain::Mailer::TimeoutError:60:5` は、クラスのファイルとそのテストを書き、`app/jobs/application_job.rb` がなければそれも書きます。ジョブにとって `ActiveJob::Base` と `Cybertrain::Job::Base` は同じです。
+`spin run gen` は `app/jobs/` の下のすべてのファイルを読み（入れ子のディレクトリも。`Admin::ReportJob` は `app/jobs/admin/report_job.rb`）、`ActiveJob::Base` の下の各クラスのもう半分、つまり `perform_later`、`perform_now`、`set` とそれを実行するコードを `gen/jobs.rb` に書き、クラスを登録します。`cybertrain generate job send_digest --retry Cybertrain::Mailer::TimeoutError:60:5` は、クラスのファイルとそのテストを書き、`app/jobs/application_job.rb` がなければそれも書きます。ジョブにとって `ActiveJob::Base` と `Cybertrain::Job::Base` は同じです。
 
 - **引数** は Rails と同じく `perform` の引数そのものです：位置引数、デフォルト値、`*ids`、キーワード、`**options`。JSON として保存され、元のまま戻ります：レコード（クラスと id で保存され、`perform` の前にもう一度探されます）、String、数値、`true`、`false`、`nil`、Symbol、Time、Date、BigDecimal、Range、そしてこれらの Array と Hash で、Hash のキーは String なら String、Symbol なら Symbol のままです。
 
@@ -52,17 +53,21 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   ```
 
   それ以外のものと、保存していないレコードは、キューに入れるときに `ActiveJob::SerializationError` になります。Time はマイクロ秒まで保たれ、UTC で戻ります。gen は引数のすべてに名前を求めます：名前のない `*`、ブロック、`(a, b)`、省略できる引数の後の必須の引数は拒否されます。
-- **レコードがなくなっていた** ときは、`perform` の前に `ActiveJob::DeserializationError` になります。`discard_on` で破棄しないと、ほかの失敗と同じように再試行されます。データベースが応答できないときは、Rails と違ってこの例外ではなくデータベース自身のエラーになるので、混んだデータベースのせいでジョブが破棄されることはありません。
+- **レコードがなくなっていた** ときは、`perform` の前に `ActiveJob::DeserializationError` になります。`discard_on` で破棄しないと、ほかの失敗と同じように `failed` で残ります。データベースが応答できないときは、Rails と違ってこの例外ではなくデータベース自身のエラーになるので、混んだデータベースのせいでジョブが破棄されることはありません。
 - **引数の数が合わない** `perform_later` は、その場で `ArgumentError` になります。`perform` が受け取らないキーワードも同じです。Rails ではジョブの実行時にわかります。デフォルト値はジョブの実行時に計算されます。
-- **キューに入れる。** `perform_later(...)`、`perform_at(time, ...)`、`perform_in(seconds, ...)` はジョブを返します。`job.provider_job_id` は行の id、`job.arguments` は渡した引数です。行の種類はクラス名です（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(...)` は、キューも再試行ポリシーも rescue もなしに、呼び出したスレッドで `perform` を実行し、`perform` の戻り値を返します。渡したオブジェクトは保存されず、そのまま届きます。
-- **`perform` の中では**、`arguments`、`provider_job_id`、`executions`（今が何回目の試行か。1 から）も使えます。
-- **クラスの本体。** ジョブクラスはどれも `perform` を定義します（定義も継承もしていないクラスはジェネレーターが拒否します）。`retry_on`、`discard_on`、`limits_concurrency` はテキストとして読まれ（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、1 行に 1 つ、リテラルの値で書きます（`wait:` には Integer か `:polynomially_longer`、`attempts:` と `to:` には Integer、`key:` には引用符で囲んだ String）。ブロック、ラムダ、`5.minutes`、ハッシュロケットがあると、`spin run gen` はファイル、行、代わりに書くべきものを示して止まります。
+- **キューに入れる。** `perform_later(...)` はジョブを返します。`job.provider_job_id` は行の id、`job.arguments` は渡した引数です。コールバックが止めたときは `false` を返します。その前に `set(wait: 10.minutes, queue: :low, priority: 5)` を付けると、そのジョブだけの時刻（`wait_until: time` も）、キュー、優先度を指定できます。`ActiveJob.perform_all_later(jobs)` は、`WelcomeJob.new(user)` などのジョブを 1 つのトランザクションでキューに入れます。Rails と同じく、キューに入れるときのコールバックは実行しません。行の種類はクラス名です（`"WelcomeJob"`、`"Admin::ReportJob"`）。
+- **`perform_now(...)`** は、呼び出したスレッドで、コールバックとポリシーも含めてジョブを実行し、`perform` の戻り値を返します。渡したオブジェクトは保存されず、そのまま届きます。`retry_on` が受け持つエラーなら、ジョブは次の試行のためにキューに入り、戻り値はそのエラーです。どのポリシーも受け持たないエラーは、そのまま発生します。
+- **キューと優先度。** `queue_as :mail`（またはブロック）がキューの名前を、`queue_with_priority 5` が優先度を決めます。なければ `"default"` と 0 で、値の小さいものから実行します。プロセスはすべてのキューのジョブを取ります。`./<app> worker mail default` または `CYBERTRAIN_JOB_QUEUES=mail,default` と指定すれば、そのキューだけです。先に書いたキューから空にします。`mail*` は名前がそれで始まるすべてのキュー、`*` は全部です。どのプロセスも取らないキューは、いつまでも待ちます。
+- **`perform` の中では**、`arguments`、`provider_job_id`、`queue_name`、`priority`、`executions`（今が何回目の試行か。1 から）も使えます。`retry_job(wait: 30)` はジョブをもう一度キューに入れます。
+- **コールバック。** `before_enqueue`、`around_enqueue`、`after_enqueue`、`before_perform`、`around_perform`、`after_perform` は、メソッドの名前かブロックを取り、`if:` と `unless:` も使えます。Rails と同じ順に、`ApplicationJob` のものから実行します。before のコールバックの中の `throw :abort` は、ジョブを止めます。
+- **クラスの本体。** ジョブクラスはどれも `perform` を定義します（定義も継承もしていないクラスはジェネレーターが拒否します）。宣言はテキストとして読まれます（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）。その値、ラムダ、ブロックにはどんな Ruby も書けます（`wait: 5.minutes`）。例外クラスとオプションはそのまま書きます。`retry_on(*ERRORS)` や、Rails にないオプションがあると、`spin run gen` はファイルと行を示して止まります。
+- **concern。** `included do` のブロックを持つ `app/jobs/concerns` のモジュールは、それを include する各ジョブに宣言を渡します。
 - **どの例外クラスか。** `retry_on` や `discard_on` が挙げるのは、ジョブより前にプログラムが定義するクラスです：コアのクラス（`ArgumentError`、`KeyError` など）、名前を問わずフレームワークのどの例外クラスでも（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` など。[Rails の名前](models.md#exceptions)の `ActiveRecord::RecordNotFound` でも同じ。一覧は `Gen::JobScan::FRAMEWORK_ERRORS` で、コアの外のものにはジェネレーターが必要な require を足します）、または `app/models/`、`app/jobs/application_job.rb`、ジョブ自身のファイルの行より上、あるいは `config/app.rb` が読み込むファイル（後述）で定義したアプリケーションのクラス。それ以外は、テストハーネスのクラスも含めて `spin run gen` を止めます。たとえば `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)` です：そのまま動かすと、こうした行はジョブが初めて失敗したときに `NameError` になるからです。examples/blog の `NotifyCommentJob` は、コメントが消えたジョブを破棄し、それ以外は再試行します：
 
   ```ruby
   class NotifyCommentJob < ApplicationJob
-    discard_on ActiveJob::DeserializationError
     retry_on StandardError, wait: 30, attempts: 3
+    discard_on ActiveJob::DeserializationError
 
     def perform(comment)
       # ...
@@ -70,7 +75,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   end
   ```
 
-  腕は書いた順に試され、最初に一致したものが勝つので、狭いクラスを先に書きます。Rails は最後に宣言したハンドラーから調べるので、Rails のアプリケーションではこの 2 行は逆の順になります。破棄は `job 12 (NotifyCommentJob) discarded: Cybertrain::Job::DeserializationError: Error while trying to deserialize arguments: Couldn't find Comment with id=7` とログに出ます。
+  エラーに一致する行のうち、Rails と同じく最後に宣言したものが使われるので、狭いクラスを後に書きます。破棄は `job 12 (NotifyCommentJob) discarded: Cybertrain::Job::DeserializationError: Error while trying to deserialize arguments: Couldn't find Comment with id=7` とログに出ます。
 
   `lib/` のエラークラス（たとえば、素の Ruby からも読めるように `app/` の外に置いたアダプタのもの）も、`config/app.rb` がそのファイルを require していれば同じように挙げられます。`bin/<app>.rb` とテストプログラムは、ジョブを読み込む `gen/app.rb` より前に `config/app.rb` を読み込むので、ジェネレーターは `config/app.rb` と、その `require_relative "<リテラル>"` の行がたどれるすべてのファイル（あるファイルが次のファイルを require する）を、どのジョブよりも前に読み込まれるものとして扱います：
 
@@ -95,7 +100,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   ```
 
   ジョブより後にしか読み込まれない `lib/`（または `app/`）のクラスは、それを定義するファイルと直し方を示して `spin run gen` を止めます：`PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`。
-- **`ApplicationJob`。** `app/jobs/application_job.rb` の `ApplicationJob < ActiveJob::Base` は、それ自体はジョブではありません。その `retry_on` と `discard_on` の行は、それを継承するすべてのジョブに、ジョブ自身の行の後で適用され、その `limits_concurrency` は何も宣言しないジョブに適用されます。ほかのジョブクラスも親になれます。`perform` があれば、それ自体も 1 つのジョブです。
+- **`ApplicationJob`。** `app/jobs/application_job.rb` の `ApplicationJob < ActiveJob::Base` は、それ自体はジョブではありません。その宣言は、それを継承するすべてのジョブに適用されます。`retry_on` と `discard_on` の行はジョブ自身の行の後で調べられ、ジョブ自身のキュー、優先度、`limits_concurrency` は親のものに代わります。ほかのジョブクラスも親になれます。`perform` があれば、それ自体も 1 つのジョブです。
 - **`class Room::DestroyJob`** も、モデルやモジュールの名前の中で使えます。どのファイルも定義していない名前空間（`class Bot::WebhookJob`）は、Rails がフォルダーから作るように、gen が作ります。
 - **短い形の `Job.handle`。** String の種類で登録したブロックには、クラスもジェネレーターも要りません。ブロックはペイロードの String を受け取り、下のデフォルトのポリシーに従います：
 
@@ -111,15 +116,19 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 ### 再試行と破棄
 
-- **デフォルトのポリシー。** クラスのどの行にも当てはまらない例外（と `Job.handle` のブロックのあらゆる例外）は、1 分、5 分、15 分、その後は 60 分後に再試行され、`last_error` には `Class: message`（最大 1000 文字）が入ります。これは `job_max_attempts`（5）回の試行が失敗するまで続き、その後、行は `failed` になります。ジョブのコードが出す `NotImplementedError`（まだ書いていないヘルパー）、`SystemStackError`、その他の `ScriptError` も、どれも `StandardError` ではありませんが、このポリシーに従います。`StandardError` の外のそれ以外の例外はログに出され（`ERROR Job thread N: ...`）、[報告](logs-and-errors.md#error-reporting)され、ジョブのスレッドは動き続け、行は回復（後述）が拾うまで `running` のままです。
-- **`retry_on Klass, wait: 60, attempts: 5`。** `wait:` は秒数（省略すると Rails のデフォルトの 3）か `:polynomially_longer`（`attempts ** 4 + 2` 秒：3、18、83、258、...）です。`attempts:`（省略すると 5）は、最初の 1 回を含むすべての試行を数えます。複数の行を書けます。例外に当てはまる（サブクラスも当てはまる）最初の行が勝つので、狭いクラスを先に書いてください。`discard_on ArgumentError` より前に `retry_on StandardError` を書くと、`ArgumentError` は再試行されます。
-- **`discard_on Klass`** はすぐに止めます。行は `discarded` になり、`last_error` にエラーが入り、二度と再試行されません。ログには `ERROR [<Kind> <id>] [<request id>] job <id> (<Kind>) discarded: <Class>: <message>` と出て（リクエストがキューに入れたジョブならリクエスト ID 付き）、破棄は 1 回[報告](logs-and-errors.md#error-reporting)されます。`job.max_attempts` は `job.attempt` と同じです。
-- **`def retries_exhausted(error)`** は、`retry_on` の行の試行回数を使い切ったとき、行が本当に `failed` になった後で実行されます（別のワーカーが引き継いだ試行では決して実行されません。その試行はまだ成功するかもしれないからです）。Rails の `retry_on ... do |job, error|` のブロックにあたります。これが出した例外はログに出ます。
-- **回収**（下記）もクラスに従います。`attempts: 20` のクラスの行で、5 回目の試行中にプロセスが死んだものは、`failed` ではなくキューに戻されます。
+- **ポリシーがなければ**、例外を出したジョブは、Rails と同じくもう一度は試されません。行は `failed` になり、`last_error` に `Class: message`（最大 1000 文字）が入ります。`config/app.rb` に `c.job_max_attempts = 5` と書くと、そうしたジョブと `Job.handle` のブロックは、1 分、5 分、15 分、60 分後に、あと 4 回試されます。ジョブのコードが出す `NotImplementedError`（まだ書いていないヘルパー）、`SystemStackError`、その他の `ScriptError` も、どれも `StandardError` ではありませんが、ジョブの失敗になります。`StandardError` の外のそれ以外の例外はログに出され（`ERROR Job thread N: ...`）、[報告](logs-and-errors.md#error-reporting)され、ジョブのスレッドは動き続け、行は回収（後述）が拾うまで `running` のままです。
+- **`retry_on Klass, Other, wait: 1.minute, attempts: 5`。** `wait:` は秒数（省略すると Rails のデフォルトの 3）、`:polynomially_longer`（`executions ** 4 + 2` 秒：3、18、83、258、...）、または実行回数を受け取るラムダです。`jitter: 0.15` は、その割合までをランダムに足します。`attempts:`（省略すると 5。`:unlimited` も可）は、最初の 1 回を含むすべての実行を数えます。`queue:` と `priority:` は次の試行のものです。別のエラーが原因のエラー（`cause`）は、どちらのクラスの行でも受け持てます。
+- **試行回数を使い切ると**、行は `failed` になり、クラスに `retries_exhausted(error)` があれば呼ばれます。ブロックがあれば（`retry_on Klass do |job, error| ... end`）、代わりにブロックが呼ばれ、行は `discarded` になります。Rails と同じく、ブロックがエラーへの対処だからです。
+- **`discard_on Klass`** はすぐに止めます。行は `discarded` になり、`last_error` にエラーが入り、二度と再試行されません。ブロックがあれば、ジョブとエラーを渡して呼ばれます。ログには `ERROR [<Kind> <id>] [<request id>] job <id> (<Kind>) discarded: <Class>: <message>` と出て（リクエストがキューに入れたジョブならリクエスト ID 付き）、破棄は 1 回[報告](logs-and-errors.md#error-reporting)されます。`job.max_attempts` は `job.attempt` と同じです。
+- **`rescue_from Klass, with: :name`**（またはブロック）は、エラーを自分で処理します。ハンドラーが戻ればジョブは `done` で、ハンドラーの中で `retry_job` を呼ぶこともできます。
+- **`after_discard { |job, error| ... }`** は、ジョブがもう試されなくなるたびに実行されます。`discard_on`、最後の試行、ポリシーのないエラーのときです。
+- **回収**（下記）もクラスに従います。`attempts: 20` のクラスの行で、5 回目の試行中にプロセスが死んだものは、`failed` ではなくキューに戻されます。プロセスが止まるのはジョブの失敗ではないので、`retry_on` のないジョブも、5 回目の実行まではキューに戻されます。
 
 ### 種類ごと、キーごとの同時実行数
 
-`limits_concurrency to: 1, key: "account_id"` は、データベースを共有するすべてのプロセスを通じて、そのクラスのジョブが同時に `to:` 個までしか実行されないようにします。数えるのは `account_id` の値ごとです（`to:` だけならクラス全体で数えます。ブロックなら `Job.handle(kind, concurrency: n)` が同じことをします）。その間もほかの種類、ほかのキーは実行され続けます。キーは `perform` のキーワードか、最後の引数の Hash のキーの名前です。それのないジョブをキューに入れると `ArgumentError` になります。この上限は `running` の行を数えるので、ハートビートが続いているあいだだけ成り立ちます。ハートビートが古くなった後もまだ動いているジョブは、回収された行の次の実行と重なります（下記）。決して重なってはいけない作業には、独自のガードが必要です。
+`limits_concurrency to: 1, key: ->(account) { account }` は、データベースを共有するすべてのプロセスを通じて、そのクラスのジョブが同時に `to:` 個（省略すると 1）までしか実行されないようにします。数えるのはキーごとです。ラムダは `perform` の引数を受け取り、レコードか値を返します。テキストの `key: "imports"` はすべてのジョブで同じキーになり、`key:` がなければクラス全体で数えます（ブロックなら `Job.handle(kind, concurrency: n)` が同じことをします）。同じ `group: "account"` を持つ複数のクラスのジョブは、まとめて数えます。その間もほかのジョブ、ほかのキーは実行され続けます。
+
+上限を超えたジョブは待ちます。`on_conflict: :discard` ならキューに入りません。そのキーのジョブが `to:` 個、キューにあるか実行中のあいだ、`perform_later` は `false` を返します。Solid Queue の `duration:` は書けますが、必要ありません。上限は `running` の行を数えるので、ジョブが終わるか、プロセスのハートビートが古くなれば、すぐに枠が空きます。ハートビートが古くなった後もまだ動いているジョブは、回収された行の次の実行と重なります（下記）。決して重なってはいけない作業には、独自のガードが必要です。
 
 ### 定期タスク
 
@@ -131,6 +140,26 @@ Cybertrain::Scheduler.cron("0 9 * * 1-5", "morning report", tz: "Asia/Tokyo",
                            job: "MorningReportJob", args: { "scope" => "all" })
 Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.poll }
 ```
+
+#### config/recurring.yml
+
+Solid Queue の定期タスクのファイルが、そのまま動きます。
+
+```yaml
+production:
+  nightly_digest:
+    class: DigestJob
+    args: [ 100, { format: "html" } ]
+    queue: low
+    schedule: every day at 4am Asia/Tokyo
+  sweep_sessions:
+    command: "Session.sweep"
+    schedule: every hour at minute 12
+```
+
+`spin run gen` はこれを `gen/recurring.rb` にコンパイルし、プログラムが動いている環境のタスクを登録します。どの環境にも属さないタスクは、自分のタスクを持たないすべての環境のものです。`class:` は、`args:`、`queue:`、`priority:` を付けてジョブをキューに入れます。`command:` は、専用のジョブの中で実行される Ruby です。`schedule:` は cron 式、`@daily` など、または英語です（`every 5 minutes`、`every weekday at 18:00`、`every monday at 9am America/New_York`）。アンカーと `<<: *default` もたどります。gen が読めないものがあると、その行を示して止まります。ERB、ジョブでないクラス、1 つの cron 式では表せない `every 90 minutes` のようなスケジュール（Rails は 1 時間ごとに実行します）です。`SolidQueue::Job.clear_finished_in_batches` は、終わって 1 日たったジョブを削除します。
+
+#### スケジューラー
 
 - **式。** 分、時、日、月、曜日で、`*`、`*/n`、`a-b`、`a,b`、`a-b/n` と、名前 `jan`〜`dec` と `sun`〜`sat` が使えます（曜日の `0` と `7` は日曜日）。`@hourly` のたぐいは受け付けません。解釈できない式や決して当てはまらない式は、`config/app.rb` を読み込むときにタスク名を挙げて `ArgumentError` を出すので、起動が止まります。
 - **名前。** タスクの名前は、空や空白だけではなく、制御文字を含まず（1 行のログと `schedule:<name>` のタグに入るため）、255 文字以内で、ほかのタスクと重なってはいけません。そうでない名前は `config/app.rb` を読み込むときに `ArgumentError` になります。
@@ -168,7 +197,7 @@ end
 
 ### 複数のワーカー、少なくとも 1 回、停止
 
-- **データベースごとに複数のワーカー。** ジョブを実行するプロセスはどれも、`job_heartbeat_interval`（30 秒）ごとに実行中のジョブのハートビートを書きます。ハートビートが `job_heartbeat_stale` より古い `running` の行（クラッシュしたプロセスや、ジョブの途中で止められたプロセスのもの）は、次に見たプロセスが、その開始時とその後 1 分に 1 回、キューに戻します。ただしその試行が最後の試行だったとき（`job_max_attempts` と、クラスの最大の `attempts:` の大きいほう）は、行は `failed` のままになり、`last_error` には `process stopped (heartbeat stale)` が入ります。プロセスを落とすジョブが永遠に再試行されることはありません。定期タスクは一度に 1 つのプロセスでしか実行されません。プロセスはデータベースのリース（`cybertrain_leases`。ティックごとに更新、`scheduler_lease_ttl` は 30 秒）を共有し、その保持者だけが期限の来たタスクを実行します。保持者が更新をやめると、別のプロセスが引き継ぎます。タスクの実行中は、スレッドが ttl の 3 分の 1 ごとにリースを更新するので、長いタスクがあっても別のプロセスが次のタスクを並べて始めることはありません。タスクの途中で保持者が死ぬと、そのタスクは次の保持者の次の枠でもう一度実行されます。タスクは繰り返しても安全に書いてください。こうして、2 つの `worker` プロセスや、サーバーとワーカーが 1 つのデータベースを共有できます（SQLite では 1 つのファイル、MySQL ではいくつのホストでも。[互換性の契約](../compatibility.md#the-same-application-on-sqlite-and-on-mysql)を見てください）。`CYBERTRAIN_WORKER=0` は、HTTP だけを提供すべき `server` プロセスでジョブ、タスク、フィードを止めます。
+- **データベースごとに複数のワーカー。** ジョブを実行するプロセスはどれも、`job_heartbeat_interval`（30 秒）ごとに実行中のジョブのハートビートを書きます。ハートビートが `job_heartbeat_stale` より古い `running` の行（クラッシュしたプロセスや、ジョブの途中で止められたプロセスのもの）は、次に見たプロセスが、その開始時とその後 1 分に 1 回、キューに戻します。ただしその試行が最後の試行だったとき（5、`job_max_attempts`、クラスの最大の `attempts:` のうち最も大きいもの）は、行は `failed` のままになり、`last_error` には `process stopped (heartbeat stale)` が入ります。プロセスを落とすジョブが永遠に再試行されることはありません。定期タスクは一度に 1 つのプロセスでしか実行されません。プロセスはデータベースのリース（`cybertrain_leases`。ティックごとに更新、`scheduler_lease_ttl` は 30 秒）を共有し、その保持者だけが期限の来たタスクを実行します。保持者が更新をやめると、別のプロセスが引き継ぎます。タスクの実行中は、スレッドが ttl の 3 分の 1 ごとにリースを更新するので、長いタスクがあっても別のプロセスが次のタスクを並べて始めることはありません。タスクの途中で保持者が死ぬと、そのタスクは次の保持者の次の枠でもう一度実行されます。タスクは繰り返しても安全に書いてください。こうして、2 つの `worker` プロセスや、サーバーとワーカーが 1 つのデータベースを共有できます（SQLite では 1 つのファイル、MySQL ではいくつのホストでも。[互換性の契約](../compatibility.md#the-same-application-on-sqlite-and-on-mysql)を見てください）。`CYBERTRAIN_WORKER=0` は、HTTP だけを提供すべき `server` プロセスでジョブ、タスク、フィードを止めます。
 - **少なくとも 1 回。** ジョブは 2 回実行されることがあります。強制終了されたプロセスや、`job_heartbeat_stale`（300 秒）より長く止まったプロセスは、別のプロセスが行を取り戻したときにまだジョブを実行しているかもしれません。数えられるのは、その行を保持しているクレームの結果だけです（先のクレームが遅れて書いた結果は捨てられます）が、ジョブの副作用は 2 回起きています。どのジョブキューでもそうであるように、もう一度実行しても安全なジョブを書いてください（メールがもう送られたかを確かめる、insert ではなく upsert する）。定期タスクも、同じ理由で、リーダーが替わるときに 2 回実行されることがあります。
 - **停止。** `SIGTERM` を受けると、ジョブスレッドは新しいジョブの確保をやめ、プロセスは実行中のジョブを最大 `job_drain_timeout`（10 秒）待ちます。それでも実行中のジョブの行は `running` のまま残ります。ハートビートは止まっているので、古くなった時点で別のプロセスがもう一度実行します。
 - **テスト。** `WelcomeJob.perform_now(args)` はジョブを 1 つ、`Cybertrain::Scheduler.run_due(now)` はティックを 1 回、`Cybertrain::Job.work_one(now)` はキューのジョブを 1 つ、自分で選んだエポック時刻で実行するので、テストがスリープすることはありません。アサーションは[ジョブのテスト](testing.md#testing-jobs)にあります。
@@ -177,7 +206,7 @@ end
 
 ジョブと定期タスクについてリリースが変えることは、[アップグレード](upgrading.md#notes-by-version) にバージョンごとに載っています。
 
-まだないもの：ジョブの優先度、キューの名前と一意性、テスト用のインラインのジョブモード（テストは `perform_now` と `perform_enqueued_jobs` でまかなえます）。設計：`docs/design.md` D28 と D51〜D53。
+まだないもの：`ActiveJob::Continuable`、キューの一時停止、`config/queue.yml`。どのキューをいくつのスレッドが受け持つかは、`job_threads` とワーカーの引数で指定します。設計：`docs/design.md` D28、D51〜D53、D290、D291。
 
 ## プロセスの役割
 

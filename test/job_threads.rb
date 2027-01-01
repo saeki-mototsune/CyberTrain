@@ -96,12 +96,20 @@ Job.handle("beat") do |payload|
   record_event(beat_lag >= 1 ? "beat moved" : "beat still")
 end
 # One at a time per "exchange": records its start and end.
-Job.register("per key", concurrency: 1, concurrency_key: "exchange") do |run|
-  name = Cybertrain::Cast.str(run.run_args["name"])
-  record_event("start #{name}")
-  sleep 1
-  record_event("end #{name}")
+class PerKeyJob < Job::Base
+  def job_kind = "per key"
+  def concurrency_limit = 1
+  def concurrency_parameter = arguments[0]["exchange"]
+
+  def perform_list(job_list)
+    name = Cybertrain::Cast.str(job_list[0]["name"])
+    record_event("start #{name}")
+    sleep 1
+    record_event("end #{name}")
+    nil
+  end
 end
+Job.register_class("per key", PerKeyJob.new, proc { |payload, at| PerKeyJob.new.enqueue_payload(payload, at) }) { |run| PerKeyJob.new.run_claimed(run) }
 Job.handle("long") do |payload|
   sleep 3
   record_event("long")
@@ -234,8 +242,8 @@ test "a job raising NotImplementedError or another Exception does not end its jo
   aborted = enqueue_now("abort", "")
   assert Job.start!(pool_config(1))
   assert wait_until(3.0) { LOG.string.include?("JobAbort: abandon ship") }
-  assert_equal "queued", job_state(unwritten)
-  assert_includes LOG.string, "(unwritten) attempt 1 of 5 failed: NotImplementedError: notify is not written yet"
+  assert_equal "failed", job_state(unwritten)
+  assert_includes LOG.string, "(unwritten) failed after 1 attempt: NotImplementedError: notify is not written yet"
   assert_logged LOG.string, "ERROR", "Job thread 0: JobAbort: abandon ship"
   # Left running for heartbeat recovery.
   assert_equal "running", job_state(aborted)
