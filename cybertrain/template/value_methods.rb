@@ -69,7 +69,7 @@ module Cybertrain
         when :to_h then Interpreter.empty_hash
         when :to_i then 0
         when :to_f then 0.0
-        else "nil"
+        when :inspect then "nil"
         end
       end
 

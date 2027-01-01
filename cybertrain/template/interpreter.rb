@@ -431,9 +431,9 @@ module Cybertrain
           when SafeString, String
             return string_block_method(recv, name_sym, name_str, args, block, env, node)
           when nil
-            return nil if name_sym == :try
+            # nil is the answer of `try` alone, which takes a block.
+            return nil if nil_method(name_sym, name_str, args, node).nil?
 
-            nil_method(name_sym, name_str, args, node)
             no_block(node, "nil", name_str)
           when Float, Symbol, Regexp, MatchData, Closure, Cybertrain::AttributeError,
             Cybertrain::Model, true, false
