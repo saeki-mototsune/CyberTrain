@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: c8378fef9527127b28f1e91d3e427404865c083e1da61f325b0d8adb310958f7
+source_sha256: 1e55520708ceef2a494291c49f7379981b4c1c2569c7c1439fb26e2cf104f156
 ---
 # 从 Rails 迁移
 
@@ -236,7 +236,7 @@ cybertrain generate authentication
 
 <!-- list: points -->
 - Active Support 加在 Ruby 类上的方法：`present?`、`in?`、`index_by`、`try(:name)` 等保持原样（[Active Support 的方法](#active-supports-methods)）。
-- Active Job 的类变成 `app/jobs` 中的作业类，支持 `perform_later`、`retry_on` 和定时任务；队列是应用数据库中的一张表（[后台任务](background-and-operations.md#background-work)）。
+- Active Job 的类连同名字、`perform` 及其参数（包括记录）原样留在 `app/jobs` 中；`retry_on` 使用字面值，队列是应用数据库中的一张表（[后台任务](background-and-operations.md#background-work)）。
 - Action Mailer 的类保持原有形式：`mail(to:, subject:)`、视图、`deliver_later`（[邮件类](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` 变成 `Cybertrain::Cache.fetch`，值为 String（[缓存存储](background-and-operations.md#the-cache-store)）。
 - Action Cable 和 Turbo Streams 的广播位于软件包 cybertrain-hotwire 中，保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 1b04b38377966b358bfd27edb71c25228ace787d68b14d265c923567c7e82c3e
+source_sha256: 9e422c05977b60059c532a6df85eeb481c1ac50e2c6d883ada6f41ef98635597
 ---
 # 升级
 
@@ -176,7 +176,7 @@ cybertrain build
 
 ```toml spin.toml（节选）
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 如果 `bin/<app>.rb` 和 `bin/db.rb` 中有 `require "cybertrain"` 或 `require "cybertrain/mysql"`，还要在它下面加上这一行：
@@ -549,6 +549,19 @@ scope 与枚举：
 <!-- list: points -->
 - 模型可以放在模块中，也可以读取其他名字的表（[模块中的模型与表名](models.md#models-in-modules-and-table-names)）。
 - **gen 会读取 `test/fixtures` 各目录中的夹具**，以前会跳过它们；其中对应不到任何表的文件会被拒绝。
+
+### 从 0.6.1：作业的参数
+
+作业的 `perform` 现在接收它自己的参数，包括记录，与 Rails 一样（[作业类](background-and-operations.md#job-classes)）。接收一个 Hash 的 `perform(args)` 仍然可用。请检查以下几点：
+
+<!-- list: points -->
+- **Hash 保留它的 Symbol 键。** `perform_later(user_id: 1)` 传给 `perform(args)` 的 Hash，键是 `:user_id`；以前是 `"user_id"`。请读取 `args[:user_id]`，更好的写法是 `def perform(user_id:)`。String 键仍是 String。
+- **不带参数的 `perform_later`** 对 `perform(args)` 会抛出 `ArgumentError`，以前它得到 `{}`。请写成 `def perform` 或 `def perform(args = {})`。
+- **`perform_later`、`perform_at` 和 `perform_in` 返回作业**，而不是该行的 id：id 是 `job.provider_job_id`。
+- **`perform_now` 返回 `perform` 的返回值**，而不是 `nil`，并把传入的对象本身交给它。
+- **`cybertrain_jobs` 的 `payload` 列**保存 Active Job 的 JSON（`{"job_class":"ReportJob","arguments":[...]}`）。之前的版本入队的行仍会运行：它们的 Hash 以 String 为键，就是那一个参数。`Job.handle` 的种类没有变化。
+- 在作业类中，`arguments`、`provider_job_id`、`executions` 以及类方法 `arguments_of` 现在是框架的名字。
+- 如果 `perform` 有没有名字的 `*`、块或 `(a, b)`，gen 会拒绝这个作业。
 
 ### 从 0.6.1：异常、表单对象与迁移
 

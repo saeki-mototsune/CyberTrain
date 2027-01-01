@@ -387,7 +387,7 @@ end
 
 test "the report's lists of exceptions are the framework's" do
   own = Cybertrain::CLI::Port::Constants::OWN.flat_map { |root, names| names.map { |name| "#{root}::#{name}" } }
-  assert_equal Cybertrain::RailsErrorNames::OWN.keys.sort, (own - ["ActiveModel::ForbiddenAttributesError"]).sort
+  assert_equal Cybertrain::RailsErrorNames::OWN.keys.sort, (own - ["ActiveModel::ForbiddenAttributesError", "ActiveJob::Base"]).sort
   missing = Cybertrain::CLI::Port::Constants::MISSING.map { |name| "ActiveRecord::#{name}" }
   assert_equal Cybertrain::Gen::RailsErrors::MISSING.keys.grep(/\AActiveRecord/).sort, missing.sort
   Cybertrain::Gen::RailsErrors::MISSING.each_key do |name|

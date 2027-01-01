@@ -375,7 +375,7 @@ class User < ApplicationRecord
   def deliver_webhook_later(message)
     return nil if webhook.nil?
 
-    BotWebhookJob.perform_later("bot_id" => id, "message_id" => message.id)
+    BotWebhookJob.perform_later(self, message)
     nil
   end
 

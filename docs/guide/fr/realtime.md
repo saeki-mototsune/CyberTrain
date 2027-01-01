@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: 7c5da6b9b33d27c0dc0ecc9822b334430cac69dc5c73f41809ef89349931f5b4
+source_sha256: 3b151235b35fa93ec6e73dacc3f94ce23b767b824ddef74e7db1d56e0b50ee77
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -15,7 +15,7 @@ paquet spin [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-h
 Ajoutez-le à l’application et lancez son générateur&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 

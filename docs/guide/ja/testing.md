@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: f7b7b9a640a668fd92307a536ed397817f98d85ae3505d29e16b887241d20522
+source_sha256: 22b71462867069f71d743027df5fc0e5a26bf9d9f3b13fb0ba3ba39377fadb2f
 ---
 # アプリをテストする
 
@@ -429,22 +429,22 @@ require "test_helper"
 class NotifyCommentJobTest < ActiveSupport::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => comment.id }
+    assert_enqueued_with "NotifyCommentJob", [comment]
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, { "id" => 1 }) }
+    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
     assert_equal 1, performed
   end
 end
 ```
 
 - `assert_enqueued_jobs(count, kind = "")` はキューにあるジョブを数えます（種類を指定すればその種類だけ）。`assert_no_enqueued_jobs(kind = "")` は 1 つもないことを求めます。
-- `assert_enqueued_with(kind, args)` は、その種類のジョブで、引数が指定したキーをすべて同じ値で持つものがキューにあることを求めます（`"comment_id" => 7` は JSON の `7` に一致します。`comment_id: 7` でも動きます）。
+- `assert_enqueued_with(kind, [comment, 7])` は、その種類のジョブで、引数がちょうどこのとおりのものがキューにあることを求めます。Hash を渡した `assert_enqueued_with(kind, user_id: 7)` は、キーワードか、最後の引数の Hash が、指定したキーをすべて同じ値で持つものを求めます。
 - `perform_enqueued_jobs { }` は Rails のインラインの形で、ブロックを実行し、そのあとブロックの間にキューに入ったジョブと、それらがキューに入れたジョブを、`run_at` にかかわらずすべて実行し、実行した数を返します。例外を出したジョブはそのクラスとエラーでテストを失敗させ、再試行されません。アプリケーションが破棄したジョブ（`discard_on`）は実行済みと数えます。
 - ブロックのない `perform_enqueued_jobs(now = Time.current)` は、`now` の時点で期限の来たジョブを 1 つずつ、なくなるまで実行します。あとに予定された再試行はキューに残ります：その時刻を過ぎるまで `travel` するか、もっと遅い `now` を渡してください。どちらの形も、10,000 件のジョブのあとテストを失敗させます（自分自身を再びキューに入れるジョブ）。
 - `clear_enqueued_jobs` はキューにあるジョブを削除します。`WelcomeJob.perform_now(args)` はジョブを 1 つ直接実行し、例外はテストまで届きます。
@@ -647,7 +647,7 @@ end
 
 行頭の時刻は実行のたびに変わるので（比べるなら `freeze_time` で止めます）、その後ろ、つまりレベル、タグ、メッセージを比べます。アプリケーションのリクエストログはテストでは出ませんが（`log_level :none`）、失敗したジョブの `ERROR` の行はそれでも書かれます。失敗するジョブを実行するテストは上のようにロガーを捕まえます。そうしないと、その行がテストの行の間に出ます。
 
-エラー報告は `Cybertrain::Test::TelemetryReceiver` に届きます。これは `cybertrain/telemetry` の行と一緒に入る `127.0.0.1` 上のコレクターです。`cybertrain test` はエクスポートされた DSN を無視するので、テストが DSN を代入し、後で戻します。この例は examples/blog の `NotifyCommentJob` を動かします。これはコメントを `Comment.find` で探し、コメントがなくなっていると `Cybertrain::RecordNotFound` でジョブを破棄します（[Retries and discards](background-and-operations.md#retries-and-discards)）。チュートリアルのジョブはログを出すだけなので、先にその `Comment.find` と `discard_on Cybertrain::RecordNotFound` を足してください：
+エラー報告は `Cybertrain::Test::TelemetryReceiver` に届きます。これは `cybertrain/telemetry` の行と一緒に入る `127.0.0.1` 上のコレクターです。`cybertrain test` はエクスポートされた DSN を無視するので、テストが DSN を代入し、後で戻します。この例は examples/blog の `NotifyCommentJob` を動かします。これはコメントを受け取り、コメントがなくなっていると `ActiveJob::DeserializationError` でジョブを破棄します（[Retries and discards](background-and-operations.md#retries-and-discards)）。チュートリアルのジョブには、先にその `discard_on` の行を `retry_on` の上に足してください：
 
 ```ruby test/integration/error_reporting_test.rb
 require "test_helper"
@@ -668,11 +668,13 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
   end
 
   test "a job whose comment is gone is discarded and reported" do
-    NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
+    comment = comments(:one)
+    NotifyCommentJob.perform_later(comment)
+    comment.destroy
     perform_enqueued_jobs                                       # 破棄でテストは失敗しない
     event = @collector.received_events(1)[0]                   # 最大 5 秒待つ
     assert_equal "NotifyCommentJob", event.envelope_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
+    assert_equal "Cybertrain::Job::DeserializationError", event.envelope_field("exception.values.0.type")
   end
 end
 ```

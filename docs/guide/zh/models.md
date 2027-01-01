@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: f892ef4c5c14cafb8842342ac77e1651f184ace8c008d40e8b5c2fd897077575
+source_sha256: 68e6d27134d6186d8c677e88285c96e64e3fe3c36194293da8f57666e9272bb5
 ---
 # 模型与数据库
 
@@ -1056,7 +1056,7 @@ class Article < ApplicationRecord
   before_save { self.summary ||= title }
   around_update :note_time, unless: -> { views.zero? }
   before_destroy :keep_published
-  after_create_commit -> { NotifyEditorsJob.perform_later({ "id" => id }) }
+  after_create_commit -> { NotifyEditorsJob.perform_later(self) }
 
   private
 
@@ -1111,7 +1111,7 @@ end
 ```ruby
 class Post < ApplicationRecord
   before_save -> { self.slug = title.downcase }, if: :title_changed?
-  after_save -> { NotifyEditorsJob.perform_later({ "id" => id }) }, if: :saved_change_to_status?
+  after_save -> { NotifyEditorsJob.perform_later(self) }, if: :saved_change_to_status?
 end
 ```
 
@@ -1439,7 +1439,7 @@ class Message < ApplicationRecord
   private
 
   def broadcast_later
-    BroadcastMessageJob.perform_later({ "id" => id })
+    BroadcastMessageJob.perform_later(self)
   end
 end
 ```
@@ -1582,6 +1582,7 @@ end
 | `ActiveRecord::Rollback` | `Cybertrain::DB::Rollback` |
 | `ActiveRecord::MigrationError`、`IrreversibleMigration` | `Cybertrain::Migration::` 下的同名类 |
 | `ActiveModel::ValidationError`、`StrictValidationFailed`、`MissingAttributeError`、`UnknownAttributeError`、`ForbiddenAttributesError` | `Cybertrain::` 下的同名类 |
+| `ActiveJob::DeserializationError`、`SerializationError` | `Cybertrain::Job::` 下的同名类 |
 
 两个名称是同一个类，所以在日志、失败的作业和错误报告中，类名显示为 `Cybertrain::RecordNotFound`。
 

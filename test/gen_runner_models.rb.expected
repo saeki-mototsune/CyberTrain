@@ -19,6 +19,7 @@ wrote gen/app.rb
 ok   runner with a schema writes gen/models and a manifest listing them
 ok   runner --check passes on the fresh tree
 ok   gen refuses a name asked of params.expect's value, and writes nothing (D266)
+stale: gen/jobs.rb
 stale: gen/models/tag.rb
 stale: gen/console.rb
 stale: gen/app.rb
@@ -30,7 +31,7 @@ identical gen/concerns.rb
 identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
-identical gen/jobs.rb
+wrote gen/jobs.rb
 identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
@@ -42,6 +43,7 @@ wrote gen/console.rb
 identical gen/public.rb
 wrote gen/app.rb
 ok   a table added to the schema makes both its model and the manifest stale
+stale: gen/jobs.rb
 stale: gen/console.rb
 stale: gen/models/tag.rb
 stale: gen/app.rb
@@ -53,7 +55,7 @@ identical gen/concerns.rb
 identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
-identical gen/jobs.rb
+wrote gen/jobs.rb
 identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
@@ -74,7 +76,7 @@ identical gen/concerns.rb
 identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
-identical gen/jobs.rb
+wrote gen/jobs.rb
 identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb
@@ -93,7 +95,7 @@ identical gen/concerns.rb
 identical gen/views.rb
 identical gen/helpers.rb
 identical gen/components.rb
-identical gen/jobs.rb
+wrote gen/jobs.rb
 identical gen/concerns/controllers/concerns/admin_gate.rb
 identical gen/concerns/controllers/concerns/auditing.rb
 identical gen/concerns/controllers/concerns/stamped.rb

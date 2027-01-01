@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
+source_sha256: 07d8a867d5b9faf39dfbecc43b3e066b5f50057d98f1ea0f374bc78642c01a9a
 ---
 # Requêtes
 
@@ -686,7 +686,7 @@ compris, et chaque ligne journalisée pendant la requête le porte comme
 
 ```ruby
 def export
-  ExportJob.perform_later("user_id" => current_user.id)   # les lignes du job portent aussi cet identifiant
+  ExportJob.perform_later(current_user)   # les lignes du job portent aussi cet identifiant
   Cybertrain.logger.info("export queued for #{request.request_id}")
   head :accepted
 end

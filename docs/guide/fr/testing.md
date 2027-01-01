@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: f7b7b9a640a668fd92307a536ed397817f98d85ae3505d29e16b887241d20522
+source_sha256: 22b71462867069f71d743027df5fc0e5a26bf9d9f3b13fb0ba3ba39377fadb2f
 ---
 # Tester une application
 
@@ -861,15 +861,15 @@ require "test_helper"
 class NotifyCommentJobTest < ActiveSupport::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => comment.id }
+    assert_enqueued_with "NotifyCommentJob", [comment]
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, { "id" => 1 }) }
+    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
     assert_equal 1, performed
   end
 end
@@ -878,10 +878,10 @@ end
 - `assert_enqueued_jobs(count, kind = "")` compte les jobs en file (d’un
   type quand il est donné)&nbsp;; `assert_no_enqueued_jobs(kind = "")` n’en
   veut aucun.
-- `assert_enqueued_with(kind, args)` veut un job en file de ce type dont
-  les arguments contiennent chaque clé donnée avec une valeur égale
-  (`"comment_id" => 7` correspond à un `7` JSON&nbsp;; `comment_id: 7`
-  fonctionne aussi).
+- `assert_enqueued_with(kind, [comment, 7])` veut un job en file de ce type avec
+  exactement ces arguments. Avec un Hash, `assert_enqueued_with(kind, user_id: 7)`
+  en veut un dont les mots-clés, ou le dernier argument, un Hash, contiennent
+  chaque clé donnée avec une valeur égale.
 - `perform_enqueued_jobs { }`, la forme en ligne de Rails, exécute le bloc,
   puis chaque job mis en file pendant celui-ci et les jobs que ceux-ci
   mettent en file, quel que soit leur `run_at`, et renvoie combien ont
@@ -1181,11 +1181,10 @@ des tests.
 Les rapports d’erreur vont à `Cybertrain::Test::TelemetryReceiver`, un collecteur sur
 `127.0.0.1` qui vient avec la ligne `cybertrain/telemetry`. `cybertrain test` ignore un DSN
 exporté&nbsp;: un test en affecte donc un et le remet ensuite. L’exemple
-exécute le `NotifyCommentJob` d’examples/blog, qui cherche son commentaire
-avec `Comment.find` et abandonne le job sur `Cybertrain::RecordNotFound`
-quand le commentaire a disparu ([Retries and discards](background-and-operations.md#retries-and-discards))&nbsp;; le job du tutoriel ne fait
-que journaliser, donnez-lui d’abord ce `Comment.find` et
-`discard_on Cybertrain::RecordNotFound`&nbsp;:
+exécute le `NotifyCommentJob` d’examples/blog, qui reçoit un commentaire
+et abandonne le job sur `ActiveJob::DeserializationError`
+quand le commentaire a disparu ([Retries and discards](background-and-operations.md#retries-and-discards))&nbsp;; donnez d’abord au job du
+tutoriel cette ligne `discard_on`, au-dessus de son `retry_on`&nbsp;:
 
 ```ruby test/integration/error_reporting_test.rb
 require "test_helper"
@@ -1206,11 +1205,13 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
   end
 
   test "a job whose comment is gone is discarded and reported" do
-    NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
+    comment = comments(:one)
+    NotifyCommentJob.perform_later(comment)
+    comment.destroy
     perform_enqueued_jobs                                       # un abandon ne fait pas échouer le test
     event = @collector.received_events(1)[0]                   # attend 5 s au plus
     assert_equal "NotifyCommentJob", event.envelope_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
+    assert_equal "Cybertrain::Job::DeserializationError", event.envelope_field("exception.values.0.type")
   end
 end
 ```

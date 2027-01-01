@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
+source_sha256: 07d8a867d5b9faf39dfbecc43b3e066b5f50057d98f1ea0f374bc78642c01a9a
 ---
 # リクエスト
 
@@ -623,7 +623,7 @@ Rails と同じく、`versions:` が認めるものより古いブラウザー�
 
 ```ruby
 def export
-  ExportJob.perform_later("user_id" => current_user.id)   # ジョブの行もこの ID を持つ
+  ExportJob.perform_later(current_user)   # ジョブの行もこの ID を持つ
   Cybertrain.logger.info("export queued for #{request.request_id}")
   head :accepted
 end

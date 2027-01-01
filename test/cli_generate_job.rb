@@ -5,7 +5,7 @@ require "cybertrain/generator/jobs_emitter"
 require "cybertrain/test"
 require_relative "support/file_tree"
 
-# `cybertrain generate job`: a Job::Base subclass under app/jobs, with a
+# `cybertrain generate job`: an ApplicationJob subclass under app/jobs, with a
 # retry_on line per --retry, and a test that runs it through perform_now.
 TMP = Dir.mktmpdir("cybertrain-cli-generate-job")
 Dir.chdir(TMP)
@@ -21,22 +21,21 @@ def generate(args)
   Dir.chdir("shop") { Cybertrain::CLI.run(["generate", "job"] + args) }
 end
 
-test "generate job send_digest writes a Job::Base subclass with an empty perform and a test" do
+test "generate job send_digest writes an ApplicationJob subclass with an empty perform and a test" do
   assert_equal 0, generate(["send_digest"])
   assert_equal <<~'RUBY', File.read("shop/app/jobs/send_digest_job.rb")
-    class SendDigestJob < Cybertrain::Job::Base
-      # SendDigestJob.perform_later("id" => record.id) queues it; a worker runs
-      # perform with that Hash read back from JSON, so narrow its values with
-      # Cybertrain::Cast.int / Cast.str. Declare policies above, one line each
-      # with literal values: retry_on Klass, wait: 60, attempts: 5 /
-      # discard_on Klass / limits_concurrency to: 1, key: "id". `spin run gen`
-      # writes perform_later, perform_at, perform_in and perform_now (gen/jobs.rb).
-      def perform(args)
-        nil
+    class SendDigestJob < ApplicationJob
+      # SendDigestJob.perform_later(record) queues it; a worker finds the record again
+      # and runs perform with it. Declare policies above, one line each with
+      # literal values: retry_on Klass, wait: 60, attempts: 5 / discard_on Klass.
+      # Run `spin run gen` after a change of perform's parameters (gen/jobs.rb).
+      def perform(*args)
+        # Do something later
       end
     end
   RUBY
   refute File.exist?("shop/test/send_digest_job.rb")
+  assert File.read("shop/app/jobs/application_job.rb").start_with?("class ApplicationJob < ActiveJob::Base\n")
 end
 
 test "the job test is in the class form and performs the job with perform_enqueued_jobs" do
@@ -48,7 +47,7 @@ test "the job test is in the class form and performs the job with perform_enqueu
       test "SendDigestJob runs" do
         assert_equal "SendDigestJob", SendDigestJob.job_kind
         performed = perform_enqueued_jobs do
-          SendDigestJob.perform_later({ "id" => 1 })
+          SendDigestJob.perform_later(1)
         end
         assert_equal 1, performed
       end
@@ -63,10 +62,12 @@ test "generate job uncomments require \"cybertrain/jobs\" in bin/shop.rb and bin
           "# require \"cybertrain/streams\""
   assert_includes bin, lines
   assert_includes File.read("shop/bin/db.rb"), lines
-  # The same job again adds nothing.
+  # The same job again adds nothing, and the application's own base class stays.
+  File.write("shop/app/jobs/application_job.rb", "class ApplicationJob < ActiveJob::Base\n  discard_on KeyError\nend\n")
   assert_equal 0, generate(["send_digest"])
   assert_equal bin, File.read("shop/bin/shop.rb")
   assert_equal 1, File.read("shop/bin/db.rb").scan("require \"cybertrain/jobs\"").size
+  assert_includes File.read("shop/app/jobs/application_job.rb"), "discard_on KeyError"
 end
 
 test "generate job uncomments config/deploy.yml's worker role, once" do
@@ -194,19 +195,19 @@ end
 test "a name given as the class name is not doubled: SendDigestJob is send_digest_job.rb" do
   assert_equal 0, generate(["SendDigestJob"])
   refute File.exist?("shop/app/jobs/send_digest_job_job.rb")
-  assert File.read("shop/app/jobs/send_digest_job.rb").start_with?("class SendDigestJob < Cybertrain::Job::Base\n")
+  assert File.read("shop/app/jobs/send_digest_job.rb").start_with?("class SendDigestJob < ApplicationJob\n")
 end
 
 test "--retry writes a retry_on line each, and spin run gen's scan reads them" do
   assert_equal 0, generate(["Admin::Report", "--retry", "Cybertrain::Mailer::TimeoutError:60:5",
                             "--retry", "StandardError:polynomially_longer:20"])
   source = File.read("shop/app/jobs/admin/report_job.rb")
-  assert source.start_with?("module Admin\n  class ReportJob < Cybertrain::Job::Base\n" \
+  assert source.start_with?("module Admin\n  class ReportJob < ApplicationJob\n" \
                             "    retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5\n" \
                             "    retry_on StandardError, wait: :polynomially_longer, attempts: 20\n\n")
   assert_includes File.read("shop/test/jobs/admin/report_job_test.rb"), "class Admin::ReportJobTest < ActiveSupport::TestCase\n"
   infos = Cybertrain::Gen::JobScan.scan_dir("shop/app/jobs")
-  assert_equal ["Admin::ReportJob", "SendDigestJob"], infos.map { |i| i.class_name }
+  assert_equal ["ApplicationJob", "Admin::ReportJob", "SendDigestJob"], infos.map { |i| i.class_name }
   out = Cybertrain::Gen::JobsEmitter.emit(infos)
   assert_includes out, "retry_later(run, e, 60, false, 5)"
   assert_includes out, "retry_later(run, e, 0, true, 20)"
@@ -214,11 +215,11 @@ test "--retry writes a retry_on line each, and spin run gen's scan reads them" d
 end
 
 test "an existing, different file is refused unless --force" do
-  File.write("shop/app/jobs/send_digest_job.rb", "class SendDigestJob < Cybertrain::Job::Base\nend\n")
+  File.write("shop/app/jobs/send_digest_job.rb", "class SendDigestJob < ApplicationJob\nend\n")
   assert_equal 1, generate(["send_digest_job"])
-  assert_equal "class SendDigestJob < Cybertrain::Job::Base\nend\n", File.read("shop/app/jobs/send_digest_job.rb")
+  assert_equal "class SendDigestJob < ApplicationJob\nend\n", File.read("shop/app/jobs/send_digest_job.rb")
   assert_equal 0, generate(["send_digest", "--force"])
-  assert_includes File.read("shop/app/jobs/send_digest_job.rb"), "  def perform(args)\n"
+  assert_includes File.read("shop/app/jobs/send_digest_job.rb"), "  def perform(*args)\n"
   assert_equal 0, generate(["send_digest"])
 end
 

@@ -95,7 +95,7 @@ test "WelcomeJob's run_job: the retry arm with the hook behind OUTCOME_FAILED, t
     "  def self.run_job(run)\n" \
     "    job = new\n" \
     "    begin\n" \
-    "      job.perform(run.run_args)\n" \
+    "      job.perform_list(job.take_run(run, true))\n" \
     "    rescue ::Cybertrain::Mailer::TimeoutError => e\n" \
     "      if Cybertrain::Job.retry_later(run, e, 60, false, 5) == Cybertrain::Job::OUTCOME_FAILED\n" \
     "        job.retries_exhausted(e)\n" \
@@ -127,23 +127,17 @@ test "Admin::ReportJob is reopened in its module, polynomially longer with 20 at
   assert out.index("Cybertrain::Job.register(") > out.rindex("  def self.run_job(run)\n")
 end
 
-test "perform_later raises for a non-Hash, then enqueues the class's kind with the JSON args" do
+test "the enqueueing methods take perform's own parameters, and perform_list gives them back" do
   out = Cybertrain::Gen::JobsEmitter.emit(scan_jobs(FIXTURE))
   assert_in_order(out, [
     "class WelcomeJob",
-    "  def self.perform_later(args = {})\n" \
-    "    unless args.is_a?(Hash)\n" \
-    "      message = \"WelcomeJob.perform_later: args must be a Hash (a JSON object), not \#{args.class.name}\"\n" \
-    "      raise ArgumentError, message\n" \
-    "    end\n" \
-    "    Cybertrain::Job.enqueue(job_kind, JSON.generate(args))\n" \
-    "  end\n",
-    "  def self.perform_at(time, args = {})\n",
-    "    Cybertrain::Job.enqueue(job_kind, JSON.generate(args), run_at: time)\n",
-    "  def self.perform_in(seconds, args = {})\n",
-    "    Cybertrain::Job.enqueue(job_kind, JSON.generate(args), run_at: Time.current + seconds)\n",
-    "  def self.perform_now(args = {})\n",
-    "    new.perform(Cybertrain::Cast.hash(args))\n    nil\n  end\n"
+    "  def self.arguments_of(args)\n    job_list = Cybertrain::Job::Arguments.list\n    job_list << args\n    job_list\n  end\n",
+    "  def self.perform_later(args)\n    enqueue_list(new, job_kind, arguments_of(args), Time.current)\n  end\n",
+    "  def self.perform_at(job_time, args)\n    enqueue_list(new, job_kind, arguments_of(args), job_time)\n  end\n",
+    "  def self.perform_in(job_time, args)\n    enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)\n  end\n",
+    "  def self.perform_now(args)\n    new.perform_list(arguments_of(args))\n  end\n",
+    "  def perform_list(job_list)\n    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)\n" \
+    "    args = job_list[0]\n    perform(args)\n  end\n"
   ])
 end
 
@@ -161,7 +155,7 @@ end
 test "a job without policies runs perform with no rescue; max_attempts 0" do
   root = app_tree("app/jobs/plain_job.rb" => job_source("PlainJob"))
   out = emit(root)
-  assert_includes out, "  def self.run_job(run)\n    job = new\n    job.perform(run.run_args)\n    nil\n  end\n"
+  assert_includes out, "  def self.run_job(run)\n    job = new\n    job.perform_list(job.take_run(run, true))\n    nil\n  end\n"
   assert_includes out, "Cybertrain::Job.register(\"PlainJob\", concurrency: 0, concurrency_key: \"\", max_attempts: 0) { |run| PlainJob.run_job(run) }\n"
 end
 
@@ -172,6 +166,76 @@ test "max_attempts is the largest attempts: of the retry lines" do
   assert_includes out, "retry_later(run, e, 1, false, 9)"
   assert_includes out, "retry_later(run, e, 2, false, 5)"
   assert_includes out, "Cybertrain::Job.register(\"ManyJob\", concurrency: 3, concurrency_key: \"\", max_attempts: 9)"
+end
+
+# The generated source of one job whose perform has the parameters `params`.
+def emit_perform(params)
+  emit(app_tree("app/jobs/p_job.rb" => "class PJob < ActiveJob::Base\n  def perform#{params}\n    nil\n  end\nend\n"))
+end
+
+test "every kind of parameter: defaults are left to perform, keywords travel as a Hash at the list's end" do
+  out = emit_perform("(room, ids = [1, 2],\n              *rest, by:, at: nil, **opts)")
+  assert_in_order(out, [
+    "class PJob < ActiveJob::Base\n",
+    "  def self.perform_later(room, ids = Cybertrain::Job::Arguments::LEFT_OUT, *rest, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **opts)\n" \
+    "    enqueue_list(new, job_kind, arguments_of(room, ids, *rest, by: by, at: at, **opts), Time.current)\n",
+    "    job_keywords = Cybertrain::Job::Arguments.take_keywords(job_list, 1, [\"by\", \"at\"], true)\n" \
+    "    Cybertrain::Job::Arguments.check_count(job_list.size, 1, -1)\n" \
+    "    room = job_list[0]\n" \
+    "    ids = job_list.size > 1 ? job_list[1] : ([1, 2])\n" \
+    "    rest = job_list.drop(2)\n" \
+    "    by = Cybertrain::Job::Arguments.keyword(job_keywords, :by)\n" \
+    "    at = job_keywords.key?(:at) ? job_keywords[:at] : (nil)\n" \
+    "    opts = job_keywords.reject { |key, _| [\"by\", \"at\"].include?(key.to_s) }\n" \
+    "    perform(room, ids, *rest, by: by, at: at, **opts)\n"
+  ])
+  # A bare JSON payload is the keywords of a perform that takes nothing else.
+  assert_includes emit_perform("(by:)"), "job.take_run(run, false)"
+  ["", "; end", " = 3"].each { |none| assert_includes emit_perform(none), "  def self.perform_later\n" }
+  assert_includes emit_perform(" user, board"), "  def self.perform_later(user, board)\n"
+end
+
+test "a perform gen cannot pass on is refused with its file and the way out" do
+  {
+    "(*)" => "gen cannot pass on the parameter `*`; give each one a name, and take no block",
+    "(a, &blk)" => "gen cannot pass on the parameter `&blk`; give each one a name, and take no block",
+    "((a, b))" => "gen cannot pass on the parameter `(a, b)`; give each one a name, and take no block",
+    "(if:)" => "gen cannot pass on a parameter named `if`; give it another name",
+    "(job_list)" => "gen cannot pass on a parameter named `job_list`; give it another name",
+    "(a = 1, b)" => "the required parameter `b` comes after an optional one; put it before"
+  }.each do |params, why|
+    root = app_tree("app/jobs/p_job.rb" => "class PJob < ActiveJob::Base\n  def perform#{params}\n    nil\n  end\nend\n")
+    assert_equal "#{root}/app/jobs/p_job.rb:2: perform: #{why}", refusal(root)
+  end
+end
+
+test "class Room::DestroyJob is written as the application writes it; gen/app.rb opens a namespace nobody defines" do
+  job = "  def perform(room) = nil\nend\n"
+  root = app_tree("app/models/room.rb" => "class Room < ApplicationRecord\nend\n",
+                  "app/jobs/room/destroy_job.rb" => "class Room::DestroyJob < ApplicationJob\n" + job,
+                  "app/jobs/bot/ping_job.rb" => "class Bot::PingJob < ApplicationJob\n" + job,
+                  "app/jobs/application_job.rb" => "class ApplicationJob < ActiveJob::Base\nend\n")
+  infos = scan_jobs(root)
+  assert_equal ["ApplicationJob", "Bot::PingJob", "Room::DestroyJob"], infos.map { |i| i.class_name }
+  out = Cybertrain::Gen::JobsEmitter.emit(infos, ["Room"])
+  assert_includes out, "class Room::DestroyJob < ApplicationJob\n"
+  assert_includes out, "    when \"Room\" then ::Room.find(id)\n"
+  assert_equal ["Bot"], Cybertrain::Gen::JobScan.missing_namespaces(root)
+  assert_in_order(Cybertrain::Gen::Manifest.emit(root), ["module Bot\nend\n", "require_relative \"../app/models/room\"\n",
+                                                         "require_relative \"../app/jobs/bot/ping_job\"\n"])
+  # Room is no module gen could open before app/models/room.rb loads.
+  File.write(File.join(root, "app/jobs/bot/ping_job.rb"), "class Room::Parts::PingJob < ApplicationJob\n" + job)
+  msg = assert_raises("Error") { Cybertrain::Gen::JobScan.missing_namespaces(root) }
+  assert_equal "a job under app/jobs is named in Room::Parts, which nothing defines; write `module Parts; end` in Room", msg
+end
+
+test "a base class without perform is no job: its policies reach the jobs under it" do
+  root = app_tree("app/jobs/a_base.rb" => "class WebhookBase < ActiveJob::Base\n  discard_on KeyError\nend\n",
+                  "app/jobs/b_job.rb" => "class SendJob < WebhookBase\n  def perform(id) = nil\nend\n")
+  out = emit(root)
+  refute out.include?("class WebhookBase")
+  refute out.include?("register(\"WebhookBase\"")
+  assert_in_order(out, ["class SendJob < WebhookBase\n", "rescue ::KeyError => e\n"])
 end
 
 test "no job class: gen/jobs.rb is the header alone" do
@@ -324,7 +388,7 @@ end
 
 test "a job class without perform, or redefining a generated class method, is refused" do
   root = app_tree("app/jobs/idle_job.rb" => "class IdleJob < Cybertrain::Job::Base\n  retry_on IOError\nend\n")
-  assert_equal "#{root}/app/jobs/idle_job.rb: IdleJob defines no perform(args); a job class needs one " \
+  assert_equal "#{root}/app/jobs/idle_job.rb: IdleJob defines no perform; a job class needs one " \
                "(Cybertrain::Job::Base#perform raises NotImplementedError)", refusal(root)
   root = app_tree("app/jobs/x_job.rb" => "class XJob < Cybertrain::Job::Base\n  def self.perform_later(args) = 1\n  def perform(args) = nil\nend\n")
   assert_equal "#{root}/app/jobs/x_job.rb:2: perform_later is generated into every job class (gen/jobs.rb); " \

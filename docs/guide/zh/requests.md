@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
+source_sha256: 07d8a867d5b9faf39dfbecc43b3e066b5f50057d98f1ea0f374bc78642c01a9a
 ---
 # 请求
 
@@ -623,7 +623,7 @@ end
 
 ```ruby
 def export
-  ExportJob.perform_later("user_id" => current_user.id)   # 作业的行也带这个 ID
+  ExportJob.perform_later(current_user)   # 作业的行也带这个 ID
   Cybertrain.logger.info("export queued for #{request.request_id}")
   head :accepted
 end

@@ -6,7 +6,7 @@ class RoomActivityJobTest < ActiveSupport::TestCase
   def test_marks_the_room_unread_for_the_other_members_and_tells_their_sidebars; begin
     message = Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "Lunch?")
     payloads = assert_broadcasts(Sidebar.stream_name(users(:two).id), 1) do
-      RoomActivityJob.perform_now("message_id" => message.id)
+      RoomActivityJob.perform_now(message)
     end
     assert_includes payloads[0], 'target="sidebar_rooms"'
     assert_includes payloads[0], "sidebar__item--unread"
@@ -18,11 +18,11 @@ class RoomActivityJobTest < ActiveSupport::TestCase
   def test_a_member_who_wants_mentions_only_is_marked_for_a_mention_alone; begin
     memberships(:two_general).update_columns(involvement: "mentions")
     plain = Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "Lunch?")
-    RoomActivityJob.perform_now("message_id" => plain.id)
+    RoomActivityJob.perform_now(plain)
     assert_not memberships(:two_general).reload.unread?
 
     mention = Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "Lunch, @bob?")
-    RoomActivityJob.perform_now("message_id" => mention.id)
+    RoomActivityJob.perform_now(mention)
     assert memberships(:two_general).reload.unread?
   end; nil; end
 end

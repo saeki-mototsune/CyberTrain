@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 1b04b38377966b358bfd27edb71c25228ace787d68b14d265c923567c7e82c3e
+source_sha256: 9e422c05977b60059c532a6df85eeb481c1ac50e2c6d883ada6f41ef98635597
 ---
 # Mise à jour
 
@@ -200,7 +200,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou `require "cybertrain/mysql"`, cette ligne en dessous&nbsp;:
@@ -677,6 +677,30 @@ Noms et tables&nbsp;:
 <!-- list: points -->
 - Les modèles peuvent se trouver dans des modules et lire une table d’un autre nom ([Modèles dans des modules et noms de tables](models.md#models-in-modules-and-table-names)).
 - **gen lit les fixtures dans les répertoires de `test/fixtures`**, qu’il ignorait, et refuse un fichier qui n’y mène à aucune table.
+
+### Depuis 0.6.1&nbsp;: les arguments des jobs
+
+Le `perform` d’un job prend maintenant ses propres paramètres, enregistrements
+compris, comme dans Rails ([Les classes de job](background-and-operations.md#job-classes)).
+`perform(args)` avec un Hash fonctionne toujours. Cherchez ceci&nbsp;:
+
+<!-- list: points -->
+- **Le Hash garde ses clés Symbol.** `perform_later(user_id: 1)` donne à `perform(args)` un
+  Hash avec la clé `:user_id`&nbsp;; c’était `"user_id"`. Lisez `args[:user_id]` ou, mieux,
+  écrivez `def perform(user_id:)`. Les clés String restent des String.
+- **`perform_later` sans argument** lève `ArgumentError` pour un `perform(args)`, qui recevait
+  `{}`. Écrivez `def perform`, ou `def perform(args = {})`.
+- **`perform_later`, `perform_at` et `perform_in` renvoient le job**, et non l’id de sa
+  ligne&nbsp;: c’est `job.provider_job_id`.
+- **`perform_now` renvoie ce que renvoie `perform`**, et non `nil`, et lui donne les objets
+  eux-mêmes.
+- **La colonne `payload` de `cybertrain_jobs`** contient le JSON d’Active Job
+  (`{"job_class":"ReportJob","arguments":[...]}`). Les lignes mises en file par la version
+  précédente s’exécutent encore&nbsp;: leur Hash, à clés String, est le seul argument. Les kinds de
+  `Job.handle` n’ont pas changé.
+- `arguments`, `provider_job_id`, `executions` et la méthode de classe `arguments_of` sont
+  maintenant des noms du framework dans une classe de job.
+- gen refuse un job dont le `perform` a un `*` sans nom, un bloc ou `(a, b)`.
 
 ### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
 

@@ -177,6 +177,7 @@ module Cybertrain
           out << "class ApplicationRecord < Cybertrain::Model\nend\n"
         end
 
+        JobScan.missing_namespaces(root).each { |name| out << "module #{name}\nend\n" }
         ModelPlaces.modules_opened(places, model_names(model_files)).each { |text| out << text }
         lines.each_with_index do |l, n|
           out << opened if n == bases.size
