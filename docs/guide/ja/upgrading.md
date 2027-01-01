@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 8d12453e3d99872f1901cce84e38eff2f0eed420532d9f7ca10bc96be7b452b8
+source_sha256: ebe7b5ec2a6d0e64be2546f2a6a86656727cf70f3947cbc33356eacec18d398f
 ---
 # アップグレード
 
@@ -643,6 +643,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - `params` の `compact_blank` は、Rails と同じく JSON の本文の `false` も落とします。`require` と `expect` はこれまでどおり受け付けます。
 - アプリケーションが `lib/` で `Object`、`String`、`Hash` に同じ名前のメソッドを加えている場合は、フレームワークに対しても、そのメソッドが応えます。動きを変える意図がなければ削除してください。
 - `cybertrain spin run gen` を実行し、`gen/try.rb` をコミットしてください。アプリケーションが `try(:name)` を呼ぶと gen が書き出します。
+- `delegate`、`class_attribute`、`mattr_accessor` などが、`app/` のクラスと concern で使えます。gen が `gen/lifted/` のコピーにメソッドを書き出すので、それもコミットしてください。
 - `truncate_bytes` が切ったテキストの末尾には、Rails と同じく "…"（3 バイト）が付きます。複数のコードポイントからなる絵文字は途中で切れません。これまでどおり何も付けない場合は `omission: ""` と書いてください。該当する呼び出しは `cybertrain check` が示します（`truncate-bytes-omission`）。
 - `date + 1.week` は、Rails と同じく 1 週間後の Date です。これまでは Integer を日数として足しており、`1.week` は 604,800 でした。そのため 86,400 の倍数は秒数として扱われます。その大きさの日数を足すときは `date.next_day(n)` を使ってください。
 

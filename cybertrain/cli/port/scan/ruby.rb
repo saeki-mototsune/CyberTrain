@@ -41,6 +41,15 @@ module Cybertrain
           "eval" => "ruby.eval", "refine" => "ruby.refinement", "using" => "ruby.refinement"
         }.freeze
 
+        # The macros gen writes out, with their options.
+        ACCESSORS = %w[instance_accessor instance_reader instance_writer default].freeze
+        CLASS_MACROS = {
+          "delegate" => %w[to prefix allow_nil private], "class_attribute" => ACCESSORS + %w[instance_predicate],
+          "mattr_accessor" => ACCESSORS, "mattr_reader" => ACCESSORS, "mattr_writer" => ACCESSORS,
+          "cattr_accessor" => ACCESSORS, "cattr_reader" => ACCESSORS, "cattr_writer" => ACCESSORS
+        }.freeze
+        SWITCH = [Prism::TrueNode, Prism::FalseNode, Prism::NilNode].freeze
+
         # A call that asks for a method, a constant or a variable by name: a
         # literal name can be written out, a computed one cannot.
         BY_NAME = {
@@ -136,7 +145,54 @@ module Cybertrain
           rule = node.receiver ? METHODS[name] : MACROS[name]
           rule = nil if %w[ruby.core_extension ruby.csv].include?(rule) && own_methods.include?(name)
           rule ||= by_name(node, name) || other_call(node, name, in_method)
-          hit(rule, path, node, name_or_line(rule, node, name)) if rule
+          hit(rule, path, node, name_or_line(rule, node, name)) if rule && !written_out?(rule, path, node)
+        end
+
+        # A `delegate` or `class_attribute` that gen writes out as methods: in
+        # a file under app/, with names and options it can read (D284). The
+        # gem has no generator: test/cruby/port_gen_agreement.rb compares the two.
+        def written_out?(rule, path, node)
+          name = node.name.to_s
+          options = CLASS_MACROS[name]
+          return false unless options && path.start_with?("app/") && node.block.nil? && !after?(node, path)
+          # A concern of the jobs is loaded as a plain module.
+          return false if name != "delegate" && path.start_with?("app/jobs/concerns/")
+
+          given = (node.arguments&.arguments || []).reject { |argument| argument.is_a?(Prism::KeywordHashNode) }
+          pairs = Ast.keywords(node)
+          return false if name == "delegate" && !target?(pairs["to"], pairs["prefix"])
+
+          given.any? && given.all? { |argument| names?(argument, path) } && (pairs.keys - options).empty? &&
+            (pairs.keys - %w[to prefix default]).all? { |key| SWITCH.any? { |kind| pairs[key].is_a?(kind) } }
+        end
+
+        # A modifier after the statement (`delegate :a, to: :b if x`).
+        def after?(node, path)
+          line = @source.text(path).lines[node.location.end_line - 1].to_s.byteslice(node.location.end_column..).to_s
+          line.match?(/\A\s*(?:if|unless)\b/)
+        end
+
+        def target?(target, prefix)
+          case target
+          when Prism::ConstantReadNode, Prism::ConstantPathNode then !prefix.is_a?(Prism::TrueNode)
+          when Prism::SymbolNode, Prism::StringNode
+            return false if prefix.is_a?(Prism::TrueNode) && !Ast.literal(target).match?(/\A[a-z_]\w*\z/)
+
+            prefix.nil? || Ast.literal(prefix) || SWITCH.any? { |kind| prefix.is_a?(kind) }
+          end
+        end
+
+        # `:a`, `*%i[a b]`, or `*NAMES` of a constant that the file sets.
+        def names?(argument, path)
+          return !Ast.literal(argument).nil? unless argument.is_a?(Prism::SplatNode)
+
+          list = argument.expression
+          if list.is_a?(Prism::ConstantReadNode)
+            sets = Ast.each(@source.ruby(path)).grep(Prism::ConstantWriteNode)
+            list = sets.find { |set| set.name == list.name }&.value
+            list = list.receiver if list.is_a?(Prism::CallNode) && list.name == :freeze
+          end
+          list.is_a?(Prism::ArrayNode) && list.elements.any? && list.elements.all? { |item| Ast.literal(item) }
         end
 
         # `names.reject(&:blank?)`

@@ -2856,6 +2856,19 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Not read: `table_name_suffix`, and a name that is worked out. `cybertrain port` reports both as `models.table_name`.
 - Tests: test/gen_model_places.rb (the names and what is refused), test/model_places.rb with test/fixtures/gen_namespaced_models (an application with all of it, whose answers are those of Rails 8.1), test/gen_declarations.rb, test/gen_model_concerns.rb, test/gen_manifest.rb; test/cruby/port_gen_agreement.rb and port_models.rb.
 
+### D284. `delegate`, `class_attribute` and `mattr_accessor`
+
+- Why: the five applications that `cybertrain port` is measured on have 134 `delegate` lines and 18 of the others. Each defines methods by names given at run time, which a compiled program cannot do, so every one of them was a rewrite.
+- `Gen::ClassMacros` (cybertrain/generator/class_macros.rb) writes the methods out in the copy of the file that the application loads (`Gen::LiftedFiles`, D262), on the line of the macro, so that the other lines keep their numbers. Any file under `app/` can have a copy now, not only a controller's or a model's: gen/app.rb loads it in place of the file, and a `require_relative` of it in another file under `app/` is rewritten to the copy.
+- A delegated method takes `(*args, **opts, &block)`. `(...)` would say the same, but Spinel refuses it where the method called is a builtin one and the calls pass different numbers of arguments (`first` and `first(2)` of a list).
+- On nil it raises `Cybertrain::DelegationError`, a NoMethodError, with Rails' message, and answers nil with `allow_nil: true`. What nil answers itself (`to_s`, `present?`) is asked of nil in both cases. Rails rescues the NoMethodError instead; the answers are the same.
+- A `class_attribute` is an instance variable of each class with a flag that it was set. A class without one of its own asks its superclass, up to the class that declares it, which has both from the start. A `mattr_accessor` is a class variable, as in Rails.
+- The macros in a concern's `included` body are written on the line of the class that includes the concern, not in gen/concerns.rb with the rest of the body: that file loads last, and a class may say `self.limit = 3` or define one of the methods again below its `include`.
+- Below a bare `private` the methods are public, as Rails' are; `private delegate ...` and `private: true` hide them. Templates may read the public ones (`post.author_name`).
+- Refused with the file and line: names or options that are computed, `if` after the arguments, `mattr_accessor` with a block. So is every macro but `delegate` in a concern of app/jobs, which is loaded as a plain module (D291). `delegate` without `to:` (Forwardable's) is left alone. `delegate_missing_to` needs a method for each name that is not there, and `thread_mattr_accessor` a variable of each thread: both stay `port`'s, as does a macro in `lib/`, of which gen makes no copy.
+- Compatibility: "Active Support's methods" of [docs/guide/migrating-from-rails.md](guide/migrating-from-rails.md) and [docs/guide/upgrading.md](guide/upgrading.md).
+- Tests: test/gen_class_macros.rb; test/cruby/port_ruby.rb.
+
 ### D285. What Active Support adds to Ruby's classes
 
 - Why: of the 5,131 lines `cybertrain port --report` named for a core extension in the five applications it is measured on, 4,352 call one of `present?`, `blank?`, `presence`, `in?`, `index_by`, `compact_blank`, `try` and their kin, and stay as they are now. The answer was "write plain Ruby", line by line. Of the rest, 771 call a method that is not there, and 8 a `try` gen cannot write out.
@@ -2994,6 +3007,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 | `config/environments/*.rb` (their names), `config/app.rb` | `gen/environments.rb` | the `case` that runs the current environment's file, and `<name>?` on `Cybertrain::Environment` (D236); written while there is such a file or `config/app.rb` requires it |
 | `db/migrate/*.rb` | `gen/migrations.rb`, `gen/migrate/*.rb` | one `require_relative` and `Migration.register` per migration; written once the directory exists. A copy of each migration of Rails with a class line Spinel takes (D274) |
 | `app/forms/**/*.rb`, `app/models/**/*.rb` with `include ActiveModel::Model` or its kin (lexical scan) | `gen/forms/**` | the form object with `Cybertrain::FormObject` as its superclass: readers, writers and the tables of its names (D274) |
+| `delegate`, `class_attribute`, `mattr_accessor` and their kin in `app/**/*.rb` (lexical scan) | `gen/lifted/**` | the copy of the file with the methods written out (D284); other reasons for a copy: D262 |
 | `try(:name)` in `app/`, `lib/`, `config/`, `db/`, `test/` (lexical scan) | `gen/try.rb` | `Object#try` and `try!`, a branch for each name (D285); written while there is such a call |
 | `.admin?` and its kin in the same files and in `app/**/*.erb` (lexical scan) | `gen/inquiry.rb` | the questions of `Cybertrain::StringInquirer` (D286); written while the application calls `inquiry` |
 | `db/schema.rb` | `gen/console.rb` | the console's model names and the `case` from a name to its relation |
