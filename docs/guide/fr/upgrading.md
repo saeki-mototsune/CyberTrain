@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
+source_sha256: 770a2b7416027c86a714c6cce10d4b827e8d767751887f6793011573d7318aa6
 ---
 # Mise à jour
 
@@ -116,7 +116,7 @@ Quand le générateur refuse quelque chose dans le code de l’application, il s
 Le code qu’un générateur a écrit dans `app/`, `config/` et `test/` appartient à l’application, et `spin run gen` n’y touche pas. Un générateur capable de mettre ce code à jour se relance dans l’application. Aujourd’hui, c’est `generate authentication`, dans une application qui l’utilise. Ce générateur est dans le paquet cybertrain-authentication&nbsp;; une application qui n’a pas encore le paquet l’ajoute d’abord&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 Lancez ensuite le générateur&nbsp;:
@@ -194,7 +194,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 
 ### Depuis 0.6.1&nbsp;: Turbo Streams
 
-**Turbo Streams est désormais le paquet cybertrain-hotwire** ([Ajouter le paquet](realtime.md#adding-the-package))&nbsp;: les diffusions (`Cybertrain::Stream`), le point d’accès des flux et son serveur WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, le constructeur `turbo_stream`, ainsi que `assert_broadcasts`, `assert_no_broadcasts` et `assert_turbo_stream`. `require "cybertrain"` et `require "cybertrain/mysql"` ne les chargent plus. La ligne `require "cybertrain/streams"` est la même qu’avant, et aucun appel ne change.
+**Turbo Streams est désormais le paquet cybertrain-hotwire** ([Ajouter le paquet](realtime.md#adding-the-package))&nbsp;: les diffusions (`Cybertrain::Stream`), le point d’accès des flux et son serveur WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, le constructeur `turbo_stream`, ainsi que `assert_broadcasts`, `assert_no_broadcasts` et `assert_turbo_stream`. `require "cybertrain"` et `require "cybertrain/mysql"` ne les chargent plus. La ligne `require "cybertrain/streams"` est la même qu’avant, et seul un `turbo_stream_from` à plusieurs arguments change (le premier point ci-dessous).
 
 `cybertrain update` fait passer une application qui s’en sert, et affiche ce qu’il a ajouté et où il a trouvé la première utilisation. À la main, ajoutez le paquet à `spin.toml`, avant `cybertrain spin lock`&nbsp;:
 
@@ -210,6 +210,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- Plusieurs arguments de `turbo_stream_from`, `signed_stream_name` et `stream_source_path` sont les parties du nom d’un seul flux, comme dans Rails. Dans la 0.6.1, chacun était un flux à part. Écrivez `turbo_stream_from @article, "news"` sous la forme `turbo_stream_from streams: [@article, "news"]`. Rien ne signale l’ancienne ligne&nbsp;: sa page ouvre le flux `"articles:12:news"` et ne reçoit aucune mise à jour. Cherchez les `turbo_stream_from` qui ont une virgule.
 - gen nomme la ligne et le paquet pour un helper de vue et pour une assertion de test. Il ne le fait pas pour du code Ruby&nbsp;: une application qui ne fait qu’appeler `Cybertrain::Stream.broadcast*` se compile même sans la ligne, avec l’avertissement `uninitialized constant Cybertrain::Stream` du compilateur, et lève `NameError` quand elle atteint l’appel. Cherchez `Stream.broadcast` si vous faites le passage à la main.
 - Un fichier que vous lancez avec `cybertrain spin test` et qui utilise les assertions de diffusion ajoute `require "cybertrain/test_help/streams"`&nbsp;: `cybertrain/test_help/all` ne les contient plus.
 - `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, les réglages `stream_*` et les Server-Sent Events d’une action (`stream`, `Cybertrain::SSE`) n’ont pas besoin du paquet. Une application sur `cybertrain/core` qui n’a la ligne des flux que pour `Cybertrain::SSE` peut requérir `cybertrain/http/sse` à la place.
@@ -273,10 +274,10 @@ require "cybertrain/generator/mailbox"
 Avant de lancer le générateur, la première fois ou de nouveau (avec `--force`, avec `--confirmable` ou pour la mise à niveau depuis 0.4), ajoutez le paquet&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
-Une application dont le `spin.toml` a le paquet dans une version plus ancienne doit prendre `v0.1.4` avec cette version&nbsp;: écrivez-y `ref = "v0.1.4"` et lancez `cybertrain spin lock`. gen refuse le `resume_session` que génère 0.1.0 ([Les valeurs de session gardent leur type](#from-061-params-session-cookies-and-the-request)).
+Une application dont le `spin.toml` a le paquet dans une version plus ancienne doit prendre `v0.1.5` avec cette version&nbsp;: écrivez-y `ref = "v0.1.5"` et lancez `cybertrain spin lock`. gen refuse le `resume_session` que génère 0.1.0 ([Les valeurs de session gardent leur type](#from-061-params-session-cookies-and-the-request)).
 
 Le code qu’un générateur plus ancien a écrit reste tel quel, et avec cette version il peut prendre un fichier envoyé pour un mot de passe&nbsp;: le mot de passe est alors le nom et la taille du fichier sous forme de texte, que d’autres peuvent deviner. Seule la personne qui définit le mot de passe peut envoyer un tel fichier. Relancez `cybertrain generate authentication` avec les mêmes options qu’avant, et appliquez ensemble les diffs affichés pour le concern `Authentication` et pour les contrôleurs.
 
@@ -1102,7 +1103,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
 
 Relancez `cybertrain generate authentication` dans l’application que 0.4 a générée ([Relancer les générateurs](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
 
 <!-- list: points -->
 - Le bloc de 0.4 dans `ApplicationController` devient `include Authentication`. `--force` ne le remplace que s’il est exactement tel que 0.4 l’a écrit.

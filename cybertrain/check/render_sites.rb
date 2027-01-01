@@ -58,7 +58,8 @@ module Cybertrain
       Context = Struct.new(:dirs, :controllers, :detached, :names, :names_read, :certain)
 
       BROADCAST = /\Abroadcast_(?:replace|update|append|prepend|before|after)_to\z/
-      STREAM_ACTIONS = %i[replace update append prepend before after].freeze
+      STREAM_ACTIONS = %i[replace update append prepend before after
+                          replace_all update_all append_all prepend_all before_all after_all].freeze
       # The methods of the framework's classes that, defined by a class of the
       # application's on top of them, change what renders what: a mailer's
       # `mail`, and no action of that name.

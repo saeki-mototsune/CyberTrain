@@ -574,7 +574,8 @@ test "the framework's own helpers are never called unknown" do
   end
   assert_equal %w[cache cache_if cache_unless], asked.sort
   asked |= Cybertrain::FeatureCatalog.view_helpers
-  assert_equal %w[cache cache_if cache_unless signed_stream_name stream_source_path turbo_stream turbo_stream_from], asked.sort
+  assert_equal %w[cache cache_if cache_unless signed_stream_name stream_source_path turbo_stream turbo_stream_from],
+               asked.sort.grep_v(/\Aturbo_(?!stream(?:_from)?\z)/)
   assert_equal [], asked.reject { |name| known.helper?(name) }
   assert_silent show(asked.map { |name| "<% x = #{name}(1) %>" }.join)
 end

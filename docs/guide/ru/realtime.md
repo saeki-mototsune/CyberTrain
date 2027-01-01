@@ -1,6 +1,6 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: dde9469423417ec335afeea20d6b49f6fe6762c042fd53665854a708f250665b
+source_sha256: 7c5da6b9b33d27c0dc0ecc9822b334430cac69dc5c73f41809ef89349931f5b4
 ---
 # Реальное время: потоки в браузер
 
@@ -96,8 +96,15 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` принимает строки и записи, не больше 16, и выводит
-один элемент `<turbo-stream-source>`, чей URL несёт один токен для всех них.
+`turbo_stream_from` выводит один элемент `<turbo-stream-source>`. Его
+аргументы — части имени одного потока, как в Rails (String, Symbol и
+записи): `turbo_stream_from @article, :comments` — это поток
+`"articles:12:comments"`, в который отправляет
+`broadcast_append_to(@article, :comments, target: "comments", ...)`.
+`turbo_stream_from streams: [@article, [@user, :alerts]]` подписывает страницу
+на несколько потоков, не больше 16, одним элементом и одним токеном. Любая
+другая опция (`id:`, `class:`, `data:`) становится атрибутом элемента.
+
 Turbo открывает его как `EventSource`; `turbo_stream_from @article, ws: true`
 вместо этого даёт URL `ws://` (`wss://` за HTTPS), который Turbo открывает
 как WebSocket. В обоих случаях странице не нужен ваш JavaScript. Потерянный
@@ -153,13 +160,19 @@ def destroy
 end
 ```
 
-`turbo_stream` строит `replace`, `update`, `append`, `prepend`, `before` и
-`after` (цель и одно из двух: `partial:` с `locals:` или `html:`), а также
-`remove`. `format.turbo_stream` без блока отрисовывает
+`turbo_stream` строит `replace`, `update`, `append`, `prepend`, `before`,
+`after` и `remove`, каждое ещё и в виде `replace_all` и так далее, где цель —
+селектор CSS, а также `refresh`. Цель — DOM id, запись или
+`[record, :prefix]`. Содержимое — одно из: второй аргумент (запись
+отрисовывается своим partial, текст экранируется, если это не `SafeString`),
+`partial:` с `locals:` или `collection:`, `template:`, `html:`, а в шаблоне ещё
+и блок; если нет ничего, запись, переданная как цель, отрисовывается своим
+partial. С `method: :morph` Turbo обновляет элемент морфингом.
+`format.turbo_stream` без блока отрисовывает
 `<action>.turbo_stream.erb` без макета, и там тот же построитель доступен
 как хелпер (`<%= turbo_stream.append "comments", html: render(component: "comment", comment: @comment) %>`, из `create.turbo_stream.erb` в examples/blog). Вне
-контроллера и шаблона элементы строит `Cybertrain::Turbo`: те же семь и
-`refresh`.
+контроллера и шаблона элементы строит `Cybertrain::Turbo`: те же
+действия.
 
 ### Рассылка из задачи, периодической задачи или фида
 

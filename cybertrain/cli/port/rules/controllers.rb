@@ -275,12 +275,13 @@ module Cybertrain
           found: "`response.content_type =` with a Symbol",
           write: "`self.content_type = :json`: gen refuses the Symbol on `response`"
         define "controllers.turbo_stream_action", :rewrite, :S, doc: "docs/guide/realtime.md",
-          found: "a `turbo_stream` action other than Turbo's own seven",
-          write: "`replace`, `update`, `append`, `prepend`, `before`, `after` or `remove`"
+          found: "an action added to `turbo_stream`",
+          write: "`replace`, `update`, `append`, `prepend`, `before`, `after` or `remove`, the `_all` form of " \
+                 "each, or `refresh`; your own with `turbo_stream_action_tag` in a template"
         define "controllers.broadcast", :rewrite, :S, doc: "docs/guide/realtime.md",
           found: "`broadcast_*_to` in a controller",
           write: "`Cybertrain::Stream.broadcast_prepend_to(\"rooms\", target: \"list\", partial: \"rooms/room\", " \
-                 "locals: { ... })`: the stream and the target are Strings"
+                 "locals: { ... })`: the stream and the target are written as in Rails, and the partial is given"
 
         # --- Reading the request
 

@@ -479,7 +479,7 @@ FILES = {
         self.content_type = :csv
         response.cache_control.replace(no_store: true)
         response.status = 201
-        turbo_stream.refresh #= turbo_stream_action
+        turbo_stream.highlight("x") #= turbo_stream_action
         turbo_stream.replace("post", partial: "posts/post")
         @post.broadcast_append_to :posts #= broadcast
       end

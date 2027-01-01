@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
+source_sha256: 770a2b7416027c86a714c6cce10d4b827e8d767751887f6793011573d7318aa6
 ---
 # アップグレード
 
@@ -92,7 +92,7 @@ git diff gen/
 ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 続けて、ジェネレーターを実行します：
@@ -170,7 +170,7 @@ cybertrain build
 
 ### 0.6.1 から：Turbo Streams
 
-**Turbo Streams はパッケージ cybertrain-hotwire になりました**（[パッケージを追加する](realtime.md#adding-the-package)）。移ったのは、ブロードキャスト（`Cybertrain::Stream`）、ストリームエンドポイントとその WebSocket サーバー、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` ビルダー、`assert_broadcasts`、`assert_no_broadcasts`、`assert_turbo_stream` です。`require "cybertrain"` と `require "cybertrain/mysql"` は、これらを読み込まなくなりました。`require "cybertrain/streams"` の行はこれまでと同じで、呼び出しも変わりません。
+**Turbo Streams はパッケージ cybertrain-hotwire になりました**（[パッケージを追加する](realtime.md#adding-the-package)）。移ったのは、ブロードキャスト（`Cybertrain::Stream`）、ストリームエンドポイントとその WebSocket サーバー、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` ビルダー、`assert_broadcasts`、`assert_no_broadcasts`、`assert_turbo_stream` です。`require "cybertrain"` と `require "cybertrain/mysql"` は、これらを読み込まなくなりました。`require "cybertrain/streams"` の行はこれまでと同じで、変わる呼び出しは、引数が複数の `turbo_stream_from` だけです（下の最初の項目）。
 
 `cybertrain update` は、これらを使うアプリケーションを移し、追加したものと、最初に見つけた使用箇所を表示します。手で移すときは、`cybertrain spin lock` の前に、`spin.toml` にパッケージを加えます：
 
@@ -186,6 +186,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- `turbo_stream_from`、`signed_stream_name`、`stream_source_path` の複数の引数は、Rails と同じく 1 つのストリームの名前の部分になりました。0.6.1 では、それぞれが別のストリームでした。`turbo_stream_from @article, "news"` は `turbo_stream_from streams: [@article, "news"]` と書き換えてください。元の行のままでもエラーは出ません。そのページはストリーム `"articles:12:news"` を開き、更新を受け取れなくなります。コンマの付いた `turbo_stream_from` を検索してください。
 - ビューのヘルパーとテストのアサーションについては、gen が足りない行とパッケージを示します。Ruby のコードについては示しません。`Cybertrain::Stream.broadcast*` を呼ぶだけのアプリケーションは、この行がなくてもビルドできます。コンパイラーは警告 `uninitialized constant Cybertrain::Stream` を出すだけで、呼び出しに届いたときに `NameError` が発生します。手で移すときは `Stream.broadcast` を検索してください。
 - `cybertrain spin test` で実行する、ブロードキャストのアサーションを使うファイルには、`require "cybertrain/test_help/streams"` を加えます。`cybertrain/test_help/all` には、もう含まれていません。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` の設定、アクション自身の Server-Sent Events（`stream`、`Cybertrain::SSE`）には、パッケージは要りません。`cybertrain/core` のアプリケーションで、ストリームの行が `Cybertrain::SSE` のためだけにあるなら、代わりに `cybertrain/http/sse` を require できます。
@@ -249,10 +250,10 @@ require "cybertrain/generator/mailbox"
 ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
-`spin.toml` でこのパッケージが古いバージョンのアプリケーションは、このバージョンと一緒に `v0.1.4` に上げる必要があります。`spin.toml` に `ref = "v0.1.4"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
+`spin.toml` でこのパッケージが古いバージョンのアプリケーションは、このバージョンと一緒に `v0.1.5` に上げる必要があります。`spin.toml` に `ref = "v0.1.5"` と書き、`cybertrain spin lock` を実行してください。0.1.0 が生成する `resume_session` は gen に拒否されます（[セッションの値は型を保ちます](#from-061-params-session-cookies-and-the-request)）。
 
 古いジェネレーターが書いたコードはそのまま残り、このバージョンでは、アップロードされたファイルをパスワードとして受け取ることがあります。そのときのパスワードは、ファイルの名前とサイズを表すテキストで、他人が推測できます。ファイルを送れるのは、そのパスワードを設定する本人だけです。前と同じオプションで `cybertrain generate authentication` をもう一度実行し、表示されるコンサーン `Authentication` とコントローラーの差分を、まとめて適用してください。
 
@@ -819,7 +820,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

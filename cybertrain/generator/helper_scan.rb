@@ -106,6 +106,10 @@ module Cybertrain
         text_field_tag hidden_field_tag check_box_tag submit_tag
         csp_meta_tag javascript_tag content_security_policy_nonce form_record_url
         turbo_frame_tag turbo_stream time_tag current_page?
+        turbo_stream_action_tag turbo_stream_refresh_tag turbo_refreshes_with turbo_refresh_method_tag
+        turbo_refresh_scroll_tag turbo_exempts_page_from_cache turbo_exempts_page_from_cache_tag
+        turbo_exempts_page_from_preview turbo_exempts_page_from_preview_tag turbo_page_requires_reload
+        turbo_page_requires_reload_tag turbo_head
         partial_html render_collection render_records record_expected! record_partial
         record_partial_local render_items render_item partial_env render_partial_scope route_or_hint
         asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags asset_source nonce_attr

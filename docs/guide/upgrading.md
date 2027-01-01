@@ -176,7 +176,7 @@ package cybertrain-authentication; an application that does not have the package
 yet adds it first:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 Then run the generator:
@@ -310,7 +310,8 @@ the framework as it is, and the procedure above names no release.
 `turbo_stream` builder, and `assert_broadcasts`, `assert_no_broadcasts` and
 `assert_turbo_stream`. `require "cybertrain"` and `require "cybertrain/mysql"`
 no longer load them. `require "cybertrain/streams"` is the same line as before,
-and no call changes.
+and only a `turbo_stream_from` with several arguments changes (the first point
+below).
 
 `cybertrain update` moves an application that uses them, and prints what it
 added and where it found the first use. By hand, add the package to `spin.toml`,
@@ -329,6 +330,12 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
+- Several arguments of `turbo_stream_from`, `signed_stream_name` and
+  `stream_source_path` are the parts of one stream's name, as in Rails. In 0.6.1
+  each was a stream of its own. Write `turbo_stream_from @article, "news"` as
+  `turbo_stream_from streams: [@article, "news"]`. Nothing reports the old line:
+  its page opens the stream `"articles:12:news"` and gets no updates. Search for
+  `turbo_stream_from` with a comma.
 - gen names the line and the package for a view helper and a test assertion. It
   does not for Ruby code: an application that only calls
   `Cybertrain::Stream.broadcast*` still builds without the line, with the
@@ -445,11 +452,11 @@ Before you run the generator, for the first time or again (with `--force`, with
 `--confirmable`, or for the upgrade from 0.4), add the package:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 An application whose `spin.toml` has the package at an older version has to take
-`v0.1.4` with this version: write `ref = "v0.1.4"` there and run
+`v0.1.5` with this version: write `ref = "v0.1.5"` there and run
 `cybertrain spin lock`. gen refuses the `resume_session` that 0.1.0 generates
 ([Session values keep their type](#from-061-params-session-cookies-and-the-request)).
 
@@ -1861,7 +1868,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

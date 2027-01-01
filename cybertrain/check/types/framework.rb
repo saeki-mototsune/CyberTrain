@@ -185,7 +185,9 @@ module Cybertrain
         # cybertrain-hotwire (Template::TurboStreamBuilder#build): its files
         # are not the framework's to read. A test of the package holds this
         # list to that method.
-        TURBO_STREAM = %w[replace update append prepend before after remove].to_set.freeze
+        TURBO_STREAM = %w[replace update append prepend before after remove
+                          replace_all update_all append_all prepend_all before_all after_all
+                          remove_all refresh].to_set.freeze
 
         # The names the interpreter answers on a value of the kind, `nil?` and
         # the like that it answers on any among them. nil for a kind it has no

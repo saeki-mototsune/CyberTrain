@@ -108,7 +108,13 @@ require "cybertrain/cli/agent_token_edits"
 # an application's method of the same name, so they are written out: a name the
 # package adds is added here and to the lists below that hold it.
 HOTWIRE_ACTIONS = %w[turbo_stream].freeze
-HOTWIRE_HELPERS = %w[signed_stream_name stream_source_path stream_ws_base streams_helper turbo_stream turbo_stream_from].freeze
+HOTWIRE_HELPERS = %w[
+  signed_stream_name stream_source_path stream_ws_base streams_helper turbo_exempts_page_from_cache
+  turbo_exempts_page_from_cache_tag turbo_exempts_page_from_preview turbo_exempts_page_from_preview_tag
+  turbo_head turbo_page_requires_reload turbo_page_requires_reload_tag turbo_refresh_method_tag
+  turbo_refresh_scroll_tag turbo_refreshes_with turbo_stream turbo_stream_action_tag turbo_stream_from
+  turbo_stream_refresh_tag
+].freeze
 HOTWIRE_ASSERTIONS = %w[assert_broadcasts assert_no_broadcasts assert_turbo_stream].freeze
 controller_source = File.read(File.expand_path("../cybertrain/controller.rb", __dir__))
 # The subsystem that reopens Controller (cybertrain/rate_limit: .rate_limit,

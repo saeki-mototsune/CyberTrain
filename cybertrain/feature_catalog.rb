@@ -17,7 +17,11 @@ module Cybertrain
     # turbo_frame_tag and dom_id are the core's, not streams'.
     ROWS = [
       ["jobs", "cybertrain/jobs", "", "worker", "jobs", "", ""],
-      ["streams", "cybertrain/streams", "turbo_stream_from turbo_stream signed_stream_name stream_source_path", "", "", "",
+      ["streams", "cybertrain/streams", "turbo_stream_from turbo_stream signed_stream_name stream_source_path " \
+       "turbo_stream_action_tag turbo_stream_refresh_tag turbo_refreshes_with turbo_refresh_method_tag " \
+       "turbo_refresh_scroll_tag turbo_exempts_page_from_cache turbo_exempts_page_from_cache_tag " \
+       "turbo_exempts_page_from_preview turbo_exempts_page_from_preview_tag turbo_page_requires_reload " \
+       "turbo_page_requires_reload_tag", "", "", "",
        "cybertrain-hotwire"],
       ["feeds", "cybertrain/feeds", "", "feeds", "", "", ""],
       ["mailer", "cybertrain/mailer", "", "", "", "", ""],
@@ -41,7 +45,7 @@ module Cybertrain
       ["cybertrain-agent", "https://github.com/saeki-mototsune/cybertrain-agent", "v0.1.5"],
       ["cybertrain-mailbox", "https://github.com/saeki-mototsune/cybertrain-mailbox", "v0.1.0"],
       # Its generator alone: no program and no gen needs it.
-      ["cybertrain-authentication", "https://github.com/saeki-mototsune/cybertrain-authentication", "v0.1.4"]
+      ["cybertrain-authentication", "https://github.com/saeki-mototsune/cybertrain-authentication", "v0.1.5"]
     ].freeze
 
     # The line in bin/gen.rb of a package's subsystem that adds to what

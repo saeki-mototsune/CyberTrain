@@ -429,13 +429,20 @@ module Cybertrain
           unknown.delete("only_path") if name == "rails_blob_path" # what it does anyway
           if name.start_with?("link_to") && unknown.delete("method")
             found("views.link_method", node)
-          elsif unknown.include?("channel") && name == "turbo_stream_from"
+          elsif name == "turbo_stream_from" && other_channel?(Ast.keywords(node)["channel"])
             found("views.stream_channel", node)
           elsif positional.size < least || (!T::IGNORES.include?(name) && (positional.size > most || unknown.any?))
             found(raising_rule(name), node)
           elsif positional.size > most || unknown.any?
             found(T::ARGUMENT_RULES.fetch(name, "views.dropped_options"), node)
           end
+        end
+
+        # Turbo's own channel is what every stream has here.
+        def other_channel?(node)
+          return false if node.nil? || node.slice.delete_prefix("::") == "Turbo::StreamsChannel"
+
+          !(node.is_a?(Prism::StringNode) && node.unescaped == "Turbo::StreamsChannel")
         end
 
         # A silent rule does not fit a call that raises.
@@ -536,7 +543,9 @@ module Cybertrain
         def stream_action(node, name)
           return found("views.stream_action", node) unless T::STREAM_ACTIONS.include?(name)
 
-          known = Ast.positional(node).size == 1 && (Ast.keywords(node).keys - %w[partial locals html]).empty?
+          return unless T::STREAM_CONTENTS.include?(name)
+
+          known = Ast.positional(node).size <= 2 && (Ast.keywords(node).keys - T::STREAM_KEYWORDS - ["**"]).empty?
           found("views.stream_arguments", node) unless known
         end
 

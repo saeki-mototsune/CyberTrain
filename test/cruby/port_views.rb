@@ -51,7 +51,13 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= content_tag :p, "x", data: { a: "b" } %>
   <%= stylesheet_link_tag "application" %>
   <%= turbo_frame_tag dom_id(@article) do %>x<% end %>
-  <%= turbo_stream_from @article %>
+  <%= turbo_stream_from @article %><%= turbo_stream_from @article, :comments, id: "feed", channel: "Turbo::StreamsChannel" %>
+  <%= turbo_stream.replace([@article, :meta], partial: "article", locals: { article: @article }, method: :morph) %>
+  <%= turbo_stream.append "list", partial: "article", collection: @articles, as: :article %>
+  <%= turbo_stream.append "list", @article %><%= turbo_stream.update_all ".n", "1" %><%= turbo_stream.refresh %>
+  <%= turbo_stream.replace "frame", template: "articles/index" %>
+  <%= turbo_stream_action_tag :append, target: "list", incomplete: true, template: raw("x") %>
+  <% turbo_refreshes_with method: :morph, scroll: :preserve %><% turbo_exempts_page_from_cache %>
   <%= t("x.y", count: 2) %>
   <%= truncate @article.title, length: 20 %>
   <%= render "form", article: @article %>
@@ -130,7 +136,7 @@ HITS = {
   "views.field_tag" => "<%= button_tag \"x\" %>",
   "views.asset_url" => "<%= image_url(\"a.png\") %>",
   "views.media_tag" => "<%= video_tag \"a.mp4\" %>",
-  "views.turbo_tag" => "<% turbo_exempts_page_from_cache %>",
+  "views.turbo_tag" => "<%= turbo_include_tags %>",
   "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",
   "views.paginate" => "<%= paginate @articles, articles_path, param_name: :p %>",
@@ -160,8 +166,8 @@ HITS = {
   "views.method_arguments" => "<%= @article.editable_by?(@user) %><%= @article.excerpt_text %>",
   "views.unknown_reader" => "<%= @article.wordcount %>",
   "views.attachment" => "<%= @article.attachable_sgid %>",
-  "views.stream_arguments" => "<%= turbo_stream.append \"x\", @article %>",
-  "views.stream_action" => "<%= turbo_stream.refresh %>",
+  "views.stream_arguments" => "<%= turbo_stream.append \"x\", partial: \"y\", layout: false %>",
+  "views.stream_action" => "<%= turbo_stream.highlight \"x\" %>",
   "views.stream_channel" => "<%= turbo_stream_from @article, channel: \"X\" %>",
   "views.action_cable_meta" => "<%= action_cable_meta_tag %>",
   "views.variant" => "<%= image_tag @article.image.variant(:thumb) %>",
