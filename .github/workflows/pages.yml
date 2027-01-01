@@ -1,11 +1,13 @@
-# Publishes site/ (the project homepage and tutorial) to GitHub Pages, with
-# the API reference built into site/api/ by script/api-docs (YARD) and the
-# tutorial and guides built from docs/guide/ by script/guide-pages (which
-# also writes site/api/file.*.html redirects from the old guide URLs, so it
-# runs after script/api-docs), and site/sitemap.xml listing every page
-# by script/sitemap, last, once the pages it lists exist, after
-# site/llms.txt and llms-full.txt (script/llms-txt), which read the guides.
-# script/analytics-tag then adds the analytics tag to every page.
+# Publishes the site (www.cybertrain.dev) to GitHub Pages in two versions: the
+# latest release at the top and main, released or not, under next/.
+# script/site-build builds both: the hand-written pages of site/, the API
+# reference (script/api-docs, YARD), the tutorial and the guides
+# (script/guide-pages), llms.txt (script/llms-txt), the sitemap
+# (script/sitemap), the contributors on the home pages (script/contributors)
+# and the analytics tag (script/analytics-tag).
+# A merge to main changes next/ alone, unless script/site-build.d/backports
+# lists its commit. The release workflow starts this one once it has
+# published a release, which moves the top to it.
 # One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 name: Pages
 
@@ -39,6 +41,9 @@ on:
       - "script/sitemap"
       - "script/llms-txt"
       - "script/analytics-tag"
+      - "script/contributors"
+      - "script/site-build"
+      - "script/site-build.d/**"
       # llms.txt quotes README.md's introduction and status.
       - "README.md"
   workflow_dispatch:
@@ -55,7 +60,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-26.04
-    # A run takes 30 to 45 seconds; one of the last eight took 7 minutes.
+    # Building the two versions takes about a minute.
     timeout-minutes: 15
     environment:
       name: github-pages
@@ -64,33 +69,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The full history: the guides' dateModified and the sitemap's
+          # The full history and the tags: script/site-build checks out the
+          # latest release's, and the guides' dateModified and the sitemap's
           # <lastmod> are each page's last commit (script/guide-pages,
           # script/sitemap). About 30 MB, a few seconds.
           fetch-depth: 0
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "3.3"
-      - name: Build the API reference into site/api/
+      - name: Install the gems
         run: |
           gem install --no-document yard -v "~> 0.9"
           gem install --no-document kramdown -v "~> 2.5"
           gem install --no-document kramdown-parser-gfm -v "~> 1.1"
           gem install --no-document rouge -v "~> 5.1"
-          script/api-docs
-      - name: Build the guides
+      - name: Check the guides' translations
+        run: script/check-guide-i18n
+      # The newest published release, as release.yml's promote-latest finds
+      # it: a tag whose checks are still running, or failed, is not one.
+      - name: Build the latest release's site, and main's under next/
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          script/check-guide-i18n
-          script/guide-pages
-      - name: Build llms.txt and llms-full.txt
-        run: script/llms-txt
-      - name: Build the sitemap
-        run: script/sitemap
-      - name: Add the analytics tag to every page
-        run: script/analytics-tag
+          set -eu
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' > "$RUNNER_TEMP/releases.txt"
+          newest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' "$RUNNER_TEMP/releases.txt" | sort -V | tail -n 1)
+          script/site-build --release "$newest" --out "$RUNNER_TEMP/site"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: site
+          path: ${{ runner.temp }}/site
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

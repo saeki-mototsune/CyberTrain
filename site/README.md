@@ -28,6 +28,30 @@ translated into four languages (see [Translations](#translations)).
 `script/api-docs` builds with YARD (see the comment at its top) and the
 Pages workflow builds before each deploy. The header and footer link to it.
 
+## Two versions
+
+The published site holds two versions, both built by `script/site-build`:
+
+- `https://www.cybertrain.dev/`: the **latest release**, every page as the
+  release's tag has it, built by the tag's own scripts;
+- `https://www.cybertrain.dev/next/`: the **development version**, every page
+  as `main` has it. Each page says so and links to the released one. It is
+  left out of search results (`noindex`) and of the sitemap.
+
+So a feature's documentation is merged with the feature and shows under
+`next/` until the release. Nothing has to be held back or marked. A page that
+only `next/` has is redirected to from its released address. The release
+workflow starts the Pages workflow, which moves the top to the new release.
+
+A change that the released site should show at once (a wrong statement, a part
+that belongs to no version, such as the founder section) is merged to `main`
+as usual, and its commit is listed in `script/site-build.d/backports`, in the
+same pull request (the commit before) or a later one. It must be true of the
+latest release. The Gate checks that the listed commits still apply to that
+release. Scripts and the page shell are not backported: they come with the
+next release. `script/contributors`, `script/analytics-tag` and the version
+notices (`script/site-build.d/lib/versions.rb`) are `main`'s for both.
+
 ## Generated pages
 
 `tutorial.html`, `<lang>/tutorial.html`, `guide/<name>.html` and
@@ -53,8 +77,12 @@ script/guide-pages                    # builds the tutorial and guides into site
 python3 -m http.server -d site 8000   # http://localhost:8000
 ```
 
+To see both versions as they are published, `script/site-build` (about a
+minute; it needs the tags, all the gems above and `gh` for the contributors)
+writes them to `tmp/site-build/site`.
+
 Publishing: [.github/workflows/pages.yml](../.github/workflows/pages.yml)
-builds the API reference and the guides into this directory and deploys it
+builds the two versions with `script/site-build` and deploys them
 to GitHub Pages on every push to `main` that touches a page's source:
 `site/` (its Markdown notes aside), `docs/guide/`, the API reference's
 inputs (`cybertrain/`, `docs/api/`, `.yardopts`), the scripts that build
@@ -106,6 +134,20 @@ script (`https://www.goyodomay.com/g.js`) in the `<head>` of every page it
 deploys: the hand-written ones, the guides and the API reference. Do not add
 the tag to a page or a template. Redirects from old URLs and the lists YARD
 loads in an `<iframe>` go without, since they would count a visit twice.
+
+## Contributors
+
+The home page's "Founder and contributors" section is committed with an empty
+list. The Pages workflow runs `script/contributors`, which fills it on all five
+home pages from GitHub's contributors, and adds the founder's GitHub picture.
+Bots, AI agents and the founder are left out of the list. An agent that
+commits through an ordinary GitHub account looks like a person to GitHub: add
+its login to `AI_AGENTS` in the script. The pictures are saved under
+`assets/contributors/` (not committed), so visitors request nothing from
+GitHub. If GitHub does not answer, the deploy goes on with a warning, without
+the pictures and the list, and the section keeps its link to GitHub's own
+page. Do not add a person by hand, and keep the two marker comments in each
+page.
 
 ## Social cards
 

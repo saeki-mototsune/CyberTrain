@@ -1,0 +1,29 @@
+# keep-test-binaries: a pull request's compiled tests, kept as an artifact of
+# its run. actions/cache keeps a pull request's entries to itself, so the run
+# on main after the merge takes them from here instead (reuse-test-binaries;
+# docs/design.md, D191). One archive, since an artifact loses the files'
+# modes and the tests are executables. Two days: main asks for it right
+# after the merge, and script/ci-evidence takes no run older than one.
+name: Keep the test binaries for main
+description: Upload the test binaries of a pull request's job as an artifact the run on main can read.
+
+inputs:
+  name:
+    description: The name of the job's test binaries, the prefix of their cache entry.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Pack the test binaries
+      shell: bash
+      run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/test-binaries.tgz" test-binaries
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/test-binaries.tgz
+        if-no-files-found: error
+        compression-level: 0
+        overwrite: true
+        retention-days: 2

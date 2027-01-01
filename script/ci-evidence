@@ -5,7 +5,8 @@
 # docs/design.md, D191, has the decision. CRuby only, no gems; the API is
 # read through `gh` (GH_TOKEN with contents: read and actions: read).
 #
-# It prints `skip_<job>=true|false` for each job of JOBS on stdout and the
+# It prints `skip_<job>=true|false` for each job of JOBS and `binaries_run=`
+# (below) on stdout and the
 # reasons on stderr. `true` needs proof of every line below; anything
 # missing, failed, cancelled, skipped, unfinished, too old or unreadable is
 # `false`, and the job runs:
@@ -36,7 +37,10 @@
 # Jobs not in JOBS always run: framework-tests, framework-tests-macos and
 # mysql-tests save on main the binaries later pull requests restore (a pull
 # request's caches are its own), so skipping them would move their compiling
-# to every later pull request.
+# to every later pull request. They need not compile, though: the line
+# `binaries_run=<id>` names the pull request's run when every line above but
+# the last is proven (empty otherwise), and they take the test binaries that
+# run kept as artifacts (.github/actions/reuse-test-binaries).
 #
 # setup-cybertrain saves the toolchain, which is new when the pin moves: it
 # runs when cybertrain/version.rb is among the changed files, or they are
@@ -56,9 +60,13 @@ module CiEvidence
   JOBS = {
     "api-docs" => ["api-docs"],
     "cruby-preview" => ["cruby-preview (ubuntu-26.04)", "cruby-preview (macos-latest)"],
+    "preview-parity" => ["preview-parity"],
     "setup-cybertrain" => ["setup-cybertrain (ubuntu-26.04, git)", "setup-cybertrain (ubuntu-26.04, framework-path)",
                            "setup-cybertrain (macos-latest, git)"],
   }.freeze
+  # The jobs that run their tests on main with the binaries the pull
+  # request's run compiled.
+  BINARIES = %w[framework-tests framework-tests-macos mysql-tests].freeze
   MAX_AGE = 24 * 60 * 60
   CI = ".github/workflows/ci.yml"
   GATE = ".github/workflows/gate.yml"
@@ -88,6 +96,10 @@ module CiEvidence
   end
 
   class Decision
+    # The pull request's run that tested the pushed tree, once `skips` has
+    # found it proven; nil otherwise.
+    attr_reader :run_id
+
     def initialize(api:, event:, ref:, sha:, repository:, changed:, now:, log: $stderr)
       @api = api
       @event = event
@@ -135,6 +147,7 @@ module CiEvidence
       need(pushed["parents"].size == 1 || pushed["parents"] == tested["parents"],
            "the pushed commit merges something else than ##{number}'s head")
       @log.puts "##{number}: run #{run["id"]} tested this tree (#{pushed["tree"]}) as #{tested["sha"]}"
+      @run_id = Integer(run["id"])
       jobs.select { |job| job["head_sha"] == head }
     end
 
@@ -223,6 +236,7 @@ module CiEvidence
                             ref: ENV.fetch("GITHUB_REF", ""), sha: ENV.fetch("GITHUB_SHA", ""),
                             repository: repository, changed: changed, now: Time.now)
     decision.skips.each { |job, skip| puts "#{output(job)}=#{skip}" }
+    puts "binaries_run=#{decision.run_id}"
     0
   end
 
@@ -263,11 +277,15 @@ module CiEvidence
       @cases += 1
       world = JSON.parse(File.read(FIXTURE))
       yield world if block_given?
-      skips = Decision.new(api: FixtureApi.new(world["api"]), event: world["event"], ref: world["ref"],
+      decision = Decision.new(api: FixtureApi.new(world["api"]), event: world["event"], ref: world["ref"],
                            sha: world["sha"], repository: world["repository"], changed: world["changed"],
-                           now: Time.parse(world["now"]), log: File.open(File::NULL, "w")).skips
+                           now: Time.parse(world["now"]), log: File.open(File::NULL, "w"))
+      skips = decision.skips
       got = skips.select { |_, skip| skip }.keys
       @failures << "ci-evidence: #{what}: skipped #{got.inspect}, expected #{want.inspect}" unless got == want
+      # A job's own evidence (its legs, their age) says nothing of the run.
+      run = want.empty? ? nil : ci(world)["id"]
+      @failures << "ci-evidence: #{what}: binaries of #{decision.run_id.inspect}, expected #{run.inspect}" unless decision.run_id == run
     end
 
     def answer(world, part)
@@ -363,11 +381,11 @@ module CiEvidence
       # One job's evidence.
       expect("no answer for the jobs", []) { |w| w["api"].delete_if { |path, _| path.include?("/jobs?") } }
       expect("jobs on another page", []) { |w| answer(w, "/jobs?")["total_count"] += 1 }
-      expect("no macOS leg on the pull request", %w[api-docs]) do |w|
+      expect("no macOS leg on the pull request", %w[api-docs preview-parity]) do |w|
         kept = jobs(w).reject { |ran| ran["name"].include?("macos-latest") }
         answer(w, "/jobs?").merge!("jobs" => kept, "total_count" => kept.size)
       end
-      expect("a job skipped whole (its matrix not expanded)", %w[api-docs cruby-preview]) do |w|
+      expect("a job skipped whole (its matrix not expanded)", %w[api-docs cruby-preview preview-parity]) do |w|
         kept = jobs(w).reject { |ran| ran["name"].start_with?("setup-cybertrain") }
         kept << job(w, "api-docs").merge("name" => "setup-cybertrain", "conclusion" => "skipped")
         answer(w, "/jobs?").merge!("jobs" => kept, "total_count" => kept.size)
@@ -378,7 +396,7 @@ module CiEvidence
       expect("a pull request that changes comments alone", %w[api-docs]) do |w|
         w["changed"] = ["cybertrain/cli/toolchain.rb"]
         ran = jobs(w).select { |one| one["name"].start_with?("changes (") || one["name"] == "api-docs" }
-        ["cruby-preview", "framework-tests", "framework-tests-macos", "mysql-tests", "mysql-blog", "preview-e2e",
+        ["cruby-preview", "preview-parity", "framework-tests", "framework-tests-macos", "mysql-tests", "mysql-blog", "preview-e2e",
          "e2e (${{ matrix.leg }})", "e2e-macos", "setup-cybertrain (${{ matrix.os }}, ${{ matrix.route }})"].each do |name|
           ran << job(w, "api-docs").merge("name" => name, "conclusion" => "skipped")
         end
@@ -390,20 +408,20 @@ module CiEvidence
         jobs(w).each { |one| one["conclusion"] = "skipped" unless one["name"].match?(/\A(changes|api-docs)/) }
       end
       %w[failure cancelled skipped].each do |conclusion|
-        expect("one leg #{conclusion}", %w[api-docs setup-cybertrain]) do |w|
+        expect("one leg #{conclusion}", %w[api-docs preview-parity setup-cybertrain]) do |w|
           job(w, "cruby-preview (macos")["conclusion"] = conclusion
         end
       end
-      expect("one leg listed twice", %w[cruby-preview setup-cybertrain]) do |w|
+      expect("one leg listed twice", %w[cruby-preview preview-parity setup-cybertrain]) do |w|
         add(answer(w, "/jobs?"), "jobs", job(w, "api-docs").dup)
       end
-      expect("a job of another head", %w[cruby-preview setup-cybertrain]) { |w| job(w, "api-docs")["head_sha"] = other }
-      expect("a job more than a day old", %w[cruby-preview setup-cybertrain]) do |w|
+      expect("a job of another head", %w[cruby-preview preview-parity setup-cybertrain]) { |w| job(w, "api-docs")["head_sha"] = other }
+      expect("a job more than a day old", %w[cruby-preview preview-parity setup-cybertrain]) do |w|
         job(w, "api-docs")["completed_at"] = "2026-12-20T09:00:00Z"
       end
-      expect("a job without a time", %w[cruby-preview setup-cybertrain]) { |w| job(w, "api-docs")["completed_at"] = nil }
-      expect("a new pin", %w[api-docs cruby-preview]) { |w| w["changed"] << PIN }
-      expect("the changed files unknown", %w[api-docs cruby-preview]) { |w| w["changed"] = nil }
+      expect("a job without a time", %w[cruby-preview preview-parity setup-cybertrain]) { |w| job(w, "api-docs")["completed_at"] = nil }
+      expect("a new pin", %w[api-docs cruby-preview preview-parity]) { |w| w["changed"] << PIN }
+      expect("the changed files unknown", %w[api-docs cruby-preview preview-parity]) { |w| w["changed"] = nil }
     end
 
     def check(condition, message)
@@ -436,6 +454,23 @@ module CiEvidence
       (all.keys - JOBS.keys - %w[changes]).each do |name|
         check(!all[name].to_s.include?("outputs.skip_"), "#{name} reads a skip output and is not in JOBS")
       end
+
+      # The jobs that take the run's test binaries, and those that keep them.
+      BINARIES.each do |name|
+        uses = all[name]["steps"].to_h { |s| [s["uses"], s] }
+        reuse = uses["./.github/actions/reuse-test-binaries"]
+        keep = uses["./.github/actions/keep-test-binaries"]
+        check(reuse && reuse["if"] == "needs.changes.outputs.binaries_run != ''" &&
+              reuse["with"]["run-id"] == "${{ needs.changes.outputs.binaries_run }}",
+              "ci.yml's #{name} must take the test binaries of binaries_run alone")
+        check(keep && keep["if"] == "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+              "ci.yml's #{name} must keep its test binaries on a pull request of this repository alone")
+        check(reuse && keep && reuse["with"]["name"] == keep["with"]["name"], "#{name} keeps and takes its binaries under two names")
+        check(all[name]["permissions"] == { "contents" => "read", "actions" => "read" },
+              "ci.yml's #{name} needs contents: read and actions: read, and no more")
+      end
+      check(all["changes"]["outputs"]["binaries_run"] == "${{ steps.evidence.outputs.binaries_run }}",
+            "changes has no output binaries_run")
 
       # A called workflow cannot ask for more than its caller grants: the
       # run would not start.

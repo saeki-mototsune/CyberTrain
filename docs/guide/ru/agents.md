@@ -1,6 +1,6 @@
 ---
 description: "ИИ-агенты и другие программы вызывают готовые действия приложения от имени пользователя: agent: true в маршруте, токен на программу, MCP, OpenAPI и журнал."
-source_sha256: 9bef651ccd55c0f9602f95f80a66cec1b8d704a4ba0c91e26ee09ee08525176f
+source_sha256: dd3402402ba778e4e40a58d647199401437b73bbfc453adfbc7993b4120b9730
 ---
 # ИИ-агенты и другие программы
 
@@ -17,7 +17,7 @@ source_sha256: 9bef651ccd55c0f9602f95f80a66cec1b8d704a4ba0c91e26ee09ee08525176f
 ([Аутентификация](authentication.md)). Если входа ещё нет, сначала добавьте его:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 cybertrain generate authentication
 ```
 
