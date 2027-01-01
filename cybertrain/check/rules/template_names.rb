@@ -108,8 +108,11 @@ module Cybertrain
             known, who = given
             return @findings.leave_unjudged(read.size) if known.nil?
 
+            asked = @app.render_sites.uses(@key).asked
             read.each do |name, nodes|
-              unassigned(name, nodes, known, who) unless known.include?(name) || in_template?(name)
+              next if known.include?(name) || asked.include?("@#{name}") || in_template?(name)
+
+              unassigned(name, nodes, known, who)
             end
           end
 
@@ -147,6 +150,8 @@ module Cybertrain
             names = infos.flat_map do |info|
               Gen::ControllersEmitter.visible_ivars(info, @app.controllers, @app.controller_concerns)
             end
+            # A component has its own, which go on to the partials it renders.
+            names += context.names.grep(/\A@/) { |name| name.delete_prefix("@") }
             [names.to_set, wearing(infos.map(&:class_name))]
           end
 

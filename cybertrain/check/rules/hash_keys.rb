@@ -6,9 +6,9 @@ module Cybertrain
       # A template that reads a Hash by a String where it was written with
       # Symbols, or the other way round: `@totals["paid"]` of `{ paid: 1 }`,
       # and `@counts[article.id]` of a count_by, whose keys are Strings. Only
-      # a Hash whose every writing is a literal, or such a query, is judged;
-      # one that Ruby reads too, or a helper is given, may have got other keys
-      # there: a warning.
+      # a Hash whose every writing is a literal, or such a query, is judged,
+      # and none that gets an item later; one that Ruby reads too, or a helper
+      # is given, may have got other keys there: a warning.
       module HashKeys
         RULES = [
           Rule.new("template-hash-key", "error", "a String key read of a Hash with Symbol keys, or the other way round")
@@ -18,6 +18,8 @@ module Cybertrain
         READERS = %w[[] fetch dig key? has_key? include? member?].freeze
         # The queries that give a Hash, and its keys as Strings.
         COUNTED = %i[count_by count_by_sql sum_int_by sum_float_by].freeze
+        # The methods that put items in the Hash they are called on.
+        FILLING = %i[store merge! update replace default= default_proc=].freeze
 
         # What is known of a Hash. symbols, texts: the keys it has as Symbols
         # and as Strings, nil for those of a query; sure: whether nothing but
@@ -184,7 +186,7 @@ module Cybertrain
 
           # What Ruby assigns, where no template does.
           def of_variable(node, name, key)
-            return nil if @sites.keys.any? { |each| given?(each, name) }
+            return nil if @sites.keys.any? { |each| given?(each, name) } || filled.include?(name)
             return nil unless @types.type_of(node, key).present.only&.kind == :hash
 
             found = joined(writes(name, key).map { |write| of_ruby(write.value) })
@@ -192,6 +194,14 @@ module Cybertrain
 
             read = @app.types.variables.reads.key?(name) || @sites.keys.any? { |each| loose?(each, name) }
             Written.new(found.symbols, found.texts, found.sure && !read)
+          end
+
+          # The instance variables that Ruby puts items in, or hands on.
+          def filled
+            @filled ||= @app.types.variables.changed.keys.to_set + @app.classes.calls.filter_map do |call|
+              receiver = call.node.receiver
+              receiver.name.to_s if FILLING.include?(call.name) && receiver.is_a?(Prism::InstanceVariableReadNode)
+            end
           end
 
           def given?(key, name) = @sites.uses(key)&.given&.include?(name) || (names(key)&.other&.include?(name) == true)
@@ -227,12 +237,16 @@ module Cybertrain
 
           def gather(nodes, found)
             safe = Set.new.compare_by_identity
+            assigned = []
             each_node(nodes) do |node|
               case node
-              when T::AssignNode then (found.values[node.var_name] ||= []) << node.expr
+              when T::AssignNode
+                (found.values[node.var_name] ||= []) << node.expr
+                assigned << node
               when T::LocalDefault then found.other << node.var_name
               when T::StoreNode then found.other << name_of(stored(node.store_target)).to_s
-              when T::MultiAssign, T::ForNode then found.other.merge(TemplateUses.targets(node.target_nodes))
+              when T::MultiAssign, T::ForNode
+                found.other.merge(TemplateUses.targets(node.target_nodes) + items(node.target_nodes))
               when T::EachNode
                 found.other.merge(node.vars)
                 safe << node.iter_expr
@@ -243,6 +257,29 @@ module Cybertrain
               when T::LVar, T::IVar then found.loose << name_of(node) unless safe.include?(node)
               end
             end
+            same(assigned, safe).then { |pairs| pairs.size.times { spread(pairs, found.other) } }
+          end
+
+          # The names of the Hashes that targets put an item in:
+          # `h["a"], x = 5, 6`.
+          def items(targets)
+            targets.flat_map do |target|
+              own = target.param_kind == "index" ? [name_of(stored(target.param_default)).to_s] : []
+              own + items(target.param_items)
+            end
+          end
+
+          # The pairs of names that may be of one Hash: `g = h`.
+          def same(assigned, safe)
+            assigned.flat_map do |node|
+              held = []
+              each_node(node.expr) { |inner| held << name_of(inner) if name_of(inner) && !safe.include?(inner) }
+              held.map { |name| [node.var_name, name] }
+            end
+          end
+
+          def spread(pairs, other)
+            pairs.each { |pair| other.merge(pair) if pair.any? { |name| other.include?(name) } }
           end
 
           # What a store is made in: `h` of `h[:a][:b] = 1`.

@@ -109,11 +109,11 @@ module Cybertrain
           end
 
           # A helper the framework answers the name with, where the template
-          # has an instance variable of it that no template reads: which one
-          # is meant is not sure.
+          # surely has an instance variable of it that no template reads: which
+          # one is meant is not sure.
           def shadows(use)
             name = use.name
-            return unless use.bare? && @lookup.variable?(@key, name) && @lookup.local?(@key, name) == false
+            return unless use.bare? && assigned?(name) && @lookup.local?(@key, name) == false
             return if @sites.keys.any? { |key| @sites.uses(key)&.variables&.include?(name) }
             # `tag.p`, which is no value of the application's.
             return if @sites.uses(@key).calls.any? { |call| call.recv.equal?(use.node) }
@@ -121,6 +121,44 @@ module Cybertrain
             @findings.add("template-helper-for-ivar", span_of(use),
                           "\"#{name}\" is the framework's helper here, not @#{name}, which no template reads",
                           fixes: [Fix.hint("write @#{name} if that is meant")])
+          end
+
+          # Whether the template, its component or every method that renders it
+          # assigns the instance variable: where one does not, the name is left
+          # to the helper. Only of a page are the methods told.
+          def assigned?(name)
+            return true if @sites.uses(@key).given.include?("@#{name}")
+            return @component.ivars.include?(name) if @component
+
+            controllers = @context&.controllers.to_a
+            return false if controllers.empty? || @context.detached || File.basename(@key).start_with?("_") ||
+                            @key.start_with?("layouts/")
+
+            writes = @app.types.variables.instance.fetch("@#{name}", []).reject(&:own)
+            !writes.empty? && controllers.all? do |controller|
+              renderers(controller).all? do |method|
+                writes.any? { |write| write.method&.name.to_s == method && above(controller).include?(write.owner) }
+              end
+            end
+          end
+
+          # The names of a controller's methods that render the template: the
+          # action of its name, and those that name it.
+          def renderers(controller)
+            page = File.basename(@key)[/\A[^.]*/]
+            sites = @sites.sites.select do |site|
+              site.way == :template && site.controllers.include?(controller) &&
+                (site.name.nil? || site.name[/[^\/]*\z/][/\A[^.]*/] == page)
+            end
+            nodes = Set.new.compare_by_identity.merge(sites.map(&:node))
+            named = @app.classes.calls.select { |call| nodes.include?(call.node) }.map { |call| call.method&.name.to_s }
+            own = @routed.all.find { |found| found.name == controller }&.actions.to_a & [page]
+            (own + named).uniq
+          end
+
+          def above(controller)
+            owner = @app.classes.owners[controller]
+            owner ? @app.classes.chain(owner).owners.map(&:name) : []
           end
 
           # --- a local of the caller's -----------------------------------------------

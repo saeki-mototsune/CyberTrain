@@ -43,7 +43,8 @@ module Cybertrain
       # @return [Set<String>]
       attr_reader :variables
       # The names it asks for before it uses them: `defined?(title)`,
-      # `local_assigns[:title]`, `local_assigns.key?(:title)`.
+      # `local_assigns[:title]`, `local_assigns.key?(:title)`; an instance
+      # variable with its `@`.
       # @return [Set<String>]
       attr_reader :asked
 
@@ -141,6 +142,7 @@ module Cybertrain
         when T::IVar then @variables << node.name
         when T::DefinedNode
           asked = node.defined_expr
+          @asked << "@#{asked.name}" if asked.is_a?(T::IVar)
           @asked << asked.name if asked.is_a?(T::LVar) || (asked.is_a?(T::Call) && asked.recv.nil?)
         when T::IndexNode then asked_of(node.index_target, node.index_expr)
         when T::Call

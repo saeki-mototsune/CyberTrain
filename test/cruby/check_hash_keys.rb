@@ -63,6 +63,12 @@ test "silent: the key it has, one it has not, both, and a Hash not known" do
   ["<%= @totals[:paid] %>", '<%= @totals["open"] %>', '<%= @totals["other"] %>', '<%= @totals[:paid] || @totals["paid"] %>',
    '<%= @totals[@article.title] %>', '<% @totals["paid"] = 1 %><%= @totals["paid"] %>',
    '<% h = { a: 1 } %><% h["a"] = 2 %><%= h["a"] %>', '<% h = { a: 1, **@totals } %><%= h["a"] %>',
+   '<% h = { a: 1 } %><% h["a"], x = 5, 6 %><%= h["a"] %>', '<% h = { a: 1 } %><% (x, h["a"]), y = [5, 6], 7 %><%= h["a"] %>',
+   '<% @totals["paid"], x = 5, 6 %><%= @totals["paid"] %>',
+   '<% h = { a: 1 } %><% for h["a"] in [1, 2] %><%= h["a"] %><% end %>',
+   '<% h = { a: 1 } %><% g = h %><% g["a"] = 2 %><%= h["a"] %>',
+   '<% h = { a: 1 } %><% g = (f = h) %><% g["a"] = 2 %><%= h["a"] %>',
+   '<% g = @totals %><% g["paid"] = 2 %><%= @totals["paid"] %>',
    '<% [{ "a" => 1 }].each do |h| %><%= h["a"] %><% end %><% h = { a: 1 } %>',
    '<%= params["id"] %><%= flash["notice"] %>'].each do |tags|
     assert_equal [tags, []], [tags, page(tags, TOTALS).findings]
@@ -70,6 +76,13 @@ test "silent: the key it has, one it has not, both, and a Hash not known" do
   assert_equal [], page('<%= @totals["a"] %>', "@totals = params[:x] ? { a: 1 } : { \"a\" => 2 }").findings
   row = { ROW => "<%= options[\"size\"] %>\n" }
   assert_equal [], page('<%= render "row", options: { size: 1 } %><%= render "row", options: { "size" => 1 } %>', "@none = 1", row).findings
+end
+
+test "silent: a Hash that Ruby writes more keys in" do
+  ['@totals["paid"] = 5', '@totals["paid"] ||= 5', '@totals.store("paid", 5)', '@totals.merge!("paid" => 5)',
+   "fill(@totals)"].each do |line|
+    assert_equal [line, []], [line, page('<%= @totals["paid"] %>', "#{TOTALS}; #{line}").findings]
+  end
 end
 
 test "a count_by, whose keys are Strings, read by an Integer" do

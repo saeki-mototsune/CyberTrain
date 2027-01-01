@@ -561,6 +561,12 @@ test "a framework helper's name where the instance variable of it is set: a warn
   assert_silent with.call(flash, "#{notice}<%= @notice %>")
   assert_silent with.call("@tag = \"x\"", "<%= tag.p(@tag) %><%= tag.p \"a\" %>")
   assert_silent show(notice)
+  # An action that renders the page too leaves the name to the helper.
+  controller = "app/controllers/articles_controller.rb"
+  tags = { SHOW => ->(text) { "#{text}#{notice}\n" } }
+  assert_silent CheckApp.of("blog", tags.merge(controller => ["  def index\n", "  def index\n    #{flash}\n"]))
+  both = ->(text) { text.sub("  def show\n", "  def show\n    #{flash}\n").sub("  def index\n", "  def index\n    return render :show if params[:one]\n\n") }
+  assert_silent CheckApp.of("blog", tags.merge(controller => both))
 end
 
 test "an instance variable a template assigns is there for the layout" do
