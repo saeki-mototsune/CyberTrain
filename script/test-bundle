@@ -719,13 +719,19 @@ def binary_key(source, base: false)
   out.split(" ", 2)[1].to_s.strip
 end
 
-def spinel_compile(source, binary)
-  flags, status = Open3.capture2("spin", "flags", chdir: ROOT)
-  return false unless status.success?
+# What `spin flags` prints, asked once: the first call clones the packages
+# spin.lock pins, and several at once fail on each other's directories.
+def spin_flags
+  $spin_flags ||= begin
+    flags, status = Open3.capture2("spin", "flags", chdir: ROOT)
+    status.success? ? flags.split : []
+  end
+end
 
+def spinel_compile(source, binary)
   puts "test-bundle: compiling #{source}"
   level = $mysql ? [] : ["-O", "1"]
-  return false unless system("spinel", *flags.split, *level, source, "-o", binary, chdir: ROOT) && File.file?(File.join(ROOT, binary))
+  return false unless system("spinel", *spin_flags, *level, source, "-o", binary, chdir: ROOT) && File.file?(File.join(ROOT, binary))
   return true unless $mysql && links_sqlite?(File.join(ROOT, binary))
 
   puts "test-bundle: #{binary} links libsqlite3, which no MySQL program may; script/test-mysql names the test"
@@ -881,6 +887,12 @@ def run(args, fallback:)
   cache = cache.empty? ? nil : File.expand_path(cache)
   recheck = []
   bundle_only = []
+  # Before the threads below, which read it. Without the packages nothing
+  # compiles, under spin test either.
+  if spin_flags.empty?
+    puts "test-bundle: spin flags failed"
+    return 1
+  end
   built = {}
   jobs = programs.map do |group, pieces|
     program_name = [group, name].compact.join("-")
