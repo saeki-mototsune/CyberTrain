@@ -471,7 +471,9 @@ moderator = Current.user.try(:moderator?)
   `camelize`, `underscore`, `dasherize`, `demodulize`, `tableize`, `classify`,
   `inquiry`, `starts_with?`, `ends_with?`, `strip_heredoc`, `upcase_first` and
   `downcase_first`. The inflections are Rails' default English ones: a word
-  that the application adds with `inflect.irregular` is not known.
+  that the application adds with `inflect.irregular` is not known. What an
+  `inquiry` is asked (`role.inquiry.admin?`), gen writes out in
+  `gen/inquiry.rb`: commit it.
 - On a number: `kilobytes` to `petabytes`, `ordinalize`, and `to_fs` with
   `:delimited`, `:rounded`, `:currency`, `:percentage`, `:human` or
   `:human_size`, without the number helpers' options.

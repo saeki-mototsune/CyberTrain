@@ -1,21 +1,10 @@
-# Loaded by gen/app.rb, only for an application that calls `inquiry`: one class
-# with `method_missing` makes Spinel look for a missing method at every call of
-# the program, which took a third more time (docs/design.md D286).
+# Loaded by gen/inquiry.rb, which gen writes for an application that calls
+# `inquiry` and which has the questions it asks (docs/design.md D286).
 module Cybertrain
-  # A String that is asked by name: `"admin".inquiry.admin?` is true, and any
-  # other question but String's own is false.
+  # A String that is asked by name: `"admin".inquiry.admin?` is true. gen
+  # writes the questions, a method for each one the application asks.
   # @api public
   class StringInquirer < String
-    # @api private
-    def method_missing(name, *args)
-      word = name.to_s
-      return super unless word.end_with?("?")
-
-      self == word[0, word.size - 1].to_s
-    end
-
-    # @api private
-    def respond_to_missing?(name, include_all = false) = name.to_s.end_with?("?") || super
   end
 end
 

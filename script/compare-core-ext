@@ -12,7 +12,7 @@
 require "open3"
 require "rbconfig"
 
-LINE = /^require "cybertrain\/core_ext.*\n/
+LINE = /^require(?:_relative)? "(?:cybertrain\/core_ext|fixtures\/inquiry_app).*\n/
 # A program from standard input is read in the locale's encoding without the
 # comment. What the tests ask of the framework's clock, Active Support has under other names.
 LOADS = <<~RUBY
