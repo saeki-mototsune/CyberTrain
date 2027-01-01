@@ -1,5 +1,5 @@
 ---
-source_sha256: c7bb0359efb0c961ede6b0028444b3af75c555f4e56be7a6230777ad993df3b0
+source_sha256: 1a3486b4f8d4f96693294eab82a5b0c5314ac33581dea586ef562b9ed80d44c7
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -81,6 +81,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `query-request-sql` | 警告 | 请求中的值直接作为查询条件，会被当作 SQL 文本：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`，经局部变量或方法传递的也算，还有 `joins(params[:j])`，以及会抛出异常的 `where(params.list(:ids))`；当 `title` 是列时，`find_by(params.expect(:title))` 是错误 |
 | `association-keeps-rows` | 警告 | 在没有 `dependent:` 的 `has_many` 上调用 `delete_all`、`clear` 或 `delete`：它会把键设为 NULL，而该列不允许 NULL |
 | `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
+| `errors-each-pair` | 错误 | `errors.each` 的块接收属性和消息，而它得到的是一个错误；对象可能是别的东西时为警告 |
 | `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
 | `redirect-other-host` | 警告 | `redirect_to` 给出另一台主机的 URL，却没有 `allow_other_host: true`；既不是路径也不是 URL 的文本（`redirect_to "articles"`）是错误 |
 | `json-empty-only` | 警告 | `as_json(only: [])` 或 `to_json(only: [])`，它们会写出所有的列 |

@@ -605,8 +605,12 @@ class Account < Cybertrain::Model
     false
   end
 
-  def run_custom_validations(context)
-    validate_password__secure("password", @password, @password_confirmation, @password_challenge, password_digest_was.to_s)
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "password password"
+      validate_password__secure("password", @password, @password_confirmation, @password_challenge, password_digest_was.to_s)
+    else super
+    end
     nil
   end
 

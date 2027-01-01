@@ -238,14 +238,13 @@ module Cybertrain
 
       # `validate:` (Rails' inclusion validation): a kept value that is no
       # label, or nil unless allow_nil, adds "is not included in the
-      # list". Called from run_custom_validations.
-      def self.enum_validation_method(model, e)
-        record = Inflector.underscore(model)
+      # list". Called from run_own_rule__rule.
+      def self.enum_validation_method(e)
         src = +""
         src << "  def #{e.enum_attr}__enum_validate\n"
         src << "    included = #{enum_invalid_ivar(e)}.nil?\n"
         src << "    included = false if #{enum_ivar(e)}.nil? && included\n" unless e.enum_allow_nil
-        src << "    errors.add(:#{e.enum_attr}, I18n.error_message(\"#{record}\", :#{e.enum_attr}, :inclusion)) unless included\n"
+        src << "    errors.add(:#{e.enum_attr}, :inclusion, { value: read_attribute(:#{e.enum_attr}) }) unless included\n"
         src << "    nil\n"
         src << "  end\n"
         src << "\n"

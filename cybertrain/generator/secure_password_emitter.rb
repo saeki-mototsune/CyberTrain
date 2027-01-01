@@ -90,17 +90,10 @@ module Cybertrain
         src
       end
 
-      # The run_custom_validations statements.
-      def self.validation_lines(infos)
-        out = Array.new(0) { "" }
-        infos.each do |info|
-          next unless info.secure_validations
-
-          n = info.secure_name
-          out << "validate_password__secure(\"#{n}\", @#{n}, @#{n}_confirmation, @#{n}_challenge, " \
-                 "#{n}_digest_was.to_s)"
-        end
-        out
+      # The statement of its rules.
+      def self.validation_line(info)
+        n = info.secure_name
+        "validate_password__secure(\"#{n}\", @#{n}, @#{n}_confirmation, @#{n}_challenge, #{n}_digest_was.to_s)"
       end
 
       # `defined` names the instance methods the model file has: its own

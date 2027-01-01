@@ -1,0 +1,10 @@
+ok   the order: that of the lines, of the rules in a line, and of the attributes in a rule
+ok   a validation that gen did not read
+ok   one error
+ok   each, and what goes over it
+ok   messages, and the same as JSON
+ok   added?, of_kind? and where
+ok   delete, import, merge! and copy!
+ok   add gives the error, and raises with strict: true
+ok   in a template
+9 tests, 68 assertions, 0 failures

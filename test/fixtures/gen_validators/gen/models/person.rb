@@ -703,16 +703,25 @@ class Person < Cybertrain::Model
     false
   end
 
-  def run_custom_validations(context)
-    GoodnessValidator.new({ fields: [:first_name, :last_name] }).validate(self)
-    EmailValidator.new({ attributes: [:email] }).validate(self)
-    EmailValidator.new({ attributes: [:nickname], allow_nil: true, message: "is no address" }).validate(self) if context == :contact
-    WordCountValidator.new({ attributes: [:last_name], allow_blank: true, in: 1..2 }).validate(self)
-    if self.check_related?
-      add_associated_error(:notes) if self.notes.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
-    end
-    if self.check_related?
-      add_associated_error(:mentor) if !self.mentor.nil? && !self.mentor.valid?(associated_context__rule(context))
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "with GoodnessValidator"
+      GoodnessValidator.new({ fields: [:first_name, :last_name] }).validate(self)
+    when "rule email email"
+      EmailValidator.new({ attributes: [:email] }).validate(self)
+    when "rule email nickname"
+      EmailValidator.new({ attributes: [:nickname], allow_nil: true, message: "is no address" }).validate(self) if context == :contact
+    when "rule word_count last_name"
+      WordCountValidator.new({ attributes: [:last_name], allow_blank: true, in: 1..2 }).validate(self)
+    when "associated notes"
+      if self.check_related?
+        add_associated_error(:notes) if self.notes.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
+      end
+    when "associated mentor"
+      if self.check_related?
+        add_associated_error(:mentor) if !self.mentor.nil? && !self.mentor.valid?(associated_context__rule(context))
+      end
+    else super
     end
     nil
   end

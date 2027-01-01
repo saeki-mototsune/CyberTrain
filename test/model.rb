@@ -581,11 +581,11 @@ test "Errors collects messages per attribute in insertion order" do
   assert_equal ["can't be blank", "is too short (minimum is 3 characters)"], errors[:title]
   assert_equal [], errors[:body]
   # Rails' humanize drops a trailing _id (phase 4b).
-  assert_equal ["Title can't be blank", "Title is too short (minimum is 3 characters)", "Post is invalid"],
+  assert_equal ["Title can't be blank", "Post is invalid", "Title is too short (minimum is 3 characters)"],
                errors.full_messages
   seen = []
-  errors.each { |attr, message| seen << "#{attr}: #{message}" }
-  assert_equal ["title: can't be blank", "title: is too short (minimum is 3 characters)", "post_id: is invalid"], seen
+  errors.each { |error| seen << "#{error.attribute}: #{error.message}" }
+  assert_equal ["title: can't be blank", "post_id: is invalid", "title: is too short (minimum is 3 characters)"], seen
   errors.clear
   assert errors.empty?
   assert_equal 0, errors.count

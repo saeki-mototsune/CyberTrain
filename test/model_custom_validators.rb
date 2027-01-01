@@ -62,13 +62,13 @@ test "a validates key calls its EachValidator after the built-in rules of the li
   assert_equal ["Email can't be blank", "Email is not an email"], person_messages(p)
 end
 
-test "a validator class runs after the built-in rules and blocks, also when its line stands above them" do
+test "a validator class runs in the place of its line among the built-in rules and blocks" do
   p = good_person
   p.first_name = "ann"
   p.last_name = "Evil"
   p.email = ""
-  assert_equal ["Email can't be blank", "Email is not an email", "First name must start with upper case",
-                "This person is evil"], person_messages(p)
+  assert_equal ["This person is evil", "Email can't be blank", "Email is not an email",
+                "First name must start with upper case"], person_messages(p)
 end
 
 test "the EachValidator gets message:, allow_nil: and on: from its line" do

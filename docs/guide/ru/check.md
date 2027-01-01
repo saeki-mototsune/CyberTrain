@@ -1,5 +1,5 @@
 ---
-source_sha256: c7bb0359efb0c961ede6b0028444b3af75c555f4e56be7a6230777ad993df3b0
+source_sha256: 1a3486b4f8d4f96693294eab82a5b0c5314ac33581dea586ef562b9ed80d44c7
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -81,6 +81,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `query-request-sql` | предупреждение | значение из запроса как условие запроса к базе, то есть текст SQL: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, в том числе через локальную переменную или метод, `joins(params[:j])`, а также `where(params.list(:ids))`, который вызывает ошибку; `find_by(params.expect(:title))` — ошибка, если `title` — столбец |
 | `association-keeps-rows` | предупреждение | `delete_all`, `clear` или `delete` у `has_many` без `dependent:`: ключ ставится в NULL, а столбец не допускает NULL |
 | `request-format-symbol` | предупреждение | `request.format`, то есть объект, использован как Symbol или имя через локальную переменную или внутри String: `"export.#{request.format}"` |
+| `errors-each-pair` | ошибка | блок `errors.each`, который принимает атрибут и сообщение: ему передаётся одна ошибка; предупреждение там, где объект может быть чем-то другим |
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |
 | `json-empty-only` | предупреждение | `as_json(only: [])` или `to_json(only: [])`: они выводят все столбцы |

@@ -1279,8 +1279,12 @@ class Event < Cybertrain::Model
     false
   end
 
-  def run_custom_validations(context)
-    self.doors_open_in_time
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "doors_open_in_time"
+      self.doors_open_in_time
+    else super
+    end
     nil
   end
 

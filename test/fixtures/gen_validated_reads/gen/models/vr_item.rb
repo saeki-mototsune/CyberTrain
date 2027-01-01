@@ -770,8 +770,12 @@ class VrItem < ApplicationRecord
     false
   end
 
-  def run_custom_validations(context)
-    VrBigValidator.new({ attributes: [:note, :shout] }).validate(self) if context == :big
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "with VrBigValidator"
+      VrBigValidator.new({ attributes: [:note, :shout] }).validate(self) if context == :big
+    else super
+    end
     nil
   end
 

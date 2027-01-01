@@ -48,7 +48,7 @@ what to write instead.
 | `find_each`, `find_in_batches` | without a block an Enumerator | without a block `ArgumentError`; `in_batches` takes none too | models guide, "Conditions and finders"; D263; [example](#batches) | test/relation_rails_writes.rb |
 | `upsert(row, ...)`, `insert_all` | answer an `ActiveRecord::Result` | `upsert` answers the number of rows written; the bulk writes and `insert` answer an Array of Hashes | models guide, "Bulk writes"; D263; [example](#upsert) | test/relation_rails_writes.rb, test/bulk_writes.rb |
 | A block or lambda in a model's declaration (`before_save { ... }`, `if: -> { ... }`) that reads a local variable around it | a closure | refused by gen, which makes a method of the block; `self` is the record, as in Rails | models guide, "The model's file"; D262, D267; [example](#callback-blocks) | test/gen_model_lift.rb |
-| Validations and their order | every rule in the order of the lines | the built-in rules first, then `validate` methods and validators of your own | models guide, "Custom validators"; D267; [example](#validation-order) | test/model_custom_validators.rb |
+| The text of an error, `errors[:title]` | made when it is read, in the locale of that moment | made when the error is added | models guide, "Validations"; D294; [example](#the-language-of-an-error) | test/errors.rb |
 | A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
 | `Time.use_zone(zone) { ... }`, `Time.zone = zone` | another zone for the block, or for the request | neither exists: `Time.zone` is one zone for every request, set by `c.time_zone`. Pass a user's own zone where it is used, with `zone:` or `in_time_zone` | models guide, "A zone for each record"; D81; [example](#a-zone-for-each-user) | test/zoned_time.rb, test/clock.rb |
 | `ActionController::API` | no session unless the application adds it | the session, the cookies and the views are there; no CSRF check, as in Rails, so a controller that signs people in by the session declares `protect_from_forgery` | configuration guide; D127, D265; [example](#api-controllers) | test/controller_declarations_rails.rb |
@@ -432,16 +432,13 @@ before_save { self.title = title.to_s.strip }
 before_save { self.note = note.to_s.strip }
 ```
 
-### Validation order
+### The language of an error
 
 ```ruby
-# Rails: "is reserved" comes first
-validate :not_reserved
-validates :title, presence: true
-
-# CyberTrain: "can't be blank" comes first. Compare the errors as a set, or read
-# those of one attribute
-order.errors[:title]
+order.valid?
+I18n.with_locale(:fr) { order.errors[:title] }
+# Rails: "doit être rempli(e)"
+# CyberTrain: "can't be blank". Validate inside the block instead
 ```
 
 ### Closures in a controller

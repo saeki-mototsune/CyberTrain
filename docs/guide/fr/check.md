@@ -1,5 +1,5 @@
 ---
-source_sha256: c7bb0359efb0c961ede6b0028444b3af75c555f4e56be7a6230777ad993df3b0
+source_sha256: 1a3486b4f8d4f96693294eab82a5b0c5314ac33581dea586ef562b9ed80d44c7
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -81,6 +81,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `query-request-sql` | avertissement | une valeur de la requête comme condition d’une requête SQL, qui est alors du texte SQL&nbsp;: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, aussi par une variable locale ou une méthode, `joins(params[:j])`, et `where(params.list(:ids))`, qui lève une erreur&nbsp;; une erreur pour `find_by(params.expect(:title))` si `title` est une colonne |
 | `association-keeps-rows` | avertissement | `delete_all`, `clear` ou `delete` sur un `has_many` sans `dependent:`, qui met la clé à NULL, là où la colonne n’accepte pas NULL |
 | `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
+| `errors-each-pair` | erreur | un bloc de `errors.each` qui prend l’attribut et le message&nbsp;: il reçoit une seule erreur&nbsp;; un avertissement là où l’objet peut être autre chose |
 | `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
 | `redirect-other-host` | avertissement | `redirect_to` avec l’URL d’un autre hôte et sans `allow_other_host: true`&nbsp;; une erreur pour un texte qui n’est ni un chemin ni une URL, `redirect_to "articles"` |
 | `json-empty-only` | avertissement | `as_json(only: [])` ou `to_json(only: [])`, qui écrit toutes les colonnes |

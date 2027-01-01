@@ -1492,8 +1492,8 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` takes the names of methods, private ones too, or a block, and its
-lines run after the `validates` rules, in order. `if:` and `unless:` take a
+`validate` takes the names of methods, private ones too, or a block. Every
+validation runs where its line stands, `validates` and `validate` alike. `if:` and `unless:` take a
 Symbol, a lambda or an Array of both. A Symbol names a method of the model, a
 column, an association or a predicate: `published?` of a boolean column, or
 `title?` of another, true when the title is not blank. A boolean column has its
@@ -1503,9 +1503,21 @@ a lambda. gen refuses a name that nothing answers.
 `errors.add` takes the message, or a key of the dictionary:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` says that it is
 invalid, and `errors.add(:title, message: "is odd")` is a message of its own.
-`%{value}` in a `message:` is the attribute's value. Of Rails' other methods `errors.details`,
-`messages`, `added?`, `of_kind?`, `where`, `include?`, `delete`, `size`,
-`full_messages_for` and `to_hash` are not there.
+`%{value}` in a `message:` is the attribute's value.
+
+`errors.each` gives one error at a time, with its `attribute`, `type`, `options`,
+`message` and `full_message`. Rails' other methods are there too: `details`,
+`messages`, `where`, `added?`, `of_kind?`, `delete`, `full_messages_for`,
+`import`, `merge!` and the rest:
+
+```ruby
+article.errors.each { |error| puts "#{error.attribute}: #{error.message}" }
+article.errors.added?(:title, :too_short, count: 8)
+article.errors.details   # => { title: [{ error: :too_short, count: 8 }] }
+```
+
+A message keeps the language it was added in; Rails reads it again in the
+language of the moment.
 
 ### Custom validators
 
@@ -1551,14 +1563,9 @@ on `validate` lines, and `allow_nil:`, `allow_blank:` and `strict:` reach
 the validator's options.
 
 `validates_each` takes `allow_nil:`, `allow_blank:`, `on:`, `if:` and
-`unless:` and runs where it is declared, among the `validates` rules.
+`unless:`.
 `validates_associated` adds "is invalid" to the association when one of
 its records (every record of a `has_many`) is invalid.
-
-The order differs from Rails, which runs every validation in declaration
-order: here the `validates` rules and `validates_each` blocks run first,
-then the `validate` methods, `validates_with` classes, validator keys and
-`validates_associated` checks, each group in declaration order.
 
 ## Form objects
 

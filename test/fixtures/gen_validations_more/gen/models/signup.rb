@@ -780,8 +780,12 @@ class Signup < Cybertrain::Model
     false
   end
 
-  def run_custom_validations(context)
-    self.check_account if (context == :account_setup || context == :update)
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "check_account"
+      self.check_account if (context == :account_setup || context == :update)
+    else super
+    end
     nil
   end
 

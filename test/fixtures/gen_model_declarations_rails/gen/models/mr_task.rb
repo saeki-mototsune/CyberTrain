@@ -1221,13 +1221,17 @@ class MrTask < ApplicationRecord
     false
   end
 
-  def run_custom_validations(context)
-    kind__enum_validate
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "enum kind"
+      kind__enum_validate
+    else super
+    end
     nil
   end
   def kind__enum_validate
     included = @kind__invalid.nil?
-    errors.add(:kind, I18n.error_message("mr_task", :kind, :inclusion)) unless included
+    errors.add(:kind, :inclusion, { value: read_attribute(:kind) }) unless included
     nil
   end
 

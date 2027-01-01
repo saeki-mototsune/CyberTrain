@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 80a6c2bd0f98efd12d123c637abe5422f7cd340ed00fbda112ea87a7a91a1daa
+source_sha256: 106e01fb3354826ed5af0df8129bc056820282b458c0b27691383e5b9daa1b61
 ---
 # 从 Rails 迁移
 
@@ -286,7 +286,7 @@ end
 <!-- list: points -->
 - 路由：把 `config/routes.rb` 和 `config/routes/` 原样复制过来。gen 画出与 Rails 相同的路径、辅助方法和次序，并指出它不接受的行：`mount`、Rack 应用、Devise 的调用、读取周围变量的 lambda（[路由](requests.md#routing)）。约束的类还要在 `config/app.rb` 中 require。
 - 控制器：类的声明行、`def new` 和回调都保持不变，包括它们的块、lambda 和条件；块不能读取周围的局部变量（[回调](requests.md#callbacks)）。concern 放在 `app/controllers/concerns` 中，在构建时展开（[Concern](requests.md#concerns-and-helper_method)）。
-- 模型：`ApplicationRecord`、校验、作用域、枚举、回调、属性和 concern 都保持原样；对少数不接受的形式，gen 会指出所在的行（[模型文件](models.md#the-models-file)）。其中有 `default_scope`，以及使用自定义类型的 `attribute`。关联连同其作用域和选项也保持原样，包括 `has_and_belongs_to_many`（[与 Rails 的不同](associations.md#differences-from-rails)）。自己的校验器放在 `app/validators`，在内置规则之后运行。针对关联或方法的规则与 Rails 一样读取它；针对没有任何东西回应的名字的规则会让 gen 停下。`where`、`order`、`merge`、查找方法和分批方法保持原来的写法，只有少数形式例外（[会抛出异常的写法](models.md#forms-that-raise)）。`pluck`、`sum`、`maximum`、`group` 和 `having` 也是如此（[聚合](models.md#aggregates)），还有 `map`、`group_by` 等列表的方法（[把记录当作列表](models.md#the-records-as-a-list)）。relation 不保存记录，所以要读两次的 `to_a` 请存入变量；`page` 会收窄它的 relation，请最后调用。`has_secure_password` 和 `generates_token_for` 保持原样（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
+- 模型：`ApplicationRecord`、校验、作用域、枚举、回调、属性和 concern 都保持原样；对少数不接受的形式，gen 会指出所在的行（[模型文件](models.md#the-models-file)）。其中有 `default_scope`，以及使用自定义类型的 `attribute`。关联连同其作用域和选项也保持原样，包括 `has_and_belongs_to_many`（[与 Rails 的不同](associations.md#differences-from-rails)）。自己的校验器放在 `app/validators`。针对关联或方法的规则与 Rails 一样读取它；针对没有任何东西回应的名字的规则会让 gen 停下。`where`、`order`、`merge`、查找方法和分批方法保持原来的写法，只有少数形式例外（[会抛出异常的写法](models.md#forms-that-raise)）。`pluck`、`sum`、`maximum`、`group` 和 `having` 也是如此（[聚合](models.md#aggregates)），还有 `map`、`group_by` 等列表的方法（[把记录当作列表](models.md#the-records-as-a-list)）。relation 不保存记录，所以要读两次的 `to_a` 请存入变量；`page` 会收窄它的 relation，请最后调用。`has_secure_password` 和 `generates_token_for` 保持原样（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 - 异常：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` 等保持原样（[异常](models.md#exceptions)）。对在这里不会被抛出的异常，gen 会指出所在的行。
 - 表单对象：带有 `include ActiveModel::Model` 的类在 `app/forms` 或 `app/models` 中保持原样；放在别处的请移到那里（[表单对象](models.md#form-objects)）。
 - 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如 uuid 列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。

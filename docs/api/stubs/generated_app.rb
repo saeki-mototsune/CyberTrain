@@ -555,8 +555,9 @@ class Article < Cybertrain::Model
   # The model file's `if:` / `unless:` names and `validate` lines are
   # generated too, as `validation_condition?(name)` (a `case` calling the
   # named method, raising ArgumentError for a name the file does not
-  # declare; every model has one) and `run_custom_validations(context)` (each
-  # `validate` method in order, under its `on:` / `if:` / `unless:`). A
+  # declare; every model has one) and `run_own_rule__rule(owner, key, context)`
+  # (the `validate` methods and validators, under their `on:` / `if:` /
+  # `unless:`, called where their line stands). A
   # lambda or a block there is a method that the generator makes of it, and
   # a name that the model does not have stops the generator.
   # @example

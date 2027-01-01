@@ -1,15 +1,9 @@
 require "cybertrain/cast"
 require "cybertrain/decimal_units"
+require "cybertrain/errors"
 require "cybertrain/i18n"
 
 module Cybertrain
-  # Raised by a rule declared with `strict: true` instead of adding its
-  # message to the record's errors; the message is the full message
-  # (`"Name can't be blank"`), as Rails' ActiveModel::StrictValidationFailed.
-  # @api public
-  class StrictValidationFailed < StandardError
-  end
-
   # The base of an app's own record validator, Rails' ActiveModel::Validator
   # (the name Cybertrain::Validator is taken by the rules below):
   #
@@ -25,7 +19,7 @@ module Cybertrain
   #
   # gen reads the `validates_with` line and writes
   # `GoodnessValidator.new({ fields: [:first_name] }).validate(self)` into the
-  # model's run_custom_validations: Spinel cannot find a class by name at run
+  # model's run_own_rule__rule: Spinel cannot find a class by name at run
   # time. The options are copied as written, so they must be literals.
   # @api public
   class RecordValidator
@@ -106,8 +100,10 @@ module Cybertrain
   #
   # kind is :presence, :absence, :length, :inclusion, :exclusion, :format,
   # :numericality, :comparison, :confirmation, :acceptance, :uniqueness,
-  # :foreign_key or :association (what an association's line validates,
-  # Model#validate_association__assoc). Unset options keep a
+  # :foreign_key, :association (what an association's line validates,
+  # Model#validate_association__assoc) or :own (the place of a rule of the
+  # application's among these, run by what gen wrote for its own_key__rule:
+  # Validated#run_own_rule__rule). Unset options keep a
   # sentinel or nil: minimum / maximum / exact_length are -1, the Regexps and the
   # numericality limits nil (each read is guarded), message "" (the Rails
   # default then), scope_attr nil, the methods of if: and unless: and the
@@ -134,14 +130,19 @@ module Cybertrain
       numericality: [:only_integer, :greater_than, :greater_than_or_equal_to, :equal_to, :less_than,
                      :less_than_or_equal_to, :other_than]
     }.freeze
+    # The rules whose error has the value among its options.
+    SHOWS_VALUE = [:acceptance, :inclusion, :exclusion, :format, :numericality, :comparison, :uniqueness].freeze
     # length's own messages.
     LENGTH_MESSAGES = [:too_short, :too_long, :wrong_length].freeze
 
     attr_reader :attr, :kind
+    # @api private
+    attr_reader :own_key__rule
 
-    def initialize(attr, kind)
+    def initialize(attr, kind, own_key = "")
       @attr = attr
       @kind = kind
+      @own_key__rule = own_key
       @minimum = -1
       @maximum = -1
       @exact_length = -1
@@ -209,8 +210,10 @@ module Cybertrain
 
     # The Validators of one `validates` call: `args` are its attribute
     # Symbols then its options Hash (Ruby passes the keywords as a trailing
-    # Hash). One Validator per attribute and rule, in the order written;
-    # every option is checked before any is made, so a bad line raises
+    # Hash). One Validator per rule and attribute, every attribute of the
+    # first rule before the second, as in Rails, and one for each key in
+    # `custom` (a validator of the application's: its :own place); every
+    # option is checked before any is made, so a bad line raises
     # ArgumentError and declares nothing.
     def self.build_all(args, custom = Array.new(0) { :base })
       attrs = Array.new(0) { :base }
@@ -240,10 +243,14 @@ module Cybertrain
         raise ArgumentError, "validates: give at least one rule (#{names})"
       end
       out = Array.new(0) { Validator.new(:base, :presence) }
-      attrs.each do |attr|
-        options.each do |key, value|
-          next unless RULES.include?(key)
+      options.each do |key, value|
+        if custom.include?(key)
+          out << Validator.new(:base, :own, "rule #{key} #{attrs.join(",")}") unless value == false || value.nil?
+          next
+        end
+        next unless RULES.include?(key)
 
+        attrs.each do |attr|
           v = Validator.new(attr, key)
           v.apply_common(options)
           kept = v.apply_rule(value)
@@ -1168,18 +1175,32 @@ module Cybertrain
       value = record.validated_value__rule(@attr)
       value = given_number(record, value) if @kind == :numericality
       given = @messages.key?(:message) ? @messages[:message] : @messages[type]
+      detail = error_options(options, value)
+      said = type
       case given
       when String
         text = I18n.error_text(errors.model_key, target, given, options, Cast.str(value))
-        return add_text(record, target, text)
+        return add_text(record, target, type, detail, text)
       when Symbol
         if Validator.lifted_name?(given)
           data = message_data(errors.model_key, target, options, value)
-          return add_text(record, target, record.validation_message__rule(given, data))
+          return add_text(record, target, type, detail, record.validation_message__rule(given, data))
         end
-        type = given
+        said = given
       end
-      add_text(record, target, I18n.error_message(errors.model_key, target, type, options, Cast.str(value)))
+      add_text(record, target, type, detail,
+               I18n.error_message(errors.model_key, target, said, options, Cast.str(value)))
+    end
+
+    # The options of the error, as Rails' validator of the rule gives them to
+    # errors.add: the limit and, where the rule looks at the value itself, the
+    # value.
+    def error_options(options, value)
+      out = Errors::NO_OPTIONS.dup
+      options.each { |key, given| out[key] = given unless key == :count_text || key == :limit }
+      out[:value] = value if SHOWS_VALUE.include?(@kind)
+      out[:count] = options[:limit] if options.key?(:limit)
+      out
     end
 
     # What Rails gives a message: lambda beside the record.
@@ -1192,13 +1213,13 @@ module Cybertrain
       data
     end
 
-    # Adds text to the errors of target, or raises StrictValidationFailed
+    # Adds an error with that text to target, or raises StrictValidationFailed
     # with its full message for a strict: rule.
-    def add_text(record, target, text)
+    def add_text(record, target, type, options, text)
       errors = record.errors
       raise StrictValidationFailed, I18n.full_message(errors.model_key, target, text) if @strict
 
-      errors.add(target, text)
+      errors.add_made__errors(target, type, options, text)
       nil
     end
 
@@ -1238,10 +1259,13 @@ module Cybertrain
         other = record.validation_value__rule(@compare_attrs[check]) if @compare_attrs.key?(check)
         order = Validator.compare(value, other)
         if order.nil?
-          add_text(record, @attr, "comparison of #{Validator.type_name(value)} with #{Validator.type_name(other)} failed")
+          text = "comparison of #{Validator.type_name(value)} with #{Validator.type_name(other)} failed"
+          add_text(record, @attr, text, Errors::NO_OPTIONS, text)
           next
         end
-        add_message(record, check, { count_text: Cast.str(other) }) if Validator.comparison_failed?(check, order)
+        next unless Validator.comparison_failed?(check, order)
+
+        add_message(record, check, { count_text: Cast.str(other), limit: other })
       end
       nil
     end
@@ -1466,7 +1490,9 @@ module Cybertrain
       when Float then number = Cast.round_digits(number, scale) if scale >= 0 && number.finite?
       end
       NUMBER_LIMITS.each do |check|
-        add_message(record, check, { count_text: @limit_texts[check] }) if past_limit?(check, number)
+        next unless past_limit?(check, number)
+
+        add_message(record, check, { count_text: @limit_texts[check], limit: @compare_values[check] })
       end
       check_parity_and_range(record, number)
     end
@@ -1484,7 +1510,7 @@ module Cybertrain
     def check_parity_and_range(record, value)
       refused_parities(value).each { |name| add_message(record, name) }
       if @ranges.key?(:in) && !Validator.in_range?(@ranges[:in], Validator.number_from(value))
-        add_message(record, :in, { count_text: Validator.range_text(@ranges[:in]) })
+        add_message(record, :in, { count_text: Validator.range_text(@ranges[:in]), limit: @ranges[:in] })
       end
       nil
     end
