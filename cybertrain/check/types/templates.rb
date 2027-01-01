@@ -440,7 +440,9 @@ module Cybertrain
           return Types.array(Types.array(items)) if name == "each_slice"
           return Types.array(mapped(node, key)) if %w[map collect].include?(name)
 
-          { "join" => :string, "group_by" => :hash }.key?(name) ? plain(name == "join" ? :string : :hash) : UNKNOWN
+          return plain(:string) if name == "join"
+
+          %w[group_by index_by to_h tally].include?(name) ? plain(:hash) : UNKNOWN
         end
 
         def mapped(node, key)

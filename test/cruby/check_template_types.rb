@@ -157,6 +157,14 @@ test "a local and an instance variable of one name are two" do
   assert_silent ['<% article = "x" %><%= article.upcase %><%= @article.body %>']
 end
 
+test "the Hashes that an Array's methods give" do
+  %w[index_by(&:title) group_by(&:title) tally map{|a|[a.id,a]}.to_h].each do |made|
+    line = "<%= @articles.#{made}.upcase %>"
+    assert_equal ["#{VIEW}:1 error template-unknown-method: a Hash has no method \"upcase\" in a template"], page([line]).findings
+    assert_silent ["<%= @articles.#{made}.size %>"]
+  end
+end
+
 test "a disable comment, and a partial nothing renders: a warning" do
   assert_silent ["<%# cybertrain:disable template-unknown-method -- a test %>\n<%= @article.titel %>"]
   unused = "app/views/pages/_unused.html.erb"
