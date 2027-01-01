@@ -344,6 +344,95 @@ module Cybertrain
       buf
     end
 
+    # The attributes a helper writes itself with the caller's over them, as
+    # Rails' helpers do by Hash#update: one that attrs names too has the
+    # value from there, in its own place, and nil there drops it. Names in
+    # skip are not read from attrs at all.
+    # @param own [Hash{String => Object}]
+    # @param attrs [Hash{String => Object}] the names as text
+    # @param skip [Array<String>]
+    # @api private
+    def self.tag_attributes_over(own, attrs, skip)
+      buf = +""
+      own.each_key do |key|
+        attr_name = key_text(key)
+        over = attrs.key?(attr_name) && !skip.include?(attr_name)
+        buf << known_attribute_html(attr_name, over ? attrs[attr_name] : own[attr_name])
+      end
+      attrs.each_key do |key|
+        attr_name = key_text(key)
+        buf << attribute_html(attr_name, attrs[key]) unless own.key?(attr_name) || skip.include?(attr_name)
+      end
+      buf
+    end
+
+    # attrs for Rails' `escape: false`: their text is HTML already, but for
+    # the quotes around it. As in Rails, a list in `aria:` and the JSON of
+    # `data:` are escaped all the same.
+    # @return [Hash{String => Object}]
+    # @api private
+    def self.unescaped(attrs)
+      out = Cast.empty_hash
+      attrs.each_key do |key|
+        attr_name = key_text(key)
+        value = attrs[key]
+        case value
+        when Hash
+          if attr_name == "class" then out[attr_name] = raw_items([value], true)
+          elsif attr_name == "data" || attr_name == "aria" then out[attr_name] = raw_texts(value)
+          else out[attr_name] = value
+          end
+        when Array then out[attr_name] = raw_items(value, attr_name == "class")
+        when Regexp then out[attr_name] = SafeString.of(value.source)
+        else out[attr_name] = raw_value(value)
+        end
+      end
+      out
+    end
+
+    # @api private
+    def self.raw_texts(hash)
+      out = Cast.empty_hash
+      hash.each_key do |key|
+        value = hash[key]
+        case value
+        when String, Symbol then out[key_text(key)] = raw_value(value)
+        else out[key_text(key)] = value
+        end
+      end
+      out
+    end
+
+    # @api private
+    def self.raw_items(items, words)
+      out = [nil, SafeString::EMPTY, 0]
+      out.clear
+      items.each do |item|
+        case item
+        when Array then raw_items(item, words).each { |inner| out << inner }
+        when Hash
+          if words
+            item.each_key do |key|
+              on = item[key]
+              out << SafeString.of(key_text(key)) unless on.nil? || on == false
+            end
+          else
+            out << SafeString.of(ValueText.inspected(item))
+          end
+        else out << raw_value(item)
+        end
+      end
+      out
+    end
+
+    # @api private
+    def self.raw_value(value)
+      case value
+      when nil, true, false, SafeString then value
+      else SafeString.of(Key.string_of(value))
+      end
+    end
+
     # What one entry of tag_attributes writes: ` name="value"`, several for
     # the Hash of `data:` and `aria:`, "" for none.
     # @api private
@@ -365,6 +454,7 @@ module Cybertrain
       case value
       # Most values: one interpolation.
       when String then return " #{attr_name}=\"#{escape(value.to_s)}\""
+      when Regexp then return " #{attr_name}=\"#{escape(value.source)}\""
       when Array
         return " class=\"#{class_value(value)}\"" if attr_name == "class"
       when Hash
@@ -427,7 +517,6 @@ module Cybertrain
       case value
       when SafeString then escape_quotes(value.to_s)
       when String then escape(value.to_s)
-      when Regexp then escape(value.source)
       when Array then list_of(value).join(" ")
       when Hash then escape(ValueText.inspected(value))
       else escape(Key.string_of(value))
@@ -483,18 +572,74 @@ module Cybertrain
     def self.data_value(value)
       case value
       when SafeString, String, Symbol, Integer, true, false then attribute_value(value)
-      when Float then value.finite? ? "#{value}" : "null"
+      when Float then json_float(value)
       # A BigDecimal, which Rails does not write as JSON.
       when Numeric then attribute_value(value)
-      else json_value(data_json__view(value))
+      else json_value(json_of(data_plain__view(value)))
       end
     end
 
-    # The value of `data:` as JSON. cybertrain/render_json.rb puts its own in
-    # this one's place, which knows records, times and the like; this is for
-    # a program without models.
+    # A value of `data:` as what JSON has: Hashes, lists, text, numbers.
+    # cybertrain/render_json.rb puts its own in this one's place, which knows
+    # records, times and the like; this is for a program without models.
     # @api private
-    def self.data_json__view(value) = JSON.generate(value)
+    def self.data_plain__view(value) = value
+
+    # JSON as Active Support writes it. Not JSON.generate, which writes the
+    # text of a Float in another way on each runtime.
+    # @api private
+    def self.json_of(value)
+      case value
+      when nil then "null"
+      when true then "true"
+      when false then "false"
+      when Integer then "#{value}"
+      when Float then json_float(value)
+      when Hash
+        parts = Array.new(0) { "" }
+        value.each_key { |key| parts << "#{json_string(key_text(key))}:#{json_of(value[key])}" }
+        "{#{parts.join(",")}}"
+      when Array
+        parts = Array.new(0) { "" }
+        value.each { |item| parts << json_of(item) }
+        "[#{parts.join(",")}]"
+      else json_string(Key.string_of(value))
+      end
+    end
+
+    # @api private
+    def self.json_string(text)
+      list = Array.new(0) { "" }
+      list << text
+      json = JSON.generate(list)
+      json[1, json.length - 2].to_s
+    end
+
+    # 1e-7 as 0.0000001 and 1e20 as 1e+20, from the digits of Float#to_s: a
+    # fraction with up to nine zeros after the point, or six places, and a
+    # whole number below 1e15 are written out. null for what is no number.
+    # @api private
+    def self.json_float(value)
+      return "null" unless value.finite?
+      return "#{value}" if value == 0.0
+
+      d = NumberHelper.parse_number(value, "data")
+      digits = d.digits
+      n = digits.size
+      point = d.point
+      sign = d.negative ? "-" : ""
+      power = point - 1
+      size = power.abs
+      return "#{sign}#{digits}#{"0" * (point - n)}.0" if point >= n && size < 15
+
+      if point < n && (n - point < 7 || size < 10)
+        return "#{sign}0.#{"0" * -point}#{digits}" if point <= 0
+
+        return "#{sign}#{digits[0, point]}.#{digits[point, n - point]}"
+      end
+      rest = n > 1 ? ".#{digits[1, n - 1]}" : ""
+      "#{sign}#{digits[0, 1]}#{rest}e#{power < 0 ? "-" : "+"}#{size}"
+    end
 
     # JSON between an attribute's quotes: `&`, `<` and `>` as JSON's own
     # escapes, as Active Support writes them, so that the text is safe in a

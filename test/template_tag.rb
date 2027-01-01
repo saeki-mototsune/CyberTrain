@@ -91,6 +91,21 @@ test "content_tag" do
                tag_runtime_error("<%= content_tag :p, \"x\", { class: \"n\" }, id: \"i\" %>")
 end
 
+test "escape: is an option of tag, as a Symbol alone" do
+  env = tag_env
+  env["given"] = { "escape" => false, "title" => "<" }
+  env["own"] = { escape: false, title: "<" }
+  env["word"] = "escape"
+  refused = "items/tag:1: the option escape must not come from text: write 'escape: value', with a Symbol"
+  ["**given", "**{ word => false }", "\"\#{word}\": false", "**(true ? { \"\#{word}\": false } : {})"].each do |options|
+    ["<%= tag.p(name, #{options}) %>", "<% t = tag %><%= t.p(name, #{options}) %>"].each do |src|
+      msg = assert_raises("Cybertrain::Template::RuntimeError") { render_tag(src, env) }
+      assert_equal refused, msg
+    end
+  end
+  assert_equal "<p title=\"<\"><Ann></p>", render_tag("<%= tag.p(name, **own) %>", env)
+end
+
 test "safe_join, class_names, dom_id" do
   env = tag_env
   assert_equal "<b>a</b> &lt;", render_tag("<%= safe_join([tag.b(\"a\"), \"<\"], \" \") %>", env)

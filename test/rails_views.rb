@@ -110,8 +110,13 @@ test "two pages are compared without what has no meaning in HTML" do
   assert_equal "<input a=\"1\" type=\"text\"><br><path d=\"m\" />",
                RailsViews.normalized("<input type=\"text\" a=\"1\" /><br /><path d=\"m\" />")
   # One written twice, a value, a space and a text stay as they are.
-  assert_equal "<p a=\"1\" a=\"2\"\n  b=\"x  y\">é</p>\n", RailsViews.normalized("<p b=\"x  y\" a=\"2\"\n  a=\"1\">é</p>\n")
+  assert_equal "<p a=\"2\" a=\"1\"\n  b=\"x  y\">é</p>\n", RailsViews.normalized("<p b=\"x  y\" a=\"2\"\n  a=\"1\">é</p>\n")
   refute RailsViews.normalized("<p a=\"1\">") == RailsViews.normalized("<p a=\"1\" a=\"1\">")
+  refute RailsViews.normalized("<p a=\"1\" a=\"2\">") == RailsViews.normalized("<p a=\"2\" a=\"1\">")
+  ["<!-- <p b a> -->", "<script b>x = '<p b a>'</script>", "<STYLE>/* <p b a> */</STYLE>", "<!-- <p b a>", "<script>'<p b a>'"].each do |raw|
+    assert_equal raw, RailsViews.normalized(raw)
+  end
+  assert_equal "<!-- <p b a> --><p a b><script a b></script><p a b>", RailsViews.normalized("<!-- <p b a> --><p b a><script b a></script><p b a>")
   assert_equal "<p a=\"<", RailsViews.normalized("<p a=\"<")
 end
 

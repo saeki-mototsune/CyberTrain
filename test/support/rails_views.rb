@@ -71,7 +71,8 @@ module RailsViews
   # A page with what has no meaning in HTML taken out, which is how two pages
   # are compared: the order of a tag's attributes (they are sorted by name,
   # the white space between them staying where it is) and the slash at the
-  # end of an element that has no closing tag (`<br />`).
+  # end of an element that has no closing tag (`<br />`). What is in a
+  # comment, a script or a style is no tag and stays.
   def self.normalized(html)
     out = +""
     from = 0
@@ -80,6 +81,11 @@ module RailsViews
       break if at.nil?
 
       out << html[from, at - from].to_s
+      if html[at, 4] == "<!--"
+        from = past(html, "-->", at)
+        out << html[at, from - at].to_s
+        next
+      end
       tag = opening_tag(html[at, html.size - at].to_s)
       if tag.empty?
         out << "<"
@@ -87,10 +93,22 @@ module RailsViews
       else
         out << sorted_tag(tag)
         from = at + tag.size
+        raw = tag[/\A<(script|style)(?=[\s\/>])/i, 1].to_s
+        unless raw.empty?
+          ends = html.index(/<\/#{raw}/i, from) || html.size
+          out << html[from, ends - from].to_s
+          from = ends
+        end
       end
     end
     out << html[from, html.size - from].to_s
     out
+  end
+
+  # Where html goes on after the next `mark`.
+  def self.past(html, mark, from)
+    at = html.index(mark, from)
+    at.nil? ? html.size : at + mark.size
   end
 
   VOID = %w[area base br col embed hr img input link meta source track wbr]
@@ -116,13 +134,29 @@ module RailsViews
     out = +""
     out << name
     i = 0
-    # The whole text, so that a name written twice has one order too.
-    attributes.sort.each do |attribute|
+    by_name(attributes).each do |attribute|
       out << spaces[i] << attribute
       i += 1
     end
     out << rest
     out
+  end
+
+  # Sorted by name; of one that is there twice a browser takes the first, so
+  # those keep their order.
+  def self.by_name(attributes)
+    sorted = Array.new(0) { "" }
+    attributes.each do |attribute|
+      name = attribute_name(attribute)
+      at = sorted.size
+      at -= 1 while at > 0 && attribute_name(sorted[at - 1].to_s) > name
+      sorted.insert(at, attribute)
+    end
+    sorted
+  end
+
+  def self.attribute_name(attribute)
+    attribute[/\A[^\s=]+/].to_s
   end
 
   def self.snapshot_path(subject)

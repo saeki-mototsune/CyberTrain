@@ -17,7 +17,7 @@ module Cybertrain
   # Reopened: a value of `data:` with records, times or relations in it.
   module Html
     # @api private
-    def self.data_json__view(value) = RenderJson.json_text(value, nil)
+    def self.data_plain__view(value) = RenderJson.json_top(value, nil)
   end
 
   # The options `render json:` hands to as_json.

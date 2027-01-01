@@ -1,0 +1,6 @@
+<%= content_tag :p, { class: "a" }, id: "b" do %>y<% end %>
+<%= content_tag :p, { class: "a" }, nil do %>y<% end %>
+<%= content_tag :p, { class: "a" } do %>y<% end %>
+<%= content_tag :p, "x", { class: "a" } do %>y<% end %>
+<%= content_tag :p, nil, class: "a" do %>y<% end %>
+<%= content_tag :p, class: "a" do %>y<% end %>

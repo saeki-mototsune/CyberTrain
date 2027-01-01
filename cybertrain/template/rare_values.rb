@@ -102,11 +102,12 @@ module Cybertrain
       end
 
       # splat_kwargs of a method's call: those of a form builder and of `tag`
-      # are attributes, those of a subsystem's object options of its own, which
+      # are attributes (but for `escape:`), those of a subsystem's object options of its own, which
       # render a partial too.
       def method_kwargs(recv, n, env)
         case recv
         when HelperObject then return splat_kwargs(n, env, INode::TEXT_NONE)
+        when Html::TagBuilder then return splat_kwargs(n, env, INode::TEXT_TAG)
         end
         splat_kwargs(n, env)
       end
@@ -169,6 +170,7 @@ module Cybertrain
         if rule == INode::TEXT_ADDRESS then refused = ADDRESS_OPTIONS.include?(name)
         elsif rule == INode::TEXT_TRANSLATION then refused = TRANSLATION_OPTIONS.include?(name)
         elsif rule == INode::TEXT_FORM then refused = FORM_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_TAG then refused = name == "escape"
         end
         return nil unless refused
 

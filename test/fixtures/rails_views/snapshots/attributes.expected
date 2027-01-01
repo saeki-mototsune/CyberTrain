@@ -3,11 +3,28 @@
 <p aria="x">x</p>
 <p aria-label="a &amp; b" aria-current-page="page" aria-level="2" aria-hidden="false" aria-busy="true" aria-empty="">x</p>
 <p aria-labelledby="a b c d" aria-describedby="e">x</p>
+=== attributes/assets
+<link rel="stylesheet" href="/a" />
+<link rel="stylesheet" href="/a.css" />
+<link rel="preload" href="/a.x" media="print" />
+<link rel="stylesheet" crossorigin="anonymous" href="/b" media="" />
+<script src="/a" nonce="abc"></script>
+<script src="/b" crossorigin="x" type="module"></script>
+<script src="/a.js" defer="defer"></script>
+<img class="a" src="/a.png" />
 === attributes/booleans
 <input type="checkbox" checked="checked" readonly="readonly">
 <p hidden="hidden" inert="inert" itemscope="itemscope">x</p>
 <p title="true" draggable="false" contenteditable="true" tabindex="0">x</p>
 <p>x</p>
+=== attributes/check_boxes
+<input type="checkbox" name="q" id="q" value="1" class="a" />
+<input type="checkbox" name="q" id="q" value="1" class="a" />
+<input type="checkbox" name="q" id="q" value="1" class="a" checked="checked" />
+<input type="checkbox" name="q" id="q" value="1" checked="checked" />
+<input type="checkbox" name="q" value="1" checked="checked" />
+<input type="checkbox" name="q" id="q" value="1" checked="checked" />
+<input type="radio" name="n" id="i" value="v" />
 === attributes/classes
 <p class="">x</p>
 <p>x</p>
@@ -17,6 +34,13 @@
 <p class="a&lt;">x</p>
 <p class="false">x</p>
 <p class="a" id="b">x</p>
+=== attributes/content_tag_blocks
+<p class="a">y</p>
+<p class="a">y</p>
+<p class="a">y</p>
+<p class="a">y</p>
+<p class="a">y</p>
+<p class="a">y</p>
 === attributes/data
 <p>x</p>
 <p data="x">x</p>
@@ -25,6 +49,14 @@
 <p data-ids="[1,2]" data-none="[]" data-text="[&quot;a b&quot;,&quot;\u003c\u0026\u003e&quot;,&quot;&#39;&quot;,&quot;\&quot;&quot;,null,&quot;s&quot;,true]" data-@x="1">x</p>
 <p data-map="{&quot;a_b&quot;:{&quot;c&quot;:[1]}}" data-empty="{}" data-span="&quot;1..5&quot;" data-at="&quot;2026-01-02T03:04:05.000Z&quot;" data-list="[&quot;2026-01-02T03:04:05.000Z&quot;]">x</p>
 <p data-disabled="true" data-class="[&quot;a&quot;]" data-x="1 2" data_y="1">x</p>
+=== attributes/escape
+<p title="<&quot;" data-a="[&quot;\u003c&quot;]" data-b="<&amp;" data-c="d" class="< a&b"><&amp;</p>
+<p rel="<  1" aria-a="&lt;" aria-b="<" hidden="hidden" lang="1"><</p>
+<p title="a&quot;<"><</p>
+<p title="&lt;">&lt;</p>
+<p title="<">&lt;</p>
+<br title="<">
+<p escape="false" title="&lt;">&lt;</p>
 === attributes/helpers
 <p class="a b" data-ids="[1]" hidden="hidden" title="false">x</p>
 <p>x</p>
@@ -35,6 +67,28 @@
 <label class="a" for="q">Q</label>
 <select name="q" id="q" class="a" required="required"><option>1</option></select>
 <input type="checkbox" name="q" id="q" value="1" class="a" tabindex="0" checked="checked" />
+=== attributes/numbers
+<p data-a="0.0000001" data-b="1e+20" data-c="[0.0000001,1e+20,{&quot;d&quot;:1.5}]" data-e="-0.00001" data-f="0.0" data-g="120.0">x</p>
+<p data-a="1e+15" data-b="100000000000000.0" data-c="0.000000001" data-d="1e-10" data-e="0.00000000125" data-f="1.234567890123456e+15" data-g="123456789.125">x</p>
+=== attributes/overrides
+<input type="email" name="n" id="i" value="w" />
+<input name="q[a]" />
+<input type="text" name="false" id="q" value="v" class="a" />
+<input type="hidden" name="q" id="q" value="v" autocomplete="on" />
+<input type="hidden" name="q" value="v" />
+<label for="z">Q</label>
+<label>Q</label>
+<label class="c">Q</label>
+<select name="n" id="i"><option>1</option></select>
+<select name="q[]" multiple="multiple"><option>1</option></select>
+<select id="q"><option>1</option></select>
+<input type="submit" value="Go" />
+<input type="button" name="x" value="v" />
+<time datetime="z">x</time>
+<a href="mailto:a@example.com" class="c">x</a>
+=== attributes/regexps
+<p pattern="a&quot;&lt;" aria-a="(?-mix:a&quot;&lt;)" aria-b="(?-mix:x&lt;)" class="b (?-mix:a&lt;)" rel="(?-mix:c)">x</p>
+<p class="a&lt;">x</p>
 === attributes/safe_values
 <p title="&amp; <b> &quot;q&quot;" rel="&lt; &amp;lt;">x</p>
 <p class="&lt; &amp;lt;" id="&quot;">x</p>

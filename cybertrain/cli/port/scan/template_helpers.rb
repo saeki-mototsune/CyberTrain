@@ -23,7 +23,7 @@ module Cybertrain
           "excerpt" => [2, 2, %w[radius omission separator]], "fields_for" => [1, 2, []], "flash" => [0, 0, []],
           "form_with" => [0, 0, %w[model url scope method class data multipart local]], "h" => [1, 1, []],
           "hidden_field_tag" => [1, 2, ANY], "highlight" => [2, 2, %w[highlighter sanitize]],
-          "image_tag" => [1, 1, %w[alt size class]], "javascript_importmap_tags" => [0, 1, []],
+          "image_tag" => [1, 1, %w[alt size class skip_pipeline]], "javascript_importmap_tags" => [0, 1, []],
           "javascript_include_tag" => [1, 1, ANY], "javascript_tag" => [0, 1, %w[nonce id type data]],
           "l" => [1, 1, ANY], "label_tag" => [1, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
           "local_assigns" => [0, 0, []],
@@ -45,7 +45,7 @@ module Cybertrain
           "stream_source_path" => [0, 99, %w[streams mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
           "stylesheet_link_tag" => [1, 1, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
           "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, []],
-          "time_tag" => [1, 2, %w[format zone class id title data]], "translate" => [1, 1, ANY],
+          "time_tag" => [1, 2, %w[format zone class id title data datetime]], "translate" => [1, 1, ANY],
           "truncate" => [1, 1, %w[length omission]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
           "turbo_stream" => [0, 0, []], "turbo_stream_from" => [0, 99, ANY],
           "turbo_stream_action_tag" => [1, 1, ANY], "turbo_stream_refresh_tag" => [0, 0, ANY],
@@ -77,7 +77,9 @@ module Cybertrain
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
-          dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
+          dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint asset_source
+          asset_attrs asset_extension check_asset_options! nonce_value refuse_asset_option! without_disabling
+          nonce_attr translate_helper localize_helper blob_path
         ].freeze
 
         # These raise in a mail.

@@ -68,6 +68,14 @@ test "the attributes a helper reads itself are left out, and its class is added"
   assert_equal " class=\"e\"", Html.tag_attributes_without({ "class" => nil }, ["size"], "e")
 end
 
+test "a helper's own attributes with the caller's over them" do
+  own = { "type" => "text", "id" => "a", "value" => nil }
+  assert_equal " type=\"text\" id=\"a\"", Html.tag_attributes_over(own, {}, [])
+  assert_equal " type=\"email\" value=\"v\" class=\"c\"",
+               Html.tag_attributes_over(own, { "id" => nil, "class" => "c", "value" => "v", "type" => "email" }, [])
+  assert_equal " type=\"text\" id=\"a\"", Html.tag_attributes_over(own, { "type" => "email", "x" => 1 }, %w[type x])
+end
+
 test "attribute values are escaped once: a SafeString keeps its entities and cannot close its quotes" do
   safe = SafeString.of("&amp; \"q\"")
   assert_equal "<i title=\"&amp; &quot;q&quot;\"></i>", Html.tag("i", { title: safe }).to_s

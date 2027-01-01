@@ -44,7 +44,10 @@ module Cybertrain
     RADIO_KEYS = %w[checked]
     # select_tag writes multiple: as an attribute (multiple="multiple").
     TAG_SELECT_KEYS = %w[include_blank prompt]
-    TAG_INPUT_KEYS = %w[id]
+    # hidden_field_tag stays hidden, whatever type: says.
+    HIDDEN_TAG_KEYS = %w[type]
+    # A box that the third argument checks.
+    CHECKED_TAG_KEYS = %w[checked]
 
     # A template value as text. Every branch is statically a String (see
     # Interpreter#to_s_value): a literal, an interpolation, or to_s, which
@@ -294,13 +297,15 @@ module Cybertrain
       FormBuilder.attr_text(value)
     end
 
-    # An <input> of the standalone tag helpers: id: replaces the id taken
-    # from the name; tail (" autocomplete=\"off\"" or "") follows the value.
-    def self.input_tag(type, name, value, kwargs, tail)
-      given_id = kwargs["id"]
-      id = given_id.nil? ? Html.escape(FormBuilder.tag_id(name)) : FormBuilder.attr_text(given_id)
-      shown = value.nil? ? "" : " value=\"#{FormBuilder.attr_text(value)}\""
-      "<input type=\"#{type}\" name=\"#{Html.escape(name)}\" id=\"#{id}\"#{shown}#{tail}#{Html.tag_attributes_without(kwargs, TAG_INPUT_KEYS, "")}>"
+    # The attributes an <input> of the standalone tag helpers has of its own,
+    # which the caller's replace (Html.tag_attributes_over).
+    def self.own_attributes(type, name, value)
+      own = Cast.empty_hash
+      own["type"] = type
+      own["name"] = name
+      own["id"] = FormBuilder.tag_id(name)
+      own["value"] = value
+      own
     end
 
     # [-a-zA-Z0-9:.]: the bytes an id keeps as they are.

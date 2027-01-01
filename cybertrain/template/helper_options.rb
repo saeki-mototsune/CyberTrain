@@ -18,9 +18,11 @@ module Cybertrain
       # The options by their names as text. `at` is the place of `options`
       # among the parameters, which tells it from a Hash that is another
       # argument (`link_to "x", { action: :index }`); -1 is that of the last
-      # argument, for a helper that takes any number. With keywords there is
-      # no second Hash of options: one in braces stays an argument, which the
-      # helper's check of their number refuses, as Ruby does.
+      # argument, for a helper that takes any number. Keywords are the
+      # options when there are some: a Hash in braces beside them stays an
+      # argument, and it is the helper that refuses it where it has no use
+      # for one. `content_tag` with a block is the other way round and reads
+      # its own.
       # @return [Hash{String => Object}]
       def self.merged(args, kwargs, at = -1)
         return kwargs unless in_braces?(args, kwargs, at)

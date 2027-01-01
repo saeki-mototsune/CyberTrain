@@ -210,6 +210,8 @@ module Cybertrain
       TEXT_TRANSLATION = 2
       TEXT_FORM = 3
       TEXT_NONE = 4
+      # `escape:` of `tag.p`, which Rails reads as a Symbol alone.
+      TEXT_TAG = 5
 
       attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
                     :irx, :isplat, :ilater
@@ -795,6 +797,13 @@ module Cybertrain
         nil
       end
 
+      # A Symbol made of text among the keywords of t, a method's call, which
+      # may be one on `tag`; Interpreter#method_kwargs refuses the text itself.
+      def self.refuse_escape(t)
+        t.ikids2.each { |value| option_keys(value.ia, INode::TEXT_TAG) if value.ikind == INode::K_DSPLAT }
+        nil
+      end
+
       # Gives rule to the Hash literal that node is, or may give.
       def self.option_keys(node, rule)
         case node.ikind
@@ -838,7 +847,7 @@ module Cybertrain
         t.ipairs = names_of(n.kwarg_names)
         t.ikids2 = convert(n.kwarg_values)
         t.isplat = splat?(t.ikids) || splat?(t.ikids2)
-        refuse_text(t) if r.nil?
+        r.nil? ? refuse_text(t) : refuse_escape(t)
         t.iint = n.safe_nav || n.index_only ? 1 : 0
         t.iint |= INode::EARLY if n.index_call && n.early
         return t if b.nil?
