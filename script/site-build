@@ -1,0 +1,107 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Builds the whole site as the Pages workflow publishes it, in two versions:
+#
+#   DIR/        the latest release: the site, the guides and the API
+#               reference as that release's tag has them, plus the commits of
+#               main listed in script/site-build.d/backports
+#   DIR/next/   the development version: the same pages as this checkout has
+#               them, released or not
+#
+# The release's half is built in a git worktree of the tag
+# (tmp/site-build/release), by the tag's own scripts, so its pages, styles
+# and generators always fit each other. SiteBuild::Versions
+# (script/site-build.d/lib/versions.rb) then marks both halves: each says
+# which version it is and links to the other, next/ is kept out of search
+# results, and a page only next/ has is redirected to from its place in the
+# release. script/contributors and script/analytics-tag, which edit pages in
+# place, run on the copies in DIR.
+#
+# Needs the full history with its tags (the backports, the pages' dates) and
+# the gems of script/api-docs and script/guide-pages. Nothing committed is
+# changed; DIR must be new, empty, or a build of this script.
+#
+# usage: script/site-build [--release TAG] [--out DIR] [--check-backports]
+#   --release TAG      the release to build (default: the highest tag vX.Y.Z)
+#   --out DIR          default: tmp/site-build/site
+#   --check-backports  only check that the backports apply to the release
+
+require "fileutils"
+require "open3"
+require "optparse"
+require_relative "site-build.d/lib/backports"
+require_relative "site-build.d/lib/versions"
+
+ROOT = File.expand_path("..", __dir__)
+WORK = File.join(ROOT, "tmp/site-build")
+RELEASE = File.join(WORK, "release")
+# Left at the top of a build, so that only a build is ever replaced.
+MARK = ".site-build"
+
+def sh(*command, chdir:)
+  out, status = Open3.capture2e(*command, chdir: chdir)
+  return out if status.success?
+
+  raise "#{command.join(" ")} (in #{chdir}) failed:\n#{out}"
+end
+
+# Builds one tree's pages into its own site/ and copies that to `to`.
+def build(tree, to, sitemap:)
+  steps = %w[script/api-docs script/guide-pages script/llms-txt]
+  # The release's alone: next/ is not for search engines. Before the copy,
+  # as the hand-written pages' dates come from git.
+  steps << "script/sitemap" if sitemap
+  log = steps.map { |step| sh(step, chdir: tree) }.join
+  FileUtils.mkdir_p(to)
+  FileUtils.cp_r("#{tree}/site/.", to)
+  log
+end
+
+tag = nil
+out = File.join(WORK, "site")
+check_only = false
+OptionParser.new do |o|
+  o.on("--release TAG") { |v| tag = v }
+  o.on("--out DIR") { |v| out = File.expand_path(v) }
+  o.on("--check-backports") { check_only = true }
+end.parse!
+
+begin
+  tag ||= sh("git", "tag", "--list", "v*", chdir: ROOT).split.grep(/\Av\d+\.\d+\.\d+\z/).max_by { |t| Gem::Version.new(t[1..]) }
+  raise "no tag vX.Y.Z here: fetch the tags (git fetch --tags)" unless tag
+  raise "#{tag} is not a release tag vX.Y.Z" unless tag.match?(/\Av\d+\.\d+\.\d+\z/)
+  if !check_only && Dir.exist?(out) && !Dir.empty?(out) && !File.exist?(File.join(out, MARK))
+    raise "#{out} is not empty and not a build of this script"
+  end
+
+  sh("git", "worktree", "remove", "--force", RELEASE, chdir: ROOT) if Dir.exist?(RELEASE)
+  sh("git", "worktree", "prune", chdir: ROOT)
+  sh("git", "worktree", "add", "--detach", RELEASE, "refs/tags/#{tag}", chdir: ROOT)
+  SiteBuild::Backports.apply(root: ROOT, tree: RELEASE, tag: tag).each { |line| puts line }
+  exit if check_only
+
+  FileUtils.rm_rf(out)
+  FileUtils.mkdir_p(out)
+  File.write(File.join(out, MARK), "#{tag}\n")
+  # Each half has its own tree: they are built at the same time.
+  halves = [[RELEASE, out, true], [ROOT, File.join(out, "next"), false]].map do |tree, to, sitemap|
+    Thread.new { build(tree, to, sitemap: sitemap) }.tap { |t| t.report_on_exception = false }
+  end
+  errors = halves.filter_map do |half|
+    puts half.value
+    nil
+  rescue StandardError => e
+    e.message
+  end
+  raise errors.join("\n") unless errors.empty?
+
+  [out, File.join(out, "next")].each { |site| puts sh("script/contributors", "--site", site, chdir: ROOT) }
+  puts SiteBuild::Versions.new(out, tag: tag, release_tree: RELEASE).run
+  puts sh("script/analytics-tag", "--site", out, chdir: ROOT)
+  puts "script/site-build: #{tag} written to #{out}, this checkout to #{out}/next"
+rescue StandardError => e
+  abort "script/site-build: #{e.message}"
+ensure
+  system("git", "worktree", "remove", "--force", RELEASE, chdir: ROOT, out: File::NULL, err: File::NULL) if Dir.exist?(RELEASE)
+end

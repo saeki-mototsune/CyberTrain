@@ -1,0 +1,9 @@
+# The commits of main that the released site (www.cybertrain.dev/) shows
+# before the next release. Everything else merged to main shows under
+# www.cybertrain.dev/next/ until it is released (site/README.md, "Two
+# versions"). One full commit id per line, oldest first, a comment after "#";
+# a merge commit brings its whole pull request. Only changes under site/,
+# docs/guide/ and docs/api/ are taken. List a commit only when all it says is
+# true of the latest release. A line the latest release already contains does
+# nothing and can be removed.
+5a5a35418e8888deca4e260268cb4fded906345a  # the founder and the contributors on the home page (#611)
