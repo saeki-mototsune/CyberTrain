@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: 3fec94daa9590cdab75ff00460f5acf556a280ade09a8b0d6f157833a6a3f0da
+source_sha256: 76b2c9108c67e1353156fc6aae6370de0cc63ba0f8dd72e5864de5368b64afd5
 ---
 # Тестирование приложения
 
@@ -829,15 +829,15 @@ require "test_helper"
 class NotifyCommentJobTest < ActiveSupport::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => comment.id }
+    assert_enqueued_with "NotifyCommentJob", [comment]
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, { "id" => 1 }) }
+    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
     assert_equal 1, performed
   end
 end
@@ -846,10 +846,10 @@ end
 - `assert_enqueued_jobs(count, kind = "")` считает задачи в очереди (одного
   вида, если он указан); `assert_no_enqueued_jobs(kind = "")` требует,
   чтобы их не было.
-- `assert_enqueued_with(kind, args)` требует задачу этого вида в очереди,
-  аргументы которой содержат каждый указанный ключ с равным значением
-  (`"comment_id" => 7` совпадает с JSON-значением `7`; `comment_id: 7`
-  тоже работает).
+- `assert_enqueued_with(kind, [comment, 7])` требует задачу этого вида в
+  очереди ровно с этими аргументами. С Hash, `assert_enqueued_with(kind, user_id: 7)`,
+  требуется задача, у которой именованные аргументы или последний аргумент, Hash,
+  содержат каждый указанный ключ с равным значением.
 - `perform_enqueued_jobs { }`, встроенная форма Rails, выполняет блок,
   затем каждую задачу, поставленную в очередь в нём, и задачи, которые
   ставят они, независимо от их `run_at`, и возвращает, сколько их
@@ -1146,10 +1146,9 @@ end
 `127.0.0.1`, который приходит со строкой `cybertrain/telemetry`. `cybertrain test`
 игнорирует экспортированный DSN, поэтому тест присваивает его сам и потом
 возвращает прежний. Пример запускает `NotifyCommentJob` из examples/blog,
-который ищет комментарий через `Comment.find` и отбрасывает задачу по
-`Cybertrain::RecordNotFound`, когда комментария больше нет ([Retries and discards](background-and-operations.md#retries-and-discards)); задача
-из учебника только пишет в лог, поэтому сначала добавьте ей этот
-`Comment.find` и `discard_on Cybertrain::RecordNotFound`:
+который получает комментарий и отбрасывает задачу по
+`ActiveJob::DeserializationError`, когда комментария больше нет ([Retries and discards](background-and-operations.md#retries-and-discards)); задаче
+из учебника сначала добавьте эту строку `discard_on` над её `retry_on`:
 
 ```ruby test/integration/error_reporting_test.rb
 require "test_helper"
@@ -1170,11 +1169,13 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
   end
 
   test "a job whose comment is gone is discarded and reported" do
-    NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
+    comment = comments(:one)
+    NotifyCommentJob.perform_later(comment)
+    comment.destroy
     perform_enqueued_jobs                                       # отбрасывание не валит тест
     event = @collector.received_events(1)[0]                   # ждёт не более 5 с
     assert_equal "NotifyCommentJob", event.envelope_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
+    assert_equal "Cybertrain::Job::DeserializationError", event.envelope_field("exception.values.0.type")
   end
 end
 ```

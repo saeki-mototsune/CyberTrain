@@ -167,7 +167,7 @@ end
 test "a job's run_at and perform_in follow the clock" do
   travel_to(Time.at(1_000_000)) do
     assert_equal 1_000_000, run_at_of(Cybertrain::Job.enqueue("noop", "{}"))
-    assert_equal 1_000_060, run_at_of(DigestJob.perform_in(60))
+    assert_equal 1_000_060, run_at_of(DigestJob.perform_in(60, {}).provider_job_id)
   end
 end
 

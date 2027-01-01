@@ -95,7 +95,7 @@ class CommentBroadcastTest < ActionDispatch::IntegrationTest
                                    "<form action=\"/articles/#{article.id}/comments\" method=\"post\">"
     assert_includes response.body, "<textarea name=\"comment[body]\" id=\"comment_body\">\n</textarea>"
     assert_nil response.body.index("<html")
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => comment.id, "article_id" => article.id }
+    assert_enqueued_with "NotifyCommentJob", [comment]
 
     # No flash is left for the next page: the stream already showed the comment.
     get "/articles/#{article.id}"

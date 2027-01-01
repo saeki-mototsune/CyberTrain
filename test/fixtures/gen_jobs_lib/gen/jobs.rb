@@ -5,43 +5,38 @@ class PullTradesJob < Cybertrain::Job::Base
     "PullTradesJob"
   end
 
-  def self.perform_later(args = {})
-    unless args.is_a?(Hash)
-      message = "PullTradesJob.perform_later: args must be a Hash (a JSON object), not #{args.class.name}"
-      raise ArgumentError, message
-    end
-    Cybertrain::Job.enqueue(job_kind, JSON.generate(args))
+  def self.arguments_of(args)
+    job_list = Cybertrain::Job::Arguments.list
+    job_list << args
+    job_list
   end
 
-  def self.perform_at(time, args = {})
-    unless args.is_a?(Hash)
-      message = "PullTradesJob.perform_at: args must be a Hash (a JSON object), not #{args.class.name}"
-      raise ArgumentError, message
-    end
-    Cybertrain::Job.enqueue(job_kind, JSON.generate(args), run_at: time)
+  def self.perform_later(args)
+    enqueue_list(new, job_kind, arguments_of(args), Time.current)
   end
 
-  def self.perform_in(seconds, args = {})
-    unless args.is_a?(Hash)
-      message = "PullTradesJob.perform_in: args must be a Hash (a JSON object), not #{args.class.name}"
-      raise ArgumentError, message
-    end
-    Cybertrain::Job.enqueue(job_kind, JSON.generate(args), run_at: Time.current + seconds)
+  def self.perform_at(job_time, args)
+    enqueue_list(new, job_kind, arguments_of(args), job_time)
   end
 
-  def self.perform_now(args = {})
-    unless args.is_a?(Hash)
-      message = "PullTradesJob.perform_now: args must be a Hash (a JSON object), not #{args.class.name}"
-      raise ArgumentError, message
-    end
-    new.perform(Cybertrain::Cast.hash(args))
-    nil
+  def self.perform_in(job_time, args)
+    enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)
+  end
+
+  def self.perform_now(args)
+    new.perform_list(arguments_of(args))
+  end
+
+  def perform_list(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+    args = job_list[0]
+    perform(args)
   end
 
   def self.run_job(run)
     job = new
     begin
-      job.perform(run.run_args)
+      job.perform_list(job.take_run(run, true))
     rescue ::Counterparties::FetchError => e
       if Cybertrain::Job.retry_later(run, e, 60, false, 3) == Cybertrain::Job::OUTCOME_FAILED
         job.retries_exhausted(e)

@@ -5,7 +5,6 @@ module Cybertrain
     module Port
       class JobScan < ClassScan
         JOBS = ["app/jobs/**/*.rb", "app/workers/**/*.rb", "app/sidekiq/**/*.rb"].freeze
-        BASE = "ActiveJob::Base"
         CALLBACKS = %i[before_enqueue after_enqueue around_enqueue before_perform after_perform around_perform
                        rescue_from after_discard].freeze
         MACROS = {
@@ -17,43 +16,38 @@ module Cybertrain
         }.merge(CALLBACKS.to_h { |name| [name, "jobs.callbacks"] }).freeze
         INCLUDES = { "ActiveJob::Continuable" => "jobs.continuation", "Sidekiq::Job" => "jobs.other_library",
                      "Sidekiq::Worker" => "jobs.other_library" }.freeze
-        ENQUEUES = { perform_later: :enqueue_rule, perform_now: :enqueue_rule, set: :set_rule,
-                     perform_all_later: "jobs.perform_all" }.freeze
+        ENQUEUES = { set: :set_rule, perform_all_later: "jobs.perform_all" }.freeze
         BROAD = %w[StandardError Exception].freeze
 
         private
 
         def scan
           @subclasses = 0
-          bases = []
           each_class(*JOBS) do |path, body|
-            body.superclass == BASE ? bases << [path, body] : @subclasses += 1
+            @subclasses += 1 unless body.superclass == "ActiveJob::Base" && body.name == "ApplicationJob"
             scan_job(path, body)
           end
-          bases.each { |path, body| hit(base_rule(body), path, body.node) }
           scan_files(ENQUEUES, "app/**/*.rb", "lib/**/*.rb")
           @source.guard("config/recurring.yml") { scan_recurring }
         end
 
-        def base_rule(body)
-          return "jobs.base" unless body.name == "ApplicationJob"
-
-          @subclasses.zero? ? "jobs.base_unused" : "jobs.base"
-        end
-
         def scan_job(path, body)
-          hit("jobs.nested_name", path, body.node) if inside_model?(body)
           scan_calls(path, body.macros, MACROS)
           scan_policy_order(path, body.macros)
           scan_perform(path, body)
-          lost = Ast.each(body.node).grep(Prism::ConstantPathNode).select { |constant| lost_record?(constant) }
-          lost.each { |constant| hit("jobs.deserialization_error", path, constant) }
         end
 
+        # What gen cannot pass on (Gen::JobParams): an unnamed `*`, a block,
+        # `(a, b)`, a required parameter after an optional one.
         def scan_perform(path, body)
           perform = body.methods.find { |method| method.name == :perform } or return
           text = "def perform#{perform.parameters && "(#{perform.parameters.slice.tr("\n", " ").squeeze(" ")})"}"
-          hit("jobs.perform", path, perform, text)
+          hit("jobs.perform", path, perform, text) unless perform.parameters.nil? || passed_on?(perform.parameters)
+        end
+
+        def passed_on?(list)
+          named = [list.rest, list.keyword_rest].compact.all? { |rest| rest.respond_to?(:name) && rest.name }
+          named && list.block.nil? && list.posts.empty? && list.requireds.all?(Prism::RequiredParameterNode)
         end
 
         # The rule reads the first line that matches, where Rails reads the last.
@@ -63,12 +57,8 @@ module Cybertrain
           hit("jobs.policy_order", path, broad) if broad
         end
 
-        def lost_record?(node) = node.slice.end_with?("ActiveJob::DeserializationError")
-
         def policy_rule(call)
           classes = Ast.positional(call)
-          return if classes.size == 1 && lost_record?(classes[0])
-
           options = Ast.keywords(call)
           plain = classes.size == 1 && call.block.nil? && call.location.start_line == call.location.end_line &&
                   options.all? { |name, value| policy_option?(call.name, name, value) }
@@ -95,17 +85,7 @@ module Cybertrain
           Ast.positional(call).filter_map { |arg| INCLUDES[arg.slice.delete_prefix("::")] }.first
         end
 
-        # A Hash of arguments, or none, is what a job takes here.
-        def enqueue_rule(call)
-          return unless constant?(call.receiver) || set?(call.receiver)
-
-          arguments = Ast.positional(call)
-          "jobs.enqueue" unless arguments.empty? || (arguments.size == 1 && arguments[0].is_a?(Prism::HashNode))
-        end
-
         def set_rule(call) = ("jobs.set" if constant?(call.receiver) && call.receiver.slice.end_with?("Job"))
-
-        def set?(node) = node.is_a?(Prism::CallNode) && node.name == :set
 
         def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
 

@@ -229,7 +229,7 @@ macros_missing = model_macros - Cybertrain::Gen::ModelScan::MACROS
 # jobs_emitter.rb emits: a job class defining one itself is refused.
 require "cybertrain/generator/job_scan"
 jobs_emitter_source = File.read(File.expand_path("../cybertrain/generator/jobs_emitter.rb", __dir__))
-job_names = jobs_emitter_source.scan(/out << "  def self\.([a-z_][A-Za-z0-9_]*[?!]?)/).flatten.uniq.sort
+job_names = jobs_emitter_source.scan(/(?:out << "  def |method_source\(")self\.([a-z_][A-Za-z0-9_]*[?!]?)/).flatten.uniq.sort
 abort "check-reserved-names: jobs_emitter.rb emits no `def self.` line" if job_names.empty?
 jobs_missing = job_names - Cybertrain::Gen::JobScan::RESERVED_CLASS_METHODS
 

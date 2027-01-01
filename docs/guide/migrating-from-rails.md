@@ -381,8 +381,8 @@ Each of these is a subsystem the application requires in `bin/<app>.rb`
 - Active Support's methods on Ruby's classes: `present?`, `in?`, `index_by`,
   `try(:name)` and their kin stay ([Active Support's
   methods](#active-supports-methods)).
-- Active Job classes become job classes in `app/jobs`, with `perform_later`,
-  `retry_on` and recurring tasks; the queue is a table of the application's
+- Active Job classes stay in `app/jobs` with their names, their `perform` and
+  its arguments, records included; `retry_on` takes literal values, and the queue is a table of the application's
   database ([Background work](background-and-operations.md#background-work)).
 - Action Mailer classes keep their shape: `mail(to:, subject:)`, views,
   `deliver_later` ([Mailer classes](external-services.md#mailer-classes)).

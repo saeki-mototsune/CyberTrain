@@ -13,19 +13,19 @@ class NotifyCommentJobTest < ActiveSupport::TestCase
     assert_includes log.string, "new comment #{comment.id} on article #{comment.article_id}"
   end; nil; end
 
-  # Comment.find raises Cybertrain::RecordNotFound, which the job's
-  # discard_on names.
+  # The comment cannot be found again: ActiveJob::DeserializationError, which
+  # the job's discard_on names.
   def test_a_comment_deleted_before_the_job_runs_discards_the_job; begin
     comment = comments(:one)
     comment_id = comment.id
-    NotifyCommentJob.perform_later("comment_id" => comment_id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     id = BlogTestHelper.last_job[0].to_i
     comment.destroy
     log = StringIO.new
     assert_equal 1, perform_queued_logging_to(log)
     assert_equal "discarded", BlogTestHelper.job_state(id)
-    assert_includes log.string, "job #{id} (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: " \
-                                "Couldn't find Comment with id=#{comment_id}\n"
+    assert_includes log.string, "job #{id} (NotifyCommentJob) discarded: Cybertrain::Job::DeserializationError: " \
+                                "Error while trying to deserialize arguments: Couldn't find Comment with id=#{comment_id}\n"
     assert_no_enqueued_jobs
   end; nil; end
 
@@ -37,7 +37,7 @@ class NotifyCommentJobTest < ActiveSupport::TestCase
   def perform_logging_to(io, comment)
     saved = Cybertrain.logger
     Cybertrain.logger = Cybertrain::Logger.new(io)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     perform_enqueued_jobs
   ensure
     Cybertrain.logger = saved

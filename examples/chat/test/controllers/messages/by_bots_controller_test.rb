@@ -100,6 +100,6 @@ class Messages::ByBotsControllerTest < ActionDispatch::IntegrationTest
     post "/rooms/#{rooms(:general).id}/#{key}/messages", params: "@Echo hello", headers: text
     assert_response :created
     message = Message.where(room_id: rooms(:general).id).order(id: :desc).first
-    assert_enqueued_with "BotWebhookJob", { "bot_id" => other.id, "message_id" => message.id }
+    assert_enqueued_with "BotWebhookJob", [other, message]
   end
 end

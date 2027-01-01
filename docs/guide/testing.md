@@ -844,15 +844,15 @@ require "test_helper"
 class NotifyCommentJobTest < ActiveSupport::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
-    NotifyCommentJob.perform_later("comment_id" => comment.id, "article_id" => comment.article_id)
+    NotifyCommentJob.perform_later(comment)
     assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => comment.id }
+    assert_enqueued_with "NotifyCommentJob", [comment]
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, { "id" => 1 }) }
+    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
     assert_equal 1, performed
   end
 end
@@ -860,9 +860,10 @@ end
 
 - `assert_enqueued_jobs(count, kind = "")` counts the queued jobs (of one
   kind when given); `assert_no_enqueued_jobs(kind = "")` wants none.
-- `assert_enqueued_with(kind, args)` wants a queued job of that kind whose
-  args hold every given key with an equal value (`"comment_id" => 7`
-  matches a JSON `7`; `comment_id: 7` works too).
+- `assert_enqueued_with(kind, [comment, 7])` wants a queued job of that kind with
+  exactly these arguments. With a Hash, `assert_enqueued_with(kind, user_id: 7)`,
+  it wants one whose keywords, or whose last argument, a Hash, hold every given
+  key with an equal value.
 - `perform_enqueued_jobs { }`, Rails' inline form, runs the block, then
   every job queued in it and the jobs those queue, whatever their `run_at`,
   and answers how many ran. A job that raises fails the test with its class
@@ -1146,10 +1147,9 @@ line appears among the test lines.
 Error reports go to `Cybertrain::Test::TelemetryReceiver`, a collector on
 `127.0.0.1` that comes with `cybertrain/telemetry`. `cybertrain test` ignores an
 exported DSN, so a test assigns one and puts it back. The example runs
-examples/blog's `NotifyCommentJob`, which looks its comment up with
-`Comment.find` and discards the job on `Cybertrain::RecordNotFound` when the
-comment is gone ([Retries and discards](background-and-operations.md#retries-and-discards)); the tutorial's job only logs, so give it that
-`Comment.find` and `discard_on Cybertrain::RecordNotFound` first:
+examples/blog's `NotifyCommentJob`, which is given a comment and discards the
+job on `ActiveJob::DeserializationError` when the
+comment is gone ([Retries and discards](background-and-operations.md#retries-and-discards)); give the tutorial's job that `discard_on` line first, above its `retry_on`:
 
 ```ruby test/integration/error_reporting_test.rb
 require "test_helper"
@@ -1170,11 +1170,13 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
   end
 
   test "a job whose comment is gone is discarded and reported" do
-    NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
+    comment = comments(:one)
+    NotifyCommentJob.perform_later(comment)
+    comment.destroy
     perform_enqueued_jobs                                       # a discard does not fail the test
     event = @collector.received_events(1)[0]                   # waits at most 5 s
     assert_equal "NotifyCommentJob", event.envelope_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
+    assert_equal "Cybertrain::Job::DeserializationError", event.envelope_field("exception.values.0.type")
   end
 end
 ```

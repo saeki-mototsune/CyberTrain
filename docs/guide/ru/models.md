@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: acb13a6162bc6dfc35e7b8df8e0c0716ced3c4841f9b264fa4f3bb7339c02a26
+source_sha256: a7b147a08a936bcd44d72107f60d58b446d2711d011d098bc0fee657f2432473
 ---
 # Модели и база данных
 
@@ -1597,7 +1597,7 @@ class Article < ApplicationRecord
   before_save { self.summary ||= title }
   around_update :note_time, unless: -> { views.zero? }
   before_destroy :keep_published
-  after_create_commit -> { NotifyEditorsJob.perform_later({ "id" => id }) }
+  after_create_commit -> { NotifyEditorsJob.perform_later(self) }
 
   private
 
@@ -1674,7 +1674,7 @@ concern или класса выше.
 ```ruby
 class Post < ApplicationRecord
   before_save -> { self.slug = title.downcase }, if: :title_changed?
-  after_save -> { NotifyEditorsJob.perform_later({ "id" => id }) }, if: :saved_change_to_status?
+  after_save -> { NotifyEditorsJob.perform_later(self) }, if: :saved_change_to_status?
 end
 ```
 
@@ -2172,7 +2172,7 @@ class Message < ApplicationRecord
   private
 
   def broadcast_later
-    BroadcastMessageJob.perform_later({ "id" => id })
+    BroadcastMessageJob.perform_later(self)
   end
 end
 ```
@@ -2374,6 +2374,7 @@ end
 | `ActiveRecord::Rollback` | `Cybertrain::DB::Rollback` |
 | `ActiveRecord::MigrationError`, `IrreversibleMigration` | то же имя в `Cybertrain::Migration::` |
 | `ActiveModel::ValidationError`, `StrictValidationFailed`, `MissingAttributeError`, `UnknownAttributeError`, `ForbiddenAttributesError` | то же имя в `Cybertrain::` |
+| `ActiveJob::DeserializationError`, `SerializationError` | то же имя в `Cybertrain::Job::` |
 
 Оба имени — это один класс, поэтому в логах, в неудавшихся задачах и в отчётах об ошибках он печатается как `Cybertrain::RecordNotFound`.
 

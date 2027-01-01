@@ -213,7 +213,8 @@ module Cybertrain
         recalls = RoutesEmitter.named_routes(Cybertrain::Routes.specs).any? { |spec| spec.recalls? }
         outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules, recalls)]
         outputs << ["gen/components.rb", ComponentsEmitter.emit(ComponentScan.scan_dir("#{root}/app/components"))]
-        outputs << ["gen/jobs.rb", JobsEmitter.emit(JobScan.scan_dir("#{root}/app/jobs"))]
+        jobs = JobScan.scan_dir("#{root}/app/jobs")
+        outputs << ["gen/jobs.rb", JobsEmitter.emit(jobs, job_records(infos), exact_decimals?)]
         # gen/mailers.rb only while app/mailers has a mailer class (D98); a
         # file gen wrote is removed once none is left.
         mailers = MailerScan.scan_dir("#{root}/app/mailers")
@@ -399,6 +400,21 @@ module Cybertrain
 
         ModelNaming.modelled_tables(schema).each { |t| names << ModelNaming.model_class_name(t.name) }
         names
+      end
+
+      # The classes a job may be given a record of: those of the tables and
+      # those that share a table with one (STI).
+      def self.job_records(infos)
+        names = model_names
+        infos.each { |info| names << info.class_name unless info.superclass == "" || names.include?(info.class_name) }
+        names
+      end
+
+      def self.exact_decimals?
+        schema = Cybertrain::Schema.current
+        return false if schema.nil?
+
+        schema.tables.any? { |table| table.columns.any? { |column| column.type == :exact_decimal } }
       end
 
       # "<path>:<line>: partial indexes (where:) are not supported on

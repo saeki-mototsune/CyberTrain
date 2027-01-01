@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 3105c4272c236b3262632509eed0524f6cc80848211e226ed0c4a2115c88887a
+source_sha256: 801ea5e6250f3ecaf8b47fe64f3373b00c02cd9b9d44b76573f68736a602205d
 ---
 # 升级
 
@@ -543,6 +543,19 @@ scope 与枚举：
 - **concern 的 `included` 块中关于属性的声明现在会作用到模型**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、附件、`has_rich_text`、`accepts_nested_attributes_for` 和 `self.locking_column =`。以前 gen 会不加提示地忽略它们，所以请查找那些原本没有效果的行。
 - **模型的类方法优先于 concern 中同名的类方法**，与 Ruby 相同。以前 concern 的会取代它。
 - `Cybertrain::Model` 的 `add_model_callback`、`transactional_model?` 和 `counter_cached?` 已移除。它们是内部方法。
+
+### 从 0.6.1：作业的参数
+
+作业的 `perform` 现在接收它自己的参数，包括记录，与 Rails 一样（[作业类](background-and-operations.md#job-classes)）。接收一个 Hash 的 `perform(args)` 仍然可用。请检查以下几点：
+
+<!-- list: points -->
+- **Hash 保留它的 Symbol 键。** `perform_later(user_id: 1)` 传给 `perform(args)` 的 Hash，键是 `:user_id`；以前是 `"user_id"`。请读取 `args[:user_id]`，更好的写法是 `def perform(user_id:)`。String 键仍是 String。
+- **不带参数的 `perform_later`** 对 `perform(args)` 会抛出 `ArgumentError`，以前它得到 `{}`。请写成 `def perform` 或 `def perform(args = {})`。
+- **`perform_later`、`perform_at` 和 `perform_in` 返回作业**，而不是该行的 id：id 是 `job.provider_job_id`。
+- **`perform_now` 返回 `perform` 的返回值**，而不是 `nil`，并把传入的对象本身交给它。
+- **`cybertrain_jobs` 的 `payload` 列**保存 Active Job 的 JSON（`{"job_class":"ReportJob","arguments":[...]}`）。之前的版本入队的行仍会运行：它们的 Hash 以 String 为键，就是那一个参数。`Job.handle` 的种类没有变化。
+- 在作业类中，`arguments`、`provider_job_id`、`executions` 以及类方法 `arguments_of` 现在是框架的名字。
+- 如果 `perform` 有没有名字的 `*`、块或 `(a, b)`，gen 会拒绝这个作业。
 
 ### 从 0.6.1：异常、表单对象与迁移
 
