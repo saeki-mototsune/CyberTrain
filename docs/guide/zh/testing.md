@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 76b2c9108c67e1353156fc6aae6370de0cc63ba0f8dd72e5864de5368b64afd5
+source_sha256: bd8d7db511118453ea8efc8ede068d4bd5566246d99483acfc0ce779fc04c80b
 ---
 # 测试应用
 
@@ -98,7 +98,7 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 
 CRuby 无法运行测试时，`cybertrain test` 输出一行原因 `preview unavailable: <reason>`，并以 2 退出：`PATH` 上没有 `ruby` 或它早于 3.2，Ruby 无法加载 `fiddle`，`spin.lock` 中的某个包取不到。它绝不会改为编译测试。
 
-`cybertrain test --compiled` 在 `./build/bin/gen` 仍是最新的时候运行它。当它的某个源文件变了，如果装有 Fluxpinel（`cybertrain setup --fluxpinel`，或 `CYBERTRAIN_FLUXPINEL`），就改为用 Fluxpinel 运行 `bin/gen.rb`，二进制文件保持原样；否则和 CLI 中所有运行 `build/bin/gen` 的命令一样，先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建 gen（`CYBERTRAIN_GEN=compiled` 总是走这条路）。`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`，和不带 `--compiled` 的 `cybertrain test` 一样。gen 写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后，`--compiled` 只要发现有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 和 `test/application_system_test_case.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由 `gen/tests.rb` 在测试之前加载）和 `test/fixtures/` 中没有测试。无论哪种方式，程序都在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
+`cybertrain test --compiled` 在 `./build/bin/gen` 仍是最新的时候运行它。当它的某个源文件变了，如果装有 Fluxpinel（`cybertrain setup --fluxpinel`，或 `CYBERTRAIN_FLUXPINEL`），就改为用 Fluxpinel 运行 `bin/gen.rb`，没有它时用 `PATH` 上的 `ruby`（3.2 或更高版本）运行，二进制文件保持原样；两者都没有时，和 CLI 中所有运行 `build/bin/gen` 的命令一样，先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建 gen（`CYBERTRAIN_GEN=compiled` 总是走这条路）。`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`，和不带 `--compiled` 的 `cybertrain test` 一样。gen 写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后，`--compiled` 只要发现有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 和 `test/application_system_test_case.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由 `gen/tests.rb` 在测试之前加载）和 `test/fixtures/` 中没有测试。无论哪种方式，程序都在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
 
 测试程序 require 的框架部分就是 `bin/<app>.rb` 所 require 的，所以不会编译应用用不到的子系统；测试执行到引用了某个子系统却没有写它那一行的代码时，会像应用一样以 `NameError` 失败（[子系统](how-it-works.md#subsystems)）；没有测试执行到的代码，只会在 `--compiled` 时得到编译器的警告。子系统的测试辅助方法随它那一行一起加载，`test/test_helper.rb` 不需要添加任何内容：
 

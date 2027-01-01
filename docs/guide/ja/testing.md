@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 76b2c9108c67e1353156fc6aae6370de0cc63ba0f8dd72e5864de5368b64afd5
+source_sha256: bd8d7db511118453ea8efc8ede068d4bd5566246d99483acfc0ce779fc04c80b
 ---
 # アプリをテストする
 
@@ -98,7 +98,7 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 
 CRuby でテストを実行できないとき、`cybertrain test` は理由を 1 行 `preview unavailable: <reason>` と出して 2 で終わります。`PATH` に `ruby` がないか 3.2 より古い、Ruby が `fiddle` を読み込めない、`spin.lock` のパッケージを取得できない、といった場合です。代わりにコンパイルすることはありません。
 
-`cybertrain test --compiled` は、`./build/bin/gen` が最新であるあいだはそれを実行します。そのコンパイル元のファイルが変わったときは、Fluxpinel が入っていれば（`cybertrain setup --fluxpinel`、または `CYBERTRAIN_FLUXPINEL`）、代わりに `bin/gen.rb` を Fluxpinel で実行し、バイナリはそのままにします。入っていなければ、`build/bin/gen` を実行する CLI のどのコマンドとも同じく、先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によって gen をビルドします（`CYBERTRAIN_GEN=compiled` なら常にこちらです）。`cybertrain server` の CRuby プレビューは、`--compiled` のない `cybertrain test` と同じく、`bin/gen.rb` を CRuby で実行します。gen が `gen/tests.rb`（プログラム）と、`gen/test/` 以下に各テストクラスを書き換えたコピーを書き出します。どちらも `gen/` のほかの部分と一緒にコミットします。`--compiled` は次に、いずれかの入力がバイナリより新しければ `gen/tests.rb` を `build/test/tests` にコンパイルし（`cybertrain build` がアプリケーションをコンパイルするのと同じリリースビルド）、実行します。`test/**/*_test.rb` のすべてと、`test/test_helper.rb` と `test/application_system_test_case.rb` 以外の `test/*.rb` のすべてがこれに入ります。`test/support/`（`gen/tests.rb` がテストより前に読み込む）と `test/fixtures/` にはテストはありません。どちらで実行しても、プログラムは最初のテストの前に `storage/test.sqlite3` を削除し、新しいデータベースをマイグレートして、その上でアプリケーションを起動します（ジョブ、スケジューラー、フィードのスレッドはなし：ジョブはテストが自分で実行します）。このファイルの扱いは[テスト用データベース](#the-test-database)にあります。
+`cybertrain test --compiled` は、`./build/bin/gen` が最新であるあいだはそれを実行します。そのコンパイル元のファイルが変わったときは、Fluxpinel が入っていれば（`cybertrain setup --fluxpinel`、または `CYBERTRAIN_FLUXPINEL`）、代わりに `bin/gen.rb` を Fluxpinel で、なければ `PATH` 上の `ruby`（3.2 以上）で実行し、バイナリはそのままにします。どちらもなければ、`build/bin/gen` を実行する CLI のどのコマンドとも同じく、先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によって gen をビルドします（`CYBERTRAIN_GEN=compiled` なら常にこちらです）。`cybertrain server` の CRuby プレビューは、`--compiled` のない `cybertrain test` と同じく、`bin/gen.rb` を CRuby で実行します。gen が `gen/tests.rb`（プログラム）と、`gen/test/` 以下に各テストクラスを書き換えたコピーを書き出します。どちらも `gen/` のほかの部分と一緒にコミットします。`--compiled` は次に、いずれかの入力がバイナリより新しければ `gen/tests.rb` を `build/test/tests` にコンパイルし（`cybertrain build` がアプリケーションをコンパイルするのと同じリリースビルド）、実行します。`test/**/*_test.rb` のすべてと、`test/test_helper.rb` と `test/application_system_test_case.rb` 以外の `test/*.rb` のすべてがこれに入ります。`test/support/`（`gen/tests.rb` がテストより前に読み込む）と `test/fixtures/` にはテストはありません。どちらで実行しても、プログラムは最初のテストの前に `storage/test.sqlite3` を削除し、新しいデータベースをマイグレートして、その上でアプリケーションを起動します（ジョブ、スケジューラー、フィードのスレッドはなし：ジョブはテストが自分で実行します）。このファイルの扱いは[テスト用データベース](#the-test-database)にあります。
 
 テストのプログラムは、`bin/<app>.rb` がフレームワークから require しているものを require します。そのため、アプリケーションが使わないサブシステムはコンパイルされず、サブシステムをその行なしで名指しするコードに届いたテストは、アプリケーションと同じく `NameError` で失敗します（[サブシステム](how-it-works.md#subsystems)）。どのテストも届かないコードには、`--compiled` のときにコンパイラーの警告が出るだけです。サブシステムのテストヘルパーはその行と一緒に入り、`test/test_helper.rb` に足すものはありません：
 
