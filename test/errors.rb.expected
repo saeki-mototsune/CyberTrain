@@ -7,4 +7,4 @@ ok   added?, of_kind? and where
 ok   delete, import, merge! and copy!
 ok   add gives the error, and raises with strict: true
 ok   in a template
-9 tests, 68 assertions, 0 failures
+9 tests, 75 assertions, 0 failures

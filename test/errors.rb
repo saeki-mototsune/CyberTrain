@@ -91,6 +91,13 @@ test "each, and what goes over it" do
   assert errors.any? { |error| error.type == :blank }
   refute errors.none?
   assert_equal ["title", "title"], errors.select { |error| error.attribute == :title }.map { |error| error.attribute.to_s }
+  assert_equal 2, errors.count { |error| error.attribute == :title }
+  assert errors.any? { |error| error.attribute == :title }
+  refute errors.none?
+  assert_equal :title, errors.find { |error| error.attribute == :title }&.attribute
+  assert_equal 1, errors.first(1).size
+  assert_equal errors.size, errors.inject(0) { |sum, _error| sum + 1 }
+  assert_equal errors.attribute_names, errors.group_by(&:attribute).keys
 end
 
 test "messages, and the same as JSON" do

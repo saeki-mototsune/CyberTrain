@@ -312,9 +312,10 @@ NAME_HOMES = {
   # Hash's do (a Rails controller's permitted parameters are one);
   # test/params_rails.rb compiles them beside Relation's and Model's.
   # RequestHeaders' select is a Hash's too. GroupedRelation's only raises;
-  # test/relation_calculations.rb compiles it.
+  # test/relation_calculations.rb compiles it. Errors' is an Array's, with a
+  # block; test/errors.rb compiles it, and examples/blog beside Relation's.
   "select" => %w[cybertrain/relation/typed.rb cybertrain/test/system.rb cybertrain/permitted_params.rb
-                 cybertrain/request_headers.rb cybertrain/relation/grouped.rb],
+                 cybertrain/request_headers.rb cybertrain/relation/grouped.rb cybertrain/errors.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile

@@ -108,8 +108,6 @@ module Cybertrain
   # `article.errors[:title]`, `article.errors.each do |error|`.
   # @api public
   class Errors
-    include Enumerable
-
     # No options, a Hash that takes a value of any kind.
     # @api private
     NO_OPTIONS = { message: ["", :x, 0, 0.0, true, nil][0] }
@@ -469,5 +467,54 @@ module Cybertrain
       @list.each(&block)
       self
     end
+
+    # Enumerable's methods, a line each, as in cybertrain/relation/records.rb.
+    # With `include Enumerable` in a class that every model has, Spinel takes
+    # the block of a `map` whose receiver it does not know for one of these,
+    # and refused the scope `->(titles) { titles.map { |t| where(title: t) } }`.
+    # @!group List methods
+    def any?(&blk) = blk.nil? ? !@list.empty? : @list.any?(&blk)
+    def none?(&blk) = blk.nil? ? @list.empty? : @list.none?(&blk)
+    def one?(&blk) = blk.nil? ? @list.size == 1 : @list.one?(&blk)
+    def all?(&blk) = @list.all?(&blk)
+    def count(&blk) = blk.nil? ? @list.size : @list.count(&blk)
+    def first(count = nil) = count.nil? ? @list.first : @list.first(count)
+    def take(count) = @list.first(count)
+    def drop(count) = @list.drop(count)
+    def entries = @list.dup
+    def map(&blk) = @list.map(&blk)
+    def collect(&blk) = @list.map(&blk)
+    def flat_map(&blk) = @list.flat_map(&blk)
+    def collect_concat(&blk) = @list.flat_map(&blk)
+    def filter_map(&blk) = @list.filter_map(&blk)
+    def select(&blk) = @list.select(&blk)
+    def filter(&blk) = @list.select(&blk)
+    def find_all(&blk) = @list.select(&blk)
+    def reject(&blk) = @list.reject(&blk)
+    def partition(&blk) = @list.partition(&blk)
+    def group_by(&blk) = @list.group_by(&blk)
+    def sort_by(&blk) = @list.sort_by(&blk)
+    def min_by(&blk) = @list.min_by(&blk)
+    def max_by(&blk) = @list.max_by(&blk)
+    def find(&blk) = @list.detect(&blk)
+    def detect(&blk) = @list.detect(&blk)
+    def find_index(&blk) = @list.index(&blk)
+    def take_while(&blk) = @list.take_while(&blk)
+    def drop_while(&blk) = @list.drop_while(&blk)
+    def uniq(&blk) = @list.uniq(&blk)
+    def sum(first = 0, &blk) = @list.sum(first, &blk)
+    def to_h(&blk) = @list.to_h(&blk)
+    def each_with_index(&blk) = @list.each_with_index(&blk)
+    def each_with_object(memo, &blk) = @list.each_with_object(memo, &blk)
+    def each_entry(&blk) = @list.each(&blk)
+    def reverse_each(&blk) = @list.reverse_each(&blk)
+    def each_slice(count, &blk) = @list.each_slice(count, &blk)
+    def each_cons(count, &blk) = @list.each_cons(count, &blk)
+    def zip(other) = @list.zip(other)
+    def inject(first, &blk) = @list.inject(first, &blk)
+    def reduce(first, &blk) = @list.inject(first, &blk)
+    def index_by(&blk) = @list.to_h { |error| [blk.call(error), error] }
+    def member?(attr) = key?(attr)
+    # @!endgroup
   end
 end
