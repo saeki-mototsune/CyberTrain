@@ -371,6 +371,23 @@ test "locals that are right, or not to be read" do
                        "render partial: \"comments/form\", locals: { **given }")
 end
 
+test "locals with a default, and the rest of them" do
+  row = "app/views/comments/_row.html.erb"
+  files = { row => "<%# locals: (a:, b: 1, **options) %>\n<%= a %><%= b %><%= options[:c] %><%= local_assigns[:b] %>\n" }
+  assert_silent show("<%= render \"comments/row\", a: 1 %><%= render \"comments/row\", a: 1, b: 2, c: 3 %>", files)
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row misses a"],
+               show("<%= render \"comments/row\", b: 1 %>", files).findings
+  files = { row => "<%# locals: (a:, b: 1) %>\n<%= a %><%= b %>\n" }
+  app = show("<%= render \"comments/row\", a: 1, c: 1 %>", files)
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row is given c, which it does not declare"],
+               app.findings
+end
+
+test "names that statements give: multiple assignment, for, loops and their jumps" do
+  assert_silent show("<% a, (b, *c) = 1, [2, 3] %><%= a %><%= b %><%= c.size %><% for x in c do %><%= x %><% end %><%= x %>" \
+                     "<% loop do %><% n = a if a %><% break if n %><% end %><% a += 1 while a < 9 %><%= (a.foo rescue b) %>")
+end
+
 # --- template-unknown-helper --------------------------------------------------------
 
 test "a name that is no local and no helper, and its edit" do

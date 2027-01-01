@@ -27,6 +27,8 @@ ok   pages and layouts named with their .erb
 ok   a misspelled local: one finding, repaired by its edit
 ok   locals missing and unknown, from Ruby and in locals:
 ok   locals that are right, or not to be read
+ok   locals with a default, and the rest of them
+ok   names that statements give: multiple assignment, for, loops and their jumps
 ok   a name that is no local and no helper, and its edit
 ok   a framework helper misspelled
 ok   a view reads the types an add_flash_types line adds by their names
@@ -44,4 +46,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-46 tests, 199 assertions, 0 failures
+48 tests, 203 assertions, 0 failures
