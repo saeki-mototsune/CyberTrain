@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 1c3e35d8029872b066761a3c28ae45d196aa408495d272d596db3559826dc9ac
+source_sha256: 1d21603764f064d04ad630068efc2493ae3c308283b1aba33456d940783f6981
 ---
 # 后台任务与运维
 
@@ -10,12 +10,11 @@ source_sha256: 1c3e35d8029872b066761a3c28ae45d196aa408495d272d596db3559826dc9ac
 
 ```ruby
 # app/jobs/welcome_job.rb
-class WelcomeJob < Cybertrain::Job::Base
+class WelcomeJob < ApplicationJob
   retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5
-  discard_on ArgumentError
+  discard_on ActiveJob::DeserializationError   # 用户已经不在了
 
-  def perform(args)
-    user = User.find(Cybertrain::Cast.int(args["user_id"]))
+  def perform(user)
     Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello!\n")
   end
 end
@@ -23,8 +22,8 @@ end
 
 ```ruby
 # 在某个动作中，保存用户之后
-WelcomeJob.perform_later("user_id" => @user.id)
-WelcomeJob.perform_in(600, "user_id" => @user.id)   # 或者 perform_at(time, args)
+WelcomeJob.perform_later(@user)
+WelcomeJob.perform_in(600, @user)   # 或者 perform_at(time, @user)
 ```
 
 ```ruby
@@ -38,26 +37,40 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 ### 作业类
 
-`spin run gen` 读取 `app/jobs/` 下的每个文件（包括嵌套目录：`Admin::ReportJob` 位于 `app/jobs/admin/report_job.rb`），并把以 `Cybertrain::Job::Base` 为祖先的每个类的另一半写入 `gen/jobs.rb`：`perform_later`、`perform_at`、`perform_in`、`perform_now`、`job_kind` 以及运行它的代码，然后注册这个类。`cybertrain generate job send_digest --retry Cybertrain::Mailer::TimeoutError:60:5` 会写出一个类文件和它的测试。
+`spin run gen` 读取 `app/jobs/` 下的每个文件（包括嵌套目录：`Admin::ReportJob` 位于 `app/jobs/admin/report_job.rb`），并把`ActiveJob::Base` 之下的每个类的另一半写入 `gen/jobs.rb`：`perform_later`、`perform_at`、`perform_in`、`perform_now`、`job_kind` 以及运行它的代码，然后注册这个类。`cybertrain generate job send_digest --retry Cybertrain::Mailer::TimeoutError:60:5` 会写出一个类文件和它的测试，没有 `app/jobs/application_job.rb` 时也会写出它。对作业来说，`ActiveJob::Base` 和 `Cybertrain::Job::Base` 是一样的。
 
-- **`args`** 是传给 `perform_later` 的 Hash，以 JSON 形式保存，读回时是 `Hash<String, Object>`：用 `Cybertrain::Cast.int(args["user_id"])`、`Cast.str`、`Cast.hash`、`Cast.array` 收窄其中的值。一个作业只接收这一个 Hash；请传递 id，而不是记录（这也是 Rails 的建议）。`perform_later` 对任何不是 Hash 的参数抛出 `ArgumentError`，不带参数时发送 `{}`。
-- **入队。** `perform_later(args)`、`perform_at(time, args)` 和 `perform_in(seconds, args)` 返回该行的 id；该行的种类就是类名（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(args)` 在调用它的线程上运行 `perform`，没有队列、没有重试策略、也没有 rescue，并返回 `nil`：这正是测试需要的形式。
-- **类的主体。** 每个作业类都要定义 `perform(args)`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的（[生成器读取什么](how-it-works.md#what-the-generator-reads)），每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes` 或哈希火箭写法都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
+- **参数**就是 `perform` 的参数，与 Rails 一样：位置参数、默认值、`*ids`、关键字参数和 `**options`。它们以 JSON 形式保存，读回时保持原样：记录（保存其类和 id，在 `perform` 之前重新查找）、String、数字、`true`、`false`、`nil`、Symbol、Time、Date、BigDecimal、Range，以及由它们组成的 Array 和 Hash，Hash 的键是 String 就仍是 String，是 Symbol 就仍是 Symbol。
+
+  ```ruby
+  class ReportJob < ApplicationJob
+    def perform(account, *sections, format: :pdf, since: nil)
+      # ...
+    end
+  end
+
+  ReportJob.perform_later(account, "sales", "stock", since: 1.week.ago)
+  ```
+
+  其他任何值，以及尚未保存的记录，都会在入队时抛出 `ActiveJob::SerializationError`。Time 保留到微秒，读回时为 UTC。gen 要求每个参数都有名字：没有名字的 `*`、块、`(a, b)`，以及排在可选参数之后的必需参数都会被拒绝。
+- **记录已不存在**时，会在 `perform` 之前抛出 `ActiveJob::DeserializationError`：用 `discard_on` 丢弃它，否则作业会像其他失败一样重试。数据库无法应答时抛出的是数据库自己的错误，而不像 Rails 那样是这一个，所以繁忙的数据库不会让作业被丢弃。
+- **参数数目不对**时，`perform_later` 会当场抛出 `ArgumentError`，`perform` 不接受的关键字参数也一样；Rails 要到作业运行时才发现。默认值在作业运行时计算。
+- **入队。** `perform_later(...)`、`perform_at(time, ...)` 和 `perform_in(seconds, ...)` 返回作业：`job.provider_job_id` 是该行的 id，`job.arguments` 是传给它的参数。该行的种类就是类名（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(...)` 在调用它的线程上运行 `perform`，没有队列、没有重试策略、也没有 rescue，并返回 `perform` 的返回值。它收到的就是传入的对象本身，不经过保存。
+- **在 `perform` 中**还可以使用 `arguments`、`provider_job_id` 和 `executions`（这是第几次尝试，从 1 开始）。
+- **类的主体。** 每个作业类都要定义 `perform`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的（[生成器读取什么](how-it-works.md#what-the-generator-reads)），每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes` 或哈希火箭写法都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
 - **哪些异常类。** `retry_on` 或 `discard_on` 指定的类必须是程序在作业之前定义的类：核心类（`ArgumentError`、`KeyError` 等）、框架的任何异常类，不论名字（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` 等，或用 [Rails 的名称](models.md#exceptions)写的同一个类，如 `ActiveRecord::RecordNotFound`；列表是 `Gen::JobScan::FRAMEWORK_ERRORS`，核心之外的类由生成器加上所需的 require），或者在 `app/models/`、`app/jobs/application_job.rb`、作业自己文件中该行之上，或在 `config/app.rb` 加载的文件中（见下文）定义的应用类。其他任何类，包括测试框架的类，都会让 `spin run gen` 停止，例如 `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`：如果放任它运行，这样的行会在作业第一次失败时变成 `NameError`。examples/blog 的 `NotifyCommentJob` 丢弃评论已被删除的作业，其他情况则重试：
 
   ```ruby
-  class NotifyCommentJob < Cybertrain::Job::Base
-    discard_on Cybertrain::RecordNotFound
+  class NotifyCommentJob < ApplicationJob
+    discard_on ActiveJob::DeserializationError
     retry_on StandardError, wait: 30, attempts: 3
 
-    def perform(args)
-      comment = Comment.find(Cybertrain::Cast.int(args["comment_id"]))
+    def perform(comment)
       # ...
     end
   end
   ```
 
-  各分支按书写顺序尝试，第一个匹配的生效，所以较窄的类写在前面；Rails 先检查最后声明的处理器，所以在 Rails 应用中这两行顺序相反。丢弃会记录为 `job 12 (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`。
+  各分支按书写顺序尝试，第一个匹配的生效，所以较窄的类写在前面；Rails 先检查最后声明的处理器，所以在 Rails 应用中这两行顺序相反。丢弃会记录为 `job 12 (NotifyCommentJob) discarded: Cybertrain::Job::DeserializationError: Error while trying to deserialize arguments: Couldn't find Comment with id=7`。
 
   `lib/` 中的错误类（例如某个适配器的，放在 `app/` 之外，以便普通 Ruby 也能加载）只要 `config/app.rb` require 了它的文件，就可以同样写出。`bin/<app>.rb` 和测试程序会在加载作业的 `gen/app.rb` 之前加载 `config/app.rb`，因此生成器把 `config/app.rb` 以及它的 `require_relative "<字面量>"` 行（一个文件 require 下一个）所能到达的每个文件，都视为在所有作业之前加载：
 
@@ -72,17 +85,18 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   end
 
   # app/jobs/pull_trades_job.rb
-  class PullTradesJob < Cybertrain::Job::Base
+  class PullTradesJob < ApplicationJob
     retry_on Counterparties::FetchError, wait: 60, attempts: 3
 
-    def perform(args)
-      Counterparties.fetch(Cybertrain::Cast.str(args["name"]))
+    def perform(name)
+      Counterparties.fetch(name)
     end
   end
   ```
 
   只在作业之后才加载的 `lib/`（或 `app/`）中的类，会让 `spin run gen` 停止，并给出定义它的文件和修正方法：`PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`。
-- **`ApplicationJob`。** `app/jobs/application_job.rb` 中的 `ApplicationJob < Cybertrain::Job::Base` 本身不是一个作业：它的 `retry_on` 和 `discard_on` 行适用于每个继承它的作业，排在作业自己的行之后；它的 `limits_concurrency` 适用于没有声明的作业。任何其他作业类都可以作为父类；这时它本身也是一个作业。
+- **`ApplicationJob`。** `app/jobs/application_job.rb` 中的 `ApplicationJob < ActiveJob::Base` 本身不是一个作业：它的 `retry_on` 和 `discard_on` 行适用于每个继承它的作业，排在作业自己的行之后；它的 `limits_concurrency` 适用于没有声明的作业。任何其他作业类都可以作为父类；有 `perform` 时，它本身也是一个作业。
+- **`class Room::DestroyJob`** 可以写在模型或模块的名字之内。没有任何文件定义的命名空间（`class Bot::WebhookJob`）由 gen 创建，就像 Rails 根据文件夹创建一样。
 - **简短形式 `Job.handle`。** 以 String 种类注册的块不需要类，也不需要生成器；它接收 String 类型的负载，并遵循下面的默认策略：
 
   ```ruby
@@ -93,7 +107,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   Cybertrain::Job.enqueue("notify", JSON.generate({ "text" => "Deployed" }), run_at: Time.now + 60)
   ```
 
-  作业类和 `Job.handle` 的种类共享同一个命名空间，所以 `Job.enqueue("WelcomeJob", json)` 添加的行与 `perform_later` 相同。`Job.enqueue` 会拒绝未注册的种类。
+  作业类和 `Job.handle` 的种类共享同一个命名空间，所以 `Job.enqueue("WelcomeJob", json)` 也能把类的作业入队：`perform` 把这个 JSON 对象作为它唯一的 Hash 接收，没有位置参数的 `perform` 则作为关键字参数接收。`Job.enqueue` 会拒绝未注册的种类。
 
 ### 重试与丢弃
 
@@ -105,7 +119,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 ### 按种类和按键限制并发
 
-`limits_concurrency to: 1, key: "account_id"` 让该类的作业在所有共享该数据库的进程中同时最多运行 `to:` 个，按 `args["account_id"]` 的值分别计数（只写 `to:` 时按整个类计数；对于块，`Job.handle(kind, concurrency: n)` 起同样的作用）。与此同时，其他种类和其他键照常运行。把一个带键的作业入队而其 `args` 中缺少该键，会抛出 `ArgumentError`。这个上限统计的是 `running` 行，所以只在心跳持续期间成立：心跳过期后仍在运行的作业，会与被回收的行的下一次运行重叠（见下文）；绝不能重叠的工作需要自己的保护。
+`limits_concurrency to: 1, key: "account_id"` 让该类的作业在所有共享该数据库的进程中同时最多运行 `to:` 个，按 `account_id` 的值分别计数（只写 `to:` 时按整个类计数；对于块，`Job.handle(kind, concurrency: n)` 起同样的作用）。与此同时，其他种类和其他键照常运行。键是 `perform` 的一个关键字参数的名字，或者最后一个参数（Hash）中的一个键；把缺少它的作业入队会抛出 `ArgumentError`。这个上限统计的是 `running` 行，所以只在心跳持续期间成立：心跳过期后仍在运行的作业，会与被回收的行的下一次运行重叠（见下文）；绝不能重叠的工作需要自己的保护。
 
 ### 定时任务
 
@@ -121,7 +135,7 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
 - **表达式。** 分、时、日、月、星期，支持 `*`、`*/n`、`a-b`、`a,b`、`a-b/n` 以及名称 `jan`–`dec` 和 `sun`–`sat`（星期中的 `0` 和 `7` 都是星期日）；不接受 `@hourly` 之类的写法。无法解析或永远不会匹配的表达式，会在加载 `config/app.rb` 时抛出指明任务名的 `ArgumentError`，从而让启动停止。
 - **名称。** 任务名不能为空或只有空格，不能含控制字符（它会写进单行日志和 `schedule:<name>` 标签），最多 255 个字符，且不能与其他任务重名；否则在加载 `config/app.rb` 时抛出 `ArgumentError`。
 - **时区。** `tz:` 指定一个 IANA 时区（[时区](configuration.md#time-zones)）；没有它时，任务按 `scheduler_tz`（`CYBERTRAIN_SCHEDULER_TZ`，未设置时跟随应用的 `time_zone`）读取。夏令时跳过的墙上时间当天不会运行。在秋季切换时重复的那一小时里，时字段以 `*` 开头的表达式在两次出现时都会运行，固定小时的表达式只运行一次，与 Vixie cron 一样。
-- **`job:`** 指定一个作业种类（String 形式的类名，或 `Job.handle` 的种类），`args:` 指定它的参数：此时任务只负责把它入队，有实际工作的任务就应该这样做。未知的种类会让启动停止，并列出已注册的种类。
+- **`job:`** 指定一个作业种类（String 形式的类名，或 `Job.handle` 的种类），`args:` 指定一个 Hash，`perform(args)` 收到的是键为 String 的 Hash，`perform(scope:)` 收到的是关键字参数：此时任务只负责把它入队，有实际工作的任务就应该这样做。未知的种类会让启动停止，并列出已注册的种类。
 - **时间表**保存在数据库中（`cybertrain_schedules`，不写入 `db/schema.rb`）：每个任务上次运行和下次运行的时间。重启，或者另一个进程接过领导权，都会从它继续。一个 `every` 任务的时间如果在没有任何进程运行时过去了，会在启动时运行一次；在没有任何进程运行时错过的 `cron` 时段会被跳过（cron 的规则），除非任务写了 `catch_up: true`，这时它会在启动时运行一次。在进程都在运行、但没有领导者运行它的期间到期的时段（租约易手时），会在接手时运行一次。你改名或删除的任务会保留它的行，直到下次启动。一个还没有运行过的任务，如果它当前的计划比之前的版本保存的下次运行时间更早，就按当前的计划运行（在第一次运行之前从每周改为每小时的任务，会在一小时之内运行）。
 - **任务如何运行。** 块在调度器线程上运行，一次一个任务；每次运行都包在一个 rescue 中，它会记录 `ERROR [schedule:name] Scheduled task "name" failed: ...` 并报告，然后循环继续。块不接收参数，块中的 `self` 也不是调度器：调度器调用它保存下来的块时，不会改变块的 `self`。读取 SQLite 查询第一行之后的行时会占用操作系统工作线程：在 `SPINEL_WORKERS=1`（默认值）时，一个产生这些行很慢的查询会让所有请求和所有其他线程停顿同样长的时间（写入和等待第一行则不会）。把有实际工作的任务交给作业（`job:`，或在块中 `Job.enqueue`），并把大量工作分批进行（每次运行一千行，每个条目一个作业）。`Cybertrain::Scheduler.last_tick` 是最后一次心跳的纪元秒数，可用于你自己的健康检查。
 

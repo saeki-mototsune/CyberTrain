@@ -1,5 +1,5 @@
 ---
-source_sha256: 9ae44c8ffc4f7ea7dcb2c0e0ca92197496b20351365de5613b4e300fd15a86fa
+source_sha256: a9d698bb398a53bb72c0050cccf4e58c3beb50c200539bf9a7da8e926e842c49
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -239,17 +239,14 @@ require "cybertrain/streams"
 cybertrain generate job notify_comment --retry StandardError:30:3
 ```
 
-它会写出 `app/jobs/notify_comment_job.rb`，其中有该选项所要求的 `retry_on` 行和一个空的 `perform`，另外还有一个测试，并向 `bin/blog.rb` 和 `bin/db.rb` 添加 `require "cybertrain/jobs"`，还会取消 `config/deploy.yml` 中 `worker` 角色的注释（[第 19 步](#ship)）。把 `perform` 填上；这里它只写一条日志，真实的应用会在这里发送邮件：
+它会写出 `app/jobs/notify_comment_job.rb`，其中有该选项所要求的 `retry_on` 行和一个空的 `perform`，另外还有一个测试和 `app/jobs/application_job.rb`，并向 `bin/blog.rb` 和 `bin/db.rb` 添加 `require "cybertrain/jobs"`，还会取消 `config/deploy.yml` 中 `worker` 角色的注释（[第 19 步](#ship)）。把 `perform` 填上；这里它只写一条日志，真实的应用会在这里发送邮件：
 
 ```ruby app/jobs/notify_comment_job.rb
-class NotifyCommentJob < Cybertrain::Job::Base
+class NotifyCommentJob < ApplicationJob
   retry_on StandardError, wait: 30, attempts: 3
 
-  def perform(args)
-    comment_id = Cybertrain::Cast.int(args["comment_id"])
-    article_id = Cybertrain::Cast.int(args["article_id"])
-    Cybertrain.logger.info("new comment #{comment_id} on article #{article_id}")
-    nil
+  def perform(comment)
+    Cybertrain.logger.info("new comment #{comment.id} on article #{comment.article_id}")
   end
 end
 ```
@@ -257,7 +254,7 @@ end
 评论保存之后，在 `create` 中把它入队：
 
 ```ruby app/controllers/comments_controller.rb（节选）
-    NotifyCommentJob.perform_later("comment_id" => @comment.id, "article_id" => @article.id)
+    NotifyCommentJob.perform_later(@comment)
     # 每个用 turbo_stream_from @article 订阅的页面都会追加这条评论。
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            component: CommentComponent.new(comment: @comment))
@@ -273,7 +270,7 @@ end
 ```
 
 <!-- list: points -->
-- `args` 是传给 `perform_later` 的 Hash，以 JSON 形式保存，读回时键为 String：请传递 id，而不是记录，并用 `Cybertrain::Cast` 收窄其中的值。`perform_in(seconds, args)` 和 `perform_at(time, args)` 把它安排在之后运行。
+- `perform_later` 接收的参数与 `perform` 相同。评论以它的类和 id 保存，由作业重新查找。`perform_in(seconds, comment)` 和 `perform_at(time, comment)` 把它安排在之后运行（[作业类](background-and-operations.md#job-classes)）。
 - 作业是 `cybertrain_jobs` 中的行，由提供服务的进程的三个作业线程运行，或者由用 `./blog worker` 启动的单独进程的作业线程运行（[进程角色](background-and-operations.md#process-roles)）。
 - `retry_on StandardError, wait: 30, attempts: 3` 会在 30 秒后把失败的运行重新入队，总共尝试三次；此后这一行变为 `failed` 并保留下来（[重试与丢弃](background-and-operations.md#retries-and-discards)）。
 - 作业可能运行不止一次（进程在运行某个作业的中途死掉时，该作业会再运行一次），所以要把 `perform` 写成可以安全重复执行的。

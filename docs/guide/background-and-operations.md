@@ -15,12 +15,11 @@ class in `app/jobs/`, as in Rails. Jobs and scheduled tasks need
 
 ```ruby
 # app/jobs/welcome_job.rb
-class WelcomeJob < Cybertrain::Job::Base
+class WelcomeJob < ApplicationJob
   retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5
-  discard_on ArgumentError
+  discard_on ActiveJob::DeserializationError   # the user is gone
 
-  def perform(args)
-    user = User.find(Cybertrain::Cast.int(args["user_id"]))
+  def perform(user)
     Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello!\n")
   end
 end
@@ -28,8 +27,8 @@ end
 
 ```ruby
 # in an action, after saving the user
-WelcomeJob.perform_later("user_id" => @user.id)
-WelcomeJob.perform_in(600, "user_id" => @user.id)   # or perform_at(time, args)
+WelcomeJob.perform_later(@user)
+WelcomeJob.perform_in(600, @user)   # or perform_at(time, @user)
 ```
 
 ```ruby
@@ -67,24 +66,52 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 `spin run gen` reads every file under `app/jobs/` (nested directories too:
 `Admin::ReportJob` in `app/jobs/admin/report_job.rb`) and writes the other
-half of each class `Cybertrain::Job::Base` is an ancestor of into
+half of each class under `ActiveJob::Base` into
 `gen/jobs.rb`: `perform_later`, `perform_at`, `perform_in`, `perform_now`,
 `job_kind` and the code that runs it, and registers the class. `cybertrain
 generate job send_digest --retry Cybertrain::Mailer::TimeoutError:60:5`
-writes a class file and a test for it.
+writes a class file and a test for it, and `app/jobs/application_job.rb`
+when there is none. `ActiveJob::Base` and `Cybertrain::Job::Base` are the same
+to a job.
 
-- **`args`** is the Hash given to `perform_later`, stored as JSON and read
-  back as a `Hash<String, Object>`: narrow its values with
-  `Cybertrain::Cast.int(args["user_id"])`, `Cast.str`, `Cast.hash`,
-  `Cast.array`. A job takes this one Hash; pass ids, not records (Rails'
-  advice too). `perform_later` raises `ArgumentError` for anything that is
-  not a Hash, and with no argument sends `{}`.
-- **Enqueueing.** `perform_later(args)`, `perform_at(time, args)` and
-  `perform_in(seconds, args)` return the row's id; the row's kind is the
+- **The arguments** are those of `perform`, as in Rails: positional, with
+  defaults, `*ids`, keywords and `**options`. They are stored as JSON, and come
+  back as they were: a record (stored as its class and id, and found again
+  before `perform`), a String, a number, `true`, `false`, `nil`, a Symbol, a
+  Time, a Date, a BigDecimal, a Range, and an Array or a Hash of these, whose keys
+  stay Strings or Symbols.
+
+  ```ruby
+  class ReportJob < ApplicationJob
+    def perform(account, *sections, format: :pdf, since: nil)
+      # ...
+    end
+  end
+
+  ReportJob.perform_later(account, "sales", "stock", since: 1.week.ago)
+  ```
+
+  Anything else raises `ActiveJob::SerializationError` as the job is enqueued, and so
+  does a record that is not saved. A Time keeps its microseconds and comes back
+  in UTC. gen needs a name for each parameter: it refuses a bare `*`, a block,
+  `(a, b)` and a required parameter after an optional one.
+- **A record that is gone** when the job runs raises
+  `ActiveJob::DeserializationError`, before `perform`: `discard_on` it, or the
+  job is retried like any other failure. A database that cannot answer raises its
+  own error, not this one as in Rails, so a busy database discards nothing.
+- **A wrong number of arguments** given to `perform_later` raises `ArgumentError`
+  there, as does a keyword that `perform` does not take; Rails finds out as the job runs.
+  A default is worked out as the job runs.
+- **Enqueueing.** `perform_later(...)`, `perform_at(time, ...)` and
+  `perform_in(seconds, ...)` return the job: `job.provider_job_id` is its row's
+  id, `job.arguments` what it was given. The row's kind is the
   class name (`"WelcomeJob"`, `"Admin::ReportJob"`).
-  `perform_now(args)` runs `perform` on the calling thread, with no queue,
-  no retry policy and no rescue, and returns `nil`: a test's shape.
-- **The class body.** Every job class defines `perform(args)` (the generator
+  `perform_now(...)` runs `perform` on the calling thread, with no queue,
+  no retry policy and no rescue, and returns what `perform` returns. It gets the
+  very objects, which are not stored.
+- **Inside `perform`**, `arguments`, `provider_job_id` and `executions` (this
+  attempt's number, from 1) are there too.
+- **The class body.** Every job class defines `perform` (the generator
   refuses one that neither defines nor inherits it). `retry_on`,
   `discard_on` and `limits_concurrency` are read as text ([What the generator reads](how-it-works.md#what-the-generator-reads)), one per line with
   literal values (an Integer or `:polynomially_longer` for `wait:`, an
@@ -109,12 +136,11 @@ writes a class file and a test for it.
   job whose comment was deleted and retries anything else:
 
   ```ruby
-  class NotifyCommentJob < Cybertrain::Job::Base
-    discard_on Cybertrain::RecordNotFound
+  class NotifyCommentJob < ApplicationJob
+    discard_on ActiveJob::DeserializationError
     retry_on StandardError, wait: 30, attempts: 3
 
-    def perform(args)
-      comment = Comment.find(Cybertrain::Cast.int(args["comment_id"]))
+    def perform(comment)
       # ...
     end
   end
@@ -124,7 +150,7 @@ writes a class file and a test for it.
   so the narrower class comes first; Rails checks the handler declared last
   first, so in a Rails application these two lines go the other way round.
   The discard is logged as
-  `job 12 (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`.
+  `job 12 (NotifyCommentJob) discarded: Cybertrain::Job::DeserializationError: Error while trying to deserialize arguments: Couldn't find Comment with id=7`.
 
   An error class of `lib/` (an adapter's, say, kept outside `app/` so that
   plain Ruby can load it too) is named the same way once `config/app.rb`
@@ -145,11 +171,11 @@ writes a class file and a test for it.
   end
 
   # app/jobs/pull_trades_job.rb
-  class PullTradesJob < Cybertrain::Job::Base
+  class PullTradesJob < ApplicationJob
     retry_on Counterparties::FetchError, wait: 60, attempts: 3
 
-    def perform(args)
-      Counterparties.fetch(Cybertrain::Cast.str(args["name"]))
+    def perform(name)
+      Counterparties.fetch(name)
     end
   end
   ```
@@ -157,11 +183,14 @@ writes a class file and a test for it.
   A class of `lib/` (or of `app/`) that loads only after the job stops
   `spin run gen` with the file that defines it and the ways to fix it:
   `PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`.
-- **`ApplicationJob`.** A class `ApplicationJob < Cybertrain::Job::Base` in
+- **`ApplicationJob`.** A class `ApplicationJob < ActiveJob::Base` in
   `app/jobs/application_job.rb` is not a job of its own: its `retry_on` and
   `discard_on` lines apply to every job inheriting it, after the job's own,
   and its `limits_concurrency` to a job that sets none. Any other job class
-  can be a parent; it is then a job in its own right.
+  can be a parent; with a `perform` it is then a job in its own right.
+- **`class Room::DestroyJob`** works, inside a model's name or a module's. A
+  namespace that no file defines (`class Bot::WebhookJob`) is made by gen, as
+  Rails makes one of the folder.
 - **`Job.handle`, the short form.** A block registered under a String kind
   needs no class and no generator; it gets the payload String and the
   default policy below:
@@ -175,7 +204,8 @@ writes a class file and a test for it.
   ```
 
   Job classes and `Job.handle` kinds share one namespace, so
-  `Job.enqueue("WelcomeJob", json)` adds the same row as `perform_later`.
+  `Job.enqueue("WelcomeJob", json)` queues the class too: `perform` gets the
+  JSON object as its one Hash, or as its keywords when it takes nothing else.
   `Job.enqueue` refuses an unregistered kind.
 
 ### Retries and discards
@@ -215,10 +245,11 @@ writes a class file and a test for it.
 
 `limits_concurrency to: 1, key: "account_id"` lets at most `to:` jobs of the
 class run at once across every process sharing the database, counted per
-value of `args["account_id"]` (`to:` alone counts for the whole class;
+value of `account_id` (`to:` alone counts for the whole class;
 `Job.handle(kind, concurrency: n)` is the same for a block). Other kinds,
-and other keys, go on running meanwhile. Enqueueing a keyed job whose args
-lack the key raises `ArgumentError`. The limit counts `running` rows, so it
+and other keys, go on running meanwhile. The key names a keyword of
+`perform`, or a key of the Hash that is its last argument; enqueueing a job
+without it raises `ArgumentError`. The limit counts `running` rows, so it
 holds as long as heartbeats do: a job still running after its heartbeat went
 stale is overlapped by the recovered row's next run (below); work that must
 never overlap needs a guard of its own.
@@ -253,7 +284,8 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   field starts with `*` runs at both occurrences and one with a fixed hour
   runs once, as Vixie cron does.
 - **`job:`** names a job kind (a class name as a String, or a `Job.handle`
-  kind) and `args:` its args: the task then only enqueues it, which is what
+  kind) and `args:` a Hash, which a `perform(args)` gets with String keys and
+  a `perform(scope:)` as its keywords: the task then only enqueues it, which is what
   a task with real work should do. An unknown kind stops the boot with the
   list of registered ones.
 - **The timetable** is kept in the database (`cybertrain_schedules`, out

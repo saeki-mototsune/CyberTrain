@@ -189,14 +189,13 @@ cybertrain db migrate
 
 ## Jobs, a scheduled task, a cache and the jobs page
 
-- **A job class.** `app/jobs/notify_comment_job.rb` is a
-  `Cybertrain::Job::Base` subclass; `CommentsController#create` calls
-  `NotifyCommentJob.perform_later("comment_id" => @comment.id, "article_id"
-  => @article.id)` once the comment is saved, and the process that runs jobs
-  finds the comment and logs `new comment <id> on article <id>`. Two
+- **A job class.** `app/jobs/notify_comment_job.rb` is an
+  `ApplicationJob`; `CommentsController#create` calls
+  `NotifyCommentJob.perform_later(@comment)` once the comment is saved, and the
+  process that runs jobs finds the comment again and logs `new comment <id> on article <id>`. Two
   policies cover its failures. A comment deleted before the job runs is
-  gone for good: `Comment.find` raises `Cybertrain::RecordNotFound`, and
-  `discard_on Cybertrain::RecordNotFound`, written before the `retry_on`
+  gone for good: that raises `ActiveJob::DeserializationError`, and
+  `discard_on ActiveJob::DeserializationError`, written before the `retry_on`
   line (the first arm that matches wins), ends the job at once, the row
   `discarded`. Anything else may pass: `retry_on StandardError, wait: 30, attempts: 3` queues a
   failed run again 30 seconds later, three attempts in all, then leaves
@@ -378,7 +377,8 @@ application on `require "cybertrain/core"` adds `require
 "cybertrain/telemetry"` to `bin/<app>.rb` and sets
 `CYBERTRAIN_TELEMETRY_DSN`. A comment deleted before its `NotifyCommentJob`
 runs discards the job: one ERROR line (`job 12 (NotifyCommentJob)
-discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`)
+discarded: Cybertrain::Job::DeserializationError: Error while trying to
+deserialize arguments: Couldn't find Comment with id=7`)
 and one report.
 
 `test/integration/logging_test.rb` posts a comment and checks the job's

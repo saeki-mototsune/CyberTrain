@@ -10,6 +10,7 @@ require "cybertrain/i18n"
 # The parts Job delegates to (each opens Cybertrain::Job and reads the
 # registry below only from inside its methods).
 require "cybertrain/job/retry_policy"
+require "cybertrain/job/arguments"
 require "cybertrain/job/store"
 require "cybertrain/job/executor"
 require "cybertrain/job/worker"
@@ -34,7 +35,7 @@ module Cybertrain
   #
   #   # in an action, after saving the user:
   #   Cybertrain::Job.enqueue("welcome_mail", JSON.generate({ "email" => user.email }))
-  #   WelcomeJob.perform_later("user_id" => user.id)   # a job class
+  #   WelcomeJob.perform_later(user)   # a job class
   #
   # A row is `queued`, `running`, `done`, `failed` or `discarded`. A kind
   # registered with a `concurrency_key:` stores {Job.concurrency_key_for}
@@ -427,7 +428,8 @@ module Cybertrain
     end
 
     # The concurrency key a job of `kind` with `payload` is counted under:
-    # the payload parsed as a JSON object, the field the kind's
+    # of the payload parsed as a JSON object, or of the Hash at the end of a
+    # job class's arguments, the field the kind's
     # `concurrency_key:` names ({Job.register}), as a String (`true` is
     # "true", `7` is "7"). "" when the kind has no key (or no handler),
     # when the payload is not a JSON object, and when the field is missing
@@ -441,7 +443,7 @@ module Cybertrain
       name = job_key_name(kind)
       return "" if name.empty?
 
-      Cast.str(Cast.json_hash(payload)[name])
+      Cast.str(Arguments.fields(payload)[name])
     end
 
     # The args field kind's handler counts its limit per; "" for none.

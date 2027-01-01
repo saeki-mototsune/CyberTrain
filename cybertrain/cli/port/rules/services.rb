@@ -18,31 +18,17 @@ module Cybertrain
 
         # Jobs
 
-        define "jobs.base", :rewrite, :S, doc: jobs,
-               found: "`ApplicationJob < ActiveJob::Base`", write: "`class ApplicationJob < Cybertrain::Job::Base`"
-        define "jobs.base_unused", :rewrite, :S, doc: jobs,
-               found: "`ApplicationJob` (no subclass)", write: "delete it, or `Cybertrain::Job::Base`"
         define "jobs.perform", :rewrite, :S, doc: jobs,
-               found: "`perform` with its own parameters",
-               write: "`perform(args)`: one Hash with String keys and JSON values. " \
-                      "Pass ids and load the record: `Room.find(Cybertrain::Cast.int(args[\"room_id\"]))`"
-        define "jobs.enqueue", :rewrite, :S, doc: jobs,
-               found: "`perform_later` with records or positional arguments",
-               write: "`perform_later(\"room_id\" => room.id)`"
+               found: "`perform` with an unnamed `*`, a block or `(a, b)`",
+               write: "give each parameter a name: `def perform(room, *ids)`"
         define "jobs.set", :rewrite, :S, doc: jobs,
                found: "`set(...)` before `perform_later`",
                write: "`perform_in(seconds, args)` or `perform_at(time, args)`; there are no queues or priorities"
         define "jobs.perform_all", :rewrite, :S, doc: jobs,
                found: "`perform_all_later`", write: "one `perform_later` for each job"
-        define "jobs.nested_name", :rewrite, :S, doc: "cybertrain/generator/jobs_emitter.rb",
-               found: "a job named inside a model class (`class Room::DestroyJob`)",
-               write: "a name of its own: `class RoomDestroyJob`"
         define "jobs.queue", :rewrite, :S, doc: jobs,
                found: "`queue_as`, `queue_with_priority`",
                write: "delete: there are no queue names or priorities. `limits_concurrency` caps slow work"
-        define "jobs.deserialization_error", :rewrite, :S, doc: jobs,
-               found: "`ActiveJob::DeserializationError`",
-               write: "`discard_on Cybertrain::RecordNotFound`: the job itself finds the record"
         define "jobs.retry_options", :rewrite, :S, doc: jobs,
                found: "`retry_on` / `discard_on` with a block, several classes or other options",
                write: "one class a line; `wait:` in seconds or `:polynomially_longer`, `attempts:` a number. " \
@@ -66,7 +52,7 @@ module Cybertrain
                write: "delete: jobs are rows of the application's own database"
         define "jobs.other_library", :rewrite, :M, doc: jobs,
                found: "a Sidekiq or Resque job",
-               write: "`class ReportJob < Cybertrain::Job::Base` with `perform(args)`, run by `./<app> worker`"
+               write: "`class ReportJob < ApplicationJob` with the same `perform`, run by `./<app> worker`"
         define "jobs.recurring", :rewrite, :S, doc: jobs,
                found: "recurring tasks (config/recurring.yml)",
                write: "`Cybertrain::Scheduler.cron(\"0 4 * * *\", \"digest\", job: \"DigestJob\")` or " \

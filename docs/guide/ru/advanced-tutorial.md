@@ -1,5 +1,5 @@
 ---
-source_sha256: 9ae44c8ffc4f7ea7dcb2c0e0ca92197496b20351365de5613b4e300fd15a86fa
+source_sha256: a9d698bb398a53bb72c0050cccf4e58c3beb50c200539bf9a7da8e926e842c49
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -307,20 +307,18 @@ cybertrain generate job notify_comment --retry StandardError:30:3
 ```
 
 Она пишет `app/jobs/notify_comment_job.rb` — со строкой `retry_on`, которую
-запросила опция, и пустым `perform` — и тест, а в `bin/blog.rb` и `bin/db.rb`
+запросила опция, и пустым `perform`, — тест и
+`app/jobs/application_job.rb`, а в `bin/blog.rb` и `bin/db.rb`
 добавляет `require "cybertrain/jobs"`, а в `config/deploy.yml` раскомментирует
 роль `worker` ([шаг 19](#ship)). Заполните `perform`; здесь он
 только пишет в лог, а настоящее приложение отправило бы письмо:
 
 ```ruby app/jobs/notify_comment_job.rb
-class NotifyCommentJob < Cybertrain::Job::Base
+class NotifyCommentJob < ApplicationJob
   retry_on StandardError, wait: 30, attempts: 3
 
-  def perform(args)
-    comment_id = Cybertrain::Cast.int(args["comment_id"])
-    article_id = Cybertrain::Cast.int(args["article_id"])
-    Cybertrain.logger.info("new comment #{comment_id} on article #{article_id}")
-    nil
+  def perform(comment)
+    Cybertrain.logger.info("new comment #{comment.id} on article #{comment.article_id}")
   end
 end
 ```
@@ -328,7 +326,7 @@ end
 Поставьте её в очередь из `create`, как только комментарий сохранён:
 
 ```ruby app/controllers/comments_controller.rb (фрагмент)
-    NotifyCommentJob.perform_later("comment_id" => @comment.id, "article_id" => @article.id)
+    NotifyCommentJob.perform_later(@comment)
     # Каждая страница, подписанная через turbo_stream_from @article, добавляет комментарий.
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            component: CommentComponent.new(comment: @comment))
@@ -347,10 +345,10 @@ end
 ```
 
 <!-- list: points -->
-- `args` — это Hash, переданный в `perform_later`; он хранится как JSON и
-  читается обратно с ключами-строками (String): передавайте id, а не записи, и
-  сужайте значения через `Cybertrain::Cast`. `perform_in(seconds, args)` и
-  `perform_at(time, args)` ставят задачу в очередь на потом.
+- `perform_later` принимает то же, что и `perform`. Комментарий хранится как класс
+  и id, и задача находит его снова. `perform_in(seconds, comment)` и
+  `perform_at(time, comment)` ставят задачу в очередь на потом
+  ([Классы задач](background-and-operations.md#job-classes)).
 - Задачи — это строки `cybertrain_jobs`; их выполняют три потока задач
   обслуживающего процесса или отдельного, запущенного командой
   `./blog worker`

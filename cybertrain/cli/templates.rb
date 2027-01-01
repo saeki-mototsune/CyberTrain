@@ -760,9 +760,9 @@ module Cybertrain
 
           Jobs, cache, time
 
-          - `perform(args)` takes one Hash of JSON values
-            (`ReportJob.perform_later("id" => 1)`). Jobs run at least once,
-            so make them idempotent.
+          - `perform` takes records, JSON values, Symbols, times and keywords
+            (`ReportJob.perform_later(account, format: :pdf)`). Jobs run at
+            least once, so make them idempotent.
           - `Cybertrain::Cache` stores Strings; `fetch_int`, `fetch_hash` and
             `fetch_array` for the rest.
           - A `Time` is a UTC instant; the application's zone is

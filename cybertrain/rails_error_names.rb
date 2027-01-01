@@ -1,6 +1,6 @@
-# The names Rails gives the exceptions of the models and of the database, each
+# The names Rails gives the exceptions of the models, the database and the jobs, each
 # with the class CyberTrain raises in its place (docs/design.md D267). The
-# constants are in cybertrain/active_record.rb and active_model.rb; this list
+# constants are in cybertrain/active_record.rb, active_model.rb and active_job.rb; this list
 # is for what compares names: gen, and a String given to `rescue_from`.
 # test/rails_error_names.rb holds the two together.
 module Cybertrain
@@ -39,7 +39,9 @@ module Cybertrain
       "ActiveModel::UnknownAttributeError" => "Cybertrain::UnknownAttributeError",
       "ActiveModel::MissingAttributeError" => "Cybertrain::MissingAttributeError",
       "ActiveModel::StrictValidationFailed" => "Cybertrain::StrictValidationFailed",
-      "ActiveModel::ValidationError" => "Cybertrain::ValidationError"
+      "ActiveModel::ValidationError" => "Cybertrain::ValidationError",
+      "ActiveJob::DeserializationError" => "Cybertrain::Job::DeserializationError",
+      "ActiveJob::SerializationError" => "Cybertrain::Job::SerializationError"
     }.freeze
   end
 end

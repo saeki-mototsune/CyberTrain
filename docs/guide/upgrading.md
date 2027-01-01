@@ -1256,6 +1256,28 @@ Attributes and concerns:
 - `add_model_callback`, `transactional_model?` and `counter_cached?` of
   `Cybertrain::Model` are gone. They were internal.
 
+### From 0.6.1: the arguments of jobs
+
+A job's `perform` takes its own parameters now, records among them, as in Rails
+([Job classes](background-and-operations.md#job-classes)). `perform(args)` with a
+Hash still works. Look for these:
+
+<!-- list: points -->
+- **The Hash keeps its Symbol keys.** `perform_later(user_id: 1)` gives `perform(args)` a Hash
+  with the key `:user_id`; it was `"user_id"`. Read `args[:user_id]`, or better, write
+  `def perform(user_id:)`. String keys stay Strings.
+- **`perform_later` with no argument** raises `ArgumentError` for a `perform(args)`, which got
+  `{}`. Write `def perform`, or `def perform(args = {})`.
+- **`perform_later`, `perform_at` and `perform_in` return the job**, not the id of its row: that is
+  `job.provider_job_id`.
+- **`perform_now` returns what `perform` returns**, not `nil`, and gives it the objects themselves.
+- **The `payload` column of `cybertrain_jobs`** holds Active Job's JSON
+  (`{"job_class":"ReportJob","arguments":[...]}`). Rows queued by the release before still run: their Hash,
+  with String keys, is the one argument. `Job.handle` kinds are as they were.
+- `arguments`, `provider_job_id`, `executions` and the class method `arguments_of` are names of
+  the framework in a job class now.
+- gen refuses a job whose `perform` has an unnamed `*`, a block or `(a, b)`.
+
 ### From 0.6.1: exceptions, form objects and migrations
 
 `ActiveRecord::RecordNotFound` and Rails' other names of
