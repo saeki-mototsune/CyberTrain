@@ -42,7 +42,7 @@ module Cybertrain
       # would be that of one environment for all.
       def self.in_charge?
         start("a-probe")
-        mine = Rails.env == "a-probe"
+        mine = ::Rails.env == "a-probe"
         start("")
         mine
       end

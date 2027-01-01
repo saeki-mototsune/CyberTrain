@@ -613,7 +613,7 @@ module Cybertrain
           require "rbconfig"
           packages = @packages.empty? ? found_packages : @packages
           # Not the process's bundle: gen needs CyberTrain's packages alone.
-          env = { "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil }
+          env = { "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil, "BUNDLER_SETUP" => nil }
           command = [RbConfig.ruby, "-E", "UTF-8", *packages.map { |dir| "-I#{dir}" }, "bin/gen.rb", *arguments]
           Open3.capture2e(env, *command, chdir: root)
         end
