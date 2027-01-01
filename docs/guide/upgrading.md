@@ -176,7 +176,7 @@ package cybertrain-authentication; an application that does not have the package
 yet adds it first:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 Then run the generator:
@@ -452,11 +452,11 @@ Before you run the generator, for the first time or again (with `--force`, with
 `--confirmable`, or for the upgrade from 0.4), add the package:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 An application whose `spin.toml` has the package at an older version has to take
-`v0.1.4` with this version: write `ref = "v0.1.4"` there and run
+`v0.1.5` with this version: write `ref = "v0.1.5"` there and run
 `cybertrain spin lock`. gen refuses the `resume_session` that 0.1.0 generates
 ([Session values keep their type](#from-061-params-session-cookies-and-the-request)).
 
@@ -1876,7 +1876,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

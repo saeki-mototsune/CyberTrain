@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a76f1ea91c97a459ba575f560d8133d192c2b50ca35ea8bceeeb9847e9b2e8a9
+source_sha256: 1afa64eb3b1532b586e48f27c1334a48cce97470c41dac63e5ff9708146eb37a
 ---
 # Mise à jour
 
@@ -116,7 +116,7 @@ Quand le générateur refuse quelque chose dans le code de l’application, il s
 Le code qu’un générateur a écrit dans `app/`, `config/` et `test/` appartient à l’application, et `spin run gen` n’y touche pas. Un générateur capable de mettre ce code à jour se relance dans l’application. Aujourd’hui, c’est `generate authentication`, dans une application qui l’utilise. Ce générateur est dans le paquet cybertrain-authentication&nbsp;; une application qui n’a pas encore le paquet l’ajoute d’abord&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
 Lancez ensuite le générateur&nbsp;:
@@ -274,10 +274,10 @@ require "cybertrain/generator/mailbox"
 Avant de lancer le générateur, la première fois ou de nouveau (avec `--force`, avec `--confirmable` ou pour la mise à niveau depuis 0.4), ajoutez le paquet&nbsp;:
 
 ```shell terminal — le répertoire de l’application
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 ```
 
-Une application dont le `spin.toml` a le paquet dans une version plus ancienne doit prendre `v0.1.4` avec cette version&nbsp;: écrivez-y `ref = "v0.1.4"` et lancez `cybertrain spin lock`. gen refuse le `resume_session` que génère 0.1.0 ([Les valeurs de session gardent leur type](#from-061-params-session-cookies-and-the-request)).
+Une application dont le `spin.toml` a le paquet dans une version plus ancienne doit prendre `v0.1.5` avec cette version&nbsp;: écrivez-y `ref = "v0.1.5"` et lancez `cybertrain spin lock`. gen refuse le `resume_session` que génère 0.1.0 ([Les valeurs de session gardent leur type](#from-061-params-session-cookies-and-the-request)).
 
 Le code qu’un générateur plus ancien a écrit reste tel quel, et avec cette version il peut prendre un fichier envoyé pour un mot de passe&nbsp;: le mot de passe est alors le nom et la taille du fichier sous forme de texte, que d’autres peuvent deviner. Seule la personne qui définit le mot de passe peut envoyer un tel fichier. Relancez `cybertrain generate authentication` avec les mêmes options qu’avant, et appliquez ensemble les diffs affichés pour le concern `Authentication` et pour les contrôleurs.
 
@@ -1109,7 +1109,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
 
 Relancez `cybertrain generate authentication` dans l’application que 0.4 a générée ([Relancer les générateurs](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.4/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
 
 <!-- list: points -->
 - Le bloc de 0.4 dans `ApplicationController` devient `include Authentication`. `--force` ne le remplace que s’il est exactement tel que 0.4 l’a écrit.
