@@ -11,10 +11,10 @@ ref = "9cc08ecfd41be22f3b54208090fcb94bd17a3083"
 requested = "v0.1.0"
 
 [lock.cybertrain-agent]
-version = "0.1.4"
+version = "0.1.5"
 git = "https://github.com/saeki-mototsune/cybertrain-agent"
-ref = "2211383a66a822a3c09fb468c3de7de5895f9eb3"
-requested = "v0.1.4"
+ref = "6704c28d10f6f23801e72e6101ac3bc538577b2d"
+requested = "v0.1.5"
 
 [lock.cybertrain-authentication]
 version = "0.1.4"

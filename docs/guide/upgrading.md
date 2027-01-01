@@ -363,7 +363,7 @@ where it found the first use. By hand, add the package to `spin.toml`, before
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.4" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.5" }
 ```
 
 then its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
@@ -379,8 +379,8 @@ and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or
 require "cybertrain/agent"
 ```
 
-An application that has an older version of the package has to take `v0.1.4`:
-write `ref = "v0.1.4"` in `spin.toml` and run `cybertrain spin lock`. 0.1.1 stops
+An application that has an older version of the package has to take `v0.1.5`:
+write `ref = "v0.1.5"` in `spin.toml` and run `cybertrain spin lock`. 0.1.1 stops
 gen at `params.expect(:id)`, which the scaffold writes now.
 
 To give agent access up, remove every `agent:` from the routes and run `spin run
