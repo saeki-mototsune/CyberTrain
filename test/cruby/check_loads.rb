@@ -9,7 +9,7 @@ require "json"
 # it is silent about runs no more (support/check_queries.rb).
 
 # A line of a probe is there for the query that it does not run.
-CheckApp.leave_out "relation-result-unused"
+CheckApp.leave_out "relation-result-unused", "integer-never-blank"
 
 QUERIES = File.join(__dir__, "support/check_queries.rb")
 

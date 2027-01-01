@@ -68,8 +68,7 @@ module Cybertrain
                    "in?" => :bool }.freeze
         PLAIN = {
           string: { "upcase" => :string, "downcase" => :string, "strip" => :string, "capitalize" => :string,
-                    "to_i" => :integer, "size" => :integer, "length" => :integer, "empty?" => :bool,
-                    "exclude?" => :bool },
+                    "to_i" => :integer, "size" => :integer, "length" => :integer, "empty?" => :bool },
           time: { "strftime" => :string, "iso8601" => :string, "to_i" => :integer, "to_date" => :date },
           date: { "strftime" => :string, "iso8601" => :string },
           integer: { "to_i" => :integer, "to_f" => :float, "abs" => :integer },
