@@ -30,5 +30,7 @@ ok   text in a Hash does not name the options of an address
 ok   the first and the last few
 ok   a surplus argument is an error, not dropped
 ok   errors of values
+ok   errors of a format, of `*` and of to_h
+ok   a character literal, and the ternary of a name that may be a local
 ok   what templates do not take is a SyntaxError
-33 tests, 379 assertions, 0 failures
+35 tests, 409 assertions, 0 failures

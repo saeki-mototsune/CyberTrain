@@ -501,6 +501,26 @@ module Cybertrain
         operator(at)
       end
 
+      # `?a`, the text "a". Behind a name that may be a local, the `?` is the
+      # ternary's.
+      def character?(at)
+        return false unless value_opens?(at, 1) && at + 1 < @size && !blank?(char(at + 1))
+
+        char(at + 1) == "\\" || !ident_char?(char(at + 1)) || !ident_char?(char(at + 2))
+      end
+
+      def character(at)
+        nxt = char(at + 1)
+        return literal(:str, nxt, at, at + 1, at + 2) unless nxt == "\\"
+
+        # One escape: `?\n`, `?\u{e9}`, `?\x41`.
+        stop = at + 3
+        if "xu".include?(char(at + 2))
+          stop += 1 while stop < @size && (ident_char?(@src[stop]) || @src[stop] == "{" || @src[stop] == "}")
+        end
+        literal(:dstr, @src[at + 1, stop - at - 1].to_s, at, at + 1, stop)
+      end
+
       # --- percent literals and regular expressions -----------------------------
 
       # Whether the value that starts with the operator at `at` (of `size`
@@ -571,7 +591,8 @@ module Cybertrain
       def operator(at)
         op = operator_at(at)
         fail_at(at, "unexpected character '#{@src[at]}'") if op.empty?
-        fail_at(at, "a character literal (?a) is not supported in templates") if op == "?" && @state == :begin
+        return character(at) if op == "?" && character?(at)
+
         heredoc(at) if op == "<<"
         opens = opens?(op, at)
         @i = at + op.length

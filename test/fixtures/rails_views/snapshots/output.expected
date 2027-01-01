@@ -37,6 +37,9 @@ apple<br>&lt;fig&gt;<br>cherry
 === output/safe_text
 true false true
 <b> 3 <b>
+=== output/safe_text_mixed
+<b><i>&lt;u&gt; &lt;b&gt;&lt;i&gt; <b> true
+true | <b>&lt;i&gt;
 === output/safe_text_operators
 <b><i>
 <b>&lt;i&gt;

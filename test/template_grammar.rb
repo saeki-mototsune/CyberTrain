@@ -82,7 +82,7 @@ def grammar_unknown_call(src)
 end
 
 test "symbols, words and percent literals" do
-  assert_equal ":a-b", grammar_value(':"a-b"')
+  assert_equal ':"a-b"', grammar_value(':"a-b"')
   assert_equal ":+", grammar_value(":+")
   assert_equal ":a5", grammar_value(':"a#{x}"')
   assert_equal '["a", "b#c", "d e"]', grammar_value("%w[a b#c d\\ e]")
@@ -469,6 +469,27 @@ test "errors of values" do
                grammar_runtime_error("a\n<%= url_for({ \"\#{z}host\": 1 }) %>")
   assert_equal "t:1: undefined operation nil ** Integer", grammar_runtime_error("<%= z ** 2 %>")
   assert_equal "t:1: undefined operation String & Integer", grammar_runtime_error("<%= s & 1 %>")
+end
+
+test "errors of a format, of `*` and of to_h" do
+  assert_equal "t:1: too few arguments", grammar_runtime_error("<%= \"%s %s\" % [1] %>")
+  assert_equal "t:2: invalid value for Integer(): \"a\"", grammar_runtime_error("a\n<%= \"%d\" % \"a\" %>")
+  assert_equal "t:1: can't convert nil into Float", grammar_runtime_error("<%= \"%.1f\" % z %>")
+  assert_equal "t:1: key<b> not found", grammar_runtime_error("<%= \"%{b}\" % { a: 1 } %>")
+  assert_equal "t:1: incomplete format specifier; use %% (double %) instead", grammar_runtime_error("<%= \"5 %\" % 1 %>")
+  assert_equal "t:1: the format '%c' is not supported in templates", grammar_unknown_call("<%= \"%c\" % 65 %>")
+  assert_equal "t:1: argument must be non-negative", grammar_runtime_error("<%= [1] * -1 %>")
+  assert_equal "t:1: undefined operation Array * nil", grammar_runtime_error("<%= [1] * z %>")
+  assert_equal "t:1: undefined operation Array % Integer", grammar_runtime_error("<%= [1] % 2 %>")
+  assert_equal "t:1: wrong element type Integer at 0 (expected array)", grammar_runtime_error("<%= n.to_h %>")
+  assert_equal "t:1: wrong array length at 0 (expected 2, was 3)", grammar_runtime_error("<%= [[1, 2, 3]].to_h %>")
+end
+
+test "a character literal, and the ternary of a name that may be a local" do
+  assert_equal "\"a\"", grammar_either("?a")
+  assert_equal "[\"a\", \"b\", 1]", grammar_either("[?a,?b, x ?1:2]")
+  assert_equal "2", grammar_either("z ?1:2")
+  assert_equal "\"5a\"", grammar_either("x.to_s + ?a")
 end
 
 test "what templates do not take is a SyntaxError" do

@@ -7,6 +7,9 @@ one two
 3
 === literals/character
 aab
+=== literals/characters
+a|
+|é|é|,|A apple,&lt;fig&gt;,cherry 1 a
 === literals/closing_mark_in_a_string
 50% &gt; 40
 a %&gt; b

@@ -14,6 +14,13 @@ Ann method
 c
 === operators/format
 012.5|Ann|x   | 50%
+=== operators/format_directives
+1 of 2 Ann    ab|cd   |ef +5 -0042 ff 101 10
+12.50    1.000 1.234500e+03 0.5 2 12  a &quot;a&quot; nil
+1-x-001.0 100% of draft [1, &quot;a&quot;] none
+=== operators/format_of_safe_text
+<b>&lt;i&gt;</b> <b><i></b> &lt;b&gt;&lt;i&gt;&lt;/b&gt;
+<b>&lt;i&gt; 5 </b> <p>&lt;&amp;&gt;</p>
 === operators/lists
 [1, 2, 3] [1] [2] [1, 2, 3]
 3

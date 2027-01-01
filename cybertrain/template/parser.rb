@@ -54,7 +54,7 @@ module Cybertrain
         return StrictLocals.new(false) if at < 0
 
         comment = tokens[at]
-        skip = Lexer::LOCALS.length
+        skip = comment.tag_text.index("(").to_i
         code = comment.tag_text[skip, comment.tag_text.length - skip].to_s
         ExprParser.new(code, name, comment.code_line, names, src_at: comment.src_at + skip).parse_strict_locals
       end

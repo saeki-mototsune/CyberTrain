@@ -80,8 +80,9 @@ apple,&lt;fig&gt;,cherry,
 none
 0
 1
-b
 4 &lt;zero&gt;
+=== control/trailing_rescue_of_an_unknown_method
+b
 === control/unless
   <p>none</p>
 .

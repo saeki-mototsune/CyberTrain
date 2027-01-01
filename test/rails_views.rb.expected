@@ -19,5 +19,5 @@ ok   regexps renders as in Rails
 ok   scope renders as in Rails
 ok   strict_locals renders as in Rails
 ok   trim renders as in Rails
-ok   every case listed as different is there
-22 tests, 43 assertions, 0 failures
+ok   every case listed as different is there, with what it gives
+22 tests, 44 assertions, 0 failures

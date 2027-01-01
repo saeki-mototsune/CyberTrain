@@ -1,2 +1,2 @@
-<%= safe_join(words.map(&method(:tag_it))) rescue "none" %>
+<%= safe_join(words.map(&method(:raw)), "|") %>
 <%= safe_join(words.map(&method(:h)), "|") %>

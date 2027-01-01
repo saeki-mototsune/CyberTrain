@@ -53,7 +53,7 @@ inner Ann
 1,2,
 new
 === blocks/method_reference
-none
+apple|<fig>|cherry
 apple|&lt;fig&gt;|cherry
 === blocks/numbered_parameters
 [6, 2, 4] a1 b2

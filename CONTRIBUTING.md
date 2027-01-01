@@ -460,7 +460,9 @@ nothing runs it for you, and `test/rails_takeover.rb` needs only the file.
 Rails' Action View 8.1 renders for each of them in `snapshots/`.
 `test/rails_views.rb` renders the same templates here and compares, white
 space included; a template that differs is listed in the test with the
-reason, and fails when it stops differing. After adding or changing one, run
+reason, and fails when it stops differing. What the listed ones render here
+is kept in `differ.expected`, which a run with `RAILS_VIEWS_WRITE=1` writes
+anew. After adding or changing one, run
 [script/rails-view-parity](script/rails-view-parity), which writes the
 snapshots (`--check` only compares them, `--print CASE` shows one). It needs
 the `actionview` gem, installed by hand as its header says; nothing in the

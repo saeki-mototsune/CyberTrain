@@ -111,6 +111,10 @@ test "a locals comment makes the locals strict, wherever it stands" do
   assert Lexer.strict_locals?(Lexer.tokenize("<%# locals: () -%>\nhi", "t"))
   assert Lexer.strict_locals?(Lexer.tokenize("a\n<%# locals: (a:) %>", "t"))
   refute Lexer.strict_locals?(Lexer.tokenize("<%# just a note %>\nhi", "t"))
+  # As in Rails, which reads none of these.
+  refute Lexer.strict_locals?(Lexer.tokenize("<%#locals: (a:) %>", "t"))
+  refute Lexer.strict_locals?(Lexer.tokenize("<%# locals:(a:) %>", "t"))
+  refute Lexer.strict_locals?(Lexer.tokenize("<%# locals: (\n a:\n) %>", "t"))
 end
 
 test "a tag's src_at is where its code starts in the source, on its own line" do

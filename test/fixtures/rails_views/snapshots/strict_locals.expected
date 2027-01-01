@@ -36,6 +36,9 @@ true default
 === strict_locals/no_space_after_the_mark
 1 2
 
+=== strict_locals/no_space_before_the_list
+1 2␠
+
 === strict_locals/none
 plain
 

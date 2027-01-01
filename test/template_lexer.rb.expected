@@ -15,4 +15,4 @@ ok   unterminated tag is a SyntaxError with the line
 ok   a locals comment makes the locals strict, wherever it stands
 ok   a tag's src_at is where its code starts in the source, on its own line
 ok   a lexer error says where it is
-17 tests, 43 assertions, 0 failures
+17 tests, 46 assertions, 0 failures

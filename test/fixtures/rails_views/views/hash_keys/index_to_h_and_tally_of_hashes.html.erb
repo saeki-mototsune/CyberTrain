@@ -1,0 +1,3 @@
+<%= stock.to_h["tea"] %> <%= options.to_h { |key, value| [value, key] }["L"] %> <%= stock.index_by { |_, count| count }[3].first %>
+<%= (1..3).to_h { |n| [n, n.to_s] }[2] %> <%= (1..3).index_by { |n| n * 10 }.keys %> <%= [1, 1.0, :a, "a", :a].tally.values %> <%= words.each_with_index.to_h["cherry"] %>
+<%= %w[a b].index_by(&:upcase).keys %> <%= [].tally.size %> <%= [].to_h.size %> <%= pairs.to_h { |name, n| [name, n + 1] }.values %>

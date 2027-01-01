@@ -376,6 +376,173 @@ module Cybertrain
         undefined(node, op == "~" ? "~" : "#{op}@", type_name(v))
       end
 
+      # The arithmetic that few templates have: a format's `%`, `*` of a list,
+      # and `+` and `*` of safe text, which stay safe.
+      def rare_arithmetic(kind, op, l, r, node)
+        case l
+        when SafeString
+          return SafeString.of(format_text(l.to_s, r, node, true)) if kind == INode::K_MOD
+
+          if kind == INode::K_ADD
+            case r
+            when nil then return l
+            when SafeString, String then return SafeString.of("#{l.to_s}#{to_output_safe(r)}")
+            end
+          elsif kind == INode::K_MUL
+            case r
+            when Integer then return SafeString.of(l.to_s * repeat_count(r, node))
+            end
+          end
+        when String
+          return format_text(l, r, node, false) if kind == INode::K_MOD
+        when Array
+          if kind == INode::K_MUL
+            case r
+            when Integer then return repeat_list(l, repeat_count(r, node))
+            when SafeString, String then return l.map { |x| to_s_value(x) }.join(r.to_s)
+            end
+          end
+        end
+        fail_at(node, "undefined operation #{type_name(l)} #{op} #{type_name(r)}")
+      end
+
+      # The text of a value within safe text.
+      def to_output_safe(value)
+        case value
+        when SafeString then value.to_s
+        else escape_html(to_s_value(value))
+        end
+      end
+
+      def repeat_count(count, node)
+        fail_at(node, "argument must be non-negative") if count < 0
+        count
+      end
+
+      def repeat_list(list, count)
+        out = []
+        count.times { list.each { |item| out << item } }
+        out
+      end
+
+      # `"%d of %s" % [1, "x"]`. safe: the format is safe text, in which the
+      # values are escaped. Each directive goes to Ruby's own `format` with a
+      # value of its type.
+      def format_text(text, given, node, safe)
+        values = @no_args
+        names = @no_kwargs
+        case given
+        when Array then values = given
+        when Hash
+          names = given
+          values = list_of(given)
+        else values = list_of(given)
+        end
+        out = +""
+        at = 0
+        i = 0
+        while i < text.length
+          stop = text.index("%", i)
+          if stop.nil?
+            out << text[i, text.length - i].to_s
+            break
+          end
+          out << text[i, stop - i].to_s
+          i = stop + 1
+          flags = +"%"
+          name = ""
+          while i < text.length && "-+ 0#123456789.<".include?(text[i].to_s)
+            if text[i] == "<"
+              close = text.index(">", i)
+              fail_at(node, "malformed name - unmatched parenthesis") if close.nil?
+              name = text[i + 1, close - i - 1].to_s
+              i = close
+            else
+              flags << text[i].to_s
+            end
+            i += 1
+          end
+          type = text[i].to_s
+          i += 1
+          if type == "%"
+            fail_at(node, "invalid format character - %") unless flags == "%"
+            out << "%"
+            next
+          end
+          if type == "{"
+            close = text.index("}", i)
+            fail_at(node, "malformed name - unmatched parenthesis") if close.nil?
+            value = format_value(names, text[i, close - i].to_s, node)
+            shown = safe ? to_output_safe(value) : to_s_value(value)
+            out << format("#{flags}s", shown)
+            i = close + 1
+            next
+          end
+          if name.empty?
+            fail_at(node, "too few arguments") if at >= values.size
+            value = values[at]
+            at += 1
+          else
+            value = format_value(names, name, node)
+          end
+          out << format_one("#{flags}#{type}", type, value, node, safe)
+        end
+        "#{out}"
+      end
+
+      # The value of `%<name>s` and `%{name}`.
+      def format_value(names, name, node)
+        names.each do |key, value|
+          case key
+          when Symbol then return value if key.name == name
+          end
+        end
+        fail_at(node, "key<#{name}> not found")
+      end
+
+      def format_one(directive, type, value, node, safe)
+        case type
+        when "s", "p"
+          shown = type == "p" ? inspect_value(value) : to_s_value(value)
+          shown = to_output_safe(value) if safe && type == "s"
+          shown = escape_html(shown) if safe && type == "p"
+          return format("#{directive[0, directive.length - 1]}s", shown)
+        when "d", "i", "u", "x", "X", "o", "b", "B" then return format(directive, format_integer(value, node))
+        when "f", "e", "E", "g", "G", "a", "A" then return format(directive, format_float(value, node))
+        when "" then fail_at(node, "incomplete format specifier; use %% (double %) instead")
+        end
+        unknown_call(node, "the format '#{directive}' is not supported in templates")
+        ""
+      end
+
+      def format_integer(value, node)
+        case value
+        when Integer then return value
+        when Float then return value.to_i
+        when SafeString, String
+          text = value.to_s.strip
+          return text.to_i if text.match?(/\A[-+]?[1-9][0-9]*\z|\A[-+]?0\z/)
+
+          fail_at(node, "invalid value for Integer(): #{value.to_s.inspect}")
+        end
+        fail_at(node, "can't convert #{type_name(value)} into Integer")
+        0
+      end
+
+      def format_float(value, node)
+        case value
+        when Float then return value
+        when Integer then return value.to_f
+        when SafeString, String
+          text = value.to_s.strip
+          return text.to_f if text.match?(/\A[-+]?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?\z/)
+
+          fail_at(node, "invalid value for Float(): #{value.to_s.inspect}")
+        end
+        fail_at(node, "can't convert #{type_name(value)} into Float")
+        0.0
+      end
+
       # -1, 0 or 1, and nil for values that have no order.
       def order(l, r)
         case l
@@ -436,6 +603,47 @@ module Cybertrain
           end
         end
         fail_at(node, "undefined operation #{type_name(l)} ** #{type_name(r)}")
+      end
+
+      # index_by: a Hash from each key to the last item with it.
+      def index_values(items, keys)
+        out = Interpreter.empty_hash
+        i = 0
+        while i < items.size
+          out[exact_key(keys[i])] = items[i]
+          i += 1
+        end
+        out
+      end
+
+      # to_h: a Hash of [key, value] pairs.
+      def hash_of(pairs, node)
+        out = Interpreter.empty_hash
+        i = 0
+        while i < pairs.size
+          pair = pairs[i]
+          case pair
+          when Array
+            fail_at(node, "wrong array length at #{i} (expected 2, was #{pair.size})") if pair.size != 2
+            out[exact_key(pair[0])] = pair[1]
+          else fail_at(node, "wrong element type #{type_name(pair)} at #{i} (expected array)")
+          end
+          i += 1
+        end
+        out
+      end
+
+      def tally_values(items)
+        out = Interpreter.empty_hash
+        items.each do |item|
+          key = exact_key(item)
+          seen = out[key]
+          case seen
+          when Integer then out[key] = seen + 1
+          else out[key] = 1
+          end
+        end
+        out
       end
 
       def bit_operation(kind, l, r, node)

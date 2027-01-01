@@ -18,14 +18,17 @@ module Cybertrain
       # src_at: the character offset in the source where text starts, for a
       # tag its code after the blanks (see the top of ast.rb).
       # blank_lines: how many lines those blanks end.
-      attr_reader :kind, :text, :line, :src_at
+      # names_locals: whether it is the comment that says which locals the
+      # template takes.
+      attr_reader :kind, :text, :line, :src_at, :names_locals
 
-      def initialize(kind, text, line, src_at = -1, blank_lines = 0)
+      def initialize(kind, text, line, src_at = -1, blank_lines = 0, names_locals = false)
         @kind = kind
         @text = text
         @line = line
         @src_at = src_at
         @blank_lines = blank_lines
+        @names_locals = names_locals
       end
 
       # The line text starts on, where `line` is the one of the `<%`.
@@ -126,7 +129,8 @@ module Cybertrain
           end
           stripped = code.strip
           blanks = leading_blanks(code)
-          tokens << Token.new(kind, stripped, tag_line, start + blanks, code[0, blanks].to_s.count("\n"))
+          names_locals = kind == :comment && blanks > 0 && stripped.match?(LOCALS)
+          tokens << Token.new(kind, stripped, tag_line, start + blanks, code[0, blanks].to_s.count("\n"), names_locals)
           text = +""
           text_line = line
           text_at = pos
@@ -171,10 +175,13 @@ module Cybertrain
         source[i] == "\n" ? i + 1 : -1
       end
 
-      LOCALS = "locals:"
+      # Rails' strict locals, `<%# locals: (post:, title:) %>`. With no blank
+      # before `locals:` or before the `(`, or over several lines, it is a
+      # comment like any other, as in Rails.
+      LOCALS = /\Alocals:\s+\(.*\)/
 
-      # Rails' strict locals: whether a `<%# locals: (post:, title:) %>` comment
-      # says which locals a partial takes (Parser.strict_locals reads it).
+      # Whether such a comment says which locals a partial takes
+      # (Parser.strict_locals reads it).
       def self.strict_locals?(tokens) = locals_comment_index(tokens) >= 0
 
       # Which token is that comment, -1 without one.
@@ -182,7 +189,7 @@ module Cybertrain
         i = 0
         while i < tokens.size
           t = tokens[i]
-          return i if t.kind == :comment && t.tag_text.start_with?(LOCALS)
+          return i if t.names_locals
 
           i += 1
         end

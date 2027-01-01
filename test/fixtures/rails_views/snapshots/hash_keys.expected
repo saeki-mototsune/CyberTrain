@@ -14,6 +14,10 @@ true false true
 [:short, :long] [3, 1]
 === hash_keys/index_by
 25
+=== hash_keys/index_to_h_and_tally_of_hashes
+3 size tea
+2 [10, 20, 30] [1, 1, 2, 1] 2
+[&quot;A&quot;, &quot;B&quot;] 0 0 [2, 3]
 === hash_keys/inspected
 a [:a, &quot;a&quot;] [[:a, 1]] [[&quot;a&quot;, 1]] [[:a, 1]]
 === hash_keys/interpolated_keys

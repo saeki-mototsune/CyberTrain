@@ -1004,8 +1004,7 @@ module Cybertrain
         case v
         when String then v.inspect
         when nil then "nil"
-        when Symbol then ":#{v}"
-        when Regexp, MatchData then v.inspect
+        when Symbol, Regexp, MatchData then v.inspect
         when Range
           low = v.begin.nil? ? "" : inspect_value(v.begin)
           high = v.end.nil? ? "" : inspect_value(v.end)
@@ -1087,7 +1086,7 @@ module Cybertrain
             return array_difference(l, r) if kind == INode::K_SUB
           end
         end
-        fail_at(node, "undefined operation #{type_name(l)} #{op} #{type_name(r)}")
+        rare_arithmetic(kind, op, l, r, node)
       end
 
       def int_op(kind, l, r, node)
@@ -1307,7 +1306,7 @@ module Cybertrain
         unless args.empty?
           case sym
           when :size, :length, :count, :empty?, :any?, :reverse, :to_a, :sum, :min, :max, :sort, :uniq, :compact,
-            :flatten, :reverse_each, :each, :find_each, :each_with_index
+            :flatten, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
             no_args(args, node, name)
           when :include?, :join, :with_index, :zip then most_args(args, 1, node, name)
           end
@@ -1388,6 +1387,8 @@ module Cybertrain
           when Array then return zip_values(a, other)
           end
           fail_at(node, "'zip' expects an Array, got #{type_name(other)}")
+        when :to_h then hash_of(a, node)
+        when :tally then tally_values(a)
         else undefined(node, name, "Array")
         end
       end
@@ -1401,7 +1402,7 @@ module Cybertrain
         # the 0.0, so it is refused as `sum(10)` is.
         case sym
         when :map, :collect, :select, :filter, :reject, :find, :detect, :any?, :all?, :none?, :count, :sum, :sort_by,
-          :min_by, :max_by, :group_by, :each, :each_with_index, :reverse_each, :find_each
+          :min_by, :max_by, :group_by, :index_by, :to_h, :each, :each_with_index, :reverse_each, :find_each
           no_args(args, node, name)
         end
         case sym
@@ -1421,6 +1422,8 @@ module Cybertrain
         when :min_by then extreme(a, block_values(block, env, a, seconds, WANT_VALUES), -1, node)
         when :max_by then extreme(a, block_values(block, env, a, seconds, WANT_VALUES), 1, node)
         when :group_by then group_values(a, block_values(block, env, a, seconds, WANT_VALUES))
+        when :index_by then index_values(a, block_values(block, env, a, seconds, WANT_VALUES))
+        when :to_h then hash_of(block_values(block, env, a, seconds, WANT_VALUES), node)
         when :each, :find_each
           block_values(block, env, a, @no_args, WANT_NONE)
           a
@@ -1476,7 +1479,7 @@ module Cybertrain
           block_values(block, env, hash_method(h, sym, name, args, node), @no_args, WANT_NONE)
           h
         when :map, :collect, :find, :detect, :any?, :all?, :none?, :count, :sum, :sort_by, :min_by, :max_by,
-          :group_by, :each_with_object
+          :group_by, :index_by, :to_h, :each_with_object
           array_block_method(hash_pairs(h), sym, name, args, block, env, node, seconds)
         else
           hash_method(h, sym, name, args, node)
@@ -1737,7 +1740,8 @@ module Cybertrain
       def hash_method(h, sym, name, args, node)
         unless args.empty?
           case sym
-          when :size, :length, :count, :empty?, :any?, :keys, :each_key, :values, :each_value, :to_a, :each, :each_pair
+          when :size, :length, :count, :empty?, :any?, :keys, :each_key, :values, :each_value, :to_a, :to_h, :each,
+            :each_pair
             no_args(args, node, name)
           when :[], :key?, :has_key?, :include?, :member? then most_args(args, 1, node, name)
           when :fetch then most_args(args, 2, node, name)
@@ -1771,6 +1775,7 @@ module Cybertrain
         when :keys, :each_key then h.keys
         when :values, :each_value then h.values
         when :to_a, :each, :each_pair then hash_pairs(h)
+        when :to_h then h
         when :each_with_index, :reverse_each, :each_slice, :each_cons
           array_method(hash_pairs(h), sym, name, args, node)
         else undefined(node, name, "Hash")

@@ -7,6 +7,7 @@
 #   views/<subject>/_<name>.html.erb          a partial of its cases
 #   views/layouts/<subject>/<case>.html.erb   the layout of one case, if it has one
 #   snapshots/<subject>.expected              what Rails renders, all cases of a subject
+#   differ.expected                           what CyberTrain renders, of the cases that differ
 #
 # A new subject is a new directory under views/. No case prints what differs
 # between Ruby versions, such as the `inspect` of a Hash.
@@ -16,6 +17,7 @@
 # show both the same way.
 module RailsViews
   ROOT = "test/fixtures/rails_views"
+  DIFFER = "#{ROOT}/differ.expected"
   NO_NEWLINE = "\\ No newline at the end"
 
   # Every template by its path under views/.
@@ -75,11 +77,10 @@ module RailsViews
     "=== #{name}\n"
   end
 
-  # What a subject's snapshot holds, by "subject/case".
-  def self.snapshot(subject)
+  # What a snapshot holds, by "subject/case".
+  def self.pages(path)
     pages = { "" => "" }
     pages.delete("")
-    path = snapshot_path(subject)
     return pages unless File.exist?(path)
 
     name = ""
