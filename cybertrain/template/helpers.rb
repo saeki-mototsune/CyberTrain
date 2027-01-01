@@ -527,7 +527,10 @@ module Cybertrain
       # Refuses a local that would be an instance variable, or a name of the
       # framework's, which the partials below see too.
       def self.local_name!(name)
-        return nil unless name.start_with?("__") || name.start_with?("@")
+        # Every local of every partial comes here: one look at most of them.
+        first = name.getbyte(0)
+        return nil if first != 95 && first != 64
+        return nil if first == 95 && !name.start_with?("__")
 
         raise ArgumentError, "'#{name}' is no name for a local"
       end
@@ -537,37 +540,52 @@ module Cybertrain
       # and sets `local_assigns` where the template reads it. Shared with
       # Controller#render(partial:).
       def self.settle_locals(template, given, scope)
-        i = 0
-        while i < given.size
-          local_name!(given[i])
-          i += 1
-        end
         scope["local_assigns"] = assigns_of(given, scope) if template.reads_assigns?
-        return nil unless template.strict_locals?
-
-        # while loops: a block here allocated a Proc and its closure cells
-        # on every partial render.
         strict = template.strict
         required = strict.strict_required
-        i = 0
-        while i < required.size
-          name = required[i]
-          raise ArgumentError, "missing local '#{name}' for #{template.name}" unless given.include?(name)
-          i += 1
-        end
-        rest = strict.strict_rest
-        others = Cast.empty_hash
+        met = 0
+        others = 0
+        # while: a block here allocated a Proc and its closure cells on every
+        # partial render.
         i = 0
         while i < given.size
           name = given[i]
           i += 1
+          local_name!(name)
+          if required.include?(name) then met += 1
+          elsif !strict.strict_names.include?(name) then others += 1
+          end
+        end
+        return nil unless template.strict_locals?
+
+        refuse_locals!(template, given) if met < required.size || (others > 0 && strict.strict_rest.empty?)
+        gather_rest(strict, given, scope) unless strict.strict_rest.empty?
+        nil
+      end
+
+      # Names the local that is missing for the template, or the one that it
+      # does not take.
+      def self.refuse_locals!(template, given)
+        strict = template.strict
+        strict.strict_required.each do |name|
+          raise ArgumentError, "missing local '#{name}' for #{template.name}" unless given.include?(name)
+        end
+        given.each do |name|
+          raise ArgumentError, "unknown local '#{name}' for #{template.name}" unless strict.takes?(name)
+        end
+        nil
+      end
+
+      # Moves what a `locals:` comment does not name to its `**options`.
+      def self.gather_rest(strict, given, scope)
+        others = Cast.empty_hash
+        given.each do |name|
           next if strict.strict_names.include?(name)
-          raise ArgumentError, "unknown local '#{name}' for #{template.name}" if rest.empty?
 
           others[name] = scope[name]
           scope.delete(name)
         end
-        scope[rest] = others unless rest.empty?
+        scope[strict.strict_rest] = others
         nil
       end
 

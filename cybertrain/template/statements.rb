@@ -39,10 +39,12 @@ module Cybertrain
           return nil if word?(rest, "nil")
 
           bad_strict_local(rest) unless rest.tok_kind == :ident && Lexer.identifier?(rest.tok_text)
-          found.strict_rest = rest.tok_text
+          found.strict_rest = "#{rest.tok_text}"
           return @names.declare(rest.tok_text)
         end
-        name = t.tok_text
+        # A new String, so that the lists of names stay lists of text: every
+        # partial rendered looks its locals up in them.
+        name = "#{t.tok_text}"
         bad_strict_local(t) unless t.tok_kind == :label && Lexer.identifier?(name)
         found.strict_names << name
         if value_ahead?(peek)
