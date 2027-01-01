@@ -40,8 +40,7 @@ module Cybertrain
         elsif k == INode::K_DEFINED then defined_as(n.ia, env)
         elsif k == INode::K_LAMBDA then make_closure(n, env)
         elsif k == INode::K_PASSED_CALL then passed_call(env[n.istr], env[n.inames[0]], n, env)
-        elsif k == INode::K_SPACED_CALL
-          env.key?(n.istr) ? eval_expr(n.ikids[0], env) : eval_helper_call(n, env)
+        elsif k == INode::K_SPACED_CALL then spaced_call(n, env)
         elsif k == INode::K_NAME_ARRAY then spaced_index(n, env)
         elsif k == INode::K_INDEX2
           index_pair(eval_expr(n.ia, env), eval_expr(n.ib, env), eval_expr(n.ic, env), n)
@@ -125,6 +124,13 @@ module Cybertrain
         when SafeString then key.to_s
         else key
         end
+      end
+
+      def spaced_call(n, env)
+        return eval_expr(n.ikids[0], env) if env.key?(n.istr)
+
+        fail_at(n, "no local '#{n.istr}': write '#{n.istr}(...)' to call a helper here") if n.iint == 1
+        eval_helper_call(n, env)
       end
 
       # `name [0]`, when `name` is a local.

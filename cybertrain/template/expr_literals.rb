@@ -412,18 +412,17 @@ module Cybertrain
         list = ItemList.new
         t = peek
         command = false
-        index = false
         if joins?(t, "(") && !t.spaced
           advance
           parse_items(list, ")", 0)
         elsif command_start?(t)
           command = true
-          index = recv.nil? && op_token?(t, "[") && !@names.certain?
-          @index_at = t.tok_at if index
+          index = recv.nil? && op_token?(t, "[") && !@names.certain? && Lexer.identifier?(name)
+          return parse_maybe_index(name, line, src_at) if index
+
           parse_command_items(list, name)
         end
         call = call_node(recv, name, list, safe, line, src_at)
-        mark_index(call, list) if index
         call.call_block = list.list_block
         return call unless block_ahead?(peek) && !(command && op_token?(peek, "{"))
 
@@ -452,14 +451,62 @@ module Cybertrain
         Call.new(recv, name, list.list_items, names, values, safe, line, list.pair_ats, src_at)
       end
 
+      # `name [0]` and what follows, where nothing says whether name is a local.
+      # It is read as the call `name([0] ...)`, whose Array is an item of the
+      # local when there is one (Call#index_call). Behind an operator Ruby takes
+      # no call without parentheses, so there, but for `!name [0]` alone, and
+      # where a comma or a `do` belongs to something else than that call, only a
+      # local will do (Call#index_only).
+      def parse_maybe_index(name, line, src_at)
+        saved_at = @index_at
+        saved_array = @index_array
+        @index_at = peek.tok_at
+        list = ItemList.new
+        only = (@within & OPERAND) != 0 ? parse_index_operand(list) : parse_index_items(list, name)
+        call = call_node(nil, name, list, false, line, src_at)
+        mark_index(call, list, only || word?(@toks[@pos - 1], "end"))
+        @index_at = saved_at
+        @index_array = saved_array
+        return call unless word?(peek, "do") && block_ahead?(peek)
+
+        call.call_block = parse_block(name, BLOCK_SCOPE)
+        call
+      end
+
+      # The brackets behind an operator, with what binds as tightly. Whether
+      # only a local will do.
+      def parse_index_operand(list)
+        banged = @pos > 1 && op_token?(@toks[@pos - 2], "!")
+        list.list_items << parse_postfix(parse_primary)
+        t = peek
+        !banged || binding_of(t) > 0 || op_token?(t, "?") || op_token?(t, "..") || op_token?(t, "...")
+      end
+
+      # As parse_command_items, but for a `do`, which a call among the items
+      # takes, and a comma of a list around them, which ends them.
+      def parse_index_items(list, name)
+        saved = @within
+        @within = saved & ~STATEMENT
+        parse_item(list)
+        @within = saved
+        return false unless op_token?(peek, ",")
+        return true if (saved & COMMA) != 0
+
+        advance
+        parse_command_items(list, name)
+        false
+      end
+
       # `post [0]` and no more: Call#index_call.
-      def mark_index(call, list)
+      def mark_index(call, list, only)
         alone = list.list_items.size == 1 && list.pair_names.empty? && list.list_block.nil?
         size = @index_array.items.size
         return nil unless alone && (size == 1 || size == 2)
 
         call.index_call = true
+        call.index_only = only
         @index_array.index_of = call.name
+        @index_array.index_line = call.line
         nil
       end
 
@@ -467,7 +514,7 @@ module Cybertrain
       # the call, Ruby refuses a second one.
       def parse_command_items(list, name)
         saved = @within
-        @within = (saved | NO_DO) & ~STATEMENT
+        @within = (saved | NO_DO) & ~(STATEMENT | OPERAND)
         loop do
           parse_item(list)
           break unless op_token?(peek, ",")

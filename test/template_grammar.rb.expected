@@ -10,6 +10,10 @@ ok   lambdas
 ok   values of if, unless, case, begin and defined?
 ok   newlines and comments
 ok   what a name and a space mean
+ok   behind an operator `name [0]` is no more than an item
+ok   `name [0]` among others
+ok   where Ruby takes no call without parentheses there is none
+ok   a do block across tags belongs to the call before it
 ok   blocks of each, with any parameters
 ok   a helper's { } block prints its value as capture does
 ok   a lambda keeps the variables of its turn, and of the template
@@ -20,4 +24,4 @@ ok   `<<` to a String
 ok   the options of an address are not taken from a Hash, whose keys are text
 ok   errors of values
 ok   what templates do not take is a SyntaxError
-22 tests, 197 assertions, 0 failures
+26 tests, 257 assertions, 0 failures

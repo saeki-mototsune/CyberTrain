@@ -27,8 +27,11 @@ module Cybertrain
       NO_PIPE = 4
       # TARGET: a `=` behind what is read belongs to the targets around it
       # (`a, b = x`).
+      # OPERAND: what is read stands behind an operator, which takes no more of
+      # it than binds tighter.
       STATEMENT = 8
       TARGET = 16
+      OPERAND = 32
 
       # What `next` and `break` are in: no block and no loop; one of them or a
       # lambda; a proc, which takes no `break`.
@@ -74,7 +77,8 @@ module Cybertrain
         # Of the last `begin ... end`, where it starts and ends, as @pos.
         @begin_from = -1
         @begin_to = -1
-        # Where the `[` of a `name [0]` being read stands, and its Array.
+        # Of the innermost `name [0]` being read: where its `[` stands, and its
+        # Array once that is read.
         @index_at = -1
         @index_array = ArrayLit.new(Node.list)
       end
@@ -261,14 +265,14 @@ module Cybertrain
         t = peek
         if (op_token?(t, "..") || op_token?(t, "...")) && t.opens
           advance
-          return RangeLit.new(NilLit.new, parse_binary(1), t.tok_text == "...", @line, t.tok_at)
+          return RangeLit.new(NilLit.new, parse_operand(1), t.tok_text == "...", @line, t.tok_at)
         end
         low = parse_binary(1)
         t = peek
         return low unless op_token?(t, "..") || op_token?(t, "...")
 
         advance
-        high = value_ahead?(peek) ? parse_binary(1) : NilLit.new
+        high = value_ahead?(peek) ? parse_operand(1) : NilLit.new
         RangeLit.new(low, high, t.tok_text == "...", @line, t.tok_at)
       end
 
@@ -282,9 +286,19 @@ module Cybertrain
 
           advance
           line = @line
-          left = BinOp.new(t.tok_text, left, parse_binary(binds + 1), line)
+          left = BinOp.new(t.tok_text, left, parse_operand(binds + 1), line)
         end
         left
+      end
+
+      # What stands behind an operator; least as parse_binary's, or 0 for what
+      # one in front of a value takes.
+      def parse_operand(least)
+        saved = @within
+        @within |= OPERAND
+        e = least == 0 ? parse_unary : parse_binary(least)
+        @within = saved
+        e
       end
 
       # How tightly the operator tok binds its two sides; 0 for anything else.
@@ -312,13 +326,13 @@ module Cybertrain
 
         minus_at = advance.tok_at
         t = peek
-        return UnaryOp.new("-", parse_unary, @line) if t.spaced || !(t.tok_kind == :int || t.tok_kind == :float)
+        return UnaryOp.new("-", parse_operand(0), @line) if t.spaced || !(t.tok_kind == :int || t.tok_kind == :float)
 
         advance
         if op_token?(peek, "**")
           advance
           number = t.tok_kind == :int ? IntLit.new(t.tok_text.to_i, t.tok_at) : FloatLit.new(t.tok_text.to_f, t.tok_at)
-          return UnaryOp.new("-", BinOp.new("**", number, parse_unary, @line), @line)
+          return UnaryOp.new("-", BinOp.new("**", number, parse_operand(0), @line), @line)
         end
         return parse_postfix(IntLit.new(-t.tok_text.to_i, minus_at)) if t.tok_kind == :int
 
@@ -330,7 +344,7 @@ module Cybertrain
         return base unless joins?(peek, "**")
 
         advance
-        BinOp.new("**", base, parse_unary, @line)
+        BinOp.new("**", base, parse_operand(0), @line)
       end
 
       def parse_tight
@@ -338,7 +352,10 @@ module Cybertrain
         return parse_postfix(parse_primary) unless op_token?(t, "!") || op_token?(t, "~") || op_token?(t, "+")
 
         advance
+        saved = @within
+        @within |= OPERAND
         operand = op_token?(peek, "-") ? parse_unary : parse_tight
+        @within = saved
         t.tok_text == "!" ? NotNode.new(operand) : UnaryOp.new(t.tok_text, operand, @line)
       end
 

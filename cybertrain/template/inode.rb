@@ -58,7 +58,7 @@
 #   K_LAMBDA       inames, ib, ipairs (as K_BLOCK), ic (the body), iint (1 = strict about its arguments)
 #   K_BLOCK_PASS   ia (what `&x` gives), istr (the name its value is kept under), ib (the K_BLOCK that calls it)
 #   K_PASSED_CALL  istr (that name), inames (one: the block's arguments as an Array)
-#   K_SPACED_CALL  `name [0]`, a K_CALL that is ikids[0] when `name` is a local
+#   K_SPACED_CALL  `name [0]`, a K_CALL that is ikids[0] when `name` is a local ; iint (1 = an error when it is none)
 #   K_NAME_ARRAY   its K_ARRAY: istr (the name), the item of that local when it is one
 #   K_VALUE_OUT    ia (the last statement of a helper's block: printed when it is a String and the block printed
 #                  nothing)
@@ -412,7 +412,7 @@ module Cybertrain
         when TrueLit then node(INode::K_TRUE, 0)
         when FalseLit then node(INode::K_FALSE, 0)
         when ArrayLit
-          t = node(n.index_of.empty? ? INode::K_ARRAY : INode::K_NAME_ARRAY, 0)
+          t = node(n.index_of.empty? ? INode::K_ARRAY : INode::K_NAME_ARRAY, n.index_line)
           t.istr = n.index_of
           t.ikids = convert(n.items)
           t
@@ -764,7 +764,7 @@ module Cybertrain
         t.ipairs = frozen_names(n.kwarg_names)
         t.ikids2 = convert(n.kwarg_values)
         mark_addresses(n.name, t.ikids, t.ipairs, t.ikids2) if r.nil?
-        t.iint = n.safe_nav ? 1 : 0
+        t.iint = n.safe_nav || n.index_only ? 1 : 0
         t.ib = convert_block(b) unless b.nil?
         t
       end

@@ -32,6 +32,7 @@ def grammar_env
   env["s"] = "hello world"
   env["h"] = { "a" => 1, "b" => 2 }
   env["x"] = 5
+  env["y"] = 2
   env["f"] = 2.5
   env["z"] = nil
   env["p"] = [[1, 2], [3, 4]]
@@ -50,6 +51,18 @@ end
 def grammar_value(src)
   out = grammar_render("<%== [(#{src}\n)] %>")
   out[1, out.length - 2]
+end
+
+# The same where the template says which locals it takes.
+GRAMMAR_LOCALS = "<%# locals: (n:, s:, h:, x:, f:, z:, p:, deep:, r:, y:) -%>".freeze
+
+# src's value, which must be the same whether the parser knows the locals or
+# not.
+def grammar_either(src)
+  value = grammar_value(src)
+  out = grammar_render("#{GRAMMAR_LOCALS}<%== [(#{src}\n)] %>").delete_prefix("\n")
+  assert_equal value, out[1, out.length - 2]
+  value
 end
 
 def grammar_syntax_error(src)
@@ -237,6 +250,58 @@ test "what a name and a space mean" do
   assert_equal "1", grammar_value("n.include?(3) ? 1 : 2")
   assert_equal '"hello world"', grammar_value("x ? s: z")
   assert_equal "5", grammar_value('s.start_with? "he" and x')
+end
+
+test "behind an operator `name [0]` is no more than an item" do
+  assert_equal "7", grammar_either("2 * n [0] + 1")
+  assert_equal "14", grammar_either("x * n [0] - 1")
+  assert_equal "-2", grammar_either("y - n [0] - 1")
+  assert_equal "-2", grammar_either("-n [0] + 1")
+  assert_equal "2", grammar_either("!n [0].nil? && y")
+  assert_equal "2", grammar_either("x == n [0] ? 1 : 2")
+  assert_equal "6", grammar_either("x ** n [1] + 1")
+  assert_equal "8", grammar_either("x - -n [0]")
+  assert_equal "3", grammar_either("-p [0] [1] ** 2 + 7")
+  assert_equal "0..2", grammar_either("0..n [0] - 1")
+  assert_equal "2", grammar_either('!h ["zz"] ? 2 : 1')
+  assert_equal "2", grammar_either("x > 1 && n [0] > 9 || y")
+  assert_equal "3", grammar_either("x && (w = n [0, 2].size + 1)")
+end
+
+test "`name [0]` among others" do
+  assert_equal "1", grammar_either('h ["zz"] || h ["a"]')
+  assert_equal "nil", grammar_either('h ["zz"] && h ["a"]')
+  assert_equal "4", grammar_either("n [0] + n [1] * n [2] - 1 + n [1] - 1")
+  assert_equal "5", grammar_either("n [n [1] - 1] + n [1] * 2")
+  assert_equal "[3, 1, 3]", grammar_either("[n [0], 1, n [1] + 2]")
+  assert_equal "3", grammar_either("x ? n [0] : n [1]")
+  assert_equal "[8, 6, 7]", grammar_either("n.map { |v| v + n [0] + y }")
+  assert_equal "no", grammar_render('<% if h ["zz"] || h ["zy"] %>yes<% else %>no<% end %>')
+  assert_equal "31", grammar_render("<% n [0..1].each do |v| %><%= v %><% end %>")
+  assert_equal "6;", grammar_render("<%= show n [0] + n [0] %>")
+end
+
+test "where Ruby takes no call without parentheses there is none" do
+  assert_equal "[5];", grammar_render("<%= show [x] %>")
+  assert_equal "false", grammar_render("<%= !show [x] %>")
+  assert_equal "t:2: no local 'show': write 'show(...)' to call a helper here",
+               grammar_runtime_error("a\n<%= 2 * show [x] %>")
+  assert_equal "t:1: no local 'show': write 'show(...)' to call a helper here",
+               grammar_runtime_error("<%= !show [x] && x %>")
+end
+
+test "a do block across tags belongs to the call before it" do
+  assert_equal "|", grammar_render("<% z&.each do |i| %><%= i %><% end %>|")
+  assert_equal "312|", grammar_render("<% n&.each do |i| %><%= i %><% end %>|")
+  assert_equal "|", grammar_render("<% z && z.each do |i| %><%= i %><% end %>|")
+  assert_equal "|", grammar_render("<% x > 9 && n.each do |i| %><%= i %><% end %>|")
+  assert_equal "312|", grammar_render("<% x > 1 && n.each do |i| %><%= i %><% end %>|")
+  assert_equal "|", grammar_render("<% n || p.each do |i| %><%= i %><% end %>|")
+  assert_equal "312|", grammar_render("<% z || n.each do |i| %><%= i %><% end %>|")
+  assert_equal "312|", grammar_render("<% not n.each do |i| %><%= i %><% end %>|")
+  assert_equal "3123", grammar_render("<% w = n.each do |i| %><%= i %><% end %><%= w.size %>")
+  assert_equal "135", grammar_render("<% (1..6).step(2) do |i| %><%= i %><% end %>")
+  assert_equal "42", grammar_render("<% (1..6).each_slice(4) do |i| %><%= i.size %><% end %>")
 end
 
 test "blocks of each, with any parameters" do

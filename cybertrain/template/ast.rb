@@ -511,14 +511,16 @@ module Cybertrain
     end
 
     # index_of: of the Array in `name [0]`, the name (Call#index_call), else "".
+    # index_line: then its line.
     class ArrayLit < Node
       attr_reader :items, :src_at
-      attr_accessor :index_of
+      attr_accessor :index_of, :index_line
 
       def initialize(items, src_at = -1)
         @items = items
         @src_at = src_at
         @index_of = ""
+        @index_line = 0
       end
 
       def to_sexp = "[#{Cybertrain::Template.sexp_list(@items)}]"
@@ -746,14 +748,15 @@ module Cybertrain
     # the receiver; kwarg_ats holds each keyword's. An argument may be a Splat,
     # and the keyword "**" stands for a `**hash`, its value a DoubleSplat.
     # index_call: `name [0]`, which is the item of a local `name`, as the
-    # partial may be given one, and else a call with an Array.
+    # partial may be given one, and else a call with an Array. index_only: that
+    # call is none Ruby would take, so it is an error.
     class Call < Node
       # The methods that do with the block of `x.map.with_index(1) { |a, i| }`
       # what they do with their own.
       WITHOUT_BLOCK = %w[map collect select filter reject group_by sort_by min_by max_by find detect].freeze
 
       attr_reader :recv, :name, :args, :kwarg_names, :kwarg_values, :safe_nav, :line, :kwarg_ats, :src_at
-      attr_accessor :call_block, :index_call
+      attr_accessor :call_block, :index_call, :index_only
 
       def initialize(recv, name, args, kwarg_names, kwarg_values, safe_nav, line, kwarg_ats, src_at = -1)
         @recv = recv
@@ -767,6 +770,7 @@ module Cybertrain
         @src_at = src_at
         @call_block = nil
         @index_call = false
+        @index_only = false
       end
 
       # Whether its arguments are not all written in it.
