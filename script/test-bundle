@@ -71,8 +71,8 @@
 # The programs are compiled several at a time, one per core: Spinel analyses
 # a program on one core, and that is most of a bundle's compile. With the
 # cache below, the standalone files' programs are compiled among them, and
-# spin test then finds those made. The tests run only when all is compiled,
-# so none is timed beside a compiler.
+# spin test (or script/test-mysql) then finds those made. The tests run only
+# when all is compiled, so none is timed beside a compiler.
 #
 # The binary is reused while its key is unchanged: script/test-binaries'
 # key (the toolchain and every file of the program's load graph) of the
@@ -899,7 +899,7 @@ def run(args, fallback:)
     -> { built[program_name] = build_program(program_name, pieces, cache, models: group.nil? && !$mysql) }
   end
   compiled = Queue.new
-  jobs.concat(standalone_compiles(standalone.map(&:first), cache, compiled)) if cache && !$mysql
+  jobs.concat(standalone_compiles(standalone.map(&:first), cache, compiled)) if cache
   in_parallel(jobs)
   stored = built.count { |_, build| build.stored } + compiled.size
   programs.each do |group, pieces|
@@ -933,12 +933,12 @@ end
 
 # The compiles of the standalone files whose binaries the cache lacks: each
 # puts its binary where script/test-binaries restore looks for it, under the
-# same key, so spin_test finds it made, and its name in compiled. A file with
+# same key, so spin_test (or script/test-mysql) finds it made, and its name in compiled. A file with
 # no key, or whose compile fails, is left to spin test, which reports it.
 def standalone_compiles(files, cache, compiled)
   return [] if files.empty?
 
-  dir = File.join(cache, "spin")
+  dir = File.join(cache, $mysql ? "mysql" : "spin")
   FileUtils.mkdir_p(dir)
   out, = Open3.capture2("ruby", "script/test-binaries", "key", *files, chdir: ROOT)
   keys = out.lines.to_h { |line| line.chomp.split(" ", 2) }
