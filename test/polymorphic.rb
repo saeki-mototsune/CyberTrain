@@ -214,4 +214,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_poly fixture models (Post, Comment, Note, Photo), which other fixture apps define differently (D143)
+# cybertrain-test: bundle fixtures_b -- other tests define classes of the same names (D143)

@@ -225,7 +225,8 @@ These methods can be called on a value, beside the [operators](#operators) and t
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, and an Array's methods | `(1..5).to_a.join(" ")` |
 | `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | a lambda or proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
-| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
+| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`, plus `errors[:attr]` and the block methods of [Blocks](#blocks) | `post.errors.full_messages.join(', ')` |
+| `Error` (one of `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol`, `true`, `false`, `nil` | `to_s` | `:draft.to_s` |

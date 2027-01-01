@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: a7b147a08a936bcd44d72107f60d58b446d2711d011d098bc0fee657f2432473
+source_sha256: 2a09973122b379847c20793110d5263ee8838bc729b1672585dba6a0784dc20b
 ---
 # Модели и база данных
 
@@ -1420,8 +1420,8 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` принимает имена методов, в том числе приватных, или блок, и его строки
-выполняются после правил `validates`, по порядку. `if:` и `unless:` принимают
+`validate` принимает имена методов, в том числе приватных, или блок. Каждая
+валидация выполняется там, где стоит её строка: и `validates`, и `validate`. `if:` и `unless:` принимают
 Symbol, лямбду или Array из них. Symbol называет метод модели, столбец, ассоциацию
 или предикат: `published?` у столбца boolean или `title?` у другого — он истинен,
 когда title не пуст. У столбца boolean предикат есть всегда, у другого — когда его
@@ -1431,9 +1431,19 @@ Symbol, лямбду или Array из них. Symbol называет мето�
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` сообщает, что
 значение неверно, а `errors.add(:title, message: "is odd")` добавляет
 собственное сообщение. `%{value}` в `message:` — это значение атрибута.
-Из других методов Rails нет `errors.details`, `messages`, `added?`,
-`of_kind?`, `where`, `include?`, `delete`, `size`, `full_messages_for` и
-`to_hash`.
+
+`errors.each` даёт по одной ошибке с её `attribute`, `type`, `options`, `message`
+и `full_message`. Есть и другие методы Rails: `details`, `messages`, `where`,
+`added?`, `of_kind?`, `delete`, `full_messages_for`, `import`, `merge!` и прочие:
+
+```ruby
+article.errors.each { |error| puts "#{error.attribute}: #{error.message}" }
+article.errors.added?(:title, :too_short, count: 8)
+article.errors.details   # => { title: [{ error: :too_short, count: 8 }] }
+```
+
+Сообщение остаётся на том языке, на котором его добавили; Rails читает его заново
+на текущем языке.
 
 ### Собственные валидаторы
 
@@ -1480,14 +1490,9 @@ end
 `strict:` попадают в опции валидатора.
 
 `validates_each` принимает `allow_nil:`, `allow_blank:`, `on:`, `if:` и
-`unless:` и выполняется там, где объявлен, среди правил `validates`.
+`unless:`.
 `validates_associated` добавляет ассоциации «is invalid»,
 если одна из её записей (каждая запись `has_many`) невалидна.
-
-Порядок отличается от Rails, где все валидации идут в порядке объявления:
-здесь сначала выполняются правила `validates` и блоки `validates_each`,
-затем методы `validate`, классы `validates_with`, ключи валидаторов и
-проверки `validates_associated`, каждая группа в порядке объявления.
 
 ## Объекты форм
 

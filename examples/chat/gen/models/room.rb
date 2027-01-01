@@ -808,8 +808,12 @@ class Room < ApplicationRecord
     false
   end
 
-  def run_custom_validations(context)
-    self.name_unless_direct
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "name_unless_direct"
+      self.name_unless_direct
+    else super
+    end
     nil
   end
 

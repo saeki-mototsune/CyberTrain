@@ -70,5 +70,5 @@ test "dependent: :destroy destroys the entry's message or comment with it" do
   assert Message.where(id: hello.id).exists?
 end
 
-# cybertrain-test: standalone -- its fixture defines Comment, which other fixtures define too (D143)
+# cybertrain-test: bundle fixtures_d -- other tests define classes of the same names (D143)
 Cybertrain::Test.run!

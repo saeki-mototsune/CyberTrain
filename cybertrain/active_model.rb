@@ -3,6 +3,7 @@
 # Rails' names (docs/design.md D267). gen/app.rb requires it when a file of
 # the application names one.
 require "cybertrain/cast"
+require "cybertrain/errors"
 require "cybertrain/exception_lineage"
 require "cybertrain/model/record_errors"
 require "cybertrain/rails_error_names"
@@ -26,6 +27,10 @@ module ActiveModel
   class EachValidator < Cybertrain::EachValidator
   end
 
+  # @api public
+  Errors = Cybertrain::Errors
+  # @api public
+  Error = Cybertrain::AttributeError
   # @api public
   MissingAttributeError = Cybertrain::MissingAttributeError
   # @api public

@@ -1,6 +1,6 @@
 ---
 description: "Что можно писать в представлении CyberTrain: теги ERB из Rails и грамматика Ruby, интерпретируемые во время работы, и что шаблон может вызывать."
-source_sha256: 8cb4933a1421861d4f522ad9dd962a66d75ce8185a7f1a654261eca08503a378
+source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -226,7 +226,8 @@ Hash с текстовыми ключами, например присланны
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, а также методы Array | `(1..5).to_a.join(" ")` |
 | `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | лямбда или proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
-| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, а также `errors[:attr]` | `post.errors.full_messages.join(', ')` |
+| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`, а также `errors[:attr]` и методы с блоком из раздела [Блоки](#blocks) | `post.errors.full_messages.join(', ')` |
+| `Error` (одна из `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, а также `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol`, `true`, `false`, `nil` | `to_s` | `:draft.to_s` |

@@ -11,7 +11,7 @@ require_relative "support/schema_tables"
 # checked-in gen/models files of test/fixtures/gen_joins and gen_events's
 # Event (an enum, a json column, a datetime). SQLite is FFI, so the snapshot
 # comes from the compiled binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- it loads the models of two fixtures, whose classes other tests define too (D143)
+# cybertrain-test: bundle fixtures_b -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_joins/db/schema"
 CHAIN_FILM_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
 require_relative "fixtures/gen_events/db/schema"

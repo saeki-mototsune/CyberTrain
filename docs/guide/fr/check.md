@@ -1,5 +1,5 @@
 ---
-source_sha256: 43abf53facf13fed5fd16a012aacc8b206ce980474b680786f16a56dcf2484a0
+source_sha256: ef6d45503c3d1d3ef6e538604efb8de7e70115cbd4403546713b9775bebaf303
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -58,6 +58,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `template-unknown-helper` | erreur | un nom dans un template qui n’est ni une variable locale ni un helper |
 | `template-helper-arguments` | erreur | un helper appelé avec des arguments qu’il n’accepte pas |
 | `template-unknown-method` | erreur | une méthode, dans un template, que sa valeur n’y a pas |
+| `template-hash-key` | erreur | une clé lue par `"a"` dans un Hash où elle est écrite `a:`, ou l’inverse&nbsp;; un avertissement quand le Hash ou la lecture n’est pas certain |
 | `route-unknown-helper` | erreur | un helper `_path` ou `_url` qu’aucune route ne fournit |
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
 | `route-unloaded-class` | erreur | une classe qu’une contrainte, une redirection ou un `direct` de `config/routes.rb` appelle et qu’aucun fichier du serveur ne charge |
@@ -82,6 +83,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `association-keeps-rows` | avertissement | `delete_all`, `clear` ou `delete` sur un `has_many` sans `dependent:`, qui met la clé à NULL, là où la colonne n’accepte pas NULL |
 | `integer-never-blank` | avertissement | `present?`, `blank?`, `presence` ou `nil?` sur une colonne entière qui n’accepte pas NULL, `id` compris&nbsp;: elle vaut 0 avant la sauvegarde, pas nil |
 | `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
+| `errors-each-pair` | erreur | un bloc de `errors.each` qui prend l’attribut et le message&nbsp;: il reçoit une seule erreur&nbsp;; un avertissement là où l’objet peut être autre chose |
 | `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
 | `redirect-other-host` | avertissement | `redirect_to` avec l’URL d’un autre hôte et sans `allow_other_host: true`&nbsp;; une erreur pour un texte qui n’est ni un chemin ni une URL, `redirect_to "articles"` |
 | `json-empty-only` | avertissement | `as_json(only: [])` ou `to_json(only: [])`, qui écrit toutes les colonnes |
@@ -102,6 +104,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `callback-after-order` | avertissement | deux `after_action` d’une classe qui utilisent la même valeur, et dépendent donc de l’exécution qui commence par le dernier déclaré |
 | `csrf-unprotected-session` | avertissement | un contrôleur sous `ActionController::API` qui cherche un enregistrement, le plus souvent son utilisateur, par la session ou un cookie, sans `protect_from_forgery` |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
+| `template-helper-for-ivar` | avertissement | un nom comme `notice`, qui lit un helper intégré, alors que seul `@notice` est défini |
 | `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |
 | `i18n-argument-mismatch` | avertissement | un texte dont les `%{name}` diffèrent entre les locales |

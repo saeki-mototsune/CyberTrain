@@ -1,5 +1,6 @@
 require "cybertrain/test"
 require "cybertrain/core_ext"
+# cybertrain-test: standalone -- it checks `try` without gen's table, which another test's fixture defines (D143)
 
 # What Active Support adds to Ruby's own classes, as its 8.1 answers
 # (docs/design.md D285; test/cruby/core_ext_rails.rb compares the two). Plain

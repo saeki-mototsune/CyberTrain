@@ -318,4 +318,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the locales_app fixture's generated Gen module, which other fixture apps also define (D143)
+# cybertrain-test: bundle fixtures_d -- other tests define classes of the same names (D143)

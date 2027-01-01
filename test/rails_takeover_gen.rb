@@ -25,4 +25,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- the gen model scan sees other tests' model classes, whose associations name columns its fixture lacks (D143)
+# cybertrain-test: bundle gen_bare -- it runs gen, which writes files for every model the program defines (D143)

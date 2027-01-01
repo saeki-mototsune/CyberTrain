@@ -20,7 +20,7 @@ module Cybertrain
         KINDS = {
           string: "a String", safe: "a SafeString", integer: "an Integer", float: "a Float", decimal: "a BigDecimal",
           symbol: "a Symbol", bool: "a truth value", time: "a Time", date: "a Date", array: "an Array", hash: "a Hash",
-          errors: "a record's errors", params: "the params", page: "a Page", keyset_page: "a KeysetPage",
+          errors: "a record's errors", error: "an error", params: "the params", page: "a Page", keyset_page: "a KeysetPage",
           form: "a form builder", turbo_stream: "turbo_stream", nil: "nil"
         }.freeze
         INSTEAD = {
@@ -209,7 +209,7 @@ module Cybertrain
             on = type(node.iter_expr)
             return @findings.leave_unjudged if on.unknown? || on.nothing?
 
-            others = on.atoms.reject { |atom| %i[array hash].include?(atom.kind) }
+            others = on.atoms.reject { |atom| %i[array hash errors].include?(atom.kind) }
             return if others.empty?
             return @findings.leave_unjudged if others.size < on.atoms.size || others.any? { |atom| opened?(atom) }
 

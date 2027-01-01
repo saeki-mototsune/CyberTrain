@@ -316,9 +316,10 @@ NAME_HOMES = {
   # Hash's do (a Rails controller's permitted parameters are one);
   # test/params_rails.rb compiles them beside Relation's and Model's.
   # RequestHeaders' select is a Hash's too. GroupedRelation's only raises;
-  # test/relation_calculations.rb compiles it.
+  # test/relation_calculations.rb compiles it. Errors' is an Array's, with a
+  # block; test/errors.rb compiles it, and examples/blog beside Relation's.
   "select" => %w[cybertrain/relation/typed.rb cybertrain/test/system.rb cybertrain/permitted_params.rb
-                 cybertrain/request_headers.rb cybertrain/relation/grouped.rb],
+                 cybertrain/request_headers.rb cybertrain/relation/grouped.rb cybertrain/errors.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile
@@ -608,7 +609,7 @@ NAME_HOMES = {
                  cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb cybertrain/cookie_jar.rb
                  cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb cybertrain/relation/typed.rb
                  cybertrain/relation/association_writes.rb cybertrain/request_headers.rb cybertrain/flash.rb
-                 cybertrain/cache_control.rb],
+                 cybertrain/cache_control.rb cybertrain/errors.rb],
   "head" => %w[cybertrain/controller.rb cybertrain/test/integration.rb],
   # Phase 5b (logs and error reporting): each name was compiled beside its
   # namesakes in one program with the whole framework on 2026-11-13

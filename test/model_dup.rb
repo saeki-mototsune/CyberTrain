@@ -255,4 +255,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- its checked-in gen/models check scans every model class the program defines, other tests' included (D143)
+# cybertrain-test: bundle fixtures_a -- other tests define classes of the same names (D143)

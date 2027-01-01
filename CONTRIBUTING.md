@@ -300,8 +300,12 @@ front (`HttpClientGzipOutcome` in test/http_client_gzip.rb). A test that
 loads a fixture app other than gen_app, or reopens one of gen_app's classes,
 is marked standalone, or `# cybertrain-test: bundle <name> -- <why>` when other
 tests can share a program with it: the files of one `<name>` (the tests of one
-fixture app, or those that load `cybertrain/test_help`) are built as a program
-of their own, and `script/test-groups` keeps them in one shard. Standalone, too,
+fixture app, those that load `cybertrain/test_help`, or those whose fixtures'
+classes clash with others' but not with each other's, `fixtures_a` and on) are
+built as a program of their own, and `script/test-groups` keeps them in one
+shard. Prefer a bundle to `standalone`: a program of its own is minutes of
+compiling for one test. `--check-names` says whether a bundle can take it, and
+about eight files is where a larger program stops paying. Standalone, too,
 is one whose generated-shape model or controller
 must keep a name another test uses (the framework finds a model's callbacks
 by `model_name`, a controller's templates by its class's name). CI's

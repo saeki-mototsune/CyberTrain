@@ -213,10 +213,10 @@ module Cybertrain
         # --- values and records ----------------------------------------------
 
         define "views.errors_each", :rewrite, :S, doc: template,
-          found: "`errors.each { |e| e.full_message }`",
-          write: "`errors.full_messages.each`"
+          found: "`errors.each { |attribute, message| ... }`, as Rails took it before 6.1",
+          write: "`errors.each { |error| ... }` with `error.attribute` and `error.message`"
         define "views.errors_method", :rewrite, :S, doc: template,
-          found: "`errors.messages`, `errors.full_messages_for` and others",
+          found: "`errors.group_by_attribute`, `errors.as_json` and others in a view",
           write: "`errors[:title]` or `errors.full_messages`"
         define "views.params_method", :rewrite, :S, doc: template,
           found: "`params.permit`, `params.to_h` and others in a view",

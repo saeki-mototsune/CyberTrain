@@ -1278,6 +1278,30 @@ Hash still works. Look for these:
   the framework in a job class now.
 - gen refuses a job whose `perform` has an unnamed `*`, a block or `(a, b)`.
 
+### From 0.6.1: validations and their errors
+
+<!-- list: points -->
+- **Every validation runs where its line stands**, as in Rails. The `validates`
+  rules ran first, and `validate` methods, `validates_with`, validators of your
+  own and `validates_associated` after them. The errors come in the new order,
+  so `full_messages.first` may be another one.
+- **`errors.each` gives its block one error**, not the attribute and the message.
+  `cybertrain check` stops at the old form (`errors-each-pair`); in a template
+  too:
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`, `map` and `select` give errors as well. `errors.to_a` is the
+  full messages, as `full_messages` is.
+- `errors.add` answers the error, not nil.
+
 ### From 0.6.1: exceptions, form objects and migrations
 
 `ActiveRecord::RecordNotFound` and Rails' other names of
@@ -1388,6 +1412,7 @@ the third where the template itself writes the Hash:
 | `title` in a partial, a local of the page that renders it | the page's value | the same error: pass it, `render "form", title: title` |
 | `h[:size]` and `h["size"]` | one key, `"size"` | two keys: the one that the Hash does not have is `nil` |
 | `title` in a component's template | the value of `@title` | an error: write `@title`, or add `attr_reader :title` to the component |
+| a component's public method or `attr_reader` named like a built-in helper (`tag`, `t`) | could not be reached from its template | gen stops: give it another name |
 | `title` in a layout, a local that the page assigned | the page's value | an error: assign `@title`, or use `content_for` |
 | `items.size -1` | the size less 1 | an error, since Ruby reads `size(-1)`: write `items.size - 1` |
 | `-%>` and `<%-` on a tag beside text | took the line end and the blanks away | change nothing; `<%= x -%>` takes the line end as before |
@@ -1932,7 +1957,7 @@ CyberTrain 0.4:
 8. `allow_blank: true` on a `validates` line also lets `presence` on that
    line pass a blank value, as in Rails (it applied to `length` only).
 9. A column named like a method every model now has (`update_columns`,
-   `destroy_dependents`, `run_custom_validations`, ...) is generated as
+   `destroy_dependents`, ...) is generated as
    `<column>_column` ([Column names](models.md#column-names)).
 10. A `belongs_to` reader keeps the parent it read until the foreign key
     changes (it read it again on every call): call `reload` to see a change

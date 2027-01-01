@@ -432,12 +432,14 @@ module Cybertrain
           when Array then return array_block_method(recv, name_sym, name_str, args, block, env, node, @no_args)
           when Hash then return hash_block_method(recv, name_sym, name_str, args, block, env, node, @no_args)
           when Range then return range_block_method(recv, name_sym, name_str, args, block, env, node)
+          when Cybertrain::Errors
+            return array_block_method(recv.objects, name_sym, name_str, args, block, env, node, @no_args)
           when Integer
             return integer_block_method(recv, name_sym, name_str, args, kwargs, block, env, node)
           when Cybertrain::Params then return params_block_method(recv, name_sym, name_str, args, block, env, node)
           when SafeString, String
             return string_block_method(recv, name_sym, name_str, args, block, env, node)
-          when Float, Symbol, Regexp, MatchData, Closure, Cybertrain::Errors,
+          when Float, Symbol, Regexp, MatchData, Closure, Cybertrain::AttributeError,
             Cybertrain::Model, nil, true, false
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, type_name(recv), name_str)
@@ -460,6 +462,7 @@ module Cybertrain
         when Array then array_method(recv, name_sym, name_str, args, node)
         when Hash then hash_method(recv, name_sym, name_str, args, node)
         when Cybertrain::Errors then errors_method(recv, name_sym, name_str, args, node)
+        when Cybertrain::AttributeError then record_error_method(recv, name_sym, name_str, node)
         when Cybertrain::Params then params_method(recv, name_sym, name_str, args, node)
         when Cybertrain::Model
           if @helpers.model_call?(name_sym)
@@ -621,6 +624,7 @@ module Cybertrain
         patterns = n.ib.ikind == INode::K_PARAMS
         case coll
         when Range then coll = range_items(coll, n)
+        when Cybertrain::Errors then coll = coll.objects
         end
         hidden = hidden_by(names, n.ilater, env)
         saved = save_locals(env, hidden)
@@ -991,6 +995,7 @@ module Cybertrain
         when Array then "Array"
         when Hash then "Hash"
         when Cybertrain::Errors then "Errors"
+        when Cybertrain::AttributeError then "Error"
         when Cybertrain::Params then "Params"
         when Range then "Range"
         when Regexp then "Regexp"
@@ -1790,16 +1795,22 @@ module Cybertrain
           end
         end
         case sym
-        when :any? then e.any?
-        when :empty? then e.empty?
-        when :count, :size then e.count
-        when :full_messages then e.full_messages
-        when :[]
-          fail_at(node, "wrong number of arguments for '[]'") if args.empty?
-          e[symbol_key(args[0])]
-        when :key?, :include?
-          fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
-          e.key?(symbol_key(args[0]))
+        when :any? then !e.empty?
+        when :empty?, :none?, :blank? then e.empty?
+        when :count, :size, :length then e.size
+        when :full_messages, :to_a then e.full_messages
+        when :attribute_names, :keys then e.attribute_names
+        when :messages, :to_hash then named_messages(e)
+        when :details then named_details(e)
+        when :objects, :each then e.objects
+        when :first, :take, :drop, :zip then array_method(e.objects, sym, name, args, node)
+        when :[], :messages_for then e[error_attribute(args, name, node)]
+        when :key?, :include?, :has_key? then e.key?(error_attribute(args, name, node))
+        when :full_messages_for then e.full_messages_for(error_attribute(args, name, node))
+        when :added?, :of_kind?
+          attribute = error_attribute(args, name, node)
+          type = args.size > 1 ? args[1] : :invalid
+          sym == :added? ? e.added?(attribute, type) : e.of_kind?(attribute, type)
         else undefined(node, name, "Errors")
         end
       end
@@ -1813,6 +1824,47 @@ module Cybertrain
 
       # What a block makes of one value.
       def block_value(value, block, env) = block_values(block, env, list_of(value), @no_args, WANT_VALUES)[0]
+
+      # The Hashes of errors with a Symbol for each key, as Rails answers them.
+      def named_messages(e)
+        out = { :_ => Array.new(0) { "" } }
+        out.delete(:_)
+        e.attribute_names.each { |attribute| out[attribute] = e[attribute] }
+        out
+      end
+
+      def named_details(e)
+        out = { :_ => [named_options(Cybertrain::Errors::NO_OPTIONS)] }
+        out.delete(:_)
+        e.attribute_names.each do |attribute|
+          out[attribute] = e.where(attribute).map { |error| named_options(error.details) }
+        end
+        out
+      end
+
+      def named_options(options)
+        out = { :_ => ["", 0, 0.0, true, nil, :x][0] }
+        out.delete(:_)
+        options.each { |key, value| out[key] = value }
+        out
+      end
+
+      def error_attribute(args, name, node)
+        fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
+        symbol_key(args[0])
+      end
+
+      def record_error_method(e, sym, name, node)
+        case sym
+        when :attribute then e.attribute
+        when :type then e.type
+        when :message then e.message
+        when :full_message then e.full_message
+        when :options then named_options(e.options)
+        when :details then named_options(e.details)
+        else undefined(node, name, "Error")
+        end
+      end
 
       def params_method(p, sym, name, args, node)
         unless args.empty?

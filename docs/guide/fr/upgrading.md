@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 33da9ff362bd42484f9dac1f4a0d3f2aa608c89f69d8e662f5035461b5e2f1ec
+source_sha256: 08faa8c8db4ff3cf4d0f83d7fa0677e80f796ea41bbe63e32020d76723d523f1
 ---
 # Mise à jour
 
@@ -696,6 +696,24 @@ compris, comme dans Rails ([Les classes de job](background-and-operations.md#job
   maintenant des noms du framework dans une classe de job.
 - gen refuse un job dont le `perform` a un `*` sans nom, un bloc ou `(a, b)`.
 
+### Depuis 0.6.1&nbsp;: validations et leurs erreurs
+
+<!-- list: points -->
+- **Chaque validation s’exécute là où se trouve sa ligne**, comme dans Rails. Les règles `validates` passaient d’abord, puis les méthodes `validate`, `validates_with`, vos propres validateurs et `validates_associated`. Les erreurs suivent le nouvel ordre&nbsp;: `full_messages.first` peut donc en être une autre.
+- **`errors.each` donne une seule erreur à son bloc**, et non l’attribut et le message. `cybertrain check` signale l’ancienne forme comme une erreur (`errors-each-pair`), dans un gabarit aussi&nbsp;:
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`, `map` et `select` donnent aussi des erreurs. `errors.to_a` est la liste des messages complets, comme `full_messages`.
+- `errors.add` renvoie l’erreur, et non nil.
+
 ### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
 
 `ActiveRecord::RecordNotFound` et les autres noms que Rails donne aux [exceptions](models.md#exceptions), les [objets formulaire](models.md#form-objects) avec `include ActiveModel::Model` et [les migrations de Rails](models.md#rails-migrations) fonctionnent maintenant. Les noms propres à CyberTrain et `Cybertrain::Migration::Base` restent, et rien n’est à réécrire. Cherchez ce qui suit&nbsp;:
@@ -756,6 +774,7 @@ Les templates acceptent maintenant presque toute la grammaire de Ruby, avec le s
 | `title` dans un partiel, variable locale de la page qui le rend | la valeur de la page | la même erreur&nbsp;: passez-la, `render "form", title: title` |
 | `h[:size]` et `h["size"]` | une seule clé, `"size"` | deux clés&nbsp;: celle que le Hash n’a pas vaut `nil` |
 | `title` dans le template d’un composant | la valeur de `@title` | une erreur&nbsp;: écrivez `@title`, ou ajoutez `attr_reader :title` au composant |
+| une méthode publique ou un `attr_reader` de composant qui porte le nom d’un helper intégré (`tag`, `t`) | restait hors de portée de son template | gen s’arrête&nbsp;: donnez-lui un autre nom |
 | `title` dans un layout, variable locale affectée par la page | la valeur de la page | une erreur&nbsp;: affectez `@title`, ou utilisez `content_for` |
 | `items.size -1` | la taille moins 1 | une erreur, car Ruby lit `size(-1)`&nbsp;: écrivez `items.size - 1` |
 | `-%>` et `<%-` sur une balise à côté de texte | supprimaient la fin de ligne et les espaces | ne changent rien&nbsp;; `<%= x -%>` supprime la fin de ligne comme avant |
@@ -1150,7 +1169,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
    cette ligne accepter une valeur vide, comme dans Rails (il ne s’appliquait
    qu’à `length`).
 9. Une colonne nommée comme une méthode qu’a maintenant chaque modèle
-   (`update_columns`, `destroy_dependents`, `run_custom_validations`, ...) est
+   (`update_columns`, `destroy_dependents`, ...) est
    générée sous `<column>_column` ([Noms de colonnes](models.md#column-names)).
 10. Un lecteur `belongs_to` garde le parent qu’il a lu jusqu’à ce que la clé
     étrangère change (il le relisait à chaque appel)&nbsp;: appelez `reload`

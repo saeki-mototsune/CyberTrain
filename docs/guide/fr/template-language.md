@@ -1,6 +1,6 @@
 ---
 description: "Ce que peut contenir une vue CyberTrain : les balises ERB de Rails et la grammaire de Ruby, interprétées à l’exécution, et ce qu’un template peut appeler."
-source_sha256: 8cb4933a1421861d4f522ad9dd962a66d75ce8185a7f1a654261eca08503a378
+source_sha256: 19ea58844c97b51bd8ffc1601e9ee6a87dc8d9a4f86ead330c56ba693932bd2c
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -226,7 +226,8 @@ Ces méthodes peuvent être appelées sur une valeur, en plus des [opérateurs](
 | `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, et les méthodes d’un Array | `(1..5).to_a.join(" ")` |
 | `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`&nbsp;; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
 | une lambda ou une proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
-| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
+| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`, plus `errors[:attr]` et les méthodes à bloc de [Blocs](#blocks) | `post.errors.full_messages.join(', ')` |
+| `Error` (une de `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol`, `true`, `false`, `nil` | `to_s` | `:draft.to_s` |

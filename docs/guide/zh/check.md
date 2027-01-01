@@ -1,5 +1,5 @@
 ---
-source_sha256: 43abf53facf13fed5fd16a012aacc8b206ce980474b680786f16a56dcf2484a0
+source_sha256: ef6d45503c3d1d3ef6e538604efb8de7e70115cbd4403546713b9775bebaf303
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -58,6 +58,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-helper` | 错误 | 模板中既不是局部变量也不是辅助方法的名字 |
 | `template-helper-arguments` | 错误 | 用辅助方法不接受的参数调用它 |
 | `template-unknown-method` | 错误 | 模板中，值在那里没有的方法 |
+| `template-hash-key` | 错误 | Hash 中写作 `a:` 的键用 `"a"` 读取，或者相反；Hash 或读取方式无法确定时为警告 |
 | `route-unknown-helper` | 错误 | 没有任何路由提供的 `_path` 或 `_url` 辅助方法 |
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
 | `route-unloaded-class` | 错误 | `config/routes.rb` 的约束、重定向或 `direct` 调用，但服务器没有任何文件加载的类 |
@@ -82,6 +83,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `association-keeps-rows` | 警告 | 在没有 `dependent:` 的 `has_many` 上调用 `delete_all`、`clear` 或 `delete`：它会把键设为 NULL，而该列不允许 NULL |
 | `integer-never-blank` | 警告 | 对不接受 NULL 的整数列（包括 `id`）调用 `present?`、`blank?`、`presence` 或 `nil?`：保存之前它是 0，不是 nil |
 | `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
+| `errors-each-pair` | 错误 | `errors.each` 的块接收属性和消息，而它得到的是一个错误；对象可能是别的东西时为警告 |
 | `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
 | `redirect-other-host` | 警告 | `redirect_to` 给出另一台主机的 URL，却没有 `allow_other_host: true`；既不是路径也不是 URL 的文本（`redirect_to "articles"`）是错误 |
 | `json-empty-only` | 警告 | `as_json(only: [])` 或 `to_json(only: [])`，它们会写出所有的列 |
@@ -102,6 +104,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-after-order` | 警告 | 一个类中使用同一个值的两个 `after_action`，它们因此依赖从最后声明的开始执行 |
 | `csrf-unprotected-session` | 警告 | `ActionController::API` 之下、通过会话或 cookie 查找记录（多半是用户）却没有 `protect_from_forgery` 的控制器 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
+| `template-helper-for-ivar` | 警告 | 像 `notice` 这样读取内置辅助方法的名称，而实际只设置了 `@notice` |
 | `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |
 | `i18n-argument-mismatch` | 警告 | 各语言区域之间 `%{name}` 不同的文本 |

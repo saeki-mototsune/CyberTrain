@@ -7,6 +7,7 @@ require "cybertrain/test"
 require_relative "../support/log_capture"
 require_relative "support/tables"
 require_relative "support/services"
+# cybertrain-test: standalone -- it checks a program in which nothing creates the jobs' table beforehand (D143)
 
 # test/jobs.rb on MySQL, against the server CYBERTRAIN_TEST_MYSQL_URL names
 # (script/test-mysql runs this program): the same handlers, the same tests

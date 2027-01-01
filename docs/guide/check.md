@@ -57,6 +57,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `template-unknown-helper` | error | a name in a template that is no local and no helper |
 | `template-helper-arguments` | error | a helper called with arguments it does not take |
 | `template-unknown-method` | error | a method in a template that its value does not have there |
+| `template-hash-key` | error | a key read from a Hash as `"a"` that was written as `a:`, or the reverse; a warning where the Hash or the reading is not certain |
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
 | `route-unloaded-class` | error | a class a constraint, a redirect or `direct` of `config/routes.rb` calls, which no file of the server requires |
@@ -81,6 +82,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `association-keeps-rows` | warning | `delete_all`, `clear` or `delete` on a `has_many` without `dependent:`, which sets the key to NULL, where the column takes no NULL |
 | `integer-never-blank` | warning | `present?`, `blank?`, `presence` or `nil?` of an integer column that takes no NULL, `id` among them: it is 0 before the save, not nil |
 | `request-format-symbol` | warning | `request.format`, an object, used as a Symbol or a name through a local variable or in a String, `"export.#{request.format}"` |
+| `errors-each-pair` | error | a block of `errors.each` that takes the attribute and the message; it is given one error; a warning where the object may be something else |
 | `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |
 | `redirect-other-host` | warning | `redirect_to` with the URL of another host and no `allow_other_host: true`; an error for text that is neither a path nor a URL, `redirect_to "articles"` |
 | `json-empty-only` | warning | `as_json(only: [])` or `to_json(only: [])`, which writes every column |
@@ -101,6 +103,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `callback-after-order` | warning | two `after_action`s of a class that use the same value, and so depend on running the last declared first |
 | `csrf-unprotected-session` | warning | a controller under `ActionController::API` that looks up a record, most often its user, by the session or a cookie, without `protect_from_forgery` |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
+| `template-helper-for-ivar` | warning | a name such as `notice` that reads a built-in helper, where only `@notice` is set |
 | `template-ignored-argument` | warning | an option that a template's helper ignores |
 | `i18n-locale-gap` | warning | a text that some of the available locales do not have |
 | `i18n-argument-mismatch` | warning | a text whose `%{name}` differ between the locales |

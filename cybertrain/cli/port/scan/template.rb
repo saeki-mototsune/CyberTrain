@@ -372,10 +372,16 @@ module Cybertrain
         end
 
         def errors(node, name)
-          if name == "each" then found("views.errors_each", node)
+          if name == "each" && pair?(node.block) then found("views.errors_each", node)
           elsif !T::ERRORS.include?(name) then found("views.errors_method", node)
           else @readers += 1
           end
+        end
+
+        # A block of two parameters.
+        def pair?(block)
+          names = block.parameters if block.is_a?(Prism::BlockNode)
+          names.is_a?(Prism::BlockParametersNode) && names.parameters&.requireds.to_a.size == 2
         end
 
         def tag_element(node, name)
@@ -409,8 +415,8 @@ module Cybertrain
         end
 
         def known_reader?(name)
-          # `errors.each { |e| e.full_message }` is said of `each`.
-          return true if %w[full_message variant].include?(name)
+          # Of each of `errors`.
+          return true if %w[full_message message attribute type options variant].include?(name)
 
           [T::VALUES, T::RECORDS].any? { |names| names.include?(name) } || @names.readers.key?(name) || !@names.columns?
         end

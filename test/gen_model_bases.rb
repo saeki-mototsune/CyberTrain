@@ -173,7 +173,7 @@ test "a class method with the name of a scope above is refused: a relation would
                                  "post.rb" => "class Post < ApplicationRecord\n  def newest = 1\nend\n" })
 end
 
-# The names run_custom_validations calls, with their conditions.
+# The names run_own_rule__rule calls, with their conditions.
 def validations_run(files)
   generated(files).lines.map { |l| l.strip }.select { |l| l.start_with?("self.") && !l.include?("=") }
 end
@@ -185,6 +185,14 @@ test "validate with a name given again runs once, where the last line says; a bl
          "  validate { b }\n  validate { b }\n  def d = 1\n  def e? = true\nend\n"
   assert_equal ["self.b", "self.a", "self.d", "self.c if self.e?", "self.validate_l5__post", "self.validate_l6__post"],
                validations_run({ "application_record.rb" => base, "concerns/traced.rb" => concern, "post.rb" => post })
+end
+
+test "a validates_with of an abstract class keeps its place, with the names of its classes" do
+  source = "#{APPLICATION}  validates :title, presence: true\n  validates_with ::NewsValidator, Blog::OldValidator,\n" \
+           "                 on: :update\n  validates :views, presence: true\nend\n"
+  assert_equal "#{APPLICATION}  validates :title, presence: true\nvalidates_with \"::NewsValidator\", \"Blog::OldValidator\"\n" \
+               "\n  validates :views, presence: true\nend\n",
+               Cybertrain::Gen::DeclarationLines.without("application_record.rb", source, Cybertrain::Gen::ModelBases::MODEL_ONLY)
 end
 
 test "a second database is refused" do

@@ -19,7 +19,11 @@ module Cybertrain
         TRUTH = %w[empty? any? all? none? include?].freeze
         ITEM_BLOCKS = %w[each each_with_index reverse_each find_each map collect select filter reject find detect any?
                          all? none? count sum sort_by min_by max_by group_by].freeze
-        ERRORS = { "any?" => :bool, "empty?" => :bool, "count" => :integer, "size" => :integer }.freeze
+        ERRORS = { "any?" => :bool, "empty?" => :bool, "none?" => :bool, "key?" => :bool, "include?" => :bool,
+                   "has_key?" => :bool, "added?" => :bool, "of_kind?" => :bool, "count" => :integer, "size" => :integer,
+                   "length" => :integer, "messages" => :hash, "to_hash" => :hash, "details" => :hash }.freeze
+        ERROR = { "message" => :string, "full_message" => :string, "attribute" => :symbol, "options" => :hash,
+                  "details" => :hash }.freeze
         PAGE = { "number" => :integer, "per" => :integer, "row_offset" => :integer, "next?" => :bool, "prev?" => :bool,
                  "next_number" => :integer, "prev_number" => :integer }.freeze
 
@@ -391,11 +395,22 @@ module Cybertrain
           when :array
             node.call_block.nil? && Results::NEED_BLOCK.include?(name) ? UNKNOWN : array(atom.of, node, key)
           when :record then record(atom.of, name)
-          when :errors then name == "full_messages" ? Types.array(plain(:string)) : table(ERRORS, name)
+          when :errors then errors(node, name, key)
+          when :error then table(ERROR, name)
           when :page then table(PAGE, name)
           when :string, :integer, :float, :time, :date then table(Results::PLAIN[atom.kind], name)
           else UNKNOWN
           end
+        end
+
+        # A record's errors: in a block, or as `objects`, an Array of each.
+        def errors(node, name, key)
+          return Types.array(plain(:string)) if %w[full_messages full_messages_for to_a messages_for].include?(name)
+          return Types.array(plain(:error)) if name == "objects"
+          return Types.maybe(plain(:error)) if name == "first"
+          return array(plain(:error), node, key) if node.call_block
+
+          table(ERRORS, name)
         end
 
         def table(kinds, name) = kinds[name] ? plain(kinds[name]) : UNKNOWN
@@ -483,6 +498,7 @@ module Cybertrain
 
         def looped(node, at, key)
           on = type_of(node.iter_expr, key).present
+          return at.zero? && node.vars.size == 1 ? plain(:error) : UNKNOWN if on.only&.kind == :errors
           return UNKNOWN if on.unknown? || on.nothing? || on.atoms.any? { |atom| atom.kind != :array }
           return plain(:integer) if at == 1 && node.with_index
 
@@ -500,6 +516,7 @@ module Cybertrain
           Types.join(on.atoms.map do |atom|
             if atom.kind == :form && node.name == "fields_for" then plain(:form)
             elsif atom.kind == :array && ITEM_BLOCKS.include?(node.name) then atom.of
+            elsif atom.kind == :errors && ITEM_BLOCKS.include?(node.name) then plain(:error)
             else UNKNOWN
             end
           end)

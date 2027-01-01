@@ -362,4 +362,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- it checks the template paths derived from the names of PostsController and its subclasses, and gen_app's fixture defines a PostsController too (D143)
+# cybertrain-test: bundle fixtures_a -- other tests define classes of the same names (D143)

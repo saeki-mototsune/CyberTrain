@@ -1,5 +1,5 @@
 ---
-source_sha256: 43abf53facf13fed5fd16a012aacc8b206ce980474b680786f16a56dcf2484a0
+source_sha256: ef6d45503c3d1d3ef6e538604efb8de7e70115cbd4403546713b9775bebaf303
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -58,6 +58,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-helper` | ошибка | имя в шаблоне, которое не локальная переменная и не хелпер |
 | `template-helper-arguments` | ошибка | хелпер вызван с аргументами, которых он не принимает |
 | `template-unknown-method` | ошибка | метод в шаблоне, которого у значения там нет |
+| `template-hash-key` | ошибка | ключ, который читают из Hash как `"a"`, хотя он записан как `a:`, или наоборот; предупреждение, если Hash или чтение нельзя определить наверняка |
 | `route-unknown-helper` | ошибка | хелпер `_path` или `_url`, которого нет ни у одного маршрута |
 | `route-helper-arguments` | ошибка | хелпер маршрута без значения для каждого сегмента |
 | `route-unloaded-class` | ошибка | класс, который вызывает ограничение, перенаправление или `direct` в `config/routes.rb`, но не загружает ни один файл сервера |
@@ -82,6 +83,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `association-keeps-rows` | предупреждение | `delete_all`, `clear` или `delete` у `has_many` без `dependent:`: ключ ставится в NULL, а столбец не допускает NULL |
 | `integer-never-blank` | предупреждение | `present?`, `blank?`, `presence` или `nil?` у целочисленного столбца, который не принимает NULL, в том числе `id`: до сохранения он равен 0, а не nil |
 | `request-format-symbol` | предупреждение | `request.format`, то есть объект, использован как Symbol или имя через локальную переменную или внутри String: `"export.#{request.format}"` |
+| `errors-each-pair` | ошибка | блок `errors.each`, который принимает атрибут и сообщение: ему передаётся одна ошибка; предупреждение там, где объект может быть чем-то другим |
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |
 | `json-empty-only` | предупреждение | `as_json(only: [])` или `to_json(only: [])`: они выводят все столбцы |
@@ -102,6 +104,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-after-order` | предупреждение | два `after_action` одного класса, которые используют одно и то же значение и потому зависят от того, что объявленный последним выполняется первым |
 | `csrf-unprotected-session` | предупреждение | контроллер под `ActionController::API`, который ищет запись, чаще всего пользователя, по сессии или cookie, без `protect_from_forgery` |
 | `template-unassigned-ivar` | предупреждение | переменная экземпляра, которую шаблону ничто не передаёт |
+| `template-helper-for-ivar` | предупреждение | имя вроде `notice`, которое читает встроенный хелпер, когда задана только `@notice` |
 | `template-ignored-argument` | предупреждение | параметр, который хелпер шаблона не учитывает |
 | `i18n-locale-gap` | предупреждение | текст, которого нет в части доступных локалей |
 | `i18n-argument-mismatch` | предупреждение | текст, в котором `%{name}` различаются между локалями |

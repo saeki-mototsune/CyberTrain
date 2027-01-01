@@ -280,7 +280,7 @@ test "delegated_type takes types: first, as a literal list, then dependent: :des
                delegated_error("delegated_type :item, types: %w[]")
 end
 
-# cybertrain-test: standalone -- its fixture defines User, Note and Admin, which other fixtures define too (D143)
+# cybertrain-test: bundle fixtures_c -- other tests define classes of the same names (D143)
 test "a relation as a list: each record of its own class, and include? by the class asked" do
   users = User.order(:id)
   assert_equal ["user", "admin", "super admin", "guest"], users.map { |u| u.kind }

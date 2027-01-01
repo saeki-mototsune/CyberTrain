@@ -1,5 +1,5 @@
 ---
-source_sha256: 43abf53facf13fed5fd16a012aacc8b206ce980474b680786f16a56dcf2484a0
+source_sha256: ef6d45503c3d1d3ef6e538604efb8de7e70115cbd4403546713b9775bebaf303
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -58,6 +58,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-helper` | エラー | テンプレートの中の、ローカル変数でもヘルパーでもない名前 |
 | `template-helper-arguments` | エラー | 受け取らない引数でのヘルパーの呼び出し |
 | `template-unknown-method` | エラー | テンプレートの中の、その値にないメソッド |
+| `template-hash-key` | エラー | `a:` と書いた Hash のキーを `"a"` で読む箇所、またはその逆。Hash や読み方が確かでないときは警告 |
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
 | `route-unloaded-class` | エラー | `config/routes.rb` の制約・リダイレクト・`direct` が呼ぶのに、サーバーのどのファイルも読み込まないクラス |
@@ -82,6 +83,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `association-keeps-rows` | 警告 | `dependent:` のない `has_many` への `delete_all`、`clear`、`delete`。キーを NULL にするが、カラムが NULL を許さないもの |
 | `integer-never-blank` | 警告 | `id` など、NULL を受け付けない整数のカラムへの `present?`、`blank?`、`presence`、`nil?`：保存前の値は nil ではなく 0 |
 | `request-format-symbol` | 警告 | オブジェクトである `request.format` を、ローカル変数を通して、または String の中で、Symbol や名前として使うもの：`"export.#{request.format}"` |
+| `errors-each-pair` | エラー | 属性とメッセージを受け取る `errors.each` のブロック。渡されるのは一つのエラー。ほかのオブジェクトかもしれないときは警告 |
 | `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
 | `redirect-other-host` | 警告 | 別のホストの URL を渡し、`allow_other_host: true` のない `redirect_to`。`redirect_to "articles"` のように、パスでも URL でもないテキストはエラー |
 | `json-empty-only` | 警告 | すべてのカラムを書き出す `as_json(only: [])` と `to_json(only: [])` |
@@ -102,6 +104,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-after-order` | 警告 | 同じ値を使い、そのため最後に宣言したものから実行されることに左右される、一つのクラスの二つの `after_action` |
 | `csrf-unprotected-session` | 警告 | `ActionController::API` の下にあり、`protect_from_forgery` なしに、セッションか cookie でレコード（多くは利用者）を探すコントローラー |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
+| `template-helper-for-ivar` | 警告 | `@notice` だけが設定されているのに、組み込みヘルパーを読む `notice` のような名前 |
 | `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |
 | `i18n-argument-mismatch` | 警告 | ロケールの間で `%{name}` の異なる文言 |

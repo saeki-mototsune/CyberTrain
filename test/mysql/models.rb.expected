@@ -66,7 +66,7 @@ ok   uniqueness passes scope, scope value, id and case_sensitive; message: repla
 ok   on: :create runs only on a new record, on: :update only on a persisted one
 ok   if: and unless: go through validation_condition?
 ok   one validates line for two attributes, under if:
-ok   run_custom_validations runs after the declared rules with the context
+ok   a validate method runs in the place of its line, with the context
 ok   an unknown option, a lambda condition and an on: that is no context name raise ArgumentError
 ok   the rules of D145 refuse malformed options when declared
 ok   a Time is neither a list for in: nor a member of one
@@ -76,4 +76,4 @@ ok   uniqueness: "a" and "a " are different values, and so are "A" and "a"
 ok   blob_17mb_roundtrip
 ok   utf8mb4_and_nul_roundtrip
 ok   comparison orders Integers exactly and treats NaN as unordered
-78 tests, 555 assertions, 0 failures
+78 tests, 557 assertions, 0 failures
