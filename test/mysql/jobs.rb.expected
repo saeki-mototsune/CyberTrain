@@ -29,12 +29,10 @@ ok   discard writes discarded and prune_finished removes it with failed rows; pr
 ok   a handler that writes its own outcome is not written again by finish
 ok   fail_exhausted uses the larger of the default and the kind's max_attempts
 ok   Job.handle still receives the payload String
-ok   the key derivation is the same for a String, an Integer, a Float and a boolean
-ok   enqueue stores the key and refuses a payload without the field
+ok   a limited job's row names its group and key, from whichever side it is queued
+ok   on_conflict: :discard drops a job while the slot is taken, queued or running, by any class of the group
+ok   the smallest priority runs first, then the earliest; a worker takes the queues it names
 ok   two rows of the same key never run at once across two claimed_by labels; different keys do
-ok   backfill_keys keys queued rows of a keyed kind and lists the unkeyable ones
-ok   the unkeyable-row warnings list at most 20 ids and count the rest
-ok   recovery requeues a stale running row with its key in the same statement
 ok   an upgrade adds the column and the index to an existing table
 ok   schema dumps leave the jobs table out
 ok   enqueue_joins_transaction
@@ -42,4 +40,4 @@ ok   a missing table is refused inside a transaction, not created by a DDL that 
 ok   a limited claim waits for another's COMMIT before it counts the running jobs
 ok   a claim skips a due row another claim holds and takes the next, without waiting
 ok   a claim of an unlimited kind does not wait on a limited kind's slot
-44 tests, 343 assertions, 0 failures
+42 tests, 321 assertions, 0 failures

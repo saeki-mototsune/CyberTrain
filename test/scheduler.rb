@@ -301,7 +301,7 @@ test "config: the worker switch and the intervals have their defaults, and boot 
   assert config.worker
   assert_equal 1, config.scheduler_interval
   assert_equal 1, config.job_poll_interval
-  assert_equal 5, config.job_max_attempts
+  assert_equal 1, config.job_max_attempts
   assert_equal 3, config.job_threads
   assert_equal 30, config.job_heartbeat_interval
   assert_equal 300, config.job_heartbeat_stale

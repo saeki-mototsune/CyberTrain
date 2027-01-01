@@ -75,6 +75,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `query-ambiguous-column` | error | SQL text on a through or a `has_and_belongs_to_many` that names a column two of the joined tables have, without its table: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | error | a translation that no dictionary has |
 | `i18n-missing-argument` | error | a translation whose `%{name}` the call does not give |
+| `job-old-call` | error | `perform_in` or `perform_at` of a job class, which `set(wait:)` and `set(wait_until:)` replaced |
 | `gen-refused` | error | a declaration the generator does not accept |
 | `stale-lock` | error | `spin.lock` is not what `cybertrain spin lock` writes |
 | `stale-gen` | error | a file of `gen/` is not what the generator writes |
@@ -103,6 +104,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `callback-declared-again` | warning | a callback declared twice in one class, of which the second line loses an action the first had |
 | `callback-after-order` | warning | two `after_action`s of a class that use the same value, and so depend on running the last declared first |
 | `csrf-unprotected-session` | warning | a controller under `ActionController::API` that looks up a record, most often its user, by the session or a cookie, without `protect_from_forgery` |
+| `job-hidden-policy` | warning | a `retry_on`, `discard_on` or `rescue_from` above one that takes its errors too, such as `StandardError`: of the lines that match, the last one is used |
+| `job-constant-key` | warning | a `key:` of `limits_concurrency` that is the name of an argument of `perform` as a text: it is the same key for every job |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
 | `template-helper-for-ivar` | warning | a name such as `notice` that reads a built-in helper, on a page whose every action sets `@notice`, which no template reads |
 | `template-ignored-argument` | warning | an option that a template's helper ignores |

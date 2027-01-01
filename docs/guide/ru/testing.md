@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: 22b71462867069f71d743027df5fc0e5a26bf9d9f3b13fb0ba3ba39377fadb2f
+source_sha256: 1009c85e3ff9c4a5f4c87e99394e001252296ba8fee31618e67698a7ef533f05
 ---
 # Тестирование приложения
 
@@ -840,7 +840,7 @@ class NotifyCommentJobTest < ActiveSupport::TestCase
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
+    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
     assert_equal 1, performed
   end
 end
@@ -865,8 +865,7 @@ end
   `travel` или передайте более поздний `now`. Обе формы валят тест после
   10 000 задач (задача, которая снова ставит себя в очередь).
 - `clear_enqueued_jobs` удаляет задачи из очереди;
-  `WelcomeJob.perform_now(args)` выполняет одну задачу напрямую, и
-  исключение доходит до теста.
+  `WelcomeJob.perform_now(args)` выполняет одну задачу напрямую, и исключение, которое не берёт ни одна политика задачи, доходит до теста.
 - Плановые задачи выполняются по одному такту через
   `Cybertrain::Scheduler.run_due(Time.current.to_i)` (секунды эпохи).
 

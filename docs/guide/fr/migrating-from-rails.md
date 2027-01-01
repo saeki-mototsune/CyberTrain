@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: d6fadacb20ab914d45baa4dbb9bbf45948fb83d6df190f814b3b1569710cf36a
+source_sha256: 72d9bfe929e9ddfca75a8aa74e324692eec95cd1a3d6b6850ae5fb4362e87cc8
 ---
 # Migrer depuis Rails
 
@@ -236,7 +236,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 
 <!-- list: points -->
 - Les méthodes d’Active Support sur les classes de Ruby&nbsp;: `present?`, `in?`, `index_by`, `try(:name)` et leurs semblables restent ([Les méthodes d’Active Support](#active-supports-methods)).
-- Les classes Active Job restent dans `app/jobs` avec leur nom, leur `perform` et ses arguments, enregistrements compris&nbsp;; `retry_on` prend des valeurs littérales, et la file est une table de la base de l’application ([Travail en arrière-plan](background-and-operations.md#background-work)).
+- Les classes Active Job restent telles quelles dans `app/jobs`&nbsp;: `perform` et ses arguments, `queue_as`, `retry_on` et `discard_on` avec leurs blocs, les callbacks, `limits_concurrency` et les concerns. `config/recurring.yml` reste aussi. La file est une table de la base de l’application ([Travail en arrière-plan](background-and-operations.md#background-work)).
 - Les classes Action Mailer gardent leur forme&nbsp;: `mail(to:, subject:)`, les vues, `deliver_later` ([Classes de mailer](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` devient `Cybertrain::Cache.fetch`, avec des valeurs String ([Le magasin de cache](background-and-operations.md#the-cache-store)).
 - Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, dans le paquet cybertrain-hotwire, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).

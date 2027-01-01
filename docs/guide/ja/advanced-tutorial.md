@@ -1,5 +1,5 @@
 ---
-source_sha256: 2ddcce7b92dc13907682faa34f1f0a01c3ccf328761d7b250bc366b96a6f70c4
+source_sha256: 420f48fce885858d63adc822c54458717cfbc758f282556772fe958b7adce451
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -270,16 +270,16 @@ end
 ```
 
 <!-- list: points -->
-- `perform_later` は `perform` と同じ引数を受け取ります。コメントはクラスと id で保存され、ジョブがもう一度探します。`perform_in(seconds, comment)` と `perform_at(time, comment)` は、後で実行するようにキューに入れます（[ジョブクラス](background-and-operations.md#job-classes)）。
+- `perform_later` は `perform` と同じ引数を受け取ります。コメントはクラスと id で保存され、ジョブがもう一度探します。`NotifyCommentJob.set(wait: 1.hour).perform_later(comment)` は、後で実行するようにキューに入れます（[ジョブクラス](background-and-operations.md#job-classes)）。
 - ジョブは `cybertrain_jobs` の行で、サーバーのプロセスの 3 本のジョブスレッドが実行します。`./blog worker` で起動した別のプロセスに実行させることもできます（[プロセスの役割](background-and-operations.md#process-roles)）。
 - `retry_on StandardError, wait: 30, attempts: 3` は、失敗した実行を 30 秒後にもう一度キューに入れ、試行は全部で 3 回です。それでも失敗した行は `failed` になり、残されます（[再試行と破棄](background-and-operations.md#retries-and-discards)）。
 - ジョブは 2 回以上実行されることがあります（実行の途中でプロセスが落ちると、そのジョブはもう一度実行されます）。`perform` は繰り返しても安全なように書いてください。
 - 失敗したジョブの一覧・再試行・破棄は、`./blog jobs` か、`/admin/jobs` のジョブページで行います。`config/routes.rb` にコメントアウトされている `jobs_page` の行は `require_admin` を指定していますが、このメソッドは[ステップ 17](#authentication) のジェネレーターが書き出すもので、ページのマウントもそのジェネレーターが行います（[ジョブページ](background-and-operations.md#the-jobs-page-and-the-jobs-command)）。
 
-> [!RULE] Spinel のルール：ジョブのポリシーはテキストとして読まれる
-> ### ジョブのポリシーはテキストとして読まれる
+> [!RULE] Spinel のルール：ジョブの宣言はテキストとして読まれる
+> ### ジョブの宣言はテキストとして読まれる
 >
-> `spin run gen` は `app/jobs/` の各クラスを読み、そのもう半分を `gen/jobs.rb` に書き出します：`perform_later` と、`rescue` 節としての各 `retry_on` です。そのため、`retry_on`、`discard_on`、`limits_concurrency` はそれぞれ 1 行で、リテラルの値を取ります：`wait: 30` と書き、`wait: 30.seconds` やラムダは書けません。
+> `spin run gen` は `app/jobs/` の各クラスを読み、そのもう半分を `gen/jobs.rb` に書き出します：`perform_later` と、メソッドの中の `when` としての各 `retry_on` です。そのため、`retry_on`、`discard_on`、`limits_concurrency` のクラス名とオプションは、計算せずにそのまま書きます。値にはどんな Ruby も書けます（`wait: 30.seconds` やラムダ）。
 
 > [!EXAMPLE] 終わったジョブを毎晩削除する
 > ### 終わったジョブを毎晩削除する

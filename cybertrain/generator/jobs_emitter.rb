@@ -3,21 +3,21 @@ require "cybertrain/generator/job_scan"
 
 module Cybertrain
   module Gen
-    # Writes gen/jobs.rb (docs/design.md D51, D290): per job class the
-    # reopened class with `self.job_kind`, `perform_later`, `perform_at`,
-    # `perform_in` and `perform_now`, each with the parameters of the class's
-    # `perform`, `self.arguments_of` and `perform_list`, which turn those into
-    # the row's list and back, and `self.run_job(run)`, whose policies are
-    # literal `rescue` arms in declaration order (Spinel has no computed
-    # send, so the policy table is code); then one `Cybertrain::Job.register`
-    # per class, whose block calls the concrete class's run_job (never
-    # through Job::Base: spikes/NOTES.md rule 88). A job inherits its
-    # ancestors' policies (JobScan.ancestors: the class's own arms first,
-    # then each ancestor's outward) and, when it declares no
-    # `limits_concurrency`, the nearest ancestor's. ApplicationJob, or another
-    # base class (JobScan.base_only?), is not a job: nothing is written for it. Every exception constant of an arm is
-    # written from the top level (`rescue ::ArgumentError`), so the reopened
-    # class's own constants and modules cannot re-resolve it (rule 89).
+    # Writes gen/jobs.rb (docs/design.md D51, D290, D291): per job class the
+    # reopened class with `perform_later`, `perform_now` and `self.set`, each
+    # with the parameters of the class's `perform`, `self.arguments_of` and
+    # `perform_list`, which turn those into the row's list and back, and what
+    # the class declares as methods that Job::Base calls: its policies as the
+    # arms of a `case` (Spinel has no computed send, so the policy table is
+    # code), the last declared first and then, by `super`, the superclass's;
+    # its callbacks as one method in which each calls the next; its queue,
+    # priority and limit. Then one `Cybertrain::Job.register_class` per class,
+    # whose blocks make the concrete class's job (spikes/NOTES.md rule 88).
+    # ApplicationJob, or another base class (JobScan.base_only?), is not a job:
+    # only what it declares is written for it. An option's value (`wait:
+    # TIMEOUT * 2`) is written as it stands, so the class's own constants
+    # answer it; every exception class is written from the top level (`when
+    # ::ArgumentError`, rule 89).
     #
     # Before the classes, how a record is written into a row and read back
     # (Job::Arguments.record_path, find_record), over the models `emit` is
@@ -36,12 +36,15 @@ module Cybertrain
         return out if jobs.empty?
 
         out << arguments_source(records, decimals) unless records.empty?
-        jobs.each do |info|
+        infos.each do |info|
+          base = JobScan.base_only?(info, infos)
+          next if base && !info.job_body.declares?
+
           out << "\n"
-          out << class_source(info, infos)
+          out << class_source(info, infos, base)
         end
         out << "\n"
-        jobs.each { |info| out << register_line(info, infos) }
+        jobs.each { |info| out << register_line(info) }
         out
       end
 
@@ -77,112 +80,234 @@ module Cybertrain
         source
       end
 
-      # A job's own policies, then each ancestor's, nearest first.
-      def self.policies_of(info, infos)
-        out = Array.new(0) { PolicyInfo.new("", "", 0, false, 0) }
-        info.policies.each { |p| out << p }
-        JobScan.ancestors(info, infos).each { |a| a.policies.each { |p| out << p } }
-        out
-      end
-
-      # The most attempts any retry policy allows; 0 without one (the
-      # default policy's Config#job_max_attempts).
-      def self.max_attempts(policies)
-        max = 0
-        policies.each { |p| max = p.attempts if p.policy_kind == "retry" && p.attempts > max }
-        max
-      end
-
-      def self.register_line(info, infos)
-        to = info.concurrency_to
-        key = info.concurrency_key
-        JobScan.ancestors(info, infos).each do |a|
-          break if to > 0
-
-          to = a.concurrency_to
-          key = a.concurrency_key
-        end
-        max = max_attempts(policies_of(info, infos))
-        "Cybertrain::Job.register(#{info.class_name.inspect}, concurrency: #{to}, concurrency_key: #{key.inspect}, " \
-          "max_attempts: #{max}) { |run| #{info.class_name}.run_job(run) }\n"
+      def self.register_line(info)
+        name = "::#{info.class_name}"
+        "Cybertrain::Job.register_class(#{info.class_name.inspect}, #{name}.new, " \
+          "proc { |payload, at| #{name}.new.enqueue_payload(payload, at) }) { |run| #{name}.new.run_claimed(run) }\n"
       end
 
       # A job is written as its file writes it: inside the modules and
       # classes around its `class` line (JobInfo#scope_keywords), by the name
       # the line has (`class Room::DestroyJob`), with its superclass spelled
       # from the top level where it is namespaced (as ComponentsEmitter does).
-      def self.class_source(info, infos)
+      def self.class_source(info, infos, base)
         full = info.class_name
-        return plain_class_source(info, infos, info.own_name, info.superclass_name) if full == info.own_name
+        return plain_class_source(info, infos, info.own_name, info.superclass_name, base) if full == info.own_name
 
         superclass = info.superclass_name
         superclass = "::#{superclass}" unless superclass.start_with?("::")
-        body = plain_class_source(info, infos, info.own_name, superclass)
+        body = plain_class_source(info, infos, info.own_name, superclass, base)
         around = full.delete_suffix("::#{info.own_name}")
         SourceText.wrap_in_scopes("#{around}::Job", info.scope_keywords, body)
       end
 
-      def self.plain_class_source(info, infos, name, superclass)
+      def self.plain_class_source(info, infos, name, superclass, base)
+        out = +""
+        out << "class #{name} < #{superclass}\n"
+        info.job_body.class_modules.each { |mod| out << "  extend ::#{mod}::ClassMethods\n\n" }
+        out << perform_source(info, infos) unless base
+        out << declared_source(info, infos)
+        out.delete_suffix!("\n")
+        out << "end\n"
+        out
+      end
+
+      def self.perform_source(info, infos)
         params = JobScan.params_of(info, infos)
         signature = JobParams.signature(params)
         given = JobParams.forward(params)
         given = "(#{given})" unless given == ""
+        options = "wait: nil, wait_until: nil, queue: nil, priority: nil"
         out = +""
-        out << "class #{name} < #{superclass}\n"
-        out << "  def self.job_kind\n"
-        out << "    #{info.class_name.inspect}\n"
-        out << "  end\n"
-        out << "\n"
+        out << method_source("job_kind", "", [info.class_name.inspect])
         out << method_source("self.arguments_of", signature, JobParams.collect(params))
-        out << method_source("self.perform_later", signature, ["enqueue_list(new, job_kind, arguments_of#{given}, Time.current)"])
-        timed = signature == "" ? "job_time" : "job_time, #{signature}"
-        out << method_source("self.perform_at", timed, ["enqueue_list(new, job_kind, arguments_of#{given}, job_time)"])
-        out << method_source("self.perform_in", timed,
-                             ["enqueue_list(new, job_kind, arguments_of#{given}, Time.current + job_time)"])
-        out << method_source("self.perform_now", signature, ["new.perform_list(arguments_of#{given})"])
-        out << method_source("perform_list", "job_list", JobParams.spread(params))
-        out << run_job_source(policies_of(info, infos), JobParams.positional?(params))
-        out << "end\n"
+        out << method_source("self.set", options,
+                             ["new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)"])
+        out << method_source("self.perform_later", signature, ["new.perform_later#{given}"])
+        out << method_source("self.perform_now", signature,
+                             ["job = new", "job.assign_arguments(arguments_of#{given})", "job.perform_now"])
+        out << method_source("perform_later", signature,
+                             ["assign_arguments(::#{info.class_name}.arguments_of#{given})", "enqueue"])
+        out << method_source("perform_list", "job_list", JobParams.spread(params, "perform"))
+        out << method_source("positional_arguments?", "", ["false"]) unless JobParams.positional?(params)
         out
       end
 
       def self.method_source(name, signature, lines)
         out = +""
         out << (signature == "" ? "  def #{name}\n" : "  def #{name}(#{signature})\n")
-        lines.each { |line| out << "    #{line}\n" }
+        indented(indented(lines)).each { |line| out << "#{line}\n" }
         out << "  end\n\n"
         out
       end
 
-      # run_job(run): perform with the row's arguments, each policy a rescue
-      # arm in declaration order (the first that matches wins). A retry arm
-      # runs retries_exhausted only once Job.retry_later wrote `failed`; a
-      # discard arm never runs it.
-      def self.run_job_source(policies, single)
+      # What the class's declarations ask for, as the methods of Job::Base they
+      # replace.
+      def self.declared_source(info, infos)
+        body = info.job_body
         out = +""
-        out << "  def self.run_job(run)\n"
-        out << "    job = new\n"
-        perform = "job.perform_list(job.take_run(run, #{single}))"
-        if policies.empty?
-          out << "    #{perform}\n"
-        else
-          out << "    begin\n"
-          out << "      #{perform}\n"
-          policies.each do |p|
-            out << "    rescue ::#{p.exception_class} => e\n"
-            if p.policy_kind == "retry"
-              out << "      if Cybertrain::Job.retry_later(run, e, #{p.wait_base}, #{p.polynomial}, #{p.attempts}) == Cybertrain::Job::OUTCOME_FAILED\n"
-              out << "        job.retries_exhausted(e)\n"
-              out << "      end\n"
-            else
-              out << "      Cybertrain::Job.discard(run, e)\n"
-            end
-          end
-          out << "    end\n"
+        queue = body.queue_method == "" ? "" : "#{body.queue_method}.to_s"
+        queue = text_code(body.queue_text) unless body.queue_text == ""
+        out << method_source("default_queue_name", "", [queue]) unless queue == ""
+        priority = body.priority_method == "" ? "" : "#{body.priority_method}.to_i"
+        priority = whole(body.priority_text) unless body.priority_text == ""
+        out << method_source("default_priority", "", [priority]) unless priority == ""
+        out << limit_source(body) unless body.limit_options.empty?
+        %w[perform enqueue].each do |event|
+          next unless body.callbacks.any? { |c| c.callback_event == event }
+
+          out << method_source("#{event}_callbacks", "", callback_lines(callbacks_of(info, infos, event), 0))
         end
-        out << "    nil\n"
-        out << "  end\n"
+        out << policies_source(info, infos) unless body.policies.empty?
+        return out if body.discard_hooks.empty?
+
+        hooks = body.discard_hooks.map { |name| handler_call(name, info, infos) }
+        out << method_source("discard_callbacks", "error", ["super"] + hooks + ["nil"])
+      end
+
+      # The superclass's callbacks around the class's own.
+      def self.callbacks_of(info, infos, event)
+        whole = JobBody.new
+        JobScan.ancestors(info, infos).reverse.each { |a| a.job_body.callbacks.each { |c| whole.add_callback(c) } }
+        info.job_body.callbacks.each { |c| whole.add_callback(c) }
+        whole.callbacks.select { |c| c.callback_event == event }
+      end
+
+      # The callbacks from the one at `at` on, and what they stand around:
+      # a before one runs first, an after one once the rest has run.
+      def self.callback_lines(callbacks, at)
+        return ["yield"] if at >= callbacks.size
+
+        callback = callbacks[at]
+        name = callback.callback_name
+        condition = callback.callback_condition
+        rest = callback_lines(callbacks, at + 1)
+        tail = condition == "" ? "" : " if #{condition}"
+        return ["#{name}#{tail}"] + rest if callback.callback_kind == "before"
+        return rest + ["#{name}#{tail}"] if callback.callback_kind == "after"
+
+        around = ["#{name} do"] + indented(rest) + ["end"]
+        return around if condition == ""
+
+        ["if #{condition}"] + indented(around) + ["else"] + indented(rest) + ["end"]
+      end
+
+      def self.indented(lines) = lines.map { |line| line == "" ? "" : "  #{line}" }
+
+      # An option's value as the Integer or the String it stands for.
+      def self.whole(value) = value.match?(/\A\d+\z/) ? value : "(#{value}).to_i"
+
+      def self.text_code(value)
+        name = JobDeclarations.symbol_name(value)
+        return name.inspect unless name == ""
+
+        value.match?(/\A"[^"\\#]*"\z/) ? value : "(#{value}).to_s"
+      end
+
+      def self.limit_source(body)
+        options = body.limit_options
+        out = +""
+        out << method_source("concurrency_limit", "", [whole(options.fetch("to", "1"))])
+        out << method_source("concurrency_group", "", [text_code(options["group"].to_s)]) if options.key?("group")
+        out << method_source("concurrency_discards?", "", ["true"]) if options.fetch("on_conflict", "") == ":discard"
+        key = options.fetch("key", "")
+        return out if key == ""
+
+        name = JobDeclarations.symbol_name(key)
+        unless name.match?(LIFTED_KEY)
+          out << method_source("concurrency_parameter", "", [key])
+          return out
+        end
+        params = JobParams.key_params(body.job_methods.fetch(name, ""))
+        out << method_source("concurrency_parameter", "", ["job_list = arguments"] + JobParams.spread(params, name))
+      end
+
+      # The name ClosureLift gives a `key:` lambda; any other Symbol is a
+      # value.
+      LIFTED_KEY = /\Alimits_concurrency_l\d+(?:_\d+)?__/
+
+      # `job_rescued?(error)`: an arm per policy, the last declared first. It
+      # answers true when the policy took the error and raises what it raises
+      # again.
+      def self.policies_source(info, infos)
+        lines = ["case error"]
+        most = Array.new(0) { "" }
+        info.job_body.policies.reverse.each do |policy|
+          lines << "when #{policy.policy_errors.map { |name| "::#{name}" }.join(", ")}"
+          lines.concat(indented(policy_lines(policy, info, infos)))
+          most << limit_of(policy) if policy.policy_kind == "retry"
+        end
+        lines << "else"
+        lines << "  super"
+        lines << "end"
+        out = +""
+        out << method_source("job_rescued?", "error", lines)
+        return out if most.empty?
+
+        out << method_source("most_attempts", "", ["[super, #{most.uniq.join(", ")}].max"])
+      end
+
+      def self.policy_lines(policy, info, infos)
+        handler = policy.policy_handler == "" ? "" : handler_call(policy.policy_handler, info, infos)
+        return [handler, "true"] if policy.policy_kind == "rescue"
+
+        out = Array.new(0) { "" }
+        if policy.policy_kind == "retry"
+          given = "error, #{wait_of(policy, info, infos)}, #{limit_of(policy)}"
+          queue = policy.option("queue")
+          priority = policy.option("priority")
+          given = "#{given}, #{queue == "" ? "\"\"" : text_code(queue)}" if queue != "" || priority != ""
+          given = "#{given}, #{priority}" if priority != ""
+          out << "return true if retried?(#{given})"
+          out << ""
+          return out + ["retries_end(error)"] if handler == ""
+        end
+        out << "return true unless discard_row(error)"
+        out << ""
+        out << handler unless handler == ""
+        out << "discard_callbacks(error)"
+        out << "true"
         out
+      end
+
+      def self.limit_of(policy)
+        attempts = policy.option("attempts")
+        return "5" if attempts == ""
+
+        attempts == ":unlimited" ? "Cybertrain::Job::RetryPolicy::UNLIMITED" : whole(attempts)
+      end
+
+      # The seconds before the retry, as Ruby.
+      def self.wait_of(policy, info, infos)
+        wait = policy.option("wait")
+        name = JobDeclarations.symbol_name(wait)
+        text = if wait == ""
+                 "3"
+               elsif name == "polynomially_longer"
+                 "executions**4 + 2"
+               elsif name != ""
+                 "#{takes_value?(name, info, infos) ? "#{name}(executions)" : name}.to_i"
+               else
+                 whole(wait)
+               end
+        jitter = policy.option("jitter")
+        jitter == "" ? text : "Cybertrain::Job::RetryPolicy.jittered(#{text}, #{jitter})"
+      end
+
+      # The call of a policy's method, given the error when it takes one.
+      def self.handler_call(name, info, infos)
+        takes_value?(name, info, infos) ? "#{name}(error)" : name
+      end
+
+      def self.takes_value?(name, info, infos)
+        methods = info.job_body.job_methods
+        return methods[name].to_s.strip != "" if methods.key?(name)
+
+        JobScan.ancestors(info, infos).each do |a|
+          methods = a.job_body.job_methods
+          return methods[name].to_s.strip != "" if methods.key?(name)
+        end
+        true
       end
     end
   end

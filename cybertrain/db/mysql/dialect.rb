@@ -882,7 +882,7 @@ module Cybertrain
         nil
       end
 
-      # Job::Store's table and both its indexes.
+      # Job::Store's table.
       # @return [String]
       def self.job_table_sql
         "CREATE TABLE IF NOT EXISTS cybertrain_jobs (" \
@@ -899,16 +899,50 @@ module Cybertrain
           "heartbeat_at BIGINT, " \
           "concurrency_key MEDIUMTEXT NOT NULL DEFAULT (''), " \
           "request_id VARCHAR(255) NOT NULL DEFAULT '', " \
-          "INDEX index_cybertrain_jobs_on_state_and_run_at (state, run_at), " \
-          "INDEX cybertrain_jobs_state_kind_key (state, kind, concurrency_key(255)))" +
+          "queue VARCHAR(255) NOT NULL DEFAULT 'default', " \
+          "priority BIGINT NOT NULL DEFAULT 0, " \
+          "INDEX cybertrain_jobs_due (state, priority, run_at), " \
+          "INDEX cybertrain_jobs_key (concurrency_key(255), state))" +
           Cybertrain::DB::MySQL::DDL::TABLE_OPTIONS
       end
 
-      # Nothing: job_table_sql's CREATE TABLE has the key index, and no
-      # MySQL table predates the column (SQLite's adds it to an older one).
+      # The indexes of job_table_sql for a table an older release made, whose
+      # own two go. A CREATE INDEX commits the open transaction, so nothing is
+      # run for a table that has them.
       # @param conn [Cybertrain::DB::Connection]
       # @return [nil]
-      def self.job_key_index(conn)
+      def self.job_indexes(conn)
+        present = job_index_names(conn)
+        add_job_index(conn, present, "cybertrain_jobs_due", "state, priority, run_at")
+        add_job_index(conn, present, "cybertrain_jobs_key", "concurrency_key(255), state")
+        %w[index_cybertrain_jobs_on_state_and_run_at cybertrain_jobs_state_kind_key].each do |name|
+          conn.execute("DROP INDEX #{name} ON cybertrain_jobs") if present.include?(name)
+        end
+        nil
+      end
+
+      # The index of a worker that takes only some queues.
+      # @param conn [Cybertrain::DB::Connection]
+      # @return [nil]
+      def self.job_queue_index(conn)
+        add_job_index(conn, job_index_names(conn), "cybertrain_jobs_queue_due", "state, queue, priority, run_at")
+      end
+
+      def self.job_index_names(conn)
+        rows = conn.execute("SELECT DISTINCT index_name AS name FROM information_schema.statistics " \
+                            "WHERE table_schema = DATABASE() AND table_name = 'cybertrain_jobs'")
+        Dialect.names_of(rows)
+      end
+
+      # Two workers may start at once: the second finds the index made.
+      def self.add_job_index(conn, present, name, columns)
+        return nil if present.include?(name)
+
+        conn.execute("CREATE INDEX #{name} ON cybertrain_jobs (#{columns})")
+        nil
+      rescue Cybertrain::DB::Error => e
+        raise e unless e.message.include?("Duplicate key name")
+
         nil
       end
 
@@ -930,9 +964,9 @@ module Cybertrain
         true
       end
 
-      # The slot rows' table: one row per limited kind, locked by every
-      # claim of that kind while it counts the kind's running rows, so no
-      # two claims, on any host, take the kind's last free slot.
+      # The slot rows' table: one row per group of limited kinds, locked by
+      # every claim in it while it counts a key's running rows, so no two
+      # claims, on any host, take the key's last free slot.
       # @return [String]
       def self.job_slot_table_sql
         "CREATE TABLE IF NOT EXISTS cybertrain_job_slots (" \
@@ -977,17 +1011,6 @@ module Cybertrain
       # @return [nil]
       def self.job_slot_lock(conn, kind)
         conn.execute("SELECT kind FROM cybertrain_job_slots WHERE kind = ? FOR UPDATE", [kind])
-        nil
-      end
-
-      # Not used on MySQL: job_claim_by_slot? is true, so Job::Store takes
-      # the slot path, where a limited kind's claims wait on its slot row
-      # (job_slot_lock). SQLite's claim calls it, and both adapters define
-      # the same methods.
-      # @param conn [Cybertrain::DB::Connection]
-      # @param now [Integer] epoch seconds
-      # @return [nil]
-      def self.job_claim_serialize(conn, now)
         nil
       end
 

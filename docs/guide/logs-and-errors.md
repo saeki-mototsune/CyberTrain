@@ -271,17 +271,16 @@ of Strings:
   unreadable `public/500.html`), that one is reported too: two reports,
   each a real failure.
 - A job's failed attempts (`where` its class or kind; `job.attempt` and
-  `job.max_attempts` in the context), under the default policy, `retry_on`
-  or `discard_on`. Inside a job the dedupe key holds the job's id as well
+  `job.max_attempts` in the context), with a `retry_on`, a `discard_on` or
+  no policy. Inside a job the dedupe key holds the job's id as well
   ([Delivery](#error-reporting), below): two jobs of one kind failing alike
   are two reports, and an attempt of one job that fails with the class and
   message of its own attempt reported less than a minute before is logged
-  but not reported again (under the default policy the first retry waits a
-  minute, so each attempt is reported; with `retry_on ..., wait: 30` the
+  but not reported again (with `retry_on ..., wait: 30` the
   attempt 30 seconds after a reported one is not). A discard is reported
-  once. `job.max_attempts` is `job_max_attempts` under the
-  default policy, the policy's `attempts:` under `retry_on`, and the
-  attempt it ended at under `discard_on`. A `deliver_later` mail that fails
+  once. `job.max_attempts` is the policy's `attempts:` under `retry_on`, the
+  attempt it ended at under `discard_on`, and `job_max_attempts` without a
+  policy. An error that a `rescue_from` of the job handles is not reported. A `deliver_later` mail that fails
   is the `cybertrain mail` job's. An exception that escapes a job thread's
   loop, or a database error there, is `where` `job thread`.
 - A scheduled task whose block raises, or a `cron` task with no next run

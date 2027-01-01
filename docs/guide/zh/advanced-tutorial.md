@@ -1,5 +1,5 @@
 ---
-source_sha256: 2ddcce7b92dc13907682faa34f1f0a01c3ccf328761d7b250bc366b96a6f70c4
+source_sha256: 420f48fce885858d63adc822c54458717cfbc758f282556772fe958b7adce451
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -270,16 +270,16 @@ end
 ```
 
 <!-- list: points -->
-- `perform_later` 接收的参数与 `perform` 相同。评论以它的类和 id 保存，由作业重新查找。`perform_in(seconds, comment)` 和 `perform_at(time, comment)` 把它安排在之后运行（[作业类](background-and-operations.md#job-classes)）。
+- `perform_later` 接收的参数与 `perform` 相同。评论以它的类和 id 保存，由作业重新查找。`NotifyCommentJob.set(wait: 1.hour).perform_later(comment)` 把它安排在之后运行（[作业类](background-and-operations.md#job-classes)）。
 - 作业是 `cybertrain_jobs` 中的行，由提供服务的进程的三个作业线程运行，或者由用 `./blog worker` 启动的单独进程的作业线程运行（[进程角色](background-and-operations.md#process-roles)）。
 - `retry_on StandardError, wait: 30, attempts: 3` 会在 30 秒后把失败的运行重新入队，总共尝试三次；此后这一行变为 `failed` 并保留下来（[重试与丢弃](background-and-operations.md#retries-and-discards)）。
 - 作业可能运行不止一次（进程在运行某个作业的中途死掉时，该作业会再运行一次），所以要把 `perform` 写成可以安全重复执行的。
 - 失败的作业用 `./blog jobs` 列出、重试和丢弃，也可以在 `/admin/jobs` 的作业页面上操作：`config/routes.rb` 中被注释掉的 `jobs_page` 那一行指定了 `require_admin`，这个方法由[第 17 步](#authentication)的生成器写出，页面也由那个生成器替你挂载（[作业页面](background-and-operations.md#the-jobs-page-and-the-jobs-command)）。
 
-> [!RULE] Spinel 规则：作业策略作为文本读取
-> ### 作业策略作为文本读取
+> [!RULE] Spinel 规则：作业的声明作为文本读取
+> ### 作业的声明作为文本读取
 >
-> `spin run gen` 读取 `app/jobs/` 下的每个类，并把它的另一半写入 `gen/jobs.rb`：`perform_later`，以及把每个 `retry_on` 写成一个 `rescue` 分支。因此 `retry_on`、`discard_on` 和 `limits_concurrency` 各占一行，并使用字面值：写 `wait: 30`，而不是 `wait: 30.seconds` 或 lambda。
+> `spin run gen` 读取 `app/jobs/` 下的每个类，并把它的另一半写入 `gen/jobs.rb`：`perform_later`，以及把每个 `retry_on` 写成方法中的一个 `when`。因此 `retry_on`、`discard_on` 和 `limits_concurrency` 的类名和选项要直接写出，不能计算得到；值可以是任意 Ruby（`wait: 30.seconds` 或 lambda）。
 
 > [!EXAMPLE] 每晚删除已完成的作业
 > ### 每晚删除已完成的作业

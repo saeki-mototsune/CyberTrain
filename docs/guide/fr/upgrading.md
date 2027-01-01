@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: ca4f1b789598d876830376a7777fc96d84ecba041aadf17765b4a1f8e3b9b4aa
+source_sha256: 80009fdf2b76edc65f90f7418fdb86713f5f57ed12827a261558b8790478f450
 ---
 # Mise à jour
 
@@ -694,8 +694,8 @@ compris, comme dans Rails ([Les classes de job](background-and-operations.md#job
   écrivez `def perform(user_id:)`. Les clés String restent des String.
 - **`perform_later` sans argument** lève `ArgumentError` pour un `perform(args)`, qui recevait
   `{}`. Écrivez `def perform`, ou `def perform(args = {})`.
-- **`perform_later`, `perform_at` et `perform_in` renvoient le job**, et non l’id de sa
-  ligne&nbsp;: c’est `job.provider_job_id`.
+- **`perform_later` renvoie le job**, et non l’id de sa ligne&nbsp;: c’est
+  `job.provider_job_id`.
 - **`perform_now` renvoie ce que renvoie `perform`**, et non `nil`, et lui donne les objets
   eux-mêmes.
 - **La colonne `payload` de `cybertrain_jobs`** contient le JSON d’Active Job
@@ -723,6 +723,44 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 <!-- list: points -->
 - `errors.first`, `map` et `select` donnent aussi des erreurs. `errors.to_a` est la liste des messages complets, comme `full_messages`.
 - `errors.add` renvoie l’erreur, et non nil.
+
+### Depuis 0.6.1&nbsp;: nouvelles tentatives, files et tâches récurrentes des jobs
+
+Les files, les priorités, les callbacks, `rescue_from`, `retry_on` avec un bloc et
+`config/recurring.yml` fonctionnent dans les
+[classes de job](background-and-operations.md#job-classes), et les politiques suivent les
+règles de Rails. `cybertrain check` trouve les trois premiers points&nbsp;:
+
+<!-- list: points -->
+- **`perform_at` et `perform_in` ont disparu.** Écrivez
+  `ReportJob.set(wait_until: time).perform_later(...)` et
+  `ReportJob.set(wait: 1.hour).perform_later(...)`.
+- **La dernière politique qui reconnaît une erreur est utilisée**, et non la première.
+  Placez `retry_on StandardError` au-dessus des lignes plus étroites&nbsp;: en dessous,
+  elle prend leurs erreurs.
+- **La clé de `limits_concurrency` est une valeur ou une lambda**, et non plus le nom d’un
+  argument. `key: "user_id"` est désormais une seule clé pour tous les jobs de la classe.
+  Écrivez `key: ->(args) { args[:user_id] }`. Les jobs en file au moment de la mise à
+  niveau gardent leur clé.
+- **Un job sans `retry_on` n’est pas réessayé**&nbsp;: il passe à `failed` à sa première
+  erreur, et celui d’un bloc `Job.handle` aussi. `c.job_max_attempts = 5` dans
+  `config/app.rb` les fait essayer cinq fois comme avant. Un job dont le processus est mort
+  est toujours exécuté de nouveau.
+- **`perform_now` suit les politiques**&nbsp;: une erreur que prend un `retry_on` met le job
+  en file et est renvoyée, et une erreur que prend un `discard_on` est renvoyée. Cherchez
+  un `rescue` autour d’un `perform_now`, et un test qui attend l’erreur.
+- **Le `attempts:` d’un `retry_on` compte chaque exécution du job**, quelle que soit
+  l’erreur qui l’a terminée.
+- **Les lignes mises en file sans limite**, avant qu’une classe en déclare une, ne comptent
+  dans aucune.
+- **`job_kind` est une méthode de l’instance**, `WelcomeJob.new.job_kind`&nbsp;; un kind est
+  le nom de la classe.
+- **`cybertrain_jobs` a deux colonnes de plus**, `queue` et `priority`, que le framework
+  ajoute lui-même à la première utilisation.
+- **gen refuse une option que Rails n’a pas** dans ces déclarations, et dans
+  `config/recurring.yml` un horaire qu’il ne peut pas dire exactement. Si vous aviez gardé
+  ce fichier pour Solid Queue alors que ses tâches étaient aussi dans `config/app.rb`,
+  retirez l’un des deux, sinon elles s’exécutent deux fois.
 
 ### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
 

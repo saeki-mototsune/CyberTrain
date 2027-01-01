@@ -92,6 +92,9 @@ what to write instead.
 | `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54; [example](#the-cache) | test/cache.rb |
 | `perform_later(...)` with a wrong number of arguments or an unknown keyword | the job is queued, and fails as it runs | `ArgumentError` from `perform_later` | operations guide, "Job classes"; D290; [example](#job-arguments) | test/gen_jobs_compiles.rb |
 | A job whose record cannot be read because the database fails | `DeserializationError` | the database's own error, so `discard_on ActiveJob::DeserializationError` keeps the job | operations guide, "Job classes"; D28, D68, D290; [example](#job-arguments) | test/gen_jobs_compiles.rb |
+| `retry_on Klass, attempts: 3` in a job with another `retry_on` | each line counts the runs that its own errors ended | every run of the job counts, whatever ended it | operations guide, "Retries and discards"; D291; [example](#recurring-tasks-and-limits) | test/gen_jobs_compiles.rb |
+| `limits_concurrency duration: 1.hour` | the slot is freed after an hour, whatever the job does | accepted and unused: the slot is free when the job ends or its process's heartbeat is stale | operations guide, "Concurrency per kind and per key"; D291; [example](#recurring-tasks-and-limits) | test/gen_jobs.rb |
+| `config/recurring.yml`: `schedule: every 90 minutes`, and ERB | runs every hour (Fugit's reading), and ERB is evaluated at the boot | `spin run gen` refuses both, with the line: the file is compiled in | operations guide, "config/recurring.yml"; D291; [example](#recurring-tasks-and-limits) | test/gen_recurring.rb |
 | `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
 | Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60; [example](#concerns) | test/gen_concerns.rb, test/gen_model_concerns.rb |
 | System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names, with a CSS selector only for `find`, `all` and `within` (no `:xpath`, no element); `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179, D182; [example](#system-tests) | test/system_test_case.rb |
@@ -826,7 +829,29 @@ end
 ReceiptJob.perform_later(order, notify: true)   # the same on both
 ReceiptJob.perform_later                        # Rails: queued, then fails. CyberTrain: ArgumentError here
 # The database is locked as the job starts.
-# Rails: DeserializationError, so the job is discarded. CyberTrain: the lock's own error, so it is retried
+# Rails: DeserializationError, so the job is discarded. CyberTrain: the lock's own error, which a
+# retry_on can take; without one the row is kept as failed
+```
+
+### Recurring tasks and limits
+
+```yaml
+# config/recurring.yml
+production:
+  sweep:
+    class: SweepJob
+    schedule: every 90 minutes   # Rails: every hour. CyberTrain: gen stops here; write "0 * * * *"
+```
+
+```ruby
+class SyncJob < ApplicationJob
+  # Two timeouts, then a refused connection. Rails: the second line's first attempt, so it is tried
+  # again. CyberTrain: the third run of two allowed, so the row is failed
+  retry_on Cybertrain::HttpClient::TimeoutError, attempts: 5
+  retry_on Cybertrain::HttpClient::RefusedError, attempts: 2
+  # Rails: a second job of the account starts after an hour. CyberTrain: when the first has ended
+  limits_concurrency key: ->(account) { account }, duration: 1.hour
+end
 ```
 
 ### Mailers

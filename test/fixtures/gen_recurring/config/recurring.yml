@@ -1,0 +1,26 @@
+# The tasks of test/gen_recurring.rb; the test program runs as "test".
+default: &default
+  prune:
+    class: PruneJob
+    args: [ 100, { except: [a, "b: c"], dry: yes } ]
+    schedule: every day at 4:05am Asia/Tokyo
+    queue: background # not "low"
+    priority: 5
+    description: Deletes what nobody reads
+
+  count:
+    class: "Rooms::CountJob"
+    schedule: every 30 seconds
+
+  clear_finished:
+    command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
+    schedule: every hour at minute 12
+
+test:
+  <<: *default
+  greet:
+    command: PRUNED << "hello #{1 + 1}"
+    schedule: every 10 minutes
+    queue: low
+
+production: *default

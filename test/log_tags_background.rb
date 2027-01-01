@@ -191,7 +191,7 @@ test "a job enqueued in a request records its id, and the job's lines carry both
     log = capture_log { perform_enqueued_jobs }
     assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] [#{RID}] welcome 1\n"
     assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] [#{RID}] job #{id} (WelcomeJob) done\n"
-    assert_equal "id=#{RID} tags=WelcomeJob #{id}|#{RID} at=1 where=WelcomeJob context=job.attempt=1,job.id=#{id},job.max_attempts=5", SEEN[0]
+    assert_equal "id=#{RID} tags=WelcomeJob #{id}|#{RID} at=1 where=WelcomeJob context=job.attempt=1,job.id=#{id},job.max_attempts=1", SEEN[0]
   end
   assert no_scope?
 end
@@ -203,7 +203,7 @@ test "a failing job, then a job enqueued outside a request" do
     with_scope(request_scope(RID)) { failing = LogTagsBackgroundBoomJob.perform_later }
     quiet = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 2)
     log = capture_log { perform_enqueued_jobs }
-    assert_includes log, "ERROR [BoomJob #{failing}] [#{RID}] job #{failing} (BoomJob) attempt 1 of 5 failed: RuntimeError: boom; retrying in "
+    assert_includes log, "ERROR [BoomJob #{failing}] [#{RID}] job #{failing} (BoomJob) failed after 1 attempt: RuntimeError: boom"
     assert_includes log, "INFO [WelcomeJob #{quiet}] welcome 2\n"
     assert_includes log, "INFO [WelcomeJob #{quiet}] job #{quiet} (WelcomeJob) done\n"
     assert_equal "", request_id_of(quiet)
@@ -224,8 +224,8 @@ test "two jobs on one reused thread: the second starts from its own Scope, nothi
   end
   worker.join
   assert_equal 2, SEEN.size
-  assert_equal "id=#{RID} tags=BoomJob #{failing}|#{RID} at=1 where=BoomJob context=job.attempt=1,job.id=#{failing},job.max_attempts=5", SEEN[0]
-  assert_equal "id= tags=WelcomeJob #{quiet} at=-1 where=WelcomeJob context=job.attempt=1,job.id=#{quiet},job.max_attempts=5", SEEN[1]
+  assert_equal "id=#{RID} tags=BoomJob #{failing}|#{RID} at=1 where=BoomJob context=job.attempt=1,job.id=#{failing},job.max_attempts=1", SEEN[0]
+  assert_equal "id= tags=WelcomeJob #{quiet} at=-1 where=WelcomeJob context=job.attempt=1,job.id=#{quiet},job.max_attempts=1", SEEN[1]
   assert_equal "id= tags= at=-1 where= context=", after[0]
   assert no_scope?
 end
@@ -289,7 +289,7 @@ test "an older cybertrain_jobs gets request_id on first use" do
   refute job_columns.include?("request_id")
   Job.ensure_installed
   assert_equal "id,kind,payload,run_at,attempts,last_error,state,created_at,updated_at,claimed_by,heartbeat_at," \
-               "concurrency_key,request_id", job_columns
+               "concurrency_key,request_id,queue,priority", job_columns
   assert_equal "", request_id_of(1)
   log = capture_log { assert Job.work_one(2000) }
   assert_includes log, "INFO [welcome_mail 1] mail old\n"
@@ -304,7 +304,7 @@ test "log_tags without :request_id leaves the job's request tag off" do
       assert_equal RID, request_id_of(id)
       log = capture_log { perform_enqueued_jobs }
       assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] welcome 1\n"
-      assert_equal "id=#{RID} tags=WelcomeJob #{id} at=-1 where=WelcomeJob context=job.attempt=1,job.id=#{id},job.max_attempts=5", SEEN[0]
+      assert_equal "id=#{RID} tags=WelcomeJob #{id} at=-1 where=WelcomeJob context=job.attempt=1,job.id=#{id},job.max_attempts=1", SEEN[0]
     end
   end
 end

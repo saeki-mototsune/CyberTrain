@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: d6fadacb20ab914d45baa4dbb9bbf45948fb83d6df190f814b3b1569710cf36a
+source_sha256: 72d9bfe929e9ddfca75a8aa74e324692eec95cd1a3d6b6850ae5fb4362e87cc8
 ---
 # Rails からの移行
 
@@ -236,7 +236,7 @@ cybertrain generate authentication
 
 <!-- list: points -->
 - Active Support が Ruby のクラスに加えるメソッド：`present?`、`in?`、`index_by`、`try(:name)` などはそのまま使えます（[Active Support のメソッド](#active-supports-methods)）。
-- Active Job のクラスは、名前も `perform` もその引数（レコードも）も、そのまま `app/jobs` に置けます。`retry_on` はリテラルの値を取り、キューはアプリケーションのデータベースのテーブルです（[バックグラウンド処理](background-and-operations.md#background-work)）。
+- Active Job のクラスは、そのまま `app/jobs` に置けます。`perform` とその引数、`queue_as`、ブロック付きも含む `retry_on` と `discard_on`、コールバック、`limits_concurrency`、concern です。`config/recurring.yml` もそのまま使えます。キューはアプリケーションのデータベースのテーブルです（[バックグラウンド処理](background-and-operations.md#background-work)）。
 - Action Mailer のクラスは同じ形のままです：`mail(to:, subject:)`、ビュー、`deliver_later`（[メーラークラス](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` は `Cybertrain::Cache.fetch` になり、値は String です（[キャッシュストア](background-and-operations.md#the-cache-store)）。
 - Action Cable と Turbo Streams のブロードキャストは、パッケージ cybertrain-hotwire にあり、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。

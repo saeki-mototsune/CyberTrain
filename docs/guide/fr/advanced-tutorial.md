@@ -1,5 +1,5 @@
 ---
-source_sha256: 2ddcce7b92dc13907682faa34f1f0a01c3ccf328761d7b250bc366b96a6f70c4
+source_sha256: 420f48fce885858d63adc822c54458717cfbc758f282556772fe958b7adce451
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -352,8 +352,7 @@ qui l’a mis en file&nbsp;:
 
 <!-- list: points -->
 - `perform_later` prend ce que prend `perform`. Le commentaire est stocké par sa
-  classe et son id, et le job le retrouve. `perform_in(seconds, comment)` et
-  `perform_at(time, comment)` le mettent en file pour plus tard
+  classe et son id, et le job le retrouve. `NotifyCommentJob.set(wait: 1.hour).perform_later(comment)` le met en file pour plus tard
   ([Les classes de job](background-and-operations.md#job-classes)).
 - Les jobs sont des lignes de `cybertrain_jobs`, exécutées par trois threads
   de jobs du processus qui sert, ou d’un processus distinct lancé avec
@@ -373,14 +372,15 @@ qui l’a mis en file&nbsp;:
   générateur qui monte la page pour vous
   ([La page des jobs](background-and-operations.md#the-jobs-page-and-the-jobs-command)).
 
-> [!RULE] Règle Spinel&nbsp;: les politiques des jobs sont lues comme du texte
-> ### Les politiques des jobs sont lues comme du texte
+> [!RULE] Règle Spinel&nbsp;: les déclarations d’un job sont lues comme du texte
+> ### Les déclarations d’un job sont lues comme du texte
 >
 > `spin run gen` lit chaque classe de `app/jobs/` et écrit son autre moitié
 > dans `gen/jobs.rb`&nbsp;: `perform_later`, et chaque `retry_on` sous la forme
-> d’une branche `rescue`. `retry_on`, `discard_on` et `limits_concurrency`
-> tiennent donc chacun sur une ligne, avec des valeurs littérales&nbsp;:
-> `wait: 30`, pas `wait: 30.seconds` ni une lambda.
+> d’un `when` dans une méthode. Les noms de classes et les options de
+> `retry_on`, `discard_on` et `limits_concurrency` s’écrivent donc en toutes
+> lettres, sans calcul&nbsp;; une valeur peut être n’importe quel Ruby
+> (`wait: 30.seconds`, ou une lambda).
 
 > [!EXAMPLE] Supprimer chaque nuit les jobs terminés
 > ### Supprimer chaque nuit les jobs terminés

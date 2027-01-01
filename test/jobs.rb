@@ -13,9 +13,9 @@ require_relative "support/log_capture"
 # threads), and Job.register: the Job::Run its block receives, the
 # outcomes Job.retry_later and Job.discard write under the fence, the
 # `discarded` state, per-kind max_attempts in recovery, and limits per
-# concurrency key: the one key derivation, enqueue's key, the claim's
-# (kind, key) pairs, the start backfill, keyed recovery and the upgrade
-# that adds the column and its index. Jobs are worked
+# concurrency key: the key a row is given, counted across the classes of a
+# group, `on_conflict: :discard`, queues and priorities, and the upgrade
+# that adds their columns and indexes. Jobs are worked
 # with chosen epoch times through Job.work_one, so nothing sleeps. It
 # links SQLite through FFI, so its snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
@@ -126,8 +126,28 @@ Job.register("discarding") { |run| discarding_job(run) }
 Job.register("stolen") { |run| stolen_job(run) }
 Job.register("long policy", max_attempts: 20) { |run| SEEN << run.run_payload }
 Job.register("short policy", max_attempts: 2) { |run| SEEN << run.run_payload }
-# One running at a time per "exchange".
-Job.register("keyed", concurrency: 1, concurrency_key: "exchange") { |run| SEEN << "keyed #{Cybertrain::Cast.str(run.run_args["exchange"])}" }
+# Job classes as gen/jobs.rb completes them: one running at a time per
+# "exchange", and a second class counted in the same group whose jobs are
+# dropped while another holds the slot.
+class KeyedJob < Job::Base
+  def job_kind = "keyed"
+  def concurrency_limit = 1
+  def concurrency_group = "trades"
+  def concurrency_parameter = arguments[0]["exchange"]
+
+  def perform_list(job_list)
+    SEEN << "#{job_kind} #{Cybertrain::Cast.str(job_list[0]["exchange"])}"
+    nil
+  end
+end
+
+class DroppedJob < KeyedJob
+  def job_kind = "dropped"
+  def concurrency_discards? = true
+end
+
+Job.register_class("keyed", KeyedJob.new, proc { |payload, at| KeyedJob.new.enqueue_payload(payload, at) }) { |run| KeyedJob.new.run_claimed(run) }
+Job.register_class("dropped", DroppedJob.new, proc { |payload, at| DroppedJob.new.enqueue_payload(payload, at) }) { |run| DroppedJob.new.run_claimed(run) }
 # A job that sets the thread's locale, as one sending a notice in its
 # user's language does, and one that reports the locale it starts in.
 I18n.available_locales = [:en, :ja]
@@ -172,11 +192,13 @@ end
 
 # A row as another (or this) process's claim left it.
 def insert_claimed(kind, state, label, heartbeat)
-  binds = Cybertrain::Cast.binds(kind, state, label, heartbeat)
+  handler = Job::HANDLERS[Job.handler_index(kind)]
+  key = handler.handler_concurrency > 0 ? kind : ""
+  binds = Cybertrain::Cast.binds(kind, key, state, label, heartbeat)
   id = 0
   DB.with do |c|
-    c.execute("INSERT INTO cybertrain_jobs (kind, payload, run_at, state, created_at, updated_at, claimed_by, heartbeat_at) " \
-              "VALUES (?, '', 1000, ?, 1000, 1000, ?, ?)", binds)
+    c.execute("INSERT INTO cybertrain_jobs (kind, concurrency_key, run_at, state, created_at, updated_at, claimed_by, heartbeat_at) " \
+              "VALUES (?, ?, 1000, ?, 1000, 1000, ?, ?)", binds)
     id = c.last_insert_id
   end
   id
@@ -496,7 +518,7 @@ test "install! adds claimed_by and heartbeat_at to a table made before them" do
   # here one of the two columns is already there.
   DB.with { |c| c.execute("ALTER TABLE cybertrain_jobs ADD COLUMN claimed_by TEXT") }
   Job.install!
-  assert_equal "id,kind,payload,run_at,attempts,last_error,state,created_at,updated_at,claimed_by,heartbeat_at,concurrency_key,request_id", job_columns
+  assert_equal "id,kind,payload,run_at,attempts,last_error,state,created_at,updated_at,claimed_by,heartbeat_at,concurrency_key,request_id,queue,priority", job_columns
   Job.install!
   # A probe job, claimed by work_one at 2000, calls recover!(2001) from its
   # handler: the old release's running row (no heartbeat) is requeued at
@@ -619,7 +641,7 @@ test "register refuses an empty kind, a taken one and a negative max_attempts; t
   assert_equal(-1, Job.handler_index("negative"))
   assert_equal 20, Job::HANDLERS[Job.handler_index("long policy")].handler_max_attempts
   assert_equal 0, Job::HANDLERS[Job.handler_index("record")].handler_max_attempts
-  assert_equal "", Job::HANDLERS[Job.handler_index("record")].handler_concurrency_key
+  assert_equal ["record", "trades"], ["record", "keyed"].map { |kind| Job::HANDLERS[Job.handler_index(kind)].handler_group }
 end
 
 test "retry_later requeues with the wait, fails at the limit, and answers the outcome" do
@@ -737,31 +759,41 @@ test "Job.handle still receives the payload String" do
   assert_equal "done", job_state(id)
 end
 
-test "the key derivation is the same for a String, an Integer, a Float and a boolean" do
-  assert_equal "X",    Job.concurrency_key_for("keyed", "{\"exchange\":\"X\"}")
-  assert_equal "true", Job.concurrency_key_for("keyed", "{\"exchange\":true}")
-  assert_equal "7",    Job.concurrency_key_for("keyed", "{\"exchange\":7}")
-  assert_equal "7.5",  Job.concurrency_key_for("keyed", "{\"exchange\":7.5}")
-  assert_equal "",     Job.concurrency_key_for("keyed", "{\"exchange\":null}")
-  assert_equal "",     Job.concurrency_key_for("keyed", "{\"other\":1}")
-  assert_equal "",     Job.concurrency_key_for("keyed", "not json")
-  assert_equal "",     Job.concurrency_key_for("keyed", "[\"X\"]")
-  # A kind with no key, and one not registered, have no key.
-  assert_equal "",     Job.concurrency_key_for("record", "{\"exchange\":\"X\"}")
-  assert_equal "",     Job.concurrency_key_for("nobody", "{\"exchange\":\"X\"}")
+test "a limited job's row names its group and key, from whichever side it is queued" do
+  fresh_db
+  ["X", 7, true, 7.5, nil].each { |value| KeyedJob.new({ "exchange" => value }).enqueue }
+  Job.enqueue("keyed", "{\"exchange\":\"X\"}", run_at: Time.at(1000))
+  Job.enqueue("record", "{\"exchange\":\"X\"}", run_at: Time.at(1000))
+  assert_equal ["trades/X", "trades/7", "trades/true", "trades/7.5", "trades", "trades/X", ""], (1..7).map { |id| job_key(id) }
 end
 
-test "enqueue stores the key and refuses a payload without the field" do
+test "on_conflict: :discard drops a job while the slot is taken, queued or running, by any class of the group" do
   fresh_db
-  keyed = Job.enqueue("keyed", "{\"exchange\":\"X\"}", run_at: Time.at(1000))
-  plain = Job.enqueue("record", "{\"exchange\":\"X\"}", run_at: Time.at(1000))
-  assert_equal "X", job_key(keyed)
-  assert_equal "", job_key(plain)
-  assert_equal "Job.enqueue \"keyed\": the payload has no \"exchange\" field for limits_concurrency",
-               assert_raises("ArgumentError") { Job.enqueue("keyed", "{\"other\":1}") }
-  assert_equal "Job.enqueue \"keyed\": the payload has no \"exchange\" field for limits_concurrency",
-               assert_raises("ArgumentError") { Job.enqueue("keyed", "not json") }
+  first = KeyedJob.new({ "exchange" => "a" })
+  assert first.enqueue
+  job = DroppedJob.new({ "exchange" => "a" })
+  refute job.enqueue
+  refute job.successfully_enqueued?
+  assert_nil job.provider_job_id
+  assert_equal 0, Job.enqueue("dropped", "{\"exchange\":\"a\"}")
+  assert DroppedJob.new({ "exchange" => "b" }).enqueue
+  assert Job.work_one(Cybertrain::Clock.now.to_i + 1)
+  assert job.enqueue
   assert_equal 2, Job.state_count("queued")
+end
+
+test "the smallest priority runs first, then the earliest; a worker takes the queues it names" do
+  fresh_db
+  [["slow", 5, "a"], ["mail", 5, "b"], ["slow", -1, "c"], ["mail_low", 0, "d"], ["mail", 5, "e"]].each_with_index do |row, i|
+    Job.enqueue("record", row[2], run_at: Time.at(1000 - i), queue: row[0], priority: row[1])
+  end
+  assert Job.work_one(1000, ["mail"])
+  assert_equal ["e"], SEEN
+  assert Job.work_one(1000, ["mail*"])
+  assert_equal ["e", "b"], SEEN
+  refute Job.work_one(1000, ["none"])
+  3.times { assert Job.work_one(1000) }
+  assert_equal ["e", "b", "c", "d", "a"], SEEN
 end
 
 test "two rows of the same key never run at once across two claimed_by labels; different keys do" do
@@ -790,80 +822,6 @@ test "two rows of the same key never run at once across two claimed_by labels; d
   Job.override_process_label("")
 end
 
-test "backfill_keys keys queued rows of a keyed kind and lists the unkeyable ones" do
-  fresh_db
-  Job.install!
-  keyable = insert_payload("keyed", "queued", "{\"exchange\":\"X\"}", 1000)
-  unkeyable = insert_payload("keyed", "queued", "not json", 1000)
-  missing = insert_payload("keyed", "queued", "{\"other\":1}", 1000)
-  plain = insert_payload("record", "queued", "{\"exchange\":\"X\"}", 1000)
-  running = insert_payload("keyed", "running", "{\"exchange\":\"X\"}", 1000)
-  # More than one batch of 1000.
-  DB.transaction do |c|
-    i = 0
-    while i < 1000
-      c.execute("INSERT INTO cybertrain_jobs (kind, payload, run_at, created_at, updated_at) VALUES ('keyed', ?, 1000, 1000, 1000)",
-                ["{\"exchange\":\"n#{i % 3}\"}"])
-      i += 1
-    end
-  end
-  assert_equal 1001, Job.backfill_keys(2000)
-  assert_equal "X", job_key(keyable)
-  assert_equal "", job_key(unkeyable)
-  assert_equal "", job_key(missing)
-  assert_equal "", job_key(plain)
-  assert_equal "", job_key(running)
-  rows = DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE concurrency_key IN ('n0', 'n1', 'n2')") }
-  assert_equal 1000, Cybertrain::Cast.int(rows[0]["n"])
-  assert_logged LOG.string, "WARN", "2 queued job(s) of keyed have no \"exchange\" field to key them by; " \
-                                   "left in the \"\" bucket: ids #{unkeyable}, #{missing}"
-  assert_equal 0, Job.backfill_keys(2000)
-end
-
-test "the unkeyable-row warnings list at most 20 ids and count the rest" do
-  fresh_db
-  Job.install!
-  ids = Array.new(0) { 0 }
-  25.times { ids << insert_payload("keyed", "queued", "not json", 1000) }
-  assert_equal 0, Job.backfill_keys(2000)
-  listed = ids[0, 20].join(", ")
-  assert_logged LOG.string, "WARN", "25 queued job(s) of keyed have no \"exchange\" field to key them by; " \
-                                   "left in the \"\" bucket: ids #{listed} ... and 5 more\n"
-  fresh_db
-  Job.install!
-  running = Array.new(0) { 0 }
-  21.times { running << insert_payload("keyed", "running", "not json", 1000) }
-  assert_equal 21, Job.recover!(1301)
-  shown = Array.new(0) { "" }
-  running[0, 20].each { |id| shown << "#{id} (keyed)" }
-  assert_logged LOG.string, "WARN", "21 requeued job(s) have no concurrency key field to key them by; " \
-                                   "left in the \"\" bucket: ids #{shown.join(", ")} ... and 1 more\n"
-end
-
-test "recovery requeues a stale running row with its key in the same statement" do
-  fresh_db
-  Job.install!
-  keyed = insert_payload("keyed", "running", "{\"exchange\":\"X\"}", 1000)
-  plain = insert_payload("record", "running", "{\"exchange\":\"X\"}", 1000)
-  unkeyable = insert_payload("keyed", "running", "not json", 1000)
-  # Fresh heartbeats: untouched.
-  assert_equal 0, Job.recover!(1300)
-  assert_equal "running", job_state(keyed)
-  assert_equal "", job_key(keyed)
-  # Stale: all requeued, the keyed one with its key; the unkeyable one in
-  # the "" bucket, listed at warn.
-  assert_equal 3, Job.recover!(1301)
-  assert_equal "queued", job_state(keyed)
-  assert_equal "X", job_key(keyed)
-  assert_equal "queued", job_state(plain)
-  assert_equal "", job_key(plain)
-  assert_equal "queued", job_state(unkeyable)
-  assert_equal "", job_key(unkeyable)
-  assert_logged LOG.string, "WARN", "1 requeued job(s) have no concurrency key field to key them by; " \
-                                   "left in the \"\" bucket: ids #{unkeyable} (keyed)"
-  assert_equal 0, Job.recover!(1301)
-end
-
 test "an upgrade adds the column and the index to an existing table" do
   fresh_db
   DB.with do |c|
@@ -877,19 +835,20 @@ test "an upgrade adds the column and the index to an existing table" do
   refute job_columns.include?("concurrency_key")
   assert_equal "index_cybertrain_jobs_on_state_and_run_at", job_indexes
   Job.install!
-  assert_equal "id,kind,payload,run_at,attempts,last_error,state,created_at,updated_at,claimed_by,heartbeat_at,concurrency_key,request_id", job_columns
-  assert_equal "cybertrain_jobs_state_kind_key,index_cybertrain_jobs_on_state_and_run_at", job_indexes
-  assert_equal "state,kind,concurrency_key", index_column_list("cybertrain_jobs_state_kind_key")
-  # The old row carries "" until the backfill keys it.
+  assert_equal "id,kind,payload,run_at,attempts,last_error,state,created_at,updated_at,claimed_by,heartbeat_at,concurrency_key,request_id,queue,priority", job_columns
+  assert_equal "cybertrain_jobs_due,cybertrain_jobs_key", job_indexes
+  assert_equal "state,priority,run_at", index_column_list("cybertrain_jobs_due")
+  assert_equal "concurrency_key,state", index_column_list("cybertrain_jobs_key")
+  # The old row counts towards no limit, and runs.
   assert_equal "", job_key(1)
   Job.install!
-  assert_equal 1, Job.backfill_keys(2000)
-  assert_equal "X", job_key(1)
+  assert Job.work_one(1000)
+  assert_equal ["keyed X"], SEEN
   # A table made now has the same columns and indexes.
   fresh_db
   Job.install!
-  assert_equal "id,kind,payload,run_at,attempts,last_error,state,created_at,updated_at,claimed_by,heartbeat_at,concurrency_key,request_id", job_columns
-  assert_equal "cybertrain_jobs_state_kind_key,index_cybertrain_jobs_on_state_and_run_at", job_indexes
+  assert_equal "id,kind,payload,run_at,attempts,last_error,state,created_at,updated_at,claimed_by,heartbeat_at,concurrency_key,request_id,queue,priority", job_columns
+  assert_equal "cybertrain_jobs_due,cybertrain_jobs_key", job_indexes
 end
 
 test "schema dumps leave the jobs table out" do

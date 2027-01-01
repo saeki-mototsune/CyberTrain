@@ -11,6 +11,11 @@ module Cybertrain
       # later failed attempt (the default policy).
       BACKOFF = [60, 300, 900, 3600].freeze
 
+      # How many attempts a job gets at least when processes stop under it.
+      RECOVERIES = 5
+      # The attempts of `attempts: :unlimited`.
+      UNLIMITED = 1_000_000_000
+
       # last_error keeps at most this many characters of the message.
       MAX_ERROR_LENGTH = 1000
 
@@ -30,6 +35,12 @@ module Cybertrain
         polynomial ? attempts * attempts * attempts * attempts + 2 : wait_base
       end
 
+      # `wait` seconds and at random up to `part` of them more (the `jitter:`
+      # of a `retry_on`), so that jobs that failed together come back apart.
+      def self.jittered(wait, part)
+        wait + (Random.rand * part.to_f * wait).to_i
+      end
+
       # True when the attempts-th attempt (the first is 1) was the last
       # one a limit of `attempts_limit` allows: the row becomes `failed`
       # rather than `queued` again.
@@ -38,10 +49,11 @@ module Cybertrain
       end
 
       # The attempt count at which stale-heartbeat recovery fails a row
-      # instead of queueing it again: the larger of the configured default
-      # and the kind's own `max_attempts:` (0 for none).
+      # instead of queueing it again: the largest of RECOVERIES, the
+      # configured default and the kind's own `max_attempts:` (0 for none).
       def self.recovery_limit(own, default)
-        own > default ? own : default
+        most = own > default ? own : default
+        most > RECOVERIES ? most : RECOVERIES
       end
 
       # What last_error holds for an exception of class `class_name` with

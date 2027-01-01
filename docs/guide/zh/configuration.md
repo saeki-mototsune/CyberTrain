@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
+source_sha256: e7540404765f9913f117e0c03b0dff59cb8c8f79ceffefad20b64ff0e9e16bd0
 ---
 # 配置
 
@@ -47,6 +47,7 @@ end
 | `CYBERTRAIN_RELEASE` | `release` | `""`：随每个错误报告发送的版本或提交 |
 | `CYBERTRAIN_WORKER` | `worker` | `true`；`0` 或 `false` 会让 `server` 进程不运行定时任务、作业和 WebSocket 数据订阅（参见[进程角色](background-and-operations.md#process-roles)）；`./<app> worker` 和 `feeds` 会忽略它 |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`：一个进程同时运行的作业数（参见[后台任务](background-and-operations.md#background-work)）；至少为 1 |
+| `CYBERTRAIN_JOB_QUEUES` | `job_queues` | 空：所有队列的作业。写上以逗号分隔的名字，进程就只取这些队列，并按这个顺序清空；`mail*` 表示名字以它开头的所有队列（见[作业类](background-and-operations.md#job-classes)）。`./<app> worker mail default` 的意思相同 |
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`：应用的时区，`Asia/Tokyo` 这样的 IANA 名称，用于 `Time.zone`、日和月的边界、`Date.current`、`l` 和 `time_tag`（见[时区](#time-zones)）；系统 zoneinfo 中没有的时区会让启动停止 |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | 未设置时为 `time_zone`：没有 `tz:` 的 `Scheduler.cron` 任务按此时区读取，一个 IANA 名称（见[时区](#time-zones)）；系统 zoneinfo 中没有的时区会让启动停止 |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`：[作业页面](background-and-operations.md#the-jobs-page-and-the-jobs-command)每个列表的行数；至少为 1 |
@@ -141,7 +142,7 @@ c.session_refresh_interval = 1.day
 
 **`skip_forgery_protection`：** 也可以像 Rails 一样在控制器中关闭检查：在类体中写 `skip_forgery_protection`，或加上 `only:`、`except:`、`if:` 或 `unless:`，子类会继承它。这项检查是控制器的第一个回调 `verify_authenticity_token`，所以 `skip_before_action :verify_authenticity_token` 的作用相同。令牌未通过时返回 403；`protect_from_forgery with: :null_session` 则改为以空会话运行动作，`with: :reset_session` 会清空访问者的会话。无论 `protect_from_forgery` 写在哪一行，检查都在其他回调之前运行（Rails 需要 `prepend: true` 才会如此）。带有 `if:` 或 `unless:` 时，检查与 Rails 一样在该行所在的位置运行；此时如果 `:null_session` 或 `:reset_session` 位于其他回调之下，gen 会拒绝，请加上 `prepend: true`。`ActionController::API` 之下的控制器没有这项检查，但有会话，所以用会话让人登录的控制器要声明 `protect_from_forgery`；其他 API 调用方请用它们自己的凭据验证（`authenticate_or_request_with_http_token`）。
 
-**作业与流**：除了上面的变量，`config/app.rb` 还设置 `scheduler_interval`（1 秒，调度器的心跳间隔）、`job_poll_interval`（1 秒，空闲的作业线程等待的时间）、`job_max_attempts`（5）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒，必须大于心跳间隔）、`job_drain_timeout`（10 秒，`SIGTERM` 等待运行中作业的时间）和 `scheduler_lease_ttl`（30 秒，至少是 `scheduler_interval` 的两倍），以及流的设置 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message` 和 `stream_max_backlog`（[限制与设置](realtime.md#limits-and-settings)）。超出范围的值会让启动停止，并给出指明该值的消息。
+**作业与流**：除了上面的变量，`config/app.rb` 还设置 `scheduler_interval`（1 秒，调度器的心跳间隔）、`job_poll_interval`（1 秒，空闲的作业线程等待的时间）、`job_max_attempts`（1，没有 `retry_on` 的作业尝试几次）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒，必须大于心跳间隔）、`job_drain_timeout`（10 秒，`SIGTERM` 等待运行中作业的时间）和 `scheduler_lease_ttl`（30 秒，至少是 `scheduler_interval` 的两倍），以及流的设置 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message` 和 `stream_max_backlog`（[限制与设置](realtime.md#limits-and-settings)）。超出范围的值会让启动停止，并给出指明该值的消息。
 
 **安全响应头**：服务器写出的每个响应（动作、静态文件中间件、错误页面和开发时的诊断页面、服务器自己的 400/411/413/500，以及 HEAD）都带有 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN` 和 `Permissions-Policy: camera=(), microphone=(), geolocation=()`，除非响应已经设置了同名的响应头（不区分大小写）：`Response#to_http` 在响应自己的响应头之后添加它们，并且只在缺失时添加，所以在动作中写 `response.set_header("X-Frame-Options", "DENY")` 会恰好发送一次你设置的值。`c.permissions_policy` 替换第三个响应头的值（`"camera=(), microphone=(), geolocation=(self)"`），`""` 则不发送，值中含有 CR 或 LF 会让启动停止。刻意没有在全应用范围内关闭前两个响应头的 `Config` 开关；可嵌入的小部件在自己的响应上覆盖该响应头（在当前的浏览器中，`Content-Security-Policy: frame-ancestors ...` 响应头优先于 `X-Frame-Options`）。由于 `nosniff`，浏览器会按字面理解 `Content-Type`：静态文件中间件认识 `public/` 中常见的扩展名（html、css、js/mjs、包括 webp 和 avif 在内的图片、字体、wasm、pdf、音频和视频、json、csv、xml），其他任何文件都以 `application/octet-stream` 提供，即作为下载；如果应用需要内联显示其他类型，请把扩展名加入 `Cybertrain::Static::EXTENSIONS`。自己提供 `public/` 的反向代理会绕过这些响应头（参见 [docs/deploy.en.md](../deploy.en.md)）。`Cybertrain::Test::Client` 在进程内调用应用，从不序列化响应，所以看不到这些默认响应头；请在 `response.to_http` 上断言它们。
 

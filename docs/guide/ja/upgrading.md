@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: ca4f1b789598d876830376a7777fc96d84ecba041aadf17765b4a1f8e3b9b4aa
+source_sha256: 80009fdf2b76edc65f90f7418fdb86713f5f57ed12827a261558b8790478f450
 ---
 # アップグレード
 
@@ -561,7 +561,7 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 <!-- list: points -->
 - **Hash の Symbol のキーはそのまま残ります。** `perform_later(user_id: 1)` は、`perform(args)` に `:user_id` というキーの Hash を渡します。以前は `"user_id"` でした。`args[:user_id]` と読むか、`def perform(user_id:)` と書くほうがよいでしょう。String のキーは String のままです。
 - **引数のない `perform_later`** は、`perform(args)` に対しては `ArgumentError` になります。以前は `{}` が渡りました。`def perform` か `def perform(args = {})` と書いてください。
-- **`perform_later`、`perform_at`、`perform_in` はジョブを返します。** 行の id ではありません。id は `job.provider_job_id` です。
+- **`perform_later` はジョブを返します。** 行の id ではありません。id は `job.provider_job_id` です。
 - **`perform_now` は `perform` の戻り値を返します。** `nil` ではありません。渡したオブジェクトはそのまま届きます。
 - **`cybertrain_jobs` の `payload` カラム** は Active Job の JSON です（`{"job_class":"ReportJob","arguments":[...]}`）。前のリリースがキューに入れた行も実行されます。その Hash は、String のキーのまま、1 つの引数になります。`Job.handle` の種類は今までどおりです。
 - ジョブクラスの中では、`arguments`、`provider_job_id`、`executions` と、クラスメソッドの `arguments_of` がフレームワークの名前になりました。
@@ -584,6 +584,22 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 <!-- list: points -->
 - `errors.first`、`map`、`select` もエラーを渡します。`errors.to_a` は `full_messages` と同じ、完全なメッセージの一覧です。
 - `errors.add` は、nil ではなくそのエラーを返します。
+
+### 0.6.1 から：ジョブの再試行、キュー、定期タスク
+
+[ジョブクラス](background-and-operations.md#job-classes)で、キュー、優先度、コールバック、`rescue_from`、ブロック付きの `retry_on`、`config/recurring.yml` が使えるようになり、ポリシーは Rails の規則に従います。次のうち最初の 3 つは `cybertrain check` が見つけます。
+
+<!-- list: points -->
+- **`perform_at` と `perform_in` はなくなりました。** `ReportJob.set(wait_until: time).perform_later(...)` と `ReportJob.set(wait: 1.hour).perform_later(...)` と書きます。
+- **エラーに一致するポリシーのうち、最初ではなく最後のものが使われます。** `retry_on StandardError` は狭い行より上に書いてください。下に書くと、それらのエラーも受け持ちます。
+- **`limits_concurrency` のキーは値かラムダです。** 引数の名前ではなくなりました。`key: "user_id"` は、クラスのすべてのジョブで 1 つのキーになります。`key: ->(args) { args[:user_id] }` と書いてください。アップグレードのときにキューにあるジョブのキーは変わりません。
+- **`retry_on` のないジョブは再試行されません。** 最初のエラーで `failed` になります。`Job.handle` のブロックも同じです。`config/app.rb` に `c.job_max_attempts = 5` と書くと、これまでどおり 5 回試されます。プロセスが死んだジョブは、今までどおりもう一度実行されます。
+- **`perform_now` もポリシーに従います。** `retry_on` が受け持つエラーではジョブがキューに入り、そのエラーが返ります。`discard_on` が受け持つエラーも返ります。`perform_now` を囲む `rescue` と、エラーを期待しているテストを確かめてください。
+- **`retry_on` の `attempts:` は、ジョブのすべての実行を数えます。** どのエラーで終わったかは問いません。
+- **上限なしでキューに入った行**は、後でクラスが上限を宣言しても、どの上限にも数えられません。
+- **`job_kind` はインスタンスのメソッドです**（`WelcomeJob.new.job_kind`）。種類はクラスの名前です。
+- **`cybertrain_jobs` に列が 2 つ増えます。** `queue` と `priority` で、最初に使うときにフレームワークが自分で足します。
+- **Rails にないオプションがあると gen は拒否します。** `config/recurring.yml` の、正確に表せないスケジュールも同じです。Solid Queue のためにこのファイルを残したまま、同じタスクを `config/app.rb` にも書いていたなら、どちらかを消してください。残すと 2 回実行されます。
 
 ### 0.6.1 から：例外、フォームオブジェクト、マイグレーション
 

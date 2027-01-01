@@ -6,7 +6,7 @@
 # perform_enqueued_jobs. A name may
 # carry a namespace ("admin/report" -> Admin::ReportJob in
 # app/jobs/admin/report_job.rb). `spin run gen` then writes the class's
-# perform_later / perform_at / perform_in / perform_now into gen/jobs.rb.
+# perform_later / perform_now / set into gen/jobs.rb.
 # It adds `require "cybertrain/jobs"` to bin/<app>.rb and bin/db.rb when
 # neither that line nor `require "cybertrain"` is there, and uncomments
 # config/deploy.yml's worker role (Templates.enable_worker_role).
@@ -168,7 +168,7 @@ module Cybertrain
         out << "# app/jobs/#{rel}.rb: perform_enqueued_jobs performs the jobs its block queues.\n"
         out << "class #{full}Test < ActiveSupport::TestCase\n"
         out << "  test \"#{full} runs\" do\n"
-        out << "    assert_equal \"#{full}\", #{full}.job_kind\n"
+        out << "    assert_equal \"#{full}\", #{full}.new.job_kind\n"
         out << "    performed = perform_enqueued_jobs do\n"
         out << "      #{full}.perform_later(1)\n"
         out << "    end\n"
