@@ -1,16 +1,35 @@
 ---
-description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: dcdb146831f6aa3b4dd289f6317725d05977b0bf2768be7f1cb6d2cf7b671bf8
+description: "CyberTrain 视图里可以写什么：Rails 的 ERB 标签和 Ruby 的语法，在运行时解释执行，以及模板可以调用的方法、辅助方法、组件和表单构建器。"
+source_sha256: 8cb4933a1421861d4f522ad9dd962a66d75ce8185a7f1a654261eca08503a378
 ---
 # Cybertrain 模板语言参考
 
-Cybertrain 的视图（`app/views/**/*.html.erb`）看起来像 Rails 的 ERB，但并不是 Ruby：它们在运行时被解析（在开发和测试环境中从磁盘上的 `app/views/` 读取；在生产环境的二进制文件中则来自 `cybertrain build` 通过 `gen/views.rb` 嵌入的字符串表），经过分词并解析为 AST，一次性编译为扁平的节点树，再由一个遍历树的解释器执行。
-
-本文档准确描述这条流水线接受和执行的内容。凡是它与 `docs/design.md`（D9，即模板决策）或 Rails 开发者的预期不一致的地方，都以代码为准，本文档也会指出（搜索“**实际实现**”）。
+Cybertrain 的视图（`app/views/**/*.html.erb`）和 Rails 的视图写法相同：标签、几乎全部的 Ruby 语法，以及行为与 Rails 8.1 一致的局部模板、局部变量和 Hash。它们不是编译后的 Ruby，而是解释执行的，所以模板能调用的内容是一份固定的清单。本页就是这份清单，也写明了缺少什么。
 
 ## 这里什么是 Ruby，什么不是
 
-模板**不是** Ruby。Spinel（cybertrain 所面向的 Matz-Ruby AOT 编译器）没有 `eval`，所以“在请求时解释视图自身的 Ruby 代码”从来就不在考虑之列（`docs/design.md` 中的 D9）；实际运行的是一套小巧、封闭的语法，只是披着 ERB/Ruby 风格的外衣。标签内不能写任意 Ruby——只能写 `ExprParser`（`parser.rb`）识别为语句或表达式的内容。没有 `eval`、`send`、`instance_eval`、方法/类/模块定义、`require`、异常（`begin/rescue`）、范围、正则表达式或多重赋值。块只出现在本文档列出的地方：`each`/`each_with_index`/`each_slice` 循环、Array 和 Hash 的一组固定方法（`map`、`select`、`sum`、`group_by` ……——参见[块](#blocks)）、辅助方法调用（`form_with(...) do |f| ... end`）以及 `tag` 构建器。每个方法调用（`recv.name`）都由 `interpreter.rb` 中手写的 `case` 分派表解析，以接收者在运行时的 Ruby 类为键；不在该类型表中的名称会以 `RuntimeError` 失败——没有 `method_missing`，没有反射，并且（见 `Interpreter#call_method`）正是因为 Spinel 没有 `send`，这里才是一个 `case`，而不是元编程的查找。模板只能做本文档所描述的事情。
+编译器 Spinel 没有 `eval`，所以模板先被解析，再由解释器执行（`docs/design.md` 中的 D9），开发环境和生产环境都是如此。语法是 Ruby 的，方法则不是：每种类型有一张固定的方法表（[各类型的方法表](#per-type-method-table)），没有 `send`，也没有 `method_missing`。调用表中没有的方法会得到一个指出其名称的错误；没有任何东西会被悄悄跳过。
+
+### 模板中不能写的内容
+
+下面每一项都是带行号的 `SyntaxError`，由 [`cybertrain check`](check.md) 发现，二进制文件启动时也会发现：
+
+| 不能写在模板中 | 改写为 |
+| --- | --- |
+| 常量：`Time.now`、`Post::STATES`、`when String` | 来自控制器的值，或[辅助方法](#application-helpers) |
+| `begin ... rescue ... end`、`ensure` | `value rescue other`（[`rescue`](#rescue)），或辅助方法 |
+| `def`、`class`、`module`、`return`、`self` | 辅助方法；用 `next if x` 离开块 |
+| heredoc | 跨多行的 String |
+| `$1`、`$~` 和其他全局变量 | `m = text.match(/(\d+)/)`，然后 `m[1]` |
+| 块或 lambda 的关键字参数和 `&block` 参数 | 位置参数 |
+| `record.title = "x"` | 局部变量，或控制器 |
+| `case ... in` 模式、`3r`、`2i` | `when`、Float |
+
+另有三点差异在模板运行时才出现：
+
+- **String 不是共享的。** 执行 `b = a; a << "x"` 之后，`b` 保留原来的文本，而 Ruby 会让两者都改变。对 String 使用 `<<` 时，左边必须是局部变量或实例变量。Array 和 Hash 与 Ruby 中一样是共享的。
+- **`rescue` 不会捕获解释器没有的方法**（[`rescue`](#rescue)）。
+- **一次 lambda 调用的外面最多有 24 层**块和 lambda，所以调用自身的 lambda 也不能更深。
 
 <details><summary>这些代码在源码中的位置 — 模板流水线的各个文件</summary>
 
@@ -18,11 +37,13 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）看起来像 Rails 的 ERB，
 
 | 文件 | 作用 |
 | --- | --- |
-| `lexer.rb` | 把源代码切分为 `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` 标签和普通文本 |
-| `parser.rb` | `TreeBuilder` 把标签嵌套为 AST；`ExprParser` 解析单个标签内的表达式语法 |
+| `lexer.rb` | 把源代码切分为 `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` 标签和文本，并像 Rails 那样去除空白 |
+| `parser.rb`、`expr_parser.rb`、`expr_lexer.rb`、`expr_literals.rb`、`statements.rb`、`control_flow.rb` | 把一个模板的所有标签当作一个 Ruby 程序来读，生成 AST |
+| `local_names.rb` | 解析器已经见过赋值的局部变量 |
 | `ast.rb` | 解析器生成的 AST 节点类 |
 | `inode.rb` | `Compile` 把 AST 展平为单态的 `INode`（一个整数“种类”加上带类型的槽位），以便快速解释执行 |
-| `interpreter.rb` | 针对一个 `env`（`Hash<String, value>`）遍历 `INode`；掌管每种类型“有哪些方法”的全部表格 |
+| `interpreter.rb` | 遍历 `INode`；掌管每种类型“有哪些方法”的表格 |
+| `rare_values.rb`、`control.rb`、`closures.rb`、`pattern_methods.rb` | 解释器中较少用到的运算符、语句、lambda，以及范围和正则表达式的方法 |
 | `helpers.rb` | `link_to`、`form_with`、`render`、`pluralize` 等——模板不带接收者调用的一切 |
 | `form_builder.rb` | `form_with(...) do \|f\| ... end` 传给块的 `f` |
 | `engine.rb` | 加载 `.html.erb` 源代码——从某个根目录下的磁盘，或从嵌入的 `gen/views.rb` 表（`Engine.embedded`）——解析它们（并可选择缓存），连同布局一起渲染 |
@@ -36,212 +57,183 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）看起来像 Rails 的 ERB，
 
 | 标签 | 含义 |
 | --- | --- |
-| `<% code %>` | 执行一条语句；不产生输出 |
-| `<%= expr %>` | 求值 `expr` 并输出，经过 HTML 转义 |
-| `<%== expr %>` | 求值 `expr` 并输出，**不**转义 |
-| `<%# comment %>` | 忽略（下文第 1 行的 `locals:` 形式除外） |
+| `<% code %>` | 执行语句；自身不输出任何内容 |
+| `<%= expr %>` | 输出值，并做 HTML 转义 |
+| `<%== expr %>` | 输出值，**不**转义 |
+| `<%# comment %>` | 被忽略，[`locals:` 注释](#the-strict-locals-comment)除外 |
 
-空白控制（`Lexer.tokenize`）：
+空白和换行的处理与 Rails 相同：
 
-- 如果 `<% %>`/`<%# %>` 标签是所在行中**唯一**的内容（两侧直到换行符之间只有空格/制表符），它会悄悄吞掉自己的缩进和末尾的换行符，类似 Rails ERB 的裁剪模式。`<%= %>`/`<%== %>` **从不**以这种方式自动裁剪，即使独占一行。
-- `<%-` 会显式去掉标签前面的空格/制表符，`-%>` 会去掉紧随其后的那一个换行符——对任何种类的标签都适用。当行的那一侧有空白以外的内容时，两者都不起作用。
-- 文本中的 `<%%` 是字面量 `<%`；标签内的 `%%>` 是字面量 `%>`，不会关闭标签。
-- `<% # a Ruby-style comment %>`（内容以 `#` 开头的代码标签）与 `<%# %>` 一样被忽略。**不**支持在同一个标签中跟在真正代码**之后**的注释——`<% x = 1 # note %>` 是 `SyntaxError`。
-- 未闭合的标签会在词法分析时抛出异常：`"posts/show:2: unterminated <% tag"`。
+- 独占一行的 `<% %>` 或 `<%# %>` 标签会连同整行一起消失，所以控制流不会在 HTML 中留下空行。
+- `<%= x -%>` 去掉它后面的换行。在其他标签上，`-%>` 和 `<%-` 不改变任何东西。
+- 文本中的 `<%%` 是字面的 `<%`，直到下一个 `%>` 为止；标签内的 `%%>` 是字面的 `%>`，不会结束标签。
+- 标签可以以注释结尾（`<% x = 1 # note %>`）。
+
+一个标签里可以写任意多条语句，用换行或 `;` 分隔；一条语句也可以在一个标签中开始，在后面的标签中结束。
 
 ### 严格局部变量注释
 
-如果一个注释标签的内容以 `locals:` 开头，**并且位于第 1 行**，它就声明了模板（几乎总是局部模板）所接受的全部局部变量：
+以 `locals:` 开头的注释声明模板接受的局部变量，这种模板几乎总是局部模板：
 
 ```erb
-<%# locals: (post:, comment:) %>
-<%= post.title %>
+<%# locals: (post:, size: 1, label: "No. #{size}", **options) %>
+<%= tag.h2 post.title, **options %>
 ```
 
-- `<%# locals: () %>`（空列表）表示“这个局部模板不接收局部变量”。
-- 每个条目都必须是不带修饰的小写 `name:`（`Lexer.identifier?` 只接受 `[a-z_][a-z0-9_]*`）。**实际实现**：与 Rails 7.1 不同，条目不能带默认值——`<%# locals: (post:, comment: nil) %>` 这种正是 Rails 7.1 所支持的写法，在这里是 `SyntaxError`：`"t:1: bad strict locals entry 'comment: nil' (expected name:)"`，因为 `comment: nil` 不是以 `:` 结尾。每个声明的局部变量实际上都是必需的。格式错误的声明（缺少括号）会抛出 `"t:1: bad strict locals comment (expected locals: (name:, ...))"`。
-- **没有**这条注释时，模板不声明局部变量列表：`render` 会原样传入给它的任何局部变量，不做检查，模板还可以读取调用者环境中已有的任何内容（参见[布局、`yield`、`content_for`、局部模板](#layouts-yield-content_for-partials)）。
-- 如果注释之前的某一行有任何内容（哪怕只是一个空行），它就只是一条普通的、不起作用的注释，而不是局部变量声明。
+- 没有默认值的名称是必需的，默认值可以使用写在它前面的名称，`**options` 把其余的收进一个键为 Symbol 的 Hash。`<%# locals: () %>` 表示这个局部模板不接受局部变量。
+- 缺少局部变量或出现未知的局部变量都是错误：`"missing local 'post' for posts/_form.html.erb"`、`"unknown local 'extra' for posts/_form.html.erb"`。
+- 和 Rails 中一样，这条注释可以放在文件的任何位置，但要写在一行内，并且 `<%#` 之后要有空格。`<%#locals: ... %>` 以及跨多行的注释都只是普通注释。
+- 没有这条注释时，局部模板接受传给它的任何内容；`local_assigns` 就是这些内容的 Hash（`local_assigns[:size]`、`local_assigns.key?(:size)`、`local_assigns.fetch(:size, 1)`）。
 
 ## 表达式
 
 ### 字面量
 
-| 字面量 | 语法 | 说明 |
-| --- | --- | --- |
-| Integer | `1`、`1_000` | 允许下划线；不支持十六进制/八进制/二进制/指数 |
-| Float | `2.5`、`12_3.4_5` | `.` 两侧都必须有数字；不支持指数形式 |
-| String | `"..."`、`'...'` | 双引号支持插值和转义；单引号只识别 `\'` 和 `\\` |
-| Symbol | `:title` | 只能由标识符字符组成——没有 `:"quoted"`，也没有 `:+` 这样的运算符符号 |
-| `nil` / `true` / `false` | | |
-| Array | `[1, "a", :b]`、`[]` | 元素可以是完整的表达式 |
-| Hash | `{ a: 1, b: "x" }`、`{ "data-id": 1 }`、`{ "data-id" => 1, :b => 2 }`、`{}` | 关键字参数也接受同样的键（`class_names("item", "item--unread" => @unread)`）；所有键都是 String，所以 `:b` 和 `"b"` 是同一个键；带引号的键不能插值 |
+数字、String、Symbol、Array、Hash、范围和正则表达式的写法与 Ruby 相同：`1_000`、`0xff`、`1e3`、`"a #{b}"`、`%w[a b]`、`%i[a b]`、`:"a b"`、`[*list, 4]`、`{ id:, "data-x" => 1, **rest }`、`1..5`、`/ab+/i`。
 
-双引号字符串支持 `#{...}` 插值（任意完整表达式，可以嵌套），并支持 `\n \t \r \0 \e \s`、`\"`、`\\`；其他任何被转义的字符原样通过。不含 `#{}` 的字符串编译为普通字面量；含插值的字符串编译为一系列字面量片段和表达式。
+和 Ruby 中一样，Hash 的键就是所写的键。`{ size: 1 }` 的键是 Symbol `:size`，`{ "size" => 1 }` 的键是文本，用其中一个找不到另一个：
+
+```erb
+<% h = { size: 1 } %>
+<%= h[:size] %>         <%# 1 %>
+<%= h["size"] %>        <%# nothing: there is no such key %>
+<%= counts[post.id] %>  <%# the key 7 of Comment.group(:post_id).count %>
+```
+
+`params` 和 `flash` 用 Symbol 或文本都能读取。
 
 ### 变量
 
-- **`@ivar`** 直接读取 `env["ivar"]`——`@` 只是表面语法；按照 D9，在同一个环境 Hash 中，“post 既是 `@post`，也是局部变量 `post`”。不存在的实例变量就是 `nil`：`[<%= @missing %>]` 渲染为 `[]`，从不报错。
-- **不带修饰的局部变量名**（`post`、`title`）同样读取 `env["name"]`，但如果这个键**根本**不存在，解释器就把它当作无参数的辅助方法调用。如果键存在（即使绑定的是 `nil`，比如 `render "row", post: nil`），就返回它的值，不会退回到辅助方法。正因如此，`<%= csrf_meta_tags %>` 和 `<%= flash %>` 不加括号也能工作，而 `<%= nope %>` 会以 `"undefined helper 'nope'"` 失败，而不是“没有这个局部变量”的错误。
-- 局部变量来自 `each`/`each_with_index` 的块参数、`form_with` 的块参数、局部模板的严格局部变量，以及 `<% name = expr %>`。
+- **`@title` 和 `title` 是两个变量。** `@title` 是动作设置的实例变量，没有设置过时为 `nil`。`title` 是局部变量，或者是对辅助方法 `title` 的调用。
+- 两者都不是的名称是错误；如果有同名的实例变量，还会给出提示：`"undefined helper 'title' (did you mean @title?)"`。
+- 局部变量来自赋值、块参数、`render "form", post: @post` 以及控制器的 `render locals:`。哪个模板能看到哪些变量，见[局部模板能看到什么](#what-a-partial-sees)。
 
 ### 方法调用
 
 ```erb
-recv.method
-recv.method(arg1, key: value)
-recv&.method             # nil 安全：recv 为 nil 时短路返回 nil，参数不会被求值
-method(arg1, key: value) # 辅助方法调用：没有接收者
-method arg1, key: value  # 同一个调用，不带括号（“命令”语法）
+post.title
+post.comments.first(3)
+post.author&.name               <%# nil when there is no author %>
+link_to "Show", post_path(post), class: "button"
+link_to("Show", post, **options)
+names.map(&:upcase)
 ```
 
-- 不带括号的（“命令”）参数列表只对表达式中**最外层**的调用开放：`link_to "Show", post_path(post)` 可以工作，但 `link_to "Show", post_path post` 是 `SyntaxError`——内层调用需要自己的括号。
-- 调用目标与其左括号 `(` 之间不允许有空格：`link_to("x")` 和 `link_to "x"` 都可以；`link_to ("x")` 是 `SyntaxError`。
-- `yield` 和 `yield :key` 总是被解析为调用（参见[布局、`yield`、`content_for`、局部模板](#layouts-yield-content_for-partials)）。
-- 不带修饰的大写开头单词会被直接拒绝——`"constants are not supported: 'Time'"`——模板无法访问 Ruby 常量。
-- 以下单词是保留字，在任何需要表达式的地方都会以专门的消息（`"'x' is not supported in templates"`）被拒绝：`and or not do end if unless elsif else then while until def class module begin rescue return`。`case` 和 `when` 是独立的语句（[`case`](#case)）；在表达式内部（`<%= case x %>`）它们同样会被拒绝。
+空白和括号按 Ruby 的方式解读，这在两个地方看得出来。`items.size -1` 是以 `-1` 为参数调用 `size`，因此是错误：请写 `items.size - 1`。而 `show (1), 2` 和 `list [0]` 的含义与 Ruby 中相同，取决于该名称是不是局部变量。
 
-### 运算符与优先级（从低到高）
+辅助方法的选项以关键字或 `**options` 传入。目前并非每个辅助方法都会读取花括号中的 Hash，所以不要在选项外面加 `{ }`。
 
-```
-?:            ternary, right-associative on both branches
-||
-&&
-==  !=
-<  >  <=  >=
-+  -
-*  /  %
-!  -            (unary, prefix)
-.  &.  []       (method call / safe-nav / indexing, left-to-right chaining)
-```
+键为文本的 Hash（例如客户端发来的内容）不能设置会改变辅助方法行为的选项：含有键 `"partial"` 的 `render(**hash)` 是错误，而路径辅助方法中的 `"host"` 是查询参数。
 
-`&&`/`||` 返回操作数本身，而不是强制转换后的布尔值（`nothing || title` 求值为 `title`，而不是 `true`）。条件检验的是**真值性**：与 Ruby 一样，只有 `nil` 和 `false` 为假——`0`、`""` 以及空数组/空 Hash 都为真（`<% if 0 %>yes<% end %>` 会输出 `yes`）。
+### 运算符
 
-索引写作 `target[index]`，`[` 之前**不能有空格**（`items [0]` 是语法错误，`items[0]` 不是），并且可以像任何后缀一样链式调用：`h["k"].first`、`params[:id]`。
+Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`==` `!=` `<=>` `===` `<` `>` `<=` `>=`、`=~` `!~`、`&&` `||` `!`、`and` `or` `not`、`? :`、`..` `...`、`&.`、`<<`、`& | ^ ~`、`defined?`。
+
+- 算术运算接受 Integer 和 Float。`+` 还可以连接 String 和 Array，`-`、`&` 和 `|` 可用于 Array，`*` 重复一个 String 或 Array，`"%d of %d" % [1, 2]` 进行格式化。
+- Integer 的负数次幂是错误，因为没有有理数；Integer 除以 0 得到错误 `"divided by 0"`。
+- 两条已保存的记录用 `==` 比较时，比较的是模型和 `id`。`SafeString` 与文本相同的 String 相等。
 
 ## 语句
 
-一个 `<% %>` 标签恰好容纳一条语句：一个赋值，或一个为其副作用而求值的表达式（值被丢弃）。`<%= %>`/`<%== %>` 只能容纳表达式——`<%= x = 1 %>` 是 `SyntaxError`。
-
-### 条件
+### 条件与 `case`
 
 ```erb
-<% if cond %>...<% elsif other %>...<% else %>...<% end %>
-<% unless cond %>...<% else %>...<% end %>
-```
+<% if @posts.empty? %>None<% elsif @posts.size > 9 %>Many<% else %>Some<% end %>
+<%= link_to "Edit", edit_post_path(@post) if admin? %>
 
-`unless`/`else`/`elsif` 遵循 Ruby 的规则；`else` 之后的 `elsif`、多余的 `else`/`elsif`/`end`，或从未被 `end` 关闭的块，都是 `SyntaxError`，并指出起始行。
-
-### `case`
-
-```erb
-<% case @article.status %>
-  <% when :draft, :review %>
-  <span class="badge">unpublished</span>
-  <% when :published %>
-  <span class="badge">live</span>
-  <% else %>
-  <span class="badge">?</span>
+<% case @post.status %>
+<% when "draft", "review" %>unpublished
+<% when /\Apub/ %>live
+<% else %>?
 <% end %>
 ```
 
-- 主体只求值一次；每个 `when` 的值（一个或多个，用逗号分隔）按顺序用模板的 `==` 比较，第一个值相等的分支运行。数字按值比较（`1` 匹配 `1.0`）；String 和 Symbol 按值和类型比较（`"a"` 不匹配 `:a`）；记录按 `==` 的方式比较（按模型名和 `id`，仅限已保存的记录）；Array 和 Hash 也按 `==` 的方式比较（按值，逐个元素）；文本相同的 `SafeString` 和 `String` 相等。没有 `===`：`when` 之后不能写范围、类或正则表达式。
-- 没有值匹配时运行 `else`；既没有 `else` 也没有匹配时，什么都不输出。
-- `case` 与其第一个 `when` 之间只能有空白文本（缩进、换行），它会被丢弃。那里出现其他任何内容都是 `SyntaxError`（`"text between 'case' and its first 'when'"`）。
-- `case` 之外的 `when`（`"'when' without 'case'"`）、没有主体或没有 `when` 的 `case`、没有值或位于 `else` 之后的 `when`，以及始终没有用 `end` 关闭的 `case`，都是指明行号的 `SyntaxError`。`then` 仍是保留字：`<% when :a then x %>` 是 `SyntaxError`。
-- 在分支中首次赋值的局部变量，与 `if` 一样，遵循它所在块的块局部规则。
+`if`、`unless` 和 `case` 也是值：`<% css = if @on then "on" else "off" end %>`。`when` 对值、范围和正则表达式的比较方式与 Ruby 的 `===` 相同；类是常量，模板无法引用。没有比较对象的 `case` 接受条件。
 
 ### 循环
 
 ```erb
-<% @posts.each do |post| %>...<% end %>
-<% @counts.each do |name, n| %>...<% end %>          <%# Hash: name=key, n=value %>
-<% items.each_with_index do |item, i| %>...<% end %>
+<% @posts.each_with_index do |post, i| %>
+  <% next if post.hidden? %>
+  <%= i + 1 %>. <%= post.title %>
+  <% break if i == 9 %>
+<% end %>
 ```
 
-- `each`/`each_with_index` 只有作为块头的后缀（`x.each do |...|`）时才会被识别；集合可以是任意表达式，包括带块的调用（`<% items.group_by { |i| i.kind }.each do |kind, list| %>`）。**实际实现**：两者都要求声明一个或两个块参数——`xs.each do end` 是 `SyntaxError`（“takes one or two block parameters”），而普通的 Ruby 允许零个。
-- `<% x.each_slice(n) do |slice| %>...<% end %>` 依次遍历每 `n` 个元素的切片（最后一片可能更短），同样需要一个或两个参数；有两个参数时切片会被拆开（`do |a, b|`），切片不够长时第二个为 `nil`。
-- Array 加一个参数：元素本身。Array 加两个参数：`Array` 类型的元素会被解构（`a, b = item[0], item[1]`）；否则第二个参数为 `nil`。
-- Array 上的 `each_with_index`：`item, i`。Hash 上的：第一个参数是 `[key, value]` 对，第二个是索引。
-- Hash 上带两个参数的 `each`：直接是 `key, value`；带一个参数时：是 `[key, value]` 对。
-- 对 `nil`、`Time` 或任何标量进行迭代会引发 `RuntimeError`（`"undefined method 'each' for Time"`）——从不悄悄地什么都不做。
-- 块参数只在循环期间遮蔽同名的外层局部变量，循环结束后即被移除（循环结束后 `refute env.key?("item")`）。块之前就已存在的变量在块内是*同一个*变量（循环之后也可见）；**首次在块内赋值**的变量是块局部变量——每次迭代开始时为 `nil`，之后消失。
-
-### 块调用（辅助方法）
-
-`do ... end` 也是不带接收者的辅助方法调用接收块的方式（带接收者的调用参见[块](#blocks)）：
-
-```erb
-<%= form_with(model: @post) do |f| %>...<% end %>   <%# printed: form_with returns the <form> HTML %>
-<% content_for :title do %>Hi<% end %>              <%# not printed: content_for returns "" %>
-```
-
-块的结果是否输出取决于标签：`<%= helper do |x| %>` 会输出它，`<% helper do |x| %>` 会丢弃它。始终只绑定一个块参数；辅助方法的块永远不会得到索引或第二个值。
+`each` 及其同类、`3.times`、`1.upto(5)`、`for x in list`、`while`、`until` 和 `loop do` 每一轮都输出其主体，可以使用 `next` 和 `break`，并且可以带一个值。`next` 和 `break` 要写成单独的语句：写 `<% next if x %>`，而不是 `y = x || next`。
 
 ### 块
 
-带接收者的调用可以接收一个块，`{ |x| expr }` 或 `do |x| ... end`，带零个、一个或两个参数。哪些方法接受块是按类型固定的；其他任何地方的块都是在调用运行时抛出的 `SyntaxError`（`"String#upcase takes no block"`），而类型没有的方法，无论带不带块，都是通常的 `"undefined method 'x' for Array"`。
+块写作 `{ |x| ... }` 或 `do |x| ... end`，可以在一个标签内，也可以跨多个标签，并支持 Ruby 的位置参数：`|a, b = 1, *rest|`、`|(key, value), i|`、`it`、`_1`。`&:name`、`&method(:helper)` 和 `&block` 用来传递一个块。
 
-| 接收者 | 接受块的方法 | 块的值用作 |
-| --- | --- | --- |
-| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 映射后的值、判断条件、被加数、排序键、分组键 |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同上，块看到的是 `\|key, value\|`（一个参数时得到 `[key, value]` 对）；`select`/`filter`/`reject` 返回 Hash，其他方法返回 Array 的方法对这些键值对返回的结果 |
-| `tag` 构建器 | 每个元素（`tag.div do ... end`） | 它的**输出**就是元素的内容（[tag 构建器](#the-tag-builder)） |
+| 调用对象 | 接受块的方法 |
+| --- | --- |
+| Array、范围 | `each` `each_with_index` `each_with_object` `each_slice` `each_cons` `reverse_each` `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` `index_by` `to_h` |
+| Hash | 同上，作用于它的键值对；`each_pair` `each_key` `each_value`；`fetch(key) { }` |
+| Integer | `times` `upto` `downto` `step` |
+| String | `sub` `gsub` |
+| 辅助方法 | `form_with`、`content_for`、`content_tag`、`tag.div` 等，以及[你自己的辅助方法](#application-helpers) |
+
+- `with_index` 跟在 `each`、`map` 等之后：`<% posts.each.with_index(1) do |post, n| %>`。
+- Hash 的 `select` 和 `reject` 返回 Hash。`group_by` 以块的值作为键，Symbol 或数字保持原样。
+- `sum` 用于数字求和；String 请用 `join`。
+- 没有 `inject`、`reduce`、`flat_map`、`filter_map`、`partition` 和 `sort { }`。请使用 `each_with_object`、`sum`、`map` 和 `sort_by`，或在辅助方法中计算该值。
+- 与 Ruby 中一样，首次在块内赋值的变量随块一起结束；来自外面的变量在块内是同一个变量。
+
+### Lambda
 
 ```erb
-<%= @items.map { |i| i.name }.join(", ") %>
-<%= @line_items.sum { |li| li.price } %>
-<% @items.group_by { |i| i.kind }.each do |kind, list| %>
-  <h2><%= kind %></h2> <%= list.size %>
+<% row = ->(name, value = "-") do %>
+  <tr><th><%= name %></th><td><%= value %></td></tr>
 <% end %>
-<% total = @line_items.sum do |li| %>
-  <% li.price * li.quantity %>
-<% end %>
+<% row.call("Author", @post.author) %>
+<% row.("Views") %>
 ```
 
-- **是值，不是输出。** 对 Array 和 Hash 的方法来说，起作用的是块的*值*：`{ }` 块的表达式，或 `do` 块的最后一条语句，它必须是表达式语句（`<% x * 2 %>`）；否则（赋值或文本）就是 `"map's block must end in a value"`。`do` 块前面的语句输出的内容会被丢弃。这类方法上的 `do` 块独占一个标签，要么赋值（`<% total = items.sum do |li| %>`），要么输出（`<%= items.map do |x| %>`）。
-- **不能修改。** 模板无法改变累加器，所以 `each_with_object` 和 `inject` 不在表中（`"undefined method 'each_with_object' for Array"`）：请使用 `map`、`select`、`sum` 或 `group_by`。
-- 两个参数会像 `each` 那样拆开 Array 的元素（`pairs.map { |a, b| a }`）。
-- 空 Array 的 `sum` 是 `0`；Integer 相加得到 Integer，只要有一个 Float 就得到 Float（使用与 Ruby 相同的补偿算法相加，所以 `[0.1, 0.2, 0.3].sum` 是 `0.6`）；String 会被拒绝（`"sum: use join for Strings"`），任何不是数字的值也一样。
-- `sort_by`、`min_by`、`max_by`（以及不带块的 `sort`、`min`、`max`）按 `<` 的方式比较（数字、String、Time；否则为 `"comparison of String with Integer failed"`）。`sort_by` 是稳定的：相等的键保持原有顺序。空 Array 的 `min_by`/`max_by` 为 `nil`。
-- `group_by` 返回一个 Hash，从每个**转为 String 的**键（`:fruit` 和 `"fruit"` 是同一组）映射到具有该键的元素，按首次出现的顺序排列。
-- `each`、`each_with_index` 和 `each_slice` 在 `<% %>` 标签中接收块（[循环](#loops)）；`items.each { |x| x }` 是 `SyntaxError`。
-- `FormBuilder` 或 `Page` 方法上的块同样会被拒绝（`"FormBuilder#label takes no block"`），不带块的 Array 方法不接受参数（`nums.sum(10)` 是 `"wrong number of arguments for 'sum'"`）。
-- 如果块抛出异常，在错误离开调用之前，它的参数和局部变量会被恢复。
-- `{ }` 块需要接收者：`shout { |x| x }` 是 `SyntaxError`（辅助方法调用接收 `do ... end`）。
-- 块参数在调用期间遮蔽外部同名变量，调用之后恢复；在 `do` 块中首次赋值的局部变量是块局部的，与 `each` 中一样。
+`lambda { }`、`proc { }` 和 `->(x) { }` 能看到周围的变量。用 `.call`、`.()` 或 `[]` 调用，或者作为 `&row` 传递。
 
 ### 赋值
 
 ```erb
-<% total = 0 %><% total = total + 2 %><%= total %>   <%# => 2 %>
+<% total = 0 %>
+<% @posts.each { |post| total += post.views } %>
+<% first, *rest = @posts.to_a %>
+<% @title ||= "Posts" %>
+<% options[:class] = "wide" %>
 ```
 
-只支持对单个普通局部变量的 `name = expr`——没有 `@ivar = ...`，没有 `arr[0] = ...`/`h[:k] = ...`，也没有 `a, b = ...`。`each` 中的块局部规则同样适用于嵌套在块中的 `if`/`unless` 内部的赋值。
+局部变量、实例变量以及 Array 或 Hash 的元素都可以使用 `=` 和所有 `op=`；`a, (b, *c) = list` 拆开一个列表。赋值也是值：`<% if (user = @post.author) %>`。
+
+### `rescue`
+
+`<%= @post.author.name rescue "unknown" %>` 捕获与值有关的错误：对 `nil` 调用方法、String 与数字比较、除以零，以及辅助方法抛出的错误。
+
+它不会捕获这里不存在的方法，也不会捕获带参数调用的不存在的辅助方法（`title.titleise rescue "-"`）：否则缺失的功能或拼写错误就会被后备值掩盖。这时的错误是 `Cybertrain::Template::UnknownCall`。
 
 ## 各类型的方法表
 
-`nil?`、`present?` 和 `blank?` 在按类型分派**之前**检查，所以它们对每个值都有效，包括模型和辅助方法返回的对象（除了 `nil`/`false`、为空或只含空白（包括 Unicode 的空白）的 `SafeString` 或 `String`，以及空的 `Array`/`Hash`/`Errors`/`Params` 之外，`blank?` 对任何值都为 `false`）。算术运算（`+ - * / %`）和比较运算（`== != < > <= >=`）只以**中缀运算符**的形式存在，从不作为 `.method` 调用——在这套语法中，运算符符号永远不能跟在 `.` 之后。
+除了[运算符](#operators)和[块](#blocks)一节中的方法，还可以在值上调用下列方法。每个值都有 `nil?`、`present?` 和 `blank?`；只含空白的文本算 blank，包括 Unicode 的空白。
 
 | 类型 | 方法 | 示例 |
 | --- | --- | --- |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?` | `raw('<b>').size` |
-| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s)` `end_with?(s)` | `title.strip.upcase` |
+| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`、`s[0]`、`s[0..3]`、`s[/re/]` | `title.strip.upcase` |
+| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?`，以及 String 中接受模式的方法，其结果不再是安全的 | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)`（由 Array 组成的 Array） `zip(other)`，以及[块](#blocks)中带块的方法 | `post.comments.any?` |
-| `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a`（`[key, value]` 对），以及 `h[key]` 和[块](#blocks)中带块的方法 | `flash.key?(:notice)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`、`a[0]`、`a[1..]`、`a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`，以及 Array 的方法 | `(1..5).to_a.join(" ")` |
+| `Regexp`、`MatchData` | `match?(s)` `match(s)` `source`；`m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
+| lambda 或 proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`，以及 `errors[:attr]` | `post.errors.full_messages.join(', ')` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`，以及 `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol` | `to_s` | `:draft.to_s` |
-| `true`/`false` | `to_s` | `published.to_s` |
-| `nil` | `to_s`（返回 `""`） | |
+| `Symbol`、`true`、`false`、`nil` | `to_s` | `:draft.to_s` |
 
-索引（`x[key]`）是一条独立的语法产生式（[表达式](#expressions)），而不是 `.[]` 调用：`Array`/`String` 接收整数索引，`Hash` 对 Symbol 按其文本匹配（`h[:k]` 和 `h["k"]` 是同一个条目），对其他键先按原样、再按其文本匹配（`counts[article.id]` 既能找到 `group(:article_id).count` 所用的键 `1`，也能找到键 `"1"`），`Errors` 按符号匹配，`Params` 按 `to_s` 匹配。
+调用未列出的方法是 `RuntimeError`（`"undefined method 'first' for Time"`），给已列出的方法传入它不接受的参数也是如此。
 
-除上面的 `to_s` 之外的输出（`<%= %>`/插值）：`Array` 输出为类似 inspect 的列表——`[1, "a", nil]` 渲染为文本 `[1, "a", nil]`（然后被转义，所以引号会变成 `&quot;`）；`Hash` 退回到 Ruby 自己的 `Hash#to_s`；`Cybertrain::Model` 输出为 `#<Post id: 7>`（从不输出其属性）；其他任何对象通过自己的 `to_s` 输出。在上述任何类型上调用未列出的方法都会引发 `RuntimeError`（`"undefined method 'first' for Time"`）。`Integer` 除以零或对零取模为 `"divided by 0"`；`Float` 除法则遵循 IEEE-754（`Infinity`/`NaN`，不报错）；`Float` 对零取模交给 `Float#%`（CRuby 上抛出 `ZeroDivisionError`）。
+用 `<%= %>` 输出时，Array 和 Hash 显示为 `inspect` 的形式，其中的引号会被转义；记录输出为 `#<Post id: 7>`，从不带属性；其他值输出其 `to_s`。
 
 ## 模板中的模型
 
@@ -428,7 +420,7 @@ end
 
 ```erb app/components/card_component.html.erb
 <%= tag.div(class: class_names("card", tone_class)) do %>
-  <h3><%= title %></h3><p><%= value_text %></p><%= content %>
+  <h3><%= @title %></h3><p><%= value_text %></p><%= content %>
 <% end %>
 ```
 
@@ -439,7 +431,7 @@ end
 <% end %>
 ```
 
-- 模板把组件的实例变量看作局部变量（`title`），按名称看到它不带参数的公开方法（`value_text`），以调用的形式看到它带参数的公开方法，参数像辅助方法一样被检查（`label_for(user, tone: "warm")`），以及 `content`，即 `do` 块输出的内容（没有块时为 `""`）。它在没有布局的情况下渲染，可以渲染局部模板和其他组件，并像局部模板一样计入 `max_render_depth`。它渲染的局部模板看不到组件的方法。组件模板中不带目录的局部模板名（`render "chip"`）在 `app/components/` 下查找（`app/components/_chip.html.erb`）；带目录的名字（`render "shared/note"`）照常在 `app/views/` 下查找。
+- 模板读取组件的实例变量（`@title`），按名称看到它不带参数的公开方法和 `attr_reader`（`value_text`；要写 `title`，需要有 `attr_reader :title`），以调用的形式看到它带参数的公开方法，参数像辅助方法一样被检查（`label_for(user, tone: "warm")`），以及 `content`，即 `do` 块输出的内容（没有块时为 `""`）。它在没有布局的情况下渲染，可以渲染局部模板和其他组件，并像局部模板一样计入 `max_render_depth`。它渲染的局部模板能看到组件的实例变量，但看不到组件的方法。框架辅助方法的名称优先：即使有 `attr_reader :tag`，`tag` 仍然是构建器，所以请读取 `@tag`。组件模板中不带目录的局部模板名（`render "chip"`）在 `app/components/` 下查找（`app/components/_chip.html.erb`）；带目录的名字（`render "shared/note"`）照常在 `app/views/` 下查找。
 - 组件用去掉 `_component` 的 snake_case 名称来指定，就像局部模板用路径来指定一样：`CardComponent` 为 `"card"`，`Admin::UserRowComponent`（`app/components/admin/user_row_component.rb`）为 `"admin/user_row"`。模板不能指名常量。
 - `spin run gen` 像处理辅助方法一样，通过词法扫描写出 `gen/components.rb`：类定义行、`@x =` 赋值、公开的 `def` 及其参数（像辅助方法一样读取；接受块、`*rest` 或 `...` 的会被拒绝），以及 `initialize` 的关键字。`initialize` 只接受关键字参数（其中最多三个可选），并且它的模板必须存在；缺少关键字或出现未知关键字在渲染时是 `ArgumentError`。未知的组件是 `Cybertrain::Component::Unknown`：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` 是保留名：同名的 `initialize` 关键字或 `@content` 实例变量会被块的输出覆盖，所以 `spin run gen` 会拒绝它，并指出文件和行号。`app/views/components/` 仍然是和其他目录一样的视图目录（属于 `ComponentsController`）；只有 `app/views/__components/` 是保留的，组件模板就存放在这个名称下。
 - `cybertrain generate component card title value:integer` 会写出这个类、它的模板，以及一个用 `render_inline` 渲染它、用 `assert_select` 检查它的测试（[测试流和组件](testing.md#testing-streams-and-components)）。
@@ -457,14 +449,14 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 
 ## 布局、`yield`、`content_for`、局部模板
 
-`Engine#render_with_layout(name, layout, env, helpers)` 把 `name` 渲染到 `env["__content"]`（一个 `SafeString`）中，然后用同一个 `env` 渲染 `layout`：
+先渲染页面，再渲染包在它外面的布局：
 
 ```erb
 <title><%= yield :title %></title>
 <%= yield %>
 ```
 
-`yield` 输出 `env["__content"]`；`yield :key` 输出 `env["__content_key"]`，未设置时什么都不输出。`yield` 在解释器中被直接特殊处理，不能作为辅助方法被覆盖。页面用 `content_for` 填充一个槽位，可以写在页面主体的任何位置（相对于 `yield` 的顺序无关紧要——页面会在布局之前完整渲染）：
+`yield` 输出页面；`yield :key` 输出 `content_for :key` 收集的内容，没有时什么都不输出。布局能读取实例变量（包括页面赋值的）和控制器 `render locals:` 的局部变量，但看不到页面赋值的局部变量：请用 `@heading` 或 `content_for` 传给它。页面用 `content_for` 填充一个槽位，可以写在页面主体的任何位置（相对于 `yield` 的顺序无关紧要——页面会在布局之前完整渲染）：
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -500,9 +492,12 @@ end
 ```
 
 - 不含 `/` 的名称在**当前模板自己的目录**中解析（通过渲染机制设置的一个 env 键 `__template_dir`）：在 `posts/show` 中 `render "form"` 会查找 `posts/_form.html.erb`。含有 `/` 的名称是显式路径；只有它的最后一段会加上 `_` 前缀（`"comments/comment"` → `comments/_comment.html.erb`）。
-- 局部模板得到的是**调用者整个环境的副本**（实例变量以及作用域中已有的任何局部变量），再加上传给 `render` 的显式局部变量——它并没有被隔离到只能访问传入的内容。严格局部变量只会根据声明的列表校验**显式传给那次 `render` 调用的名称**；它们并不阻止局部模板读取从调用者环境继承来的其他名称。
-- 只有 `content_for` 的键（`__content_*`）会从局部模板的作用域复制回调用者的作用域；它所赋值的普通局部变量不会泄漏回去。
-- 相对于 `<%# locals: %>` 声明缺少或多出的局部变量会引发 `RuntimeError`：`"missing local 'post' for posts/_form.html.erb"`、`"unknown local 'extra' for posts/_form.html.erb"`。
+- 局部变量也可以用 Hash 传入：`render "form", options`，或 `render "form", **options`。
+
+### 局部模板能看到什么
+
+- 实例变量、`params`、`flash`，以及传给它的局部变量。看不到调用者的局部变量：请传入 `post: post`。
+- 它带回给调用者的，是它赋值的实例变量和它的 `content_for`。它自己的局部变量随它结束。[组件](#components)除了 HTML 什么都不带回。
 
 ### 集合
 
@@ -525,10 +520,11 @@ end
 
 ## 错误
 
-有两个异常类，都位于 `ast.rb` 的 `Cybertrain::Template` 命名空间中（与 `::SyntaxError`/`::RuntimeError` 不同）：
+这些异常类位于 `ast.rb` 的 `Cybertrain::Template` 命名空间中（与 `::SyntaxError`/`::RuntimeError` 不同）：
 
-- **`SyntaxError`**——在分词/解析期间、任何解释执行之前抛出。形式：`"<template>:<line>: <what>"`，例如 `"posts/show:2: 'if' without 'end'"`、`"posts/show:1: unterminated <% tag"`、`"posts/show:1: unexpected ')' in 'foo(1))'"`。当页面或布局文件解析失败时，由 `Engine#template`（因而也由 `#render`/`#render_with_layout`）直接抛出——从不被解释器捕获或重新包装。
+- **`SyntaxError`**——在解析模板时、模板的任何部分执行之前抛出。形式：`"<template>:<line>: <what>"`，例如 `"posts/show:2: 'if' without 'end'"`、`"posts/show:1: unterminated <% tag"`、`"posts/show:1: constants are not supported: 'Time'"`。当页面或布局文件解析失败时，由 `Engine#template`（因而也由 `#render`/`#render_with_layout`）直接抛出——从不被解释器捕获或重新包装。
 - **`RuntimeError`**——在求值期间抛出，消息形式相同，但 `<template>` 是*当前正在渲染*的那个模板（`Interpreter#render` 会切换 `@name`）——局部模板自己的错误保留局部模板的名称和行号，而不是调用者的：`"posts/_row:1: undefined method 'bogus' for String"`。
+- **`UnknownCall`**——针对这里不存在的方法或辅助方法，或者方法不接受的参数的 `RuntimeError`。模板中的 `rescue` 会放过它（[`rescue`](#rescue)）。
 
 来自辅助方法或 `FormBuilder`/自定义对象方法调用的任何普通 `StandardError`（单纯的 `raise "text"`、`ArgumentError`、`KeyError`，甚至来自嵌套 `render` 的 `Cybertrain::Template::RuntimeError`）都会被捕获并“重新定位”：改写为 `"<current template>:<current line>: <original message>"`，除非它恰好已经是上一次重新定位的消息（嵌套的 `render` 已经标上了它自己更具体的位置），这种情况下它原样通过。由辅助方法抛出的 `Cybertrain::Template::SyntaxError`（在渲染中途解析失败的局部模板）从不被重新包装——它保留自己的 `"<partial>:<line>: ..."` 消息和类，所以损坏的局部模板总是被报告为关于它自身的 `SyntaxError`，而不是关于渲染它的那个模板的 `RuntimeError`。
 
@@ -540,22 +536,19 @@ end
 
 | Rails ERB | Cybertrain |
 | --- | --- |
-| 编译为 Ruby 方法；任何 Ruby、任何对象、任何方法都可以 | 按固定的、按类型划分的分派表解释执行；只能调用[各类型的方法表](#per-type-method-table)列出的内容 |
-| `ActiveSupport::SafeBuffer` 是 `String` 的子类 | `SafeString` 是一个独立的包装类——在它上面只能调用 `to_s`/`html_safe?`/`size`/`length`/`empty?` |
-| 块：`each`、`{ }`、`map`、任何 Enumerable 方法 | 在一组固定的 Array/Hash 方法上使用 `{ }` 和 `do...end`（没有 `each_with_object`、`inject`），`each`/`each_with_index`/`each_slice` 循环，辅助方法调用和 `tag` |
-| `xs.each { }`——零个块参数没有问题 | `each`/`each_with_index` 要求声明 1 个或 2 个块参数 |
+| 编译为 Ruby 方法；任意对象的任意方法都能用 | 解释执行：值拥有[各类型的方法表](#per-type-method-table)中的方法 |
+| 常量、heredoc、`$1`、`begin ... rescue ... end`、`def` | 都没有（[模板中不能写的内容](#what-a-template-cannot-say)） |
+| 块或 lambda 可以有关键字参数和 `&block` | 只有位置参数 |
+| 执行 `b = a; a << "x"` 后，两个 String 都变了 | `b` 保留原来的文本 |
+| `x.typo rescue "-"` 输出 `-` | 仍然是错误：`rescue` 不会捕获解释器没有的方法（[`rescue`](#rescue)） |
+| lambda 可以调用自身成千上万次 | 一次 lambda 调用的外面最多有 24 层块和 lambda |
+| `ActiveSupport::SafeBuffer` 是 `String` 的子类 | `SafeString` 是一个独立的类，只有 String 的少数方法 |
 | `link_to text, path, method: :delete`（由 JS 驱动） | `link_to` 上没有 `method:`——要发出真正的非 GET 表单请使用 `button_to` |
-| 严格局部变量接受 `name: default_expr`（Rails 7.1） | 只能写不带修饰的 `name:`（必需）；带默认值的条目是 `SyntaxError` |
-| 未定义的实例变量/局部变量通过 Ruby / 视图上下文的方法解析 | `@x` 是简单的、从不失败的 env 查找；未定义的裸局部变量是一次显式的、封闭的辅助方法调用尝试（找不到时为 `"undefined helper"`） |
-| 使用 `===` 的 `case/when`（范围、类、正则表达式） | 只使用 `==` 的 `case/when`（数字按值比较） |
-| `and`/`or`/`not`、范围、正则表达式、多重赋值都可以使用 | 这些都不存在；出现在表达式开头的保留字会以专门的 “not supported in templates” 消息失败（`<%= not x %>`），出现在表达式之后的则以解析器的 `unexpected 'and' in 'a and b'` 失败 |
-| 数字字面量：十六进制、八进制、二进制、指数、有理数 | 只有十进制整数/浮点数，可以用 `_` 作分隔符 |
-| `:"quoted symbol"`、`:+` 运算符符号 | 符号只能由标识符字符组成 |
-| `foo (x)`、`foo [x]`（允许空格，有时会给出警告） | 两者都是硬性的 `SyntaxError`——调用的 `(` 或索引的 `[` 之前不能有空格 |
-| 嵌套的无括号调用由 Ruby 自己的解析器解析 | 只有表达式中最外层的调用可以使用无括号参数 |
+| 未定义的名称会到视图上下文中查找 | 是错误（`"undefined helper 'x'"`），除非它是局部变量或已列出的[辅助方法](#helpers-and-the-form-builder) |
+| `when String` | `when` 接受值、范围和正则表达式；类是常量 |
 | 未声明/拼错的属性必定会抛出 `NoMethodError` | 生成的模型会抛出 `"undefined method 'x' for Post"`（`Template::RuntimeError`），而存在但为 `nil` 的属性渲染为空；没有覆盖 `attribute_or_method?` 的手写模型会把未知名称渲染为空 |
 | `1 / 0` 抛出 `ZeroDivisionError`；`1.0 / 0` 为 `Infinity` | 相同，只是 `Integer` 除以零或对零取模会抛出 `Template::RuntimeError`（`"divided by 0"`）；`Float` 除法遵循 IEEE-754（`Infinity`/`NaN`），不报错；`Float` 对零取模交给 `Float#%`（CRuby 上抛出 `ZeroDivisionError`） |
 | `distance_of_time_in_words`/复数化支持 i18n 语言区域 | `time_ago_in_words`、`distance_of_time_in_words`、数字辅助方法和 `time_tag` 读取语言区域的词典；`pluralize` 只做英语的词形变化（[国际化](i18n.md#helpers-that-follow-the-locale)） |
 | `app/helpers` 中的每个模块都会被混入；签名任意；辅助方法可以覆盖框架的辅助方法 | 模块在构建时被扫描为生成的 `case`：只能用具名参数，最多三个可选参数，不能使用框架辅助方法的名称，也不能以 `_path`/`_url` 结尾（[应用的辅助方法](#application-helpers)） |
 | ViewComponent：`render CardComponent.new(title: "x")`、`with_collection`、插槽 | 按名称 `render component: "card", title: "x"`，`content` 来自块，以唯一必需关键字命名的组件可用 `collection:`；没有插槽（[组件](#components)、[集合](#collections)） |
-| 后面的 `layout` 行替换前面的 | 第一个适用的 `layout` 声明胜出（[按控制器的布局](#per-controller-layouts)） |
+| `capture`、`provide`、用 `content_for(:key)` 读取、`render object:`、集合中的 `post_iteration` | 都没有；`render partial:` 会忽略 `layout:`，且不报错 |

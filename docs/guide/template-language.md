@@ -1,15 +1,34 @@
 ---
-description: "CyberTrain's ERB-style views are not Ruby: they are parsed and interpreted at run time. The helpers, components, form builder and what a template may call."
+description: "What a CyberTrain view may say: Rails' ERB tags and Ruby's grammar, interpreted at run time, with the methods, helpers, components and form builder that a template can call."
 ---
 # Cybertrain Template Language Reference
 
-Cybertrain views (`app/views/**/*.html.erb`) look like Rails ERB but are not Ruby: they are parsed at run time (from `app/views/` on disk in development and test; in a production binary from the string table `cybertrain build` embeds via `gen/views.rb`), tokenized and parsed into an AST, compiled once into a flat node tree, and walked by a tree-walking interpreter.
-
-This document describes exactly what that pipeline accepts and executes. Where it disagrees with `docs/design.md` (D9, the template decision) or with what a Rails developer would expect, the code wins, and this document says so (search for "**As built**").
+Cybertrain views (`app/views/**/*.html.erb`) are written as Rails views are: the tags, nearly all of Ruby's grammar, and partials, locals and Hashes that behave as in Rails 8.1. They are not compiled Ruby but interpreted, so what a template may call is a list, and this page is that list, with what is missing.
 
 ## What is, and is not, Ruby here
 
-Templates are **not** Ruby. Spinel (the Matz-Ruby AOT compiler cybertrain targets) has no `eval`, so "interpret the view's own Ruby at request time" was never on the table (D9 in `docs/design.md`); what runs instead is a small, closed grammar that only wears ERB/Ruby-looking syntax. There is no arbitrary Ruby inside a tag — only what `ExprParser` (`parser.rb`) recognizes as a statement or expression. There is no `eval`, `send`, `instance_eval`, method/class/module definitions, `require`, exceptions (`begin/rescue`), ranges, regexes, or multiple assignment. Blocks exist only where this document lists them: `each`/`each_with_index`/`each_slice` loops, a fixed set of Array and Hash methods (`map`, `select`, `sum`, `group_by` ... — see [Blocks](#blocks)), helper calls (`form_with(...) do |f| ... end`) and the `tag` builder. Every method call (`recv.name`) is resolved by hand-written `case` dispatch tables in `interpreter.rb`, keyed on the receiver's runtime Ruby class; a name missing from that type's table fails with a `RuntimeError` — there is no `method_missing`, no reflection, and (per `Interpreter#call_method`) Spinel's lack of `send` is exactly why this is a `case`, not a metaprogrammed lookup. A template can only do what this document describes.
+Spinel, the compiler, has no `eval`, so a template is parsed and then run by an interpreter (D9 in `docs/design.md`), in development and in production alike. Its grammar is Ruby's, and its methods are not: each type has a fixed table of them ([Per-type method table](#per-type-method-table)), and there is no `send` and no `method_missing`. A method outside the table is an error that names it; nothing is skipped silently.
+
+### What a template cannot say
+
+Each of these is a `SyntaxError` with the line, found by [`cybertrain check`](check.md) and when the binary starts:
+
+| Not in a template | Write instead |
+| --- | --- |
+| constants: `Time.now`, `Post::STATES`, `when String` | a value from the controller, or a [helper](#application-helpers) |
+| `begin ... rescue ... end`, `ensure` | `value rescue other` ([`rescue`](#rescue)), or a helper |
+| `def`, `class`, `module`, `return`, `self` | a helper; `next if x` leaves a block |
+| heredocs | a String over several lines |
+| `$1`, `$~` and other globals | `m = text.match(/(\d+)/)`, then `m[1]` |
+| keyword parameters and a `&block` parameter of a block or a lambda | positional parameters |
+| `record.title = "x"` | a local, or the controller |
+| `case ... in` patterns, `3r`, `2i` | `when`, a Float |
+
+Three more differ when the template runs:
+
+- **A String is not shared.** After `b = a; a << "x"`, `b` keeps the old text, where Ruby changes both. `<<` on a String needs a local or an instance variable on its left. Arrays and Hashes are shared, as in Ruby.
+- **`rescue` does not catch a method that the interpreter does not have** ([`rescue`](#rescue)).
+- **At most 24 levels** of blocks and lambdas around a lambda's call, so a lambda that calls itself goes no deeper.
 
 <details><summary>Where this lives in the source — the files of the template pipeline</summary>
 
@@ -17,11 +36,13 @@ The pipeline lives in `cybertrain/template/`:
 
 | File | Role |
 | --- | --- |
-| `lexer.rb` | Splits source into `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` tags vs. plain text |
-| `parser.rb` | `TreeBuilder` nests tags into an AST; `ExprParser` parses the expression grammar inside one tag |
+| `lexer.rb` | Splits source into `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` tags and text, and trims blanks as Rails does |
+| `parser.rb`, `expr_parser.rb`, `expr_lexer.rb`, `expr_literals.rb`, `statements.rb`, `control_flow.rb` | Read all tags of a template as one Ruby program, into an AST |
+| `local_names.rb` | The locals the parser has seen assigned |
 | `ast.rb` | The AST node classes the parser produces |
 | `inode.rb` | `Compile` flattens the AST into monomorphic `INode`s (an integer "kind" plus typed slots) for fast interpretation |
-| `interpreter.rb` | Walks `INode`s against an `env` (`Hash<String, value>`); owns every per-type "what methods exist" table |
+| `interpreter.rb` | Walks the `INode`s; owns the "what methods exist" table of each type |
+| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb` | The interpreter's rarer operators, its statements, its lambdas, and the methods of Ranges and regular expressions |
 | `helpers.rb` | `link_to`, `form_with`, `render`, `pluralize`, ... — everything a template calls without a receiver |
 | `form_builder.rb` | The `f` yielded by `form_with(...) do \|f\| ... end` |
 | `engine.rb` | Loads `.html.erb` sources — from disk under a root, or from the embedded `gen/views.rb` table (`Engine.embedded`) — parses (and optionally caches) them, renders with a layout |
@@ -35,212 +56,183 @@ The pipeline lives in `cybertrain/template/`:
 
 | Tag | Meaning |
 | --- | --- |
-| `<% code %>` | Executes a statement; produces no output |
-| `<%= expr %>` | Evaluates `expr` and prints it, HTML-escaped |
-| `<%== expr %>` | Evaluates `expr` and prints it **without** escaping |
-| `<%# comment %>` | Ignored (except the line-1 `locals:` form below) |
+| `<% code %>` | Runs statements; prints nothing itself |
+| `<%= expr %>` | Prints the value, HTML-escaped |
+| `<%== expr %>` | Prints the value **without** escaping |
+| `<%# comment %>` | Ignored, but for the [`locals:` comment](#the-strict-locals-comment) |
 
-Whitespace control (`Lexer.tokenize`):
+Blanks and line ends are Rails':
 
-- A `<% %>`/`<%# %>` tag that is the **only** thing on its line (nothing but spaces/tabs on either side up to the newlines) silently swallows its own indentation and trailing newline, like Rails' ERB trim mode. `<%= %>`/`<%== %>` are **never** auto-trimmed this way, even alone on a line.
-- `<%-` explicitly strips leading spaces/tabs before the tag, and `-%>` strips the one newline right after it — for any tag kind. Both are no-ops when something other than whitespace occupies that side of the line.
-- `<%%` in text is a literal `<%`; `%%>` inside a tag is a literal `%>` that does not close the tag.
-- `<% # a Ruby-style comment %>` (a code tag whose content starts with `#`) is ignored like `<%# %>`. A comment **after** real code in the same tag is not supported — `<% x = 1 # note %>` is a `SyntaxError`.
-- Unterminated tags raise at lex time: `"posts/show:2: unterminated <% tag"`.
+- A `<% %>` or `<%# %>` tag alone on its line takes the whole line with it, so control flow leaves no blank lines in the HTML.
+- `<%= x -%>` drops the line end behind it. On the other tags `-%>` and `<%-` change nothing.
+- `<%%` in the text is a literal `<%`, up to the next `%>`; `%%>` inside a tag is a literal `%>` that does not close it.
+- A comment may end a tag (`<% x = 1 # note %>`).
+
+A tag holds as many statements as you like, on lines or behind `;`, and a statement may begin in one tag and end in a later one.
 
 ### The strict-locals comment
 
-A comment tag whose content starts with `locals:` **and sits on line 1** declares the only locals a template (almost always a partial) accepts:
+A comment that starts with `locals:` declares the locals a template takes, almost always a partial:
 
 ```erb
-<%# locals: (post:, comment:) %>
-<%= post.title %>
+<%# locals: (post:, size: 1, label: "No. #{size}", **options) %>
+<%= tag.h2 post.title, **options %>
 ```
 
-- `<%# locals: () %>` (empty list) means "this partial takes no locals."
-- Each entry must be a bare, lowercase `name:` (`Lexer.identifier?` accepts only `[a-z_][a-z0-9_]*`). **As built:** unlike Rails 7.1, entries cannot carry a default value — `<%# locals: (post:, comment: nil) %>`, the exact form Rails 7.1 supports, is a `SyntaxError`: `"t:1: bad strict locals entry 'comment: nil' (expected name:)"`, because `comment: nil` does not end in `:`. Every declared local is effectively required. A malformed spec (missing parens) raises `"t:1: bad strict locals comment (expected locals: (name:, ...))"`.
-- **Without** this comment, a template declares no local list: `render` passes through whatever locals it is given, unchecked, and the template may also read anything already present in the caller's environment (see [Layouts, `yield`, `content_for`, partials](#layouts-yield-content_for-partials)).
-- If anything precedes the comment on an earlier line (even one blank line), it is just an ordinary, inert comment, not a locals declaration.
+- A name without a default is required, a default may use the names before it, and `**options` takes the rest as a Hash with Symbol keys. `<%# locals: () %>` means that the partial takes none.
+- A missing or an unknown local is an error: `"missing local 'post' for posts/_form.html.erb"`, `"unknown local 'extra' for posts/_form.html.erb"`.
+- As in Rails, the comment may stand anywhere in the file, on one line, with a space after `<%#`. `<%#locals: ... %>`, and a comment over several lines, are plain comments.
+- Without it a partial takes whatever it is given; `local_assigns` is the Hash of that (`local_assigns[:size]`, `local_assigns.key?(:size)`, `local_assigns.fetch(:size, 1)`).
 
 ## Expressions
 
 ### Literals
 
-| Literal | Syntax | Notes |
-| --- | --- | --- |
-| Integer | `1`, `1_000` | underscores allowed; no hex/octal/binary/exponent |
-| Float | `2.5`, `12_3.4_5` | a digit is required on both sides of `.`; no exponent form |
-| String | `"..."`, `'...'` | double quotes interpolate and support escapes; single quotes only understand `\'` and `\\` |
-| Symbol | `:title` | identifier characters only — no `:"quoted"`, no `:+`-style operator symbols |
-| `nil` / `true` / `false` | | |
-| Array | `[1, "a", :b]`, `[]` | elements are full expressions |
-| Hash | `{ a: 1, b: "x" }`, `{ "data-id": 1 }`, `{ "data-id" => 1, :b => 2 }`, `{}` | keys as keyword arguments take them too (`class_names("item", "item--unread" => @unread)`); every key is a String, so `:b` and `"b"` are one key; a quoted key takes no interpolation |
+Numbers, Strings, Symbols, Arrays, Hashes, Ranges and regular expressions are written as in Ruby: `1_000`, `0xff`, `1e3`, `"a #{b}"`, `%w[a b]`, `%i[a b]`, `:"a b"`, `[*list, 4]`, `{ id:, "data-x" => 1, **rest }`, `1..5`, `/ab+/i`.
 
-Double-quoted strings interpolate `#{...}` (any full expression, nestable) and support `\n \t \r \0 \e \s`, `\"`, `\\`; any other escaped character passes through unchanged. A string with no `#{}` compiles to a plain literal; one with interpolation compiles to a sequence of literal pieces and expressions.
+A Hash has the keys that are written, as in Ruby. `{ size: 1 }` has the Symbol `:size` and `{ "size" => 1 }` the text, and one does not find the other:
+
+```erb
+<% h = { size: 1 } %>
+<%= h[:size] %>         <%# 1 %>
+<%= h["size"] %>        <%# nothing: there is no such key %>
+<%= counts[post.id] %>  <%# the key 7 of Comment.group(:post_id).count %>
+```
+
+`params` and `flash` are read by Symbol and by text alike.
 
 ### Variables
 
-- **`@ivar`** reads `env["ivar"]` directly — the `@` is only surface syntax; per D9, "post is both `@post` and the local `post`" in one environment Hash. A missing ivar is simply `nil`: `[<%= @missing %>]` renders `[]`, never an error.
-- A **bare local name** (`post`, `title`) also reads `env["name"]`, but if the key does not exist **at all**, the interpreter treats it as a zero-argument helper call instead. If the key exists (even bound to `nil`, as with `render "row", post: nil`), its value is returned with no helper fallback. This is why `<%= csrf_meta_tags %>` and `<%= flash %>` work with no parentheses, and why `<%= nope %>` fails with `"undefined helper 'nope'"` rather than a "no such local" error.
-- Locals come from `each`/`each_with_index` block params, `form_with`'s block param, a partial's strict locals, and `<% name = expr %>`.
+- **`@title` and `title` are two variables.** `@title` is the instance variable that the action set, and `nil` when nothing did. `title` is a local, or a call of the helper `title`.
+- A bare name that is neither is an error, with a hint when there is an instance variable of that name: `"undefined helper 'title' (did you mean @title?)"`.
+- Locals come from assignments, block parameters, `render "form", post: @post` and a controller's `render locals:`. Which template sees which is under [What a partial sees](#what-a-partial-sees).
 
 ### Method calls
 
 ```erb
-recv.method
-recv.method(arg1, key: value)
-recv&.method             # nil-safe: short-circuits to nil, args not evaluated, if recv is nil
-method(arg1, key: value) # a helper call: no receiver
-method arg1, key: value  # same call, no parentheses ("command" syntax)
+post.title
+post.comments.first(3)
+post.author&.name               <%# nil when there is no author %>
+link_to "Show", post_path(post), class: "button"
+link_to("Show", post, **options)
+names.map(&:upcase)
 ```
 
-- A parenthesis-free ("command") argument list is only opened for the **outermost** call in an expression: `link_to "Show", post_path(post)` works, but `link_to "Show", post_path post` is a `SyntaxError` — inner calls need their own parens.
-- No space is allowed between a call target and its opening `(`: `link_to("x")` and `link_to "x"` both work; `link_to ("x")` is a `SyntaxError`.
-- `yield` and `yield :key` are always parsed as calls (see [Layouts, `yield`, `content_for`, partials](#layouts-yield-content_for-partials)).
-- A bare capitalized word is rejected outright — `"constants are not supported: 'Time'"` — templates cannot reach Ruby constants.
-- These words are reserved and rejected with a dedicated message (`"'x' is not supported in templates"`) wherever an expression is expected: `and or not do end if unless elsif else then while until def class module begin rescue return`. `case` and `when` are statements of their own ([`case`](#case)); inside an expression (`<%= case x %>`) they are rejected the same way.
+Blanks and parentheses are read as Ruby reads them, which shows in two places. `items.size -1` calls `size` with `-1` and is an error: write `items.size - 1`. And `show (1), 2` or `list [0]` mean what they mean in Ruby, by whether the name is a local.
 
-### Operators, precedence (low to high)
+A helper takes its options as keywords or as `**options`. Not every helper reads a Hash in braces yet, so write no `{ }` around them.
 
-```
-?:            ternary, right-associative on both branches
-||
-&&
-==  !=
-<  >  <=  >=
-+  -
-*  /  %
-!  -            (unary, prefix)
-.  &.  []       (method call / safe-nav / indexing, left-to-right chaining)
-```
+A Hash whose keys are text, such as what the client sent, cannot set an option that changes what a helper does: `render(**hash)` with the key `"partial"` is an error, and `"host"` in a path helper is a query parameter.
 
-`&&`/`||` return the operand, not a coerced boolean (`nothing || title` evaluates to `title`, not `true`). Conditions test **truthiness**: only `nil` and `false` are falsy, as in Ruby — `0`, `""`, and empty arrays/hashes are truthy (`<% if 0 %>yes<% end %>` prints `yes`).
+### Operators
 
-Indexing is `target[index]` with **no space** before `[` (`items [0]` is a syntax error, `items[0]` is not), and chains like any postfix: `h["k"].first`, `params[:id]`.
+All of Ruby's, with Ruby's precedence: arithmetic and `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?`.
+
+- Arithmetic takes Integers and Floats. `+` also joins Strings and Arrays, `-`, `&` and `|` take Arrays, `*` repeats a String or an Array, and `"%d of %d" % [1, 2]` formats.
+- An Integer to a negative power is an error, since there are no Rationals; an Integer divided by 0 is the error `"divided by 0"`.
+- `==` of two saved records compares model and `id`. A `SafeString` equals a String of the same text.
 
 ## Statements
 
-A `<% %>` tag holds exactly one statement: an assignment, or an expression evaluated for its side effect (value discarded). `<%= %>`/`<%== %>` only ever hold an expression — `<%= x = 1 %>` is a `SyntaxError`.
-
-### Conditionals
+### Conditionals and `case`
 
 ```erb
-<% if cond %>...<% elsif other %>...<% else %>...<% end %>
-<% unless cond %>...<% else %>...<% end %>
-```
+<% if @posts.empty? %>None<% elsif @posts.size > 9 %>Many<% else %>Some<% end %>
+<%= link_to "Edit", edit_post_path(@post) if admin? %>
 
-`unless`/`else`/`elsif` follow Ruby's rules; `elsif` after `else`, a stray `else`/`elsif`/`end`, or a block never closed by `end` are all `SyntaxError`s naming the opening line.
-
-### `case`
-
-```erb
-<% case @article.status %>
-  <% when :draft, :review %>
-  <span class="badge">unpublished</span>
-  <% when :published %>
-  <span class="badge">live</span>
-  <% else %>
-  <span class="badge">?</span>
+<% case @post.status %>
+<% when "draft", "review" %>unpublished
+<% when /\Apub/ %>live
+<% else %>?
 <% end %>
 ```
 
-- The subject is evaluated once; each `when`'s values (one or more, separated by commas) are compared in order with the template's `==`, and the first branch with an equal value runs. Numbers compare by value (`1` matches `1.0`); Strings and Symbols by value and type (`"a"` does not match `:a`); records as `==` does (by model name and `id`, saved records only); Arrays and Hashes as `==` does (by value, element by element); a `SafeString` and a `String` with the same text are equal. There is no `===`: no ranges, classes or regexes after `when`.
-- `else` runs when no value matched; with no `else` and no match nothing is printed.
-- Only blank text (indentation, newlines) may stand between `case` and its first `when`; it is dropped. Anything else there is a `SyntaxError` (`"text between 'case' and its first 'when'"`).
-- `when` outside a `case` (`"'when' without 'case'"`), a `case` with no subject or no `when`, a `when` with no value or after `else`, and a `case` never closed by `end` are `SyntaxError`s naming the line. `then` stays reserved: `<% when :a then x %>` is a `SyntaxError`.
-- A local first assigned inside a branch follows the block-local rule of the block it sits in, as with `if`.
+`if`, `unless` and `case` are values too: `<% css = if @on then "on" else "off" end %>`. `when` compares as Ruby's `===` does with a value, a Range or a regular expression; a class is a constant, which a template cannot name. A `case` without a subject takes conditions.
 
 ### Loops
 
 ```erb
-<% @posts.each do |post| %>...<% end %>
-<% @counts.each do |name, n| %>...<% end %>          <%# Hash: name=key, n=value %>
-<% items.each_with_index do |item, i| %>...<% end %>
+<% @posts.each_with_index do |post, i| %>
+  <% next if post.hidden? %>
+  <%= i + 1 %>. <%= post.title %>
+  <% break if i == 9 %>
+<% end %>
 ```
 
-- `each`/`each_with_index` are recognized only as a suffix on the block head (`x.each do |...|`); the collection may be any expression, a block-taking call included (`<% items.group_by { |i| i.kind }.each do |kind, list| %>`). **As built**, both require declaring one or two block parameters — `xs.each do end` is a `SyntaxError` ("takes one or two block parameters"), where plain Ruby allows zero.
-- `<% x.each_slice(n) do |slice| %>...<% end %>` iterates over the slices of `n` items (the last may be shorter), and also needs one or two parameters; with two a slice is taken apart (`do |a, b|`), the second `nil` when the slice is short.
-- Array + one param: the item. Array + two params: an `Array` item is destructured (`a, b = item[0], item[1]`); otherwise the second is `nil`.
-- `each_with_index` on an Array: `item, i`. On a Hash: the first param is a `[key, value]` pair, the second the index.
-- `each` on a Hash with two params: `key, value` directly; with one param: a `[key, value]` pair.
-- Iterating `nil`, a `Time`, or any scalar is a `RuntimeError` (`"undefined method 'each' for Time"`) — never a silent no-op.
-- A block parameter shadows a same-named outer local only for the loop and is removed after (`refute env.key?("item")` once the loop ends). A variable that existed before the block is the *same* variable inside it (visible after the loop too); one **first assigned inside** the block is block-local — `nil` at the start of every iteration, gone afterward.
-
-### Block calls (helpers)
-
-`do ... end` is also how a receiverless helper call takes a block (for a call with a receiver, see [Blocks](#blocks)):
-
-```erb
-<%= form_with(model: @post) do |f| %>...<% end %>   <%# printed: form_with returns the <form> HTML %>
-<% content_for :title do %>Hi<% end %>              <%# not printed: content_for returns "" %>
-```
-
-Whether the block's result is printed follows the tag: `<%= helper do |x| %>` prints it, `<% helper do |x| %>` discards it. Exactly one block parameter is ever bound; a helper block never gets an index or a second value.
+`each` and its kin, `3.times`, `1.upto(5)`, `for x in list`, `while`, `until` and `loop do` print their body at each turn, with `next` and `break`, which may carry a value. `next` and `break` stand as statements of their own: write `<% next if x %>`, not `y = x || next`.
 
 ### Blocks
 
-A call with a receiver may take a block, `{ |x| expr }` or `do |x| ... end`, with zero, one or two parameters. Which methods accept one is fixed per type; a block anywhere else is a `SyntaxError` raised when the call runs (`"String#upcase takes no block"`), and a method the type does not have is the ordinary `"undefined method 'x' for Array"`, with or without a block.
+A block is `{ |x| ... }` or `do |x| ... end`, in one tag or over several, with Ruby's positional parameters: `|a, b = 1, *rest|`, `|(key, value), i|`, `it`, `_1`. `&:name`, `&method(:helper)` and `&block` pass one on.
 
-| Receiver | Methods taking a block | The block's value is used as |
-| --- | --- | --- |
-| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the mapped value, the test, the summand, the sort key, the group key |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the same, the block seeing `\|key, value\|` (one parameter gets the `[key, value]` pair); `select`/`filter`/`reject` answer a Hash, the others what the Array method answers over the pairs |
-| the `tag` builder | every element (`tag.div do ... end`) | its **output** is the element's content ([The tag builder](#the-tag-builder)) |
+| Called on | Methods that take a block |
+| --- | --- |
+| Array, Range | `each` `each_with_index` `each_with_object` `each_slice` `each_cons` `reverse_each` `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` `index_by` `to_h` |
+| Hash | the same, over its pairs; `each_pair` `each_key` `each_value`; `fetch(key) { }` |
+| Integer | `times` `upto` `downto` `step` |
+| String | `sub` `gsub` |
+| a helper | `form_with`, `content_for`, `content_tag`, `tag.div` and others, and [your own](#application-helpers) |
+
+- `with_index` follows `each`, `map` and the others: `<% posts.each.with_index(1) do |post, n| %>`.
+- `select` and `reject` of a Hash answer a Hash. `group_by` has the block's values as its keys, a Symbol or a number as it is.
+- `sum` adds numbers; for Strings use `join`.
+- `inject`, `reduce`, `flat_map`, `filter_map`, `partition` and `sort { }` are not there. Use `each_with_object`, `sum`, `map` and `sort_by`, or compute the value in a helper.
+- A variable first assigned in a block ends with the block; one from outside is the same variable inside, as in Ruby.
+
+### Lambdas
 
 ```erb
-<%= @items.map { |i| i.name }.join(", ") %>
-<%= @line_items.sum { |li| li.price } %>
-<% @items.group_by { |i| i.kind }.each do |kind, list| %>
-  <h2><%= kind %></h2> <%= list.size %>
+<% row = ->(name, value = "-") do %>
+  <tr><th><%= name %></th><td><%= value %></td></tr>
 <% end %>
-<% total = @line_items.sum do |li| %>
-  <% li.price * li.quantity %>
-<% end %>
+<% row.call("Author", @post.author) %>
+<% row.("Views") %>
 ```
 
-- **Value, not output.** For the Array and Hash methods the block's *value* counts: a `{ }` block's expression, or a `do` block's last statement, which must be an expression statement (`<% x * 2 %>`); `"map's block must end in a value"` otherwise (an assignment, or text). What the earlier statements of a `do` block print is discarded. A `do` block on such a method sits on its own tag, assigned (`<% total = items.sum do |li| %>`) or printed (`<%= items.map do |x| %>`).
-- **No mutation.** Templates have no way to change an accumulator, so `each_with_object` and `inject` are not in the table (`"undefined method 'each_with_object' for Array"`): use `map`, `select`, `sum` or `group_by`.
-- Two parameters take an Array item apart, as `each` does (`pairs.map { |a, b| a }`).
-- `sum` of an empty Array is `0`; Integers sum to an Integer, a Float anywhere makes it a Float (added with the same compensation as Ruby's, so `[0.1, 0.2, 0.3].sum` is `0.6`); Strings are refused (`"sum: use join for Strings"`), as is anything that is not a number.
-- `sort_by`, `min_by`, `max_by` (and blockless `sort`, `min`, `max`) compare as `<` does (numbers, Strings, Times; `"comparison of String with Integer failed"` otherwise). `sort_by` is stable: equal keys keep their order. `min_by`/`max_by` of an empty Array are `nil`.
-- `group_by` answers a Hash from each key **as a String** (`:fruit` and `"fruit"` are one group) to the items with that key, in first-seen order.
-- `each`, `each_with_index` and `each_slice` take their block in a `<% %>` tag ([Loops](#loops)); `items.each { |x| x }` is a `SyntaxError`.
-- A block on a `FormBuilder` or `Page` method is refused the same way (`"FormBuilder#label takes no block"`), and the blockless Array methods take no arguments (`nums.sum(10)` is `"wrong number of arguments for 'sum'"`).
-- If a block raises, its parameters and locals are restored before the error leaves the call.
-- A `{ }` block needs a receiver: `shout { |x| x }` is a `SyntaxError` (helper calls take `do ... end`).
-- Block parameters shadow outer names during the call and are restored after it; a local first assigned in a `do` block is block-local, as in `each`.
+`lambda { }`, `proc { }` and `->(x) { }` see the variables around them. Call one with `.call`, `.()` or `[]`, or pass it as `&row`.
 
 ### Assignment
 
 ```erb
-<% total = 0 %><% total = total + 2 %><%= total %>   <%# => 2 %>
+<% total = 0 %>
+<% @posts.each { |post| total += post.views } %>
+<% first, *rest = @posts.to_a %>
+<% @title ||= "Posts" %>
+<% options[:class] = "wide" %>
 ```
 
-Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`h[:k] = ...`, no `a, b = ...`. The same block-local rule from `each` applies to assignments inside `if`/`unless` nested in a block.
+Locals, instance variables and items of an Array or a Hash take `=` and every `op=`; `a, (b, *c) = list` takes a list apart. An assignment is also a value: `<% if (user = @post.author) %>`.
+
+### `rescue`
+
+`<%= @post.author.name rescue "unknown" %>` catches what goes wrong with a value: a method called on `nil`, a comparison of a String with a number, a division by zero, an error that a helper raises.
+
+It does not catch a method, or a helper called with arguments, that does not exist here (`title.titleise rescue "-"`): that would hide a gap or a typo behind the fallback. The error is `Cybertrain::Template::UnknownCall`.
 
 ## Per-type method table
 
-`nil?`, `present?`, and `blank?` are checked **before** per-type dispatch, so they work on every value, including models and helper-returned objects (`blank?` is `false` for anything but `nil`/`false`, a `SafeString` or `String` that is empty or only white space, Unicode's included, and an empty `Array`/`Hash`/`Errors`/`Params`). Arithmetic (`+ - * / %`) and comparison (`== != < > <= >=`) exist only as **infix operators**, never `.method` calls — an operator glyph can never follow a `.` in this grammar.
+These methods can be called on a value, beside the [operators](#operators) and the methods of [Blocks](#blocks). `nil?`, `present?` and `blank?` are there on every value; text of white space alone is blank, Unicode's included.
 
 | Type | Methods | Example |
 | --- | --- | --- |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?` | `raw('<b>').size` |
-| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s)` `end_with?(s)` | `title.strip.upcase` |
+| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`, `s[0]`, `s[0..3]`, `s[/re/]` | `title.strip.upcase` |
+| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?`, and the methods of a String that take a pattern, whose answer is no longer safe | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (an Array of Arrays) `zip(other)`, and the block methods of [Blocks](#blocks) | `post.comments.any?` |
-| `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (the `[key, value]` pairs), plus `h[key]` and the block methods of [Blocks](#blocks) | `flash.key?(:notice)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` | `options.fetch(:size, 1)` |
+| `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, and an Array's methods | `(1..5).to_a.join(" ")` |
+| `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
+| a lambda or proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol` | `to_s` | `:draft.to_s` |
-| `true`/`false` | `to_s` | `published.to_s` |
-| `nil` | `to_s` (returns `""`) | |
+| `Symbol`, `true`, `false`, `nil` | `to_s` | `:draft.to_s` |
 
-Indexing (`x[key]`) is a distinct grammar production ([Expressions](#expressions)), not a `.[]` call: `Array`/`String` take an integer index, `Hash` takes a Symbol by its text (`h[:k]` and `h["k"]` are the same entry) and any other key as it is, then by its text (`counts[article.id]` finds the key `1`, as `group(:article_id).count` has it, and the key `"1"`), `Errors` matches by symbol, `Params` by `to_s`.
+An unlisted method is a `RuntimeError` (`"undefined method 'first' for Time"`), and so are arguments that a listed one does not take.
 
-Printing (`<%= %>`/interpolation) beyond `to_s` above: `Array` prints as an inspect-like list — `[1, "a", nil]` renders the text `[1, "a", nil]` (then gets escaped, so quotes become `&quot;`); `Hash` falls back to Ruby's own `Hash#to_s`; a `Cybertrain::Model` prints as `#<Post id: 7>` (never its attributes); anything else prints via its own `to_s`. An unlisted method on any of the above is a `RuntimeError` (`"undefined method 'first' for Time"`). `Integer` division/modulo by zero is `"divided by 0"`; `Float` division follows IEEE-754 instead (`Infinity`/`NaN`, no error); `Float` modulo by zero is left to `Float#%` (CRuby raises `ZeroDivisionError`).
+Printed with `<%= %>`, an Array and a Hash show as `inspect` shows them, with the quotes escaped; a record prints as `#<Post id: 7>`, never with its attributes; anything else prints its `to_s`.
 
 ## Models in templates
 
@@ -427,7 +419,7 @@ end
 
 ```erb app/components/card_component.html.erb
 <%= tag.div(class: class_names("card", tone_class)) do %>
-  <h3><%= title %></h3><p><%= value_text %></p><%= content %>
+  <h3><%= @title %></h3><p><%= value_text %></p><%= content %>
 <% end %>
 ```
 
@@ -438,7 +430,7 @@ end
 <% end %>
 ```
 
-- The template sees the component's instance variables as locals (`title`), its public methods without parameters by name (`value_text`), its public methods with parameters as calls whose arguments are checked as a helper's are (`label_for(user, tone: "warm")`), and `content`, what the `do` block printed (`""` without one). It renders without a layout, can render partials and other components, and counts toward `max_render_depth` like a partial. A partial it renders does not see the component's methods. A bare partial name in a component template (`render "chip"`) is looked up under `app/components/` (`app/components/_chip.html.erb`); a name with a directory (`render "shared/note"`) under `app/views/` as usual.
+- The template reads the component's instance variables (`@title`), its public methods without parameters and its `attr_reader`s by name (`value_text`; `title` needs an `attr_reader :title`), its public methods with parameters as calls whose arguments are checked as a helper's are (`label_for(user, tone: "warm")`), and `content`, what the `do` block printed (`""` without one). It renders without a layout, can render partials and other components, and counts toward `max_render_depth` like a partial. A partial it renders sees the component's instance variables, not its methods. A framework helper's name goes first: with `attr_reader :tag`, `tag` is still the builder, so read `@tag`. A bare partial name in a component template (`render "chip"`) is looked up under `app/components/` (`app/components/_chip.html.erb`); a name with a directory (`render "shared/note"`) under `app/views/` as usual.
 - A component is named by its snake-case name without `_component`, as a partial is named by its path: `"card"` for `CardComponent`, `"admin/user_row"` for `Admin::UserRowComponent` (`app/components/admin/user_row_component.rb`). Templates cannot name constants.
 - `spin run gen` writes `gen/components.rb` from a lexical scan, as for helpers: the class line, the `@x =` assignments, the public `def`s with their parameters (read as a helper's; one that takes a block, `*rest` or `...` is refused) and the `initialize` keywords. `initialize` takes keywords only (at most three of them optional), and its template must exist; a missing keyword or an unknown one is an `ArgumentError` at render time. An unknown component is `Cybertrain::Component::Unknown`: `` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``. `content` is reserved: an `initialize` keyword or an `@content` instance variable of that name would be overwritten by the block's output, so `spin run gen` refuses it, naming the file and line. `app/views/components/` stays a view directory like any other (a `ComponentsController`'s); only `app/views/__components/` is reserved, the names component templates are kept under.
 - `cybertrain generate component card title value:integer` writes the class, its template and a test that renders it with `render_inline` and checks it with `assert_select` ([Testing streams and components](testing.md#testing-streams-and-components)).
@@ -456,14 +448,14 @@ Both return the HTML as a String, with the application's helpers. Path helpers w
 
 ## Layouts, `yield`, `content_for`, partials
 
-`Engine#render_with_layout(name, layout, env, helpers)` renders `name` into `env["__content"]` (a `SafeString`), then renders `layout` against the same `env`:
+The page renders first, then its layout around it:
 
 ```erb
 <title><%= yield :title %></title>
 <%= yield %>
 ```
 
-`yield` prints `env["__content"]`; `yield :key` prints `env["__content_key"]`, or nothing if unset. `yield` is special-cased directly in the interpreter and cannot be overridden as a helper. A page fills a slot with `content_for`, anywhere in its body (order relative to `yield` does not matter — the page fully renders before the layout does):
+`yield` prints the page; `yield :key` prints what `content_for :key` collected, or nothing. The layout reads the instance variables, those that the page assigned too, and the locals of the controller's `render locals:`, but not a local that the page assigned: give it `@heading` or `content_for`. A page fills a slot with `content_for`, anywhere in its body (order relative to `yield` does not matter — the page fully renders before the layout does):
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -514,9 +506,12 @@ refuses a constant, an `if:`, and a `layout` line in a class method.
 ```
 
 - A bare name with no `/` resolves in the **current template's own directory** (via an env key the rendering machinery sets, `__template_dir`): `render "form"` from `posts/show` looks for `posts/_form.html.erb`. A name containing `/` is an explicit path; only its last segment gets the `_` prefix (`"comments/comment"` → `comments/_comment.html.erb`).
-- The partial gets **a duplicate of the caller's entire environment** (ivars and any locals already in scope) plus the explicit locals given to `render` — it is not sandboxed to only what was passed. Strict locals only validate the names **explicitly given to that `render` call** against the declared list; they do not stop the partial from also reading some other name it inherits from the caller's environment.
-- Only `content_for` keys (`__content_*`) copy back out of a partial's scope into the caller's; ordinary locals it assigns do not leak back.
-- Missing/extra locals against a `<%# locals: %>` declaration are `RuntimeError`s: `"missing local 'post' for posts/_form.html.erb"`, `"unknown local 'extra' for posts/_form.html.erb"`.
+- Locals may come as a Hash too: `render "form", options`, or `render "form", **options`.
+
+### What a partial sees
+
+- The instance variables, `params`, `flash`, and the locals it is given. Not the caller's locals: pass `post: post`.
+- What it gives back to its caller: the instance variables it assigns and its `content_for`. Its own locals end with it. A [component](#components) gives back nothing but its HTML.
 
 ### Collections
 
@@ -539,10 +534,11 @@ File lookups resolve the view root and template path through symlinks and only l
 
 ## Errors
 
-Two exception classes, both in `ast.rb`'s `Cybertrain::Template` namespace (distinct from `::SyntaxError`/`::RuntimeError`):
+The exception classes, in `ast.rb`'s `Cybertrain::Template` namespace (distinct from `::SyntaxError`/`::RuntimeError`):
 
-- **`SyntaxError`** — raised while tokenizing/parsing, before any interpretation. Shape: `"<template>:<line>: <what>"`, e.g. `"posts/show:2: 'if' without 'end'"`, `"posts/show:1: unterminated <% tag"`, `"posts/show:1: unexpected ')' in 'foo(1))'"`. Raised directly by `Engine#template` (hence `#render`/`#render_with_layout`) when a page or layout file fails to parse — never caught or rewrapped by the interpreter.
+- **`SyntaxError`** — raised while a template is parsed, before any of it runs. Shape: `"<template>:<line>: <what>"`, e.g. `"posts/show:2: 'if' without 'end'"`, `"posts/show:1: unterminated <% tag"`, `"posts/show:1: constants are not supported: 'Time'"`. Raised directly by `Engine#template` (hence `#render`/`#render_with_layout`) when a page or layout file fails to parse — never caught or rewrapped by the interpreter.
 - **`RuntimeError`** — raised while evaluating, same message shape, but `<template>` is whichever template is *currently rendering* (`Interpreter#render` swaps `@name` in and out) — a partial's own error keeps the partial's name and line, never the caller's: `"posts/_row:1: undefined method 'bogus' for String"`.
+- **`UnknownCall`** — a `RuntimeError` for a method or a helper that does not exist here, or arguments that a method does not take. A `rescue` in a template lets it through ([`rescue`](#rescue)).
 
 Any plain `StandardError` from a helper or `FormBuilder`/custom-object method call (a bare `raise "text"`, `ArgumentError`, `KeyError`, even a `Cybertrain::Template::RuntimeError` from a nested `render`) is caught and "relocated": rewritten to `"<current template>:<current line>: <original message>"`, unless it is already exactly the last-relocated message (a nested `render` already stamped its own, more specific location), in which case it passes through unchanged. A `Cybertrain::Template::SyntaxError` raised by a helper (a partial that fails to parse, mid-render) is never rewrapped — it keeps its own `"<partial>:<line>: ..."` message and class, so a broken partial is always reported as a `SyntaxError` about itself, not a `RuntimeError` about whoever rendered it.
 
@@ -554,22 +550,19 @@ Any plain `StandardError` from a helper or `FormBuilder`/custom-object method ca
 
 | Rails ERB | Cybertrain |
 | --- | --- |
-| Compiled to a Ruby method; any Ruby, any object, any method works | Interpreted against fixed per-type dispatch tables; only what the [per-type method table](#per-type-method-table) lists is callable |
-| `ActiveSupport::SafeBuffer` is a `String` subclass | `SafeString` is a separate wrapper class — only `to_s`/`html_safe?`/`size`/`length`/`empty?` are callable on it |
-| Blocks: `each`, `{ }`, `map`, any Enumerable method | `{ }` and `do...end` on a fixed list of Array/Hash methods (no `each_with_object`, `inject`), `each`/`each_with_index`/`each_slice` loops, helper calls and `tag` |
-| `xs.each { }` — zero block params is fine | `each`/`each_with_index` require declaring 1 or 2 block params |
+| Compiled to a Ruby method; any method of any object works | Interpreted: a value has the methods of the [per-type method table](#per-type-method-table) |
+| Constants, heredocs, `$1`, `begin ... rescue ... end`, `def` | None of them ([What a template cannot say](#what-a-template-cannot-say)) |
+| A block or a lambda takes keyword parameters and `&block` | Positional parameters only |
+| After `b = a; a << "x"` both Strings have changed | `b` keeps the old text |
+| `x.typo rescue "-"` prints `-` | The error stays: `rescue` does not catch a method that the interpreter does not have ([`rescue`](#rescue)) |
+| A lambda may call itself thousands of times | At most 24 levels of blocks and lambdas around a lambda's call |
+| `ActiveSupport::SafeBuffer` is a `String` subclass | `SafeString` is a class of its own, with few of a String's methods |
 | `link_to text, path, method: :delete` (JS-driven) | No `method:` on `link_to` — use `button_to` for a real non-GET form |
-| Strict locals accept `name: default_expr` (Rails 7.1) | Only bare `name:` (required); a default-value entry is a `SyntaxError` |
-| Undefined ivar/local resolves via Ruby / the view context's methods | `@x` is a plain, never-failing env lookup; a bare undefined local is an explicit, closed helper-call attempt (`"undefined helper"` if no match) |
-| `case/when` with `===` (ranges, classes, regexes) | `case/when` with `==` only (numbers by value) |
-| `and`/`or`/`not`, ranges, regexes, multiple assignment all work | None exist; a reserved word where an expression starts fails with a specific "not supported in templates" message (`<%= not x %>`), and one after an expression with the parser's `unexpected 'and' in 'a and b'` |
-| Numeric literals: hex, octal, binary, exponents, rationals | Only decimal integers/floats with optional `_` separators |
-| `:"quoted symbol"`, `:+` operator symbols | Symbols are identifier characters only |
-| `foo (x)`, `foo [x]` (space tolerated, sometimes with a warning) | Both are hard `SyntaxError`s — no space before a call's `(` or an index's `[` |
-| Nested unparenthesized calls resolved by Ruby's own parser | Only the outermost call in an expression gets parenthesis-free arguments |
+| An undefined name is looked for in the view context | It is an error (`"undefined helper 'x'"`), unless it is a local or a listed [helper](#helpers-and-the-form-builder) |
+| `when String` | `when` takes values, Ranges and regular expressions; a class is a constant |
 | An undeclared/misspelled attribute reliably raises `NoMethodError` | A generated model raises `"undefined method 'x' for Post"` (a `Template::RuntimeError`) and renders an existing `nil` attribute empty; a hand-written model that does not override `attribute_or_method?` renders an unknown name empty |
 | `1 / 0` raises `ZeroDivisionError`; `1.0 / 0` is `Infinity` | The same, except that `Integer` division/modulo by zero raises a `Template::RuntimeError` (`"divided by 0"`); `Float` division follows IEEE-754 (`Infinity`/`NaN`), no error; `Float` modulo by zero is left to `Float#%` (CRuby raises `ZeroDivisionError`) |
 | `distance_of_time_in_words`/pluralization support i18n locales | `time_ago_in_words`, `distance_of_time_in_words`, the number helpers and `time_tag` read the locale's dictionary; `pluralize` inflects English only ([Internationalization](i18n.md#helpers-that-follow-the-locale)) |
 | Every module in `app/helpers` is mixed in; any signature; a helper may override a framework one | Modules are scanned at build time into a generated `case`: named parameters only, at most three optional, no framework helper name and no `_path`/`_url` ending ([Application helpers](#application-helpers)) |
 | ViewComponent: `render CardComponent.new(title: "x")`, `with_collection`, slots | `render component: "card", title: "x"` by name, `content` from the block, `collection:` for a component named after its one required keyword; no slots ([Components](#components), [Collections](#collections)) |
-| A later `layout` line replaces an earlier one | The first `layout` declaration that applies wins ([Per-controller layouts](#per-controller-layouts)) |
+| `capture`, `provide`, reading with `content_for(:key)`, `render object:`, `post_iteration` in a collection | None of them; `render partial:` ignores `layout:`, without an error |
