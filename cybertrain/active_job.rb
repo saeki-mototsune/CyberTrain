@@ -18,6 +18,16 @@ module ActiveJob
   class Base < Cybertrain::Job::Base
   end
 
+  # Queues jobs in one transaction, without their enqueue callbacks.
+  # @example
+  #   ActiveJob.perform_all_later(users.map { |user| WelcomeJob.new(user) })
+  # @param jobs [Array<Cybertrain::Job::Base>] jobs, or Arrays of them
+  # @return [nil]
+  # @api public
+  def self.perform_all_later(*jobs)
+    Cybertrain::Job.enqueue_all(jobs)
+  end
+
   # @api public
   DeserializationError = Cybertrain::Job::DeserializationError
   # @api public

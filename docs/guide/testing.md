@@ -855,7 +855,7 @@ class NotifyCommentJobTest < ActiveSupport::TestCase
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.perform_in(3600, 1) }
+    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
     assert_equal 1, performed
   end
 end
@@ -877,7 +877,7 @@ end
   later stays queued: `travel` past it, or pass a later `now`. Either form
   fails the test after 10,000 jobs (a job that queues itself again).
 - `clear_enqueued_jobs` deletes the queued jobs; `WelcomeJob.perform_now(args)`
-  runs one directly, an exception reaching the test.
+  runs one directly: an exception that no policy of the job takes reaches the test.
 - Scheduled tasks run one tick at a time with `Cybertrain::Scheduler.run_due(Time.current.to_i)`
   (epoch seconds).
 

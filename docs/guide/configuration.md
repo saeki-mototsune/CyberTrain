@@ -46,6 +46,7 @@ end
 | `CYBERTRAIN_RELEASE` | `release` | `""`: the version or commit sent with each error report |
 | `CYBERTRAIN_WORKER` | `worker` | `true`; `0` or `false` keeps a `server` process from running scheduled tasks, jobs and WebSocket feeds (see [Process roles](background-and-operations.md#process-roles)); `./<app> worker` and `feeds` ignore it |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`: how many jobs one process runs at once (see [Background work](background-and-operations.md#background-work)); at least 1 |
+| `CYBERTRAIN_JOB_QUEUES` | `job_queues` | empty: the jobs of every queue. Comma-separated names, emptied in that order, for a process that takes only those; `mail*` is every queue whose name starts so (see [Job classes](background-and-operations.md#job-classes)). `./<app> worker mail default` says the same |
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`: the application's zone, an IANA name such as `Asia/Tokyo`, for `Time.zone`, the day and month boundaries, `Date.current`, `l` and `time_tag` (see [Time zones](#time-zones)); one the system's zoneinfo does not have stops the boot |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone` when unset: the zone a `Scheduler.cron` task without `tz:` is read in, an IANA name (see [Time zones](#time-zones)); one the system's zoneinfo does not have stops the boot |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`: rows per list on the [jobs page](background-and-operations.md#the-jobs-page-and-the-jobs-command); at least 1 |
@@ -206,7 +207,7 @@ authenticate other API callers with their own credential
 **Jobs and streams:** besides the variables above, `config/app.rb` sets
 `scheduler_interval` (1 s, the scheduler's tick), `job_poll_interval` (1 s,
 how long an idle job thread waits),
-`job_max_attempts` (5), `job_heartbeat_interval` (30 s),
+`job_max_attempts` (1: how often a job without a `retry_on` is tried), `job_heartbeat_interval` (30 s),
 `job_heartbeat_stale` (300 s, more than the interval),
 `job_drain_timeout` (10 s, how long `SIGTERM` waits for running jobs) and
 `scheduler_lease_ttl` (30 s, at least twice `scheduler_interval`), and the

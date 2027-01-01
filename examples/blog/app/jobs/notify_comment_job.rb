@@ -15,11 +15,11 @@
 #   report identical to one made in the last 60 seconds (same class,
 #   message and job) is not sent again.
 class NotifyCommentJob < ApplicationJob
-  # The job's own policies are tried before ApplicationJob's, in the order
-  # written, and the first that matches wins: this line must name
-  # DeserializationError, a StandardError too, before the next one takes it.
-  discard_on ActiveJob::DeserializationError
   retry_on StandardError, wait: 30, attempts: 3
+  # Of the policies that match an error the last declared is used, and a
+  # job's own come after ApplicationJob's: without this line the one above
+  # would take DeserializationError, a StandardError too.
+  discard_on ActiveJob::DeserializationError
 
   def perform(comment)
     Cybertrain.logger.info("new comment #{comment.id} on article #{comment.article_id}")

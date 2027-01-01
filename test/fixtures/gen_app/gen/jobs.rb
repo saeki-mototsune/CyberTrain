@@ -25,7 +25,7 @@ end
 
 module Admin
   class ReportJob < ::Cybertrain::Job::Base
-    def self.job_kind
+    def job_kind
       "Admin::ReportJob"
     end
 
@@ -35,20 +35,23 @@ module Admin
       job_list
     end
 
+    def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+      new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+    end
+
     def self.perform_later(args)
-      enqueue_list(new, job_kind, arguments_of(args), Time.current)
-    end
-
-    def self.perform_at(job_time, args)
-      enqueue_list(new, job_kind, arguments_of(args), job_time)
-    end
-
-    def self.perform_in(job_time, args)
-      enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)
+      new.perform_later(args)
     end
 
     def self.perform_now(args)
-      new.perform_list(arguments_of(args))
+      job = new
+      job.assign_arguments(arguments_of(args))
+      job.perform_now
+    end
+
+    def perform_later(args)
+      assign_arguments(::Admin::ReportJob.arguments_of(args))
+      enqueue
     end
 
     def perform_list(job_list)
@@ -57,24 +60,30 @@ module Admin
       perform(args)
     end
 
-    def self.run_job(run)
-      job = new
-      begin
-        job.perform_list(job.take_run(run, true))
-      rescue ::StandardError => e
-        if Cybertrain::Job.retry_later(run, e, 0, true, 20) == Cybertrain::Job::OUTCOME_FAILED
-          job.retries_exhausted(e)
-        end
-      rescue ::ArgumentError => e
-        Cybertrain::Job.discard(run, e)
+    def job_rescued?(error)
+      case error
+      when ::StandardError
+        return true if retried?(error, executions**4 + 2, 20)
+
+        retries_end(error)
+      when ::ArgumentError
+        return true unless discard_row(error)
+
+        discard_callbacks(error)
+        true
+      else
+        super
       end
-      nil
+    end
+
+    def most_attempts
+      [super, 20].max
     end
   end
 end
 
 class DigestJob < Admin::ReportJob
-  def self.job_kind
+  def job_kind
     "DigestJob"
   end
 
@@ -84,20 +93,23 @@ class DigestJob < Admin::ReportJob
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current)
-  end
-
-  def self.perform_at(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), job_time)
-  end
-
-  def self.perform_in(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)
+    new.perform_later(args)
   end
 
   def self.perform_now(args)
-    new.perform_list(arguments_of(args))
+    job = new
+    job.assign_arguments(arguments_of(args))
+    job.perform_now
+  end
+
+  def perform_later(args)
+    assign_arguments(::DigestJob.arguments_of(args))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -106,25 +118,21 @@ class DigestJob < Admin::ReportJob
     perform(args)
   end
 
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::KeyError => e
-      Cybertrain::Job.discard(run, e)
-    rescue ::StandardError => e
-      if Cybertrain::Job.retry_later(run, e, 0, true, 20) == Cybertrain::Job::OUTCOME_FAILED
-        job.retries_exhausted(e)
-      end
-    rescue ::ArgumentError => e
-      Cybertrain::Job.discard(run, e)
+  def job_rescued?(error)
+    case error
+    when ::KeyError
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    else
+      super
     end
-    nil
   end
 end
 
 class WelcomeJob < Cybertrain::Job::Base
-  def self.job_kind
+  def job_kind
     "WelcomeJob"
   end
 
@@ -134,20 +142,23 @@ class WelcomeJob < Cybertrain::Job::Base
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current)
-  end
-
-  def self.perform_at(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), job_time)
-  end
-
-  def self.perform_in(job_time, args)
-    enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)
+    new.perform_later(args)
   end
 
   def self.perform_now(args)
-    new.perform_list(arguments_of(args))
+    job = new
+    job.assign_arguments(arguments_of(args))
+    job.perform_now
+  end
+
+  def perform_later(args)
+    assign_arguments(::WelcomeJob.arguments_of(args))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -156,21 +167,38 @@ class WelcomeJob < Cybertrain::Job::Base
     perform(args)
   end
 
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::Cybertrain::Mailer::TimeoutError => e
-      if Cybertrain::Job.retry_later(run, e, 60, false, 5) == Cybertrain::Job::OUTCOME_FAILED
-        job.retries_exhausted(e)
-      end
-    rescue ::ArgumentError => e
-      Cybertrain::Job.discard(run, e)
+  def concurrency_limit
+    1
+  end
+
+  def concurrency_parameter
+    job_list = arguments
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+    args = job_list[0]
+    limits_concurrency_l12__welcome_job(args)
+  end
+
+  def job_rescued?(error)
+    case error
+    when ::ArgumentError
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    when ::Cybertrain::Mailer::TimeoutError
+      return true if retried?(error, 60, 5)
+
+      retries_end(error)
+    else
+      super
     end
-    nil
+  end
+
+  def most_attempts
+    [super, 5].max
   end
 end
 
-Cybertrain::Job.register("Admin::ReportJob", concurrency: 0, concurrency_key: "", max_attempts: 20) { |run| Admin::ReportJob.run_job(run) }
-Cybertrain::Job.register("DigestJob", concurrency: 0, concurrency_key: "", max_attempts: 20) { |run| DigestJob.run_job(run) }
-Cybertrain::Job.register("WelcomeJob", concurrency: 1, concurrency_key: "user_id", max_attempts: 5) { |run| WelcomeJob.run_job(run) }
+Cybertrain::Job.register_class("Admin::ReportJob", ::Admin::ReportJob.new, proc { |payload, at| ::Admin::ReportJob.new.enqueue_payload(payload, at) }) { |run| ::Admin::ReportJob.new.run_claimed(run) }
+Cybertrain::Job.register_class("DigestJob", ::DigestJob.new, proc { |payload, at| ::DigestJob.new.enqueue_payload(payload, at) }) { |run| ::DigestJob.new.run_claimed(run) }
+Cybertrain::Job.register_class("WelcomeJob", ::WelcomeJob.new, proc { |payload, at| ::WelcomeJob.new.enqueue_payload(payload, at) }) { |run| ::WelcomeJob.new.run_claimed(run) }

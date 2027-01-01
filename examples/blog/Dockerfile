@@ -30,7 +30,14 @@ COPY cybertrain/generator/association_options.rb /src/cybertrain/generator/
 COPY cybertrain/generator/inflector.rb /src/cybertrain/generator/
 COPY cybertrain/generator/dialect.rb /src/cybertrain/generator/
 COPY cybertrain/generator/route_files.rb /src/cybertrain/generator/
+COPY cybertrain/generator/locale_yaml.rb /src/cybertrain/generator/
+COPY cybertrain/generator/recurring_emitter.rb /src/cybertrain/generator/
+COPY cybertrain/generator/recurring_schedule.rb /src/cybertrain/generator/
+COPY cybertrain/generator/recurring_tasks.rb /src/cybertrain/generator/
+COPY cybertrain/generator/source_text.rb /src/cybertrain/generator/
 COPY cybertrain/route_pattern.rb /src/cybertrain/
+COPY cybertrain/cron.rb /src/cybertrain/
+COPY cybertrain/time_zone.rb /src/cybertrain/
 
 # ---- build: Spinel, then `cybertrain build` -> examples/blog/dist --------
 FROM docker.io/library/ubuntu:$UBUNTU_VERSION AS build

@@ -196,12 +196,13 @@ end
 test "a job that raises fails perform_enqueued_jobs with its kind and error, performed once" do
   fresh_db
   boom = assert_raises("AssertionFailed") { perform_enqueued_jobs { Cybertrain::Job.enqueue("boom", "{}") } }
-  assert_equal "perform_enqueued_jobs: the job \"boom\" (id 1) raised RuntimeError: always (now queued)", boom
+  assert_equal "perform_enqueued_jobs: the job \"boom\" (id 1) raised RuntimeError: always (now failed)", boom
   assert_equal ["boom"], PERFORMED
 end
 
 test "a job that fails once is not retried in the block; its retry runs once travel_to brings it due" do
   fresh_db
+  Cybertrain.config.job_max_attempts = 5
   flaky = assert_raises("AssertionFailed") { perform_enqueued_jobs { Cybertrain::Job.enqueue("flaky", "{}") } }
   assert_equal "perform_enqueued_jobs: the job \"flaky\" (id 1) raised ArgumentError: not yet (now queued)", flaky
   assert_equal ["flaky 1"], PERFORMED
@@ -210,6 +211,7 @@ test "a job that fails once is not retried in the block; its retry runs once tra
   travel_to(2.minutes.from_now) { assert Cybertrain::Job.work_one_after(0) }
   assert_equal ["flaky 1", "flaky 2"], PERFORMED
   assert_no_enqueued_jobs
+  Cybertrain.config.job_max_attempts = 1
 end
 
 test "the count is distinct jobs, and jobs run at the test's clock" do

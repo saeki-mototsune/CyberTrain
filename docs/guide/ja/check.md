@@ -1,5 +1,5 @@
 ---
-source_sha256: 6bdc01fcc5024883f85c4036da775987a6d561a9160cc56413dbfc2a15ba1349
+source_sha256: e0a8f5e3dd4a6969ec4ecd1ac9968be3bd17e6aae623aadc4ddd75d84fbe4369
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -75,6 +75,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `query-ambiguous-column` | エラー | through や `has_and_belongs_to_many` に渡す SQL テキストで、結合したテーブルの二つにあるカラムを、テーブル名なしで書いたもの：`post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
 | `i18n-missing-argument` | エラー | テキストの `%{name}` に、呼び出しが値を渡していない翻訳 |
+| `job-old-call` | エラー | ジョブクラスの `perform_in` や `perform_at`。`set(wait:)` と `set(wait_until:)` に置き換わった |
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
 | `stale-lock` | エラー | `cybertrain spin lock` の書くとおりでない `spin.lock` |
 | `stale-gen` | エラー | ジェネレーターの書くとおりでない `gen/` のファイル |
@@ -103,6 +104,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-declared-again` | 警告 | 一つのクラスで二度宣言され、二つ目の行で、一つ目にあったアクションが抜けるコールバック |
 | `callback-after-order` | 警告 | 同じ値を使い、そのため最後に宣言したものから実行されることに左右される、一つのクラスの二つの `after_action` |
 | `csrf-unprotected-session` | 警告 | `ActionController::API` の下にあり、`protect_from_forgery` なしに、セッションか cookie でレコード（多くは利用者）を探すコントローラー |
+| `job-hidden-policy` | 警告 | 下の行が `StandardError` などで同じエラーも受け持つ、`retry_on`、`discard_on`、`rescue_from`。一致する行のうち最後のものが使われる |
+| `job-constant-key` | 警告 | `perform` の引数の名前をテキストで書いた、`limits_concurrency` の `key:`。すべてのジョブで同じキーになる |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
 | `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |

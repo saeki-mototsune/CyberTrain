@@ -148,6 +148,7 @@ end
 class JobCrash < Exception
 end
 
+Cybertrain.config.job_max_attempts = 5
 Job.register("BoomJob") { |run| BoomJob.run_job(run) }
 Job.register("RetryJob", max_attempts: 3) { |run| RetryJob.run_job(run) }
 Job.register("DiscardJob") { |run| DiscardJob.run_job(run) }

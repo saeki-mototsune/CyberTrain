@@ -71,6 +71,9 @@ rescue Exception => e
   "exc #{e.class.name}"
 end
 
+# More attempts than the one a job has without a policy, so that a failed row
+# is queued again.
+Cybertrain.config.job_max_attempts = 5
 Job.handle("parse") { |payload| JSON.parse("{") }
 Job.handle("nest") { |payload| JSON.generate(deep(150)) }
 Job.register("parse run") { |run| JSON.parse("[1,") }

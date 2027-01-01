@@ -8,8 +8,8 @@ module Cybertrain
     # threads that each call {Job::Executor.work_one} in a loop, and one
     # heartbeat thread. It owns starting, the stop flag, the drain and the
     # count of live loops, and nothing about a row: it holds no SQL (the
-    # start's recovery and the heartbeat go through {Job.recover!},
-    # {Job.backfill_keys} and {Job.heartbeat!}, which {Job::Store} writes)
+    # start's recovery and the heartbeat go through {Job.recover!} and
+    # {Job.heartbeat!}, which {Job::Store} writes)
     # and it does not look at a job's outcome. The public entry points and
     # their documentation are the `Job.*` methods of cybertrain/job.rb,
     # which delegate here.
@@ -54,6 +54,8 @@ module Cybertrain
       @poll_interval = 1
       @heartbeat_interval = 30
       @drain_timeout = 10
+      # Config#job_queues of the last start!.
+      @queues = Store::EVERY_QUEUE
       # Config#job_heartbeat_stale of the last start!; 0 before one (recover!
       # then reads Cybertrain.config).
       @heartbeat_stale = 0
@@ -77,8 +79,8 @@ module Cybertrain
         now = SharedClock.shared_seconds
         requeued = Job.recover!(now, config.job_heartbeat_stale)
         Cybertrain.logger.warn("Requeued #{requeued} job(s) whose process stopped sending heartbeats") if requeued > 0
-        keyed = Job.backfill_keys(now)
-        Cybertrain.logger.info("Keyed #{keyed} queued job(s) enqueued before their kind's concurrency key") if keyed > 0
+        @queues = config.job_queues.empty? ? Store::EVERY_QUEUE : config.job_queues
+        Store.index_queues unless @queues.all? { |name| name == "*" }
         # spikes/NOTES.md rule 22: before the first Thread.new.
         ENV["SPINEL_WORKERS"] = "1" unless ENV["SPINEL_WORKERS"]
         @poll_interval = config.job_poll_interval
@@ -88,7 +90,8 @@ module Cybertrain
         @started = true
         @running = true
         count = config.job_threads
-        Cybertrain.logger.info("Job threads started: #{count} (#{Job.process_label})")
+        of = Store::EVERY_QUEUE == @queues ? "" : " for the queues #{@queues.join(", ")}"
+        Cybertrain.logger.info("Job threads started: #{count}#{of} (#{Job.process_label})")
         i = 0
         while i < count
           loop_started
@@ -242,7 +245,7 @@ module Cybertrain
       # Scope. One `where` for every job thread, so a database failing them
       # all is one report a minute, not one per thread.
       def self.claim_safely(now, index, generation)
-        Executor.work_one_under(now, generation)
+        Executor.work_one_under(now, generation, @queues)
       rescue Exception => e
         Cybertrain.logger.error("Job thread #{index}: #{e.class.name}: #{e.message}")
         Cybertrain.error.report_unhandled(e, THREAD_WHERE, ErrorReporter::NO_CONTEXT)

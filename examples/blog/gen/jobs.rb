@@ -27,8 +27,22 @@ module Cybertrain::Job::Arguments
   end
 end
 
+class ApplicationJob < ActiveJob::Base
+  def job_rescued?(error)
+    case error
+    when ::Cybertrain::Job::DeserializationError
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    else
+      super
+    end
+  end
+end
+
 class NotifyCommentJob < ApplicationJob
-  def self.job_kind
+  def job_kind
     "NotifyCommentJob"
   end
 
@@ -38,20 +52,23 @@ class NotifyCommentJob < ApplicationJob
     job_list
   end
 
+  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)
+    new.set(wait: wait, wait_until: wait_until, queue: queue, priority: priority)
+  end
+
   def self.perform_later(comment)
-    enqueue_list(new, job_kind, arguments_of(comment), Time.current)
-  end
-
-  def self.perform_at(job_time, comment)
-    enqueue_list(new, job_kind, arguments_of(comment), job_time)
-  end
-
-  def self.perform_in(job_time, comment)
-    enqueue_list(new, job_kind, arguments_of(comment), Time.current + job_time)
+    new.perform_later(comment)
   end
 
   def self.perform_now(comment)
-    new.perform_list(arguments_of(comment))
+    job = new
+    job.assign_arguments(arguments_of(comment))
+    job.perform_now
+  end
+
+  def perform_later(comment)
+    assign_arguments(::NotifyCommentJob.arguments_of(comment))
+    enqueue
   end
 
   def perform_list(job_list)
@@ -60,21 +77,25 @@ class NotifyCommentJob < ApplicationJob
     perform(comment)
   end
 
-  def self.run_job(run)
-    job = new
-    begin
-      job.perform_list(job.take_run(run, true))
-    rescue ::Cybertrain::Job::DeserializationError => e
-      Cybertrain::Job.discard(run, e)
-    rescue ::StandardError => e
-      if Cybertrain::Job.retry_later(run, e, 30, false, 3) == Cybertrain::Job::OUTCOME_FAILED
-        job.retries_exhausted(e)
-      end
-    rescue ::Cybertrain::Job::DeserializationError => e
-      Cybertrain::Job.discard(run, e)
+  def job_rescued?(error)
+    case error
+    when ::Cybertrain::Job::DeserializationError
+      return true unless discard_row(error)
+
+      discard_callbacks(error)
+      true
+    when ::StandardError
+      return true if retried?(error, 30, 3)
+
+      retries_end(error)
+    else
+      super
     end
-    nil
+  end
+
+  def most_attempts
+    [super, 3].max
   end
 end
 
-Cybertrain::Job.register("NotifyCommentJob", concurrency: 0, concurrency_key: "", max_attempts: 3) { |run| NotifyCommentJob.run_job(run) }
+Cybertrain::Job.register_class("NotifyCommentJob", ::NotifyCommentJob.new, proc { |payload, at| ::NotifyCommentJob.new.enqueue_payload(payload, at) }) { |run| ::NotifyCommentJob.new.run_claimed(run) }

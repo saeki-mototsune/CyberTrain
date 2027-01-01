@@ -164,6 +164,17 @@ module Cybertrain
         own?(json) && JSON.generate(json[LIST_KEY]) == JSON.generate(list.map { |value| dump(value) })
       end
 
+      # What a `key:` of `limits_concurrency` answered as the text rows are
+      # counted under: a record as "Room/3", "" for nil.
+      # @return [String]
+      def self.key_text(value)
+        return "" if value.nil?
+        return value.map { |each| key_text(each) }.join("/") if value.is_a?(Array)
+
+        path = record_path(value)
+        path.empty? ? value.to_s : path
+      end
+
       # The fields a payload names: the JSON object itself, or the last
       # argument of a job class when it is a Hash.
       # @return [Hash{String => Object}]

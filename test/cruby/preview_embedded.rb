@@ -242,6 +242,19 @@ test "before load, gen runs with the packages on the load path: the framework's 
   end
 end
 
+test "bin/gen.rb runs outside the bundle of a process that bundle exec started" do
+  with_blog do |root, _rails|
+    # What the bundle does there: cybertrain-rails' gemspec defines this.
+    setup = File.join(root, "setup.rb")
+    File.write(setup, "module Cybertrain\n  module Rails\n  end\nend\nabort \"the bundle was loaded\"\n")
+    before = ENV.fetch("BUNDLER_SETUP", nil)
+    ENV["BUNDLER_SETUP"] = setup
+    EmbeddedLoader.generate!(root)
+  ensure
+    ENV["BUNDLER_SETUP"] = before
+  end
+end
+
 test "a shared database is used as it is, once it says that it is a test database" do
   with_blog do |root, rails|
     add_files(root)

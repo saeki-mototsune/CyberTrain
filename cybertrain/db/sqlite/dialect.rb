@@ -520,12 +520,11 @@ module Cybertrain
         nil
       end
 
-      # Job::Store's table, with its first index. The columns an older
-      # release's table lacks are added by Job::Store (ALTER_COLUMNS), and
-      # the key index after them (job_key_index). MySQL: the same columns
-      # (VARCHAR where a column is in an index or the key, MEDIUMTEXT for
-      # the payload and the error, BIGINT times), both indexes in the
-      # CREATE TABLE.
+      # Job::Store's table. The columns an older release's table lacks are
+      # added by Job::Store (ALTER_COLUMNS), and the indexes after them
+      # (job_indexes). MySQL: the same columns (VARCHAR where a column is in
+      # an index or the key, MEDIUMTEXT for the payload and the error, BIGINT
+      # times).
       # @return [String]
       def self.job_table_sql
         "CREATE TABLE IF NOT EXISTS cybertrain_jobs (" \
@@ -541,19 +540,30 @@ module Cybertrain
           "claimed_by TEXT, " \
           "heartbeat_at INTEGER, " \
           "concurrency_key TEXT NOT NULL DEFAULT '', " \
-          "request_id TEXT NOT NULL DEFAULT ''); " \
-          "CREATE INDEX IF NOT EXISTS index_cybertrain_jobs_on_state_and_run_at " \
-          "ON cybertrain_jobs (state, run_at);"
+          "request_id TEXT NOT NULL DEFAULT '', " \
+          "queue VARCHAR(255) NOT NULL DEFAULT 'default', " \
+          "priority BIGINT NOT NULL DEFAULT 0)"
       end
 
-      # Job::Store.install!, after the missing columns are added: the index
-      # the claim's per-key count and the backfill read. MySQL: nothing (the
-      # CREATE TABLE has it, and no MySQL table predates the column).
+      # Job::Store.install!, after the missing columns are added: the indexes
+      # a claim reads its candidate and counts a concurrency key from; those
+      # of an older release go.
       # @param conn [Cybertrain::DB::Connection]
       # @return [nil]
-      def self.job_key_index(conn)
-        conn.execute("CREATE INDEX IF NOT EXISTS cybertrain_jobs_state_kind_key " \
-                     "ON cybertrain_jobs (state, kind, concurrency_key)")
+      def self.job_indexes(conn)
+        conn.execute("CREATE INDEX IF NOT EXISTS cybertrain_jobs_due ON cybertrain_jobs (state, priority, run_at)")
+        conn.execute("CREATE INDEX IF NOT EXISTS cybertrain_jobs_key ON cybertrain_jobs (concurrency_key, state)")
+        conn.execute("DROP INDEX IF EXISTS index_cybertrain_jobs_on_state_and_run_at")
+        conn.execute("DROP INDEX IF EXISTS cybertrain_jobs_state_kind_key")
+        nil
+      end
+
+      # The index of a worker that takes only some queues.
+      # @param conn [Cybertrain::DB::Connection]
+      # @return [nil]
+      def self.job_queue_index(conn)
+        conn.execute("CREATE INDEX IF NOT EXISTS cybertrain_jobs_queue_due " \
+                     "ON cybertrain_jobs (state, queue, priority, run_at)")
         nil
       end
 
@@ -567,8 +577,8 @@ module Cybertrain
       end
 
       # Whether Job::Store claims one candidate at a time, each in its own
-      # transaction, waiting only on the slot row of the candidate's kind
-      # when the kind is limited (D172): no, BEGIN IMMEDIATE serialises
+      # transaction, waiting only on the slot row of the candidate's group
+      # when its kind is limited (D172): no, BEGIN IMMEDIATE serialises
       # every claim already. MySQL: true.
       # @return [Boolean]
       def self.job_claim_by_slot?
@@ -599,18 +609,6 @@ module Cybertrain
       # @param kind [String]
       # @return [nil]
       def self.job_slot_lock(conn, kind)
-        nil
-      end
-
-      # Run first in a claim's transaction when concurrency limits apply,
-      # before the running rows are counted. Nothing: BEGIN IMMEDIATE
-      # serialises the claims. MySQL: a locking read of the oldest due row,
-      # which every limited claim reads first, so that one claim waits for
-      # another's COMMIT before it counts.
-      # @param conn [Cybertrain::DB::Connection]
-      # @param now [Integer] epoch seconds
-      # @return [nil]
-      def self.job_claim_serialize(conn, now)
         nil
       end
 

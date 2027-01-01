@@ -36,10 +36,11 @@ APP_FILES = [
 GEN_FILES = ["gen/routes.rb", "gen/assets.rb", "gen/locales.rb", "gen/controllers.rb", "gen/views.rb", "gen/public.rb", "gen/helpers.rb", "gen/components.rb", "gen/jobs.rb", "gen/console.rb", "gen/concerns.rb",
              "gen/concerns/controllers/concerns/admin_gate.rb", "gen/concerns/controllers/concerns/auditing.rb",
              "gen/concerns/controllers/concerns/stamped.rb", "gen/concerns/models/concerns/visible.rb",
-             "gen/models/comment.rb", "gen/models/post.rb", "gen/app.rb"]
+             "gen/models/comment.rb", "gen/models/post.rb", "gen/lifted/jobs/welcome_job.rb", "gen/app.rb"]
 DIRS = ["app", "app/models", "app/models/concerns", "app/controllers", "app/controllers/concerns", "app/helpers", "app/components", "app/jobs",
         "app/jobs/admin", "gen", "gen/models", "gen/concerns", "gen/concerns/controllers", "gen/concerns/controllers/concerns",
-        "gen/concerns/models", "gen/concerns/models/concerns", "gen/lifted", "gen/lifted/models"]
+        "gen/concerns/models", "gen/concerns/models/concerns", "gen/lifted", "gen/lifted/models",
+        "gen/lifted/jobs"]
 Dir.mkdir("#{ROOT}/app")
 Dir.mkdir("#{ROOT}/app/models")
 Dir.mkdir("#{ROOT}/app/models/concerns")

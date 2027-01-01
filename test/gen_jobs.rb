@@ -65,6 +65,13 @@ def assert_in_order(text, pieces)
   end
 end
 
+# A job's policies as [kind, classes, options, handler] each.
+def policies_of(info)
+  info.job_body.policies.map { |p| [p.policy_kind, p.policy_errors.join(","), p.policy_options.map { |k, v| "#{k}=#{v}" }.join(" "), p.policy_handler] }
+end
+
+def errors_of(info) = info.job_body.policies.map { |p| p.policy_errors.join(",") }
+
 test "the fixture's jobs: WelcomeJob and Admin::ReportJob with their policies in declaration order" do
   infos = scan_jobs(FIXTURE)
   assert_equal ["Admin::ReportJob", "DigestJob", "WelcomeJob"], infos.map { |i| i.class_name }
@@ -72,59 +79,50 @@ test "the fixture's jobs: WelcomeJob and Admin::ReportJob with their policies in
   welcome = infos[2]
   assert_equal "#{FIXTURE}/app/jobs/welcome_job.rb", welcome.file
   assert_equal "Cybertrain::Job::Base", welcome.superclass_name
-  assert_equal ["retry", "discard"], welcome.policies.map { |p| p.policy_kind }
-  assert_equal ["Cybertrain::Mailer::TimeoutError", "ArgumentError"], welcome.policies.map { |p| p.exception_class }
-  assert_equal [60, 0], welcome.policies.map { |p| p.wait_base }
-  assert_equal [false, false], welcome.policies.map { |p| p.polynomial }
-  assert_equal [5, 0], welcome.policies.map { |p| p.attempts }
-  assert_equal 1, welcome.concurrency_to
-  assert_equal "user_id", welcome.concurrency_key
-  assert welcome.has_perform
-  report = infos[0]
-  assert_equal ["retry", "discard"], report.policies.map { |p| p.policy_kind }
-  assert_equal ["StandardError", "ArgumentError"], report.policies.map { |p| p.exception_class }
-  assert_equal [0, true, 20], [report.policies[0].wait_base, report.policies[0].polynomial, report.policies[0].attempts]
-  assert_equal 0, report.concurrency_to
-  assert_equal "", report.concurrency_key
+  assert_equal [["retry", "Cybertrain::Mailer::TimeoutError", "wait=60 attempts=5", ""], ["discard", "ArgumentError", "", ""]], policies_of(welcome)
+  assert_equal "to=1 key=:limits_concurrency_l12__welcome_job", welcome.job_body.limit_options.map { |k, v| "#{k}=#{v}" }.join(" ")
+  assert welcome.job_body.has_perform
+  assert_equal [["discard", "ArgumentError", "", ""], ["retry", "StandardError", "wait=:polynomially_longer attempts=20", ""]], policies_of(infos[0])
+  assert infos[0].job_body.limit_options.empty?
 end
 
-test "WelcomeJob's run_job: the retry arm with the hook behind OUTCOME_FAILED, then the discard arm" do
+test "WelcomeJob's policies and limit are methods, an arm per policy, the last declared first" do
   out = Cybertrain::Gen::JobsEmitter.emit(scan_jobs(FIXTURE))
   assert_in_order(out, [
     "class WelcomeJob < Cybertrain::Job::Base\n",
-    "  def self.run_job(run)\n" \
-    "    job = new\n" \
-    "    begin\n" \
-    "      job.perform_list(job.take_run(run, true))\n" \
-    "    rescue ::Cybertrain::Mailer::TimeoutError => e\n" \
-    "      if Cybertrain::Job.retry_later(run, e, 60, false, 5) == Cybertrain::Job::OUTCOME_FAILED\n" \
-    "        job.retries_exhausted(e)\n" \
-    "      end\n" \
-    "    rescue ::ArgumentError => e\n" \
-    "      Cybertrain::Job.discard(run, e)\n" \
+    "  def concurrency_limit\n    1\n  end\n",
+    "  def concurrency_parameter\n    job_list = arguments\n    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)\n" \
+    "    args = job_list[0]\n    limits_concurrency_l12__welcome_job(args)\n  end\n",
+    "  def job_rescued?(error)\n" \
+    "    case error\n" \
+    "    when ::ArgumentError\n" \
+    "      return true unless discard_row(error)\n\n" \
+    "      discard_callbacks(error)\n" \
+    "      true\n" \
+    "    when ::Cybertrain::Mailer::TimeoutError\n" \
+    "      return true if retried?(error, 60, 5)\n\n" \
+    "      retries_end(error)\n" \
+    "    else\n" \
+    "      super\n" \
     "    end\n" \
-    "    nil\n" \
     "  end\n",
-    "Cybertrain::Job.register(\"WelcomeJob\", concurrency: 1, concurrency_key: \"user_id\", max_attempts: 5) { |run| WelcomeJob.run_job(run) }\n"
+    "  def most_attempts\n    [super, 5].max\n  end\n",
+    "Cybertrain::Job.register_class(\"WelcomeJob\", ::WelcomeJob.new, proc { |payload, at| ::WelcomeJob.new.enqueue_payload(payload, at) }) " \
+    "{ |run| ::WelcomeJob.new.run_claimed(run) }\n"
   ])
-  # The discard arm never hands Job.discard's answer to the hook.
-  discard = out.index("Cybertrain::Job.discard(run, e)")
-  refute out[discard, 80].to_s.include?("retries_exhausted")
 end
 
-test "Admin::ReportJob is reopened in its module, polynomially longer with 20 attempts, no key" do
+test "Admin::ReportJob is reopened in its module, polynomially longer with 20 attempts, no limit" do
   out = Cybertrain::Gen::JobsEmitter.emit(scan_jobs(FIXTURE))
   assert_in_order(out, [
     "module Admin\n  class ReportJob < ::Cybertrain::Job::Base\n",
-    "    def self.job_kind\n      \"Admin::ReportJob\"\n    end\n",
-    "      rescue ::StandardError => e\n" \
-    "        if Cybertrain::Job.retry_later(run, e, 0, true, 20) == Cybertrain::Job::OUTCOME_FAILED\n",
-    "      rescue ::ArgumentError => e\n        Cybertrain::Job.discard(run, e)\n"
+    "    def job_kind\n      \"Admin::ReportJob\"\n    end\n",
+    "      when ::StandardError\n        return true if retried?(error, executions**4 + 2, 20)\n",
+    "      when ::ArgumentError\n        return true unless discard_row(error)\n"
   ])
-  assert_includes out, "Cybertrain::Job.register(\"Admin::ReportJob\", concurrency: 0, concurrency_key: \"\", max_attempts: 20) " \
-                       "{ |run| Admin::ReportJob.run_job(run) }\n"
+  assert_includes out, "Cybertrain::Job.register_class(\"Admin::ReportJob\", ::Admin::ReportJob.new, "
   # The registrations follow every class reopening.
-  assert out.index("Cybertrain::Job.register(") > out.rindex("  def self.run_job(run)\n")
+  assert out.index("Cybertrain::Job.register_class(") > out.rindex("  def job_rescued?(error)\n")
 end
 
 test "the enqueueing methods take perform's own parameters, and perform_list gives them back" do
@@ -132,40 +130,81 @@ test "the enqueueing methods take perform's own parameters, and perform_list giv
   assert_in_order(out, [
     "class WelcomeJob",
     "  def self.arguments_of(args)\n    job_list = Cybertrain::Job::Arguments.list\n    job_list << args\n    job_list\n  end\n",
-    "  def self.perform_later(args)\n    enqueue_list(new, job_kind, arguments_of(args), Time.current)\n  end\n",
-    "  def self.perform_at(job_time, args)\n    enqueue_list(new, job_kind, arguments_of(args), job_time)\n  end\n",
-    "  def self.perform_in(job_time, args)\n    enqueue_list(new, job_kind, arguments_of(args), Time.current + job_time)\n  end\n",
-    "  def self.perform_now(args)\n    new.perform_list(arguments_of(args))\n  end\n",
+    "  def self.set(wait: nil, wait_until: nil, queue: nil, priority: nil)\n",
+    "  def self.perform_later(args)\n    new.perform_later(args)\n  end\n",
+    "  def self.perform_now(args)\n    job = new\n    job.assign_arguments(arguments_of(args))\n    job.perform_now\n  end\n",
+    "  def perform_later(args)\n    assign_arguments(::WelcomeJob.arguments_of(args))\n    enqueue\n  end\n",
     "  def perform_list(job_list)\n    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)\n" \
     "    args = job_list[0]\n    perform(args)\n  end\n"
   ])
 end
 
-test "the arms keep declaration order: discard_on written before retry_on comes first" do
-  root = app_tree("app/jobs/sweep_job.rb" => job_source("SweepJob", "discard_on ArgumentError", "retry_on StandardError, attempts: 3"))
-  out = emit(root)
+test "a job without declarations has neither policies nor a limit of its own" do
+  out = emit(app_tree("app/jobs/plain_job.rb" => job_source("PlainJob")))
+  ["job_rescued?", "most_attempts", "concurrency_", "_callbacks", "default_"].each { |name| refute out.include?(name), name }
+  assert_includes out, "Cybertrain::Job.register_class(\"PlainJob\", ::PlainJob.new, "
+end
+
+test "retry_on: every option, a block, several classes on several lines" do
+  out = emit(app_tree("app/jobs/many_job.rb" => job_source("ManyJob",
+                                                           "retry_on ArgumentError, KeyError,\n           wait: 5.minutes, attempts: :unlimited",
+                                                           "retry_on(IOError, queue: :slow, priority: 9) { |job, error| Dead.note(job, error) }",
+                                                           "retry_on EOFError, wait: ->(executions) { executions * 2 }, jitter: 0.5, attempts: 9",
+                                                           "retry_on FrozenError do\n    Dead.bury\n  end")))
   assert_in_order(out, [
-    "    rescue ::ArgumentError => e\n      Cybertrain::Job.discard(run, e)\n",
-    "    rescue ::StandardError => e\n      if Cybertrain::Job.retry_later(run, e, 3, false, 3) == Cybertrain::Job::OUTCOME_FAILED\n"
+    "    when ::FrozenError\n      return true if retried?(error, 3, 5)\n\n      return true unless discard_row(error)\n\n" \
+    "      retry_on_l6__many_job\n      discard_callbacks(error)\n      true\n",
+    "    when ::EOFError\n      return true if retried?(error, Cybertrain::Job::RetryPolicy.jittered(retry_on_l5__many_job(executions).to_i, 0.5), 9)\n",
+    "    when ::IOError\n      return true if retried?(error, 3, 5, \"slow\", 9)\n",
+    "      retry_on_l4__many_job(error)\n",
+    "    when ::ArgumentError, ::KeyError\n      return true if retried?(error, (5.minutes).to_i, Cybertrain::Job::RetryPolicy::UNLIMITED)\n",
+    "[super, 5, 9, Cybertrain::Job::RetryPolicy::UNLIMITED].max"
   ])
-  # Unlimited, no key; the default wait is 3 seconds; no concurrency.
-  assert_includes out, "Cybertrain::Job.register(\"SweepJob\", concurrency: 0, concurrency_key: \"\", max_attempts: 3)"
 end
 
-test "a job without policies runs perform with no rescue; max_attempts 0" do
-  root = app_tree("app/jobs/plain_job.rb" => job_source("PlainJob"))
-  out = emit(root)
-  assert_includes out, "  def self.run_job(run)\n    job = new\n    job.perform_list(job.take_run(run, true))\n    nil\n  end\n"
-  assert_includes out, "Cybertrain::Job.register(\"PlainJob\", concurrency: 0, concurrency_key: \"\", max_attempts: 0) { |run| PlainJob.run_job(run) }\n"
+test "queue, priority and limits: values, lambdas and blocks" do
+  out = emit(app_tree("app/jobs/q_job.rb" => job_source("QJob", "queue_as :mail", "queue_with_priority 10",
+                                                        "limits_concurrency key: \"all\", to: LIMIT, group: \"Mail\", duration: 5.minutes, on_conflict: :discard")))
+  assert_in_order(out, ["  def default_queue_name\n    \"mail\"\n", "  def default_priority\n    10\n",
+                        "  def concurrency_limit\n    (LIMIT).to_i\n", "  def concurrency_group\n    \"Mail\"\n",
+                        "  def concurrency_discards?\n    true\n", "  def concurrency_parameter\n    \"all\"\n"])
+  out = emit(app_tree("app/jobs/q_job.rb" => job_source("QJob", "queue_as { urgent? ? :now : :later }",
+                                                        "limits_concurrency key: ->(args, *) { args }")))
+  assert_in_order(out, ["    queue_as_l2__q_job.to_s\n", "  def concurrency_limit\n    1\n", "    job_others = job_list.drop(1)\n",
+                        "    limits_concurrency_l3__q_job(args, *job_others)\n"])
 end
 
-test "max_attempts is the largest attempts: of the retry lines" do
-  root = app_tree("app/jobs/many_job.rb" => job_source("ManyJob", "retry_on ArgumentError, attempts: 9, wait: 1",
-                                                       "retry_on(StandardError, wait: 2)", "limits_concurrency to: 3"))
-  out = emit(root)
-  assert_includes out, "retry_later(run, e, 1, false, 9)"
-  assert_includes out, "retry_later(run, e, 2, false, 5)"
-  assert_includes out, "Cybertrain::Job.register(\"ManyJob\", concurrency: 3, concurrency_key: \"\", max_attempts: 9)"
+test "callbacks run in Rails' order, with their conditions; rescue_from and after_discard call theirs" do
+  out = emit(app_tree("app/jobs/application_job.rb" => "class ApplicationJob < ActiveJob::Base\n  before_perform :open_account\nend\n",
+                      "app/jobs/c_job.rb" => job_source("CJob", "after_perform :second", "after_perform :first, if: :asked?, unless: [:idle?, :late?]",
+                                                        "around_perform { |job, block| block.call }", "before_perform :inside",
+                                                        "before_enqueue { throw :abort if idle? }", "after_discard { |job, error| note(error) }",
+                                                        "rescue_from KeyError, with: :missing", "rescue_from(\"IOError\") { |e| note(e) }") +
+                                             "class CJob\n  def missing = nil\nend\n"))
+  assert_in_order(out, ["class CJob < Cybertrain::Job::Base\n",
+                        "  def perform_callbacks\n    around_perform_l4__c_job do\n      inside\n      yield\n    end\n" \
+                        "    first if asked? && !idle? && !late?\n    second\n  end\n",
+                        "  def enqueue_callbacks\n    before_enqueue_l6__c_job\n    yield\n  end\n",
+                        "    when ::IOError\n      rescue_from_l9__c_job(error)\n      true\n", "    when ::KeyError\n      missing(error)\n      true\n",
+                        "  def discard_callbacks(error)\n    super\n    after_discard_l7__c_job(error)\n"])
+end
+
+test "a concern of app/jobs/concerns: its declarations are the class's, and the module it loads as is plain" do
+  concern = "module Retries\n  extend ActiveSupport::Concern\n\n  included do\n    attr_reader :account\n    retry_on IOError,\n" \
+            "             attempts: 7\n    before_perform { @account = arguments.first }\n  end\n\n  class_methods do\n    def quick = 1\n  end\nend\n"
+  root = app_tree("app/jobs/concerns/retries.rb" => concern,
+                  "app/jobs/r_job.rb" => "class RJob < ActiveJob::Base\n  include Retries\n  discard_on IOError\n\n  def perform(id) = nil\nend\n")
+  infos = scan_jobs(root)
+  assert_equal ["RJob"], infos.map { |i| i.class_name }
+  assert_equal [["retry", "IOError", "attempts=7", ""], ["discard", "IOError", "", ""]], policies_of(infos[0])
+  assert_in_order(emit(root), ["class RJob < ActiveJob::Base\n  extend ::Retries::ClassMethods\n", "    before_perform_l8__retries\n    yield\n"])
+  loaded = Cybertrain::Gen::JobLift.loaded("#{root}/app/jobs/concerns/retries.rb", concern)
+  refute loaded.include?("retry_on")
+  refute loaded.include?("included do")
+  assert_in_order(loaded, ["module Retries\n", "    attr_reader :account\n", "  module ClassMethods\n    def quick = 1\n  end\n",
+                           "  # app/jobs/concerns/retries.rb:8 (before_perform)\n", "  def before_perform_l8__retries\n"])
+  app = Cybertrain::Gen::Manifest.emit(root)
+  assert_in_order(app, ["require_relative \"lifted/jobs/concerns/retries\"\n", "require_relative \"../app/jobs/r_job\"\n"])
 end
 
 # The generated source of one job whose perform has the parameters `params`.
@@ -178,7 +217,7 @@ test "every kind of parameter: defaults are left to perform, keywords travel as 
   assert_in_order(out, [
     "class PJob < ActiveJob::Base\n",
     "  def self.perform_later(room, ids = Cybertrain::Job::Arguments::LEFT_OUT, *rest, by:, at: Cybertrain::Job::Arguments::LEFT_OUT, **opts)\n" \
-    "    enqueue_list(new, job_kind, arguments_of(room, ids, *rest, by: by, at: at, **opts), Time.current)\n",
+    "    new.perform_later(room, ids, *rest, by: by, at: at, **opts)\n",
     "    job_keywords = Cybertrain::Job::Arguments.take_keywords(job_list, 1, [\"by\", \"at\"], true)\n" \
     "    Cybertrain::Job::Arguments.check_count(job_list.size, 1, -1)\n" \
     "    room = job_list[0]\n" \
@@ -190,7 +229,7 @@ test "every kind of parameter: defaults are left to perform, keywords travel as 
     "    perform(room, ids, *rest, by: by, at: at, **opts)\n"
   ])
   # A bare JSON payload is the keywords of a perform that takes nothing else.
-  assert_includes emit_perform("(by:)"), "job.take_run(run, false)"
+  assert_includes emit_perform("(by:)"), "  def positional_arguments?\n    false\n  end\n"
   ["", "; end", " = 3"].each { |none| assert_includes emit_perform(none), "  def self.perform_later\n" }
   assert_includes emit_perform(" user, board"), "  def self.perform_later(user, board)\n"
 end
@@ -229,13 +268,13 @@ test "class Room::DestroyJob is written as the application writes it; gen/app.rb
   assert_equal "a job under app/jobs is named in Room::Parts, which nothing defines; write `module Parts; end` in Room", msg
 end
 
-test "a base class without perform is no job: its policies reach the jobs under it" do
+test "a base class without perform is no job: its policies reach the jobs under it by inheritance" do
   root = app_tree("app/jobs/a_base.rb" => "class WebhookBase < ActiveJob::Base\n  discard_on KeyError\nend\n",
                   "app/jobs/b_job.rb" => "class SendJob < WebhookBase\n  def perform(id) = nil\nend\n")
   out = emit(root)
-  refute out.include?("class WebhookBase")
-  refute out.include?("register(\"WebhookBase\"")
-  assert_in_order(out, ["class SendJob < WebhookBase\n", "rescue ::KeyError => e\n"])
+  refute out.include?("register_class(\"WebhookBase\"")
+  assert_in_order(out, ["class WebhookBase < ActiveJob::Base\n", "    when ::KeyError\n", "class SendJob < WebhookBase\n"])
+  refute out[out.index("class SendJob"), out.size].to_s.include?("job_rescued?")
 end
 
 test "no job class: gen/jobs.rb is the header alone" do
@@ -253,33 +292,29 @@ test "a class in app/jobs that does not inherit Job::Base is skipped" do
   assert_equal ["RealJob"], scan_jobs(root).map { |i| i.class_name }
 end
 
-test "a macro it cannot read stops generation with the one-line message" do
-  [
-    "retry_on ArgumentError do |job, error|",
-    "retry_on ArgumentError, wait: 5.minutes",
-    "retry_on ArgumentError, :wait => 5",
-    "retry_on ArgumentError,",
-    "retry_on ArgumentError, wait: ->(n) { n }",
-    "retry_on ArgumentError, StandardError",
-    "retry_on ArgumentError, tries: 3",
-    "retry_on ArgumentError, attempts: 0",
-    "discard_on ArgumentError, wait: 1",
-    "limits_concurrency to: 1, key: :user_id",
-    "limits_concurrency to: n"
-  ].each do |line|
+test "a macro it cannot read stops generation with its place and the reason" do
+  {
+    "retry_on ArgumentError, tries: 3" => "retry_on takes no tries: (got 3)",
+    "retry_on attempts: 3" => "retry_on names no exception class",
+    "retry_on(*ERRORS)" => "gen cannot see the classes in *ERRORS; write their names out",
+    "retry_on ArgumentError, wait: :exponentially_longer" => "Rails has no :exponentially_longer any more; write wait: :polynomially_longer",
+    "discard_on ArgumentError, wait: 1" => "discard_on takes no wait: (got 1)",
+    "discard_on ArgumentError if ENV[\"X\"]" => "gen reads discard_on without an `if` or `unless` after it",
+    "rescue_from ArgumentError" => "rescue_from takes its handler as with: :name or as a block",
+    "limits_concurrency 3" => "limits_concurrency takes options only (got 3)",
+    "limits_concurrency to: 1, on_conflict: :raise" => "on_conflict: is :block or :discard (got :raise)",
+    "queue_as :a, :b" => "queue_as takes one value or a block",
+    "before_perform \"text\"" => "before_perform takes a method's name as a Symbol, or a block (got \"text\")"
+  }.each do |line, why|
     root = app_tree("app/jobs/x_job.rb" => job_source("XJob", line))
-    assert_equal "#{root}/app/jobs/x_job.rb:2: #{line} -- write retry_on/discard_on/limits_concurrency on one line with literal values",
-                 refusal(root)
+    assert_equal "#{root}/app/jobs/x_job.rb:2: #{why}", refusal(root)
   end
-  # A comment is no part of the line (docs/design.md D190).
-  root = app_tree("app/jobs/x_job.rb" => job_source("XJob", "retry_on ArgumentError, wait: 5 # five seconds"))
-  assert_equal 5, scan_jobs(root)[0].policies[0].wait_base
 end
 
 test "a macro inside a method is code, not a declaration" do
   source = "class CodeJob < Cybertrain::Job::Base\n  def perform(args)\n    retry_on = 3\n    discard_on(retry_on)\n  end\nend\n"
   infos = scan_jobs(app_tree("app/jobs/code_job.rb" => source))
-  assert_equal 0, infos[0].policies.size
+  assert_equal 0, infos[0].job_body.policies.size
 end
 
 test "rule 89: a class the program does not define is refused" do
@@ -302,9 +337,9 @@ test "rule 89: application classes from app/models, application_job.rb and above
   infos = scan_jobs(root)
   # ApplicationJob is scanned first (JobsEmitter writes nothing for it).
   assert_equal ["ApplicationJob", "ChargeJob", "NestedJob"], infos.map { |i| i.class_name }
-  assert_equal ["Billing::Declined", "Gone", "Late"], infos[1].policies.map { |p| p.exception_class }
+  assert_equal ["Billing::Declined", "Gone", "Late"], errors_of(infos[1])
   # Written as `Stuck` inside the class: the arm names it in full.
-  assert_equal ["NestedJob::Stuck"], infos[2].policies.map { |p| p.exception_class }
+  assert_equal ["NestedJob::Stuck"], errors_of(infos[2])
   assert_equal "ApplicationJob", infos[2].superclass_name
 end
 
@@ -339,13 +374,12 @@ test "rule 89: a lib/ class config/app.rb reaches through require_relative loads
   )
   infos = scan_jobs(root)
   assert_equal ["Counterparties::SyncJob", "PullJob"], infos.map { |i| i.class_name }
-  assert_equal ["Counterparties::FetchError"], infos[0].policies.map { |p| p.exception_class }
-  assert_equal ["Counterparties::FetchError", "Counterparties::Gone"], infos[1].policies.map { |p| p.exception_class }
-  assert_equal [60, 3], [infos[1].policies[0].wait_base, infos[1].policies[0].attempts]
+  assert_equal ["Counterparties::FetchError"], errors_of(infos[0])
+  assert_equal ["Counterparties::FetchError", "Counterparties::Gone"], errors_of(infos[1])
   # A class config/app.rb defines itself counts too.
   root = app_tree("config/app.rb" => "class SettingsError < StandardError; end\n",
                   "app/jobs/x_job.rb" => job_source("XJob", "discard_on SettingsError"))
-  assert_equal ["SettingsError"], scan_jobs(root)[0].policies.map { |p| p.exception_class }
+  assert_equal ["SettingsError"], errors_of(scan_jobs(root)[0])
 end
 
 test "rule 89: a lib/ class config/app.rb does not reach is refused, naming its file" do
@@ -371,19 +405,16 @@ test "rule 89: a lib/ class config/app.rb does not reach is refused, naming its 
   assert_equal ["#{root}/config/app.rb", "#{root}/lib/a.rb"], Cybertrain::Gen::JobScan.config_files(root)
 end
 
-test "ApplicationJob is not a job; its policies and limit follow its subclasses' own" do
+test "ApplicationJob is not a job; its policies and limit reach its subclasses by inheritance" do
   root = app_tree(
     "app/jobs/application_job.rb" => "class ApplicationJob < Cybertrain::Job::Base\n  discard_on KeyError\n  limits_concurrency to: 2\nend\n",
     "app/jobs/own_job.rb" => "class OwnJob < ApplicationJob\n  retry_on IOError, attempts: 7\n\n  def perform(args) = nil\nend\n",
     "app/jobs/bare_job.rb" => "class BareJob < Cybertrain::Job::Base\n  def perform(args) = nil\nend\n"
   )
   out = emit(root)
-  refute out.include?("class ApplicationJob")
-  refute out.include?("\"ApplicationJob\"")
-  assert_in_order(out, ["class OwnJob < ApplicationJob\n", "rescue ::IOError => e\n", "rescue ::KeyError => e\n"])
-  assert_includes out, "register(\"OwnJob\", concurrency: 2, concurrency_key: \"\", max_attempts: 7)"
-  # Not a subclass of ApplicationJob: none of it.
-  assert_includes out, "register(\"BareJob\", concurrency: 0, concurrency_key: \"\", max_attempts: 0)"
+  refute out.include?("register_class(\"ApplicationJob\"")
+  assert_in_order(out, ["class ApplicationJob < Cybertrain::Job::Base\n", "  def concurrency_limit\n    2\n", "    when ::KeyError\n",
+                        "class OwnJob < ApplicationJob\n", "    when ::IOError\n", "    else\n      super\n"])
 end
 
 test "a job class without perform, or redefining a generated class method, is refused" do
@@ -402,7 +433,7 @@ test "the manifest requires the mailer, then the job files, application_job firs
     "require_relative \"../app/models/post\"\n",
     "require_relative \"../app/jobs/admin/report_job\"\n",
     "require_relative \"../app/jobs/digest_job\"\n",
-    "require_relative \"../app/jobs/welcome_job\"\n",
+    "require_relative \"lifted/jobs/welcome_job\"\n",
     "require_relative \"jobs\"\n",
     "require_relative \"../app/controllers/application_controller\"\n"
   ])
@@ -430,14 +461,15 @@ test "every job class is scanned: two in one file, one nested in a class, and a 
   assert_equal ["class"], infos[2].scope_keywords
   out = Cybertrain::Gen::JobsEmitter.emit(infos)
   assert_includes out, "class SecondJob < Cybertrain::Job::Base\n"
-  assert_includes out, "register(\"SecondJob\", concurrency: 0, concurrency_key: \"\", max_attempts: 2)"
+  assert_includes out, "register_class(\"SecondJob\", "
   # Outer is a class: reopened as one, the arm anchored at the top level.
-  assert_in_order(out, ["class Outer\n  class InnerJob < ::Cybertrain::Job::Base\n", "      rescue ::ArgumentError => e\n"])
-  assert_includes out, "register(\"Outer::InnerJob\", concurrency: 0"
-  # The grandchild: its own arm, then MidJob's, then ApplicationJob's; MidJob's limit.
+  assert_in_order(out, ["class Outer\n  class InnerJob < ::Cybertrain::Job::Base\n", "      when ::ArgumentError\n"])
+  assert_includes out, "register_class(\"Outer::InnerJob\", "
+  # The grandchild: its own arm, the others its superclasses'.
   leaf = out[out.index("class LeafJob < MidJob\n"), out.size].to_s
-  assert_in_order(leaf, ["rescue ::ArgumentError => e\n", "rescue ::IOError => e\n", "rescue ::KeyError => e\n"])
-  assert_includes out, "Cybertrain::Job.register(\"LeafJob\", concurrency: 2, concurrency_key: \"site\", max_attempts: 4) { |run| LeafJob.run_job(run) }\n"
+  assert_in_order(leaf, ["    when ::ArgumentError\n", "    else\n      super\n"])
+  refute leaf.include?("::IOError")
+  assert_includes leaf, "  def self.perform_later(args)\n"
 end
 
 test "a job's superclass must load before it; < ApplicationJob needs application_job.rb" do
@@ -458,7 +490,7 @@ test "framework errors: those require \"cybertrain\" loads need no require line,
                                                      "discard_on Cybertrain::Template::SyntaxError"))
   assert_equal [], Cybertrain::Gen::JobScan.framework_files(scan_jobs(root))
   refute Cybertrain::Gen::Manifest.emit(root).include?("require \"cybertrain/")
-  assert_includes emit(root), "rescue ::Cybertrain::DB::Error => e\n"
+  assert_includes emit(root), "when ::Cybertrain::DB::Error\n"
   assert_equal ["mailer"], Cybertrain::Gen::JobScan.framework_files(scan_jobs(FIXTURE))
 end
 
@@ -466,13 +498,9 @@ test "a framework exception class not named ...Error: retry_on and discard_on Cy
   root = app_tree("app/jobs/touch_jobs.rb" => job_source("RetryTouchJob", "retry_on Cybertrain::RecordNotFound, attempts: 3") + "\n" +
                                               job_source("TouchJob", "discard_on Cybertrain::RecordNotFound"))
   infos = scan_jobs(root)
-  assert_equal [["Cybertrain::RecordNotFound"], ["Cybertrain::RecordNotFound"]],
-               infos.map { |info| info.policies.map { |p| p.exception_class } }
-  out = emit(root)
-  assert_in_order(out, ["class RetryTouchJob < Cybertrain::Job::Base\n", "rescue ::Cybertrain::RecordNotFound => e\n",
-                        "Cybertrain::Job.retry_later(run, e, 3, false, 3)",
-                        "class TouchJob < Cybertrain::Job::Base\n", "rescue ::Cybertrain::RecordNotFound => e\n",
-                        "Cybertrain::Job.discard(run, e)"])
+  assert_equal [["Cybertrain::RecordNotFound"], ["Cybertrain::RecordNotFound"]], infos.map { |info| errors_of(info) }
+  assert_in_order(emit(root), ["class RetryTouchJob < Cybertrain::Job::Base\n", "when ::Cybertrain::RecordNotFound\n      return true if retried?(error, 3, 3)\n",
+                               "class TouchJob < Cybertrain::Job::Base\n", "when ::Cybertrain::RecordNotFound\n      return true unless discard_row(error)\n"])
   # cybertrain/model is the core's: gen/app.rb writes no require for it.
   assert_equal [], Cybertrain::Gen::JobScan.framework_files(infos)
   refute Cybertrain::Gen::Manifest.emit(root).include?("require \"cybertrain/")

@@ -23,7 +23,7 @@ require_relative "support/schema_tables"
 # cybertrain-test: standalone -- its fixture's gen/app.rb makes every bundled test that boots an application need an encryption key (D143)
 require_relative "fixtures/gen_app/app/jobs/admin/report_job"
 require_relative "fixtures/gen_app/app/jobs/digest_job"
-require_relative "fixtures/gen_app/app/jobs/welcome_job"
+require_relative "fixtures/gen_app/gen/lifted/jobs/welcome_job"
 require_relative "fixtures/gen_app/gen/jobs"
 require_relative "fixtures/gen_app/db/schema"
 require_relative "fixtures/gen_app/gen/models/comment"
@@ -92,8 +92,8 @@ end
 
 test "perform_later enqueues the class kind with the JSON args and perform runs it" do
   fresh_db
-  assert_equal "WelcomeJob", WelcomeJob.job_kind
-  assert_equal "Admin::ReportJob", Admin::ReportJob.job_kind
+  assert_equal "WelcomeJob", WelcomeJob.new.job_kind
+  assert_equal "Admin::ReportJob", Admin::ReportJob.new.job_kind
   id = WelcomeJob.perform_later({ "user_id" => 7, "mode" => "ok" }).provider_job_id
   assert_equal "WelcomeJob", Cybertrain::Cast.str(job_value(id, "kind"))
   assert_equal "{\"job_class\":\"WelcomeJob\",\"arguments\":[{\"user_id\":7,\"mode\":\"ok\",\"_aj_symbol_keys\":[]}]}", Cybertrain::Cast.str(job_value(id, "payload"))
@@ -106,29 +106,32 @@ test "perform_later enqueues the class kind with the JSON args and perform runs 
                Cybertrain::Cast.str(job_value(report, "payload"))
 end
 
-test "perform_at and perform_in set run_at; perform_now runs synchronously and propagates" do
+test "set(wait_until:) and set(wait:) set run_at; perform_now runs here, its policies included" do
   fresh_db
-  at = WelcomeJob.perform_at(Time.at(5000), { "user_id" => 1 }).provider_job_id
+  at = WelcomeJob.set(wait_until: Time.at(5000)).perform_later({ "user_id" => 1 }).provider_job_id
   assert_equal 5000, job_run_at(at)
   before = Time.now.to_i
-  later = WelcomeJob.perform_in(30, { "user_id" => 2 }).provider_job_id
+  later = WelcomeJob.set(wait: 30).perform_later({ "user_id" => 2 }).provider_job_id
   assert job_run_at(later) >= before + 30
   assert job_run_at(later) <= Time.now.to_i + 30
   refute Job.work_one(4999)
   assert_nil WelcomeJob.perform_now({ "user_id" => 3, "mode" => "now" })
   assert_equal "perform 3 now", WELCOME_LOG.join("|")
-  msg = assert_raises("ArgumentError") { WelcomeJob.perform_now({ "user_id" => 4, "mode" => "bad" }) }
-  assert_equal "no such user", msg
-  msg = assert_raises("TimeoutError") { WelcomeJob.perform_now({ "user_id" => 5, "mode" => "timeout" }) }
-  assert_equal "smtp timed out", msg
-  # No row was written by perform_now, and no policy ran.
+  # discard_on answers the error and writes no row; retry_on queues the
+  # next attempt.
+  assert_equal "no such user", WelcomeJob.perform_now({ "user_id" => 4, "mode" => "bad" }).message
   assert_equal 2, Job.state_count("queued")
+  before = Time.now.to_i
+  assert_equal "smtp timed out", WelcomeJob.perform_now({ "user_id" => 5, "mode" => "timeout" }).message
+  assert_equal 3, Job.state_count("queued")
+  assert_equal 1, job_attempts(later + 1)
+  assert job_run_at(later + 1) >= before + 60
   assert_equal 0, exhausted_count
 end
 
-test "retry_on requeues with the declared wait and attempts; retries_exhausted runs once after the failed write" do
+test "retry_on requeues with the declared wait and attempts; retries_exhausted runs once" do
   fresh_db
-  id = WelcomeJob.perform_at(Time.at(1000), { "user_id" => 9, "mode" => "timeout" }).provider_job_id
+  id = WelcomeJob.set(wait_until: Time.at(1000)).perform_later({ "user_id" => 9, "mode" => "timeout" }).provider_job_id
   now = 1000
   4.times do |i|
     assert Job.work_one(now)
@@ -150,7 +153,7 @@ end
 
 test "retries_exhausted does not run for a stale attempt" do
   fresh_db
-  id = WelcomeJob.perform_at(Time.at(1000), { "user_id" => 9, "mode" => "steal" }).provider_job_id
+  id = WelcomeJob.set(wait_until: Time.at(1000)).perform_later({ "user_id" => 9, "mode" => "steal" }).provider_job_id
   set_attempts(id, 4)
   assert Job.work_one(1000)
   # The 5th attempt's write was fenced off: the thief's claim stands.
@@ -162,7 +165,7 @@ end
 
 test "discard_on writes discarded without a retry" do
   fresh_db
-  id = WelcomeJob.perform_at(Time.at(1000), { "user_id" => 9, "mode" => "bad" }).provider_job_id
+  id = WelcomeJob.set(wait_until: Time.at(1000)).perform_later({ "user_id" => 9, "mode" => "bad" }).provider_job_id
   assert Job.work_one(1000)
   assert_equal "discarded", job_state(id)
   assert_equal 1, job_attempts(id)
@@ -176,8 +179,8 @@ test "discard_on Cybertrain::RecordNotFound: a post deleted before the job runs 
   DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
   TOUCH_LOG.pop until TOUCH_LOG.empty?
   post = Post.create!(title: "Hello", body: "first")
-  kept = TouchPostJob.perform_at(Time.at(1000), { "post_id" => post.id }).provider_job_id
-  gone = TouchPostJob.perform_at(Time.at(1000), { "post_id" => post.id + 1 }).provider_job_id
+  kept = TouchPostJob.set(wait_until: Time.at(1000)).perform_later({ "post_id" => post.id }).provider_job_id
+  gone = TouchPostJob.set(wait_until: Time.at(1000)).perform_later({ "post_id" => post.id + 1 }).provider_job_id
   assert Job.work_one(1000)
   assert Job.work_one(1000)
   assert_equal ["touched Hello"], TOUCH_LOG
@@ -193,7 +196,7 @@ test "retry_on a lib/ error class: retried with its wait, then done; failed afte
   fresh_db
   PULL_LOG.pop until PULL_LOG.empty?
   Counterparties::FAILURES[0] = 2
-  id = PullTradesJob.perform_at(Time.at(1000), { "name" => "cp1" }).provider_job_id
+  id = PullTradesJob.set(wait_until: Time.at(1000)).perform_later({ "name" => "cp1" }).provider_job_id
   assert Job.work_one(1000)
   assert_equal "queued", job_state(id)
   assert_equal 1060, job_run_at(id)
@@ -205,16 +208,16 @@ test "retry_on a lib/ error class: retried with its wait, then done; failed afte
   assert_equal "done", job_state(id)
   assert_equal ["trades of cp1"], PULL_LOG
   Counterparties::FAILURES[0] = 3
-  failed = PullTradesJob.perform_at(Time.at(2000), { "name" => "cp2" }).provider_job_id
+  failed = PullTradesJob.set(wait_until: Time.at(2000)).perform_later({ "name" => "cp2" }).provider_job_id
   3.times { |i| assert Job.work_one(2000 + i * 60) }
   assert_equal "failed", job_state(failed)
   assert_equal 3, job_attempts(failed)
 end
 
-test "the first declared policy wins" do
+test "the last declared policy that matches wins" do
   fresh_db
-  # Admin::ReportJob: retry_on StandardError before discard_on ArgumentError.
-  id = Admin::ReportJob.perform_at(Time.at(1000), { "fail" => "argument", "name" => "q3" }).provider_job_id
+  # Admin::ReportJob: retry_on StandardError after discard_on ArgumentError.
+  id = Admin::ReportJob.set(wait_until: Time.at(1000)).perform_later({ "fail" => "argument", "name" => "q3" }).provider_job_id
   assert Job.work_one(1000)
   assert_equal "queued", job_state(id)
   # Polynomially longer: 1 ** 4 + 2 seconds after the first attempt.
@@ -224,8 +227,8 @@ end
 
 test "a grandchild enqueues under its own kind and runs its parent's perform and arms after its own" do
   fresh_db
-  assert_equal "DigestJob", DigestJob.job_kind
-  id = DigestJob.perform_at(Time.at(1000), { "fail" => "argument", "name" => "weekly" }).provider_job_id
+  assert_equal "DigestJob", DigestJob.new.job_kind
+  id = DigestJob.set(wait_until: Time.at(1000)).perform_later({ "fail" => "argument", "name" => "weekly" }).provider_job_id
   assert_equal "DigestJob", Cybertrain::Cast.str(job_value(id, "kind"))
   assert Job.work_one(1000)
   # Admin::ReportJob#perform raised ArgumentError; DigestJob's own KeyError
@@ -236,21 +239,22 @@ test "a grandchild enqueues under its own kind and runs its parent's perform and
   assert_equal 20, Job.recovery_limit("DigestJob")
 end
 
-test "limits_concurrency key: refuses a payload without the field and keys the row" do
+test "limits_concurrency key: the lambda is given the arguments and its value keys the row" do
   fresh_db
-  msg = assert_raises("ArgumentError") { WelcomeJob.perform_later({ "mode" => "ok" }) }
-  assert_equal "Job.enqueue \"WelcomeJob\": the payload has no \"user_id\" field for limits_concurrency", msg
   id = WelcomeJob.perform_later({ "user_id" => 3 }).provider_job_id
-  assert_equal "3", Cybertrain::Cast.str(job_value(id, "concurrency_key"))
-  assert_equal "", Job.concurrency_key_for("Admin::ReportJob", "{\"user_id\":3}")
+  assert_equal "WelcomeJob/3", Cybertrain::Cast.str(job_value(id, "concurrency_key"))
+  id = Job.enqueue("WelcomeJob", "{\"mode\":\"ok\"}")
+  assert_equal "WelcomeJob", Cybertrain::Cast.str(job_value(id, "concurrency_key"))
+  report = Admin::ReportJob.perform_later({ "user_id" => 3 }).provider_job_id
+  assert_equal "", Cybertrain::Cast.str(job_value(report, "concurrency_key"))
 end
 
 test "a stale row of Admin::ReportJob at attempt 5 is requeued (max_attempts 20)" do
   fresh_db
   assert_equal 20, Job.recovery_limit("Admin::ReportJob")
   assert_equal 5, Job.recovery_limit("WelcomeJob")
-  report = Admin::ReportJob.perform_at(Time.at(1000), {}).provider_job_id
-  welcome = WelcomeJob.perform_at(Time.at(1000), { "user_id" => 1 }).provider_job_id
+  report = Admin::ReportJob.set(wait_until: Time.at(1000)).perform_later({}).provider_job_id
+  welcome = WelcomeJob.set(wait_until: Time.at(1000)).perform_later({ "user_id" => 1 }).provider_job_id
   DB.with do |c|
     c.execute("UPDATE cybertrain_jobs SET state = 'running', attempts = 5, claimed_by = 'gone:1:1:aaaaaa', heartbeat_at = 1000")
   end
@@ -312,7 +316,7 @@ end
 test "perform_now gives perform the values themselves and answers what it answers" do
   post = fresh_posts
   assert_equal 1, Post::ShareJob.perform_now(post, by: :me, more: 1)
-  assert_equal ["Hello none  :me 1 1 0"], SHARE_LOG
+  assert_equal ["Hello none  :me 1 1 1"], SHARE_LOG
   assert_equal 0, Job.state_count("queued")
 end
 
