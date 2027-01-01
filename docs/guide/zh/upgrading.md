@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
+source_sha256: a6e3399edcc656c1834cd5306cabd124122ed1f05ba628a2b9a59932c7c0f4f9
 ---
 # 升级
 
@@ -176,7 +176,7 @@ cybertrain build
 
 ```toml spin.toml（节选）
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 如果 `bin/<app>.rb` 和 `bin/db.rb` 中有 `require "cybertrain"` 或 `require "cybertrain/mysql"`，还要在它下面加上这一行：

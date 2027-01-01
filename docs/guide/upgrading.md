@@ -319,7 +319,7 @@ before `cybertrain spin lock`:
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or

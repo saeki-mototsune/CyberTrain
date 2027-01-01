@@ -5,10 +5,10 @@ version = "0.6.1"
 path = "../.."
 
 [lock.cybertrain-hotwire]
-version = "0.1.0"
+version = "0.2.0"
 git = "https://github.com/saeki-mototsune/cybertrain-hotwire"
-ref = "9cc08ecfd41be22f3b54208090fcb94bd17a3083"
-requested = "v0.1.0"
+ref = "6fec6c6240f26f0de655b1d8a0bcab889915d553"
+requested = "v0.2.0"
 
 [lock.cybertrain-agent]
 version = "0.1.5"

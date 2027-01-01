@@ -232,8 +232,8 @@ def depend!(dir, line)
 end
 
 ADD_AGENT = "cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.5"
-ADD_HOTWIRE = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0"
-ADD_AUTHENTICATION = ADD_HOTWIRE.gsub("hotwire", "authentication").sub("v0.1.0", "v0.1.4")
+ADD_HOTWIRE = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0"
+ADD_AUTHENTICATION = ADD_HOTWIRE.gsub("hotwire", "authentication").sub("v0.2.0", "v0.1.4")
 
 test "a generator that left the framework names its package, and runs from there once it is added" do
   bench do |b|
@@ -244,7 +244,7 @@ test "a generator that left the framework names its package, and runs from there
     end
     assert_equal ["error: generate hotwire needs the package cybertrain-hotwire (#{ADD_HOTWIRE})\n", 1],
                  b.command("g", "hotwire")
-    mailbox = "needs the package cybertrain-mailbox (#{ADD_HOTWIRE.gsub("hotwire", "mailbox")})"
+    mailbox = "needs the package cybertrain-mailbox (#{ADD_HOTWIRE.gsub("hotwire", "mailbox").sub("v0.2.0", "v0.1.0")})"
     [["action_mailbox"], ["mailbox", "orders"], ["mailbox"], ["mailbox", "--help"]].each do |args|
       assert_equal ["error: generate #{args[0]} #{mailbox}\n", 1], b.command("generate", *args)
     end
