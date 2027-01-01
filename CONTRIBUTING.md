@@ -497,9 +497,11 @@ as `spin test` does (`--regen` rewrites them). `script/preview-parity`
 passes when every test matches its compiled snapshot except those listed in
 [test/cruby/parity-gaps.txt](test/cruby/parity-gaps.txt), which must still
 differ, and differ only as recorded in `test/cruby/parity/`; a listed test
-that matches again fails it until its line is removed. Both run in CI's
-`cruby-preview` job on Ubuntu; its macOS leg runs `script/test-cruby` only
-(`script/preview-parity` needs GNU `timeout`). `script/preview-e2e` builds
+that matches again fails it until its line is removed. In CI the first runs
+as the `cruby-preview` job, on macOS too, and the second as `preview-parity`,
+on Ubuntu only (it needs GNU `timeout`). The jobs that compile start once
+`preview-parity` has passed, so a test that fails under CRuby is reported in
+about ten minutes and nothing is compiled for it. `script/preview-e2e` builds
 the blog with Spinel several times and prints one `ok` or `FAIL` line per
 step; CI's `preview-e2e` job runs it on Ubuntu (Linux only: it reads
 `/proc`) and, when it fails, keeps the supervisor's whole output and the
@@ -571,8 +573,8 @@ on a newly generated application, so a change to that action is tested like
 any other.
 
 A push to `main` does not run again what the merged pull request's own run
-proved on the same tree. `api-docs`, `cruby-preview` and `setup-cybertrain` are
-skipped one by one, each only when
+proved on the same tree. `api-docs`, `cruby-preview`, `preview-parity` and
+`setup-cybertrain` are skipped one by one, each only when
 [script/ci-evidence](script/ci-evidence) finds that every leg `main` would
 run succeeded on the pull request within the last day, that the merge that
 run tested has the pushed tree, and that every required check passed; a job
@@ -580,7 +582,8 @@ the pull request did not run, or any doubt, and it runs. The `changes` job's
 log says why for each. (The end-to-end legs, `preview-e2e` and `mysql-blog`
 never run on `main`, whatever the pull request tested.) The test shards
 always run on `main`, because pull requests restore the binaries they save
-there, and a release runs everything ([docs/design.md](docs/design.md),
+there, but they take what the pull request compiled from the same tree from
+its run's artifacts instead of compiling it again, and a release runs everything ([docs/design.md](docs/design.md),
 D191). A job added to that list goes into the script's `JOBS`;
 `script/ci-evidence --self-test`, which the gate runs, compares it with ci.yml.
 
@@ -703,6 +706,13 @@ way; the script or workflow step that checks it says so in its comment.
   request; with [actionlint](https://github.com/rhysd/actionlint) installed
   (and shellcheck, which it calls for the `run:` scripts) the same command
   runs locally. The commit gate does not run it.
+
+The site has two versions: www.cybertrain.dev shows the latest release, and
+what is merged to `main` shows under `/next/` until it is released. So a pull
+request documents its feature in `site/` and `docs/guide/` as usual. A
+correction that the released pages need too is listed in
+`script/site-build.d/backports` ([site/README.md](site/README.md), "Two
+versions").
 
 One convention is not enforced by CI. **The site is published in five
 languages**: a change to an English page under `site/` changes `ja/`, `zh/`,
@@ -1125,6 +1135,10 @@ before the gem is pushed:
      GitHub cancels all but the newest waiting one, which is harmless (each
      would move `latest` to the same image). Nothing else pushes `latest`;
      to repair it, re-run that job.
+   - Its `site` job starts the Pages workflow, which moves the top of
+     www.cybertrain.dev to the release ([site/README.md](site/README.md),
+     "Two versions"). Check that run too; the lines of
+     `script/site-build.d/backports` it reports as released can then go.
    - Its `spinel-prebuilt` job builds (beside the checks) and its
      `spinel-prebuilt-attach` job attaches a Linux build of the fork's latest
      Spinel release to the release (`spinel-<tag>-linux-x86_64.tar.gz`, for

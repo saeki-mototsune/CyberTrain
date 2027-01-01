@@ -97,7 +97,8 @@ jobs:
           script/lint-workflows
 
   # The guide pages' tests and a test build of docs/guide/ (script/guide-pages)
-  # and of llms.txt (script/llms-txt).
+  # and of llms.txt (script/llms-txt), and script/site-build's tests, with a
+  # check that the commits it backports still apply to the latest release.
   # A job of its own because they need gems (kramdown, kramdown-parser-gfm,
   # rouge) and script/gate promises CRuby with no gems.
   guide-pages:
@@ -107,6 +108,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # With the tags, for script/site-build --check-backports.
+          fetch-depth: 0
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "3.3"
@@ -125,6 +128,10 @@ jobs:
         run: |
           cp site/*.html "$RUNNER_TEMP/site/"
           script/llms-txt --site "$RUNNER_TEMP/site"
+      - name: Test script/site-build.d
+        run: for t in script/site-build.d/test/*_test.rb; do ruby "$t" || exit 1; done
+      - name: The backports apply to the latest release
+        run: script/site-build --check-backports
 
   # The label `ci:images`: a pull request that has it builds and smoke-tests
   # the Playground and Blog images whatever it changed, without pushing

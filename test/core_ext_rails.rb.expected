@@ -1,0 +1,92 @@
+blank? nil: true
+present? nil: false
+presence nil: nil
+blank? true: false
+present? true: true
+presence true: true
+blank? false: true
+present? false: false
+presence false: nil
+blank? 0: false
+present? 0: true
+presence 0: 0
+blank? 1.5: false
+present? 1.5: true
+presence 1.5: 1.5
+blank? "": true
+present? "": false
+presence "": nil
+blank? " ": true
+present? " ": false
+presence " ": nil
+blank? "　": true
+present? "　": false
+presence "　": nil
+blank? " \t": true
+present? " \t": false
+presence " \t": nil
+blank? "​": false
+present? "​": true
+presence "​": "​"
+blank? "a": false
+present? "a": true
+presence "a": "a"
+blank? " a": false
+present? " a": true
+presence " a": " a"
+blank? "　a": false
+present? "　a": true
+presence "　a": "　a"
+blank? :a: false
+present? :a: true
+presence :a: :a
+blank? :"": true
+present? :"": false
+presence :"": nil
+blank? []: true
+present? []: false
+presence []: nil
+blank? [nil]: false
+present? [nil]: true
+presence [nil]: [nil]
+blank? Hash []: true
+present? Hash []: false
+presence Hash []: nil
+blank? Hash [[:a, 1]]: false
+present? Hash [[:a, 1]]: true
+presence Hash [[:a, 1]]: Hash [[:a, 1]]
+blank? 1..2: false
+present? 1..2: true
+presence 1..2: 1..2
+an object with empty?: [true, false, false]
+in?: [true, false, true, true, true, true, true]
+presence_in: ["a", nil, nil]
+in? nil: ArgumentError The parameter passed to #in? must respond to #include?
+in? a number: ArgumentError The parameter passed to #in? must respond to #include?
+exclude?: [false, true, false, true]
+many?: [true, false, false, true, false, true]
+index_by: Hash [[2, "dd"], [1, "a"], [3, "ccc"]]
+index_by &: Hash [[2, "dd"], [1, "a"], [3, "ccc"]]
+index_with: Hash [["bb", 2], ["a", 1], ["ccc", 3], ["dd", 2]]
+index_with a value: Hash [["bb", 0], ["a", 0], ["ccc", 0], ["dd", 0]]
+compact_blank: [1, "x", 0]
+compact_blank of a Hash: Hash [[:a, 1], [:d, "x"]]
+compact_blank!: ["a"]
+compact_blank! in place: ["a"]
+compact_blank! without a blank: ["a"]
+compact_blank! of a Hash: Hash [[:b, 1]]
+compact_blank! of a Hash in place: Hash [[:b, 1]]
+without: [[3, 2], [3], [3]]
+including: [[3, 1, 2, 4], [3, 1, 2, 4, 5], [3, 1, 2, 4, 5]]
+sole: "a"
+sole of none: SoleItemExpectedError no item found
+sole of two: SoleItemExpectedError multiple items found
+second and on: [1, 2, nil, 5]
+from the end: [1, 3, nil, nil]
+in_groups_of: [[[3, 1], [2, nil]], [[3, 1], [2, 0]], [[3, 1], [2]]]
+in_groups_of, even: [[[3, 1, 2]], []]
+in_groups_of a block: [3, 1]
+in_groups_of a block: [2, 9]
+in_groups_of zero: ArgumentError Group size must be a positive integer, was 0
+try on nil: [nil, nil, nil, nil]
+try with a block: 3

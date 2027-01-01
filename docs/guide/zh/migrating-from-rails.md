@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: b4ab967a6e677f3ccbed62e5f294a9b1fab999dfd907a44ac47b3e5727e7fade
+source_sha256: c8378fef9527127b28f1e91d3e427404865c083e1da61f325b0d8adb310958f7
 ---
 # 从 Rails 迁移
 
@@ -235,6 +235,7 @@ cybertrain generate authentication
 它们都是应用在 `bin/<app>.rb` 中 require 的子系统（[子系统](how-it-works.md#subsystems)）：
 
 <!-- list: points -->
+- Active Support 加在 Ruby 类上的方法：`present?`、`in?`、`index_by`、`try(:name)` 等保持原样（[Active Support 的方法](#active-supports-methods)）。
 - Active Job 的类变成 `app/jobs` 中的作业类，支持 `perform_later`、`retry_on` 和定时任务；队列是应用数据库中的一张表（[后台任务](background-and-operations.md#background-work)）。
 - Action Mailer 的类保持原有形式：`mail(to:, subject:)`、视图、`deliver_later`（[邮件类](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` 变成 `Cybertrain::Cache.fetch`，值为 String（[缓存存储](background-and-operations.md#the-cache-store)）。
@@ -259,6 +260,25 @@ Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`Actio
 - 运行二进制文件的 `migrate`，并把前端代理指向它。
 
 之后如果切回 Rails，只有摘要仍是 bcrypt 的用户能登录：在关闭 `rehash_bcrypt` 的情况下，就是此后没有在 CyberTrain 中设置新密码的用户（[用户登录](#signing-users-in)）。
+
+### Active Support 的方法
+
+每个应用都有下面这些方法，结果与 Rails 8.1 相同：
+
+```ruby app/controllers/articles_controller.rb (excerpt)
+name = params[:name].presence || "Anonymous"
+head :forbidden unless Current.user.role.in?(%w[admin editor])
+tags = params[:tags].to_a.compact_blank
+by_slug = Article.recent.to_a.index_by(&:slug)
+moderator = Current.user.try(:moderator?)
+```
+
+<!-- list: points -->
+- 任何值：`blank?`、`present?`、`presence`、`presence_in`、`in?`、`try` 和 `try!`。只含空白的文本视为空，Unicode 的空白也算，例如全角空格。
+- 数组、哈希、范围以及其他 Enumerable：`many?`、`exclude?`、`index_by`、`index_with`、`compact_blank`、`without`、`excluding`、`including`、`sole`、`in_groups_of`，从 `second` 到 `fifth`，以及 `second_to_last` 和 `third_to_last`。`compact_blank!` 属于数组和哈希，字符串也有 `exclude?`。
+- `try(:name)` 按名称调用方法，而编译后的程序无法对任意名称这样做。gen 读取 `app/`、`lib/`、`config/`、`db/` 和 `test/` 中的调用，把它们的对照表写入 `gen/try.rb`。因此 `try(field)` 只对某个 `try(:name)` 写出过的名称有效，其他名称会抛出 `ArgumentError`。对带有 splat、关键字参数，或在名称之外还带块的 `try`，gen 会指出所在的行；只有块的 `try { |user| user.name }` 可以使用。
+- 尚未保存的记录的 `id` 是 0 而不是 nil，而 0 不算空：`article.id.present?` 总是 true。请改问 `article.persisted?`。所有带 `null: false` 的整数列都是如此；`cybertrain check` 会对此给出警告（`integer-never-blank`）。
+- 没有 `squish`、`titleize`、`megabytes` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
 
 ## 移植代码
 

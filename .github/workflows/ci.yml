@@ -193,11 +193,11 @@ jobs:
   # alone, below).
   # A release run (a run on a tag: this file's own push runs only on main)
   # runs everything, and so does a run whose changed files cannot be listed.
-  # On a push to main, `skip_*` say which of the api-docs, cruby-preview and
-  # setup-cybertrain jobs the merged pull request's run already passed, every
+  # On a push to main, `skip_*` say which of the api-docs, cruby-preview,
+  # preview-parity and setup-cybertrain jobs the merged pull request's run already passed, every
   # leg, on the very tree that was pushed (script/ci-evidence has the proof it
-  # asks for; docs/design.md, D191). Anywhere else, a release included, they
-  # are empty and nothing is skipped.
+  # asks for; docs/design.md, D191), and `binaries_run` names that run.
+  # Anywhere else, a release included, they are empty and nothing is skipped.
   # The name carries the commit the run tests, evaluated by GitHub: the API's
   # run does not say which merge a pull request's run tested, and
   # script/ci-evidence reads it here. Keep the form.
@@ -226,7 +226,12 @@ jobs:
       e2e_legs: ${{ steps.legs.outputs.legs }}
       skip_api_docs: ${{ steps.evidence.outputs.skip_api_docs }}
       skip_cruby_preview: ${{ steps.evidence.outputs.skip_cruby_preview }}
+      skip_preview_parity: ${{ steps.evidence.outputs.skip_preview_parity }}
       skip_setup_cybertrain: ${{ steps.evidence.outputs.skip_setup_cybertrain }}
+      # The pull request's run whose test binaries framework-tests,
+      # framework-tests-macos and mysql-tests take (the same step; empty
+      # when it proves none, and anywhere but on a push to main).
+      binaries_run: ${{ steps.evidence.outputs.binaries_run }}
     steps:
       # Two commits: on a pull request the checkout is the merge commit, whose
       # first parent is the base branch; on main, the commit before a merge.
@@ -385,10 +390,9 @@ jobs:
           gem install --no-document kramdown-parser-gfm -v "~> 1.1"
           script/api-docs
 
-  # The CRuby preview (cybertrain/preview/): the CRuby-only tests, then every
-  # framework test under CRuby with the Fiddle shim against the compiled
-  # snapshots (script/preview-parity; the known differences are listed in
-  # test/cruby/parity-gaps.txt). No Spinel: a pass here is no evidence the
+  # The CRuby preview (cybertrain/preview/): the CRuby-only tests; the
+  # preview-parity job below runs every framework test under CRuby. No
+  # Spinel: a pass in either is no evidence the
   # code compiles (spikes/NOTES.md, "What CRuby cannot tell you"). Runs when
   # the framework, the tests or the two scripts change.
   # macOS runs the CRuby-only tests alone: they are where the supervisor's
@@ -427,13 +431,34 @@ jobs:
       - name: CRuby-only tests
         run: script/test-cruby
 
+  # Every framework test under CRuby with the Fiddle shim, against the
+  # compiled snapshots (script/preview-parity; the known differences are
+  # listed in test/cruby/parity-gaps.txt), on Linux only (above). It takes
+  # about seven minutes and compiles nothing, so the jobs that compile wait
+  # for it: a change that breaks a test under CRuby starts none of them
+  # (docs/design.md, D34). They run when it passed or was not needed
+  # (skipped: nothing it reads changed, or main's tree passed it on the pull
+  # request). A pass is no evidence the code compiles (above), so a pull
+  # request still compiles and runs everything.
+  preview-parity:
+    needs: changes
+    if: needs.changes.outputs.cruby_preview == 'true' && needs.changes.outputs.skip_preview_parity != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The shim's libraries, as in cruby-preview.
+      - name: Install SQLite and zlib headers
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev zlib1g-dev
+
       # Some framework tests run the toolchain (test/cli_test_command.rb
       # calls `spin`), compiled and under CRuby alike.
       - uses: ./.github/actions/setup-spinel
-        if: runner.os == 'Linux'
 
       - name: The framework's tests under CRuby
-        if: runner.os == 'Linux'
         run: script/preview-parity
 
   # The CRuby preview end to end (script/preview-e2e): `cybertrain server`
@@ -450,8 +475,8 @@ jobs:
   # /proc. On a failure the script prints the tails of the supervisor's
   # output and of tmp/rebuild.log, and the whole logs are uploaded.
   preview-e2e:
-    needs: changes
-    if: needs.changes.outputs.preview_e2e == 'true'
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.preview_e2e == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -500,7 +525,10 @@ jobs:
   # A run saves its binaries only when it compiled one (`new` > 0), under a
   # key with the run's id, and restores the latest entry for the shard: a
   # pull request's own, else main's (a pull request cannot read another's,
-  # and main never reads a pull request's). A release, a run on a tag,
+  # and main cannot read a pull request's entries). So a pull request's run
+  # also keeps its binaries as an artifact, and the run on main after the
+  # merge, when it tests the same tree (`binaries_run`), takes them from
+  # there, runs every test and saves them as main's entry. A release, a run on a tag,
   # neither restores nor saves: it compiles everything.
   # Since D143 the shard's test files are built as one program
   # (script/test-bundle --fallback --shard): Spinel analyses and compiles the
@@ -513,8 +541,11 @@ jobs:
   # at most three of the shard's test files reuses it and compiles only
   # those files.
   framework-tests:
-    needs: changes
-    if: needs.changes.outputs.framework == 'true'
+    permissions:
+      contents: read
+      actions: read
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.framework == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -546,8 +577,17 @@ jobs:
           TOTAL: ${{ strategy.job-total }}
         run: echo "prefix=test-bundle-1-framework-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
 
+      - name: Take the merged pull request's test binaries
+        id: reuse
+        if: needs.changes.outputs.binaries_run != ''
+        uses: ./.github/actions/reuse-test-binaries
+        with:
+          name: ${{ steps.binaries.outputs.prefix }}
+          run-id: ${{ needs.changes.outputs.binaries_run }}
+          token: ${{ github.token }}
+
       - name: Restore the test binaries
-        if: github.ref_type != 'tag'
+        if: github.ref_type != 'tag' && steps.reuse.outputs.reused != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
@@ -568,11 +608,17 @@ jobs:
       # always(): also for a run cancelled by a newer push, or timed out,
       # once script/test-bundle has stored the bundle it compiled.
       - name: Save the test binaries
-        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && (steps.tests.outputs.new != '0' || steps.reuse.outputs.reused == 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
           key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the test binaries for main
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: ./.github/actions/keep-test-binaries
+        with:
+          name: ${{ steps.binaries.outputs.prefix }}
 
   # The framework's test programs on macOS: not the whole suite (246
   # programs took 108 minutes there in one job, CI run 45170129576), only
@@ -588,8 +634,11 @@ jobs:
   # `macos` says so (a pull request that reaches those paths or has the
   # label `ci:macos`; always on main and in a release).
   framework-tests-macos:
-    needs: changes
-    if: needs.changes.outputs.framework == 'true' && needs.changes.outputs.macos == 'true'
+    permissions:
+      contents: read
+      actions: read
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.framework == 'true' && needs.changes.outputs.macos == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -618,8 +667,17 @@ jobs:
           TOTAL: ${{ strategy.job-total }}
         run: echo "prefix=test-bundle-1-macos-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
 
+      - name: Take the merged pull request's test binaries
+        id: reuse
+        if: needs.changes.outputs.binaries_run != ''
+        uses: ./.github/actions/reuse-test-binaries
+        with:
+          name: ${{ steps.binaries.outputs.prefix }}
+          run-id: ${{ needs.changes.outputs.binaries_run }}
+          token: ${{ github.token }}
+
       - name: Restore the test binaries
-        if: github.ref_type != 'tag'
+        if: github.ref_type != 'tag' && steps.reuse.outputs.reused != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
@@ -637,11 +695,17 @@ jobs:
       # always(): also for a run cancelled by a newer push, or timed out,
       # once script/test-bundle has stored the bundle it compiled.
       - name: Save the test binaries
-        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && (steps.tests.outputs.new != '0' || steps.reuse.outputs.reused == 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
           key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the test binaries for main
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: ./.github/actions/keep-test-binaries
+        with:
+          name: ${{ steps.binaries.outputs.prefix }}
 
   # The MySQL adapter's integration tests, test/mysql/*.rb, against a MySQL
   # server in a service container: script/test-bundle --mysql builds a
@@ -680,8 +744,11 @@ jobs:
   # URL whose database does not end in _test or whose host is not loopback
   # or private.
   mysql-tests:
-    needs: changes
-    if: needs.changes.outputs.framework == 'true'
+    permissions:
+      contents: read
+      actions: read
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.framework == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
@@ -741,8 +808,17 @@ jobs:
           TOTAL: ${{ strategy.job-total }}
         run: echo "prefix=test-bundle-1-mysql-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
 
+      - name: Take the merged pull request's test binaries
+        id: reuse
+        if: needs.changes.outputs.binaries_run != ''
+        uses: ./.github/actions/reuse-test-binaries
+        with:
+          name: ${{ steps.binaries.outputs.prefix }}
+          run-id: ${{ needs.changes.outputs.binaries_run }}
+          token: ${{ github.token }}
+
       - name: Restore the test binaries
-        if: github.ref_type != 'tag'
+        if: github.ref_type != 'tag' && steps.reuse.outputs.reused != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
@@ -760,15 +836,21 @@ jobs:
           script/test-bundle --fallback --mysql --shard "$SHARD" "$TOTAL"
 
       - name: Save the test binaries
-        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && (steps.tests.outputs.new != '0' || steps.reuse.outputs.reused == 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
           key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Keep the test binaries for main
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: ./.github/actions/keep-test-binaries
+        with:
+          name: ${{ steps.binaries.outputs.prefix }}
+
   mysql-blog:
-    needs: changes
-    if: needs.changes.outputs.mysql_blog == 'true'
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.mysql_blog == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     services:
@@ -886,8 +968,8 @@ jobs:
   # Skipped, the job is `skipped` and CI's run still concludes `success`,
   # which is what `required` (required.yml) reads.
   e2e:
-    needs: changes
-    if: needs.changes.outputs.e2e == 'true'
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.e2e == 'true' }}
     name: e2e (${{ matrix.leg }})
     strategy:
       fail-fast: false
@@ -946,8 +1028,8 @@ jobs:
   # compiled first in every leg. Their macOS legs do not ask `macos`: what
   # sets `e2e_static` is what goes into a Mac's binary too.
   cross-build:
-    needs: changes
-    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true'
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true' }}
     name: cross-build (${{ matrix.kind }}${{ matrix.target }} on ${{ matrix.runner }})
     strategy:
       fail-fast: false
@@ -991,10 +1073,10 @@ jobs:
   # the job installs no Spinel. macos-15-intel is an Intel Mac, on the older
   # of the two macOS versions GitHub has for one.
   cross-run:
-    needs: [changes, cross-build]
+    needs: [changes, preview-parity, cross-build]
     # Also when a leg of cross-build failed: the others' binaries still run,
     # and that leg's own run fails for want of its artifact.
-    if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true' }}
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true' }}
     name: cross-run (${{ matrix.command && 'systemd ' }}${{ matrix.kind }}${{ matrix.target }} from ${{ matrix.from }})
     strategy:
       fail-fast: false
@@ -1034,8 +1116,8 @@ jobs:
   # generators and the test command, whose output does not depend on the
   # system. Runs when both `macos` and `e2e` say so.
   e2e-macos:
-    needs: changes
-    if: needs.changes.outputs.macos == 'true' && needs.changes.outputs.e2e == 'true'
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.macos == 'true' && needs.changes.outputs.e2e == 'true' }}
     runs-on: macos-latest
     # Provisional until the first runs are read: the six variants
     # script/auth-e2e had took 52 minutes together on macOS in the old
@@ -1066,8 +1148,8 @@ jobs:
   # do; on main always, unless every leg passed on the pull request on the
   # same tree and the pin did not move (`changes`).
   setup-cybertrain:
-    needs: changes
-    if: needs.changes.outputs.framework == 'true' && needs.changes.outputs.setup_action == 'true' && needs.changes.outputs.skip_setup_cybertrain != 'true'
+    needs: [changes, preview-parity]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.preview-parity.result) && needs.changes.outputs.framework == 'true' && needs.changes.outputs.setup_action == 'true' && needs.changes.outputs.skip_setup_cybertrain != 'true' }}
     strategy:
       fail-fast: false
       matrix:
