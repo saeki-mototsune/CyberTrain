@@ -65,7 +65,8 @@ end
 
 test "the tasks of the environment queue their jobs, with the task's queue, priority and arguments" do
   Cybertrain::DB.connect(":memory:")
-  start = Time.utc(2027, 1, 1, 18, 59, 0).to_i
+  # Far ahead of the real clock, which times what perform_later queues.
+  start = Time.utc(2100, 1, 1, 18, 59, 0).to_i
   S.schedule_all(start)
   puts S.task_summary
   S.run_due(start)

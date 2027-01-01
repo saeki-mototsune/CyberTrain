@@ -16,7 +16,7 @@ when "test"
   Cybertrain::Scheduler.cron("*/10 * * * *", "greet") { Cybertrain::Job.enqueue("recurring greet", "", queue: "low") }
 end
 ok   the checked-in files of the fixture match the emitters (fixture stale otherwise)
-cybertrain cache prune every 300s, prune (cron "5 4 * * *" Asia/Tokyo) next 2027-01-01T19:05Z, count every 30s, clear_finished (cron "12 * * * *" UTC) next 2027-01-01T19:12Z, greet (cron "*/10 * * * *" UTC) next 2027-01-01T19:00Z
+cybertrain cache prune every 300s, prune (cron "5 4 * * *" Asia/Tokyo) next 2100-01-01T19:05Z, count every 30s, clear_finished (cron "12 * * * *" UTC) next 2100-01-01T19:12Z, greet (cron "*/10 * * * *" UTC) next 2100-01-01T19:00Z
 Rooms::CountJob default 0 queued
 recurring greet low 0 queued
 PruneJob background 5 queued
