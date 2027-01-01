@@ -104,7 +104,7 @@ test "the catalog knows the agent access's package, its line in bin/gen.rb and t
   assert_equal "cybertrain/generator/agent", catalog.gen_line("agent")
   assert_equal "", catalog.gen_line("streams")
   assert_equal "require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent " \
-               "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)",
+               "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.5)",
                catalog.gen_requirement("agent")
   assert_equal "", catalog.gen_requirement("streams")
   assert_equal "require \"cybertrain/generator/agent\" needs the package cybertrain-agent (#{catalog.add_command("cybertrain-agent")})",
@@ -115,7 +115,7 @@ test "the catalog knows the agent access's package, its line in bin/gen.rb and t
   assert_equal "cybertrain-authentication", catalog.generator_package("authentication")
   assert_equal "", catalog.generator_package("scaffold")
   assert_equal "generate agent_tokens needs the package cybertrain-agent " \
-               "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.4)",
+               "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.5)",
                catalog.missing_generator_message("agent_tokens")
   assert_equal "generate hotwire needs the package cybertrain-hotwire (#{ADD})", catalog.missing_generator_message("hotwire")
   assert_equal "", catalog.missing_generator_message("scaffold")

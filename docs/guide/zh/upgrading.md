@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 73cf6529b0d736409b3f69bc4a0e8d9146a5c111e428d139414eb90cc3f17fe9
+source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
 ---
 # 升级
 
@@ -200,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（节选）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.4" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.5" }
 ```
 
 然后把它的那一行加入 `bin/gen.rb`，放在 `require "cybertrain/generator"` 下面：
@@ -215,7 +215,7 @@ require "cybertrain/generator/agent"
 require "cybertrain/agent"
 ```
 
-已有此软件包旧版本的应用必须升级到 `v0.1.4`：在 `spin.toml` 中写 `ref = "v0.1.4"`，然后运行 `cybertrain spin lock`。0.1.1 会让 gen 停在 `params.expect(:id)`，而 scaffold 现在写的正是它。
+已有此软件包旧版本的应用必须升级到 `v0.1.5`：在 `spin.toml` 中写 `ref = "v0.1.5"`，然后运行 `cybertrain spin lock`。0.1.1 会让 gen 停在 `params.expect(:id)`，而 scaffold 现在写的正是它。
 
 要放弃这项功能，请从路由中去掉所有 `agent:` 并运行 `spin run gen`，它会删除 `gen/agent.rb`，即使 `bin/gen.rb` 中已没有那一行。令牌的模型引用了 `Cybertrain::Agent`，所以只要应用中还有这些模型，就请保留软件包和它的行；`bin/gen.rb` 中的那一行要先于软件包去掉。
 

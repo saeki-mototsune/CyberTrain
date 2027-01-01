@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 73cf6529b0d736409b3f69bc4a0e8d9146a5c111e428d139414eb90cc3f17fe9
+source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
 ---
 # Обновление
 
@@ -221,7 +221,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml (фрагмент)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.4" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.5" }
 ```
 
 затем его строку в `bin/gen.rb`, под `require "cybertrain/generator"`:
@@ -236,7 +236,7 @@ require "cybertrain/generator/agent"
 require "cybertrain/agent"
 ```
 
-Приложение с более старой версией пакета должно перейти на `v0.1.4`: напишите `ref = "v0.1.4"` в `spin.toml` и выполните `cybertrain spin lock`. С 0.1.1 gen останавливается на `params.expect(:id)`, который теперь пишет scaffold.
+Приложение с более старой версией пакета должно перейти на `v0.1.5`: напишите `ref = "v0.1.5"` в `spin.toml` и выполните `cybertrain spin lock`. С 0.1.1 gen останавливается на `params.expect(:id)`, который теперь пишет scaffold.
 
 Чтобы отказаться от этого доступа, уберите из маршрутов все `agent:` и запустите `spin run gen`: он удалит `gen/agent.rb`, даже если строки в `bin/gen.rb` уже нет. Модели токенов называют `Cybertrain::Agent`, поэтому, пока они есть в приложении, оставьте пакет и его строки. Строку в `bin/gen.rb` убирайте раньше пакета.
 

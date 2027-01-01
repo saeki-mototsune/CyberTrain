@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 73cf6529b0d736409b3f69bc4a0e8d9146a5c111e428d139414eb90cc3f17fe9
+source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
 ---
 # Mise à jour
 
@@ -224,7 +224,7 @@ Une application qui suivait la branche `main` du framework et s’en servait là
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.4" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.5" }
 ```
 
 puis sa ligne à `bin/gen.rb`, sous `require "cybertrain/generator"`&nbsp;:
@@ -239,7 +239,7 @@ et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou 
 require "cybertrain/agent"
 ```
 
-Une application qui a une version plus ancienne du paquet doit prendre `v0.1.4`&nbsp;: écrivez `ref = "v0.1.4"` dans `spin.toml` et lancez `cybertrain spin lock`. 0.1.1 arrête gen sur `params.expect(:id)`, que le scaffold écrit maintenant.
+Une application qui a une version plus ancienne du paquet doit prendre `v0.1.5`&nbsp;: écrivez `ref = "v0.1.5"` dans `spin.toml` et lancez `cybertrain spin lock`. 0.1.1 arrête gen sur `params.expect(:id)`, que le scaffold écrit maintenant.
 
 Pour renoncer à cet accès, retirez chaque `agent:` des routes et lancez `spin run gen`, qui supprime `gen/agent.rb`, même quand `bin/gen.rb` n’a plus la ligne. Les modèles des jetons nomment `Cybertrain::Agent`&nbsp;: gardez le paquet et ses lignes tant que l’application les a, et retirez la ligne de `bin/gen.rb` avant le paquet.
 
