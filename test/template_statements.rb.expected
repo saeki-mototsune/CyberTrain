@@ -6,15 +6,23 @@ ok   while, until, for and loop
 ok   next and break
 ok   next and break in the block of a helper
 ok   what a helper's block answers counts when it prints nothing
+ok   nothing is left of a helper's block that prints blanks only, but a text at its end
 ok   a block that spans tags is a value
 ok   every iterator prints its block
 ok   iterators for their value
 ok   a block may end in a later tag wherever Ruby takes one
 ok   the variables of a block are gone after it, however it ends
+ok   a variable first assigned around a block is that one in the block, assigned yet or not
+ok   a variable of a block is another than one assigned around it further down
+ok   a local the template was given is the one its blocks assign
+ok   an item numbered by each_with_index is a lone parameter's, where Ruby gives it alone
+ok   select and reject give a lone parameter the key
 ok   rescue takes errors, not what the template language lacks
+ok   an error names the line it stands on
+ok   what a hash, a label and a local take
 ok   the trees of statements
 ok   a statement says where it is written
 ok   what statements stay syntax errors, by name and line
 ok   what does not close, and what closes nothing
 ok   what an assignment or an iterator cannot do fails at its line
-19 tests, 231 assertions, 0 failures
+27 tests, 298 assertions, 0 failures

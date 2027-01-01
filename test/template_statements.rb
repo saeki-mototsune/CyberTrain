@@ -44,6 +44,10 @@ def statements_runtime_error(src)
   assert_raises("Cybertrain::Template::RuntimeError") { statements_render(src) }
 end
 
+def statements_unknown_call(src)
+  assert_raises("Cybertrain::Template::UnknownCall") { statements_render(src) }
+end
+
 def statements_sexp(src)
   tokens = Cybertrain::Template::Lexer.tokenize(src, "t")
   Cybertrain::Template.sexp_list(Cybertrain::Template::Parser.parse(tokens, "t"))
@@ -187,6 +191,16 @@ test "what a helper's block answers counts when it prints nothing" do
   assert_equal "<p></p>", statements_render('<%= content_tag :p do %><% 5 %><% end %>')
 end
 
+test "nothing is left of a helper's block that prints blanks only, but a text at its end" do
+  assert_equal "<p></p>", statements_render('<%= content_tag :p do %> <% y = 1 %><% end %>')
+  assert_equal "<p></p>", statements_render("<%= content_tag :p do %>\n  <% if z %>\n q\n  <% end %>\n<% end %>")
+  assert_equal "<p></p>", statements_render("<%= content_tag :p do %>\u3000 <% n.each do |y| %> <% end %><% end %>")
+  assert_equal "<p> </p>", statements_render('<%= content_tag :p do %> <% "v" %> <% end %>')
+  assert_equal "<p></p>", statements_render('<%= content_tag :p do %> <%= z %><% end %>')
+  assert_equal "<p> a </p>", statements_render('<%= content_tag :p do %> a <% end %>')
+  assert_equal "<p>v&lt;</p>", statements_render('<%= content_tag :p do %> <% if x %> <% "v<" %><% end %><% end %>')
+end
+
 test "a block that spans tags is a value" do
   assert_equal "xxx3", statements_render('<%= n.map do |y| %>x<% end.size %>')
   assert_equal "[3][1][2](])(])(])",
@@ -265,12 +279,82 @@ end
 
 test "the variables of a block are gone after it, however it ends" do
   assert_equal "5|x", statements_render("<% n.each do |x| %><% w = x; break %><% end %><%= x %>|<%= defined?(w) ? 1 : \"x\" %>")
-  assert_equal "5", statements_render("<% (n.each { |x| items.each { |h| x.foo } }) rescue 0 %><%= x %>")
+  assert_equal "5", statements_render("<% (n.each { |x| items.each { |h| z.foo } }) rescue 0 %><%= x %>")
   assert_equal "5 1", statements_render("<% f = ->(x) { z.foo }; f.call(1) rescue 0 %><%= x %> <%= h[\"a\"] %>")
+end
+
+test "a variable first assigned around a block is that one in the block, assigned yet or not" do
+  hot = '<% n.each do |v| %><% cls = "hot" if v > 2 %><% end %><%= cls %>'
+  assert_equal "hot", statements_render("<% cls = 'new' if z %>#{hot}")
+  assert_equal "hot", statements_render("<% if z %><% cls = 'new' %><% end %>#{hot}")
+  assert_equal "hot", statements_render("<% unless x %><% cls = 'new' %><% end %>#{hot}")
+  assert_equal "hot", statements_render("<% case x when 1 then cls = 'new' end %>#{hot}")
+  assert_equal "hot", statements_render("<% while z do cls = 'new' end %>#{hot}")
+  assert_equal "hot", statements_render("<% for i in [] %><% cls = 'new' %><% end %>#{hot}")
+  assert_equal "hot", statements_render("<% (cls = z.foo) rescue 3 %>#{hot}")
+  assert_equal "3", statements_render('<% w = 1 if z; f = -> { w = 3 }; f.call %><%= w %>')
+  assert_equal "3", statements_render('<% w = 1 if z; content_tag(:p) { w = 3 } %><%= w %>')
+  assert_equal "4|4|4|", statements_render('<% n.each do |v| %><% w = 1 if z %><% [4].each { |k| w = k } %><%= w %>|<% end %>')
+end
+
+test "a variable of a block is another than one assigned around it further down" do
+  assert_equal "12T12T12T",
+               statements_render('<% n.each do |a| %><% [1, 2].each do |c| %><% t ||= 0 %><% t += c %><%= t %><% end %><% t = "T" %><%= t %><% end %>')
+  assert_equal "truefalse",
+               statements_render('<% items.each do |a| %><% [1].each do |c| %><% w = a %><% end %><% w = "n" if a == "b" %><%= w.nil? %><% end %>')
+  assert_equal "39349", statements_render('<% f = ->(a) { w ||= a; w } %><%= f.call(3) %><% w = 9 %><%= w %><%= f.call(3) %><%= f.call(4) %><%= w %>')
+  assert_equal "true", statements_render('<% f = -> { [1].each { |c| w = c }; w = 2 if z; w } %><%= f.call.nil? %>')
+  assert_equal "3a|3b|T", statements_render('<% fs = []; items.each do |a| %><% [3].each do |c| %><% t ||= c; fs << -> { "#{t}#{a}|" } %><% end %><% t = "T" %><% @t = t %><% end %><% fs.each { |f| %><%= f.call %><% } %><%= @t %>')
+end
+
+test "a local the template was given is the one its blocks assign" do
+  template = Cybertrain::Template::Template.parse(
+    '<% [1, 2].each do |a| %><% [1, 2].each do |c| %><% t ||= 0 %><% t += c %><%= t %> <% end %><% t = 50 %><% end %>', "t"
+  )
+  given = statements_env
+  given["t"] = 5
+  rendered = [statements_env, given, statements_env].map { |env| Cybertrain::Template::Interpreter.new(StatementHelpers.new).render(template, env) }
+  assert_equal ["1 2 1 2 ", "6 8 51 53 ", "1 2 1 2 "], rendered
+end
+
+test "an item numbered by each_with_index is a lone parameter's, where Ruby gives it alone" do
+  assert_equal "312[3, 1, 2]3", statements_render('<% n.each_with_index.each do |a| %><%= a %><% end %><%= n.each_with_index.map { |a| a } %><%= n.each_with_index.count { |a| a > 0 } %>')
+  assert_equal "truefalsetrue", statements_render('<%= n.each_with_index.any? { |a| a == 2 } %><%= n.each.with_index(1).all? { |a| a == 2 } %><%= n.each_with_index.none? { |a| a == 9 } %>')
+  assert_equal "[3, 1, 2][[0], [1], [2]]", statements_render('<%= n.each_with_index.map { it } %><%= n.each_with_index.map { |a, *b| b } %>')
+  assert_equal "2[[3, 0]]", statements_render('<%= h.each_with_index.map { |a| a }[0].size %><%= n.each_with_index.select { |a| a == [3, 0] } %>')
+  assert_equal "3:0|1:1|2:2|", statements_render('<% f = ->(a, i) { "#{a}:#{i}|" } %><%= n.each_with_index.map(&f).join %>')
+end
+
+test "select and reject give a lone parameter the key" do
+  assert_equal '["a"]["b"]', statements_render('<%== h.select { |k| k == "a" }.keys %><%== h.reject { |k| k == "a" }.keys %>')
+  assert_equal '["b"]true', statements_render('<%== h.select { |k, v| v == 2 }.keys %><%= h.any? { |k| k.size == 2 } %>')
 end
 
 test "rescue takes errors, not what the template language lacks" do
   assert_equal "t:1: Array#first takes no block", statements_syntax_error("<%= n.first { 1 } rescue 2 %>")
+  assert_equal "t:1: undefined method 'titleize' for String", statements_unknown_call("<%= 'a title'.titleize rescue '-' %>")
+  assert_equal "t:1: undefined method 'inject' for Array", statements_unknown_call("<% a = n.inject { |a, b| a } rescue 0 %>")
+  assert_equal "t:1: undefined method 'foo' for Integer", statements_unknown_call("<%= x.foo rescue 0 %>")
+  assert_equal "t:1: undefined method 'foo' for Hash", statements_unknown_call("<% n.each { |y| h.foo rescue next } %>")
+  assert_equal "t:1: undefined method 'foo' for Symbol", statements_unknown_call("<%= content_tag(:p) { :a.foo } rescue 0 %>")
+  assert_equal "t:1: undefined method 'foo' for Proc", statements_unknown_call("<% f = -> { 1 } %><%= f.foo rescue 0 %>")
+  assert_equal "t:1: wrong number of arguments for 'upcase'", statements_unknown_call("<%= 'a'.upcase(:ascii) rescue 0 %>")
+  assert_equal "t:1: undefined helper 'chart_of'", statements_unknown_call("<%= chart_of(n) rescue 0 %>")
+  assert_equal "-0--", statements_render("<%= title rescue '-' %><%= 1 / 0 rescue 0 %><%= z.foo rescue '-' %><%= true.foo rescue '-' %>")
+end
+
+test "an error names the line it stands on" do
+  assert_equal "t:5: undefined method 'foo' for nil", statements_runtime_error("a\n<%\n  a = 1\n\n  b = z.foo(a)\n  c = 2 %>")
+  assert_equal "t:3: undefined method 'foo' for nil", statements_runtime_error("<%=\n  [x,\n   z.foo,\n   2] %>")
+  assert_equal "t:3: undefined method 'foo' for nil", statements_runtime_error("<%= 'a\nb' \\\n  \"\#{z.foo}\" %>")
+  assert_equal "t:4: undefined method 'foo' for nil", statements_runtime_error("<% a = \"x\ny\n\n\#{z.foo}\" %>")
+  assert_equal "t:2: undefined operation nil + Integer", statements_runtime_error("<% a = 1\n  b = z +\n    1 %>")
+  assert_equal "t:3: 'return' is not supported in templates", statements_syntax_error("<%\n  a = 1\n  return %>")
+end
+
+test "what a hash, a label and a local take" do
+  assert_equal "c!12", statements_render('<%= h.fetch("c") { |k| "#{k}!" } %><%= h.fetch("a") { 9 } %><%= h.fetch("b", 3) %>')
+  assert_equal "1|2|3", statements_render('<% a = { k: if x then 1 else 2 end, l: unless x then 1 else 2 end, m: case x when 5 then 3 end } %><%= a[:k] %>|<%= a[:l] %>|<%= a[:m] %>')
 end
 
 test "the trees of statements" do
@@ -302,6 +386,11 @@ end
 test "what statements stay syntax errors, by name and line" do
   outside = "write 'next if x', 'x or next'"
   assert_equal "t:2: 'next' outside a block or a loop", statements_syntax_error("a\n<% next if x %>")
+  assert_equal "t:1: 'next' in a <%= %> tag is not supported in templates: write '<% next if x %>' before it",
+               statements_syntax_error("<% n.each do |y| %><%= next if y == 1 %><% end %>")
+  assert_equal "t:1: 'break' outside a block or a loop", statements_syntax_error("<%= break %>")
+  assert_equal "t:1: a block for a partial ('render ... do') is not supported in templates, only one for 'component:'",
+               statements_syntax_error("<%= render 'card' do %>a<% end %>")
   assert_equal "t:1: 'break' outside a block or a loop", statements_syntax_error("<% x == 5 or break %>")
   assert_equal "t:1: 'next' is supported only as a statement in templates, not within another expression: #{outside}",
                statements_syntax_error("<% n.each do |y| %><% a = y || next %><% end %>")
@@ -335,10 +424,10 @@ test "what an assignment or an iterator cannot do fails at its line" do
   assert_equal "t:1: no implicit conversion of String into Integer", statements_runtime_error("<% n[\"a\"] = 2 %>")
   assert_equal "t:1: undefined operation nil + Integer", statements_runtime_error("<% h[\"c\"] += 1 %>")
   assert_equal "t:1: can't modify frozen Array: [1]", statements_runtime_error("<% frozen[0] = 2 %>")
-  assert_equal "t:1: undefined method 'each' for Integer", statements_runtime_error("<% for a in 5 %><% end %>")
-  assert_equal "t:1: 'step' needs a limit in templates", statements_runtime_error("<% 1.step { break } %>")
+  assert_equal "t:1: undefined method 'each' for Integer", statements_unknown_call("<% for a in 5 %><% end %>")
+  assert_equal "t:1: 'step' needs a limit in templates", statements_unknown_call("<% 1.step { break } %>")
   assert_equal "t:1: each_with_object takes an Array or a Hash in templates, not a String: write map and join",
-               statements_runtime_error("<% n.each_with_object(\"\") { |y, memo| memo << \"a\" } %>")
+               statements_unknown_call("<% n.each_with_object(\"\") { |y, memo| memo << \"a\" } %>")
 end
 
 Cybertrain::Test.run!

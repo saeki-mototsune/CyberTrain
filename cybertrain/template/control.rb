@@ -140,9 +140,10 @@ module Cybertrain
         block = call_block_of(n, env)
         fail_at(n, "loop takes a block") if block.nil?
         names = block.inames
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, block.ipairs)
-        depth = @tracks ? open_scope(names, fresh, saved) : -1
+        hidden = hidden_by(names, block.ilater, env)
+        saved = save_locals(env, hidden)
+        fresh = fresh_locals(env, block.ipairs, block.ilater)
+        depth = @tracks ? open_scope(hidden, fresh, saved) : -1
         begin
           running = true
           while running
@@ -151,7 +152,7 @@ module Cybertrain
             running = false if @flow != 0 && left_loop?
           end
         ensure
-          end_block(env, depth, names, fresh, saved)
+          end_block(env, depth, hidden, fresh, saved)
         end
         end_flow
       end
@@ -192,12 +193,13 @@ module Cybertrain
       # environment from line to line.
       def block_values(block, env, items, seconds, want)
         names = block.inames
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, block.ipairs)
+        hidden = hidden_by(names, block.ilater, env)
+        saved = save_locals(env, hidden)
+        fresh = fresh_locals(env, block.ipairs, block.ilater)
         paired = !seconds.empty?
         turns = @tracks || !fresh.empty?
         out = []
-        depth = @tracks ? open_scope(names, fresh, saved) : -1
+        depth = @tracks ? open_scope(hidden, fresh, saved) : -1
         begin
           i = 0
           while i < items.size
@@ -225,7 +227,7 @@ module Cybertrain
             end
           end
         ensure
-          end_block(env, depth, names, fresh, saved)
+          end_block(env, depth, hidden, fresh, saved)
         end
         out
       end
@@ -288,11 +290,11 @@ module Cybertrain
       # The argument of `each_with_object`. `<<` makes a new String here, so one
       # would come back as it was.
       def memo_of(args, node)
-        fail_at(node, "wrong number of arguments for 'each_with_object'") unless args.size == 1
+        unknown_call(node, "wrong number of arguments for 'each_with_object'") unless args.size == 1
         memo = args[0]
         case memo
         when SafeString, String
-          fail_at(node, "each_with_object takes an Array or a Hash in templates, not a String: write map and join")
+          unknown_call(node, "each_with_object takes an Array or a Hash in templates, not a String: write map and join")
         end
         memo
       end
@@ -323,7 +325,7 @@ module Cybertrain
         given = []
         given << (args.empty? ? kwargs["to"] : args[0])
         given << (args.size > 1 ? args[1] : (kwargs.key?("by") ? kwargs["by"] : 1))
-        fail_at(node, "'step' needs a limit in templates") if given[0].nil?
+        unknown_call(node, "'step' needs a limit in templates") if given[0].nil?
         by = given[1]
         case by
         when Float then return float_step(n..n, n, given[0], by, node)
@@ -359,15 +361,15 @@ module Cybertrain
       # --- rescue ---------------------------------------------------------------------
 
       # `x rescue y`. What x set and printed before it raised stays, as in Ruby.
-      # A SyntaxError is the template's own, a part of the language that is
-      # missing here, so it is no value.
+      # A SyntaxError and an UnknownCall are of the template itself, for what the
+      # language may just lack here, so they are no value.
       def rescued_value(n, env)
         depth = @stack.stack_scopes.size
         value = nil
         failed = false
         begin
           value = eval_expr(n.ia, env)
-        rescue Cybertrain::Template::SyntaxError => e
+        rescue Cybertrain::Template::SyntaxError, Cybertrain::Template::UnknownCall => e
           raise e
         rescue StandardError
           failed = true
@@ -414,7 +416,7 @@ module Cybertrain
             when Integer then recv[key] = value
             else message = "no implicit conversion of #{type_name(key)} into Integer"
             end
-          else message = "undefined method '[]=' for #{type_name(recv)}"
+          else return undefined(node, "[]=", type_name(recv))
           end
         rescue TypeError, FrozenError, IndexError => e
           message = e.message

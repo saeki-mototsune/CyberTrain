@@ -202,8 +202,8 @@ test "flash.notice and flash.alert" do
   helpers = Cybertrain::Template::Helpers.new(controller_with_session)
   assert_equal "Saved!|", render_with(helpers, "<%= flash.notice %>|<% if flash.alert %>alert<% end %>")
   assert_equal "|yes", render_inline("<%= flash.notice %>|<% if flash.alert.nil? %>yes<% end %>")
-  assert_raises("Cybertrain::Template::RuntimeError") { render_with(helpers, "<%= flash.notice(1) %>") }
-  assert_raises("Cybertrain::Template::RuntimeError") { render_with(helpers, "<%= {a: 1}.notice %>") }
+  assert_raises("Cybertrain::Template::UnknownCall") { render_with(helpers, "<%= flash.notice(1) %>") }
+  assert_raises("Cybertrain::Template::UnknownCall") { render_with(helpers, "<%= {a: 1}.notice %>") }
 end
 
 test "flash, params and request_path come from the controller" do
@@ -383,7 +383,7 @@ test "url_for names the route of an Array of one or three records" do
 end
 
 test "an unknown helper is a RuntimeError" do
-  msg = assert_raises("RuntimeError") { render_inline("<%= frobnicate 1 %>") }
+  msg = assert_raises("UnknownCall") { render_inline("<%= frobnicate 1 %>") }
   assert_equal "posts/inline:1: undefined helper 'frobnicate'", msg
 end
 
@@ -497,7 +497,7 @@ end
 
 test "a template reads the KeysetPage" do
   assert_equal "10|true|false|52", render_inline("<%= page.per %>|<%= page.next? %>|<%= page.first? %>|<%= page.next_cursor %>", keyset_pager_env(false, "52"))
-  msg = assert_raises("RuntimeError") { render_inline("<%= page.number %>", keyset_pager_env(false, "52")) }
+  msg = assert_raises("UnknownCall") { render_inline("<%= page.number %>", keyset_pager_env(false, "52")) }
   assert_equal "posts/inline:1: undefined method 'number' for KeysetPage", msg
 end
 

@@ -27,7 +27,8 @@ module Cybertrain
     # One parsed template: its compiled nodes plus the strict locals its
     # `<%# locals: (post:) %>` comment declares.
     class Template
-      attr_reader :name, :nodes, :source_path, :digest, :strict
+      # later_names: what Interpreter#hidden_by asks for.
+      attr_reader :name, :nodes, :source_path, :digest, :strict, :later_names
 
       def self.parse(source, name, source_path = "")
         tokens = Lexer.tokenize(source, name)
@@ -58,6 +59,8 @@ module Cybertrain
         @source_path = source_path
         @digest = ""
         @tracks_blocks = Compile.tracks?(nodes)
+        @later_names = Array.new(0) { "" }
+        Compile.later_names(nodes, @later_names)
         @reads_assigns = false
       end
 

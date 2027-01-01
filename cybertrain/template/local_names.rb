@@ -11,7 +11,11 @@ module Cybertrain
   module Template
     # The names of one block, or of the template outside any.
     class NameScope
-      attr_reader :scope_names, :bare_block
+      # own_names: the variables that are first assigned in it, so gone after
+      # it. later_names: those of them that a block around it assigns too, but
+      # only further down: another variable of the same name, which Ruby does
+      # not see here, though a loop or a lambda can come here when it is set.
+      attr_reader :scope_names, :bare_block, :own_names, :later_names, :ended_scopes
       # How its implicit parameters are used: `it`, and the highest of `_1` ..
       # `_9`.
       attr_accessor :uses_it, :numbered
@@ -20,9 +24,29 @@ module Cybertrain
       # are then.
       def initialize(bare_block)
         @scope_names = Array.new(0) { "" }
+        @own_names = Array.new(0) { "" }
+        @later_names = Array.new(0) { "" }
+        # The blocks in it that are over, those within them too.
+        @ended_scopes = Array.new(0) { NameScope.new(false) }
         @bare_block = bare_block
         @uses_it = false
         @numbered = 0
+      end
+
+      # A variable first assigned here.
+      def own(name)
+        @scope_names << name
+        @own_names << name
+        @ended_scopes.each do |scope|
+          scope.later_names << name if scope.own_names.include?(name) && !scope.later_names.include?(name)
+        end
+        nil
+      end
+
+      def ended(scope)
+        scope.ended_scopes.each { |inner| @ended_scopes << inner }
+        @ended_scopes << scope unless scope.own_names.empty?
+        nil
       end
     end
 
@@ -43,7 +67,7 @@ module Cybertrain
       def certain? = @certain
 
       def declare(name)
-        @scopes.last.scope_names << name unless local?(name)
+        @scopes.last.own(name) unless local?(name)
         nil
       end
 
@@ -58,13 +82,16 @@ module Cybertrain
         nil
       end
 
-      # Ends the innermost block: the names of the parameters it used without
-      # writing them.
-      def close_block
+      # Ends the innermost block, whose variables list is to know: the names of
+      # the parameters it used without writing them.
+      def close_block(list)
         scope = @scopes.pop
         out = Array.new(0) { "" }
         return out if scope.nil?
 
+        list.own_names = scope.own_names
+        list.later_names = scope.later_names
+        @scopes.last.ended(scope)
         out << "it" if scope.uses_it
         i = 1
         while i <= scope.numbered

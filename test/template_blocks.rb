@@ -60,6 +60,10 @@ def blocks_runtime_error(src)
   assert_raises("Cybertrain::Template::RuntimeError") { render_blocks(src, blocks_env) }
 end
 
+def blocks_unknown_call(src)
+  assert_raises("Cybertrain::Template::UnknownCall") { render_blocks(src, blocks_env) }
+end
+
 def blocks_syntax_error(src)
   assert_raises("Cybertrain::Template::SyntaxError") { render_blocks(src, blocks_env) }
 end
@@ -91,16 +95,16 @@ test "sum with and without a block" do
   # Kahan-Babuska compensation, as CRuby's Array#sum: 0.6, not 0.6000000000000001.
   assert_equal "0.6 0.6", render_blocks("<%= [0.1, 0.2, 0.3].sum %> <%= [0.1, 0.2, 0.3].sum { |f| f } %>", env)
   assert_equal "3.5", render_blocks("<%= [1, 0.5, 2].sum %>", env)
-  assert_equal "items/blocks:1: wrong number of arguments for 'sum'", blocks_runtime_error("<%= nums.sum(10) %>")
-  assert_equal "items/blocks:1: wrong number of arguments for 'min'", blocks_runtime_error("<%= nums.min(2) %>")
-  assert_equal "items/blocks:1: wrong number of arguments for 'flatten'", blocks_runtime_error("<%= mixed.flatten(1) %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'sum'", blocks_unknown_call("<%= nums.sum(10) %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'min'", blocks_unknown_call("<%= nums.min(2) %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'flatten'", blocks_unknown_call("<%= mixed.flatten(1) %>")
   # With a block too: Ruby's sum(0.0) { } would make the sum a Float here,
   # so the argument is refused rather than dropped.
-  assert_equal "items/blocks:1: wrong number of arguments for 'sum'", blocks_runtime_error("<%= nums.sum(0.0) { |n| n } %>")
-  assert_equal "items/blocks:1: wrong number of arguments for 'map'", blocks_runtime_error("<%= nums.map(1) { |n| n } %>")
-  assert_equal "items/blocks:1: wrong number of arguments for 'count'", blocks_runtime_error("<%= nums.count(2) { |n| n } %>")
-  assert_equal "items/blocks:1: wrong number of arguments for 'select'", blocks_runtime_error("<%= counts.select(1) { |k, v| v } %>")
-  assert_equal "items/blocks:1: wrong number of arguments for 'sum'", blocks_runtime_error("<%= counts.sum(0) { |k, v| v } %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'sum'", blocks_unknown_call("<%= nums.sum(0.0) { |n| n } %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'map'", blocks_unknown_call("<%= nums.map(1) { |n| n } %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'count'", blocks_unknown_call("<%= nums.count(2) { |n| n } %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'select'", blocks_unknown_call("<%= counts.select(1) { |k, v| v } %>")
+  assert_equal "items/blocks:1: wrong number of arguments for 'sum'", blocks_unknown_call("<%= counts.sum(0) { |k, v| v } %>")
 end
 
 test "sort_by, min_by, max_by" do
@@ -126,10 +130,10 @@ test "each_slice with a do block and as a value" do
 end
 
 test "what a type has no method for is undefined, with a block and without" do
-  assert_equal "items/blocks:1: undefined method 'nope' for Array", blocks_runtime_error("<%= nums.nope([]) %>")
-  assert_equal "items/blocks:1: undefined method 'nope' for Array", blocks_runtime_error("<% nums.nope([]) do |x, acc| %><% end %>")
-  assert_equal "items/blocks:1: undefined method 'nope' for String", blocks_runtime_error("<%= x.nope { |c| c } %>")
-  assert_equal "items/blocks:1: undefined method 'nope' for Hash", blocks_runtime_error("<%= counts.nope { |c| c } %>")
+  assert_equal "items/blocks:1: undefined method 'nope' for Array", blocks_unknown_call("<%= nums.nope([]) %>")
+  assert_equal "items/blocks:1: undefined method 'nope' for Array", blocks_unknown_call("<% nums.nope([]) do |x, acc| %><% end %>")
+  assert_equal "items/blocks:1: undefined method 'nope' for String", blocks_unknown_call("<%= x.nope { |c| c } %>")
+  assert_equal "items/blocks:1: undefined method 'nope' for Hash", blocks_unknown_call("<%= counts.nope { |c| c } %>")
 end
 
 test "Hash map, select, reject, sort_by, find, any?, all?, sum, to_a" do
@@ -190,9 +194,9 @@ end
 test "locals and the output are restored when a block raises" do
   env = blocks_env
   env["n"] = [1, 2]
-  assert_equal "items/blocks:1: undefined method 'nope' for Integer", assert_raises("Cybertrain::Template::RuntimeError") { render_blocks("<%= n.map { |x| x.nope } %>", env) }
+  assert_equal "items/blocks:1: undefined method 'nope' for Integer", assert_raises("Cybertrain::Template::UnknownCall") { render_blocks("<%= n.map { |x| x.nope } %>", env) }
   assert_equal "outer", env["x"]
-  assert_raises("Cybertrain::Template::RuntimeError") { render_blocks("<%= n.any? do |x| %><% y = 1 %>text<% x.nope %><% end %>", env) }
+  assert_raises("Cybertrain::Template::UnknownCall") { render_blocks("<%= n.any? do |x| %><% y = 1 %>text<% x.nope %><% end %>", env) }
   assert_equal "outer", env["x"]
   refute env.key?("y")
   assert_equal "kept outer", render_blocks("kept <%= x %>", env)

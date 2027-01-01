@@ -56,7 +56,7 @@ module Cybertrain
         comment = tokens[at]
         skip = Lexer::LOCALS.length
         code = comment.tag_text[skip, comment.tag_text.length - skip].to_s
-        ExprParser.new(code, name, comment.line, names, src_at: comment.src_at + skip).parse_strict_locals
+        ExprParser.new(code, name, comment.code_line, names, src_at: comment.src_at + skip).parse_strict_locals
       end
 
       # One line outside any template: an expression or any other statement,

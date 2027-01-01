@@ -90,6 +90,9 @@ module Cybertrain
         @src = source
         @size = source.length
         @line = line
+        # How far the newlines are counted, and the line there (line_at).
+        @counted = 0
+        @counted_line = line
         @src_at = src_at
         @i = 0
         @state = :begin
@@ -127,7 +130,9 @@ module Cybertrain
 
       # A token that is none of the source's: what stands between the tags, and
       # where a tag ends.
-      def mark(kind, text) = ExprToken.new(kind, text, false, @src_at + @size, @src_at + @size, "", false, @line, @src)
+      def mark(kind, text)
+        ExprToken.new(kind, text, false, @src_at + @size, @src_at + @size, "", false, line_at(@i), @src)
+      end
 
       # --- quoted text ------------------------------------------------------
 
@@ -187,7 +192,21 @@ module Cybertrain
       end
 
       def fail_at(at, message)
-        raise SyntaxError.new("#{@name}:#{@line}: #{message}", @src_at + at)
+        raise SyntaxError.new("#{@name}:#{line_at(at)}: #{message}", @src_at + at)
+      end
+
+      # The template's line of the character at `at`. The tokens come in order,
+      # so each newline is counted once.
+      def line_at(at)
+        if at < @counted
+          @counted = 0
+          @counted_line = @line
+        end
+        while @counted < at && @counted < @size
+          @counted_line += 1 if @src[@counted] == "\n"
+          @counted += 1
+        end
+        @counted_line
       end
 
       def digit?(c) = c >= "0" && c <= "9"
@@ -199,7 +218,7 @@ module Cybertrain
       def char(i) = i < @size ? @src[i].to_s : " "
 
       def token(kind, text, at, body, flags = "", opens = false)
-        ExprToken.new(kind, text, @spaced, @src_at + at, @src_at + body, flags, opens, @line, @src)
+        ExprToken.new(kind, text, @spaced, @src_at + at, @src_at + body, flags, opens, line_at(at), @src)
       end
 
       # Notes what was just read: the state after it, and its text when it is

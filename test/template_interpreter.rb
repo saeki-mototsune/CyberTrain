@@ -131,6 +131,10 @@ def runtime_error(src, env = new_env)
   assert_raises("Cybertrain::Template::RuntimeError") { render(src, env) }
 end
 
+def unknown_call(src, env = new_env)
+  assert_raises("Cybertrain::Template::UnknownCall") { render(src, env) }
+end
+
 # Every environment starts from new_env, a Hash<String, value>, and gets
 # more keys assigned: a literal like { "s" => "x" } would be a
 # Hash<String, String> and give the interpreter's env parameter a second
@@ -230,7 +234,7 @@ test "block parameters shadow and are restored" do
 end
 
 test "each on a non-collection is a RuntimeError" do
-  assert_equal "posts/show:2: undefined method 'each' for Integer", runtime_error("\n<% n.each do |x| %><% end %>", new_env)
+  assert_equal "posts/show:2: undefined method 'each' for Integer", unknown_call("\n<% n.each do |x| %><% end %>", new_env)
 end
 
 test "assignment" do
@@ -259,7 +263,7 @@ test "Time methods (Time before Array)" do
   assert_equal "2026 9 25 14 30 5", render("<%= t.year %> <%= t.month %> <%= t.day %> <%= t.hour %> <%= t.min %> <%= t.sec %>", env)
   assert_equal "2026-09-25 14:30", render("<%= t.strftime('%Y-%m-%d %H:%M') %>", env)
   assert_equal "2026", render("<% times.each do |tt| %><%= tt.year %><% end %>", env)
-  assert_equal "posts/show:1: undefined method 'first' for Time", runtime_error("<%= t.first %>", env)
+  assert_equal "posts/show:1: undefined method 'first' for Time", unknown_call("<%= t.first %>", env)
 end
 
 # spikes/NOTES.md rule 8: a Time in a polymorphic slot once matched
@@ -268,9 +272,9 @@ end
 test "a Time takes no Array arm in each, [], zip, flatten and blank?" do
   env = with(with(new_env, "t", T0), "mixed", [T0, [1, 2], "s"])
   assert_equal "false true false", render("<%= t.blank? %> <%= [].blank? %> <%= [1].blank? %>", env)
-  assert_equal "posts/show:1: undefined method 'each' for Time", runtime_error("<% t.each do |x| %>x<% end %>", env)
+  assert_equal "posts/show:1: undefined method 'each' for Time", unknown_call("<% t.each do |x| %>x<% end %>", env)
   assert_equal "[2026-09-25 14:30:05 UTC|][1|2][s|]", render("<% mixed.each do |a, b| %>[<%= a %>|<%= b %>]<% end %>", env)
-  assert_equal "posts/show:1: undefined method '[]' for Time", runtime_error("<%= t[0] %>", env)
+  assert_equal "posts/show:1: undefined method '[]' for Time", unknown_call("<%= t[0] %>", env)
   assert_equal "1", render("<%= mixed[1][0] %>", env)
   assert_equal "posts/show:1: 'zip' expects an Array, got Time", runtime_error("<%= [1, 2].zip(t) %>", env)
   assert_equal "2", render("<%= [1, 2].zip(mixed[1]).size %>", env)
@@ -347,8 +351,8 @@ end
 
 test "unknown method is a RuntimeError with the template line" do
   env = with(with(new_env, "post", sample_post), "s", "x")
-  assert_equal "posts/show:3: undefined method 'bogus' for TemplateInterpreterPost", runtime_error("a\nb\n<%= post.bogus %>", env)
-  assert_equal "posts/show:1: undefined method 'shout' for String", runtime_error("<%= s.shout %>", env)
+  assert_equal "posts/show:3: undefined method 'bogus' for TemplateInterpreterPost", unknown_call("a\nb\n<%= post.bogus %>", env)
+  assert_equal "posts/show:1: undefined method 'shout' for String", unknown_call("<%= s.shout %>", env)
   assert_equal "posts/show:2: undefined method 'upcase' for nil", runtime_error("\n<%= post.body.upcase %>", env)
   assert_equal "posts/show:1: undefined operation String + Integer", runtime_error("<%= s + 1 %>", env)
   assert_equal "posts/show:1: comparison of String with Integer failed", runtime_error("<%= s < 1 %>", env)
@@ -375,13 +379,13 @@ end
 test "object methods go to the helpers and their errors are relocated" do
   assert_equal "widget", render("<%= widget.label %>")
   assert_equal "posts/show:2: widget broke", runtime_error("\n<%= widget.explode %>")
-  assert_equal "posts/show:1: undefined method 'nope' for Widget", runtime_error("<%= widget.nope %>")
+  assert_equal "posts/show:1: undefined method 'nope' for Widget", unknown_call("<%= widget.nope %>")
 end
 
 test "a helper can render another template on the same interpreter" do
   assert_equal "<p><b>Hello</b></p>", render("<p><%= partial '<b><%= title %%></b>' %></p>")
-  assert_equal "posts/_row:1: undefined method 'bogus' for String", runtime_error("\n<%= partial '<%= title.bogus %%>' %>")
-  assert_equal "posts/show:2: undefined method 'bogus' for Integer", runtime_error("<%= partial 'x' %>\n<%= n.bogus %>")
+  assert_equal "posts/_row:1: undefined method 'bogus' for String", unknown_call("\n<%= partial '<%= title.bogus %%>' %>")
+  assert_equal "posts/show:2: undefined method 'bogus' for Integer", unknown_call("<%= partial 'x' %>\n<%= n.bogus %>")
 end
 
 test "helpers get args, kwargs and blocks" do

@@ -265,7 +265,7 @@ test "submit defaults to Create or Update by persisted?" do
 end
 
 test "an unknown builder method is a RuntimeError" do
-  msg = assert_raises("RuntimeError") { render_inline("<%= form_with model: post do |f| %>\n<%= f.color_wheel :title %><% end %>", new_post) }
+  msg = assert_raises("UnknownCall") { render_inline("<%= form_with model: post do |f| %>\n<%= f.color_wheel :title %><% end %>", new_post) }
   assert_equal "posts/_form:2: undefined method 'color_wheel' for FormBuilder", msg
 end
 

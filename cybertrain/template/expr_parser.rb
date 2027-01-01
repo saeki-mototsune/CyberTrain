@@ -72,6 +72,8 @@ module Cybertrain
         # What `next` and `break` leave here (statements.rb), how many of them
         # the block being read has, and the last one.
         @scope = NO_SCOPE
+        # The @scope around the output tag being read.
+        @around_output = NO_SCOPE
         @jumps = 0
         @jump = @lexer.mark(:eof, "")
         # Of the last `begin ... end`, where it starts and ends, as @pos.
@@ -162,7 +164,7 @@ module Cybertrain
           next if kind == :comment
 
           code = tag.tag_text
-          @lexer.start(kind == :text ? "" : code, tag.line, tag.src_at)
+          @lexer.start(kind == :text ? "" : code, tag.code_line, tag.src_at)
           return @lexer.mark(:text, code) if kind == :text
 
           @tag_kind = kind
@@ -233,8 +235,8 @@ module Cybertrain
       def parse_expr
         left = parse_not
         while word?(peek, "and") || word?(peek, "or")
-          op = advance.tok_text == "and" ? "&&" : "||"
-          left = BinOp.new(op, left, parse_not, @line)
+          t = advance
+          left = BinOp.new(t.tok_text == "and" ? "&&" : "||", left, parse_not, t.tok_line)
         end
         left
       end
@@ -265,7 +267,7 @@ module Cybertrain
         t = peek
         if (op_token?(t, "..") || op_token?(t, "...")) && t.opens
           advance
-          return RangeLit.new(NilLit.new, parse_operand(1), t.tok_text == "...", @line, t.tok_at)
+          return RangeLit.new(NilLit.new, parse_operand(1), t.tok_text == "...", t.tok_line, t.tok_at)
         end
         low = parse_binary(1)
         t = peek
@@ -273,7 +275,7 @@ module Cybertrain
 
         advance
         high = value_ahead?(peek) ? parse_operand(1) : NilLit.new
-        RangeLit.new(low, high, t.tok_text == "...", @line, t.tok_at)
+        RangeLit.new(low, high, t.tok_text == "...", t.tok_line, t.tok_at)
       end
 
       # Two sides joined by an operator of `least` or a tighter binding.
@@ -285,8 +287,7 @@ module Cybertrain
           break if binds == 0 || binds < least
 
           advance
-          line = @line
-          left = BinOp.new(t.tok_text, left, parse_operand(binds + 1), line)
+          left = BinOp.new(t.tok_text, left, parse_operand(binds + 1), t.tok_line)
         end
         left
       end
@@ -324,15 +325,17 @@ module Cybertrain
       def parse_unary
         return parse_power unless op_token?(peek, "-")
 
-        minus_at = advance.tok_at
+        minus = advance
+        minus_at = minus.tok_at
+        line = minus.tok_line
         t = peek
-        return UnaryOp.new("-", parse_operand(0), @line) if t.spaced || !(t.tok_kind == :int || t.tok_kind == :float)
+        return UnaryOp.new("-", parse_operand(0), line) if t.spaced || !(t.tok_kind == :int || t.tok_kind == :float)
 
         advance
         if op_token?(peek, "**")
           advance
           number = t.tok_kind == :int ? IntLit.new(t.tok_text.to_i, t.tok_at) : FloatLit.new(t.tok_text.to_f, t.tok_at)
-          return UnaryOp.new("-", BinOp.new("**", number, parse_operand(0), @line), @line)
+          return UnaryOp.new("-", BinOp.new("**", number, parse_operand(0), line), line)
         end
         return parse_postfix(IntLit.new(-t.tok_text.to_i, minus_at)) if t.tok_kind == :int
 
@@ -343,8 +346,8 @@ module Cybertrain
         base = parse_tight
         return base unless joins?(peek, "**")
 
-        advance
-        BinOp.new("**", base, parse_operand(0), @line)
+        line = advance.tok_line
+        BinOp.new("**", base, parse_operand(0), line)
       end
 
       def parse_tight
@@ -356,7 +359,7 @@ module Cybertrain
         @within |= OPERAND
         operand = op_token?(peek, "-") ? parse_unary : parse_tight
         @within = saved
-        t.tok_text == "!" ? NotNode.new(operand) : UnaryOp.new(t.tok_text, operand, @line)
+        t.tok_text == "!" ? NotNode.new(operand) : UnaryOp.new(t.tok_text, operand, t.tok_line)
       end
 
       def parse_postfix(start)
@@ -383,14 +386,14 @@ module Cybertrain
 
       # x[i] and x[from, count]
       def parse_index(target)
-        advance
+        line = advance.tok_line
         saved = @within
         @within = COMMA
         index = parse_arg
         index = IndexPair.new(index, parse_arg) if accept_op(",") && !op_token?(peek, "]")
         expect_op("]")
         @within = saved
-        IndexNode.new(target, index, @line)
+        IndexNode.new(target, index, line)
       end
 
       def parse_primary
@@ -501,8 +504,8 @@ module Cybertrain
       end
 
       def parse_splat
-        at = advance.tok_at
-        Splat.new(parse_arg, @line, at)
+        t = advance
+        Splat.new(parse_arg, t.tok_line, t.tok_at)
       end
 
       def parse_defined(t)

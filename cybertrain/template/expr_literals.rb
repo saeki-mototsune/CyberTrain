@@ -123,7 +123,8 @@ module Cybertrain
               parts << StrLit.new(piece)
             end
             buf = +""
-            parts << embedded(raw[i + 2, close - i - 3].to_s, body_at + i + 2)
+            line = @line + raw[0, i].to_s.count("\n")
+            parts << embedded(raw[i + 2, close - i - 3].to_s, line, body_at + i + 2)
             i = close
           else
             buf << c
@@ -163,8 +164,8 @@ module Cybertrain
         (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_" || (c >= "0" && c <= "9")
       end
 
-      def embedded(code, src_at)
-        ExprParser.new(code, @name, @line, @names, src_at: src_at, constants: @constants).parse_embedded
+      def embedded(code, line, src_at)
+        ExprParser.new(code, @name, line, @names, src_at: src_at, constants: @constants).parse_embedded
       end
 
       # How many characters the escape at i takes. A run of \xNN is one: its
@@ -339,7 +340,7 @@ module Cybertrain
         index = @index_at == t.tok_at
         list = ItemList.new
         parse_items(list, "]", COMMA)
-        list.list_items << list.to_hash_lit(list.pair_ats[0], @line) unless list.pair_names.empty?
+        list.list_items << list.to_hash_lit(list.pair_ats[0], t.tok_line) unless list.pair_names.empty?
         unexpected_block(list)
         array = ArrayLit.new(list.list_items, t.tok_at)
         @index_array = array if index
@@ -387,7 +388,7 @@ module Cybertrain
           parse_labelled(list)
         elsif op_token?(t, "**")
           advance
-          splat = DoubleSplat.new(parse_arg, @line, t.tok_at)
+          splat = DoubleSplat.new(parse_arg, t.tok_line, t.tok_at)
           list.add_pair(splat, "**", "**", splat, t.tok_at)
         elsif op_token?(t, "&")
           error("two blocks in '#{@src}'") unless list.list_block.nil?
@@ -415,8 +416,16 @@ module Cybertrain
         end
         name = t.tok_text
         key = SymLit.new(name, t.tok_at)
-        value = value_ahead?(peek) ? pair_value : same_name(t)
+        value = value_ahead?(peek) || keyword_ahead?(peek) ? pair_value : same_name(t)
         list.add_pair(key, name, "", value, t.tok_at)
+      end
+
+      # Whether `if` and the like stand at tok, which behind a label start a
+      # value.
+      def keyword_ahead?(tok)
+        return false unless tok.tok_kind == :ident
+
+        ExprLexer::CONDITIONS.include?(tok.tok_text) || ExprLexer::LOOPS.include?(tok.tok_text)
       end
 
       # `f(post:)` is `f(post: post)`.
@@ -465,12 +474,42 @@ module Cybertrain
           parse_command_items(list, name)
         end
         call = call_node(recv, name, list, safe, line, src_at)
-        call.call_block = list.list_block
+        call.local_reading = local_reading(call, list)
+        call.take_block(list.list_block) unless list.list_block.nil?
         return call unless block_ahead?(peek) && !(command && op_token?(peek, "{"))
 
         error("two blocks in '#{@src}'") unless list.list_block.nil?
-        call.call_block = parse_block(name, BLOCK_SCOPE)
+        partial_block!(call, src_at)
+        call.take_block(parse_block(name, BLOCK_SCOPE))
         call
+      end
+
+      # Refuses `render "card" do`, whose block the partial would `yield` to.
+      def partial_block!(call, at)
+        return nil unless call.name == "render" && call.recv.nil?
+        return nil if call.kwarg_names.include?("component") || call.kwarg_names.include?("**")
+
+        @fault_at = at
+        error("a block for a partial ('render ... do') is not supported in templates, only one for 'component:'")
+      end
+
+      # `show n [0], 1` is show(n([0], 1)), but show(n[0], 1) where the partial
+      # was given an n: the call as the latter, nil when it is no such.
+      def local_reading(call, list)
+        return nil unless list.list_items.size == 1 && list.pair_names.empty? && list.list_block.nil?
+
+        inner = list.list_items[0]
+        case inner
+        when Call
+          return nil if inner.index_more.empty?
+
+          other = Call.new(call.recv, call.name, inner.args, inner.kwarg_names, inner.kwarg_values, call.safe_nav,
+                           call.line, inner.kwarg_ats, call.src_at)
+          other.index_more = inner.index_more
+          other.take_block(inner.call_block) unless inner.call_block.nil?
+          return other
+        end
+        nil
       end
 
       # A pair whose key is no text goes in as `**{ key => value }`.
@@ -507,11 +546,12 @@ module Cybertrain
         only = (@within & OPERAND) != 0 ? parse_index_operand(list) : parse_index_items(list, name)
         call = call_node(nil, name, list, false, line, src_at)
         mark_index(call, list, only || word?(@toks[@pos - 1], "end"))
+        call.take_block(list.list_block) unless list.list_block.nil?
         @index_at = saved_at
         @index_array = saved_array
         return call unless word?(peek, "do") && block_ahead?(peek)
 
-        call.call_block = parse_block(name, BLOCK_SCOPE)
+        call.take_block(parse_block(name, BLOCK_SCOPE))
         call
       end
 
@@ -539,14 +579,17 @@ module Cybertrain
         false
       end
 
-      # `post [0]` and no more: Call#index_call.
+      # `post [0]` and no more: Call#index_call; with more: Call#index_more.
       def mark_index(call, list, only)
-        alone = list.list_items.size == 1 && list.pair_names.empty? && list.list_block.nil?
         size = @index_array.items.size
-        return nil unless alone && (size == 1 || size == 2)
+        return nil unless size == 1 || size == 2
 
-        call.index_call = true
-        call.index_only = only
+        if list.list_items.size == 1 && list.pair_names.empty? && list.list_block.nil?
+          call.index_call = true
+          call.index_only = only
+        else
+          call.index_more = call.name
+        end
         @index_array.index_of = call.name
         @index_array.index_line = call.line
         nil
@@ -598,7 +641,7 @@ module Cybertrain
         advance if peek.tok_kind == :close
         nodes = parse_scope(scope)
         op_token?(opener, "{") ? close_braces(opener, word) : close_word(opener, word, false)
-        @names.close_block.each { |name| names << name }
+        @names.close_block(list).each { |name| names << name }
         spans = @ends != before
         block = BlockNode.new(names, !spans, spans ? NilLit.new : value_of(nodes), opener.tok_line)
         nodes.each { |node| block.body_nodes << node } if spans

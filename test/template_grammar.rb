@@ -77,6 +77,10 @@ def grammar_runtime_error(src)
   assert_raises("Cybertrain::Template::RuntimeError") { grammar_render(src) }
 end
 
+def grammar_unknown_call(src)
+  assert_raises("Cybertrain::Template::UnknownCall") { grammar_render(src) }
+end
+
 test "symbols, words and percent literals" do
   assert_equal ":a-b", grammar_value(':"a-b"')
   assert_equal ":+", grammar_value(":+")
@@ -320,6 +324,15 @@ test "`name [0]` among others" do
   assert_equal "6;", grammar_render("<%= show n [0] + n [0] %>")
 end
 
+test "`show name [0], 1` shows an item where there is a local of the name" do
+  parse = ->(src) { Cybertrain::Template.sexp_list(Cybertrain::Template::Parser.parse(Cybertrain::Template::Lexer.tokenize(src, "t"), "t")) }
+  assert_equal "(stmt (local? n (.show _ [0] 1) (.show _ (.n _ [0] 1))))", parse.call("<% show n [0], 1 %>")
+  assert_equal parse.call("<% show n [0], 1 %>"), parse.call("<% show(n [0], 1) %>")
+  sum = "<% sum = ->(a, b) { a * 10 + b } %>"
+  assert_equal "39|39", grammar_render("#{sum}<%= sum.call n [0], 9 %>|<%= sum.call(n [0], 9) %>")
+  assert_equal "t:1: undefined helper 'k'", grammar_unknown_call("#{sum}<%= sum.call k [0], 9 %>")
+end
+
 test "where Ruby takes no call without parentheses there is none" do
   assert_equal "[5];", grammar_render("<%= show [x] %>")
   assert_equal "false", grammar_render("<%= !show [x] %>")
@@ -435,9 +448,9 @@ test "a surplus argument is an error, not dropped" do
    "/a/.source(1)", '/a/.match?("a", 1)', '/a/.match("a").to_a(1)', "1.upto(2, 3)", "3.times(1)", "1.step(2, 3, 4)",
    "z.nil?(1)", "z.to_s(1)", "true.to_s(1)", ":a.to_s(1)", "z.blank?(1)", "-> { 1 }.lambda?(1)"].each do |src|
     name = src[/.*\.([a-z_]+\??)(?:\(| [-+*])/, 1]
-    assert_equal "t:1: wrong number of arguments for '#{name}'", grammar_runtime_error("<%= #{src} %>")
+    assert_equal "t:1: wrong number of arguments for '#{name}'", grammar_unknown_call("<%= #{src} %>")
   end
-  assert_equal "t:1: undefined method 'nope' for Array", grammar_runtime_error("<%= n.nope(1) %>")
+  assert_equal "t:1: undefined method 'nope' for Array", grammar_unknown_call("<%= n.nope(1) %>")
   assert_equal "t:1: 'size' of Array takes no keywords", grammar_runtime_error("<%= n.size(by: 1) %>")
   assert_equal "t:1: undefined method 'size' for nil", grammar_runtime_error("<%= z.size(by: 1) %>")
   assert_equal "[1, 3, 5]", grammar_value("1.step(by: 2, to: 6).to_a")
@@ -450,8 +463,8 @@ test "errors of values" do
   assert_equal "t:1: can't iterate from Float", grammar_runtime_error("<% (1.5..2).each do |i| %><% end %>")
   assert_equal "t:1: no implicit conversion of Integer into Hash", grammar_runtime_error("<%= show(**x) %>")
   assert_equal "t:1: wrong argument type Integer (expected Proc)", grammar_runtime_error("<%= n.map(&x) %>")
-  assert_equal "t:1: a negative power of an Integer is not supported: 2 ** -1", grammar_runtime_error("<%= 2 ** -1 %>")
-  assert_equal "t:2: undefined method '[]' for Integer", grammar_runtime_error("a\n<%= x [0] %>")
+  assert_equal "t:1: a negative power of an Integer is not supported: 2 ** -1", grammar_unknown_call("<%= 2 ** -1 %>")
+  assert_equal "t:2: undefined method '[]' for Integer", grammar_unknown_call("a\n<%= x [0] %>")
   assert_equal "t:2: `**` must not give the option host: write 'host: value' in the call",
                grammar_runtime_error("a\n<%= url_for({ \"\#{z}host\": 1 }) %>")
   assert_equal "t:1: undefined operation nil ** Integer", grammar_runtime_error("<%= z ** 2 %>")

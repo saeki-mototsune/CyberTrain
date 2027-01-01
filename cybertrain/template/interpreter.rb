@@ -47,7 +47,11 @@ module Cybertrain
       # block: the K_BLOCK_CALL INode for `helper do |f| ... end`, else nil;
       # render its body with interp.capture(block, env, arg).
       def helper_call(name, args, kwargs, block, interp, env)
-        raise RuntimeError, HelperBase.undefined_helper(name, env)
+        message = HelperBase.undefined_helper(name, env)
+        # `title rescue "-"` is for a local that may not be given.
+        raise UnknownCall, message unless args.empty? && kwargs.empty? && block.nil?
+
+        raise RuntimeError, message
       end
 
       # Whether helper_call answers the name, found out without calling it.
@@ -66,7 +70,7 @@ module Cybertrain
       # and dispatch. block: the call's K_BLOCK INode (`tag.div do ... end`,
       # `x.y { |a| ... }`), else nil; render it with interp.capture(block, env).
       def call_object_method(recv, name_sym, name_str, args, kwargs, block, interp, env)
-        raise RuntimeError, "undefined method '#{name_str}' for #{recv.class.name}"
+        raise UnknownCall, "undefined method '#{name_str}' for #{recv.class.name}"
       end
 
       # The value of a constant (a K_CONST node, which only the console's
@@ -157,6 +161,7 @@ module Cybertrain
         saved_stack = @stack
         @tracks = template.tracks_blocks?
         @stack = BlockStack.new if @tracks
+        note_given(template.later_names, env) unless template.later_names.empty?
         @name = template.name
         @digest = template.digest
         @out = String.new
@@ -210,9 +215,10 @@ module Cybertrain
         return String.new if @flow != 0
 
         names = block.inames
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, block.ipairs)
-        depth = @tracks ? open_scope(names, fresh, saved) : -1
+        hidden = hidden_by(names, block.ilater, env)
+        saved = save_locals(env, hidden)
+        fresh = fresh_locals(env, block.ipairs, block.ilater)
+        depth = @tracks ? open_scope(hidden, fresh, saved) : -1
         saved_out = @out
         @out = String.new
         begin
@@ -229,7 +235,7 @@ module Cybertrain
           result = @out
         ensure
           @out = saved_out
-          end_block(env, depth, names, fresh, saved)
+          end_block(env, depth, hidden, fresh, saved)
         end
         result
       end
@@ -424,10 +430,11 @@ module Cybertrain
           when Range then return range_block_method(recv, name_sym, name_str, args, block, env, node)
           when Integer
             return integer_block_method(recv, name_sym, name_str, args, kwargs, block, env, node)
+          when Cybertrain::Params then return params_block_method(recv, name_sym, name_str, args, block, env, node)
           when SafeString, String
             return string_block_method(recv, name_sym, name_str, args, block, env, node)
           when Float, Symbol, Regexp, MatchData, Closure, Cybertrain::Errors,
-            Cybertrain::Params, Cybertrain::Model, nil, true, false
+            Cybertrain::Model, nil, true, false
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, type_name(recv), name_str)
           end
@@ -536,6 +543,7 @@ module Cybertrain
       # `<%= helper do %>` and `<% helper do %>`; answers the helper's value.
       def exec_block_call(n, env)
         call = n.ia
+        call = env.key?(call.istr) ? call.ia : call.ib if call.ikind == INode::K_READING
         v = call_helper(call.istr, eval_args(call, env), eval_kwargs(call, env), n, call, env)
         v = end_flow if @flow != 0
         @out << to_output(v) if n.iint == 1
@@ -543,11 +551,14 @@ module Cybertrain
       end
 
       # The value of a helper's block, as Rails' capture prints it: where the
-      # block printed nothing, a String, escaped unless it is safe.
+      # block printed only blanks, a String takes their place, escaped unless it
+      # is safe, and anything else leaves nothing.
       def print_value(v)
+        return nil unless Blank.text?(@out)
+
+        @out = String.new
         case v
-        when SafeString, String
-          @out = String.new << to_output(v) if @out.strip.empty?
+        when SafeString, String then @out << to_output(v)
         end
         nil
       end
@@ -607,9 +618,10 @@ module Cybertrain
         case coll
         when Range then coll = range_items(coll, n)
         end
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, n.ipairs)
-        depth = @tracks ? open_scope(names, fresh, saved) : -1
+        hidden = hidden_by(names, n.ilater, env)
+        saved = save_locals(env, hidden)
+        fresh = fresh_locals(env, n.ipairs, n.ilater)
+        depth = @tracks ? open_scope(hidden, fresh, saved) : -1
         # A block whose locals are its parameters has nothing to do between turns.
         turns = @tracks || !fresh.empty?
         case coll
@@ -644,7 +656,7 @@ module Cybertrain
         when nil then undefined(n, "each", "nil")
         else undefined(n, "each", type_name(coll))
         end
-        end_block(env, depth, names, fresh, saved)
+        end_block(env, depth, hidden, fresh, saved)
         @flow == 0 ? given : end_flow
       end
 
@@ -717,32 +729,63 @@ module Cybertrain
       def end_block(env, depth, names, fresh, saved)
         return leave_scopes(env, depth) if depth >= 0
 
-        restore_locals(env, names, saved)
         drop_locals(env, fresh)
+        restore_locals(env, names, saved)
       end
 
-      # The next turn of a block: its locals are nil again.
+      # The next turn of a block: its variables are nil.
       def next_turn(env, fresh)
         keep_variables(env) if @tracks
-        reset_locals(env, fresh)
-      end
-
-      # Locals first assigned inside a block body (Compile lists them in the
-      # block's ipairs) are block-local, as in Ruby: those that do not exist
-      # yet when the block starts are nil at the start of every iteration and
-      # gone afterwards. A name that already exists outside is the outer
-      # variable, and assignments to it stay visible after the block.
-      def fresh_locals(env, names)
-        return names if names.empty?
-
-        names.reject { |name| env.key?(name) }
-      end
-
-      def reset_locals(env, fresh)
         i = 0
         while i < fresh.size
           env[fresh[i]] = nil
           i += 1
+        end
+        nil
+      end
+
+      # What a block hides while it runs: its parameters, names, and the variables
+      # around it that only come further down, later (INode, ilater), unless the
+      # template was given a local of that name. render notes those in env.
+      def hidden_by(names, later, env)
+        return names if later.empty?
+
+        out = Array.new(0) { "" }
+        names.each { |name| out << "#{name}" }
+        later.each { |name| out << "#{name}" unless env.key?("=#{name}") }
+        out
+      end
+
+      # The variables of a block, its ipairs and ilater: it begins without them,
+      # and they are gone after it. One that env has all the same is a local that
+      # the template was given, which its parser cannot know: an assignment to it
+      # stays. Called when save_locals has what hidden_by says.
+      def fresh_locals(env, names, later)
+        return names if names.empty?
+
+        drop_later(later, env) unless later.empty?
+        i = 0
+        while i < names.size
+          return names.reject { |name| env.key?(name) } if env.key?(names[i])
+
+          i += 1
+        end
+        names
+      end
+
+      def drop_later(names, env)
+        names.each { |name| env.delete(name) unless env.key?("=#{name}") }
+        nil
+      end
+
+      # Notes which of the names that blocks hide the template was given.
+      def note_given(names, env)
+        names.each do |name|
+          if env.key?(name)
+            env["=#{name}"] = true
+          else
+            env.delete("=#{name}")
+          end
         end
         nil
       end
@@ -921,7 +964,17 @@ module Cybertrain
       end
 
       def undefined(node, name, type)
-        fail_at(node, "undefined method '#{name}' for #{type}")
+        message = "undefined method '#{name}' for #{type}"
+        case type
+        when "nil", "true", "false" then fail_at(node, message)
+        end
+        unknown_call(node, message)
+      end
+
+      # fail_at with what a `rescue` lets through.
+      def unknown_call(node, message)
+        @last_error = "#{@name}:#{node.iline}: #{message}"
+        raise UnknownCall, @last_error
       end
 
       # A block given to a method that takes none: the template is wrong
@@ -939,6 +992,9 @@ module Cybertrain
       def relocate(error, node)
         raise error if error.message == @last_error
 
+        case error
+        when UnknownCall then unknown_call(node, error.message)
+        end
         fail_at(node, error.message)
       end
 
@@ -1418,10 +1474,17 @@ module Cybertrain
       # Array method does over the pairs.
       def hash_block_method(h, sym, name, args, block, env, node, seconds)
         case sym
+        when :fetch
+          fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
+          key = key_in(h, args[0])
+          h.key?(key) ? h[key] : block_value(args[0], block, env)
         when :select, :filter, :reject
           no_args(args, node, name)
           pairs = hash_pairs(h)
-          keep = pick_truthy(pairs, block_values(block, env, pairs, seconds, WANT_VALUES), sym != :reject)
+          # These give a block a key and a value, the others a pair.
+          firsts = seconds.empty? ? h.keys : pairs
+          others = seconds.empty? ? h.values : seconds
+          keep = pick_truthy(pairs, block_values(block, env, firsts, others, WANT_VALUES), sym != :reject)
           out = {}
           keep.each do |pair|
             case pair
@@ -1532,12 +1595,12 @@ module Cybertrain
       end
 
       def no_args(args, node, name)
-        fail_at(node, "wrong number of arguments for '#{name}'") unless args.empty?
+        unknown_call(node, "wrong number of arguments for '#{name}'") unless args.empty?
         nil
       end
 
       def most_args(args, most, node, name)
-        fail_at(node, "wrong number of arguments for '#{name}'") if args.size > most
+        unknown_call(node, "wrong number of arguments for '#{name}'") if args.size > most
         nil
       end
 
@@ -1758,6 +1821,16 @@ module Cybertrain
         else undefined(node, name, "Errors")
         end
       end
+
+      def params_block_method(p, sym, name, args, block, env, node)
+        params_method(p, sym, name, args, node) unless sym == :fetch && !args.empty?
+        no_block(node, "Params", name) unless sym == :fetch
+        key = hash_key(args[0])
+        p.key?(key) ? p[key] : block_value(args[0], block, env)
+      end
+
+      # What a block makes of one value.
+      def block_value(value, block, env) = block_values(block, env, list_of(value), @no_args, WANT_VALUES)[0]
 
       def params_method(p, sym, name, args, node)
         unless args.empty?

@@ -193,10 +193,10 @@ test "errors name the template file and line" do
   msg = assert_raises("SyntaxError") { Engine.new(ROOT).template("broken") }
   assert_equal "broken.html.erb:2: 'if' without 'end'", msg
   File.write(File.join(ROOT, "typo.html.erb"), "a\n<%= n.bogus %>")
-  msg = assert_raises("RuntimeError") { Engine.new(ROOT).render("typo", new_env, helpers) }
+  msg = assert_raises("UnknownCall") { Engine.new(ROOT).render("typo", new_env, helpers) }
   assert_equal "typo.html.erb:2: undefined method 'bogus' for Integer", msg
   File.write(File.join(ROOT, "helper.html.erb"), "<%= link_to 'x', '/' %>")
-  msg = assert_raises("RuntimeError") { Engine.new(ROOT).render("helper", new_env, helpers) }
+  msg = assert_raises("UnknownCall") { Engine.new(ROOT).render("helper", new_env, helpers) }
   assert_equal "helper.html.erb:1: undefined helper 'link_to'", msg
 end
 

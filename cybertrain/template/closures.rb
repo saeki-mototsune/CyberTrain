@@ -128,9 +128,9 @@ module Cybertrain
           i -= 1
         end
         names = code.inames
-        fresh = fresh_locals(env, code.ipairs)
-        open_scope(names, fresh, save_scope(env, names))
-        reset_locals(env, fresh)
+        hidden = hidden_by(names, code.ilater, env)
+        saved = save_scope(env, hidden)
+        open_scope(hidden, fresh_locals(env, code.ipairs, code.ilater), saved)
         params = code.ib
         if code.iint == 1 && params.ikind == INode::K_PARAMS
           bind_list(params.ikids, env, args)
@@ -299,8 +299,8 @@ module Cybertrain
         scope = scopes[scopes.size - 1]
         keep_variables(env)
         stash(env, scope.scope_names, scope.scope_values) if scope.scope_kept
-        restore_scope(env, scope.scope_names, scope.scope_saved)
         drop_locals(env, scope.scope_fresh)
+        restore_scope(env, scope.scope_names, scope.scope_saved)
         scopes.pop
         nil
       end
@@ -363,8 +363,8 @@ module Cybertrain
           scope.scope_values = {} unless scope.scope_kept
           stash(env, scope.scope_names, scope.scope_values)
           stash(env, scope.scope_fresh, scope.scope_values)
-          restore_scope(env, scope.scope_names, scope.scope_saved)
           drop_locals(env, scope.scope_fresh)
+          restore_scope(env, scope.scope_names, scope.scope_saved)
           above << scope
         end
         above
@@ -383,10 +383,15 @@ module Cybertrain
         nil
       end
 
+      # Copies what env has of names; fill takes the others out of it.
       def stash(env, names, values)
         i = 0
         while i < names.size
-          values[names[i]] = env[names[i]]
+          if env.key?(names[i])
+            values[names[i]] = env[names[i]]
+          else
+            values.delete(names[i])
+          end
           i += 1
         end
         nil
@@ -395,7 +400,11 @@ module Cybertrain
       def fill(env, names, values)
         i = 0
         while i < names.size
-          env[names[i]] = values[names[i]]
+          if values.key?(names[i])
+            env[names[i]] = values[names[i]]
+          else
+            env.delete(names[i])
+          end
           i += 1
         end
         nil

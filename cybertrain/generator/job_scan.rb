@@ -217,6 +217,7 @@ module Cybertrain
         ["Cybertrain::StrictValidationFailed", "validator"],
         ["Cybertrain::Template::SyntaxError", "template/ast"],
         ["Cybertrain::Template::RuntimeError", "template/ast"],
+        ["Cybertrain::Template::UnknownCall", "template/ast"],
         ["Cybertrain::Template::CallSyntaxError", "template/ast"],
         ["Cybertrain::Template::MissingTemplate", "template/engine"],
         ["Cybertrain::TooManyRequests", "controller"],

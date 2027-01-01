@@ -48,7 +48,7 @@ module Cybertrain
         bad_strict_local(t) unless t.tok_kind == :label && Lexer.identifier?(name)
         found.strict_names << name
         if value_ahead?(peek)
-          found.strict_defaults << LocalDefault.new(name, parse_arg, @line, t.tok_at)
+          found.strict_defaults << LocalDefault.new(name, parse_arg, t.tok_line, t.tok_at)
         else
           found.strict_required << name
         end
@@ -138,7 +138,7 @@ module Cybertrain
         slices = call.name == "each_slice"
         return StatementNode.new(call, line) if call.safe_nav || !(iterates || slices) || numbered?(from)
 
-        call.call_block = nil
+        call.take_block(nil)
         each = EachNode.new(slices ? call : from, block.params, call.name == "each_with_index", call.line)
         each.param_list = block.param_list
         block.body_nodes.each { |node| each.body_nodes << node }
@@ -154,7 +154,7 @@ module Cybertrain
       end
 
       def helper_block(call, block, output)
-        call.call_block = nil
+        call.take_block(nil)
         node = BlockCallNode.new(call, block.params, output, call.line)
         node.param_list = block.param_list
         block.body_nodes.each { |item| node.body_nodes << item }
@@ -168,7 +168,9 @@ module Cybertrain
         raw = out.tok_text == "=="
         before = @ends
         saved_scope = @scope
-        # Rails puts the tag's code in parentheses, where these have no value.
+        saved_around = @around_output
+        @around_output = @scope
+        # A `next` in an output tag would leave it half done.
         @scope = NO_SCOPE
         nodes = Node.list
         loop do
@@ -179,6 +181,7 @@ module Cybertrain
           break unless @ends == before && peek.tok_kind == :term
         end
         @scope = saved_scope
+        @around_output = saved_around
         error_at(out, raw ? "empty <%== %> tag" : "empty <%= %> tag") if nodes.empty?
         spans = @ends != before
         unexpected(peek) if spans && nodes.size > 1

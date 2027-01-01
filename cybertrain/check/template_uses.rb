@@ -14,11 +14,13 @@ module Cybertrain
         def bare? = node.is_a?(T::LVar)
         # Whether a local of the name would be what it reads: `name [0]` is one
         # of its items.
-        def maybe_local? = bare? || node.index_call
+        def maybe_local? = bare? || node.index_call || !node.index_more.empty?
 
-        # How many arguments it gives, nil when a `*list` is among them.
+        # How many arguments it gives, nil when a `*list` is among them, or when
+        # that depends on whether another name is a local.
         def argument_count
           return 0 if bare?
+          return if node.local_reading || !node.index_more.empty?
 
           node.args.size unless node.args.any?(T::Splat)
         end

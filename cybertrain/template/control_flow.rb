@@ -252,6 +252,10 @@ module Cybertrain
       end
 
       def outside(t)
+        word = t.tok_text
+        if @around_output != NO_SCOPE
+          error_at(t, "'#{word}' in a <%= %> tag is not supported in templates: write '<% #{word} if x %>' before it")
+        end
         error_at(t, "'#{t.tok_text}' outside a block or a loop")
       end
 

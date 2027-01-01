@@ -491,7 +491,7 @@ module Cybertrain
       when :time_select then date_time_select("time_select", false, true, args, kwargs)
       when :fields_for then raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)"
       when :submit then submit(args, kwargs)
-      else raise ArgumentError, "undefined method '#{name_sym}' for FormBuilder"
+      else raise Cybertrain::Template::UnknownCall, "undefined method '#{name_sym}' for FormBuilder"
       end
     end
 

@@ -223,7 +223,7 @@ test "a model callback runs and its record renders in a template" do
   note = Note.create(title: "  first <note>  ")
   assert_equal "first <note>", note.title
   assert_equal "FIRST &lt;NOTE&gt;|2", render_inline("<% posts.each do |p| %><%= shout p.title %>|<%= p.comments.size %><% end %>")
-  msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("\n<%= posts.first.titel %>") }
+  msg = assert_raises("Cybertrain::Template::UnknownCall") { render_inline("\n<%= posts.first.titel %>") }
   assert_equal "notes/inline:2: undefined method 'titel' for Note", msg
   assert_equal "notes/inline:1: no routes", assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= no_routes %>") }
 end

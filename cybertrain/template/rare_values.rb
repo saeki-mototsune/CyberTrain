@@ -42,6 +42,7 @@ module Cybertrain
         elsif k == INode::K_PASSED_CALL then passed_call(env[n.istr], env[n.inames[0]], n, env)
         elsif k == INode::K_SPACED_CALL then spaced_call(n, env)
         elsif k == INode::K_NAME_ARRAY then spaced_index(n, env)
+        elsif k == INode::K_READING then eval_expr(env.key?(n.istr) ? n.ia : n.ib, env)
         elsif k == INode::K_INDEX2
           index_pair(eval_expr(n.ia, env), eval_expr(n.ib, env), eval_expr(n.ic, env), n)
         elsif k == INode::K_CONST then @helpers.constant(n.istr)
@@ -417,7 +418,7 @@ module Cybertrain
         when Integer
           case r
           when Integer
-            fail_at(node, "a negative power of an Integer is not supported: #{l} ** #{r}") if r < 0
+            unknown_call(node, "a negative power of an Integer is not supported: #{l} ** #{r}") if r < 0
             return l**r
           when Float then return l.to_f**r
           end

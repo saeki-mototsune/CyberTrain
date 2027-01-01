@@ -10,8 +10,8 @@
 #
 # The nodes a check of the source reports on (calls, names, literals) keep
 # where they were written: `src_at`, a character offset into the template's
-# source, -1 for a node made otherwise. Nothing at run time reads it; an
-# error's line stays the first line of its tag. A `%%>` counts as the two
+# source, -1 for a node made otherwise. Nothing at run time reads it: an
+# error names a line. A `%%>` counts as the two
 # characters the lexer makes of it (Cybertrain::Check::TemplateSource, which
 # turns an offset into a line and a column, puts the third back).
 module Cybertrain
@@ -29,6 +29,15 @@ module Cybertrain
     end
 
     class RuntimeError < StandardError
+    end
+
+    # A method, or arguments of one, that the interpreter has no table for. It
+    # cannot tell a mistake from a method that Ruby has and it lacks, so a
+    # `rescue` in a template does not take this one: the page would show the
+    # other value and nobody would know. That of nil, true and false is a
+    # RuntimeError, as these have next to no methods, and `x.y rescue z` is
+    # written for a nil.
+    class UnknownCall < RuntimeError
     end
 
     # Raised by a helper for a call the template wrote wrongly (a block
@@ -82,11 +91,14 @@ module Cybertrain
     # spreads: `|a, |`, which takes the first item of an Array.
     class ParamList < Node
       attr_reader :param_nodes
-      attr_accessor :spreads
+      # own_names, later_names: the variables of the block (NameScope).
+      attr_accessor :spreads, :own_names, :later_names
 
       def initialize
         @param_nodes = Node.list
         @spreads = false
+        @own_names = Array.new(0) { "" }
+        @later_names = Array.new(0) { "" }
       end
 
       # Whether the names alone say how the block takes its arguments.
@@ -750,14 +762,18 @@ module Cybertrain
     # and the keyword "**" stands for a `**hash`, its value a DoubleSplat.
     # index_call: `name [0]`, which is the item of a local `name`, as the
     # partial may be given one, and else a call with an Array. index_only: that
-    # call is none Ruby would take, so it is an error.
+    # call is none Ruby would take, so it is an error. index_more: of
+    # `name [0], 1`, the name, else "". local_reading: of `show name [0], 1`,
+    # which has such a call for its only argument, the call it is when there is
+    # a local of that name (its index_more), else nil.
     class Call < Node
       # The methods that do with the block of `x.map.with_index(1) { |a, i| }`
       # what they do with their own.
       WITHOUT_BLOCK = %w[map collect select filter reject group_by sort_by min_by max_by find detect].freeze
 
       attr_reader :recv, :name, :args, :kwarg_names, :kwarg_values, :safe_nav, :line, :kwarg_ats, :src_at
-      attr_accessor :call_block, :index_call, :index_only
+      attr_accessor :index_call, :index_only, :index_more, :local_reading
+      attr_reader :call_block
 
       def initialize(recv, name, args, kwarg_names, kwarg_values, safe_nav, line, kwarg_ats, src_at = -1)
         @recv = recv
@@ -772,6 +788,16 @@ module Cybertrain
         @call_block = nil
         @index_call = false
         @index_only = false
+        @index_more = ""
+        @local_reading = nil
+      end
+
+      # Sets call_block, nil for none, in both readings.
+      def take_block(block)
+        @call_block = block
+        other = @local_reading
+        other.take_block(block) unless other.nil?
+        nil
       end
 
       # Whether its arguments are not all written in it.
@@ -799,6 +825,9 @@ module Cybertrain
         b = @call_block
         s << " #{b.to_sexp}" unless b.nil?
         s << ")"
+        other = @local_reading
+        return "(local? #{other.index_more} #{other.to_sexp} #{s})" unless other.nil?
+
         s
       end
     end

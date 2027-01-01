@@ -360,7 +360,7 @@ module Cybertrain
 
         # `name [0]` may be of a local.
         def bare_call(node, key)
-          return UNKNOWN if node.index_call
+          return UNKNOWN if node.index_call || node.local_reading || !node.index_more.empty?
 
           BUILDERS.include?(node.name) ? plain(node.name.to_sym) : helper(node, key)
         end

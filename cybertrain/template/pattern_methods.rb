@@ -327,10 +327,10 @@ module Cybertrain
           return index(s, args[0], node) if args.size == 1
           return index_pair(s, args[0], args[1], node) if args.size == 2
         when :sub, :gsub
-          fail_at(node, "wrong number of arguments for '#{name}'") unless args.size == 2
+          unknown_call(node, "wrong number of arguments for '#{name}'") unless args.size == 2
           return string_replace(s, args[0], string_arg(args, 1, node, name), sym == :gsub, node, name)
         end
-        fail_at(node, "wrong number of arguments for '#{name}'") unless args.size == 1
+        unknown_call(node, "wrong number of arguments for '#{name}'") unless args.size == 1
         pattern = args[0]
         return match_at(s, pattern, node) if sym == :=~
         return s == to_s_value(pattern) if sym == :===

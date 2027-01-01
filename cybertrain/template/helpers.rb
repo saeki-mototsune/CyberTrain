@@ -377,7 +377,11 @@ module Cybertrain
           helper_no_keywords!(name, kwargs)
           return flash_messages["#{name}"]
         end
-        raise RuntimeError, HelperBase.undefined_helper(name, env)
+        message = HelperBase.undefined_helper(name, env)
+        # `title rescue "-"` is for a local that may not be given.
+        raise UnknownCall, message unless args.empty? && kwargs.empty? && block.nil?
+
+        raise RuntimeError, message
       end
 
       # --- for the generated ApplicationHelpers and Ruby helpers ---------------
@@ -617,6 +621,14 @@ module Cybertrain
 
         refuse_locals!(template, given) if met < required.size || (others > 0 && strict.strict_rest.empty?)
         gather_rest(strict, given, scope) unless strict.strict_rest.empty?
+        drop_ungiven(strict, given, scope) if strict.strict_names.size > given.size - others
+        nil
+      end
+
+      # Takes out of scope what the page has under the names (`params`, `flash`)
+      # of locals that were not given: those have their defaults then.
+      def self.drop_ungiven(strict, given, scope)
+        strict.strict_names.each { |name| scope.delete(name) unless given.include?(name) }
         nil
       end
 
@@ -1384,7 +1396,7 @@ module Cybertrain
         when :next? then page.next?
         when :next_cursor then page.next_cursor
         when :first? then page.first?
-        else raise ArgumentError, "undefined method '#{name}' for KeysetPage"
+        else raise UnknownCall, "undefined method '#{name}' for KeysetPage"
         end
       end
 
@@ -1398,7 +1410,7 @@ module Cybertrain
         when :prev? then page.prev?
         when :next_number then page.next_number
         when :prev_number then page.prev_number
-        else raise ArgumentError, "undefined method '#{name}' for Page"
+        else raise UnknownCall, "undefined method '#{name}' for Page"
         end
       end
 
@@ -1517,6 +1529,15 @@ module Cybertrain
             return render_records(first, interp, env)
           end
           name = text_arg(args, 0, "render")
+          if args.size > 1
+            helper_arity!("render", args, 1, 2)
+            helper_no_keywords!("render", kwargs)
+            second = args[1]
+            case second
+            when Hash then locals = string_keys_of(second)
+            else raise ArgumentError, "render takes a Hash of locals behind the partial's name"
+            end
+          end
         end
         template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
                                                                  FormBuilder.value_text(env["__template_format"])))

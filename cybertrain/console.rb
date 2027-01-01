@@ -299,7 +299,7 @@ module Cybertrain
     # template error is a plain Error; everything else keeps its full name.
     def self.short_class_name(name)
       return name[21, name.size - 21] if name.start_with?("Cybertrain::Console::")
-      return "Error" if name == "Cybertrain::Template::RuntimeError"
+      return "Error" if name == "Cybertrain::Template::RuntimeError" || name == "Cybertrain::Template::UnknownCall"
 
       name
     end

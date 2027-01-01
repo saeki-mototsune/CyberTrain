@@ -99,6 +99,9 @@ SCOPE_SOURCES = {
   "pages/given.html.erb" => "<%= x %><% x = \"page\" %><%= x %>",
   "pages/assigning.html.erb" => "<% y = \"page\" %><%= y %>",
   "pages/setting.html.erb" => "<% assign_t(\"page\") %><% content_for :heading, \"H\" %>p",
+  "pages/_own_params.html.erb" => "<%# locals: (params: {z: 1}, flash: 2) %><%= params.size %><%= flash %>",
+  "pages/_two.html.erb" => "<%= a %><%= local_assigns.fetch(:b) { 8 } %>",
+  "pages/_hands_on.html.erb" => "<%= render \"two\", local_assigns %>",
   "layouts/given.html.erb" => "<%= x %>:<%= yield %>",
   "layouts/assigned.html.erb" => "<%= y %>:<%= yield %>",
   "layouts/state.html.erb" => "<%= @t %>:<%= yield :heading %>:<%= yield %>",
@@ -220,6 +223,20 @@ test "a local named flash or params stops at the partial it is given to" do
   assert_equal "2|1saved", scope_render("<%= params[:a] %>|<%= render \"requested\" %>", requested_env(locals))
 end
 
+test "a local of a locals: comment named params or flash has its default when it is not given" do
+  env = scope_env
+  env["params"] = { "a" => 1, "b" => 2 }
+  env["flash"] = { "notice" => "N" }
+  assert_equal "12|2", scope_render('<%= render "own_params" %>|<%= params.size %>', env)
+  assert_equal "02", scope_render('<%= render "own_params", params: "" %>', env)
+end
+
+test "render takes a Hash of locals behind the partial's name" do
+  assert_equal "18|12|34", scope_render('<%= render "two", { a: 1 } %>|<%= render("two", { a: 1, b: 2 }) %>|<%= render "hands_on", a: 3, b: 4 %>')
+  assert_equal "pages/inline:1: 'render' takes no keyword arguments (given b)", scope_error('<%= render "two", { a: 1 }, b: 2 %>')
+  assert_equal "pages/inline:1: render takes a Hash of locals behind the partial's name", scope_error('<%= render "two", 5 %>')
+end
+
 test "a local cannot have a name of the framework's or of an instance variable" do
   refused = "is no name for a local"
   assert_equal "pages/inline:1: '__template_dir' #{refused}", scope_error("<%= render \"given\", __template_dir: \"x\" %>")
@@ -289,7 +306,7 @@ test "what a partial set before it raised stays when the caller rescues" do
   env = scope_env
   assert_equal "|sorry|before|kept", scope_render("|<%= render(\"raises\") rescue \"sorry\" %>|<%= @t %>|<%= yield :heading %>", env)
   # What the block printed is gone with it, and the variables are as before.
-  src = "<% x = 1 %><% (content_for(:side) { items.each { |x| x.foo } }) rescue 0 %><%= x %><%= content_for?(:side) %>"
+  src = "<% x = 1 %><% (content_for(:side) { items.each { |x| nil.foo } }) rescue 0 %><%= x %><%= content_for?(:side) %>"
   assert_equal "1false", scope_render(src)
 end
 
