@@ -330,4 +330,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_enum fixture models (Task, User), which other tests define differently (D143)
+# cybertrain-test: bundle fixtures_b -- other tests define classes of the same names (D143)

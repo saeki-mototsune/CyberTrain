@@ -11,7 +11,7 @@ require_relative "support/schema_tables"
 # test/fixtures/gen_model_declarations_rails with its app/models files,
 # loaded as gen/app.rb loads them and driven against SQLite. What each test
 # expects is what the same models answer under ActiveRecord 8.0.2.
-# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
+# cybertrain-test: standalone -- Spinel refuses its scopes beside other models: their `where` has no one class to go to (D143)
 require_relative "fixtures/gen_model_declarations_rails/db/schema"
 require_relative "fixtures/gen_model_declarations_rails/gen/concerns/models/concerns/mr_leveled"
 require_relative "fixtures/gen_model_declarations_rails/gen/concerns/models/concerns/mr_priced"

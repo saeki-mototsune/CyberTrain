@@ -1,4 +1,4 @@
-# cybertrain-test: standalone -- it loads the models of test/fixtures/gen_nested, whose Post other tests define too
+# cybertrain-test: bundle fixtures_c -- other tests define classes of the same names (D143)
 require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"

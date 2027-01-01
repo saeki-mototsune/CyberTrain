@@ -23,6 +23,10 @@
 #     the file set it (in ct_run, below) and read wherever the file read
 #     it; one that names a class (Struct.new, Data.define, a module's
 #     alias) stays a constant;
+#   - a top-level `require_relative` of a `db/schema` (a fixture's, or an
+#     example's) is written out where the file has it: the schema a program
+#     holds is the last one defined, so each file defines its own in its own
+#     process (what the schema file itself requires goes to the top);
 #   - every other top-level statement (`test`, `setup`, `DB.connect`,
 #     `Cybertrain::Test.run!`, ...) goes into `CtF_NAME.ct_run`, which runs
 #     only when NAME is the program's argument.
@@ -64,6 +68,12 @@
 # optimisation level, spinel's default, run as it runs one (SPINEL_WORKERS=1),
 # and may not link libsqlite3 either.
 #
+# The programs are compiled several at a time, one per core: Spinel analyses
+# a program on one core, and that is most of a bundle's compile. With the
+# cache below, the standalone files' programs are compiled among them, and
+# spin test (or script/test-mysql) then finds those made. The tests run only
+# when all is compiled, so none is timed beside a compiler.
+#
 # The binary is reused while its key is unchanged: script/test-binaries'
 # key (the toolchain and every file of the program's load graph) of the
 # generated program, kept beside it as <name>.key. Anything else compiles it
@@ -101,7 +111,9 @@ require "prism"
 require "fileutils"
 require "open3"
 require "timeout"
+require "tmpdir"
 require "digest"
+require "etc"
 
 ROOT = File.expand_path("..", __dir__)
 BUILD = "build/test-bundle"
@@ -116,6 +128,8 @@ CHANGED_LIMIT = 3
 GENERATOR_KEY = "@generator"
 REFUSED_GLOBALS = %i[$0 $PROGRAM_NAME].freeze
 REFUSED_TOP_CALLS = %i[include extend prepend using private public module_function].freeze
+# The files that define the program's schema (cybertrain/schema.rb).
+SCHEMA = %r{(\A|/)db/schema\z}
 # Libraries whose loading changes every test of the program it is in: they
 # register reset hooks that run before each test (cybertrain/test_help and
 # the subsystems' cybertrain/test_help/<line>).
@@ -400,6 +414,13 @@ def cut(path, src, bundle_dir: BUILD, grouped: false)
       if !grouped && node.name == :require && arg.unescaped.match?(PROGRAM_WIDE)
         raise Refusal.new(path, first, "#{arg.unescaped} registers reset hooks that would run before every bundled test")
       end
+      schema = File.expand_path("#{arg.unescaped}.rb", File.dirname(File.expand_path(path, ROOT)))
+      if node.name == :require_relative && arg.unescaped.match?(SCHEMA) &&
+         (above, body = inline_schema(path, schema, decl_names, bundle_dir))
+        requires.concat(above)
+        run << body << text.lines.drop(node.location.end_line - first + 1).join
+        next
+      end
       requires << if node.name == :require
                     "require #{arg.unescaped.inspect}"
                   else
@@ -439,6 +460,32 @@ def cut(path, src, bundle_dir: BUILD, grouped: false)
   module_text << mod.join << "\n" unless mod.empty?
   module_text << "  def self.ct_run\n" << run.join << "    nil\n  end\nend\n"
   Piece.new(name, requires, decls, module_text, decl_names, hoisted, path)
+end
+
+# [a schema file's requires, for the program's top; the rest of its text, for
+# ct_run], or nil for a file that holds more than calls: one that names its
+# schema (`APP_SCHEMA = Cybertrain::Schema.define ...`) is required like any
+# other, its tests reading the constant and not Schema.current.
+def inline_schema(path, schema, decl_names, bundle_dir)
+  src = File.read(schema, encoding: "UTF-8")
+  nodes = Prism.parse(src, filepath: schema).value.statements.body
+  return nil unless nodes.all?(Prism::CallNode)
+
+  loads, calls = nodes.partition { |node| call_named?(node, :require, :require_relative) }
+  return nil unless loads.all? { |node| node.arguments&.arguments&.first.is_a?(Prism::StringNode) }
+
+  calls.each { |node| check_nested(path, node) }
+  requires = loads.map do |node|
+    name = node.arguments.arguments.first.unescaped
+    next "require #{name.inspect}" if node.name == :require
+
+    target = File.expand_path(name, File.dirname(schema))
+    required_names(target, decl_names)
+    "require_relative #{relative_from(bundle_dir, target).inspect}"
+  end
+  lines = src.lines
+  body = calls.map { |node| lines[(node.location.start_line - 1)..(node.location.end_line - 1)].join }
+  [requires, "#{body.join("\n").chomp}\n"]
 end
 
 # A constant a class reads moves to the program's top level, out of reach of
@@ -533,8 +580,9 @@ def relative_from(dir, target)
   (([".."] * (from.size - common)) + to[common..]).join("/")
 end
 
-# The program for the given pieces.
-def program(pieces)
+# The program for the given pieces; with models, one that loads the model
+# class whether or not a test asks for it.
+def program(pieces, models: false)
   out = +"# Written by script/test-bundle; do not edit. Runs one test file per\n"
   out << "# process: `<binary> <test name>` (docs/design.md D143).\n"
   requires = pieces.flat_map(&:requires).uniq
@@ -544,6 +592,11 @@ def program(pieces)
   # Time#xmlschema), which no single test file does but a bundle can.
   whole = 'require "cybertrain"'
   requires = [whole] + (requires - [whole]) if requires.include?(whole)
+  # cybertrain/html.rb names Cybertrain::Model without its methods, so a set
+  # whose tests load that and cybertrain/relation but no model was refused:
+  # Relation#as_json calls class methods that model.rb defines. Nearly every
+  # set has a test that loads it; the rest get it here.
+  requires |= ['require "cybertrain/model"'] if models
   out << requires.join("\n") << "\n\n"
   # A constant two files assign alike (plan refuses it otherwise) is
   # written once.
@@ -666,13 +719,19 @@ def binary_key(source, base: false)
   out.split(" ", 2)[1].to_s.strip
 end
 
-def spinel_compile(source, binary)
-  flags, status = Open3.capture2("spin", "flags", chdir: ROOT)
-  return false unless status.success?
+# What `spin flags` prints, asked once: the first call clones the packages
+# spin.lock pins, and several at once fail on each other's directories.
+def spin_flags
+  $spin_flags ||= begin
+    flags, status = Open3.capture2("spin", "flags", chdir: ROOT)
+    status.success? ? flags.split : []
+  end
+end
 
+def spinel_compile(source, binary)
   puts "test-bundle: compiling #{source}"
   level = $mysql ? [] : ["-O", "1"]
-  return false unless system("spinel", *flags.split, *level, source, "-o", binary, chdir: ROOT) && File.file?(File.join(ROOT, binary))
+  return false unless system("spinel", *spin_flags, *level, source, "-o", binary, chdir: ROOT) && File.file?(File.join(ROOT, binary))
   return true unless $mysql && links_sqlite?(File.join(ROOT, binary))
 
   puts "test-bundle: #{binary} links libsqlite3, which no MySQL program may; script/test-mysql names the test"
@@ -828,12 +887,26 @@ def run(args, fallback:)
   cache = cache.empty? ? nil : File.expand_path(cache)
   recheck = []
   bundle_only = []
-  stored = 0
+  # Before the threads below, which read it. Without the packages nothing
+  # compiles, under spin test either.
+  if spin_flags.empty?
+    puts "test-bundle: spin flags failed"
+    return 1
+  end
+  built = {}
+  jobs = programs.map do |group, pieces|
+    program_name = [group, name].compact.join("-")
+    -> { built[program_name] = build_program(program_name, pieces, cache, models: group.nil? && !$mysql) }
+  end
+  compiled = Queue.new
+  jobs.concat(standalone_compiles(standalone.map(&:first), cache, compiled)) if cache
+  in_parallel(jobs)
+  stored = built.count { |_, build| build.stored } + compiled.size
   programs.each do |group, pieces|
-    again, failed, new = run_program([group, name].compact.join("-"), pieces, cache)
+    program_name = [group, name].compact.join("-")
+    again, failed = run_program(program_name, pieces, built.fetch(program_name))
     recheck.concat(again)
     bundle_only.concat(failed)
-    stored += new
   end
   ok, added = spin_test(standalone.map(&:first) + recheck, cache)
   if ok && !bundle_only.empty?
@@ -843,38 +916,86 @@ def run(args, fallback:)
   ok ? 0 : 1
 end
 
-# Builds the pieces' program and runs each. Returns [files to run again
-# under spin test, whose verdict stands; names of those that failed here;
-# binaries newly stored].
-def run_program(name, pieces, cache)
-  recheck = []
-  bundle_only = []
-  passed = 0
-  skipped = 0
+# Runs every job, as many at a time as there are cores, in order (the
+# bundles, the longest, come first).
+def in_parallel(jobs)
+  queue = Queue.new
+  jobs.each { |job| queue << job }
+  queue.close
+  Array.new([Etc.nprocessors, jobs.size].min) do
+    Thread.new do
+      while (job = queue.pop)
+        job.call
+      end
+    end
+  end.each(&:join)
+end
+
+# The compiles of the standalone files whose binaries the cache lacks: each
+# puts its binary where script/test-binaries restore looks for it, under the
+# same key, so spin_test (or script/test-mysql) finds it made, and its name in compiled. A file with
+# no key, or whose compile fails, is left to spin test, which reports it.
+def standalone_compiles(files, cache, compiled)
+  return [] if files.empty?
+
+  dir = File.join(cache, $mysql ? "mysql" : "spin")
+  FileUtils.mkdir_p(dir)
+  # The runner's build directory is part of its keys.
+  runner = $mysql ? %w[--build build/test-mysql] : []
+  out, = Open3.capture2("ruby", "script/test-binaries", "key", *runner, *files, chdir: ROOT)
+  keys = out.lines.to_h { |line| line.chomp.split(" ", 2) }
+  FileUtils.mkdir_p(File.join(ROOT, BUILD, "standalone"))
+  files.filter_map do |file|
+    test = File.basename(file, ".rb")
+    key = keys["#{test}.rb"].to_s
+    entry = File.join(dir, "#{test}-#{key}")
+    next if key.empty? || File.file?(entry)
+
+    lambda do
+      binary = File.join(BUILD, "standalone", test)
+      next unless spinel_compile(file, binary)
+
+      # Moved whole: a run stopped mid-copy leaves no entry.
+      FileUtils.cp(File.join(ROOT, binary), "#{entry}.part")
+      File.rename("#{entry}.part", entry)
+      FileUtils.rm_f(File.join(ROOT, binary))
+      compiled << test
+    end
+  end
+end
+
+# A program built by build_program: :cached, :compiled or :failed; the
+# binary; the pieces it does not hold as they are now; whether it was stored.
+Build = Struct.new(:state, :runnable, :changed, :stored)
+
+def build_program(name, pieces, cache, models:)
   FileUtils.mkdir_p(File.join(ROOT, BUILD, "out"))
   source = File.join(BUILD, "#{name}.rb")
   binary = File.join(BUILD, name)
-  text = program(pieces)
+  text = program(pieces, models: models)
   path = File.join(ROOT, source)
   File.write(path, text) unless File.file?(path) && File.read(path) == text
-  stored = false
-  if cache
-    built, runnable, changed, stored = cached_compile(cache, name, source, binary, pieces)
-  else
-    built = compile(source, binary)
-    runnable = File.join(ROOT, binary)
-    changed = []
-  end
-  if built == :failed
+  return Build.new(*cached_compile(cache, name, source, binary, pieces)) if cache
+
+  Build.new(compile(source, binary), File.join(ROOT, binary), [], false)
+end
+
+# Runs each of the pieces build_program built. Returns [files to run again
+# under spin test, whose verdict stands; names of those that failed here].
+def run_program(name, pieces, build)
+  if build.state == :failed
     puts "note the bundle #{name} did not compile; its #{pieces.size} files run standalone"
-    return [pieces.map(&:path), [], 0]
+    return [pieces.map(&:path), []]
   end
-  recheck.concat(changed.map(&:path))
-  pieces -= changed
+  bundle_only = []
+  passed = 0
+  skipped = 0
+  recheck = build.changed.map(&:path)
+  pieces -= build.changed
   pieces.each do |piece|
     test = "#{piece.name}.rb"
     out_file = File.join(ROOT, BUILD, "out", "#{piece.name}.out")
-    status = run_one(runnable, piece.name, out_file)
+    status = run_one(build.runnable, piece.name, out_file)
     actual = File.read(out_file)
     if status != :timeout && status.exitstatus == SKIP_STATUS
       reason = actual.chomp
@@ -884,7 +1005,7 @@ def run_program(name, pieces, cache)
     end
     expected = File.file?(snapshot(piece.name)) ? File.read(snapshot(piece.name)) : ""
     if status != :timeout && status.success? && actual == expected
-      puts "ok   #{test} (bundled#{built == :cached ? ', cached' : ''})"
+      puts "ok   #{test} (bundled#{build.state == :cached ? ', cached' : ''})"
       passed += 1
       next
     end
@@ -903,7 +1024,7 @@ def run_program(name, pieces, cache)
     bundle_only << test
   end
   puts "#{passed}/#{pieces.size - skipped} bundled passed (#{name})" + (skipped.positive? ? ", #{skipped} skipped" : "")
-  [recheck, bundle_only, stored ? 1 : 0]
+  [recheck, bundle_only]
 end
 
 def list(args, fallback:)
@@ -999,6 +1120,21 @@ def self_test
   check.call("class stays at the top", piece.decls.any? { |_, t| t.include?("class Sample") } && piece.decl_names.key?("Sample"))
   check.call("def in the module, reading the constant's global", piece.module_text.include?("def helper = $ctf_sample_ROOT"))
   check.call("constant set as a global in ct_run", piece.module_text.match?(/def self\.ct_run\n.*\$ctf_sample_ROOT = "x"/m))
+  Dir.mktmpdir do |dir|
+    File.write(File.join(dir, "schema_tables.rb"), "module Tables\nend\n")
+    FileUtils.mkdir_p(File.join(dir, "db"))
+    schema = File.join(dir, "db", "schema.rb")
+    File.write(schema, "# The app's.\nrequire \"cybertrain/schema\"\nrequire_relative \"../schema_tables\"\nCybertrain::Schema.define(version: \"1\") do |s|\n  s.x\nend\n")
+    test = "A = 1\nrequire_relative #{schema.delete_suffix('.rb').inspect}\nB = Cybertrain::Schema.current\n"
+    inlined = cut("test/sample.rb", test)
+    check.call("a schema is defined in ct_run, where the file loads it",
+               inlined.module_text.match?(/ct_run\n.*_A = 1\n.*Schema\.define\(version: "1"\) do \|s\|\n  s\.x\nend\n.*_B = /m))
+    check.call("a schema's requires go to the top",
+               inlined.requires.first == "require \"cybertrain/schema\"" && inlined.requires.last.end_with?("/schema_tables\"") && inlined.requires.size == 2)
+    check.call("the names a schema's requires define are known", inlined.decl_names.key?("Tables"))
+    File.write(schema, "APP = Cybertrain::Schema.define(version: \"1\") { |s| s.x }\n")
+    check.call("a schema with a name of its own stays a require", cut("test/sample.rb", test).requires.last.end_with?("/db/schema\""))
+  end
   check.call("statements in ct_run", piece.module_text.match?(/def self\.ct_run\n.*test "it works".*Cybertrain::Test\.run!/m))
   check.call("heredoc body kept", piece.module_text.include?("  body\nTXT"))
   check.call("comment kept with the statement before", piece.module_text.include?("# The model."))
@@ -1043,6 +1179,8 @@ def self_test
   check.call("constant in a block refused", refused.call("[1].each { X = 1 }\n", /constant assigned below/))
   check.call("nested require_relative refused", refused.call("if true\n  require_relative \"x\"\nend\n", /require_relative below/))
   check.call("require_relative in a def refused", refused.call("def h\n  require_relative \"x\"\nend\n", /require_relative below/))
+  check.call("the set's own program loads the model class",
+             program([piece], models: true).include?("require \"cybertrain/model\"\n") && !program([piece]).include?("cybertrain/model"))
   check.call("the test's name leaves ARGV", program([piece]).include?("case ARGV.shift"))
   begin
     standalone_reason("test/sample.rb", "# cybertrain-test: standalone\n")

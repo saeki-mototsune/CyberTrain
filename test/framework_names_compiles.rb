@@ -94,4 +94,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- the gen emitter scans every model class the program defines, so other tests' models change what it writes (D143)
+# cybertrain-test: bundle fixtures_c -- other tests define classes of the same names (D143)

@@ -4,6 +4,7 @@
 # it at are refused, and once it is gone nothing runs. test/console_sandbox.rb
 # is the same on SQLite. The table is this program's own (csb_notes).
 ENV["SPINEL_WORKERS"] = "1"
+# cybertrain-test: standalone -- beside tests of other subsystems, callbacks' tables are created and a warning is logged (D143)
 
 require "cybertrain/db/base"
 require "cybertrain/db/mysql"
