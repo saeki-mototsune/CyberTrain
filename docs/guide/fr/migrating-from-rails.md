@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 9d71270fa7c686a0d8a8ff921a45b70c6668df2cdd8e040ef03dd271f5098fd4
+source_sha256: 28658224d71434df1b63b64bd42c955d038f8486860b5497d05862c36ba83ca1
 ---
 # Migrer depuis Rails
 
@@ -283,7 +283,8 @@ moderator = Current.user.try(:moderator?)
 - Sur un Hash&nbsp;: `symbolize_keys`, `stringify_keys`, `deep_symbolize_keys`, `deep_stringify_keys`, `deep_transform_keys`, `deep_transform_values`, `deep_merge`, `reverse_merge`, `with_defaults`, `assert_valid_keys` et `to_query`. Sur un Array, `to_sentence`, avec les mots de la locale, et `in_groups`. Sur toute valeur, `deep_dup`.
 - `symbolize_keys!`, `stringify_keys!` et leurs formes deep n’existent pas&nbsp;: un Hash compilé garde la classe de ses clés. Écrivez `options = options.symbolize_keys`.
 - Sur une Time et une Date&nbsp;: `to_fs(:short)` et ses autres noms, dans `Time.zone` pour la Time UTC d’un enregistrement, `:db` en UTC. Une application ajoute un format par `Time::DATE_FORMATS[:clock] = "%H:%M"`&nbsp;; une lambda n’est pas acceptée.
-- `with_indifferent_access`, `past?`, `all_day` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
+- Sur une Time et une Date&nbsp;: `past?`, `all_day`, `next_week` et leurs semblables, avec `1.month`, `1.year` et `Time.zone.now` ([Les heures et le fuseau horaire](models.md#times-and-the-time-zone)).
+- `with_indifferent_access`, `extract_options!` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
 
 ## Porter le code
 

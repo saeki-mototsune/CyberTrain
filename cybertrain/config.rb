@@ -291,7 +291,13 @@ module Cybertrain
     # {#session_absolute_max_age} bounds the session's whole life.
     # @return [Integer]
     # @api public
-    attr_accessor :session_max_age
+    attr_reader :session_max_age
+
+    # @param seconds [Integer, Cybertrain::CalendarSpan] `2.weeks`, `1.month`
+    # @api public
+    def session_max_age=(seconds)
+      @session_max_age = seconds.to_i
+    end
 
     # The longest a session lives in seconds, however often it is used, two
     # weeks (`1209600`); `0` turns the limit off. The session cookie records
@@ -302,7 +308,13 @@ module Cybertrain
     # sign-in this long after its Session row's created_at).
     # @return [Integer]
     # @api public
-    attr_accessor :session_absolute_max_age
+    attr_reader :session_absolute_max_age
+
+    # @param seconds [Integer, Cybertrain::CalendarSpan] `2.weeks`, `1.month`
+    # @api public
+    def session_absolute_max_age=(seconds)
+      @session_absolute_max_age = seconds.to_i
+    end
 
     # How often the session cookie is sent again while the session is only
     # read, in seconds: `0`, the default, never, so {#session_max_age}
@@ -337,7 +349,13 @@ module Cybertrain
     #   c.session_refresh_interval = 1.day
     # @return [Integer]
     # @api public
-    attr_accessor :session_refresh_interval
+    attr_reader :session_refresh_interval
+
+    # @param seconds [Integer, Cybertrain::CalendarSpan] `2.weeks`, `1.month`
+    # @api public
+    def session_refresh_interval=(seconds)
+      @session_refresh_interval = seconds.to_i
+    end
 
     # Whether the template `cache` helper stores fragments (D153), as
     # Rails' `perform_caching`: false in development and test unless

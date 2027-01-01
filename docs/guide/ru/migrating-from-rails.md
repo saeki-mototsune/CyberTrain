@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 9d71270fa7c686a0d8a8ff921a45b70c6668df2cdd8e040ef03dd271f5098fd4
+source_sha256: 28658224d71434df1b63b64bd42c955d038f8486860b5497d05862c36ba83ca1
 ---
 # Переход с Rails
 
@@ -283,7 +283,8 @@ moderator = Current.user.try(:moderator?)
 - У хеша: `symbolize_keys`, `stringify_keys`, `deep_symbolize_keys`, `deep_stringify_keys`, `deep_transform_keys`, `deep_transform_values`, `deep_merge`, `reverse_merge`, `with_defaults`, `assert_valid_keys` и `to_query`. У массива — `to_sentence` со словами локали и `in_groups`. У любого значения — `deep_dup`.
 - `symbolize_keys!`, `stringify_keys!` и их deep-вариантов нет: скомпилированный хеш сохраняет класс своих ключей. Пишите `options = options.symbolize_keys`.
 - У Time и Date: `to_fs(:short)` и другие имена форматов; время записи, хранимое в UTC, пишется в `Time.zone`, а `:db` — в UTC. Приложение добавляет формат так: `Time::DATE_FORMATS[:clock] = "%H:%M"`; лямбда не принимается.
-- `with_indifferent_access`, `past?`, `all_day` и остальных нет. Строки, которые их вызывают, перечисляет `cybertrain port --report`.
+- У Time и Date: `past?`, `all_day`, `next_week` и подобные, а также `1.month`, `1.year` и `Time.zone.now` ([Время и часовой пояс](models.md#times-and-the-time-zone)).
+- `with_indifferent_access`, `extract_options!` и остальных нет. Строки, которые их вызывают, перечисляет `cybertrain port --report`.
 
 ## Перенос кода
 

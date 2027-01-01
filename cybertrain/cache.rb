@@ -272,7 +272,8 @@ module Cybertrain
       ensure_installed
       now = Cache.now
       prune_if_due(now)
-      expires_at = expires_in > 0 ? now + expires_in : 0
+      lifetime = expires_in.to_i
+      expires_at = lifetime > 0 ? now + lifetime : 0
       DB.with { |c| DB::Dialect.cache_write(c, key, value, expires_at, now, unless_exist) }
     end
 
@@ -329,7 +330,8 @@ module Cybertrain
       ensure_installed
       now = Cache.now
       prune_if_due(now)
-      expires_at = expires_in > 0 ? now + expires_in : 0
+      lifetime = expires_in.to_i
+      expires_at = lifetime > 0 ? now + lifetime : 0
       DB.with { |c| DB::Dialect.cache_increment(c, key, by, expires_at, now) }
     end
 

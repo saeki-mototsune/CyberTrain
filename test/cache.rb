@@ -88,6 +88,9 @@ test "fetch computes once and serves the value until it expires" do
   assert_nil Cache.read("defillama/tvl")
   assert_equal "three", Cache.fetch("defillama/tvl", expires_in: 60) { "three" }
   assert_equal "three", Cache.read("defillama/tvl")
+  assert_equal "month", Cache.fetch("monthly", expires_in: 1.month) { "month" }
+  travel_to(Time.at(1061 + 1.month.to_i - 1))
+  assert Cache.exist?("monthly")
   # expires_in: 0, the default, never expires; a block's non-String value
   # is stored as its to_s.
   assert_equal "forever", Cache.fetch("forever") { "forever" }

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
+source_sha256: 94b085f7bfd819958d0046b3b081bfc9e849ad4643542b01d36ccc229d5ba824
 ---
 # アップグレード
 
@@ -643,6 +643,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - アプリケーションが `lib/` で `Object`、`String`、`Hash` に同じ名前のメソッドを加えている場合は、フレームワークに対しても、そのメソッドが応えます。動きを変える意図がなければ削除してください。
 - `cybertrain spin run gen` を実行し、`gen/try.rb` をコミットしてください。アプリケーションが `try(:name)` を呼ぶと gen が書き出します。
 - `truncate_bytes` が切ったテキストの末尾には、Rails と同じく "…"（3 バイト）が付きます。複数のコードポイントからなる絵文字は途中で切れません。これまでどおり何も付けない場合は `omission: ""` と書いてください。該当する呼び出しは `cybertrain check` が示します（`truncate-bytes-omission`）。
+- `date + 1.week` は、Rails と同じく 1 週間後の Date です。これまでは Integer を日数として足しており、`1.week` は 604,800 でした。そのため 86,400 の倍数は秒数として扱われます。その大きさの日数を足すときは `date.next_day(n)` を使ってください。
 
 ### 0.6.1 から：ビュー
 
@@ -929,7 +930,6 @@ end
 - 時計の差し込み口はなくなりました：`Cybertrain::Cache.clock=`、`Cache.system_clock`、`RateLimit.current_time=`、`SessionStore#fixed_now=`、`Application.status_now=`、`Background.supervisor_clock=`。`travel_to`、`travel`、`freeze_time` を使ってください。ブロックの形なら、自分で `ensure` を書かなくても時刻が戻ります。
 - テストのメールは `Cybertrain::Mailer.deliveries` に保持されます。`Test::SmtpReceiver` でメールを読むテストは、先に `Cybertrain.config.mail_delivery_method = :smtp` を設定します。
 - 0.4 の `generate helper` が書いたヘルパーのテストはトップレベルの `render_inline(source)` を定義しており、これはフレームワークのものとぶつかります：そのファイルの中で、呼び出しも含めて `render_helper_template` に名前を変えてください。
-- `1.month.ago` は `Time.current.months_ago(1)` と書きます。
 - `assert_equal` は Minitest の 2 行のテキストで失敗します。通るテストのスナップショットは変わりません。
 - `cybertrain generate authentication` をもう一度実行すると、クラスの形のテストを書き出し、それらが置き換える古いファイル（`test/authentication.rb`、`test/support/app_test.rb` など）をそれぞれ示します。`--force` でそれらを削除します。
 - 角括弧のレベルで始まるログの行を丸ごと探していたテストは、レベルとメッセージを別々に探します（`" ERROR "` と `"password reset mail not sent: "`）。行はいまは時刻で始まり、リクエストの ID を持つことがあります（[ログ](logs-and-errors.md#logs)）。

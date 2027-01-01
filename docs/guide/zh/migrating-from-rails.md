@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 9d71270fa7c686a0d8a8ff921a45b70c6668df2cdd8e040ef03dd271f5098fd4
+source_sha256: 28658224d71434df1b63b64bd42c955d038f8486860b5497d05862c36ba83ca1
 ---
 # 从 Rails 迁移
 
@@ -283,7 +283,8 @@ moderator = Current.user.try(:moderator?)
 - 哈希：`symbolize_keys`、`stringify_keys`、`deep_symbolize_keys`、`deep_stringify_keys`、`deep_transform_keys`、`deep_transform_values`、`deep_merge`、`reverse_merge`、`with_defaults`、`assert_valid_keys` 和 `to_query`。数组有 `to_sentence`（使用当前语言环境的连接词）和 `in_groups`，任何值都有 `deep_dup`。
 - 没有 `symbolize_keys!`、`stringify_keys!` 及其 deep 形式：编译后的哈希会保持键的类。请写 `options = options.symbolize_keys`。
 - Time 和 Date：`to_fs(:short)` 及其他格式名。记录的 UTC 时间按 `Time.zone` 书写，`:db` 按 UTC 书写。应用可用 `Time::DATE_FORMATS[:clock] = "%H:%M"` 添加格式，但不接受 lambda。
-- 没有 `with_indifferent_access`、`past?`、`all_day` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
+- Time 和 Date：`past?`、`all_day`、`next_week` 等，以及 `1.month`、`1.year` 和 `Time.zone.now`（[时间与时区](models.md#times-and-the-time-zone)）。
+- 没有 `with_indifferent_access`、`extract_options!` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
 
 ## 移植代码
 

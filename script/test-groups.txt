@@ -117,7 +117,6 @@ double_render.rb 7
 drawn_routes.rb 4
 driven_server.rb 9
 durations.rb 1
-durations_refused.rb 1
 encryptor.rb 2
 environment.rb 2
 error_pages.rb 2

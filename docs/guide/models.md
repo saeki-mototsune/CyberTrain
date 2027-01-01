@@ -725,7 +725,7 @@ Time.current                         # => the clock's UTC Time (it follows trave
 5.minutes                            # => 300, Integer seconds
 2.weeks.ago                          # => a Time, 14 days before Time.current
 3.days.from_now                      # => a Time
-Time.current.months_ago(1)           # => one calendar month back (not 1.month.ago)
+Time.current.months_ago(1)           # => one calendar month back, as 1.month.ago
 Time.current.beginning_of_day        # => midnight in Time.zone, as a UTC Time
 Time.utc(2026, 1, 31).advance(months: 1)   # => 2026-02-28 00:00:00 UTC
 Date.current                         # => today in Time.zone
@@ -734,9 +734,13 @@ Time.current.in_time_zone.hour       # => the hour in Time.zone
 
 - Durations: `seconds`, `minutes`, `hours`, `days`, `weeks` and their
   singulars are Integer seconds (`5.minutes == 300`, where Rails answers a
-  Duration); `ago` and `from_now` answer a Time on the clock. `1.month` and
-  `1.year` are not defined, since a month has no length in seconds: they
-  raise `NoMethodError` when they run.
+  Duration); `ago` and `from_now` answer a Time on the clock.
+- `1.month` and `2.years` have no length in seconds: they are a
+  `Cybertrain::CalendarSpan`, which moves on the calendar of `Time.zone`, so
+  31 January plus `1.month` is the end of February. `1.month.ago`,
+  `time + 1.year` and `1.month + 2.days` work, and so does a span where
+  seconds are taken (`expires_in: 1.month`, 2,629,746 seconds as in Rails).
+  A Date takes both: `date + 1.week`, `date - 1.month`.
 - On Time: `beginning_of_day` / `end_of_day`, `_week` (Monday), `_month`,
   `_year`; `advance(years:, months:, weeks:, days:, hours:, minutes:,
   seconds:)` with Integers (years to days move the wall date in the zone's
@@ -746,13 +750,24 @@ Time.current.in_time_zone.hour       # => the hour in Time.zone
   daylight-saving jump skips moves forward; one that occurs twice takes
   the earlier instant. The boundaries and `advance` take `zone:`, for a
   zone other than `Time.zone` ([below](#a-zone-for-each-record)).
+- As in Rails, a Time and a Date also have `past?`, `future?`, `today?`,
+  `yesterday?`, `tomorrow?`, `before?`, `after?`, `days_ago`, `weeks_since`,
+  `next_week(:friday)`, `next_occurring(:monday)`, `next_month`, `last_year`,
+  `beginning_of_quarter`, `all_day` to `all_year` (a Range for `where`),
+  `change(hour: 9)` and the `at_beginning_of_...` names; a Time has
+  `beginning_of_hour`, `noon` and `seconds_since_midnight` too. A week begins
+  on Monday; the methods take no other day.
+- `Time.zone.now`, `.today`, `.local(2026, 3, 1, 9)`, `.parse(text)` and
+  `.at(seconds)` are there. What they answer is a UTC Time too, so
+  `Time.zone.now.hour` is the UTC hour. `parse` reads the formats of a
+  datetime attribute and raises `ArgumentError` for other text.
 - `Time.zone` is the configured `Cybertrain::TimeZone`; its name is
   `Time.zone.zone_name`. `time.in_time_zone` (or `in_time_zone("Europe/London")`)
   answers a `Cybertrain::ZonedTime`, a value with `year`, `month`, `day`,
   `hour`, `min`, `sec`, `wday`, `yday`, `utc_offset`, `zone` (the
   abbreviation), `to_time` and `to_date`, and the boundaries and `advance`
-  in its own zone, which answer UTC Times; it has no other arithmetic and is
-  not stored. `Time.find_zone!(name)` raises `ArgumentError` for an unknown
+  in its own zone, which answer UTC Times, and `strftime`, which writes its
+  wall time; it has no other arithmetic and is not stored. `Time.find_zone!(name)` raises `ArgumentError` for an unknown
   name.
 - Columns still hold UTC text, whatever the zone.
 

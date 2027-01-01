@@ -333,6 +333,8 @@ test "expires: a Time, or a duration from now" do
   Cybertrain::Clock.travel_to(Time.utc(2030, 1, 1))
   assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax; Expires=Tue, 01 Jan 2030 01:00:00 GMT",
                cookie_sent({ value: "1", expires: 1.hour })
+  assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax; Expires=Fri, 01 Feb 2030 00:00:00 GMT",
+               cookie_sent({ value: "1", expires: 1.month })
   assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax; Expires=Wed, 01 Jan 2031 00:00:00 GMT",
                cookie_sent({ value: "1", expires: Time.utc(2031, 1, 1) })
   # Seconds since the epoch, as before.
@@ -351,7 +353,7 @@ ensure
 end
 
 test "expires: that is no time is refused, and max_age: nil is none" do
-  takes = "ArgumentError: cookies: expires: takes a Time, a Date or a duration (1.hour), not"
+  takes = "ArgumentError: cookies: expires: takes a Time, a Date or a duration (1.hour, 1.month), not"
   assert_equal "#{takes} 3600.5", cookie_error({ value: "1", expires: 3600.5 })
   assert_equal "#{takes} \"garbage\"", cookie_error({ value: "1", expires: "garbage" })
   assert_equal "#{takes} \"\"", cookie_error({ value: "1", expires: "" })

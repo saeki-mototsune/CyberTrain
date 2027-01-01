@@ -7,17 +7,9 @@ require "cybertrain/clock"
 # ActiveSupport::Duration): `5.minutes == 300` and `5.minutes.inspect` is
 # `"300"`, so `300.ago` works as `5.minutes.ago` does.
 #
-# `month(s)` and `year(s)` are not defined: a month has no fixed length in
-# seconds, and an Integer cannot carry "one calendar month". `1.month`
-# raises NoMethodError ("undefined method 'month' for an instance of
-# Integer") when it is reached, under Spinel as under CRuby: an
-# application's program always defines some `month` (ZonedTime#month), and
-# Spinel refuses an undefined method at build only while nothing in the
-# program defines the name (spikes/phase5/durations_month.rb). Use the
-# calendar-aware forms on Time instead: `1.month.ago` is
-# `Time.current.months_ago(1)`, `1.year.from_now` is
-# `Time.current.years_since(1)`, `time + 1.month` is
-# `time.advance(months: 1)`.
+# `month(s)` and `year(s)` have no fixed length in seconds: they answer a
+# Cybertrain::CalendarSpan, which moves on the calendar
+# (cybertrain/calendar_span.rb, D287).
 class Integer
   # This many seconds (the Integer itself).
   # @return [Integer]

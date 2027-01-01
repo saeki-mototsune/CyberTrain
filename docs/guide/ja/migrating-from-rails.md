@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 9d71270fa7c686a0d8a8ff921a45b70c6668df2cdd8e040ef03dd271f5098fd4
+source_sha256: 28658224d71434df1b63b64bd42c955d038f8486860b5497d05862c36ba83ca1
 ---
 # Rails からの移行
 
@@ -283,7 +283,8 @@ moderator = Current.user.try(:moderator?)
 - ハッシュ：`symbolize_keys`、`stringify_keys`、`deep_symbolize_keys`、`deep_stringify_keys`、`deep_transform_keys`、`deep_transform_values`、`deep_merge`、`reverse_merge`、`with_defaults`、`assert_valid_keys`、`to_query`。配列には、ロケールの言葉でつなぐ `to_sentence` と `in_groups`、すべての値には `deep_dup` があります。
 - `symbolize_keys!`、`stringify_keys!` と、それぞれの deep 版はありません。コンパイルしたハッシュは、キーのクラスを変えられないためです。`options = options.symbolize_keys` と書きます。
 - Time と Date：`to_fs(:short)` などの書式。レコードの UTC の Time は `Time.zone` の時刻で、`:db` は UTC で書きます。書式は `Time::DATE_FORMATS[:clock] = "%H:%M"` で加えられます。ラムダは使えません。
-- `with_indifferent_access`、`past?`、`all_day` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
+- Time と Date：`past?`、`all_day`、`next_week` など。`1.month`、`1.year`、`Time.zone.now` もあります（[時刻とタイムゾーン](models.md#times-and-the-time-zone)）。
+- `with_indifferent_access`、`extract_options!` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
 
 ## コードの移植
 
