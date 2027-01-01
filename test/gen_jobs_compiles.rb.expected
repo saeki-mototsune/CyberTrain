@@ -12,4 +12,10 @@ ok   the first declared policy wins
 ok   a grandchild enqueues under its own kind and runs its parent's perform and arms after its own
 ok   limits_concurrency key: refuses a payload without the field and keys the row
 ok   a stale row of Admin::ReportJob at attempt 5 is requeued (max_attempts 20)
-14 tests, 105 assertions, 0 failures
+ok   records, a default of perform's own, *rest, keywords and **options come back as they were given
+ok   a Hash keeps its String and Symbol keys, and a range and a list of records come back
+ok   a deleted record raises DeserializationError: discarded where the job says so, else retried
+ok   perform_now gives perform the values themselves and answers what it answers
+ok   what no row can hold is refused as the job is enqueued
+ok   a payload written by hand is the one argument, or the keywords, or nothing
+20 tests, 137 assertions, 0 failures

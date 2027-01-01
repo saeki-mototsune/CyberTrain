@@ -14,7 +14,7 @@ class MessageWebhooksTest < ActiveSupport::TestCase
   test "a mention of a bot in the room queues its webhook" do
     message = Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "@deploy bot status?")
     message.deliver_webhooks
-    assert_enqueued_with "BotWebhookJob", { "bot_id" => bot.id, "message_id" => message.id }
+    assert_enqueued_with "BotWebhookJob", [bot, message]
   end
 
   test "a message without a mention, or a mention outside the room, queues nothing" do
@@ -38,7 +38,7 @@ class MessageWebhooksTest < ActiveSupport::TestCase
     room = Room.direct_between([users(:one), bot])
     message = Message.create(room_id: room.id, user_id: users(:one).id, body: "deploy please")
     message.deliver_webhooks
-    assert_enqueued_with "BotWebhookJob", { "bot_id" => bot.id, "message_id" => message.id }
+    assert_enqueued_with "BotWebhookJob", [bot, message]
   end
 
   test "a new bot joins the open rooms, so it can be mentioned there" do

@@ -3,7 +3,7 @@ module Cybertrain
     module Port
       # What a constant in a model or a plain class says, by its name.
       module Constants
-        # The names of cybertrain/active_record.rb and active_model.rb that
+        # The names of cybertrain/active_record.rb, active_model.rb and active_job.rb that
         # stay as they are. test/cruby/port_gen_agreement.rb compares them and
         # MISSING with gen's lists, which the gem does not hold.
         OWN = {
@@ -15,7 +15,8 @@ module Cybertrain
                                DeleteRestrictionError ReadonlyAttributeError UnknownAttributeError MigrationError
                                IrreversibleMigration],
           "ActiveModel" => %w[UnknownAttributeError MissingAttributeError StrictValidationFailed ValidationError
-                              ForbiddenAttributesError]
+                              ForbiddenAttributesError],
+          "ActiveJob" => %w[Base DeserializationError SerializationError]
         }.freeze
         # The exceptions of Rails that nothing raises here.
         MISSING = %w[QueryAborted QueryCanceled AdapterTimeout SerializationFailure ConnectionTimeoutError

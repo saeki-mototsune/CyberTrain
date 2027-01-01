@@ -392,11 +392,11 @@ feed calls the blocks it stored without changing their `self`.
 
   ```ruby
   # app/jobs/place_order_job.rb
-  class PlaceOrderJob < Cybertrain::Job::Base
+  class PlaceOrderJob < ApplicationJob
     retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
 
-    def perform(args)
-      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    def perform(message)
+      Cybertrain::WebSocket.send_text("orders", message, wait: 3)
     end
   end
   ```

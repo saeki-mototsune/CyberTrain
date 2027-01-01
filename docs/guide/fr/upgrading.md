@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 98eadad90afee514a79e9b4d02ccbbe15e4ea87771a5ba06e48fa3c26ab415d6
+source_sha256: 4b6c5943563a3b82c39637823f54b655469cbbe19e34dd7613de6b64cfc1fd20
 ---
 # Mise à jour
 
@@ -200,7 +200,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou `require "cybertrain/mysql"`, cette ligne en dessous&nbsp;:
@@ -671,6 +671,30 @@ Attributs et concerns&nbsp;:
 - **Ce que le bloc `included` d’un concern dit des attributs atteint le modèle**&nbsp;: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, les pièces jointes, `has_rich_text`, `accepts_nested_attributes_for` et `self.locking_column =`. gen les ignorait sans rien dire&nbsp;: cherchez donc les lignes de ce genre qui ne faisaient rien.
 - **Une méthode de classe du modèle l’emporte sur celle d’un concern qui a le même nom**, comme en Ruby. Celle du concern la remplaçait.
 - `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
+
+### Depuis 0.6.1&nbsp;: les arguments des jobs
+
+Le `perform` d’un job prend maintenant ses propres paramètres, enregistrements
+compris, comme dans Rails ([Les classes de job](background-and-operations.md#job-classes)).
+`perform(args)` avec un Hash fonctionne toujours. Cherchez ceci&nbsp;:
+
+<!-- list: points -->
+- **Le Hash garde ses clés Symbol.** `perform_later(user_id: 1)` donne à `perform(args)` un
+  Hash avec la clé `:user_id`&nbsp;; c’était `"user_id"`. Lisez `args[:user_id]` ou, mieux,
+  écrivez `def perform(user_id:)`. Les clés String restent des String.
+- **`perform_later` sans argument** lève `ArgumentError` pour un `perform(args)`, qui recevait
+  `{}`. Écrivez `def perform`, ou `def perform(args = {})`.
+- **`perform_later`, `perform_at` et `perform_in` renvoient le job**, et non l’id de sa
+  ligne&nbsp;: c’est `job.provider_job_id`.
+- **`perform_now` renvoie ce que renvoie `perform`**, et non `nil`, et lui donne les objets
+  eux-mêmes.
+- **La colonne `payload` de `cybertrain_jobs`** contient le JSON d’Active Job
+  (`{"job_class":"ReportJob","arguments":[...]}`). Les lignes mises en file par la version
+  précédente s’exécutent encore&nbsp;: leur Hash, à clés String, est le seul argument. Les kinds de
+  `Job.handle` n’ont pas changé.
+- `arguments`, `provider_job_id`, `executions` et la méthode de classe `arguments_of` sont
+  maintenant des noms du framework dans une classe de job.
+- gen refuse un job dont le `perform` a un `*` sans nom, un bloc ou `(a, b)`.
 
 ### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
 

@@ -147,7 +147,7 @@ Turbo Streams are the package cybertrain-hotwire. Add it, and run the generator
 it brings:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 
@@ -303,20 +303,18 @@ cybertrain generate job notify_comment --retry StandardError:30:3
 ```
 
 It writes `app/jobs/notify_comment_job.rb`, with the `retry_on` line the
-option asked for and an empty `perform`, and a test, and adds
+option asked for and an empty `perform`, a test and
+`app/jobs/application_job.rb`, and adds
 `require "cybertrain/jobs"` to `bin/blog.rb` and `bin/db.rb`, and uncomments
 the `worker` role in `config/deploy.yml` ([step 19](#ship)). Fill `perform` in; this
 one only logs, where a real application would send a mail:
 
 ```ruby app/jobs/notify_comment_job.rb
-class NotifyCommentJob < Cybertrain::Job::Base
+class NotifyCommentJob < ApplicationJob
   retry_on StandardError, wait: 30, attempts: 3
 
-  def perform(args)
-    comment_id = Cybertrain::Cast.int(args["comment_id"])
-    article_id = Cybertrain::Cast.int(args["article_id"])
-    Cybertrain.logger.info("new comment #{comment_id} on article #{article_id}")
-    nil
+  def perform(comment)
+    Cybertrain.logger.info("new comment #{comment.id} on article #{comment.article_id}")
   end
 end
 ```
@@ -324,7 +322,7 @@ end
 Queue it from `create`, once the comment is saved:
 
 ```ruby app/controllers/comments_controller.rb (excerpt)
-    NotifyCommentJob.perform_later("comment_id" => @comment.id, "article_id" => @article.id)
+    NotifyCommentJob.perform_later(@comment)
     # Every page subscribed with turbo_stream_from @article appends the comment.
     Cybertrain::Stream.broadcast_append_to(@article, target: "comments",
                                            component: CommentComponent.new(comment: @comment))
@@ -343,10 +341,10 @@ response is written, so the order of the lines can differ:
 ```
 
 <!-- list: points -->
-- `args` is the Hash given to `perform_later`, stored as JSON and read back
-  with String keys: pass ids, not records, and narrow the values with
-  `Cybertrain::Cast`. `perform_in(seconds, args)` and `perform_at(time, args)`
-  queue it for later.
+- `perform_later` takes what `perform` takes. The comment is stored as its class
+  and id, and the job finds it again. `perform_in(seconds, comment)` and
+  `perform_at(time, comment)` queue it for later
+  ([Job classes](background-and-operations.md#job-classes)).
 - Jobs are rows of `cybertrain_jobs`, run by three job threads of the serving
   process, or of a separate one started with `./blog worker`
   ([Process roles](background-and-operations.md#process-roles)).

@@ -191,7 +191,7 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     comment = Comment.last
     refute comment.nil?, "expected the comment to be saved"
     assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => comment.id, "article_id" => article.id }
+    assert_enqueued_with "NotifyCommentJob", [comment]
 
     log = StringIO.new
     ran = perform_jobs_logging_to(log)

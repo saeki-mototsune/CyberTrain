@@ -1,6 +1,7 @@
 # `cybertrain generate job send_digest --retry Cybertrain::Mailer::TimeoutError:60:5`:
-# writes app/jobs/send_digest_job.rb (a Cybertrain::Job::Base subclass with
-# an empty `perform(args)` and a `retry_on` line per --retry) and
+# writes app/jobs/send_digest_job.rb (an ApplicationJob subclass with an
+# empty `perform(*args)` and a `retry_on` line per --retry),
+# app/jobs/application_job.rb where there is none, and
 # test/jobs/send_digest_job_test.rb, which queues it and performs it with
 # perform_enqueued_jobs. A name may
 # carry a namespace ("admin/report" -> Admin::ReportJob in
@@ -74,6 +75,8 @@ module Cybertrain
           ["app/jobs/#{rel}.rb", class_source(modules, lines)],
           ["test/jobs/#{rel}_test.rb", test_source(full, rel)]
         ]
+        base = "app/jobs/application_job.rb"
+        files << [base, application_source] unless File.exist?(File.join(root, base))
         written = GeneratedFiles.write_all(root, files, force)
         # A job class needs cybertrain/jobs in bin/<app>.rb and bin/db.rb.
         Templates.add_require(root, "cybertrain/jobs")
@@ -128,20 +131,29 @@ module Cybertrain
         true
       end
 
+      # ApplicationJob, as Rails' generator writes it.
+      def self.application_source
+        "class ApplicationJob < ActiveJob::Base\n" \
+          "  # Jobs that hit a deadlock run again\n" \
+          "  # retry_on ActiveRecord::Deadlocked\n" \
+          "\n" \
+          "  # Most jobs are safe to drop when a record they were given is gone\n" \
+          "  # discard_on ActiveJob::DeserializationError\n" \
+          "end\n"
+      end
+
       def self.class_source(modules, retry_lines)
         name = modules.join("::")
         body = +""
-        body << "class #{modules.last} < Cybertrain::Job::Base\n"
+        body << "class #{modules.last} < ApplicationJob\n"
         retry_lines.each { |line| body << "  #{line}\n" }
         body << "\n" unless retry_lines.empty?
-        body << "  # #{name}.perform_later(\"id\" => record.id) queues it; a worker runs\n"
-        body << "  # perform with that Hash read back from JSON, so narrow its values with\n"
-        body << "  # Cybertrain::Cast.int / Cast.str. Declare policies above, one line each\n"
-        body << "  # with literal values: retry_on Klass, wait: 60, attempts: 5 /\n"
-        body << "  # discard_on Klass / limits_concurrency to: 1, key: \"id\". `spin run gen`\n"
-        body << "  # writes perform_later, perform_at, perform_in and perform_now (gen/jobs.rb).\n"
-        body << "  def perform(args)\n"
-        body << "    nil\n"
+        body << "  # #{name}.perform_later(record) queues it; a worker finds the record again\n"
+        body << "  # and runs perform with it. Declare policies above, one line each with\n"
+        body << "  # literal values: retry_on Klass, wait: 60, attempts: 5 / discard_on Klass.\n"
+        body << "  # Run `spin run gen` after a change of perform's parameters (gen/jobs.rb).\n"
+        body << "  def perform(*args)\n"
+        body << "    # Do something later\n"
         body << "  end\n"
         body << "end\n"
         GeneratedFiles.nest(modules[0, modules.size - 1], body)
@@ -158,7 +170,7 @@ module Cybertrain
         out << "  test \"#{full} runs\" do\n"
         out << "    assert_equal \"#{full}\", #{full}.job_kind\n"
         out << "    performed = perform_enqueued_jobs do\n"
-        out << "      #{full}.perform_later({ \"id\" => 1 })\n"
+        out << "      #{full}.perform_later(1)\n"
         out << "    end\n"
         out << "    assert_equal 1, performed\n"
         out << "  end\n"

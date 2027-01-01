@@ -56,7 +56,7 @@ end
 
 # A WelcomeJob row (keyed by user_id) put into `state` with an error.
 def job_in(state, user_id, error)
-  id = WelcomeJob.perform_later({ "user_id" => user_id, "mode" => "ok" })
+  id = WelcomeJob.perform_later({ "user_id" => user_id, "mode" => "ok" }).provider_job_id
   DB.with do |c|
     c.execute("UPDATE cybertrain_jobs SET state = ?, attempts = 5, last_error = ?, run_at = 1000, updated_at = 2000 WHERE id = ?",
               Cybertrain::Cast.binds(state, error, id))

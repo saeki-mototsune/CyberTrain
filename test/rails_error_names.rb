@@ -1,10 +1,11 @@
-# Rails' names of the exceptions (cybertrain/active_record, active_model;
-# docs/design.md D267): what each is, what `rescue` of it takes, in a
+# Rails' names of the exceptions (cybertrain/active_record, active_model,
+# active_job; docs/design.md D267): what each is, what `rescue` of it takes, in a
 # controller, a job and a test, and the types beside them.
 require "cybertrain/test"
 require "cybertrain/core"
 require "cybertrain/active_record"
 require "cybertrain/active_model"
+require "cybertrain/active_job"
 
 NAMED = {
   "ActiveRecord::ActiveRecordError" => ActiveRecord::ActiveRecordError,
@@ -39,7 +40,9 @@ NAMED = {
   "ActiveModel::UnknownAttributeError" => ActiveModel::UnknownAttributeError,
   "ActiveModel::MissingAttributeError" => ActiveModel::MissingAttributeError,
   "ActiveModel::StrictValidationFailed" => ActiveModel::StrictValidationFailed,
-  "ActiveModel::ValidationError" => ActiveModel::ValidationError
+  "ActiveModel::ValidationError" => ActiveModel::ValidationError,
+  "ActiveJob::DeserializationError" => ActiveJob::DeserializationError,
+  "ActiveJob::SerializationError" => ActiveJob::SerializationError
 }.freeze
 
 DB = Cybertrain::DB

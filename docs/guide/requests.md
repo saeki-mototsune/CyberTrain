@@ -1146,7 +1146,7 @@ the request runs carries it as a tag:
 
 ```ruby
 def export
-  ExportJob.perform_later("user_id" => current_user.id)   # the job's lines carry this id too
+  ExportJob.perform_later(current_user)   # the job's lines carry this id too
   Cybertrain.logger.info("export queued for #{request.request_id}")
   head :accepted
 end

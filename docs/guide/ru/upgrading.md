@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 98eadad90afee514a79e9b4d02ccbbe15e4ea87771a5ba06e48fa3c26ab415d6
+source_sha256: 4b6c5943563a3b82c39637823f54b655469cbbe19e34dd7613de6b64cfc1fd20
 ---
 # Обновление
 
@@ -197,7 +197,7 @@ cybertrain build
 
 ```toml spin.toml (фрагмент)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
 ```
 
 а если в `bin/<app>.rb` и `bin/db.rb` стоит `require "cybertrain"` или `require "cybertrain/mysql"`, то ниже — и эту строку:
@@ -659,6 +659,29 @@ SQL соединение промежуточной таблицы through не�
 - **То, что блок `included` concern говорит об атрибутах, доходит до модели**: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, вложения, `has_rich_text`, `accepts_nested_attributes_for` и `self.locking_column =`. Раньше gen молча их пропускал, поэтому найдите такие строки, которые ничего не делали.
 - **Метод класса модели важнее одноимённого метода concern**, как в Ruby. Раньше его заменял метод concern.
 - `add_model_callback`, `transactional_model?` и `counter_cached?` у `Cybertrain::Model` убраны. Это были внутренние методы.
+
+### С 0.6.1: аргументы задач
+
+`perform` задачи теперь принимает собственные параметры, в том числе записи, как в
+Rails ([Классы задач](background-and-operations.md#job-classes)). `perform(args)` с Hash
+по-прежнему работает. Проверьте следующее:
+
+<!-- list: points -->
+- **Hash сохраняет ключи Symbol.** `perform_later(user_id: 1)` передаёт в `perform(args)` Hash с
+  ключом `:user_id`; раньше это был `"user_id"`. Читайте `args[:user_id]` или, лучше, пишите
+  `def perform(user_id:)`. Ключи String остаются String.
+- **`perform_later` без аргумента** возбуждает `ArgumentError` для `perform(args)`, который раньше
+  получал `{}`. Пишите `def perform` или `def perform(args = {})`.
+- **`perform_later`, `perform_at` и `perform_in` возвращают задачу**, а не id её строки: это
+  `job.provider_job_id`.
+- **`perform_now` возвращает то, что вернул `perform`**, а не `nil`, и передаёт ему сами объекты.
+- **Столбец `payload` таблицы `cybertrain_jobs`** содержит JSON Active Job
+  (`{"job_class":"ReportJob","arguments":[...]}`). Строки, поставленные в очередь прошлой версией,
+  по-прежнему выполняются: их Hash с ключами String — единственный аргумент. Виды `Job.handle` не
+  изменились.
+- `arguments`, `provider_job_id`, `executions` и метод класса `arguments_of` теперь имена
+  фреймворка в классе задачи.
+- gen отвергает задачу, у `perform` которой есть `*` без имени, блок или `(a, b)`.
 
 ### С 0.6.1: исключения, объекты форм и миграции
 

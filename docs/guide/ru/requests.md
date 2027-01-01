@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
+source_sha256: 07d8a867d5b9faf39dfbecc43b3e066b5f50057d98f1ea0f374bc78642c01a9a
 ---
 # Запросы
 
@@ -677,7 +677,7 @@ Opera 106 или новее и никакого Internet Explorer. Hash назы
 
 ```ruby
 def export
-  ExportJob.perform_later("user_id" => current_user.id)   # строки задачи тоже несут этот идентификатор
+  ExportJob.perform_later(current_user)   # строки задачи тоже несут этот идентификатор
   Cybertrain.logger.info("export queued for #{request.request_id}")
   head :accepted
 end
