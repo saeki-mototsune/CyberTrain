@@ -15,7 +15,7 @@ The generator is the spin package
 Add it to the application, then run it with the options you want:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.4
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
 cybertrain generate authentication                  # a public sign-up page
 cybertrain generate authentication --invite-only    # no sign-up: users come from the command line or /setup
 cybertrain generate authentication --confirmable    # (either mode) new addresses confirm by mail
