@@ -1,0 +1,81 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Fills the home pages' contributor list (site/index.html and its
+# translations) with the repository's GitHub contributors, most commits first,
+# and saves their avatars under site/assets/contributors/, so that a visitor's
+# browser asks no third party for them. The Pages workflow runs it on every
+# deploy; the committed pages carry only the empty list and the link to
+# GitHub's own page.
+#
+# Left out: bots, and the founder, whom the same section introduces above.
+#
+# When GitHub cannot be reached the pages stay as they are and the run only
+# warns: a deploy should not fail over this list. A page without its marker
+# does fail.
+#
+# It edits the pages in place: to try it locally, give it a copy of site/.
+# It calls GitHub through the gh command (in Actions, set GH_TOKEN).
+#
+# usage: script/contributors [--site DIR]   (default: site/)
+
+require "cgi"
+require "fileutils"
+require "json"
+require "net/http"
+require "open3"
+
+REPO = "saeki-mototsune/CyberTrain"
+FOUNDER = "saeki-mototsune"
+MARKER = "<!-- contributors: script/contributors -->"
+PAGES = { "index.html" => "", "ja/index.html" => "../", "zh/index.html" => "../",
+          "ru/index.html" => "../", "fr/index.html" => "../" }.freeze
+TYPES = { "image/png" => "png", "image/jpeg" => "jpg", "image/gif" => "gif", "image/webp" => "webp" }.freeze
+
+def contributors
+  out, err, status = Open3.capture3("gh", "api", "repos/#{REPO}/contributors?per_page=100")
+  raise "gh api: #{err.strip}" unless status.success?
+
+  JSON.parse(out).select { |c| c["type"] == "User" && c["login"] != FOUNDER && c["login"].match?(/\A[\w-]+\z/) }
+end
+
+# The avatar's file name under dir, twice the size it is shown at.
+def save_avatar(person, dir)
+  uri = URI(person["avatar_url"])
+  uri.query = [uri.query, "s=96"].compact.join("&")
+  response = Net::HTTP.get_response(uri)
+  ext = TYPES[response["content-type"].to_s[/\A[^;]+/]]
+  raise "#{uri}: #{response.code} #{response["content-type"]}" unless response.is_a?(Net::HTTPOK) && ext
+
+  name = "#{person["login"]}.#{ext}"
+  File.binwrite(File.join(dir, name), response.body)
+  name
+end
+
+site = File.expand_path("../site", __dir__)
+if (i = ARGV.index("--site"))
+  site = File.expand_path(ARGV.fetch(i + 1))
+end
+
+pages = PAGES.to_h do |rel, _|
+  html = File.read(File.join(site, rel), encoding: "UTF-8")
+  abort "script/contributors: #{rel} needs its marker once: #{MARKER}" unless html.scan(MARKER).size == 1
+  [rel, html]
+end
+
+begin
+  dir = File.join(site, "assets/contributors")
+  FileUtils.mkdir_p(dir)
+  people = contributors.map { |c| [c["login"], c["html_url"], save_avatar(c, dir)] }
+rescue StandardError => e
+  puts "::warning::script/contributors: the home page goes out without the list: #{e.message.lines.first&.strip}"
+  exit
+end
+
+PAGES.each do |rel, root|
+  items = people.map do |login, url, avatar|
+    %(<li><a href="#{CGI.escapeHTML(url)}" rel="noopener"><img src="#{root}assets/contributors/#{avatar}" alt="" width="48" height="48" loading="lazy">#{login}</a></li>)
+  end
+  File.write(File.join(site, rel), pages[rel].sub(MARKER) { items.join("\n          ") })
+end
+puts "script/contributors: #{people.size} contributors: #{people.map(&:first).join(", ")}"

@@ -107,6 +107,16 @@ deploys: the hand-written ones, the guides and the API reference. Do not add
 the tag to a page or a template. Redirects from old URLs and the lists YARD
 loads in an `<iframe>` go without, since they would count a visit twice.
 
+## Contributors
+
+The home page's "Founder and contributors" section is committed with an empty
+list. The Pages workflow runs `script/contributors`, which fills it on all five
+home pages from GitHub's contributors (bots and the founder left out) and
+saves the avatars under `assets/contributors/` (not committed), so visitors
+request nothing from GitHub. If GitHub does not answer, the deploy goes on
+with a warning and the section keeps only its link to GitHub's own page. Do
+not add a person by hand, and keep the marker comment in each page.
+
 ## Social cards
 
 Every page carries Open Graph and Twitter card tags: `og:title`,
