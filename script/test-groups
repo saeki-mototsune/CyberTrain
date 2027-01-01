@@ -14,7 +14,7 @@
 # that adds the fewest lines to what the group loads. Then the tests that
 # run standalone, and the sets of tests that share a program of their own
 # (`# cybertrain-test: bundle <name>`), longest first, each go to the shard
-# with the least to compile; such a set is never split. What a compile takes is estimated from the lines it loads
+# that is then done first; such a set is never split. What a compile takes is estimated from the lines it loads
 # (seconds), fitted to the CI runs of 2026-12-25 on Spinel
 # 2026.12.23.20499.
 #
@@ -36,8 +36,10 @@ LIST = File.join(ROOT, "script", "test-groups.txt")
 
 # Seconds to compile a shard's bundled tests, of so many lines, as one program.
 def bundle_seconds(lines) = lines.zero? ? 0.0 : 40 + lines * 0.00275
-# Seconds a standalone test adds to its shard, where spin test compiles four at a time.
-def standalone_seconds(lines) = [lines * 0.00392 - 35, 10].max / 4
+# Seconds to compile one standalone test.
+def standalone_seconds(lines) = [lines * 0.00392 - 35, 10].max
+# Seconds to compile a shard's programs, four at a time (script/test-bundle).
+def shard_seconds(costs) = [costs.max || 0.0, costs.sum / 4].max
 
 # { test => shard }. named: the sets that share a program of their own, each an
 # Array of tests; loads: { test => [path, ...] }; lines: { path => count }.
@@ -46,7 +48,7 @@ def assign(bundled, standalone, named, loads, lines, total)
   size = (bundled.size / total.to_f).ceil
   left = bundled.sort_by { |t| [weight.call(loads[t]), t] }
   shards = {}
-  seconds = Array.new(total, 0.0)
+  programs = Array.new(total) { [] }
   total.times do |shard|
     group = {}
     size.times do
@@ -57,16 +59,16 @@ def assign(bundled, standalone, named, loads, lines, total)
       shards[test] = shard
       loads[test].each { |p| group[p] = true }
     end
-    seconds[shard] = bundle_seconds(weight.call(group.keys))
+    programs[shard] << bundle_seconds(weight.call(group.keys))
   end
   costs = standalone.to_h { |t| [[t], standalone_seconds(weight.call(loads[t]))] }
   named.each { |tests| costs[tests] = bundle_seconds(weight.call(tests.flat_map { |t| loads[t] }.uniq)) }
   costs.sort_by { |tests, cost| [-cost, tests] }.each do |tests, cost|
-    shard = seconds.each_index.min_by { |i| [seconds[i], i] }
+    shard = programs.each_index.min_by { |i| [shard_seconds([*programs[i], cost]), programs[i].sum, i] }
     tests.each { |test| shards[test] = shard }
-    seconds[shard] += cost
+    programs[shard] << cost
   end
-  [shards, seconds]
+  [shards, programs.map { |costs| shard_seconds(costs) }]
 end
 
 def output(*cmd)
@@ -105,7 +107,7 @@ def self_test
   }
   lines = { "core" => 20_000, "a" => 1_000, "b" => 1_000, "big" => 100_000 }
   shards, = assign(%w[b1 a1 b2 a2], %w[s1 s2], [%w[n1 n2]], loads, lines, 2)
-  want = { "a1" => 0, "a2" => 0, "b1" => 1, "b2" => 1, "s1" => 0, "s2" => 0, "n1" => 0, "n2" => 0 }
+  want = { "a1" => 0, "a2" => 0, "b1" => 1, "b2" => 1, "s1" => 0, "s2" => 1, "n1" => 1, "n2" => 1 }
   return puts("test-groups self-test ok") if shards == want
 
   warn "script/test-groups: self-test: got #{shards.sort.to_h}, expected #{want}"

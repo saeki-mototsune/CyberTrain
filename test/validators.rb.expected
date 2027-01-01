@@ -17,7 +17,7 @@ ok   on: :create runs only on a new record, on: :update only on a persisted one
 ok   if: and unless: go through validation_condition?
 ok   one validates line for two attributes, under if:
 ok   if: and unless: take an Array of methods, and a rule's Hash has conditions of its own
-ok   run_custom_validations runs after the declared rules with the context
+ok   a validate method runs in the place of its line, with the context
 ok   an unknown option, a lambda condition and an on: that is no context name raise ArgumentError
 ok   the rules of D145 refuse malformed options when declared
 ok   a Time is neither a list for in: nor a member of one
@@ -33,4 +33,4 @@ ok   validation_context is the context of the validation under way
 ok   model_concern_insert_at puts a concern's validates calls after the model's own call of that index
 ok   the default messages come from the dictionary of the current locale, message: still wins
 ok   comparison orders Integers exactly and treats NaN as unordered
-35 tests, 208 assertions, 0 failures
+35 tests, 210 assertions, 0 failures

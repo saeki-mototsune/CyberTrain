@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 801ea5e6250f3ecaf8b47fe64f3373b00c02cd9b9d44b76573f68736a602205d
+source_sha256: 80bec0380a5b37653fab9fec8d0d9cefb2fef7d39d73f7558b162bbb77e1ddad
 ---
 # Обновление
 
@@ -683,6 +683,24 @@ Rails ([Классы задач](background-and-operations.md#job-classes)). `pe
   фреймворка в классе задачи.
 - gen отвергает задачу, у `perform` которой есть `*` без имени, блок или `(a, b)`.
 
+### С 0.6.1: валидации и их ошибки
+
+<!-- list: points -->
+- **Каждая валидация выполняется там, где стоит её строка**, как в Rails. Раньше сначала шли правила `validates`, а затем методы `validate`, `validates_with`, ваши валидаторы и `validates_associated`. Ошибки идут в новом порядке, поэтому `full_messages.first` может оказаться другой.
+- **`errors.each` передаёт блоку одну ошибку**, а не атрибут и сообщение. `cybertrain check` сообщает о старой форме как об ошибке (`errors-each-pair`), в шаблоне тоже:
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`, `map` и `select` тоже дают ошибки. `errors.to_a` — это полные сообщения, как и `full_messages`.
+- `errors.add` возвращает ошибку, а не nil.
+
 ### С 0.6.1: исключения, объекты форм и миграции
 
 Теперь работают `ActiveRecord::RecordNotFound` и другие имена [исключений](models.md#exceptions) из Rails, [объекты форм](models.md#form-objects) с `include ActiveModel::Model` и [миграции Rails](models.md#rails-migrations). Собственные имена CyberTrain и `Cybertrain::Migration::Base` остаются, и переписывать ничего не нужно. Найдите следующее:
@@ -1109,7 +1127,7 @@ StandardError` тоже его принимает, как принимает л�
    строки пропускать пустое значение, как в Rails (раньше относилось только к
    `length`).
 9. Столбец, названный как метод, который теперь есть у каждой модели
-   (`update_columns`, `destroy_dependents`, `run_custom_validations`, ...),
+   (`update_columns`, `destroy_dependents`, ...),
    генерируется как `<column>_column` ([Имена столбцов](models.md#column-names)).
 10. Метод чтения `belongs_to` хранит прочитанного родителя, пока не
     изменится внешний ключ (раньше он читал его при каждом вызове): вызовите

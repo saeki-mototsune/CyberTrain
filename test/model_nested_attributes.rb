@@ -179,4 +179,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_nested fixture models (Post, Comment, Author), which other tests define differently (D143)
+# cybertrain-test: bundle fixtures_c -- other tests define classes of the same names (D143)

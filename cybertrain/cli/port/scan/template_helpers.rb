@@ -184,7 +184,10 @@ module Cybertrain
                      number per row_offset next? prev? next_number prev_number next_cursor first?].freeze
         ATTACHABLE = %w[attachable_sgid to_attachable_partial_path attachable_plain_text_representation
                         attachable_content_type to_editor_content_attachment_partial_path].freeze
-        ERRORS = %w[any? empty? count size full_messages key? include? present? blank? nil? [] each].freeze
+        ERRORS = %w[any? empty? none? count size length full_messages full_messages_for to_a attribute_names keys messages
+                    to_hash messages_for details objects first take drop added? of_kind? key? has_key? include? present? blank?
+                    nil? [] each map collect select filter reject find detect all? sum sort_by min_by max_by
+                    group_by].freeze
         PARAMS = %w[[] key? has_key? include? member? fetch dig empty? present? blank? nil?].freeze
 
         # Ruby's and Active Support's methods that no value has.

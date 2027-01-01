@@ -3967,7 +3967,7 @@ def validated_emit
   Cybertrain::Gen::ModelsEmitter.outputs(definition, [validated_info])["gen/models/post.rb"]
 end
 
-test "validation_condition? is a case over the validates names, run_custom_validations calls each method" do
+test "validation_condition? is a case over the validates names, run_own_rule__rule calls each method" do
   src = validated_emit
   assert_includes src, <<~'RUBY'.gsub(/^/, "  ")
     def validation_condition?(name)
@@ -3980,10 +3980,16 @@ test "validation_condition? is a case over the validates names, run_custom_valid
     end
   RUBY
   assert_includes src, <<~'RUBY'.gsub(/^/, "  ")
-    def run_custom_validations(context)
-      self.title_not_reserved if context == :update && self.published? && !self.draft?
-      self.body_sane if context == :update && self.published? && !self.draft?
-      self.checked?
+    def run_own_rule__rule(owner, key, context)
+      case key
+      when "title_not_reserved"
+        self.title_not_reserved if context == :update && self.published? && !self.draft?
+      when "body_sane"
+        self.body_sane if context == :update && self.published? && !self.draft?
+      when "checked?"
+        self.checked?
+      else super
+      end
       nil
     end
   RUBY
@@ -4070,15 +4076,21 @@ test "validates_with, a validator key and validates_associated join the validate
   assert_equal ["", "", "", "", "ok?", "", "", "", "ok?", "ok?"], v.map { |x| x.condition_unless }
 end
 
-test "run_custom_validations calls the validators gen names and checks the associations" do
+test "run_own_rule__rule calls the validators gen names and checks the associations" do
   src = virtual_emit("  validates_with Goodness, fields: [:title]\n  validates :title, email: true, on: :x\n" \
                      "  validates_associated :comments, if: :ready?\n  def ready? = true\n")
   assert_includes src, <<~'RUBY'.gsub(/^/, "  ")
-    def run_custom_validations(context)
-      Goodness.new({ fields: [:title] }).validate(self)
-      EmailValidator.new({ attributes: [:title] }).validate(self) if context == :x
-      if self.ready?
-        add_associated_error(:comments) if self.comments.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
+    def run_own_rule__rule(owner, key, context)
+      case key
+      when "with Goodness"
+        Goodness.new({ fields: [:title] }).validate(self)
+      when "rule email title"
+        EmailValidator.new({ attributes: [:title] }).validate(self) if context == :x
+      when "associated comments"
+        if self.ready?
+          add_associated_error(:comments) if self.comments.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
+        end
+      else super
       end
       nil
     end
@@ -4152,7 +4164,7 @@ test "if: and unless: take an Array of methods" do
   assert_equal %w[a? b? c?], info.condition_methods
   assert_equal [["check", "a? d?", "c?"], ["Good", "a? b?", ""]],
                info.custom_validations.map { |v| [v.name, v.condition_if, v.condition_unless] }
-  src = Cybertrain::Gen::ModelsEmitter.emit_custom_validations(info.custom_validations)
+  src = Cybertrain::Gen::ModelsEmitter.emit_own_rules(info.custom_validations)
   assert_includes src, "    self.check if context == :create && self.a? && self.d? && !self.c?\n"
   assert_includes validation_error("validate :check, if: [:a?, \"b\"]"),
                   "app/models/post.rb:3: if: and unless: take a Symbol method name or an Array"
@@ -4217,7 +4229,7 @@ test "unique_value_taken? goes through where, where.not and exists?, with LOWER(
   RUBY
 end
 
-test "a model without conditions still gets a validation_condition? that raises; no run_custom_validations" do
+test "a model without conditions still gets a validation_condition? that raises; no run_own_rule__rule" do
   post = emit_for("posts")
   assert_includes post, <<~'RUBY'.gsub(/^/, "  ")
     def validation_condition?(name)
@@ -4225,7 +4237,7 @@ test "a model without conditions still gets a validation_condition? that raises;
       false
     end
   RUBY
-  refute_line(post, "def run_custom_validations(context)")
+  refute_line(post, "def run_own_rule__rule(owner, key, context)")
 end
 
 test "the :if => and \"if\": spellings are conditions too" do
@@ -4259,7 +4271,7 @@ test "a condition or validate method the model file does not define raises with 
   info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)
   msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(definition, [info]) }
   assert_equal "app/models/post.rb:2: validate :check_title names no method of Post: define it in " \
-               "app/models/post.rb (the generated run_custom_validations calls it)", msg
+               "app/models/post.rb (the generated run_own_rule__rule calls it)", msg
   # A column reader is a method of the model.
   source = "class Post\n  validates :body, presence: true, unless: :title\nend\n"
   info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)

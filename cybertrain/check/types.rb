@@ -16,7 +16,7 @@ module Cybertrain
 
       # The kinds that say all by themselves. A form is the builder of
       # form_with, a tag that of `tag`.
-      PLAIN = %i[nil bool integer float decimal string symbol time date hash errors params page keyset_page form tag
+      PLAIN = %i[nil bool integer float decimal string symbol time date hash errors error params page keyset_page form tag
                  turbo_stream component].freeze
 
       # A value that types which differ give (`join`) is left unknown when it

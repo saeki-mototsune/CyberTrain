@@ -108,4 +108,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_namespaced fixture app, whose generated Gen, ApplicationController and Admin differ from gen_app's (D143)
+# cybertrain-test: bundle fixtures_e -- other tests define classes of the same names (D143)

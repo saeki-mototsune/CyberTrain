@@ -41,8 +41,12 @@ class FoMember < Cybertrain::FormObject
 
   def key_values__form = self.id.nil? ? nil : [self.id]
 
-  def run_custom_validations(context)
-    self.nick_is_short
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "nick_is_short"
+      self.nick_is_short
+    else super
+    end
     nil
   end
 

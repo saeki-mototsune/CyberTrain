@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: ebc92281f3222f100111acfb61442ab3249eb2aa05733308c0fbbaf7c5a8a35d
+source_sha256: 69f574811e20621f0651cdb01be2b3fb7258324f0dc8ac5a42bd98fdaa85eae9
 ---
 # Cybertrain 模板语言参考
 
@@ -232,7 +232,8 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)`（由 Array 组成的 Array） `zip(other)`，以及[块](#blocks)中带块的方法 | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a`（`[key, value]` 对），以及 `h[key]` 和[块](#blocks)中带块的方法 | `flash.key?(:notice)` |
-| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`，以及 `errors[:attr]` | `post.errors.full_messages.join(', ')` |
+| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`，以及 `errors[:attr]` 和[块](#blocks)中的块方法 | `post.errors.full_messages.join(', ')` |
+| `Error`（`errors` 中的一个） | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`，以及 `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |

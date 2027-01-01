@@ -11,7 +11,7 @@ require_relative "support/schema_tables"
 # abstract class, a concern and a single table inheritance subclass
 # (test/fixtures/gen_attribute_forms). What each test expects is what the
 # same models answer under ActiveRecord 8.0.2.
-# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
+# cybertrain-test: bundle fixtures_d -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_attribute_forms/db/schema"
 require_relative "fixtures/gen_attribute_forms/gen/concerns/models/concerns/af_tracked"
 require_relative "fixtures/gen_attribute_forms/app/models/application_record"

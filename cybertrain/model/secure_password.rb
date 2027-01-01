@@ -211,19 +211,17 @@ module Cybertrain
     def validate_password__secure(name, plain, confirmation, challenge, stored)
       attr = name.to_sym
       if !plain.nil? && plain.bytesize > Password::MAX_PASSWORD_BYTES
-        errors.add(attr, I18n.error_message(password_key__secure, attr, :too_long,
-                                            { count: Password::MAX_PASSWORD_BYTES }))
+        errors.add(attr, :too_long, { count: Password::MAX_PASSWORD_BYTES })
       elsif read_attribute("#{name}_digest".to_sym).to_s.empty?
-        errors.add(attr, I18n.error_message(password_key__secure, attr, :blank))
+        errors.add(attr, :blank)
       end
       if !plain.nil? && !confirmation.nil? && plain != confirmation
         confirmed = "#{name}_confirmation".to_sym
         label = I18n.human_attribute_name(password_key__secure, attr)
-        errors.add(confirmed, I18n.error_message(password_key__secure, confirmed, :confirmation, { attribute: label }))
+        errors.add(confirmed, :confirmation, { attribute: label })
       end
       unless challenge.nil? || Password.verify_serialized(challenge, stored)
-        challenged = "#{name}_challenge".to_sym
-        errors.add(challenged, I18n.error_message(password_key__secure, challenged, :invalid))
+        errors.add("#{name}_challenge".to_sym, :invalid)
       end
       nil
     end

@@ -530,7 +530,7 @@ end
   Associations stay too, with their scopes and options,
   `has_and_belongs_to_many` included ([Differences from
   Rails](associations.md#differences-from-rails)). Validators of your own go to
-  `app/validators`, and run after the built-in rules. A rule on an association
+  `app/validators`. A rule on an association
   or a method reads it, as in Rails; one on a name that nothing answers stops
   gen. `where`, `order`, `merge`, the finders and the batches keep their
   spelling, but for a few forms ([Forms that

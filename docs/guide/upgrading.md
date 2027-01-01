@@ -1278,6 +1278,30 @@ Hash still works. Look for these:
   the framework in a job class now.
 - gen refuses a job whose `perform` has an unnamed `*`, a block or `(a, b)`.
 
+### From 0.6.1: validations and their errors
+
+<!-- list: points -->
+- **Every validation runs where its line stands**, as in Rails. The `validates`
+  rules ran first, and `validate` methods, `validates_with`, validators of your
+  own and `validates_associated` after them. The errors come in the new order,
+  so `full_messages.first` may be another one.
+- **`errors.each` gives its block one error**, not the attribute and the message.
+  `cybertrain check` stops at the old form (`errors-each-pair`); in a template
+  too:
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`, `map` and `select` give errors as well. `errors.to_a` is the
+  full messages, as `full_messages` is.
+- `errors.add` answers the error, not nil.
+
 ### From 0.6.1: exceptions, form objects and migrations
 
 `ActiveRecord::RecordNotFound` and Rails' other names of
@@ -1901,7 +1925,7 @@ CyberTrain 0.4:
 8. `allow_blank: true` on a `validates` line also lets `presence` on that
    line pass a blank value, as in Rails (it applied to `length` only).
 9. A column named like a method every model now has (`update_columns`,
-   `destroy_dependents`, `run_custom_validations`, ...) is generated as
+   `destroy_dependents`, ...) is generated as
    `<column>_column` ([Column names](models.md#column-names)).
 10. A `belongs_to` reader keeps the parent it read until the foreign key
     changes (it read it again on every call): call `reload` to see a change

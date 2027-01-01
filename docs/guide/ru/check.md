@@ -1,5 +1,5 @@
 ---
-source_sha256: b425a8ca8d1c53e9faa2040ec2ed12f325edaeb88cfec68c8a713f0a2119bc93
+source_sha256: 6bdc01fcc5024883f85c4036da775987a6d561a9160cc56413dbfc2a15ba1349
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -82,6 +82,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `association-keeps-rows` | предупреждение | `delete_all`, `clear` или `delete` у `has_many` без `dependent:`: ключ ставится в NULL, а столбец не допускает NULL |
 | `integer-never-blank` | предупреждение | `present?`, `blank?`, `presence` или `nil?` у целочисленного столбца, который не принимает NULL, в том числе `id`: до сохранения он равен 0, а не nil |
 | `request-format-symbol` | предупреждение | `request.format`, то есть объект, использован как Symbol или имя через локальную переменную или внутри String: `"export.#{request.format}"` |
+| `errors-each-pair` | ошибка | блок `errors.each`, который принимает атрибут и сообщение: ему передаётся одна ошибка; предупреждение там, где объект может быть чем-то другим |
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
 | `truncate-bytes-omission` | предупреждение | `truncate_bytes(20)` без `omission:`: обрезанный текст теперь заканчивается на "…" |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |

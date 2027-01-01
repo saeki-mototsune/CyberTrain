@@ -1,0 +1,5 @@
+ok   a block with two parameters
+ok   what it writes instead
+ok   silent on one error, on an index, and on the Hash of the messages
+ok   a template, and the methods of an error there
+4 tests, 8 assertions, 0 failures

@@ -35,9 +35,14 @@ module FoForm
       end
     end
 
-    def run_custom_validations(context)
-      super
-      self.more_is_no_data if self.more
+    def run_own_rule__rule(owner, key, context)
+      return super unless owner == "FoForm::SubImport"
+
+      case key
+      when "more_is_no_data"
+        self.more_is_no_data if self.more
+      else super
+      end
       nil
     end
 

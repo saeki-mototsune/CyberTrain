@@ -1,5 +1,5 @@
 ---
-source_sha256: b425a8ca8d1c53e9faa2040ec2ed12f325edaeb88cfec68c8a713f0a2119bc93
+source_sha256: 6bdc01fcc5024883f85c4036da775987a6d561a9160cc56413dbfc2a15ba1349
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -82,6 +82,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `association-keeps-rows` | 警告 | 在没有 `dependent:` 的 `has_many` 上调用 `delete_all`、`clear` 或 `delete`：它会把键设为 NULL，而该列不允许 NULL |
 | `integer-never-blank` | 警告 | 对不接受 NULL 的整数列（包括 `id`）调用 `present?`、`blank?`、`presence` 或 `nil?`：保存之前它是 0，不是 nil |
 | `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
+| `errors-each-pair` | 错误 | `errors.each` 的块接收属性和消息，而它得到的是一个错误；对象可能是别的东西时为警告 |
 | `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
 | `truncate-bytes-omission` | 警告 | 没有 `omission:` 的 `truncate_bytes(20)`：被截断的文本现在以 "…" 结尾 |
 | `redirect-other-host` | 警告 | `redirect_to` 给出另一台主机的 URL，却没有 `allow_other_host: true`；既不是路径也不是 URL 的文本（`redirect_to "articles"`）是错误 |

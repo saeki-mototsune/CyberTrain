@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 801ea5e6250f3ecaf8b47fe64f3373b00c02cd9b9d44b76573f68736a602205d
+source_sha256: 80bec0380a5b37653fab9fec8d0d9cefb2fef7d39d73f7558b162bbb77e1ddad
 ---
 # Mise à jour
 
@@ -696,6 +696,24 @@ compris, comme dans Rails ([Les classes de job](background-and-operations.md#job
   maintenant des noms du framework dans une classe de job.
 - gen refuse un job dont le `perform` a un `*` sans nom, un bloc ou `(a, b)`.
 
+### Depuis 0.6.1&nbsp;: validations et leurs erreurs
+
+<!-- list: points -->
+- **Chaque validation s’exécute là où se trouve sa ligne**, comme dans Rails. Les règles `validates` passaient d’abord, puis les méthodes `validate`, `validates_with`, vos propres validateurs et `validates_associated`. Les erreurs suivent le nouvel ordre&nbsp;: `full_messages.first` peut donc en être une autre.
+- **`errors.each` donne une seule erreur à son bloc**, et non l’attribut et le message. `cybertrain check` signale l’ancienne forme comme une erreur (`errors-each-pair`), dans un gabarit aussi&nbsp;:
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`, `map` et `select` donnent aussi des erreurs. `errors.to_a` est la liste des messages complets, comme `full_messages`.
+- `errors.add` renvoie l’erreur, et non nil.
+
 ### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
 
 `ActiveRecord::RecordNotFound` et les autres noms que Rails donne aux [exceptions](models.md#exceptions), les [objets formulaire](models.md#form-objects) avec `include ActiveModel::Model` et [les migrations de Rails](models.md#rails-migrations) fonctionnent maintenant. Les noms propres à CyberTrain et `Cybertrain::Migration::Base` restent, et rien n’est à réécrire. Cherchez ce qui suit&nbsp;:
@@ -1128,7 +1146,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
    cette ligne accepter une valeur vide, comme dans Rails (il ne s’appliquait
    qu’à `length`).
 9. Une colonne nommée comme une méthode qu’a maintenant chaque modèle
-   (`update_columns`, `destroy_dependents`, `run_custom_validations`, ...) est
+   (`update_columns`, `destroy_dependents`, ...) est
    générée sous `<column>_column` ([Noms de colonnes](models.md#column-names)).
 10. Un lecteur `belongs_to` garde le parent qu’il a lu jusqu’à ce que la clé
     étrangère change (il le relisait à chaque appel)&nbsp;: appelez `reload`

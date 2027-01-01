@@ -12,9 +12,10 @@ module Cybertrain
   # @api public
   class Validated
     VALIDATORS = {}   # model name => Array<Validator>
-    # model name => where the validators of each of the model's own
-    # `validates` calls start in its VALIDATORS list (a concern's calls,
-    # spliced by gen/concerns.rb, are not counted, and move these along).
+    # model name => where the validators of each of the model's own calls that
+    # declare rules (ModelScan.scan counts the same ones) start in its
+    # VALIDATORS list (a concern's calls, spliced by gen/concerns.rb, are not
+    # counted, and move these along).
     VALIDATES_STARTS = {}
     # While gen/concerns.rb splices a model concern's `included` body:
     # model name => the index its next validator goes to.
@@ -31,7 +32,8 @@ module Cybertrain
     INHERITED_RULES = {}
 
     # Declares validations for one or more attributes, run by {#valid?}
-    # (and so by {Model#save}) in declaration order, with Rails' default English
+    # (and so by {Model#save}) in declaration order, with those that
+    # {.validate}, {.validates_with} and the others declare, with Rails' default English
     # messages (`message:` replaces them).
     #
     # - `presence: true`: `"can't be blank"` when the value is blank: `nil`,
@@ -111,6 +113,15 @@ module Cybertrain
       custom = CUSTOM_VALIDATION_KEYS[self.name]
       built = Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom)
       built.each { |rule| rule.strict! }
+      add_validators__rule(built)
+    end
+
+    # The places of rules of the application's: Validators of kind :own, which
+    # {#run_own_rule__rule} runs by their keys.
+    # @api private
+    def self.add_own_rules__rule(keys)
+      built = Array.new(0) { Validator.new(:base, :own) }
+      keys.each { |key| built << Validator.new(:base, :own, key) }
       add_validators__rule(built)
     end
 
@@ -197,8 +208,8 @@ module Cybertrain
     # body of a model concern it splices into this class:
     # until {.model_concern_insert_done}, the rules its `validates` calls
     # declare go before the model's own call number `validators_index`
-    # (the count of the model's `validates` calls above the `include`
-    # line), not to the end, so they run where the `include` was written;
+    # (the count of the model's calls above the `include` line that declare
+    # rules), not to the end, so they run where the `include` was written;
     # its callbacks go where the `include` of `concern` ran
     # ({.note_include__callbacks}). gen writes it around the callbacks it
     # adds itself too, which do not move that place.
@@ -226,13 +237,14 @@ module Cybertrain
     end
 
     # Declares methods that validate the record by adding to {#errors}
-    # themselves, run by {#valid?} after the {.validates} rules:
+    # themselves, run by {#valid?} at the line's place among the other rules:
     # `validate :check_dates, :check_totals, on: :update, if: :published?,
     # unless: :imported?`. The generator reads the line as text (like
-    # {Model.scope}) and writes `run_custom_validations` calling each method by
-    # name; at run time this method does nothing. Symbol method names
+    # {Model.scope}) and writes `run_own_rule__rule` calling each method by
+    # name. Symbol method names
     # defined in the model file, and `on:` / `if:` / `unless:` with
     # literal values; of a block or a lambda gen makes a method of the model.
+    # A method that a later line names again runs there alone.
     # @example
     #   validate :ends_after_start
     #
@@ -243,16 +255,23 @@ module Cybertrain
     #   `unless:`
     # @return [nil]
     # @api public
-    def self.validate(*args) = nil
+    def self.validate(*args)
+      keys = Array.new(0) { "" }
+      args.each { |a| keys << "#{a}" unless a.is_a?(Hash) }
+      add_own_rules__rule(keys)
+    end
 
     # Rails' `validates_with GoodnessValidator, fields: [:name]`: gen reads
-    # the line and writes the call into run_custom_validations (see
-    # {RecordValidator}); at run time this method does nothing. The
-    # options are literals; on:, if: and unless: work as on {.validate}.
+    # the line and writes the call into run_own_rule__rule (see
+    # {RecordValidator}). The options are literals; on:, if: and unless: work as on {.validate}.
     # @param args [Array<Class, Hash>]
     # @return [nil]
     # @api public
-    def self.validates_with(*args) = nil
+    def self.validates_with(*args)
+      keys = Array.new(0) { "" }
+      args.each { |a| keys << "with #{a.to_s.split("::").last}" unless a.is_a?(Hash) }
+      add_own_rules__rule(keys)
+    end
 
     # Rails' `validates_each`: the block is called with the record, the
     # attribute and its value for each attribute, in the order the rules
@@ -272,7 +291,7 @@ module Cybertrain
     def self.validates_each(*args, &block)
       if block.nil?
         built = Validator.build_each(args, -1)
-        return insert_each__rule(built) if built[0].each_named?
+        return add_validators__rule(built) if built[0].each_named?
 
         raise ArgumentError, "validates_each takes a block"
       end
@@ -282,32 +301,7 @@ module Cybertrain
       blocks = (EACH_BLOCKS[""] ||= [])
       built = Validator.build_each(args, blocks.size)
       blocks << block
-      insert_each__rule(built)
-    end
-
-    # The rules of a validates_each call: not counted as a `validates` call.
-    # @api private
-    def self.insert_each__rule(built)
-      list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
-      if MODEL_CONCERN_AT.key?(self.name)
-        at = MODEL_CONCERN_AT[self.name]
-        at = list.size if at > list.size
-        k = -1
-        built.each do |v|
-          k += 1
-          list.insert(at + k, v)
-        end
-        starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
-        k = -1
-        starts.each do |s|
-          k += 1
-          starts[k] = s + built.size if s >= at
-        end
-        MODEL_CONCERN_AT[self.name] = at + built.size
-      else
-        built.each { |v| list << v }
-      end
-      nil
+      add_validators__rule(built)
     end
 
     # Written by gen at the top of a model whose `validates` lines name an
@@ -322,6 +316,9 @@ module Cybertrain
       nil
     end
 
+    # The rules of a model in the order they run. Of those with one key
+    # (`validate :a` written twice) the last alone.
+    # @api private
     def self.validators_for(model_name)
       own = VALIDATORS[model_name]
       own = Array.new(0) { Validator.new(:base, :presence) } if own.nil?
@@ -335,6 +332,18 @@ module Cybertrain
       end
       own.each { |v| list << v }
       list
+    end
+
+    # Whether a rule after number `at` of the list is at the same key.
+    # @api private
+    def self.own_rule_below__rule?(list, at, key)
+      i = at + 1
+      while i < list.size
+        return true if list[i].own_key__rule == key
+
+        i += 1
+      end
+      false
     end
 
     # A subclass calls it with super().
@@ -397,12 +406,23 @@ module Cybertrain
     def attribute_or_method?(name) = true
 
     # Validations (docs/design.md D48): the generated class answers if: /
-    # unless: through a `case` over the names its file gives, and `validate
-    # :method` lines by calling each method. A hand-written one has every
-    # condition true and no custom validations.
+    # unless: through a `case` over the names its file gives. A hand-written
+    # one has every condition true.
     def validation_condition?(name) = true
 
-    def run_custom_validations(context) = nil
+    # Runs the rule of the application's that has that key in the rules of the
+    # class `owner`: a {.validate} method ("check_dates"), a validator ("with
+    # GoodnessValidator", "rule email email,backup"), {Model.validates_associated}
+    # ("associated lines"), an enum's `validate:` ("enum state") or
+    # has_secure_password ("password password"). gen writes it, a `case` over
+    # the keys with the calls, as Spinel finds neither a method nor a class by
+    # a name made at run time.
+    # @raise [ArgumentError] for a line that gen did not read
+    # @api private
+    def run_own_rule__rule(owner, key, context)
+      raise ArgumentError, "#{owner}: gen did not read the line of the validation \"#{key}\": write it in the " \
+                           "class's own file in app/, or in a concern's included block, and run `cybertrain gen`"
+    end
 
     # The value of a rule's option that names a method of the record
     # (`inclusion: { in: :states }`); gen's answers for the names that are no
@@ -526,8 +546,9 @@ module Cybertrain
     end
 
     # Clears {#errors}, runs the {.before_validation} callbacks, then every
-    # rule declared with {.validates}, then the {.validate} methods, then
-    # the {.after_validation} callbacks. The context is the one given
+    # rule in the order the lines declare them, those of {.validate} and
+    # {.validates_with} among those of {.validates}, then the
+    # {.after_validation} callbacks. The context is the one given
     # (`valid?(:account_setup)`), else `:create` for a new record and
     # `:update` for a persisted one; rules with `on:` run in theirs only,
     # the others in every context.
@@ -569,10 +590,19 @@ module Cybertrain
       names = model_names__sti
       i = 0
       while i < names.size
-        Validated.validators_for(names[i]).each { |v| v.validate(self, ctx) }
+        rules = Validated.validators_for(names[i])
+        k = 0
+        while k < rules.size
+          key = rules[k].own_key__rule
+          if key == ""
+            rules[k].validate(self, ctx)
+          elsif !Validated.own_rule_below__rule?(rules, k, key)
+            run_own_rule__rule(names[i], key, ctx)
+          end
+          k += 1
+        end
         i += 1
       end
-      run_custom_validations(ctx)
       @kept_values__rule = nil
       finish_validation__rule(ctx)
       errors.empty?

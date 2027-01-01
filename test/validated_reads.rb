@@ -13,7 +13,7 @@ require_relative "support/schema_tables"
 # checked-in gen/ of test/fixtures/gen_validated_reads. What each test expects
 # is what the same models answer under ActiveRecord 8.0.2; the files and the
 # rich text, what Active Storage and Action Text do.
-# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
+# cybertrain-test: bundle fixtures_a -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_validated_reads/db/schema"
 require_relative "fixtures/gen_validated_reads/gen/concerns/models/concerns/vr_noted"
 require_relative "fixtures/gen_validated_reads/gen/concerns/models/concerns/vr_stamped"
@@ -301,7 +301,7 @@ test "errors.inspect has the messages and not the record" do
   record = sheet
   assert_equal "#<ActiveModel::Errors []>", record.errors.inspect
   record.errors.add(:title, :blank)
-  assert_equal "#<ActiveModel::Errors [#<ActiveModel::Error attribute=title, message=can't be blank>]>",
+  assert_equal "#<ActiveModel::Errors [#<ActiveModel::Error attribute=title, type=blank, message=can't be blank>]>",
                record.errors.inspect
 end
 

@@ -13,7 +13,7 @@ require_relative "support/schema_tables"
 # (friends), and with a scope. The answers are Rails 8.0.2's on the same
 # models, but for what a test says otherwise. SQLite is FFI, so the snapshot
 # comes from the compiled binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- it loads gen_habtm, whose classes other tests define too (D143)
+# cybertrain-test: bundle fixtures_f -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_habtm/db/schema"
 require_relative "fixtures/gen_habtm/app/models/application_record"
 require_relative "fixtures/gen_habtm/gen/models/group"

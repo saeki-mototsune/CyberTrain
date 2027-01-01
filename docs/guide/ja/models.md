@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: a7b147a08a936bcd44d72107f60d58b446d2711d011d098bc0fee657f2432473
+source_sha256: 2a09973122b379847c20793110d5263ee8838bc729b1672585dba6a0784dc20b
 ---
 # モデルとデータベース
 
@@ -878,9 +878,19 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` は、メソッドの名前（private のものも）かブロックを取り、その行は `validates` のルールのあとに順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指しするか、そのブロックやラムダの中で呼んだときにできます。何も答えない名前は gen が拒否します。
+`validate` は、メソッドの名前（private のものも）かブロックを取ります。バリデーションは、`validates` も `validate` も、行が書かれた順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指しするか、そのブロックやラムダの中で呼んだときにできます。何も答えない名前は gen が拒否します。
 
-`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加え、`errors.add(:title, message: "is odd")` は独自のメッセージを加えます。`message:` の中の `%{value}` は属性の値です。Rails のほかのメソッドのうち、`errors.details`、`messages`、`added?`、`of_kind?`、`where`、`include?`、`delete`、`size`、`full_messages_for`、`to_hash` はありません。
+`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加え、`errors.add(:title, message: "is odd")` は独自のメッセージを加えます。`message:` の中の `%{value}` は属性の値です。
+
+`errors.each` はエラーを一つずつ渡します。エラーには `attribute`、`type`、`options`、`message`、`full_message` があります。Rails のほかのメソッド（`details`、`messages`、`where`、`added?`、`of_kind?`、`delete`、`full_messages_for`、`import`、`merge!` など）も使えます：
+
+```ruby
+article.errors.each { |error| puts "#{error.attribute}: #{error.message}" }
+article.errors.added?(:title, :too_short, count: 8)
+article.errors.details   # => { title: [{ error: :too_short, count: 8 }] }
+```
+
+メッセージは、加えたときの言語のままです。Rails は、読むときの言語で作り直します。
 
 ### 独自のバリデータ
 
@@ -913,9 +923,7 @@ end
 
 0.7 より前の名前の `Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は、同じ二つのクラスです。Rails はプログラムの実行中にクラスを名前から引きますが、ここでは gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` のファイルと、`app/models` のファイルのうちバリデータで始まるものは、モデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
 
-`validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取り、宣言された位置で `validates` のルールに混じって実行されます。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
-
-順序は Rails と違います。Rails はすべてのバリデーションを宣言順に実行しますが、ここでは `validates` のルールと `validates_each` のブロックが先に実行され、そのあとに `validate` のメソッド、`validates_with` のクラス、バリデータのキー、`validates_associated` の検査が、それぞれのグループの中では宣言順に実行されます。
+`validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取ります。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
 
 ## フォームオブジェクト
 

@@ -81,6 +81,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `association-keeps-rows` | warning | `delete_all`, `clear` or `delete` on a `has_many` without `dependent:`, which sets the key to NULL, where the column takes no NULL |
 | `integer-never-blank` | warning | `present?`, `blank?`, `presence` or `nil?` of an integer column that takes no NULL, `id` among them: it is 0 before the save, not nil |
 | `request-format-symbol` | warning | `request.format`, an object, used as a Symbol or a name through a local variable or in a String, `"export.#{request.format}"` |
+| `errors-each-pair` | error | a block of `errors.each` that takes the attribute and the message; it is given one error; a warning where the object may be something else |
 | `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |
 | `truncate-bytes-omission` | warning | `truncate_bytes(20)` without `omission:`: a text that is cut ends with "…" now |
 | `redirect-other-host` | warning | `redirect_to` with the URL of another host and no `allow_other_host: true`; an error for text that is neither a path nor a URL, `redirect_to "articles"` |

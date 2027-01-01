@@ -616,8 +616,12 @@ class Webhook < ApplicationRecord
     false
   end
 
-  def run_custom_validations(context)
-    self.http_url
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "http_url"
+      self.http_url
+    else super
+    end
     nil
   end
 end

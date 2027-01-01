@@ -9,7 +9,7 @@ require_relative "support/schema_tables"
 # test/fixtures/gen_model_declarations with its app/models files, loaded as
 # gen/app.rb loads them and driven against SQLite. SQLite is FFI, so the
 # snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
+# cybertrain-test: bundle fixtures_c -- other tests define classes of the same names (D143)
 require_relative "fixtures/gen_model_declarations/db/schema"
 require_relative "fixtures/gen_model_declarations/app/models/md_audit"
 require_relative "fixtures/gen_model_declarations/gen/concerns/models/concerns/md_stamped"

@@ -957,4 +957,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- reopens the gen_app fixture's Comment to add callbacks, which would run in every test that shares the fixture (D143)
+# cybertrain-test: bundle fixtures_g -- other tests define classes of the same names (D143)
