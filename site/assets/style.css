@@ -362,7 +362,11 @@ h2 { font-size: clamp(28px, 3.3vw, 48px); line-height: 1.08; font-weight: 500; f
 }
 
 /* ---------- 07 founder and contributors ---------- */
-.sec-body > .cta-row { margin-top: 32px; }
+.founder { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px 36px; margin-top: 32px; }
+.founder > img { flex: none; width: 144px; height: 144px; border-radius: 50%; background: var(--surface); }
+.founder > div { flex: 1 1 320px; min-width: 0; }
+.founder .lead { margin-top: 0; }
+.founder .cta-row { margin-top: 28px; }
 .contributors { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
 .contributors h3 { font-size: 20px; font-weight: 500; }
 .contributors p { margin-top: 20px; font-size: 15px; }
