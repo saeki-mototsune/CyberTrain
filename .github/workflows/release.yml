@@ -36,6 +36,9 @@
 # tested commit stay pushed; only a tag ruleset (a repository setting) keeps
 # the tag from moving at all.
 #
+# The site follows: the site job starts the Pages workflow, which puts the
+# newest release at the top of www.cybertrain.dev.
+#
 # The order, after the version job: the checks (gate, ci, blog-image,
 # playground-image) and the Spinel prebuilt's build all start at once, so
 # the run waits for the longest of them (CI) rather than for their sum; then
@@ -352,6 +355,22 @@ jobs:
             test "$got" = "$want" || { echo "::error::$image:latest is $got, not $want ($version)"; exit 1; }
             echo "$image:latest -> $version ($got)"
           done
+
+  # The site's top shows the newest release (script/site-build): build it
+  # again now that there is one. A release made with GITHUB_TOKEN starts no
+  # workflow by itself; a workflow_dispatch does. On main, where the Pages
+  # workflow deploys from.
+  site:
+    needs: release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Pages workflow on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   # Spinel prebuilt for Claude Code cloud sessions (script/claude-cloud-setup
   # downloads it from the latest release): built beside the checks with
