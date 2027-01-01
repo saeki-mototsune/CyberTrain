@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: dcdb146831f6aa3b4dd289f6317725d05977b0bf2768be7f1cb6d2cf7b671bf8
+source_sha256: ebc92281f3222f100111acfb61442ab3249eb2aa05733308c0fbbaf7c5a8a35d
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -285,7 +285,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `h`、`escape` | `h(text)` | エスケープする。`SafeString` はエスケープされずにそのまま通る |
 | `raw` | `raw(text)` | テキストを `SafeString` で包む（エスケープせずに出力される） |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`、`pluralize(2, "mouse")` → `"2 mice"`（`Cybertrain::Inflector` による Rails のデフォルトの英語の語形変化。英語のページだけで、ほかのロケールでは語はそのまま。アプリが定義する語形変化はサポートされない）。明示的な 3 つ目の引数が常に優先される |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`。文字数で数える。バイト数で制限する場合は、Ruby のコードで `String#truncate_bytes(limit, omission: "")` を使う。最大 `limit` バイトで、UTF-8 の文字を途中で切らない（omission は指定しない限り付かない。Rails は "…" を付け、書記素クラスタを分割しない） |
+| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`。文字数で数える。バイト数で制限する場合は、Ruby のコードで `String#truncate_bytes(limit)` を使う。切ったテキストの末尾に付く "…" を含めて最大 `limit` バイトで、文字を途中で切らない（何も付けない場合は `omission: ""`） |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails の許可リスト（`b`、`i`、`a`、`p`、`ul`、`img` …と `href`、`src`、`class`、`title` …）。ほかのタグはテキストを残して外し、`script`、`style`、`iframe` などは中身ごと、コメントも消します。`href`/`src` は、文字参照を解いてから読んで `http`、`https`、`mailto`、`tel`、`ftp` か相対 URL のときだけ残します（`java&#x09;script:` は消えます）。閉じていないタグは閉じます |
 | `strip_tags`、`strip_links` | `strip_tags(html)`、`strip_links(html)` | タグを除いたテキスト（`script` と `form` の要素も除く）／`<a>` タグだけを外した HTML |
 | `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`。テキストは先に sanitize します（`sanitize: false` は Rails と同じくそのまま出力）。ほかのキーワードは包むタグの属性です |

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 98eadad90afee514a79e9b4d02ccbbe15e4ea87771a5ba06e48fa3c26ab415d6
+source_sha256: ce66361d9025767bfa6147c101a001bf71a4b60a3d1c52be767b189aa41d56ee
 ---
 # Mise à jour
 
@@ -713,6 +713,7 @@ Migrations&nbsp;:
 - `compact_blank` de `params` retire un `false` d’un corps JSON, comme dans Rails. `require` et `expect` l’acceptent toujours.
 - Là où l’application ajoute dans `lib/` une méthode d’un de ces noms à `Object`, `String` ou `Hash`, c’est toujours la sienne qui répond, aussi pour le framework. Supprimez-la, sauf si elle doit différer.
 - Lancez `cybertrain spin run gen` et commitez `gen/try.rb`, que gen écrit dès que l’application appelle `try(:name)`.
+- Un texte que `truncate_bytes` coupe finit par "…", trois de ses octets, comme dans Rails, et un emoji de plusieurs points de code reste ou part en entier. Écrivez `omission: ""` pour la coupe sans marque d’avant&nbsp;; `cybertrain check` signale les appels (`truncate-bytes-omission`).
 
 ### Depuis 0.6.1&nbsp;: vues
 

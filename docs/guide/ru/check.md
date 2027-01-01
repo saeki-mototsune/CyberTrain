@@ -1,5 +1,5 @@
 ---
-source_sha256: a0859d6bd55437aaf3e2f6fdd4d5bddf825f68a9c87d261e69c8952329849f17
+source_sha256: b425a8ca8d1c53e9faa2040ec2ed12f325edaeb88cfec68c8a713f0a2119bc93
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -83,6 +83,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `integer-never-blank` | предупреждение | `present?`, `blank?`, `presence` или `nil?` у целочисленного столбца, который не принимает NULL, в том числе `id`: до сохранения он равен 0, а не nil |
 | `request-format-symbol` | предупреждение | `request.format`, то есть объект, использован как Symbol или имя через локальную переменную или внутри String: `"export.#{request.format}"` |
 | `session-value-text` | предупреждение | значение сессии сравнивается с текстом, хотя сохранено не как текст: `session[:admin] == "true"` |
+| `truncate-bytes-omission` | предупреждение | `truncate_bytes(20)` без `omission:`: обрезанный текст теперь заканчивается на "…" |
 | `redirect-other-host` | предупреждение | `redirect_to` с URL другого хоста и без `allow_other_host: true`; ошибка для текста, который не путь и не URL: `redirect_to "articles"` |
 | `json-empty-only` | предупреждение | `as_json(only: [])` или `to_json(only: [])`: они выводят все столбцы |
 | `answer-is-true` | предупреждение | `return unless require_admin`, `return if !require_admin` или `require_admin or return`, когда этот метод приложения заканчивается на `redirect_to`, `render` или `head`, которые возвращают true: действие продолжается |

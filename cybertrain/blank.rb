@@ -24,6 +24,18 @@ module Cybertrain
       true
     end
 
+    # What `deep_dup` answers.
+    def self.deep_copy(value)
+      case value
+      when Hash
+        copy = {}
+        value.each { |key, item| copy[key] = deep_copy(item) }
+        copy
+      when Array then value.map { |item| deep_copy(item) }
+      else value.dup
+      end
+    end
+
     # Why `try` cannot call a method: gen writes a table of the calls it read
     # (Gen::TryEmitter).
     def self.unknown_try(name, count)

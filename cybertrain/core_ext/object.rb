@@ -55,6 +55,16 @@ class Object
   # @api public
   def presence_in(collection) = in?(collection) ? self : nil
 
+  # A copy, for a Hash or an Array of what is in it as well.
+  # @return [Object]
+  # @api public
+  def deep_dup
+    case self
+    when Hash, Array then Cybertrain::Blank.deep_copy(self)
+    else dup
+    end
+  end
+
   # `user.try(:name)`: the method's answer, or nil when the value is nil or
   # has no such public method. `try(:add, 1)` hands the arguments on, and
   # `try { |user| ... }` runs the block with a value that is not nil.

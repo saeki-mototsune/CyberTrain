@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 98eadad90afee514a79e9b4d02ccbbe15e4ea87771a5ba06e48fa3c26ab415d6
+source_sha256: ce66361d9025767bfa6147c101a001bf71a4b60a3d1c52be767b189aa41d56ee
 ---
 # アップグレード
 
@@ -585,6 +585,7 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - `params` の `compact_blank` は、Rails と同じく JSON の本文の `false` も落とします。`require` と `expect` はこれまでどおり受け付けます。
 - アプリケーションが `lib/` で `Object`、`String`、`Hash` に同じ名前のメソッドを加えている場合は、フレームワークに対しても、そのメソッドが応えます。動きを変える意図がなければ削除してください。
 - `cybertrain spin run gen` を実行し、`gen/try.rb` をコミットしてください。アプリケーションが `try(:name)` を呼ぶと gen が書き出します。
+- `truncate_bytes` が切ったテキストの末尾には、Rails と同じく "…"（3 バイト）が付きます。複数のコードポイントからなる絵文字は途中で切れません。これまでどおり何も付けない場合は `omission: ""` と書いてください。該当する呼び出しは `cybertrain check` が示します（`truncate-bytes-omission`）。
 
 ### 0.6.1 から：ビュー
 

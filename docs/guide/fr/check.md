@@ -1,5 +1,5 @@
 ---
-source_sha256: a0859d6bd55437aaf3e2f6fdd4d5bddf825f68a9c87d261e69c8952329849f17
+source_sha256: b425a8ca8d1c53e9faa2040ec2ed12f325edaeb88cfec68c8a713f0a2119bc93
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -83,6 +83,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `integer-never-blank` | avertissement | `present?`, `blank?`, `presence` ou `nil?` sur une colonne entière qui n’accepte pas NULL, `id` compris&nbsp;: elle vaut 0 avant la sauvegarde, pas nil |
 | `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
 | `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
+| `truncate-bytes-omission` | avertissement | `truncate_bytes(20)` sans `omission:`&nbsp;: un texte coupé finit maintenant par "…" |
 | `redirect-other-host` | avertissement | `redirect_to` avec l’URL d’un autre hôte et sans `allow_other_host: true`&nbsp;; une erreur pour un texte qui n’est ni un chemin ni une URL, `redirect_to "articles"` |
 | `json-empty-only` | avertissement | `as_json(only: [])` ou `to_json(only: [])`, qui écrit toutes les colonnes |
 | `answer-is-true` | avertissement | `return unless require_admin`, `return if !require_admin` ou `require_admin or return` quand cette méthode de l’application finit par un `redirect_to`, un `render` ou un `head`, qui valent true&nbsp;: l’action continue |

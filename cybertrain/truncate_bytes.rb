@@ -34,30 +34,33 @@ end
 
 class String
   # At most `limit` bytes of the String, `omission` included, never ending in
-  # half a UTF-8 character; for a column size, an index key or a cap on what
-  # one request may store. A String that fits is returned as it is (the same
-  # object). `truncate_bytes(7)` of "料金表" is "料金".
-  #
-  # Unlike ActiveSupport's: the default omission is none (Rails appends "…"),
-  # and a "character" is a code point, so an emoji sequence or a letter with a
-  # combining mark can be cut between its code points (Rails cuts between
-  # grapheme clusters). Bytes that were invalid before the cut are left as
-  # they are.
-  #
+  # half a character as a reader sees one: an emoji of several code points or
+  # a letter with a combining mark stays or goes as a whole. For a column
+  # size, an index key or a cap on what one request may store.
+  # `truncate_bytes(10)` of "料金表です" is "料金…".
   # @param limit [Integer] the most bytes the result may have
   # @param omission [String, nil] appended to a cut String, within `limit`
   # @return [String]
-  # @raise [ArgumentError] when `limit` is negative, or `omission` alone is
-  #   longer than it and the String has to be cut
+  # @raise [ArgumentError] when the String has to be cut and `omission` alone
+  #   is longer than `limit`
   # @api public
-  def truncate_bytes(limit, omission: "")
-    raise ArgumentError, "negative truncation length #{limit}" if limit < 0
-    return self if bytesize <= limit
+  def truncate_bytes(limit, omission: "…")
+    return dup if bytesize <= limit
 
     mark = omission.to_s
     if mark.bytesize > limit
-      raise ArgumentError, "omission is #{mark.bytesize} bytes, longer than the truncation length of #{limit}"
+      raise ArgumentError, "Omission #{mark.inspect} is #{mark.bytesize}, larger than the truncation length of #{limit} bytes"
     end
-    byteslice(0, Cybertrain::Utf8.utf8_boundary(self, limit - mark.bytesize)) + mark
+    room = limit - mark.bytesize
+    cut = +""
+    # Whether a cluster ends at a place shows in the character after it, so the
+    # text is read no further than that.
+    head = byteslice(0, room + 4).to_s
+    head.grapheme_clusters.each do |cluster|
+      break if cut.bytesize + cluster.bytesize > room
+
+      cut << cluster
+    end
+    cut << mark
   end
 end

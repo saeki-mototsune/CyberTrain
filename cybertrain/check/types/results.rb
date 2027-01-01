@@ -66,13 +66,20 @@ module Cybertrain
         ALWAYS = { "to_s" => :string, "inspect" => :string, "nil?" => :bool, "==" => :bool, "!=" => :bool, "!" => :bool,
                    "is_a?" => :bool, "respond_to?" => :bool, "present?" => :bool, "blank?" => :bool,
                    "in?" => :bool }.freeze
+        # A String's that give a String (cybertrain/core_ext/string).
+        TEXTS = %w[squish squish! truncate truncate_words truncate_bytes pluralize singularize camelize camelcase underscore
+                   dasherize demodulize deconstantize tableize classify humanize titleize titlecase parameterize
+                   upcase_first downcase_first strip_heredoc to_query].to_h { |name| [name, :string] }.freeze
         PLAIN = {
-          string: { "upcase" => :string, "downcase" => :string, "strip" => :string, "capitalize" => :string,
-                    "to_i" => :integer, "size" => :integer, "length" => :integer, "empty?" => :bool },
-          time: { "strftime" => :string, "iso8601" => :string, "to_i" => :integer, "to_date" => :date },
-          date: { "strftime" => :string, "iso8601" => :string },
-          integer: { "to_i" => :integer, "to_f" => :float, "abs" => :integer },
-          float: { "to_i" => :integer, "to_f" => :float, "round" => nil }
+          string: TEXTS.merge("upcase" => :string, "downcase" => :string, "strip" => :string, "capitalize" => :string,
+                              "to_i" => :integer, "size" => :integer, "length" => :integer, "empty?" => :bool,
+                              "starts_with?" => :bool, "ends_with?" => :bool),
+          time: { "to_fs" => :string, "strftime" => :string, "iso8601" => :string, "to_i" => :integer,
+                  "to_date" => :date },
+          date: { "to_fs" => :string, "strftime" => :string, "iso8601" => :string },
+          integer: { "to_fs" => :string, "ordinalize" => :string, "to_i" => :integer, "to_f" => :float,
+                     "abs" => :integer },
+          float: { "to_fs" => :string, "to_i" => :integer, "to_f" => :float, "round" => nil }
         }.freeze
 
         # @param inference [Inference]

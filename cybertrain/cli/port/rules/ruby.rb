@@ -10,18 +10,13 @@ module Cybertrain
                    "never compiles it"
 
         define "ruby.core_extension", :rewrite, :S,
-               found: "`squish`, `titleize`, `megabytes` and other core extensions",
-               write: "plain Ruby (`512 * 1024`), or a few methods in lib/",
+               found: "`past?`, `all_day`, `with_indifferent_access` and other core extensions",
+               write: "plain Ruby (`time < Time.current`, `hash = hash.symbolize_keys`), or a few methods in lib/",
                doc: "docs/design.md"
         define "ruby.try", :rewrite, :S,
                found: "`try` with a computed name, a splat, keywords, or a block beside the name",
                write: "`case name when :first then x.first ... end`; `x&.each { ... }` where only nil is meant",
                doc: "docs/guide/migrating-from-rails.md"
-        define "ruby.truncate_bytes", :rewrite, :S,
-               found: "`truncate_bytes` without `omission:`",
-               write: "`truncate_bytes(n, omission: \"…\")`",
-               silent: "a cut text ends without the `…` that Rails appends",
-               doc: "cybertrain/truncate_bytes.rb"
         define "ruby.calendar_duration", :rewrite, :S,
                found: "`1.month`, `1.year`",
                write: "`Time.current.months_ago(1)`, `years_since(1)` or `advance(months: 1)`; `365.days` " \
