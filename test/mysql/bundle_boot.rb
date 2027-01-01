@@ -46,13 +46,13 @@ end
 Cybertrain::Migration.register("20261127000000", CreateBootNotes.new)
 
 # What boot makes in cybertrain_tdb_test: the marker, the Migrator's table,
-# the migration's, and any framework table the boot creates.
-OWN_TABLES = ["cybertrain_test_marker", "schema_migrations", "boot_notes", "cybertrain_jobs", "cybertrain_cache",
-              "cybertrain_leases", "cybertrain_messages", "cybertrain_schedules", "cybertrain_feeds"]
+# the migration's, and any framework table the boot creates
+# (MySQLTestTables::FRAMEWORK, dropped beside these).
+OWN_TABLES = ["cybertrain_test_marker", "schema_migrations", "boot_notes"]
 
 def drop_own_tables
   conn = Cybertrain::DB::Connection.new(TEST_URL)
-  MySQLTestTables.drop(conn, OWN_TABLES)
+  MySQLTestTables.drop(conn, OWN_TABLES + MySQLTestTables::FRAMEWORK)
   conn.close
   nil
 end
