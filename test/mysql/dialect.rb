@@ -188,7 +188,7 @@ test "transactional_ddl? is false; ddl_statements is MySQL's DDL; schema_migrati
   assert_equal false, Dialect.transactional_ddl?
   migration = AddViews.new
   migration.change
-  ops = migration.operations
+  ops = migration.operations__migration
   assert_equal ["ALTER TABLE `posts` ADD COLUMN `score` INT NOT NULL DEFAULT 0"], Dialect.ddl_statements(ops[0])
   assert_equal "CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(255) NOT NULL PRIMARY KEY) " \
                "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin", Dialect.migrator_schema_migrations_sql

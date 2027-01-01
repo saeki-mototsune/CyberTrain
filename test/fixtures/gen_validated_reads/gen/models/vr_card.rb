@@ -213,6 +213,7 @@ class VrCard < ApplicationRecord
     when :vr_group_id then @vr_group_id = Cybertrain::Cast.int_or_nil(value)
     when :code then @code = Cybertrain::Cast.str_or_nil(value)
     when :vr_group then self.vr_group = value
+    when :mark then self.mark = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -519,4 +520,14 @@ class VrCard < ApplicationRecord
     else super
     end
   end
+
+  def shown_value__errors(name)
+    case name
+    when :mark then self.mark
+    when :base_hidden then self.base_hidden
+    else super
+    end
+  end
+
+  def all_names__errors? = true
 end

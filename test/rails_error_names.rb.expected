@@ -1,0 +1,7 @@
+ok   the list of names is that of the constants
+ok   a rescue by Rails' name takes what it takes in Rails
+ok   a class of the application's inherits from one, and assert_raises takes the names
+ok   ActiveRecord::Base.transaction rolls back for ActiveRecord::Rollback; connected_to takes a role
+ok   rescue_from takes the names, as classes and as Strings
+ok   ActiveModel::Type casts as Rails' types do
+6 tests, 114 assertions, 0 failures

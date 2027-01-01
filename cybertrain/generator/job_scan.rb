@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_scan"
+require "cybertrain/generator/rails_errors"
 
 module Cybertrain
   module Gen
@@ -142,7 +143,17 @@ module Cybertrain
         ["Cybertrain::DB::Deadlock", "db/error"],
         ["Cybertrain::DB::LockTimeout", "db/error"],
         ["Cybertrain::DB::ConnectionLost", "db/error"],
-        ["Cybertrain::DeleteRestrictionError", "model"],
+        ["Cybertrain::DB::NotConnected", "db/error"],
+        ["Cybertrain::DB::KeyViolation", "db/error"],
+        ["Cybertrain::DB::NotNullViolation", "db/error"],
+        ["Cybertrain::DB::CheckViolation", "db/error"],
+        ["Cybertrain::DB::ValueTooLong", "db/error"],
+        ["Cybertrain::DB::ValueOutOfRange", "db/error"],
+        ["Cybertrain::DB::StatementTimeout", "db/error"],
+        ["Cybertrain::DB::IsolationError", "db/error"],
+        ["Cybertrain::RecordError", "db/error"],
+        ["Cybertrain::DeleteRestrictionError", "model/record_errors"],
+        ["Cybertrain::ValidationError", "model/record_errors"],
         ["Cybertrain::DoubleRenderError", "controller"],
         ["Cybertrain::Encryptor::Error", "encryptor"],
         ["Cybertrain::ForbiddenAttributesError", "permitted_params"],
@@ -167,8 +178,10 @@ module Cybertrain
         ["Cybertrain::Mailer::InsecureError", "mailer"],
         ["Cybertrain::Mailer::RejectedError", "mailer"],
         ["Cybertrain::Migration::IrreversibleMigration", "migration"],
+        ["Cybertrain::Migration::MigrationError", "migration"],
+        ["Cybertrain::Migration::SchemaUnknown", "migration"],
         ["Cybertrain::MalformedInput", "model"],
-        ["Cybertrain::MissingAttributeError", "model"],
+        ["Cybertrain::MissingAttributeError", "model/record_errors"],
         ["Cybertrain::MissingFile", "controller"],
         ["Cybertrain::MissingTemplate", "rendering"],
         ["Cybertrain::MultipartHeaderTooLarge", "http/multipart_form"],
@@ -190,11 +203,11 @@ module Cybertrain
         ["Cybertrain::QueryMalformed", "http/query"],
         ["Cybertrain::QueryTooDeep", "http/query"],
         ["Cybertrain::QueryTooMany", "http/query"],
-        ["Cybertrain::ReadonlyAttributeError", "model"],
-        ["Cybertrain::RecordInvalid", "model"],
-        ["Cybertrain::RecordNotDestroyed", "model"],
-        ["Cybertrain::RecordNotFound", "model"],
-        ["Cybertrain::RecordNotSaved", "model"],
+        ["Cybertrain::ReadonlyAttributeError", "model/record_errors"],
+        ["Cybertrain::RecordInvalid", "model/record_errors"],
+        ["Cybertrain::RecordNotDestroyed", "model/record_errors"],
+        ["Cybertrain::RecordNotFound", "model/record_errors"],
+        ["Cybertrain::RecordNotSaved", "model/record_errors"],
         ["Cybertrain::RoutingError", "controller"],
         ["Cybertrain::Server::Rejected", "http/server"],
         ["Cybertrain::Session::CookieOverflow", "session"],
@@ -207,7 +220,7 @@ module Cybertrain
         ["Cybertrain::Template::CallSyntaxError", "template/ast"],
         ["Cybertrain::Template::MissingTemplate", "template/engine"],
         ["Cybertrain::TooManyRequests", "controller"],
-        ["Cybertrain::UnknownAttributeError", "model"],
+        ["Cybertrain::UnknownAttributeError", "model/record_errors"],
         ["Cybertrain::UnknownCallback", "controller"],
         ["Cybertrain::UnknownFormat", "controller"],
         ["Cybertrain::UnsafeRedirectError", "redirect_target"],
@@ -246,8 +259,8 @@ module Cybertrain
       PRELOADED_FILES = [
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
-        "migration", "model", "model/secure_password", "pagination", "params", "permitted_params",
-        "redirect_target", "relation/finders", "rendering", "session", "stale_object_error",
+        "migration", "model", "model/record_errors", "model/secure_password", "pagination", "params",
+        "permitted_params", "redirect_target", "relation/finders", "rendering", "session", "stale_object_error",
         "template/ast", "template/engine", "template/interpreter",
         "validator", "views"
       ]
@@ -758,6 +771,7 @@ module Cybertrain
         candidates = lexical_candidates(written, "#{class_name}::_")
         candidates.each do |candidate|
           return candidate if candidate == name && (CORE_ERRORS.include?(name) || framework_file(name) != "")
+          return RailsErrorNames::OWN.fetch(name, "") if candidate == name && RailsErrorNames::OWN.key?(name)
 
           elsewhere = ""
           defined.each do |d|
@@ -773,8 +787,9 @@ module Cybertrain
                     "or require_relative its file from config/app.rb"
           raise Error, message
         end
-        message = "#{file}:#{lineno}: #{written} is not a class this program defines (spikes/NOTES.md rule 89)"
-        raise Error, message
+        missing = RailsErrors.missing(name)
+        missing = "#{written} is not a class this program defines (spikes/NOTES.md rule 89)" if missing == ""
+        raise Error, "#{file}:#{lineno}: #{missing}"
       end
 
       # Whether the class line `d` has run when line `lineno` of `file`

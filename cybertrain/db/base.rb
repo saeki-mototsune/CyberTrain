@@ -99,7 +99,7 @@ module Cybertrain
     # @api private
     def self.begin_test_transaction
       current = @pool
-      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise NotConnected, "not connected: call Cybertrain::DB.connect first" if current.nil?
       raise Error, "begin_test_transaction: a test transaction is already open" if @test_index >= 0
       raise Error, "begin_test_transaction: this thread is inside a transaction" if current.held_index >= 0
 
@@ -179,7 +179,7 @@ module Cybertrain
     # @api private
     def self.begin_sandbox
       current = @pool
-      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise NotConnected, "not connected: call Cybertrain::DB.connect first" if current.nil?
       raise Error, "begin_sandbox: a transaction is already open" if @test_index >= 0 || current.held_index >= 0
 
       open_test_level(current)
@@ -261,7 +261,7 @@ module Cybertrain
       # NoMethodError; the pinned release carries the fix (spikes/NOTES.md
       # rule 77).
       current = @pool
-      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise NotConnected, "not connected: call Cybertrain::DB.connect first" if current.nil?
       current.with(&block)
     end
 
@@ -277,7 +277,7 @@ module Cybertrain
     # @api public
     def self.with_reading(&block)
       current = @pool
-      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise NotConnected, "not connected: call Cybertrain::DB.connect first" if current.nil?
       replica = @replica
       return replica.with(&block) if !replica.nil? && DB.reading_role? && current.held_index < 0
 
@@ -449,19 +449,28 @@ module Cybertrain
     #   (SQLite's `synchronous = FULL` for this transaction; ignored on
     #   MySQL, above)
     # @param requires_new [Boolean] a savepoint when nested (above)
+    # @param isolation [Symbol, nil] on MySQL, `:read_uncommitted`,
+    #   `:read_committed`, `:repeatable_read` or `:serializable` for this
+    #   transaction alone
     # @yieldparam conn [Cybertrain::DB::Connection] the transaction's connection
     # @return [Object, nil] the block's value
     # @raise [Cybertrain::DB::Error] when not connected, when BEGIN or COMMIT
     #   fails (the transaction is rolled back), or as above; and whatever the
     #   block raised (but a Rollback), after the rollback
+    # @raise [Cybertrain::DB::IsolationError] for `isolation:` inside a
+    #   transaction (a transactional test's too) or on SQLite, as in Rails
     # @api public
-    def self.transaction(immediate: false, durable: false, requires_new: false, &block)
+    def self.transaction(immediate: false, durable: false, requires_new: false, isolation: nil, &block)
+      if !isolation.nil? && DB.in_transaction_here?
+        raise IsolationError, "cannot set transaction isolation in a nested transaction"
+      end
+
       # Each takes the block straight from here: a Proc passed on twice
       # loses its parameter's class (spikes/NOTES.md rule 69).
       return run_test_level(block) if DB.test_level?
       return run_savepoint(durable, block) if requires_new && DB.in_transaction_here?
 
-      run_transaction(immediate, durable, block)
+      run_transaction(immediate, durable, isolation, block)
     end
 
     # Whether this thread holds a transaction's connection (a DB.transaction
@@ -487,9 +496,9 @@ module Cybertrain
     # hooks with whether it committed, after its connection is back in the
     # pool: Model's after_commit / after_rollback callbacks run there
     # (docs/design.md D139), so they may open transactions of their own.
-    def self.run_transaction(immediate, durable, block)
+    def self.run_transaction(immediate, durable, isolation, block)
       current = @pool
-      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise NotConnected, "not connected: call Cybertrain::DB.connect first" if current.nil?
       i = current.held_index
       joined = i >= 0
       install_framework_tables if @callbacks_write && !joined && @framework_generation != @generation
@@ -505,6 +514,7 @@ module Cybertrain
           # Before the BEGIN: SQLite refuses the PRAGMA inside a transaction.
           # The check-in below puts the level back.
           conn.durable! if durable
+          conn.isolate!(isolation) unless isolation.nil?
           conn.begin!(immediate: immediate)
           counted = true
           begin
@@ -551,7 +561,7 @@ module Cybertrain
     # raises, as a joined one does (conn.durable! refuses it).
     def self.run_savepoint(durable, block)
       current = @pool
-      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise NotConnected, "not connected: call Cybertrain::DB.connect first" if current.nil?
 
       conn = current.connection_at(current.held_index)
       conn.durable! if durable
@@ -623,7 +633,7 @@ module Cybertrain
     # and durable: change nothing here (the test's transaction is open).
     def self.run_test_level(block)
       current = @pool
-      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise NotConnected, "not connected: call Cybertrain::DB.connect first" if current.nil?
 
       conn = current.connection_at(current.held_index)
       name = "cybertrain_sp_#{next_savepoint__db}"

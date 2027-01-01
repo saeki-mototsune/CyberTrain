@@ -1409,12 +1409,34 @@ module Cybertrain
       # @param table [String]
       # @return [Array<Hash{String => Object}>]
       def self.schema_foreign_key_rows(conn, table)
-        conn.execute("SELECT k.referenced_table_name AS `table`, k.column_name AS `from`, r.delete_rule AS on_delete " \
+        conn.execute("SELECT k.referenced_table_name AS `table`, k.column_name AS `from`, " \
+                     "r.delete_rule AS on_delete, k.constraint_name AS name " \
                      "FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r " \
                      "ON r.constraint_schema = k.constraint_schema AND r.constraint_name = k.constraint_name " \
                      "AND r.table_name = k.table_name " \
                      "WHERE k.table_schema = DATABASE() AND k.table_name = ? AND k.referenced_table_name IS NOT NULL " \
                      "ORDER BY k.constraint_name, k.ordinal_position", [table])
+      end
+
+      # The table's CHECK constraints, [name, condition] each, by name: the
+      # condition as MySQL prints it, its columns in backticks.
+      # @param conn [Cybertrain::DB::Connection]
+      # @param table [String]
+      # @return [Array<Array<String>>]
+      def self.schema_check_rows(conn, table)
+        rows = conn.execute("SELECT c.constraint_name AS name, c.check_clause AS clause " \
+                            "FROM information_schema.table_constraints t " \
+                            "JOIN information_schema.check_constraints c " \
+                            "ON c.constraint_schema = t.constraint_schema AND c.constraint_name = t.constraint_name " \
+                            "WHERE t.table_schema = DATABASE() AND t.table_name = ? AND t.constraint_type = 'CHECK' " \
+                            "ORDER BY c.constraint_name", [table])
+        out = Array.new(0) { ["", ""] }
+        rows.each do |r|
+          clause = Cybertrain::DB::MySQL::SchemaReader.expression_text(Cybertrain::Cast.str(r["clause"]))
+          clause = clause[1, clause.size - 2].to_s if clause.start_with?("(") && clause.end_with?(")")
+          out << [Cybertrain::Cast.str(r["name"]), clause]
+        end
+        out
       end
 
       # --- Migrator ----------------------------------------------------------------
@@ -1473,6 +1495,14 @@ module Cybertrain
         raise Error, message
       end
 
+      # Whether the migrator runs `op` with migrator_rebuild_extra, which reads
+      # the live schema.
+      # @param op [Cybertrain::Migration::Operation]
+      # @return [Boolean]
+      def self.migrator_extra_rebuild?(op)
+        op.kind == :drop_columns
+      end
+
       # False: MySQL adds a foreign key to an existing table, so an
       # :add_reference and its :add_foreign_key run as their own statements
       # (the Migrator's steps, without a transaction).
@@ -1496,6 +1526,12 @@ module Cybertrain
         stmts
       end
 
+      # A column in the key of an index with an order: quoted, which tells the
+      # key from an expression (MySQL::DDL.key_sql).
+      # @param name [String]
+      # @return [String]
+      def self.migrator_index_key(name) = Dialect.quote_ident(name)
+
       # DROP INDEX `name` ON `table` (a MySQL index belongs to its table).
       # @param table [String]
       # @param name [String]
@@ -1517,6 +1553,16 @@ module Cybertrain
       # @return [nil]
       def self.migrator_rebuild(conn, op, definition)
         conn.exec_script(Cybertrain::DB::MySQL::DDL.rebuild_sql(conn, op, definition))
+        nil
+      end
+
+      # Runs a :drop_columns as one ALTER TABLE.
+      # @param conn [Cybertrain::DB::Connection]
+      # @param op [Cybertrain::Migration::Operation]
+      # @param definition [Cybertrain::Schema::Definition]
+      # @return [nil]
+      def self.migrator_rebuild_extra(conn, op, definition)
+        conn.exec_script(Cybertrain::DB::MySQL::DDL.drop_columns_sql(conn, op))
         nil
       end
     end

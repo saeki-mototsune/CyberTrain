@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 9e7c023a10ead2bd68eeb06da04d3dc836a3c29cacf59e02f85481780f81c1d5
+source_sha256: acb13a6162bc6dfc35e7b8df8e0c0716ced3c4841f9b264fa4f3bb7339c02a26
 ---
 # 模型与数据库
 
@@ -66,6 +66,8 @@ concern 的 `class_methods` 有两点与 Rails 不同：其中 `private` 之下�
 ## 迁移
 
 位于 `db/migrate/<version>_<name>.rb` 的迁移是 `Cybertrain::Migration::Base` 的子类。它的 `change` 记录 schema 操作（`create_table`、`add_column`、`add_index`、`rename_column`、`add_reference`、`remove_column`、`remove_index`、`drop_table`，以及[修改表](#changing-a-table)中的操作）；`cybertrain db migrate` 在各自的事务中执行每个待处理的版本，并根据数据库重写 `db/schema.rb`，`cybertrain db rollback [N]` 则运行 `change` 的逆操作。`create_table`、`add_column`、`add_index` 和 `rename_column` 会自行反转；含有 `add_reference`、`remove_column`、`remove_index` 或 `drop_table` 的 `change` 会让回滚停在 `version N is irreversible: no automatic inverse for <operation>`，所以请为它们编写 `up` 和 `down`。
+
+Rails 应用的迁移 `class X < ActiveRecord::Migration[8.0]` 可以原样运行：见 [Rails 的迁移](#rails-migrations)，那里也说明了两种超类的区别。
 
 需要数据步骤才能安全进行的 schema 变更使用 `execute(sql, binds =
 [])`。它在迁移中自己所在的位置运行，使用迁移器自己的连接，并与该版本的 schema 操作处于同一个事务中，所以在它之前添加的列在它运行时已经存在，而一旦失败，整个版本都会撤销：
@@ -152,9 +154,90 @@ class BackfillSlugs < Cybertrain::Migration::Base
 end
 ```
 
-`dir.up` 的语句在迁移时运行，`dir.down` 的语句在回滚时运行，各自按书写顺序执行。块内只能写 `execute`。不提供：`create_join_table`（请写 `create_table "posts_tags", id: false`，并为每一边写一个 `t.references`）、`change_table`、`rename_index`、`add_timestamps`。
+`dir.up` 的语句在迁移时运行，`dir.down` 的语句在回滚时运行，各自按书写顺序执行。块内只能写 `execute`。`change_table`、`create_join_table`、`rename_index`、`add_timestamps` 和 `add_check_constraint` 只是 [Rails 的迁移](#rails-migrations)中的操作。
 
 `cybertrain db status` 列出每个版本；在 `schema_migrations` 中但 `db/migrate` 下没有文件的版本（由别的工具迁移的数据库）显示为 `applied (no file)`，迁移器既不运行也不回滚它。`cybertrain db schema` 不做迁移，直接根据数据库写出 `db/schema.rb`（[接管 Rails 创建的数据库](#taking-over-a-database-rails-created)）。
+
+### Rails 的迁移
+
+Rails 应用的 `db/migrate` 中的文件，从 `ActiveRecord::Migration[4.2]` 到 `[8.2]`，不加修改即可运行：
+
+```ruby
+class ChangeArticles < ActiveRecord::Migration[7.1]
+  def change
+    change_table :articles, bulk: true do |t|
+      t.integer :views, null: false, default: 0
+      t.rename :title, :headline
+      t.index [:headline, :views]
+    end
+    create_join_table :articles, :tags
+    add_check_constraint :articles, "views >= 0", name: "articles_views"
+    reversible do |dir|
+      dir.up { execute "UPDATE articles SET views = 1" }
+    end
+  end
+end
+```
+
+两种超类都可以用，也可以在同一个应用中并存。生成器写的是 `Cybertrain::Migration::Base`。它们的区别如下：
+
+| | `Cybertrain::Migration::Base` | `ActiveRecord::Migration[8.0]` |
+| --- | --- | --- |
+| `default:` | SQL 文本：`"'draft'"`、`"0"` | Ruby 值：`"draft"`、`0` |
+| `t.references`、`add_reference` | NOT NULL，带外键 | 可以为 NULL，没有 `foreign_key: true` 就没有外键 |
+| 操作 | 上文列出的那些 | 还有 Rails 自己的：`change_table`、`create_join_table`、`add_columns`、`add_timestamps`、`rename_index`、`add_check_constraint`、`up_only`、`revert { }`、`if_not_exists:`、`index_exists?`、`say`、`disable_ddl_transaction!` |
+| 回滚 `change` | 上文列出的操作 | Rails 能撤销的所有操作 |
+| 在 SQLite 上给已有的表添加外键或 CHECK | 拒绝 | 重建该表 |
+| gen 写出的文件 | 无 | 每个迁移在 `gen/migrate` 中的一份副本：与 `gen/` 的其余文件一起提交 |
+
+含有 Rails 迁移的程序会稍大一些。方括号中的数字在以下版本差异上与 Rails 中的作用相同：`[4.2]` 的迁移生成的 `timestamps` 可以为 NULL，引用没有索引；`[6.1]` 之前的迁移给多态引用的索引使用较长的名称；`[7.1]` 之前的迁移给较长的索引使用旧式名称。
+
+有些选项会被接受，但不起作用。`cybertrain db migrate` 在最后一个迁移之后把它们列出一次，并注明最先使用每个选项的迁移：
+
+```text
+== options of the migrations that have no effect here
+   a jsonb column is a json column here (in 20240101000000 CreateArticles)
+   algorithm: has no effect (in 20240101000000 CreateArticles)
+   bulk: has no effect (in 20240201000000 ChangeArticles)
+```
+
+其他这样的选项有：text 或小整数的 `limit:`、datetime 的 `precision:`（始终为 6）、`collation:`、`comment:`、`unsigned:`、外键的 `on_update:` 和 `name:`、索引的 `length:`、`validate: false`，以及在 `[7.1]` 之前的迁移中 Rails 也不认识的选项。从 `[7.1]` 起，未知的选项是错误，与 Rails 相同。
+
+会改变含义的写法，会在第一个操作之前就让迁移停止。对大多数类型、选项和扩展，消息会说明应该怎么写；对不存在的方法或类，消息可能只给出名称。应该怎么写见下表：
+
+| 不提供 | 请写 |
+| --- | --- |
+| `t.uuid`、`type: :uuid` | 带 `limit: 36` 的 `t.string` |
+| `id: :uuid`、`id` 以外的 `primary_key:` | 整数 `id`，加上一个带唯一索引的列 |
+| `array: true`、`t.hstore` | `t.json`，或单独的一张表 |
+| `t.inet`、`t.cidr`、`t.citext` | `t.string` |
+| `t.time` | `t.string` 或 `t.integer` |
+| `using: :gin` 及 PostgreSQL 的其他索引 | 普通索引，或不建索引 |
+| `enable_extension` | 不用写：删除该行 |
+| `create_view`、触发器、虚拟表 | 带 SQL 的 `execute` |
+| `select_value`、`select_rows` 及其他读取行的方法 | 用 SQL 完成这项工作的一个 `execute` |
+| 模型、辅助方法或 `Rails` | 带 SQL 的 `execute`：`cybertrain db migrate` 只加载迁移 |
+
+没有版本的类（`< ActiveRecord::Migration`）、不认识的版本，以及类名与文件名不符的文件，gen 都会指出所在的行并拒绝。名称不以数字开头的文件不会运行，与 Rails 相同；gen 会对此给出警告。`change` 与 `up` 或 `down` 并存时，运行的是 `change`，与 Rails 相同；gen 无法判断该 `change` 属于哪个类时，会拒绝这个文件。
+
+迁移失败之后留下的内容：
+
+| | 留下什么 | 下一次 `db migrate` |
+| --- | --- | --- |
+| 第一个操作之前：未知的选项、不存在的类型、对不存在的列执行 `change_column` | 什么也没有 | 同样的错误，直到修改文件 |
+| SQLite | 什么也没有：一个迁移就是一个事务 | 从头重新开始 |
+| SQLite，带有 `disable_ddl_transaction!` | 失败操作之前的操作；消息会给出它们的数量 | 停在第一个已经执行过的操作上 |
+| MySQL | 失败语句之前的语句，因为 MySQL 逐条提交 | 同上 |
+
+在后两种情况下，请手动撤销已经执行的内容，或给这些操作加上 `if_not_exists: true`，然后再次运行。这时，已经运行过的 `execute` 会再运行一次：请去掉它，或写成可以运行两次的形式。
+
+与 Rails 的不同：
+
+- 对不存在的索引执行 `rename_index`、对不存在的列执行 `remove_column` 会抛出错误；SQLite 上的 Rails 会直接略过。
+- `remove_foreign_key` 按 `column:`、`on_delete:` 或（在 MySQL 上）`name:` 选择键。如果仍有两个键符合，就拒绝该操作。SQLite 不保存键的名称，所以在那里无法区分两个相同的键。
+- `index_exists?` 等询问在第一个操作运行之前得到回答，依据是数据库和写在它上方的操作。写在改变 schema 的 `execute` 下方的询问会被拒绝：请在它之前询问。
+- `revert` 接受块，不接受另一个迁移的类。
+- `execute` 返回 nil。
 
 ## 列类型
 
@@ -797,7 +880,7 @@ end
 
 `validate` 接受方法名（私有方法也可以）或一个块，这些行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:` 接受 Symbol、lambda 或两者组成的 Array。Symbol 指向模型的方法、列、关联或谓词：boolean 列的 `published?`，或其他列的 `title?`（title 不为空白时为 true）。boolean 列总有谓词；其他列的谓词只在某个回调或校验写出它的名字，或在其块或 lambda 中调用它时才有。没有任何东西回应的名字会被 gen 拒绝。
 
-`errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` 加入表示值无效的消息。没有 `errors.details`。
+`errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` 加入表示值无效的消息，`errors.add(:title, message: "is odd")` 加入自己的消息。`message:` 中的 `%{value}` 是属性的值。Rails 的其他方法中，没有 `errors.details`、`messages`、`added?`、`of_kind?`、`where`、`include?`、`delete`、`size`、`full_messages_for` 和 `to_hash`。
 
 ### 自定义校验器
 
@@ -833,6 +916,105 @@ end
 `validates_each` 接受 `allow_nil:`、`allow_blank:`、`on:`、`if:` 和 `unless:`，并在声明的位置与 `validates` 规则一起运行。`validates_associated` 在关联的某条记录（`has_many` 则为每一条）无效时，给该关联加上「is invalid」。
 
 顺序与 Rails 不同。Rails 按声明顺序运行所有校验；这里先运行 `validates` 规则和 `validates_each` 块，然后是 `validate` 方法、`validates_with` 类、校验器键和 `validates_associated` 检查，每组内部按声明顺序。
+
+## 表单对象
+
+没有表的类只要写上 `include ActiveModel::Model`，就有了模型的校验、错误和表单：
+
+```ruby
+# app/forms/signup_form.rb
+class SignupForm
+  include ActiveModel::Model
+  include ActiveModel::Attributes
+
+  attribute :email, :string
+  attribute :age, :integer
+  attribute :terms, :boolean, default: false
+
+  validates :email, presence: true
+  validates :age, numericality: { greater_than: 17 }, allow_nil: true
+  validate :email_is_free
+
+  def save
+    return false unless valid?
+
+    User.create!(email: email)
+    true
+  end
+
+  private
+
+  def email_is_free
+    errors.add(:email, :taken) if User.exists?(email: email)
+  end
+end
+```
+
+```ruby
+form = SignupForm.new(email: "", age: "16")
+form.valid?                 # => false
+form.errors.full_messages   # => ["Email can't be blank", "Age must be greater than 17"]
+form.age                    # => 16
+form.attributes             # => {"email"=>"", "age"=>16, "terms"=>false}
+form.validate!              # raises ActiveModel::ValidationError
+SignupForm.new(nme: 1)      # raises ActiveModel::UnknownAttributeError
+```
+
+控制器和模板与模型的写法相同。`form_with` 需要 `url:`，或以表单命名的路由（`signup_forms_path`）。字段以类名命名：
+
+```ruby
+class SignupsController < ApplicationController
+  def new
+    @form = SignupForm.new
+  end
+
+  def create
+    @form = SignupForm.new(params.expect(signup_form: [:email, :age, :terms]))
+    if @form.save
+      redirect_to root_path
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+```erb
+<%= form_with model: @form, url: "/signup" do |f| %>
+  <%= f.label :email %>
+  <%= f.email_field :email %>
+  <%= f.submit %>
+<% end %>
+```
+
+`scope: :user` 让字段使用另一个名称 `user[email]`。要使用 `f.fields_for :address`，表单需要一个公开的 `address_attributes=`，以及用来取值的 `address`。
+
+| 模块 | 提供什么 |
+| --- | --- |
+| `ActiveModel::Model`、`ActiveModel::API` | 接受 Hash 或已许可参数的 `new` 和 `assign_attributes`、校验、`persisted?`（false；可以自己编写） |
+| `ActiveModel::Validations` | 只有校验：`validates`、`validate`、`errors`、`valid?(context)`、`validate!` |
+| `ActiveModel::Attributes` | 带类型和默认值的 `attribute`、`attributes`、`attribute_names` |
+| `ActiveModel::Validations::Callbacks` | `before_validation`、`after_validation` |
+
+`attribute` 的类型有 `:string`、`:immutable_string`、`:integer`、`:big_integer`、`:float`、`:decimal`、`:boolean`、`:date`、`:datetime` 和 `:binary`；不写类型时，值保持传入时的样子。无论有没有 `ActiveModel::Attributes`，`attr_accessor` 的属性都可以与它们一起使用。名称列表可以是类的常量：`KEYS = %i[a b].freeze` 和 `attr_accessor(*KEYS)`。
+
+这些类由 gen 读取，所以修改之后请运行 gen。它查看 `app/forms` 和 `app/models`：
+
+- 每个文件一个表单对象，文件以类名命名。它可以在模块中，但不能在另一个类的类体中。
+- 继承表单对象的类也是表单对象，不需要 `include`。它同样要放在这两个文件夹之一；`Class.new(SignupForm)` 会被拒绝。
+- `app/forms` 中只要有一个类是表单对象，这个文件夹就会被加载，而且是其中的所有文件。只有普通类的文件夹不会被加载。
+- 在其他文件夹中，应用会加载的文件（`app/controllers`、`app/jobs` 等）里的 `include ActiveModel::Model` 会被拒绝。如果文件没有被任何地方加载，gen 只给出警告。
+
+文本位于 `activemodel` 之下（[翻译](i18n.md#models-and-validation-messages)）。
+
+与 Rails 的不同：
+
+- `:decimal` 是 Float，与没有 `t.exact_decimal` 的模型相同。
+- 类没有 `model_name`，也不能定义它：请给 `form_with` 传入 `scope:`。`i18n_scope` 也不能定义。
+- `normalizes`、`alias_attribute`、`has_secure_password`、`validates_associated`、`uniqueness:`、`ActiveModel::Dirty` 和 `ActiveModel::Serialization` 会被拒绝，并逐一说明应该怎么写。`normalizes` 的替代写法是一个写入方法 `def email=(value)`，其中写 `super(value.to_s.strip)`。
+- gen 必须能读出名称：循环中的 `define_method(name)` 会被拒绝。
+- `render json: form.errors` 可以使用，`render json: form` 不可以。
+- `[:admin, form]` 不能当作地址：请写 `url:`。
 
 ## 回调
 
@@ -1205,7 +1387,8 @@ end
 
 它与 Rails 的 `transaction` 的不同之处，以及应避免的做法：
 
-- 异常是 `Cybertrain::DB::Rollback`，而不是 `ActiveRecord::Rollback`。与 Rails 一样，在没有 `requires_new: true` 的嵌套调用中抛出时，它会在那里被吞掉，什么也不回滚。
+- `ActiveRecord::Rollback` 是 `Cybertrain::DB::Rollback` 的另一个名称。与 Rails 一样，在没有 `requires_new: true` 的嵌套调用中抛出时，它会在那里被吞掉，什么也不回滚。
+- `isolation: :serializable` 和其他隔离级别在 MySQL 上可用于最外层的事务。在 SQLite 上，以及在另一个事务中，它们抛出 `ActiveRecord::TransactionIsolationError`，与 Rails 相同。
 - 对传入的 `c` 调用 `c.transaction { }` 返回 nil 而不是块的值，并且会让 `Cybertrain::DB::Rollback` 传到外面：请嵌套 `DB.transaction`，或使用下面不带块的形式。
 - 在 `DB.with` 块（它不是事务）中调用的 `DB.transaction` 会取出第二个连接：在只有一个连接的连接池上（包括 `:memory:`），它会因此永远等待下去。请先开启事务，再在其中完成工作。
 - 不要在块中 rescue 数据库错误后继续执行。出现 “database or disk is full”、I/O 错误或锁等待超时后，SQLite 可能会自行回滚整个事务。此后块中的每条语句都会抛出 `Cybertrain::DB::Error`（“the enclosing transaction is no longer open”），而不是单独提交，块结束时事务也会抛出异常。请让错误离开块，需要时重试整个事务。用 `c.exec_script("BEGIN")` 开启的事务也同样处理，直到 `COMMIT`、`END` 或 `ROLLBACK` 结束它；此时的 `ROLLBACK` 什么也不做并直接成功，因为 SQLite 已经回滚了该事务。
@@ -1335,13 +1518,62 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 
 `Arel.sql` 和 `order_sql` 绝不能接触请求数据。`where`、`where.not`、`rewhere`、`find_by`、`find_by!`、`find_sole_by`、`delete_by`、`destroy_by` 和 `update_all` 的第一个参数也一样：与 Rails 相同，传给它的 String 是 SQL 文本，所以 `where(params[:q])` 会执行客户端写的内容。请写出列名：`where(title: params[:q])`；`cybertrain check` 会对前一种写法发出警告。传给这些方法以及 `exists?` 的 Array 是 SQL 文本及其值（`exists?(["views > ?", 10])`），但请求中的列表（`?ids[]=1` 时的 `params[:ids]`、`params.list(:ids)`、经 permit 的列表）会抛出 `ArgumentError`：请写 `where(id: params[:ids])`。您自己的代码用其中的元素生成的 Array（例如 `params[:ids].compact`）无法区分。
 
+## 异常
+
+框架抛出的异常除了自己的名称，还有 Rails 的名称，所以 Rails 应用中的 `rescue`、`rescue_from`、`retry_on` 和 `discard_on` 都可以保持原样：
+
+```ruby
+def create
+  Vote.create!(article_id: params[:article_id], user_id: current_user.id)
+  head :created
+rescue ActiveRecord::RecordInvalid => e
+  render json: e.record.errors, status: :unprocessable_entity
+rescue ActiveRecord::RecordNotUnique
+  head :conflict
+end
+```
+
+| Rails 的名称 | CyberTrain 的类 |
+| --- | --- |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`，位于以下除 `UnknownAttributeError` 之外的 `ActiveRecord` 名称之上 |
+| `ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotSaved`、`RecordNotDestroyed`、`SoleRecordExceeded`、`StaleObjectError`、`DeleteRestrictionError`、`ReadonlyAttributeError`、`UnknownAttributeError` | `Cybertrain::` 下的同名类 |
+| `ActiveRecord::StatementInvalid`、`AdapterError` | `Cybertrain::DB::Error` |
+| `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |
+| `ActiveRecord::InvalidForeignKey` | `Cybertrain::DB::ForeignKeyViolation` |
+| `ActiveRecord::NotNullViolation`、`CheckViolation`、`ValueTooLong` | `Cybertrain::DB::` 下的同名类 |
+| `ActiveRecord::RangeError` | `Cybertrain::DB::ValueOutOfRange` |
+| `ActiveRecord::Deadlocked`、`TransactionRollbackError` | `Cybertrain::DB::Deadlock` |
+| `ActiveRecord::LockWaitTimeout` | `Cybertrain::DB::LockTimeout` |
+| `ActiveRecord::StatementTimeout` | `Cybertrain::DB::StatementTimeout`；在 SQLite 上是 "database is locked" |
+| `ActiveRecord::ConnectionFailed` | `Cybertrain::DB::ConnectionLost` |
+| `ActiveRecord::ConnectionNotEstablished` | `Cybertrain::DB::NotConnected` |
+| `ActiveRecord::TransactionIsolationError` | `Cybertrain::DB::IsolationError` |
+| `ActiveRecord::Rollback` | `Cybertrain::DB::Rollback` |
+| `ActiveRecord::MigrationError`、`IrreversibleMigration` | `Cybertrain::Migration::` 下的同名类 |
+| `ActiveModel::ValidationError`、`StrictValidationFailed`、`MissingAttributeError`、`UnknownAttributeError`、`ForbiddenAttributesError` | `Cybertrain::` 下的同名类 |
+
+两个名称是同一个类，所以在日志、失败的作业和错误报告中，类名显示为 `Cybertrain::RecordNotFound`。
+
+在请求中，没有被 rescue 的 `RecordNotFound` 返回 404，`RecordInvalid` 和 `RecordNotSaved` 返回 422，`StaleObjectError` 返回 409。
+
+Rails 还有一些在这里不会被抛出的异常，例如 `ActiveRecord::QueryCanceled`。gen 和 `cybertrain check` 会拒绝 `app/`、`config/`、`lib/tasks/` 和 `db/migrate/` 中的这类名称，并说明取而代之抛出的是什么。应用自己定义表中的名称时，它们也会拒绝。
+
+与 Rails 的不同：
+
+- `rescue ActiveRecord::StatementInvalid` 也接住连接的错误，`ConnectionFailed` 也接住未能建立的连接。
+- `RecordNotFound#id` 是 `find` 查找的数字，或者 nil：对 `find("abc")` 和多个 id 是 nil。在文本中请写 `e.id.to_s`。
+- `DeleteRestrictionError.new` 接受关联的名称，并由它生成消息。
+- 在 `config/app.rb` 中，在块或方法之外使用这些名称，需要先写 `require "cybertrain/active_record"`，`ActiveModel` 的名称则需要 `require "cybertrain/active_model"`。
+
+模型之外的值可以用 Rails 的类型转换，`ActiveModel::Type::Boolean.new.cast(params[:all])`：有 `Boolean`、`Integer`、`Float`、`String`、`Date` 和 `DateTime`，都不带选项。`Date` 能读取 `2026-02-03` 和以它开头的时间，不能读取 `Feb 3 2026`。
+
 ## 接管 Rails 创建的数据库
 
 Rails 8 应用创建的 SQLite 文件可以直接读取：
 
 1. 把它复制到应用的数据库路径，默认为 `storage/development.sqlite3`（`storage/<env>.sqlite3`，或 `CYBERTRAIN_DATABASE` 指向的位置）。请在 Rails 停止后复制，或使用 `sqlite3 FILE ".backup COPY"`：Rails 运行时，已提交的行可能还在旁边的 `-wal` 文件中。
 2. 运行 `cybertrain db schema`（对构建好的二进制为 `./<app> db schema`）。它用 `db migrate` 所用的导出器根据数据库写出 `db/schema.rb`，打印 `wrote .../db/schema.rb from <path>`，此外什么都不做。之后 `cybertrain db migrate` 找不到需要应用的内容，并生成模型。
-3. 为了测试，复制 Rails 的 `db/migrate/*.rb`：`cybertrain test` 只用 `db/migrate` 建立它的数据库。保留文件名，并把超类改为 `Cybertrain::Migration::Base`。`schema_migrations`（两边是同一张表）中已有的 Rails 版本不会再次运行。在这里没有文件的版本既不运行也不回滚，`db status` 把它们列为 `applied (no file)`。
+3. 为了测试，复制 Rails 的 `db/migrate/*.rb`：`cybertrain test` 只用 `db/migrate` 建立它的数据库。文件名和文件内容都保持原样（哪些写法会让迁移停止，见 [Rails 的迁移](#rails-migrations)）。`schema_migrations`（两边是同一张表）中已有的 Rails 版本不会再次运行。在这里没有文件的版本既不运行也不回滚，`db status` 把它们列为 `applied (no file)`。
 4. 不需要转换的：日期时间（Rails 的格式就是存储格式）、布尔值（`1` / `0`）、decimal（REAL 单元格，整数值则为 INTEGER 单元格，两者都读作 Float；超过 15 位有效数字的值，Rails 在存储时就已舍入为 Float）、json（TEXT，读作 Hash）、多态列对，以及 Rails 写的类型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分索引、表达式索引和 `ON DELETE` 动作也会导出。
 5. 能正确读取、但要先处理一步条件才能找到的（在 Rails 中也一样）：Rails 的 `insert_all` 和 `upsert_all` 自行填入的时间戳只有三位小数（`2026-03-01 09:00:00.250`），不等于 `where` 中的任何 Time，所以要运行一次 `cybertrain db normalize`；旧版 Rails 存为 `t` / `f` 的布尔值会被 `where(active: true)` 漏掉，用 SQL 改写（`UPDATE shops SET active = 1 WHERE active = 't'`，`f` 同理）。`time` 列导出为 `t.text`，读作 Rails 存储的字符串 `2000-01-01 09:30:00`。
 6. 限制：主键不是 `id` 列的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（没有 `has_and_belongs_to_many` 使用它时，`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；`has_and_belongs_to_many` 无需模型即可读写连接表（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）；不是整数的 `id` 主键（Rails 的 `id: :uuid` 或 `id: :string`）也同样导出，`id` 保留为没有 PRIMARY KEY 的普通列；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。

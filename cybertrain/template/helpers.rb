@@ -660,9 +660,23 @@ module Cybertrain
           last = model.last
           case last
           when Cybertrain::Model then last
+          else record_of__form(last)
           end
+        else record_of__form(model)
         end
       end
+
+      # What the helpers take in a record's place: a form object, which
+      # cybertrain/form_object/templates.rb answers for. Here there is none:
+      # nil, and "" for no path and no id.
+      # @api private
+      def record_of__form(_value) = nil
+
+      # @api private
+      def path_of__form(_target, _options) = ""
+
+      # @api private
+      def dom_id_of__form(_target, _prefix) = ""
 
       # The collection route name for a model key, as ActiveModel::Name#route_key
       # builds it: the plural, or "<plural>_index" when the word is its own
@@ -689,7 +703,11 @@ module Cybertrain
           # Bound step by step (see I18n.humanize_attribute).
           named_path__routes("#{route_key_of(model_key(model))}_path", [], Cybertrain::Gen::NO_OPTIONS)
         when Array then url_for(model)
-        else raise ArgumentError, "form_with needs model: or url:"
+        else
+          path = path_of__form(model, Cybertrain::Gen::NO_OPTIONS)
+          return path unless path.empty?
+
+          raise ArgumentError, "form_with needs model: or url:"
         end
       end
 
@@ -910,7 +928,11 @@ module Cybertrain
 
           named_path__routes("#{record_route(target)}_path", [target], options)
         when Array then nested_url(target, options)
-        else raise ArgumentError, "url_for cannot build a URL from #{FormBuilder.value_text(target)}"
+        else
+          path = path_of__form(target, options)
+          return path unless path.empty?
+
+          raise ArgumentError, "url_for cannot build a URL from #{FormBuilder.value_text(target)}"
         end
       end
 
@@ -1327,6 +1349,9 @@ module Cybertrain
         # underscored again for every record of a list.
         when Cybertrain::Model then return Html.dom_id_of(Html.dom_key(model_key(record)), record.id, prefix)
         end
+        text = dom_id_of__form(record, prefix)
+        return text unless text.empty?
+
         raise ArgumentError, "dom_id expects a record, got #{FormBuilder.value_text(record)}"
       end
 
@@ -1944,7 +1969,9 @@ module Cybertrain
         case target
         when Cybertrain::Model
           out << FormBuilder.attr_html("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
-        else out << FormBuilder.attr_html("id", target)
+        else
+          id = dom_id_of__form(target, "")
+          out << (id.empty? ? FormBuilder.attr_html("id", target) : FormBuilder.attr_html("id", id))
         end
         kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) }
         out << ">"

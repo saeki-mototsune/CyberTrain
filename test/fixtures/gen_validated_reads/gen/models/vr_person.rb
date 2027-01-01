@@ -181,6 +181,7 @@ class VrPerson < ApplicationRecord
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
     when :vr_members then self.vr_members = value
     when :vr_member_ids then self.vr_member_ids = value
+    when :mark then self.mark = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -354,6 +355,7 @@ class VrPerson < ApplicationRecord
 
   def call_view_method(name)
     case name
+    when :to_s then self.to_s
     when :marker then self.marker
     else nil
     end
@@ -363,7 +365,7 @@ class VrPerson < ApplicationRecord
     case name
     when :id, :name then true
     when :vr_members then true
-    when :marker then true
+    when :to_s, :marker then true
     else false
     end
   end
@@ -392,6 +394,16 @@ class VrPerson < ApplicationRecord
     else super
     end
   end
+
+  def shown_value__errors(name)
+    case name
+    when :mark then self.mark
+    when :base_hidden then self.base_hidden
+    else super
+    end
+  end
+
+  def all_names__errors? = true
 
   def vr_member_ids = self.vr_members.ids
 

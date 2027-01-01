@@ -397,8 +397,14 @@ module Cybertrain
           return recv.to_s if name_sym == :to_s
           undefined(node, name_str, recv.to_s)
         else
-          object_method(recv, name_sym, name_str, args, kwargs, block, env, node)
+          other_method__form(recv, name_sym, name_str, args, kwargs, block, env, node)
         end
+      end
+
+      # cybertrain/form_object/templates.rb answers a form object's here.
+      # @api private
+      def other_method__form(recv, name_sym, name_str, args, kwargs, block, env, node)
+        object_method(recv, name_sym, name_str, args, kwargs, block, env, node)
       end
 
       # A call the helpers answer (HelperBase#call_object_method), with what
@@ -1514,7 +1520,7 @@ module Cybertrain
       end
 
       # A record answers by name through the reference contract
-      # Cybertrain::Model declares (cybertrain/model.rb, "what a template
+      # Cybertrain::Model declares (cybertrain/validated.rb, "what a template
       # may read"): columns (read_attribute), then associations
       # (read_association), then the arity-0 methods the model generator
       # found in app/models (call_view_method). A name all three answer nil

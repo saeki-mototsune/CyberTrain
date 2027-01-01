@@ -61,10 +61,19 @@ module Cybertrain
         # An abstract class (ApplicationRecord), whose own methods are Classes'
         # to know: the framework's model, by another name.
         def abstract(name)
-          @generated.open(name).superclass ||= "Cybertrain::Model" if @generated[name].nil?
+          @generated.open(name).superclass ||= framework_base(name) if @generated[name].nil?
           true
         end
-        private :abstract
+
+        # ActiveRecord::Base when the application's class comes from it: it has
+        # methods of its own (connected_to).
+        def framework_base(name)
+          owner = @classes.owners[name]
+          chained = owner ? @classes.chain(owner).owners : []
+          rails = chained.any? { |each| each.superclass.to_s.delete_prefix("::") == "ActiveRecord::Base" }
+          rails ? "ActiveRecord::Base" : "Cybertrain::Model"
+        end
+        private :abstract, :framework_base
 
         # --- the table --------------------------------------------------------------
 

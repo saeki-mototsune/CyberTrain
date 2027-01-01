@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a9a84d3567f6a745afaf18f3b7366b5fdc8f893b31e8cce44baf6acff4b9e87d
+source_sha256: f8548786f27f6a51e360adb1097537cc05d4b5c9591831f74354fd53c9334f1d
 ---
 # Mise à jour
 
@@ -309,7 +309,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **Seule la dernière ligne `layout` compte**&nbsp;; auparavant, c’était la première qui s’appliquait. Écrivez un seul `layout :choose_layout` à la place de plusieurs lignes. `layout nil` est le layout du parent, et gen refuse `layout` dans une méthode de classe.
 - **`only: []` sur un skip n’écarte rien**&nbsp;; il écartait le callback pour toutes les actions. Cela vaut aussi pour `allow_unauthenticated_access` et `skip_forgery_protection`. gen refuse une méthode de classe qui transmet sa propre valeur par défaut `only: []`&nbsp;: écrivez `only: nil, except: nil`. Celle que le générateur de 0.4 écrivait, `def self.allow_unauthenticated_access(only: [], except: [])`, ouvre toujours toutes les actions par défaut tant qu’elle est telle que générée, et gen affiche un avertissement pour la faire changer. gen ne peut pas voir qu’un `*actions` est vide&nbsp;: n’y mettez pas de `only:`.
 - **Un skip qui ne trouve pas son callback est refusé.** Si rien ne déclare le callback&nbsp;: supprimez la ligne, ou ajoutez `raise: false`. Si le skip est écrit au-dessus de la déclaration&nbsp;: écrivez-le au-dessous. Si le callback est déjà écarté pour toutes les actions&nbsp;: supprimez le second skip. C’est souvent un `allow_unauthenticated_access` dans un contrôleur dont le parent l’a déjà.
-- **Une erreur qu’aucun `rescue_from` ne prend a son propre statut**&nbsp;: `RecordNotFound` donne une 404 avec `public/404.html`, `RecordInvalid` une 422 et `StaleObjectError` une 409, et non plus une 500, et aucune n’est signalée comme une erreur. Le `rescue_from Cybertrain::RecordNotFound` généré peut rester ou disparaître.
+- **Une erreur qu’aucun `rescue_from` ne prend a son propre statut**&nbsp;: `RecordNotFound` donne une 404 avec `public/404.html`, `RecordInvalid` et `RecordNotSaved` une 422 et `StaleObjectError` une 409, et non plus une 500, et aucune n’est signalée comme une erreur. Le `rescue_from Cybertrain::RecordNotFound` généré peut rester ou disparaître.
 - **La vérification CSRF est le premier callback du contrôleur.** Avec un `skip_forgery_protection` quelque part dans l’application, un `prepend_before_action` s’exécute avant elle, même pour une requête dont le jeton est faux. Déclarez avec `before_action` ce qui ne doit pas le faire. Un envoi direct avec un jeton faux donne alors une 403. La vérification garde cette place où que se trouve `protect_from_forgery`, sauf si cette ligne a un `if:` ou un `unless:`&nbsp;: elle s’exécute alors à la ligne, comme toujours dans Rails.
 - **Un bloc s’exécute en tant que contrôleur.** Celui qui appelle une méthode de classe par son seul nom a besoin de `self.class.per_page`. `{ |c| c.do_thing }` fonctionne comme avant.
 - **Un bloc de `rescue_from` à un seul paramètre reçoit l’erreur**, et non le contrôleur. `{ |c, e| ... }` fonctionne comme avant. Une méthode nommée par `with:` qui a un paramètre reçoit l’erreur aussi.
@@ -670,6 +670,38 @@ Attributs et concerns&nbsp;:
 - **Ce que le bloc `included` d’un concern dit des attributs atteint le modèle**&nbsp;: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, les pièces jointes, `has_rich_text`, `accepts_nested_attributes_for` et `self.locking_column =`. gen les ignorait sans rien dire&nbsp;: cherchez donc les lignes de ce genre qui ne faisaient rien.
 - **Une méthode de classe du modèle l’emporte sur celle d’un concern qui a le même nom**, comme en Ruby. Celle du concern la remplaçait.
 - `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
+
+### Depuis 0.6.1&nbsp;: exceptions, objets formulaire et migrations
+
+`ActiveRecord::RecordNotFound` et les autres noms que Rails donne aux [exceptions](models.md#exceptions), les [objets formulaire](models.md#form-objects) avec `include ActiveModel::Model` et [les migrations de Rails](models.md#rails-migrations) fonctionnent maintenant. Les noms propres à CyberTrain et `Cybertrain::Migration::Base` restent, et rien n’est à réécrire. Cherchez ce qui suit&nbsp;:
+
+Exceptions&nbsp;:
+
+<!-- list: points -->
+- **gen refuse votre propre définition d’un nom que CyberTrain a maintenant**, comme `RecordNotFound = Cybertrain::RecordNotFound` dans un `module ActiveRecord`, dans `app/`, `config/`, `lib/` ou `test/`. Supprimez-la.
+- **gen refuse le nom, dans Rails, d’une exception que rien ne lève ici**, comme `ActiveRecord::QueryCanceled`, dans `app/`, `config/`, `lib/tasks/` et `db/migrate/`. Le message dit quoi rattraper. Avant, seul Spinel affichait un avertissement.
+- **Certaines erreurs de la base de données ont leur propre classe**&nbsp;: `NotNullViolation`, `CheckViolation`, `ValueTooLong`, `ValueOutOfRange`, `StatementTimeout` ("database is locked") et `NotConnected`, toutes sous `Cybertrain::DB::`. Elles restent des `Cybertrain::DB::Error`, donc `rescue`, `rescue_from` et `retry_on` les prennent&nbsp;; `rescue_from(Cybertrain::DB::Error, exact: true)` ne les prend pas. Les nouveaux noms apparaissent dans les logs, dans les jobs échoués et dans les rapports d’erreurs&nbsp;: modifiez une alerte ou une recherche qui porte sur `Cybertrain::DB::Error:`.
+- **`Cybertrain::DB::ConnectionLost` couvre aussi un login refusé, une base inconnue, une URL fausse et un fichier SQLite impossible à ouvrir**&nbsp;: un `retry_on` sur cette classe retente donc aussi ces cas.
+- **`MissingAttributeError` et `UnknownAttributeError` sont des `NoMethodError`**, comme dans Rails. Un `rescue NoMethodError` placé au-dessus du leur les prend maintenant&nbsp;: écrivez d’abord le leur.
+- **Enregistrer un enregistrement dont le parent ne l’est pas**, avec `autosave: false` et une clé qui n’accepte pas NULL, lève `Cybertrain::DB::NotNullViolation` (une 500), et non plus `RecordNotSaved`.
+- `find` avec un texte qui n’est pas un nombre&nbsp;: l’`id` de la `RecordNotFound` est nil, et non 0.
+- `Cybertrain::UnknownAttributeError.new` prend l’enregistrement et l’attribut, et `DeleteRestrictionError.new` le nom de l’association.
+- `errors.add(:title, message: "...")` et `errors.add(:title, :blank, message: "...")` utilisent le message. Le premier affichait le Hash, le second l’ignorait. Un message avec `%{value}` pour un nom qui n’est pas une méthode lève `NoMethodError`.
+- NaN et Infinity donnés à un attribut entier deviennent nil.
+
+Objets formulaire&nbsp;:
+
+<!-- list: points -->
+- **Une classe de `app/forms` ou `app/models` avec `include ActiveModel::Model` est maintenant un objet formulaire**, et dès que `app/forms` en contient un, tous les fichiers de ce dossier sont chargés et compilés. Un fichier que Spinel ne peut pas compiler y arrête la compilation de l’application.
+- gen refuse une telle classe dans un autre dossier que l’application charge, et avertit pour celle d’un fichier que rien ne charge. Déplacez-la dans `app/forms`.
+- Une application qui définit elle-même `ActiveModel::Model` garde sa définition&nbsp;: gen n’y crée aucun objet formulaire.
+
+Migrations&nbsp;:
+
+<!-- list: points -->
+- Les migrations sont ordonnées par le nombre de leur version, comme dans Rails&nbsp;: `4` vient avant `20240101000000`. Elles étaient ordonnées comme du texte.
+- Sur SQLite, `Cybertrain::Migration::Base` refuse `remove_foreign_key` quand deux clés d’une même colonne mènent à la même table. Écrivez cette étape dans une `ActiveRecord::Migration[8.0]`.
+- Un fichier contenant une migration de Rails dont le nom ne commence pas par un nombre ne s’exécute pas. gen le signale par un avertissement.
 
 ### Depuis 0.6.1&nbsp;: vues
 

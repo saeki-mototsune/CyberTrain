@@ -275,7 +275,7 @@ test "on: refuses anything but :create, :update and :destroy" do
   assert_raises(ArgumentError) { CommitNote.after_commit(on: :save) { |_n| nil } }
   assert_raises(ArgumentError) { CommitNote.after_rollback(on: [:create, :touch]) { |_n| nil } }
   # A refused line declares nothing: the before_save alone is left.
-  assert_equal 1, Cybertrain::Model::CALLBACK_LINES["CommitNote"].size
+  assert_equal 1, Cybertrain::Validated::CALLBACK_LINES["CommitNote"].size
 end
 
 test "a record created and destroyed in a rolled-back transaction is new again" do

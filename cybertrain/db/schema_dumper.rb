@@ -25,9 +25,12 @@ module Cybertrain
     # Rails created dumps the same way. Unknown names (a table created by
     # hand) fall back to SQLite's own affinity rules.
     module SchemaDumper
-      def self.dump(connection)
+      # The live schema, or one table of it alone: `only`, and nothing when the
+      # database has no table of the name.
+      def self.dump(connection, only = "")
         definition = Cybertrain::Schema::Definition.new(max_version(connection))
-        names = table_names(connection)
+        names = only == "" ? table_names(connection) : Array.new(0) { "" }
+        names << only if only != "" && Dialect.table_exists?(connection, only)
         names.each do |name|
           with_id = id_primary_key?(connection, name)
           definition.create_table(name, id: with_id) { |t| add_columns(t, connection, name, with_id) }
@@ -35,6 +38,7 @@ module Cybertrain
         names.each do |name|
           add_indexes(definition, connection, name)
           add_foreign_keys(definition, connection, name)
+          Cybertrain::Schema.schema_extras.add_live_checks(definition, connection, name)
         end
         definition
       end
@@ -71,7 +75,8 @@ module Cybertrain
       # does not exist yet (a database no Migrator has ever touched).
       def self.max_version(connection)
         return "0" unless Dialect.table_exists?(connection, "schema_migrations")
-        rows = connection.execute("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1")
+        rows = connection.execute("SELECT version FROM schema_migrations " \
+                                  "ORDER BY LENGTH(version) DESC, version DESC LIMIT 1")
         rows.empty? ? "0" : rows[0]["version"].to_s
       end
 
@@ -129,6 +134,8 @@ module Cybertrain
           when :binary then t.binary(name, null: null, default: default)
           else t.text(name, null: null, default: default)
           end
+          # A type of no characters (`d ""`) is one: the column keeps an integer.
+          t.declare_last(declared == "" ? "\"\"" : declared)
         end
         nil
       end
@@ -222,7 +229,7 @@ module Cybertrain
         when "DECIMAL", "NUMERIC" then :decimal
         when Cybertrain::DecimalUnits::SQL_TYPE then :exact_decimal
         when "JSON" then :json
-        when "BOOLEAN" then :boolean
+        when "BOOLEAN", "BOOL" then :boolean
         when "DATETIME", "TIMESTAMP" then :datetime
         when "DATE" then :date
         when "BLOB" then :binary

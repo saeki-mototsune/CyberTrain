@@ -104,7 +104,7 @@ end
 test "a job thread's claim survives a StandardError through its Exception arm" do
   # Not connected yet: the claim raises DB::Error.
   assert_equal false, Job::Worker.claim_safely(1000, 7, 0)
-  puts LOG.string.include?("Job thread 7: Cybertrain::DB::Error: not connected")
+  puts LOG.string.include?("Job thread 7: Cybertrain::DB::NotConnected: not connected")
 end
 
 test "a JSON error raised by a job handler is the attempt's error" do

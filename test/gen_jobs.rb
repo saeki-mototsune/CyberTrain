@@ -542,7 +542,7 @@ test "FRAMEWORK_ERRORS names every exception class under cybertrain/ and two of 
       grew = true
     end
   end
-  assert_includes found, ["Cybertrain::RecordNotFound", "model"]
+  assert_includes found, ["Cybertrain::RecordNotFound", "model/record_errors"]
   # The package cybertrain-mailbox's, which gen cannot read: these two alone.
   packaged = [["Cybertrain::InboundMail::TooLarge", "inbound_mail"], ["Cybertrain::Mailbox::RoutingError", "mailbox"]]
   packaged.each do |pair|

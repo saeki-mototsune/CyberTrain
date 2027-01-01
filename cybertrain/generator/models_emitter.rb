@@ -117,6 +117,7 @@ module Cybertrain
         src << rules
         src << RuleEmitter.methods(validated.rule_calls)
         src << ValidatedRead.methods(validated.validated_reads, validated, validated.callback_source.source_methods)
+        src << validated.shown_source
         src << emit_unique_in_scopes(model, table, encrypted, validated.rule_calls, plans)
         src << emit_secure_tokens(validated.secure_tokens)
         src << SecurePasswordEmitter.methods(model, validated.secure_passwords, validated.secure_defined,
@@ -324,6 +325,7 @@ module Cybertrain
                                        Array.new(0) { "" }, true)
         src << RuleEmitter.methods(sub.sti_rule_calls)
         src << ValidatedRead.methods(sub.sti_validated_reads, validated, sub.sti_callbacks.source_methods)
+        src << sub.sti_shown
         keys = emit_custom_validation_keys(sub.sti_validations)
         src << "\n#{keys}" unless keys == ""
         src << ModelCallbackEmitter.methods(table, sub.sti_callbacks, sub.sti_callbacks_above)

@@ -87,14 +87,14 @@ end
 test "add_reference and remove_reference with polymorphic: true record the columns and the index" do
   m = AddNotable.new
   m.up
-  ops = m.operations
+  ops = m.operations__migration
   assert_equal [:add_column, :add_column, :add_index], ops.map { |op| op.kind }
   assert_equal ["notable_type", "notable_id", "index_notes_on_notable"], ops.map { |op| op.name }
   assert_equal [:string, :integer], [ops[0].type, ops[1].type]
   assert_equal ["notable_type", "notable_id"], ops[2].columns
-  m.operations.clear
+  m.operations__migration.clear
   m.down
-  ops = m.operations
+  ops = m.operations__migration
   assert_equal [:remove_index, :remove_column, :remove_column], ops.map { |op| op.kind }
   assert_equal ["notable_type", "notable_id"], ops[0].columns
 end

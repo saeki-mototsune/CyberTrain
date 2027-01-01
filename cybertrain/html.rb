@@ -5,11 +5,15 @@ require "cybertrain/generator/inflector"
 require "cybertrain/key"
 
 module Cybertrain
+  # Named here for the class below (cybertrain/validated.rb has the rest).
+  class Validated
+  end
+
   # What {Html.out} and a template (Interpreter#to_output) ask of a record:
   # whether its own HTML is its output, as a RichText's is, and that HTML.
   # Declared here and not in cybertrain/model.rb, so that Html.out may name
   # the class in a program that loads no model.
-  class Model
+  class Model < Validated
     # @api private
     def html_output__view? = false
     # @api private

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、render と redirect_to、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
+source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
 ---
 # リクエスト
 
@@ -393,7 +393,7 @@ end
 - ブロックとラムダは、コントローラー自身として動きます。gen がそれをプライベートメソッドにするからです。そのため、宣言するクラスメソッドの引数のような、まわりのコードのローカル変数は読めません。読んでいるものは gen が行番号を示して拒否します。引数には名前が要ります（`it` や `_1` は使えません）。
 - gen は名前をテキストから読むので、Symbol を並べて書きます。`before_action(*NAMES)` と `before_action(&:check)` は拒否します。
 - どの `rescue_from` も受けないエラーには、Rails と同じステータスを返します。`Cybertrain::RecordNotFound` と `ActionController::RoutingError` は 404（`public/404.html`）、`ActionController::UnknownFormat` は 406、`Cybertrain::StaleObjectError` は 409、`Cybertrain::RecordInvalid` は 422、決まったステータスのないものは 500 です。違うのは CSRF トークンの失敗だけで、Rails の 422 に対して 403 を返します。ハンドラー自身が発生させたエラーも同じです。
-- `rescue_from` には、クラスの名前を String で書くこともできます。その名前のクラスが見つからないと、その行は何も受けないので、gen が警告します。`"ActiveRecord::RecordNotFound"` もその一つで、ここでは `Cybertrain::RecordNotFound` です。
+- `rescue_from` には、`ActiveRecord::RecordNotFound` のような Rails の[例外](models.md#exceptions)の名前も、String で書いたクラスの名前も使えます。String の名前のクラスが見つからないと、その行は何も受けないので、gen が警告します。
 - コントローラーの `logger` は `Cybertrain.logger` です。
 
 ## コンサーンと `helper_method`

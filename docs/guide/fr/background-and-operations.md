@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: eacc5c886decea014de20bc51545f821ee89553a7f4dd6894f258b8bb3063d79
+source_sha256: 1c3e35d8029872b066761a3c28ae45d196aa408495d272d596db3559826dc9ac
 ---
 # Tâches de fond et exploitation
 
@@ -104,7 +104,9 @@ de classe et un test pour elle.
   une classe que le programme définit avant le job&nbsp;: une classe du cœur
   de Ruby (`ArgumentError`, `KeyError`, ...), toute classe d’exception du
   framework, quel que soit son nom (`Cybertrain::RecordNotFound`,
-  `Cybertrain::RecordInvalid`, `Cybertrain::DB::Error`, ...&nbsp;; la liste
+  `Cybertrain::RecordInvalid`, `Cybertrain::DB::Error`, ..., ou la même par
+  [son nom dans Rails](models.md#exceptions),
+  `ActiveRecord::RecordNotFound`&nbsp;; la liste
   est `Gen::JobScan::FRAMEWORK_ERRORS`, et le générateur ajoute le require
   dont a besoin une classe hors du cœur), ou une classe de l’application
   définie dans `app/models/`, dans `app/jobs/application_job.rb`,

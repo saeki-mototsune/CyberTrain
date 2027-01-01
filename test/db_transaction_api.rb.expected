@@ -16,5 +16,6 @@ ok   Rollback rolls the outermost transaction back quietly and answers nil
 ok   Rollback in a nested call without requires_new rolls nothing back, as in Rails
 ok   requires_new: true makes a savepoint: an exception rolls back to it, the outer part commits
 ok   the number of a savepoint is the thread's own
+ok   isolation: is refused on SQLite and inside a transaction, and nothing is written
 ok   requires_new: true outermost is a plain transaction
-19 tests, 66 assertions, 0 failures
+20 tests, 72 assertions, 0 failures

@@ -83,14 +83,14 @@ end
 test "encrypt_column records an operation that change reverses with decrypt_column" do
   migration = EncryptApiKeySecrets.new
   migration.up
-  op = migration.operations[0]
+  op = migration.operations__migration[0]
   assert_equal :encrypt_column, op.kind
   assert_equal "api_keys", op.table_text
   assert_equal "secret", op.name
   migration.down
-  assert_equal :decrypt_column, migration.operations[0].kind
-  assert_equal "api_keys", migration.operations[0].table_text
-  assert_equal "secret", migration.operations[0].name
+  assert_equal :decrypt_column, migration.operations__migration[0].kind
+  assert_equal "api_keys", migration.operations__migration[0].table_text
+  assert_equal "secret", migration.operations__migration[0].name
 end
 
 test "migrating encrypts the plain values; NULL and empty values stay as they are" do

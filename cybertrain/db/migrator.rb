@@ -26,6 +26,15 @@ module Cybertrain
         # Whether the statement at @statement_at is a script of several
         # statements (an `execute` without binds), which may stop part way.
         @statement_script = false
+        # Whether the version runs without a transaction where it could have
+        # one (Migration::Base#ddl_transaction__migration?).
+        @alone = false
+        # What the steps of such a version are called, and why those before a
+        # failure stay (run_steps).
+        @step_word = "statement"
+        @step_reason = "MySQL DDL commits implicitly"
+        # The step's kind and table, where the count is of steps.
+        @step_named = ""
         # Only when missing: on MySQL a CREATE TABLE, even IF NOT EXISTS on
         # a table that is there, commits an open transaction and needs the
         # CREATE privilege, which `db status` or `db rollback` should not.
@@ -45,7 +54,7 @@ module Cybertrain
 
       def applied_versions
         rows = @connection.execute("SELECT version FROM schema_migrations ORDER BY version")
-        rows.map { |r| r["version"].to_s }
+        rows.map { |r| r["version"].to_s }.sort_by { |version| Cybertrain::Migration.sort_key(version) }
       end
 
       # The subset of `migrations` not yet in `applied_versions`, in the
@@ -67,13 +76,21 @@ module Cybertrain
       # statement: run_version_in_steps). Returns the number of migrations
       # applied.
       def migrate(migrations)
+        run_pending(migrations)
+      ensure
+        Cybertrain::Schema.schema_extras.print_notes
+      end
+
+      # migrate's work.
+      def run_pending(migrations)
         count = 0
         pending(migrations).each do |entry|
           version = entry[0]
           migration = entry[1]
           puts "== #{version} #{migration.class.name}: migrating" unless @quiet
-          record(migration, true)
-          ops = migration.operations
+          record_version(version, migration, true)
+          ops = migration.operations__migration
+          @alone = !migration.ddl_transaction__migration?
           apply_version(version, ops, Cybertrain::Migration::Operation.empty_list, "INSERT INTO schema_migrations (version) VALUES (?)")
           count += 1
         end
@@ -116,13 +133,17 @@ module Cybertrain
           version = entry[0]
           migration = entry[1]
           puts "== #{version} #{migration.class.name}: reverting" unless @quiet
+          record_version(version, migration, false)
+          ops = migration.operations__migration.dup
+          @alone = !migration.ddl_transaction__migration?
+          forward = Cybertrain::Migration::Operation.empty_list
           # The forward operations name the indexes the inverse drops
           # (Base#inverse turns add_index into a remove_index that keeps only
-          # the columns), so they are recorded first and consulted below.
-          record(migration, true)
-          forward = migration.operations.dup
-          record(migration, false)
-          ops = migration.operations
+          # the columns), so they are recorded as well, for such an index.
+          if unnamed_index?(ops)
+            record_version(version, migration, true)
+            forward = migration.operations__migration.dup
+          end
           apply_version(version, ops, forward, "DELETE FROM schema_migrations WHERE version = ?")
           count += 1
         end
@@ -141,7 +162,8 @@ module Cybertrain
         k = 0
         migrations.each do |entry|
           version = entry[0]
-          while k < orphans.size && orphans[k] < version
+          key = Cybertrain::Migration.sort_key(version)
+          while k < orphans.size && Cybertrain::Migration.sort_key(orphans[k]) < key
             result << ["up", orphans[k], "applied (no file)"]
             k += 1
           end
@@ -154,6 +176,29 @@ module Cybertrain
           k += 1
         end
         result
+      end
+
+      # One step of a version without a transaction (Schema::Extras'
+      # run_steps_alone), counted in @statement_at.
+      def run_step_alone(op, at, forward)
+        @statement_at = at
+        @statement_script = false
+        # Some follow from another (a renamed index), so the number alone does
+        # not say which it is.
+        @step_named = " (#{op.kind} on #{op.table_text})"
+        if op.kind == :execute || op.kind == :reversible_up
+          @statement_script = script_of_several?(op)
+          run_data_statement(op)
+          return nil
+        end
+        ops = Cybertrain::Migration::Operation.empty_list
+        ops << op
+        rebuilt = rebuilt_tables(ops)
+        @connection.transaction do
+          run_operations(ops, forward)
+          check_foreign_keys(rebuilt) if rebuilt != ""
+        end
+        nil
       end
 
       private
@@ -216,9 +261,10 @@ module Cybertrain
       # never inside a nested block (spikes/NOTES.md rule 45). Where DDL
       # does not roll back (DB::Dialect.transactional_ddl? false: MySQL,
       # whose every DDL statement commits), there is no transaction to run
-      # it in: run_version_in_steps.
+      # it in, and a migration may do without (disable_ddl_transaction!):
+      # run_version_in_steps.
       def run_version(version, ops, forward, sql, rebuilt)
-        unless Dialect.transactional_ddl?
+        if @alone || !Dialect.transactional_ddl?
           run_version_in_steps(version, ops, forward, sql, rebuilt)
           return nil
         end
@@ -240,11 +286,18 @@ module Cybertrain
       # fails); the version is not recorded. Every statement is
       # counted before the first runs, so an operation the DDL refuses (a
       # partial index) raises before anything is applied.
+      #
+      # Where the database can roll back DDL (SQLite), for a migration that
+      # wants no transaction, each operation has one of its own instead
+      # (run_step_alone), and the error counts those ("step").
       def run_version_in_steps(version, ops, forward, sql, rebuilt)
-        @statement_total = statement_count(ops)
+        own_transactions = Dialect.transactional_ddl?
+        @step_word = own_transactions ? "step" : "statement"
+        @step_reason = own_transactions ? "disable_ddl_transaction!" : "MySQL DDL commits implicitly"
+        @statement_total = own_transactions ? ops.size : statement_count(ops)
         @statement_at = 0
         run_steps(version, ops, forward)
-        check_foreign_keys(rebuilt) if rebuilt != ""
+        check_foreign_keys(rebuilt) if rebuilt != "" && !own_transactions
         @connection.execute(sql, [version])
         nil
       end
@@ -253,7 +306,11 @@ module Cybertrain
       # run_version_in_steps says. A non-yielding method holding the rescue
       # (spikes/NOTES.md rules 32/45).
       def run_steps(version, ops, forward)
-        run_operations_in_steps(ops, forward)
+        if Dialect.transactional_ddl?
+          Cybertrain::Schema.schema_extras.run_steps_alone(self, ops, forward)
+        else
+          run_operations_in_steps(ops, forward)
+        end
         nil
       rescue StandardError => e
         at = @statement_at
@@ -262,16 +319,17 @@ module Cybertrain
         applied = if at <= 1
                     "nothing was applied"
                   else
-                    "statements 1..#{at - 1} were applied and cannot be rolled back (MySQL DDL commits implicitly)"
+                    "#{@step_word}s 1..#{at - 1} were applied and cannot be rolled back (#{@step_reason})"
                   end
         if @statement_script
           applied = if at <= 1
-                      "statement 1 is a script of several statements, which may be partly applied"
+                      "#{@step_word} 1 is a script of several statements, which may be partly applied"
                     else
-                      "#{applied}; statement #{at} is a script of several statements, which may be partly applied"
+                      "#{applied}; #{@step_word} #{at} is a script of several statements, which may be partly applied"
                     end
         end
-        message = "migration #{version} failed at statement #{at} of #{total}; #{applied}: #{e.message}"
+        message = "migration #{version} failed at #{@step_word} #{at} of #{total}#{@step_named}; #{applied}: " \
+                  "#{e.message}"
         raise Error, message
       end
 
@@ -294,7 +352,7 @@ module Cybertrain
             count += 1
           elsif op.kind == :reversible_down
             nil
-          elsif op.rebuilds?
+          elsif rebuilds_table?(op)
             count += backfills?(op) ? 2 : 1
           elsif op.kind == :remove_index
             count += 1
@@ -329,7 +387,7 @@ module Cybertrain
             run_column_encryption(op)
           elsif op.kind == :reversible_down
             nil
-          elsif op.rebuilds?
+          elsif rebuilds_table?(op)
             if backfills?(op)
               @statement_at += 1
               @connection.execute(op.exec_sql, op.exec_binds)
@@ -346,9 +404,10 @@ module Cybertrain
             # MySQL: a NOT NULL column without a default on a table with
             # rows is refused here, before its first statement, as SQLite
             # refuses it (DB::Dialect.migrator_check_operation).
+            @statement_at += 1
             Dialect.migrator_check_operation(@connection, op)
-            Dialect.ddl_statements(op).each do |stmt|
-              @statement_at += 1
+            Dialect.ddl_statements(op).each_with_index do |stmt, i|
+              @statement_at += 1 if i > 0
               @connection.exec_script(stmt)
             end
           end
@@ -359,10 +418,12 @@ module Cybertrain
       # "posts, comments": the tables `ops` rebuild, each once, "" for none.
       def rebuilt_tables(ops)
         names = Array.new(0) { "" }
-        ops.each do |op|
-          next unless op.rebuilds?
-          name = op.table_text
-          names << name unless names.include?(name)
+        i = 0
+        while i < ops.size
+          op = ops[i]
+          folded = i > 0 && Dialect.migrator_folds_reference?(ops[i - 1], op)
+          names << op.table_text if rebuilds_table?(op) && !folded && !names.include?(op.table_text)
+          i += 1
         end
         names.join(", ")
       end
@@ -379,28 +440,54 @@ module Cybertrain
       # SQLite the table rebuilt by its procedure, with its triggers and
       # its sqlite_sequence value as they were).
       def run_rebuild(op)
-        definition = Cybertrain::DB::SchemaDumper.dump(@connection)
-        Dialect.migrator_rebuild(@connection, op, definition)
+        definition = Cybertrain::DB::SchemaDumper.dump(@connection, op.table_text)
+        if Cybertrain::Schema.schema_extras.extra_rebuild?(op)
+          Cybertrain::Schema.schema_extras.rebuild_with_extra(@connection, op, definition)
+        else
+          Dialect.migrator_rebuild(@connection, op, definition)
+        end
+        nil
       end
+
+      # Whether run_rebuild runs `op`, which reads the live schema.
+      def rebuilds_table?(op) = op.rebuilds? || Cybertrain::Schema.schema_extras.extra_rebuild?(op)
 
       # Base#up/#down start from an empty operation list, but a migration
       # that overrides up/down itself only appends to it, so running the same
       # instance twice (migrate, rollback, migrate) would replay stale
       # operations. Clearing the list first makes every run record afresh.
       def record(migration, forward)
-        migration.operations.clear
+        migration.operations__migration.clear
         if forward
-          migration.up
+          migration.forward__migration
         else
-          migration.down
+          migration.backward__migration
         end
         nil
       end
 
+      # record for the run itself: the migration may ask the database, and an
+      # error says which version it is and that nothing of it ran. A
+      # non-yielding method holding the rescue (spikes/NOTES.md rules 32/45).
+      def record_version(version, migration, forward)
+        migration.attach__migration(version, @connection, @quiet)
+        record(migration, forward)
+        nil
+      rescue Cybertrain::Migration::IrreversibleMigration => e
+        message = "version #{version} is irreversible: #{e.message}; nothing of it was reverted"
+        raise Cybertrain::Migration::IrreversibleMigration, message
+      rescue StandardError => e
+        message = "migration #{version} stopped before its first step, so this run applied nothing of it: #{e.message}"
+        raise Error, message
+      end
+
       # Records `down` once, only to learn whether it can be recorded at all,
-      # and names the version in the error when it cannot. A non-yielding
-      # method holding the rescue (spikes/NOTES.md rules 32/45).
+      # and names the version in the error when it cannot. Without the
+      # database (attach), whose schema may not yet be the one this version is
+      # rolled back in. A non-yielding method holding the rescue
+      # (spikes/NOTES.md rules 32/45).
       def check_reversible(version, migration)
+        migration.attach__migration(version, nil, true)
         record(migration, false)
         nil
       rescue Cybertrain::Migration::IrreversibleMigration => e
@@ -408,6 +495,9 @@ module Cybertrain
         # before the exception holds it (spikes/NOTES.md rule 58).
         message = "version #{version} is irreversible: #{e.message}"
         raise Cybertrain::Migration::IrreversibleMigration, message
+      rescue Cybertrain::Migration::SchemaUnknown
+        # What it asks the database can only be told when its turn comes.
+        nil
       end
 
       # Runs `ops` in order. An :execute (Base#execute) runs its statement on
@@ -438,7 +528,7 @@ module Cybertrain
               run_column_encryption(op)
             elsif op.kind == :reversible_down
               nil
-            elsif op.rebuilds?
+            elsif rebuilds_table?(op)
               run_rebuild(op)
             elsif op.kind == :remove_index
               @connection.exec_script(Dialect.migrator_drop_index_sql(op.table_text, index_to_remove(op, forward)))
@@ -524,7 +614,20 @@ module Cybertrain
         nil
       end
 
+      # Whether `ops` drop an index they do not name.
+      def unnamed_index?(ops)
+        i = 0
+        while i < ops.size
+          return true if ops[i].kind == :remove_index && ops[i].name == ""
+
+          i += 1
+        end
+        false
+      end
+
       def index_to_remove(op, forward)
+        return op.name if op.name != ""
+
         table = op.table_text
         forward.each do |f|
           next unless f.kind == :add_index && f.name != ""

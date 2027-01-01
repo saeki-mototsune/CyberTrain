@@ -5,7 +5,8 @@ require "cybertrain/generator/inflector"
 module Cybertrain
   module CLI
     module Port
-      # The classes and modules under app/models, each with what it is:
+      # The classes and modules under app/models (FormObjectScan reads those of
+      # app/forms too), each with what it is:
       #
       #   :base     ApplicationRecord, an abstract class
       #   :model    a class with a table
@@ -28,10 +29,11 @@ module Cybertrain
 
         attr_reader :entries
 
-        def initialize(source)
+        # +files+: the patterns of the files that are read.
+        def initialize(source, files = FILES)
           @source = source
           @around = {}.compare_by_identity
-          @entries = source.files(*FILES).flat_map { |path| source.guard(path) { entries_in(path) } || [] }
+          @entries = source.files(*files).flat_map { |path| source.guard(path) { entries_in(path) } || [] }
           @by_name = @entries.group_by(&:name)
           @entries.each { |entry| entry.kind = source.guard(entry.path) { kind(entry) } || :plain }
           included = models.flat_map { |entry| concerns_of(entry) }

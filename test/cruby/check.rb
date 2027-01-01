@@ -299,6 +299,39 @@ test "an environment gen refuses: at its file, once" do
   end
 end
 
+test "an exception of Rails that CyberTrain has not: at its line, once; the names it has are fine everywhere" do
+  service = <<~RUBY
+    class Importer
+      def self.run(flag)
+        ActiveRecord::Base.transaction do
+          raise ActiveRecord::Rollback unless ActiveModel::Type::Boolean.new.cast(flag)
+          Article.create!(title: "")
+        end
+      rescue ActiveRecord::RecordInvalid => e
+        e.record.errors.full_messages
+      rescue ActiveRecord::RecordNotUnique, ActiveRecord::Deadlocked, ActiveRecord::ConnectionNotEstablished
+        []
+      end
+    end
+  RUBY
+  dir = copy("blog")
+  File.write(File.join(dir, "app/models/importer.rb"), service)
+  assert_equal [0, []], json(dir).then { |status, report| [status, report["findings"]] }
+  File.write(File.join(dir, "app/models/importer.rb"), service.sub("Deadlocked", "QueryCanceled"))
+  message = "CyberTrain has no ActiveRecord::QueryCanceled: a statement that ran out of its time or was " \
+            "stopped raises ActiveRecord::StatementTimeout"
+  [[], ["--freshness"]].map { |args| Thread.new { json(dir, *args) } }.map(&:value).each do |status, report|
+    assert_equal [1, [["gen-refused", "app/models/importer.rb", 9, message]]],
+                 [status, report["findings"].map { |f| f.values_at("rule", "file", "line", "message") }]
+  end
+  File.write(File.join(dir, "app/models/importer.rb"), "module ActiveRecord\n  class RecordNotFound < StandardError\n  end\nend\n")
+  status, report = json(dir)
+  assert_equal [1, ["gen-refused", "app/models/importer.rb", 2,
+                    "ActiveRecord::RecordNotFound: remove this definition, or leave out the superclass: " \
+                    "CyberTrain has the name"]],
+               [status, report["findings"].first.values_at("rule", "file", "line", "message")]
+end
+
 test "environment files that would never run: once, with the line to add" do
   dir = copy("blog")
   edit(dir, "config/app.rb") { |text| text.sub(/^require_relative "\.\.\/gen\/environments"\n/, "") }

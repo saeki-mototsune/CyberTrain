@@ -367,6 +367,7 @@ class VrItem < ApplicationRecord
     when :age then self.age = value
     when :mail then self.mail = value
     when :low then self.low = value
+    when :mark then self.mark = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -846,6 +847,24 @@ class VrItem < ApplicationRecord
     else super
     end
   end
+
+  def shown_value__errors(name)
+    case name
+    when :seen then self.seen
+    when :age then self.age
+    when :mail then self.mail
+    when :mail_confirmation then self.mail_confirmation
+    when :low then self.low
+    when :title then self.title
+    when :views then self.views
+    when :note then self.note
+    when :mark then self.mark
+    when :base_hidden then self.base_hidden
+    else super
+    end
+  end
+
+  def all_names__errors? = true
 
   def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
     rel = VrItemRelation.new("vr_items")

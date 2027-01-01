@@ -114,12 +114,12 @@ module Cybertrain
       end
 
       # `class X` reopened around body, inside X's modules.
-      def self.reopened_class(class_name, body)
+      def self.reopened_class(class_name, body, keywords = Array.new(0) { "" })
         last = class_name.split("::").last.to_s
         source = +"class #{last}\n"
         body.each_line { |line| source << (line == "\n" ? line : "  #{line}") }
         source << "end\n"
-        SourceText.wrap_in_scopes(class_name, Array.new(0) { "" }, source)
+        SourceText.wrap_in_scopes(class_name, keywords, source)
       end
 
       # The reopening of every model that includes concerns: a forwarder
@@ -180,7 +180,7 @@ module Cybertrain
           next if body.empty?
 
           out << "\n"
-          out << reopened_class(info.class_name, body)
+          out << reopened_class(info.class_name, body, info.scope_keywords)
         end
         out
       end
@@ -235,7 +235,7 @@ module Cybertrain
       # Whether including the model concern adds callbacks, its own or those
       # of the concerns it includes.
       def self.places_callbacks?(concern, concern_infos)
-        return false unless ControllerScan.app_path(concern.concern_file).start_with?("app/models/")
+        return false unless ConcernScan.of_models?(ControllerScan.app_path(concern.concern_file))
 
         concerns = ConcernScan.expand([concern.concern_name], concern_infos)
         # Its `included` body may include others: read as text.

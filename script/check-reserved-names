@@ -3,7 +3,7 @@
 # have, because the generated reader would shadow a method or ivar of
 # Cybertrain::Model) and SHADOWING_COLUMN_NAMES (Object methods: noted, not
 # refused) against Model growing: every `def name` and every @ivar in
-# cybertrain/model.rb (and model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb, model/secure_password.rb, model/association_writes.rb) that a column could be
+# cybertrain/validated.rb and cybertrain/model.rb (and validated/callbacks.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb, model/secure_password.rb, model/association_writes.rb) that a column could be
 # spelled like must be in one of the lists, or the next method added to Model
 # silently reintroduces the shadowing. That is the hard check (exit 1). Reads the source rather than the
 # class: under CRuby model.rb cannot be loaded without SQLite's FFI, and under
@@ -38,10 +38,10 @@
 require File.expand_path("../cybertrain/ident", __dir__)
 require_relative "spinel_http_path"
 
-# Model is model.rb and the files it requires at its end that reopen it
+# Model is validated.rb, its superclass (with validated/callbacks.rb), model.rb and the files it requires at its end that reopen it
 # (model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb, model/secure_password.rb, model/association_writes.rb); every one of them, or a moved name drops out.
-source = %w[model.rb model/callbacks.rb model/bulk_writes.rb model/sanitize.rb model/secure_password.rb
-            model/association_writes.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
+source = %w[validated.rb validated/callbacks.rb model.rb model/callbacks.rb model/bulk_writes.rb model/sanitize.rb
+            model/secure_password.rb model/association_writes.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
 names = []
 # Instance methods a column reader would redefine: `def save`, `def save!`
 # is not (a column cannot be called save!), nor are `def self.x` or
@@ -328,8 +328,8 @@ NAME_HOMES = {
   "helper_method" => %w[cybertrain/controller.rb cybertrain/active_support.rb],
   # What gen/concerns.rb calls around a model concern's spliced `included`
   # body; both return nil.
-  "model_concern_insert_at" => %w[cybertrain/model.rb],
-  "model_concern_insert_done" => %w[cybertrain/model.rb],
+  "model_concern_insert_at" => %w[cybertrain/validated.rb],
+  "model_concern_insert_done" => %w[cybertrain/validated.rb],
   # Controller#cookies is the CookieJar; Response#cookies the Set-Cookie
   # values sent (Array<String>); Test::Client#cookies the client's jar
   # (Hash). Three return types under one name, kept apart by their
@@ -349,7 +349,7 @@ NAME_HOMES = {
   "permanent" => %w[cybertrain/cookie_jar.rb],
   "html" => %w[cybertrain/format_collector.rb],
   # schema/table.rb's are the `t.json` and `t.text` column types.
-  "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb],
+  "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb],
   "turbo_stream" => %w[cybertrain/format_collector.rb],
   "csv" => %w[cybertrain/format_collector.rb],
   "xml" => %w[cybertrain/format_collector.rb],
@@ -363,7 +363,8 @@ NAME_HOMES = {
   # called on an Element; compiled and run beside FormatCollector#text and
   # TextNode#text in test/system_test_case.rb (2026-12-21, Spinel
   # 2026.12.14.16721), which keeps it compiled.
-  "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/template/ast.rb cybertrain/template/lexer.rb
+  "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb
+               cybertrain/template/ast.rb cybertrain/template/lexer.rb
                cybertrain/test/system.rb
                cybertrain/dev/indicator.rb cybertrain/cli/port/source.rb],
   # cli/attachment.rb's and cli/scaffold.rb's are the --any option
@@ -411,7 +412,7 @@ NAME_HOMES = {
   # reopening of Request beside I18n supplies I18n.default_locale.
   "negotiate_locale" => %w[spinel-http/request.rb],
   "preferred_locale" => %w[cybertrain/i18n.rb],
-  "human_attribute_name" => %w[cybertrain/i18n.rb cybertrain/generator/models_emitter.rb],
+  "human_attribute_name" => %w[cybertrain/i18n.rb cybertrain/form_object.rb cybertrain/generator/models_emitter.rb],
   # gen/locales.rb's Gen::Locales and the checked-in locales/bundled.rb's
   # Cybertrain::BundledLocales, both written by locales_emitter.rb.
   "lookup" => %w[cybertrain/generator/locales_emitter.rb cybertrain/locales/bundled.rb],
@@ -486,7 +487,9 @@ NAME_HOMES = {
   "prepend" => %w[],
   "before" => %w[],
   "after" => %w[],
-  "remove" => %w[],
+  # change_table's `t.remove`, Rails' name for it: nil, and only in a program
+  # with migrations of Rails.
+  "remove" => %w[cybertrain/migration/rails_table.rb],
   # Interpreter#call_helper answers a template value; the feature registry's
   # dispatch to a subsystem's helper is Features.feature_helper_call.
   "call_helper" => %w[cybertrain/template/interpreter.rb],

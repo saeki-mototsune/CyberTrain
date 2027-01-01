@@ -6,6 +6,7 @@ require "cybertrain/cli/port/scan/association_forms"
 require "cybertrain/cli/port/scan/association_inverses"
 require "cybertrain/cli/port/scan/database"
 require "cybertrain/cli/port/scan/declaration_forms"
+require "cybertrain/cli/port/scan/form_objects"
 require "cybertrain/cli/port/scan/model_index"
 require "cybertrain/cli/port/scan/queries"
 require "cybertrain/cli/port/scan/schema_reader"
@@ -64,8 +65,6 @@ module Cybertrain
                         cattr_writer thread_mattr_accessor eval refine using binding deprecate_constant ruby2_keywords
                         sleep format sprintf rand Integer Float String Array].freeze
         KNOWN = (MACROS.keys + CALLBACKS + MISSING_CALLBACKS + TAKEN + PLAIN_RUBY + ModelIndex::ASSOCIATIONS).freeze
-        ACTIVE_MODEL_MACROS = (%w[validates validate attribute normalizes] + CALLBACKS +
-                               DeclarationForms::VALIDATES_OF).freeze
 
         # Declarations that belong to a table's class, not to an STI subclass.
         BASE_ONLY = (ModelIndex::ASSOCIATIONS + ATTACHMENTS +
@@ -76,7 +75,7 @@ module Cybertrain
         # Modules of Ruby's own.
         RUBY_MODULES = %w[Comparable Enumerable Singleton Forwardable ObjectSpace Kernel ERB::Util].freeze
         FOREIGN = {
-          /\AActiveModel::/ => "models.active_model", /\AActionText::/ => "models.embedded_content",
+          /\AActionText::/ => "models.embedded_content",
           /\AActionView::|\AActionController::/ => "models.render",
           /\ARails\.application/ => "models.url_helpers"
         }.freeze
@@ -106,6 +105,7 @@ module Cybertrain
 
         def scan
           @index.entries.each { |entry| @source.guard(entry.path) { entry(entry) } }
+          @findings.concat(FormObjectScan.new(@source).run)
           @findings.concat(@queries.run)
           places = @queries.transaction_places
           @findings.concat(DatabaseScan.new(@source, @index, @schema, places, method(:table)).run)
@@ -156,7 +156,6 @@ module Cybertrain
           when :model then hit("models.namespaced", entry.path, entry.node) if entry.name.include?("::")
           when :sti then hit("models.sti", entry.path, entry.node) if nested?(entry)
           when :current then current_attributes(entry)
-          else plain_class(entry)
           end
         end
 
@@ -171,12 +170,6 @@ module Cybertrain
           statements(entry.node).grep(Prism::DefNode).each do |node|
             hit("models.current_method", entry.path, node) if node.receiver.nil?
           end
-        end
-
-        def plain_class(entry)
-          return unless entry.node.is_a?(Prism::ClassNode)
-
-          entry.calls(*ACTIVE_MODEL_MACROS).each { |call| hit("models.active_model", entry.path, call) }
         end
 
         def settings(entry)
@@ -323,7 +316,9 @@ module Cybertrain
         def included_module(entry, call)
           Ast.positional(call).each do |argument|
             name = argument.slice.delete_prefix("::")
-            next if name.start_with?("ActiveSupport::Concern") || RUBY_MODULES.include?(name) || name == "self"
+            # FormObjectScan reports those of ActiveModel.
+            next if name.start_with?("ActiveSupport::Concern", "ActiveModel::") || RUBY_MODULES.include?(name) ||
+                    name == "self"
 
             if argument.is_a?(Prism::CallNode) && !name.start_with?("Rails.")
               hit("models.module_call", entry.path, argument, call.slice)

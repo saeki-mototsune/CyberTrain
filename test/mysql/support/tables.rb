@@ -31,6 +31,12 @@ module MySQLTestTables
     "genres" => ["castings"]
   }
 
+  # The tables the framework makes by itself. Connecting to a database makes
+  # some of them in a program that loads the queue, a bundle of these
+  # programs too, whichever of them runs.
+  FRAMEWORK = ["cybertrain_jobs", "cybertrain_job_slots", "cybertrain_cache", "cybertrain_leases", "cybertrain_messages",
+               "cybertrain_schedules", "cybertrain_feeds"]
+
   # `own` and every table that references one of them, transitively.
   def self.closure(own)
     names = Array.new(0) { "" }

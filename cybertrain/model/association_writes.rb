@@ -51,10 +51,10 @@ module Cybertrain
         framework_line__callbacks(:update, :after, proc { |record| record.save_children__assoc(assoc) }, true)
       end
       rule = Validator.new(assoc.to_sym, :association)
-      if MODEL_CONCERN_AT.key?(self.name)
+      if Validated::MODEL_CONCERN_AT.key?(self.name)
         add_validators__rule([rule])
       else
-        list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
+        list = (Validated::VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
         list << rule
       end
       nil
@@ -458,11 +458,11 @@ module Cybertrain
       end
       if parent.unsaved__assoc?
         # `autosave: false` leaves it, and a key that takes no NULL has
-        # nothing to hold.
+        # nothing to hold: what the INSERT would raise.
         if link.link_autosave == :none
           return nil if link.link_null
 
-          raise RecordNotSaved, "Failed to save the record: its #{name} is not saved (autosave: false)"
+          raise DB::NotNullViolation, "Failed to save the record: its #{name} is not saved (autosave: false)"
         end
         return parent.wait_for_row__assoc(self, link) if parent.saving__assoc?
 
@@ -485,10 +485,10 @@ module Cybertrain
     # @api private
     def wait_for_row__assoc(record, link)
       if link.link_kind == :parent && !link.link_null
-        raise RecordNotSaved, "Failed to save the record: the save of its #{link.link_name} is running and has not " \
-                              "written the row, and #{link.link_key} takes no NULL; save the #{record.model_name} " \
-                              "first, which saves its #{link.link_name}, or save it in an after_ callback of " \
-                              "#{model_name}"
+        message = "Failed to save the record: the save of its #{link.link_name} is running and has not written the " \
+                  "row, and #{link.link_key} takes no NULL; save the #{record.model_name} first, which saves its " \
+                  "#{link.link_name}, or save it in an after_ callback of #{model_name}"
+        raise DB::NotNullViolation, message
       end
       state_made__assoc.add_due(record, link.link_name)
       nil
@@ -518,7 +518,7 @@ module Cybertrain
     def resave__assoc(record, link)
       return nil if !record.persisted? || !record.has_changes_to_save? || record.saved_nested__nested?
 
-      raise RecordNotSaved, "Failed to save the #{record.model_name} with its #{link.link_key}"
+      raise RecordNotSaved.new("Failed to save the #{record.model_name} with its #{link.link_key}", record)
     end
 
     # A record of an association whose own save is running, and has led here:
@@ -730,7 +730,7 @@ module Cybertrain
       return nil if record.saved_held__assoc?(link.owned_columns)
 
       record.write_attribute(link.link_key.to_sym, before)
-      raise RecordNotSaved, "Failed to save the new associated #{link.link_name}."
+      raise RecordNotSaved.new("Failed to save the new associated #{link.link_name}.", record)
     end
 
     # As Rails, by a save of its own: its rules and callbacks run.
@@ -760,8 +760,9 @@ module Cybertrain
         why = " (#{old.errors.full_messages.join(", ")}: write dependent: :destroy on that has_one, or " \
               "optional: true on the belongs_to it needs)"
       end
-      raise RecordNotSaved, "Failed to remove the existing associated #{link.link_name}. The record failed to save " \
-                            "after its foreign key was set to nil#{why}."
+      message = "Failed to remove the existing associated #{link.link_name}. The record failed to save after its " \
+                "foreign key was set to nil#{why}."
+      raise RecordNotSaved.new(message, old)
     end
 
     # create_profile, create_author: raises why the record was not saved.
@@ -770,14 +771,14 @@ module Cybertrain
       return nil if saved
 
       raise_invalid__cast unless errors.empty?
-      raise RecordNotSaved, "Failed to save the record"
+      raise RecordNotSaved.new("Failed to save the record", self)
     end
 
     # @api private
     def check_saved__assoc!
       return nil if @persisted
 
-      raise RecordNotSaved, "You cannot call create unless the parent is saved"
+      raise RecordNotSaved.new("You cannot call create unless the parent is saved", self)
     end
 
     # The block in a transaction: the open one, or one of its own.
@@ -992,11 +993,12 @@ module Cybertrain
         columns[link.link_type] = nil unless link.link_type == ""
         begin
           count = rows.update_all(columns)
-        rescue Cybertrain::DB::Error => e
+        rescue Cybertrain::DB::NotNullViolation => e
           raise e if link.link_null
 
-          raise Cybertrain::DB::Error, "#{e.message}: no record can leave #{link.link_name} without a " \
-                                       "#{link.link_key}; write dependent: :destroy or :delete_all on that has_many"
+          message = "#{e.message}: no record can leave #{link.link_name} without a #{link.link_key}; write " \
+                    "dependent: :destroy or :delete_all on that has_many"
+          raise Cybertrain::DB::NotNullViolation, message
         end
       end
       count_rows__assoc(link.link_name, -count) unless count == 0

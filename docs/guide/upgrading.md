@@ -553,8 +553,9 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   every action already: delete the second. That is often an
   `allow_unauthenticated_access` in a controller whose parent has it.
 - **An error that no `rescue_from` takes has its own status**:
-  `RecordNotFound` answers 404 with `public/404.html`, `RecordInvalid` 422 and
-  `StaleObjectError` 409, no longer 500, and none is reported as an error. The generated `rescue_from Cybertrain::RecordNotFound`
+  `RecordNotFound` answers 404 with `public/404.html`, `RecordInvalid` and
+  `RecordNotSaved` 422 and `StaleObjectError` 409, no longer 500, and none is
+  reported as an error. The generated `rescue_from Cybertrain::RecordNotFound`
   can stay or go.
 - **The CSRF check is the first callback of the controller.** With
   `skip_forgery_protection` somewhere in the application, a
@@ -1247,6 +1248,68 @@ Attributes and concerns:
   Ruby. The concern's replaced it.
 - `add_model_callback`, `transactional_model?` and `counter_cached?` of
   `Cybertrain::Model` are gone. They were internal.
+
+### From 0.6.1: exceptions, form objects and migrations
+
+`ActiveRecord::RecordNotFound` and Rails' other names of
+[exceptions](models.md#exceptions), [form objects](models.md#form-objects) with
+`include ActiveModel::Model`, and [Rails' migrations](models.md#rails-migrations)
+work now. CyberTrain's own names and `Cybertrain::Migration::Base` stay, and
+nothing has to be rewritten. Look for these:
+
+Exceptions:
+
+<!-- list: points -->
+- **gen refuses a definition of your own of a name CyberTrain has now**, such as
+  `RecordNotFound = Cybertrain::RecordNotFound` in a `module ActiveRecord`, in
+  `app/`, `config/`, `lib/` or `test/`. Remove it.
+- **gen refuses Rails' name of an exception that nothing raises here**, such as
+  `ActiveRecord::QueryCanceled`, in `app/`, `config/`, `lib/tasks/` and
+  `db/migrate/`. The message says what to rescue. Spinel only warned of it before.
+- **Some database errors have a class of their own**: `NotNullViolation`,
+  `CheckViolation`, `ValueTooLong`, `ValueOutOfRange`, `StatementTimeout` ("database
+  is locked") and `NotConnected`, all under `Cybertrain::DB::`. They are still a
+  `Cybertrain::DB::Error`, so `rescue`, `rescue_from` and `retry_on` take them;
+  `rescue_from(Cybertrain::DB::Error, exact: true)` does not. The new names are in
+  the logs, in failed jobs and in error reports: change an alert or a search
+  that looks for `Cybertrain::DB::Error:`.
+- **`Cybertrain::DB::ConnectionLost` also takes a refused login, an unknown
+  database, a wrong URL and a SQLite file that cannot be opened**, so a `retry_on` of it retries those too.
+- **`MissingAttributeError` and `UnknownAttributeError` are `NoMethodError`s**, as
+  in Rails. A `rescue NoMethodError` above theirs takes them now: write theirs
+  first.
+- **Saving a record whose parent is not saved**, with `autosave: false` and a key
+  that takes no NULL, raises `Cybertrain::DB::NotNullViolation` (a 500), no longer
+  `RecordNotSaved`.
+- `find` with text that is no number: `id` of the `RecordNotFound` is nil, not 0.
+- `Cybertrain::UnknownAttributeError.new` takes the record and the attribute, and
+  `DeleteRestrictionError.new` the name of the association.
+- `errors.add(:title, message: "...")` and `errors.add(:title, :blank, message:
+  "...")` use the message. The first showed the Hash, the second ignored it. A
+  message with `%{value}` for a name that is no method raises `NoMethodError`.
+- NaN and Infinity given to an integer attribute are nil.
+
+Form objects:
+
+<!-- list: points -->
+- **A class in `app/forms` or `app/models` with `include ActiveModel::Model` is a
+  form object now**, and once `app/forms` has one, all the files of that folder are
+  loaded and compiled. A file there that Spinel cannot compile stops the build.
+- gen refuses such a class in another folder that the application loads, and
+  warns of one in a file that nothing loads. Move it to `app/forms`.
+- An application that defines `ActiveModel::Model` itself keeps its own: gen
+  makes no form objects there.
+
+Migrations:
+
+<!-- list: points -->
+- Migrations are ordered by the number of their version, as in Rails: `4` comes
+  before `20240101000000`. They were ordered as text.
+- On SQLite `Cybertrain::Migration::Base` refuses `remove_foreign_key` where two keys of one
+  column lead to the same table. Write that step in an
+  `ActiveRecord::Migration[8.0]`.
+- A file with a Rails migration whose name does not begin with a number does not
+  run. gen warns of it.
 
 ### From 0.6.1: views
 

@@ -15,9 +15,10 @@ ok   Ruby that does not parse, in app, lib, config and bin; not a template of a 
 ok   what config/routes.rb and db/schema.rb print goes to stderr
 ok   an exit, an abort or any error there: gen refuses it, at its line
 ok   an environment gen refuses: at its file, once
+ok   an exception of Rails that CyberTrain has not: at its line, once; the names it has are fine everywhere
 ok   environment files that would never run: once, with the line to add
 ok   a link to nowhere: refused as gen does, or no matter to it
 ok   TERM ends it, and the gen it runs
 ok   a failure of its own is 2, never 1
 ok   without the framework's packages, the translations alone are not checked, and nothing fails
-22 tests, 98 assertions, 0 failures
+23 tests, 102 assertions, 0 failures

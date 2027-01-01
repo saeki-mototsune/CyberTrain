@@ -9,6 +9,7 @@ require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/current_scan"
 require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/declaration_lines"
+require "cybertrain/generator/form_scan"
 require "cybertrain/generator/model_lift"
 require "cybertrain/generator/rule_scan"
 require "cybertrain/generator/scope_scan"
@@ -81,7 +82,8 @@ module Cybertrain
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :attribute_lines, :superclass, :class_line, :attachments, :rich_texts,
                   :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns,
-                  :constant_owners, :class_methods, :rule_calls
+                  :constant_owners, :class_methods, :rule_calls, :own_names, :given_plain,
+                  :concern_views, :concern_writers, :concern_methods
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -120,6 +122,9 @@ module Cybertrain
         @rich_texts = AttachmentInfo.none
         @secure_passwords = SecurePasswordInfo.none
         @attr_writers = Array.new(0) { "" }
+        @concern_views = Array.new(0) { "" }
+        @concern_writers = Array.new(0) { "" }
+        @concern_methods = Array.new(0) { "" }
         @lift = ClosureLift.unchanged("")
         @model_base = ""
         @inherited_concerns = Array.new(0) { "" }
@@ -131,7 +136,13 @@ module Cybertrain
         @constant_owners.delete("")
         @class_methods = Array.new(0) { "" }
         @rule_calls = RuleCall.none
+        @own_names = FormNames.new(false)
+        @given_plain = Array.new(0) { "" }
+        @given_open = false
+        @scope_keywords = Array.new(0) { "" }
       end
+
+      attr_reader :scope_keywords
 
       # What a rule calls by its name (RuleScan), once each.
       def add_rule_call(call)
@@ -196,11 +207,44 @@ module Cybertrain
         nil
       end
 
+      # The methods that the lines of the class define (FormScan.names_of).
+      def assign_own_names(names)
+        @own_names = names
+        nil
+      end
+
+      # The methods without a parameter that the class, its concerns and the
+      # abstract classes above it define, public or not; others: the names
+      # that an alias may have been made of.
+      def plain_methods(others)
+        out = @own_names.plain_names(others + @given_plain)
+        @given_plain.each { |n| out << n unless out.include?(n) || @own_names.form_methods.include?(n) }
+        out
+      end
+
+      # Whether some line of those defines methods whose names gen cannot read.
+      def names_open? = @given_open || @own_names.open_names?
+
+      def take_plain(part)
+        @given_open = true if part.names_open?
+        part.plain_methods(Array.new(0) { "" }).each { |n| @given_plain << n unless @given_plain.include?(n) }
+        nil
+      end
+
       # "file:line" of a declaration on that line that names `name`: of this
       # file, or of the concern or the abstract class it came from.
       def place(line, name)
         file = @merged_places["#{line}:#{name}"]
         "#{file.nil? ? @file : file}:#{line}"
+      end
+
+      # What a concern of the file gives it, as view_methods, attr_writers and
+      # all of its methods: concern_views, concern_writers, concern_methods.
+      def note_concern(part)
+        part.view_methods.each { |n| @concern_views << n unless @concern_views.include?(n) }
+        part.attr_writers.each { |n| @concern_writers << n unless @concern_writers.include?(n) }
+        part.callback_source.source_methods.each { |n| @concern_methods << n unless @concern_methods.include?(n) }
+        nil
       end
 
       def note_place(part, line, name)
@@ -244,6 +288,7 @@ module Cybertrain
         part.enums.each { |e| @enums << e if @enums.none? { |own| own.enum_attr == e.enum_attr } }
         part.secure_passwords.each { |sp| add_secure_password(sp) }
         part.attr_writers.each { |w| add_attr_writer(w) }
+        take_plain(part)
         ModelScan.name_scope_constants(self, part.constant_owners)
         part.constant_owners.each { |name, owner| @constant_owners[name] = owner unless @constant_owners.key?(name) }
         part.class_methods.each { |name| @class_methods << name unless @class_methods.include?(name) }
@@ -303,6 +348,14 @@ module Cybertrain
           note_place(part, part.locking_line, part.locking_column)
           assign_locking_column(part.locking_column, part.locking_line)
         end
+        nil
+      end
+
+      # The name with the modules around the class, which a form object's file
+      # may have (FormScan), and the keyword each of them is opened with.
+      def full_class_name(name, keywords)
+        @class_name = name
+        @scope_keywords = keywords
         nil
       end
 
@@ -712,8 +765,8 @@ module Cybertrain
         create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
         find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize
         found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last! locked_cells__sql
-        literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch nth__write nth_row__find
-        ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
+        literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch
+        not_found__find nth__write nth_row__find ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
         skip__batch sole take take! third touch_all unwindow__find update update_columns__sql
         update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
         add_dotted__where grouped_records__sql no_rows__sql? check_json_state
@@ -1125,6 +1178,9 @@ module Cybertrain
         rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
         info.declares_rules! if rules
         rule_calls.each { |c| info.add_rule_call(c) }
+        info.assign_own_names(FormScan.names_of(file, source, class_line, false))
+        parts.each { |x| info.take_plain(x) }
+        parts.each { |x| info.note_concern(x) }
         parts.each { |x| info.take_declarations(x) }
         note_class_names(info, file, source, class_line, within, concerns)
         above.each { |name| info.inherited_concerns << name }
@@ -2685,8 +2741,9 @@ module Cybertrain
       # file, with the concerns of dir/concerns (and the module-only files
       # elsewhere under dir) that they include (`concerns`, as
       # ConcernScan.scan_dir reads them).
-      def self.scan_dir(dir, concerns = ConcernScan.scan_dir(dir))
+      def self.scan_dir(dir, concerns = concerns_for(dir))
         infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) }
+        ModelLift.use_forms(form_paths(dir))
         bases = ModelBases.scan_dir(dir, concerns)
         Dir.glob(dir + "/*.rb").sort.each do |path|
           info = bases.find { |b| b.file == path }
@@ -2708,6 +2765,23 @@ module Cybertrain
           infos[k] = again unless again.nil?
         end
         infos
+      end
+
+      # The concerns of dir, with those of app/forms beside an app/models.
+      def self.concerns_for(dir)
+        return ConcernScan.scan_dir(dir) unless dir.end_with?("/app/models")
+
+        FormScan.concerns(dir.delete_suffix("/app/models"))
+      end
+
+      # The files of the form objects of the application whose app/models is
+      # dir.
+      def self.form_paths(dir)
+        return Array.new(0) { "" } unless dir.end_with?("/app/models")
+
+        FormScan.find(dir.delete_suffix("/app/models")).map { |form| form.form_path }
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # Raises Error for a model with declarations in a directory under dir:

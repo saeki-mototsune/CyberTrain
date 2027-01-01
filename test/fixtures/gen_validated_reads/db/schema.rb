@@ -49,4 +49,15 @@ Cybertrain::Schema.define(version: "20261227120000") do |s|
     t.string "about_type"
     t.integer "about_id"
   end
+  s.create_table "vr_sheets" do |t|
+    t.string "type"
+    t.string "title"
+    t.string "slug"
+    t.integer "views"
+    t.date "on_day"
+    t.datetime "at"
+    t.boolean "ok"
+    t.integer "vr_person_id"
+    t.integer "parent_id"
+  end
 end

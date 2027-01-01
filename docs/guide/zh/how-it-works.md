@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 23c7128f4f7d139b8e16dfc31586dbc3e9d31c92df2c3e3c2b72e0b6994543c9
+source_sha256: b1a53e1e50e621b45d5882ff6953d272f789dbbdde469ac0e912b20a6e65edc0
 ---
 # 工作原理
 
@@ -309,7 +309,10 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | 签名和加密的 cookie 可保存任何 JSON 值及其到期时间 | 它们保存一个 String，到期只由浏览器执行（[Cookie 与会话](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` 是一个 String 数组，按子串不区分大小写地匹配（不支持正则表达式或 lambda）；它作用于请求日志和开发时的错误页面（[过滤的参数](configuration.md#configuration-and-environment-variables)） |
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
-| `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同，使用 `Cybertrain::DB::Rollback`；块会得到连接（[事务](models.md#transactions)） |
+| `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同；块会得到连接（[事务](models.md#transactions)） |
+| `ActiveRecord::RecordNotFound`、`RecordNotUnique` 等异常 | CyberTrain 的类的别名；在这里不会被抛出的 Rails 名称会被拒绝（[异常](models.md#exceptions)） |
+| 在普通类上写 `include ActiveModel::Model` 及同类模块 | 相同，用于 `app/forms` 或 `app/models` 中的类，由 `spin run gen` 读取（[表单对象](models.md#form-objects)） |
+| `class X < ActiveRecord::Migration[8.0]` | 相同，从 4.2 到 8.2；PostgreSQL 的类型、索引和扩展以及应用的模型会被拒绝（[Rails 的迁移](models.md#rails-migrations)） |
 | `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或声明，支持 Rails 的选项和作用域、可经由中间模型写入的 `has_many ... through:`、只读的 `has_one ... through:`、`has_and_belongs_to_many`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)、[不同之处](associations.md#differences-from-rails)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`having` | 相同（[聚合](models.md#aggregates)、[分组](models.md#groups-group-and-having)）；另有写明类型的读取方法 `pluck_int`、`sum_float_by`（[带类型的读取方法](models.md#typed-readers)） |
 | `update_counters`、`increment!`、`upsert` | 前两个相同（[单列写入](models.md#single-column-writes-counters-and-touch)）；relation 另有 `increment(:col, by: n)`，`upsert` 的更新内容用 SQL 书写（[超出 `where` 的查询](models.md#querying-beyond-where)） |

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
+source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
 ---
 # 请求
 
@@ -393,7 +393,7 @@ end
 - 块和 lambda 以控制器自身的身份运行：gen 把它们写成控制器的私有方法。因此它们不能读取周围代码的局部变量，例如声明它们的类方法的参数；gen 会拒绝这样的块并给出行号，并且要求参数有名称（不能用 `it` 或 `_1`）。
 - gen 从文本中读取名称，所以要逐个写出 Symbol：`before_action(*NAMES)` 和 `before_action(&:check)` 会被拒绝。
 - 没有任何 `rescue_from` 接住的错误，其响应与 Rails 相同：`Cybertrain::RecordNotFound` 和 `ActionController::RoutingError` 是 404（`public/404.html`），`ActionController::UnknownFormat` 是 406，`Cybertrain::StaleObjectError` 是 409，`Cybertrain::RecordInvalid` 是 422，没有对应状态的错误是 500。只有 CSRF 令牌失败不同：这里是 403，Rails 是 422。处理方法自己抛出的错误也按同样的方式响应。
-- `rescue_from` 也接受以 String 写出的类名。gen 找不到该名称的类时会给出警告，因为这样的行什么都接不住：`"ActiveRecord::RecordNotFound"` 就是一例，在这里是 `Cybertrain::RecordNotFound`。
+- `rescue_from` 接受 Rails 的[异常](models.md#exceptions)名称，如 `ActiveRecord::RecordNotFound`，也接受以 String 写出的类名。gen 找不到 String 所写的类时会给出警告，因为这样的行什么都接不住。
 - 控制器中的 `logger` 就是 `Cybertrain.logger`。
 
 ## Concern 与 `helper_method`

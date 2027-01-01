@@ -182,6 +182,22 @@ module Cybertrain
       # controller_files: the files a scan already found a controller class
       # in, not read again.
       def self.scan_dir(dir, controller_files = Array.new(0) { "" })
+        resolved(files_in(dir, controller_files))
+      end
+
+      # The same of several folders, whose concerns may include each other.
+      # class_files: files that hold a class, whatever module is around it.
+      def self.scan_dirs(dirs, class_files)
+        infos = ConcernScan.no_concern_infos
+        dirs.each { |dir| files_in(dir, class_files).each { |info| infos << info } }
+        resolved(infos)
+      end
+
+      # Whether the application's file is one of the models' or the form
+      # objects', whose concerns are read alike.
+      def self.of_models?(path) = path.start_with?("app/models/") || path.start_with?("app/forms/")
+
+      def self.files_in(dir, controller_files)
         infos = ConcernScan.no_concern_infos
         concerns_dir = "#{dir}/concerns/"
         files = SourceText.ruby_files(dir)
@@ -202,6 +218,11 @@ module Cybertrain
           info = scan_source(path, source)
           infos << info unless info.nil?
         end
+        infos
+      end
+
+      # The concerns with the names of their `include` lines resolved.
+      def self.resolved(infos)
         infos.each do |info|
           nesting = lookup_nesting(info.concern_name, enclosing(info.concern_name))
           place = ControllerScan.app_path(info.concern_file)
@@ -218,7 +239,7 @@ module Cybertrain
       def self.holds_class?(path, source)
         app = ControllerScan.app_path(path)
         # A controller's file is read as one, for what gen refuses in it.
-        return !ControllerScan.scan_source(path, source).nil? unless app.start_with?("app/models/")
+        return !ControllerScan.scan_source(path, source).nil? unless of_models?(app)
 
         SourceView.of(app, source).lines.any? { |line| line.match?(ControllerScan::CLASS_LINE) }
       end
@@ -509,7 +530,7 @@ module Cybertrain
         view = SourceView.of(path, lift.lift_text)
         raws = lift.lift_text.lines
         # A model's concern has no controller's declarations.
-        controllers = !path.start_with?("app/models/")
+        controllers = !of_models?(path)
         method_lines = controllers ? CallbackScan.method_lines(view) : Array.new(0) { 0 }
         view = ConcernScan.settled_view(path, lift.lift_text) unless controllers
         lines = view.lines
@@ -759,7 +780,7 @@ module Cybertrain
           next if stripped == ""
 
           ControllerScan.refuse_unread(file, view, j, def_indent)
-          reader.follow_line(j) unless path.start_with?("app/models/")
+          reader.follow_line(j) unless of_models?(path)
           statement = ControllerScan.statement_at(view, j)
           if def_indent >= 0
             def_indent = -1 if SourceText.indent_of(line) <= def_indent && SourceText.closing_end?(stripped)
@@ -790,10 +811,10 @@ module Cybertrain
           end
 
           text = ConcernMethods.shown(line)
-          ConcernMethods.refuse_other(path, j, text, indent) if path.start_with?("app/models/")
+          ConcernMethods.refuse_other(path, j, text, indent) if of_models?(path)
           info.class_method_lines << (text == line ? raws[j - 1].to_s : ConcernMethods.shown(raws[j - 1].to_s))
           info.class_method_body_lines << j
-          reader.follow_line(j) unless path.start_with?("app/models/")
+          reader.follow_line(j) unless of_models?(path)
           # `private :a,` and the names on the lines below.
           j = view.statement_end(j - 1) + 1 if text == "\n" && line.strip != ""
           dm = text.match(ControllerScan::DEF_NAME)

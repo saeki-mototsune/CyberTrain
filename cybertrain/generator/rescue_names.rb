@@ -1,5 +1,6 @@
 require "cybertrain/generator/callback_scan"
 require "cybertrain/generator/job_scan"
+require "cybertrain/rails_error_names"
 
 module Cybertrain
   module Gen
@@ -76,7 +77,7 @@ module Cybertrain
       def self.known?(name, defined)
         return true if JobScan::CORE_ERRORS.include?(name) || RUBY.include?(name)
         return true if LIBRARIES.include?(name.split("::").first.to_s) || JobScan.framework_file(name) != ""
-        return true if ACTION_CONTROLLER.include?(name)
+        return true if ACTION_CONTROLLER.include?(name) || RailsErrorNames::OWN.key?(name)
 
         defined.each { |d| return true if d == name || d.end_with?("::#{name}") }
         false

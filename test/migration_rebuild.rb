@@ -405,8 +405,8 @@ test "a table Rails created rebuilds with its expression and partial indexes" do
   migrator = Cybertrain::DB::Migrator.new(connection)
   assert_equal 1, migrator.migrate([["20260301000100", TitleNotNull.new]])
   assert_equal ["20250101000000", "20260301000100"], migrator.applied_versions
-  assert_equal "title VARCHAR 1 nil", column_info(connection, "posts", "title")
-  assert_equal "views BIGINT 1 0", column_info(connection, "posts", "views")
+  assert_equal "title varchar 1 nil", column_info(connection, "posts", "title")
+  assert_equal "views bigint 1 0", column_info(connection, "posts", "views")
   assert_equal ["index_posts_on_lower_title", "index_posts_on_views"], index_names(connection, "posts")
   unique = connection.execute("PRAGMA index_list(posts)").select { |r| r["name"].to_s == "index_posts_on_lower_title" }
   assert_equal 1, Cybertrain::Cast.int(unique[0]["unique"])
@@ -438,7 +438,7 @@ test "a table without id rebuilds without copying an id" do
     INSERT INTO posts_tags VALUES (1, 2, NULL), (1, 3, 'kept');
   SQL
   assert_equal 1, Cybertrain::DB::Migrator.new(connection).migrate([["20260301000100", TagNoteNotNull.new]])
-  assert_equal "note VARCHAR 1 nil", column_info(connection, "posts_tags", "note")
+  assert_equal "note varchar 1 nil", column_info(connection, "posts_tags", "note")
   assert_equal "", column_info(connection, "posts_tags", "id")
   assert_equal ["none", "kept"], column_values(connection, "SELECT note AS v FROM posts_tags ORDER BY tag_id")
   assert_equal ["index_posts_tags_on_post_id"], index_names(connection, "posts_tags")
@@ -525,13 +525,14 @@ end
 test "a rebuild refuses a table with constructs the schema does not model" do
   prefix = "rebuilding things would drop "
   suffix = ": rewrite the migration with execute"
+  rails = ", or for a CHECK with a name as an ActiveRecord::Migration[8.0]"
   assert_equal "#{prefix}a UNIQUE constraint#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, code VARCHAR UNIQUE)")
   assert_equal "#{prefix}a UNIQUE constraint#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, a INTEGER, b INTEGER, UNIQUE (a, b))")
-  assert_equal "#{prefix}a CHECK constraint#{suffix}",
+  assert_equal "#{prefix}a CHECK constraint#{suffix}#{rails}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, n INTEGER CHECK (n > 0))")
-  assert_equal "#{prefix}a CHECK constraint#{suffix}",
+  assert_equal "#{prefix}a CHECK constraint#{suffix}#{rails}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, n INTEGER, CONSTRAINT positive CHECK (n > 0))")
   assert_equal "#{prefix}a COLLATE clause#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, name VARCHAR COLLATE NOCASE)")

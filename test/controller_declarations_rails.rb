@@ -624,6 +624,7 @@ class CdrRaisesController < ActionController::Base
   def missing = params.require(:post)
   def other = raise(CdrTeapot, "tea")
   def invalid = raise(Cybertrain::RecordInvalid, "Validation failed: Title can't be blank")
+  def unsaved = raise(Cybertrain::RecordNotSaved, "Failed to save the record")
   def stale = raise(Cybertrain::StaleObjectError.new(Cybertrain::Model.new, "update"))
 
   def redirected
@@ -651,6 +652,7 @@ test "an exception with a status of its own answers it when nothing rescues it" 
   assert_equal "429 text/plain; charset=utf-8 Too Many Requests", cdr_raise(:many) { |x| x.many }
   assert_equal "400 text/plain; charset=utf-8 odd input", cdr_raise(:bad) { |x| x.bad }
   assert_equal "422 text/plain; charset=utf-8 Unprocessable Content", cdr_raise(:invalid) { |x| x.invalid }
+  assert_equal "422 text/plain; charset=utf-8 Unprocessable Content", cdr_raise(:unsaved) { |x| x.unsaved }
   assert_equal "409 text/plain; charset=utf-8 Conflict", cdr_raise(:stale) { |x| x.stale }
   assert cdr_raise(:missing) { |x| x.missing }.start_with?("400 ")
   assert_raises("CdrTeapot") { cdr_raise(:other) { |x| x.other } }

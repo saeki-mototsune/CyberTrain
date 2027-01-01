@@ -580,13 +580,19 @@ module I18n
     s
   end
 
+  # The text of a name given as a String or a Symbol, and a String to the
+  # compiler too: what a name goes through on its way to a text is then
+  # compiled for a String alone.
+  # @api private
+  def self.key_text(name) = "#{Cybertrain::Key.string_of(name)}"
+
   # A key segment as words, Rails' `humanize`: `"bar_baz"` → `"Bar baz"`.
   # What a missing key shows in production.
   # @param segment [String]
   # @return [String]
   # @api public
   def self.humanize_key(segment)
-    s = Cybertrain::Key.string_of(segment)
+    s = I18n.key_text(segment)
     spaced = s.tr("_", " ")
     spaced.capitalize
   end
@@ -601,13 +607,31 @@ module I18n
   # @return [String]
   # @api public
   def self.humanize_attribute(name)
-    s = Cybertrain::Key.string_of(name)
+    s = I18n.key_text(name)
     # `comments.body` (a nested record's error, D151) is "Comments body", as
     # Rails' full messages.
     s = s.tr(".", "_")
     base = s.end_with?("_id") && s.length > 3 ? s[0, s.length - 3].to_s : s
     spaced = base.tr("_", " ")
     spaced.capitalize
+  end
+
+  # Where the texts of a model are. cybertrain/form_object/texts.rb, which a
+  # program with form objects loads, has these three again for both.
+  # @api private
+  def self.model_attribute_text(mk, a) = I18n.find_translation("activerecord.attributes.#{mk}.#{a}")
+
+  # @api private
+  def self.model_name_text(mk) = I18n.find_translation("activerecord.models.#{mk}", { count: 1 })
+
+  # The keys of an error's text, the most specific first.
+  # @api private
+  def self.model_error_keys(mk, a, ty)
+    all = "activerecord.errors.messages.#{ty}"
+    return [all] if mk.empty?
+
+    model = "activerecord.errors.models.#{mk}."
+    ["#{model}attributes.#{a}.#{ty}", model + ty, all]
   end
 
   # An attribute's name for people, as Rails' `human_attribute_name`:
@@ -624,10 +648,10 @@ module I18n
   # @return [String]
   # @api public
   def self.human_attribute_name(model_key, attr)
-    a = Cybertrain::Key.string_of(attr)
-    mk = Cybertrain::Key.string_of(model_key)
+    a = I18n.key_text(attr)
+    mk = I18n.key_text(model_key)
     unless mk.empty?
-      found = I18n.find_translation("activerecord.attributes.#{mk}.#{a}")
+      found = I18n.model_attribute_text(mk, a)
       return found unless found.nil?
     end
     I18n.humanize_attribute(a)
@@ -641,8 +665,8 @@ module I18n
   # @return [String]
   # @api public
   def self.human_model_name(model_key)
-    mk = Cybertrain::Key.string_of(model_key)
-    found = I18n.find_translation("activerecord.models.#{mk}", { count: 1 })
+    mk = I18n.key_text(model_key)
+    found = I18n.model_name_text(mk)
     return found unless found.nil?
 
     slash = mk.rindex("/")
@@ -670,27 +694,40 @@ module I18n
   # @param attr [Symbol, String]
   # @param type [Symbol, String] Rails' key: `:blank`, `:too_short`, ...
   # @param options [Hash{Symbol => Object}] `count:`, `count_text:`, other
-  #   interpolation values
+  #   interpolation values; `message:`, a String for the type's text, which only
+  #   the dictionary's for that very attribute of the model comes before, or the
+  #   Symbol of another type
   # @param value [String, nil] the attribute's value as text, for `%{value}`
   # @return [String]
   # @raise [MissingTranslationData] for a type no dictionary holds, when
   #   asked to (the text names the most specific key)
   # @api public
   def self.error_message(model_key, attr, type, options = {}, value = nil)
-    mk = Cybertrain::Key.string_of(model_key)
-    a = Cybertrain::Key.string_of(attr)
-    ty = Cybertrain::Key.string_of(type)
-    keys = Array.new(0) { "" }
-    unless mk.empty?
-      keys << "activerecord.errors.models.#{mk}.attributes.#{a}.#{ty}"
-      keys << "activerecord.errors.models.#{mk}.#{ty}"
+    text = I18n.error_template(model_key, attr, type, options)
+    I18n.fill_error(text, I18n.key_text(model_key), I18n.key_text(attr), I18n.interpolation_vars(options), value)
+  end
+
+  # The text of error_message before its `%{...}` are filled.
+  # @api private
+  def self.error_template(model_key, attr, type, options)
+    mk = I18n.key_text(model_key)
+    a = I18n.key_text(attr)
+    ty = I18n.key_text(type)
+    given = options[:message]
+    said = ""
+    case given
+    when nil then nil
+    when Symbol then ty = given.to_s
+    when String then said = given
+    else raise ArgumentError, "message: of errors.add takes a String, or the Symbol of a text"
     end
-    keys << "activerecord.errors.messages.#{ty}"
-    keys << "errors.attributes.#{a}.#{ty}"
-    keys << "errors.messages.#{ty}"
-    # A Hash of its own, never @no_vars: the human names and the value are
-    # written into it below.
-    vars = I18n.interpolation_vars(options)
+    keys = I18n.model_error_keys(mk, a, ty)
+    if given.is_a?(String)
+      keys = mk.empty? ? Array.new(0) { "" } : [keys[0]]
+    else
+      keys << "errors.attributes.#{a}.#{ty}"
+      keys << "errors.messages.#{ty}"
+    end
     count = options[:count]
     counted = count.is_a?(Integer)
     n = counted ? count.to_i : 0
@@ -698,9 +735,10 @@ module I18n
     found = I18n.first_in_locale(loc, keys, counted, n)
     default = I18n.default_locale
     found = I18n.first_in_locale(default, keys, counted, n) if found.nil? && default != loc
+    found = said if found.nil? && given.is_a?(String)
     return I18n.missing_answer(loc, keys[0]) if found.nil?
 
-    I18n.fill_error(found, mk, a, vars, value)
+    found
   end
 
   # The text of a rule's `message:` with its `%{...}` filled, as
@@ -709,7 +747,7 @@ module I18n
   def self.error_text(model_key, attr, text, options, value)
     return text unless text.include?("%")
 
-    I18n.fill_error(text, Cybertrain::Key.string_of(model_key), Cybertrain::Key.string_of(attr),
+    I18n.fill_error(text, I18n.key_text(model_key), I18n.key_text(attr),
                     I18n.interpolation_vars(options), value)
   end
 
@@ -718,7 +756,7 @@ module I18n
     # The human names cost a lookup each: made only for a text that uses them.
     vars["attribute"] = I18n.human_attribute_name(mk, a) if found.include?("%{attribute}") && !vars.key?("attribute")
     vars["model"] = I18n.human_model_name(mk) if found.include?("%{model}") && !vars.key?("model")
-    vars["value"] = Cybertrain::Key.string_of(value) if !value.nil? && !vars.key?("value")
+    vars["value"] = I18n.key_text(value) if !value.nil? && !vars.key?("value")
     I18n.interpolate_vars(found, vars)
   end
 
@@ -731,8 +769,8 @@ module I18n
   # @return [String]
   # @api public
   def self.full_message(model_key, attr, message)
-    a = Cybertrain::Key.string_of(attr)
-    m = Cybertrain::Key.string_of(message)
+    a = I18n.key_text(attr)
+    m = I18n.key_text(message)
     return m if a == "base"
 
     attribute = I18n.human_attribute_name(model_key, a)
@@ -765,7 +803,7 @@ module I18n
 
     dot = key.rindex(".")
     last = dot.nil? ? key : key[(dot + 1)..]
-    I18n.humanize_key(Cybertrain::Key.string_of(last))
+    I18n.humanize_key(I18n.key_text(last))
   end
 
   # The text at key in the locale, then in the default locale; nil when

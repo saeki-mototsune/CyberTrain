@@ -3,21 +3,50 @@ module Cybertrain
     module Port
       # What a constant in a model or a plain class says, by its name.
       module Constants
-        ERRORS = %w[Rollback Deadlocked RecordNotFound RecordInvalid RecordNotUnique RecordNotSaved RecordNotDestroyed
-                    InvalidForeignKey StatementInvalid NotNullViolation ValueTooLong LockWaitTimeout
-                    SoleRecordExceeded].freeze
-        TYPES = %w[Boolean Integer BigInteger Float Decimal String Date DateTime].freeze
+        # The names of cybertrain/active_record.rb and active_model.rb that
+        # stay as they are. test/cruby/port_gen_agreement.rb compares them and
+        # MISSING with gen's lists, which the gem does not hold.
+        OWN = {
+          "ActiveRecord" => %w[ActiveRecordError AdapterError StatementInvalid WrappedDatabaseException RecordNotUnique
+                               InvalidForeignKey NotNullViolation CheckViolation ValueTooLong RangeError
+                               TransactionRollbackError Deadlocked LockWaitTimeout StatementTimeout ConnectionFailed
+                               ConnectionNotEstablished TransactionIsolationError Rollback RecordNotFound
+                               RecordInvalid RecordNotSaved RecordNotDestroyed SoleRecordExceeded StaleObjectError
+                               DeleteRestrictionError ReadonlyAttributeError UnknownAttributeError MigrationError
+                               IrreversibleMigration],
+          "ActiveModel" => %w[UnknownAttributeError MissingAttributeError StrictValidationFailed ValidationError
+                              ForbiddenAttributesError]
+        }.freeze
+        # The exceptions of Rails that nothing raises here.
+        MISSING = %w[QueryAborted QueryCanceled AdapterTimeout SerializationFailure ConnectionTimeoutError
+                     ConnectionNotDefined DatabaseConnectionError NoDatabaseError ReadOnlyError ReadOnlyRecord
+                     StrictLoadingViolationError AssociationTypeMismatch UnknownAttributeReference
+                     IrreversibleOrderError ConfigurationError AssociationNotFoundError AttributeAssignmentError
+                     MultiparameterAssignmentErrors PreparedStatementInvalid SerializationTypeMismatch
+                     SubclassNotFound UnknownPrimaryKey UnmodifiableRelation DuplicateMigrationNameError
+                     DuplicateMigrationVersionError IllegalMigrationNameError InvalidMigrationTimestampError
+                     UnknownMigrationVersionError PendingMigrationError ConcurrentMigrationError
+                     NoEnvironmentInSchemaError ProtectedEnvironmentError EnvironmentMismatchError
+                     EnvironmentStorageError].freeze
+        MISSING_NAMES = /\A(ActiveRecord::(#{MISSING.join("|")})|ActiveModel::RangeError)\z/
+        OWN_NAMES = /\A(#{OWN.map { |root, names| "#{root}::(#{names.join("|")})" }.join("|")}|
+                       ActiveModel::Type::(Boolean|Integer|Float|String|Date|DateTime))\z/x
+        # Types a value is cast with, which have another name here.
+        TYPES = %w[Boolean Integer BigInteger Float Decimal String ImmutableString Date DateTime].freeze
 
         # The first that matches decides; nil for a module, which is reported
         # where a class includes it.
         RULES = [
-          [/\AActiveRecord::(#{ERRORS.join("|")}|\w+Error)\b/, "models.error_class"],
+          [OWN_NAMES, nil],
+          [/\AActiveRecord::(#{MISSING.join("|")}|\w+Error)\z/, "models.error_class"],
           [/\AActiveModel::\w+Error\z/, "models.error_class"],
           [/\AActive(Record|Model)::Type::(#{TYPES.join("|")})\z/, "models.type_cast"],
           [/\AActive(Record|Model)::Type\b/, "models.reflection"],
           [/\AActive(Model|Record)::Validations::\w+Validator\z/, "models.validator_class"],
           [/\AActiveModel::(Each)?Validator\z/, nil],
-          [/\AActiveModel::(Model|API|Attributes|Validations|Naming|Conversion|Dirty|Serializers|Callbacks)\b/, nil],
+          [/\AActiveModel::(Model|API|Attribute\w*|Validations|Naming|Conversion|Dirty|Seriali\w+s?|Callbacks|
+                              Translation|SecurePassword|ForbiddenAttributesProtection)\b(?<!Serializer)/x, nil],
+          [/\AActiveModel::Serializer\b/, "models.gem_class"],
           [/\AActiveModel::/, "models.active_model"],
           [/\AActiveStorage::(Previewer|Preview|Analyzer)\b/, "models.attachment_preview"],
           [/\AActiveStorage::/, "models.storage_class"],
@@ -61,6 +90,12 @@ module Cybertrain
           ActionPack AbstractController Turbo HashWithIndifferentAccess Cybertrain ApplicationRecord
           ApplicationController ApplicationJob ApplicationMailer ApplicationHelper Rake Prism
         ].freeze
+
+        # Whether +name+ is an exception of Rails that gen refuses.
+        def self.missing?(name) = name.match?(MISSING_NAMES)
+
+        # Whether CyberTrain has the name of Rails' models or validations.
+        def self.has?(name) = name.match?(OWN_NAMES)
 
         # The rule that +name+ falls under, or nil. +own+ are the names the
         # application defines.

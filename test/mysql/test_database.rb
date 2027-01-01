@@ -127,7 +127,7 @@ end
 # needs it empty (test/mysql/bundle_boot.rb boots on it).
 at_exit do
   conn = DB::Connection.new(TEST_URL)
-  MySQLTestTables.drop(conn, OWN_TABLES)
+  MySQLTestTables.drop(conn, OWN_TABLES + MySQLTestTables::FRAMEWORK)
   conn.close
 end
 

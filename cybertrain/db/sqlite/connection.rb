@@ -138,7 +138,7 @@ module Cybertrain
           SQLite3.sqlite3_close(@db)
           SQLite3.free(@busy)
           @closed = true
-          raise Error, message
+          raise NotConnected, message
         end
 
         # The busy handler first: switching to WAL takes a lock that another
@@ -242,7 +242,7 @@ module Cybertrain
       end
 
       def run_statement_now(sql, binds, epoch)
-        raise Error, "connection closed (sql: #{sql})" if @closed
+        raise NotConnected, "connection closed (sql: #{sql})" if @closed
         rows = []
         # A ROLLBACK of a transaction SQLite already rolled back: nothing
         # left to do (see #exec_script).
@@ -341,7 +341,7 @@ module Cybertrain
       # Runs a semicolon-separated script (schema DDL, PRAGMAs); no binds, no rows.
       # A lock is waited for in the busy handler, as for #execute.
       def exec_script(sql)
-        raise Error, "connection closed (sql: #{sql})" if @closed
+        raise NotConnected, "connection closed (sql: #{sql})" if @closed
         # A ROLLBACK of a transaction SQLite already rolled back has nothing
         # left to do: running it would raise "no transaction is active" and
         # mask the error the application is cleaning up after.
@@ -364,12 +364,12 @@ module Cybertrain
       end
 
       def changes
-        raise Error, "connection closed (changes)" if @closed
+        raise NotConnected, "connection closed (changes)" if @closed
         SQLite3.sqlite3_changes(@db)
       end
 
       def last_insert_id
-        raise Error, "connection closed (last_insert_id)" if @closed
+        raise NotConnected, "connection closed (last_insert_id)" if @closed
         SQLite3.sqlite3_last_insert_rowid(@db)
       end
 
@@ -379,7 +379,7 @@ module Cybertrain
       # sets; nothing is kept here to forget.
       # @return [nil]
       def forget_last_insert_id
-        raise Error, "connection closed (forget_last_insert_id)" if @closed
+        raise NotConnected, "connection closed (forget_last_insert_id)" if @closed
         nil
       end
 
@@ -391,7 +391,7 @@ module Cybertrain
       # @raise [Cybertrain::DB::Error] when the connection is closed
       # @api public
       def variable_limit
-        raise Error, "connection closed (variable_limit)" if @closed
+        raise NotConnected, "connection closed (variable_limit)" if @closed
         @variable_limit = SQLite3.sqlite3_limit(@db, SQLite3::LIMIT_VARIABLE_NUMBER, -1) if @variable_limit < 0
         @variable_limit
       end
@@ -416,7 +416,7 @@ module Cybertrain
       # @raise [Cybertrain::DB::Error] when the connection is closed
       # @api public
       def in_transaction?
-        raise Error, "connection closed (in_transaction?)" if @closed
+        raise NotConnected, "connection closed (in_transaction?)" if @closed
         SQLite3.sqlite3_get_autocommit(@db) == 0
       end
 
@@ -475,7 +475,7 @@ module Cybertrain
       #   transaction that is not durable is open on it
       # @api private
       def durable!
-        raise Error, "connection closed (durable!)" if @closed
+        raise NotConnected, "connection closed (durable!)" if @closed
         return nil if @restore_synchronous >= 0
 
         rows = execute("PRAGMA synchronous")
@@ -503,6 +503,12 @@ module Cybertrain
         @restore_synchronous = -1
         return true if @closed
         SQLite3.sqlite3_exec(@db, "PRAGMA synchronous=#{level}", nil, nil, nil) == SQLite3::OK
+      end
+
+      # SQLite has one level: a transaction is serializable.
+      # @api private
+      def isolate!(level)
+        raise IsolationError, "SQLite cannot set a transaction's isolation level (#{level.inspect}): it is serializable"
       end
 
       # Opens a transaction, or one more nesting level of the open one, for
@@ -535,7 +541,7 @@ module Cybertrain
       #   (SQLITE_BUSY once the busy handler gives up, for BEGIN IMMEDIATE)
       # @api public
       def begin!(immediate: false)
-        raise Error, "connection closed (transaction)" if @closed
+        raise NotConnected, "connection closed (transaction)" if @closed
 
         # A depth above 0 while SQLite is in autocommit means the enclosing
         # transaction is gone: SQLite rolled it back on its own after
@@ -571,7 +577,7 @@ module Cybertrain
       #   back then)
       # @api public
       def commit!
-        raise Error, "connection closed (commit!)" if @closed
+        raise NotConnected, "connection closed (commit!)" if @closed
         raise Error, "commit!: no transaction is open on this connection" if @transaction_depth == 0
         raise Error, SANDBOX_REFUSAL if @sandboxed && @transaction_depth == 1
         if @transaction_depth > 1
@@ -849,7 +855,7 @@ module Cybertrain
       # One statement with no rows (BEGIN, BEGIN IMMEDIATE, COMMIT): a lock is
       # waited for in the busy handler, inside the offloaded sqlite3_exec.
       def exec_one(sql)
-        raise Error, "connection closed (sql: #{sql})" if @closed
+        raise NotConnected, "connection closed (sql: #{sql})" if @closed
         forget_names
         @last_sql = sql
         @last_sql_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -1188,20 +1194,26 @@ module Cybertrain
       end
 
       # Raises the failure of the last call on this handle: a unique or
-      # primary key violation as UniqueViolation, a foreign key one as
-      # ForeignKeyViolation (by SQLite's extended result code, which
-      # sqlite3_extended_errcode answers without the connection asking for
-      # extended codes), anything else as Error. The message is the same
-      # for all of them.
+      # primary key violation as UniqueViolation, a foreign key, NOT NULL or
+      # CHECK one as the class of its name (by SQLite's extended result code,
+      # which sqlite3_extended_errcode answers without the connection asking
+      # for extended codes), "database is locked" as StatementTimeout (Rails'
+      # class for it), anything else as Error. The message is the same for
+      # all of them.
       def raise_failure(sql)
         raise_with_code(error_message(sql), SQLite3.sqlite3_extended_errcode(@db))
       end
 
       def raise_with_code(message, code)
-        if code == SQLite3::CONSTRAINT_UNIQUE || code == SQLite3::CONSTRAINT_PRIMARYKEY
+        if code == SQLite3::CONSTRAINT_UNIQUE || code == SQLite3::CONSTRAINT_PRIMARYKEY ||
+           code == SQLite3::CONSTRAINT_ROWID
           raise UniqueViolation, message
         end
         raise ForeignKeyViolation, message if code == SQLite3::CONSTRAINT_FOREIGNKEY
+        raise NotNullViolation, message if code == SQLite3::CONSTRAINT_NOTNULL
+        raise CheckViolation, message if code == SQLite3::CONSTRAINT_CHECK
+        # The low byte: BUSY_SNAPSHOT and BUSY_RECOVERY are BUSY too.
+        raise StatementTimeout, message if code & 0xFF == SQLite3::BUSY
 
         raise Error, message
       end

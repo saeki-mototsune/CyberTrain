@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 3cee2d56a857b199c2186e9fbe1f0452215ae1c7e4ff0042f481792940675108
+source_sha256: d0842f2ce4517ec20eed805923dab43ee01985aee536d6e957b87094a7518377
 ---
 # Запросы
 
@@ -402,7 +402,7 @@ end
 - Блок или лямбда выполняется от имени контроллера: gen делает из него приватный метод. Поэтому он не может читать локальную переменную окружающего кода, например параметр метода класса, который его объявляет; такой блок gen отклоняет с номером строки. Параметры блока должны быть названы (без `it` и `_1`).
 - gen читает имена из текста, поэтому это явно записанные Symbol: `before_action(*NAMES)` и `before_action(&:check)` отклоняются.
 - На ошибку, которую не берёт ни один `rescue_from`, ответ такой же, как в Rails: `Cybertrain::RecordNotFound` и `ActionController::RoutingError` дают 404 (`public/404.html`), `ActionController::UnknownFormat` — 406, `Cybertrain::StaleObjectError` — 409, `Cybertrain::RecordInvalid` — 422, а то, для чего статус не задан, — 500. Отличается только неверный CSRF-токен: 403 вместо 422 в Rails. На ошибку, которую вызывает сам обработчик, ответ такой же.
-- `rescue_from` принимает и имя класса в виде String. Если класса с таким именем gen не находит, он предупреждает, потому что такая строка ничего не перехватит: пример — `"ActiveRecord::RecordNotFound"`, здесь это `Cybertrain::RecordNotFound`.
+- `rescue_from` принимает имена [исключений](models.md#exceptions) из Rails, `ActiveRecord::RecordNotFound`, а также имя класса в виде String. Если класса с именем из String gen не находит, он предупреждает, потому что такая строка кода ничего не перехватит.
 - `logger` в контроллере — это `Cybertrain.logger`.
 
 ## Concerns и `helper_method`

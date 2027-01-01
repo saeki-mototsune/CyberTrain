@@ -569,6 +569,17 @@ test "autosave: false saves no new child" do
   assert_equal 0, Extra.where(album_id: album.id).count
 end
 
+# As in Rails: the database refuses the row, which is a fault of the program
+# and no 422.
+test "autosave: false leaves a new parent unsaved, and a key that takes no NULL raises NotNullViolation" do
+  note = Note.new(text: "t", post: Post.new(title: "p"))
+  message = assert_raises(Cybertrain::DB::NotNullViolation) { note.save }
+  assert_equal "Failed to save the record: its post is not saved (autosave: false)", message
+  assert_raises(Cybertrain::DB::NotNullViolation) { note.save! }
+  assert note.new_record?
+  assert note.post.new_record?
+end
+
 test "an owner without the value of primary_key: gives it to the child at the save" do
   owner = author("coded")
   badge = owner.badges.build(text: "b")
@@ -730,7 +741,7 @@ test "a record that is being saved gets the key of each owner that its save lead
   owner = Post.new(title: "p", author: writer)
   vote = owner.votes.build(author: writer)
   writer.vote = vote
-  error = assert_raises(Cybertrain::RecordNotSaved) { owner.save }
+  error = assert_raises(Cybertrain::DB::NotNullViolation) { owner.save }
   assert_includes error, "post_id takes no NULL; save the Vote first"
   assert vote.save
   assert_equal [owner.id, writer.id], [Vote.find(vote.id).post_id, Vote.find(vote.id).author_id]

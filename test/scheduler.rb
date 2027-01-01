@@ -203,7 +203,7 @@ test "a tick that cannot reach the database runs nothing, logs, and leads again 
   assert_equal 0, S.run_due(3000)
   refute S.leader?
   assert_equal 3000, S.last_tick
-  assert_logged LOG.string, "ERROR", "Scheduler lease: Cybertrain::DB::Error: not connected"
+  assert_logged LOG.string, "ERROR", "Scheduler lease: Cybertrain::DB::NotConnected: not connected"
   DB.connect(":memory:")
   # The failed tick kept the timetable: nothing is due at 3001, ten at 3010.
   assert_equal 0, S.run_due(3001)

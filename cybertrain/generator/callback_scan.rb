@@ -416,7 +416,7 @@ module Cybertrain
       # by a model's rules (ModelLift).
       def self.lifted(file, source)
         path = ControllerScan.app_path(file)
-        return ModelLift.lifted(file, source) if path.start_with?("app/models/")
+        return ModelLift.lifted(file, source) if ConcernScan.of_models?(path)
 
         key = "#{path}\n#{source}"
         found = @lifts[key]

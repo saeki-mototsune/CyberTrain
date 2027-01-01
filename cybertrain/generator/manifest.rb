@@ -8,6 +8,8 @@ require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/mailer_preview_scan"
 require "cybertrain/generator/extension"
+require "cybertrain/generator/forms_emitter"
+require "cybertrain/generator/rails_errors"
 
 module Cybertrain
   module Gen
@@ -54,10 +56,12 @@ module Cybertrain
       # the scans of app/ answer, which Runner has.
       def self.emit_with_models(root, model_files, lifted = lifted_files(root),
                                 models = ModelScan.scan_dir("#{root}/app/models"),
-                                concerns_of_models = ConcernScan.scan_dir("#{root}/app/models"),
-                                concerns_of_controllers = ConcernScan.scan_dir("#{root}/app/controllers"))
+                                concerns_of_models = FormScan.concerns(root),
+                                concerns_of_controllers = ConcernScan.scan_dir("#{root}/app/controllers"),
+                                forms = FormsEmitter.read_forms(root, concerns_of_models, model_names(model_files)))
         lines = []
         model_concerns = concern_files(root, concerns_of_models)
+        form_paths = forms.map { |form| relative(root, form.form_file.form_path) }
         # The abstract classes (ModelBases) before the generated models that
         # inherit from them, each after the concerns it includes.
         base_files(root, models, concerns_of_models).each do |f|
@@ -65,6 +69,7 @@ module Cybertrain
         end
         bases = lines.dup
         model_files.each { |f| lines << f.delete_prefix("gen/") }
+        forms.each { |form| lines << FormsEmitter.path_of(root, form).delete_prefix("gen/").delete_suffix(".rb") }
         lines << "routes"
         lines << "assets"
         lines << "public"
@@ -93,11 +98,19 @@ module Cybertrain
         loose = loose_files(root, "app/models", model_concerns)
         loose.each { |f| lines << "../#{f}" }
         rb_files(root, "app/models").each do |f|
-          next if model_concerns.include?(f) || loose.include?(f) || validators.include?(f)
+          next if model_concerns.include?(f) || loose.include?(f) || validators.include?(f) || form_paths.include?(f)
 
           line = app_line(f, lifted)
           lines << line unless bases.include?(line)
         end
+        # app/forms once it has a form object, the other files first; then the
+        # form objects, each after the one it inherits from.
+        if FormScan.forms_folder?(root, forms.map { |form| form.form_file })
+          rb_files(root, "app/forms").each do |f|
+            lines << "../#{f}" unless form_paths.include?(f) || model_concerns.include?(f)
+          end
+        end
+        form_paths.each { |f| lines << app_line(f, lifted) }
         jobs = rb_files(root, "app/jobs")
         job_base = "app/jobs/application_job"
         lines << "../#{job_base}" if jobs.include?(job_base)
@@ -148,6 +161,7 @@ module Cybertrain
           out << "Cybertrain::Config.encryption_required = true\n"
         end
         framework_specs(root, models).each { |spec| out << "require \"#{spec}\"\n" }
+        out << "require \"cybertrain/form_object\"\n" unless forms.empty?
         # The models name it, and no file of the application defines it.
         if ModelBases.missing_application?(models)
           out << "class ApplicationRecord < Cybertrain::Model\nend\n"
@@ -169,8 +183,17 @@ module Cybertrain
       def self.lifted_files(root)
         controllers = "#{root}/app/controllers"
         models = "#{root}/app/models"
-        LiftedFiles.copied_paths(LiftedFiles.sources(ControllerScan.scan_dir(controllers), ModelScan.scan_dir(models)),
-                                 ConcernScan.scan_dir(controllers) + ConcernScan.scan_dir(models))
+        concerns = FormScan.concerns(root)
+        infos = ModelScan.scan_dir(models, concerns)
+        forms = FormsEmitter.read_forms(root, concerns, model_names(rb_files(root, "gen/models")))
+        infos = FormsEmitter.declared(infos, forms)
+        LiftedFiles.copied_paths(LiftedFiles.sources(ControllerScan.scan_dir(controllers), infos),
+                                 ConcernScan.scan_dir(controllers) + concerns)
+      end
+
+      # The classes of "gen/models/post".
+      def self.model_names(model_files)
+        model_files.map { |f| Inflector.camelize(f.delete_prefix("gen/models/")) }
       end
 
       # The framework files gen/app.rb requires, whatever bin/NAME.rb does:
@@ -185,19 +208,9 @@ module Cybertrain
         # Mailer classes inherit Cybertrain::Mailer::Base, which renders
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
-        out << "cybertrain/active_record" if models.any? { |info| info.model_base == ModelBases::ACTIVE_RECORD }
-        out << "cybertrain/active_model" if active_model?(root)
+        RailsErrors.framework_specs(root).each { |spec| out << spec }
         Extensions.requires(root).each { |spec| out << spec }
         out
-      end
-
-      # Whether a file names one of cybertrain/active_model's classes.
-      def self.active_model?(root)
-        ["app/validators", "app/models"].any? do |dir|
-          Dir.glob("#{root}/#{dir}/**/*.rb").any? do |path|
-            SourceText.ruby_text(path).match?(/\bActiveModel::(?:Each)?Validator\b/)
-          end
-        end
       end
 
       def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?

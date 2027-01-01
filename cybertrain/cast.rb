@@ -66,8 +66,9 @@ module Cybertrain
     end
 
     # {Cast.int} for a nullable column: nil and "" (an empty form field)
-    # mean "no value" and are nil; an Integer as it is, a Float truncated,
-    # any other String through `to_i`, true/false as 1/0; anything else nil.
+    # mean "no value" and are nil; an Integer as it is, a Float truncated
+    # (NaN and Infinity are nil), any other String through `to_i`, true/false
+    # as 1/0; anything else nil.
     # @param v [Object]
     # @return [Integer, nil]
     # @api public
@@ -75,7 +76,7 @@ module Cybertrain
       case v
       when nil then nil
       when Integer then v
-      when Float then v.to_i
+      when Float then v.finite? ? v.to_i : nil
       when String then blank_text?(v) ? nil : v.to_i
       when true then 1
       when false then 0

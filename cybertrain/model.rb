@@ -6,8 +6,10 @@ require "cybertrain/errors"
 require "cybertrain/crypto"
 require "cybertrain/http/extra_faults"
 require "cybertrain/logger"
+require "cybertrain/validated"
 require "cybertrain/validator"
 require "cybertrain/model/number_input"
+require "cybertrain/model/record_errors"
 require "cybertrain/relation"
 # A model concern (app/models/concerns) extends ActiveSupport::Concern.
 require "cybertrain/active_support"
@@ -15,59 +17,6 @@ require "cybertrain/generator/inflector"
 require "cybertrain/generator/inflector"
 
 module Cybertrain
-  # Raised by `find` and {Model#reload} when no row has the id. A
-  # controller answers it with a 404 (public/404.html) unless a `rescue_from`
-  # takes it.
-  # @api public
-  class RecordNotFound < StandardError
-  end
-
-  # Raised when a record loaded through `select(...)` is asked for a
-  # column the select left out: its reader, {Model#read_attribute}, or a
-  # belongs_to reader that needs the foreign key. The message is Rails'
-  # (`missing attribute 'title' for Post`).
-  # @api public
-  class MissingAttributeError < StandardError
-  end
-
-  # Raised when an attribute that {Model.attr_readonly} names is written on a
-  # saved record (ActiveRecord::ReadonlyAttributeError).
-  # @api public
-  class ReadonlyAttributeError < StandardError
-  end
-
-  # Raised when `new`, `create`, `update` or `assign_attributes` is given a
-  # name the model has no writer for, as Rails' UnknownAttributeError:
-  # "unknown attribute 'titel' for Post."
-  # @api public
-  class UnknownAttributeError < StandardError
-  end
-
-  # Raised by {Model#destroy!} when the record was not deleted.
-  # @api public
-  class RecordNotDestroyed < StandardError
-  end
-
-  # Raised by {Model#destroy} when the record has children under an
-  # association with `dependent: :restrict_with_exception`
-  # (ActiveRecord::DeleteRestrictionError): "Cannot delete record because of
-  # dependent comments".
-  # @api public
-  class DeleteRestrictionError < StandardError
-  end
-
-  # Raised by {Model#save!} (and `create!`, `update!`) when a callback
-  # stopped the save of a valid record: "Failed to save the record".
-  # @api public
-  class RecordNotSaved < StandardError
-  end
-
-  # Raised by {Model#save!} when validation fails; the message is
-  # `"Validation failed: "` plus the record's full messages.
-  # @api public
-  class RecordInvalid < StandardError
-  end
-
   # The {RecordInvalid} {Model#save!} raises when the record was given a
   # value its column cannot read: a date that is not one, text that is not
   # a JSON object (docs/design.md D188). Such a value comes from a request
@@ -120,256 +69,14 @@ module Cybertrain
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
   # @api public
-  class Model
-    VALIDATORS = {}   # model name => Array<Validator>
-    # model name => where the validators of each of the model's own
-    # `validates` calls start in its VALIDATORS list (a concern's calls,
-    # spliced by gen/concerns.rb, are not counted, and move these along).
-    VALIDATES_STARTS = {}
-    # While gen/concerns.rb splices a model concern's `included` body:
-    # model name => the index its next validator goes to.
-    MODEL_CONCERN_AT = {}
-    # "" => the blocks of every model's `validates_each` calls, in order
-    # (a :each Validator holds its block's index); each takes the record,
-    # the attribute and its value.
-    EACH_BLOCKS = {}
-    # model name => the keys of its `validates` lines that name an app's
-    # validator (`email:` for EmailValidator), written by gen.
-    CUSTOM_VALIDATION_KEYS = {}
-    # model name => the abstract classes above it whose rules it has too
-    # ({.inherit_declarations__callbacks}), the topmost first.
-    INHERITED_RULES = {}
+  class Model < Validated
     # What generated from_row passes to new: never written to (initialize
     # skips assign_attributes for an empty Hash), so one serves every row.
     NO_ATTRIBUTES = {}
 
-    # Declares validations for one or more attributes, run by {#valid?}
-    # (and so by {#save}) in declaration order, with Rails' default English
-    # messages (`message:` replaces them).
-    #
-    # - `presence: true`: `"can't be blank"` when the value is blank: `nil`,
-    #   `false`, a String of white space only, an empty Array or Hash. `0` is
-    #   present.
-    # - `length: { minimum:, maximum:, is:, in: }` (`in:` / `within:` an
-    #   Integer Range): `"is too short (minimum is n characters)"`, `"is too
-    #   long (maximum is m characters)"`, `"is the wrong length (should be n
-    #   characters)"`. `nil` breaks each of them but a `maximum:`
-    #   without `allow_nil:` and `allow_blank:`.
-    # - `inclusion: { in: }` / `exclusion: { in: }` (or the list alone,
-    #   `inclusion: %w[a b]`): an Array of Strings, numbers, true, false, nil,
-    #   Dates or Times, or a Range of numbers, Strings, Dates or Times, open
-    #   ends too; `"is not included in the list"` / `"is reserved"`.
-    # - `format: { with: /re/, without: /re/ }`: the value as a String must
-    #   match `with:` and must not match `without:`, else `"is invalid"`
-    #   (nil is `""` there).
-    # - `numericality: true | { only_integer:, greater_than:,
-    #   greater_than_or_equal_to:, equal_to:, less_than:,
-    #   less_than_or_equal_to:, other_than:, odd:, even:, in:, only_numeric: }`:
-    #   asked of the value as it was assigned (`"12abc"` in an integer
-    #   column is `"is not a number"`, not the 12 it becomes); a String is
-    #   parsed as a
-    #   number first (`"12"` passes, `"abc"` is `"is not a number"`, as is
-    #   nil); `only_integer` takes an Integer or an integer String
-    #   (`"must be an integer"`; a Float fails it, as in Rails); each failing
-    #   comparison adds `"must be greater than 0"` and so on, the limit as
-    #   written.
-    # - `in:`, the limits of numericality and comparison, `minimum:`,
-    #   `maximum:`, `is:`, `with:`, `without:` and `only_integer:` also take a
-    #   Symbol, a method of the model, or in app/models a lambda (`in: ->(post)
-    #   { post.states }`), called for each record.
-    # - `uniqueness: true | { scope: :column, case_sensitive: false }` (`scope:`
-    #   an Array of columns too):
-    #   `"has already been taken"` when another row holds the value
-    #   (`LOWER()` on both sides when not case-sensitive; nil is `IS NULL`),
-    #   through the generated `unique_value_taken?`.
-    # - On every rule: `allow_nil:` skips nil, `allow_blank:` nil and blank
-    #   Strings; `on: :create | :update` runs it for a new or a persisted
-    #   record only (`on: :publish` in `valid?(:publish)`), `except_on:` in
-    #   the other contexts; `if:` / `unless:` name a method of the model, or an Array
-    #   of them (Symbols: the generator writes the `validation_condition?`
-    #   table that calls them; a name the table lacks raises ArgumentError);
-    #   `message:` replaces the default: a String (with `%{value}`,
-    #   `%{count}`, `%{attribute}` or `%{model}`), a Symbol, a key of
-    #   `errors.messages`, or in app/models a lambda of the record and a Hash
-    #   of those. Any of these inside a rule's Hash is that rule's alone.
-    #
-    # An unknown option or a value of the wrong kind raises ArgumentError
-    # when the model loads, and the line declares nothing. For cross-field
-    # rules, name a method with {.validate}.
-    #
-    # @example
-    #   validates :title, presence: true, length: { minimum: 3, maximum: 40 }, uniqueness: true
-    #   validates :state, inclusion: { in: ["draft", "published"] }, allow_nil: true
-    #   validates :slug, format: { with: /\A[a-z0-9-]+\z/ }, exclusion: { in: ["new", "edit"] }
-    #   validates :views, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
-    #   validates :email, uniqueness: { scope: :account_id, case_sensitive: false }, on: :create
-    #   validates :summary, presence: true, if: :published?
-    # @param args [Array<Symbol, Hash>] the attributes, associations or
-    #   methods whose values the rules ask about, then the options
-    # @return [nil]
-    # @raise [ArgumentError] for an unknown option or a malformed value
-    # @api public
-    def self.validates(*args)
-      custom = CUSTOM_VALIDATION_KEYS[self.name]
-      add_validators__rule(Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom))
-    end
-
-    # {.validates} with `strict: true`: a rule that fails raises
-    # {StrictValidationFailed}.
-    # @param args [Array<Symbol, Hash>] as {.validates} takes them
-    # @return [nil]
-    # @raise [ArgumentError] for an unknown option or a malformed value
-    # @api public
-    def self.validates!(*args)
-      custom = CUSTOM_VALIDATION_KEYS[self.name]
-      built = Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom)
-      built.each { |rule| rule.strict! }
-      add_validators__rule(built)
-    end
-
-    # The rules of one call, at the end of the list or where the concern
-    # being spliced has them; counted as a call of the model's own.
-    # @api private
-    def self.add_validators__rule(built)
-      list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
-      starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
-      if MODEL_CONCERN_AT.key?(self.name)
-        at = MODEL_CONCERN_AT[self.name]
-        at = list.size if at > list.size
-        k = -1
-        built.each do |v|
-          k += 1
-          list.insert(at + k, v)
-        end
-        # The model's own calls from this one on start further along.
-        k = -1
-        starts.each do |s|
-          k += 1
-          starts[k] = s + built.size if s >= at
-        end
-        MODEL_CONCERN_AT[self.name] = at + built.size
-      else
-        starts << list.size
-        built.each { |v| list << v }
-      end
-      nil
-    end
-
-    # Rails' older spelling of a rule, one method for each: `validates_length_of
-    # :title, :name, maximum: 40, on: :create, message: "is too long"` is
-    # `validates :title, :name, length: { maximum: 40, on: :create, message:
-    # "is too long" }`, and takes the same options.
-    # @param args [Array<Symbol, Hash>] the attributes, then the options of
-    #   the rule and of the line
-    # @return [nil]
-    # @raise [ArgumentError] for an unknown option or a malformed value
-    # @api public
-    def self.validates_presence_of(*args) = add_validators__rule(Validator.build_of(:presence, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_absence_of(*args) = add_validators__rule(Validator.build_of(:absence, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_length_of(*args) = add_validators__rule(Validator.build_of(:length, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_size_of(*args) = add_validators__rule(Validator.build_of(:length, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_inclusion_of(*args) = add_validators__rule(Validator.build_of(:inclusion, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_exclusion_of(*args) = add_validators__rule(Validator.build_of(:exclusion, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_format_of(*args) = add_validators__rule(Validator.build_of(:format, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_numericality_of(*args) = add_validators__rule(Validator.build_of(:numericality, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_comparison_of(*args) = add_validators__rule(Validator.build_of(:comparison, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_confirmation_of(*args) = add_validators__rule(Validator.build_of(:confirmation, args))
-
-    # (see .validates_presence_of)
-    # @api public
-    def self.validates_acceptance_of(*args) = add_validators__rule(Validator.build_of(:acceptance, args))
-
     # (see .validates_presence_of)
     # @api public
     def self.validates_uniqueness_of(*args) = add_validators__rule(Validator.build_of(:uniqueness, args))
-
-    # Written by gen/concerns.rb (`spin run gen`) around the `included`
-    # body of a model concern it splices into this class:
-    # until {.model_concern_insert_done}, the rules its `validates` calls
-    # declare go before the model's own call number `validators_index`
-    # (the count of the model's `validates` calls above the `include`
-    # line), not to the end, so they run where the `include` was written;
-    # its callbacks go where the `include` of `concern` ran
-    # ({.note_include__callbacks}). gen writes it around the callbacks it
-    # adds itself too, which do not move that place.
-    # Not for application code.
-    # @param validators_index [Integer]
-    # @param concern [String] the included concern's name, "" for the end
-    # @return [nil]
-    # @api public
-    def self.model_concern_insert_at(validators_index, concern = "")
-      list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
-      starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
-      MODEL_CONCERN_AT[self.name] = validators_index < starts.size ? starts[validators_index] : list.size
-      CONCERN_CALLBACKS_AT[self.name] = concern_place__callbacks(concern)
-      nil
-    end
-
-    # Ends a {.model_concern_insert_at} splice: `validates` and the
-    # callback macros append again.
-    # @return [nil]
-    # @api public
-    def self.model_concern_insert_done
-      MODEL_CONCERN_AT.delete(self.name)
-      CONCERN_CALLBACKS_AT.delete(self.name)
-      nil
-    end
-
-    # Declares methods that validate the record by adding to {#errors}
-    # themselves, run by {#valid?} after the {.validates} rules:
-    # `validate :check_dates, :check_totals, on: :update, if: :published?,
-    # unless: :imported?`. The generator reads the line as text (like
-    # {.scope}) and writes `run_custom_validations` calling each method by
-    # name; at run time this method does nothing. Symbol method names
-    # defined in the model file, and `on:` / `if:` / `unless:` with
-    # literal values; of a block or a lambda gen makes a method of the model.
-    # @example
-    #   validate :ends_after_start
-    #
-    #   def ends_after_start
-    #     errors.add(:ends_on, "must be after the start") if ends_on < starts_on
-    #   end
-    # @param args [Array<Symbol, Hash>] the method names, then `on:`, `if:`,
-    #   `unless:`
-    # @return [nil]
-    # @api public
-    def self.validate(*args) = nil
-
-    # Rails' `validates_with GoodnessValidator, fields: [:name]`: gen reads
-    # the line and writes the call into run_custom_validations (see
-    # {RecordValidator}); at run time this method does nothing. The
-    # options are literals; on:, if: and unless: work as on {.validate}.
-    # @param args [Array<Class, Hash>]
-    # @return [nil]
-    # @api public
-    def self.validates_with(*args) = nil
 
     # Rails' `validates_associated :comments`: each associated record
     # (every one of a has_many) must be valid, else the association gets
@@ -379,74 +86,6 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.validates_associated(*args) = nil
-
-    # Rails' `validates_each`: the block is called with the record, the
-    # attribute and its value for each attribute, in the order the rules
-    # were declared, and adds to `record.errors` itself. Takes allow_nil:,
-    # allow_blank:, on:, except_on:, if: and unless:. In app/models gen makes
-    # a method of the block (`with:` names it), where the record has the
-    # model's own readers; elsewhere Spinel types it Cybertrain::Model, and
-    # attributes are read through `value` or `record.read_attribute`.
-    # @example
-    #   validates_each :name, :surname do |record, attr, value|
-    #     record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
-    #   end
-    # @param args [Array<Symbol, Hash>]
-    # @return [nil]
-    # @raise [ArgumentError] without a block or for an unknown option
-    # @api public
-    def self.validates_each(*args, &block)
-      if block.nil?
-        built = Validator.build_each(args, -1)
-        return insert_each__rule(built) if built[0].each_named?
-
-        raise ArgumentError, "validates_each takes a block"
-      end
-
-      # One list for every model: a block's index is its place in it, so an
-      # STI subclass's blocks (D164) are found from any record.
-      blocks = (EACH_BLOCKS[""] ||= [])
-      built = Validator.build_each(args, blocks.size)
-      blocks << block
-      insert_each__rule(built)
-    end
-
-    # The rules of a validates_each call: not counted as a `validates` call.
-    # @api private
-    def self.insert_each__rule(built)
-      list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
-      if MODEL_CONCERN_AT.key?(self.name)
-        at = MODEL_CONCERN_AT[self.name]
-        at = list.size if at > list.size
-        k = -1
-        built.each do |v|
-          k += 1
-          list.insert(at + k, v)
-        end
-        starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
-        k = -1
-        starts.each do |s|
-          k += 1
-          starts[k] = s + built.size if s >= at
-        end
-        MODEL_CONCERN_AT[self.name] = at + built.size
-      else
-        built.each { |v| list << v }
-      end
-      nil
-    end
-
-    # Written by gen at the top of a model whose `validates` lines name an
-    # app's validator (`validates :email, email: true`): those keys are
-    # then no unknown option for {.validates}. Not for application code.
-    # @param keys [Array<Symbol>]
-    # @return [nil]
-    # @api public
-    def self.custom_validation_keys(*keys)
-      list = (CUSTOM_VALIDATION_KEYS[self.name] ||= Array.new(0) { :base })
-      keys.each { |k| list << k unless list.include?(k) }
-      nil
-    end
 
     # Encrypts columns at rest: `encrypts :api_key, :notes`. The generator
     # reads the line as text: the generated load_row decrypts each column
@@ -961,7 +600,7 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.validates_foreign_key(attr)
-      list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
+      list = (Validated::VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
       list << Validator.new(attr, :foreign_key)
       nil
     end
@@ -1179,7 +818,7 @@ module Cybertrain
     # @api private
     def self.nested_not_found!(child, id, parent, parent_id)
       msg = "Couldn't find #{child} with ID=#{id} for #{parent} with ID=#{parent_id}"
-      raise RecordNotFound, msg
+      raise RecordNotFound.new(msg, child, "id", id)
     end
 
     # Copies a child's errors to the parent as `<name>.<attribute>`.
@@ -1307,7 +946,7 @@ module Cybertrain
       key = "#{model_name}:#{attribute}"
       return SECURE_TOKEN_LENGTHS[key] if SECURE_TOKEN_LENGTHS.key?(key)
 
-      above = INHERITED_RULES[model_name]
+      above = Validated::INHERITED_RULES[model_name]
       unless above.nil?
         above.each do |name|
           key = "#{name}:#{attribute}"
@@ -1458,7 +1097,7 @@ module Cybertrain
     # Costs a program that declares none a look at an empty Hash.
     # @api private
     def self.run_before_commit_callbacks__transaction
-      return nil if BEFORE_COMMIT_MODELS.empty?
+      return nil if Validated::BEFORE_COMMIT_MODELS.empty?
 
       log = Model.log__transaction
       return nil if log.nil?
@@ -1471,21 +1110,6 @@ module Cybertrain
         record.run_before_commit__transaction if written[chosen[row]].object_id == record.object_id
       end
       nil
-    end
-
-    def self.validators_for(model_name)
-      own = VALIDATORS[model_name]
-      own = Array.new(0) { Validator.new(:base, :presence) } if own.nil?
-      above = INHERITED_RULES[model_name]
-      return own if above.nil?
-
-      list = Array.new(0) { Validator.new(:base, :presence) }
-      above.each do |name|
-        rules = VALIDATORS[name]
-        rules.each { |v| list << v } unless rules.nil?
-      end
-      own.each { |v| list << v }
-      list
     end
 
     def self.now_string
@@ -1516,11 +1140,14 @@ module Cybertrain
     #   `synchronous = FULL` for this transaction only; ignored on MySQL:
     #   see {Cybertrain::DB.transaction})
     # @param requires_new [Boolean] a savepoint when nested
+    # @param isolation [Symbol, nil] the isolation level, on MySQL
+    #   ({Cybertrain::DB.transaction})
     # @yieldparam conn [Cybertrain::DB::Connection]
     # @return [Object, nil] the block's value
     # @api public
-    def self.transaction(immediate: false, durable: false, requires_new: false, &block)
-      Cybertrain::DB.transaction(immediate: immediate, durable: durable, requires_new: requires_new, &block)
+    def self.transaction(immediate: false, durable: false, requires_new: false, isolation: nil, &block)
+      Cybertrain::DB.transaction(immediate: immediate, durable: durable, requires_new: requires_new,
+                                 isolation: isolation, &block)
     end
 
     # --- hooks every generated subclass overrides ---------------------------
@@ -1529,59 +1156,20 @@ module Cybertrain
 
     def self.table_name = ""
     def self.column_names = Array.new(0) { "" }
-    def model_name = ""
     # What a statement this record runs is called in a log record
     # ({TraceSink.statement_name}): `Article Update`.
     # @api private
     def statement_name__sql(operation) = TraceSink.statement_name(model_name, operation)
-    # Single table inheritance (D164): the class names from the table's
-    # model down to this record's class ("User", "Admin"); a generated STI
-    # subclass overrides it. Callbacks and validations run for each name;
-    # secure tokens and the transaction row key are the table model's.
-    # @api private
-    def model_names__sti = [model_name]
     # @api private
     def base_model_name__sti = model_names__sti[0]
     # Whether this record's writes are noted for the end of their
     # transaction: its classes declare callbacks (D139).
     # @api private
     def transactional_record__sti? = Model.table__callbacks(model_names__sti).transactional_callbacks?
-    def read_attribute(name) = nil
-    def write_attribute(name, value) = nil
     def assign_attributes(attrs) = self
     def to_row = { "" => Cast.to_sql(nil) }   # seeds the Hash<String, value> type
     def load_row(row) = nil
-    # --- what a template may read (the reference contract) ------------------
-    # `<%= post.title %>` has no `send` to go through (spikes/NOTES.md rule
-    # 1), so a record answers a template by name, and these four hooks are
-    # everything the template layer (Template::Interpreter#model_method,
-    # FormBuilder.record_value) asks of a model besides id, persisted?,
-    # new_record?, destroyed?, to_param and errors:
-    #
-    #   read_attribute(name)       a column's value (`:id` too)
-    #   read_association(name)     an association's record, or a has_many's records as an Array
-    #   call_view_method(name)     an arity-0 public method of app/models/<model>.rb
-    #   attribute_or_method?(name) whether one of the three answers `name`
-    #
-    # The first three return nil both for a nil value and for a name they do
-    # not know; attribute_or_method? is what tells the two apart. Templates
-    # only read: no hook writes, saves or queries by a computed name.
-    # None of them needs a request, so a record reads the same in
-    # Views.render_partial / render_mail / render_component.
-    def read_association(name) = nil
-    def call_view_method(name) = nil
 
-    # Whether a template may read `name` from this record. A generated
-    # model answers with a `case` over its columns, associations and view
-    # methods (ModelsEmitter.emit_attribute_or_method), so a name it does
-    # not have is an "undefined method" error in the template instead of an
-    # empty string (docs/design.md D71). The base answer is true: a model
-    # that does not declare its names (a hand-written subclass) keeps
-    # every unanswered name a nil.
-    # @param name [Symbol]
-    # @return [Boolean]
-    # @api private
-    def attribute_or_method?(name) = true
     # Declared associations (has_many / has_one / belongs_to): what the
     # `dependent:` or `default:` of the one called name does
     # (dependent_line__assoc), the caches {#reload} clears, and counter_cache.
@@ -1593,23 +1181,19 @@ module Cybertrain
     def assign_default__assoc(name) = nil
     def reset_association_caches = nil
     # Validations (docs/design.md D48): the generated model answers uniqueness
-    # with a query, if: / unless: through a `case` over the names the model
-    # file gives, and `validate :method` lines by calling each method. A
-    # hand-written model has no uniqueness conflicts, every condition true
-    # and no custom validations.
+    # with a query. A hand-written model has no conflicts.
+    # @api private
+    def taken__rule?(attr, value, scope_attr, more_scopes, case_sensitive)
+      return unique_in_scopes__rule?(attr, value, more_scopes, @id, case_sensitive) unless more_scopes.empty?
+
+      scope_value = scope_attr.nil? ? nil : scope_value__rule(scope_attr)
+      unique_value_taken?(attr, value, scope_attr, scope_value, @id, case_sensitive)
+    end
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive) = false
-    def validation_condition?(name) = true
-    def run_custom_validations(context) = nil
-    # The value of a rule's option that names a method of the record
-    # (`inclusion: { in: :states }`); gen's answers for the names that are no
-    # attribute, those it made of lambdas among them.
+    # A record that is not saved has no id.
     # @api private
-    def validation_value__rule(name) = read_attribute(name)
-    # What a rule validates, the value of the record's public method of that
-    # name; gen's answers for the names read_attribute has not
-    # (Gen::ValidatedRead).
-    # @api private
-    def validated_value__rule(name) = read_attribute(name)
+    def shown_value__errors(name) = name == :id && @id == 0 ? nil : super
+
     # What a uniqueness rule compares its scope `name` with: a column's own
     # value, whatever a reader of the model answers, or an association's
     # record, which where takes for its key.
@@ -1620,31 +1204,6 @@ module Cybertrain
 
       validated_value__rule(name)
     end
-    # Whether a rule takes that value for blank, and its length; gen's
-    # answer for an attachment and a rich text.
-    # @api private
-    def validated_blank__rule?(name, value) = Validator.blank?(value)
-    # @api private
-    def validated_size__rule(name, value) = Validator.length_of(value)
-    # The records of the has_one associations that this validation has read.
-    # @api private
-    def keeps_value__rule?(name) = @kept_values__rule.nil? ? false : @kept_values__rule.key?(name)
-    # @api private
-    def kept_value__rule(name) = @kept_values__rule.nil? ? nil : @kept_values__rule[name]
-    # @api private
-    def keep_value__rule(name, value)
-      kept = @kept_values__rule
-      kept = { base: [nil, 0, "", true][0] } if kept.nil?
-      kept[name] = value
-      @kept_values__rule = kept
-      value
-    end
-    # The text a message: lambda gives, through the method gen made of it.
-    # @api private
-    def validation_message__rule(name, data) = ""
-    # Calls the method gen made of a validates_each block.
-    # @api private
-    def run_each__rule(name, attr, value) = nil
     # unique_value_taken? for a `scope:` of several columns; written by gen
     # for a model that has one.
     # @api private
@@ -1702,7 +1261,7 @@ module Cybertrain
     # :each Validator's rule).
     # @api private
     def run_each_block(index, attr, value)
-      EACH_BLOCKS[""][index].call(self, attr, value)
+      Validated::EACH_BLOCKS[""][index].call(self, attr, value)
       nil
     end
 
@@ -1782,36 +1341,18 @@ module Cybertrain
     # @api public
     def attribute_previously_changed?(name) = saved_change_to_attribute?(name)
 
-
     # The primary key, `0` until the record is first saved.
     # @return [Integer]
     # @api public
     attr_reader :id
 
-    # The validation messages from the last {#valid?} or {#save}.
-    # @return [Errors]
-    # @api public
-    def errors
-      e = @errors
-      return e unless e.nil?
-
-      # The dictionary key full_messages and the validators look names
-      # and messages up by ("post", "admin/post").
-      e = Errors.new(Inflector.underscore(model_name))
-      @errors = e
-      e
-    end
-
     def initialize
+      super()
       @id = 0
       @persisted = false
       # The id a new record was given, which a rollback leaves it.
       @kept_id__write = 0
       @destroyed__record = false
-      # Made on first use: a page that lists loaded records never validates
-      # them, and an Errors (with its Hash and seed Array) per record was a
-      # few dozen allocations per request.
-      @errors = nil
       # The columns a `select(...)` left out of this record's row (SQL
       # names), shared by every record of one load; empty for a whole row.
       @missing_columns = Model::NO_COLUMNS
@@ -1836,8 +1377,6 @@ module Cybertrain
       @malformed_rejected__cast = false
       # What numbers were assigned as, where that is not what they became.
       @number_inputs__cast = NumberInput::NONE
-      @validation_context = nil
-      @kept_values__rule = nil
       @unreadable_names__cast = Model::NO_COLUMNS
     end
 
@@ -2171,10 +1710,9 @@ module Cybertrain
 
     # save! / validate!'s exception.
     def raise_invalid__cast
-      message = "Validation failed: #{errors.full_messages.join(", ")}"
-      raise MalformedInput, message if @malformed_rejected__cast
+      raise MalformedInput.new(self) if @malformed_rejected__cast
 
-      raise RecordInvalid, message
+      raise RecordInvalid.new(self)
     end
 
     # A column whose cell was just written: readable, and what was assigned
@@ -2266,65 +1804,23 @@ module Cybertrain
       version.empty? ? cache_key : "#{cache_key}-#{version}"
     end
 
-    # Clears {#errors}, runs the {.before_validation} callbacks, then every
-    # rule declared with {.validates}, then the {.validate} methods, then
-    # the {.after_validation} callbacks. The context is the one given
-    # (`valid?(:account_setup)`), else `:create` for a new record and
-    # `:update` for a persisted one; rules with `on:` run in theirs only,
-    # the others in every context.
-    # @param context [Symbol, nil]
-    # @return [Boolean] true when no errors were added and no callback
-    #   halted
-    # @raise [StrictValidationFailed] when a `strict: true` rule fails
-    # @api public
-    def valid?(context = nil)
-      case context
-      when Array then raise ArgumentError, "valid? takes one context; ask for each of them"
-      end
-      errors.clear
-      @malformed_rejected__cast = false
-      ctx = context.nil? ? (new_record? ? :create : :update) : context
-      before = @validation_context
-      @validation_context = ctx
-      outcome = :refused
-      begin
-        outcome = run_event_in__callbacks(callbacks_of_record, :validation, ctx)
-      ensure
-        @validation_context = before
-      end
-      # An after_validation callback may have added errors.
-      outcome == :done && errors.empty?
-    end
-
-    # The context the record is being validated in (`:create`, `:update` or
-    # the one given to {#valid?}); nil outside of a validation.
-    # @return [Symbol, nil]
-    # @api public
-    def validation_context = @validation_context
-
-    # The rules of {#valid?}: whether the record broke none.
+    # The context of a {#valid?} without one.
     # @api private
-    def validate_rules__callbacks(ctx)
-      # The table model's rules, then each STI subclass's (D164).
-      @kept_values__rule = nil
-      names = model_names__sti
-      i = 0
-      while i < names.size
-        Model.validators_for(names[i]).each { |v| v.validate(self, ctx) }
-        i += 1
-      end
-      run_custom_validations(ctx)
-      @kept_values__rule = nil
-      validate_unlined__assoc(ctx)
-      add_malformed_errors__cast
-      errors.empty?
+    def default_context__rule = new_record? ? :create : :update
+
+    # @api private
+    def start_validation__rule
+      @malformed_rejected__cast = false
+      nil
     end
 
-    # The opposite of {#valid?} (which it runs, in the same context).
-    # @param context [Symbol, nil]
-    # @return [Boolean]
-    # @api public
-    def invalid?(context = nil) = !valid?(context)
+    # The rules of associations without a line, and malformed values.
+    # @api private
+    def finish_validation__rule(context)
+      validate_unlined__assoc(context)
+      add_malformed_errors__cast
+      nil
+    end
 
     # {#valid?}, raising {RecordInvalid} instead of returning false.
     # @param context [Symbol, nil]
@@ -2468,7 +1964,7 @@ module Cybertrain
     def save!(context: nil, validate: true)
       outcome = save_outcome__callbacks(context, validate)
       raise_invalid__cast if outcome == :invalid
-      raise RecordNotSaved, "Failed to save the record" unless outcome == :saved
+      raise RecordNotSaved.new("Failed to save the record", self) unless outcome == :saved
 
       true
     end
@@ -2695,8 +2191,7 @@ module Cybertrain
     # attribute of the model.
     # @api private
     def unknown_attribute__write!(name)
-      message = "unknown attribute '#{name}' for #{model_name}."
-      raise UnknownAttributeError, message
+      raise UnknownAttributeError.new(self, name)
     end
 
     # Writes the given columns straight to the row with one UPDATE of
@@ -2855,7 +2350,7 @@ module Cybertrain
     # The same of `dependent: :restrict_with_exception`.
     # @api private
     def dependents_raise__assoc(name, _one)
-      raise DeleteRestrictionError, "Cannot delete record because of dependent #{name}"
+      raise DeleteRestrictionError.new(name)
     end
 
     # What the callbacks of association lines call (dependent_line__assoc).
@@ -2947,7 +2442,7 @@ module Cybertrain
       return true if destroyed__callbacks?(true)
 
       message = "Failed to destroy #{model_name} with id=#{@id}"
-      raise RecordNotDestroyed, message
+      raise RecordNotDestroyed.new(message, self)
     end
 
     # Re-reads every column from the database and forgets every
@@ -3011,7 +2506,7 @@ module Cybertrain
       id = @id
       statement = statement_name__sql("Load")
       found = Cybertrain::DB.with { |c| c.execute_models(sql, [id], statement) }
-      raise RecordNotFound, "Couldn't find #{model_name} with id=#{id}" if found.empty?
+      raise RecordNotFound.new("Couldn't find #{model_name} with id=#{id}", model_name, "id", id) if found.empty?
       @malformed_names__cast = Model::NO_COLUMNS
       @number_inputs__cast = NumberInput::NONE
       @unreadable_names__cast = Model::NO_COLUMNS

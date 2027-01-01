@@ -41,7 +41,7 @@ module Cybertrain
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
       "run_custom_validations", "run_each_block", "add_associated_error", "validation_context", "check_readonly__attribute", "assign_defaults__attribute", "reset_attributes__attribute",
-      "associated_context__rule", "validated_value__rule", "scope_value__rule", "validated_size__rule",
+      "associated_context__rule", "validated_value__rule", "shown_value__errors", "scope_value__rule", "validated_size__rule",
       "kept_value__rule", "keep_value__rule", "kept_values__rule",
       "run_each__rule", "validation_message__rule", "validation_value__rule",
       # touch and counters (docs/design.md D146)
@@ -98,7 +98,8 @@ module Cybertrain
       "malformed_input__cast", "malformed_names__cast", "malformed_rejected__cast", "malformed_nested__cast",
       "number_input__cast", "number_given__cast", "number_inputs__cast", "number_scale__cast",
       "number_inputs_cleared__cast",
-      "add_malformed_errors__cast", "fallback_value__cast", "non_finite_columns__cast", "raise_invalid__cast",
+      "add_malformed_errors__cast", "fallback_value__cast", "invalid_message__cast", "non_finite_columns__cast",
+      "raise_invalid__cast",
       "unreadable_cell__cast", "unreadable_json__cast", "unreadable_names__cast", "note_unreadable__cast",
       "cell_written__cast",
       # after_commit / after_rollback (docs/design.md D139)
@@ -108,7 +109,8 @@ module Cybertrain
       "tracked__transaction", "enlist__transaction", "enlists__transaction", "settle__transaction",
       "settle_attachments__storage", "settle_rich_texts__text",
       "upload_attachments__storage", "saved_nested__nested",
-      # callbacks (cybertrain/model/callbacks.rb)
+      # callbacks and the run of a validation (cybertrain/validated.rb,
+      # cybertrain/validated/callbacks.rb, cybertrain/model/callbacks.rb)
       "destroy_outcome__callbacks", "joined_destroy__callbacks", "joined_outcome__callbacks",
       "transaction_outcome__callbacks",
       "run_callback", "run_around", "loaded__callbacks", "run_loaded__callbacks", "run_initialized__callbacks",
@@ -117,7 +119,7 @@ module Cybertrain
       "run_around__callbacks", "run_chain__callbacks", "run_event__callbacks", "run_event_in__callbacks",
       "event_body__callbacks", "save_body__callbacks", "create_body__callbacks", "update_body__callbacks",
       "destroy_body__callbacks", "save_outcome__callbacks", "save_with_callbacks", "write_outcome__callbacks",
-      "validate_rules__callbacks",
+      "validate_rules__callbacks", "default_context__rule", "start_validation__rule", "finish_validation__rule",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

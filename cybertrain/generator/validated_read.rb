@@ -1,5 +1,7 @@
+require "cybertrain/generator/model_lift"
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/secure_password_emitter"
+require "cybertrain/generator/source_text"
 
 module Cybertrain
   module Gen
@@ -10,6 +12,22 @@ module Cybertrain
     module ValidatedRead
       # The RuleCall uses that name what a rule reads.
       USES = [:attribute, :listed, :within].freeze
+      # The files whose texts reach errors.add.
+      TEXTS = "{{app,lib}/**/*.{rb,erb,rake},config/locales/**/*.{rb,yml,yaml}}"
+
+      @shows = false
+
+      # Reads whether a text of the application shows a value (`%{value}`),
+      # without which nothing calls the tables of the messages: gen writes them
+      # only then.
+      def self.use_root(root)
+        @shows = shown_in?(Dir.glob("#{root}/#{TEXTS}"))
+        nil
+      end
+
+      def self.shown_in?(paths)
+        paths.any? { |path| File.file?(path) && SourceText.ruby_text(path).include?("%{value}") }
+      end
 
       # The names among the attributes that the rules of info validate which
       # read_attribute does not answer as the model's reader does. chain:
@@ -33,6 +51,38 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # The methods of info that `%{value}` of a message calls and that no
+      # table of a template has: an accessor, one that is private, one in the
+      # place of a column's reader. dispatched: what call_view_method answers.
+      def self.shown_names(info, chain, validated, dispatched)
+        stored = stored_names(validated, chain)
+        others = stored.dup
+        validated.plans.each { |plan| others << plan.name }
+        callable(info.plain_methods(others)).reject { |name| dispatched.include?(name) && !stored.include?(name) }
+      end
+
+      # Without the names gen makes of closures.
+      def self.callable(names)
+        names.select { |name| name.match?(/\A[a-z_]\w*[?!]?\z/) && !name.match?(ModelLift::RESERVED) }
+      end
+
+      # The table of those names (Validated#shown_value__errors), and whether
+      # gen has read every method of the class (Validated#all_names__errors?).
+      # below: a class above it has said so; what that one knows, this one
+      # does.
+      def self.shown_method(names, open, below)
+        return "" unless @shows
+
+        src = +""
+        unless names.empty?
+          src << "\n  def shown_value__errors(name)\n    case name\n"
+          names.each { |name| src << "    when :#{name} then self.#{name}\n" }
+          src << "    else super\n    end\n  end\n"
+        end
+        src << "\n  def all_names__errors? = #{!open}\n" if open || !below
+        src
       end
 
       # What the model's read_attribute answers.

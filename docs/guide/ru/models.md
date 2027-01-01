@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 9e7c023a10ead2bd68eeb06da04d3dc836a3c29cacf59e02f85481780f81c1d5
+source_sha256: acb13a6162bc6dfc35e7b8df8e0c0716ced3c4841f9b264fa4f3bb7339c02a26
 ---
 # Модели и база данных
 
@@ -100,6 +100,8 @@ concern.
 `remove_column`, `remove_index` или `drop_table`, останавливает откат с
 `version N is irreversible: no automatic inverse for <operation>`,
 поэтому для них напишите `up` и `down`.
+
+Миграции приложения Rails, `class X < ActiveRecord::Migration[8.0]`, выполняются в том виде, в каком написаны: см. [Миграции Rails](#rails-migrations), там же сказано, чем различаются два суперкласса.
 
 Изменение схемы, которому для безопасности нужен шаг с данными, использует
 `execute(sql, binds = [])`. Он выполняется на своём месте в миграции, на
@@ -243,10 +245,9 @@ end
 ```
 
 Операторы `dir.up` выполняются при миграции, а `dir.down` — при откате, каждый
-в записанном порядке. Внутри блоков допустим только `execute`. Недоступно:
-`create_join_table` (пишите `create_table "posts_tags", id: false` с
-`t.references` для каждой стороны), `change_table`, `rename_index`,
-`add_timestamps`.
+в записанном порядке. Внутри блоков допустим только `execute`. Шаги
+`change_table`, `create_join_table`, `rename_index`, `add_timestamps` и
+`add_check_constraint` есть только в [миграциях Rails](#rails-migrations).
 
 `cybertrain db status` перечисляет все версии; версия из
 `schema_migrations` без файла в `db/migrate` (база, которую мигрировал другой
@@ -254,6 +255,87 @@ end
 и не откатывает. `cybertrain db schema` пишет `db/schema.rb` по базе без
 миграции ([Перенос базы данных, созданной
 Rails](#taking-over-a-database-rails-created)).
+
+### Миграции Rails
+
+Файлы из `db/migrate` приложения Rails выполняются без изменений, от `ActiveRecord::Migration[4.2]` до `[8.2]`:
+
+```ruby
+class ChangeArticles < ActiveRecord::Migration[7.1]
+  def change
+    change_table :articles, bulk: true do |t|
+      t.integer :views, null: false, default: 0
+      t.rename :title, :headline
+      t.index [:headline, :views]
+    end
+    create_join_table :articles, :tags
+    add_check_constraint :articles, "views >= 0", name: "articles_views"
+    reversible do |dir|
+      dir.up { execute "UPDATE articles SET views = 1" }
+    end
+  end
+end
+```
+
+Работают оба суперкласса, в том числе рядом в одном приложении. Генераторы пишут `Cybertrain::Migration::Base`. Различия такие:
+
+| | `Cybertrain::Migration::Base` | `ActiveRecord::Migration[8.0]` |
+| --- | --- | --- |
+| `default:` | текст SQL: `"'draft'"`, `"0"` | значение Ruby: `"draft"`, `0` |
+| `t.references`, `add_reference` | NOT NULL, с внешним ключом | допускает NULL, без `foreign_key: true` внешнего ключа нет |
+| Шаги | перечисленные выше | ещё и шаги самого Rails: `change_table`, `create_join_table`, `add_columns`, `add_timestamps`, `rename_index`, `add_check_constraint`, `up_only`, `revert { }`, `if_not_exists:`, `index_exists?`, `say`, `disable_ddl_transaction!` |
+| Откат `change` | шаги, названные выше | каждый шаг, который умеет отменить Rails |
+| Внешний ключ или CHECK для существующей таблицы в SQLite | отклоняется | таблица перестраивается |
+| Файлы, которые пишет gen | нет | копия каждой миграции в `gen/migrate`: добавляйте её в коммит вместе с остальным `gen/` |
+
+Программа с миграциями Rails несколько больше. Число в квадратных скобках действует так же, как в Rails, в следующих различиях между версиями. Миграция `[4.2]` создаёт `timestamps`, допускающие NULL, и ссылки без индекса. Миграция до `[6.1]` даёт индексу полиморфной ссылки более длинное имя, а миграция до `[7.1]` даёт длинному индексу имя старого вида.
+
+Некоторые параметры принимаются, но ничего не делают. `cybertrain db migrate` перечисляет их один раз, после последней миграции, и для каждого называет первую миграцию, где он встретился:
+
+```text
+== options of the migrations that have no effect here
+   a jsonb column is a json column here (in 20240101000000 CreateArticles)
+   algorithm: has no effect (in 20240101000000 CreateArticles)
+   bulk: has no effect (in 20240201000000 ChangeArticles)
+```
+
+Среди других таких параметров: `limit:` у text и у малого целого, `precision:` у datetime (она всегда 6), `collation:`, `comment:`, `unsigned:`, `on_update:` и `name:` внешнего ключа, `length:` индекса, `validate: false`, а в миграции до `[7.1]` — параметр, которого не знает и сам Rails. Начиная с `[7.1]` неизвестный параметр — ошибка, как в Rails.
+
+То, что изменило бы смысл, останавливает миграцию до её первого шага. Для большинства типов, параметров и расширений сообщение говорит, что написать; для метода или класса, которого нет, оно может лишь назвать имя. Что писать, сказано здесь:
+
+| Чего нет | Что написать |
+| --- | --- |
+| `t.uuid`, `type: :uuid` | `t.string` с `limit: 36` |
+| `id: :uuid`, `primary_key:`, отличный от `id` | целочисленный `id` и столбец с уникальным индексом |
+| `array: true`, `t.hstore` | `t.json` или отдельная таблица |
+| `t.inet`, `t.cidr`, `t.citext` | `t.string` |
+| `t.time` | `t.string` или `t.integer` |
+| `using: :gin` и другие индексы PostgreSQL | обычный индекс или никакого |
+| `enable_extension` | ничего: удалите строку |
+| `create_view`, триггеры, виртуальные таблицы | `execute` с SQL |
+| `select_value`, `select_rows` и всё, что читает строки | один `execute`, который делает эту работу в SQL |
+| модель, хелпер или `Rails` | `execute` с SQL: `cybertrain db migrate` загружает только миграции |
+
+gen отклоняет файл и называет строку, если у класса нет версии (`< ActiveRecord::Migration`), если версия ему неизвестна или если имя класса не соответствует имени файла. Файл, имя которого начинается не с числа, не выполняется, как и в Rails; gen об этом предупреждает. Если рядом с `up` или `down` есть `change`, выполняется он, как в Rails; если gen не может понять, какому классу принадлежит этот `change`, он отклоняет файл.
+
+Что остаётся после миграции, которая завершилась ошибкой:
+
+| | Что остаётся | Следующий `db migrate` |
+| --- | --- | --- |
+| До первого шага: неизвестный параметр, несуществующий тип, `change_column` для несуществующего столбца | ничего | та же ошибка, пока файл не изменён |
+| SQLite | ничего: миграция — это одна транзакция | начинает её заново |
+| SQLite с `disable_ddl_transaction!` | шаги до того, на котором случилась ошибка; сообщение называет их число | останавливается на первом шаге, который уже выполнен |
+| MySQL | операторы до того, на котором случилась ошибка: MySQL фиксирует каждый | то же самое |
+
+В двух последних случаях отмените выполненное вручную или добавьте шагам `if_not_exists: true` и запустите миграцию снова. Уже выполненный `execute` при этом выполнится второй раз: уберите его или напишите так, чтобы его можно было выполнить дважды.
+
+Отличия от Rails:
+
+- `rename_index` для несуществующего индекса и `remove_column` для несуществующего столбца вызывают ошибку; Rails на SQLite их пропускает.
+- `remove_foreign_key` выбирает ключ по `column:`, `on_delete:` или, в MySQL, по `name:`. Если и тогда подходят два ключа, шаг отклоняется. SQLite не хранит имён ключей, поэтому два одинаковых там различить нельзя.
+- На `index_exists?` и другие вопросы ответ даётся до выполнения первого шага: по базе данных и по шагам, записанным выше. Вопрос ниже `execute`, который меняет схему, отклоняется: задайте его раньше.
+- `revert` принимает блок, а не класс другой миграции.
+- `execute` возвращает nil.
 
 ## Типы столбцов
 
@@ -1347,7 +1429,11 @@ Symbol, лямбду или Array из них. Symbol называет мето�
 
 `errors.add` принимает сообщение или ключ словаря:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` сообщает, что
-значение неверно. `errors.details` нет.
+значение неверно, а `errors.add(:title, message: "is odd")` добавляет
+собственное сообщение. `%{value}` в `message:` — это значение атрибута.
+Из других методов Rails нет `errors.details`, `messages`, `added?`,
+`of_kind?`, `where`, `include?`, `delete`, `size`, `full_messages_for` и
+`to_hash`.
 
 ### Собственные валидаторы
 
@@ -1402,6 +1488,105 @@ end
 здесь сначала выполняются правила `validates` и блоки `validates_each`,
 затем методы `validate`, классы `validates_with`, ключи валидаторов и
 проверки `validates_associated`, каждая группа в порядке объявления.
+
+## Объекты форм
+
+Класс без таблицы, в котором есть `include ActiveModel::Model`, получает валидации, ошибки и формы модели:
+
+```ruby
+# app/forms/signup_form.rb
+class SignupForm
+  include ActiveModel::Model
+  include ActiveModel::Attributes
+
+  attribute :email, :string
+  attribute :age, :integer
+  attribute :terms, :boolean, default: false
+
+  validates :email, presence: true
+  validates :age, numericality: { greater_than: 17 }, allow_nil: true
+  validate :email_is_free
+
+  def save
+    return false unless valid?
+
+    User.create!(email: email)
+    true
+  end
+
+  private
+
+  def email_is_free
+    errors.add(:email, :taken) if User.exists?(email: email)
+  end
+end
+```
+
+```ruby
+form = SignupForm.new(email: "", age: "16")
+form.valid?                 # => false
+form.errors.full_messages   # => ["Email can't be blank", "Age must be greater than 17"]
+form.age                    # => 16
+form.attributes             # => {"email"=>"", "age"=>16, "terms"=>false}
+form.validate!              # raises ActiveModel::ValidationError
+SignupForm.new(nme: 1)      # raises ActiveModel::UnknownAttributeError
+```
+
+Контроллер и шаблон такие же, как для модели. `form_with` нужен `url:` или маршрут с именем формы (`signup_forms_path`). Поля называются по классу:
+
+```ruby
+class SignupsController < ApplicationController
+  def new
+    @form = SignupForm.new
+  end
+
+  def create
+    @form = SignupForm.new(params.expect(signup_form: [:email, :age, :terms]))
+    if @form.save
+      redirect_to root_path
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+```erb
+<%= form_with model: @form, url: "/signup" do |f| %>
+  <%= f.label :email %>
+  <%= f.email_field :email %>
+  <%= f.submit %>
+<% end %>
+```
+
+`scope: :user` даёт полям другое имя, `user[email]`. Для `f.fields_for :address` форме нужны публичный `address_attributes=` и `address` для значений.
+
+| Модуль | Что он даёт |
+| --- | --- |
+| `ActiveModel::Model`, `ActiveModel::API` | `new` и `assign_attributes` с Hash или разрешёнными параметрами, валидации, `persisted?` (false; можно написать свой) |
+| `ActiveModel::Validations` | только валидации: `validates`, `validate`, `errors`, `valid?(context)`, `validate!` |
+| `ActiveModel::Attributes` | `attribute` с типом и значением по умолчанию, `attributes`, `attribute_names` |
+| `ActiveModel::Validations::Callbacks` | `before_validation`, `after_validation` |
+
+Типы для `attribute`: `:string`, `:immutable_string`, `:integer`, `:big_integer`, `:float`, `:decimal`, `:boolean`, `:date`, `:datetime` и `:binary`; без типа значение остаётся таким, каким его передали. Атрибуты `attr_accessor` работают рядом с ними, есть `ActiveModel::Attributes` или нет. Список имён может быть константой класса: `KEYS = %i[a b].freeze` и `attr_accessor(*KEYS)`.
+
+Эти классы читает gen, поэтому запускайте его после их изменения. Он смотрит в `app/forms` и в `app/models`:
+
+- Один объект формы на файл, и файл назван по классу. Класс может лежать в модуле, но не в теле другого класса.
+- Наследник объекта формы — тоже объект формы, и `include` ему не нужен. Он тоже живёт в одной из двух папок; `Class.new(SignupForm)` отклоняется.
+- `app/forms` загружается, как только хотя бы один класс в ней — объект формы, и тогда загружаются все её файлы. Папка, где есть только обычные классы, не загружается.
+- `include ActiveModel::Model` в другой папке отклоняется, если файл загружает приложение (`app/controllers`, `app/jobs`, ...). Если файл не загружает никто, gen только предупреждает.
+
+Тексты лежат под `activemodel` ([Переводы](i18n.md#models-and-validation-messages)).
+
+Отличия от Rails:
+
+- `:decimal` — это Float, как в модели без `t.exact_decimal`.
+- У класса нет `model_name`, и определить его нельзя: передайте `form_with` параметр `scope:`. `i18n_scope` тоже нельзя определить.
+- `normalizes`, `alias_attribute`, `has_secure_password`, `validates_associated`, `uniqueness:`, `ActiveModel::Dirty` и `ActiveModel::Serialization` отклоняются, и для каждого сказано, что написать. Вместо `normalizes` это метод записи `def email=(value)` с `super(value.to_s.strip)` внутри.
+- gen должен прочитать имена: `define_method(name)` в цикле отклоняется.
+- `render json: form.errors` работает, `render json: form` — нет.
+- `[:admin, form]` не годится как адрес: пишите `url:`.
 
 ## Колбэки
 
@@ -1965,7 +2150,8 @@ end
 
 Чем она отличается от `transaction` в Rails и чего следует избегать:
 
-- Исключение называется `Cybertrain::DB::Rollback`, а не `ActiveRecord::Rollback`. Как и в Rails, возбуждённое во вложенном вызове без `requires_new: true`, оно там же поглощается и ничего не откатывает.
+- `ActiveRecord::Rollback` — другое имя `Cybertrain::DB::Rollback`. Как и в Rails, возбуждённое во вложенном вызове без `requires_new: true`, это исключение там же поглощается и ничего не откатывает.
+- `isolation: :serializable` и другие уровни работают в MySQL, для самой внешней транзакции. В SQLite и внутри другой транзакции они возбуждают `ActiveRecord::TransactionIsolationError`, как в Rails.
 - `c.transaction { }` на переданном `c` возвращает nil, а не значение блока, и выпускает `Cybertrain::DB::Rollback` наружу: вкладывайте `DB.transaction` или используйте форму без блока ниже.
 - `DB.transaction`, вызванный внутри блока `DB.with` (который транзакцией не является), берёт второе соединение: в пуле из одного соединения (включая `:memory:`) он после этого ждёт вечно. Сначала откройте транзакцию и выполняйте работу внутри неё.
 - Не перехватывайте ошибку базы данных внутри блока, чтобы продолжить работу. После «database or disk is full», ошибки ввода-вывода или тайм-аута ожидания блокировки SQLite может сама откатить всю транзакцию. Тогда каждый следующий оператор в блоке возбуждает `Cybertrain::DB::Error` («the enclosing transaction is no longer open») вместо того, чтобы зафиксироваться сам по себе, а в конце блока исключение возбуждает и транзакция. Дайте ошибке выйти из блока и при необходимости повторите всю транзакцию. С транзакцией, открытой через `c.exec_script("BEGIN")`, обращаются так же, пока её не завершат `COMMIT`, `END` или `ROLLBACK`; `ROLLBACK` в этом случае ничего не делает и завершается успешно, потому что SQLite уже откатила транзакцию.
@@ -2155,6 +2341,55 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 
 `Arel.sql` и `order_sql` никогда не должны видеть данных запроса. Как и первый аргумент `where`, `where.not`, `rewhere`, `find_by`, `find_by!`, `find_sole_by`, `delete_by`, `destroy_by` и `update_all`: String там — текст SQL, как в Rails, поэтому `where(params[:q])` выполнит то, что написал клиент. Назовите столбец: `where(title: params[:q])`; о первом варианте предупреждает `cybertrain check`. Array там, а также в `exists?`, — это текст SQL и его значения (`exists?(["views > ?", 10])`), но список из запроса (`params[:ids]` для `?ids[]=1`, `params.list(:ids)`, пропущенный через `permit`) вызывает `ArgumentError`: пишите `where(id: params[:ids])`. Array, который из его элементов создал ваш собственный код, например `params[:ids].compact`, не отличается от прочих.
 
+## Исключения
+
+У исключений фреймворка, кроме собственных имён, есть и имена из Rails, поэтому `rescue`, `rescue_from`, `retry_on` и `discard_on` приложения Rails остаются как есть:
+
+```ruby
+def create
+  Vote.create!(article_id: params[:article_id], user_id: current_user.id)
+  head :created
+rescue ActiveRecord::RecordInvalid => e
+  render json: e.record.errors, status: :unprocessable_entity
+rescue ActiveRecord::RecordNotUnique
+  head :conflict
+end
+```
+
+| Имя в Rails | Класс CyberTrain |
+| --- | --- |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`, выше перечисленных ниже имён `ActiveRecord`, кроме `UnknownAttributeError` |
+| `ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotSaved`, `RecordNotDestroyed`, `SoleRecordExceeded`, `StaleObjectError`, `DeleteRestrictionError`, `ReadonlyAttributeError`, `UnknownAttributeError` | то же имя в `Cybertrain::` |
+| `ActiveRecord::StatementInvalid`, `AdapterError` | `Cybertrain::DB::Error` |
+| `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |
+| `ActiveRecord::InvalidForeignKey` | `Cybertrain::DB::ForeignKeyViolation` |
+| `ActiveRecord::NotNullViolation`, `CheckViolation`, `ValueTooLong` | то же имя в `Cybertrain::DB::` |
+| `ActiveRecord::RangeError` | `Cybertrain::DB::ValueOutOfRange` |
+| `ActiveRecord::Deadlocked`, `TransactionRollbackError` | `Cybertrain::DB::Deadlock` |
+| `ActiveRecord::LockWaitTimeout` | `Cybertrain::DB::LockTimeout` |
+| `ActiveRecord::StatementTimeout` | `Cybertrain::DB::StatementTimeout`; в SQLite это "database is locked" |
+| `ActiveRecord::ConnectionFailed` | `Cybertrain::DB::ConnectionLost` |
+| `ActiveRecord::ConnectionNotEstablished` | `Cybertrain::DB::NotConnected` |
+| `ActiveRecord::TransactionIsolationError` | `Cybertrain::DB::IsolationError` |
+| `ActiveRecord::Rollback` | `Cybertrain::DB::Rollback` |
+| `ActiveRecord::MigrationError`, `IrreversibleMigration` | то же имя в `Cybertrain::Migration::` |
+| `ActiveModel::ValidationError`, `StrictValidationFailed`, `MissingAttributeError`, `UnknownAttributeError`, `ForbiddenAttributesError` | то же имя в `Cybertrain::` |
+
+Оба имени — это один класс, поэтому в логах, в неудавшихся задачах и в отчётах об ошибках он печатается как `Cybertrain::RecordNotFound`.
+
+В запросе `RecordNotFound`, которое никто не перехватил, даёт ответ 404, `RecordInvalid` и `RecordNotSaved` — 422, а `StaleObjectError` — 409.
+
+В Rails есть и другие исключения, которые здесь никто не возбуждает, например `ActiveRecord::QueryCanceled`. gen и `cybertrain check` отклоняют такое имя в `app/`, `config/`, `lib/tasks/` и `db/migrate/` и говорят, что возбуждается вместо него. Они отклоняют и собственное определение имени из таблицы в приложении.
+
+Отличия от Rails:
+
+- `rescue ActiveRecord::StatementInvalid` перехватывает и ошибки соединения, а `ConnectionFailed` — и соединение, которое не удалось установить.
+- `RecordNotFound#id` — это число, которое искал `find`, или nil: nil для `find("abc")` и для нескольких id. В тексте пишите `e.id.to_s`.
+- `DeleteRestrictionError.new` принимает имя ассоциации и составляет из него сообщение.
+- В `config/app.rb` вне блока и метода этим именам нужен сначала `require "cybertrain/active_record"`, а именам из `ActiveModel` — `require "cybertrain/active_model"`.
+
+Значение вне модели приводится типами Rails, `ActiveModel::Type::Boolean.new.cast(params[:all])`: есть `Boolean`, `Integer`, `Float`, `String`, `Date` и `DateTime`, без параметров. `Date` читает `2026-02-03` и время, которое с этого начинается, но не `Feb 3 2026`.
+
 ## Перенос базы данных, созданной Rails
 
 Файл SQLite, созданный приложением на Rails 8, читается как есть:
@@ -2170,8 +2405,9 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
    ничего не делает. После этого `cybertrain db migrate` не находит, что
    применять, и генерирует модели.
 3. Скопируйте `db/migrate/*.rb` из Rails для тестов: `cybertrain test` строит
-   свою базу только из `db/migrate`. Сохраните имена файлов и сделайте
-   суперклассом `Cybertrain::Migration::Base`. Версии Rails, уже записанные в
+   свою базу только из `db/migrate`. Сохраните имена файлов и их
+   содержимое (что останавливает миграцию, сказано в разделе [Миграции
+   Rails](#rails-migrations)). Версии Rails, уже записанные в
    `schema_migrations` (у обоих одна и та же таблица), повторно не
    выполняются. Версия без файла здесь не выполняется и не откатывается, а
    `db status` показывает её как `applied (no file)`.

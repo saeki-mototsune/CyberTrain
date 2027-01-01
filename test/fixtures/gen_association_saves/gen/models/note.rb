@@ -151,7 +151,7 @@ class Note < Cybertrain::Model
     @text
   end
 
-  association_link__assoc("post", :parent, "post_id", null: false, validate: false)
+  association_link__assoc("post", :parent, "post_id", null: false, autosave: :none, validate: false)
   validates_foreign_key :post_id
 
   def initialize(attrs = {})

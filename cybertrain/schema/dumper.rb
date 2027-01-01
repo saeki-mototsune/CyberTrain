@@ -6,6 +6,7 @@
 # across every table and sorted for a deterministic dump.
 require "cybertrain/schema/table"
 require "cybertrain/schema/definition"
+require "cybertrain/schema/extras"
 
 module Cybertrain
   module Schema
@@ -27,6 +28,10 @@ module Cybertrain
         foreign_keys.each do |fk|
           buf << "  s.add_foreign_key \"#{fk.from_table}\", \"#{fk.to_table}\", column: \"#{fk.column}\"#{on_delete_option(fk)}\n"
         end
+
+        checks = Cybertrain::Schema.schema_extras.checks_as_ruby(definition)
+        buf << "\n" unless checks == "" || foreign_keys.empty?
+        buf << checks
 
         buf << "end\n"
         buf

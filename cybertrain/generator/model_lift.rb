@@ -67,8 +67,16 @@ module Cybertrain
       # may not use (the callback chain treats it as a closure's).
       RESERVED = /(?:before|after|around|validates?|generates|skip|with|belongs)_[a-z_]*l\d+(?:_\d+)?__[a-z]/
 
-      def self.lift_rules
+      # The files of the form objects (FormScan.find), whose records have no
+      # columns, and whose callbacks are all called by name.
+      def self.use_forms(paths)
+        @form_paths = paths
+        nil
+      end
+
+      def self.lift_rules(form = false)
         rules = ClosureLift.no_rules
+        rules << LiftRule.new(%w[before_validation after_validation], %w[* & object if unless], :self) if form
         rules << LiftRule.new(ModelCallbackScan::NAMES - AROUND - [ModelCallbackScan::SKIP],
                               %w[* &self object if unless], :self)
         rules << LiftRule.new(AROUND, %w[* &self object if unless], :around)
@@ -95,7 +103,8 @@ module Cybertrain
       # @raise [ArgumentError] "<file>:<line>: ..." for what cannot be lifted
       def self.lifted(file, source)
         path = ControllerScan.app_path(file)
-        of_record = columns_of(source)
+        form = @form_paths.include?(file)
+        of_record = form ? Array.new(0) { "" } : columns_of(source)
         of_class = Array.new(0) { "" }
         # Only a block with a parameter asks whose a name is, and an option's.
         if source.include?("|") || (source.include?("validates") && source.match?(/->|\blambda\b|\bproc\b/))
@@ -105,7 +114,7 @@ module Cybertrain
           given.enum_class.each { |n| of_class << n }
           add_names(root, path, given, of_record, of_class, [path])
         end
-        key = "#{path}\n#{of_record.join(",")}\n#{of_class.join(",")}\n#{source}"
+        key = "#{form}#{path}\n#{of_record.join(",")}\n#{of_class.join(",")}\n#{source}"
         found = @lifts[key]
         return found unless found.nil?
 
@@ -116,7 +125,8 @@ module Cybertrain
                                "of blocks; choose another"
         end
         text = without_index_by(source)
-        found = ClosureLift.lift(path, text, lift_rules, of_record, of_class, RECORD_METHODS)
+        text = FormScan.with_names(file, text) if form
+        found = ClosureLift.lift(path, text, lift_rules(form), of_record, of_class, RECORD_METHODS)
         found = ClosureLift.with_methods(path, text, ClosureLift.no_methods) if text != source && !found.lift_changed?
         SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
         @lifts[key] = found
@@ -289,14 +299,15 @@ module Cybertrain
       # `path`: looked up in the file's own class, then in the modules around
       # it; "" for none.
       def self.file_of(root, path, name)
-        around = path.delete_prefix("app/models/").delete_prefix("concerns/").delete_suffix(".rb").split("/")
+        around = path.delete_prefix("app/models/").delete_prefix("app/forms/").delete_prefix("concerns/").delete_suffix(".rb").split("/")
         around = Array.new(0) { "" } if name.start_with?("::")
         words = name.delete_prefix("::").split("::").map { |word| Inflector.underscore(word) }.join("/")
         return "" if words == ""
 
         loop do
           inner = (around + [words]).join("/")
-          ["app/models/concerns/#{inner}.rb", "app/models/#{inner}.rb"].each do |found|
+          ["app/models/concerns/#{inner}.rb", "app/models/#{inner}.rb", "app/forms/concerns/#{inner}.rb",
+           "app/forms/#{inner}.rb"].each do |found|
             return found if File.file?("#{root}#{found}")
           end
           return "" if around.empty?
@@ -309,6 +320,7 @@ module Cybertrain
       # run read a file several times.
       @lifts = { "" => ClosureLift.unchanged("") }
       @given = { "" => GivenNames.new }
+      @form_paths = Array.new(0) { "" }
     end
   end
 end

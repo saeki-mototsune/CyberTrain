@@ -178,6 +178,19 @@ end
 # COM_PING as the client frames it.
 PING_REQ = "010000000e"
 
+test "a statement stopped by KILL QUERY is a StatementTimeout; a closed connection opens and runs nothing" do
+  stream = session_stream
+  stream.answer(frame(1, prepare_ok(1)))
+  stream.answer(frame(1, err_packet(1317, "70100", "Query execution was interrupted")))
+  conn = ScriptedConnection.new(URL_TEXT)
+  assert_equal "Cybertrain::DB::StatementTimeout: Query execution was interrupted (MySQL 1317, 70100) (sql: SELECT 1)",
+               failure(conn, "SELECT 1")
+  conn.close
+  assert_equal "connection closed (sql: SELECT 1)", assert_raises(DB::NotConnected) { conn.exec_script("SELECT 1") }
+  assert_equal "connection closed (begin!)", assert_raises(DB::NotConnected) { conn.begin! }
+  assert_equal "connection closed (commit!)", assert_raises(DB::NotConnected) { conn.commit! }
+end
+
 test "a ping that times out after an error inside a transaction closes the connection" do
   stream = session_stream
   stream.answer(frame(1, ok_packet(0x0003))) # BEGIN
@@ -202,7 +215,7 @@ test "a ping that times out after an error inside a transaction closes the conne
   assert_nil conn.rollback!
   assert_equal :clean, conn.abandon_transaction!
   assert_equal 2, stream.chunks_left
-  assert_equal "Cybertrain::DB::Error: connection closed (sql: SELECT 1)", failure(conn, "SELECT 1")
+  assert_equal "Cybertrain::DB::NotConnected: connection closed (sql: SELECT 1)", failure(conn, "SELECT 1")
 end
 
 test "a ping that answers OK after an error inside a transaction keeps the connection" do
@@ -241,14 +254,14 @@ test "each of the driver's errors is raised as cybertrain's class of the same na
                "(sql: UPDATE t SET n = 1)", refused(1146, "42S02", "Table 'shop.t' doesn't exist")
 end
 
-test "a URL that does not parse is a DB::Error naming the fault, without the password" do
+test "a URL that does not parse is a DB::NotConnected naming the fault, without the password" do
   got = "nothing raised"
   begin
     Cybertrain::DB::Connection.new("mysql://app:s3cret-pw@db.internal:99999/shop")
   rescue Cybertrain::DB::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
-  assert got.start_with?("Cybertrain::DB::Error: MySQL URL: "), got
+  assert got.start_with?("Cybertrain::DB::NotConnected: MySQL URL: "), got
   assert !got.include?("s3cret-pw"), got
 end
 

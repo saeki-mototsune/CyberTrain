@@ -12,6 +12,7 @@
 # in the same process.
 require "cybertrain/schema/table"
 require "cybertrain/schema/definition"
+require "cybertrain/schema/extras"
 
 module Cybertrain
   module Schema

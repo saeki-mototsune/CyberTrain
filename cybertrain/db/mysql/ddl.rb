@@ -70,7 +70,13 @@ module Cybertrain
           when :rename_column
             ["ALTER TABLE #{q(table)} RENAME COLUMN #{q(op.name)} TO #{q(op.new_name)}"]
           when :add_index
-            [create_index_sql(table, op.columns, op.unique, op.name, op.where, "")]
+            [create_index_sql(table, op.columns, op.unique, op.name, op.where, op.expression)]
+          when :rename_index
+            ["ALTER TABLE #{q(table)} RENAME INDEX #{q(index_name(op.name))} TO #{q(index_name(op.new_name))}"]
+          when :add_check_constraint
+            ["ALTER TABLE #{q(table)} ADD " + Cybertrain::DB::DDLText.check_clause(q(op.name), op.where)]
+          when :remove_check_constraint
+            ["ALTER TABLE #{q(table)} DROP CHECK #{q(op.name)}"]
           when :remove_index
             name = op.name == "" ? Cybertrain::Schema::Index.derived_name(table, op.columns) : op.name
             ["DROP INDEX #{q(index_name(name))} ON #{q(table)}"]
@@ -81,7 +87,8 @@ module Cybertrain
             ["ALTER TABLE #{q(table)} ADD " + foreign_key_sql(op.name, op.to_table, op.on_delete)]
           when :rename_table
             ["RENAME TABLE #{q(table)} TO #{q(op.new_name)}"]
-          when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key
+          when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
+               :drop_columns
             message = "#{op.kind} reads the live schema (DB::Dialect.migrator_rebuild)"
             raise ArgumentError, message
           else
@@ -117,6 +124,9 @@ module Cybertrain
           table.foreign_keys.each do |fk|
             parts << foreign_key_sql(fk.column, fk.to_table, fk.on_delete)
           end
+          table.check_constraints.each do |check|
+            parts << Cybertrain::DB::DDLText.check_clause(q(check.check_name), check.check_sql)
+          end
           buf = +"CREATE TABLE #{q(table.name)} ("
           buf << parts.join(", ")
           buf << ")"
@@ -129,16 +139,26 @@ module Cybertrain
         # written as an expression (`DEFAULT ('{}')`), the only default
         # MySQL takes on those.
         # @return [String]
-        def self.column_sql(name, type, null, default, limit, precision = 0, scale = -1)
+        def self.column_sql(name, type, null, default, limit, precision = 0, scale = -1, collation = "")
           buf = +""
-          buf << q(name) << " " << type_sql(name, type, limit, precision, scale)
+          buf << q(name) << " " << type_sql(name, type, limit, precision, scale) << collation
           buf << " NOT NULL" unless null
           unless default.nil?
             text = default.to_s
             text = "(#{text})" if expression_default?(type) && !text.start_with?("(")
+            text = current_time(text) if type == :datetime
             buf << " DEFAULT " << text
           end
           buf
+        end
+
+        # The current time as a DATETIME(6) takes it for its default: with the
+        # column's precision.
+        def self.current_time(text)
+          case text.upcase
+          when "CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP()", "NOW()" then "CURRENT_TIMESTAMP(6)"
+          else text
+          end
         end
 
         def self.expression_default?(type)
@@ -220,10 +240,11 @@ module Cybertrain
 
         # The quoted columns, or an expression index's key as MySQL's
         # functional key part: the expression in its own parentheses, unless
-        # it starts with one (the key parts SchemaReader dumps, each in its
-        # parentheses already: "(lower(`title`)), `id`").
+        # it starts with one or with a quoted column (the key parts
+        # SchemaReader dumps, each in its parentheses already:
+        # "(lower(`title`)), `id`").
         def self.key_sql(columns, expression)
-          return expression if expression.start_with?("(")
+          return expression if expression.start_with?("(") || expression.start_with?("`")
           return "(#{expression})" if expression != ""
 
           quoted = Array.new(0) { "" }
@@ -249,7 +270,7 @@ module Cybertrain
         # schema dumped just before (SchemaDumper): a change_column is that
         # column with the operation applied (DDLText.table_after, the same
         # in-memory step SQLite rebuilds from), MODIFY'd with the type the
-        # migration states. A change_column_default or change_column_null
+        # migration states and the collation and comment it had. A change_column_default or change_column_null
         # changes only the default or the nullability of the column as the
         # server has it (column_change_sql): the dump does not carry every
         # type (BIGINT UNSIGNED, ENUM), a collation or a comment. A removed foreign
@@ -271,12 +292,7 @@ module Cybertrain
           end
           after = Cybertrain::DB::DDLText.table_after(table, op)
           if op.kind == :remove_foreign_key
-            names = foreign_key_names(conn, table_name, op.name, op.to_table)
-            if names.empty?
-              message = "remove_foreign_key: no foreign key from #{table_name}.#{op.name} to #{op.to_table}"
-              raise ArgumentError, message
-            end
-            return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(names[0])}"
+            return "ALTER TABLE #{q(table_name)} DROP FOREIGN KEY #{q(foreign_key_meant(conn, table_name, op))}"
           end
           if op.kind == :remove_reference
             drops = Array.new(0) { "" }
@@ -295,9 +311,78 @@ module Cybertrain
             message = "#{op.kind}: no column #{table_name}.#{op.name}"
             raise ArgumentError, message
           end
+          kept = kept_text_parts(conn, table_name, op)
           "ALTER TABLE #{q(table_name)} MODIFY COLUMN " +
             column_sql(column.name, column.type, column.null, column.default, column.limit,
-                       column.precision, column.scale)
+                       column.precision, column.scale, kept[0]) + kept[1]
+        end
+
+        # The name of the key a :remove_foreign_key means: the one it names, else
+        # the newest that MySQL named itself (`posts_ibfk_2`), which a migration
+        # adds, else the only one.
+        # @return [String]
+        def self.foreign_key_meant(conn, table, op)
+          name = ""
+          number = -1
+          Cybertrain::DB::Dialect.schema_foreign_key_rows(conn, table).each do |row|
+            next unless Cybertrain::Cast.str(row["from"]) == op.name
+            next unless Cybertrain::Cast.str(row["table"]) == op.to_table
+
+            rule = Cybertrain::DB::SchemaDumper.on_delete_action(Cybertrain::Cast.str(row["on_delete"]))
+            next unless op.on_delete == :any || op.on_delete == rule
+
+            found = Cybertrain::Cast.str(row["name"])
+            return found if found == op.new_name
+
+            own = generated_number(found)
+            if name == "" || own > number
+              name = found
+              number = own
+            end
+          end
+          return name if name != ""
+
+          message = "remove_foreign_key: no foreign key from #{table}.#{op.name} to #{op.to_table}"
+          raise ArgumentError, message
+        end
+
+        # 2 of `posts_ibfk_2`, MySQL's own name for a key; -1 for another.
+        def self.generated_number(name)
+          found = name.match(/_ibfk_(\d+)\z/)
+          found.nil? ? -1 : found[1].to_i
+        end
+
+        # The clauses of a changed column that MODIFY COLUMN would reset: its
+        # character set and collation, where they are not the table's and the
+        # new type is a text, and its comment. "" for none.
+        # @return [Array<String>]
+        def self.kept_text_parts(conn, table, op)
+          rows = conn.execute("SELECT c.character_set_name AS s, c.collation_name AS c, c.column_comment AS m, " \
+                              "t.table_collation AS t FROM information_schema.columns c " \
+                              "JOIN information_schema.tables t ON t.table_schema = c.table_schema " \
+                              "AND t.table_name = c.table_name WHERE c.table_schema = DATABASE() " \
+                              "AND c.table_name = ? AND c.column_name = ?", [table, op.name])
+          return ["", ""] if rows.empty?
+
+          collation = Cybertrain::Cast.str_or_nil(rows[0]["c"]).to_s
+          collation = "" if collation == Cybertrain::Cast.str(rows[0]["t"])
+          text = ""
+          if (op.type == :string || op.type == :text) && collation != ""
+            text = " CHARACTER SET #{Cybertrain::Cast.str(rows[0]["s"])} COLLATE #{collation}"
+          end
+          comment = Cybertrain::Cast.str_or_nil(rows[0]["m"]).to_s
+          comment = " COMMENT #{Cybertrain::DB::Dialect.sanitize_quote(comment)}" if comment != ""
+          [text, comment]
+        end
+
+        # The ALTER TABLE of a :drop_columns, with the foreign keys on them.
+        def self.drop_columns_sql(conn, op)
+          drops = Array.new(0) { "" }
+          op.columns.each do |column|
+            foreign_key_names(conn, op.table_text, column, "").each { |name| drops << "DROP FOREIGN KEY #{q(name)}" }
+            drops << "DROP COLUMN #{q(column)}"
+          end
+          "ALTER TABLE #{q(op.table_text)} " + drops.join(", ")
         end
 
         # The data types whose default MySQL takes only as an expression,
@@ -383,6 +468,7 @@ module Cybertrain
           else
             to = op.default.to_s
             to = "(#{to})" if expression_type && !to.start_with?("(")
+            to = current_time(to) if column_type == "datetime(6)"
             default_part = " DEFAULT #{to}"
           end
           "#{head} MODIFY COLUMN #{col} #{type_part}#{null_part}#{invisible}#{default_part}#{rest}"

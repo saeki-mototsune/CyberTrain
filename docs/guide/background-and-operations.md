@@ -95,7 +95,8 @@ writes a class file and a test for it.
   the program defines before the job: a core class (`ArgumentError`,
   `KeyError`, ...), any exception class of the framework, whatever its name
   (`Cybertrain::RecordNotFound`, `Cybertrain::RecordInvalid`,
-  `Cybertrain::DB::Error`, ...; the list is `Gen::JobScan::FRAMEWORK_ERRORS`,
+  `Cybertrain::DB::Error`, ..., or the same by [Rails' names](models.md#exceptions),
+  `ActiveRecord::RecordNotFound`; the list is `Gen::JobScan::FRAMEWORK_ERRORS`,
   and the generator adds the require one outside the core needs), or an
   application class defined in `app/models/`, in
   `app/jobs/application_job.rb`, above the line in the job's own file, or

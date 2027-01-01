@@ -1,0 +1,38 @@
+ok   new gives each value to its writer
+ok   a name without a public writer is refused
+ok   parameters have to be permitted
+ok   assign_attributes and attributes=
+ok   valid?, invalid?, validate and errors
+ok   a rule with on: runs in its context alone
+ok   validate! raises ActiveModel::ValidationError with the form
+ok   raise ActiveRecord::RecordInvalid takes a form
+ok   a form is not saved: persisted?, to_key and to_param
+ok   a subclass has the attributes and the rules above it
+ok   the attributes, their names and their defaults
+ok   the casts are Rails'
+ok   the rules of the models, on names without a column
+ok   a rule reads a method: a private option, a public value
+ok   blocks: a message, a condition, validate, validates_each
+ok   custom validators, and with_options
+ok   callbacks run around the rules, and throw :abort stops them
+ok   names from a constant, and an initialize of the class
+ok   a splat in an option is no list of names
+ok   a writer that a class below makes private takes no value
+ok   a method that a class below makes private is no template's, and a rule above still reads it
+ok   an attribute declared again is listed once
+ok   a concern of app/forms
+ok   new(attributes: ...), to_model, to_partial_path and human_attribute_name(default:)
+ok   %{value} of errors.add is what the form's method of that name answers, public or not
+ok   message: of errors.add
+ok   a class below a form that gen has not read says so
+ok   ActiveModel::Validations alone: new takes what the class says
+ok   a rule whose name gen could not read
+ok   a concern's attributes, rules and methods
+ok   a copy has attributes of its own
+ok   names and messages of a locale file, under activemodel
+ok   form_with has the form's values, and names them after its class
+ok   fields_for names the fields of address_attributes=, one for each object of a list
+ok   form_with shows the errors
+ok   a template reads the public methods
+ok   a controller answers with the form's errors
+37 tests, 218 assertions, 0 failures

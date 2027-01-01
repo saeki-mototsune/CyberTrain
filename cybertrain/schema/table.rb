@@ -1,4 +1,4 @@
-# Cybertrain::Schema::{Column,Index,ForeignKey,Table,TableDef} -- the plain
+# Cybertrain::Schema::{Column,Index,ForeignKey,CheckConstraint,Table,TableDef} -- the plain
 # data objects a schema is made of, plus the `t` builder that `create_table`
 # yields. Everything here is pure in-memory data: no database, no SQL
 # generation (that belongs to cybertrain/db/sqlite_ddl.rb).
@@ -8,7 +8,7 @@ require "cybertrain/decimal_units"
 module Cybertrain
   module Schema
     class Column
-      attr_reader :name, :type, :null, :default, :limit, :precision, :scale
+      attr_reader :name, :type, :null, :default, :limit, :precision, :scale, :declared
 
       # type: Symbol (:string, :text, :integer, :float, :decimal,
       # :exact_decimal, :boolean,
@@ -25,6 +25,22 @@ module Cybertrain
         @limit = limit
         @precision = precision
         @scale = scale
+        @declared = ""
+      end
+
+      # The type as the live table's CREATE TABLE has it ("inet", "bool"), for
+      # a column read from the database; "" for others. SQLite's rebuild writes
+      # it again, since the type decides how values are stored.
+      def declare(text)
+        @declared = text
+        nil
+      end
+
+      # The column with another null and default.
+      def changed(null, default)
+        column = Column.new(@name, @type, null, default, @limit, @precision, @scale)
+        column.declare(@declared)
+        column
       end
 
       # Raises when `default:` is blank (`""`): a default is SQL literal
@@ -93,6 +109,28 @@ module Cybertrain
         @expression = expression
       end
 
+      # The columns, also of an index on "a, b DESC", whose key is kept as
+      # text; none for an expression.
+      # @return [Array<String>]
+      def key_columns
+        return @columns if @expression == ""
+
+        names = key_parts.map { |part| part.delete("`\"").sub(/\s+(asc|desc)\z/i, "") }
+        names.all? { |name| name.match?(/\A\w+\z/) } ? names : Array.new(0) { "" }
+      end
+
+      # The key's text without the columns `dropped`, "" when it is no text.
+      def key_without(dropped)
+        names = key_columns
+        return @expression if @expression == "" || names.empty?
+
+        kept = Array.new(0) { "" }
+        key_parts.each_with_index { |part, i| kept << part unless dropped.include?(names[i]) }
+        kept.join(", ")
+      end
+
+      def key_parts = @expression.split(",").map { |part| part.strip }
+
       # "index_<table>_on_<col>_and_<col>": the one definition of the
       # derived name, called by both adapters' DDL (SqliteDDL and
       # DB::MySQL::DDL, for the DROP INDEX of a remove_index without
@@ -111,7 +149,7 @@ module Cybertrain
     end
 
     class ForeignKey
-      attr_reader :from_table, :column, :to_table, :on_delete
+      attr_reader :from_table, :column, :to_table, :on_delete, :key_name
 
       # on_delete: :no_action (the default; the DDL writes no ON DELETE),
       # :cascade, :nullify (SET NULL) or :restrict.
@@ -120,6 +158,14 @@ module Cybertrain
         @column = column.to_s
         @to_table = to_table.to_s
         @on_delete = on_delete
+        @key_name = ""
+      end
+
+      # The name the live table has it under, "" where that is not known or
+      # there is none (SQLite).
+      def assign_key_name(name)
+        @key_name = name
+        nil
       end
 
       # Raises unless `action` is one of the four on_delete Symbols, so a
@@ -161,8 +207,20 @@ module Cybertrain
       end
     end
 
+    # A named CHECK of a table: `check_sql` is its condition as SQL text,
+    # without the parentheses around it.
+    class CheckConstraint
+      attr_reader :check_table, :check_name, :check_sql
+
+      def initialize(check_table, check_name, check_sql)
+        @check_table = check_table.to_s
+        @check_name = check_name.to_s
+        @check_sql = check_sql.to_s
+      end
+    end
+
     class Table
-      attr_reader :name, :columns, :indexes, :foreign_keys
+      attr_reader :name, :columns, :indexes, :foreign_keys, :check_constraints
 
       def initialize(name)
         @name = name.to_s
@@ -171,6 +229,7 @@ module Cybertrain
         @columns = Array.new(0) { Column.new("", :string, true, nil, 0) }
         @indexes = Array.new(0) { Index.new("", [], false) }
         @foreign_keys = Array.new(0) { ForeignKey.new("", "", "") }
+        @check_constraints = Array.new(0) { CheckConstraint.new("", "", "") }
         @without_id = false
       end
 
@@ -184,6 +243,12 @@ module Cybertrain
       # Package-internal: Definition#create_table's `id: false`.
       def mark_without_id
         @without_id = true
+        nil
+      end
+
+      # `t.primary_key :id` in a table made with `id: false`.
+      def mark_with_id
+        @without_id = false
         nil
       end
 
@@ -219,6 +284,11 @@ module Cybertrain
 
       def add_foreign_key(foreign_key)
         @foreign_keys << foreign_key
+        nil
+      end
+
+      def add_check(check_constraint)
+        @check_constraints << check_constraint
         nil
       end
     end
@@ -454,6 +524,13 @@ module Cybertrain
       def timestamps
         push_column("created_at", :datetime, false, nil, 0)
         push_column("updated_at", :datetime, false, nil, 0)
+      end
+
+      # {Column#declare} for the column added last.
+      # @api private
+      def declare_last(text)
+        @table.columns[-1].declare(text)
+        nil
       end
 
       private

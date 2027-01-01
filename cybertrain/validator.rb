@@ -803,15 +803,7 @@ module Cybertrain
       nil
     end
 
-    def taken?(record, value)
-      unless @more_scopes.empty?
-        return record.unique_in_scopes__rule?(@attr, value, @more_scopes, record.id, @case_sensitive)
-      end
-
-      sa = @scope_attr
-      scope_value = sa.nil? ? nil : record.scope_value__rule(sa)
-      record.unique_value_taken?(@attr, value, sa, scope_value, record.id, @case_sensitive)
-    end
+    def taken?(record, value) = record.taken__rule?(@attr, value, @scope_attr, @more_scopes, @case_sensitive)
 
     # What this rule says about its attribute as a JSON Schema: keywords go
     # into `out` (the property's so far, `enum` included), and what no

@@ -17,6 +17,34 @@ module Cybertrain
     # original type back: db/schema.rb is dumped from the database and the
     # model generator types attributes from it.
     module SqliteDDL
+      # The words SQLite takes for no name unless they are quoted.
+      RESERVED = %w[
+        add all alter and as autoincrement between case cast check collate commit constraint create current_date
+        current_time current_timestamp default deferrable delete distinct drop else escape except exists foreign from
+        group having if in index insert intersect into is isnull join limit not nothing notnull null on or order primary
+        raise references returning rowid select set table then to transaction union unique update using values when
+        where
+      ].freeze
+
+      # A name in a statement: as it is, or quoted when it has to be.
+      def self.ident(name)
+        text = name.to_s
+        return text if text.match?(/\A[A-Za-z_][A-Za-z0-9_]*\z/) && !RESERVED.include?(text.downcase)
+
+        "`#{text.gsub("`", "``")}`"
+      end
+
+      def self.idents(names)
+        out = +""
+        i = 0
+        while i < names.size
+          out << ", " if i > 0
+          out << ident(names[i])
+          i += 1
+        end
+        out
+      end
+
       # Schema::Table -> the full CREATE TABLE statement, implicit "id"
       # primary key first (none for an `id: false` table), then declared
       # columns, then foreign keys. `name`
@@ -26,13 +54,16 @@ module Cybertrain
         parts = Array.new(0) { "" }
         parts << "id INTEGER PRIMARY KEY AUTOINCREMENT" unless table.without_id?
         table.columns.each do |c|
-          parts << column_def(c.name, c.type, c.null, c.default, c.limit, c.precision, c.scale)
+          parts << column_def(c.name, c.type, c.null, c.default, c.limit, c.precision, c.scale, c.declared)
         end
         table.foreign_keys.each do |fk|
-          parts << "FOREIGN KEY (#{fk.column}) REFERENCES #{fk.to_table}(id)" +
+          parts << "FOREIGN KEY (#{ident(fk.column)}) REFERENCES #{ident(fk.to_table)}(id)" +
                    Cybertrain::DB::DDLText.on_delete_clause(fk.on_delete)
         end
-        buf = +"CREATE TABLE #{table_name} ("
+        table.check_constraints.each do |check|
+          parts << Cybertrain::DB::DDLText.check_clause(ident(check.check_name), check.check_sql)
+        end
+        buf = +"CREATE TABLE #{ident(table_name)} ("
         buf << parts.join(", ")
         buf << ")"
         buf
@@ -59,10 +90,15 @@ module Cybertrain
         when :add_foreign_key
           raise Cybertrain::Migration::IrreversibleMigration,
                 "SQLite cannot add a foreign key to an existing table; declare it in create_table " \
-                "(or use add_reference, which adds it with the column)"
+                "(or use add_reference, which adds it with the column), or write the migration as an " \
+                "ActiveRecord::Migration[8.0], which rebuilds the table"
+        when :rename_index
+          created = index_sql(op.table_text, op.columns, op.unique, op.new_name, op.where, op.expression)
+          [drop_index_sql(op.name), created]
         when :rename_table
-          ["ALTER TABLE #{op.table_text} RENAME TO #{op.new_name}"]
-        when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key
+          ["ALTER TABLE #{ident(op.table_text)} RENAME TO #{ident(op.new_name)}"]
+        when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
+             :drop_columns, :add_check_constraint, :remove_check_constraint
           message = "#{op.kind} rebuilds the table from the live schema (SqliteDDL.rebuild_table)"
           raise ArgumentError, message
         else
@@ -73,16 +109,16 @@ module Cybertrain
       # SQLite's procedure for a change ALTER TABLE cannot make: the
       # statements that rebuild `table_name` as `definition_after` declares
       # it. `<table>_new` is created from the new definition, the columns it
-      # shares with the old table (all of its own: a rebuild only changes or
-      # drops columns) are copied with their ids (a table without id has
-      # none), the old table is dropped and the new one renamed, then the
+      # shares with the old table (all of its own but `added`) are copied with
+      # their ids (a table without id has none), the old table is dropped and
+      # the new one renamed, then the
       # table's indexes and `triggers_sql` (its CREATE TRIGGER statements,
       # read before the drop, which drops them) are recreated. `sequence` is the table's sqlite_sequence value
       # before the drop (-1 for no row): it is put back when it is above the
       # copied rows' highest id, so AUTOINCREMENT never hands out the id of
       # a deleted row again. Run with foreign key enforcement off (the
       # Migrator does), or the DROP would fire the children's ON DELETE.
-      def self.rebuild_table(definition_after, table_name, triggers_sql, sequence)
+      def self.rebuild_table(definition_after, table_name, triggers_sql, sequence, added = "")
         stmts = Array.new(0) { "" }
         table = definition_after.table(table_name)
         if table.nil?
@@ -93,11 +129,11 @@ module Cybertrain
         names = Array.new(0) { "" }
         # A table without id (`id: false`, a join table) has none to copy.
         names << "id" unless table.without_id?
-        table.columns.each { |c| names << c.name }
-        columns = names.join(", ")
+        table.columns.each { |c| names << c.name if c.name != added }
+        columns = idents(names)
         stmts << create_table(table, temp)
-        stmts << "INSERT INTO #{temp} (#{columns}) SELECT #{columns} FROM #{table_name}"
-        stmts << "DROP TABLE #{table_name}"
+        stmts << "INSERT INTO #{ident(temp)} (#{columns}) SELECT #{columns} FROM #{ident(table_name)}"
+        stmts << "DROP TABLE #{ident(table_name)}"
         stmts << rename_new_sql(table_name)
         table.indexes.each do |idx|
           stmts << index_sql(table_name, idx.columns, idx.unique, idx.name, idx.where, idx.expression)
@@ -117,13 +153,13 @@ module Cybertrain
       # checks every view and trigger that names `<table>` while it does not
       # exist yet and refuses the RENAME.
       def self.rename_new_sql(table_name)
-        "ALTER TABLE #{table_name}_new RENAME TO #{table_name}"
+        "ALTER TABLE #{ident("#{table_name}_new")} RENAME TO #{ident(table_name)}"
       end
 
       # What a rebuild of the table declared by `create_sql` (its CREATE
       # TABLE text from sqlite_master) would silently lose, because the
       # schema (and so the rebuilt table) does not model it: "a CHECK
-      # constraint", "a UNIQUE constraint" (a UNIQUE INDEX is kept), "a
+      # constraint" (without a name), "a UNIQUE constraint" (a UNIQUE INDEX is kept), "a
       # COLLATE clause", "a generated column", "an ON UPDATE action", "an ON
       # DELETE SET DEFAULT action", "a DEFERRABLE foreign key", "an ON
       # CONFLICT clause", "a MATCH clause", "a foreign
@@ -140,8 +176,10 @@ module Cybertrain
           case tokens[i].upcase
           when "CHECK"
             own = exact_check_size(tokens, i)
+            own = Cybertrain::Schema.schema_extras.kept_check_size(tokens, i) if own == 0
             return "a CHECK constraint" if own == 0
-            # An exact_decimal column's own, which the rebuild writes again.
+            # An exact_decimal column's own, or one with a name in a program
+            # that keeps those: the rebuild writes them again.
             i += own - 1
           when "UNIQUE" then return "a UNIQUE constraint"
           when "COLLATE" then return "a COLLATE clause"
@@ -164,6 +202,71 @@ module Cybertrain
           i += 1
         end
         refused_definition(tokens)
+      end
+
+      # The CHECK constraints with a name in a CREATE TABLE text, [name,
+      # condition] each: the condition as written, without the parentheses
+      # around it.
+      def self.named_checks(create_sql)
+        out = Array.new(0) { ["", ""] }
+        s = create_sql.to_s
+        return out unless s.upcase.include?("CHECK")
+
+        words = Array.new(0) { "" }
+        n = s.bytesize
+        i = 0
+        while i < n
+          b = s.getbyte(i)
+          if b == 40 && words.size > 2 && words[-1].upcase == "CHECK" && words[-3].upcase == "CONSTRAINT"
+            stop = closing_parenthesis(s, i)
+            out << [identifier_text(words[-2]), s.byteslice(i + 1, stop - i - 1).strip]
+            i = stop
+          elsif b == 39 || b == 34 || b == 96 || b == 91
+            stop = quoted_end(s, i)
+            words << "\"#{s.byteslice(i + 1, stop - i - 1)}"
+            i = stop
+          elsif ddl_word_byte?(b)
+            j = i
+            j += 1 while j < n && ddl_word_byte?(s.getbyte(j))
+            words << s.byteslice(i, j - i)
+            i = j - 1
+          end
+          i += 1
+        end
+        out
+      end
+
+      # The offset of the quote that ends the text a quote at `at` begins.
+      def self.quoted_end(s, at)
+        close = s.getbyte(at) == 91 ? 93 : s.getbyte(at)
+        i = at + 1
+        while i < s.bytesize
+          if s.getbyte(i) == close
+            return i unless close != 93 && i + 1 < s.bytesize && s.getbyte(i + 1) == close
+            i += 1
+          end
+          i += 1
+        end
+        i
+      end
+
+      # The offset of the parenthesis that closes the one at `at`.
+      def self.closing_parenthesis(s, at)
+        depth = 0
+        i = at
+        while i < s.bytesize
+          b = s.getbyte(i)
+          if b == 39 || b == 34 || b == 96 || b == 91
+            i = quoted_end(s, i)
+          elsif b == 40
+            depth += 1
+          elsif b == 41
+            depth -= 1
+            return i if depth == 0
+          end
+          i += 1
+        end
+        i
       end
 
       # How many tokens the CHECK at `at` has when it is the one column_def
@@ -346,27 +449,25 @@ module Cybertrain
       end
 
       def self.drop_table_sql(op)
-        "DROP TABLE #{op.table_text}"
+        "DROP TABLE #{ident(op.table_text)}"
       end
 
       def self.add_column_sql(op)
-        table = op.table_text
-        "ALTER TABLE #{table} ADD COLUMN #{column_def(op.name, op.type, op.null, op.default, op.limit, op.precision, op.scale)}"
+        column = column_def(op.name, op.type, op.null, op.default, op.limit, op.precision, op.scale)
+        "ALTER TABLE #{ident(op.table_text)} ADD COLUMN #{column}"
       end
 
       def self.remove_column_sql(op)
-        table = op.table_text
-        "ALTER TABLE #{table} DROP COLUMN #{op.name}"
+        "ALTER TABLE #{ident(op.table_text)} DROP COLUMN #{ident(op.name)}"
       end
 
       def self.rename_column_sql(op)
-        table = op.table_text
-        "ALTER TABLE #{table} RENAME COLUMN #{op.name} TO #{op.new_name}"
+        "ALTER TABLE #{ident(op.table_text)} RENAME COLUMN #{ident(op.name)} TO #{ident(op.new_name)}"
       end
 
       def self.add_index_sql(op)
         table = op.table_text
-        index_sql(table, op.columns, op.unique, op.name, op.where, "")
+        index_sql(table, op.columns, op.unique, op.name, op.where, op.expression)
       end
 
       # `to_table` non-empty adds the foreign key inline: SQLite cannot add a
@@ -378,7 +479,7 @@ module Cybertrain
         table = op.table_text
         column = add_column_sql(op)
         on_delete = Cybertrain::DB::DDLText.on_delete_clause(op.on_delete)
-        column = "#{column} REFERENCES #{to_table}(id)#{on_delete}" if to_table != ""
+        column = "#{column} REFERENCES #{ident(to_table)}(id)#{on_delete}" if to_table != ""
         [column, index_sql(table, [op.name], false, "")]
       end
 
@@ -394,20 +495,26 @@ module Cybertrain
       end
 
       def self.drop_index_sql(name)
-        "DROP INDEX #{name}"
+        "DROP INDEX #{ident(name)}"
       end
 
       # precision/scale: a decimal's DECIMAL(p,s); 0 and -1 mean none. An
       # exact_decimal's default is written as the count it is stored as,
-      # and the column carries its CHECK (docs/design.md D187).
-      def self.column_def(name, type, null, default, limit, precision = 0, scale = -1)
+      # and the column carries its CHECK (docs/design.md D187). `declared`: the
+      # type as the table had it, written as it is (Column#declare).
+      def self.column_def(name, type, null, default, limit, precision = 0, scale = -1, declared = "")
         buf = +""
-        buf << name.to_s << " " << sql_type(type, limit)
-        buf << "(#{limit})" if limit != 0 && type == :string
-        if type == :decimal && precision > 0
-          buf << (scale >= 0 ? "(#{precision},#{scale})" : "(#{precision})")
-        end
         exact = type == :exact_decimal
+        buf << ident(name) << " "
+        if declared != "" && !exact
+          buf << declared_type(declared)
+        else
+          buf << sql_type(type, limit)
+          buf << "(#{limit})" if limit != 0 && type == :string
+          if type == :decimal && precision > 0
+            buf << (scale >= 0 ? "(#{precision},#{scale})" : "(#{precision})")
+          end
+        end
         buf << "(#{precision},#{scale})" if exact
         buf << " NOT NULL" unless null
         unless default.nil?
@@ -416,6 +523,20 @@ module Cybertrain
         end
         buf << " " << Cybertrain::DecimalUnits.check_sql(name.to_s, precision) if exact
         buf
+      end
+
+      # The words a type cannot hold either, beside RESERVED.
+      NOT_IN_TYPE = %w[cross full indexed inner left natural outer right].freeze
+
+      # The type as PRAGMA table_info gives it, which leaves out its quotes:
+      # in quotes again, unless it is plain words and numbers. SQLite reads a
+      # type in quotes as the same one.
+      def self.declared_type(text)
+        return text if text == "\"\""
+
+        words = text.sub(/\s*\(\s*[+-]?\d+\s*(?:,\s*[+-]?\d+\s*)?\)\z/, "").split(" ")
+        plain = !words.empty? && words.all? { |word| ident(word) == word && !NOT_IN_TYPE.include?(word.downcase) }
+        plain ? text : "\"#{text.gsub("\"", "\"\"")}\""
       end
 
       # An :integer with limit 8 is a bigint.
@@ -440,8 +561,8 @@ module Cybertrain
       def self.index_sql(table, columns, unique, name, where = "", expression = "")
         index_name = name == "" ? Cybertrain::Schema::Index.derived_name(table, columns) : name
         kind = unique ? "CREATE UNIQUE INDEX" : "CREATE INDEX"
-        key = expression == "" ? columns.join(", ") : expression
-        sql = "#{kind} #{index_name} ON #{table}(#{key})"
+        key = expression == "" ? idents(columns) : expression
+        sql = "#{kind} #{ident(index_name)} ON #{ident(table)}(#{key})"
         sql = "#{sql} WHERE #{where}" if where != ""
         sql
       end

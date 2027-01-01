@@ -96,7 +96,7 @@ module Cybertrain
         BROADCAST = /\Abroadcast_(append|prepend|replace|update|remove|before|after|refresh|render|action)
                      (_later)?(_to)?\z/x
         CONNECTION = /\A(lease_|with_)?connection(_pool|_db_config)?\z/
-        TRANSACTION_OPTIONS = %w[requires_new].freeze
+        TRANSACTION_OPTIONS = %w[requires_new isolation].freeze
 
         RAILS = {
           "cache" => "models.rails_cache", "root" => "models.rails_root",

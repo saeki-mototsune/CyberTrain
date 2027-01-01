@@ -102,6 +102,10 @@ themselves; a `change` holding `add_reference`, `remove_column`,
 `version N is irreversible: no automatic inverse for <operation>`,
 so write `up` and `down` for those.
 
+The migrations of a Rails application, `class X < ActiveRecord::Migration[8.0]`,
+run as they are written: see [Rails' migrations](#rails-migrations), which also
+says how the two superclasses differ.
+
 A schema change that needs a data step to be safe uses `execute(sql, binds =
 [])`. It runs at its place in the migration, on the migrator's own
 connection and in the same transaction as the version's schema operations,
@@ -240,15 +244,120 @@ end
 ```
 
 `dir.up`'s statements run on migrate and `dir.down`'s on rollback, each in
-the order written. Only `execute` goes inside the blocks. Not available:
-`create_join_table` (write `create_table "posts_tags", id: false` with a
-`t.references` for each side), `change_table`, `rename_index`, `add_timestamps`.
+the order written. Only `execute` goes inside the blocks. `change_table`,
+`create_join_table`, `rename_index`, `add_timestamps` and `add_check_constraint`
+are steps of [Rails' migrations](#rails-migrations) alone.
 
 `cybertrain db status` lists every version; one in `schema_migrations` with no
 file under `db/migrate` (a database another tool migrated) is `applied (no
 file)`, and the migrator neither runs nor rolls it back. `cybertrain db
 schema` writes `db/schema.rb` from the database without migrating
 ([Taking over a database Rails created](#taking-over-a-database-rails-created)).
+
+### Rails' migrations
+
+The files of a Rails application's `db/migrate` run without a change, from
+`ActiveRecord::Migration[4.2]` to `[8.2]`:
+
+```ruby
+class ChangeArticles < ActiveRecord::Migration[7.1]
+  def change
+    change_table :articles, bulk: true do |t|
+      t.integer :views, null: false, default: 0
+      t.rename :title, :headline
+      t.index [:headline, :views]
+    end
+    create_join_table :articles, :tags
+    add_check_constraint :articles, "views >= 0", name: "articles_views"
+    reversible do |dir|
+      dir.up { execute "UPDATE articles SET views = 1" }
+    end
+  end
+end
+```
+
+Both superclasses work, also side by side in one application. The generators
+write `Cybertrain::Migration::Base`. They differ in this:
+
+| | `Cybertrain::Migration::Base` | `ActiveRecord::Migration[8.0]` |
+| --- | --- | --- |
+| `default:` | SQL text: `"'draft'"`, `"0"` | a Ruby value: `"draft"`, `0` |
+| `t.references`, `add_reference` | NOT NULL, with a foreign key | may be NULL, no foreign key without `foreign_key: true` |
+| Steps | those above | Rails' own as well: `change_table`, `create_join_table`, `add_columns`, `add_timestamps`, `rename_index`, `add_check_constraint`, `up_only`, `revert { }`, `if_not_exists:`, `index_exists?`, `say`, `disable_ddl_transaction!` |
+| Rolling back `change` | the steps named above | every step that Rails can undo |
+| A foreign key or a CHECK added to a table that exists, on SQLite | refused | the table is rebuilt |
+| Files that gen writes | none | a copy of each migration in `gen/migrate`: commit it with the rest of `gen/` |
+
+A program with Rails' migrations is somewhat larger. The number in the brackets
+has the effect it has in Rails where the versions differ in these things. A
+`[4.2]` migration makes `timestamps` that may be NULL, and references without an
+index. One before `[6.1]` gives the index of a polymorphic reference its longer
+name, and one before `[7.1]` gives a long index its older name.
+
+Some options are taken and do nothing. `cybertrain db migrate` lists them once,
+after the last migration, each with the first migration that has it:
+
+```text
+== options of the migrations that have no effect here
+   a jsonb column is a json column here (in 20240101000000 CreateArticles)
+   algorithm: has no effect (in 20240101000000 CreateArticles)
+   bulk: has no effect (in 20240201000000 ChangeArticles)
+```
+
+Others are the `limit:` of a text or of a small integer, `precision:` of a
+datetime (it is always 6), `collation:`, `comment:`, `unsigned:`, `on_update:` and `name:` of a
+foreign key, `length:` of an index, `validate: false`, and, in a migration before `[7.1]`, an
+option that Rails does not know either. From `[7.1]` on an unknown option is an
+error, as in Rails.
+
+What would change the meaning stops the migration before its first step. For most
+types, options and extensions the message says what to write; of a method or a class
+that is not there it may only give the name. What to write is here:
+
+| Not there | Write |
+| --- | --- |
+| `t.uuid`, `type: :uuid` | `t.string` with `limit: 36` |
+| `id: :uuid`, another `primary_key:` than `id` | the integer `id`, and a column with a unique index |
+| `array: true`, `t.hstore` | `t.json`, or a table of its own |
+| `t.inet`, `t.cidr`, `t.citext` | `t.string` |
+| `t.time` | `t.string` or `t.integer` |
+| `using: :gin` and the other indexes of PostgreSQL | a plain index, or none |
+| `enable_extension` | nothing: remove the line |
+| `create_view`, triggers, virtual tables | `execute` with the SQL |
+| `select_value`, `select_rows` and what else reads rows | one `execute` that does the work in SQL |
+| a model, a helper or `Rails` | `execute` with the SQL: `cybertrain db migrate` loads the migrations alone |
+
+gen refuses a file with its line for a class without a version
+(`< ActiveRecord::Migration`), a version it does not know, and a class that has
+not the name of its file. A file whose name does not begin with a number does not
+run, as in Rails; gen warns of it. A `change` beside an `up` or a `down` runs in their
+place, as in Rails; gen refuses the file where it cannot tell whose the `change` is.
+
+What is left after a migration that failed:
+
+| | What stays | The next `db migrate` |
+| --- | --- | --- |
+| Before the first step: an unknown option, a type that is not there, `change_column` of a missing column | nothing | the same error, until the file is changed |
+| SQLite | nothing: a migration is one transaction | starts it again |
+| SQLite, with `disable_ddl_transaction!` | the steps before the one that failed; the message counts them | stops at the first step that is there already |
+| MySQL | the statements before the one that failed, since MySQL commits each | the same |
+
+In the last two cases undo by hand what was applied, or give the steps
+`if_not_exists: true`, and run it again. An `execute` that ran then runs a second
+time: take it out, or write it so that it may run twice.
+
+Where it differs from Rails:
+
+- `rename_index` of an index that is not there and `remove_column` of a column
+  that is not there raise an error; Rails on SQLite passes over them.
+- `remove_foreign_key` takes the key by `column:`, `on_delete:` or, on MySQL,
+  `name:`. When two keys still fit, the step is refused. SQLite keeps no names of
+  keys, so two that are alike cannot be told apart there.
+- `index_exists?` and the other questions are answered before the first step
+  runs, from the database and the steps written above. One below an `execute`
+  that changes the schema is refused: ask before it.
+- `revert` takes a block, not the class of another migration.
+- `execute` answers nil.
 
 ## Column types
 
@@ -1393,7 +1502,10 @@ a lambda. gen refuses a name that nothing answers.
 
 `errors.add` takes the message, or a key of the dictionary:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` says that it is
-invalid. There is no `errors.details`.
+invalid, and `errors.add(:title, message: "is odd")` is a message of its own.
+`%{value}` in a `message:` is the attribute's value. Of Rails' other methods `errors.details`,
+`messages`, `added?`, `of_kind?`, `where`, `include?`, `delete`, `size`,
+`full_messages_for` and `to_hash` are not there.
 
 ### Custom validators
 
@@ -1447,6 +1559,126 @@ The order differs from Rails, which runs every validation in declaration
 order: here the `validates` rules and `validates_each` blocks run first,
 then the `validate` methods, `validates_with` classes, validator keys and
 `validates_associated` checks, each group in declaration order.
+
+## Form objects
+
+A class without a table that has `include ActiveModel::Model` has the
+validations, the errors and the forms of a model:
+
+```ruby
+# app/forms/signup_form.rb
+class SignupForm
+  include ActiveModel::Model
+  include ActiveModel::Attributes
+
+  attribute :email, :string
+  attribute :age, :integer
+  attribute :terms, :boolean, default: false
+
+  validates :email, presence: true
+  validates :age, numericality: { greater_than: 17 }, allow_nil: true
+  validate :email_is_free
+
+  def save
+    return false unless valid?
+
+    User.create!(email: email)
+    true
+  end
+
+  private
+
+  def email_is_free
+    errors.add(:email, :taken) if User.exists?(email: email)
+  end
+end
+```
+
+```ruby
+form = SignupForm.new(email: "", age: "16")
+form.valid?                 # => false
+form.errors.full_messages   # => ["Email can't be blank", "Age must be greater than 17"]
+form.age                    # => 16
+form.attributes             # => {"email"=>"", "age"=>16, "terms"=>false}
+form.validate!              # raises ActiveModel::ValidationError
+SignupForm.new(nme: 1)      # raises ActiveModel::UnknownAttributeError
+```
+
+The controller and the template are those of a model. `form_with` needs a
+`url:`, or a route of the form's name (`signup_forms_path`). The fields are named
+after the class:
+
+```ruby
+class SignupsController < ApplicationController
+  def new
+    @form = SignupForm.new
+  end
+
+  def create
+    @form = SignupForm.new(params.expect(signup_form: [:email, :age, :terms]))
+    if @form.save
+      redirect_to root_path
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+```erb
+<%= form_with model: @form, url: "/signup" do |f| %>
+  <%= f.label :email %>
+  <%= f.email_field :email %>
+  <%= f.submit %>
+<% end %>
+```
+
+`scope: :user` gives the fields another name, `user[email]`. For
+`f.fields_for :address` the form needs a public `address_attributes=`, and
+`address` for the values.
+
+| Module | What it gives |
+| --- | --- |
+| `ActiveModel::Model`, `ActiveModel::API` | `new` and `assign_attributes` with a Hash or permitted parameters, the validations, `persisted?` (false; write your own) |
+| `ActiveModel::Validations` | the validations alone: `validates`, `validate`, `errors`, `valid?(context)`, `validate!` |
+| `ActiveModel::Attributes` | `attribute` with a type and a default, `attributes`, `attribute_names` |
+| `ActiveModel::Validations::Callbacks` | `before_validation`, `after_validation` |
+
+The types of `attribute` are `:string`, `:immutable_string`, `:integer`,
+`:big_integer`, `:float`, `:decimal`, `:boolean`, `:date`, `:datetime` and
+`:binary`; without a type the value stays as it is given. Attributes of
+`attr_accessor` work beside them, with or without `ActiveModel::Attributes`. A
+list of names may be a constant of the class: `KEYS = %i[a b].freeze` and
+`attr_accessor(*KEYS)`.
+
+gen reads these classes, so run it after changing one. It looks in `app/forms`
+and in `app/models`:
+
+- One form object a file, named after its class. It may be in a module, not in
+  the body of another class.
+- A class below a form object is one too, and needs no `include`. It lives in one
+  of the two folders as well; `Class.new(SignupForm)` is refused.
+- `app/forms` is loaded once one class in it is a form object, and then all its
+  files are. A folder with plain classes alone is not loaded.
+- `include ActiveModel::Model` in another folder is refused in a file that the
+  application loads (`app/controllers`, `app/jobs`, ...). In a file that nothing
+  loads, gen only warns.
+
+The texts are under `activemodel`
+([Translations](i18n.md#models-and-validation-messages)).
+
+Where it differs from Rails:
+
+- A `:decimal` is a Float, as in a model without `t.exact_decimal`.
+- The class has no `model_name` and cannot define it: give `form_with` a
+  `scope:`. `i18n_scope` cannot be defined either.
+- `normalizes`, `alias_attribute`, `has_secure_password`, `validates_associated`,
+  `uniqueness:`, `ActiveModel::Dirty` and `ActiveModel::Serialization` are refused,
+  each with what to write. For `normalizes` that is a writer,
+  `def email=(value)`, with `super(value.to_s.strip)` in it.
+- gen has to read the names: `define_method(name)` in a loop is refused.
+- `render json: form.errors` works, `render json: form` does not.
+- `[:admin, form]` is no address: write `url:`.
 
 ## Callbacks
 
@@ -2038,9 +2270,12 @@ end
 
 Where it differs from Rails' `transaction`, and what to avoid:
 
-- The exception is `Cybertrain::DB::Rollback`, not
-  `ActiveRecord::Rollback`. As in Rails, raised in a nested call without
-  `requires_new: true` it is swallowed there and rolls nothing back.
+- `ActiveRecord::Rollback` is another name of `Cybertrain::DB::Rollback`. As in
+  Rails, raised in a nested call without `requires_new: true` it is swallowed
+  there and rolls nothing back.
+- `isolation: :serializable` and the other levels work on MySQL, for the outermost
+  transaction. On SQLite, and inside another transaction, they raise
+  `ActiveRecord::TransactionIsolationError`, as in Rails.
 - `c.transaction { }` on the yielded `c` answers nil, not the block's value,
   and lets a `Cybertrain::DB::Rollback` out: nest `DB.transaction`, or use
   the block-free form below.
@@ -2272,6 +2507,70 @@ other. An Array there, and in `exists?`, is SQL text and its values
 write `where(id: params[:ids])`. An Array that your own code makes of its
 items, such as `params[:ids].compact`, is not told apart.
 
+## Exceptions
+
+What the framework raises has Rails' name as well as its own, so a `rescue`, a
+`rescue_from`, a `retry_on` and a `discard_on` of a Rails application stay as they
+are:
+
+```ruby
+def create
+  Vote.create!(article_id: params[:article_id], user_id: current_user.id)
+  head :created
+rescue ActiveRecord::RecordInvalid => e
+  render json: e.record.errors, status: :unprocessable_entity
+rescue ActiveRecord::RecordNotUnique
+  head :conflict
+end
+```
+
+| Rails' name | CyberTrain's class |
+| --- | --- |
+| `ActiveRecord::ActiveRecordError` | `Cybertrain::RecordError`, above the `ActiveRecord` names below except `UnknownAttributeError` |
+| `ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotSaved`, `RecordNotDestroyed`, `SoleRecordExceeded`, `StaleObjectError`, `DeleteRestrictionError`, `ReadonlyAttributeError`, `UnknownAttributeError` | the same name under `Cybertrain::` |
+| `ActiveRecord::StatementInvalid`, `AdapterError` | `Cybertrain::DB::Error` |
+| `ActiveRecord::RecordNotUnique` | `Cybertrain::DB::UniqueViolation` |
+| `ActiveRecord::InvalidForeignKey` | `Cybertrain::DB::ForeignKeyViolation` |
+| `ActiveRecord::NotNullViolation`, `CheckViolation`, `ValueTooLong` | the same name under `Cybertrain::DB::` |
+| `ActiveRecord::RangeError` | `Cybertrain::DB::ValueOutOfRange` |
+| `ActiveRecord::Deadlocked`, `TransactionRollbackError` | `Cybertrain::DB::Deadlock` |
+| `ActiveRecord::LockWaitTimeout` | `Cybertrain::DB::LockTimeout` |
+| `ActiveRecord::StatementTimeout` | `Cybertrain::DB::StatementTimeout`; on SQLite "database is locked" |
+| `ActiveRecord::ConnectionFailed` | `Cybertrain::DB::ConnectionLost` |
+| `ActiveRecord::ConnectionNotEstablished` | `Cybertrain::DB::NotConnected` |
+| `ActiveRecord::TransactionIsolationError` | `Cybertrain::DB::IsolationError` |
+| `ActiveRecord::Rollback` | `Cybertrain::DB::Rollback` |
+| `ActiveRecord::MigrationError`, `IrreversibleMigration` | the same name under `Cybertrain::Migration::` |
+| `ActiveModel::ValidationError`, `StrictValidationFailed`, `MissingAttributeError`, `UnknownAttributeError`, `ForbiddenAttributesError` | the same name under `Cybertrain::` |
+
+Both names are one class, so the class prints as `Cybertrain::RecordNotFound` in
+logs, in failed jobs and in error reports.
+
+In a request, `RecordNotFound` that nothing rescues answers 404, `RecordInvalid`
+and `RecordNotSaved` 422, and `StaleObjectError` 409.
+
+Rails has other exceptions that nothing raises here, such as
+`ActiveRecord::QueryCanceled`. gen and `cybertrain check` refuse such a name in
+`app/`, `config/`, `lib/tasks/` and `db/migrate/`, and say what is raised in its place. They
+also refuse an application's own definition of a name of the table.
+
+Where it differs from Rails:
+
+- `rescue ActiveRecord::StatementInvalid` also takes the errors of the
+  connection, and `ConnectionFailed` a connection that could not be made.
+- `RecordNotFound#id` is the number that `find` looked for, or nil: nil for
+  `find("abc")` and for several ids. Write `e.id.to_s` in a text.
+- `DeleteRestrictionError.new` takes the name of the association and makes its
+  message of it.
+- In `config/app.rb`, outside of a block or a method, the names need a
+  `require "cybertrain/active_record"` first, and those of `ActiveModel` a
+  `require "cybertrain/active_model"`.
+
+A value outside a model is cast with Rails' types,
+`ActiveModel::Type::Boolean.new.cast(params[:all])`: there are `Boolean`,
+`Integer`, `Float`, `String`, `Date` and `DateTime`, without options. `Date` reads
+`2026-02-03` and a time that begins with it, not `Feb 3 2026`.
+
 ## Taking over a database Rails created
 
 A SQLite file that a Rails 8 application created can be read as it is:
@@ -2286,8 +2585,8 @@ A SQLite file that a Rails 8 application created can be read as it is:
    `cybertrain db migrate` then finds nothing to apply and generates the
    models.
 3. Copy Rails' `db/migrate/*.rb` for the tests: `cybertrain test` builds its
-   database from `db/migrate` alone. Keep the file names, and make
-   `Cybertrain::Migration::Base` their superclass. The Rails versions already
+   database from `db/migrate` alone. Keep the file names and what is in the
+   files ([Rails' migrations](#rails-migrations) says what stops one). The Rails versions already
    in `schema_migrations` (the same table in both) do not run again. One with
    no file here is neither run nor rolled back, and `db status` lists it as
    `applied (no file)`.

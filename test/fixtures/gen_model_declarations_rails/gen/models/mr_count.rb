@@ -573,6 +573,8 @@ class MrCount < ApplicationRecord
     nil
   end
 
+  def all_names__errors? = true
+
   def reset_attributes__attribute
     @places = nil
     nil

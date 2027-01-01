@@ -81,8 +81,8 @@ module Cybertrain
           rows
         end
 
-        # A CREATE INDEX text for an index with an expression among its key
-        # parts (MySQL's functional key parts), "CREATE INDEX `name` ON
+        # A CREATE INDEX text for an index with an expression or a descending
+        # column among its key parts (MySQL's functional key parts), "CREATE INDEX `name` ON
         # `table` (<part>, ...)" with each part its expression, in
         # parentheses as MySQL declares one, or its quoted column, so that
         # SchemaDumper reads it as an expression index (whose key
@@ -94,15 +94,19 @@ module Cybertrain
         # @param index [String]
         # @return [String]
         def self.expression_index_sql(conn, table, index)
-          rows = conn.execute("SELECT column_name AS name, expression AS expr FROM information_schema.statistics " \
+          rows = conn.execute("SELECT column_name AS name, expression AS expr, collation AS sorted " \
+                              "FROM information_schema.statistics " \
                               "WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ? " \
                               "ORDER BY seq_in_index", [table, index])
           parts = Array.new(0) { "" }
           expressions = 0
           rows.each do |r|
             expr = Cybertrain::Cast.str_or_nil(r["expr"])
+            # "D" for a descending column.
+            falling = Cybertrain::Cast.str_or_nil(r["sorted"]).to_s == "D"
             if expr.nil?
-              parts << Cybertrain::DB::Dialect.quote_ident(Cybertrain::Cast.str(r["name"]))
+              parts << Cybertrain::DB::Dialect.quote_ident(Cybertrain::Cast.str(r["name"])) + (falling ? " DESC" : "")
+              expressions += 1 if falling
             else
               text = SchemaReader.expression_text(expr)
               parts << "(#{text})"

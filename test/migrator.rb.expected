@@ -108,5 +108,10 @@ ok   rollback raises when the newest applied version has no migration
 done
 == 20260101000100 CreateComments: migrating
 done
+ok   versions are ordered as numbers, those of an old application among them
+== 20260101000000 CreatePosts: migrating
+done
+== 20260101000100 CreateComments: migrating
+done
 ok   an applied version with no file is never pending or run, and status lists it as applied (no file)
-25 tests, 89 assertions, 0 failures
+26 tests, 91 assertions, 0 failures
