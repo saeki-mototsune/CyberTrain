@@ -132,6 +132,22 @@ test "db/schema.rb as it is dumped loads as what it was" do
   connection.close
 end
 
+test "a foreign key keeps both its name and the column it refers to" do
+  op = Cybertrain::Migration::Operation.for_add_foreign_key("cities", "countries", "country_id", :cascade, "code",
+                                                                 "fk_city")
+  assert_equal ["ALTER TABLE `cities` ADD CONSTRAINT `fk_city` FOREIGN KEY (`country_id`) REFERENCES `countries` " \
+                "(`code`) ON DELETE CASCADE"], Cybertrain::DB::MySQL::DDL.statements(op)
+  key = op.as_foreign_key
+  assert_equal %w[code fk_city], [key.to_key, key.key_name]
+  schema = Cybertrain::Schema.define(version: "4") do |s|
+    s.create_table("countries", id: :string, limit: 2, primary_key: "code") { |c| c.string "name" }
+    s.create_table("cities") { |c| c.string "country_id", limit: 2 }
+    s.add_foreign_key "cities", "countries", column: "country_id", primary_key: "code", name: "fk_city"
+  end
+  assert_includes Cybertrain::Schema::Dumper.to_ruby(schema),
+                  "column: \"country_id\", primary_key: \"code\", name: \"fk_city\"\n"
+end
+
 test "a database that Rails made" do
   connection = Cybertrain::DB::Connection.new(":memory:")
   connection.exec_script(<<~SQL)

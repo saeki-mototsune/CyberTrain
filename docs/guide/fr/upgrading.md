@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: feac822a9092882d2c4e385698caf3b9cdc7a149ea92d2b3b328251ab798e013
+source_sha256: c5dbae972003f6c5b1d4635dbfadd848a87f710597aadbabfd24260f535c5e23
 ---
 # Mise à jour
 
@@ -452,6 +452,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
 19. **`normalizes` dans les écritures en masse.** `insert_all`, `upsert_all`, `insert` et `upsert` stockent maintenant les valeurs normalisées, comme `save`&nbsp;; elles les stockaient telles quelles. Les lignes écrites auparavant peuvent garder une valeur que `where` ne trouve pas&nbsp;: réécrivez-les avec `User.normalize_value_for`.
 20. **Une mise à jour annulée.** Après un rollback, toute modification que la transaction avait sauvegardée est de nouveau en attente, même dans un modèle sans callbacks, et le `save` suivant l’écrit, comme dans Rails. L’enregistrement tenait ces modifications pour sauvegardées&nbsp;: elles étaient perdues sans erreur. Si l’enregistrement doit garder ce que contient la ligne, appelez `reload`.
+21. **Migrations.** Sur MySQL, une clé étrangère reçoit le `name:` que lui donne une `ActiveRecord::Migration`, et `db/schema.rb` écrit le nom des clés qui en ont un&nbsp;: le prochain dump les ajoute. gen refuse une migration dont le seul `up` vient d’un `extend` ou d’un `define_singleton_method`&nbsp;; elle était enregistrée comme exécutée sans que rien soit fait.
 
 ### Depuis 0.6.1&nbsp;: relations et calculs
 

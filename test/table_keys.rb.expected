@@ -90,6 +90,7 @@ CREATE TABLE `follows` (`account_id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
 CREATE TABLE `imports` (`id` VARCHAR(36) NOT NULL PRIMARY KEY, `account_id` VARCHAR(36) NOT NULL, `country_id` VARCHAR(2) NOT NULL, KEY `index_imports_on_country_id` (`country_id`), FOREIGN KEY (`country_id`) REFERENCES `countries` (`code`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
 CREATE TABLE `joins` (`a_id` BIGINT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
 ok   db/schema.rb as it is dumped loads as what it was
+ok   a foreign key keeps both its name and the column it refers to
 Cybertrain::Schema.define(version: "0") do |s|
   s.create_table "cards", id: :uuid do |t|
     t.uuid "board_id"
@@ -109,4 +110,4 @@ Cybertrain::Schema.define(version: "0") do |s|
 end
 ok   a database that Rails made
 ok   a type no key has is refused
-6 tests, 9 assertions, 0 failures
+7 tests, 12 assertions, 0 failures

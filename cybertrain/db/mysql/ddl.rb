@@ -84,7 +84,8 @@ module Cybertrain
             ["ALTER TABLE #{q(table)} ADD COLUMN " + column_sql(op.name, op.type, op.null, nil, op.limit),
              create_index_sql(table, [op.name], false, "", "", "")]
           when :add_foreign_key
-            ["ALTER TABLE #{q(table)} ADD " + foreign_key_sql(op.name, op.to_table, op.on_delete, op.to_key)]
+            ["ALTER TABLE #{q(table)} ADD " +
+              foreign_key_sql(op.name, op.to_table, op.on_delete, op.to_key, op.new_name)]
           when :rename_table
             ["RENAME TABLE #{q(table)} TO #{q(op.new_name)}"]
           when :change_column, :change_column_default, :change_column_null, :remove_reference, :remove_foreign_key,
@@ -122,7 +123,7 @@ module Cybertrain
             parts << index_clause(table.name, idx.columns, idx.unique, idx.name, idx.where, idx.expression)
           end
           table.foreign_keys.each do |fk|
-            parts << foreign_key_sql(fk.column, fk.to_table, fk.on_delete, fk.to_key)
+            parts << foreign_key_sql(fk.column, fk.to_table, fk.on_delete, fk.to_key, fk.key_name)
           end
           table.check_constraints.each do |check|
             parts << Cybertrain::DB::DDLText.check_clause(q(check.check_name), check.check_sql)
@@ -264,10 +265,12 @@ module Cybertrain
           nil
         end
 
-        # FOREIGN KEY (`column`) REFERENCES `to_table` (`id`) [ON DELETE ...].
+        # [CONSTRAINT `name`] FOREIGN KEY (`column`) REFERENCES `to_table` (`id`)
+        # [ON DELETE ...]; MySQL names one without a name itself.
         # @return [String]
-        def self.foreign_key_sql(column, to_table, on_delete, to_key = "id")
-          "FOREIGN KEY (#{q(column)}) REFERENCES #{q(to_table)} (#{q(to_key)})" +
+        def self.foreign_key_sql(column, to_table, on_delete, to_key = "id", name = "")
+          (name == "" ? "" : "CONSTRAINT #{q(name)} ") +
+            "FOREIGN KEY (#{q(column)}) REFERENCES #{q(to_table)} (#{q(to_key)})" +
             Cybertrain::DB::DDLText.on_delete_clause(on_delete)
         end
 

@@ -107,7 +107,7 @@ module Cybertrain
       def self.index_options(i)
         opts = +""
         opts << ", unique: true" if i.unique
-        opts << ", name: \"#{i.name}\""
+        opts << ", name: \"#{escape_string_literal(i.name)}\""
         opts << ", where: \"#{escape_string_literal(i.where)}\"" if i.where != ""
         opts
       end
@@ -123,12 +123,13 @@ module Cybertrain
         opts = +""
         opts << ", on_delete: :#{fk.on_delete}" if fk.on_delete != :no_action
         opts << ", primary_key: \"#{fk.to_key}\"" if fk.to_key != "id"
+        opts << ", name: \"#{escape_string_literal(fk.key_name)}\"" if fk.given_name?
         opts
       end
 
       def self.array_literal(strings)
         parts = []
-        strings.each { |s| parts << "\"#{s}\"" }
+        strings.each { |s| parts << "\"#{escape_string_literal(s)}\"" }
         "[#{parts.join(", ")}]"
       end
 

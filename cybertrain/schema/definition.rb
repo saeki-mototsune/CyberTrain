@@ -67,9 +67,10 @@ module Cybertrain
 
       # Returns nil for the same reason as `add_index` above. Raises when
       # the table is unknown, for the same reason as `add_index` above.
-      # `on_delete:` is :no_action, :cascade, :nullify or :restrict.
-      # `primary_key:` is the column it refers to.
-      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action, primary_key: "id")
+      # `on_delete:` is :no_action, :cascade, :nullify or :restrict,
+      # `primary_key:` the column it refers to, `name:` the constraint's on
+      # MySQL (SQLite has it without one).
+      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action, primary_key: "id", name: "")
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
         col = column
         col = Cybertrain::Schema::ForeignKey.default_column(to_table) if col == ""
@@ -77,6 +78,7 @@ module Cybertrain
         raise ArgumentError, "unknown table #{from_table.to_s}" if target.nil?
         foreign_key = ForeignKey.new(from_table, col, to_table, on_delete)
         foreign_key.assign_to_key(primary_key.to_s)
+        foreign_key.assign_key_name(name.to_s)
         target.add_foreign_key(foreign_key)
         nil
       end

@@ -220,12 +220,17 @@ module Cybertrain
         o.refuse("deferrable: is not offered") if o.flag(:deferrable, false)
         on_delete = o.symbol(:on_delete, :no_action)
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
-        note("name: of a foreign key is not kept") if o.text_of(:name) != ""
+        name = o.text_of(:name)
+        if name != "" && Cybertrain::DB::Dialect.transactional_ddl?
+          note("name: of a foreign key is not kept: SQLite has none")
+          name = ""
+        end
         validated(o)
         o.pass(:to_table)
         close(o)
         made = Cybertrain::Schema::ForeignKey.new(table, column, to_table, on_delete)
         made.assign_to_key(key) if key != ""
+        made.assign_key_name(name)
         made
       end
 

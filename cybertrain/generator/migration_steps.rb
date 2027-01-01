@@ -112,6 +112,7 @@ module Cybertrain
         view_bodies
         chain = own_chain
         refuse_class_steps(chain)
+        refuse_extended_steps(chain)
         return false unless named?("change") && (named?("up") || named?("down"))
 
         lines = chain.map { |body| body.body_line } + [0]
@@ -179,6 +180,45 @@ module Cybertrain
           refuse_class_step(step.step_name, step.step_line) if names.include?(step.step_owner.body_name)
         end
         nil
+      end
+
+      # A migration with no step of its own whose `up` is the class's by way of
+      # a module or a block: Rails runs that one, and here the version would be
+      # recorded with nothing done. Silent where another file may have a step.
+      def refuse_extended_steps(chain)
+        return nil if !@even || chain.empty? || !chain[chain.size - 1].body_super.start_with?("ActiveRecord::Migration")
+
+        lines = chain.map { |body| body.body_line }
+        return nil if @steps.any? { |step| step.step_name != "down" && lines.include?(step.step_owner.body_line) }
+
+        at = 0
+        @firsts.each do |first|
+          next unless lines.include?(first[1]) || first[1] == 0
+
+          code = @view.codes[first[0] - 1].to_s.strip
+          return nil if code.match?(/\A(?:include|prepend)\b/)
+
+          at = first[0] if at == 0 && gives_step?(code, first[0], first[1] == 0)
+        end
+        return nil if at == 0
+
+        raise ArgumentError, "#{@path}:#{at}: gen does not read a step that #{@name} gets this way, so the migration " \
+                             "would do nothing here; write `def up` in the class"
+      end
+
+      # `extend Steps`, whose module has an `up` or is of another file, or
+      # `define_singleton_method(:up)`; outside the class with its name in front.
+      def gives_step?(code, line, outside)
+        code = code.delete_prefix(outside ? "#{@name}." : "self.") if code.start_with?(outside ? "#{@name}." : "self.")
+        return false if outside && code == @view.codes[line - 1].to_s.strip
+        return @view.lines[line - 1].to_s.match?(/\bdefine_singleton_method\W+up\b/) if code.match?(/\Adefine_singleton_/)
+
+        found = code.match(/\Aextend\b[\s(]*(?:::)?([A-Z][\w:]*)/)
+        return false if found.nil?
+
+        name = found[1].to_s
+        here = @view.codes.any? { |other| other.match?(/\bmodule\s+#{name}\b/) }
+        !here || @steps.any? { |step| step.step_name == "up" && step.step_owner.body_name.split("::").last == name }
       end
 
       def refuse_class_step(step, line)

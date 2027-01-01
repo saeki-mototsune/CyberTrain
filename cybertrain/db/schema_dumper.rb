@@ -458,7 +458,8 @@ module Cybertrain
           key = r["to"].to_s
           definition.add_foreign_key(table_name, r["table"].to_s, column: r["from"].to_s,
                                                                   on_delete: on_delete_action(r["on_delete"].to_s),
-                                                                  primary_key: key == "" ? "id" : key)
+                                                                  primary_key: key == "" ? "id" : key,
+                                                                  name: Cybertrain::Cast.str_or_nil(r["name"]).to_s)
         end
         nil
       end

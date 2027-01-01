@@ -181,11 +181,19 @@ module Cybertrain
         nil
       end
 
-      # The name the live table has it under, "" where that is not known or
-      # there is none (SQLite).
+      # The name the live table has it under or is to have, "" where that is
+      # not known or there is none (SQLite).
       def assign_key_name(name)
-        @key_name = name
+        @key_name = name.to_s
         nil
+      end
+
+      # Whether somebody gave it its name: not MySQL (`posts_ibfk_1`) or Rails
+      # (`fk_rails_` and ten hex digits), whose names db/schema.rb leaves out.
+      def given_name?
+        return false if @key_name == ""
+
+        !@key_name.match?(/_ibfk_\d+\z/) && !@key_name.match?(/\Afk_rails_[0-9a-f]{10}\z/)
       end
 
       # Raises unless `action` is one of the four on_delete Symbols, so a

@@ -555,6 +555,9 @@ PORT_CODE = {
         Post.where(views: 1).load #> models.query_missing
         user.posts.reload #> models.query_missing
         user.posts.new(title: "a") #> models.query_missing
+        current_user.posts.new(title: "a") #> models.query_missing
+        @current_user.posts.new(title: "a") #> models.query_missing
+        current_user.letters.new(title: "a")
         user.posts.build([{ title: "a" }]) #> models.query_missing
         user.posts.create!([{ title: "a" }]) #> models.query_missing
         user.posts.build(title: "a")

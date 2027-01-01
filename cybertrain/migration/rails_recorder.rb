@@ -130,7 +130,7 @@ module Cybertrain
 
       def put_foreign_key(table, to_table, options)
         key = @steps.foreign_key("add_foreign_key", table, to_table, StepOptions.without(options, :if_not_exists))
-        op = Operation.for_add_foreign_key(table, to_table, key.column, key.on_delete, key.to_key)
+        op = Operation.for_add_foreign_key(table, to_table, key.column, key.on_delete, key.to_key, key.key_name)
         step(op, StepOptions.on?(options, :if_not_exists), :if_missing)
       end
 

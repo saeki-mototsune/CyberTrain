@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: feac822a9092882d2c4e385698caf3b9cdc7a149ea92d2b3b328251ab798e013
+source_sha256: c5dbae972003f6c5b1d4635dbfadd848a87f710597aadbabfd24260f535c5e23
 ---
 # 升级
 
@@ -415,6 +415,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
 19. **批量写入中的 `normalizes`。** `insert_all`、`upsert_all`、`insert` 和 `upsert` 现在与 `save` 一样保存规范化后的值，原来则原样保存。以前由它们写入的行可能含有 `where` 找不到的值：请用 `User.normalize_value_for` 重新写入。
 20. **被回滚的更新。** 回滚之后，该事务保存过的所有变更都重新待保存，没有回调的模型也是如此，下一次 `save` 会写入它们，与 Rails 一样。以前记录会把这些变更当作已保存，于是它们在没有错误的情况下丢失。若要让记录回到行中的值，请调用 `reload`。
+21. **迁移。** 在 MySQL 上，外键会得到 `ActiveRecord::Migration` 用 `name:` 给出的名称，有名称的外键在 `db/schema.rb` 中也会写出名称：下一次导出会加上它们。唯一的 `up` 来自 `extend` 或 `define_singleton_method` 的迁移会被 gen 拒绝；以前它什么也没做就被记录为已运行。
 
 ### 从 0.6.1：relation 与计算
 
