@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 97670fe0860acba107d35c8078331d3342121adc998cfc8e458b722b9aa1b40b
+source_sha256: ea4b81898d14a76cdfdbbd5ae95cc737858353221a353a46d564d063c7347b3c
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -779,7 +779,7 @@ mailer quand ils manquent, et ajoute `require "cybertrain/mailer"` et
 
 ```ruby
 # app/mailers/application_mailer.rb
-class ApplicationMailer < Cybertrain::Mailer::Base
+class ApplicationMailer < ActionMailer::Base
   default from: "notifications@example.com"
   layout "mailer"
 end
@@ -820,11 +820,26 @@ UserMailer.welcome(user).deliver_now
   `flash`, `current_page?`, `csrf_meta_tags`, ...) lèvent
   `Views::OutsideRequest`. `t(".greeting")` dans une vue lit
   `user_mailer.welcome.greeting`.
-- **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
-  Un sujet omis est celui du dictionnaire, `user_mailer.welcome.subject`,
-  sinon le nom de l’action mis en forme lisible («&nbsp;Welcome&nbsp;»). Un
-  expéditeur omis est le `default from:` de la classe (une ligne, hérité),
-  sinon `CYBERTRAIN_SMTP_FROM`. `body:` donne le texte et ne lit aucune vue.
+- **`mail(to:, subject:, from:, cc:, bcc:, reply_to:, body:, content_type:, template_name:, template_path:)`.**
+  Une option d’adresse prend une String, avec des virgules entre plusieurs
+  adresses, ou un Array. Un sujet omis est celui du dictionnaire,
+  `user_mailer.welcome.subject`, sinon le nom de l’action mis en forme lisible
+  («&nbsp;Welcome&nbsp;»)&nbsp;; `default_i18n_subject(name: @user.name)` est ce
+  texte avec des valeurs. Un expéditeur omis est le `default from:` de la classe,
+  sinon `CYBERTRAIN_SMTP_FROM`. `body:` donne le texte et ne lit aucune vue&nbsp;;
+  avec `content_type: "text/html"`, c’est la partie HTML. Toute autre clé est un
+  en-tête ([En-têtes, valeurs par défaut et callbacks](#headers-defaults-and-callbacks)).
+- **Les parties une à une.** Avec un bloc, le mail a les parties que nomme le
+  bloc, chacune avec le texte de son bloc ou la vue de l’action&nbsp;:
+
+  ```ruby
+  mail(to: @user.email_address, subject: "Your report") do |format|
+    format.html { render "report", layout: "plain" }
+    format.text { render plain: "Open the HTML part." }
+  end
+  ```
+
+  La partie texte vient en premier dans le message, quel que soit l’ordre ici.
 - **Le message est construit quand l’action est appelée.**
   `UserMailer.welcome(user)` exécute l’action et la rend aussitôt, et
   renvoie le `Cybertrain::MailMessage` (`mail_to`, `mail_subject`,
@@ -835,19 +850,92 @@ UserMailer.welcome(user).deliver_now
   `mail` renvoie un message que `deliver_now` et `deliver_later` laissent
   non envoyé (`mail_skipped?`).
 - **`with(params)`** donne à l’action des `params` (un Hash à clés Symbol&nbsp;:
-  `params[:user]`). Les paramètres d’une action sont nommés, avec des valeurs
-  par défaut et des mots-clés (`def welcome(user, greeting = "Hi", copy: false)`)&nbsp;;
-  `*`, `**` et `&` sont refusés, puisque gen écrit les méthodes de classe qui
-  les transmettent.
+  `params[:user]`). Les paramètres d’une action peuvent avoir des valeurs par
+  défaut, des mots-clés, `*` et `**`
+  (`def welcome(user, greeting = "Hi", copy: false)`). `&` et `...` sont
+  refusés, puisque gen écrit les méthodes de classe qui les transmettent.
 - **Ce que fait gen.** Rails répond à `UserMailer.welcome` par
   `method_missing`&nbsp;; ici, `spin run gen`
   lit `app/mailers` comme du texte ([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)) et écrit `gen/mailers.rb`&nbsp;: pour chaque
   classe, les méthodes de classe `UserMailer.welcome(...)` et
-  `UserMailer.with(...)`, le répertoire des vues, le layout, l’expéditeur et
-  les variables d’instance que lisent les vues. Une action ne peut pas porter
+  `UserMailer.with(...)`, les répertoires des vues, le layout, les valeurs par défaut, les callbacks autour de chaque action et les variables d’instance que lisent les vues. Une action ne peut pas porter
   le nom d’une méthode de `Cybertrain::Mailer::Base` (`mail`, `params`,
   `attachments`, ...&nbsp;; gen dit laquelle). Un module de mailer, comme le
   `PasswordsMailer` généré, se charge comme avant.
+
+### En-têtes, valeurs par défaut et callbacks
+
+```ruby
+# app/mailers/thread_mailer.rb
+class ThreadMailer < ApplicationMailer
+  default reply_to: -> { "reply+#{@comment.token}@example.com" }, "X-Entity" => "comment"
+
+  before_action :load_comment
+  after_action :thread_headers
+  rescue_from ActiveRecord::RecordNotFound, with: :gone
+  helper_method :unsubscribe_url
+
+  def created
+    mail(to: params[:user].email_address)
+  end
+
+  private
+
+  def load_comment
+    @comment = Comment.find(params[:comment_id])
+  end
+
+  def thread_headers
+    headers["Message-ID"] = "comment-#{@comment.id}@example.com"
+    headers["References"] = "post-#{@comment.post_id}@example.com"
+    headers["List-Unsubscribe"] = "<#{unsubscribe_url}>"
+    headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+  end
+
+  def unsubscribe_url = unsubscription_url(params[:user].unsubscribe_token)
+
+  def gone(error)
+    Rails.logger.info("no mail: #{error.message}")
+  end
+end
+```
+
+- **En-têtes.** `headers["Name"] = value` en pose un, `headers("Name" => value)`
+  plusieurs, et `mail(..., "Name" => value)` aussi&nbsp;; `nil` le retire. Cela
+  marche avant et après `mail`. `Message-ID`, `In-Reply-To` et `References`
+  prennent des ids avec ou sans leurs `<>`, `Date` prend un `Time`, et
+  `Return-Path` est l’expéditeur qui reçoit les retours. Une valeur avec un saut
+  de ligne est refusée (`ArgumentError`), si bien qu’un en-tête n’en ajoute jamais
+  un autre&nbsp;; `Content-Type` et les autres en-têtes que décident les parties le
+  sont aussi. Une seconde valeur pour un nom remplace la première. Sans
+  `Message-ID` de votre part, le serveur de mail en ajoute un. `Mailer.deliver` et
+  `Mailer.deliver_later` prennent aussi `headers:`.
+- **`default`** donne à chaque mail de la classe et de ses sous-classes ce que son
+  `mail` ne donne pas&nbsp;: toute option ou tout en-tête, par une valeur ou par une
+  lambda, exécutée dans le mailer pour chaque mail. `mail(from: nil)` écarte la
+  valeur par défaut.
+- **Callbacks.** `before_action`, `after_action` et `around_action` prennent le nom
+  d’une méthode ou un bloc, avec `only:`, `except:`, `if:` et `unless:`, et
+  `skip_before_action` et ses semblables en écartent un. Ils s’exécutent dans
+  l’ordre de Rails&nbsp;: les `after_action` du dernier déclaré au premier. Un
+  `before_action` dont le `mail` rend une vue termine là l’action, et aucun
+  `after_action` ne s’exécute&nbsp;; avec `mail(body: ...)`, l’action continue.
+- **`rescue_from`** prend une erreur de l’action, de ses callbacks ou des vues, par
+  une méthode ou un bloc. La dernière ligne déclarée qui correspond est utilisée.
+  Le mail n’est alors pas envoyé, sauf si `mail` l’avait construit. Une erreur de
+  l’envoi n’y arrive pas.
+- **`helper_method`** rend les méthodes du mailer appelables dans ses vues. Tout
+  module de `app/helpers` y est sans ligne `helper`.
+- **`layout`** prend aussi le nom d’une méthode en Symbol, ou une lambda.
+  **`append_view_path "app/views/mailers"`** ajoute un répertoire de `app/views` où
+  chercher les vues et les layouts, et `prepend_view_path` un répertoire où
+  chercher en premier.
+- Les **concerns** de `app/mailers/concerns` contiennent tout cela dans
+  `included do`, et des méthodes de classe dans `class_methods do`.
+- gen lit ces lignes comme du texte&nbsp;; ce qu’elles nomment s’écrit donc en
+  toutes lettres&nbsp;: les noms des en-têtes, les conditions des callbacks, le
+  répertoire. Il s’arrête avec le fichier et la ligne à celle qu’il ne sait pas lire
+  (`default HEADERS`).
 
 ### Pièces jointes
 
@@ -923,7 +1011,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   tâche de `deliver_later` et les envois de test), et
   `register_observer(klass)` appelle `klass.delivered_email(message)` après.
   Un intercepteur peut changer `mail_to`, `mail_cc`, `mail_bcc`,
-  `mail_reply_to` et `mail_subject`, ou mettre `mail_perform_deliveries =
+  `mail_reply_to`, `mail_from`, `mail_subject`, `mail_body` et `mail_html`, poser un en-tête (`message.set_header("X-Env", "staging")`), ou mettre `mail_perform_deliveries =
   false` pour ne rien envoyer (le `perform_deliveries` de Rails).
   Enregistrez-les une fois, au démarrage.
 - **Aperçus.** Une classe de `test/mailers/previews` dont les méthodes
@@ -947,7 +1035,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   chemin de Rails est `/rails/mailers`, et Rails propose aussi un sélecteur
   de partie et de langue, que cette page n’a pas.
 
-La conception&nbsp;: [docs/design.md](../design.md) D27, D57, D98 et D156.
+La conception&nbsp;: [docs/design.md](../design.md) D27, D57, D98, D156 et D292.
 
 ## Recevoir des e-mails
 

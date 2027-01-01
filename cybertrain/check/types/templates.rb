@@ -163,7 +163,8 @@ module Cybertrain
         def from_mailer(name, key)
           return UNKNOWN if @sites.moved_mails?
 
-          info = @app.mailers.find { |found| Gen::MailerScan.view_path(found.mailer_name) == File.dirname(key) }
+          dir = File.dirname(key)
+          info = @app.mailers.find { |found| Gen::MailerScan.view_paths(found, @app.mailers).include?(dir) }
           owner = info && @classes.owners[info.mailer_name]
           owner ? @inference.instance_variable("@#{name}", owner) : UNKNOWN
         end

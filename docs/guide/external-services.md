@@ -720,7 +720,7 @@ layouts when they are missing, and adds `require "cybertrain/mailer"` and
 
 ```ruby
 # app/mailers/application_mailer.rb
-class ApplicationMailer < Cybertrain::Mailer::Base
+class ApplicationMailer < ActionMailer::Base
   default from: "notifications@example.com"
   layout "mailer"
 end
@@ -759,11 +759,26 @@ UserMailer.welcome(user).deliver_now
   (`http://localhost:3000` otherwise). The request-bound helpers (`params`,
   `flash`, `current_page?`, `csrf_meta_tags`, ...) raise
   `Views::OutsideRequest`. `t(".greeting")` in a view reads `user_mailer.welcome.greeting`.
-- **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
-  A subject left out is the dictionary's `user_mailer.welcome.subject`, else
-  the action's name humanized ("Welcome"). A sender left out is the
-  class's `default from:` (one line, inherited), else
-  `CYBERTRAIN_SMTP_FROM`. `body:` gives the text and reads no view.
+- **`mail(to:, subject:, from:, cc:, bcc:, reply_to:, body:, content_type:, template_name:, template_path:)`.**
+  An address option takes one String, with commas between several addresses,
+  or an Array. A subject left out is the dictionary's
+  `user_mailer.welcome.subject`, else the action's name humanized ("Welcome");
+  `default_i18n_subject(name: @user.name)` is that text with values in it. A
+  sender left out is the class's `default from:`, else `CYBERTRAIN_SMTP_FROM`.
+  `body:` gives the text and reads no view; with
+  `content_type: "text/html"` it is the HTML part. Any other key is a header
+  ([Headers, defaults and callbacks](#headers-defaults-and-callbacks)).
+- **The parts one by one.** With a block, the mail has the parts the block
+  names, each the block's text or the action's view:
+
+  ```ruby
+  mail(to: @user.email_address, subject: "Your report") do |format|
+    format.html { render "report", layout: "plain" }
+    format.text { render plain: "Open the HTML part." }
+  end
+  ```
+
+  The text part comes first in the message, whatever the order here.
 - **The message is built when the action is called.**
   `UserMailer.welcome(user)` runs the action and renders it at once, and
   answers the `Cybertrain::MailMessage` (`mail_to`, `mail_subject`,
@@ -773,18 +788,87 @@ UserMailer.welcome(user).deliver_now
   it serialises. An action that returns before `mail` answers a message
   that `deliver_now` and `deliver_later` leave unsent (`mail_skipped?`).
 - **`with(params)`** gives the action `params` (a Hash with Symbol keys:
-  `params[:user]`). An action's parameters are named ones, with defaults
-  and keywords (`def welcome(user, greeting = "Hi", copy: false)`); `*`,
-  `**` and `&` are refused, since gen writes the class methods that pass
-  them on.
+  `params[:user]`). An action's parameters may have defaults, keywords, `*` and
+  `**` (`def welcome(user, greeting = "Hi", copy: false)`). `&` and `...` are
+  refused, since gen writes the class methods that pass them on.
 - **What gen does.** Rails answers `UserMailer.welcome` through
   `method_missing`; here `spin run gen` reads `app/mailers` as text ([What the generator reads](how-it-works.md#what-the-generator-reads)) and writes `gen/mailers.rb`: per class the
   class methods `UserMailer.welcome(...)` and `UserMailer.with(...)`, the
-  view directory, the layout, the sender and the instance variables the
-  views read. An action may not be named after a method of
+  view directories, the layout, the defaults, the callbacks around each action and
+  the instance variables the views read. An action may not be named after a method of
   `Cybertrain::Mailer::Base` (`mail`, `params`, `attachments`, ...; gen says
   which). A mailer module, such as the generated `PasswordsMailer`, is
   loaded as before.
+
+### Headers, defaults and callbacks
+
+```ruby
+# app/mailers/thread_mailer.rb
+class ThreadMailer < ApplicationMailer
+  default reply_to: -> { "reply+#{@comment.token}@example.com" }, "X-Entity" => "comment"
+
+  before_action :load_comment
+  after_action :thread_headers
+  rescue_from ActiveRecord::RecordNotFound, with: :gone
+  helper_method :unsubscribe_url
+
+  def created
+    mail(to: params[:user].email_address)
+  end
+
+  private
+
+  def load_comment
+    @comment = Comment.find(params[:comment_id])
+  end
+
+  def thread_headers
+    headers["Message-ID"] = "comment-#{@comment.id}@example.com"
+    headers["References"] = "post-#{@comment.post_id}@example.com"
+    headers["List-Unsubscribe"] = "<#{unsubscribe_url}>"
+    headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+  end
+
+  def unsubscribe_url = unsubscription_url(params[:user].unsubscribe_token)
+
+  def gone(error)
+    Rails.logger.info("no mail: #{error.message}")
+  end
+end
+```
+
+- **Headers.** `headers["Name"] = value` sets one, `headers("Name" => value)`
+  several, and `mail(..., "Name" => value)` as well; `nil` removes it. They
+  work before and after `mail`. `Message-ID`, `In-Reply-To` and
+  `References` take ids with or without their `<>`, `Date` takes a `Time`, and
+  `Return-Path` is the sender that bounces go to. A value with a line break is
+  refused (`ArgumentError`), so a header never adds another one; so are
+  `Content-Type` and the other headers the parts decide. A second value for a
+  name replaces the first. Without a `Message-ID` of yours, the mail server adds
+  one. `Mailer.deliver` and `Mailer.deliver_later` take `headers:` too.
+- **`default`** gives every mail of the class and its subclasses what its
+  `mail` does not: any option or header, by a value or by a lambda, which runs in
+  the mailer for each mail. `mail(from: nil)` leaves the default out.
+- **Callbacks.** `before_action`, `after_action` and `around_action` take a
+  method's name or a block, with `only:`, `except:`, `if:` and `unless:`, and
+  `skip_before_action` and its kin leave one out. They run in the
+  order of Rails: `after_action`s from the last declared to the first. A
+  `before_action` whose `mail` renders a view ends the action there, and no
+  `after_action` runs; with `mail(body: ...)` the action goes on.
+- **`rescue_from`** takes an error of the action or of its callbacks, or of the
+  views, by a method or a block. The last declared line that matches is used.
+  The mail is then left unsent, unless `mail` had built it. An error of the
+  delivery does not reach it.
+- **`helper_method`** makes the mailer's own methods callable in its views. Every
+  module of `app/helpers` is there without a `helper` line.
+- **`layout`** also takes a method's name as a Symbol, or a lambda.
+  **`append_view_path "app/views/mailers"`** adds a directory of `app/views` to
+  look for views and layouts in, and `prepend_view_path` one to look in first.
+- **Concerns** in `app/mailers/concerns` hold any of this in `included do`, and
+  class methods in `class_methods do`.
+- gen reads these lines as text, so what they name is written out: the
+  headers' names, the callbacks' conditions, the directory. It stops with the file
+  and the line at one that it cannot read (`default HEADERS`).
 
 ### Attachments
 
@@ -854,7 +938,9 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   before each delivery (`deliver_now`, the `deliver_later` job and test
   deliveries), and `register_observer(klass)` calls
   `klass.delivered_email(message)` after it. An interceptor may change
-  `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to` and `mail_subject`, or
+  `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to`, `mail_from`,
+  `mail_subject`, `mail_body` and `mail_html`, set a header
+  (`message.set_header("X-Env", "staging")`), or
   set `mail_perform_deliveries = false` to send nothing (Rails'
   `perform_deliveries`). Register them once, at boot.
 - **Previews.** A class in `test/mailers/previews` whose public methods
@@ -877,7 +963,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   path is an ordinary route. Rails' path is `/rails/mailers`, and Rails also
   offers a part switcher and locale selection, which this page has not.
 
-The design: [docs/design.md](../design.md) D27, D57, D98 and D156.
+The design: [docs/design.md](../design.md) D27, D57, D98, D156 and D292.
 
 ## Receiving e-mail
 

@@ -61,14 +61,16 @@ module Cybertrain
     # @param body [String] UTF-8 plain text
     # @param html [String] UTF-8 HTML, "" for a plain-text message
     # @param from [String] the sender; "" for Config#smtp_from when the job runs
+    # @param headers [Hash{String => String}] as {.deliver}
     # @return [Integer] the job's id
     # @raise [ArgumentError] for an address, subject or body refused
     # @raise [Cybertrain::DB::Error] when the database is not connected or
     #   the insert fails
     # @api public
-    def self.deliver_later(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
-      message = MailMessage.new(to: to.to_s, subject: subject.to_s, body: body.to_s, html: html.to_s, from: from.to_s,
-                                cc: cc.to_s, bcc: bcc.to_s, reply_to: reply_to.to_s)
+    def self.deliver_later(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "",
+                           headers: MailMessage.no_headers)
+      message = MailMessage.new(to: to, subject: subject, body: body, html: html, from: from, cc: cc, bcc: bcc,
+                                reply_to: reply_to, headers: headers)
       Mailer.deliver_message_later(message, 0)
     end
 
@@ -96,7 +98,7 @@ module Cybertrain
       markup = message.mail_html
       Mailer.check_mailbox(sender, "from") unless sender.empty?
       Mailer.envelope_recipients(recipients, message.mail_cc, message.mail_bcc)
-      Mailer.extra_headers(message.mail_cc, message.mail_reply_to)
+      Mailer.extra_headers(message.mail_cc, message.mail_reply_to, message.mail_headers)
       Mailer.check_subject(title)
       Mailer.normalize_body(text)
       Mailer.normalize_body(markup) unless markup.empty?
@@ -106,12 +108,22 @@ module Cybertrain
       fields["cc"] = message.mail_cc unless message.mail_cc.empty?
       fields["bcc"] = message.mail_bcc unless message.mail_bcc.empty?
       fields["reply_to"] = message.mail_reply_to unless message.mail_reply_to.empty?
+      fields["headers"] = JSON.generate(message.mail_headers) unless message.mail_headers.empty?
       fields["mailer"] = message.mail_mailer_name unless message.mail_mailer_name.empty?
       fields["action"] = message.mail_action unless message.mail_action.empty?
       payload = JSON.generate(fields)
       return Job.enqueue(JOB_KIND, payload) if wait == 0
 
       Job.enqueue(JOB_KIND, payload, run_at: Time.current + wait)
+    end
+
+    # Gives a message the headers its job's payload has (`headers`, a JSON
+    # object in a String; "" without any).
+    def self.stored_headers(message, encoded)
+      return nil if encoded.empty?
+
+      Cast.hash(JSON.parse(encoded)).each { |name, text| message.set_header(name, Cast.str(text)) }
+      nil
     end
 
     # The "cybertrain mail" job: {.mail_job_with_timeout} with the
@@ -146,6 +158,7 @@ module Cybertrain
         message = MailMessage.new(to: to, subject: subject, body: body, html: html, from: from,
                                   attachments: attachments, cc: Cast.str(args["cc"]), bcc: Cast.str(args["bcc"]),
                                   reply_to: Cast.str(args["reply_to"]))
+        Mailer.stored_headers(message, Cast.str(args["headers"]))
         message.mark_origin(Cast.str(args["mailer"]), Cast.str(args["action"]))
         mailer = Mailer.new(timeout: timeout)
         mailer.deliver_message(message)

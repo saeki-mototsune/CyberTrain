@@ -28,10 +28,15 @@ module Cybertrain
       # RESERVED_CLASS_METHODS, which gen refuses (copied: the CLI loads
       # no generator file but the inflector; script/check-reserved-names
       # keeps the copy equal).
-      RESERVED = ["action_name", "attachments", "email_address_with_name", "mail", "mailer_class_name",
-                  "mailer_default_from",
-                  "mailer_layout", "mailer_path", "mailer_result", "mailer_setup", "params", "view_assigns",
-                  "default", "default_subject", "layout", "new", "with"]
+      RESERVED = ["action_name", "attachments", "call_helper_method", "default_i18n_subject",
+                  "email_address_with_name", "find_view", "headers", "helper_method?", "mail", "mail_format=",
+                  "mail_halted?", "mail_halts?", "mail_options", "mail_rescued?", "mail_views",
+                  "mailer_class_name", "mailer_default", "mailer_default_names", "mailer_layout",
+                  "mailer_path", "mailer_result", "mailer_setup", "mailer_view_dirs", "message",
+                  "missing_view", "params", "process", "render", "render_named", "render_parts", "render_view",
+                  "rescue_mail", "view_assigns", "after_action", "around_action", "before_action", "default",
+                  "helper", "helper_method", "html_body?", "layout", "new", "rescue_from", "skip_after_action",
+                  "skip_around_action", "skip_before_action", "with"]
 
       # Returns the paths written.
       def self.generate(root, name, actions, force = false)
@@ -94,11 +99,10 @@ module Cybertrain
 
       APPLICATION_MAILER = <<~RUBY
         # The base of the application's mailers. `default from:` is the
-        # sender of every mail that names none (one line; `spin run gen` reads
-        # it); without it the sender is Config#smtp_from
-        # (CYBERTRAIN_SMTP_FROM). The views are wrapped in
+        # sender of every mail that names none; without it the sender is
+        # Config#smtp_from (CYBERTRAIN_SMTP_FROM). The views are wrapped in
         # app/views/layouts/mailer.html.erb and mailer.text.erb.
-        class ApplicationMailer < Cybertrain::Mailer::Base
+        class ApplicationMailer < ActionMailer::Base
           default from: "from@example.com"
           layout "mailer"
         end

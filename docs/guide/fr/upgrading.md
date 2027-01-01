@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
+source_sha256: c6ff49226c1920aa116e3dc32ac12d7ecfc388d4a8eec4391ba63bba1cbd4540
 ---
 # Mise à jour
 
@@ -823,6 +823,23 @@ Migrations&nbsp;:
 - **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
 - C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
 - Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.
+
+### Depuis 0.6.1&nbsp;: classes de mailer
+
+Les mailers s’écrivent comme dans Rails&nbsp;: `class ApplicationMailer < ActionMailer::Base`,
+en-têtes propres, callbacks, `rescue_from`, `helper_method`, `default` avec des
+lambdas, `mail` avec un bloc, concerns
+([En-têtes, valeurs par défaut et callbacks](external-services.md#headers-defaults-and-callbacks)).
+`Cybertrain::Mailer::Base` est toujours la même classe.
+
+<!-- list: points -->
+- `mail(subject: "")` envoie un sujet vide. En 0.6.1, c’était la même chose que
+  sans `subject:`. Omettez l’option pour le sujet du dictionnaire.
+- `mail(from: nil)` est un mail sans le `default from:` de la classe, envoyé depuis
+  `CYBERTRAIN_SMTP_FROM`.
+- Une action de mailer ne peut pas porter le nom d’une des nouvelles méthodes&nbsp;:
+  `headers`, `message`, `render`, `process`, `default_i18n_subject`, ou celui d’un
+  callback. gen nomme la ligne.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

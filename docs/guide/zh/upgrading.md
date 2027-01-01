@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
+source_sha256: c6ff49226c1920aa116e3dc32ac12d7ecfc388d4a8eec4391ba63bba1cbd4540
 ---
 # 升级
 
@@ -658,6 +658,15 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - **`Mailer::RejectedError` 的消息不再包含收件人地址和服务器的应答。** 现在是 `smtp.example.com:465: RCPT TO rejected with 550`，而 0.6.1 写的是 `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`。请搜索拆分该消息或在其中查找应答的代码和测试，改为读取 `smtp_step`、`smtp_reply` 和 `smtp_recipient`（[发送电子邮件](external-services.md#sending-e-mail)）。
 - `deliver_later` 的作业留在 `last_error`、日志和错误报告中的也是这条消息：它们不再说明服务器拒绝的原因，只有步骤和代码。如果需要服务器的文本，请在自己的作业类中用 `deliver` 发送，rescue 该错误并保存 `smtp_reply`；其中常常引用地址。
 - `TimeoutError`、`ConnectError` 和 `ProtocolError` 的消息给出步骤时同样不带地址，步骤 `AUTH (authentication)` 现在写作 `AUTH`。
+
+### 从 0.6.1：邮件程序类
+
+邮件程序的写法与 Rails 相同：`class ApplicationMailer < ActionMailer::Base`、自己的邮件头、回调、`rescue_from`、`helper_method`、带 lambda 的 `default`、带块的 `mail`、concern（[邮件头、默认值与回调](external-services.md#headers-defaults-and-callbacks)）。`Cybertrain::Mailer::Base` 仍是同一个类。
+
+<!-- list: points -->
+- `mail(subject: "")` 以空主题发送。在 0.6.1 中它等同于没有 `subject:`。要使用词典中的主题，请省略该选项。
+- `mail(from: nil)` 是不使用该类 `default from:` 的邮件，从 `CYBERTRAIN_SMTP_FROM` 发送。
+- 邮件程序的动作不能使用新方法的名称：`headers`、`message`、`render`、`process`、`default_i18n_subject`，或回调的名称。gen 会指出所在的行。
 
 ### 从 0.6.1：部署
 

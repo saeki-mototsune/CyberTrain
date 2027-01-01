@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 97670fe0860acba107d35c8078331d3342121adc998cfc8e458b722b9aa1b40b
+source_sha256: ea4b81898d14a76cdfdbbd5ae95cc737858353221a353a46d564d063c7347b3c
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -745,7 +745,7 @@ Cybertrain::Mailer.deliver_later(to: user.email, subject: "Welcome", body: text,
 
 ```ruby
 # app/mailers/application_mailer.rb
-class ApplicationMailer < Cybertrain::Mailer::Base
+class ApplicationMailer < ActionMailer::Base
   default from: "notifications@example.com"
   layout "mailer"
 end
@@ -786,12 +786,26 @@ UserMailer.welcome(user).deliver_now
   (`params`, `flash`, `current_page?`, `csrf_meta_tags` и другие), вызывают
   `Views::OutsideRequest`. `t(".greeting")` в представлении читает
   `user_mailer.welcome.greeting`.
-- **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
-  Пропущенная тема берётся из словаря, `user_mailer.welcome.subject`, иначе
-  это имя действия в человекочитаемом виде ("Welcome"). Пропущенный
-  отправитель — это `default from:` класса (одна строка, наследуется), иначе
-  `CYBERTRAIN_SMTP_FROM`. `body:` задаёт текст и не читает никакого
-  представления.
+- **`mail(to:, subject:, from:, cc:, bcc:, reply_to:, body:, content_type:, template_name:, template_path:)`.**
+  Опция с адресом принимает одну String, где несколько адресов разделены
+  запятыми, или Array. Пропущенная тема берётся из словаря,
+  `user_mailer.welcome.subject`, иначе это имя действия в человекочитаемом виде
+  ("Welcome"); `default_i18n_subject(name: @user.name)` — этот же текст с
+  подставленными значениями. Пропущенный отправитель — это `default from:`
+  класса, иначе `CYBERTRAIN_SMTP_FROM`. `body:` задаёт текст и не читает никакого
+  представления; с `content_type: "text/html"` это HTML-часть. Любой другой ключ —
+  заголовок ([Заголовки, значения по умолчанию и колбэки](#headers-defaults-and-callbacks)).
+- **Части по одной.** С блоком письмо состоит из частей, названных в блоке;
+  каждая — это текст её блока или представление действия:
+
+  ```ruby
+  mail(to: @user.email_address, subject: "Your report") do |format|
+    format.html { render "report", layout: "plain" }
+    format.text { render plain: "Open the HTML part." }
+  end
+  ```
+
+  Текстовая часть в письме всегда первая, каким бы ни был порядок здесь.
 - **Сообщение строится при вызове действия.** `UserMailer.welcome(user)`
   сразу выполняет действие и отрисовывает его и возвращает
   `Cybertrain::MailMessage` (`mail_to`, `mail_subject`, `mail_body`,
@@ -802,19 +816,91 @@ UserMailer.welcome(user).deliver_now
   сообщение, которое `deliver_now` и `deliver_later` не отправляют
   (`mail_skipped?`).
 - **`with(params)`** передаёт действию `params` (Hash с ключами-Symbol:
-  `params[:user]`). Параметры действия — именованные, с значениями по
-  умолчанию и ключевые (`def welcome(user, greeting = "Hi", copy: false)`);
-  `*`, `**` и `&` отвергаются, поскольку gen пишет методы класса, которые
-  передают их дальше.
+  `params[:user]`). У параметров действия могут быть значения по умолчанию,
+  ключевые слова, `*` и `**` (`def welcome(user, greeting = "Hi", copy: false)`).
+  `&` и `...` отвергаются, поскольку gen пишет методы класса, которые передают их
+  дальше.
 - **Что делает gen.** Rails отвечает на `UserMailer.welcome` через
   `method_missing`; здесь `spin run gen`
   читает `app/mailers` как текст ([Что читает генератор](how-it-works.md#what-the-generator-reads)) и пишет `gen/mailers.rb`: для каждого класса
   методы класса `UserMailer.welcome(...)` и `UserMailer.with(...)`,
-  каталог представлений, макет, отправителя и переменные экземпляра, которые
+  каталоги представлений, макет, значения по умолчанию, колбэки вокруг каждого действия и переменные экземпляра, которые
   читают представления. Действие не может называться так же, как метод
   `Cybertrain::Mailer::Base` (`mail`, `params`, `attachments`, ...; gen
   скажет, какой именно). Модуль мейлера, такой как сгенерированный
   `PasswordsMailer`, загружается как раньше.
+
+### Заголовки, значения по умолчанию и колбэки
+
+```ruby
+# app/mailers/thread_mailer.rb
+class ThreadMailer < ApplicationMailer
+  default reply_to: -> { "reply+#{@comment.token}@example.com" }, "X-Entity" => "comment"
+
+  before_action :load_comment
+  after_action :thread_headers
+  rescue_from ActiveRecord::RecordNotFound, with: :gone
+  helper_method :unsubscribe_url
+
+  def created
+    mail(to: params[:user].email_address)
+  end
+
+  private
+
+  def load_comment
+    @comment = Comment.find(params[:comment_id])
+  end
+
+  def thread_headers
+    headers["Message-ID"] = "comment-#{@comment.id}@example.com"
+    headers["References"] = "post-#{@comment.post_id}@example.com"
+    headers["List-Unsubscribe"] = "<#{unsubscribe_url}>"
+    headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+  end
+
+  def unsubscribe_url = unsubscription_url(params[:user].unsubscribe_token)
+
+  def gone(error)
+    Rails.logger.info("no mail: #{error.message}")
+  end
+end
+```
+
+- **Заголовки.** `headers["Name"] = value` задаёт один, `headers("Name" => value)` —
+  несколько, как и `mail(..., "Name" => value)`; `nil` убирает заголовок. Это
+  работает и до `mail`, и после. `Message-ID`, `In-Reply-To` и `References`
+  принимают идентификаторы с `<>` или без них, `Date` принимает `Time`, а
+  `Return-Path` — отправитель, которому приходят отказы. Значение с переводом
+  строки отвергается (`ArgumentError`), поэтому заголовок никогда не добавит
+  другой; отвергаются и `Content-Type`, и прочие заголовки, которые определяют
+  части. Второе значение для того же имени заменяет первое. Если вы не задали
+  `Message-ID`, его добавит почтовый сервер. `Mailer.deliver` и
+  `Mailer.deliver_later` тоже принимают `headers:`.
+- **`default`** даёт каждому письму класса и его подклассов то, чего не дал
+  `mail`: любую опцию или заголовок, значением или лямбдой, которая выполняется в
+  мейлере для каждого письма. `mail(from: nil)` отменяет значение по умолчанию.
+- **Колбэки.** `before_action`, `after_action` и `around_action` принимают имя
+  метода или блок, с `only:`, `except:`, `if:` и `unless:`, а `skip_before_action`
+  и подобные ему убирают колбэк. Порядок тот же, что в Rails: `after_action` идут
+  от последнего объявленного к первому. Если `mail` в `before_action` отрисовал
+  представление, действие на этом заканчивается и `after_action` не выполняются; с
+  `mail(body: ...)` действие продолжается.
+- **`rescue_from`** принимает ошибку действия, его колбэков или представлений,
+  методом или блоком. Используется последняя объявленная подходящая строка. Письмо
+  тогда не отправляется, если только `mail` уже не собрал его. Ошибка доставки сюда
+  не попадает.
+- **`helper_method`** позволяет вызывать методы мейлера в его представлениях.
+  Каждый модуль из `app/helpers` доступен и без строки `helper`.
+- **`layout`** принимает также имя метода как Symbol или лямбду.
+  **`append_view_path "app/views/mailers"`** добавляет каталог внутри `app/views`,
+  где ищутся представления и макеты, а `prepend_view_path` — каталог, в котором
+  ищут в первую очередь.
+- **Concerns** в `app/mailers/concerns` содержат всё это в `included do`, а методы
+  класса — в `class_methods do`.
+- gen читает эти строки как текст, поэтому всё, что они называют, пишется явно:
+  имена заголовков, условия колбэков, каталог. На строке, которую он не может
+  прочитать (`default HEADERS`), он останавливается и называет файл и строку.
 
 ### Вложения
 
@@ -885,8 +971,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   `klass.delivering_email(message)` перед каждой доставкой (`deliver_now`,
   задача `deliver_later` и тестовые доставки), а `register_observer(klass)`
   вызывает `klass.delivered_email(message)` после неё. Перехватчик может
-  менять `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to` и `mail_subject`
-  или выставить `mail_perform_deliveries = false`, чтобы ничего не
+  менять `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to`, `mail_from`, `mail_subject`, `mail_body` и `mail_html`, задать заголовок (`message.set_header("X-Env", "staging")`) или выставить `mail_perform_deliveries = false`, чтобы ничего не
   отправлять (`perform_deliveries` в Rails). Регистрируйте их один раз при
   загрузке.
 - **Превью.** Класс в `test/mailers/previews`, чьи публичные методы
@@ -909,7 +994,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   обычный маршрут. Путь в Rails — `/rails/mailers`, и Rails ещё умеет
   переключать части и выбирать локаль, чего на этой странице нет.
 
-Проектное решение: [docs/design.md](../design.md) D27, D57, D98 и D156.
+Проектное решение: [docs/design.md](../design.md) D27, D57, D98, D156 и D292.
 
 ## Получение электронной почты
 

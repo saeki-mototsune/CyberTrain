@@ -17,9 +17,15 @@ class ApplicationMailer < Cybertrain::Mailer::Base
     "mailer"
   end
 
-  # default from:, read each time a mail is built.
-  def mailer_default_from
-    ("notifications@example.com").to_s
+  def mailer_default_names
+    super + ["From"]
+  end
+
+  def mailer_default(name)
+    case name
+    when "From" then "notifications@example.com"
+    else super
+    end
   end
 
   def view_assigns

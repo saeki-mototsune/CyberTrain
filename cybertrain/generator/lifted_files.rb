@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/job_lift"
+require "cybertrain/generator/mailer_lift"
 
 module Cybertrain
   module Gen
@@ -56,6 +57,16 @@ module Cybertrain
         SourceText.ruby_files(dir).each do |path|
           source = SourceText.ruby_text(path)
           text = JobLift.loaded(path, source)
+          sources << LiftedSource.new(ControllerScan.app_path(path), text, text != source)
+        end
+        nil
+      end
+
+      # Adds the files of app/mailers as MailerLift leaves them.
+      def self.add_mailers(sources, dir)
+        SourceText.ruby_files(dir).each do |path|
+          source = SourceText.ruby_text(path)
+          text = MailerLift.loaded(path, source)
           sources << LiftedSource.new(ControllerScan.app_path(path), text, text != source)
         end
         nil

@@ -19,7 +19,7 @@ module Cybertrain
         DEFINED = %w[ActiveSupport::Concern ActiveSupport::TestCase ActionDispatch::IntegrationTest
                      ActionDispatch::SystemTestCase ActionMailer::TestCase ActionView::TestCase].freeze
         # The classes that a class of the application may inherit from here.
-        BASES = %w[ActionController::Base ActionController::API ActiveRecord::Base ActiveModel::Validator
+        BASES = %w[ActionController::Base ActionController::API ActionMailer::Base ActiveRecord::Base ActiveModel::Validator
                    ActiveModel::EachValidator].freeze
         # What `Rails` answers here too.
         ANSWERS = %i[env logger].freeze

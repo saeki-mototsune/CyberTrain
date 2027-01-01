@@ -443,6 +443,39 @@ test "a component nothing renders: its own names, and a warning for another" do
                CheckApp.of("blog", dead.merge(template => "<%= titel %>\n")).findings
 end
 
+test "a mailer's helper_method, callbacks, appended view path and layout by lambda" do
+  files = {
+    "app/mailers/application_mailer.rb" => <<~RUBY,
+      class ApplicationMailer < ActionMailer::Base
+        default from: -> { "a@example.com" }, "X-Site" => "blog"
+        layout -> { action_name == "plain" ? "bare" : "mailer" }
+        append_view_path Rails.root.join("app/views/mailers")
+      end
+    RUBY
+    "app/mailers/digest_mailer.rb" => <<~RUBY,
+      class DigestMailer < ApplicationMailer
+        before_action :set_article
+        helper_method :off_url
+
+        def weekly = mail(to: %w[b@example.com], subject: "x")
+
+        private
+
+        def set_article
+          @article = Article.first
+        end
+
+        def off_url = "https://blog.example/off"
+      end
+    RUBY
+    "app/views/mailers/digest_mailer/weekly.html.erb" => "<%= @article&.title %> <%= off_url %>\n"
+  }
+  assert_equal [], CheckApp.of("blog", files).findings
+  files["app/views/mailers/digest_mailer/weekly.html.erb"] = "<%= @artikel %> <%= of_url %>\n"
+  told = CheckApp.of("blog", files).findings
+  assert_equal ["of_url"], told.map { |line| line[/\bof_url\b/] }.compact
+end
+
 test "a partial only a job, a model or a mailer renders has its locals alone" do
   job = "app/jobs/notify_comment_job.rb"
   files = {

@@ -326,7 +326,7 @@ test "jobs and mailers: a macro behind a statement, on a class line or below a c
                        "#{mailer}\n=begin\n  layout \"old\"\n=end\n  def a\n    @a, (@b, @c) = \"@d = 1\"\n  end\nend\n")
   info = Cybertrain::Gen::MailerScan.scan_dir("#{root}/app/mailers")[0]
   assert_equal ["a", "b", "c"], info.mailer_ivars
-  assert_equal false, info.mailer_layout_declared
+  assert_equal "", info.mailer_body.mailer_layout_code
 end
 
 def declared_helpers(source)

@@ -1,15 +1,20 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/controllers_emitter"
+require "cybertrain/generator/helper_scan"
+require "cybertrain/generator/jobs_emitter"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/mailer_preview_scan"
 
 module Cybertrain
   module Gen
-    # Writes gen/mailers.rb (docs/design.md D98): per mailer class the
+    # Writes gen/mailers.rb (docs/design.md D98, D292): per mailer class the
     # reopened class with what Cybertrain::Mailer::Base's `mail` reads
-    # (`mailer_class_name`, `mailer_path`, the declared `mailer_layout` and
-    # `mailer_default_from`, and `view_assigns` over the instance
-    # variables of the class and its mailer ancestors), then for each
-    # action a class method of the same name and parameters, and
+    # (`mailer_class_name`, `mailer_path`, and what the class declares:
+    # `mailer_layout`, `mailer_default`, `mailer_view_dirs`; `view_assigns`
+    # over the instance variables of the class and its mailer ancestors), its
+    # helper methods' and its rescues' `case`s, for each action with
+    # callbacks the method that runs them around it (`welcome__mail`), then
+    # for each action a class method of the same name and parameters, and
     # `self.with(params)`, which answers the class's `Parameterized`
     # (written here too) whose methods run the action with those params (a
     # class without actions, ApplicationMailer, gets neither).
@@ -36,37 +41,46 @@ module Cybertrain
         out
       end
 
+      # A mailer is written as its file writes it (JobsEmitter.class_source).
       def self.class_source(info, infos)
-        parts = info.mailer_name.split("::")
-        superclass = info.mailer_super
-        return plain_class_source(info, infos, info.mailer_name, superclass) if parts.size < 2
+        full = info.mailer_name
+        return plain_class_source(info, infos, full, info.mailer_super) if full == info.mailer_own
 
+        superclass = info.mailer_super
         superclass = "::#{superclass}" unless superclass.start_with?("::")
-        body = plain_class_source(info, infos, parts.last.to_s, superclass)
-        SourceText.wrap_in_scopes(info.mailer_name, info.mailer_scopes, body)
+        body = plain_class_source(info, infos, info.mailer_own, superclass)
+        SourceText.wrap_in_scopes("#{full.delete_suffix("::#{info.mailer_own}")}::Mailer", info.mailer_scopes, body)
       end
 
       # The instance variables of the class, then each ancestor's, once each.
       def self.ivars_of(info, infos)
         names = Array.new(0) { "" }
-        info.mailer_ivars.each { |n| names << n unless names.include?(n) }
-        MailerScan.ancestors(info, infos).each { |a| a.mailer_ivars.each { |n| names << n unless names.include?(n) } }
+        info.mailer_body.mailer_ivars.each { |n| names << n unless names.include?(n) }
+        MailerScan.ancestors(info, infos).each do |a|
+          a.mailer_body.mailer_ivars.each { |n| names << n unless names.include?(n) }
+        end
         names
       end
 
       # The actions of the class and its mailer ancestors, nearest first: an
       # inherited action is dispatched through the receiving class (its
       # view path, layout and sender), and the class's own replaces one of
-      # the same name.
+      # the same name. A public method that a declaration names is none.
       def self.actions_of(info, infos)
         owners = Array.new(0) { MailerScan.empty_info }
         owners << info
         MailerScan.ancestors(info, infos).each { |a| owners << a }
+        called = Array.new(0) { "" }
+        owners.each do |owner|
+          owner.mailer_body.mailer_helpers.each { |name| called << name }
+          owner.mailer_body.mailer_callbacks.each { |c| called << c.kept_name }
+          owner.mailer_body.mailer_rescues.each { |taken| called << taken.taken_handler }
+        end
         out = Array.new(0) { MailerScan.empty_action }
         names = Array.new(0) { "" }
         owners.each do |owner|
-          owner.mailer_actions.each do |a|
-            next if names.include?(a.action_name)
+          owner.mailer_body.mailer_actions.each do |a|
+            next if names.include?(a.action_name) || called.include?(a.action_name)
 
             names << a.action_name
             out << a
@@ -77,33 +91,28 @@ module Cybertrain
 
       def self.plain_class_source(info, infos, name, superclass)
         full = info.mailer_name
+        body = info.mailer_body
         out = +""
         out << "class #{name} < #{superclass}\n"
-        out << "  def mailer_class_name\n"
-        out << "    #{full.inspect}\n"
-        out << "  end\n"
-        out << "\n"
-        out << "  def mailer_path\n"
-        out << "    #{MailerScan.view_path(full).inspect}\n"
-        out << "  end\n"
-        if info.mailer_layout_declared
-          out << "\n"
-          out << "  def mailer_layout\n"
-          out << "    #{info.mailer_layout_name.inspect}\n"
-          out << "  end\n"
+        body.mailer_modules.each { |mod| out << "  extend ::#{mod}::ClassMethods\n\n" }
+        out << method_source("mailer_class_name", "", [full.inspect])
+        out << method_source("mailer_path", "", [MailerScan.view_path(full).inspect])
+        out << method_source("mailer_layout", "", [body.mailer_layout_code]) unless body.mailer_layout_code == ""
+        dirs = MailerScan.view_dirs(info, infos)
+        if dirs.size > 1
+          out << method_source("mailer_view_dirs", "", ["[#{dirs.map { |dir| dir.inspect }.join(", ")}]"])
         end
-        unless info.mailer_from == ""
-          out << "\n"
-          out << "  # default from:, read each time a mail is built.\n"
-          out << "  def mailer_default_from\n"
-          out << "    (#{info.mailer_from}).to_s\n"
-          out << "  end\n"
-        end
-        out << "\n"
+        out << defaults_source(body) unless body.mailer_defaults.empty?
+        out << helpers_source(info, infos) unless body.mailer_helpers.empty?
+        out << rescues_source(info, infos) unless body.mailer_rescues.empty?
         out << view_assigns_source(ivars_of(info, infos))
         actions = actions_of(info, infos)
         return out << "end\n" if actions.empty?
 
+        callbacks = callbacks_of(info, infos)
+        rescues = body.mailer_rescues.any? ||
+                  MailerScan.ancestors(info, infos).any? { |a| a.mailer_body.mailer_rescues.any? }
+        out << callbacks_source(actions, callbacks)
         out << "\n"
         out << "  # #{name}.with(key: value).action: the action with those params.\n"
         out << "  class Parameterized\n"
@@ -111,11 +120,20 @@ module Cybertrain
         out << "      @params = params\n"
         out << "    end\n"
         actions.each do |a|
+          called = callbacks_for(callbacks, a.action_name).empty? ? a.action_name : "#{a.action_name}__mail"
           out << "\n"
           out << "    def #{a.action_name}#{signature(a)}\n"
           out << "      mailer = #{full}.new\n"
           out << "      mailer.mailer_setup(@params, #{a.action_name.inspect})\n"
-          out << "      mailer.#{a.action_name}#{call_args(a)}\n"
+          if rescues
+            out << "      begin\n"
+            out << "        mailer.#{called}#{call_args(a)}\n"
+            out << "      rescue StandardError => error\n"
+            out << "        mailer.rescue_mail(error)\n"
+            out << "      end\n"
+          else
+            out << "      mailer.#{called}#{call_args(a)}\n"
+          end
           out << "      mailer.mailer_result\n"
           out << "    end\n"
         end
@@ -132,6 +150,135 @@ module Cybertrain
         end
         out << "end\n"
         out
+      end
+
+      def self.method_source(name, params, lines) = JobsEmitter.method_source(name, params, lines)
+
+      # `default`, each value read when a mail needs it.
+      def self.defaults_source(body)
+        names = body.mailer_defaults.keys
+        out = +""
+        out << method_source("mailer_default_names", "", ["super + [#{names.map { |name| name.inspect }.join(", ")}]"])
+        lines = ["case name"]
+        body.mailer_defaults.each do |name, code|
+          lines << "when #{name.inspect} then #{code}"
+        end
+        out << method_source("mailer_default", "name", lines + ["else super", "end"])
+      end
+
+      # helper_method? and call_helper_method, as a controller's.
+      def self.helpers_source(info, infos)
+        defs = HelperScan.no_helper_defs
+        info.mailer_body.mailer_helpers.each do |name|
+          found = method_of(name, info, infos)
+          if found.nil?
+            raise MailerScan::Error, "#{info.mailer_file}: helper_method :#{name}, but #{info.mailer_name} defines no method #{name}"
+          end
+
+          defs << HelperScan.parse_def(found.method_file, found.method_line, found.method_text)
+        end
+        ControllersEmitter.helper_methods_source(defs).delete_prefix("\n") + "\n"
+      rescue HelperScan::Error => e
+        raise MailerScan::Error, e.message
+      end
+
+      def self.method_of(name, info, infos)
+        found = info.mailer_body.mailer_methods[name]
+        return found unless found.nil?
+
+        MailerScan.ancestors(info, infos).each do |a|
+          found = a.mailer_body.mailer_methods[name]
+          return found unless found.nil?
+        end
+        nil
+      end
+
+      # `mail_rescued?(error)`: an arm per `rescue_from`, the last first.
+      def self.rescues_source(info, infos)
+        lines = ["case error"]
+        info.mailer_body.mailer_rescues.reverse.each do |taken|
+          lines << "when #{taken.taken_errors.map { |name| "::#{name}" }.join(", ")}"
+          found = method_of(taken.taken_handler, info, infos)
+          bare = !found.nil? && !found.method_text.delete_prefix("def #{taken.taken_handler}").match?(/\A\s*\(?\s*[a-z_*]/)
+          lines << (bare ? "  #{taken.taken_handler}" : "  #{taken.taken_handler}(error)")
+          lines << "  true"
+        end
+        method_source("mail_rescued?", "error", lines + ["else super", "end"])
+      end
+
+      # The callbacks the class runs, an ancestor's first, and the skips
+      # among them, in the order declared.
+      def self.callbacks_of(info, infos)
+        out = MailerBody.new.mailer_callbacks
+        ([info] + MailerScan.ancestors(info, infos)).reverse.each do |owner|
+          owner.mailer_body.mailer_callbacks.each { |c| out << c }
+        end
+        out
+      end
+
+      # Those that run for the action: a callback declared again runs where it
+      # stands last, as in Rails.
+      def self.callbacks_for(callbacks, action)
+        out = MailerBody.new.mailer_callbacks
+        callbacks.each do |c|
+          skip = c.kept_kind.start_with?("skip_")
+          next if skip && !c.for_action?(action)
+
+          kind = c.kept_kind.delete_prefix("skip_")
+          out.reject! { |other| other.kept_kind == kind && other.kept_name == c.kept_name }
+          out << c if !skip && c.for_action?(action)
+        end
+        out
+      end
+
+      # Per action with callbacks the method that runs it inside them
+      # (`welcome__mail`), and before those one method per list of callbacks
+      # (`callbacks__mail`, `callbacks2__mail`, ...), which yields to it.
+      def self.callbacks_source(actions, callbacks)
+        runs = Array.new(0) { "" }
+        out = +""
+        actions.each do |a|
+          around = callbacks_for(callbacks, a.action_name)
+          next if around.empty?
+
+          halts = around.any? { |c| c.kept_kind == "before" }
+          lines = (callback_lines(around, 0, halts) + ["nil"]).join("\n")
+          runs << lines unless runs.include?(lines)
+          name = runs_name(runs.index(lines).to_i)
+          out << "\n" << method_source("#{a.action_name}__mail", a.action_params,
+                                       ["#{name} { #{a.action_name}#{call_args(a)} }"]).delete_suffix("\n")
+        end
+        shared = +""
+        runs.each_with_index do |lines, i|
+          shared << "\n" << method_source(runs_name(i), "", lines.split("\n")).delete_suffix("\n")
+        end
+        shared + out
+      end
+
+      def self.runs_name(index) = index == 0 ? "callbacks__mail" : "callbacks#{index + 1}__mail"
+
+      # The callbacks from the one at `at` on around the action, a `yield`. `halts`: whether
+      # there is a before callback, which ends the action by building the mail.
+      def self.callback_lines(callbacks, at, halts)
+        return ["yield"] if at >= callbacks.size
+
+        callback = callbacks[at]
+        name = callback.kept_name
+        condition = callback.kept_condition
+        rest = callback_lines(callbacks, at + 1, halts)
+        case callback.kept_kind
+        when "before"
+          tail = condition == "" ? "" : " if #{condition}"
+          ["#{name}#{tail}", "unless mail_halts?"] + JobsEmitter.indented(rest) + ["end"]
+        when "after"
+          condition = condition == "" ? "!mail_halted?" : "!mail_halted? && #{condition}" if halts
+          rest + [condition == "" ? name : "#{name} if #{condition}"]
+        else
+          around = ["#{name} do"] + JobsEmitter.indented(rest) + ["end"]
+          return around if condition == ""
+
+          ["if #{condition}"] + JobsEmitter.indented(around) + ["else"] + JobsEmitter.indented(rest) + ["end"]
+        end
       end
 
       def self.signature(a)

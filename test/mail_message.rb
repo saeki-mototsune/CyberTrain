@@ -103,4 +103,60 @@ test "deliver_now sends at once and queues nothing" do
   assert_equal "Hello Ann\r\n", mail.message_parts["text"]
 end
 
+test "headers of its own: names, ids, Arrays, nil removes one, a second replaces the first" do
+  m = Cybertrain::MailMessage.new(to: ["ann@example.com", "", "bob@example.com"], subject: "Hi", body: "b",
+                                  headers: { "List-Unsubscribe" => "<https://example.com/off>" })
+  assert_equal "ann@example.com, bob@example.com", m.mail_to
+  m.set_header(:in_reply_to, "a@x.example")
+  m.set_header("References", ["a@x.example", "<b@x.example>"])
+  m.set_header("x-shop", "one")
+  m.set_header("X-Shop", "two")
+  m.set_header("Cc", "cat@example.com")
+  assert_equal "cat@example.com", m.mail_cc
+  assert_equal "<a@x.example>", m.header_text("In-Reply-To")
+  assert_equal({ "List-Unsubscribe" => "<https://example.com/off>", "In-Reply-To" => "<a@x.example>",
+                 "References" => "<a@x.example> <b@x.example>", "X-Shop" => "two" }, m.mail_headers)
+  m.set_header("X-SHOP", nil)
+  assert_nil m.header_text("X-Shop")
+end
+
+test "a header with a line break, a name no header has, or one the mailer writes is refused" do
+  m = reset_mail
+  assert_includes assert_raises("ArgumentError") { m.set_header("X-A", "1\r\nBcc: eve@example.net") }, "CR, LF or NUL"
+  assert_includes assert_raises("ArgumentError") { m.set_header("X-A: 1\r\nBcc", "x") }, "the header name"
+  assert_includes assert_raises("ArgumentError") { m.set_header("", "x") }, "a header needs a name"
+  assert_includes assert_raises("ArgumentError") { m.set_header("Content-Type", "text/html") }, "written by the mailer"
+  assert_includes assert_raises("ArgumentError") { m.set_header("X-A", "a" * 901) }, "longer than 900 bytes"
+  assert_equal 0, m.mail_headers.size
+end
+
+test "a header is folded at a space, and encoded when it is not ASCII" do
+  long = Cybertrain::Mailer.header_line("References", (1..4).map { |n| "<message-#{n}@mail.example.com>" }.join(" "))
+  assert_equal "References: <message-1@mail.example.com> <message-2@mail.example.com>\r\n " \
+               "<message-3@mail.example.com> <message-4@mail.example.com>\r\n", long
+  assert_equal "X-Name: =?UTF-8?B?5L2Q5Lyv?=\r\n", Cybertrain::Mailer.header_line("X-Name", "佐伯")
+  assert_equal "X-Empty:\r\n", Cybertrain::Mailer.header_line("X-Empty", "")
+end
+
+test "the job sends the headers, its own Date, and the Return-Path as the envelope's sender" do
+  fresh_db
+  smtp = Cybertrain::Test::SmtpReceiver.new
+  smtp_to(smtp.start)
+  m = reset_mail
+  m.set_header("Message-ID", "c3@shop.example")
+  m.set_header("Date", Time.utc(2027, 1, 1, 9))
+  m.set_header("Return-Path", "bounce@example.com")
+  m.set_header("Sender", "Desk <desk@example.com>")
+  m.deliver_later
+  assert_equal 1, perform_enqueued_jobs
+  mail = smtp.received_message
+  smtp.stop
+  smtp_reset
+  assert_equal "<c3@shop.example>", mail.message_header("Message-ID")
+  assert_equal "Fri, 01 Jan 2027 09:00:00 +0000", mail.message_header("Date")
+  assert_equal "Desk <desk@example.com>", mail.message_header("Sender")
+  assert_equal "bounce@example.com", mail.envelope_from
+  assert_equal "config@example.com", mail.message_header("From")
+end
+
 Cybertrain::Test.run!

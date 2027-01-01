@@ -211,10 +211,12 @@ module Cybertrain
     # render, as any missing partial does, with Template::RuntimeError
     # "<view>:<line>: Missing template .../_footer.text.erb", rather than
     # rendering the HTML partial).
+    # `owner` is the mailer, whose `helper_method`s the views call.
     # @return [String]
-    def self.render_mailer_view(name, assigns, layout)
+    def self.render_mailer_view(name, assigns, layout, owner = Template::NO_HELPER_OWNER)
       engine = configured_engine
       helpers = detached_helpers
+      helpers.helper_owner = owner
       slash = name.rindex("/")
       env = Cast.empty_hash
       env["__template_dir"] = slash.nil? ? "" : name[0, slash].to_s

@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
+source_sha256: c6ff49226c1920aa116e3dc32ac12d7ecfc388d4a8eec4391ba63bba1cbd4540
 ---
 # Обновление
 
@@ -806,6 +806,23 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - **В сообщении `Mailer::RejectedError` больше нет адреса получателя и ответа сервера.** Теперь это `smtp.example.com:465: RCPT TO rejected with 550`, а 0.6.1 писала `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Найдите код и тесты, которые разбирают сообщение на части или ищут в нём ответ, и читайте вместо этого `smtp_step`, `smtp_reply` и `smtp_recipient` ([Отправка почты](external-services.md#sending-e-mail)).
 - Это же сообщение задача `deliver_later` оставляет в `last_error`, в логе и в отчёте об ошибке: теперь там нет причины отказа, только шаг и код. Если нужен текст сервера, отправляйте через `deliver` из собственного класса задачи, перехватывайте ошибку и сохраняйте `smtp_reply`; в нём часто приводится адрес.
 - Сообщения `TimeoutError`, `ConnectError` и `ProtocolError` тоже называют шаг без адреса, а шаг `AUTH (authentication)` теперь называется `AUTH`.
+
+### С 0.6.1: классы мейлеров
+
+Мейлеры пишутся как в Rails: `class ApplicationMailer < ActionMailer::Base`,
+собственные заголовки, колбэки, `rescue_from`, `helper_method`, `default` с
+лямбдами, `mail` с блоком, concerns
+([Заголовки, значения по умолчанию и колбэки](external-services.md#headers-defaults-and-callbacks)).
+`Cybertrain::Mailer::Base` — по-прежнему тот же класс.
+
+<!-- list: points -->
+- `mail(subject: "")` отправляет пустую тему. В 0.6.1 это было то же, что и без
+  `subject:`. Чтобы взять тему из словаря, пропустите опцию.
+- `mail(from: nil)` — письмо без `default from:` класса, отправленное с
+  `CYBERTRAIN_SMTP_FROM`.
+- Действие мейлера не может называться как один из новых методов: `headers`,
+  `message`, `render`, `process`, `default_i18n_subject` — или как колбэк. gen
+  называет строку.
 
 ### С 0.6.1: развёртывание
 

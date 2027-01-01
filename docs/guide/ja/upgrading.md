@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
+source_sha256: c6ff49226c1920aa116e3dc32ac12d7ecfc388d4a8eec4391ba63bba1cbd4540
 ---
 # アップグレード
 
@@ -658,6 +658,15 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - **`Mailer::RejectedError` のメッセージに、受信者のアドレスとサーバーの応答が入らなくなりました。** `smtp.example.com:465: RCPT TO rejected with 550` となります。0.6.1 では `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...` でした。メッセージを切り分けたり、その中の応答を探したりしているコードとテストを検索し、代わりに `smtp_step`、`smtp_reply`、`smtp_recipient` を読んでください（[メールの送信](external-services.md#sending-e-mail)）。
 - `deliver_later` のジョブが `last_error`、ログ、エラー報告に残すのも、このメッセージです。サーバーが拒否した理由は残らなくなり、手順とコードだけになります。サーバーのテキストが必要なら、自分のジョブクラスから `deliver` で送り、エラーを rescue して `smtp_reply` を残してください。そこにはアドレスが引用されていることがよくあります。
 - `TimeoutError`、`ConnectError`、`ProtocolError` のメッセージも、手順をアドレスなしで示します。手順 `AUTH (authentication)` は `AUTH` になりました。
+
+### 0.6.1 から：メーラークラス
+
+メーラーは Rails と同じように書けます：`class ApplicationMailer < ActionMailer::Base`、独自のヘッダー、コールバック、`rescue_from`、`helper_method`、lambda を取る `default`、ブロックを取る `mail`、concern（[ヘッダー、既定値、コールバック](external-services.md#headers-defaults-and-callbacks)）。`Cybertrain::Mailer::Base` は今も同じクラスです。
+
+<!-- list: points -->
+- `mail(subject: "")` は空の件名で送ります。0.6.1 では `subject:` がないのと同じでした。辞書の件名を使うなら、オプションを省いてください。
+- `mail(from: nil)` は、クラスの `default from:` を使わないメールで、`CYBERTRAIN_SMTP_FROM` から送られます。
+- メーラーのアクションには、新しいメソッドの名前（`headers`、`message`、`render`、`process`、`default_i18n_subject`、コールバックの名前）を付けられません。gen がその行を示します。
 
 ### 0.6.1 から：デプロイ
 

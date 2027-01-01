@@ -51,42 +51,33 @@ module Cybertrain
 
         # Mailers
 
-        define "mailers.base", :rewrite, :S, doc: services,
-               found: "`ApplicationMailer < ActionMailer::Base`",
-               write: "`class ApplicationMailer < Cybertrain::Mailer::Base`"
-        define "mailers.base_unused", :rewrite, :S, doc: services,
-               found: "`ApplicationMailer` (no subclass)", write: "delete it, or `Cybertrain::Mailer::Base`"
-        define "mailers.nested_name", :rewrite, :S, doc: "cybertrain/generator/mailers_emitter.rb",
-               found: "a mailer named inside a model class (`class Notification::BundleMailer`)",
-               write: "a name of its own: `class NotificationBundleMailer`"
-        define "mailers.headers", :unsupported, :L, doc: "cybertrain/mailer/base.rb",
-               found: "headers of its own in a mail (`headers[\"List-Unsubscribe\"]`)",
-               write: "no counterpart: only From, To, Cc, Bcc, Reply-To and Subject are written",
-               decide: "Send these mails from Rails, or through the provider's HTTP API"
-        define "mailers.macro", :rewrite, :S, doc: "cybertrain/generator/mailer_scan.rb",
-               found: "`default` with more than `from:`, or over several lines",
-               write: "`default from: \"address\"` on one line; the rest goes into each `mail(...)`"
-        define "mailers.layout", :rewrite, :S, doc: "cybertrain/generator/mailer_scan.rb",
-               found: "`layout` that is not one literal name", write: "`layout \"name\"` or `layout false`"
-        define "mailers.helper", :rewrite, :M, doc: services,
-               found: "`helper`, `helper_method` in a mailer",
-               write: "delete `helper`: the application's helpers are there. " \
-                      "What `helper_method` answered becomes an `@variable` of the action"
-        define "mailers.callbacks", :rewrite, :M, doc: services,
-               found: "callbacks and `rescue_from` in a mailer", write: "call the code from the action"
+        define "mailers.macro", :rewrite, :S, doc: "cybertrain/generator/mailer_body.rb",
+               found: "`default` with a constant or `**`", write: "each header by name: `default from: \"address\"`"
+        define "mailers.layout", :rewrite, :S, doc: "cybertrain/generator/mailer_body.rb",
+               found: "`layout` with a computed name or a condition",
+               write: "`layout \"name\"`, `layout :method`, `layout -> { ... }` or `layout false`"
+        define "mailers.helper", :rewrite, :S, doc: services,
+               found: "`helper` with a block, `helper_method` with a computed name",
+               write: "the methods in app/helpers, or in the mailer with `helper_method :name`"
+        define "mailers.callbacks", :rewrite, :S, doc: services,
+               found: "`before_deliver` and its like, a mailer callback that is an object or has a computed condition",
+               write: "`before_action`, `after_action` or `around_action` with a method's name or a block; " \
+                      "`only:`, `except:`, `if:` and `unless:`"
         define "mailers.setting", :rewrite, :S, doc: services,
-               found: "view paths, URL options and delivery settings of a mailer class",
-               write: "`template_path:` in `mail(...)`; SMTP by `CYBERTRAIN_SMTP_*`; `c.mail_delivery_method` " \
+               found: "URL options and delivery settings of a mailer class, a view path outside app/views",
+               write: "the views under app/views; SMTP by `CYBERTRAIN_SMTP_*`; `c.mail_delivery_method` " \
                       "(`:smtp`, `:test`, or `:log` in development and test) for all mailers at once"
+        define "mailers.reserved_name", :rewrite, :S, doc: "cybertrain/generator/mailer_scan.rb",
+               found: "a mailer method with the name of one of `Cybertrain::Mailer::Base`'s (`process`)",
+               write: "another name, or a callback"
         define "mailers.url", :rewrite, :S, doc: services,
                found: "`url_for` in a mailer",
                write: "the route's helper, `post_url(post)`; its host is `Cybertrain.url_root`"
         define "mailers.mail_options", :rewrite, :S, doc: "cybertrain/mailer/base.rb",
-               found: "`mail(...)` with other options, a list of addresses or a block",
-               write: "`mail(to:, subject:, from:, cc:, bcc:, reply_to:, template_name:, template_path:)`; " \
-                      "several addresses in one String, with commas"
+               found: "`mail(...)` with `delivery_method:`, `delivery_method_options:`, `parts_order:` or `mime_version:`",
+               write: "delete the option: every mail goes out by `c.mail_delivery_method`, the text part first"
         define "mailers.parameters", :rewrite, :S, doc: "cybertrain/generator/mailer_scan.rb",
-               found: "a mailer action with `*`, `**` or `&`", write: "name each parameter"
+               found: "a mailer action with `&` or `...`", write: "name each parameter"
         define "mailers.preview", :rewrite, :S, doc: services,
                found: "`ActionMailer::Preview`",
                write: "`Cybertrain::MailerPreview`, shown at `/cybertrain/mailers`"

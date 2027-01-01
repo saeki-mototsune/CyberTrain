@@ -96,6 +96,9 @@ what to write instead.
 | `limits_concurrency duration: 1.hour` | the slot is freed after an hour, whatever the job does | accepted and unused: the slot is free when the job ends or its process's heartbeat is stale | operations guide, "Concurrency per kind and per key"; D291; [example](#recurring-tasks-and-limits) | test/gen_jobs.rb |
 | `config/recurring.yml`: `schedule: every 90 minutes`, and ERB | runs every hour (Fugit's reading), and ERB is evaluated at the boot | `spin run gen` refuses both, with the line: the file is compiled in | operations guide, "config/recurring.yml"; D291; [example](#recurring-tasks-and-limits) | test/gen_recurring.rb |
 | `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
+| `headers["X-Tag"] = "b"` after another value, in a mailer | two `X-Tag` headers, except for the names RFC 5322 allows once | the second value replaces the first | external services guide, "Headers, defaults and callbacks"; D292; [example](#mailers) | test/mail_message.rb |
+| A line break in a mail's header or subject | encoded into the value (`=0D=0A`) | `ArgumentError`, from `headers[...] =` or the delivery | external services guide, "Headers, defaults and callbacks"; D292; [example](#mailers) | test/mail_message.rb, test/gen_mailers_declared.rb |
+| `mail(delivery_method:, parts_order:, mime_version:)` | taken | `ArgumentError`: one delivery method for all mail, the text part first | external services guide, "Headers, defaults and callbacks"; D292; [example](#mailers) | test/mailer_classes.rb |
 | Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60; [example](#concerns) | test/gen_concerns.rb, test/gen_model_concerns.rb |
 | System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names, with a CSS selector only for `find`, `all` and `within` (no `:xpath`, no element); `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179, D182; [example](#system-tests) | test/system_test_case.rb |
 | ERB | Ruby | a template language with ERB's tags (below) | template language reference; D9; [example](#templates) | test/template_*.rb |
@@ -862,6 +865,19 @@ user.update(name: "Later")
 # CyberTrain: `welcome` renders where it is called, so change the record first
 user.update(name: "Later")
 UserMailer.welcome(user).deliver_later
+
+# Rails: two X-Tag headers
+headers["X-Tag"] = "a"
+headers["X-Tag"] = "b"
+
+# CyberTrain: one header holds both
+headers["X-Tag"] = "a, b"
+
+# Rails: a mail's own way out
+mail(to: user.email, delivery_method: :file)
+
+# CyberTrain: one for the application, in config/app.rb
+Cybertrain.config.mail_delivery_method = :log
 ```
 
 ### Concerns

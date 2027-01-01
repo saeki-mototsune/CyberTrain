@@ -49,7 +49,7 @@ test "the views, the application mailer and the layouts" do
   assert_equal "UserMailer#welcome\n\n<%= @greeting %>, find me in app/views/user_mailer/welcome.text.erb\n",
                File.read("shop/app/views/user_mailer/welcome.text.erb")
   assert_includes File.read("shop/app/mailers/application_mailer.rb"),
-                  "class ApplicationMailer < Cybertrain::Mailer::Base\n  default from: \"from@example.com\"\n  layout \"mailer\"\nend\n"
+                  "class ApplicationMailer < ActionMailer::Base\n  default from: \"from@example.com\"\n  layout \"mailer\"\nend\n"
   assert_includes File.read("shop/app/views/layouts/mailer.html.erb"), "  <body>\n    <%= yield %>\n  </body>\n"
   assert_equal "<%= yield %>\n", File.read("shop/app/views/layouts/mailer.text.erb")
 end

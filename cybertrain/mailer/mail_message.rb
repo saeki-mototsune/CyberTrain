@@ -45,21 +45,27 @@ module Cybertrain
     # @return [String] UTF-8; an interceptor may change it
     # @api public
     attr_accessor :mail_subject
-    # @return [String] UTF-8 plain text
+    # @return [String] UTF-8 plain text; an interceptor may change it
     # @api public
-    attr_reader :mail_body
-    # @return [String] UTF-8 HTML, "" for a plain-text message
+    attr_accessor :mail_body
+    # @return [String] UTF-8 HTML, "" for a plain-text message; an interceptor may
+    #   change it
     # @api public
-    attr_reader :mail_html
+    attr_accessor :mail_html
     # @return [String] the sender, "" for Config#smtp_from (a message in
-    #   {Mailer.deliveries} has the sender it was delivered with)
+    #   {Mailer.deliveries} has the sender it was delivered with); an
+    #   interceptor may change it
     # @api public
-    attr_reader :mail_from
+    attr_accessor :mail_from
+    # @return [Hash{String => String}] the other headers, by name, as
+    #   {#set_header} keeps them
+    # @api public
+    attr_reader :mail_headers
 
     # @return [Array<Mailer::Attachment>] the attached files, in order
     #   (none for a message without)
     # @api public
-    attr_reader :mail_attachments
+    attr_accessor :mail_attachments
     # @return [String] the mailer class that built the message
     #   ("UserMailer"), "" for one built by hand
     # @api public
@@ -81,13 +87,15 @@ module Cybertrain
     # @param cc [String] Cc addresses, as `to:`
     # @param bcc [String] Bcc addresses, as `to:`
     # @param reply_to [String] Reply-To addresses, as `to:`
+    # @param headers [Hash{String => String}] other headers ({#set_header})
     # @api public
     def initialize(to:, subject:, body:, html: "", from: "", attachments: Mailer::Attachment.none, cc: "", bcc: "",
-                   reply_to: "")
-      @mail_to = to.to_s
-      @mail_cc = cc.to_s
-      @mail_bcc = bcc.to_s
-      @mail_reply_to = reply_to.to_s
+                   reply_to: "", headers: MailMessage.no_headers)
+      @mail_headers = MailMessage.no_headers
+      @mail_to = Mailer.header_value(to)
+      @mail_cc = Mailer.header_value(cc)
+      @mail_bcc = Mailer.header_value(bcc)
+      @mail_reply_to = Mailer.header_value(reply_to)
       @mail_perform_deliveries = true
       @mail_subject = subject.to_s
       @mail_body = body.to_s
@@ -97,6 +105,79 @@ module Cybertrain
       @mail_mailer_name = ""
       @mail_action = ""
       @mail_skipped = false
+      headers.each { |name, value| set_header(name, value) }
+    end
+
+    # No headers of its own (a new Hash each call).
+    # @return [Hash{String => String}]
+    def self.no_headers
+      none = { "" => "" }
+      none.delete("")
+      none
+    end
+
+    # Sets a header of the message: its address lists, sender and subject by
+    # name ("To", "From", "Subject", ...), any other among {#mail_headers},
+    # where a second one of a name replaces the first. nil removes it.
+    # "Message-ID", "In-Reply-To" and "References" take ids with or without
+    # their <>, "Date" a Time.
+    # @example
+    #   message.set_header("List-Unsubscribe", "<https://example.com/off>")
+    # @param name [String, Symbol]
+    # @param value [Object] an Array is joined by commas
+    # @return [nil]
+    # @raise [ArgumentError] for a value with a line break, and for a header
+    #   the mailer writes itself (Content-Type)
+    # @api public
+    def set_header(name, value)
+      title = Mailer.header_title(name)
+      text = Mailer.header_value(value)
+      case title.downcase
+      when "to" then @mail_to = text
+      when "cc" then @mail_cc = text
+      when "bcc" then @mail_bcc = text
+      when "reply-to" then @mail_reply_to = text
+      when "from" then @mail_from = text
+      when "subject" then @mail_subject = text
+      else
+        text = Mailer.message_ids(text) if Mailer::ID_HEADERS.include?(title.downcase)
+        Mailer.check_header(title, text)
+        @mail_headers.keys.each { |key| @mail_headers.delete(key) if key.casecmp?(title) }
+        @mail_headers[title] = text unless text.empty?
+      end
+      nil
+    end
+
+    # The value of a header {#set_header} sets, nil without one.
+    # @param name [String, Symbol]
+    # @return [String, nil]
+    # @api public
+    def header_text(name)
+      title = Mailer.header_title(name)
+      text = case title.downcase
+             when "to" then @mail_to
+             when "cc" then @mail_cc
+             when "bcc" then @mail_bcc
+             when "reply-to" then @mail_reply_to
+             when "from" then @mail_from
+             when "subject" then @mail_subject
+             else
+               @mail_headers.keys.each { |key| title = key if key.casecmp?(title) }
+               @mail_headers.fetch(title, "")
+             end
+      text.empty? ? nil : text
+    end
+
+    # Who SMTP's envelope names as the sender: the Return-Path header, else
+    # the Sender, else `from` (the From header's item).
+    # @return [String]
+    def mail_envelope_sender(from)
+      path = header_text("Return-Path")
+      path = header_text("Sender") if path.nil?
+      return from if path.nil?
+
+      Mailer.check_mailbox(path, "return_path")
+      path
     end
 
     # The message of a mailer action that did not call `mail` (Rails'

@@ -1477,6 +1477,23 @@ Migrations:
   step without the address too, and the step `AUTH (authentication)` is now
   `AUTH`.
 
+### From 0.6.1: mailer classes
+
+Mailers are written as in Rails: `class ApplicationMailer < ActionMailer::Base`,
+headers of their own, callbacks, `rescue_from`, `helper_method`, `default` with
+lambdas, `mail` with a block, concerns
+([Headers, defaults and callbacks](external-services.md#headers-defaults-and-callbacks)).
+`Cybertrain::Mailer::Base` is still the same class.
+
+<!-- list: points -->
+- `mail(subject: "")` sends an empty subject. In 0.6.1 it was the same as no
+  `subject:`. Leave the option out for the dictionary's.
+- `mail(from: nil)` is a mail without the class's `default from:`, sent from
+  `CYBERTRAIN_SMTP_FROM`.
+- A mailer action may not have the name of one of the new methods: `headers`,
+  `message`, `render`, `process`, `default_i18n_subject`, or a callback's. gen
+  names the line.
+
 ### From 0.6.1: deployment
 
 - **`cybertrain build` puts the files of `public/` in the binary**, which
