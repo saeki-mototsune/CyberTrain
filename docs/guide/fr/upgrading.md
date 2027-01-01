@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: e3d726f1c2ff7e8dd199ff45db39a9155d870a7391ee372fd97ef2e6906a6215
+source_sha256: ca4f1b789598d876830376a7777fc96d84ecba041aadf17765b4a1f8e3b9b4aa
 ---
 # Mise à jour
 
@@ -451,6 +451,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
 18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
 19. **`normalizes` dans les écritures en masse.** `insert_all`, `upsert_all`, `insert` et `upsert` stockent maintenant les valeurs normalisées, comme `save`&nbsp;; elles les stockaient telles quelles. Les lignes écrites auparavant peuvent garder une valeur que `where` ne trouve pas&nbsp;: réécrivez-les avec `User.normalize_value_for`.
+20. **Une mise à jour annulée.** Après un rollback, toute modification que la transaction avait sauvegardée est de nouveau en attente, même dans un modèle sans callbacks, et le `save` suivant l’écrit, comme dans Rails. L’enregistrement tenait ces modifications pour sauvegardées&nbsp;: elles étaient perdues sans erreur. Si l’enregistrement doit garder ce que contient la ligne, appelez `reload`.
 
 ### Depuis 0.6.1&nbsp;: relations et calculs
 
@@ -489,6 +490,9 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **Un enregistrement ou une relation dans un Hash ou un Array lève une erreur dans `to_json`** et dans `JSON.generate`&nbsp;: `{ article: @article }.to_json`. Écrivez `render json: { article: @article }`, qui l’écrit, ou `{ article: @article.as_json }.to_json`, avec `only:` ou `except:` quand une colonne ne doit pas être montrée, y compris celle que seul le `to_json` du modèle omet ([Formats et `respond_to`](requests.md#formats-and-respond_to)).
 - **Deux enregistrements de la même ligne sont le même** comme clés d’un Hash et pour `uniq`, `-`, `&` et `|`, comme ils l’étaient pour `==`. Là où chaque copie compte, écrivez `uniq(&:object_id)` ou `{}.compare_by_identity`.
 - **`select` et `reject` sur un Hash dans un template gardent ses clés**&nbsp;; ils faisaient de chacune une String. Une lecture, `counts[article.id]`, trouve la clé telle quelle, puis par son texte.
+- **`select(:state).distinct` donne un enregistrement par état**, comme dans Rails, et `size` les compte. Chaque ligne était un enregistrement, puisque chacune venait avec son id. Ces enregistrements n’ont plus d’id&nbsp;: écrivez `select(:id, :state)` pour retrouver les anciens.
+- **`in_batches` et `in_batches.each` comptent une ligne autant de fois qu’une jointure la trouve**, comme dans Rails&nbsp;: les lots d’une relation jointe sont donc coupés ailleurs. Ajoutez `distinct` pour retrouver les anciens.
+- **`average` d’une colonne de textes ou de dates lève une erreur**, comme `sum`. Il renvoyait 0.0, ou la moyenne des années.
 
 ### Depuis 0.6.1&nbsp;: associations
 

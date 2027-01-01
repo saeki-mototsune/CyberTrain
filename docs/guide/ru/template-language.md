@@ -1,6 +1,6 @@
 ---
 description: "Что можно писать в представлении CyberTrain: теги ERB из Rails и грамматика Ruby, интерпретируемые во время работы, и что шаблон может вызывать."
-source_sha256: 5b1d9eb2f04b7c8d557cf445fbb7fbce2344fb74fac2a404dcc1b2cf7f92831d
+source_sha256: b089964522a1cf801cf587700eabd159babb740222f3dd0ebed04c0190e9e11d
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -245,7 +245,7 @@ Hash с текстовыми ключами, например присланны
 
 Подкласс `Cybertrain::Model` (сгенерированный `Post`, `Note`, ...) разрешает голое имя в таком порядке (`Interpreter#model_method`):
 
-1. Шесть встроенных, доступных всегда: `id`, `persisted?`, `new_record?`, `destroyed?`, `to_param` (`id.to_s`), `errors` (`Errors`, [Таблица методов по типам](#per-type-method-table)).
+1. Семь встроенных, доступных всегда: `id`, `persisted?`, `new_record?`, `destroyed?`, `marked_for_destruction?`, `to_param` (`id.to_s`), `errors` (`Errors`, [Таблица методов по типам](#per-type-method-table)).
 2. `read_attribute(:name)` — сгенерированный столбец.
 3. `read_association(:name)` — сгенерированная ассоциация `has_many`, `has_one` или `belongs_to`.
 4. `call_view_method(:name)` — написанный вручную `def` без аргументов, который генератор моделей нашёл в `app/models/**/*.rb` (никогда с аргументами).

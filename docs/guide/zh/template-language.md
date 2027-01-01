@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 视图里可以写什么：Rails 的 ERB 标签和 Ruby 的语法，在运行时解释执行，以及模板可以调用的方法、辅助方法、组件和表单构建器。"
-source_sha256: 5b1d9eb2f04b7c8d557cf445fbb7fbce2344fb74fac2a404dcc1b2cf7f92831d
+source_sha256: b089964522a1cf801cf587700eabd159babb740222f3dd0ebed04c0190e9e11d
 ---
 # Cybertrain 模板语言参考
 
@@ -245,7 +245,7 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 
 `Cybertrain::Model` 的子类（生成的 `Post`、`Note` 等）按以下顺序解析不带修饰的名称（`Interpreter#model_method`）：
 
-1. 六个内置方法，始终可用：`id`、`persisted?`、`new_record?`、`destroyed?`、`to_param`（`id.to_s`）、`errors`（一个 `Errors`，见[各类型的方法表](#per-type-method-table)）。
+1. 七个内置方法，始终可用：`id`、`persisted?`、`new_record?`、`destroyed?`、`marked_for_destruction?`、`to_param`（`id.to_s`）、`errors`（一个 `Errors`，见[各类型的方法表](#per-type-method-table)）。
 2. `read_attribute(:name)`——生成的列。
 3. `read_association(:name)`——生成的 `has_many`、`has_one` 或 `belongs_to`。
 4. `call_view_method(:name)`——模型生成器在 `app/models/**/*.rb` 中找到的手写的、无参数的 `def`（永远不带参数）。

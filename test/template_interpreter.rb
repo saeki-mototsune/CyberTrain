@@ -308,7 +308,7 @@ test "Model dispatch: read_attribute, read_association, call_view_method" do
   env = with(new_env, "post", sample_post)
   assert_equal "Spinel &amp; Ruby", render("<%= post.title %>", env)
   assert_equal "7 7 true false", render("<%= post.id %> <%= post.to_param %> <%= post.persisted? %> <%= post.new_record? %>", env)
-  assert_equal "false", render("<%= post.destroyed? %>", env)
+  assert_equal "false false", render("<%= post.destroyed? %> <%= post.marked_for_destruction? %>", env)
   assert_equal "[]", render("[<%= post.body %>]", env)
   assert_equal "2025", render("<%= post.created_at.year - 1 %>", env)
   assert_equal "Spine...", render("<%= post.summary %>", env)

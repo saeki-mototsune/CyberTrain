@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: fc3d53dac853a03953f8b987d6b9e5e8cdd686d1ae71bf1e0aa1b47df73128c0
+source_sha256: b2e75fedef4c3085bbed25153ffd61bf4e48461b0a8a5df2020ea32c84a2d20b
 ---
 # Modèles et base de données
 
@@ -878,9 +878,12 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
   étrangère soit sélectionnée.
 - `distinct` fait renvoyer chaque valeur une seule fois aux lecteurs de
   colonnes et fait lire des entrées distinctes aux agrégats
-  (`SUM(DISTINCT x)`). `to_a` et `size` ne changent pas, puisque chaque
-  enregistrement a son propre id, et `count` non plus, sauf après le `select` d’une
-  seule colonne&nbsp;: `Article.select(:state).distinct.count` est le nombre d’états.
+  (`SUM(DISTINCT x)`). Après un `select`, les enregistrements
+  sont les lignes différentes de ses colonnes, comme dans Rails&nbsp;:
+  `Article.select(:state).distinct` en a un par état, et `size` les compte. Ils
+  n’ont pas d’id (`record.id` vaut 0, et nil dans `attributes` et `to_json`)&nbsp;:
+  écrivez `select(:id, :state)` s’il vous le faut.
+  `Article.select(:state).distinct.count` laisse de côté les lignes sans état.
   Après le `select` de plusieurs colonnes, `distinct.count` lève une erreur&nbsp;:
   écrivez `count(:all)`. `average` lève une erreur, puisque Rails n’y regarde pas `distinct`&nbsp;: retirez-le,
   ou écrivez `average_sql("DISTINCT views")`.
@@ -897,7 +900,8 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - `find_each`, `find_in_batches` et `in_batches` avancent par id
   (`order: :desc` pour commencer par le plus grand, `start:` et `finish:` pour
   une partie) et respectent la limite et l’offset de la relation. Un ordre de
-  la relation est ignoré, avec un avertissement dans le journal. `in_batches`
+  la relation est ignoré, avec un avertissement dans le journal. Une ligne
+  qu’une jointure trouve deux fois compte deux fois dans `of:`, comme dans Rails. `in_batches`
   donne des relations au bloc et, sans bloc, écrit lot par lot&nbsp;:
   `Article.where(state: "old").in_batches(of: 500).delete_all`.
 - Un enregistrement que `find_or_create_by`, `find_or_initialize_by`,
@@ -1137,12 +1141,12 @@ Order.sum(Arel.sql("price * quantity"))
   Integer, un Float, un BigDecimal pour un [décimal exact](#exact-decimals), et,
   pour les deux derniers, un Time, une Date ou une String. `minimum` et `maximum`
   d’un enum sont la valeur stockée.
-- `sum` prend une colonne de nombres. Comptez les lignes d’un booléen avec
+- `sum` et `average` prennent une colonne de nombres. Comptez les lignes d’un booléen avec
   `where(featured: true).count`.
 - `sum`, `minimum` et `maximum` d’une relation qui a une limite ou un offset lèvent
   une erreur ([Formes qui lèvent une erreur](#forms-that-raise)). `average` fait la
   moyenne des lignes de la fenêtre, là où Rails les regarde toutes.
-- `average` prend le nom d’une colonne&nbsp;; le SQL s’écrit dans
+- `average` prend le nom d’une colonne (pour un booléen, c’est la part de true)&nbsp;; le SQL s’écrit dans
   `average_sql("price * quantity")`. Derrière un `group`, elle prend aussi
   `Arel.sql(...)`, comme les autres.
 - Après l’`includes` d’un `has_many` ou d’un `has_one`, `sum` et `average` lèvent une erreur, comme
@@ -1801,7 +1805,6 @@ Ce qui diffère de Rails&nbsp;:
 
 - Une String modifiée sur place (`post.title << "!"`) n’est pas une modification&nbsp;: l’instantané est la même String, donc `save` ne l’écrit pas non plus. Affectez-en une nouvelle (`post.title = post.title + "!"`). Le Hash d’une colonne json modifié sur place (`post.meta["k"] = 2`) en est une, comme dans Rails.
 - `title_changed?(from:, to:)` et `attribute_will_change!` ne sont pas disponibles.
-- Dans un modèle sans callbacks, une mise à jour annulée (une exception dans `transaction`) garde les modifications qu’elle avait déjà passées aux modifications sauvegardées.
 - L’id est suivi aussi, et celui d’un nouvel enregistrement vaut 0&nbsp;: la modification sauvegardée de l’id à la création est `[0, 5]` (Rails&nbsp;: `[nil, 5]`). `update_columns` oublie aussi la modification sauvegardée des colonnes qu’il écrit.
 - Une colonne ou une association nommée comme l’une de ces méthodes garde son propre lecteur, et la méthode n’est pas générée.
 
@@ -2281,8 +2284,8 @@ Différences avec Rails :
 - Une exception levée dans `after_commit` sort du `save` (ou de l'appel à `transaction`) après le `COMMIT`, et les callbacks des enregistrements suivants ne s'exécutent pas.
 - Un `save` qui échoue à la validation n'exécute pas `after_rollback` (il n'a rien écrit).
 - Seule une transaction ouverte avec `transaction` les exécute : un enregistrement entre `c.begin!` et `c.commit!` n'en exécute aucun.
-- Après un rollback, un enregistrement sauvegardé plusieurs fois dans la transaction n'a en attente que les changements de son dernier enregistrement.
-- Dans un modèle sans callbacks aussi, un rollback remet en état les enregistrements créés ou supprimés avec `destroy` ; un enregistrement mis à jour reste tel que le bloc l’a laissé.
+- Après un rollback, un enregistrement avec un `lock_version` peut être sauvegardé de nouveau. Dans Rails, ce `save` lève `StaleObjectError`.
+- Il en va de même pour `requires_new: true` : ce qui a été sauvegardé dedans est de nouveau en attente, alors que Rails le tient pour sauvegardé si l’enregistrement avait déjà été écrit avant.
 - Il n'y a pas de callbacks sur la transaction elle-même (`ActiveRecord.after_all_transactions_commit`).
 
 ## Noms de colonnes

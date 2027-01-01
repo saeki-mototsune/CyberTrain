@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のビューに書けるもの：Rails の ERB のタグと Ruby の文法を、実行時に解釈します。テンプレートから呼べるメソッド、ヘルパー、コンポーネント、フォームビルダー。"
-source_sha256: 5b1d9eb2f04b7c8d557cf445fbb7fbce2344fb74fac2a404dcc1b2cf7f92831d
+source_sha256: b089964522a1cf801cf587700eabd159babb740222f3dd0ebed04c0190e9e11d
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -245,7 +245,7 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 
 `Cybertrain::Model` のサブクラス（生成された `Post`、`Note` など）は、素の名前を次の順序で解決します（`Interpreter#model_method`）：
 
-1. 常に使える 6 つの組み込み：`id`、`persisted?`、`new_record?`、`destroyed?`、`to_param`（`id.to_s`）、`errors`（`Errors`。[型ごとのメソッドテーブル](#per-type-method-table)）。
+1. 常に使える 7 つの組み込み：`id`、`persisted?`、`new_record?`、`destroyed?`、`marked_for_destruction?`、`to_param`（`id.to_s`）、`errors`（`Errors`。[型ごとのメソッドテーブル](#per-type-method-table)）。
 2. `read_attribute(:name)` — 生成されたカラム。
 3. `read_association(:name)` — 生成された `has_many`、`has_one`、`belongs_to`。
 4. `call_view_method(:name)` — モデルのジェネレーターが `app/models/**/*.rb` で見つけた、手書きの引数なしの `def`（引数を取ることは決してありません）。

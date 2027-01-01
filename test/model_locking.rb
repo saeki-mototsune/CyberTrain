@@ -166,7 +166,71 @@ test "with_lock runs the block in a transaction with the record re-read" do
     end
   end
   assert_equal 41, Wallet.find(a.id).balance
+  # What was undone is pending again, which a lock refuses.
+  assert_equal [41, 0], a.changes["balance"]
+  assert_raises("RuntimeError") { a.with_lock { nil } }
+  a.reload
   assert(a.with_lock { raise Cybertrain::DB::Rollback }.nil?)
+end
+
+# Runs the block in a transaction that is rolled back.
+def undone(new_savepoint = false)
+  Wallet.transaction(requires_new: new_savepoint) do
+    yield
+    raise Cybertrain::DB::Rollback
+  end
+  nil
+end
+
+test "an update rolled back is pending again, without callbacks too, and the next save writes it" do
+  a, = two_wallets
+  undone { a.update!(balance: 20) }
+  assert_equal [[10, 20], 0], [a.changes["balance"], a.lock_version]
+  assert a.save
+  assert_equal [20, 1], [Wallet.find(a.id).balance, Wallet.find(a.id).lock_version]
+  # Every save of the transaction is undone, not the last alone.
+  undone do
+    a.update!(owner: "bob")
+    a.update!(balance: 30)
+    a.update!(balance: 40)
+  end
+  assert_equal [["ann", "bob"], [20, 40], 1], [a.changes["owner"], a.changes["balance"], a.lock_version]
+  a.save!
+  assert_equal ["bob", 40, 2], [Wallet.find(a.id).owner, Wallet.find(a.id).balance, a.lock_version]
+  Wallet.transaction { a.update!(balance: 50) }
+  refute a.changed?
+end
+
+test "a rolled back savepoint undoes the saves in it alone" do
+  a, = two_wallets
+  Wallet.transaction do
+    a.update!(balance: 20)
+    undone(true) { a.update!(balance: 30) }
+    assert_equal [20, 30], a.changes["balance"]
+  end
+  assert_equal 20, Wallet.find(a.id).balance
+  undone do
+    a.save!
+    undone(true) { a.update!(owner: "bob") }
+  end
+  assert_equal [[20, 30], ["ann", "bob"]], [a.changes["balance"], a.changes["owner"]]
+  assert a.save
+  assert_equal [30, "bob"], [Wallet.find(a.id).balance, Wallet.find(a.id).owner]
+end
+
+test "a touch and a counter rolled back give the lock back" do
+  a, = two_wallets
+  undone { a.touch }
+  undone { a.increment!(:balance) }
+  assert_equal 0, a.lock_version
+  assert a.touch
+  assert_equal 1, Wallet.find(a.id).lock_version
+  undone do
+    a.update!(owner: "bob")
+    a.destroy
+  end
+  assert a.persisted?
+  assert_equal ["ann", "bob"], a.changes["owner"]
 end
 
 test "touch_all moves the optimistic lock on, as Rails" do

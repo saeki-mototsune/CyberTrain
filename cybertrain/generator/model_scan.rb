@@ -786,6 +786,7 @@ module Cybertrain
         last_records__find in_order__find
         add_having__calc add_included__calc add_records__calc alias__calc attribute__calc? calculate calculated__calc
         check_includes__calc check_key_names__calc check_plucked__calc column__calc count_rows__sql counted_select__calc
+        idless__sql? selected_rows__sql
         every_row__calc? counts_once__calc? keep_loads__rewrite decrypted_cell__calc empty_cells empty_groups__calc
         function__calc function_column__calc group having group_column__calc group_columns__calc group_records__calc
         grouped__calc grouped_binds__calc grouped_sql__calc joined_column__calc joined_with__calc knows_columns__calc?

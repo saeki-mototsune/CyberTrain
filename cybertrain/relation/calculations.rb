@@ -82,14 +82,18 @@ module Cybertrain
       @relation.check_not_json(operation, @name)
       @relation.check_not_encrypted(operation, @name)
       @relation.check_not_exact(operation, @name) if operation == "average"
-      return nil unless operation == "sum"
+      return nil unless operation == "sum" || operation == "average"
 
       case @type__calc
       when :boolean
+        # The share of the rows that have it.
+        return nil if operation == "average"
+
         raise ArgumentError, "sum on a boolean column (#{@name}) is not supported: count the rows that have it, " \
                              "where(#{@name}: true).count"
       when :string, :text, :binary, :date, :datetime
-        raise ArgumentError, "sum on a #{@type__calc} column (#{@name}) is not supported: it takes a column of numbers"
+        raise ArgumentError, "#{operation} on a #{@type__calc} column (#{@name}) is not supported: it takes a column of " \
+                             "numbers"
       end
       nil
     end

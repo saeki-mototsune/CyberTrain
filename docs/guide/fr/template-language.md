@@ -1,6 +1,6 @@
 ---
 description: "Ce que peut contenir une vue CyberTrain : les balises ERB de Rails et la grammaire de Ruby, interprétées à l’exécution, et ce qu’un template peut appeler."
-source_sha256: 5b1d9eb2f04b7c8d557cf445fbb7fbce2344fb74fac2a404dcc1b2cf7f92831d
+source_sha256: b089964522a1cf801cf587700eabd159babb740222f3dd0ebed04c0190e9e11d
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -245,7 +245,7 @@ Affichés avec `<%= %>`, un Array et un Hash apparaissent comme le montre `inspe
 
 Une sous-classe de `Cybertrain::Model` (un `Post`, un `Note` générés, ...) résout un nom nu dans cet ordre (`Interpreter#model_method`)&nbsp;:
 
-1. Six méthodes intégrées, toujours disponibles&nbsp;: `id`, `persisted?`, `new_record?`, `destroyed?`, `to_param` (`id.to_s`), `errors` (un `Errors`, [Table des méthodes par type](#per-type-method-table)).
+1. Sept méthodes intégrées, toujours disponibles&nbsp;: `id`, `persisted?`, `new_record?`, `destroyed?`, `marked_for_destruction?`, `to_param` (`id.to_s`), `errors` (un `Errors`, [Table des méthodes par type](#per-type-method-table)).
 2. `read_attribute(:name)` — une colonne générée.
 3. `read_association(:name)` — un `has_many`, un `has_one` ou un `belongs_to` généré.
 4. `call_view_method(:name)` — un `def` sans argument écrit à la main que le générateur de modèles a trouvé dans `app/models/**/*.rb` (jamais d’arité).
