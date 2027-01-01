@@ -5,7 +5,8 @@
 # runs after script/api-docs), and site/sitemap.xml listing every page
 # by script/sitemap, last, once the pages it lists exist, after
 # site/llms.txt and llms-full.txt (script/llms-txt), which read the guides.
-# script/analytics-tag then adds the analytics tag to every page.
+# script/contributors then lists the repository's GitHub contributors on the
+# home pages, and script/analytics-tag adds the analytics tag to every page.
 # One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 name: Pages
 
@@ -39,6 +40,7 @@ on:
       - "script/sitemap"
       - "script/llms-txt"
       - "script/analytics-tag"
+      - "script/contributors"
       # llms.txt quotes README.md's introduction and status.
       - "README.md"
   workflow_dispatch:
@@ -86,6 +88,10 @@ jobs:
         run: script/llms-txt
       - name: Build the sitemap
         run: script/sitemap
+      - name: List the GitHub contributors on the home pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: script/contributors
       - name: Add the analytics tag to every page
         run: script/analytics-tag
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
