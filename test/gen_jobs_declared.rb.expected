@@ -5,4 +5,4 @@ ok   a callback that aborts, or a limit that discards, answers false
 ok   set and perform_all_later: when, where and how soon, for one job
 ok   a retry_on with a block: its wait, queue and priority, then the block, and the row is discarded
 ok   a job whose error no policy takes is failed at once
-7 tests, 33 assertions, 0 failures
+7 tests, 34 assertions, 0 failures
