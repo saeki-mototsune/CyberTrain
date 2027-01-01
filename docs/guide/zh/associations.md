@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 6084cefad19909a8695cd8b7d53d787575cfd7ef6b225e9f0ba000c6d2b8b1f6
+source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
 ---
 # 关联与继承
 
@@ -284,7 +284,7 @@ Comment.includes(:commentable).to_a  # one query per type found
 - 读方法返回为 Comment 声明了 `has_many` 或 `has_one ..., as: :commentable` 的模型之一的记录；类型为空或行已不存在时返回 nil；其他类型则抛出 `ArgumentError`。在 Spinel 下读方法的类型是这些模型的并集，所以它只能返回它们，没有任何模型回应的多态 `belongs_to` 会让生成器停止。每个模型都有的方法（`id`，或共有的列）可以直接在值上调用；其余的请用 `case` 收窄。
 - 没有 `optional: true` 时校验两列（`commentable_type` 和 `commentable_id` 上的 "can't be blank"）。
 - 带 `as:` 的 `has_many` 和 `has_one` 读取类型为本模型名、键为本记录 id 的子记录；`dependent:` 只作用于它们（`:nullify` 把两列都设为 NULL，所以两列都必须可为空）。`includes` 可以预加载任一侧。
-- 不提供：与 `polymorphic: true` 一起的 `class_name:`、`primary_key:`、`counter_cache:`、`touch:` 或作用域，类型列中带命名空间的类名（`Admin::Post`），以及夹具中父记录的标签（`commentable: one (Post)`；请设置两列）。
+- 不提供：与 `polymorphic: true` 一起的 `class_name:`、`primary_key:`、`counter_cache:`、`touch:` 或作用域，以及夹具中父记录的标签（`commentable: one (Post)`；请设置两列）。
 
 ## 委托类型
 
@@ -427,7 +427,7 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- 表的模型是以表名命名的类（`users` -> `User`）；gen 把每个子类及其 Relation 写进表模型的 `gen/models` 文件。表需要一个名为 `type` 的字符串列，子类的新记录在其中以自己的类名开始，在子类上调用 `insert`、`upsert`、`insert_all` 或 `upsert_all` 时没有写 `type` 的行也是如此；表的模型让它保持 nil。
+- 表的模型是[读取该表](models.md#models-in-modules-and-table-names)的类（`users` -> `User`）；gen 把每个子类及其 Relation 写进表模型的 `gen/models` 文件。表需要一个名为 `type` 的字符串列，子类的新记录在其中以自己的类名开始，在子类上调用 `insert`、`upsert`、`insert_all` 或 `upsert_all` 时没有写 `type` 的行也是如此；表的模型让它保持 nil。
 - 子类的查询匹配自己的名字和其后代的名字（`Admin` 也读取 `SuperAdmin` 的行）。表模型的查询按 `type` 所指的类读取每一行；没有对应子类的类型以及 nil 都作为表的模型读取（Rails 对未知类型抛出 `ActiveRecord::SubclassNotFound`）。
 - 子类拥有其上各类的列、关联、作用域、校验和回调。在自己的文件中可以添加方法、作用域、回调（包括 `skip_callback`）、带条件的校验，以及[属性](models.md#normalizing-values-declared-attributes-and-stores)的声明；回调和校验先运行表模型的，再依次运行直到记录所属类的各子类的。模板或 `as_json(methods:)` 读取的方法可以是子类自己的。
 - 其余的都写在表的模型中；在子类中 gen 会拒绝关联、唯一性、确认与接受、`encrypts`、`has_secure_password`、`has_secure_token`、`enum`、嵌套属性、附加文件、富文本和 `self.locking_column`。

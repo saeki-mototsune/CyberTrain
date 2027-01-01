@@ -136,6 +136,11 @@ module Cybertrain
           puts environments
           return 1
         end
+        # Which class of app/models reads each table: what follows asks for the
+        # models by name.
+        unless Cybertrain::Schema.current.nil?
+          ModelPlaces.name_tables(Cybertrain::Schema.current, ModelPlaces.scan_dir("#{root}/app/models"))
+        end
         # A `try(:name)` its table cannot write out.
         refused_tries = Array.new(0) { "" }
         tries = TryEmitter.scan(root, refused_tries)
@@ -347,7 +352,7 @@ module Cybertrain
           end
           models = models.sort
           names = Array.new(0) { "" }
-          ModelsEmitter.modelled_tables(schema).each { |t| names << ModelsEmitter.model_class_name(t.name) }
+          ModelsEmitter.modelled_tables(schema).each { |t| names << ModelsEmitter.class_of(t) }
           joined = ModelValidation.habtm_tables(validated)
           schema.tables.each do |t|
             next if !t.without_id? || joined.include?(t.name)
@@ -398,7 +403,7 @@ module Cybertrain
         schema = Cybertrain::Schema.current
         return names if schema.nil?
 
-        ModelNaming.modelled_tables(schema).each { |t| names << ModelNaming.model_class_name(t.name) }
+        ModelNaming.modelled_tables(schema).each { |t| names << ModelNaming.class_of(t) }
         names
       end
 

@@ -169,7 +169,8 @@ module Cybertrain
           @source.each_file("test/fixtures/**/*.{yml,yaml}") do |path|
             next if path.start_with?("test/fixtures/files/")
 
-            hit("tests.fixture_path", path, 1, path.delete_prefix("test/fixtures/")) if path.count("/") > 2
+            own = path.match?(%r{\Atest/fixtures/(?:active_storage|action_text)/})
+            hit("tests.fixture_path", path, 1, path.delete_prefix("test/fixtures/")) if own
             lines = @source.lines_of(path)
             FIXTURE_LINES.each do |rule, pattern|
               index = lines.index { |line| line.match?(pattern) }

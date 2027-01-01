@@ -196,9 +196,12 @@ module Cybertrain
         keys_in(File.dirname(path)).select { |key| key.start_with?("#{path}.") }
       end
 
-      # Whether key is where `render @comments` looks for a Comment.
+      # Whether key is where `render @comments` looks for a Comment, or for an
+      # Account::Comment in account/comments.
       def record?(key, name)
-        File.basename(File.dirname(key)) == Inflector.pluralize(name) && File.file?("app/models/#{name}.rb")
+        dir = File.dirname(key)
+        File.basename(dir) == Inflector.pluralize(name) &&
+          ["", "#{File.dirname(dir)}/"].any? { |place| File.file?("app/models/#{place}#{name}.rb") }
       end
 
       # The key of the layout a name means.

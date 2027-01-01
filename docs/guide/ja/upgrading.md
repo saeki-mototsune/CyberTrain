@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 80bec0380a5b37653fab9fec8d0d9cefb2fef7d39d73f7558b162bbb77e1ddad
+source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
 ---
 # アップグレード
 
@@ -543,6 +543,12 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **コンサーンの `included` ブロックに書いた属性の宣言が、モデルに届くようになりました**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、添付ファイル、`has_rich_text`、`accepts_nested_attributes_for`、`self.locking_column =` です。これまで gen は何も言わずに見過ごしていたので、効いていなかった行がないか確かめてください。
 - **同じ名前のクラスメソッドがモデルとコンサーンにあれば、Ruby と同じくモデルのものが使われます。** これまではコンサーンのものが置き換えていました。
 - `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
+
+名前とテーブル：
+
+<!-- list: points -->
+- モデルをモジュールの中に置けて、別の名前のテーブルも読めます（[モジュールの中のモデルとテーブル名](models.md#models-in-modules-and-table-names)）。
+- **gen は `test/fixtures` のディレクトリの中のフィクスチャも読みます。** これまでは読まずに通り過ぎていました。どのテーブルにも行き着かないファイルは拒否します。
 
 ### 0.6.1 から：ジョブの引数
 

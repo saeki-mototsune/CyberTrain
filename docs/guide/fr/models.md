@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 2a09973122b379847c20793110d5263ee8838bc729b1672585dba6a0784dc20b
+source_sha256: fc3d53dac853a03953f8b987d6b9e5e8cdd686d1ae71bf1e0aa1b47df73128c0
 ---
 # Modèles et base de données
 
@@ -82,6 +82,49 @@ Sont toujours refusés&nbsp;:
 Deux choses diffèrent de Rails dans le `class_methods` d’un concern&nbsp;: une méthode
 placée sous `private` peut y être appelée de l’extérieur, et `super` dans une
 méthode de classe du modèle n’atteint pas celle du concern.
+
+### Modèles dans des modules et noms de tables
+
+Un modèle peut se trouver dans un module ou dans un autre modèle, et lire une
+table d’un autre nom, comme dans Rails&nbsp;:
+
+```ruby
+# app/models/account/import.rb: la table account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: la table feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- Une classe dans un modèle a le nom de ce modèle devant sa table
+  (`account_imports`). Une classe dans un module ne l’a pas (`sources`), sauf si
+  le module a un `table_name_prefix`.
+- Une association trouve d’abord la classe placée dans son propre modèle&nbsp;:
+  `has_many :imports` dans `Account` est `Account::Import`. Écrivez
+  `class_name: "::Import"` pour celle de l’extérieur.
+- Un type polymorphe est le nom complet (`"Account::Import"`). Les formulaires,
+  les routes et les ids du DOM prennent `account_import`, les partiels
+  `account/imports/_import` et les dictionnaires `account/import`.
+- Une table qu’aucune classe ne lit a un modèle nommé d’après elle
+  (`audit_lines`&nbsp;: `AuditLine`).
+- gen a besoin des noms avant que le programme ne tourne&nbsp;: il refuse donc un
+  `table_name` ou un `table_name_prefix` qui n’est pas écrit en toutes lettres,
+  en String ou en Symbol, ainsi que `table_name_suffix`. Il refuse aussi deux
+  modèles d’une même table, et une classe abstraite dans un modèle&nbsp;:
+  donnez-lui un module.
 
 ## Migrations
 

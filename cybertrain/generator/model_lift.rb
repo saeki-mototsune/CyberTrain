@@ -2,6 +2,7 @@ require "cybertrain/schema"
 require "cybertrain/generator/closure_lift"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_naming"
+require "cybertrain/generator/model_places"
 require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/rule_scan"
 
@@ -164,9 +165,9 @@ module Cybertrain
         schema = Schema.current
         return names if schema.nil?
 
-        m = source.match(/^\s*class\s+([A-Z][\w:]*)/)
-        own = m.nil? ? "" : Inflector.pluralize(Inflector.underscore(m[1].to_s.split("::").last.to_s))
-        own = "" unless schema.tables.any? { |t| t.name == own }
+        own = ""
+        place = ModelPlaces.places_in("", source).find { |other| !other.module? }
+        schema.tables.each { |t| own = t.name if !place.nil? && ModelNaming.class_of(t) == place.place_name }
         schema.tables.each do |t|
           next unless own == "" || t.name == own
 

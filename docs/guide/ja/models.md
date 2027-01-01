@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 2a09973122b379847c20793110d5263ee8838bc729b1672585dba6a0784dc20b
+source_sha256: fc3d53dac853a03953f8b987d6b9e5e8cdd686d1ae71bf1e0aa1b47df73128c0
 ---
 # モデルとデータベース
 
@@ -62,6 +62,37 @@ gen は宣言をテキストとして読みます（[ジェネレーターが読
 - 抽象クラスの中では、gen がモデルに書くものと同じ名前のメソッド（`def title`）と、キーで書いた[独自のバリデータ](#custom-validators)。後者は `validates_with` を使ってください。
 
 concern の `class_methods` には Rails と違う点が二つあります。その中で `private` の下に置いたメソッドは外からも呼べ、モデルのクラスメソッドの `super` は concern のものに届きません。
+
+### モジュールの中のモデルとテーブル名
+
+モデルは Rails と同じく、モジュールや別のモデルの中に置けて、別の名前のテーブルも読めます：
+
+```ruby
+# app/models/account/import.rb: テーブルは account_imports
+class Account::Import < ApplicationRecord
+  belongs_to :account
+end
+
+# app/models/feeds.rb
+module Feeds
+  def self.table_name_prefix = "feeds_"
+end
+
+# app/models/feeds/source.rb: テーブルは feeds_sources
+class Feeds::Source < ApplicationRecord
+end
+
+# app/models/billboard.rb
+class Billboard < ApplicationRecord
+  self.table_name = "display_ads"
+end
+```
+
+- モデルの中のクラスは、そのモデルの名前がテーブル名の前に付きます（`account_imports`）。モジュールの中のクラスには付きません（`sources`）。モジュールに `table_name_prefix` があれば、それが付きます。
+- 関連付けは、まず自分のモデルの中のクラスを探します。`Account` の `has_many :imports` は `Account::Import` です。外側のものは `class_name: "::Import"` と書いてください。
+- ポリモーフィックな型は完全な名前です（`"Account::Import"`）。フォーム、ルート、DOM の id は `account_import`、パーシャルは `account/imports/_import`、辞書は `account/import` です。
+- どのクラスも読まないテーブルには、テーブルの名前から決まるモデルができます（`audit_lines` なら `AuditLine`）。
+- gen はプログラムが動く前に名前を必要とします。そのため、文字列かシンボルで書かれていない `table_name` と `table_name_prefix`、そして `table_name_suffix` を拒否します。一つのテーブルに二つのモデルがあるときと、モデルの中に抽象クラスがあるときも拒否します。抽象クラスはモジュールに入れてください。
 
 ## マイグレーション
 

@@ -9,16 +9,6 @@ require "cybertrain/template/interpreter"
 module Cybertrain
   # Reopened: form_with and fields_for of a form object.
   class FormBuilder
-    # The name that a record's fields stand under: a model's key, and a form
-    # object's as Rails' param_key ("form/import" is form_import).
-    # @api private
-    def self.param_key(model, key)
-      case model
-      when FormObject then key.tr("/", "_")
-      else key
-      end
-    end
-
     # The form object given to fields_for.
     # @api private
     def self.other_record__form(given)

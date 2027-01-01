@@ -3,6 +3,7 @@ require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/model_scan"
+require "cybertrain/generator/model_places"
 require "cybertrain/generator/job_scan"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
@@ -64,6 +65,7 @@ module Cybertrain
                                 forms = FormsEmitter.read_forms(root, concerns_of_models, model_names(model_files)),
                                 tries = !TryEmitter.scan(root, Array.new(0) { "" }).empty?)
         lines = []
+        places = ModelPlaces.scan_dir("#{root}/app/models")
         # Object#try, which any file below may call while it loads.
         lines << "try" if tries
         model_concerns = concern_files(root, concerns_of_models)
@@ -74,6 +76,8 @@ module Cybertrain
           lines << (model_concerns.include?(f) ? "concerns/#{f.delete_prefix("app/")}" : app_line(f, lifted))
         end
         bases = lines.dup
+        # Written between the abstract classes and the models.
+        opened = ModelPlaces.classes_opened(places, model_names(model_files)).join
         model_files.each { |f| lines << f.delete_prefix("gen/") }
         forms.each { |form| lines << FormsEmitter.path_of(root, form).delete_prefix("gen/").delete_suffix(".rb") }
         lines << "routes"
@@ -174,7 +178,11 @@ module Cybertrain
         end
 
         JobScan.missing_namespaces(root).each { |name| out << "module #{name}\nend\n" }
-        lines.each { |l| out << "require_relative \"#{l}\"\n" }
+        ModelPlaces.modules_opened(places, model_names(model_files)).each { |text| out << text }
+        lines.each_with_index do |l, n|
+          out << opened if n == bases.size
+          out << "require_relative \"#{l}\"\n"
+        end
         out
       end
 

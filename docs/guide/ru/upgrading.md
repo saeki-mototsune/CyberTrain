@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 80bec0380a5b37653fab9fec8d0d9cefb2fef7d39d73f7558b162bbb77e1ddad
+source_sha256: 93f2509a34b4c52cd01b92f966e8e43b4eb4163efa20750ba8477de4a562ae14
 ---
 # Обновление
 
@@ -659,6 +659,12 @@ SQL соединение промежуточной таблицы through не�
 - **То, что блок `included` concern говорит об атрибутах, доходит до модели**: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, вложения, `has_rich_text`, `accepts_nested_attributes_for` и `self.locking_column =`. Раньше gen молча их пропускал, поэтому найдите такие строки, которые ничего не делали.
 - **Метод класса модели важнее одноимённого метода concern**, как в Ruby. Раньше его заменял метод concern.
 - `add_model_callback`, `transactional_model?` и `counter_cached?` у `Cybertrain::Model` убраны. Это были внутренние методы.
+
+Имена и таблицы:
+
+<!-- list: points -->
+- Модели могут находиться в модулях и читать таблицу с другим именем ([Модели в модулях и имена таблиц](models.md#models-in-modules-and-table-names)).
+- **gen читает фикстуры в каталогах `test/fixtures`**, которые раньше пропускал, и отказывает файлу, который не ведёт ни к какой таблице.
 
 ### С 0.6.1: аргументы задач
 
