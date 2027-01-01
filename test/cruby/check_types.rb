@@ -312,7 +312,7 @@ test "what a template reads from a record, and nothing from a relation" do
 end
 
 test "what a loop goes over" do
-  assert_equal %w[array hash], TRUTH["loops"].select { |_, loops| loops }.keys
+  assert_equal %w[array hash errors], TRUTH["loops"].select { |_, loops| loops }.keys
 end
 
 Cybertrain::Test.run!

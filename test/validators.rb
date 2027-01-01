@@ -14,7 +14,7 @@ require "cybertrain/model"
 # file: unique_value_taken? (here a recorder answering from a list, not a
 # query: test/gen_models_compiles.rb runs the generated query),
 # validation_condition? (the `case` over the if:/unless: names) and
-# run_custom_validations (the `validate :method` calls).
+# run_own_rule__rule (the `validate :method` calls).
 
 UNIQUENESS_CALLS = Array.new(0) { "" }
 
@@ -178,9 +178,12 @@ class Thing < Cybertrain::Model
     end
   end
 
-  def run_custom_validations(context)
-    self.name_not_admin if validation_condition?(:strict?)
-    self.handle_not_root if context == :update
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "name_not_admin" then self.name_not_admin if validation_condition?(:strict?)
+    when "handle_not_root" then self.handle_not_root if context == :update
+    else super
+    end
     nil
   end
 end
@@ -427,7 +430,7 @@ test "if: and unless: take an Array of methods, and a rule's Hash has conditions
   assert_equal [], messages_of(thing, :create, own)
 end
 
-test "run_custom_validations runs after the declared rules with the context" do
+test "a validate method runs in the place of its line, with the context" do
   thing = Thing.new(name: "admin", handle: "root")
   assert thing.valid?
   thing.strict = true
@@ -437,6 +440,11 @@ test "run_custom_validations runs after the declared rules with the context" do
   assert thing.save
   refute thing.valid?
   assert_equal ["Handle is root"], thing.errors.full_messages
+  thing = Thing.new(name: "admin", handle: "root", qty: 1000, tier: 9)
+  thing.strict = true
+  refute thing.valid?
+  assert_equal ["Qty must be less than 100", "Name is not allowed", "Tier is not included in the list"],
+               thing.errors.full_messages
 end
 
 test "an unknown option, a lambda condition and an on: that is no context name raise ArgumentError" do
@@ -583,7 +591,7 @@ test "validation_context is the context of the validation under way" do
 end
 
 # Last: it adds rules to Thing. What gen/concerns.rb writes for a model
-# concern: the index counts the model's own `validates` calls
+# concern: the index counts the model's own calls that declare rules,
 # above the `include`, however many rules each call made.
 def thing_rules
   Cybertrain::Model.validators_for("Thing").map { |v| "#{v.attr}:#{v.kind}" }
@@ -600,7 +608,7 @@ test "model_concern_insert_at puts a concern's validates calls after the model's
   Thing.validates :age, presence: true
   Thing.model_concern_insert_done
   # One included below every call of the model.
-  Thing.model_concern_insert_at(23)
+  Thing.model_concern_insert_at(24)
   Thing.validates :level, presence: true
   Thing.model_concern_insert_done
   Thing.validates :ratio, presence: true

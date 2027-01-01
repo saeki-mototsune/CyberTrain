@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 4b6c5943563a3b82c39637823f54b655469cbbe19e34dd7613de6b64cfc1fd20
+source_sha256: ebe582594a46fe63d2459362bdd5c5da6c6cdf13cd4274f34f5e6578ba029222
 ---
 # アップグレード
 
@@ -557,6 +557,24 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - ジョブクラスの中では、`arguments`、`provider_job_id`、`executions` と、クラスメソッドの `arguments_of` がフレームワークの名前になりました。
 - gen は、`perform` に名前のない `*`、ブロック、`(a, b)` があるジョブを拒否します。
 
+### 0.6.1 から：バリデーションとそのエラー
+
+<!-- list: points -->
+- **すべてのバリデーションが、行の書かれた順に実行されます。** Rails と同じです。これまでは `validates` のルールが先で、`validate` のメソッド、`validates_with`、独自のバリデータ、`validates_associated` はそのあとでした。エラーも新しい順に並ぶので、`full_messages.first` が別のものになることがあります。
+- **`errors.each` は、ブロックにエラーを一つ渡します。** 属性とメッセージの二つではありません。古い書き方は、テンプレートの中でも `cybertrain check` がエラーにします（`errors-each-pair`）：
+
+```ruby
+# 0.6.1
+record.errors.each { |attribute, message| puts "#{attribute} #{message}" }
+
+# 0.7
+record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
+```
+
+<!-- list: points -->
+- `errors.first`、`map`、`select` もエラーを渡します。`errors.to_a` は `full_messages` と同じ、完全なメッセージの一覧です。
+- `errors.add` は、nil ではなくそのエラーを返します。
+
 ### 0.6.1 から：例外、フォームオブジェクト、マイグレーション
 
 `ActiveRecord::RecordNotFound` をはじめとする Rails の[例外](models.md#exceptions)の名前、`include ActiveModel::Model` を使う[フォームオブジェクト](models.md#form-objects)、[Rails のマイグレーション](models.md#rails-migrations)が使えるようになりました。CyberTrain 独自の名前と `Cybertrain::Migration::Base` は残り、書き直しが必要なものはありません。次のものを探してください：
@@ -836,7 +854,7 @@ end
 6. Integer の端を持つ `where(x: a..b)` は範囲の条件です（以前は Range のテキストとの等値で、一致することはありませんでした）。Time と Date の端は `where_between` を使います。
 7. `Cybertrain::Cast.iso8601` は表示用の形です：これで SQL のテキストを組み立てていたコードは `Cast.sql_datetime` に替え、`Cast.binds` は Time を保存用の形でバインドします。
 8. `validates` の行の `allow_blank: true` は、Rails と同じく、その行の `presence` にも空の値を通させます（以前は `length` にだけ効きました）。
-9. すべてのモデルが持つようになったメソッドと同じ名前のカラム（`update_columns`、`destroy_dependents`、`run_custom_validations` など）は `<column>_column` として生成されます（[カラム名](models.md#column-names)）。
+9. すべてのモデルが持つようになったメソッドと同じ名前のカラム（`update_columns`、`destroy_dependents` など）は `<column>_column` として生成されます（[カラム名](models.md#column-names)）。
 10. `belongs_to` の読み出しは、外部キーが変わるまで読んだ親を覚えています（以前は呼ぶたびに読みました）：別のプロセスによる変更を見るには `reload` を呼んでください。
 
 ### 0.4 から：認証

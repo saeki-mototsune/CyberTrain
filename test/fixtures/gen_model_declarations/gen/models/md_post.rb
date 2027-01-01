@@ -1051,9 +1051,14 @@ class MdPost < Cybertrain::Model
     end
   end
 
-  def run_custom_validations(context)
-    self.no_shouting if (context == :create || context == :update)
-    self.no_spam if (context == :create || context == :update)
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "no_shouting"
+      self.no_shouting if (context == :create || context == :update)
+    when "no_spam"
+      self.no_spam if (context == :create || context == :update)
+    else super
+    end
     nil
   end
 

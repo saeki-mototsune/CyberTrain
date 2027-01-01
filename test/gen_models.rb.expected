@@ -101,14 +101,14 @@ ok   anything but a Symbol or a lambda in if: or unless: raises with the file an
 ok   a validate line of any other shape raises
 ok   an open bracket in a validates Regexp does not swallow the lines after it
 ok   validate and validates as plain code are not the macros
-ok   validation_condition? is a case over the validates names, run_custom_validations calls each method
+ok   validation_condition? is a case over the validates names, run_own_rule__rule calls each method
 ok   validate on: takes a context of the app's own or an Array of contexts
 ok   confirmation: and acceptance: give the attributes that are no column an attr_accessor
 ok   a confirmation: or acceptance: attribute named like a framework method raises
 ok   acceptance: false needs no attribute; a private or parameterized reader of one raises
 ok   the validates keys the scan knows are Model.validates' rules and options
 ok   validates_with, a validator key and validates_associated join the validate methods in order
-ok   run_custom_validations calls the validators gen names and checks the associations
+ok   run_own_rule__rule calls the validators gen names and checks the associations
 ok   a validator class no app file defines, or an association validates_associated does not have, raises
 ok   malformed validates_with and validates_associated lines raise
 ok   the if: / unless: of a validates_each line join the condition table
@@ -118,7 +118,7 @@ ok   a declaration with a bracket gen does not find closed raises
 ok   belongs_to touch: true or a column touches the parent after save, update, destroy and touch
 ok   a malformed or impossible touch: raises
 ok   unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive
-ok   a model without conditions still gets a validation_condition? that raises; no run_custom_validations
+ok   a model without conditions still gets a validation_condition? that raises; no run_own_rule__rule
 ok   the :if => and "if": spellings are conditions too
 ok   a condition or validate method the model file does not define raises with the file and line
 ok   has_secure_token: the scan reads the attribute and the emitter writes regenerate_<attribute>

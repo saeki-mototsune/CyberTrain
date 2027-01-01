@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: dcdb146831f6aa3b4dd289f6317725d05977b0bf2768be7f1cb6d2cf7b671bf8
+source_sha256: c00d73df039c456540e90a561c24c86c36aab27ed6fb17432fd9f9aae9f859fa
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -232,7 +232,8 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (Array из Array) `zip(other)`, а также методы с блоком из раздела [Блоки](#blocks) | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (пары `[key, value]`), а также `h[key]` и методы с блоком из раздела [Блоки](#blocks) | `flash.key?(:notice)` |
-| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, а также `errors[:attr]` | `post.errors.full_messages.join(', ')` |
+| `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`, а также `errors[:attr]` и методы с блоком из раздела [Блоки](#blocks) | `post.errors.full_messages.join(', ')` |
+| `Error` (одна из `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, а также `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |

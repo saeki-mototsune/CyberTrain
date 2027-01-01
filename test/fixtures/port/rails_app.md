@@ -44,7 +44,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | --- | --- | --- | --- |
 | `import "@hotwired/turbo-rails"` | app/javascript/application.js:2 | `import "@hotwired/turbo"`. **Silent**: the browser stops at this line | S |
 | jbuilder ×3 | app/views/articles/_article.json.jbuilder:1; app/views/articles/index.json.jbuilder:1; app/views/articles/show.json.jbuilder:1 | `respond_to` in the action and `render json: @article.as_json(only: [...])`, which prints times as JSON does | M |
-| `errors.each { \|e\| e.full_message }` | app/views/articles/_form.html.erb:7 | `errors.full_messages.each` | S |
 | `form.textarea` | app/views/articles/_form.html.erb:21 | `form.text_area` | S |
 | `content_for(:title)` read | app/views/layouts/application.html.erb:4 | `yield(:title)`; with a default, `content_for?(:title)` in an `if` around it | S |
 | `stylesheet_link_tag` with `:app` or several names | app/views/layouts/application.html.erb:22 | `stylesheet_link_tag "application"`, one per file | S |
@@ -78,12 +77,12 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-23 edits in 16 files: 18 S, 5 M, 0 L.
+22 edits in 16 files: 17 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
 | 1 | shared | 15 | 13 | 5 | 10 | 0 | 0 | 0 |  |
-| 2 | articles | 15 | 10 | 9 | 6 | 0 | 0 | 9 |  |
+| 2 | articles | 15 | 9 | 9 | 6 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.
 

@@ -43,7 +43,8 @@ module Cybertrain
         lines.settled_text
       end
 
-      # The source with the lines of each declaration of `macros` blank.
+      # The source with the lines of each declaration of `macros` blank, but
+      # for the names of a validates_with's classes (ModelBases::MODEL_ONLY).
       def self.without(file, source, macros)
         view = SourceView.of(file, source)
         return source if view.codes.none? { |code| Unread.macro_at(code.strip, macros) != "" }
@@ -114,17 +115,30 @@ module Cybertrain
             i += 1
             next
           end
+          at = i
           i = statement_end(i)
           tail = i - 1
           tail -= 1 while word(tail) == "\n"
+          text = @tokens.plain_chars[@tokens.from_of(at), @tokens.to_of(tail) - @tokens.from_of(at)].join
           last = heredocs_end(@tokens.line_of(@tokens.to_of(tail) - 1))
+          first = n
           while n <= last
             lines[n - 1] = "\n"
             n += 1
           end
+          lines[first - 1] = named_validators(text) if text.start_with?("validates_with")
         end
         @settled_text = lines.join
         nil
+      end
+
+      # `validates_with "GoodnessValidator"` of a validates_with declaration.
+      def named_validators(text)
+        classes = text.match(/\Avalidates_with[\s(]+((?:::)?[A-Z][\w:]*(?:\s*,\s*(?:::)?[A-Z][\w:]*)*)/)
+        return "\n" if classes.nil?
+
+        names = classes[1].to_s.split(",").map { |name| "\"#{name.strip}\"" }
+        "validates_with #{names.join(", ")}\n"
       end
 
       private

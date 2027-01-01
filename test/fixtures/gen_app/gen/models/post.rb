@@ -985,8 +985,12 @@ class Post < Cybertrain::Model
     false
   end
 
-  def run_custom_validations(context)
-    self.title_not_reserved if self.published?
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "title_not_reserved"
+      self.title_not_reserved if self.published?
+    else super
+    end
     nil
   end
 

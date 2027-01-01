@@ -77,10 +77,16 @@ class FoRules < Cybertrain::FormObject
     end
   end
 
-  def run_custom_validations(context)
-    FoOddValidator.new({ attributes: [:code], than: "111" }).validate(self)
-    FoPairValidator.new({ of: "pair" }).validate(self)
-    self.validate_l24__fo_rules
+  def run_own_rule__rule(owner, key, context)
+    case key
+    when "rule fo_odd code"
+      FoOddValidator.new({ attributes: [:code], than: "111" }).validate(self)
+    when "with FoPairValidator"
+      FoPairValidator.new({ of: "pair" }).validate(self)
+    when "validate_l24__fo_rules"
+      self.validate_l24__fo_rules
+    else super
+    end
     nil
   end
 

@@ -228,7 +228,7 @@ module Cybertrain
         ["Cybertrain::SoleRecordExceeded", "relation/finders"],
         ["Cybertrain::StaleObjectError", "stale_object_error"],
         ["Cybertrain::Storage::Error", "storage"],
-        ["Cybertrain::StrictValidationFailed", "validator"],
+        ["Cybertrain::StrictValidationFailed", "errors"],
         ["Cybertrain::Template::SyntaxError", "template/ast"],
         ["Cybertrain::Template::RuntimeError", "template/ast"],
         ["Cybertrain::Template::CallSyntaxError", "template/ast"],
@@ -272,12 +272,12 @@ module Cybertrain
       # mailer, HttpClient, Net, the WebSocket frame) gen/app.rb requires
       # before the jobs. test/gen_jobs.rb checks this against core.rb.
       PRELOADED_FILES = [
-        "assets", "blob_store", "console", "controller", "core_ext/enumerable", "db/error", "encryptor",
+        "assets", "blob_store", "console", "controller", "core_ext/enumerable", "db/error", "encryptor", "errors",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
         "migration", "model", "model/record_errors", "model/secure_password", "pagination", "params",
         "permitted_params", "redirect_target", "relation/finders", "rendering", "session", "stale_object_error",
         "template/ast", "template/engine", "template/interpreter",
-        "validator", "views"
+        "views"
       ]
 
       # The file (under cybertrain/, without .rb) defining a framework

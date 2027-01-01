@@ -2,7 +2,7 @@ ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
 ok   the base record is valid
 ok   validates_with calls the RecordValidator with the line's options
 ok   a validates key calls its EachValidator after the built-in rules of the line
-ok   a validator class runs after the built-in rules and blocks, also when its line stands above them
+ok   a validator class runs in the place of its line among the built-in rules and blocks
 ok   the EachValidator gets message:, allow_nil: and on: from its line
 ok   a Range value is the validator's in:, allow_blank: skips a blank value
 ok   validates_each calls its block for each attribute, allow_nil: skips nil

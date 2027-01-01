@@ -46,7 +46,8 @@ module Cybertrain
       # What does nothing as the class loads, gen having written it into the
       # models, and cannot be compiled or run there: a scope's body calls what
       # only the models answer (`where`), and an application's validator is
-      # loaded after the class.
+      # loaded after the class: of `validates_with GoodnessValidator` its place
+      # among the rules stays, `validates_with "GoodnessValidator"`.
       MODEL_ONLY = %w[scope validates_with].freeze
 
       # Calls about a second database, which no line of the model can give.
