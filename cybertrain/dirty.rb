@@ -33,6 +33,17 @@ module Cybertrain
     # @api private
     def self.pair_of(before, after) = [before, after]
 
+    # An empty Hash of values by column.
+    # @api private
+    def self.no_values
+      h = { "" => ["", 0, 0.0, true, nil][0] }
+      h.delete("")
+      h
+    end
+
+    # @api private
+    NO_VALUES = no_values
+
     # The empty Hash `changes` fills.
     # @api private
     def self.no_changes

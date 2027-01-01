@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 69f574811e20621f0651cdb01be2b3fb7258324f0dc8ac5a42bd98fdaa85eae9
+source_sha256: 49c6306aac9f0bb4e96dcc255ccc832a8922e5f197216b6972ee0c0179915149
 ---
 # Cybertrain 模板语言参考
 
@@ -248,7 +248,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 `Cybertrain::Model` 的子类（生成的 `Post`、`Note` 等）按以下顺序解析不带修饰的名称（`Interpreter#model_method`）：
 
-1. 六个内置方法，始终可用：`id`、`persisted?`、`new_record?`、`destroyed?`、`to_param`（`id.to_s`）、`errors`（一个 `Errors`，见[各类型的方法表](#per-type-method-table)）。
+1. 七个内置方法，始终可用：`id`、`persisted?`、`new_record?`、`destroyed?`、`marked_for_destruction?`、`to_param`（`id.to_s`）、`errors`（一个 `Errors`，见[各类型的方法表](#per-type-method-table)）。
 2. `read_attribute(:name)`——生成的列。
 3. `read_association(:name)`——生成的 `has_many`、`has_one` 或 `belongs_to`。
 4. `call_view_method(:name)`——模型生成器在 `app/models/**/*.rb` 中找到的手写的、无参数的 `def`（永远不带参数）。

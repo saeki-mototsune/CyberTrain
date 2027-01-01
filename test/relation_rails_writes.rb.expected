@@ -24,9 +24,10 @@ ok   a Date goes into a datetime column as its midnight, a Time into a date one 
 ok   a date and a datetime writer cast at once, and the same value again is no change
 ok   find_each and find_in_batches walk by id, either way, between start and finish
 ok   in_batches yields relations, and writes without a block
+ok   in_batches counts a row once for each row that a join finds, as Rails
 ok   a batch holds the rows it read and no other that comes to match
 ok   in_batches.each_record goes by id, down with order: :desc
 ok   in_batches.each_with_index and map
 ok   a walk in batches says once that it leaves the order out
 ok   sanitize_sql_like, sanitize_sql_array and sanitize_sql
-31 tests, 374 assertions, 0 failures
+32 tests, 376 assertions, 0 failures

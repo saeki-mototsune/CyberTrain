@@ -956,6 +956,11 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
     `upsert` store the values as `save` does; they stored them as given. Rows
     that they wrote before may hold a value which `where` no longer finds:
     write them again with `User.normalize_value_for`.
+20. **A rolled back update.** After a rollback every change that the transaction
+    saved is pending again, in a model without callbacks too, and the next
+    `save` writes it, as in Rails. The record took the changes for saved, so
+    they were lost without an error. Where the record is to keep what the row
+    holds, call `reload`.
 
 ### From 0.6.1: relations and calculations
 
@@ -1031,6 +1036,14 @@ work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
   `uniq(&:object_id)` or `{}.compare_by_identity`.
 - **`select` and `reject` on a Hash in a template keep its keys**; they made each a
   String. A lookup, `counts[article.id]`, finds the key as it is and then by its text.
+- **`select(:state).distinct` gives one record for each state**, as in Rails, and
+  `size` counts them. Every row was a record, since each came with its id. The
+  records have no id now: write `select(:id, :state)` for the former ones.
+- **`in_batches` and `in_batches.each` count a row once for each row that a join
+  finds**, as in Rails, so the batches of a joined relation are split elsewhere.
+  Add `distinct` for the former ones.
+- **`average` of a column of texts or dates raises**, as `sum` did. It answered 0.0,
+  or the average of the years.
 
 ### From 0.6.1: associations
 

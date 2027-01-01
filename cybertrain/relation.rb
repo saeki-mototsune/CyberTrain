@@ -1681,16 +1681,23 @@ module Cybertrain
       out = Array.new(0) { "" }
       return out if @select_columns.empty?
 
+      out << "id" if idless__sql?
       all.each { |c| out << c unless @select_columns.include?(c) }
       out
     end
 
     # What the record readers SELECT: `*`, or the select list quoted.
-    def record_columns_sql
+    def record_columns_sql(with_id = false)
       return "#{OWN}*" if @select_columns.empty?
 
-      @select_columns.map { |c| OWN + Relation.quote_ident(c) }.join(", ")
+      names = !with_id && idless__sql? ? @select_names : @select_columns
+      names.map { |c| OWN + Relation.quote_ident(c) }.join(", ")
     end
+
+    # Whether the records come without their id: under distinct it would make
+    # every row another one, so select's columns stand alone, as in Rails.
+    # @api private
+    def idless__sql? = @distinct && !@rows_joined && !@select_names.empty? && !@select_names.include?("id")
 
     # Loads the association `name` of `records` in one query per chunk of
     # ids and stores it in each record's cache. The generated subclass
@@ -1794,6 +1801,10 @@ module Cybertrain
       found = Relation.select_rows(sql, @binds, statement_name__sql("Count"))
       Cast.int(found[0]["n"])
     end
+
+    # How many records to_a has.
+    # @api private
+    def selected_rows__sql = count_rows__sql(idless__sql? ? @select_names : NO_TEXTS)
 
     # count of a column, with `once` of its different values.
     def count_cells__sql(column, once)

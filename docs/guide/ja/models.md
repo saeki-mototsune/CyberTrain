@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: fc3d53dac853a03953f8b987d6b9e5e8cdd686d1ae71bf1e0aa1b47df73128c0
+source_sha256: b2e75fedef4c3085bbed25153ffd61bf4e48461b0a8a5df2020ea32c84a2d20b
 ---
 # モデルとデータベース
 
@@ -499,10 +499,10 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 - `a.merge(b)` は、b が条件を持つカラムについて a の条件を置き換え、b の limit と offset を採り、b の並び順、`select`、結合、`includes` を足します。b は結合したテーブルのモデルのリレーションでもかまいません（[テーブルの結合](#joining-tables)）。`merge` はクエリの各部分の Hash も取ります：`merge(where: { state: "draft" })`。`merge(state: "draft")` は Rails と同じく例外になります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
 - `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`exists?`、`pluck`、集計は変わりません。`select` がカラムを一つだけ挙げているとき、`count` はそのカラムを数えるので、Rails と同じく NULL の行は入りません。すべての行は `count(:all)` で数えます。2 回目の `select` は一覧に足されます。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにし、date と datetime のカラムは素の writer でも同じです。ほかの型では、外したカラムの素の writer（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
-- `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`to_a` と `size` は変わりません。どのレコードにもそれぞれの id があるからです。`count` も変わりませんが、一つのカラムの `select` のあとだけは別で、`Article.select(:state).distinct.count` は state の種類の数です。複数のカラムの `select` のあとの `distinct.count` は例外になるので、`count(:all)` と書いてください。`average` は例外になります。Rails がそこで `distinct` を見ないからです：外すか、`average_sql("DISTINCT views")` と書いてください。
+- `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`select` のあとでは、Rails と同じく、そのカラムの異なる行がレコードになります。`Article.select(:state).distinct` は state ごとに一つのレコードを持ち、`size` はそれを数えます。このレコードには id がありません（`record.id` は 0、`attributes` と `to_json` では nil）。必要なら `select(:id, :state)` と書いてください。`Article.select(:state).distinct.count` は、state のない行を数えません。複数のカラムの `select` のあとの `distinct.count` は例外になるので、`count(:all)` と書いてください。`average` は例外になります。Rails がそこで `distinct` を見ないからです：外すか、`average_sql("DISTINCT views")` と書いてください。
 - `update_all(hash)` は `save` が保存するのと同じく変換と丸めを行い（ただし数値、真偽値、日付、json のカラムでは `""` は NULL になります。`save` なら 0 / false / `{}` を保存します）、`updated_at` には触れず、コールバックも実行しません。`destroy_all` は各レコードを、コールバックと `dependent:` も含めて destroy します。
 - `update_all` は、行から計算する値のために SQL の `SET` リストも受け取ります：`User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`、値のない String、または `update_all(views: Arel.sql("views + 1"))` です。どの式も元の行を読みます。`update_all_sql(sql, binds = [])` は以前からの名前です。
-- `find_each`、`find_in_batches`、`in_batches` は id の順に進み（大きい順には `order: :desc`、一部だけなら `start:` と `finish:`）、リレーションの limit と offset を守ります。リレーションの並び順は使わず、ログに警告を出します。`in_batches` はリレーションを渡し、ブロックがなければ一括ごとに書き込みます：`Article.where(state: "old").in_batches(of: 500).delete_all`。
+- `find_each`、`find_in_batches`、`in_batches` は id の順に進み（大きい順には `order: :desc`、一部だけなら `start:` と `finish:`）、リレーションの limit と offset を守ります。リレーションの並び順は使わず、ログに警告を出します。結合で二度見つかる行は、Rails と同じく `of:` でも二つと数えます。`in_batches` はリレーションを渡し、ブロックがなければ一括ごとに書き込みます：`Article.where(state: "old").in_batches(of: 500).delete_all`。
 - リレーションに対する `find_or_create_by`、`find_or_initialize_by`、`first_or_create`、`create` が作るレコードには、リレーションの等値条件が最初から入ります：`Article.where(state: "draft").find_or_create_by(title: "Hi")` は下書きを保存します。SQL のテキストで書いた条件は入りません。
 - `find_or_create_by` は先に探します。その間に別のプロセスが行を挿入し、ユニークインデックスがこちらの挿入を拒んだときは、その行を返します。`create_or_find_by` は先に挿入し、拒まれてから探します。そのカラムにユニークインデックスがなければ、どちらも行を重複させることがあります。
 - どちらも、`find_or_initialize_by` と同じく属性の Hash を取ります。SQL テキストを渡すと `ArgumentError` になります。
@@ -651,9 +651,9 @@ Order.sum(Arel.sql("price * quantity"))
 ```
 
 - `sum`、`minimum`、`maximum` の返す型はカラムの型で決まります：Integer、Float、[正確な decimal](#exact-decimals) なら BigDecimal、あとの二つでは Time、Date、String もあります。enum の `minimum` と `maximum` は保存された値です。
-- `sum` が取るのは数値のカラムです。真偽値のカラムの行は `where(featured: true).count` で数えてください。
+- `sum` と `average` が取るのは数値のカラムです。真偽値のカラムの行は `where(featured: true).count` で数えてください。
 - limit か offset のあるリレーションの `sum`、`minimum`、`maximum` は例外になります（[例外になる書き方](#forms-that-raise)）。`average` はその範囲の行の平均です。Rails ではすべての行の平均になります。
-- `average` が取るのはカラムの名前です。SQL は `average_sql("price * quantity")` に書きます。`group` のあとでは、ほかの集計と同じく `Arel.sql(...)` も取ります。
+- `average` が取るのはカラムの名前です（真偽値のカラムでは true の割合になります）。SQL は `average_sql("price * quantity")` に書きます。`group` のあとでは、ほかの集計と同じく `Arel.sql(...)` も取ります。
 - `has_many` か `has_one` を `includes` したあとの `sum` と `average` は、`pluck` と同じく例外になります：Rails はそこで関連を結合し、レコードを子の数だけ数えます。計算を変えない `preload` を使ってください。`includes` のあとの `count(:state)` は、Rails と同じく異なる値の数です。
 
 ### グループ：`group` と `having`
@@ -1131,7 +1131,6 @@ Rails との違い：
 
 - その場で変えた String（`post.title << "!"`）は変更になりません。スナップショットが同じ String なので、`save` もそれを書きません。新しい String を代入してください（`post.title = post.title + "!"`）。json カラムの Hash をその場で変えたもの（`post.meta["k"] = 2`）は、Rails と同じく変更になります。
 - `title_changed?(from:, to:)` と `attribute_will_change!` はありません。
-- コールバックのないモデルでは、ロールバックされた更新（`transaction` の中での例外）は、保存済みの変更へ移した変更をそのまま残します。
 - id も追跡し、新しいレコードの id は 0 です。作成の保存済みの変更は `[0, 5]` になります（Rails では `[nil, 5]`）。`update_columns` は、書いたカラムの保存済みの変更も忘れます。
 - これらのメソッドと同じ名前のカラムや関連付けは自分のリーダーを保ち、そのメソッドは生成されません。
 
@@ -1479,8 +1478,8 @@ Rails との違い:
 - `after_commit` で投げた例外は `COMMIT` の後で `save`（または `transaction` の呼び出し）から上がり、それより後のレコードのコールバックは走りません。
 - バリデーションで失敗した `save` は `after_rollback` を走らせません（何も書いていないため）。
 - コールバックが走るのは `transaction` で開いたトランザクションだけです。`c.begin!` と `c.commit!` の間の save では走りません。
-- ROLLBACK の後、トランザクション中に2回以上保存したレコードで保存待ちに戻るのは、最後の save の変更だけです。
-- コールバックのないモデルでも、ロールバックで、作成したレコードは新しいレコードに、destroy したレコードは保存済みのレコードに戻ります。更新したレコードは、ブロックが残した状態のままです。
+- ROLLBACK の後、`lock_version` のあるレコードはもう一度 save できます。Rails では、その save が `StaleObjectError` になります。
+- `requires_new: true` でも同じで、その中で保存した変更は保存待ちに戻ります。Rails は、その前にも書いていたレコードなら、保存済みとみなします。
 - トランザクションそのものへのコールバック（`ActiveRecord.after_all_transactions_commit`）はありません。
 
 ## カラム名
