@@ -1,5 +1,5 @@
 ---
-source_sha256: efaf5c570d84520243a10d98e946a47f304838328dac8826520ad603bb0f2885
+source_sha256: 1e96726ef37ce6e835841dd9f0060384bbaec9773072618e0d5bc32d0411a4f6
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -85,6 +85,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `request-format-symbol` | 警告 | オブジェクトである `request.format` を、ローカル変数を通して、または String の中で、Symbol や名前として使うもの：`"export.#{request.format}"` |
 | `errors-each-pair` | エラー | 属性とメッセージを受け取る `errors.each` のブロック。渡されるのは一つのエラー。ほかのオブジェクトかもしれないときは警告 |
 | `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
+| `truncate-bytes-omission` | 警告 | `omission:` のない `truncate_bytes(20)`：切られたテキストの末尾に "…" が付くようになった |
 | `redirect-other-host` | 警告 | 別のホストの URL を渡し、`allow_other_host: true` のない `redirect_to`。`redirect_to "articles"` のように、パスでも URL でもないテキストはエラー |
 | `json-empty-only` | 警告 | すべてのカラムを書き出す `as_json(only: [])` と `to_json(only: [])` |
 | `answer-is-true` | 警告 | `return unless require_admin`、`return if !require_admin`、`require_admin or return` のうち、アプリケーションのそのメソッドが、true を返す `redirect_to`、`render`、`head` で終わるもの。アクションは先へ進む |

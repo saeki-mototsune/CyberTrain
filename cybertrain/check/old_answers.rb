@@ -116,6 +116,7 @@ module Cybertrain
           end
 
           def run
+            cuts
             sources = @app.ruby_files.grep(%r{\Aapp/}).map { |file| @app.ruby(file) }.reject(&:refused?)
             stores = Stores.new(records).read(sources)
             sources.each do |source|
@@ -127,6 +128,16 @@ module Cybertrain
 
           private
 
+          def cuts
+            sources = @app.ruby_files.grep(%r{\A(?:app|lib)/}).map { |file| @app.ruby(file) }.reject(&:refused?)
+            # The application's own String#truncate_bytes, or another class's.
+            return if sources.any? { |source| source.text.include?("def truncate_bytes") }
+
+            sources.each do |source|
+              source.tree.accept(Cuts.new(@findings, source)) if source.text.include?("truncate_bytes")
+            end
+          end
+
           # The classes of the tables; none where gen refuses the schema.
           def records
             schema = @app.schema
@@ -135,6 +146,24 @@ module Cybertrain
             Gen::ModelNaming.modelled_tables(schema).map { |table| Gen::ModelNaming.model_class_name(table.name) }
           rescue App::Unavailable
             []
+          end
+        end
+
+        # The `truncate_bytes` of one file that name no omission.
+        class Cuts < Prism::Visitor
+          def initialize(findings, source)
+            super()
+            @findings = findings
+            @source = source
+          end
+
+          def visit_call_node(node)
+            if node.name == :truncate_bytes && node.receiver && node.arguments&.arguments&.size == 1 && node.block.nil?
+              @findings.add(OMISSION, @source.span(node.message_loc),
+                            "a text that is cut ends with \"…\" now, 3 of the bytes, as in Rails",
+                            fixes: [Fix.hint("write omission: \"…\", or omission: \"\" for a cut without a mark")])
+            end
+            super
           end
         end
 

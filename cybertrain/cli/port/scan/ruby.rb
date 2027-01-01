@@ -17,19 +17,13 @@ module Cybertrain
         # Methods that Active Support adds to Ruby's own classes and that
         # neither Ruby nor the framework (cybertrain/core_ext) has.
         EXTENSIONS = %w[
-          squish squish! truncate truncate_words inquiry humanize titleize titlecase pluralize singularize
-          underscore camelize camelcase dasherize demodulize deconstantize parameterize classify
-          tableize ordinalize ordinal strip_heredoc starts_with? ends_with? to_sentence to_fs to_formatted_s
-          deep_dup deep_merge deep_merge! deep_transform_values deep_transform_keys deep_symbolize_keys
-          deep_symbolize_keys! deep_stringify_keys deep_stringify_keys! symbolize_keys symbolize_keys!
-          stringify_keys stringify_keys! with_indifferent_access reverse_merge reverse_merge! with_defaults
-          assert_valid_keys extract_options! in_groups kilobyte kilobytes megabyte
-          megabytes gigabyte gigabytes terabyte terabytes before? after? past? future? today? tomorrow?
-          yesterday? all_day all_week all_month all_quarter all_year beginning_of_hour end_of_hour
-          beginning_of_minute end_of_minute beginning_of_quarter end_of_quarter at_beginning_of_day
-          at_beginning_of_week at_beginning_of_month at_end_of_day at_end_of_month midnight next_occurring
-          prev_occurring next_week prev_week last_week last_month to_query instance_values
-          duplicable? in_milliseconds multiple_of? seconds_since_midnight
+          symbolize_keys! stringify_keys! deep_symbolize_keys! deep_stringify_keys!
+          with_indifferent_access extract_options! before? after? past? future? today? tomorrow? yesterday?
+          all_day all_week all_month all_quarter all_year beginning_of_hour end_of_hour beginning_of_minute
+          end_of_minute beginning_of_quarter end_of_quarter at_beginning_of_day at_beginning_of_week
+          at_beginning_of_month at_end_of_day at_end_of_month midnight next_occurring prev_occurring next_week
+          prev_week last_week last_month instance_values duplicable? in_milliseconds multiple_of?
+          seconds_since_midnight
         ].to_h { |name| [name, "ruby.core_extension"] }.freeze
 
         METHODS = {
@@ -166,7 +160,6 @@ module Cybertrain
           case name
           when "it" then "ruby.block_it" if node.variable_call?
           when "try", "try!" then "ruby.try" unless own_methods.include?(name) || table_try?(node)
-          when "truncate_bytes" then "ruby.truncate_bytes" if default_omission?(node)
           when "define_method" then "ruby.metaprogramming" if in_method
           when "method" then "ruby.method_object" if node.receiver.nil? && Ast.positional(node).any?
           when "spawn" then "ruby.process" if [nil, "Process"].include?(Ast.receiver(node)) && node.arguments
@@ -187,13 +180,6 @@ module Cybertrain
 
           node.block.nil? && name.is_a?(Prism::SymbolNode) &&
             rest.none? { |argument| argument.is_a?(Prism::SplatNode) || argument.is_a?(Prism::KeywordHashNode) }
-        end
-
-        # Rails appends "…" where the call names no omission; the framework
-        # appends nothing.
-        def default_omission?(node)
-          node.receiver && !own_methods.include?("truncate_bytes") &&
-            (Ast.keywords(node).keys & %w[omission **]).empty?
         end
 
         def zoned(node, name)

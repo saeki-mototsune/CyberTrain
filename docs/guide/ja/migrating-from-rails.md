@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: e3255a8f552184bb10921306d166c173f28333db8b980971eb8aee65bcdf1bbc
+source_sha256: d6f05c131168a240937e98a2698c79a5d5b36b23f3694100e2b998a6bf0ba235
 ---
 # Rails からの移行
 
@@ -278,7 +278,12 @@ moderator = Current.user.try(:moderator?)
 - 配列、ハッシュ、範囲、そのほかの Enumerable：`many?`、`exclude?`、`index_by`、`index_with`、`compact_blank`、`without`、`excluding`、`including`、`sole`、`in_groups_of`、`second` から `fifth` まで、`second_to_last`、`third_to_last`。`compact_blank!` は配列とハッシュにあり、文字列にも `exclude?` があります。
 - `try(:name)` はメソッドを名前で呼びますが、コンパイルしたプログラムは任意の名前では呼べません。gen が `app/`、`lib/`、`config/`、`db/`、`test/` の呼び出しを読み、その対応表を `gen/try.rb` に書きます。そのため `try(field)` は、どこかの `try(:name)` に書かれている名前なら動き、ほかの名前では `ArgumentError` になります。スプラット、キーワード、名前に添えたブロックのある `try` は、gen がその行を示します。ブロックだけの `try { |user| user.name }` は使えます。
 - まだ保存していないレコードの `id` は nil ではなく 0 で、0 は空ではありません。`article.id.present?` は常に true になるので、`article.persisted?` で確かめてください。`null: false` の整数のカラムはすべて同じで、`cybertrain check` が警告します（`integer-never-blank`）。
-- `squish`、`titleize`、`megabytes` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
+- 文字列：`squish`、`truncate`、`truncate_words`、`truncate_bytes`、`humanize`、`titleize`、`parameterize`、`pluralize`、`singularize`、`camelize`、`underscore`、`dasherize`、`demodulize`、`tableize`、`classify`、`inquiry`、`starts_with?`、`ends_with?`、`strip_heredoc`、`upcase_first`、`downcase_first`。活用は Rails の既定の英語の規則です。アプリケーションが `inflect.irregular` で加えた単語は反映されません。
+- 数：`kilobytes` から `petabytes` まで、`ordinalize`、`to_fs`（`:delimited`、`:rounded`、`:currency`、`:percentage`、`:human`、`:human_size`。数値ヘルパーのオプションは渡せません）。
+- ハッシュ：`symbolize_keys`、`stringify_keys`、`deep_symbolize_keys`、`deep_stringify_keys`、`deep_transform_keys`、`deep_transform_values`、`deep_merge`、`reverse_merge`、`with_defaults`、`assert_valid_keys`、`to_query`。配列には、ロケールの言葉でつなぐ `to_sentence` と `in_groups`、すべての値には `deep_dup` があります。
+- `symbolize_keys!`、`stringify_keys!` と、それぞれの deep 版はありません。コンパイルしたハッシュは、キーのクラスを変えられないためです。`options = options.symbolize_keys` と書きます。
+- Time と Date：`to_fs(:short)` などの書式。レコードの UTC の Time は `Time.zone` の時刻で、`:db` は UTC で書きます。書式は `Time::DATE_FORMATS[:clock] = "%H:%M"` で加えられます。ラムダは使えません。
+- `with_indifferent_access`、`past?`、`all_day` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
 
 ## コードの移植
 

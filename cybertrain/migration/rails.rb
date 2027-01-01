@@ -4,7 +4,7 @@
 require "cybertrain/migration"
 require "cybertrain/migration/rails_extras"
 require "cybertrain/migration/rails_recorder"
-require "cybertrain/squish"
+require "cybertrain/core_ext/string"
 
 module ActiveRecord
   # Here rather than in the class, where they would hide an application's

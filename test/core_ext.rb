@@ -109,6 +109,65 @@ test "try without gen's table" do
   assert error.start_with?("try(:name): no call in app/, lib/, config/, db/ or test/ has this written out")
 end
 
+test "strings" do
+  assert_equal "a b c", " a\n b\u3000 c ".squish
+  text = +" a  b "
+  assert_equal "a b", text.squish!
+  assert_equal "a b", text
+  assert_equal ["Hello...", "Hello", "Hello...", "料金…"], ["Hello world".truncate(8), "Hello".truncate(5),
+                                                          "Hello world".truncate(10, separator: " "), "料金表です".truncate(3, omission: "…")]
+  assert_equal ["posts", "post", "post", "people"], ["post".pluralize, "post".pluralize(1), "posts".singularize, "person".pluralize(2)]
+  assert_equal ["BlogPost", "blogPost", "blog_post", "blog_posts", "BlogPost"],
+               ["blog_post".camelize, "blog_post".camelize(:lower), "BlogPost".underscore, "BlogPost".tableize, "blog_posts".classify]
+  assert_equal ["Author", "Published at", "The Last Stand", "Post"],
+               ["author_id".humanize, "published_at".humanize, "the last_stand".titleize, "Admin::Post".demodulize]
+  assert_equal ["creme-brulee", "a_b", ""], ["Crème Brûlée!".parameterize, "a b".parameterize(separator: "_"), "日本".parameterize]
+  # A letter and its combining mark are one.
+  assert_equal "creme", "cre\u0300me".parameterize
+  assert_equal %w[1st 2nd 3rd 4th 11th 22nd], [1, 2, 3, 4, 11, 22].map { |n| n.ordinalize }
+  assert "cat".starts_with?("c") && "cat".ends_with?("x", "t")
+end
+
+test "to_sentence in the locale's words" do
+  assert_equal ["", "a", "a and b", "a, b, and c"], [[], ["a"], %w[a b], %w[a b c]].map { |list| list.to_sentence }
+  assert_equal "a or b", %w[a b].to_sentence(two_words_connector: " or ")
+  I18n.available_locales = [:en, :ja]
+  I18n.with_locale(:ja) { puts [%w[a b].to_sentence, %w[a b c].to_sentence].inspect }
+end
+
+test "numbers of bytes" do
+  assert_equal [1024, 5_242_880, 1_073_741_824, 1536.0], [1.kilobyte, 5.megabytes, 1.gigabyte, 1.5.kilobytes]
+end
+
+test "the keys of a Hash" do
+  assert_equal [:a, :b], { "a" => 1, "b" => 2 }.symbolize_keys.keys
+  assert_equal %w[a b], { a: 1, b: 2 }.stringify_keys.keys
+  deep = { "a" => [{ "b" => 1 }] }.deep_symbolize_keys
+  assert_equal 1, deep[:a][0][:b]
+  assert_equal [1, 3], { a: 1 }.reverse_merge({ a: 2, b: 3 }).values
+  merged = { a: { b: 1, c: 2 } }.deep_merge({ a: { c: 3 } })
+  assert_equal [1, 3], merged[:a].values
+  assert_raises(ArgumentError) { { a: 1 }.assert_valid_keys(:b) }
+end
+
+test "to_query" do
+  assert_equal "ids%5B%5D=1&ids%5B%5D=2&q=a+b", { q: "a b", ids: [1, 2] }.to_query
+  assert_equal "user%5Bname%5D=x", { name: "x" }.to_query("user")
+end
+
+test "to_fs, in Time.zone for a UTC Time" do
+  at = Time.utc(2026, 11, 4, 20, 30, 5)
+  assert_equal ["04 Nov 20:30", "2026-11-04 20:30:05", "November 4th, 2026 20:30"], [at.to_fs(:short), at.to_fs(:db), at.to_fs(:long_ordinal)]
+  Cybertrain::Clock.zone = Time.find_zone!("Asia/Tokyo")
+  assert_equal ["05 Nov 05:30", "2026-11-04 20:30:05", "November 5th, 2026 05:30", "2026-11-05T05:30:05+09:00"],
+               [at.to_fs(:short), at.to_fs(:db), at.to_fs(:long_ordinal), at.to_fs(:iso8601)]
+  Cybertrain::Clock.zone = Time.find_zone!("UTC")
+  Time::DATE_FORMATS[:clock] = "%H.%M"
+  assert_equal "20.30", at.to_fs(:clock)
+  assert_equal "November 04, 2026", Date.new(2026, 11, 4).to_fs(:long)
+  assert_equal ["1,234,567", "5"], [1_234_567.to_fs(:delimited), 5.to_fs]
+end
+
 test "an Array's objects keep their class" do
   assert CoreExtRegistry.held?
 end

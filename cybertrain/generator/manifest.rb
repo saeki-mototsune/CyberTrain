@@ -216,8 +216,16 @@ module Cybertrain
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
         RailsErrors.framework_specs(root).each { |spec| out << spec }
+        out << "cybertrain/core_ext/inquiry" if calls_inquiry?(root)
         Extensions.requires(root).each { |spec| out << spec }
         out
+      end
+
+      # Whether the application calls `role.inquiry`, whose file slows the
+      # compiler down for every program that has it (D286).
+      def self.calls_inquiry?(root)
+        paths = Dir.glob("#{root}/{app,lib,config,test}/**/*.rb")
+        paths.any? { |path| File.file?(path) && File.read(path).match?(/(?:\.|&:)inquiry\b/) }
       end
 
       def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?
