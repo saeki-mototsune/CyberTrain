@@ -61,9 +61,17 @@ module Cybertrain
         component = @sites.component_of(key)
         return true if @sites.uses(key).given.include?(name) || context&.names&.include?(name) ||
                        @sites.template(key).strict_locals.to_a.include?(name)
-        return name == "content" || component.ivars.include?(name) if component
+        return name == "content" if component
 
         context&.names_read ? false : nil
+      end
+
+      # Whether the template may have an instance variable of the name (given
+      # without the `@`).
+      def variable?(key, name)
+        known = @sites.uses(key).given.include?("@#{name}") || @sites.context(key)&.names&.include?("@#{name}") ||
+                @sites.component_of(key)&.ivars&.include?(name)
+        known == true
       end
 
       # What the name of a TemplateUses::Use may mean where the template is

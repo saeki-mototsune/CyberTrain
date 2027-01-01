@@ -7,4 +7,5 @@ ok   a disable comment above it
 ok   a template nothing renders: a warning
 ok   silent: names and components as they may be written
 ok   silent, and counted: a computed name, and a builder of the application's own
-9 tests, 34 assertions, 0 failures
+ok   gen's list of the names a component's method cannot have is what helper_call answers itself
+10 tests, 35 assertions, 0 failures

@@ -8,7 +8,8 @@ module Cybertrain
       class Pages
         T = Cybertrain::Template
 
-        # A template being rendered. names: its locals and instance variables;
+        # A template being rendered. names: its locals, and its instance
+        # variables with their `@`;
         # dir: where a partial's bare name is looked up; owner: the controller's
         # class or the component's, whose methods it may call; ivars: those of
         # that object, for its methods.
@@ -74,7 +75,10 @@ module Cybertrain
 
         def controller(frame) = frame&.owner && @classes.owners[@loads.code.object&.name || frame.owner.name]
 
-        def names_of(ivars) = ivars.to_h { |name, value| [name.to_s.delete_prefix("@"), value] }
+        def names_of(ivars) = ivars.to_h { |name, value| ["@#{name.to_s.delete_prefix("@")}", value] }
+
+        # What a partial has of the template that renders it.
+        def instance_names = @scope.names.select { |name, _| name.start_with?("@") }
 
         def show(key, names, dir, owner, ivars, component: false)
           source = @sites.template(key)
@@ -123,9 +127,9 @@ module Cybertrain
           case node
           when T::OutputNode, T::StatementNode then read(node.expr)
           when T::NotNode then @loads.there(read(node.expr))
-          when T::AssignNode then @scope.names[node.var_name.delete_prefix("@")] = read(node.expr)
+          when T::AssignNode then @scope.names[node.var_name] = read(node.expr)
           when T::LocalDefault then @scope.names[node.var_name] ||= read(node.expr)
-          when T::IVar then @loads.touch(@scope.names[node.name])
+          when T::IVar then @loads.touch(@scope.names["@#{node.name}"])
           when T::LVar then bare(node, [], {})
           when T::NilLit then NONE
           when T::IntLit then Number.new(node.int_value)
@@ -284,7 +288,7 @@ module Cybertrain
         # A single target has the item, and none of several is known.
         def assign(targets, item)
           names = TemplateUses.targets(targets)
-          names.each { |name| @scope.names[name.delete_prefix("@")] = names.size == 1 ? item : nil }
+          names.each { |name| @scope.names[name] = names.size == 1 ? item : nil }
           nil
         end
 
@@ -447,7 +451,7 @@ module Cybertrain
           return records(site) if site.name.nil?
 
           locals = site.locals.transform_values { |value| read(value) }
-          names = @scope.names.merge(locals)
+          names = instance_names.merge(locals)
           list = site.as && TemplateUses.keyword(node, "collection")
           return show_partial(site.name, @scope.dir, names, @scope.owner, @scope.ivars) if list.nil?
 
@@ -476,7 +480,7 @@ module Cybertrain
         def record(item)
           name = Inflector.underscore(item.model)
           local = File.basename(name)
-          show_partial("#{Inflector.pluralize(name)}/#{local}", @scope.dir, @scope.names.merge(local => item),
+          show_partial("#{Inflector.pluralize(name)}/#{local}", @scope.dir, instance_names.merge(local => item),
                        @scope.owner, @scope.ivars)
         end
 

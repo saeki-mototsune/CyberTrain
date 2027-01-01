@@ -108,10 +108,19 @@ module Cybertrain
             known, who = given
             return @findings.leave_unjudged(read.size) if known.nil?
 
-            read.each { |name, nodes| unassigned(name, nodes, known, who) unless known.include?(name) }
+            read.each do |name, nodes|
+              unassigned(name, nodes, known, who) unless known.include?(name) || in_template?(name)
+            end
           end
 
           private
+
+          # Whether some template assigns it, which the layout, its partials
+          # and the page around them then have.
+          def in_template?(name)
+            sites = @app.render_sites
+            sites.keys.any? { |key| sites.uses(key)&.given&.include?("@#{name}") }
+          end
 
           def walk(value, read)
             return value.each { |item| walk(item, read) } if value.is_a?(Array)

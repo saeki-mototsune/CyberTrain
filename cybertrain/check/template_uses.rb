@@ -39,12 +39,22 @@ module Cybertrain
       attr_reader :given
       # Every Call, those with a receiver too.
       attr_reader :calls
+      # The instance variables it reads, without their `@`.
+      # @return [Set<String>]
+      attr_reader :variables
+      # The names it asks for before it uses them: `defined?(title)`,
+      # `local_assigns[:title]`, `local_assigns.key?(:title)`.
+      # @return [Set<String>]
+      attr_reader :asked
 
       # @param nodes [Array<T::Node>] a TemplateSource's, valid
       def initialize(nodes)
+        @nodes = nodes
         @names = []
         @given = Set.new
         @calls = []
+        @variables = Set.new
+        @asked = Set.new
         @blocks = Set.new.compare_by_identity
         walk(nodes)
       end
@@ -69,7 +79,46 @@ module Cybertrain
         at && call.kwarg_values[at]
       end
 
+      # The locals the template has given itself where a call stands.
+      # @param call [T::Call] one of calls
+      # @return [Array<String>]
+      def locals_at(call)
+        catch(:found) do
+          search(@nodes, [], call)
+          []
+        end
+      end
+
       private
+
+      # A block's parameters, and what is assigned in it, are its own; what is
+      # assigned anywhere else is there from then on.
+      def search(value, names, call)
+        return value.each { |item| search(item, names, call) } if value.is_a?(Array)
+        return unless value.is_a?(T::Node)
+
+        throw(:found, names) if value.equal?(call)
+        names.concat(TemplateUses.targets(value.target_nodes)) if value.is_a?(T::ForNode)
+        before, own = block_of(value)
+        search(before, names, call)
+        names_inside = own ? names + own : names
+        value.instance_variables.each do |name|
+          child = value.instance_variable_get(name)
+          search(child, names_inside, call) unless before && child.equal?(before)
+        end
+        names << value.var_name if value.is_a?(T::AssignNode) || value.is_a?(T::LocalDefault)
+        names.concat(TemplateUses.targets(value.target_nodes)) if value.is_a?(T::MultiAssign)
+      end
+
+      # What a node with a block evaluates before it, and the block's
+      # parameters.
+      def block_of(node)
+        case node
+        when T::EachNode then [node.iter_expr, node.vars]
+        when T::BlockCallNode then [node.call_expr, node.params]
+        when T::BlockNode, T::LambdaNode then [nil, node.params]
+        end
+      end
 
       def walk(value)
         return value.each { |item| walk(item) } if value.is_a?(Array)
@@ -89,10 +138,23 @@ module Cybertrain
           @given.merge(node.params)
           @blocks << node.call_expr
         when T::LVar then @names << Use.new(node.name, node, false)
+        when T::IVar then @variables << node.name
+        when T::DefinedNode
+          asked = node.defined_expr
+          @asked << asked.name if asked.is_a?(T::LVar) || (asked.is_a?(T::Call) && asked.recv.nil?)
+        when T::IndexNode then asked_of(node.index_target, node.index_expr)
         when T::Call
           @calls << node
+          asked_of(node.recv, node.args.first)
           @names << Use.new(node.name, node, @blocks.include?(node) || !node.call_block.nil?) if node.recv.nil?
         end
+      end
+
+      def asked_of(receiver, key)
+        return unless (receiver.is_a?(T::LVar) || receiver.is_a?(T::Call)) && receiver.name == "local_assigns"
+
+        name = TemplateUses.literal(key)
+        @asked << name if name
       end
     end
   end

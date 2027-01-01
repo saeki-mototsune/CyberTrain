@@ -56,7 +56,7 @@ module Cybertrain
           when T::TrueLit, T::FalseLit, T::NotNode then plain(:bool)
           when T::HashLit then plain(:hash)
           when T::ArrayLit then Types.array(Types.join(node.items.map { |item| type_of(item, key) }))
-          when T::IVar then set_in_template?(node.name) ? UNKNOWN : name(node.name, key)
+          when T::IVar then set_in_template?(node.name) ? UNKNOWN : name("@#{node.name}", key)
           when T::LVar then bare(node, key)
           when T::Ternary then Types.join([type_of(node.then_expr, key), type_of(node.else_expr, key)])
           when T::CaseExpr then Types.join([*node.when_exprs, node.else_expr].map { |each| type_of(each, key) })
@@ -75,7 +75,7 @@ module Cybertrain
           end
         end
 
-        # The Type of a local or an instance variable, without its `@`.
+        # The Type of a local or, with its `@`, of an instance variable.
         def name(name, key)
           return UNKNOWN if @sites.unread
 
@@ -97,6 +97,17 @@ module Cybertrain
           return UNKNOWN if sites.empty? || about.keyword.nil? || sites.any? { |site| site.name.nil? }
 
           Types.join(sites.map { |site| argument(site, about) })
+        end
+
+        # The renders that lead to the template.
+        # @return [Array<RenderSites::Site>]
+        def sites_of(key)
+          @sites_of ||= {}
+          @sites_of[key] ||= if File.basename(key).start_with?("_")
+                               named[:partial].fetch(key, []) + named[:computed].select { |site| any?(site, key) }
+                             else
+                               ours(key, named[:template].fetch(called(key), []) + named[:template].fetch(nil, []))
+                             end
         end
 
         private
@@ -155,9 +166,12 @@ module Cybertrain
 
           owner = @classes.owners[component.class_name]
           return UNKNOWN if owner.nil?
+          return NOTHING unless instance?(name) && component.ivars.include?(name.delete_prefix("@"))
 
-          component.ivars.include?(name) ? @inference.instance_variable("@#{name}", owner) : NOTHING
+          @inference.instance_variable(name, owner)
         end
+
+        def instance?(name) = name.start_with?("@")
 
         # A layout has what every page around which it stands has.
         def layout_name(name, key)
@@ -174,29 +188,22 @@ module Cybertrain
           return plain(:params) if name == "params"
           return plain(:hash) if name == "flash"
 
+          return NOTHING unless instance?(name)
+
           owner = @classes.owners[controller]
           return UNKNOWN if owner.nil?
-          return NOTHING if @inference.writes_of("@#{name}", owner).empty?
+          return NOTHING if @inference.writes_of(name, owner).empty?
 
-          @inference.instance_variable("@#{name}", owner)
+          @inference.instance_variable(name, owner)
         end
 
         def from_mailer(name, key)
+          return NOTHING unless instance?(name)
           return UNKNOWN if @sites.moved_mails?
 
           info = @app.mailers.find { |found| Gen::MailerScan.view_path(found.mailer_name) == File.dirname(key) }
           owner = info && @classes.owners[info.mailer_name]
-          owner ? @inference.instance_variable("@#{name}", owner) : UNKNOWN
-        end
-
-        # The renders that lead to the template.
-        def sites_of(key)
-          @sites_of ||= {}
-          @sites_of[key] ||= if File.basename(key).start_with?("_")
-                               named[:partial].fetch(key, []) + named[:computed].select { |site| any?(site, key) }
-                             else
-                               ours(key, named[:template].fetch(called(key), []) + named[:template].fetch(nil, []))
-                             end
+          owner ? @inference.instance_variable(name, owner) : UNKNOWN
         end
 
         # Of the renders of a page by its name alone, `render :new`, those of its
@@ -243,6 +250,7 @@ module Cybertrain
         def local_of(key) = File.basename(key)[/\A_?([^.]*)/, 1]
 
         def from_site(site, name, key)
+          return from_caller(site, name) if instance?(name)
           return UNKNOWN unless site.locals_read
           return local_of_site(site, site.locals[name]) if site.locals.key?(name)
 
@@ -250,6 +258,14 @@ module Cybertrain
           return integer_or_unknown(site) if own && name == "#{own}_counter"
           return item_of_site(site, key) if own && name == own
           return UNKNOWN if site.ruby? && collection?(site)
+
+          from_caller(site, name)
+        end
+
+        # What every template of a request has: its instance variables, and
+        # `flash` and `params`, whatever the caller's locals of those names.
+        def from_caller(site, name)
+          return NOTHING unless instance?(name) || RenderSites::PAGE_NAMES.include?(name)
           return name(name, site.from) unless site.ruby?
 
           site.way == :template || site.detached ? NOTHING : controllers_of(site, name)

@@ -34,11 +34,18 @@ ok   a name that is no local and no helper, and its edit
 ok   a framework helper misspelled
 ok   a view reads the types an add_flash_types line adds by their names
 ok   methods that exist and are not a helper here
-ok   names with a meaning: locals, blocks, assigns, callers' names, instance variables
+ok   names with a meaning: locals, blocks, assigns, instance variables
 ok   locals that are not literal, at any render: that partial's bare names are left alone
 ok   a controller's template rendered by another object, with locals of its own
 ok   a component nothing renders: its own names, and a warning for another
 ok   a partial only a job, a model or a mailer renders has its locals alone
+ok   a bare name that only an instance variable has: an error, and its edit
+ok   a bare name that the instance variable of some pages alone has: no edit
+ok   a misspelled instance variable without its mark: the edit writes the mark
+ok   a local of the caller's that a partial is not given: an error, and the edits that pass it
+ok   a name a template asks for first is not judged
+ok   a framework helper's name where the instance variable of it is set: a warning
+ok   an instance variable a template assigns is there for the layout
 ok   a component's template: its instance variables, methods, and content
 ok   nothing is judged while something cannot be read, or changes how rendering works
 ok   too many arguments, too few, and keywords
@@ -47,4 +54,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-49 tests, 206 assertions, 0 failures
+56 tests, 247 assertions, 0 failures

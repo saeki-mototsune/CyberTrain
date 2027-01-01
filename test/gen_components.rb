@@ -117,6 +117,16 @@ test "attr_reader with a splat is an error" do
   end
 end
 
+test "a public reader or method with a helper's name is an error: the helper would answer" do
+  { "attr_reader :size, :tag" => "tag", "def excerpt = \"x\"" => "excerpt", "def t(key) = key" => "t" }.each do |line, name|
+    message = scan_error("class CardComponent < Cybertrain::Component\n  #{line}\nend\n", "card_component.rb")
+    assert_equal "app/components/card_component.rb:2: in a template '#{name}' is the framework's helper, never this method; give it another name " \
+                 "(a template can read @#{name} as it is), or make it private", message
+  end
+  info = scan("class CardComponent < Cybertrain::Component\n  def initialize(tag:)\n    @tag = tag\n  end\n\n  private\n\n  attr_reader :tag\nend\n", "card_component.rb")
+  assert_equal "tag", info.view_methods.join(",")
+end
+
 test "a class that is not a component is skipped, and so is ApplicationComponent" do
   assert_nil scan("class Card < Struct\nend\n")
   assert_nil scan("class ApplicationComponent < Cybertrain::Component\nend\n", "application_component.rb")

@@ -62,6 +62,24 @@ module Cybertrain
       # would be overwritten without a word (ViewComponent raises
       # ReservedParameterError for the same name).
       RESERVED_NAME = "content"
+      # The names Template::Helpers#helper_call answers before it asks the
+      # component: a public method or a reader of one never reaches the
+      # template, which would print the framework's answer without a word.
+      # test/cruby/check_components.rb holds the list to helper_call.
+      ANSWERED_FIRST = %w[
+        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
+        truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
+        number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for
+        content_for? csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce javascript_tag
+        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags flash
+        params local_assigns request_path url_for polymorphic_path edit_polymorphic_path
+        new_polymorphic_path polymorphic_url edit_polymorphic_url new_polymorphic_url rails_blob_path
+        rails_blob_url paginate tag content_tag safe_join class_names dom_id turbo_frame_tag time_tag t
+        translate l localize current_page? sanitize strip_tags strip_links simple_format highlight excerpt
+        word_wrap mail_to cycle current_cycle reset_cycle link_to_if link_to_unless link_to_unless_current
+        fields_for
+      ].freeze
       # `attr_reader :title, :tone`, with its visibility before it or not.
       READERS = /\A(?:(?:private|protected|public)[ (]+)?(attr_(?:reader|accessor))\b[ (]*(.*)\z/
       # gen/components.rb writes `def self.with_collection` (a
@@ -112,6 +130,14 @@ module Cybertrain
           j += 1
         end
         nil
+      end
+
+      # Raises for a public method that no template could call.
+      def self.reachable!(file, line_no, name)
+        return nil unless ANSWERED_FIRST.include?(name)
+
+        raise Error, "#{file}:#{line_no}: in a template '#{name}' is the framework's helper, never this method; " \
+                     "give it another name (a template can read @#{name} as it is), or make it private"
       end
 
       # The index after the `end` that closes the class whose body starts at
@@ -225,7 +251,10 @@ module Cybertrain
             end
             listed = text.match(READERS)
             names = reader_names(file, start_line, readers[1].to_s, listed.nil? ? "" : listed[2].to_s)
-            names.each { |n| methods << n unless methods.include?(n) }
+            names.each do |n|
+              reachable!(file, start_line, n) unless in_private || hidden_def
+              methods << n unless methods.include?(n)
+            end
             next
           end
           if SourceText.opens_block?(line)
@@ -256,6 +285,7 @@ module Cybertrain
           elsif !in_private && !hidden_def
             name = ModelScan.view_method_name(line)
             if name != ""
+              reachable!(file, i, name)
               methods << name unless methods.include?(name)
             elsif line.start_with?("def ") && !line.start_with?("def self.")
               text = line
@@ -265,6 +295,7 @@ module Cybertrain
                 i += 1
               end
               d = arg_method(file, start_line, text, class_name)
+              reachable!(file, start_line, d.name) unless d.nil?
               arg_methods << d unless d.nil?
             end
           end

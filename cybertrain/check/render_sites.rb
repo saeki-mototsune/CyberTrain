@@ -9,8 +9,9 @@ module Cybertrain
     # controllers, which directory its partials are looked up in, which names
     # it has.
     #
-    # Names go from a page to its partials and to its layout, more of them
-    # than those see (Template::Helpers#partial_env). Every set here may hold too much,
+    # Instance variables go from a page to its partials and to its layout;
+    # a partial has no local but those it is given (Template::Helpers#partial_env),
+    # a layout those the page was given. Every set here may hold too much,
     # never too little, unless unread or Context#names_read says so: a rule
     # that finds a name in none of them, or a file in no directory of them,
     # knows that it is missing.
@@ -52,8 +53,8 @@ module Cybertrain
       # dirs: the pairs [directory, format] a partial's bare name is looked
       # up in, the format "text" in a mail's text part. controllers: the
       # names of those whose requests render it; detached: whether it is also
-      # rendered without one. names: what it may have as locals, the
-      # instance variables among them; names_read: whether those are all.
+      # rendered without one. names: what it may have as locals, and the
+      # instance variables with their `@`; names_read: whether those are all.
       # certain: some chain of literal names leads to it.
       Context = Struct.new(:dirs, :controllers, :detached, :names, :names_read, :certain)
 
@@ -204,6 +205,20 @@ module Cybertrain
       def self.layout_key(name)
         path = "layouts/#{name.delete_prefix("layouts/")}"
         path.end_with?(".erb") ? path : "#{path}.html.erb"
+      end
+
+      # Whether all that renders the template gives it the instance variable
+      # (its name without the `@`).
+      def variable?(key, name)
+        return true if @uses[key].given.include?("@#{name}")
+
+        component = component_of(key)
+        return component.ivars.include?(name) if component
+
+        found = context(key)
+        return false if found.nil? || found.detached || found.controllers.empty?
+
+        found.controllers.all? { |controller| page_names(controller).first.include?("@#{name}") }
       end
 
       # Whether some mail may be of another action's view.
@@ -618,7 +633,7 @@ module Cybertrain
         @page_names[controller] ||= begin
           info = @app.controllers.find { |found| found.class_name == controller }
           own = info ? Gen::ControllersEmitter.visible_ivars(info, @app.controllers, @app.controller_concerns) : []
-          [own + PAGE_NAMES, !info.nil?]
+          [own.map { |name| "@#{name}" } + PAGE_NAMES, !info.nil?]
         end
       end
 
@@ -627,7 +642,7 @@ module Cybertrain
         return if infos.empty?
 
         named = moved_mails?
-        names = infos.flat_map(&:mailer_ivars).uniq
+        names = infos.flat_map(&:mailer_ivars).uniq.map { |name| "@#{name}" }
         views = infos.to_h do |info|
           [Gen::MailerScan.view_path(info.mailer_name), info.mailer_actions.map(&:action_name)]
         end
@@ -667,10 +682,13 @@ module Cybertrain
         return reach_component(site, context) if site.way == :component
 
         full = context.dup
-        full.names = context.names | @uses[site.from].given
+        full.names = (context.names | @uses[site.from].given).select { |name| everywhere?(name) }.to_set
         added = site.locals.keys + (site.as ? [site.as, "#{site.as}_counter"] : [])
         reach(site, full, locals: added, read: site.locals_read)
       end
+
+      # Whether a partial has its caller's.
+      def everywhere?(name) = name.start_with?("@") || PAGE_NAMES.include?(name)
 
       def reach(site, context, locals:, read:)
         targets = computed_partials(site) if site.name.nil?
@@ -699,7 +717,8 @@ module Cybertrain
         infos = site.name ? [@components[site.name]].compact : @components.values
         infos.filter_map do |info|
           grown = merge(info.template, dirs: [["__components", ""]], controllers: context.controllers,
-                                       detached: context.detached, names: info.ivars + ["content"],
+                                       detached: context.detached,
+                                       names: info.ivars.map { |name| "@#{name}" } + ["content"],
                                        certain: context.certain && !site.name.nil?)
           grown ? info.template : nil
         end
@@ -723,7 +742,8 @@ module Cybertrain
         reached = reached.select { |name| mail_layouts.include?(name[%r{/([^.]*)}, 1]) } if context.detached
         reached.select do |layout|
           merge(layout, dirs: context.dirs, controllers: context.controllers, detached: context.detached,
-                        names: context.names | @uses[key]&.given.to_a, names_read: context.names_read)
+                        names: context.names | @uses[key]&.given.to_a.select { |name| name.start_with?("@") },
+                        names_read: context.names_read)
         end
       end
 

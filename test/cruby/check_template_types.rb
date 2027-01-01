@@ -57,7 +57,7 @@ FILES = {
       def heading = @comment.commenter.to_s
     end
   RUBY
-  "app/components/card_component.html.erb" => "<%= comment.commenter %><%= size + 1 %><%= heading.upcase %>\n",
+  "app/components/card_component.html.erb" => "<%= @comment.commenter %><%= @size + 1 %><%= heading.upcase %>\n",
   "app/views/pages/_row.html.erb" => "<%# locals: (article:, note:) %>\n<%= article.title %><%= note.upcase %>\n"
 }.freeze
 
@@ -139,12 +139,22 @@ test "in a partial, a component and a mail, by what they are given" do
   assert_equal ["#{row}:1 error template-unknown-method: Article has no column, association or method \"titel\"",
                 "#{row}:1 error template-unknown-method: a String has no method \"upcse\" in a template"], app.findings
   card = "app/components/card_component.html.erb"
-  app = page(['<%= render component: "card", comment: @comments.first %>'], card => "<%= comment.boddy %>\n<%= size.upcase %>\n")
+  app = page(['<%= render component: "card", comment: @comments.first %>'], card => "<%= @comment.boddy %>\n<%= @size.upcase %>\n")
   assert_equal ["#{card}:1 error template-unknown-method: Comment has no column, association or method \"boddy\"",
                 "#{card}:2 error template-unknown-method: an Integer has no method \"upcase\" in a template"], app.findings
   mail = "app/views/mail/_password_reset.html.erb"
   app = CheckApp.of("blog", mail => ->(text) { text.gsub("user.email_address", "user.email") })
   assert_equal ["template-unknown-method"], app.report.findings.map(&:rule).uniq
+end
+
+test "a local and an instance variable of one name are two" do
+  row = "app/views/pages/_row.html.erb"
+  render = '<%= render "row", article: @article.title %>'
+  assert_silent [render], row => "<%= article.upcase %> <%= @article.body %>\n"
+  app = page([render], row => "<%= article.body %>\n<%= @article.upcase %>\n")
+  assert_equal ["#{row}:1 error template-unknown-method: a String has no method \"body\" in a template",
+                "#{row}:2 error template-unknown-method: Article has no column, association or method \"upcase\""], app.findings
+  assert_silent ['<% article = "x" %><%= article.upcase %><%= @article.body %>']
 end
 
 test "a disable comment, and a partial nothing renders: a warning" do
