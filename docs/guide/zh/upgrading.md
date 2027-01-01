@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 0a0718827cccf04ddda65729f553c68dbe7f568f918c135d2ab149bf789807ca
+source_sha256: 92ef81a222ef3a3d467c59fe9dfacfb8e4b0a52e97d79fe25ef2d71a48c82199
 ---
 # 升级
 
@@ -575,6 +575,16 @@ scope 与枚举：
 - 迁移按版本的数值排序，与 Rails 相同：`4` 排在 `20240101000000` 之前。以前按文本排序。
 - 在 SQLite 上，同一列的两个键指向同一张表时，`Cybertrain::Migration::Base` 会拒绝 `remove_foreign_key`。请把该操作写在 `ActiveRecord::Migration[8.0]` 中。
 - 名称不以数字开头的 Rails 迁移文件不会运行。gen 会对此给出警告。
+
+### 从 0.6.1：Active Support 的方法
+
+`present?`、`blank?`、`presence`、`in?`、`index_by`、`compact_blank`、`try(:name)` 等方法现在可用于任何值（[Active Support 的方法](migrating-from-rails.md#active-supports-methods)）。
+
+<!-- list: points -->
+- 只含 Unicode 空白（例如全角空格）的文本与 Rails 一样视为空：适用于模板中的 `blank?` 和 `present?`，以及 `params.require`、`params.expect` 和 `compact_blank`。以前它算作文本。
+- `params` 的 `compact_blank` 与 Rails 一样会去掉 JSON 正文中的 `false`。`require` 和 `expect` 仍然接受它。
+- 如果应用在 `lib/` 中给 `Object`、`String` 或 `Hash` 加了同名方法，应答的仍是应用自己的方法，对框架也是如此。除非有意不同，请删除它。
+- 运行 `cybertrain spin run gen` 并提交 `gen/try.rb`：应用一旦调用 `try(:name)`，gen 就会写出这个文件。
 
 ### 从 0.6.1：视图
 

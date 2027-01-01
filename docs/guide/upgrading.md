@@ -1318,6 +1318,24 @@ Migrations:
 - A file with a Rails migration whose name does not begin with a number does not
   run. gen warns of it.
 
+### From 0.6.1: Active Support's methods
+
+`present?`, `blank?`, `presence`, `in?`, `index_by`, `compact_blank`,
+`try(:name)` and others are there on every value
+([Active Support's methods](migrating-from-rails.md#active-supports-methods)).
+
+<!-- list: points -->
+- Text of nothing but Unicode's white space, such as the full-width space, is
+  blank, as in Rails: for `blank?` and `present?` in a template, and for
+  `params.require`, `params.expect` and `compact_blank`. It counted as text.
+- `compact_blank` of `params` drops a `false` of a JSON body, as in Rails.
+  `require` and `expect` still take it.
+- Where the application adds a method of one of these names to `Object`,
+  `String` or `Hash` in `lib/`, its own still answers, also for the
+  framework. Remove it, unless it is meant to differ.
+- Run `cybertrain spin run gen` and commit `gen/try.rb`, which gen writes once the
+  application calls `try(:name)`.
+
 ### From 0.6.1: views
 
 - `render "bits/part"` in a controller names `app/views/bits/part.html.erb`, as

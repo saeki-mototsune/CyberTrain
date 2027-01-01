@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 80a6c2bd0f98efd12d123c637abe5422f7cd340ed00fbda112ea87a7a91a1daa
+source_sha256: 70367a610c6c09b77d685e8835fe1e7f448e8d2a0046c75c3399af6c33184691
 ---
 # Migrer depuis Rails
 
@@ -235,6 +235,7 @@ Les utilisateurs gardent leurs mots de passe. `Cybertrain::Password.verify?` lit
 Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([Sous-systèmes](how-it-works.md#subsystems))&nbsp;:
 
 <!-- list: points -->
+- Les méthodes d’Active Support sur les classes de Ruby&nbsp;: `present?`, `in?`, `index_by`, `try(:name)` et leurs semblables restent ([Les méthodes d’Active Support](#active-supports-methods)).
 - Les classes Active Job deviennent des classes de job dans `app/jobs`, avec `perform_later`, `retry_on` et les tâches récurrentes&nbsp;; la file est une table de la base de l’application ([Travail en arrière-plan](background-and-operations.md#background-work)).
 - Les classes Action Mailer gardent leur forme&nbsp;: `mail(to:, subject:)`, les vues, `deliver_later` ([Classes de mailer](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` devient `Cybertrain::Cache.fetch`, avec des valeurs String ([Le magasin de cache](background-and-operations.md#the-cache-store)).
@@ -259,6 +260,25 @@ Avant la bascule, les tests d’intégration et tests système de l’applicatio
 - Lancez le `migrate` du binaire, et dirigez le proxy frontal vers lui.
 
 Un retour à Rails ensuite ne connecte que les utilisateurs dont l’empreinte est encore en bcrypt&nbsp;: avec `rehash_bcrypt` désactivé, ceux qui n’ont pas défini de nouveau mot de passe dans CyberTrain depuis ([Connecter les utilisateurs](#signing-users-in)).
+
+### Les méthodes d’Active Support
+
+Toute application a celles-ci, avec les réponses de Rails 8.1&nbsp;:
+
+```ruby app/controllers/articles_controller.rb (excerpt)
+name = params[:name].presence || "Anonymous"
+head :forbidden unless Current.user.role.in?(%w[admin editor])
+tags = params[:tags].to_a.compact_blank
+by_slug = Article.recent.to_a.index_by(&:slug)
+moderator = Current.user.try(:moderator?)
+```
+
+<!-- list: points -->
+- Sur toute valeur&nbsp;: `blank?`, `present?`, `presence`, `presence_in`, `in?`, `try` et `try!`. Un texte fait seulement d’espaces est vide, y compris ceux d’Unicode, comme l’espace pleine chasse du japonais.
+- Sur un tableau, un Hash, un intervalle et tout autre Enumerable&nbsp;: `many?`, `exclude?`, `index_by`, `index_with`, `compact_blank`, `without`, `excluding`, `including`, `sole`, `in_groups_of`, de `second` à `fifth`, `second_to_last` et `third_to_last`. `compact_blank!` existe pour un tableau et un Hash, et une String a aussi `exclude?`.
+- `try(:name)` appelle une méthode par son nom, ce qu’un programme compilé ne peut pas faire pour n’importe quel nom. gen lit les appels de `app/`, `lib/`, `config/`, `db/` et `test/` et en écrit une table, `gen/try.rb`. `try(field)` marche donc pour les noms qu’un `try(:name)` écrit en toutes lettres, et lève `ArgumentError` pour un autre. gen indique la ligne d’un `try` avec un splat, un argument nommé, ou un bloc à côté du nom&nbsp;; un bloc seul, `try { |user| user.name }`, est accepté.
+- Un enregistrement pas encore sauvegardé a l’`id` 0, pas nil, et 0 n’est pas vide&nbsp;: `article.id.present?` est toujours vrai. Demandez `article.persisted?`. Il en va de même pour toute colonne entière avec `null: false`&nbsp;; `cybertrain check` en avertit (`integer-never-blank`).
+- `squish`, `titleize`, `megabytes` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
 
 ## Porter le code
 

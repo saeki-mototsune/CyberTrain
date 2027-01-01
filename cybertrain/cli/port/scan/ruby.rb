@@ -15,16 +15,15 @@ module Cybertrain
         FILES = ["app/**/*.rb", "lib/**/*.rb"].freeze
 
         # Methods that Active Support adds to Ruby's own classes and that
-        # neither Ruby nor the framework has.
+        # neither Ruby nor the framework (cybertrain/core_ext) has.
         EXTENSIONS = %w[
-          present? blank? presence presence_in compact_blank compact_blank! in? exclude? index_by index_with many?
           squish squish! truncate truncate_words inquiry humanize titleize titlecase pluralize singularize
           underscore camelize camelcase dasherize demodulize deconstantize parameterize classify
           tableize ordinalize ordinal strip_heredoc starts_with? ends_with? to_sentence to_fs to_formatted_s
           deep_dup deep_merge deep_merge! deep_transform_values deep_transform_keys deep_symbolize_keys
           deep_symbolize_keys! deep_stringify_keys deep_stringify_keys! symbolize_keys symbolize_keys!
           stringify_keys stringify_keys! with_indifferent_access reverse_merge reverse_merge! with_defaults
-          assert_valid_keys extract_options! in_groups_of in_groups try try! kilobyte kilobytes megabyte
+          assert_valid_keys extract_options! in_groups kilobyte kilobytes megabyte
           megabytes gigabyte gigabytes terabyte terabytes before? after? past? future? today? tomorrow?
           yesterday? all_day all_week all_month all_quarter all_year beginning_of_hour end_of_hour
           beginning_of_minute end_of_minute beginning_of_quarter end_of_quarter at_beginning_of_day
@@ -98,13 +97,12 @@ module Cybertrain
           end
         end
 
-        # The names the application defines itself. A call of one of them may
-        # reach that method; the four that nearly every file calls on plain
-        # values stay reported.
+        # The names the application defines itself: a call of one of them may
+        # reach that method.
         def own_methods
           @own_methods ||= @source.files(*FILES).flat_map do |path|
             Ast.each(@source.ruby(path)).grep(Prism::DefNode).map { |node| node.name.to_s }
-          end.uniq - %w[present? blank? presence in?]
+          end.uniq
         end
 
         def walk(node, path, in_method:)
@@ -167,6 +165,7 @@ module Cybertrain
         def other_call(node, name, in_method)
           case name
           when "it" then "ruby.block_it" if node.variable_call?
+          when "try", "try!" then "ruby.try" unless own_methods.include?(name) || table_try?(node)
           when "truncate_bytes" then "ruby.truncate_bytes" if default_omission?(node)
           when "define_method" then "ruby.metaprogramming" if in_method
           when "method" then "ruby.method_object" if node.receiver.nil? && Ast.positional(node).any?
@@ -178,6 +177,16 @@ module Cybertrain
           when "prepend", "include" then "ruby.rails_patch" if Ast.receiver(node)&.match?(RAILS)
           else zoned(node, name)
           end
+        end
+
+        # Whether gen's table answers the `try` (Gen::TryEmitter): a name
+        # written out with plain arguments, or a block alone.
+        def table_try?(node)
+          name, *rest = node.arguments&.arguments
+          return true if name.nil?
+
+          node.block.nil? && name.is_a?(Prism::SymbolNode) &&
+            rest.none? { |argument| argument.is_a?(Prism::SplatNode) || argument.is_a?(Prism::KeywordHashNode) }
         end
 
         # Rails appends "…" where the call names no omission; the framework

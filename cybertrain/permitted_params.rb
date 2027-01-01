@@ -300,7 +300,7 @@ module Cybertrain
     # A copy without the blank values, as {Params#compact_blank}.
     # @return [PermittedParams]
     # @api public
-    def compact_blank = reject { |_k, v| Params.blank_value?(v) }
+    def compact_blank = reject { |_k, v| Params.blank_or_false?(v) }
 
     # A copy with each value the block answers.
     # @return [PermittedParams]
