@@ -147,7 +147,7 @@ Turbo Streams are the package cybertrain-hotwire. Add it, and run the generator
 it brings:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
 cybertrain generate hotwire
 ```
 

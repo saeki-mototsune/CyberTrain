@@ -1,8 +1,8 @@
 ok   a stream helper without cybertrain/streams is refused, with file and line
-app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)
-app/components/feed_component.html.erb:2: turbo_stream needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)
-app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)
-app/components/feed_component.html.erb:2: turbo_stream needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)
+app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)
+app/components/feed_component.html.erb:2: turbo_stream needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)
+app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)
+app/components/feed_component.html.erb:2: turbo_stream needs require "cybertrain/streams" in bin/shop.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)
 ok   gen refuses before writing anything, and so does --check
 ok   require "cybertrain/streams" accepts the views
 ok   require "cybertrain" alone does not: the stream helpers are a package's
