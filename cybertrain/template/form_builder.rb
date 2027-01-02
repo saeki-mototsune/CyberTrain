@@ -42,12 +42,6 @@ module Cybertrain
     SELECT_KEYS = %w[include_blank prompt selected disabled multiple include_hidden]
     CHECK_BOX_KEYS = %w[include_hidden]
     RADIO_KEYS = %w[checked]
-    # select_tag writes multiple: as an attribute (multiple="multiple").
-    TAG_SELECT_KEYS = %w[include_blank prompt]
-    # hidden_field_tag stays hidden, whatever type: says.
-    HIDDEN_TAG_KEYS = %w[type]
-    # A box that the third argument checks.
-    CHECKED_TAG_KEYS = %w[checked]
 
     # A template value as text. Every branch is statically a String (see
     # Interpreter#to_s_value): a literal, an interpolation, or to_s, which
@@ -105,6 +99,43 @@ module Cybertrain
       out
     end
 
+    # The keys of the chosen options where they are a Hash.
+    CHOSEN_KEYS = %w[selected disabled].freeze
+    # What option_tag writes itself.
+    OPTION_KEYS = %w[selected disabled value].freeze
+    DIRECT_UPLOADS_PATH = "/rails/active_storage/direct_uploads"
+
+    # What options_for_select takes for the chosen ones, as the texts of the
+    # selected and of the disabled values: a value, a list of them, or a Hash
+    # of `selected:` and `disabled:`, which may end a list too.
+    # @return [Array<Array<String>>]
+    def self.chosen_values(given)
+      rest = given
+      options = nil
+      case given
+      when Array
+        unless given.empty?
+          options = FormBuilder.hash_or_nil(given[given.size - 1])
+          rest = given[0, given.size - 1] unless options.nil?
+        end
+      when Hash
+        options = given
+        rest = nil
+      end
+      return [FormBuilder.text_list(rest), NO_KEYS] if options.nil?
+
+      named = Cast.empty_hash
+      options.each_key { |key| named[Key.string_of(key)] = options[key] }
+      selected = named.key?("selected") ? named["selected"] : rest
+      [FormBuilder.text_list(selected), FormBuilder.text_list(named["disabled"])]
+    end
+
+    def self.hash_or_nil(value)
+      case value
+      when Hash then value
+      end
+    end
+
     # `<option selected="selected" disabled="disabled" value="v">text</option>`,
     # in Rails' attribute order.
     def self.option_tag(text, value, selected, disabled)
@@ -114,16 +145,64 @@ module Cybertrain
       "<option#{sel}#{dis} value=\"#{FormBuilder.attr_text(value)}\">#{FormBuilder.html_text(text)}</option>"
     end
 
-    # One choice: a value (its own text) or a [text, value] pair.
+    # option_tag with the attributes of option_attributes, nil for none.
+    # `selected: true` and `disabled: true` there count too.
+    def self.full_option(text, value, selected, disabled, extra)
+      return FormBuilder.option_tag(text, value, selected, disabled) if extra.nil?
+
+      v = FormBuilder.value_text(value)
+      on = selected.include?(v) || (extra["selected"] ? true : false)
+      off = disabled.include?(v) || (extra["disabled"] ? true : false)
+      "<option#{Html.tag_attributes_without(extra, OPTION_KEYS, "")}#{" selected=\"selected\"" if on}" \
+        "#{" disabled=\"disabled\"" if off} value=\"#{FormBuilder.attr_text(value)}\">#{FormBuilder.html_text(text)}</option>"
+    end
+
+    # The attributes among the items of a choice, `["A", 1, { class: "x" }]`,
+    # by their names as text; nil when there are none.
+    def self.option_attributes(choice)
+      out = nil
+      case choice
+      when Time then return nil
+      when Array
+        choice.each do |item|
+          case item
+          when Time then nil
+          when Hash
+            out = Cast.empty_hash if out.nil?
+            item.each_key { |key| out[Key.string_of(key)] = item[key] }
+          end
+        end
+      end
+      out
+    end
+
+    # One choice: a value (its own text) or [text, value], in which a Hash of
+    # attributes may stand anywhere.
     def self.choice_option(el, selected, disabled)
       case el
+      when Time then return FormBuilder.option_tag(el, el, selected, disabled)
       when Array
-        n = el.size
-        text = n > 0 ? el[0] : nil
-        value = n > 1 ? el[1] : text
-        FormBuilder.option_tag(text, value, selected, disabled)
-      else FormBuilder.option_tag(el, el, selected, disabled)
+        text = nil
+        value = nil
+        n = 0
+        plain = true
+        i = 0
+        while i < el.size
+          item = el[i]
+          i += 1
+          unless FormBuilder.hash_or_nil(item).nil?
+            plain = false
+            next
+          end
+          text = item if n == 0
+          value = item
+          n += 1
+        end
+        return FormBuilder.option_tag(text, value, selected, disabled) if plain
+
+        return FormBuilder.full_option(text, value, selected, disabled, FormBuilder.option_attributes(el))
       end
+      FormBuilder.option_tag(el, el, selected, disabled)
     end
 
     def self.group_choices?(v)
@@ -133,13 +212,73 @@ module Cybertrain
       end
     end
 
-    def self.optgroup(label, choices, selected, disabled)
-      "<optgroup label=\"#{FormBuilder.attr_text(label)}\">#{FormBuilder.options_html(choices, selected, disabled)}</optgroup>"
+    # attrs: the HTML of its other attributes.
+    def self.optgroup(label, choices, selected, disabled, attrs)
+      "<optgroup label=\"#{FormBuilder.attr_text(label)}\"#{attrs}>#{FormBuilder.options_html(choices, selected, disabled)}</optgroup>"
+    end
+
+    # The <optgroup> of [label, choices] or [label, choices, attributes].
+    def self.group_html(group, selected, disabled)
+      attrs = ""
+      label = group.empty? ? nil : group[0]
+      if group.size > 2
+        given = FormBuilder.hash_or_nil(group[2])
+        unless given.nil?
+          named = Cast.empty_hash
+          given.each_key { |key| named[Key.string_of(key)] = given[key] }
+          # `label:` there is the label.
+          label = named["label"] if named.key?("label")
+          attrs = Html.tag_attributes_without(named, LABEL_KEYS, "")
+        end
+      end
+      FormBuilder.optgroup(label, group.size > 1 ? group[1] : nil, selected, disabled, attrs)
+    end
+
+    LABEL_KEYS = %w[label].freeze
+
+    # Whether el is a group of choices: [label, [...]], with a Hash of
+    # attributes behind it or not.
+    def self.group?(el)
+      case el
+      when Time then false
+      when Array
+        return false unless el.size > 1 && FormBuilder.group_choices?(el[1])
+
+        el.size == 2 || (el.size == 3 && !FormBuilder.hash_or_nil(el[2]).nil?)
+      else false
+      end
+    end
+
+    # The items of a Range of Integers or of texts.
+    def self.range_choices(range)
+      out = [nil, ""]
+      out.clear
+      low = range.begin
+      high = range.end
+      case low
+      when Integer
+        case high
+        when Integer
+          last = range.exclude_end? ? high - 1 : high
+          while low <= last
+            out << low
+            low += 1
+          end
+          return out
+        end
+      when String
+        case high
+        when String
+          low.upto(high, range.exclude_end?) { |text| out << text }
+          return out
+        end
+      end
+      raise ArgumentError, "select expects a Range of whole numbers or of texts with both ends"
     end
 
     # The <option> tags of choices, joined with "\n" as Rails does: an
-    # Array of values or of [text, value] pairs, a Hash of text => value,
-    # or groups (a Hash of label => choices, or [label, choices] pairs)
+    # Array of values or of [text, value] pairs, a Range, a Hash of text =>
+    # value, or groups (a Hash of label => choices, or [label, choices] pairs)
     # as <optgroup> tags, written one after another.
     def self.options_html(choices, selected, disabled)
       out = +""
@@ -155,7 +294,7 @@ module Cybertrain
           value = choices[key]
           group = FormBuilder.group_choices?(value)
           if group
-            out << FormBuilder.optgroup(key, value, selected, disabled)
+            out << FormBuilder.optgroup(key, value, selected, disabled, "")
           else
             out << "\n" if prev_option
             out << FormBuilder.option_tag(key, value, selected, disabled)
@@ -163,19 +302,15 @@ module Cybertrain
           prev_option = !group
           i += 1
         end
+      when Range then out << FormBuilder.options_html(FormBuilder.range_choices(choices), selected, disabled)
       when Array
         i = 0
         while i < choices.size
           el = choices[i]
-          group = false
-          case el
-          when Array
-            if el.size == 2 && FormBuilder.group_choices?(el[1])
-              group = true
-              out << FormBuilder.optgroup(el[0], el[1], selected, disabled)
-            end
-          end
-          unless group
+          group = FormBuilder.group?(el)
+          if group
+            out << FormBuilder.group_html(el, selected, disabled)
+          else
             out << "\n" if prev_option
             out << FormBuilder.choice_option(el, selected, disabled)
           end
@@ -187,6 +322,14 @@ module Cybertrain
         raise ArgumentError, msg
       end
       out
+    end
+
+    # `prompt:` as its text: one that is no text asks for the locale's.
+    def self.prompt_text(prompt)
+      case prompt
+      when String, SafeString then return prompt
+      end
+      I18n.find_translation("helpers.select.prompt") || "Please select"
     end
 
     # The prompt and blank options before a select's choices, each
@@ -324,7 +467,8 @@ module Cybertrain
       i = 0
       while i < n
         b = s.getbyte(i)
-        if b != 93
+        # A character of several bytes is one `_`.
+        if b != 93 && (b < 128 || b >= 192)
           out << (FormBuilder.id_byte?(b) ? s.byteslice(i, 1) : "_")
         end
         i += 1
@@ -347,7 +491,8 @@ module Cybertrain
           out << "_"
           i += 2
         else
-          out << (FormBuilder.id_byte?(b) ? s.byteslice(i, 1) : "_")
+          # A character of several bytes is one `_`.
+          out << (FormBuilder.id_byte?(b) ? s.byteslice(i, 1) : "_") if b < 128 || b >= 192
           i += 1
         end
       end
@@ -676,7 +821,7 @@ module Cybertrain
       many = multiple ? " multiple=\"multiple\"" : ""
       # direct_upload: true is Rails': the URL @rails/activestorage posts
       # the blob's description to (Storage.direct_uploads, D176).
-      direct = kwargs["direct_upload"] == true ? " data-direct-upload-url=\"/rails/active_storage/direct_uploads\"" : ""
+      direct = kwargs["direct_upload"] == true ? " data-direct-upload-url=\"#{DIRECT_UPLOADS_PATH}\"" : ""
       attrs = option_attrs(kwargs, FILE_FIELD_KEYS, errors_on?(sym))
       SafeString.of("#{hidden}<input type=\"file\" name=\"#{name}\" id=\"#{Html.escape(field_id(attr))}\"#{many}#{direct}#{attrs}>")
     end

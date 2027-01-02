@@ -1,0 +1,6 @@
+<%= grouped_options_for_select([["G & <g>", ["a", ["B", "b"]]], ["H", [["C", "c"]]]], "b") %>
+<%= grouped_options_for_select({ "G" => ["a", "b"], "H" => [["C", "c"]] }, ["a", "c"]) %>
+<%= grouped_options_for_select([["G", ["a"]]], nil, prompt: "Choose <it>") %><%= grouped_options_for_select([["G", ["a"]]], "a", { prompt: true }) %>
+<%= grouped_options_for_select([["a", "b"], [["C", "c"]]], "b", divider: "----") %>
+<%= grouped_options_for_select([["G", ["a", "b"], { class: "g", data: { n: 1 } }]], { selected: "a", disabled: "b" }) %>
+<%= grouped_options_for_select([[raw("<b>"), ["a"]]]) %><%= grouped_options_for_select([]) %>

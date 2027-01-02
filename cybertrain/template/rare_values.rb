@@ -23,6 +23,20 @@ module Cybertrain
       # A Hash that takes keys and values of any kind.
       def self.empty_hash = MIXED_HASH.dup
 
+      # What `how`, a method's name or a lambda, makes of an item of a
+      # collection that a helper was given.
+      # @api private
+      def item_value__forms(item, how)
+        return item if how == :itself || how == "itself"
+
+        case how
+        when Closure then return call_closure(how, list_of(item), @helper_node)
+        when Symbol then return call_method(item, how, "#{how}", @no_args, @no_kwargs, nil, @no_kwargs, @helper_node)
+        when String then return call_method(item, how.to_sym, how, @no_args, @no_kwargs, nil, @no_kwargs, @helper_node)
+        end
+        raise ArgumentError, "a method's name or a lambda is expected, got #{FormBuilder.value_text(how)}"
+      end
+
       private
 
       def eval_rare(n, env)

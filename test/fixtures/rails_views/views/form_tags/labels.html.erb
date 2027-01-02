@@ -1,0 +1,9 @@
+<%= label_tag %><%= label_tag :first_name %><%= label_tag "user[first_name]" %><%= label_tag :author_id %>
+<%= label_tag :a, "T & <b>" %><%= label_tag :a, raw("<b>T</b>"), class: "l", for: "x" %><%= label_tag :a, nil, { for: nil } %>
+<%= label_tag nil, "T" %><%= label_tag "", "T", class: "l" %><%= label_tag :a, false %><%= label_tag :a, "" %>
+<%= label_tag :a do %>In <b>it</b><% end %>
+<%= label_tag :a, class: "l" do %>In<% end %>
+<%= label_tag :a, { class: "l", for: "z" } do %>In<% end %>
+<%= label_tag :a, "Dropped", class: "l" do %>In<% end %>
+<%= label_tag do %>In<% end %>
+<%= label_tag(nil, class: "l") do %>In<% end %>

@@ -10,6 +10,11 @@ module Cybertrain
         ANY = nil # every other keyword becomes an attribute (or an interpolation)
         LINK = %w[class id title data_confirm data].freeze
 
+        # The tags of an input with a name, a value and attributes.
+        INPUT_TAGS = %w[email_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
+                        date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag month_field_tag
+                        week_field_tag color_field_tag number_field_tag range_field_tag].freeze
+
         # The names of an asset's address that no route has.
         ASSET_ADDRESSES = %w[path_to_asset path_to_image path_to_javascript path_to_stylesheet path_to_font
                              path_to_audio path_to_video url_to_asset url_to_image url_to_javascript
@@ -41,7 +46,7 @@ module Cybertrain
           "hidden_field_tag" => [1, 2, ANY], "highlight" => [2, 2, %w[highlighter sanitize]],
           "image_tag" => [1, 1, ANY], "javascript_importmap_tags" => [0, 1, []],
           "javascript_include_tag" => [0, 99, ANY], "javascript_tag" => [0, 1, ANY],
-          "l" => [1, 1, ANY], "label_tag" => [1, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
+          "l" => [1, 1, ANY], "label_tag" => [0, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
           "local_assigns" => [0, 0, []],
           "link_to_unless" => [3, 3, LINK], "link_to_unless_current" => [2, 2, LINK], "localize" => [1, 1, ANY],
           "mail_to" => [1, 2, ANY], "number_to_currency" => [1, 1, %w[unit precision format minor_units]],
@@ -49,7 +54,14 @@ module Cybertrain
           "number_to_percentage" => [1, 1, %w[precision]],
           "number_with_delimiter" => [1, 1, %w[delimiter separator minor_units]],
           "number_with_precision" => [1, 1, %w[precision delimiter separator strip_insignificant_zeros minor_units]],
-          "options_for_select" => [1, 2, []], "options_from_collection_for_select" => [3, 4, []],
+          "options_for_select" => [1, 2, %w[selected disabled]],
+          "options_from_collection_for_select" => [3, 4, %w[selected disabled]],
+          "option_groups_from_collection_for_select" => [5, 6, %w[selected disabled]],
+          "grouped_options_for_select" => [1, 2, %w[prompt divider]],
+          "checkbox_tag" => [1, 3, ANY], "radio_button_tag" => [2, 3, ANY], "button_tag" => [0, 1, ANY],
+          "text_area_tag" => [1, 2, ANY], "textarea_tag" => [1, 2, ANY], "file_field_tag" => [1, 1, ANY],
+          "password_field_tag" => [0, 2, ANY], "field_set_tag" => [0, 1, ANY], "fieldset_tag" => [0, 1, ANY],
+          "image_submit_tag" => [1, 1, ANY],
           "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "phone_to" => [1, 2, ANY], "pluralize" => [2, 3, %w[plural locale]],
           "provide" => [1, 2, []],
           "polymorphic_path" => [1, 2, ANY], "polymorphic_url" => [1, 2, ANY],
@@ -78,7 +90,7 @@ module Cybertrain
           "video_tag" => [1, 99, ANY], "audio_tag" => [1, 99, ANY], "picture_tag" => [0, 99, ANY],
           "favicon_link_tag" => [0, 1, ANY], "preload_link_tag" => [1, 1, ANY],
           "auto_discovery_link_tag" => [0, 3, ANY]
-        }.merge(ASSET_ADDRESSES.to_h { |name| [name, [1, 1, %w[type extname skip_pipeline host protocol]]] }).freeze
+        }.merge(INPUT_TAGS.to_h { |name| [name, [1, 2, ANY]] }, ASSET_ADDRESSES.to_h { |name| [name, [1, 1, %w[type extname skip_pipeline host protocol]]] }).freeze
 
         # The other names an application's helper cannot have:
         # RESERVED_HELPER_NAMES of cybertrain/generator/helper_scan.rb.
@@ -100,7 +112,13 @@ module Cybertrain
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
           dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint
-          nonce_value without_disabling
+          nonce_value input_tag__forms number_tag__forms
+          file_field_tag__forms check_box_tag__forms
+          radio_button_tag__forms checked_tag__forms options_place__forms label_tag__forms text_area_tag__forms
+          field_set_tag__forms button_tag__forms submit_tag__forms disabled_with__forms disabling_text__forms
+          image_submit_tag__forms select_tag__forms chosen_options__forms options_for_select__forms options_from_collection__forms
+          collection_options__forms items__forms chosen_items__forms item_value__forms option_groups__forms
+          grouped_options__forms
           nonce_attr translate_helper localize_helper blob_path
           link_attributes__links nofollow__links link_arity__links! link_address__links link_options__links
           address_url__links no_address__links? named_record__links? remote_address__links? without_remote__links
@@ -152,8 +170,12 @@ module Cybertrain
 
         # The helpers that read their options from a Hash in braces behind
         # their arguments too.
-        OPTIONS_IN_BRACES = %w[content_for cycle distance_of_time_in_words distance_of_time_in_words_to_now excerpt
-                               highlight pluralize sanitize time_ago_in_words time_tag truncate].freeze
+        OPTIONS_IN_BRACES = (%w[content_for cycle distance_of_time_in_words distance_of_time_in_words_to_now excerpt
+                                highlight pluralize sanitize time_ago_in_words time_tag truncate
+                                text_field_tag hidden_field_tag password_field_tag file_field_tag text_area_tag
+                                textarea_tag check_box_tag checkbox_tag radio_button_tag label_tag button_tag submit_tag
+                                image_submit_tag field_set_tag fieldset_tag select_tag grouped_options_for_select] +
+                             INPUT_TAGS).freeze
 
         # simple_format's own, which come behind the attributes.
         FORMAT_OPTIONS = %w[sanitize wrapper_tag sanitize_options].freeze
@@ -164,7 +186,8 @@ module Cybertrain
                      form_with link_to link_to_if link_to_unless link_to_unless_current paginate params
                      rails_blob_path rails_blob_url request_path].freeze
 
-        TAKES_BLOCK = %w[cache cache_if cache_unless capture content_for content_tag fields_for form_with javascript_tag
+        TAKES_BLOCK = %w[button_tag cache cache_if cache_unless capture content_for content_tag field_set_tag fields_for
+                         fieldset_tag form_with javascript_tag label_tag
                          picture_tag provide render tag time_tag truncate turbo_frame_tag turbo_stream].freeze
 
         # The rule for arguments a helper refuses or ignores, where there is
@@ -180,17 +203,11 @@ module Cybertrain
         # Rails' helpers that templates do not have => their rule.
         MISSING = {
           "views.form_for" => %w[form_for form_tag],
-          "views.field_tag" => %w[button_tag radio_button_tag checkbox_tag email_field_tag password_field_tag
-                                  number_field_tag search_field_tag telephone_field_tag phone_field_tag url_field_tag
-                                  date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag
-                                  month_field_tag week_field_tag range_field_tag color_field_tag file_field_tag
-                                  text_area_tag textarea_tag image_submit_tag field_set_tag fieldset_tag],
           "views.turbo_tag" => %w[turbo_include_tags],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
           "views.request_objects" => %w[session cookies headers],
           "views.missing_helper" => %w[debug escape_once json_escape to_sentence cdata_section
                                        number_to_phone button_to_if
-                                       grouped_options_for_select option_groups_from_collection_for_select
                                        time_zone_options_for_select weekday_options_for_select select_date
                                        select_datetime select_time select_year select_month select_day collection_select
                                        grouped_collection_select time_zone_select date_select datetime_select
@@ -305,10 +322,11 @@ module Cybertrain
         ELEMENTS = (%w[tag content_tag image_tag link_to link_to_if link_to_unless link_to_unless_current button_to
                        form_with fields_for turbo_frame_tag turbo_stream_from turbo_stream turbo_stream_action_tag
                        turbo_refreshes_with stylesheet_link_tag javascript_include_tag
-                       javascript_tag label_tag text_field_tag hidden_field_tag check_box_tag
-                       select_tag submit_tag mail_to time_tag render video_tag audio_tag picture_tag
-                       favicon_link_tag preload_link_tag auto_discovery_link_tag] +
-                    MISSING.select { |_, rule| rule.match?(/form_for|field_tag|turbo_tag/) }.keys).freeze
+                       javascript_tag label_tag text_field_tag hidden_field_tag check_box_tag checkbox_tag
+                       radio_button_tag button_tag text_area_tag textarea_tag file_field_tag password_field_tag
+                       field_set_tag fieldset_tag image_submit_tag select_tag submit_tag mail_to time_tag render video_tag audio_tag picture_tag
+                       favicon_link_tag preload_link_tag auto_discovery_link_tag] + INPUT_TAGS +
+                    MISSING.select { |_, rule| rule.match?(/form_for|turbo_tag/) }.keys).freeze
         WORKS_IN_RUBY = %w[asset_path csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce params
                            request_path url_for polymorphic_path polymorphic_url edit_polymorphic_path
                            edit_polymorphic_url new_polymorphic_path new_polymorphic_url].freeze

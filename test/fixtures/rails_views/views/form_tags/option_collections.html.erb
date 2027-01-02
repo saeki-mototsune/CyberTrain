@@ -1,0 +1,9 @@
+<%= options_from_collection_for_select([["A", "a"], ["B", "b"]], :last, :first, "b") %>
+<%= options_from_collection_for_select(["a", "bb"], :size, :upcase, 2) %>
+<%= options_from_collection_for_select(["a", "bb", "c"], :itself, "upcase", { selected: "a", disabled: ["bb"] }) %>
+<%= options_from_collection_for_select([["A", "a", { class: "x" }]], :first, :first) %>
+<%= options_from_collection_for_select(words, ->(w) { w[0] }, ->(w) { w.upcase }, "a") %>
+<%= options_from_collection_for_select(["a", "bb"], :upcase, :upcase, ->(w) { w.size > 1 }) %>
+<%= options_from_collection_for_select(["a", "bb"], :upcase, :upcase, { disabled: ->(w) { w.size > 1 }, selected: "A" }) %>
+<%= option_groups_from_collection_for_select(nested, :last, :first, :abs, :to_s, 3) %>
+<%= option_groups_from_collection_for_select(nested, ->(g) { g[1] }, ->(g) { "<#{g[0]}>" }, :abs, ->(n) { "n#{n}" }, { disabled: [1, 2] }) %>

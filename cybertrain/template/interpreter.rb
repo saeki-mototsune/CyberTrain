@@ -108,6 +108,8 @@ module Cybertrain
         # Renders currently open on this interpreter (typed Integer counter).
         @depth = 0
         @last_error = ""
+        # The call of the helper that runs (item_value__forms).
+        @helper_node = INode::LEAF
         # Whether <%= %> escapes: false while a `.text.erb` template
         # renders (a mail's text part, docs/design.md D98), as Rails leaves
         # text/plain unescaped.
@@ -865,6 +867,7 @@ module Cybertrain
 
       def call_helper(name, args, kwargs, block, node, env)
         result = nil
+        @helper_node = node
         begin
           result = @helpers.helper_call(name, args, kwargs, block, self, env)
         rescue Cybertrain::Template::CallSyntaxError => e

@@ -516,7 +516,7 @@ test "form labels and submit text by locale" do
   assert_includes html, "<label for=\"post_title\">タイトル</label>|<label for=\"post_body\">本文</label>|<label for=\"post_published\">Make it public</label>|<label for=\"post_title\">Own</label>|<input type=\"submit\" name=\"commit\" value=\"登録する\">"
   assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", saved_post), "<input type=\"submit\" name=\"commit\" value=\"更新する\">"
   assert_includes render_inline("<%= form_with url: '/s' do |f| %><%= f.submit %><% end %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"変更を保存\">"
-  assert_includes render_inline("<%= submit_tag %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"変更を保存\">"
+  assert_includes render_inline("<%= submit_tag %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"変更を保存\" data-disable-with=\"変更を保存\">"
   # A label of a field with errors keeps its class.
   post = new_post
   post.errors.add(:title, "を入力してください")
@@ -536,7 +536,7 @@ test "form labels and submit text by locale" do
                   "<label for=\"q_term\">検索語</label>|<label for=\"q_page_id\">Page</label>"
 
   I18n.locale = :en
-  assert_includes render_inline("<%= submit_tag %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"Save changes\">"
+  assert_includes render_inline("<%= submit_tag %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"Save changes\" data-disable-with=\"Save changes\">"
   assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", new_post), "value=\"Create Post\""
   texts.clear
   I18n.locale = nil

@@ -75,7 +75,7 @@ module Cybertrain
       # name helper_call answers before app_helper_call, and the interpreter's
       # `yield`. script/check-reserved-names keeps it complete against
       # cybertrain/template/helpers.rb, link_helpers.rb, asset_helpers.rb,
-      # text_helpers.rb and interpreter.rb.
+      # text_helpers.rb, form_tags.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
         record_name__render record_path__render records_html__render polymorphic_path__render action_path__routes request_base__routes polymorphic_path polymorphic_url
@@ -86,7 +86,13 @@ module Cybertrain
         strip_links strip_tags word_wrap simple_format_helper highlight_helper excerpt_helper word_wrap_helper
         mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper
         constant current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call
-        nonce_value without_disabling
+        nonce_value input_tag__forms number_tag__forms
+        file_field_tag__forms check_box_tag__forms
+        radio_button_tag__forms checked_tag__forms options_place__forms label_tag__forms text_area_tag__forms
+        field_set_tag__forms button_tag__forms submit_tag__forms disabled_with__forms disabling_text__forms
+        image_submit_tag__forms select_tag__forms chosen_options__forms options_for_select__forms options_from_collection__forms
+        collection_options__forms items__forms chosen_items__forms item_value__forms option_groups__forms
+        grouped_options__forms
         call_object_method class_names component_pop component_push content
         content_for content_for? content_tag csrf_meta_tags csrf_token
         distance_of_time_in_words dom_id escape flash
@@ -106,6 +112,11 @@ module Cybertrain
         url_for yield loop local_assigns
         select_tag options_for_select options_from_collection_for_select label_tag
         text_field_tag hidden_field_tag check_box_tag submit_tag
+        email_field_tag password_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
+        date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag
+        color_field_tag checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+        number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
+        option_groups_from_collection_for_select
         csp_meta_tag javascript_tag content_security_policy_nonce form_record_url
         turbo_frame_tag turbo_stream time_tag current_page?
         turbo_stream_action_tag turbo_stream_refresh_tag turbo_refreshes_with turbo_refresh_method_tag

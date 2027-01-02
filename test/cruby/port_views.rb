@@ -105,6 +105,10 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= @articles.first(4).size %><%= @articles.last(2).size %><%= "%.1f" % @x %><%= "-" * 3 %><%= [1] * 3 %>
   <%= @articles.index_by(&:title).size %><%= @pairs.to_h.size %><%= @articles.map(&:title).tally.size %>
   <% while x > 1 %><% x -= 1 %><% end %><% for a in @articles %>x<% end %><%= defined?(@a) %><%= @a.to_i rescue 0 %>
+  <%= label_tag :a, class: "l" do %>x<% end %><%= button_tag type: "button" do %>x<% end %><%= email_field_tag :a, "x", class: "y" %>
+  <%= number_field_tag :a, 1, in: 1..9 %><%= radio_button_tag :a, 1, true, id: "x" %><%= fieldset_tag "x" do %>y<% end %>
+  <%= select_tag :a, grouped_options_for_select(@groups, 1, prompt: "x"), { include_blank: true } %>
+  <%= text_area_tag :a, "x", size: "1x2" %><%= options_from_collection_for_select(@articles, :id, :title, disabled: ->(a) { a }) %>
   <%# locals: (title:, size: 1, **options) %><%= title %><%= tag.p(**options) %>
 ERB
 
@@ -145,13 +149,12 @@ HITS = {
   "views.frame" => "<%= turbo_frame_tag @article, :edit do %>x<% end %>",
   "views.helper_options" => "<%= sanitize @article.body, scrubber: @scrubber %>",
   "views.dropped_options" => "<%= rails_blob_path @article.image, as: \"x\" %>",
-  "views.dropped_block" => "<%= label_tag \"x\" do %>y<% end %>",
+  "views.dropped_block" => "<%= submit_tag \"x\" do %>y<% end %>",
   "views.translate_scope" => "<%= t(\"x\", scope: \"y\") %>",
   "views.tag_call" => "<%= tag(:meta, name: \"x\") %>",
   "views.tag_attributes" => "<p <%= tag.attributes(id: 1) %>>x</p>",
   "views.data_array" => "<%= tag.div data: { ids: [1, 2] } %>",
   "views.request_objects" => "<%= session[:a] %>",
-  "views.field_tag" => "<%= button_tag \"x\" %>",
   "views.turbo_tag" => "<%= turbo_include_tags %>",
   "views.missing_helper" => "<%= cdata_section(\"a\") %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",
@@ -647,10 +650,10 @@ end
 
 # The Turbo Streams' helpers and builder are held to these tables by the
 # package cybertrain-hotwire, which has their sources.
-SOURCE = %w[helpers asset_helpers text_helpers cache_helpers form_builder interpreter rare_values].to_h do |name|
+SOURCE = %w[helpers asset_helpers text_helpers form_tags cache_helpers form_builder interpreter rare_values].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
-HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "cache_helpers")
+HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags", "cache_helpers")
                      .flat_map { |text| Ast.calls(Prism.parse(text).value) }
 
 # The literal calls `check!("helper", ...)`: name => its arguments.
@@ -716,7 +719,7 @@ test "the values' methods are those the interpreter answers" do
 end
 
 test "the helpers that need a request are those that ask for one" do
-  bound = SOURCE.values_at("helpers", "asset_helpers", "text_helpers").join.scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
+  bound = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags").join.scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
   assert_equal bound.sort, TABLES::REQUEST_BOUND.sort
 end
 

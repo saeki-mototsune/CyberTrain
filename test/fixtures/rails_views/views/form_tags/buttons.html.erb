@@ -1,0 +1,13 @@
+<%= button_tag %><%= button_tag "Go & <b>" %><%= button_tag raw("<b>Go</b>"), class: "b" %><%= button_tag nil, { type: "button" } %>
+<%= button_tag "Go", name: nil, type: :reset, value: "1", disabled: true, data: { confirm: "Sure?" } %>
+<%= button_tag type: "button", class: "b" do %><b>In</b><% end %>
+<%= button_tag({ name: "x" }) do %>In<% end %>
+<%= button_tag "Dropped", class: "b" do %>In<% end %>
+<%= button_tag do %>In<% end %>
+<%= submit_tag %><%= submit_tag "Go <&\">" %><%= submit_tag raw("a&amp;b") %><%= submit_tag nil %><%= submit_tag 3, { name: nil } %>
+<%= submit_tag "Go", data: { disable_with: "Wait", x: 1 }, class: "b" %><%= submit_tag "Go", "data-disable-with" => "Wait" %>
+<%= submit_tag "Go", data: { disable_with: false } %><%= submit_tag "Go", "data-disable-with" => false, data: { disable_with: "Wait", x: 1 } %>
+<%= submit_tag "Go", "data-disable-with" => "One", data: { disable_with: "Two" } %><%= submit_tag "Go", "data-disable-with" => "One", data: { disable_with: false } %>
+<%= submit_tag "Go", data: { disable_with: nil } %><%= submit_tag "Go", "data-disable-with" => true, value: "V", type: "button" %>
+<%= submit_tag "Go", data: { disable_with: { a: 1 } } %><%= submit_tag "Go", data: { "disable_with" => "Wait" } %>
+<%= image_submit_tag "/go.png" %><%= image_submit_tag "logo.png", class: "b", alt: "Go", type: "x" %>

@@ -1,0 +1,5 @@
+<%= field_set_tag do %>In<% end %>
+<%= field_set_tag "Your & <b>" do %><i>In</i><% end %>
+<%= fieldset_tag nil, class: "f", disabled: true do %>In<% end %>
+<%= field_set_tag raw("<b>L</b>"), { id: "f" } do %>In<% end %>
+<%= field_set_tag "L" %><%= field_set_tag %><%= field_set_tag "  ", class: "f" %>

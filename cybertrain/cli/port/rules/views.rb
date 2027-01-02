@@ -73,7 +73,7 @@ module Cybertrain
           write: "the signature in the helper table of the template guide",
           silent: "the option does nothing (`fields_for :a, @a, builder:`)"
         define "views.dropped_block", :rewrite, :S, doc: helpers,
-          found: "a block given to a helper that takes none (`label_tag`, `mail_to`, `link_to_if`)",
+          found: "a block given to a helper that takes none (`submit_tag`, `mail_to`, `link_to_if`)",
           write: "`tag.label for: ... do`, `tag.a href: \"mailto:...\" do`, or an `if`",
           silent: "the block is dropped and the default text is shown"
         define "views.translate_scope", :rewrite, :S, doc: "docs/guide/i18n.md",
@@ -95,9 +95,6 @@ module Cybertrain
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "`session`, `cookies` or `headers` in a view, or a method of `request` and `controller` that it has not",
           write: "a `helper_method` of the controller"
-        define "views.field_tag", :rewrite, :S, doc: template,
-          found: "`button_tag`, `radio_button_tag`, `email_field_tag` and the like",
-          write: "`tag.button type: \"submit\" do`, `tag.input type: \"radio\", name: ...`"
         define "views.turbo_tag", :rewrite, :S, doc: helpers,
           found: "`turbo_include_tags`",
           write: "drop it: `import \"@hotwired/turbo\"` in app/javascript/application.js"

@@ -1,0 +1,4 @@
+<%= number_field_tag :n %><%= number_field_tag :n, 5, min: 1, max: 9, step: 2 %>
+<%= number_field_tag :n, nil, in: 1..9 %><%= number_field_tag :n, nil, in: 1...9, min: 3 %><%= number_field_tag :n, nil, within: 0.5..1.5 %>
+<%= number_field_tag :n, nil, within: [3, 1, 2], type: "text" %><%= number_field_tag :n, nil, in: nil, within: 2..3 %><%= number_field_tag :n, nil, in: 5..1 %>
+<%= range_field_tag :r, 3, { in: 1..5, type: "number" } %><%= range_field_tag :r %><%= number_field_tag :n, nil, type: nil %>

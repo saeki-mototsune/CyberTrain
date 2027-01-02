@@ -178,6 +178,11 @@ module Cybertrain
         path_to_stylesheet path_to_font path_to_audio path_to_video url_to_asset url_to_image
         url_to_javascript url_to_stylesheet url_to_font url_to_audio url_to_video html_escape
         distance_of_time_in_words_to_now capture concat provide j escape_javascript u url_encode
+        email_field_tag password_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
+        date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag
+        color_field_tag checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+        number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
+        option_groups_from_collection_for_select
       ].freeze
 
       # Whether an address of an asset is the answer to the name, unless a
@@ -233,14 +238,16 @@ module Cybertrain
         when "link_to" then link_to(args, kwargs, block, interp, env)
         when "button_to" then button_to(args, kwargs, block, interp, env)
         when "form_with" then form_with(kwargs, block, interp, env)
-        when "select_tag" then select_tag(args, kwargs)
-        when "options_for_select" then options_for_select(args, kwargs)
-        when "options_from_collection_for_select" then options_from_collection_for_select(args, kwargs)
-        when "label_tag" then label_tag(args, kwargs)
-        when "text_field_tag" then text_field_tag(args, kwargs)
-        when "hidden_field_tag" then hidden_field_tag(args, kwargs)
-        when "check_box_tag" then check_box_tag(args, kwargs)
-        when "submit_tag" then submit_tag(args, kwargs)
+        when "select_tag" then select_tag__forms(args, kwargs)
+        when "options_for_select" then options_for_select__forms(args, kwargs)
+        when "options_from_collection_for_select" then options_from_collection__forms(args, kwargs, interp)
+        when "label_tag" then label_tag__forms(args, kwargs, block, interp, env)
+        when "text_field_tag", "hidden_field_tag", "email_field_tag", "password_field_tag", "search_field_tag",
+             "url_field_tag", "telephone_field_tag", "phone_field_tag", "date_field_tag", "time_field_tag",
+             "datetime_field_tag", "datetime_local_field_tag", "month_field_tag", "week_field_tag", "color_field_tag"
+          input_tag__forms(name, args, kwargs)
+        when "check_box_tag", "checkbox_tag" then check_box_tag__forms(name, args, kwargs)
+        when "submit_tag" then submit_tag__forms(args, kwargs)
         when "render"
           render_given(args, kwargs, block, interp, env)
         when "h", "escape", "html_escape"
@@ -368,6 +375,15 @@ module Cybertrain
           helper_arity!(name, args, 1, 1)
           helper_no_keywords!(name, kwargs)
           TextHelper.url_encode(FormBuilder.value_text(args[0]))
+        when "button_tag" then button_tag__forms(args, kwargs, block, interp, env)
+        when "radio_button_tag" then radio_button_tag__forms(args, kwargs)
+        when "text_area_tag", "textarea_tag" then text_area_tag__forms(name, args, kwargs)
+        when "file_field_tag" then file_field_tag__forms(args, kwargs)
+        when "number_field_tag", "range_field_tag" then number_tag__forms(name, args, kwargs)
+        when "field_set_tag", "fieldset_tag" then field_set_tag__forms(name, args, kwargs, block, interp, env)
+        when "image_submit_tag" then image_submit_tag__forms(args, kwargs)
+        when "grouped_options_for_select" then grouped_options__forms(args, kwargs)
+        when "option_groups_from_collection_for_select" then option_groups__forms(args, kwargs, interp)
         else
           # A loaded subsystem's helpers (Feature#feature_helper: with
           # cybertrain-hotwire, turbo_stream_from, turbo_stream,
@@ -847,137 +863,6 @@ module Cybertrain
         return "" if kwargs[key].nil?
 
         Html.known_attribute_html(attr_name, kwargs[key])
-      end
-
-      # --- form tags without a model -------------------------------------------
-      #
-      # Rails' standalone tag helpers. Other keywords become attributes in
-      # the order given (Html.tag_attributes). Ids come from the name as
-      # Rails' sanitize_to_id ("q[term]" -> "q_term").
-
-      # select_tag "order", options_for_select(...), include_blank:, prompt:,
-      # multiple: (which names order[]). option_tags is HTML: a SafeString
-      # (the options_* helpers) goes in as it is, a String is escaped.
-      def select_tag(given, keywords)
-        kwargs = HelperOptions.merged(given, keywords, 2)
-        args = HelperOptions.positional(given, keywords, 2)
-        helper_arity!("select_tag", args, 1, 2)
-        name = text_arg(args, 0, "select_tag")
-        own = Cast.empty_hash
-        own["name"] = kwargs["multiple"] == true && !name.end_with?("[]") ? "#{name}[]" : name
-        own["id"] = FormBuilder.tag_id(name)
-        prefix = FormBuilder.select_prefix(kwargs, true, "")
-        options = args.size > 1 ? FormBuilder.html_text(args[1]) : ""
-        attrs = Html.tag_attributes_over(own, kwargs, FormBuilder::TAG_SELECT_KEYS)
-        SafeString.of("<select#{attrs}>#{prefix}#{options}</select>")
-      end
-
-      # options_for_select(container, selected = nil): container as f.select's
-      # choices; selected a value or an Array of them, compared as Strings.
-      def options_for_select(args, kwargs)
-        helper_arity!("options_for_select", args, 1, 2)
-        helper_no_keywords!("options_for_select", kwargs)
-        selected = FormBuilder.text_list(args.size > 1 ? args[1] : nil)
-        SafeString.of(FormBuilder.options_html(args[0], selected, FormBuilder::NO_KEYS))
-      end
-
-      # options_from_collection_for_select(authors, :id, :name, selected = nil):
-      # each record's value and text read as f.collection_select reads them.
-      def options_from_collection_for_select(args, kwargs)
-        helper_arity!("options_from_collection_for_select", args, 3, 4)
-        helper_no_keywords!("options_from_collection_for_select", kwargs)
-        selected = FormBuilder.text_list(args.size > 3 ? args[3] : nil)
-        value_sym = FormBuilder.method_sym(args[1])
-        text_sym = FormBuilder.method_sym(args[2])
-        SafeString.of(FormBuilder.collection_options(args[0], value_sym, text_sym, selected, FormBuilder::NO_KEYS, "options_from_collection_for_select"))
-      end
-
-      # label_tag(:term) -> <label for="term">Term</label>; explicit text is
-      # escaped unless it is a SafeString.
-      def label_tag(given, keywords)
-        kwargs = HelperOptions.merged(given, keywords, 2)
-        args = HelperOptions.positional(given, keywords, 2)
-        helper_arity!("label_tag", args, 1, 2)
-        name = text_arg(args, 0, "label_tag")
-        text = if args.size > 1 && !args[1].nil?
-                 FormBuilder.html_text(args[1])
-               else
-                 Html.escape(I18n.humanize_attribute(name))
-               end
-        own = Cast.empty_hash
-        own["for"] = FormBuilder.tag_id(name) unless Blank.text?(name)
-        SafeString.of("<label#{Html.tag_attributes_over(own, kwargs, FormBuilder::NO_KEYS)}>#{text}</label>")
-      end
-
-      # text_field_tag(:term, value = nil, placeholder: ...); type:, name:,
-      # id: and value: replace its own.
-      def text_field_tag(given, keywords)
-        kwargs = HelperOptions.merged(given, keywords, 2)
-        args = HelperOptions.positional(given, keywords, 2)
-        helper_arity!("text_field_tag", args, 1, 2)
-        own = FormBuilder.own_attributes("text", args[0], args.size > 1 ? args[1] : nil)
-        SafeString.of("<input#{Html.tag_attributes_over(own, kwargs, FormBuilder::NO_KEYS)}>")
-      end
-
-      # hidden_field_tag(:token, value = nil), with autocomplete="off" as
-      # Rails writes it (a browser restoring the page does not refill
-      # it from its form cache).
-      def hidden_field_tag(given, keywords)
-        kwargs = HelperOptions.merged(given, keywords, 2)
-        args = HelperOptions.positional(given, keywords, 2)
-        helper_arity!("hidden_field_tag", args, 1, 2)
-        own = FormBuilder.own_attributes("hidden", args[0], args.size > 1 ? args[1] : nil)
-        own["autocomplete"] = "off"
-        SafeString.of("<input#{Html.tag_attributes_over(own, kwargs, FormBuilder::HIDDEN_TAG_KEYS)}>")
-      end
-
-      # check_box_tag(:remember_me, value = "1", checked = false), as Rails
-      # writes it: a box alone, no hidden field (f.check_box adds one), so an
-      # unchecked box sends nothing; a nil value writes no value attribute.
-      # Other keywords are attributes (id: replaces the id taken from the
-      # name); a truthy `checked` wins over checked:. The options in braces may
-      # follow any of the arguments (`check_box_tag "q", { class: "a" }`).
-      def check_box_tag(given, keywords)
-        at = given.size == 4 ? 3 : -1
-        kwargs = HelperOptions.merged(given, keywords, at)
-        args = HelperOptions.positional(given, keywords, at)
-        helper_arity!("check_box_tag", args, 1, 3)
-        own = FormBuilder.own_attributes("checkbox", args[0], "1")
-        own["value"] = args[1] if args.size > 1
-        checked = args.size > 2 && args[2]
-        own["checked"] = true if checked
-        skip = checked ? FormBuilder::CHECKED_TAG_KEYS : FormBuilder::NO_KEYS
-        SafeString.of("<input#{Html.tag_attributes_over(own, kwargs, skip)}>")
-      end
-
-      # submit_tag(value = "Save changes"), named commit as f.submit is; the
-      # default is cybertrain.helpers.submit.no_model in the locale.
-      # name:, type: and value: replace its own; `name: nil` sends nothing.
-      def submit_tag(given, keywords)
-        kwargs = HelperOptions.merged(given, keywords, 1)
-        args = HelperOptions.positional(given, keywords, 1)
-        helper_arity!("submit_tag", args, 0, 1)
-        own = Cast.empty_hash
-        own["type"] = "submit"
-        own["name"] = "commit"
-        own["value"] = args.empty? ? I18n.t("cybertrain.helpers.submit.no_model") : args[0]
-        SafeString.of("<input#{Html.tag_attributes_over(own, without_disabling(kwargs), FormBuilder::NO_KEYS)}>")
-      end
-
-      # The attributes of a submit_tag without `data: { disable_with: false }`,
-      # which asks Rails for no text, not for an attribute.
-      def without_disabling(kwargs)
-        data = HelperOptions.named(kwargs["data"])
-        inner = data["disable_with"] == false
-        return kwargs unless inner || kwargs["data-disable-with"] == false
-
-        out = HelperOptions.named(kwargs)
-        out.delete("data-disable-with") if out["data-disable-with"] == false
-        if inner
-          data.delete("disable_with")
-          out["data"] = data
-        end
-        out
       end
 
       # --- routes ------------------------------------------------------------
@@ -2405,3 +2290,4 @@ end
 require "cybertrain/template/link_helpers"
 require "cybertrain/template/asset_helpers"
 require "cybertrain/template/text_helpers"
+require "cybertrain/template/form_tags"

@@ -164,7 +164,7 @@ test "a tag helper takes its attributes as a Hash in braces too" do
   assert_equal "<label for=\"q\" class=\"a b\" data-ids=\"[1]\">Q</label>", render_inline("<%= label_tag :q, 'Q', attributes %>", env)
   assert_equal "<input type=\"text\" name=\"q\" id=\"q\" disabled=\"disabled\">", render_inline("<%= text_field_tag :q, nil, { disabled: true, readonly: false } %>")
   assert_equal "<input type=\"text\" name=\"q\" id=\"q\">", render_inline("<%= text_field_tag :q, nil, nil %>")
-  assert_equal "<input type=\"submit\" name=\"commit\" value=\"Go\" id=\"x\">", render_inline("<%= submit_tag 'Go', { id: 'x' } %>")
+  assert_equal "<input type=\"submit\" name=\"commit\" value=\"Go\" id=\"x\" data-disable-with=\"Go\">", render_inline("<%= submit_tag 'Go', { id: 'x' } %>")
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= label_tag :q, 'Q', { class: 'a' }, id: 'b' %>") }
   assert_includes msg, "wrong number of arguments for 'label_tag'"
 end

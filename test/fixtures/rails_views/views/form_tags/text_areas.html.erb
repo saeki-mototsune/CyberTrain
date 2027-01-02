@@ -1,0 +1,4 @@
+<%= text_area_tag :body %><%= textarea_tag "post[body]", "a <b> & \"c\"", size: "25x10", class: "x" %>
+<%= text_area_tag :body, raw("&lt;b&gt; <i>"), rows: 3, size: "40" %><%= text_area_tag :body, "<b>", escape: false %>
+<%= text_area_tag :body, "\nx", { escape: nil, cols: 3 } %><%= text_area_tag :body, 12, size: 30, id: "i", name: "n" %>
+<%= text_area_tag :body, nil, size: "1x2x3", cols: 9 %><%= text_area_tag :body, "a", escape: true, disabled: true %>

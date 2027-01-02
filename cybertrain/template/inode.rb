@@ -763,7 +763,11 @@ module Cybertrain
       # have link_rule.
       TEXT_KEYWORDS = %w[mail_to phone_to sms_to tag content_tag
                          time_tag turbo_frame_tag class_names token_list select_tag label_tag text_field_tag
-                         hidden_field_tag check_box_tag submit_tag image_tag video_tag audio_tag picture_tag
+                         hidden_field_tag check_box_tag submit_tag email_field_tag password_field_tag search_field_tag
+                         url_field_tag telephone_field_tag phone_field_tag date_field_tag time_field_tag
+                         datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag color_field_tag
+                         checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+                         number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag image_tag video_tag audio_tag picture_tag
                          favicon_link_tag preload_link_tag csp_meta_tag javascript_tag number_with_delimiter number_with_precision
                          number_to_human number_to_percentage number_to_currency number_to_human_size].freeze
 

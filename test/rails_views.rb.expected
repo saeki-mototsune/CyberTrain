@@ -5,6 +5,7 @@ ok   blocks renders as in Rails
 ok   calls renders as in Rails
 ok   content_for renders as in Rails
 ok   control renders as in Rails
+ok   form_tags renders as in Rails
 ok   hash_keys renders as in Rails
 ok   iterators renders as in Rails
 ok   layout renders as in Rails
@@ -25,4 +26,4 @@ ok   text renders as in Rails
 ok   trim renders as in Rails
 ok   two pages are compared without what has no meaning in HTML
 ok   every case listed as different is there, with what it gives
-27 tests, 64 assertions, 0 failures
+28 tests, 66 assertions, 0 failures

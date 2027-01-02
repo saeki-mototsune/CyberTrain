@@ -84,6 +84,11 @@ module Cybertrain
         path_to_video url_to_asset url_to_image url_to_javascript url_to_stylesheet url_to_font url_to_audio
         url_to_video html_escape j escape_javascript u url_encode capture concat provide
         distance_of_time_in_words_to_now
+        email_field_tag password_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
+        date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag
+        color_field_tag checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+        number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
+        option_groups_from_collection_for_select
       ].freeze
       # `attr_reader :title, :tone`, with its visibility before it or not.
       READERS = /\A(?:(?:private|protected|public)[ (]+)?(attr_(?:reader|accessor))\b[ (]*(.*)\z/
