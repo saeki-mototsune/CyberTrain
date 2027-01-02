@@ -168,6 +168,35 @@ test "to_fs, in Time.zone for a UTC Time" do
   assert_equal ["1,234,567", "5"], [1_234_567.to_fs(:delimited), 5.to_fs]
 end
 
+test "calendar months and years" do
+  assert_equal [2_629_746, 31_556_952], [1.month.to_i, 1.year.to_i]
+  travel_to(Time.utc(2026, 3, 31, 12)) do
+    assert_equal [Time.utc(2026, 2, 28, 12), Time.utc(2027, 3, 31, 12)], [1.month.ago, 1.year.from_now]
+    assert_equal Time.utc(2026, 5, 2, 12), Time.current + (1.month + 2.days)
+    assert_equal [true, false], [1.month.ago.past?, 1.month.ago.future?]
+  end
+  assert_equal [Date.new(2026, 2, 28), Date.new(2026, 1, 31), Date.new(2026, 2, 7)],
+               [Date.new(2026, 1, 31) + 1.month, Date.new(2026, 1, 30) + 1.day, Date.new(2026, 1, 31) + 7]
+end
+
+test "Time.zone's times are UTC, read in the zone by in_time_zone" do
+  Cybertrain::Clock.zone = Time.find_zone!("Asia/Tokyo")
+  travel_to(Time.utc(2026, 11, 4, 20, 30)) do
+    now = Time.zone.now
+    assert_equal [20, 5, "05 05:30"], [now.hour, now.in_time_zone.hour, now.in_time_zone.strftime("%d %H:%M")]
+    assert_equal [Date.new(2026, 11, 5), true], [Time.zone.today, now.today?]
+    assert_equal [2026, 11], [now.in_time_zone.year, now.in_time_zone.month]
+    assert_equal Time.utc(2026, 11, 4, 15), now.all_day.begin
+    assert_equal Time.utc(2026, 11, 4, 8), now.all_day(zone: "Europe/London").begin + 8 * 3600
+    assert_equal Time.utc(2026, 11, 5, 0), now.in_time_zone.change(hour: 9)
+  end
+  assert_equal Time.utc(2026, 3, 1, 0), Time.zone.parse("2026-03-01 09:00")
+  assert_equal "no time information in \"1 March\"", assert_raises(ArgumentError) { Time.zone.parse("1 March") }
+  assert_equal "argument out of range", assert_raises(ArgumentError) { Time.zone.local(2026, 2, 30) }
+  assert_raises(ArgumentError) { Time.utc(2026).next_occurring(:someday) }
+  Cybertrain::Clock.zone = Time.find_zone!("UTC")
+end
+
 test "an Array's objects keep their class" do
   assert CoreExtRegistry.held?
 end

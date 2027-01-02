@@ -38,6 +38,7 @@ require "cybertrain/generator/test_data_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/try_emitter"
+require "cybertrain/generator/inquiry_emitter"
 
 module Cybertrain
   module Gen
@@ -279,6 +280,14 @@ module Cybertrain
         elsif File.exist?(try_rb) && File.read(try_rb).start_with?(TryEmitter::HEADER)
           stale_files += remove_file(root, TryEmitter::PATH, check)
         end
+        # gen/inquiry.rb while it calls `inquiry`.
+        inquiry_rb = "#{root}/#{InquiryEmitter::PATH}"
+        inquiry = InquiryEmitter.called?(root)
+        if inquiry
+          outputs << [InquiryEmitter::PATH, InquiryEmitter.emit(InquiryEmitter.scan(root))]
+        elsif File.exist?(inquiry_rb) && File.read(inquiry_rb).start_with?(InquiryEmitter::HEADER)
+          stale_files += remove_file(root, InquiryEmitter::PATH, check)
+        end
         stale = stale_files
         # The schema db/schema.rb loaded, nil without one: gen/test/data.rb
         # and gen/models/<model>.rb per table are written only with it.
@@ -348,7 +357,8 @@ module Cybertrain
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           on_disk = Manifest.rb_files(root, "gen/models")
           stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted, infos, model_concerns,
-                                                                       controller_concerns, forms, !tries.empty?),
+                                                                       controller_concerns, forms, !tries.empty?,
+                                                                       inquiry),
                              check)
         else
           # Scan, then the semantic validation, then the emitter (D69): a
@@ -383,7 +393,8 @@ module Cybertrain
           # The manifest lists the models the schema calls for, not the
           # files on disk, so --check reports it stale alongside them.
           stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted, infos, model_concerns,
-                                                                       controller_concerns, forms, !tries.empty?),
+                                                                       controller_concerns, forms, !tries.empty?,
+                                                                       inquiry),
                              check)
         end
         stale > 0 ? 1 : 0

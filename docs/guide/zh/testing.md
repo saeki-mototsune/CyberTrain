@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: fac7fb87140de5d7868b03e0c25178b53acd9030270f8ac0a297980fe94d736d
+source_sha256: 269ac255e20d84d3bc6a09a80472eec5601b3ae3250a50f85a38476b7e93c529
 ---
 # 测试应用
 
@@ -333,9 +333,9 @@ test "the cache entry expires" do
 end
 ```
 
-`travel_to(time)`、`travel(seconds)`、`freeze_time` 和 `travel_back` 是 Rails 的辅助方法：每一个都会冻结时钟并丢弃秒以下的部分；带块时，块结束时（即使抛出异常）会恢复之前的时间，不带块时，旅行一直持续到 `travel_back` 或测试结束。框架记录时间的一切都会跟随：`Time.current`、测试程序中的 `Time.now`、记录的时间戳、缓存的过期、限流、会话的寿命、作业的 `run_at`、令牌的过期、调度器。等待和超时（读取流、接收器）仍使用真实时间，所以冻结的时钟永远不会让它们卡住。在生产环境中 `Time.now` 是系统时钟：应当跟随时间旅行的代码请读取 `Time.current`，这也是 Rails 的建议。`Time.now` 像内置方法一样返回进程 `TZ` 中的本地时间，而 `Time.current` 是 UTC。`travel_to` 接受 Time，不接受 Date，也没有 `Time.zone.local`：请用 `Time.utc(...)` 写出这个瞬间。调度器在时间旅行前后保留它记住的东西（上一次恢复、下一次运行的时间）；在调度器或工作线程运行时进行时间旅行的测试不受支持。
+`travel_to(time)`、`travel(seconds)`、`freeze_time` 和 `travel_back` 是 Rails 的辅助方法：每一个都会冻结时钟并丢弃秒以下的部分；带块时，块结束时（即使抛出异常）会恢复之前的时间，不带块时，旅行一直持续到 `travel_back` 或测试结束。框架记录时间的一切都会跟随：`Time.current`、测试程序中的 `Time.now`、记录的时间戳、缓存的过期、限流、会话的寿命、作业的 `run_at`、令牌的过期、调度器。等待和超时（读取流、接收器）仍使用真实时间，所以冻结的时钟永远不会让它们卡住。在生产环境中 `Time.now` 是系统时钟：应当跟随时间旅行的代码请读取 `Time.current`，这也是 Rails 的建议。`Time.now` 像内置方法一样返回进程 `TZ` 中的本地时间，而 `Time.current` 是 UTC。`travel_to` 接受 Time，不接受 Date：请用 `Time.utc(...)` 或 `Time.zone.local(...)` 写出这个瞬间。调度器在时间旅行前后保留它记住的东西（上一次恢复、下一次运行的时间）；在调度器或工作线程运行时进行时间旅行的测试不受支持。
 
-时长是 Integer 秒数：`5.minutes` 是 `300`，`2.weeks.ago` 和 `3.days.from_now` 返回时钟上的 Time。没有 `1.month`（一个月没有以秒计的固定长度）：它在运行时会产生 `NoMethodError`。请使用 Time 上的日历方法：`Time.current.months_ago(1)`、`advance(months: 1)`、`beginning_of_day`、`end_of_month`、`yesterday`（[时间与时区](models.md#times-and-the-time-zone)）。`advance` 在日历部分之后把时、分、秒作为经过的时间加上，并且只接受 Integer；真实时钟保留微秒。
+时长是 Integer 秒数：`5.minutes` 是 `300`，`2.weeks.ago` 和 `3.days.from_now` 返回时钟上的 Time。`1.month.ago` 是往前一个日历月。需要按墙上时间计算时，请使用 Time 上的日历方法：`advance(months: 1)`、`beginning_of_day`、`end_of_month`、`yesterday`（[时间与时区](models.md#times-and-the-time-zone)）。`advance` 在日历部分之后把时、分、秒作为经过的时间加上，并且只接受 Integer；真实时钟保留微秒。
 
 ## 测试流和组件
 

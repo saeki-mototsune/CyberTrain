@@ -1,0 +1,33 @@
+ok   the questions of an application and its templates, and the file it has
+ok   an inquirer answers them, and is a String otherwise
+ok   what counts as a call of inquiry
+wrote gen/routes.rb
+wrote gen/assets.rb
+wrote gen/locales.rb
+wrote gen/controllers.rb
+wrote gen/concerns.rb
+wrote gen/views.rb
+wrote gen/helpers.rb
+wrote gen/components.rb
+wrote gen/jobs.rb
+wrote gen/inquiry.rb
+wrote gen/console.rb
+wrote gen/public.rb
+wrote gen/app.rb
+stale: gen/inquiry.rb
+stale: gen/app.rb
+removed gen/inquiry.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+ok   gen writes the file while inquiry is called, and gen/app.rb loads it
+4 tests, 21 assertions, 0 failures

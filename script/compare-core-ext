@@ -1,39 +1,59 @@
 #!/usr/bin/env ruby
-# Runs test/core_ext_rails.rb with Active Support in the place of
-# cybertrain/core_ext and compares what it prints with the test's snapshot,
+# Runs test/core_ext_rails.rb and core_ext_time_rails.rb with Active Support in the place of
+# cybertrain/core_ext and compares what they print with their snapshots,
 # so that the snapshot holds Rails' answers (docs/design.md D285).
 #
 #   gem install activesupport -v "~> 8.1.0" -i /tmp/rails-core-ext   # once, outside the repository
 #   script/compare-core-ext --gems /tmp/rails-core-ext [--write]
 #
-# --write writes the snapshot. Nothing here is needed to work on CyberTrain,
-# and CI does not run it: CI compiles the test and compares it with the
-# snapshot. Exits 1 when the two differ.
+# --write writes the snapshots. Nothing here is needed to work on CyberTrain,
+# and CI does not run it: CI compiles the tests and compares them with the
+# snapshots. Exits 1 when the two differ.
 require "open3"
 require "rbconfig"
 
-TEST = File.expand_path("../test/core_ext_rails.rb", __dir__)
-LINE = /^require "cybertrain\/core_ext.*\n/
+LINE = /^require(?:_relative)? "(?:cybertrain\/core_ext|fixtures\/inquiry_app).*\n/
+# A program from standard input is read in the locale's encoding without the
+# comment. What the tests ask of the framework's clock, Active Support has under other names.
+LOADS = <<~RUBY
+  # encoding: UTF-8
+  gem "activesupport", "~> 8.1.0"
+  require "active_support/all"
+  require "active_support/testing/time_helpers"
+  module Cybertrain
+    module Clock
+      extend ActiveSupport::Testing::TimeHelpers
+      def self.zone=(zone)
+        Time.zone = zone
+      end
+    end
+  end
+RUBY
 
 gems = ARGV.include?("--gems") ? ARGV[ARGV.index("--gems") + 1].to_s : ""
-source = File.read(TEST, encoding: "UTF-8")
-abort "compare-core-ext: #{TEST} requires no cybertrain/core_ext" unless source.match?(LINE)
-
-loads = "gem \"activesupport\", \"~> 8.1.0\"\nrequire \"active_support/all\"\n"
 env = gems.empty? ? {} : { "GEM_PATH" => gems }
-answers, status = Open3.capture2e(env, RbConfig.ruby, "-E", "UTF-8", "-", stdin_data: "# encoding: UTF-8\n#{loads}#{source.gsub(LINE, "")}")
-abort answers unless status.success?
+differ = false
+%w[core_ext_rails core_ext_time_rails].each do |name|
+  test = File.expand_path("../test/#{name}.rb", __dir__)
+  source = File.read(test, encoding: "UTF-8")
+  abort "compare-core-ext: #{test} requires no cybertrain/core_ext" unless source.match?(LINE)
 
-snapshot = "#{TEST}.expected"
-if ARGV.include?("--write")
-  File.write(snapshot, answers)
-  puts "wrote #{snapshot}"
-elsif File.read(snapshot) == answers
-  puts "test/core_ext_rails.rb.expected holds the answers of Active Support"
-else
-  theirs = answers.lines
-  ours = File.readlines(snapshot)
-  (theirs - ours).each { |line| puts "Active Support: #{line}" }
-  (ours - theirs).each { |line| puts "the snapshot:   #{line}" }
-  exit 1
+  program = LOADS + source.gsub(LINE, "")
+  answers, status = Open3.capture2e(env, RbConfig.ruby, "-E", "UTF-8", "-", stdin_data: program)
+  abort answers unless status.success?
+
+  snapshot = "#{test}.expected"
+  if ARGV.include?("--write")
+    File.write(snapshot, answers)
+    puts "wrote #{snapshot}"
+  elsif File.read(snapshot) == answers
+    puts "test/#{name}.rb.expected holds the answers of Active Support"
+  else
+    differ = true
+    theirs = answers.lines
+    ours = File.readlines(snapshot)
+    (theirs - ours).each { |line| puts "Active Support: #{line}" }
+    (ours - theirs).each { |line| puts "the snapshot:   #{line}" }
+  end
 end
+exit 1 if differ
