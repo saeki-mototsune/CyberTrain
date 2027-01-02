@@ -97,7 +97,7 @@ module Cybertrain
         def builder(call)
           parts = T::FORM_PARTS[call.name.to_s] if call.receiver
           return block_names(call).first(1).each { |name| @parts[name] = parts } if parts
-          return unless call.name.match?(/(\A|_)form(_|\z)|fields_for/)
+          return unless call.name.match?(/(\A|_)form(_|\z)|fields_for|\Afields\z/)
 
           name = block_names(call).first
           @builders[name] = true unless name.nil?

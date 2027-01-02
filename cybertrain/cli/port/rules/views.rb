@@ -130,8 +130,8 @@ module Cybertrain
         # --- the form builder ------------------------------------------------
 
         define "views.form_method", :rewrite, :S, doc: builder,
-          found: "a form builder method that is not there (`fields`, `weekday_select`, `time_zone_select`, a builder's own)",
-          write: "`form.fields_for`, `form.select` with the choices, or a helper that takes the builder"
+          found: "a form builder method that is not there (`weekday_select`, `time_zone_select`, a builder's own)",
+          write: "`form.select` with the choices, or a helper that takes the builder"
         define "views.form_block", :rewrite, :S, doc: builder,
           found: "a block on a field that takes none (`form.text_field :x do`)",
           write: "the field without the block, which Rails ignores"

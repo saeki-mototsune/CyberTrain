@@ -16,7 +16,7 @@ module Cybertrain
     # What the boxes of a collection read of theirs: those that each item is
     # asked for, and the hidden field.
     ITEM_KEYS = %w[checked selected disabled readonly].freeze
-    COLLECTION_KEYS = %w[checked selected disabled readonly include_hidden].freeze
+    COLLECTION_KEYS = %w[checked selected disabled readonly include_hidden index].freeze
 
     # What options_for_select takes for the chosen ones, as the texts of the
     # selected and of the disabled values: a value, a list of them, or a Hash
@@ -323,7 +323,8 @@ module Cybertrain
     # @api private
     def select_html__form(method, name, value, options, read, attrs)
       attr = FormBuilder.value_text(name)
-      settle_attrs!(method, attrs, "id")
+      refuse_attrs!(method, attrs)
+      settle_id!(attrs, "id", "")
       many = FormBuilder.on?(attrs["multiple"])
       if FormBuilder.on?(attrs["required"]) && !many && FormBuilder.one_row?(attrs)
         raise ArgumentError, "include_blank cannot be false for a required field." if read["include_blank"] == false
@@ -347,10 +348,20 @@ module Cybertrain
       !attrs.key?("size") || FormBuilder.value_text(attrs["size"]).to_i == 1
     end
 
-    # The hidden empty field before the boxes of a collection.
+    # The attributes without the options of Rails' that change no box of a
+    # collection: its record is the form's, and its boxes have ids.
     # @api private
-    def collection_hidden__form(name, attrs, many)
-      given = FormBuilder.on?(attrs["name"]) ? attrs["name"] : name_of__field(FormBuilder.value_text(name), attrs, many)
+    def self.box_attributes(given)
+      out = Template::HelperOptions.named(given)
+      REFUSED_KEYS.each { |key| out.delete(key) }
+      out
+    end
+
+    # The hidden empty field before the boxes of a collection, whose `index:`
+    # among the options is in its name alone, as in Rails.
+    # @api private
+    def collection_hidden__form(name, read, attrs, many)
+      given = FormBuilder.on?(attrs["name"]) ? attrs["name"] : name_of__field(FormBuilder.value_text(name), read, many)
       own = Cast.empty_hash
       own["form"] = attrs["form"]
       hidden_input(given, "", own)
@@ -379,7 +390,7 @@ module Cybertrain
 
     # The box; the collection's attributes go before those of the call.
     def box_html(extra)
-      attrs = Template::HelperOptions.named(extra)
+      attrs = FormBuilder.box_attributes(extra)
       @attrs.each { |name, value| attrs[name] = value }
       attr = FormBuilder.value_text(@name)
       return @builder.radio_html__form(attr, attr.to_sym, attrs, @choice_value) unless @many
@@ -392,7 +403,7 @@ module Cybertrain
     def label_html(extra, content)
       attrs = Cast.empty_hash
       FormBuilder::NAME_KEYS.each { |name| attrs[name] = @attrs[name] if @attrs.key?(name) }
-      Template::HelperOptions.named(extra).each { |name, value| attrs[name] = value }
+      FormBuilder.box_attributes(extra).each { |name, value| attrs[name] = value }
       attrs["for"] = @attrs["id"] if FormBuilder.on?(@attrs["id"]) && !FormBuilder.on?(attrs["for"])
       attr = "#{FormBuilder.value_text(@name)}_#{FormBuilder.value_id(FormBuilder.value_text(@choice_value))}"
       @builder.item_label__form(attr, attrs, @choice_text, content)

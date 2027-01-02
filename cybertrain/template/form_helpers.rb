@@ -181,6 +181,7 @@ module Cybertrain
 
           index = FormBuilder.key_text(record)
           inside = !index.empty?
+          builder.record_index!(index) if inside
         end
         if kwargs.key?("index")
           index = FormBuilder.index_text(kwargs["index"])
@@ -188,7 +189,8 @@ module Cybertrain
         end
         prefix = kwargs["namespace"].nil? ? "" : "#{FormBuilder.value_text(kwargs["namespace"])}_"
         builder.named_fields!(text, index, listed || kwargs.key?("index"), inside, prefix)
-        builder.place = kwargs.key?("index") ? kwargs["index"] : kwargs["child_index"]
+        builder.place = Helpers.truthy?(kwargs["index"]) ? kwargs["index"] : kwargs["child_index"]
+        builder.own_index!(kwargs["index"]) if kwargs.key?("index")
         return nil unless listed
 
         # Rails keeps the brackets before the index of a level within.
@@ -226,7 +228,8 @@ module Cybertrain
           end
           if kwargs.key?("index")
             fields.number_fields!(FormBuilder.index_text(kwargs["index"]), Helpers.truthy?(kwargs["index"]))
-            fields.place = kwargs["index"]
+            fields.place = kwargs["index"] if Helpers.truthy?(kwargs["index"])
+            fields.own_index!(kwargs["index"])
           end
           out << interp.capture(block, env, fields)
           out << fields.nested_id_html if with_id

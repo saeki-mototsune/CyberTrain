@@ -264,6 +264,20 @@ test "submit defaults to Create or Update by persisted?" do
   assert_includes render_inline("<%= form_with model: [post, comment] do |f| %><%= f.submit %><% end %>", saved_post), "value=\"Create Blog comment\""
 end
 
+test "what a field of Rails' does not take raises here too" do
+  {
+    "f.collection_check_boxes(:author_id, [1], :to_s, :to_s) { |b| b.label('x') }" => "wrong number of arguments for 'label' (given 1, expected 0)",
+    "f.collection_check_boxes(:author_id, [1], :to_s, :to_s) { |b| b.check_box('x') }" => "wrong number of arguments for 'check_box' (given 1, expected 0)",
+    "f.collection_radio_buttons(:author_id, [1], :to_s, :to_s) { |b| b.radio_button('x') }" => "wrong number of arguments for 'radio_button' (given 1, expected 0)",
+    "f.date_select :status, selected: true" => "selected: takes a date, a time, a Hash of its parts or a number",
+    "f.date_select :status, selected: { year: '2025' }" => "selected: takes year as a whole number, not 2025",
+    "f.fields { |g| g.text_field :a }" => "fields needs a name or model:",
+    "f.fields :a" => "fields needs a block"
+  }.each do |source, message|
+    assert_includes assert_raises("RuntimeError") { field(article(nil), source) }, message
+  end
+end
+
 test "an unknown builder method is a RuntimeError" do
   msg = assert_raises("UnknownCall") { render_inline("<%= form_with model: post do |f| %>\n<%= f.color_wheel :title %><% end %>", new_post) }
   assert_equal "posts/_form:2: undefined method 'color_wheel' for FormBuilder", msg

@@ -126,6 +126,7 @@ module Cybertrain
         builder_select__forms builder_collection_select__forms builder_grouped_select__forms picked__forms
         builder_collection__forms item_attributes__forms item_named__forms? choice_call__forms label_call__forms
         builder_submit__forms builder_button__forms groups_html__forms
+        builder_fields__forms choice_options__forms
         turbo_frame_tag turbo_stream time_tag current_page?
         turbo_stream_action_tag turbo_stream_refresh_tag turbo_refreshes_with turbo_refresh_method_tag
         turbo_refresh_scroll_tag turbo_exempts_page_from_cache turbo_exempts_page_from_cache_tag

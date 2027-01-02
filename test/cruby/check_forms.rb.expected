@@ -30,4 +30,4 @@ ok   silent: a value that the method asks what it is
 ok   what expect answers, asked for what it has
 ok   a permitted name no form sends, when asked for
 ok   a disable comment above each
-32 tests, 179 assertions, 0 failures
+32 tests, 180 assertions, 0 failures

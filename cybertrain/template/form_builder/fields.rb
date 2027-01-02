@@ -114,7 +114,7 @@ module Cybertrain
       inner = content
       inner = FormBuilder.html_text(text) if inner.empty?
       inner = Html.escape(label_text(attr, nil)) if Blank.text?(inner)
-      settle_attrs!("label", attrs, "for")
+      settle_id!(attrs, "for", "")
       SafeString.of(label_html(attr, attrs, inner))
     end
 
@@ -129,8 +129,9 @@ module Cybertrain
       own = Cast.empty_hash
       own["type"] = "checkbox"
       own["name"] = name_of__field(attr, attrs, many)
-      own["id"] = id_of__field(attr, attrs)
-      own["id"] = "#{own["id"]}_#{FormBuilder.value_id(FormBuilder.value_text(value))}" if many && !value.nil?
+      ending = many && !value.nil? ? "_#{FormBuilder.value_id(FormBuilder.value_text(value))}" : ""
+      own["id"] = "#{id_of__field(attr, attrs)}#{ending}"
+      settle_id!(attrs, "id", ending)
       own["value"] = value
       own["checked"] = attrs.key?("checked") ? given_check?(attrs["checked"]) : holds?(read_value(sym), value)
       box = marked("<input#{Html.tag_attributes_over(own, attrs, BOX_KEYS)}>", sym)
@@ -163,8 +164,9 @@ module Cybertrain
       own = Cast.empty_hash
       own["type"] = "radio"
       own["name"] = name_of__field(attr, attrs, FormBuilder.on?(attrs["multiple"]))
-      own["id"] = id_of__field(attr, attrs)
-      own["id"] = "#{own["id"]}_#{FormBuilder.value_id(text)}" unless value.nil?
+      ending = value.nil? ? "" : "_#{FormBuilder.value_id(text)}"
+      own["id"] = "#{id_of__field(attr, attrs)}#{ending}"
+      settle_id!(attrs, "id", ending)
       own["value"] = value
       own["checked"] = if attrs.key?("checked") then given_check?(attrs["checked"])
                        else FormBuilder.value_text(read_value(sym)) == text
@@ -193,7 +195,8 @@ module Cybertrain
       attrs = label_attrs(args, kwargs)
       attr = FormBuilder.value_text(args[0])
       content = ""
-      content = FormBuilder.html_text(args[1]) if args.size > 1 && FormBuilder.hash_or_nil(args[1]).nil?
+      given = args.size > 1 ? args[1] : nil
+      content = FormBuilder.html_text(given) if FormBuilder.on?(given) && FormBuilder.hash_or_nil(given).nil?
       content = Html.escape(label_text(attr, attrs["value"])) if Blank.text?(content)
       marked(label_html(attr, attrs, content), attribute_sym(args, attr))
     end
@@ -201,8 +204,10 @@ module Cybertrain
     # The attributes stand behind the name or behind the text.
     def label_attrs(args, kwargs)
       braces = args.size > 1 && !FormBuilder.hash_or_nil(args[1]).nil?
-      at = args.size == 1 || braces ? 1 : 2
-      field_attrs("label", args, kwargs, at, "for")
+      attrs = plain_attrs("label", args, kwargs, args.size == 1 || braces ? 1 : 2)
+      value = attrs["value"]
+      settle_id!(attrs, "for", value.nil? ? "" : "_#{FormBuilder.value_id(FormBuilder.value_text(value))}")
+      attrs
     end
 
     def label_html(attr, attrs, content)
@@ -417,7 +422,7 @@ module Cybertrain
       end
 
       last = count > 2 && count < 5 ? 2 : count
-      attrs = field_attrs(method, args[0, last], kwargs, 1, "id")
+      attrs = plain_attrs(method, args[0, last], kwargs, 1)
       attr = FormBuilder.value_text(args[0])
       box_html__form(attr, attribute_sym(args, attr), attrs, count > 2 ? args[2] : "1", count > 3 ? args[3] : "0")
     end
@@ -425,7 +430,7 @@ module Cybertrain
     # f.radio_button(:status, "draft", attributes): checked where the
     # attribute's value reads as "draft"; the id ends in the value.
     def radio_button(args, kwargs)
-      attrs = field_attrs("radio_button", args, kwargs, 2, "id")
+      attrs = plain_attrs("radio_button", args, kwargs, 2)
       attr = FormBuilder.value_text(args[0])
       radio_html__form(attr, attribute_sym(args, attr), attrs, args[1])
     end

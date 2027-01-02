@@ -230,6 +230,7 @@ test "a field's own name and its options in Hashes" do
     "<%= f.text_field :body, { name: \"extra\" } %>" => "extra", "<%= f.textarea :cover_filename, rows: 3 %>" => "article[cover_filename]",
     "<%= f.checkbox :cover_filename, {}, \"a\", \"b\" %>" => "article[cover_filename]",
     "<%= f.select :cover_filename, [\"a\"], {}, { multiple: true } %>" => "article[cover_filename][]",
+    "<%= f.fields :extra do |g| %><%= g.text_field :a %><% end %>" => "article[extra][a]",
     "<%= f.button :cover_filename, value: \"1\" %>" => "article[cover_filename]", "<%= f.submit \"Go\", name: \"extra\" %>" => "extra",
     "<%= f.collection_checkboxes(:cover_filename, [], :id, :name) { |b| b.check_box } %>" => "article[cover_filename][]" }.each do |line, name|
     assert_equal [line, [name]], [line, sent.call(line)]

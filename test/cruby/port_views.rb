@@ -85,6 +85,7 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= form_with model: @article do |f| %><%= f.select :state, @states, { prompt: true }, { class: "x" } %><%= f.button "x", class: "y" %><% end %>
   <%= form_with model: @article do |f| %><%= f.select :state do %><option>x</option><% end %><%= f.field_id :title, :hint %><% end %>
   <%= form_with model: @article do |f| %><%= f.label :title do |l| %><%= l.translation %><% end %><%= f.select(*@given) %><% end %>
+  <%= form_with model: @article do |f| %><%= f.fields :author, model: @author do |g| %><%= g.text_field :name %><% end %><%= f.collection_check_boxes :ids, @all, :id, :name, {}, { object: 1 } %><% end %>
   <%= form_with model: @article do |f| %><%= f.rich_text_area :body, placeholder: "x" %><%= f.submit "x", object: 1 %><% end %>
   <%= form_with model: @article, multipart: true do |f| %><%= f.file_field :image %><% end %>
   <%= @article.errors.full_messages.join %><%= flash[:notice] %><%= params[:q] %>
@@ -722,6 +723,12 @@ test "what the block of a label or of a collection's boxes gets answers a few me
     calls[/^      def #{name}\(.*?^      end/m].scan(/when (:\w+(?:, :\w+)*)/).flat_map { |(names)| names.scan(/\w+/) }
   end
   assert_equal answered.uniq.sort, TABLES::FORM_PARTS.values.flatten.uniq.sort
+end
+
+test "a field of f.fields is one of a form builder" do
+  found, = scan("app/views/a/b.html.erb" => "<%= form_with model: @a do |f| %><%= f.fields :b do |g| %><%= g.weekday_select :c %><% end %><% end %>" \
+                                            "<%= fields :b do |h| %><%= h.weekday_select :c %><% end %>")
+  assert_equal ["g.weekday_select :c", "h.weekday_select :c"], texts_of(found, "views.form_method")
 end
 
 test "the options a field refuses are those that raise" do

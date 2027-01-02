@@ -27,6 +27,7 @@ module Cybertrain
           raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)" if block.nil?
 
           return nested_fields__forms(builder, args, kwargs, block, interp, env)
+        when :fields then return builder_fields__forms(builder, args, kwargs, block, interp, env)
         end
         raise CallSyntaxError, "FormBuilder##{name_str} takes no block" unless block.nil?
 
@@ -36,6 +37,23 @@ module Cybertrain
         when :submit then builder_submit__forms(builder, args, kwargs)
         else builder.call_method(name_sym, args, kwargs)
         end
+      end
+
+      # f.fields(scope = nil, model:, index:): fields_for with the record by
+      # name, whose own name is the scope's place.
+      def builder_fields__forms(builder, args, kwargs, block, interp, env)
+        raise ArgumentError, "fields needs a block (f.fields :x, model: record do |ff| ... end)" if block.nil?
+
+        helper_arity!("fields", args, 0, 1)
+        rest = FormBuilder.box_attributes(kwargs)
+        model = rest.delete("model")
+        known = Helpers.truthy?(model)
+        named = !args.empty? && Helpers.truthy?(args[0])
+        raise ArgumentError, "fields needs a name or model:" unless known || named
+
+        given = args
+        given = named ? [args[0], model] : [model] if known
+        nested_fields__forms(builder, given, rest, block, interp, env)
       end
 
       # The options and the attributes of a field of choices, which stand
@@ -132,10 +150,10 @@ module Cybertrain
       def builder_collection__forms(builder, name, many, args, kwargs, block, interp, env)
         parts = choice_parts__forms(name, args, kwargs, 4, FormBuilder::COLLECTION_KEYS)
         read = parts[0]
-        attrs = parts[1]
+        attrs = FormBuilder.box_attributes(parts[1])
         out = +""
         if !read.key?("include_hidden") || Helpers.truthy?(read["include_hidden"])
-          out << builder.collection_hidden__form(args[0], attrs, many)
+          out << builder.collection_hidden__form(args[0], read, attrs, many)
         end
         items__forms(name, args[1]).each do |item|
           value = item_value__forms(name, item, args[2], interp)
@@ -179,18 +197,26 @@ module Cybertrain
         case name_sym
         when :label
           content = block.nil? ? "" : interp.capture(block, env)
-          return choice.label_html(HelperOptions.merged(args, kwargs, 0), content)
+          return choice.label_html(choice_options__forms(name_str, args, kwargs), content)
         end
         raise CallSyntaxError, "#{name_str} takes no block" unless block.nil?
 
         case name_sym
-        when :check_box, :checkbox then return choice.box_html(HelperOptions.merged(args, kwargs, 0)) if choice.many?
-        when :radio_button then return choice.box_html(HelperOptions.merged(args, kwargs, 0)) unless choice.many?
+        when :check_box, :checkbox
+          return choice.box_html(choice_options__forms(name_str, args, kwargs)) if choice.many?
+        when :radio_button
+          return choice.box_html(choice_options__forms(name_str, args, kwargs)) unless choice.many?
         when :text then return choice.choice_text
         when :value then return choice.choice_value
         when :object then return choice.choice_item
         end
         raise UnknownCall, "undefined method '#{name_str}' for an item of #{choice.many? ? "collection_check_boxes" : "collection_radio_buttons"}"
+      end
+
+      # Attributes are all that a box or a label of an item takes.
+      def choice_options__forms(name, args, kwargs)
+        helper_arity!(name, HelperOptions.positional(args, kwargs, 0), 0, 0)
+        HelperOptions.merged(args, kwargs, 0)
       end
 
       # `label.translation` and `label.object` in the block of f.label.
@@ -228,7 +254,11 @@ module Cybertrain
           text = nil
         end
         text = builder.submit_text__form unless Helpers.truthy?(text)
-        text = SafeString.of(interp.capture(block, env, text)) unless block.nil?
+        unless block.nil?
+          content = interp.capture(block, env, text)
+          # A button_tag without a text has one of its own.
+          text = content.empty? ? nil : SafeString.of(content)
+        end
         verb = attrs["formmethod"]
         if Helpers.truthy?(verb) && !attrs.key?("name") && !attrs.key?("value")
           lower = "#{lower_text(verb)}"

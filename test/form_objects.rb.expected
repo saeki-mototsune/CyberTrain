@@ -32,7 +32,8 @@ ok   a copy has attributes of its own
 ok   names and messages of a locale file, under activemodel
 ok   form_with has the form's values, and names them after its class
 ok   fields_for names the fields of address_attributes=, one for each object of a list
+ok   the fields of a new record write no id
 ok   form_with shows the errors
 ok   a template reads the public methods
 ok   a controller answers with the form's errors
-37 tests, 218 assertions, 0 failures
+38 tests, 219 assertions, 0 failures

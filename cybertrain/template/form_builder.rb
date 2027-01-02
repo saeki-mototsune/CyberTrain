@@ -272,6 +272,9 @@ module Cybertrain
       @listed_name = ""
       @form_id = nil
       @place = nil
+      @indexed = false
+      @own_index = nil
+      @record_index = nil
       @files = FormFiles.new
     end
 
@@ -282,6 +285,25 @@ module Cybertrain
     # The id of the form's tag, and the number of the fields among others.
     # @api private
     attr_writer :form_id, :place
+
+    # The `index:` that the fields were given, nil and false too.
+    # @api private
+    def own_index!(index)
+      @indexed = true
+      @own_index = index
+      nil
+    end
+
+    # The id of the record behind a name that ends in "[]".
+    # @api private
+    def record_index!(index)
+      @record_index = index
+      nil
+    end
+
+    # What `index` says in a level below: this one's index.
+    # @api private
+    def index_below = @indexed ? @own_index : @record_index
 
     # @api private
     def form_model = @model
@@ -411,7 +433,7 @@ module Cybertrain
 
       case name_sym
       when :object then given_record__form
-      when :object_name then @listed_name.empty? ? @object_name : @listed_name
+      when :object_name then asked_object
       when :id then @form_id
       else @place
       end
@@ -482,7 +504,9 @@ module Cybertrain
       end
       out = Array.new(0) { FormBuilder.new(nil, "") }
       if kind == 0
-        out << fields_for(args)
+        below = fields_for(args)
+        below.place = index_below
+        out << below
         return out
       end
       return nested_builders__form(name, args) if kind == 3
@@ -595,24 +619,37 @@ module Cybertrain
     # keywords or as a Hash in braces, by their names as text. field: what has
     # the id, "id" or "for".
     def field_attrs(method, args, kwargs, at, field)
-      attrs = Template::HelperOptions.named(Template::HelperOptions.merged(args, kwargs, at))
-      arity!(Template::HelperOptions.positional(args, kwargs, at), method, at)
-      settle_attrs!(method, attrs, field)
+      attrs = plain_attrs(method, args, kwargs, at)
+      settle_id!(attrs, field, "")
       attrs
     end
 
-    # Refuses what has no meaning here, and puts the namespace before the id
-    # of the call.
-    def settle_attrs!(method, attrs, field)
+    # The same for a field whose id ends in its value.
+    def plain_attrs(method, args, kwargs, at)
+      attrs = Template::HelperOptions.named(Template::HelperOptions.merged(args, kwargs, at))
+      arity!(Template::HelperOptions.positional(args, kwargs, at), method, at)
+      refuse_attrs!(method, attrs)
+      attrs
+    end
+
+    # Refuses what has no meaning here.
+    def refuse_attrs!(method, attrs)
       REFUSED_KEYS.each { |key| raise ArgumentError, "#{method} does not take #{key}:" if attrs.key?(key) }
+      nil
+    end
+
+    # Puts the namespace before the id of the call; one that is empty gets the
+    # value behind it, "_draft", as the field's own id has it.
+    def settle_id!(attrs, field, value)
       return nil unless attrs.key?(field)
 
       space = id_space(attrs)
       return nil if space.empty?
 
       given = attrs[field]
+      text = FormBuilder.value_text(given)
       bare = space.byteslice(0, space.bytesize - 1).to_s
-      attrs[field] = FormBuilder.on?(given) ? "#{space}#{FormBuilder.value_text(given)}" : bare
+      attrs[field] = "#{FormBuilder.on?(given) ? "#{space}#{text}" : bare}#{value if FormBuilder.empty_value?(given)}"
       nil
     end
 
@@ -622,8 +659,11 @@ module Cybertrain
 
       kwargs.each_key { |key| raise ArgumentError, "field_id does not take #{key}:" unless NAME_KEYS.include?(key) }
       attr = FormBuilder.value_text(args[0])
-      parts = [id_of__field(attr, given_index(kwargs))]
-      parts[0] = "#{id_space(kwargs)}#{FormBuilder.scope_id(@listed_name)}_#{attr}" if asked_level?(kwargs)
+      name = attr.end_with?("?") ? attr.byteslice(0, attr.bytesize - 1).to_s : attr
+      scope = FormBuilder.scope_id(asked_object)
+      index = asked_index(kwargs)
+      scope = "#{scope}_#{FormBuilder.value_text(index)}" unless scope.empty? || index.nil?
+      parts = ["#{id_space(kwargs)}#{"#{scope}_" unless scope.empty?}#{name}"]
       i = 1
       while i < args.size
         parts << FormBuilder.value_text(args[i])
@@ -640,7 +680,10 @@ module Cybertrain
         raise ArgumentError, "field_name does not take #{key}:" unless ASKED_NAME_KEYS.include?(key)
       end
       attr = FormBuilder.value_text(args[0])
-      name = asked_level?(kwargs) ? "#{@listed_name}[#{attr}]" : name_of__field(attr, given_index(kwargs), false)
+      scope = asked_object
+      index = asked_index(kwargs)
+      scope = "#{scope}[#{FormBuilder.value_text(index)}]" if FormBuilder.on?(index) && !scope.empty?
+      name = scope.empty? ? attr : "#{scope}[#{attr}]"
       i = 1
       while i < args.size
         name = "#{name}[#{FormBuilder.value_text(args[i])}]"
@@ -651,30 +694,29 @@ module Cybertrain
 
     ASKED_NAME_KEYS = %w[index multiple].freeze
 
-    # Whether these two stand under a name that ends in "[]", without the
-    # record's id, as in Rails.
-    def asked_level?(kwargs) = !@listed_name.empty? && !FormBuilder.on?(kwargs["index"])
+    # These two stand under the form's name as it was given, "post[]" without
+    # the record's id, as in Rails.
+    def asked_object = @listed_name.empty? ? @object_name : @listed_name
 
-    # `index:` of nil or false is none here, unlike a field's.
-    def given_index(kwargs)
-      out = Cast.empty_hash
-      out["index"] = kwargs["index"] if FormBuilder.on?(kwargs["index"])
-      out["namespace"] = kwargs["namespace"] if kwargs.key?("namespace")
-      out
-    end
+    # `index:` of nil is none here, unlike a field's.
+    def asked_index(kwargs) = kwargs.key?("index") ? kwargs["index"] : @own_index
 
     # The field's value: the model's column, else its view method of that
     # name (an arity-0 public method of app/models/<model>.rb, such as a
     # reader of another record's column), as Rails' `public_send`; nil
-    # when it has neither.
+    # when it has neither, and for the id of a new record.
     def read_value(sym)
       model = @model
-      return nil if model.nil?
+      model.nil? ? nil : stored_value__form(model, sym)
+    end
 
-      value = model.read_attribute(sym)
-      return value unless value.nil?
+    # A record's value, also in a program with form objects, whose
+    # cybertrain/form_object/templates.rb has a read_value of its own.
+    def stored_value__form(record, sym)
+      return nil if sym == :id && FormBuilder.unsaved?(record)
 
-      model.call_view_method(sym)
+      value = record.read_attribute(sym)
+      value.nil? ? record.call_view_method(sym) : value
     end
 
     # The value of a field to type in: a number as it was typed ("12abc")

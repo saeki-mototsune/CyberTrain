@@ -516,7 +516,7 @@ module Cybertrain
           return UNKNOWN if on.unknown? || on.nothing?
 
           Types.join(on.atoms.map do |atom|
-            if atom.kind == :form && node.name == "fields_for" then plain(:form)
+            if atom.kind == :form && %w[fields_for fields].include?(node.name) then plain(:form)
             elsif atom.kind == :array && ITEM_BLOCKS.include?(node.name) then atom.of
             elsif atom.kind == :errors && ITEM_BLOCKS.include?(node.name) then plain(:error)
             else UNKNOWN

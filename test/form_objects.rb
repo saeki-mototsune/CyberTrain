@@ -482,6 +482,20 @@ test "fields_for names the fields of address_attributes=, one for each object of
   assert_includes view(one.sub(":address", ":nick"), FoMember.new), "name=\"fo_member[nick][title]\""
 end
 
+# A record beside the form objects.
+class FoDraft < Cybertrain::Model
+  def model_name = "FoDraft"
+  def read_attribute(name) = name == :id ? id : nil
+  def call_view_method(name) = name == :title ? "T" : nil
+  def attribute_or_method?(name) = name == :title
+end
+
+test "the fields of a new record write no id" do
+  html = view("<%= fields_for :draft, form do |f| %><%= f.hidden_field :id %><%= f.text_field :title %><% end %>", FoDraft.new)
+  assert_equal "<input type=\"hidden\" name=\"draft[id]\" id=\"draft_id\">" \
+               "<input type=\"text\" name=\"draft[title]\" id=\"draft_title\" value=\"T\">", html
+end
+
 test "form_with shows the errors" do
   form = FoForm::Import.new
   form.valid?

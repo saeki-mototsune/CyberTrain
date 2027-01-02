@@ -127,6 +127,7 @@ module Cybertrain
           builder_select__forms builder_collection_select__forms builder_grouped_select__forms picked__forms
           builder_collection__forms item_attributes__forms item_named__forms? choice_call__forms label_call__forms
           builder_submit__forms builder_button__forms groups_html__forms
+          builder_fields__forms choice_options__forms
           nonce_value input_tag__forms number_tag__forms
           file_field_tag__forms check_box_tag__forms
           radio_button_tag__forms checked_tag__forms options_place__forms label_tag__forms text_area_tag__forms
@@ -259,15 +260,15 @@ module Cybertrain
           "button" => [0, 2], "check_box" => [1, 4], "checkbox" => [1, 4], "collection_check_boxes" => [4, 6],
           "collection_checkboxes" => [4, 6], "collection_radio_buttons" => [4, 6], "collection_select" => [4, 6],
           "date_select" => [1, 3], "datetime_select" => [1, 3], "field_id" => [1, 99], "field_name" => [1, 99],
-          "fields_for" => [1, 3], "grouped_collection_select" => [6, 8], "id" => [0, 0], "index" => [0, 0],
-          "label" => [1, 3], "object" => [0, 0], "object_name" => [0, 0], "radio_button" => [2, 3],
+          "fields" => [0, 1], "fields_for" => [1, 3], "grouped_collection_select" => [6, 8], "id" => [0, 0],
+          "index" => [0, 0], "label" => [1, 3], "object" => [0, 0], "object_name" => [0, 0], "radio_button" => [2, 3],
           "rich_text_area" => [1, 2], "rich_textarea" => [1, 2], "select" => [2, 4], "submit" => [0, 2],
           "time_select" => [1, 3]
         }.merge(%w[color_field date_field datetime_field datetime_local_field email_field file_field hidden_field
                    month_field number_field password_field phone_field range_field search_field telephone_field
                    text_area text_field textarea time_field url_field week_field].to_h { |name| [name, [1, 2]] }).freeze
-        FORM_BLOCKS = %w[button collection_check_boxes collection_checkboxes collection_radio_buttons fields_for label
-                         select].freeze
+        FORM_BLOCKS = %w[button collection_check_boxes collection_checkboxes collection_radio_buttons fields fields_for
+                         label select].freeze
         # What the blocks of some of them get => the methods it answers.
         CHOICE = %w[label text value object].freeze
         FORM_PARTS = {
@@ -279,8 +280,9 @@ module Cybertrain
         FIELD_REFUSED = %w[object skip_default_ids allow_method_names_outside_object].freeze
         DATE_REFUSED = %w[year_format day_format month_format_string discard_second discard_type field_name
                           include_position prefix locale tag].freeze
-        # These take any name as an attribute.
-        FORM_ANY = %w[button fields_for submit].freeze
+        # These take any name as an attribute, or ignore these options.
+        FORM_ANY = %w[button collection_check_boxes collection_checkboxes collection_radio_buttons fields fields_for
+                      submit].freeze
 
         # The methods of the values a template reads; those in WITH_ARGUMENTS
         # take some.

@@ -232,7 +232,11 @@ module Cybertrain
           value.instance_variables.each { |each| walk(value.instance_variable_get(each)) }
         end
 
-        def fields_for?(node) = node.is_a?(T::Call) && node.name == "fields_for" && (node.recv || node.call_block)
+        def fields_for?(node)
+          return false unless node.is_a?(T::Call) && (node.recv || node.call_block)
+
+          node.name == "fields_for" || (node.name == "fields" && (node.recv.nil? || !builder(node.recv).nil?))
+        end
 
         def builder(node) = node.is_a?(T::LVar) ? @builders[node.name] : nil
 

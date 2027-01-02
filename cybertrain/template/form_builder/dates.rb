@@ -35,6 +35,36 @@ module Cybertrain
       [-1, -1, -1, -1, -1, -1]
     end
 
+    # The names of the parts in the Hash of `selected:`, as Rails reads it.
+    CHOSEN_PARTS = %w[year month day hour min sec].freeze
+
+    # `selected:` as such numbers: a date, a Hash of its parts, or a number
+    # that every part has.
+    def self.chosen_numbers(given)
+      out = [-1, -1, -1, -1, -1, -1]
+      case given
+      when nil then return out
+      when Time, Date, String, SafeString then return FormBuilder.date_numbers(given)
+      when Integer
+        CHOSEN_PARTS.each_with_index { |_name, i| out[i] = given }
+        # There is no year 0.
+        out[0] = -1 if given == 0
+        return out
+      when Hash
+        named = Template::HelperOptions.named(given)
+        CHOSEN_PARTS.each_with_index do |name, i|
+          part = named[name]
+          case part
+          when Integer then out[i] = part
+          when nil then nil
+          else raise ArgumentError, "selected: takes #{name} as a whole number, not #{FormBuilder.value_text(part)}"
+          end
+        end
+        return out
+      end
+      raise ArgumentError, "selected: takes a date, a time, a Hash of its parts or a number"
+    end
+
     # 7 -> "07".
     def self.two_digits(n)
       n < 10 ? "0#{n}" : n.to_s
@@ -70,7 +100,8 @@ module Cybertrain
       attrs = parts[1]
       attr = FormBuilder.value_text(args[0])
       sym = attribute_sym(args, attr)
-      settle_attrs!(method, attrs, "id")
+      refuse_attrs!(method, attrs)
+      settle_id!(attrs, "id", "")
       numbers = date_shown(read, sym)
       return marked(time_parts(attr, read, attrs, numbers), sym) unless date
 
@@ -79,7 +110,7 @@ module Cybertrain
 
     # The numbers of the parts that are selected.
     def date_shown(read, sym)
-      return FormBuilder.date_numbers(read["selected"]) if read.key?("selected")
+      return FormBuilder.chosen_numbers(read["selected"]) if read.key?("selected")
 
       numbers = FormBuilder.date_numbers(read_value(sym))
       return numbers if numbers[0] >= 0 || FormBuilder.on?(read["include_blank"]) || FormBuilder.on?(read["prompt"])
@@ -178,22 +209,36 @@ module Cybertrain
 
       given = Template::HelperOptions.named(attrs)
       given["disabled"] = true if FormBuilder.on?(read["disabled"])
-      css = part_class(name, read["with_css_classes"])
-      given["class"] = given["class"].nil? ? css : "#{FormBuilder.value_text(given["class"])} #{css}" unless css.empty?
+      given["class"] = part_class(name, read["with_css_classes"], given["class"]) if FormBuilder.on?(read["with_css_classes"])
       first = +""
       first << "<option value=\"\" label=\" \"></option>\n" if FormBuilder.on?(read["include_blank"])
       first << part_prompt(name, read["prompt"])
       "<select#{Html.tag_attributes_over(own, given, NAME_KEYS)}>\n#{first}#{part_options(name, read, number)}</select>\n"
     end
 
-    # `with_css_classes: true` is the part's name, a Hash has its own for each.
-    def part_class(name, given)
-      return "" unless FormBuilder.on?(given)
-
+    # The classes of a part, behind those of the attributes: `with_css_classes:
+    # true` is the part's name, a Hash has its own for each.
+    def part_class(name, given, others)
+      own = FormBuilder.spaced_text(name)
       case given
-      when Hash then return FormBuilder.value_text(Template::HelperOptions.named(given)[name])
+      when Hash
+        mine = Template::HelperOptions.named(given)[name]
+        return FormBuilder.spaced_text(others) if mine.nil?
+
+        own = FormBuilder.spaced_text(mine)
       end
-      name
+      others.nil? ? own : "#{FormBuilder.spaced_text(others)} #{own}"
+    end
+
+    # A value, or the items of a list with a space between them.
+    def self.spaced_text(given)
+      case given
+      when Time then nil
+      when Array
+        texts = given.map { |item| FormBuilder.spaced_text(item) }
+        return texts.join(" ")
+      end
+      FormBuilder.value_text(given)
     end
 
     # The prompt of a part: a text, a Hash of texts by part, or `true` for

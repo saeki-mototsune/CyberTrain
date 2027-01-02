@@ -74,9 +74,7 @@ module Cybertrain
       when nil then nil
       # Its public methods alone, whatever a class above it shows.
       when FormObject then model.call_view_method(sym)
-      else
-        value = model.read_attribute(sym)
-        value.nil? ? model.call_view_method(sym) : value
+      else stored_value__form(model, sym)
       end
     end
   end
