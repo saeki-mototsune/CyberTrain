@@ -80,7 +80,7 @@ module Cybertrain
         definition.tables.each do |table|
           table.check_constraints.sort_by { |check| check.check_name }.each do |check|
             condition = Cybertrain::Schema::Dumper.escape_string_literal(check.check_sql)
-            name = check.check_name
+            name = Cybertrain::Schema::Dumper.escape_string_literal(check.check_name)
             lines << "  s.add_check_constraint \"#{check.check_table}\", \"#{condition}\", name: \"#{name}\"\n"
           end
         end

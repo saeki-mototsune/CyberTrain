@@ -394,14 +394,15 @@ module Cybertrain
       end
 
       # The list's rows are asked for by the method name; whole: whether all of
-      # them are read.
-      def ask(list, name, at, whole: !PARTS.include?(name))
+      # them are read; cells: whether it is a `pluck` or a `pick` that the
+      # records answer once they are loaded.
+      def ask(list, name, at, whole: !PARTS.include?(name), cells: false)
         return if list.loaded || WRITES.include?(name)
 
         @asked << Asked.new(list.model, list.query, action) if list.query
         own = list.own
         if own&.many?
-          if list.narrowed || OWN_QUERY.match?(name) then hold(:narrowed, own, list.name, at, name)
+          if list.narrowed || (OWN_QUERY.match?(name) && !cells) then hold(:narrowed, own, list.name, at, name)
           elsif own.source.holds?([*own.path, list.name])
             hold(:counted, own, list.name, at, name) if COUNTS.include?(name)
           elsif whole then report(:missing, own, list.name, at, name)

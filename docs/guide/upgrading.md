@@ -961,6 +961,11 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
     `save` writes it, as in Rails. The record took the changes for saved, so
     they were lost without an error. Where the record is to keep what the row
     holds, call `reload`.
+21. **Migrations.** On MySQL a foreign key gets the `name:` that an
+    `ActiveRecord::Migration` gives it, and `db/schema.rb` lists the names of
+    the keys that have one: the next dump adds them. gen refuses a migration
+    whose only `up` comes from `extend` or `define_singleton_method`; it was
+    recorded as run with nothing done.
 
 ### From 0.6.1: relations and calculations
 

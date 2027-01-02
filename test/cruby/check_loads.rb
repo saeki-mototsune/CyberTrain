@@ -52,6 +52,12 @@ MANY = {
   "Message.all.to_a.each { |m| m.boosts.exists? }" => nil,
   "Message.all.to_a.each { |m| m.boosts.first }" => nil,
   "Message.all.to_a.each { |m| m.boosts.limit(2).to_a }" => nil,
+  "Message.all.to_a.each { |m| m.boosts.pick(:content) }" => nil,
+  # Loaded records answer a `pluck` of attributes, and no other.
+  "Message.all.to_a.each { |m| m.boosts.pluck(:content, :id) }" =>
+    "Message.all.includes(:boosts).to_a.each { |m| m.boosts.pluck(:content, :id) }",
+  "Message.includes(:boosts).to_a.each { |m| m.boosts.pluck(\"UPPER(content)\") }" => nil,
+  "Message.includes(:boosts).to_a.each { |m| m.boosts.order(:id).pluck(:content) }" => nil,
   "Message.includes(:boosts).to_a.each { |m| m.boosts.find_by(content: \"yes\") }" => nil,
   # Whether there is one is no other condition.
   "Message.all.to_a.each { |m| m.user.name if m.user }" => "Message.all.includes(:user).to_a.each { |m| m.user.name if m.user }",
@@ -125,6 +131,7 @@ FEW = [
   "Message.includes(:user).to_a.each(&:user)",
   "Message.includes(:user).to_a.group_by { |m| m.user.name }",
   "Message.pluck(:id, :body).each { |id, body| [id, body] }",
+  "Message.includes(:boosts).to_a.each { |m| [m.boosts.pluck(:content), m.boosts.pick(:id, \"content\")] }",
   # A condition on the record picks those that come to it.
   "Message.all.to_a.each { |m| m.user.name if m.id == 1 }",
   "Message.all.to_a.each { |m| m.id == 1 ? m.user.name : \"\" }",

@@ -11,4 +11,4 @@ ok   a uniqueness that only the validation keeps
 ok   the newest rows by a time without an index
 ok   a condition on a column without an index, when asked for
 ok   a disable comment above each
-13 tests, 207 assertions, 0 failures
+13 tests, 214 assertions, 0 failures
