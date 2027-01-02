@@ -29,4 +29,4 @@ header gone: no-store
 delete: max-age=60, private
 ok   response.cache_control and the header itself
 ok   a name that is no directive, and a line end, are refused
-14 tests, 74 assertions, 0 failures
+14 tests, 75 assertions, 0 failures

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: c5dbae972003f6c5b1d4635dbfadd848a87f710597aadbabfd24260f535c5e23
+source_sha256: efbdd33bd16219c101c9c33186121c50b4f75115a83565a66f98ef3fb0a2264f
 ---
 # 升级
 
@@ -646,6 +646,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - 如果应用在 `lib/` 中给 `Object`、`String` 或 `Hash` 加了同名方法，应答的仍是应用自己的方法，对框架也是如此。除非有意不同，请删除它。
 - 运行 `cybertrain spin run gen` 并提交 `gen/try.rb`：应用一旦调用 `try(:name)`，gen 就会写出这个文件。
 - 被 `truncate_bytes` 截断的文本与 Rails 一样以 "…" 结尾（占其中 3 个字节），由多个码点组成的表情符号不会被切开。若要像以前那样不加标记，请写 `omission: ""`；`cybertrain check` 会指出这些调用（`truncate-bytes-omission`）。
+- `date + 1.week` 与 Rails 一样是一周后的 Date。以前 Date 把 Integer 当作天数，而 `1.week` 是 604,800。因此 86,400 的倍数现在按秒数处理；要加这么大的天数，请用 `date.next_day(n)`。
 
 ### 从 0.6.1：视图
 
@@ -932,7 +933,6 @@ end
 - 时钟的注入点已移除：`Cybertrain::Cache.clock=`、`Cache.system_clock`、`RateLimit.current_time=`、`SessionStore#fixed_now=`、`Application.status_now=` 和 `Background.supervisor_clock=`。请使用 `travel_to`、`travel` 或 `freeze_time`，它们的块形式不需要你自己写 `ensure` 就会恢复时间。
 - 测试中的邮件保存在 `Cybertrain::Mailer.deliveries` 中；在 `Test::SmtpReceiver` 上读取邮件的测试要先设置 `Cybertrain.config.mail_delivery_method = :smtp`。
 - 0.4 的 `generate helper` 写出的辅助方法测试定义了顶层的 `render_inline(source)`，它与框架的冲突：在那个文件中把它（包括调用处）改名为 `render_helper_template`。
-- `1.month.ago` 写作 `Time.current.months_ago(1)`。
 - `assert_equal` 以 Minitest 的两行文本失败；通过的测试快照不变。
 - 再次运行 `cybertrain generate authentication` 会写出类形式的测试，并指出它们替代的每个旧文件（`test/authentication.rb`、`test/support/app_test.rb` 等）；`--force` 会删除它们。
 - 以前查找整行日志（以方括号中的级别开头）的测试，改为分别查找级别和消息（`" ERROR "` 和 `"password reset mail not sent: "`）：现在一行以时间开头，可能带有请求的 ID（[日志](logs-and-errors.md#logs)）。

@@ -18,17 +18,11 @@ module Cybertrain
         # neither Ruby nor the framework (cybertrain/core_ext) has.
         EXTENSIONS = %w[
           symbolize_keys! stringify_keys! deep_symbolize_keys! deep_stringify_keys!
-          with_indifferent_access extract_options! before? after? past? future? today? tomorrow? yesterday?
-          all_day all_week all_month all_quarter all_year beginning_of_hour end_of_hour beginning_of_minute
-          end_of_minute beginning_of_quarter end_of_quarter at_beginning_of_day at_beginning_of_week
-          at_beginning_of_month at_end_of_day at_end_of_month midnight next_occurring prev_occurring next_week
-          prev_week last_week last_month instance_values duplicable? in_milliseconds multiple_of?
-          seconds_since_midnight
+          with_indifferent_access extract_options! instance_values duplicable? multiple_of? next_weekday prev_weekday
+          last_weekday on_weekend? on_weekday?
         ].to_h { |name| [name, "ruby.core_extension"] }.freeze
 
         METHODS = {
-          "months" => "ruby.calendar_duration", "years" => "ruby.calendar_duration",
-          "fortnight" => "ruby.calendar_duration", "fortnights" => "ruby.calendar_duration",
           "constantize" => "ruby.metaprogramming", "safe_constantize" => "ruby.metaprogramming",
           "instance_eval" => "ruby.metaprogramming", "instance_exec" => "ruby.metaprogramming",
           "class_eval" => "ruby.metaprogramming", "class_exec" => "ruby.metaprogramming",
@@ -69,16 +63,21 @@ module Cybertrain
                          Action(Controller|Dispatch|View|Text|Mailer|Cable|Pack|Mailbox))\b/x
 
         CORE_CLASSES = %w[Array Hash String Struct].freeze
-        ZONE_PARTS = %w[now today parse local at strptime iso8601 yesterday tomorrow].freeze
+        # What a Cybertrain::TimeZone does not answer.
+        ZONE_PARTS = %w[name tzinfo strptime rfc3339 formatted_offset utc_offset].freeze
+        # What answers a UTC Time where Rails has a time in the zone.
+        ZONE_TIMES = %w[now local parse at iso8601].freeze
         # What a Cybertrain::ZonedTime does not answer.
-        ZONED_MATH = %w[+ - change ago since strftime].freeze
+        ZONED_MATH = %w[+ - ago since].freeze
         # What it answers in its zone, without arguments but advance's
         # keywords, as a UTC Time where Rails has a time in the zone.
         ZONED_BOUNDARIES = %w[advance beginning_of_day end_of_day beginning_of_week end_of_week beginning_of_month
-                              end_of_month beginning_of_year end_of_year].freeze
+                              end_of_month beginning_of_year end_of_year beginning_of_quarter end_of_quarter
+                              beginning_of_hour end_of_hour change].freeze
+        # What a UTC Time answers in UTC.
+        WALL_PARTS = %w[strftime year month day hour min sec wday yday zone utc_offset to_date].freeze
         # What that UTC Time answers in UTC or in Time.zone, or not at all.
-        OF_THE_ZONE = (ZONED_BOUNDARIES + %w[change strftime year month day hour min sec wday yday zone utc_offset
-                                             to_date]).freeze
+        OF_THE_ZONE = (ZONED_BOUNDARIES + WALL_PARTS).freeze
 
         private
 
@@ -164,7 +163,6 @@ module Cybertrain
           when "method" then "ruby.method_object" if node.receiver.nil? && Ast.positional(node).any?
           when "spawn" then "ruby.process" if [nil, "Process"].include?(Ast.receiver(node)) && node.arguments
           when "define" then "ruby.data_define" if Ast.receiver(node) == "Data"
-          when "month", "year" then "ruby.calendar_duration" if node.receiver.is_a?(Prism::IntegerNode)
           when "use_zone", "zone=" then "ruby.use_zone" if Ast.receiver(node)&.delete_prefix("::") == "Time"
           when "on_load" then "ruby.rails_patch" if Ast.receiver(node) == "ActiveSupport"
           when "prepend", "include" then "ruby.rails_patch" if Ast.receiver(node)&.match?(RAILS)
@@ -187,9 +185,13 @@ module Cybertrain
           return unless receiver.is_a?(Prism::CallNode)
 
           "ruby.zoned_time" if (ZONE_PARTS.include?(name) && receiver.slice == "Time.zone") ||
+                               (WALL_PARTS.include?(name) && zone_time?(receiver)) ||
                                (receiver.name == :in_time_zone && not_zoned?(node, name)) ||
                                (OF_THE_ZONE.include?(name) && !Ast.keywords(node).key?("zone") && boundary?(receiver))
         end
+
+        # `Time.zone.now`
+        def zone_time?(call) = ZONE_TIMES.include?(call.name.to_s) && call.receiver&.slice == "Time.zone"
 
         def not_zoned?(node, name)
           ZONED_MATH.include?(name) || (ZONED_BOUNDARIES.include?(name) && Ast.positional(node).any?)

@@ -69,11 +69,12 @@ module Cybertrain
         message = "the token id must be from 1 to #{MAX_ID} (got #{id})"
         raise ArgumentError, message
       end
-      if expires_in < 1
+      lifetime = expires_in.to_i
+      if lifetime < 1
         message = "expires_in must be positive (got #{expires_in})"
         raise ArgumentError, message
       end
-      expires = now + expires_in
+      expires = now + lifetime
       if expires < 1 || expires > MAX_ID
         message = "the token expiry must be from 1 to #{MAX_ID} (got #{expires})"
         raise ArgumentError, message
@@ -96,8 +97,9 @@ module Cybertrain
         raise ArgumentError, "the token id must be of 1 to #{MAX_TEXT_ID} bytes (got #{id.bytesize})"
       end
 
-      expires = now + expires_in
-      if expires_in < 1 || expires > MAX_ID
+      lifetime = expires_in.to_i
+      expires = now + lifetime
+      if lifetime < 1 || expires > MAX_ID
         raise ArgumentError, "expires_in must be positive, the expiry at most #{MAX_ID} (got #{expires_in})"
       end
       id_text = "x#{Crypto.hex(id)}"

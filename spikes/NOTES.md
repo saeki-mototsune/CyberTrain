@@ -2023,9 +2023,9 @@ decision, and 77 explicitly retires a workaround.
      with that message, as under CRuby, which a `rescue StandardError` in
      a yielding method catches. Rule 84's refusal is for class methods;
      this instance-method counterpart is not a guard an API can rely on,
-     so `1.month` is documented as failing when it runs (phase 5a spike
+     so `1.month` failed when it ran until D287 defined it (phase 5a spike
      item 2, 2026-11-12, Spinel 2026.11.04.7026;
-     spikes/phase5/durations_month.rb, test/durations_refused.rb).
+     spikes/phase5/durations_month.rb).
      Permanent (docs/spinel-feedback.md rule 105): how Spinel is, and
      nothing is asked; no build retires this rule.
 

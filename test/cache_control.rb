@@ -83,6 +83,7 @@ class CacheFormsController < Cybertrain::Controller
       expires_in 3600, public: true, must_revalidate: true, stale_while_revalidate: 60, stale_if_error: 120,
                        immutable: true
     when "duration" then expires_in 1.hour
+    when "month" then expires_in 1.month
     when "twice"
       expires_in 60, public: true
       expires_in 30
@@ -292,6 +293,7 @@ test "expires_in" do
   end
   assert_equal "max-age=3600, public, must-revalidate, stale-while-revalidate=60, stale-if-error=120, immutable", life_of("full")
   assert_equal "max-age=3600, private", life_of("duration")
+  assert_equal "max-age=2629746, private", life_of("month")
   refute answer_of("lifetime", "duration").header("Date").nil?
 end
 

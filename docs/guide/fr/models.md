@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: e936f3f7f6c4710f510439c2db6ed10d97ca1e59840010c9499fe680982f2126
+source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
 ---
 # Modèles et base de données
 
@@ -781,7 +781,7 @@ Time.current                         # => le Time UTC de l’horloge (il suit tr
 5.minutes                            # => 300, des secondes entières
 2.weeks.ago                          # => un Time, 14 jours avant Time.current
 3.days.from_now                      # => un Time
-Time.current.months_ago(1)           # => un mois calendaire en arrière (pas 1.month.ago)
+Time.current.months_ago(1)           # => un mois calendaire en arrière, comme 1.month.ago
 Time.current.beginning_of_day        # => minuit dans Time.zone, en Time UTC
 Time.utc(2026, 1, 31).advance(months: 1)   # => 2026-02-28 00:00:00 UTC
 Date.current                         # => aujourd’hui dans Time.zone
@@ -791,9 +791,14 @@ Time.current.in_time_zone.hour       # => l’heure dans Time.zone
 - Durées&nbsp;: `seconds`, `minutes`, `hours`, `days`, `weeks` et leurs
   singuliers sont des secondes entières (`5.minutes == 300`, là où Rails
   renvoie une Duration)&nbsp;; `ago` et `from_now` renvoient un Time sur
-  l’horloge. `1.month` et `1.year` ne sont pas définis, puisqu’un mois n’a
-  pas de durée en secondes&nbsp;: ils lèvent `NoMethodError` quand ils
-  s’exécutent.
+  l’horloge.
+- `1.month` et `2.years` n’ont pas de durée en secondes&nbsp;: ce sont des
+  `Cybertrain::CalendarSpan`, qui se déplacent dans le calendrier de
+  `Time.zone`, si bien que le 31 janvier plus `1.month` est la fin de février.
+  `1.month.ago`, `time + 1.year` et `1.month + 2.days` fonctionnent, et aussi
+  là où l’on attend des secondes (`expires_in: 1.month`, 2&nbsp;629&nbsp;746 secondes
+  comme dans Rails). Une Date accepte les deux&nbsp;: `date + 1.week`,
+  `date - 1.month`.
 - Sur Time&nbsp;: `beginning_of_day` / `end_of_day`, `_week` (lundi), `_month`,
   `_year`&nbsp;; `advance(years:, months:, weeks:, days:, hours:, minutes:,
   seconds:)` avec des entiers (les années à jours déplacent la date murale
@@ -804,13 +809,24 @@ Time.current.in_time_zone.hour       # => l’heure dans Time.zone
   une qui arrive deux fois prend l’instant le plus tôt. Les méthodes de
   bornes et `advance` acceptent `zone:`, pour un fuseau autre que
   `Time.zone` ([ci-dessous](#a-zone-for-each-record)).
+- Comme dans Rails, un Time et une Date ont aussi `past?`, `future?`, `today?`,
+  `yesterday?`, `tomorrow?`, `before?`, `after?`, `days_ago`, `weeks_since`,
+  `next_week(:friday)`, `next_occurring(:monday)`, `next_month`, `last_year`,
+  `beginning_of_quarter`, `all_day` à `all_year` (un Range pour `where`),
+  `change(hour: 9)` et les noms `at_beginning_of_...`&nbsp;; un Time a en plus
+  `beginning_of_hour`, `noon` et `seconds_since_midnight`. La semaine commence
+  le lundi&nbsp;; ces méthodes n’acceptent pas d’autre jour.
+- `Time.zone.now`, `.today`, `.local(2026, 3, 1, 9)`, `.parse(text)` et
+  `.at(seconds)` existent. Ils renvoient eux aussi un Time UTC, donc
+  `Time.zone.now.hour` est l’heure UTC. `parse` lit les formats d’un attribut
+  datetime et lève `ArgumentError` pour un autre texte.
 - `Time.zone` est le `Cybertrain::TimeZone` configuré&nbsp;; son nom est
   `Time.zone.zone_name`. `time.in_time_zone` (ou
   `in_time_zone("Europe/London")`) renvoie un `Cybertrain::ZonedTime`, une
   valeur avec `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`,
   `yday`, `utc_offset`, `zone` (l’abréviation), `to_time` et `to_date`,
   et les méthodes de bornes et `advance` dans son propre fuseau, qui
-  renvoient des Time UTC&nbsp;; elle n’a pas d’autre arithmétique et n’est
+  renvoient des Time UTC, et `strftime`, qui écrit son heure murale&nbsp;; elle n’a pas d’autre arithmétique et n’est
   pas stockée. `Time.find_zone!(name)`
   lève `ArgumentError` pour un nom inconnu.
 - Les colonnes contiennent toujours du texte UTC, quel que soit le fuseau.

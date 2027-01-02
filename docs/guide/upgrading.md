@@ -1447,6 +1447,9 @@ Migrations:
   Rails, and an emoji of several code points stays or goes as a whole. Write
   `omission: ""` for the cut without a mark that it was; `cybertrain check`
   names the calls (`truncate-bytes-omission`).
+- `date + 1.week` is the Date a week later, as in Rails. A Date took the
+  Integer for days before, and `1.week` is 604,800. A count of days that is a
+  multiple of 86,400 is therefore read as seconds: use `date.next_day(n)` for it.
 
 ### From 0.6.1: views
 
@@ -2107,7 +2110,6 @@ A default changed after 0.4
 - A helper test 0.4's `generate helper` wrote defines a top-level
   `render_inline(source)`, which clashes with the framework's: rename it
   `render_helper_template` in that file, calls included.
-- `1.month.ago` is `Time.current.months_ago(1)`.
 - `assert_equal` fails with Minitest's two-line text; a passing snapshot
   does not change.
 - `cybertrain generate authentication`, run again, writes the class-form

@@ -24,7 +24,8 @@ PORT_RUBY = {
       def self.build(names)
         names.reject(&:blank?).map { it.strip } #> ruby.block_it
         names.map(&:titleize)
-        names.select(&:past?) #> ruby.core_extension
+        names.select(&:past?)
+        names.map(&:with_indifferent_access) #> ruby.core_extension
         names.map { _1.strip } #> ruby.block_it
         names.map { |name| name.strip }
         names.first(2).include?("a")
@@ -39,8 +40,8 @@ PORT_RUBY = {
         value.try!(:find, limit: 1) #> ruby.try
         5.megabytes
         2.days.ago
-        3.months.ago #> ruby.calendar_duration
-        1.year.ago #> ruby.calendar_duration
+        3.months.ago
+        1.year.ago.past?
         date.year
         summarize(value)
         value.squish
@@ -79,7 +80,12 @@ PORT_RUBY = {
       end
 
       def times
-        Time.zone.now #> ruby.zoned_time
+        Time.zone.now
+        Time.zone.parse("2026-03-01").beginning_of_day
+        Time.zone.today.year
+        Time.zone.now.hour #> ruby.zoned_time
+        Time.zone.now.to_date #> ruby.zoned_time
+        Time.zone.name #> ruby.zoned_time
         Time.use_zone("Asia/Tokyo") { Time.current } #> ruby.use_zone
         ::Time.use_zone("Asia/Tokyo") { Time.current } #> ruby.use_zone
         Time.zone = "Asia/Tokyo" #> ruby.use_zone
@@ -89,7 +95,8 @@ PORT_RUBY = {
         starts_at.in_time_zone("UTC").advance(days: -1)
         starts_at.in_time_zone("UTC").beginning_of_week(:sunday) #> ruby.zoned_time
         starts_at.in_time_zone("UTC") + 60 #> ruby.zoned_time
-        starts_at.in_time_zone("UTC").strftime("%H") #> ruby.zoned_time
+        starts_at.in_time_zone("UTC").strftime("%H")
+        starts_at.in_time_zone("UTC").change(hour: 9)
         starts_at.in_time_zone("UTC").beginning_of_day.hour #> ruby.zoned_time
         starts_at.in_time_zone("UTC").end_of_day.advance(days: 1) #> ruby.zoned_time
         starts_at.in_time_zone("UTC").end_of_day.advance(days: 1, zone: "UTC")

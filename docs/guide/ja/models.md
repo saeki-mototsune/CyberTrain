@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: e936f3f7f6c4710f510439c2db6ed10d97ca1e59840010c9499fe680982f2126
+source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
 ---
 # モデルとデータベース
 
@@ -472,16 +472,19 @@ Time.current                         # => 時計の UTC の Time（テストで�
 5.minutes                            # => 300、Integer の秒
 2.weeks.ago                          # => Time.current の 14 日前の Time
 3.days.from_now                      # => Time
-Time.current.months_ago(1)           # => カレンダーで 1 か月前（1.month.ago ではない）
+Time.current.months_ago(1)           # => カレンダーで 1 か月前（1.month.ago と同じ）
 Time.current.beginning_of_day        # => Time.zone での真夜中を UTC の Time で
 Time.utc(2026, 1, 31).advance(months: 1)   # => 2026-02-28 00:00:00 UTC
 Date.current                         # => Time.zone での今日
 Time.current.in_time_zone.hour       # => Time.zone での時
 ```
 
-- 期間：`seconds`、`minutes`、`hours`、`days`、`weeks` とその単数形は Integer の秒です（`5.minutes == 300`。Rails は Duration を返します）。`ago` と `from_now` は時計の上の Time を返します。1 か月には秒での長さがないので、`1.month` と `1.year` は定義されていません：実行されたときに `NoMethodError` を発生させます。
+- 期間：`seconds`、`minutes`、`hours`、`days`、`weeks` とその単数形は Integer の秒です（`5.minutes == 300`。Rails は Duration を返します）。`ago` と `from_now` は時計の上の Time を返します。
+- `1.month` と `2.years` には秒での長さがないので、`Cybertrain::CalendarSpan` を返します。`Time.zone` のカレンダーの上を動くため、1 月 31 日に `1.month` を足すと 2 月の末日になります。`1.month.ago`、`time + 1.year`、`1.month + 2.days` と書けます。秒を取るところにも渡せます（`expires_in: 1.month` は Rails と同じ 2,629,746 秒）。Date はどちらも受け取ります：`date + 1.week`、`date - 1.month`。
 - Time のメソッド：`beginning_of_day` / `end_of_day`、`_week`（月曜始まり）、`_month`、`_year`。`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)` は Integer を取ります（年から日までは壁時計の日付をゾーンのカレンダーで動かし、1 月 31 日に 1 か月足すと 2 月の末日になります。そのあと時から秒までを経過時間として足します）。`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏時間で飛ばされる壁時計の時刻は先へ進み、2 回ある時刻は早いほうの瞬間になります。境界のメソッドと `advance` は `zone:` を取り、`Time.zone` 以外のゾーンで計算できます（[下記](#a-zone-for-each-record)）。
-- `Time.zone` は設定した `Cybertrain::TimeZone` で、その名前は `Time.zone.zone_name` です。`time.in_time_zone`（または `in_time_zone("Europe/London")`）は `Cybertrain::ZonedTime` を返します。これは `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（略称）、`to_time`、`to_date` と、自分のゾーンでの境界のメソッドと `advance`（UTC の Time を返します）を持つ値で、それ以外の演算はできず、保存もされません。`Time.find_zone!(name)` は未知の名前に `ArgumentError` を発生させます。
+- Rails と同じく、Time と Date には `past?`、`future?`、`today?`、`yesterday?`、`tomorrow?`、`before?`、`after?`、`days_ago`、`weeks_since`、`next_week(:friday)`、`next_occurring(:monday)`、`next_month`、`last_year`、`beginning_of_quarter`、`all_day` から `all_year` まで（`where` に渡せる Range）、`change(hour: 9)`、`at_beginning_of_...` もあります。Time には `beginning_of_hour`、`noon`、`seconds_since_midnight` もあります。週は月曜に始まり、ほかの曜日は指定できません。
+- `Time.zone.now`、`.today`、`.local(2026, 3, 1, 9)`、`.parse(text)`、`.at(seconds)` があります。返すのはやはり UTC の Time なので、`Time.zone.now.hour` は UTC の時です。`parse` は datetime の属性と同じ書式を読み、それ以外のテキストには `ArgumentError` を発生させます。
+- `Time.zone` は設定した `Cybertrain::TimeZone` で、その名前は `Time.zone.zone_name` です。`time.in_time_zone`（または `in_time_zone("Europe/London")`）は `Cybertrain::ZonedTime` を返します。これは `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（略称）、`to_time`、`to_date` と、自分のゾーンでの境界のメソッドと `advance`（UTC の Time を返します）、壁時計の時刻を書く `strftime` を持つ値で、それ以外の演算はできず、保存もされません。`Time.find_zone!(name)` は未知の名前に `ArgumentError` を発生させます。
 - ゾーンにかかわらず、カラムには UTC のテキストが入ったままです。
 
 ### レコードごとのゾーン

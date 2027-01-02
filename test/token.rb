@@ -1,4 +1,5 @@
 require "cybertrain/test"
+require "cybertrain/calendar_span"
 require "cybertrain/token"
 
 # Cybertrain::Token: "<id>--<expires epoch>--<64 hex>", the hex
@@ -35,6 +36,11 @@ test "a token is id--expires--hmac of purpose:id:expires:bound_to under the deri
   # Issued again with the same inputs, the same token: nothing random.
   assert_equal t, Cybertrain::Token.issue("password_reset", 7, 900, "digest-a", 1_000)
   assert_equal "12--1300--", Cybertrain::Token.issue("confirmation", 12, 300, "ann@example.com", 1_000).byteslice(0, 10)
+end
+
+test "a token for a calendar month" do
+  assert_equal "7--2630746--", Cybertrain::Token.issue("invite", 7, 1.month, "", 1_000).byteslice(0, 12)
+  assert_equal "x6162--2630746--", Cybertrain::Token.issue_text("invite", "ab", 1.month, "", 1_000).byteslice(0, 16)
 end
 
 test "a changed id, expiry or MAC does not verify, though id_from still reads the id" do

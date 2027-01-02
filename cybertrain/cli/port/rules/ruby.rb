@@ -10,24 +10,19 @@ module Cybertrain
                    "never compiles it"
 
         define "ruby.core_extension", :rewrite, :S,
-               found: "`past?`, `all_day`, `with_indifferent_access` and other core extensions",
-               write: "plain Ruby (`time < Time.current`, `hash = hash.symbolize_keys`), or a few methods in lib/",
+               found: "`with_indifferent_access`, `extract_options!` and other core extensions",
+               write: "keys of one kind (`hash = hash.symbolize_keys`), a `*list, **options` in the signature",
                doc: "docs/design.md"
         define "ruby.try", :rewrite, :S,
                found: "`try` with a computed name, a splat, keywords, or a block beside the name",
                write: "`case name when :first then x.first ... end`; `x&.each { ... }` where only nil is meant",
                doc: "docs/guide/migrating-from-rails.md"
-        define "ruby.calendar_duration", :rewrite, :S,
-               found: "`1.month`, `1.year`",
-               write: "`Time.current.months_ago(1)`, `years_since(1)` or `advance(months: 1)`; `365.days` " \
-                      "where only a length is meant",
-               doc: "docs/guide/models.md"
         define "ruby.zoned_time", :rewrite, :M,
-               found: "`Time.zone.now`, `Time.zone.parse` and other arithmetic on `in_time_zone` than its boundaries",
-               write: "`Time.current`, `Date.current`, `Time.at(n)`, `Time.iso8601(text)`; `in_time_zone` has " \
-                      "the wall-clock fields, `beginning_of_day` and its kin, and `advance`, which answer a UTC Time: " \
-                      "compute on with `zone:` (`advance(days: -1, zone: name)`), and read or print it after another " \
-                      "`in_time_zone` or by `l(time, zone: name)`",
+               found: "the hour, the date or the text of `Time.zone.now`, and arithmetic on `in_time_zone`",
+               write: "`Time.zone.now` is a UTC Time: read its parts through `in_time_zone` " \
+                      "(`Time.current.in_time_zone.hour`, `Date.current`), or write it with `l` or `to_fs`; add to " \
+                      "the Time before `in_time_zone`, and go on from a boundary with `zone:` " \
+                      "(`advance(days: -1, zone: name)`); the zone's name is `Time.zone.zone_name`",
                doc: "docs/guide/models.md"
         define "ruby.use_zone", :rewrite, :M,
                found: "`Time.use_zone`, `Time.zone =`",
