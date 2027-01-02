@@ -65,6 +65,11 @@ module Cybertrain
 
       # A scan of the classes under some folders.
       class ClassScan < Scan
+        # Gen::JobScan::CORE_ERRORS.
+        CORE_ERRORS = %w[Exception NotImplementedError StandardError ArgumentError EncodingError EOFError
+                         FloatDomainError FrozenError IndexError IOError KeyError NameError NoMethodError RangeError
+                         RegexpError RuntimeError StopIteration ThreadError TypeError ZeroDivisionError].freeze
+
         private
 
         def each_class(*globs)
@@ -74,22 +79,23 @@ module Cybertrain
           end
         end
 
-        # Whether `class A::B::X` names a class of app/models as A or A::B: the
-        # generated file opens each of them as a module.
-        def inside_model?(body)
-          compact = body.node.constant_path.is_a?(Prism::ConstantPathNode)
-          return false unless compact && body.node.is_a?(Prism::ClassNode)
-
-          outer = body.name.split("::")[0...-1]
-          (1..outer.size).any? { |size| model_classes[outer.first(size).join("::")] }
+        # The classes of a policy that no file here defines, unless CyberTrain
+        # has them: those of a gem, and of Ruby's own network library.
+        def scan_errors(path, call)
+          foreign = Ast.positional(call).select { |arg| constant?(arg) && !known_error?(arg.slice.delete_prefix("::")) }
+          hit("jobs.error_class", path, call, foreign.map(&:slice).join(", ")) unless foreign.empty?
         end
 
-        def model_classes
-          @model_classes ||= @source.files("app/models/**/*.rb").each_with_object({}) do |path, names|
-            tree = @source.ruby(path) or next
-            ClassBodies.of(tree).each { |body| names[body.name] = true if body.node.is_a?(Prism::ClassNode) }
+        def known_error?(name)
+          return true if CORE_ERRORS.include?(name) || name.match?(/\A(?:Cybertrain|ActiveJob|ActiveRecord)::/)
+
+          last = name.split("::").last
+          @source.files("app/**/*.rb", "lib/**/*.rb").any? do |path|
+            @source.text(path).match?(/^\s*(?:class\s+(?:\w+::)*#{last}\b|#{last}\s*=)/)
           end
         end
+
+        def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
 
         # Looks each call up by name in +table+: name => rule, or name => a
         # method of the scan that answers the rule (or nil) for the call.

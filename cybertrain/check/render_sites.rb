@@ -214,7 +214,11 @@ module Cybertrain
       def moved_mails?
         return @moved_mails unless @moved_mails.nil?
 
-        @moved_mails = @classes.calls.any? do |call|
+        moving = %w[Template-Name Template-Path]
+        @moved_mails = @app.mailers.any? { |info| moving.any? { |name| info.mailer_body.mailer_defaults.key?(name) } }
+        @moved_mails ||= @classes.calls.any? do |call|
+          # `render "other"` in the block of a `mail`.
+          next true if call.name == :render && call.owner && kinds(call.owner).include?(:mailer)
           next false unless call.name == :mail && (call.owner.nil? || call.stray || kinds(call.owner).include?(:mailer))
 
           given = call.keywords
@@ -538,6 +542,8 @@ module Cybertrain
       # --- layouts ------------------------------------------------------------
 
       def named_layouts
+        return nil if @app.mailers.any?(&:mailer_layout_method?)
+
         names = Set.new(%w[application mail mailer])
         @app.mailers.each { |info| names << info.mailer_layout_name }
         targets = @sites.select { |site| site.way == :layout }.map(&:target)
@@ -613,8 +619,9 @@ module Cybertrain
 
         named = moved_mails?
         names = infos.flat_map(&:mailer_ivars).uniq
-        views = infos.to_h do |info|
-          [Gen::MailerScan.view_path(info.mailer_name), info.mailer_actions.map(&:action_name)]
+        views = {}
+        infos.each do |info|
+          Gen::MailerScan.view_paths(info, infos).each { |path| views[path] = info.mailer_actions.map(&:action_name) }
         end
         @templates.each_key do |key|
           dir = File.dirname(key)

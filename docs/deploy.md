@@ -1387,9 +1387,10 @@ dist/notes feeds status                       # 各フィードが最後に報�
   キューに戻し、`discard` と `delete` は 1 行に作用し、`prune` は 7 日（または `--before DAYS`）
   より古い failed と discarded の行を消します。ジョブページ（`config/routes.rb` の `jobs_page`）を
   載せたアプリなら、同じことがブラウザからできます。
-- `deliver_later` で送るメールは、SMTP の設定が間違っていると（`CYBERTRAIN_SMTP_HOST` がない、
-  ログインを拒否された）再試行されずに discarded になります。`/etc/notes/notes.env` を直したら
-  `jobs list discarded` を見て、メールのジョブを `jobs retry` してください。
+- `deliver_later` で送るメールは、SMTP の設定が間違っていると再試行されません。
+  `CYBERTRAIN_SMTP_HOST` がなければ failed に、ログインを拒否されれば discarded になります。
+  `/etc/notes/notes.env` を直したら `jobs list failed` と `jobs list discarded` を見て、
+  メールのジョブを `jobs retry` してください。
 - `feeds status` は各フィードが最後に報告した状態（つながっているか、プロセス、最後に何かを
   受け取ってからの時間、再起動の回数、行の古さ）を表示します。
 

@@ -16,7 +16,7 @@ module Cybertrain
     end
 
     # Reads the preview classes as text, as gen reads mailers: the
-    # `class XPreview < Cybertrain::MailerPreview` line and the `def name`
+    # `class XPreview < ActionMailer::Preview` line, in the modules around it, and the `def name`
     # lines before `private`. A method with parameters is no preview and is
     # left out (Rails lists only methods without).
     module MailerPreviewScan
@@ -24,17 +24,14 @@ module Cybertrain
 
       def self.none = Array.new(0) { MailerPreviewInfo.new("", "", Array.new(0) { "" }) }
 
-      # The previews of root's test/mailers/previews, by file name.
+      # The previews of root's test/mailers/previews and the directories in it,
+      # by path.
       # @return [Array<MailerPreviewInfo>]
       def self.scan_root(root)
         out = MailerPreviewScan.none
-        dir = "#{root}/#{DIR}"
-        return out unless File.directory?(dir)
-
-        Dir.children(dir).sort.each do |name|
-          next unless name.end_with?("_preview.rb")
-
-          info = MailerPreviewScan.scan_source("#{DIR}/#{name}", SourceText.ruby_text("#{dir}/#{name}"))
+        files(root).each do |path|
+          file = "#{path}.rb"
+          info = scan_source(file, SourceText.ruby_text("#{root}/#{file}"))
           out << info unless info.preview_class.empty?
         end
         out
@@ -43,47 +40,68 @@ module Cybertrain
       # The files to require, relative to root, without ".rb".
       def self.files(root)
         out = Array.new(0) { "" }
-        dir = "#{root}/#{DIR}"
-        return out unless File.directory?(dir)
-
-        Dir.children(dir).sort.each { |name| out << "#{DIR}/#{name.delete_suffix(".rb")}" if name.end_with?("_preview.rb") }
+        add_files(root, DIR, out)
         out
+      end
+
+      def self.add_files(root, dir, out)
+        return nil unless File.directory?("#{root}/#{dir}")
+
+        Dir.children("#{root}/#{dir}").sort.each do |name|
+          if name.end_with?("_preview.rb")
+            out << "#{dir}/#{name.delete_suffix(".rb")}"
+          elsif File.directory?("#{root}/#{dir}/#{name}")
+            add_files(root, "#{dir}/#{name}", out)
+          end
+        end
+        nil
       end
 
       def self.scan_source(file, source)
         klass = ""
+        around = Array.new(0) { "" }
         actions = Array.new(0) { "" }
-        private_part = false
+        hidden = false
         source.each_line do |raw|
           line = raw.strip
           if klass.empty?
-            next unless line.start_with?("class ") && line.include?("Preview")
-
-            name = line[6, line.size - 6].to_s.split("<")[0].to_s.strip
-            unless name.end_with?("Preview") && name.size > 7
-              raise ArgumentError, "#{file}: a preview class is named <Mailer>Preview (got #{name})"
+            if line.start_with?("module ")
+              around << line.delete_prefix("module ").split(";").first.to_s.strip
+            elsif line.start_with?("class ") && line.include?("Preview")
+              klass = preview_name(file, line, around)
             end
-
-            klass = name
             next
           end
-          private_part = true if line == "private" || line == "protected"
-          next if private_part
-          next unless line.start_with?("def ")
+          hidden = true if line == "private" || line == "protected"
+          hidden = false if line == "public"
+          next if hidden || !line.start_with?("def ")
 
-          word = line[4, line.size - 4].to_s
-          stop = 0
-          stop += 1 while stop < word.size && MailerPreviewScan.name_char?(word[stop].to_s)
-          method = word[0, stop].to_s
-          rest = word[stop, word.size - stop].to_s.strip
-          next if method.empty? || method == "initialize"
-          next if rest.start_with?("(") && !rest.start_with?("()")
-          next if !rest.empty? && !rest.start_with?("(") && !rest.start_with?("=") && !rest.start_with?("#")
-
-          actions << method
+          action = action_name(line.delete_prefix("def ").lstrip)
+          actions << action unless action.empty?
         end
-        mailer = klass.empty? ? "" : Inflector.underscore(klass.delete_suffix("Preview").gsub("::", ""))
-        MailerPreviewInfo.new(klass, mailer, actions)
+        MailerPreviewInfo.new(klass, Inflector.underscore(klass.delete_suffix("Preview").gsub("::", "")), actions)
+      end
+
+      # The class's full name, from its `class` line and the modules it is in.
+      def self.preview_name(file, line, around)
+        name = line.delete_prefix("class ").split("<").first.to_s.split(";").first.to_s.strip
+        unless name.end_with?("Preview") && name.size > 7
+          message = "#{file}: a preview class is named <Mailer>Preview (got #{name})"
+          raise ArgumentError, message
+        end
+        (around + [name]).join("::")
+      end
+
+      # The method's name when it takes nothing; "" for any other.
+      def self.action_name(text)
+        stop = 0
+        stop += 1 while stop < text.size && name_char?(text[stop].to_s)
+        name = text[0, stop].to_s
+        rest = text[stop, text.size - stop].to_s.strip
+        return "" if name == "initialize" || (rest.start_with?("(") && !rest.start_with?("()"))
+        return "" unless rest.empty? || ["(", "=", "#", ";"].include?(rest[0].to_s)
+
+        name
       end
 
       def self.name_char?(ch)
@@ -96,7 +114,7 @@ module Cybertrain
         infos.each do |info|
           info.preview_actions.each do |action|
             out << "Cybertrain::MailerPreviews.register(\"#{info.preview_mailer}\", \"#{action}\") " \
-                   "{ #{info.preview_class}.new.#{action} }\n"
+                   "{ ::#{info.preview_class}.new.#{action} }\n"
           end
         end
         return "" if out.empty?

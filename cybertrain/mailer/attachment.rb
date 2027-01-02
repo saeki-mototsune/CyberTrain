@@ -87,6 +87,24 @@ module Cybertrain
         @attachment_inline
       end
 
+      # @!method filename
+      # @!method mime_type
+      # @!method decoded
+      # The mail gem's names of the three.
+      # @return [String]
+      # @api public
+      def filename = @attachment_filename
+      def mime_type = @attachment_mime_type
+      def decoded = @attachment_content
+
+      # @return [MailBody] the bytes
+      # @api public
+      def body = MailBody.new(@attachment_content, @attachment_content)
+
+      # @return [String]
+      # @api public
+      def content_type = "#{@attachment_mime_type}; filename=#{@attachment_filename}"
+
       # What the HTML part names an inline file by: "cid:logo.png" (its
       # Content-ID is `<logo.png>`). Rails' `attachments["logo.png"].url`.
       # @example
@@ -210,8 +228,8 @@ module Cybertrain
     # of the same name replaces the first, as in Rails.
     # @api public
     class Attachments
-      def initialize
-        @attachment_list = Attachment.none
+      def initialize(attachment_list = Attachment.none)
+        @attachment_list = attachment_list
       end
 
       # Attaches `content` as `filename`, its type from the extension
@@ -249,13 +267,57 @@ module Cybertrain
         found
       end
 
-      # The file attached as `filename`, nil when there is none.
+      # The file attached as `filename`, or the one at a place in the list;
+      # nil when there is none.
+      # @param filename [String, Integer]
       # @return [Attachment, nil]
       # @api public
       def [](filename)
+        return @attachment_list[filename] if filename.is_a?(Integer)
+
         name = filename.to_s
         @attachment_list.each { |a| return a if a.attachment_filename == name }
         nil
+      end
+
+      # @!method size
+      # @!method length
+      # @!method count
+      # @return [Integer] how many files there are
+      # @api public
+      def size = @attachment_list.size
+      def length = @attachment_list.size
+      def count = @attachment_list.size
+
+      # @return [Boolean]
+      # @api public
+      def empty? = @attachment_list.empty?
+
+      # @return [Boolean]
+      # @api public
+      def any? = !@attachment_list.empty?
+
+      # @return [Attachment, nil]
+      # @api public
+      def first = @attachment_list.first
+
+      # @return [Attachment, nil]
+      # @api public
+      def last = @attachment_list.last
+
+      # @yieldparam file [Attachment]
+      # @return [nil]
+      # @api public
+      def each
+        @attachment_list.each { |file| yield file }
+        nil
+      end
+
+      # @yieldparam file [Attachment]
+      # @return [Array]
+      # @api public
+      def map
+        @attachment_list.map { |file| yield file }
       end
 
       # Adds inline files: `attachments.inline["logo.png"] = bytes`.

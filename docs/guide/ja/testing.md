@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: bb8e890e82adb38e477c316227dd39dcc99f83a6ff044daee12cd09f11a99517
+source_sha256: 13c36a07616bc4d890aa65dad26d370f0fc51585310128be0dea4484933306ab
 ---
 # アプリをテストする
 
@@ -104,9 +104,9 @@ CRuby でテストを実行できないとき、`cybertrain test` は理由を 1
 
 | `bin/<app>.rb` の行 | テストヘルパー |
 | --- | --- |
-| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
-| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
-| `cybertrain/mailer/later` | 上の 2 行のものと `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with`, `assert_performed_jobs`, `assert_no_performed_jobs`, `assert_performed_with`, `ActiveJob::TestCase` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `capture_emails`, `read_fixture`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | 上の 2 行のものと `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with`, `deliver_enqueued_emails` |
 | `cybertrain/streams`（パッケージ [cybertrain-hotwire](realtime.md#adding-the-package)） | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
@@ -389,15 +389,15 @@ test "a reset mails a link" do
   assert_emails 1 do
     post passwords_path, params: { email_address: users(:one).email_address }
   end
-  mail = Cybertrain::Mailer.deliveries.last
-  assert_equal "Reset your password", mail.mail_subject
-  assert_includes mail.mail_body, "/passwords/"
+  mail = ActionMailer::Base.deliveries.last
+  assert_equal "Reset your password", mail.subject
+  assert_includes mail.text_part.body.to_s, "/passwords/"
 end
 ```
 
-`assert_emails(count) { }` はブロックが送ったメールを数えます。ブロックの中で `deliver_later` でキューに入れたメールは先に送られ、失敗したメールのジョブはそのエラーでアサーションを失敗させます。`assert_no_emails { }` は 1 通もないことを求めます。メッセージの読み取りメソッドは `mail_to`、`mail_from`、`mail_subject`、`mail_body`、`mail_html`、`mail_attachments`（各ファイルの `attachment_filename`、`attachment_mime_type`、`attachment_content`）です。
+`assert_emails(count) { }` はブロックが送ったメールを数えます。ブロックの中で `deliver_later` でキューに入れたメールは先に送られ、失敗したメールのジョブはそのエラーでアサーションを失敗させます。`assert_no_emails { }` は 1 通もないことを求め、`capture_emails { }` はメールそのものを返します。メーラークラスのないアプリケーションは、同じリストである `Cybertrain::Mailer.deliveries` を読みます。メールの読み取りメソッドは[メーラークラス](external-services.md#mailer-classes)にあります。
 
-[メーラークラス](external-services.md#mailer-classes)のアクションはレンダー済みのメッセージを返すので、メーラーのテストは何も送らずにそれを読めます。`ActionMailer::TestCase` の中で書きます（`cybertrain generate mailer` が書き出すもの）：
+メーラークラスのメールを読むとアクションが実行されるので、メーラーのテストは何も送りません。`ActionMailer::TestCase` の中で書きます（`cybertrain generate mailer` が書き出すもの）：
 
 ```ruby test/mailers/user_mailer_test.rb
 require "test_helper"
@@ -405,48 +405,52 @@ require "test_helper"
 class UserMailerTest < ActionMailer::TestCase
   test "welcome" do
     mail = UserMailer.welcome(users(:one))
-    assert_equal "Welcome to My Site", mail.mail_subject
-    assert_equal users(:one).email_address, mail.mail_to
-    assert_match "Welcome", mail.mail_body
+    assert_equal "Welcome to My Site", mail.subject
+    assert_equal [users(:one).email_address], mail.to
+    assert_match "Welcome", mail.body.encoded
   end
 
   test "the digest is queued" do
     assert_enqueued_emails 1 do
       UserMailer.with(user: users(:one)).digest.deliver_later
     end
-    assert_enqueued_email_with UserMailer, :digest, to: users(:one).email_address
+    assert_enqueued_email_with UserMailer, :digest, params: { user: users(:one) }
   end
 end
 ```
 
-`assert_enqueued_emails(count) { }` はブロックが `deliver_later` でキューに入れたメールを数え、どれも送りません。`assert_no_enqueued_emails { }` は 1 通もないことを求め、`assert_enqueued_email_with(mailer, action, to:)` はそのアクションが作ったメールがキューにあることを求めます。メッセージはキューに入れた時点でレンダー済みなので、Rails の `args:` と `params:` は比較されず、`to:` は比較されます。 SMTP の経路そのもののテストは `Cybertrain.config.mail_delivery_method = :smtp` を設定し、`teardown` で `:test` に戻します（この設定はテストの間でリセットされません）。[外向きの呼び出しをテストする](#testing-outbound-calls)と同じです。テスト環境の外では `:test` は警告を出して起動し、メールは送られません。
+`assert_enqueued_emails(count) { }` はブロックが `deliver_later` でキューに入れたメールを数え、どれも送りません。`assert_no_enqueued_emails { }` は 1 通もないことを求めます。`assert_enqueued_email_with(mailer, action, params:, args:, queue:)` は、そのアクションのメールで、引数がちょうどこのとおりのものがキューにあることを求め、引数を省くと引数のないものを求めます。`deliver_enqueued_emails { }` はブロックがキューに入れたメールを送ります。`UserMailerTest` の中の `read_fixture("welcome")` は `test/fixtures/user_mailer/welcome` の行を返します。SMTP の経路そのもののテストは `Cybertrain.config.mail_delivery_method = :smtp` を設定し、`teardown` で `:test` に戻します（この設定はテストの間でリセットされません）。[外向きの呼び出しをテストする](#testing-outbound-calls)と同じです。テスト環境の外では `:test` は警告を出して起動し、メールは送られません。
 
 ## ジョブのテスト
 
 ```ruby test/jobs/notify_comment_job_test.rb
 require "test_helper"
 
-class NotifyCommentJobTest < ActiveSupport::TestCase
+class NotifyCommentJobTest < ActiveJob::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
     NotifyCommentJob.perform_later(comment)
-    assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", [comment]
+    assert_enqueued_jobs 1, only: NotifyCommentJob
+    assert_enqueued_with(job: NotifyCommentJob, args: [comment])
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
-    assert_equal 1, performed
+    perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
+    assert_performed_with(job: ReminderJob, args: [1])
   end
 end
 ```
 
-- `assert_enqueued_jobs(count, kind = "")` はキューにあるジョブを数えます（種類を指定すればその種類だけ）。`assert_no_enqueued_jobs(kind = "")` は 1 つもないことを求めます。
-- `assert_enqueued_with(kind, [comment, 7])` は、その種類のジョブで、引数がちょうどこのとおりのものがキューにあることを求めます。Hash を渡した `assert_enqueued_with(kind, user_id: 7)` は、キーワードか、最後の引数の Hash が、指定したキーをすべて同じ値で持つものを求めます。
-- `perform_enqueued_jobs { }` は Rails のインラインの形で、ブロックを実行し、そのあとブロックの間にキューに入ったジョブと、それらがキューに入れたジョブを、`run_at` にかかわらずすべて実行し、実行した数を返します。例外を出したジョブはそのクラスとエラーでテストを失敗させ、再試行されません。アプリケーションが破棄したジョブ（`discard_on`）は実行済みと数えます。
-- ブロックのない `perform_enqueued_jobs(now = Time.current)` は、`now` の時点で期限の来たジョブを 1 つずつ、なくなるまで実行します。あとに予定された再試行はキューに残ります：その時刻を過ぎるまで `travel` するか、もっと遅い `now` を渡してください。どちらの形も、10,000 件のジョブのあとテストを失敗させます（自分自身を再びキューに入れるジョブ）。
+アサーションは Rails の `ActiveJob::TestHelper` のもので、どのテストにもあります。ブロックを付けると、そのブロックのジョブについて調べます：
+
+- `assert_enqueued_jobs(count, only:, except:, queue:)` はキューにあるジョブを数えます。`assert_no_enqueued_jobs` は 1 つもないことを求めます。`only:` と `except:` には、クラス、名前、その Array を渡します。
+- `assert_enqueued_with(job:, args:, at:, queue:, priority:)` は、渡したものに合うジョブがキューにあることを求めます。`args:` は引数のリスト全体です。代わりに Hash を渡した `args: { user_id: 7 }` は、そのキーについて、キーワードか最後の引数と比べられます。
+- `perform_enqueued_jobs { }` はブロックを実行し、そのあとブロックの間にキューに入ったジョブと、それらがキューに入れたジョブを、予定の時刻にかかわらずすべて実行し、実行した数を返します。`retry_on` の再試行もすぐに実行されます。
+- ブロックのない `perform_enqueued_jobs` は、いまキューにあるジョブを 1 回ずつ実行します。それらがキューに入れたジョブと再試行は、キューに残ります。`only:`、`except:`、`queue:` で選べ、`at:` はその時刻までに予定されたものを取ります。
+- どちらの形でも、どのポリシーも受け取らないエラーを出したジョブは、そのクラスとエラーでテストを失敗させます。アプリケーションが破棄したジョブ（`discard_on`）は実行済みと数えます。10,000 件のジョブのあと、テストは失敗します（自分自身を再びキューに入れるジョブ）。
+- `assert_performed_jobs`、`assert_no_performed_jobs`、`assert_performed_with` は、実行されたジョブについて調べます。ブロックを付けると、ブロックがキューに入れたものを先に実行します。
 - `clear_enqueued_jobs` はキューにあるジョブを削除します。`WelcomeJob.perform_now(args)` はジョブを 1 つ直接実行し、ジョブのどのポリシーも受け持たない例外はテストまで届きます。
 - 定期タスクは `Cybertrain::Scheduler.run_due(Time.current.to_i)` （エポック秒） で 1 回ずつ実行します。
 

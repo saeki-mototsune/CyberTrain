@@ -31,6 +31,7 @@ module Cybertrain
       lines << "Cc: #{message.mail_cc}" unless message.mail_cc.empty?
       lines << "Bcc: #{message.mail_bcc}" unless message.mail_bcc.empty?
       lines << "Subject: #{message.mail_subject}"
+      message.mail_headers.each { |name, text| lines << "#{name}: #{text}" }
       message.mail_attachments.each do |a|
         size = a.attachment_content.bytesize
         lines << "Attachment: #{a.attachment_filename} (#{a.attachment_mime_type}, #{size} bytes)"

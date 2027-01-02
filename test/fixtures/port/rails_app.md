@@ -15,7 +15,7 @@ Rails 8.1.4.1, SQLite, 1 table, 9 routes and `/up`, 7 tests.
 | Views (14, 183) | 7 | 7 | 0 | 0 |
 | Helpers (2, 4) | 2 | 0 | 0 | 0 |
 | Jobs (1, 7) | 1 | 0 | 0 | 0 |
-| Mailers (1, 4) | 0 | 1 | 0 | 0 |
+| Mailers (1, 4) | 1 | 0 | 0 | 0 |
 | JavaScript (4, 23) | 3 | 1 | 0 | 0 |
 | CSS (1, 10) | 1 | 0 | 0 | 0 |
 | Production gems (16) | 9 | 7 | 0 | 0 |
@@ -54,7 +54,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 
 | Found | Where | Write instead | Size |
 | --- | --- | --- | --- |
-| `ApplicationMailer` (no subclass) | app/mailers/application_mailer.rb:1 | delete it, or `Cybertrain::Mailer::Base` | S |
 | `filter_parameters` | config/initializers/filter_parameter_logging.rb:6 | add the names as Strings in config/app.rb. **Silent**: `email`, `otp`, `cvv` and others would reach the log | S |
 | `assert_difference("Article.count")` ×2 | test/controllers/articles_controller_test.rb:19, 42 | `assert_difference(-> { Article.count })` | S |
 | `parallelize` | test/test_helper.rb:8 | use the generated file | S |
@@ -76,11 +75,11 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-21 edits in 15 files: 16 S, 5 M, 0 L.
+20 edits in 14 files: 15 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 14 | 12 | 5 | 9 | 0 | 0 | 0 |  |
+| 1 | shared | 14 | 11 | 6 | 8 | 0 | 0 | 0 |  |
 | 2 | articles | 15 | 9 | 9 | 6 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.

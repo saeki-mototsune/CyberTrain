@@ -49,7 +49,7 @@ test "the views, the application mailer and the layouts" do
   assert_equal "UserMailer#welcome\n\n<%= @greeting %>, find me in app/views/user_mailer/welcome.text.erb\n",
                File.read("shop/app/views/user_mailer/welcome.text.erb")
   assert_includes File.read("shop/app/mailers/application_mailer.rb"),
-                  "class ApplicationMailer < Cybertrain::Mailer::Base\n  default from: \"from@example.com\"\n  layout \"mailer\"\nend\n"
+                  "class ApplicationMailer < ActionMailer::Base\n  default from: \"from@example.com\"\n  layout \"mailer\"\nend\n"
   assert_includes File.read("shop/app/views/layouts/mailer.html.erb"), "  <body>\n    <%= yield %>\n  </body>\n"
   assert_equal "<%= yield %>\n", File.read("shop/app/views/layouts/mailer.text.erb")
 end
@@ -62,12 +62,24 @@ test "the test is an ActionMailer::TestCase reading the message back" do
     class UserMailerTest < ActionMailer::TestCase
       test "welcome" do
         mail = UserMailer.welcome
-        assert_equal "Welcome", mail.mail_subject
-        assert_equal "to@example.org", mail.mail_to
-        assert_match "Hi", mail.mail_body
+        assert_equal "Welcome", mail.subject
+        assert_equal ["to@example.org"], mail.to
+        assert_match "Hi", mail.body.encoded
         assert_emails 1 do
           mail.deliver_now
         end
+      end
+    end
+  RUBY
+end
+
+test "the previews are one method per action" do
+  assert_equal <<~'RUBY', File.read("shop/test/mailers/previews/user_mailer_preview.rb")
+    # Preview all emails at http://localhost:3000/cybertrain/mailers/user_mailer
+    class UserMailerPreview < ActionMailer::Preview
+      # Preview this email at http://localhost:3000/cybertrain/mailers/user_mailer/welcome
+      def welcome
+        UserMailer.welcome
       end
     end
   RUBY
@@ -97,8 +109,10 @@ test "a second mailer leaves the application mailer and the layouts alone, a nam
   assert source.start_with?("module Admin\n  class NoticeMailer < ApplicationMailer\n")
   assert_includes source, "    #   en.admin.notice_mailer.daily_summary.subject\n"
   assert File.exist?("shop/app/views/admin/notice_mailer/daily_summary.text.erb")
+  assert_includes File.read("shop/test/mailers/previews/admin/notice_mailer_preview.rb"),
+                  "module Admin\n  # Preview all emails at http://localhost:3000/cybertrain/mailers/admin/notice_mailer\n"
   assert_includes File.read("shop/test/mailers/admin/notice_mailer_test.rb"),
-                  "    assert_equal \"Daily summary\", mail.mail_subject\n"
+                  "    assert_equal \"Daily summary\", mail.subject\n"
   assert_equal 1, File.read("shop/bin/shop.rb").scan("require \"cybertrain/mailer\"").size
 end
 

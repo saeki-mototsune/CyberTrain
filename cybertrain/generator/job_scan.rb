@@ -731,16 +731,44 @@ module Cybertrain
         JobParams.none
       end
 
+      # A class's full name, and its name as its line has it.
+      class WrittenName
+        attr_reader :full_name, :own_name
+
+        def initialize(full_name, own_name)
+          @full_name = full_name
+          @own_name = own_name
+        end
+      end
+
+      def self.class_names(root)
+        scan_dir("#{root}/app/jobs").map { |info| WrittenName.new(info.class_name, info.own_name) } +
+          concern_names("#{root}/app/jobs/concerns")
+      end
+
+      # The modules `module Mailers::Unsubscribable` that the files of a
+      # directory of concerns open.
+      def self.concern_names(dir)
+        names = Array.new(0) { WrittenName.new("", "") }
+        SourceText.ruby_files(dir).each do |path|
+          SourceText.ruby_text(path).lines.each do |line|
+            m = line.match(/\Amodule\s+([A-Z]\w*(?:::[A-Z]\w*)+)/)
+            names << WrittenName.new(m[1].to_s, m[1].to_s) unless m.nil?
+          end
+        end
+        names
+      end
+
       # The namespaces that `class Bot::WebhookJob` names and no file under
       # app/ or lib/ defines, outermost first: gen/app.rb opens each as a
       # module before the files that name it, as Rails' loader makes one of
-      # the directory app/jobs/bot.
-      def self.missing_namespaces(root)
-        infos = scan_dir("#{root}/app/jobs")
+      # the directory app/jobs/bot. `classes`: the jobs and the
+      # mailers, and their concerns.
+      def self.missing_namespaces(root, classes)
         wanted = Array.new(0) { "" }
-        infos.each do |info|
-          parts = info.class_name.split("::")
-          own = info.own_name.split("::").size
+        classes.each do |written|
+          parts = written.full_name.split("::")
+          own = written.own_name.split("::").size
           (parts.size - own + 1...parts.size).each do |size|
             name = parts[0, size].join("::")
             wanted << name unless wanted.include?(name)
@@ -758,7 +786,7 @@ module Cybertrain
           parent = name.split("::")[0...-1].join("::")
           next if parent == "" || missing.include?(parent)
 
-          message = "a job under app/jobs is named in #{name}, which nothing defines; write `module #{name.split("::").last}; end` in #{parent}"
+          message = "a job or a mailer is named in #{name}, which nothing defines; write `module #{name.split("::").last}; end` in #{parent}"
           raise Error, message
         end
         missing

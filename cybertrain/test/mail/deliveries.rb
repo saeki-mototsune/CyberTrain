@@ -7,7 +7,7 @@
 # cybertrain/mailer/later, sets the queue whose mail is delivered before
 # counting. cybertrain/test/mail loads both.
 require "cybertrain/test"
-require "cybertrain/mailer"
+require "cybertrain/action_mailer"
 require "cybertrain/test/test_case"
 
 module Cybertrain
@@ -104,6 +104,22 @@ def assert_no_emails
   Cybertrain::Test.check_emails(0, Cybertrain::Mailer.deliveries.size - before)
 end
 
+# The mails the block delivers, those it queues with deliver_later included,
+# oldest first.
+# @example
+#   mails = capture_emails { post "/passwords", params: { email: "ann@example.com" } }
+#   assert_equal "Reset your password", mails.first.subject
+# @yield the code that sends the mail
+# @return [Array<Cybertrain::MailMessage>]
+# @api public
+def capture_emails
+  before = Cybertrain::Mailer.deliveries.size
+  floor = Cybertrain::Test::Mail.queue.queued_mail_floor
+  yield
+  Cybertrain::Test::Mail.queue.deliver_queued_mail(floor, "capture_emails")
+  Cybertrain::Mailer.deliveries.drop(before)
+end
+
 # Rails' base class for mailer tests (ActionMailer::TestCase): every
 # assertion of ActiveSupport::TestCase, the mail ones included.
 # @example test/mailers/user_mailer_test.rb
@@ -111,13 +127,31 @@ end
 #
 #   class UserMailerTest < ActionMailer::TestCase
 #     test "welcome" do
-#       mail = UserMailer.welcome
-#       assert_equal "Welcome", mail.mail_subject
+#       mail = UserMailer.welcome(users(:ann))
+#       assert_equal "Welcome", mail.subject
+#       assert_equal ["ann@example.com"], mail.to
+#       assert_equal read_fixture("welcome").join, mail.body.to_s
 #     end
 #   end
 # @api public
 module ActionMailer
+  # Rails' module of the mail assertions: every test has them, so including it
+  # adds nothing.
+  # @api public
+  module TestHelper
+  end
+
   # @api public
   class TestCase < ActiveSupport::TestCase
+    # The lines of test/fixtures/<mailer>/<action>, the mailer's name taken
+    # from the test's (UserMailerTest: test/fixtures/user_mailer/welcome).
+    # @param action [String, Symbol]
+    # @return [Array<String>]
+    # @api public
+    def read_fixture(action)
+      words = self.class.name.delete_suffix("Test").gsub("::", "/")
+      dir = words.gsub(/([a-z\d])([A-Z])/) { "#{$1}_#{$2}" }.downcase
+      File.read("test/fixtures/#{dir}/#{action}").lines
+    end
   end
 end

@@ -17,9 +17,15 @@ class ApplicationMailer < Cybertrain::Mailer::Base
     "mailer"
   end
 
-  # default from:, read each time a mail is built.
-  def mailer_default_from
-    ("notifications@example.com").to_s
+  def mailer_default_names
+    super + ["From"]
+  end
+
+  def mailer_default(name)
+    case name
+    when "From" then "notifications@example.com"
+    else super
+    end
   end
 
   def view_assigns
@@ -45,17 +51,28 @@ module Admin
       { "count" => @count, "footer" => @footer }
     end
 
-    # NoticeMailer.with(key: value).action: the action with those params.
-    class Parameterized
-      def initialize(params)
-        @params = params
+    def report__mail(job_list)
+      Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+      count = job_list[0]
+      report(count)
+      nil
+    end
+
+    def mailer_process(action, job_list)
+      case action
+      when "report" then report__mail(job_list)
+      else super
       end
+    end
+
+    # NoticeMailer.with(key: value).action: the action with those params.
+    class Parameterized < Cybertrain::Mailer::Parameterized
+      def to_s = "Admin::NoticeMailer"
 
       def report(count)
-        mailer = Admin::NoticeMailer.new
-        mailer.mailer_setup(@params, "report")
-        mailer.report(count)
-        mailer.mailer_result
+        job_list = Cybertrain::Job::Arguments.list
+        job_list << count
+        Cybertrain::MailDelivery.new(::Admin::NoticeMailer.new, "report", @mailer_params, job_list)
       end
     end
 
@@ -82,52 +99,104 @@ class UserMailer < ApplicationMailer
     { "name" => @name, "greeting" => @greeting, "logo" => @logo, "user" => @user, "url" => @url, "link" => @link, "footer" => @footer }
   end
 
-  # UserMailer.with(key: value).action: the action with those params.
-  class Parameterized
-    def initialize(params)
-      @params = params
-    end
+  def welcome__mail(job_list)
+    job_list = job_list.dup
+    job_keywords = Cybertrain::Job::Arguments.take_keywords(job_list, 1, ["copy"], false)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 2)
+    user = job_list[0]
+    greeting = job_list.size > 1 ? job_list[1] : ("Hello")
+    copy = job_keywords.key?(:copy) ? job_keywords[:copy] : (false)
+    welcome(user, greeting, copy: copy)
+    nil
+  end
 
-    def welcome(user, greeting = "Hello", copy: false)
-      mailer = UserMailer.new
-      mailer.mailer_setup(@params, "welcome")
-      mailer.welcome(user, greeting, copy: copy)
-      mailer.mailer_result
+  def reset__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 0, 0)
+    reset
+    nil
+  end
+
+  def plain_note__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+    to = job_list[0]
+    plain_note(to)
+    nil
+  end
+
+  def empty_note__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+    to = job_list[0]
+    empty_note(to)
+    nil
+  end
+
+  def signin__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+    to = job_list[0]
+    signin(to)
+    nil
+  end
+
+  def html_partial_only__mail(job_list)
+    Cybertrain::Job::Arguments.check_count(job_list.size, 1, 1)
+    to = job_list[0]
+    html_partial_only(to)
+    nil
+  end
+
+  def mailer_process(action, job_list)
+    case action
+    when "welcome" then welcome__mail(job_list)
+    when "reset" then reset__mail(job_list)
+    when "plain_note" then plain_note__mail(job_list)
+    when "empty_note" then empty_note__mail(job_list)
+    when "signin" then signin__mail(job_list)
+    when "html_partial_only" then html_partial_only__mail(job_list)
+    else super
+    end
+  end
+
+  # UserMailer.with(key: value).action: the action with those params.
+  class Parameterized < Cybertrain::Mailer::Parameterized
+    def to_s = "UserMailer"
+
+    def welcome(user, greeting = Cybertrain::Job::Arguments::LEFT_OUT, copy: Cybertrain::Job::Arguments::LEFT_OUT)
+      job_list = Cybertrain::Job::Arguments.list
+      job_list << user
+      job_list << greeting unless Cybertrain::Job::Arguments.left_out?(greeting)
+      job_keywords = Cybertrain::Job::Arguments.keys
+      job_keywords[:copy] = copy unless Cybertrain::Job::Arguments.left_out?(copy)
+      job_list << job_keywords unless job_keywords.empty?
+      Cybertrain::MailDelivery.new(::UserMailer.new, "welcome", @mailer_params, job_list)
     end
 
     def reset
-      mailer = UserMailer.new
-      mailer.mailer_setup(@params, "reset")
-      mailer.reset
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      Cybertrain::MailDelivery.new(::UserMailer.new, "reset", @mailer_params, job_list)
     end
 
     def plain_note(to)
-      mailer = UserMailer.new
-      mailer.mailer_setup(@params, "plain_note")
-      mailer.plain_note(to)
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      job_list << to
+      Cybertrain::MailDelivery.new(::UserMailer.new, "plain_note", @mailer_params, job_list)
     end
 
     def empty_note(to)
-      mailer = UserMailer.new
-      mailer.mailer_setup(@params, "empty_note")
-      mailer.empty_note(to)
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      job_list << to
+      Cybertrain::MailDelivery.new(::UserMailer.new, "empty_note", @mailer_params, job_list)
     end
 
     def signin(to)
-      mailer = UserMailer.new
-      mailer.mailer_setup(@params, "signin")
-      mailer.signin(to)
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      job_list << to
+      Cybertrain::MailDelivery.new(::UserMailer.new, "signin", @mailer_params, job_list)
     end
 
     def html_partial_only(to)
-      mailer = UserMailer.new
-      mailer.mailer_setup(@params, "html_partial_only")
-      mailer.html_partial_only(to)
-      mailer.mailer_result
+      job_list = Cybertrain::Job::Arguments.list
+      job_list << to
+      Cybertrain::MailDelivery.new(::UserMailer.new, "html_partial_only", @mailer_params, job_list)
     end
   end
 
@@ -135,7 +204,7 @@ class UserMailer < ApplicationMailer
     Parameterized.new(params)
   end
 
-  def self.welcome(user, greeting = "Hello", copy: false)
+  def self.welcome(user, greeting = Cybertrain::Job::Arguments::LEFT_OUT, copy: Cybertrain::Job::Arguments::LEFT_OUT)
     with({}).welcome(user, greeting, copy: copy)
   end
 
@@ -157,5 +226,15 @@ class UserMailer < ApplicationMailer
 
   def self.html_partial_only(to)
     with({}).html_partial_only(to)
+  end
+end
+
+class Cybertrain::Mailer
+  def self.mailer_named(name)
+    case name
+    when "Admin::NoticeMailer" then ::Admin::NoticeMailer.new
+    when "UserMailer" then ::UserMailer.new
+    else UnknownMailer.new(name)
+    end
   end
 end

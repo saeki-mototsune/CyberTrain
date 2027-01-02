@@ -43,7 +43,7 @@ test "the job test is in the class form and performs the job with perform_enqueu
     require "test_helper"
 
     # app/jobs/send_digest_job.rb: perform_enqueued_jobs performs the jobs its block queues.
-    class SendDigestJobTest < ActiveSupport::TestCase
+    class SendDigestJobTest < ActiveJob::TestCase
       test "SendDigestJob runs" do
         assert_equal "SendDigestJob", SendDigestJob.new.job_kind
         performed = perform_enqueued_jobs do
@@ -205,7 +205,7 @@ test "--retry writes a retry_on line each, and spin run gen's scan reads them" d
   assert source.start_with?("module Admin\n  class ReportJob < ApplicationJob\n" \
                             "    retry_on Cybertrain::Mailer::TimeoutError, wait: 60, attempts: 5\n" \
                             "    retry_on StandardError, wait: :polynomially_longer, attempts: 20\n\n")
-  assert_includes File.read("shop/test/jobs/admin/report_job_test.rb"), "class Admin::ReportJobTest < ActiveSupport::TestCase\n"
+  assert_includes File.read("shop/test/jobs/admin/report_job_test.rb"), "class Admin::ReportJobTest < ActiveJob::TestCase\n"
   infos = Cybertrain::Gen::JobScan.scan_dir("shop/app/jobs")
   assert_equal ["ApplicationJob", "Admin::ReportJob", "SendDigestJob"], infos.map { |i| i.class_name }
   out = Cybertrain::Gen::JobsEmitter.emit(infos)

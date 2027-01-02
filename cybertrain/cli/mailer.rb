@@ -2,8 +2,9 @@
 # app/mailers/user_mailer.rb (a `UserMailer < ApplicationMailer` with one
 # action per name, each ending in `mail`), its views
 # app/views/user_mailer/<action>.html.erb and .text.erb, and
-# test/mailers/user_mailer_test.rb (docs/design.md D98), as Rails'
-# generator does; app/mailers/application_mailer.rb and the mailer layouts
+# test/mailers/user_mailer_test.rb and
+# test/mailers/previews/user_mailer_preview.rb (docs/design.md D98), as
+# Rails' generator does; app/mailers/application_mailer.rb and the mailer layouts
 # (app/views/layouts/mailer.html.erb, mailer.text.erb) when they are
 # missing (an existing one is left as it is, --force or not). A name may
 # carry a namespace ("admin/notice" -> Admin::NoticeMailer in
@@ -28,10 +29,18 @@ module Cybertrain
       # RESERVED_CLASS_METHODS, which gen refuses (copied: the CLI loads
       # no generator file but the inflector; script/check-reserved-names
       # keeps the copy equal).
-      RESERVED = ["action_name", "attachments", "email_address_with_name", "mail", "mailer_class_name",
-                  "mailer_default_from",
-                  "mailer_layout", "mailer_path", "mailer_result", "mailer_setup", "params", "view_assigns",
-                  "default", "default_subject", "layout", "new", "with"]
+      RESERVED = ["action_name", "attachments", "call_helper_method", "default_i18n_subject",
+                  "deliver_callbacks", "email_address_with_name", "find_view", "headers", "helper_method?",
+                  "mail", "mail_format=", "mail_halted?", "mail_halts?", "mail_options", "mail_rescued?",
+                  "mail_views", "mailer_class_name", "mailer_default", "mailer_default_names", "mailer_layout",
+                  "mailer_path", "mailer_process", "mailer_result", "mailer_setup", "mailer_view_dirs",
+                  "message", "missing_view", "params", "process", "render", "render_named", "render_parts",
+                  "render_view", "rescue_mail", "view_assigns", "after_action", "after_deliver",
+                  "around_action", "around_deliver", "before_action", "before_deliver", "default", "deliveries",
+                  "helper", "helper_method", "html_body?", "layout", "new", "perform_deliveries",
+                  "perform_deliveries=", "register_interceptor", "register_observer",
+                  "rescue_from", "skip_after_action",
+                  "skip_around_action", "skip_before_action", "with"]
 
       # Returns the paths written.
       def self.generate(root, name, actions, force = false)
@@ -57,6 +66,9 @@ module Cybertrain
           files << ["app/views/#{rel}/#{a}.text.erb", text_view(full, rel, a)]
         end
         files << ["test/mailers/#{rel}_test.rb", test_source(full, rel, actions)]
+        unless actions.empty?
+          files << ["test/mailers/previews/#{rel}_preview.rb", preview_source(modules, rel, actions)]
+        end
         written = GeneratedFiles.write_all(root, files, force)
         shared = [
           ["app/mailers/application_mailer.rb", APPLICATION_MAILER],
@@ -94,11 +106,10 @@ module Cybertrain
 
       APPLICATION_MAILER = <<~RUBY
         # The base of the application's mailers. `default from:` is the
-        # sender of every mail that names none (one line; `spin run gen` reads
-        # it); without it the sender is Config#smtp_from
-        # (CYBERTRAIN_SMTP_FROM). The views are wrapped in
+        # sender of every mail that names none; without it the sender is
+        # Config#smtp_from (CYBERTRAIN_SMTP_FROM). The views are wrapped in
         # app/views/layouts/mailer.html.erb and mailer.text.erb.
-        class ApplicationMailer < Cybertrain::Mailer::Base
+        class ApplicationMailer < ActionMailer::Base
           default from: "from@example.com"
           layout "mailer"
         end
@@ -186,9 +197,9 @@ module Cybertrain
           subject = "#{words[0, 1].to_s.upcase}#{words[1, words.size - 1]}"
           out << "  test \"#{a}\" do\n"
           out << "    mail = #{full}.#{a}\n"
-          out << "    assert_equal #{subject.inspect}, mail.mail_subject\n"
-          out << "    assert_equal \"to@example.org\", mail.mail_to\n"
-          out << "    assert_match \"Hi\", mail.mail_body\n"
+          out << "    assert_equal #{subject.inspect}, mail.subject\n"
+          out << "    assert_equal [\"to@example.org\"], mail.to\n"
+          out << "    assert_match \"Hi\", mail.body.encoded\n"
           out << "    assert_emails 1 do\n"
           out << "      mail.deliver_now\n"
           out << "    end\n"
@@ -196,6 +207,24 @@ module Cybertrain
         end
         out << "end\n"
         out
+      end
+
+      # The previews: each action's mail, shown in development.
+      def self.preview_source(modules, rel, actions)
+        full = modules.join("::")
+        page = "http://localhost:3000/cybertrain/mailers/#{rel}"
+        body = +""
+        body << "# Preview all emails at #{page}\n"
+        body << "class #{modules.last}Preview < ActionMailer::Preview\n"
+        actions.each_with_index do |a, i|
+          body << "\n" if i > 0
+          body << "  # Preview this email at #{page}/#{a}\n"
+          body << "  def #{a}\n"
+          body << "    #{full}.#{a}\n"
+          body << "  end\n"
+        end
+        body << "end\n"
+        GeneratedFiles.nest(modules[0, modules.size - 1], body)
       end
     end
   end

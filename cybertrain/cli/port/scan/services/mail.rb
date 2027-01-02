@@ -1,4 +1,5 @@
 require "cybertrain/cli/port/scan/services/class_bodies"
+require "cybertrain/cli/mailer"
 
 module Cybertrain
   module CLI
@@ -8,18 +9,17 @@ module Cybertrain
         MAILER_BASE = "ActionMailer::Base"
         MAILBOX_BASE = "ActionMailbox::Base"
         MACROS = {
-          default: :default_rule, layout: :layout_rule,
-          helper: "mailers.helper", helper_method: "mailers.helper",
-          before_action: "mailers.callbacks", after_action: "mailers.callbacks", around_action: "mailers.callbacks",
-          before_deliver: "mailers.callbacks", after_deliver: "mailers.callbacks", around_deliver: "mailers.callbacks",
-          rescue_from: "mailers.callbacks", append_view_path: "mailers.setting", prepend_view_path: "mailers.setting",
+          default: :default_rule, layout: :layout_rule, helper: :helper_rule, helper_method: :helper_method_rule,
+          before_action: :callback_rule, after_action: :callback_rule, around_action: :callback_rule,
+          skip_before_action: :callback_rule, skip_after_action: :callback_rule, skip_around_action: :callback_rule,
+          before_deliver: :callback_rule, after_deliver: :callback_rule, around_deliver: :callback_rule,
+          append_view_path: :view_path_rule, prepend_view_path: :view_path_rule,
           "default_url_options=": "mailers.setting", "smtp_settings=": "mailers.setting",
           "delivery_method=": "mailers.setting", "delivery_job=": "mailers.setting", "asset_host=": "mailers.setting"
         }.freeze
-        MAIL_OPTIONS = %w[to subject from body template_name template_path cc bcc reply_to].freeze
-        DELIVER = { deliver_later: :deliver_rule }.freeze
-        HOOKS = { register_interceptor: :hook_rule, register_observer: :hook_rule,
-                  register_interceptors: :hook_rule, register_observers: :hook_rule }.freeze
+        # What `mail` refuses (Mailer::Base::UNKNOWN_OPTIONS).
+        NO_OPTIONS = %w[delivery_method delivery_method_options parts_order mime_version].freeze
+        HOOKS = { register_interceptors: :hook_rule, register_observers: :hook_rule }.freeze
         # What `mail` answers in a mailbox: public methods of InboundMail, the
         # package cybertrain-mailbox's, which compares this list with them.
         INBOUND_MAIL = %i[header subject from to cc bcc reply_to recipients message_id in_reply_to date multipart?
@@ -29,75 +29,90 @@ module Cybertrain
 
         def scan
           scan_mailers
-          each_class("test/mailers/previews/**/*.rb", "spec/mailers/previews/**/*.rb") do |path, body|
+          each_class("spec/mailers/previews/**/*.rb") do |path, body|
             hit("mailers.preview", path, body.node) if body.superclass == "ActionMailer::Preview"
           end
-          scan_files(DELIVER, "app/**/*.rb", "lib/**/*.rb")
           scan_files(HOOKS, "config/**/*.rb")
           each_class("app/mailboxes/**/*.rb") { |path, body| scan_mailbox(path, body) }
         end
 
         def scan_mailers
-          bases = []
-          subclasses = 0
           each_class("app/mailers/**/*.rb") do |path, body|
-            body.superclass == MAILER_BASE ? bases << [path, body] : subclasses += 1
-            scan_mailer(path, body)
+            scan_calls(path, body.macros, MACROS)
+            body.macros.each { |call| scan_errors(path, call) if call.name == :rescue_from }
+            body.methods.each { |method| scan_method(path, body, method) }
           end
-          bases.each do |path, body|
-            unused = subclasses.zero? && body.name == "ApplicationMailer"
-            hit(unused ? "mailers.base_unused" : "mailers.base", path, body.node)
-          end
-        end
-
-        def scan_mailer(path, body)
-          hit("mailers.nested_name", path, body.node) if inside_model?(body)
-          scan_calls(path, body.macros, MACROS)
-          body.methods.each { |method| scan_method(path, body, method) }
         end
 
         def scan_method(path, body, method)
-          if body.public.include?(method.name) && open_parameters?(method.parameters)
-            hit("mailers.parameters", path, method, "def #{method.name}(#{method.parameters.slice})")
+          if body.public.include?(method.name)
+            text = "def #{method.name}#{method.parameters && "(#{method.parameters.slice})"}"
+            hit("mailers.reserved_name", path, method, text) if Mailer::RESERVED.include?(method.name.to_s)
+            hit("mailers.parameters", path, method, text) if open_parameters?(method.parameters)
           end
           Ast.calls(method.body).each do |call|
-            rule = body_rule(call) or next
-            line = call.location.start_line
-            rule == "mailers.headers" ? hit(rule, path, line, source_line(path, line)) : hit(rule, path, call)
+            rule = body_rule(call)
+            hit(rule, path, call) if rule
           end
         end
 
         def open_parameters?(parameters)
-          parameters && (parameters.rest || parameters.keyword_rest || parameters.block)
+          parameters && (parameters.block || parameters.keyword_rest.is_a?(Prism::ForwardingParameterNode))
         end
 
         def body_rule(call)
           return unless call.receiver.nil?
-          return "mailers.headers" if call.name == :headers
-          return "mailers.mail_options" if call.name == :mail && !plain_mail?(call)
+          return "mailers.mail_options" if call.name == :mail && Ast.keywords(call).keys.intersect?(NO_OPTIONS)
 
           "mailers.url" if call.name == :url_for
         end
 
-        def plain_mail?(call)
-          options = Ast.keywords(call)
-          call.block.nil? && Ast.positional(call).empty? &&
-            options.all? { |name, value| MAIL_OPTIONS.include?(name) && !value.is_a?(Prism::ArrayNode) }
-        end
-
+        # `default from: "x", "X-Shop" => "main"`: each header's name written
+        # out.
         def default_rule(call)
-          one_line = call.location.start_line == call.location.end_line
-          "mailers.macro" unless one_line && Ast.keywords(call).keys == ["from"]
+          lists = call.arguments&.arguments.to_a
+          written = lists.all? do |list|
+            (list.is_a?(Prism::KeywordHashNode) || list.is_a?(Prism::HashNode)) && list.elements.all? do |pair|
+              pair.is_a?(Prism::AssocNode) && (pair.key.is_a?(Prism::SymbolNode) || pair.key.is_a?(Prism::StringNode))
+            end
+          end
+          "mailers.macro" unless written
         end
 
         def layout_rule(call)
           name = Ast.positional(call).first
-          literal = name.is_a?(Prism::StringNode) || name.is_a?(Prism::FalseNode)
-          "mailers.layout" unless literal && Ast.keywords(call).empty?
+          kinds = [Prism::StringNode, Prism::SymbolNode, Prism::LambdaNode, Prism::FalseNode]
+          written = kinds.any? { |kind| name.is_a?(kind) }
+          "mailers.layout" unless (written || Ast.block?(call)) && Ast.keywords(call).empty?
         end
 
-        def deliver_rule(call)
-          "mailers.wait_until" unless call.receiver.nil? || (Ast.keywords(call).keys - ["wait"]).empty?
+        def helper_rule(call) = ("mailers.helper" if Ast.block?(call))
+
+        def helper_method_rule(call)
+          named = Ast.positional(call).all? { |arg| arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::DefNode) }
+          "mailers.helper" unless named
+        end
+
+        def callback_rule(call)
+          named = Ast.positional(call).all? { |arg| arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::LambdaNode) }
+          allowed = callback_options(call.name)
+          plain = Ast.keywords(call).all? do |name, value|
+            allowed.include?(name) && (value.is_a?(Prism::ArrayNode) ? value.elements : [value]).all? do |part|
+              part.is_a?(Prism::SymbolNode) || (part.is_a?(Prism::LambdaNode) && %w[if unless].include?(name))
+            end
+          end
+          "mailers.callbacks" unless named && plain
+        end
+
+        def callback_options(name)
+          return %w[if unless] if name.end_with?("_deliver")
+
+          name.start_with?("skip_") ? %w[only except] : %w[only except if unless]
+        end
+
+        def view_path_rule(call)
+          text = call.slice[/["']([^"']*)["']\s*\)*\z/, 1].to_s.delete_prefix("/")
+          "mailers.setting" unless text.match?(%r{\Aapp/views(/|\z)})
         end
 
         def hook_rule(call) = ("mailers.hook" if Ast.receiver(call) == MAILER_BASE)

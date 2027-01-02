@@ -188,7 +188,7 @@ test "a job enqueued in a request records its id, and the job's lines carry both
     id = 0
     with_scope(request_scope(RID)) { id = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 1) }
     assert_equal RID, request_id_of(id)
-    log = capture_log { perform_enqueued_jobs }
+    log = capture_log { Cybertrain::Job.work_due(Time.current.to_i) }
     assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] [#{RID}] welcome 1\n"
     assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] [#{RID}] job #{id} (WelcomeJob) done\n"
     assert_equal "id=#{RID} tags=WelcomeJob #{id}|#{RID} at=1 where=WelcomeJob context=job.attempt=1,job.id=#{id},job.max_attempts=1", SEEN[0]
@@ -202,7 +202,7 @@ test "a failing job, then a job enqueued outside a request" do
     failing = 0
     with_scope(request_scope(RID)) { failing = LogTagsBackgroundBoomJob.perform_later }
     quiet = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 2)
-    log = capture_log { perform_enqueued_jobs }
+    log = capture_log { Cybertrain::Job.work_due(Time.current.to_i) }
     assert_includes log, "ERROR [BoomJob #{failing}] [#{RID}] job #{failing} (BoomJob) failed after 1 attempt: RuntimeError: boom"
     assert_includes log, "INFO [WelcomeJob #{quiet}] welcome 2\n"
     assert_includes log, "INFO [WelcomeJob #{quiet}] job #{quiet} (WelcomeJob) done\n"
@@ -236,7 +236,7 @@ test "a job enqueued by a job records the request id its parent carries" do
   travel_to(NOON) do
     parent = 0
     with_scope(request_scope(RID)) { parent = ParentJob.perform_later }
-    log = capture_log { perform_enqueued_jobs }
+    log = capture_log { Cybertrain::Job.work_due(Time.current.to_i) }
     assert_equal 1, CHILDREN.size
     child = CHILDREN[0]
     assert_equal RID, request_id_of(parent)
@@ -265,7 +265,7 @@ test "a job enqueued in a request through RequestId records the response's X-Req
     id = ctx.response.body.to_i
     assert LogCapture.uuid?(rid), rid
     assert_equal rid, request_id_of(id)
-    log = capture_log { perform_enqueued_jobs }
+    log = capture_log { Cybertrain::Job.work_due(Time.current.to_i) }
     assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] [#{rid}] welcome 6\n"
   end
   assert no_scope?
@@ -275,7 +275,7 @@ test "a block job's lines carry its kind and id" do
   fresh_db
   travel_to(NOON) do
     id = Job.enqueue("welcome_mail", "hi")
-    log = capture_log { perform_enqueued_jobs }
+    log = capture_log { Cybertrain::Job.work_due(Time.current.to_i) }
     assert_includes log, "2026-11-11T12:00:00.000Z INFO [welcome_mail #{id}] mail hi\n"
   end
 end
@@ -302,7 +302,7 @@ test "log_tags without :request_id leaves the job's request tag off" do
       id = 0
       with_scope(request_scope(RID)) { id = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 1) }
       assert_equal RID, request_id_of(id)
-      log = capture_log { perform_enqueued_jobs }
+      log = capture_log { Cybertrain::Job.work_due(Time.current.to_i) }
       assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] welcome 1\n"
       assert_equal "id=#{RID} tags=WelcomeJob #{id} at=-1 where=WelcomeJob context=job.attempt=1,job.id=#{id},job.max_attempts=1", SEEN[0]
     end
@@ -316,7 +316,7 @@ test "a JSON job line names the request id apart from the job's tag" do
   travel_to(NOON) do
     id = 0
     with_scope(request_scope(RID)) { id = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 4) }
-    log = capture_log { perform_enqueued_jobs }
+    log = capture_log { Cybertrain::Job.work_due(Time.current.to_i) }
     assert_includes log, "{\"time\":\"2026-11-11T12:00:00.000Z\",\"level\":\"INFO\",\"request_id\":\"#{RID}\"," \
                          "\"tags\":[\"WelcomeJob #{id}\"],\"message\":\"welcome 4\"}\n"
   end

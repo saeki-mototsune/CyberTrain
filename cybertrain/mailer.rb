@@ -432,6 +432,8 @@ module Cybertrain
     #   multipart/alternative, `body` its text part and this its HTML part
     #   ({Message.build})
     # @param from [String] the sender; "" for Config#smtp_from
+    # @param headers [Hash{String => String}] other headers, by name
+    #   ({MailMessage#set_header})
     # @return [String] the server's reply to the message ("250 2.0.0 Ok:
     #   queued as ..."); with Config#mail_delivery_method :test (the test
     #   environment's default) the message is checked and stored in
@@ -440,9 +442,10 @@ module Cybertrain
     #   is checked and written to the log, and the answer is {LOGGED_REPLY}
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
-    def self.deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
+    def self.deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "",
+                     headers: MailMessage.no_headers)
       Mailer.new.deliver(to: to, subject: subject, body: body, html: html, from: from, cc: cc, bcc: bcc,
-                         reply_to: reply_to)
+                         reply_to: reply_to, headers: headers)
     end
 
     # Sends one message.
@@ -453,15 +456,17 @@ module Cybertrain
     #   multipart/alternative (the text part, then the HTML part, both
     #   base64, {Message.build}) with a random boundary
     # @param from [String] the sender; "" for the mailer's `from:`
+    # @param headers [Hash{String => String}] as {.deliver}
     # @return [String] the server's reply to the message; with the delivery
     #   method :test nothing connects: the message, checked as for SMTP, is
     #   appended to {.deliveries} and the answer is {STORED_REPLY}; with
     #   :log it is written to the log and the answer is {LOGGED_REPLY}
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
-    def deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
-      deliver_message(MailMessage.new(to: to.to_s, subject: subject.to_s, body: body.to_s, html: html.to_s,
-                                      from: from.to_s, cc: cc.to_s, bcc: bcc.to_s, reply_to: reply_to.to_s))
+    def deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "",
+                headers: MailMessage.no_headers)
+      deliver_message(MailMessage.new(to: to, subject: subject, body: body, html: html, from: from, cc: cc, bcc: bcc,
+                                      reply_to: reply_to, headers: headers))
     end
 
     # Sends a {MailMessage} with the settings in {Config}: what
@@ -491,11 +496,11 @@ module Cybertrain
       given = message.mail_from
       sender_item = given.empty? ? @mail_from : given
       Mailer.check_mailbox(sender_item, "from")
-      sender = Mailer.bare_address(sender_item)
+      sender = Mailer.bare_address(message.mail_envelope_sender(sender_item))
       to = message.mail_to
       to_items = Mailer.mailboxes(to, "to")
       recipients = Mailer.envelope_recipients(to, message.mail_cc, message.mail_bcc)
-      headers = Mailer.extra_headers(message.mail_cc, message.mail_reply_to)
+      headers = Mailer.extra_headers(message.mail_cc, message.mail_reply_to, message.mail_headers)
       title = message.mail_subject
       Mailer.check_subject(title)
       text = Mailer.normalize_body(message.mail_body)
@@ -510,7 +515,7 @@ module Cybertrain
       if @mail_delivery_method == :test
         stored = MailMessage.new(to: to, subject: title, body: message.mail_body, html: markup, from: sender_item,
                                  attachments: attachments, cc: message.mail_cc, bcc: message.mail_bcc,
-                                 reply_to: message.mail_reply_to)
+                                 reply_to: message.mail_reply_to, headers: message.mail_headers)
         stored.mark_origin(message.mail_mailer_name, message.mail_action)
         reply = Mailer.store_delivery(stored)
         Mailer.run_observers(stored)
@@ -522,7 +527,7 @@ module Cybertrain
         return reply
       end
 
-      head = MailHead.new(sender_item, to_items, headers)
+      head = MailHead.new(sender_item, to_items, headers, message.header_text("Date").to_s)
       reply = perform(sender, recipients, title, text, built, head)
       Mailer.run_observers(message)
       reply
@@ -542,6 +547,17 @@ module Cybertrain
     # @api public
     def self.deliveries
       @deliveries
+    end
+
+    # Whether the mails that mailers build from now on are sent (Rails'
+    # `perform_deliveries`); a message's own says it for that one.
+    # @return [Boolean]
+    # @api public
+    def self.perform_deliveries = @perform_deliveries
+
+    # @api public
+    def self.perform_deliveries=(value)
+      @perform_deliveries = value ? true : false
     end
 
     # Appends `message` to {.deliveries}, under a lock (request and job
@@ -643,7 +659,7 @@ module Cybertrain
       end
       client.mail_step = "DATA" # "the message" once the server answers 354
       accepted = client.data(Mailer.message_for(head.head_from, head.head_to, title, text, built, encoding,
-                                                head.head_extra))
+                                                head.head_extra, head.head_date))
       Mailer.expect_reply(client, accepted, 250, 250)
       Mailer.quit_quietly(client)
       Mailer.reply_summary(accepted.string)
@@ -921,9 +937,11 @@ module Cybertrain
     end
 
     # What goes after DATA (before dot-stuffing): the plain message, or the
-    # multipart one `built` with the Date header in front.
-    def self.message_for(sender, recipients, title, text, built, encoding, headers = "")
-      date = Mailer.date_header(Clock.now)
+    # multipart one `built` with the Date header in front (`date`, "" for
+    # now).
+    def self.message_for(sender, recipients, title, text, built, encoding, headers = "",
+                         date = "")
+      date = Mailer.date_header(Clock.now) if date.empty?
       return Mailer.build_message(sender, recipients, title, text, date, encoding, headers) if built.empty?
 
       out = String.new
@@ -950,17 +968,7 @@ module Cybertrain
         out << "\r\n"
         return out
       end
-      n = subject.bytesize
-      start = 0
-      first = true
-      while start < n
-        stop = Cybertrain::Utf8.utf8_boundary(subject, start + ENCODED_WORD_BYTES)
-        piece = subject.byteslice(start, stop - start)
-        out << "\r\n " unless first
-        out << "=?UTF-8?B?" << Base64.strict_encode64(piece) << "?="
-        first = false
-        start = stop
-      end
+      out << Mailer.encoded_words(subject).join("\r\n ")
       out << "\r\n"
       out
     end
@@ -1020,8 +1028,10 @@ end
 
 require "cybertrain/mailer/attachment"
 require "cybertrain/mailer/addresses"
+require "cybertrain/mailer/headers"
 require "cybertrain/mailer/message"
 require "cybertrain/mailer/mail_message"
+require "cybertrain/mailer/readers"
 require "cybertrain/mailer/log_delivery"
 require "cybertrain/mailer/previews"
 
@@ -1030,14 +1040,17 @@ module Cybertrain
     # {.deliveries}: seeded with its element type (spikes/NOTES.md rule 9),
     # once MailMessage is defined.
     @deliveries = Array.new(0) { MailMessage.new(to: "", subject: "", body: "") }
+    @perform_deliveries = true
     DELIVERIES_LOCK = Mutex.new
 
     # The header side of a delivery: the sender and To items as given
-    # (display names kept) and the Cc / Reply-To header lines (D156).
+    # (display names kept), the Cc / Reply-To and own header lines (D156,
+    # D292), and its own Date, "" for none.
     class MailHead
-      attr_reader :head_from, :head_to, :head_extra
+      attr_reader :head_from, :head_to, :head_extra, :head_date
 
-      def initialize(head_from, head_to, head_extra)
+      def initialize(head_from, head_to, head_extra, head_date = "")
+        @head_date = head_date
         @head_from = head_from
         @head_to = head_to
         @head_extra = head_extra

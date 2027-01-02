@@ -90,8 +90,9 @@ module Cybertrain
       end
 
       # Raises ArgumentError for a macro other than `delegate` in the concern
-      # `path` of the jobs: it is loaded as a plain module (JobLift), and the
-      # class that includes it would not get the methods of the class.
+      # `path` of the jobs or the mailers: it is loaded as a plain module
+      # (JobLift.plain_module), and the class that includes it would not get
+      # the methods of the class.
       def self.refuse_attributes(path, text)
         return nil unless in?(text)
 
@@ -99,8 +100,9 @@ module Cybertrain
           macro = code.strip.match(MACRO).to_a[2].to_s
           next if macro == "" || macro == "delegate"
 
-          raise ArgumentError, "#{path}:#{i + 1}: gen does not read #{macro} in a concern of app/jobs: write it in " \
-                               "the class of the job"
+          kind = path.start_with?("app/mailers/") ? "mailer" : "job"
+          raise ArgumentError, "#{path}:#{i + 1}: gen does not read #{macro} in a concern of app/#{kind}s: write it " \
+                               "in the class of the #{kind}"
         end
         nil
       end
