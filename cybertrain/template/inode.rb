@@ -216,8 +216,11 @@ module Cybertrain
       # BUTTON_OPTIONS.
       TEXT_LINK = 6
       TEXT_BUTTON = 7
+      # Where an asset is asked for, ASSET_OPTIONS.
+      TEXT_ASSET = 8
       LINK_OPTIONS = %w[method remote].freeze
       BUTTON_OPTIONS = %w[method remote params form form_class authenticity_token].freeze
+      ASSET_OPTIONS = %w[host protocol].freeze
 
       attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
                     :irx, :isplat, :ilater
@@ -753,16 +756,22 @@ module Cybertrain
       # included. Their names are reserved, so no application's helper is one.
       URL_CALLS = %w[link_to link_to_if link_to_unless link_to_unless_current button_to url_for current_page?
                      polymorphic_path polymorphic_url edit_polymorphic_path edit_polymorphic_url
-                     new_polymorphic_path new_polymorphic_url].freeze
+                     new_polymorphic_path new_polymorphic_url auto_discovery_link_tag].freeze
 
       # The helpers that write the keywords they do not know as attributes, or
       # read their own by any kind of key, as Rails' do. The links and button_to
       # have link_rule.
       TEXT_KEYWORDS = %w[mail_to phone_to sms_to tag content_tag
                          time_tag turbo_frame_tag class_names token_list simple_format select_tag label_tag text_field_tag
-                         hidden_field_tag check_box_tag submit_tag image_tag stylesheet_link_tag
-                         javascript_include_tag javascript_tag number_with_delimiter number_with_precision
+                         hidden_field_tag check_box_tag submit_tag image_tag video_tag audio_tag picture_tag
+                         favicon_link_tag preload_link_tag csp_meta_tag javascript_tag number_with_delimiter number_with_precision
                          number_to_human number_to_percentage number_to_currency number_to_human_size].freeze
+
+      # Those that take the address of an asset, beside the names that end as a
+      # route's do.
+      ASSET_CALLS = %w[stylesheet_link_tag javascript_include_tag path_to_asset path_to_image path_to_javascript
+                       path_to_stylesheet path_to_font path_to_audio path_to_video url_to_asset url_to_image
+                       url_to_javascript url_to_stylesheet url_to_font url_to_audio url_to_video].freeze
 
       # Which keys that are text a helper refuses in its `**hash`: text may be a
       # request's, and a Symbol is the template's or the application's own
@@ -777,6 +786,7 @@ module Cybertrain
         when "render" then return args.empty? || splat?(args) ? INode::TEXT_NONE : INode::TEXT_FREE
         end
         return INode::TEXT_ADDRESS if name.end_with?("_path") || name.end_with?("_url")
+        return INode::TEXT_ASSET if ASSET_CALLS.include?(name)
 
         TEXT_KEYWORDS.include?(name) ? INode::TEXT_FREE : INode::TEXT_NONE
       end
@@ -787,7 +797,7 @@ module Cybertrain
       def self.address_place(name, block)
         case name
         when "link_to", "button_to" then block ? 0 : 1
-        when "link_to_unless_current" then 1
+        when "link_to_unless_current", "auto_discovery_link_tag" then 1
         when "link_to_if", "link_to_unless" then 2
         else -1
         end
@@ -800,7 +810,11 @@ module Cybertrain
         return INode::TEXT_NONE if splat?(args)
         return INode::TEXT_ADDRESS if args.size <= place
 
-        name == "button_to" ? INode::TEXT_BUTTON : INode::TEXT_LINK
+        case name
+        when "button_to" then INode::TEXT_BUTTON
+        when "auto_discovery_link_tag" then INode::TEXT_FREE
+        else INode::TEXT_LINK
+        end
       end
 
       # Gives the `**hash` among the keywords of t, a helper's K_CALL, its rule, and the

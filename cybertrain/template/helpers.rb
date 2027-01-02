@@ -48,16 +48,10 @@ module Cybertrain
       TIME_TAG_KEYWORDS = %w[format zone class id title data datetime]
       # Those of them that are not attributes.
       TIME_TAG_OWN_KEYWORDS = %w[format zone]
-      # The keywords stylesheet_link_tag and javascript_include_tag read
-      # themselves (docs/design.md D63), as Rails' do; any other is an
-      # attribute.
-      ASSET_KEYWORDS = %w[extname skip_pipeline host protocol preload_links_header nopush crossorigin nonce]
-      IMAGE_TAG_KEYWORDS = %w[alt size class skip_pipeline]
       # The elements of SVG that `tag.path` and the like close at once when
       # they have no content, as Action View's TagBuilder does.
       SELF_CLOSING = %w[animate animateMotion animateTransform circle ellipse line path polygon polyline rect set stop
                         use view].freeze
-      JS_HEX = "0123456789abcdef"
       # The options of a url_for that has none, typed empty.
       NO_ROUTE_OPTIONS = Cast.empty_hash
 
@@ -92,6 +86,9 @@ module Cybertrain
         # cycle's state, name => values and position, for this render.
         @cycles = { "" => TextCycle.new(Array.new(0) { "" }) }
         @cycles.delete("")
+        # Rails' names of an asset's address that no route has, name => true.
+        @unrouted = { "" => true }
+        @unrouted.delete("")
       end
 
       # Marks these helpers as rendering with no request (Views.render_partial).
@@ -177,8 +174,22 @@ module Cybertrain
         rails_blob_url paginate tag content_tag safe_join class_names token_list dom_id turbo_frame_tag time_tag t
         translate l localize current_page? sanitize strip_tags strip_links simple_format highlight
         excerpt word_wrap mail_to phone_to sms_to cycle current_cycle reset_cycle link_to_if link_to_unless
-        link_to_unless_current fields_for
+        link_to_unless_current fields_for csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag
+        preload_link_tag auto_discovery_link_tag path_to_asset path_to_image path_to_javascript
+        path_to_stylesheet path_to_font path_to_audio path_to_video url_to_asset url_to_image
+        url_to_javascript url_to_stylesheet url_to_font url_to_audio url_to_video
       ].freeze
+
+      # Whether an address of an asset is the answer to the name, unless a
+      # route, a component or a controller has one for it.
+      def self.asset_address?(name)
+        case "#{name}"
+        when "image_path", "asset_url", "image_url", "javascript_path", "javascript_url", "stylesheet_path",
+             "stylesheet_url", "font_path", "font_url", "audio_path", "audio_url", "video_path", "video_url"
+          true
+        else false
+        end
+      end
 
       # Whether a template has a helper of the name, for `defined?(name)`. None
       # is run to find out: those of the application are asked through the
@@ -186,7 +197,7 @@ module Cybertrain
       # refuses before it calls one. A route's address is worked out, and not
       # used.
       def helper_defined?(name, interp, env)
-        return true if BUILT_IN.include?(name) || Features.helper_index(name) >= 0
+        return true if BUILT_IN.include?(name) || Helpers.asset_address?(name) || Features.helper_index(name) >= 0
 
         depth = @components.size
         if depth > 0
@@ -253,21 +264,20 @@ module Cybertrain
           distance_of_time_in_words(time_arg(args, 0, name), time_arg(args, 1, name))
         when "content_for" then content_for(args, block, interp, env)
         when "content_for?" then !env["__content_#{text_arg(args, 0, name)}"].nil?
-        when "csrf_meta_tags" then csrf_meta_tags
+        when "csrf_meta_tags", "csrf_meta_tag"
+          helper_arity!(name, args, 0, 0)
+          helper_no_keywords!(name, kwargs)
+          csrf_meta_tags
         when "csrf_token" then csrf_token
         when "csp_meta_tag"
           helper_arity!(name, args, 0, 0)
-          helper_no_keywords!(name, kwargs)
-          csp_meta_tag
+          csp_meta_tag__assets(kwargs)
         when "content_security_policy_nonce"
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
           content_security_policy_nonce
         when "javascript_tag" then javascript_tag(args, kwargs, block, interp, env)
-        when "asset_path"
-          helper_arity!(name, args, 1, 1)
-          helper_no_keywords!(name, kwargs)
-          asset_path(text_arg(args, 0, name))
+        when "asset_path" then asset_or_route__assets(name, args, kwargs, env)
         when "stylesheet_link_tag" then stylesheet_link_tag(args, kwargs)
         when "javascript_include_tag" then javascript_include_tag(args, kwargs)
         when "image_tag" then image_tag(args, kwargs)
@@ -332,6 +342,16 @@ module Cybertrain
         when "link_to_unless" then link_to_condition(name, args, kwargs, false, block, interp, env)
         when "link_to_unless_current" then link_to_unless_current(args, kwargs, block, interp, env)
         when "fields_for" then fields_for_helper(args, block, interp, env)
+        when "video_tag" then media_tag__assets("video", args, kwargs)
+        when "audio_tag" then media_tag__assets("audio", args, kwargs)
+        when "picture_tag" then picture_tag__assets(args, kwargs, block, interp, env)
+        when "favicon_link_tag" then favicon_link_tag__assets(args, kwargs)
+        when "preload_link_tag" then preload_link_tag__assets(args, kwargs)
+        when "auto_discovery_link_tag" then auto_discovery_link_tag__assets(args, kwargs)
+        when "path_to_asset", "path_to_image", "path_to_javascript", "path_to_stylesheet", "path_to_font",
+             "path_to_audio", "path_to_video", "url_to_asset", "url_to_image", "url_to_javascript",
+             "url_to_stylesheet", "url_to_font", "url_to_audio", "url_to_video"
+          asset_address__assets(name, args, kwargs)
         else
           # A loaded subsystem's helpers (Feature#feature_helper: with
           # cybertrain-hotwire, turbo_stream_from, turbo_stream,
@@ -361,7 +381,11 @@ module Cybertrain
 
           # A `*_url` needs no request either: it starts with
           # Cybertrain.url_root, so a mail's view can write one.
-          return route_or_hint(name, args, kwargs, env) if name.end_with?("_path") || name.end_with?("_url")
+          if name.end_with?("_path") || name.end_with?("_url")
+            return asset_or_route__assets(name, args, kwargs, env) if Helpers.asset_address?(name)
+
+            return route_or_hint(name, args, kwargs, env)
+          end
 
           app_helper_call(name, args, kwargs, block, interp, env)
         end
@@ -2566,252 +2590,6 @@ module Cybertrain
         ctx.csp_nonce
       end
 
-      # `<meta name="csp-nonce" content="...">` for scripts that add
-      # elements (Turbo reads it); "" when no policy applies.
-      def csp_meta_tag
-        nonce = content_security_policy_nonce
-        return SafeString.of("") if nonce.empty?
-
-        SafeString.of("<meta name=\"csp-nonce\" content=\"#{Html.escape(nonce)}\">")
-      end
-
-      # `javascript_tag(nonce: true) do ... end`: the block's output in a
-      # `<script>`, with this request's nonce when `nonce: true` and a
-      # policy applies. The content may instead be one String argument,
-      # written as given (not escaped, as in Rails: never put request data
-      # in it). id:, type: and data: are attributes.
-      def javascript_tag(args, kwargs, block, interp, env)
-        helper_arity!("javascript_tag", args, 0, block.nil? ? 1 : 0)
-        helper_keywords!("javascript_tag", kwargs, ["nonce", "id", "type", "data"], 0)
-        content = block.nil? ? (args.empty? ? "" : text_arg(args, 0, "javascript_tag")) : interp.capture(block, env)
-        attrs = Cast.empty_hash
-        kwargs.each_key { |key| attrs[key] = kwargs[key] unless key == "nonce" }
-        attrs["nonce"] = nonce_value(kwargs["nonce"])
-        Html.build_tag("script", attrs, content, true)
-      end
-
-      # --- assets (docs/design.md D63) ---------------------------------------
-
-      # asset_path("logo.svg") -> "/assets/logo-1a2b3c4d.svg" (Assets.path:
-      # an unknown name raises in development and test). A URL or a path
-      # starting with `/` comes back as given, as from the tag helpers.
-      def asset_path(name)
-        asset_source(name, "")
-      end
-
-      # A source as a tag helper writes it: a URL with a scheme (or `//`)
-      # as written; else ext added when the name lacks it (Rails'
-      # ASSET_EXTENSIONS; "" for none), then a path starting with `/` as
-      # written and anything else digested.
-      def asset_source(source, ext)
-        return source if Helpers.url_with_scheme?(source)
-
-        name = ext.empty? || source.end_with?(ext) ? source : "#{source}#{ext}"
-        return name if name.start_with?("/")
-
-        Assets.path(name)
-      end
-
-      # A URL a tag helper writes as given, as Rails' URI_REGEXP has it:
-      # "https://x" (a scheme then "://"), "//cdn/x", "data:..." or "cid:...".
-      # "javascript:x" is not one, so it is looked up as an asset name.
-      def self.url_with_scheme?(source)
-        s = source.to_s
-        return true if s.start_with?("//")
-
-        n = s.bytesize
-        i = 0
-        while i < n
-          b = s.getbyte(i)
-          if b == 58
-            return false if i == 0
-
-            scheme = s[0, i].to_s.downcase
-            return scheme == "data" || scheme == "cid" || s[i + 1, 2].to_s == "//"
-          end
-          letter = (b >= 97 && b <= 122) || (b >= 65 && b <= 90)
-          ok = i == 0 ? letter : (letter || (b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46)
-          return false unless ok
-
-          i += 1
-        end
-        false
-      end
-
-      # The attributes of an asset tag: its own, the address and, for a
-      # stylesheet, the rel, with the caller's over them.
-      def asset_attrs(own, kwargs)
-        cross = kwargs["crossorigin"]
-        own["crossorigin"] = cross == true ? "anonymous" : cross
-        own["nonce"] = nonce_value(kwargs["nonce"])
-        Html.tag_attributes_over(own, kwargs, ASSET_KEYWORDS)
-      end
-
-      # The options of Rails' asset tags that have no meaning here raise; a
-      # value that asks for what happens anyway does not. `nopush:` says how
-      # to write a Link header that is never sent.
-      def check_asset_options!(name, kwargs)
-        return nil if kwargs.empty?
-
-        refuse_asset_option!(name, kwargs, "skip_pipeline", "write the path, which begins with '/'")
-        refuse_asset_option!(name, kwargs, "host", "write the whole URL")
-        refuse_asset_option!(name, kwargs, "preload_links_header", "no Link header is sent")
-        return nil unless FormBuilder.value_text(kwargs["protocol"]) == "request"
-
-        raise ArgumentError, "#{name} does not support protocol: :request (write the whole URL)"
-      end
-
-      def refuse_asset_option!(name, kwargs, option, instead)
-        value = kwargs[option]
-        return nil if value.nil? || value == false
-
-        raise ArgumentError, "#{name} does not support #{option}: (#{instead})"
-      end
-
-      # The extension a name without it gets: extname:, false for none, else
-      # the tag's own.
-      def asset_extension(kwargs, own)
-        given = kwargs["extname"]
-        return own if given.nil?
-
-        given == false ? "" : FormBuilder.value_text(given)
-      end
-
-      # What nonce: writes: the request's for true, nothing without a policy
-      # or for false, else the value.
-      def nonce_value(given)
-        return nil if given == false
-        return given unless given == true
-
-        value = content_security_policy_nonce
-        value.empty? ? nil : value
-      end
-
-      # The nonce attribute of a tag that always asks for one.
-      def nonce_attr = Html.known_attribute_html("nonce", nonce_value(true))
-
-      # stylesheet_link_tag("application", media: "print", nonce: true):
-      # `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css"
-      # nonce="..." media="print">` (".css" added when missing).
-      def stylesheet_link_tag(given, keywords)
-        kwargs = HelperOptions.merged(given, keywords)
-        args = HelperOptions.positional(given, keywords)
-        helper_arity!("stylesheet_link_tag", args, 1, 1)
-        check_asset_options!("stylesheet_link_tag", kwargs)
-        own = Cast.empty_hash
-        own["rel"] = "stylesheet"
-        own["href"] = asset_source(text_arg(args, 0, "stylesheet_link_tag"), asset_extension(kwargs, ".css"))
-        SafeString.of("<link#{asset_attrs(own, kwargs)}>")
-      end
-
-      # javascript_include_tag("legacy", nonce: true):
-      # `<script src="/assets/legacy-1a2b3c4d.js" nonce="..."></script>`
-      # (".js" added when missing).
-      def javascript_include_tag(given, keywords)
-        kwargs = HelperOptions.merged(given, keywords)
-        args = HelperOptions.positional(given, keywords)
-        helper_arity!("javascript_include_tag", args, 1, 1)
-        check_asset_options!("javascript_include_tag", kwargs)
-        own = Cast.empty_hash
-        own["src"] = asset_source(text_arg(args, 0, "javascript_include_tag"), asset_extension(kwargs, ".js"))
-        SafeString.of("<script#{asset_attrs(own, kwargs)}></script>")
-      end
-
-      # image_tag("logo.svg", alt: "Logo", size: "16x16", class: "x"):
-      # `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16"
-      # height="16" class="x">`. A source starting with `/` or a scheme is
-      # used as written; no alt is made up, but alt: "" is written as
-      # `alt=""`; size: is "WxH" or "N" (another
-      # shape is ignored, as in Rails).
-      def image_tag(args, kwargs)
-        helper_arity!("image_tag", args, 1, 1)
-        helper_keywords!("image_tag", kwargs, IMAGE_TAG_KEYWORDS, 0)
-        check_asset_options!("image_tag", kwargs)
-        first = args[0]
-        # image_tag(user.avatar): an attachment (cybertrain/storage) is its
-        # blob's path.
-        blob = first.is_a?(Cybertrain::Model) ? first.blob_path__storage("") : ""
-        src = blob.empty? ? asset_source(text_arg(args, 0, "image_tag"), "") : blob
-        out = +"<img"
-        out << FormBuilder.text_attr("src", src)
-        # alt: "" is written (a decorative image); an absent or nil alt: is not.
-        out << FormBuilder.text_attr("alt", kwargs["alt"]) unless kwargs["alt"].nil?
-        size = FormBuilder.value_text(kwargs["size"])
-        x = size.index("x")
-        width = x.nil? ? size : size[0, x].to_s
-        height = x.nil? ? size : size[x + 1, size.size - x - 1].to_s
-        if Helpers.dimension?(width) && Helpers.dimension?(height)
-          out << FormBuilder.text_attr("width", width)
-          out << FormBuilder.text_attr("height", height)
-        end
-        out << kwarg_attr(kwargs, "class", "class")
-        out << ">"
-        SafeString.of(out)
-      end
-
-      # Rails' image size part: digits, optionally "." and digits ("16", "1.5").
-      def self.dimension?(text)
-        s = text.to_s
-        n = s.bytesize
-        return false if n == 0
-
-        i = 0
-        dot = -1
-        while i < n
-          b = s.getbyte(i)
-          if b == 46
-            return false if dot >= 0 || i == 0 || i == n - 1
-
-            dot = i
-          elsif b < 48 || b > 57
-            return false
-          end
-          i += 1
-        end
-        true
-      end
-
-      # javascript_importmap_tags("application"): the import map, a
-      # modulepreload link per preloaded pin and the entry point's import,
-      # each with this request's nonce when a policy applies.
-      def javascript_importmap_tags(entry)
-        request_bound!("javascript_importmap_tags")
-        nonce = nonce_attr
-        out = +"<script type=\"importmap\" data-turbo-track=\"reload\""
-        out << nonce << ">" << Assets.importmap_json << "</script>"
-        Assets.preload_paths.each do |path|
-          out << "\n<link rel=\"modulepreload\"" << FormBuilder.text_attr("href", path) << nonce << ">"
-        end
-        out << "\n<script type=\"module\"" << nonce << ">import " << Helpers.js_string(entry) << "</script>"
-        SafeString.of(out)
-      end
-
-      # text as a JavaScript string literal that can sit inside <script>:
-      # `"`, `\` and control characters escaped, `<` written \u003c.
-      def self.js_string(text)
-        s = text.to_s
-        out = +"\""
-        n = s.bytesize
-        i = 0
-        start = 0
-        while i < n
-          b = s.getbyte(i)
-          if b == 34 || b == 92 || b == 60 || b < 32 || b == 127
-            out << s.byteslice(start, i - start) if i > start
-            if b == 34 then out << "\\\""
-            elsif b == 92 then out << "\\\\"
-            else
-              out << "\\u00" << JS_HEX[b / 16].to_s << JS_HEX[b % 16].to_s
-            end
-            start = i + 1
-          end
-          i += 1
-        end
-        out << s.byteslice(start, n - start) if n > start
-        out << "\""
-        out
-      end
-
       def flash_messages
         request_bound!("flash")
         controller = @controller
@@ -2886,3 +2664,4 @@ end
 
 # They reopen the class above.
 require "cybertrain/template/link_helpers"
+require "cybertrain/template/asset_helpers"

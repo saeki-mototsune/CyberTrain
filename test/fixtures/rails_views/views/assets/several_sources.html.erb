@@ -1,0 +1,21 @@
+<%= javascript_include_tag "a", "/b.js", "https://x.test/c" %>
+<%= javascript_include_tag "a", "b", defer: true, data: { turbo_track: "reload" } %>
+<%= javascript_include_tag "a", "a", "a.js" %>
+<%= javascript_include_tag "a.min", "sub/a.js?v=1" %>
+<%= javascript_include_tag "a", { type: "module", "async" => yes } %>
+<%= javascript_include_tag %>
+<%= javascript_include_tag defer: true %>
+<%= javascript_include_tag(*["a", "b"], id: "x") %>
+<%= javascript_include_tag "a", "b", integrity: "sha256-x", crossorigin: true, onerror: "this.remove()" %>
+<%= javascript_include_tag "a", nonce: true %>
+<%= stylesheet_link_tag "a", "b", media: "all" %>
+<%= stylesheet_link_tag "a", "/b", "data-turbo-track": "reload" %>
+<%= stylesheet_link_tag :a %>
+<%= stylesheet_link_tag "a", nonce: yes, title: title %>
+<%= stylesheet_link_tag "a", rel: "alternate", href: nil %>
+<%= stylesheet_link_tag "badge", skip_pipeline: true %>
+<%= stylesheet_link_tag "a", "b", host: "cdn.test" %>
+<%= javascript_include_tag "a", host: "https://cdn.test/" %>
+<%= javascript_include_tag "a", host: "cdn.test", protocol: "https" %>
+<%= javascript_include_tag "https://x.test/a.js", host: "cdn.test" %>
+<%= javascript_include_tag "badge", extname: ".mjs", skip_pipeline: true %>

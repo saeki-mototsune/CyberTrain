@@ -333,12 +333,6 @@ module Cybertrain
       parts
     end
 
-    # Extensions of a format beside those of a URL, as Rails registers them.
-    EXTENSIONS = {
-      "htm" => "text/html", "xhtml" => "text/html", "txt" => "text/plain", "jpg" => "image/jpeg",
-      "jpe" => "image/jpeg", "pjpeg" => "image/jpeg", "tif" => "image/tiff", "mpg" => "video/mpeg",
-      "mpe" => "video/mpeg", "yml" => "application/x-yaml", "gz" => "application/gzip"
-    }.freeze
     DOWNLOAD = "application/octet-stream"
 
     # The Content-Type of a file's name, application/octet-stream when the
@@ -352,8 +346,7 @@ module Cybertrain
       extension = File.extname(name).delete_prefix(".").downcase
       return DOWNLOAD if extension.empty?
 
-      type = EXTENSIONS[extension].to_s
-      type = MimeType.string_of(Request.format_for_extension(extension)) if type.empty?
+      type = Request.type_of_extension(extension)
       return DOWNLOAD if type.empty? || (inline && !shown_safely?(type))
 
       "#{type}"

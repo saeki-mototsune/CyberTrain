@@ -42,6 +42,20 @@ RAILS_VIEWS_CASES = RailsViews.cases(RAILS_VIEWS_SOURCES)
 # eager: false: a template that does not parse fails its own case only.
 Cybertrain::Views.configure_embedded(RAILS_VIEWS_SOURCES, eager: false)
 
+# What a name of app/assets is here: the directories below public/ where Rails
+# looks for a file when it has no asset pipeline, as in script/rails-view-parity.
+def rails_views_asset(name)
+  case name
+  when "logo.png", "logo.svg", "favicon.ico" then "/images/#{name}"
+  when "a.js", "b.js", "a.min.js", "sub/a.js" then "/javascripts/#{name}"
+  when "a.css", "b.css" then "/stylesheets/#{name}"
+  when "clip.mp4", "clip.ogv" then "/videos/#{name}"
+  when "song.mp3" then "/audios/#{name}"
+  else ""
+  end
+end
+Cybertrain::Assets.install(->(name) { rails_views_asset(name) }, "{}", Array.new(0) { "" })
+
 def rails_views_render(name)
   subject = RailsViews.subject(name)
   env = Cybertrain::Rendering.page_env(RailsViewValues.assigns, RailsViewValues.locals, Cybertrain::Flash.new,

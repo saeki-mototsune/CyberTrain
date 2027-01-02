@@ -10,21 +10,27 @@ module Cybertrain
         ANY = nil # every other keyword becomes an attribute (or an interpolation)
         LINK = %w[class id title data_confirm data].freeze
 
+        # The names of an asset's address that no route has.
+        ASSET_ADDRESSES = %w[path_to_asset path_to_image path_to_javascript path_to_stylesheet path_to_font
+                             path_to_audio path_to_video url_to_asset url_to_image url_to_javascript
+                             url_to_stylesheet url_to_font url_to_audio url_to_video].freeze
+
         # name => [fewest arguments, most arguments, keywords]
         BUILT_IN = {
-          "asset_path" => [1, 1, []], "button_to" => [2, 2, %w[method class data]],
+          "asset_path" => [1, 1, %w[type extname skip_pipeline host protocol]], "button_to" => [2, 2, %w[method class data]],
           "cache" => [0, 1, %w[expires_in skip_digest]], "cache_if" => [1, 2, %w[expires_in skip_digest]],
           "cache_unless" => [1, 2, %w[expires_in skip_digest]], "check_box_tag" => [1, 3, ANY],
           "class_names" => [0, 99, ANY], "content_for" => [1, 2, []], "content_for?" => [1, 1, []],
-          "content_security_policy_nonce" => [0, 0, []], "content_tag" => [1, 2, ANY], "csp_meta_tag" => [0, 0, []],
-          "csrf_meta_tags" => [0, 0, []], "csrf_token" => [0, 0, []], "current_cycle" => [0, 1, []],
+          "content_security_policy_nonce" => [0, 0, []], "content_tag" => [1, 2, ANY], "csp_meta_tag" => [0, 0, ANY],
+          "csrf_meta_tags" => [0, 0, []], "csrf_meta_tag" => [0, 0, []],
+          "csrf_token" => [0, 0, []], "current_cycle" => [0, 1, []],
           "current_page?" => [1, 1, []], "cycle" => [1, 99, %w[name]],
           "distance_of_time_in_words" => [2, 2, []], "dom_id" => [1, 2, []], "escape" => [1, 1, []],
           "excerpt" => [2, 2, %w[radius omission separator]], "fields_for" => [1, 2, []], "flash" => [0, 0, []],
           "form_with" => [0, 0, %w[model url scope method class data multipart local]], "h" => [1, 1, []],
           "hidden_field_tag" => [1, 2, ANY], "highlight" => [2, 2, %w[highlighter sanitize]],
-          "image_tag" => [1, 1, %w[alt size class skip_pipeline]], "javascript_importmap_tags" => [0, 1, []],
-          "javascript_include_tag" => [1, 1, ANY], "javascript_tag" => [0, 1, %w[nonce id type data]],
+          "image_tag" => [1, 1, ANY], "javascript_importmap_tags" => [0, 1, []],
+          "javascript_include_tag" => [0, 99, ANY], "javascript_tag" => [0, 1, ANY],
           "l" => [1, 1, ANY], "label_tag" => [1, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
           "local_assigns" => [0, 0, []],
           "link_to_unless" => [3, 3, LINK], "link_to_unless_current" => [2, 2, LINK], "localize" => [1, 1, ANY],
@@ -43,7 +49,7 @@ module Cybertrain
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],
           "signed_stream_name" => [0, 99, %w[streams]], "simple_format" => [1, 1, ANY], "sms_to" => [1, 2, ANY],
           "stream_source_path" => [0, 99, %w[streams mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
-          "stylesheet_link_tag" => [1, 1, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
+          "stylesheet_link_tag" => [0, 99, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
           "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, []],
           "token_list" => [0, 99, ANY],
           "time_tag" => [1, 2, %w[format zone class id title data datetime]], "translate" => [1, 1, ANY],
@@ -56,8 +62,11 @@ module Cybertrain
           "turbo_exempts_page_from_preview" => [0, 0, []], "turbo_exempts_page_from_preview_tag" => [0, 0, []],
           "turbo_page_requires_reload" => [0, 0, []], "turbo_page_requires_reload_tag" => [0, 0, []],
           "url_for" => [0, 1, ANY],
-          "word_wrap" => [1, 1, %w[line_width break_sequence]]
-        }.freeze
+          "word_wrap" => [1, 1, %w[line_width break_sequence]],
+          "video_tag" => [1, 99, ANY], "audio_tag" => [1, 99, ANY], "picture_tag" => [0, 99, ANY],
+          "favicon_link_tag" => [0, 1, ANY], "preload_link_tag" => [1, 1, ANY],
+          "auto_discovery_link_tag" => [0, 3, ANY]
+        }.merge(ASSET_ADDRESSES.to_h { |name| [name, [1, 1, %w[type extname skip_pipeline host protocol]]] }).freeze
 
         # The other names an application's helper cannot have:
         # RESERVED_HELPER_NAMES of cybertrain/generator/helper_scan.rb.
@@ -78,14 +87,19 @@ module Cybertrain
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
-          dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint asset_source
-          asset_attrs asset_extension check_asset_options! nonce_value refuse_asset_option! without_disabling
+          dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint
+          nonce_value without_disabling
           nonce_attr translate_helper localize_helper blob_path
           link_attributes__links nofollow__links link_arity__links! link_address__links link_options__links
           address_url__links no_address__links? named_record__links? remote_address__links? without_remote__links
           declined__links? contact_options__links contact_number__links contact_value__links contact_link__links
           phone_to__links sms_to__links button_form__links button_verb__links method_field__links token_field__links
           own_token__links special_link__links posts_here__links? form_attributes__links open_tag__links attributes_alone__links back_url__links
+          asset_or_route__assets asset_address__assets asset_options__assets asset_url__assets
+          host_start__assets named_asset__assets source_address__assets image_html__assets srcset__assets
+          media_tag__assets picture_tag__assets picture_content__assets source_tags__assets
+          every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets
+          auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
         ].freeze
 
         # These raise in a mail.
@@ -94,12 +108,12 @@ module Cybertrain
 
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.
-        IGNORES = %w[button_to content_for content_for? csrf_meta_tags csrf_token current_cycle fields_for flash
+        IGNORES = %w[button_to content_for content_for? csrf_token current_cycle fields_for flash
                      form_with link_to link_to_if link_to_unless link_to_unless_current paginate params pluralize
                      rails_blob_path rails_blob_url request_path reset_cycle
                      strip_links strip_tags time_ago_in_words truncate].freeze
 
-        TAKES_BLOCK = %w[cache cache_if cache_unless content_for content_tag fields_for form_with javascript_tag render
+        TAKES_BLOCK = %w[cache cache_if cache_unless content_for content_tag fields_for form_with javascript_tag picture_tag render
                          tag time_tag turbo_frame_tag turbo_stream].freeze
 
         # The rule for arguments a helper refuses or ignores, where there is
@@ -108,8 +122,7 @@ module Cybertrain
           "link_to" => "views.link_options", "link_to_if" => "views.link_options",
           "link_to_unless" => "views.link_options", "link_to_unless_current" => "views.link_options",
           "button_to" => "views.button_options", "form_with" => "views.form_options",
-          "image_tag" => "views.image_options", "stylesheet_link_tag" => "views.stylesheet",
-          "javascript_include_tag" => "views.script_options", "turbo_frame_tag" => "views.frame",
+          "turbo_frame_tag" => "views.frame",
           "distance_of_time_in_words" => "views.duration", "paginate" => "views.paginate"
         }.freeze
 
@@ -121,18 +134,13 @@ module Cybertrain
                                   date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag
                                   month_field_tag week_field_tag range_field_tag color_field_tag file_field_tag
                                   text_area_tag textarea_tag image_submit_tag field_set_tag fieldset_tag],
-          "views.asset_url" => %w[image_url image_path asset_url font_path font_url audio_path audio_url video_path
-                                  video_url javascript_path javascript_url stylesheet_path stylesheet_url path_to_asset
-                                  path_to_image path_to_javascript path_to_stylesheet],
           "views.provide" => %w[provide],
           "views.capture" => %w[capture concat],
-          "views.media_tag" => %w[video_tag audio_tag picture_tag favicon_link_tag preload_link_tag
-                                  auto_discovery_link_tag],
           "views.turbo_tag" => %w[turbo_include_tags],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
           "views.request_objects" => %w[request session cookies controller controller_name controller_path action_name
                                         response headers],
-          "views.missing_helper" => %w[csrf_meta_tag debug escape_once escape_javascript j json_escape url_encode u
+          "views.missing_helper" => %w[debug escape_once escape_javascript j json_escape url_encode u
                                        distance_of_time_in_words_to_now to_sentence cdata_section
                                        number_to_phone button_to_if
                                        grouped_options_for_select option_groups_from_collection_for_select
@@ -251,8 +259,9 @@ module Cybertrain
                        form_with fields_for turbo_frame_tag turbo_stream_from turbo_stream turbo_stream_action_tag
                        turbo_refreshes_with stylesheet_link_tag javascript_include_tag
                        javascript_tag label_tag text_field_tag hidden_field_tag check_box_tag
-                       select_tag submit_tag mail_to time_tag render] +
-                    MISSING.select { |_, rule| rule.match?(/form_for|field_tag|media_tag|turbo_tag/) }.keys).freeze
+                       select_tag submit_tag mail_to time_tag render video_tag audio_tag picture_tag
+                       favicon_link_tag preload_link_tag auto_discovery_link_tag] +
+                    MISSING.select { |_, rule| rule.match?(/form_for|field_tag|turbo_tag/) }.keys).freeze
         WORKS_IN_RUBY = %w[asset_path csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce params
                            request_path url_for polymorphic_path polymorphic_url edit_polymorphic_path
                            edit_polymorphic_url new_polymorphic_path new_polymorphic_url].freeze

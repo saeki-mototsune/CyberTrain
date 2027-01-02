@@ -59,15 +59,9 @@ module Cybertrain
           found: "`:back`, or `controller:` and `action:` without braces, in `link_to`, `button_to` or `current_page?`",
           write: "the route's helper, `articles_path(page: 2)`, or `link_to \"All\", { action: :index }`; " \
                  "for `:back`, an `@back = request.referer` of the action"
-        define "views.image_options", :rewrite, :S, doc: assets,
-          found: "`image_tag` with `aria:` and other attributes",
-          write: "one `icon` helper, or `tag.img src: asset_path(\"x.svg\"), aria: { ... }`"
         define "views.stylesheet", :rewrite, :S, doc: assets,
-          found: "`stylesheet_link_tag` with `:app` or several names",
-          write: "`stylesheet_link_tag \"application\"`, one per file"
-        define "views.script_options", :rewrite, :S, doc: assets,
-          found: "`javascript_include_tag` with several names",
-          write: "one tag per file"
+          found: "`stylesheet_link_tag :app`",
+          write: "`stylesheet_link_tag \"application\", \"print\"`, each by its name"
         define "views.frame", :rewrite, :S, doc: template,
           found: "`turbo_frame_tag` with a suffix or other attributes",
           write: "`turbo_frame_tag dom_id(record, :suffix)`; `<turbo-frame id=...>` by hand for other attributes"
@@ -116,12 +110,6 @@ module Cybertrain
         define "views.field_tag", :rewrite, :S, doc: template,
           found: "`button_tag`, `radio_button_tag`, `email_field_tag` and the like",
           write: "`tag.button type: \"submit\" do`, `tag.input type: \"radio\", name: ...`"
-        define "views.asset_url", :rewrite, :S, doc: assets,
-          found: "`image_path`, `image_url`, `asset_url`",
-          write: "`asset_path \"x.svg\"`, with the configured base URL before it where a full URL is needed"
-        define "views.media_tag", :rewrite, :S, doc: assets,
-          found: "`video_tag`, `audio_tag`, `favicon_link_tag` and the like",
-          write: "`tag.video src: asset_path(\"x.mp4\")`, `tag.link rel: \"icon\", href: asset_path(\"x.png\")`"
         define "views.turbo_tag", :rewrite, :S, doc: helpers,
           found: "`turbo_include_tags`",
           write: "drop it: `import \"@hotwired/turbo\"` in app/javascript/application.js"

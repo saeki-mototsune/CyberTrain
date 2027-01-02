@@ -1,0 +1,9 @@
+<%= picture_tag "logo.png" %>
+<%= picture_tag "/a.webp", "/b.png" %>
+<%= picture_tag ["/a.webp", "/b.jpg", "/c.PNG", "/d", "/e.zzz"], class: "p", image: { alt: title, size: 20 } %>
+<%= picture_tag "/a.png", image: { "class" => "i" }, id: "p" %>
+<%= picture_tag "/a.png", image: nil %>
+<%= picture_tag "badge.webp", "badge.png", skip_pipeline: yes, image: { skip_pipeline: yes } %>
+<%= picture_tag "/a.svg?v=1", "/b.gif" %>
+<%= picture_tag class: "b" do %><%= tag :source, srcset: "/a.webp" %><%= image_tag "/a.png" %><% end %>
+<%= picture_tag { image_tag "/a.png" } %>

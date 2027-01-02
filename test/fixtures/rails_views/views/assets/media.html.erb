@@ -1,0 +1,18 @@
+<%= video_tag "clip.mp4" %>
+<%= video_tag "/a.mp4", controls: yes, autobuffer: true, muted: no, class: "v" %>
+<%= video_tag "/a.mp4", preload: "none", poster: "logo.png", size: "16x10" %>
+<%= video_tag "/a.mp4", size: 16, width: 5 %>
+<%= video_tag "/a.mp4", size: "x", width: 5 %>
+<%= video_tag "/a.mp4", width: 5, height: 6, poster: nil %>
+<%= video_tag "/a.mp4", poster: "badge.png", poster_skip_pipeline: true %>
+<%= video_tag "trailer.mp4", skip_pipeline: true %>
+<%= video_tag "/a.mp4", src: "/b.mp4" %>
+<%= video_tag "/a.mp4", "/b.ogv" %>
+<%= video_tag ["/a.mp4", "clip.ogv"], size: "160x120", src: "/c.mp4" %>
+<%= video_tag ["/a.mp4"], { controls: true, "id" => "x" } %>
+<%= video_tag "/a.mp4?x=1&y=2", "/b.mp4?x=1&y=2", data: { a: title } %>
+<%= audio_tag "song.mp3" %>
+<%= audio_tag "/a.wav", autoplay: true, controls: true %>
+<%= audio_tag "/a.wav", "/b.mp3", controls: yes %>
+<%= audio_tag ["/a.wav", ["/b.mp3"]], size: "5x5" %>
+<%= audio_tag "bell.mp3", skip_pipeline: true %>

@@ -22,7 +22,7 @@ module Cybertrain
 
       def self.read
         defs = Types::Framework::Defs.new
-        %w[helpers link_helpers form_builder].each do |file|
+        %w[helpers link_helpers asset_helpers form_builder].each do |file|
           Prism.parse(File.read("#{Types::Framework::ROOT}/template/#{file}.rb", encoding: "UTF-8")).value.accept(defs)
         end
         arms = Arms.new.tap { |found| defs.found.fetch("helper_call").accept(found) }.found

@@ -169,18 +169,10 @@ test "a tag helper takes its attributes as a Hash in braces too" do
   assert_includes msg, "wrong number of arguments for 'label_tag'"
 end
 
-test "an asset tag's options that have no meaning here raise" do
-  [
-    ["stylesheet_link_tag '/a', skip_pipeline: true", "stylesheet_link_tag does not support skip_pipeline: (write the path, which begins with '/')"],
-    ["javascript_include_tag '/a', host: 'cdn.example'", "javascript_include_tag does not support host: (write the whole URL)"],
-    ["javascript_include_tag '/a', protocol: :request", "javascript_include_tag does not support protocol: :request (write the whole URL)"],
-    ["stylesheet_link_tag '/a', preload_links_header: true", "stylesheet_link_tag does not support preload_links_header: (no Link header is sent)"],
-    ["image_tag '/a.png', skip_pipeline: true", "image_tag does not support skip_pipeline: (write the path, which begins with '/')"]
-  ].each do |pair|
-    msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= #{pair[0]} %>") }
-    assert_equal "posts/inline:1: #{pair[1]}", msg
-  end
-  assert_equal "<script nonce=\"n\">x</script>", render_inline("<%= javascript_tag 'x', nonce: 'n' %><%= javascript_tag '', nonce: false %>").sub("<script></script>", "")
+test "an asset tag's host is its own option, and a Link header is never sent" do
+  msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= stylesheet_link_tag '/a', preload_links_header: true %>") }
+  assert_equal "posts/inline:1: stylesheet_link_tag does not support preload_links_header: (no Link header is sent)", msg
+  assert_equal "<script src=\"//cdn.example/a.js\"></script>", render_inline("<%= javascript_include_tag '/a', host: 'cdn.example' %>")
 end
 
 test "button_to emits the hidden _method and the authenticity token" do

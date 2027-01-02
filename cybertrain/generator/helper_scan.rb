@@ -74,7 +74,7 @@ module Cybertrain
       # forbids the same name with another return type), every built-in
       # name helper_call answers before app_helper_call, and the interpreter's
       # `yield`. script/check-reserved-names keeps it complete against
-      # cybertrain/template/helpers.rb, link_helpers.rb and interpreter.rb.
+      # cybertrain/template/helpers.rb, link_helpers.rb, asset_helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
         record_name__render record_path__render records_html__render polymorphic_path__render action_path__routes request_base__routes polymorphic_path polymorphic_url
@@ -85,8 +85,7 @@ module Cybertrain
         strip_links strip_tags word_wrap simple_format_helper highlight_helper excerpt_helper word_wrap_helper
         mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper
         constant current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call
-        asset_attrs
-        asset_extension check_asset_options! nonce_value refuse_asset_option! without_disabling
+        nonce_value without_disabling
         call_object_method class_names component_pop component_push content
         content_for content_for? content_tag csrf_meta_tags csrf_token
         distance_of_time_in_words dom_id escape flash
@@ -114,13 +113,21 @@ module Cybertrain
         turbo_page_requires_reload_tag turbo_head
         partial_html render_collection render_records record_expected! record_partial
         record_partial_local render_items render_item partial_env render_partial_scope route_or_hint
-        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags asset_source nonce_attr
+        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags nonce_attr
         t translate l localize translate_helper localize_helper
         phone_to sms_to token_list link_attributes__links nofollow__links link_arity__links! link_address__links
         link_options__links address_url__links no_address__links? named_record__links? remote_address__links?
         without_remote__links declined__links? contact_options__links contact_number__links contact_value__links
         contact_link__links phone_to__links sms_to__links button_form__links button_verb__links method_field__links
         token_field__links own_token__links special_link__links posts_here__links? form_attributes__links open_tag__links attributes_alone__links back_url__links
+        csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag preload_link_tag auto_discovery_link_tag
+        path_to_asset path_to_image path_to_javascript path_to_stylesheet path_to_font path_to_audio
+        path_to_video url_to_asset url_to_image url_to_javascript url_to_stylesheet url_to_font url_to_audio
+        url_to_video asset_or_route__assets asset_address__assets asset_options__assets asset_url__assets
+        host_start__assets named_asset__assets source_address__assets image_html__assets srcset__assets
+        media_tag__assets picture_tag__assets picture_content__assets source_tags__assets
+        every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets
+        auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
       ]
 
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/

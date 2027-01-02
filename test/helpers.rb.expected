@@ -4,7 +4,7 @@ ok   link_to escapes its text and its href
 ok   link_to and button_to check data: keys; a SafeString attribute is escaped once
 ok   a record under data: is the JSON of its own as_json
 ok   a tag helper takes its attributes as a Hash in braces too
-ok   an asset tag's options that have no meaning here raise
+ok   an asset tag's host is its own option, and a Link header is never sent
 ok   button_to emits the hidden _method and the authenticity token
 ok   csrf_meta_tags and csrf_token read the session token
 ok   with config.csrf off, the tags leave the token out and csrf_token still answers it
@@ -55,4 +55,4 @@ ok   time_ago_in_words and distance_of_time_in_words in en and ja
 ok   pluralize leaves a word alone outside English
 ok   paginate in ja, and an application's pager text escaped
 ok   time_tag's format names go through I18n.l: a ja page gets ja dates
-57 tests, 342 assertions, 0 failures
+57 tests, 334 assertions, 0 failures

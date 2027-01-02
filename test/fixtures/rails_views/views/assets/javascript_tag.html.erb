@@ -1,0 +1,15 @@
+<%= javascript_tag "alert('a & b')" %>
+<%= javascript_tag "x()", type: "module", defer: true %>
+<%= javascript_tag "x()", { id: "a", "class" => "b" } %>
+<%= javascript_tag "x()", nonce: true %>
+<%= javascript_tag "x()", nonce: "abc" %>
+<%= javascript_tag "x()", nonce: false %>
+<%= javascript_tag nil %>
+<%= javascript_tag "a]]>b" %>
+<%= javascript_tag "<b>#{title}</b>" %>
+<%= javascript_tag raw("a && b") %>
+<%= javascript_tag do %>var a = "<%= title %>";<% end %>
+<%= javascript_tag nonce: true, data: { a: 1 } do %>
+  x();
+<% end %>
+<%= javascript_tag({ type: "module" }) do %>x()<% end %>

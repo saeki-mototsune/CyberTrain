@@ -1,0 +1,18 @@
+<%= image_tag "" %>
+<%= image_tag " " %>
+<%= image_tag :"/a.png" %>
+<%= image_tag "/a.png?v=1&w=2" %>
+<%= image_tag "logo.png?v=1#top" %>
+<%= image_tag "logo.svg#icon" %>
+<%= image_tag "/a.png?" %>
+<%= image_tag "https://x.test/a.png?a=1&b=2" %>
+<%= image_tag raw("https://x.test/a.png?a=1&amp;b=2") %>
+<%= image_tag raw("/a.png?a=1&amp;b=2") %>
+<%= image_tag "//x.test/a.png" %>
+<%= image_tag "data:image/gif;base64,R0lGOD" %>
+<%= image_tag "cid:logo@x.test" %>
+<%= image_tag "HTTPS://x.test/a.png" %>
+<%= image_tag "/\"><script>.png", alt: "\"><script>" %>
+<%= image_tag "/é.png" %>
+<%= image_tag "badge.png", skip_pipeline: true, srcset: { "badge_2x.png" => "2x" } %>
+<%= image_tag "sub/badge.png", skip_pipeline: true %>

@@ -9,10 +9,11 @@
 #   script/rails-view-parity --check          compare them, and write nothing
 #   script/rails-view-parity --print CASE...  print what Rails renders, e.g. blocks/destructuring
 #
-# It needs Ruby 3.2 or newer and Action View 8.1, which are installed by hand;
+# It needs Ruby 3.2 or newer, Action View 8.1 and the MIME types of Action Pack,
+# which are installed by hand;
 # nothing in the gate or CI runs it:
 #
-#   gem install --no-document --install-dir DIR actionview -v 8.1.1
+#   gem install --no-document --install-dir DIR actionpack -v 8.1.1
 #   GEM_HOME=DIR GEM_PATH=DIR script/rails-view-parity
 #
 # Exit status 1 when --check finds a difference or a template raises in Rails.
@@ -30,6 +31,7 @@ require "logger"
 require "active_support/all"
 require "action_view"
 require "action_view/testing/resolvers"
+require "action_dispatch/http/mime_type"
 require_relative "../test/support/rails_views"
 require_relative "../test/fixtures/rails_views/values"
 
@@ -37,6 +39,7 @@ require_relative "../test/fixtures/rails_views/values"
 ActionView::Base # loads the helpers
 ActionView.render_tracker = :ruby
 ActionView::Template.frozen_string_literal = nil
+ActionView::Template.mime_types_implementation = Mime # as Action Dispatch does
 ActionView::Base.remove_hidden_field_autocomplete = true
 ActionView::Helpers::FormHelper.form_with_generates_remote_forms = false
 ActionView::Helpers::FormHelper.form_with_generates_ids = true
@@ -49,9 +52,16 @@ ActionView::Helpers::SanitizeHelper.sanitizer_vendor = Rails::HTML::Sanitizer.be
 ActiveSupport::JSON::Encoding.escape_js_separators_in_json = false
 Time.zone = "UTC"
 
+# What a controller without a policy gives its views.
+module NoPolicy
+  def content_security_policy? = false
+  def content_security_policy_nonce = nil
+end
+
 def render_case(name, sources)
   # A view of its own for each case, as a request has one.
   view = ActionView::Base.with_empty_template_cache.with_view_paths([ActionView::FixtureResolver.new(sources)])
+  view.extend(NoPolicy)
   # Where `render "item"` looks: the directory of the controller's views.
   view.lookup_context.prefixes = [RailsViews.subject(name)]
   view.assign(RailsViewValues.assigns)

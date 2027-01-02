@@ -1,0 +1,20 @@
+<%= image_tag "logo.png" %>
+<%= image_tag "/a.png", alt: "Logo", size: "16x10" %>
+<%= image_tag "/a.png", size: 24 %>
+<%= image_tag "/a.png", size: "24" %>
+<%= image_tag "/a.png", size: "1.5x2.5" %>
+<%= image_tag "/a.png", size: 12.5 %>
+<%= image_tag "/a.png", size: "16xa" %>
+<%= image_tag "/a.png", size: "" %>
+<%= image_tag "/a.png", size: nothing %>
+<%= image_tag "/a.png", size: no %>
+<%= image_tag "/a.png", size: 24, width: nil, height: no %>
+<%= image_tag "/a.png", width: 32, height: "20" %>
+<%= image_tag "/a.png", alt: "" %>
+<%= image_tag "/a.png", alt: nil, class: ["a", { b: yes, c: no }] %>
+<%= image_tag "/a.png", aria: { hidden: true, label: title }, role: "img", loading: "lazy", decoding: :async %>
+<%= image_tag "/a.png", data: { id: 3, list: [1, 2] }, hidden: yes, ismap: no, style: "color: red", draggable: false %>
+<%= image_tag "/a.png", { class: "a", "alt" => "b", "size" => "3x4" } %>
+<%= image_tag "/a.png", **stock %>
+<%= image_tag "/a.png", src: "/b.png", id: "x" %>
+<%= image_tag "/a.png", host: "h", protocol: "p" %>

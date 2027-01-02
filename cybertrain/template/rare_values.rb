@@ -173,6 +173,7 @@ module Cybertrain
         elsif rule == INode::TEXT_TAG then refused = name == "escape"
         elsif rule == INode::TEXT_LINK then refused = INode::LINK_OPTIONS.include?(name)
         elsif rule == INode::TEXT_BUTTON then refused = INode::BUTTON_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_ASSET then refused = INode::ASSET_OPTIONS.include?(name)
         end
         return nil unless refused
 

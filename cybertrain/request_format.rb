@@ -218,6 +218,31 @@ module Cybertrain
       end
     end
 
+    # The MIME type of a file's extension, `""` for one that is not
+    # registered: that of its format, or of Rails' other names for one
+    # (`"jpe"`, `"opus"`).
+    # @param ext [String] without the dot, as written (case matters)
+    # @return [String]
+    # @api private
+    def self.type_of_extension(ext)
+      format = Request.format_for_extension(ext)
+      if format == :unknown
+        case ext
+        when "xhtml" then format = :html
+        when "jpe", "pjpeg" then format = :jpeg
+        when "tif" then format = :tiff
+        when "mpg", "mpe" then format = :mpeg
+        when "mp1", "mp2" then format = :mp3
+        when "oga", "spx", "opus" then format = :ogg
+        when "mpg4", "aac" then format = :m4a
+        when "m4v" then format = :mp4
+        when "yml" then format = :yaml
+        when "gz" then format = :gzip
+        end
+      end
+      MimeType.string_of(format)
+    end
+
     # The Content-Type a response in `format` is sent with (`:json` ->
     # `"application/json; charset=utf-8"`); `"application/octet-stream"`
     # for a format without a text type here.

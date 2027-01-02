@@ -1,0 +1,311 @@
+=== assets/auto_discovery
+<link rel="alternate" type="application/rss+xml" title="RSS" href="/feed" />
+<link rel="alternate" type="application/atom+xml" title="News &amp; more" href="https://x.test/feed?a=1&amp;b=2" />
+<link rel="self" type="application/json" title="JSON" href="/feed.json" />
+<link rel="alternate" type="application/xml" title="XML" href="/feed.xml" />
+<link rel="alternate" type="text/x" title="RSS" href="/feed" />
+<link rel="alternate" type="x/y" title="RSS" href="/feed" />
+=== assets/favicon
+<link rel="icon" type="image/x-icon" href="/images/favicon.ico" />
+<link rel="icon" type="image/x-icon" href="/a.ico" />
+<link rel="apple-touch-icon" type="image/png" href="/images/logo.png" />
+<link rel="icon" type="image/svg+xml" href="/a.svg" sizes="any" />
+<link rel="icon" href="/b.ico" />
+<link rel="icon" type="image/x-icon" href="/images/badge.ico" />
+=== assets/head
+[]
+[]
+[]
+[]
+=== assets/image_sources
+<img src="" />
+<img src="" />
+<img src="/a.png" />
+<img src="/a.png?v=1&amp;w=2" />
+<img src="/images/logo.png?v=1#top" />
+<img src="/images/logo.svg#icon" />
+<img src="/a.png?" />
+<img src="https://x.test/a.png?a=1&amp;b=2" />
+<img src="https://x.test/a.png?a=1&amp;b=2" />
+<img src="/a.png?a=1&amp;amp;b=2" />
+<img src="//x.test/a.png" />
+<img src="data:image/gif;base64,R0lGOD" />
+<img src="cid:logo@x.test" />
+<img src="HTTPS://x.test/a.png" />
+<img alt="&quot;&gt;&lt;script&gt;" src="/&quot;&gt;&lt;script&gt;.png" />
+<img src="/é.png" />
+<img srcset="/images/badge_2x.png 2x" src="/images/badge.png" />
+<img src="/images/sub/badge.png" />
+=== assets/image_tag
+<img src="/images/logo.png" />
+<img alt="Logo" src="/a.png" width="16" height="10" />
+<img src="/a.png" width="24" height="24" />
+<img src="/a.png" width="24" height="24" />
+<img src="/a.png" width="1.5" height="2.5" />
+<img src="/a.png" width="12.5" height="12.5" />
+<img src="/a.png" />
+<img src="/a.png" />
+<img src="/a.png" />
+<img size="false" src="/a.png" />
+<img width="24" height="24" src="/a.png" />
+<img width="32" height="20" src="/a.png" />
+<img alt="" src="/a.png" />
+<img class="a b" src="/a.png" />
+<img aria-hidden="true" aria-label="Tea &amp; &lt;b&gt;cake&lt;/b&gt;" role="img" loading="lazy" decoding="async" src="/a.png" />
+<img data-id="3" data-list="[1,2]" hidden="hidden" style="color: red" draggable="false" src="/a.png" />
+<img class="a" alt="b" src="/a.png" width="3" height="4" />
+<img tea="3" milk="0" src="/a.png" />
+<img src="/a.png" id="x" />
+<img host="h" protocol="p" src="/a.png" />
+=== assets/javascript_tag
+<script>
+//<![CDATA[
+alert('a & b')
+//]]>
+</script>
+<script type="module" defer="defer">
+//<![CDATA[
+x()
+//]]>
+</script>
+<script id="a" class="b">
+//<![CDATA[
+x()
+//]]>
+</script>
+<script>
+//<![CDATA[
+x()
+//]]>
+</script>
+<script nonce="abc">
+//<![CDATA[
+x()
+//]]>
+</script>
+<script>
+//<![CDATA[
+x()
+//]]>
+</script>
+<script>
+//<![CDATA[
+
+//]]>
+</script>
+<script>
+//<![CDATA[
+a]]]]><![CDATA[>b
+//]]>
+</script>
+<script>
+//<![CDATA[
+<b>Tea & <b>cake</b></b>
+//]]>
+</script>
+<script>
+//<![CDATA[
+a && b
+//]]>
+</script>
+<script>
+//<![CDATA[
+var a = "Tea &amp; &lt;b&gt;cake&lt;/b&gt;";
+//]]>
+</script>
+<script data-a="1">
+//<![CDATA[
+
+  x();
+
+//]]>
+</script><script type="module">
+//<![CDATA[
+x()
+//]]>
+</script>
+=== assets/media
+<video src="/videos/clip.mp4"></video>
+<video controls="controls" autobuffer="true" class="v" src="/a.mp4"></video>
+<video preload="none" poster="/images/logo.png" width="16" height="10" src="/a.mp4"></video>
+<video width="16" height="16" src="/a.mp4"></video>
+<video src="/a.mp4"></video>
+<video width="5" height="6" src="/a.mp4"></video>
+<video poster="/images/badge.png" src="/a.mp4"></video>
+<video src="/videos/trailer.mp4"></video>
+<video src="/a.mp4"></video>
+<video><source src="/a.mp4" /><source src="/b.ogv" /></video>
+<video src="/c.mp4" width="160" height="120"><source src="/a.mp4" /><source src="/videos/clip.ogv" /></video>
+<video controls="controls" id="x" src="/a.mp4"></video>
+<video data-a="Tea &amp; &lt;b&gt;cake&lt;/b&gt;"><source src="/a.mp4?x=1&amp;y=2" /><source src="/b.mp4?x=1&amp;y=2" /></video>
+<audio src="/audios/song.mp3"></audio>
+<audio autoplay="autoplay" controls="controls" src="/a.wav"></audio>
+<audio controls="controls"><source src="/a.wav" /><source src="/b.mp3" /></audio>
+<audio size="5x5"><source src="/a.wav" /><source src="/b.mp3" /></audio>
+<audio src="/audios/bell.mp3"></audio>
+=== assets/paths
+/a.png
+/a
+/javascripts/a.js
+/stylesheets/a.x
+/javascripts/a.js
+|
+https://x.test/a?b=1&amp;c=2
+https://x.test/a?b=1&amp;c=2
+/a.svg#x&amp;y
+//cdn.test/a.png
+https://cdn.test/a.png
+//cdn.test/a.png
+https://cdn.test/sub/a.png
+/images/logo.png
+/images/badge.png
+//cdn.test/images/logo.png
+/images/logo.png
+/a
+/javascripts/a.js
+/a.js?v=1
+/javascripts/a.js
+/stylesheets/a.css
+/a
+/videos/clip.mp4
+/a.mp4
+/audios/song.mp3
+/a.mp3
+/fonts/a.woff2
+/a.woff2
+https://cdn.test/images/logo.png
+//cdn.test/a.png
+https://x.test/a.png
+https://cdn.test/stylesheets/a.css
+https://cdn.test/a.woff
+<link rel="x" href="/a?b=1&amp;c=2">
+=== assets/picture
+<picture><img src="/images/logo.png" /></picture>
+<picture><source srcset="/a.webp" type="image/webp" /><source srcset="/b.png" type="image/png" /><img src="/b.png" /></picture>
+<picture class="p"><source srcset="/a.webp" type="image/webp" /><source srcset="/b.jpg" type="image/jpeg" /><source srcset="/c.PNG" /><source srcset="/d" /><source srcset="/e.zzz" /><img alt="Tea &amp; &lt;b&gt;cake&lt;/b&gt;" src="/e.zzz" width="20" height="20" /></picture>
+<picture id="p"><img class="i" src="/a.png" /></picture>
+<picture><img src="/a.png" /></picture>
+<picture><source srcset="/images/badge.webp" type="image/webp" /><source srcset="/images/badge.png" type="image/png" /><img src="/images/badge.png" /></picture>
+<picture><source srcset="/a.svg?v=1" /><source srcset="/b.gif" type="image/gif" /><img src="/b.gif" /></picture>
+<picture class="b"><source srcset="/a.webp" /><img src="/a.png" /></picture>
+<picture><img src="/a.png" /></picture>
+=== assets/preload
+<link rel="preload" href="/a.css" as="style" type="text/css">
+<link rel="preload" href="/a.js" as="script" type="text/javascript">
+<link rel="preload" href="/a.vtt" as="track" type="text/vtt">
+<link rel="preload" href="/a.mp4" as="video" type="video/webm">
+<link rel="preload" href="/a.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" href="/a.TTF" as="font" type="font/ttf" crossorigin="anonymous">
+<link rel="preload" href="/a.woff" as="font" type="font/woff" crossorigin="use-credentials">
+<link rel="preload" href="/a.woff" as="font" type="font/woff" crossorigin="anonymous">
+<link rel="preload" href="/a.woff" as="font" type="font/woff" crossorigin="anonymous">
+<link rel="preload" href="/a.bin" as="font" crossorigin="anonymous">
+<link rel="preload" href="/a.bin" as="font">
+<link rel="preload" href="/a.json" as="fetch" type="application/json" crossorigin="anonymous">
+<link rel="modulepreload" href="/a.mjs" as="script" type="module">
+<link rel="preload" href="/a.png" as="image" type="image/png" fetchpriority="high" integrity="sha256-x" media="print">
+<link rel="preload" href="/a.ico">
+<link rel="preload" href="/a.pdf" type="application/pdf">
+<link rel="preload" href="/a.css?v=1">
+<link rel="preload" href="https://x.test/a.js" as="script" type="text/javascript">
+<link rel="preload" href="/badge.js" as="script" type="text/javascript">
+<link rel="prefetch" href="/b.css" as="style" type="text/css" data-a="1">
+=== assets/preload_types
+<link rel="preload" href="/a.html" type="text/html">
+<link rel="preload" href="/a.xhtml" type="text/html">
+<link rel="preload" href="/a.text" type="text/plain">
+<link rel="preload" href="/a.txt" type="text/plain">
+<link rel="preload" href="/a.js" as="script" type="text/javascript">
+<link rel="preload" href="/a.css" as="style" type="text/css">
+<link rel="preload" href="/a.ics" type="text/calendar">
+<link rel="preload" href="/a.csv" type="text/csv">
+<link rel="preload" href="/a.vcf" type="text/vcard">
+<link rel="preload" href="/a.vtt" as="track" type="text/vtt">
+<link rel="preload" href="/a.md" type="text/markdown">
+<link rel="preload" href="/a.markdown" type="text/markdown">
+<link rel="preload" href="/a.png" as="image" type="image/png">
+<link rel="preload" href="/a.jpeg" as="image" type="image/jpeg">
+<link rel="preload" href="/a.jpg" as="image" type="image/jpeg">
+<link rel="preload" href="/a.jpe" as="image" type="image/jpeg">
+<link rel="preload" href="/a.pjpeg" as="image" type="image/jpeg">
+<link rel="preload" href="/a.gif" as="image" type="image/gif">
+<link rel="preload" href="/a.bmp" as="image" type="image/bmp">
+<link rel="preload" href="/a.tiff" as="image" type="image/tiff">
+<link rel="preload" href="/a.tif" as="image" type="image/tiff">
+<link rel="preload" href="/a.svg" as="image" type="image/svg+xml">
+<link rel="preload" href="/a.webp" as="image" type="image/webp">
+<link rel="preload" href="/a.avif">
+<link rel="preload" href="/a.mpeg" as="video" type="video/mpeg">
+<link rel="preload" href="/a.mpg" as="video" type="video/mpeg">
+<link rel="preload" href="/a.mpe" as="video" type="video/mpeg">
+<link rel="preload" href="/a.mp3" as="audio" type="audio/mpeg">
+<link rel="preload" href="/a.mp1" as="audio" type="audio/mpeg">
+<link rel="preload" href="/a.mp2" as="audio" type="audio/mpeg">
+<link rel="preload" href="/a.ogg" as="audio" type="audio/ogg">
+<link rel="preload" href="/a.oga" as="audio" type="audio/ogg">
+<link rel="preload" href="/a.spx" as="audio" type="audio/ogg">
+<link rel="preload" href="/a.opus" as="audio" type="audio/ogg">
+<link rel="preload" href="/a.m4a" as="audio" type="audio/aac">
+<link rel="preload" href="/a.mpg4" as="audio" type="audio/aac">
+<link rel="preload" href="/a.aac" as="audio" type="audio/aac">
+<link rel="preload" href="/a.webm" as="video" type="video/webm">
+<link rel="preload" href="/a.mp4" as="video" type="video/mp4">
+<link rel="preload" href="/a.m4v" as="video" type="video/mp4">
+<link rel="preload" href="/a.otf" as="font" type="font/otf" crossorigin="anonymous">
+<link rel="preload" href="/a.ttf" as="font" type="font/ttf" crossorigin="anonymous">
+<link rel="preload" href="/a.woff" as="font" type="font/woff" crossorigin="anonymous">
+<link rel="preload" href="/a.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" href="/a.xml" type="application/xml">
+<link rel="preload" href="/a.rss" type="application/rss+xml">
+<link rel="preload" href="/a.atom" type="application/atom+xml">
+<link rel="preload" href="/a.yaml" type="application/x-yaml">
+<link rel="preload" href="/a.yml" type="application/x-yaml">
+<link rel="preload" href="/a.json" type="application/json">
+<link rel="preload" href="/a.pdf" type="application/pdf">
+<link rel="preload" href="/a.zip" type="application/zip">
+<link rel="preload" href="/a.gzip" type="application/gzip">
+<link rel="preload" href="/a.gz" type="application/gzip">
+<link rel="preload" href="/a.ico">
+=== assets/several_sources
+<script src="/javascripts/a.js"></script>
+<script src="/b.js"></script>
+<script src="https://x.test/c"></script>
+<script src="/javascripts/a.js" defer="defer" data-turbo-track="reload"></script>
+<script src="/javascripts/b.js" defer="defer" data-turbo-track="reload"></script>
+<script src="/javascripts/a.js"></script>
+<script src="/javascripts/a.js"></script>
+<script src="/javascripts/a.min.js"></script>
+<script src="/javascripts/sub/a.js?v=1"></script>
+<script src="/javascripts/a.js" type="module" async="async"></script>
+
+
+<script src="/javascripts/a.js" id="x"></script>
+<script src="/javascripts/b.js" id="x"></script>
+<script src="/javascripts/a.js" crossorigin="anonymous" integrity="sha256-x" onerror="this.remove()"></script>
+<script src="/javascripts/b.js" crossorigin="anonymous" integrity="sha256-x" onerror="this.remove()"></script>
+<script src="/javascripts/a.js"></script>
+<link rel="stylesheet" href="/stylesheets/a.css" media="all" />
+<link rel="stylesheet" href="/stylesheets/b.css" media="all" />
+<link rel="stylesheet" href="/stylesheets/a.css" data-turbo-track="reload" />
+<link rel="stylesheet" href="/b.css" data-turbo-track="reload" />
+<link rel="stylesheet" href="/stylesheets/a.css" />
+<link rel="stylesheet" href="/stylesheets/a.css" title="Tea &amp; &lt;b&gt;cake&lt;/b&gt;" />
+<link rel="alternate" />
+<link rel="stylesheet" href="/stylesheets/badge.css" />
+<link rel="stylesheet" href="//cdn.test/stylesheets/a.css" />
+<link rel="stylesheet" href="//cdn.test/stylesheets/b.css" />
+<script src="https://cdn.test/javascripts/a.js"></script>
+<script src="https://cdn.test/javascripts/a.js"></script>
+<script src="https://x.test/a.js"></script>
+<script src="/javascripts/badge.mjs"></script>
+=== assets/srcset
+<img srcset="/images/logo.png 2x, /c.png 4x" src="/a.png" />
+<img srcset="/b.png 2x" src="/a.png" />
+<img srcset="/b.png 1024w, /images/logo.png 1980w" sizes="100vw" src="/a.png" />
+<img srcset="/b.png?x=1&amp;y=2 2" src="/a.png" />
+<img srcset="/b.png , /c.png " src="/a.png" />
+<img srcset="b.png 2x, c&amp;d.png 4x" src="/a.png" />
+<img srcset="b&amp;c.png 2x" src="/a.png" />
+<img srcset="" src="/a.png" />
+<img srcset="" src="/a.png" />
+<img src="/a.png" />
