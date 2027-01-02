@@ -26,7 +26,7 @@ module Cybertrain
 
         foreign_keys = collect_foreign_keys(definition)
         foreign_keys.each do |fk|
-          buf << "  s.add_foreign_key \"#{fk.from_table}\", \"#{fk.to_table}\", column: \"#{fk.column}\"#{on_delete_option(fk)}\n"
+          buf << "  s.add_foreign_key \"#{fk.from_table}\", \"#{fk.to_table}\", column: \"#{fk.column}\"#{key_options(fk)}\n"
         end
 
         checks = Cybertrain::Schema.schema_extras.checks_as_ruby(definition)
@@ -93,7 +93,7 @@ module Cybertrain
       def self.index_options(i)
         opts = +""
         opts << ", unique: true" if i.unique
-        opts << ", name: \"#{i.name}\""
+        opts << ", name: \"#{escape_string_literal(i.name)}\""
         opts << ", where: \"#{escape_string_literal(i.where)}\"" if i.where != ""
         opts
       end
@@ -105,14 +105,16 @@ module Cybertrain
         array_literal(i.columns)
       end
 
-      def self.on_delete_option(fk)
-        return "" if fk.on_delete == :no_action
-        ", on_delete: :#{fk.on_delete}"
+      def self.key_options(fk)
+        opts = +""
+        opts << ", on_delete: :#{fk.on_delete}" if fk.on_delete != :no_action
+        opts << ", name: \"#{escape_string_literal(fk.key_name)}\"" if fk.given_name?
+        opts
       end
 
       def self.array_literal(strings)
         parts = []
-        strings.each { |s| parts << "\"#{s}\"" }
+        strings.each { |s| parts << "\"#{escape_string_literal(s)}\"" }
         "[#{parts.join(", ")}]"
       end
 

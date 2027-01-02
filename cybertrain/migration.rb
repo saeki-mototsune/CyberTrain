@@ -232,8 +232,9 @@ module Cybertrain
         op
       end
 
-      def self.for_add_foreign_key(from_table, to_table, column, on_delete = :no_action)
-        op = new(:add_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, "")
+      # `key_name`: the constraint's, "" for the one MySQL gives it.
+      def self.for_add_foreign_key(from_table, to_table, column, on_delete = :no_action, key_name = "")
+        op = new(:add_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, key_name)
         op.assign_on_delete(on_delete)
         op
       end
@@ -858,11 +859,12 @@ module Cybertrain
         nil
       end
 
-      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action)
+      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action, name: "")
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
         col = column
         col = Cybertrain::Schema::ForeignKey.default_column(to_table) if col == ""
-        @operations__migration << Operation.for_add_foreign_key(from_table.to_s, to_table.to_s, col.to_s, on_delete)
+        @operations__migration << Operation.for_add_foreign_key(from_table.to_s, to_table.to_s, col.to_s, on_delete,
+                                                                name.to_s)
         nil
       end
 

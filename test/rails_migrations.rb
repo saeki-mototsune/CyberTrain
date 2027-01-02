@@ -290,6 +290,9 @@ class Refused < ActiveRecord::Migration
     when "twice" then create_table(:x) { |t| t.string :a, :a }
     when "macaddr" then change_table(:books) { |t| t.macaddr :x }
     when "range" then create_table(:x) { |t| t.int4range :a, null: false }
+    when "xml" then create_table(:x) { |t| t.xml :a }
+    when "point" then create_table(:x) { |t| t.point :a }
+    when "path" then change_table(:books) { |t| t.path :a }
     when "select_value" then connection.select_value("SELECT count(*) FROM books")
     when "select_rows" then select_rows("SELECT id FROM books").each { |row| puts row[0] }
     when "unique" then add_unique_constraint :books, [:copies], name: "one"
@@ -304,9 +307,16 @@ class Refused < ActiveRecord::Migration
   end
 end
 
+test "db/schema.rb has the name of a check as Ruby reads it" do
+  definition = Cybertrain::Schema::Definition.new("1")
+  definition.create_table("books") { |t| t.integer "pages" }
+  definition.add_check_constraint("books", "pages > 0", name: "a \"b\"")
+  assert_includes Cybertrain::Schema::Dumper.to_ruby(definition), "name: \"a \\\"b\\\"\"\n"
+end
+
 test "what a step cannot do is refused before the first one runs" do
   ["option", "array", "type", "uuid", "using", "extension", "index", "rename_index", "key", "condition", "create",
-   "twice", "macaddr", "range", "select_value", "select_rows", "unique", "exclusion", "trigger", "enum", "comment",
+   "twice", "macaddr", "range", "xml", "point", "path", "select_value", "select_rows", "unique", "exclusion", "trigger", "enum", "comment",
    "blind"].each do |what|
     connection = Cybertrain::DB::Connection.new(":memory:")
     migrator = Cybertrain::DB::Migrator.new(connection)

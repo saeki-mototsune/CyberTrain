@@ -2966,6 +2966,16 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Checked against ActiveRecord 8.1.1 on SQLite with the same test files.
 - Tests: test/model_locking.rb, model_commit_callbacks.rb, relation_calculations.rb, relation_rails_writes.rb, relation_rails_chain.rb, template_interpreter.rb.
 
+### D296. What a migration keeps of its names, and what the tools see of a query
+
+- Why: small things that Rails does and a port meets late: the name of a foreign key was dropped on MySQL, a name with a quote in it made a db/schema.rb that Ruby cannot read, `t.xml` ended in "undefined method", and a migration whose `up` comes from `extend` was recorded as run with nothing done.
+- On MySQL `name:` of a foreign key is the constraint's, in a migration and in db/schema.rb. The dump leaves out the names that MySQL (`posts_ibfk_1`) and Rails (`fk_rails_` and ten hex digits) make up, as Rails leaves out its own. SQLite's `PRAGMA foreign_key_list` has no names and Rails keeps none there; the option is said to have no effect.
+- PostgreSQL's types without a column here are methods of the table that raise, so that the message names the type and what to write. Nine were missing (`xml`, `oid`, `point`, `line`, `lseg`, `box`, `path`, `polygon`, `circle`).
+- A migration with no `change` and no `up` of its own, whose class extends a module that has one or that gen cannot see, or defines one with `define_singleton_method(:up)`, is refused. It is not where an `include` may give it a step: that one runs.
+- `n-plus-one` did not see `pluck`, `pick`, `minimum` and others whose answer has no one type. A `pluck` of an association's columns is now a read of the whole association: `includes` is the repair, as loaded records answer it.
+- `cybertrain port` takes `current_user` for a `User`: the words in front are dropped until the name is a model with that association.
+- Tests: test/rails_migrations.rb, schema.rb, gen_migrations.rb, mysql/rails_migrations.rb; test/cruby/check_loads.rb, port_models.rb.
+
 ## 5. Request flow
 
 1. `Server` (spinel-http's, aliased in `cybertrain/http/server.rb`) parses HTTP/1.1 on the accepted socket, and `ContextHandler` builds the `Context` around the `Request` and runs the middleware stack on it.

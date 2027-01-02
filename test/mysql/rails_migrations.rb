@@ -97,7 +97,7 @@ end
 class TwoKeys < ActiveRecord::Migration; def rails_version__migration = 80
   def up
     add_column :rm_books, :editor_id, :bigint
-    execute "ALTER TABLE rm_books ADD CONSTRAINT books_editor FOREIGN KEY (editor_id) REFERENCES rm_people (id)"
+    add_foreign_key :rm_books, :rm_people, column: :editor_id, name: "books_editor"
   end
 end
 
@@ -250,6 +250,17 @@ class SecondKey < ActiveRecord::Migration; def rails_version__migration = 80
   end
 end
 
+class NamesKeys < ActiveRecord::Migration; def rails_version__migration = 80
+  def change
+    add_foreign_key :rm_books, :rm_people, column: :author_id, name: "books_writer", on_delete: :nullify
+    create_table :rm_persons do |t|
+      t.references :rm_person, foreign_key: { name: "person_of" }
+      t.integer :other_id, limit: 8
+      t.foreign_key :rm_people, column: :other_id, name: "fk_rails_0123456789"
+    end
+  end
+end
+
 class DropsOfTwo < ActiveRecord::Migration; def rails_version__migration = 80
   def initialize(given)
     super()
@@ -316,6 +327,28 @@ test "of two keys on one column the one that is told apart goes" do
     assert_equal left, names_of(conn)
     conn.close
   end
+end
+
+test "a foreign key has the name it is given, and db/schema.rb keeps it" do
+  conn = fresh
+  migrator = quiet_migrator(conn)
+  entries = list
+  entries << ["3", NamesKeys.new]
+  migrator.migrate(entries)
+  assert_equal "books_writer, rm_books_ibfk_1", names_of(conn)
+  schema = Cybertrain::DB::SchemaDumper.dump_to_ruby(conn)
+  puts schema.lines.select { |line| line.include?("s.add_foreign_key \"rm_") }.join
+  migrator.rollback(entries, 1)
+  assert_equal "rm_books_ibfk_1", names_of(conn)
+  conn.close
+end
+
+test "a foreign key named in db/schema.rb gets that name" do
+  definition = Cybertrain::Schema::Definition.new("1")
+  definition.create_table("rm_books") { |t| t.integer "author_id", limit: 8 }
+  definition.add_foreign_key("rm_books", "rm_people", column: "author_id", name: "books_writer")
+  table = definition.table("rm_books")
+  puts Cybertrain::DB::MySQL::DDL.create_table_sql(table) unless table.nil?
 end
 
 def keys_of(conn)

@@ -747,8 +747,22 @@ module Cybertrain
           end
           return @loads.rows(list, name, at) if %w[to_a each].include?(name)
 
-          @loads.ask(list, name, at) unless type.unknown?
+          # What a `pluck` or a `minimum` answers has no one type.
+          return nil if type.unknown? && !Loads::OWN_QUERY.match?(name)
+          return @loads.ask(list, name, at) && nil unless cells?(list.model, node)
+
+          @loads.ask(list, name, at, whole: name == "pluck", cells: true)
           nil
+        end
+
+        # `pluck(:title, :id)`, `pick("title")`: of attributes alone, which
+        # loaded records answer.
+        def cells?(model, node)
+          given = node.arguments&.arguments.to_a
+          %i[pluck pick].include?(node.name) && given.any? && given.all? do |one|
+            name = Classes.literal(one)
+            name && !["", "json"].include?(@models.columns(model)[@models.unaliased(model, name)].to_s)
+          end
         end
 
         # Whether the call reads the records and does with them what an Array
