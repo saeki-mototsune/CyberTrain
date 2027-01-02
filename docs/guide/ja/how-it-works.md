@@ -1,5 +1,5 @@
 ---
-source_sha256: 8e18420c9ecf0cb2611eefbafbb69cbcd03adea943057727c2676f0f15dc41f2
+source_sha256: ff5e788414c0800cfcd6d9bc464e6cab198cbeab364112473fed4b5aea342847
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -273,7 +273,7 @@ Cybertrain::Desktop.first_page { User.all.exists? ? "/" : "/setup?token=#{SetupC
 
 CLI とこのループは gen を、CLI はさらに `bin/db.rb` を、spin のデバッグモード（`SPIN_DEBUG=1`、`-O0`）でビルドします：どちらも数ミリ秒しか動かず、gen は `-O2` のときのごく一部の時間でコンパイルできるためです。アプリケーションは常にリリースビルドです。
 
-gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされるので、ルートやマイグレーションを変えるとバイナリが古くなり、再コンパイルに数分かかります。Fluxpinel（Spinel の Ruby インタープリター：`CYBERTRAIN_FLUXPINEL`、`PATH` 上の `spinel` と同じ場所にあるもの、または `cybertrain setup --fluxpinel` がインストールするコピー）があれば、古くなった gen はコンパイルしません：CLI は代わりに `fluxpinel -I... bin/gen.rb` を実行し、同じファイルを数秒で書き出します。`cybertrain server` はこのコマンドをバイナリの再ビルドにも渡します。Fluxpinel がなければ、`PATH` 上の `ruby`（3.2 以上）が同じように実行します。まだ新しい gen のバイナリはそのまま直接実行されます。`CYBERTRAIN_GEN=compiled` でこれを止めると、どちらもないマシンと同じく gen をコンパイルします。
+gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされるので、ルートやマイグレーションを変えるとバイナリが古くなり、再コンパイルに数分かかります。Fluxpinel（Spinel の Ruby インタープリター：`CYBERTRAIN_FLUXPINEL`、`PATH` 上の `spinel` と同じ場所にあるもの、または `cybertrain setup --fluxpinel` がインストールするコピー）があれば、古くなった gen はコンパイルしません：CLI は代わりに `fluxpinel -I... bin/gen.rb` を実行し、同じファイルを数秒で書き出します。`cybertrain server` はこのコマンドをバイナリの再ビルドにも渡します。Fluxpinel がなければ、`PATH` 上の `ruby`（3.2 以上）が同じように実行します。まだ新しい gen のバイナリはそのまま直接実行されます。古くなった `bin/db.rb` も、`fiddle` を読み込める `ruby` が `PATH` 上にあれば、それが実行します（Fluxpinel では動かしません）。`CYBERTRAIN_GEN=compiled` でこれを止めると、どちらもないマシンと同じく gen と db をコンパイルします。
 
 プレビューを動かせないときは、`cybertrain server` は `preview unavailable:` で始まる 1 行を出力し、コンパイル版のループを実行します。その行は、次のうち最初に当てはまるものを理由として示します：
 

@@ -153,11 +153,12 @@ module Cybertrain
       # `cybertrain build`, whose first step fills gen/views.rb, always
       # built gen a second time to write it back (the 2026-11-26 note).
       #
-      # A gen binary that is not fresh is not compiled again when there is
-      # a fluxpinel (Spinel's Ruby interpreter) or a CRuby
-      # (runner.gen_interpreter): either runs bin/gen.rb from its sources, in
-      # seconds, where the compile takes minutes (docs/design.md D144). The binary is left as it
-      # is, so a later run whose sources match it again uses it.
+      # A binary that is not fresh is not compiled again when something else
+      # runs the tool from its sources, in seconds where the compile takes
+      # minutes (docs/design.md D144): a fluxpinel (Spinel's Ruby
+      # interpreter) or a CRuby for gen (runner.gen_interpreter), a CRuby for
+      # db (runner.db_by_ruby). The binary is left as it is, so a later run
+      # whose sources match it again uses it.
       #
       # Routes with a lambda or a block that the server is to call are drawn
       # by CRuby, fresh binary or not: only it reads their source (D272).
@@ -170,10 +171,11 @@ module Cybertrain
         done = false
         fresh = !by_ruby && runner.tool_fresh?(root, tool)
         interpreter = runner.gen_interpreter(root) if tool == "gen" && !blocks && !fresh
+        interpreter = runner.db_by_ruby(root) if tool == "db" && !fresh
         if fresh
           done = runner.run_step(root, ToolBinary.direct_command(tool, words))
         elsif interpreter != ""
-          done = runner.run_step(root, interpreted_gen(interpreter, words))
+          done = runner.run_step(root, interpreted(interpreter, words))
           return done if done || by_ruby
         elsif ToolBinary.build(root, tool, runner)
           done = runner.run_step(root, ToolBinary.direct_command(tool, words))
@@ -185,7 +187,7 @@ module Cybertrain
           by_cruby = runner.gen_by_ruby(root)
           unless by_cruby.empty?
             puts "Ruby can ask the object: gen runs again, by Ruby"
-            return runner.run_step(root, interpreted_gen(by_cruby, words))
+            return runner.run_step(root, interpreted(by_cruby, words))
           end
         end
         # The compiler may stop at such a line before gen can name it.
@@ -196,7 +198,7 @@ module Cybertrain
       BLOCKS_NEED_RUBY = "config/routes.rb has a lambda, a block or an object with arguments that only a gen run by " \
                          "Ruby can read: put a ruby (3.2 or later) on PATH, and unset CYBERTRAIN_GEN"
 
-      # The environment variable that turns the interpreted gen off
+      # The environment variable that turns the interpreted gen and db off
       # (`CYBERTRAIN_GEN=compiled`), and the one that hands the command to
       # the development server's rebuilder (Dev::Rebuilder::GEN_ENV).
       GEN_MODE_ENV = "CYBERTRAIN_GEN"
@@ -237,6 +239,20 @@ module Cybertrain
         dirs.empty? ? "" : CrubyTest.gen_command(dirs)
       end
 
+      # The command that runs db with CRuby, its FFI the preview's
+      # (cybertrain/preview.rb), without the words; "" when there is no CRuby
+      # with fiddle or CYBERTRAIN_GEN is `compiled`. Not Fluxpinel's: db
+      # needs the FFI.
+      # @param root [String]
+      # @return [String]
+      def self.db_by_ruby(root)
+        return "" if ENV[GEN_MODE_ENV].to_s == "compiled" || !CrubyTest.ruby_problem.empty?
+
+        dirs = ToolBinary.load_path(root, ToolBinary.spin_flags_in(root))
+        # A framework older than the preview is compiled.
+        dirs.any? { |dir| File.file?("#{dir}/#{CrubyTest::PREVIEW}") } ? CrubyTest.db_command(dirs) : ""
+      end
+
       # `fluxpinel -IDIR... bin/gen.rb`, every word quoted for sh.
       # @param fluxpinel [String]
       # @param dirs [Array<String>]
@@ -249,8 +265,8 @@ module Cybertrain
         words.join(" ")
       end
 
-      # The interpreted gen with its words ("" for none).
-      def self.interpreted_gen(interpreter, words)
+      # The interpreted tool with its words ("" for none).
+      def self.interpreted(interpreter, words)
         words.empty? ? interpreter : "#{interpreter} #{words}"
       end
 
@@ -394,6 +410,11 @@ module Cybertrain
         # CRuby's, "" for none.
         def gen_by_ruby(root)
           Build.gen_by_ruby(root)
+        end
+
+        # The command that runs db with CRuby, "" for the compiled one.
+        def db_by_ruby(root)
+          Build.db_by_ruby(root)
         end
       end
 

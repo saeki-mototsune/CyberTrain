@@ -1,5 +1,5 @@
 ---
-source_sha256: b1bef773148a9f0b764ee129ac922541e0d6191222a99cbde55cc10ed17329e9
+source_sha256: e5df8d7c589809b11114675868167e49beed8332baf9926f138ca18e7b47a3fa
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -239,7 +239,7 @@ cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen（
 cybertrain server        # http://127.0.0.1:3000。Ruby の編集はまず CRuby ですぐに反映され、その後コンパイル版に。ビューはどちらも不要
 ```
 
-gen（`bin/gen.rb` からコンパイルされる `build/bin/gen`）は `db/schema.rb` と `config/routes.rb` を読み、`app/` をスキャンして `gen/` を書き出します。`build/bin/db migrate`（`bin/db.rb` からコンパイルされる）は `db/migrate/*.rb` を適用して `db/schema.rb` を書き換えます。CLI はこの 2 つのバイナリを自分で実行し、そのコンパイル元のファイルが変わったときだけ、spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。Fluxpinel がインストールされているか（`cybertrain setup --fluxpinel`）、`PATH` に 3.2 以上の `ruby` がある場合、新しくない gen はコンパイルされず、そのどちらかがソースから実行します（`CYBERTRAIN_GEN=compiled` でこれをオフにできます）。順序が重要です：1 回目の gen の実行は新しいマイグレーションを `gen/migrations.rb` に入れ（これを `bin/db.rb` が require します）、2 回目は書き換えられた `db/schema.rb` からモデルを構築します。
+gen（`bin/gen.rb` からコンパイルされる `build/bin/gen`）は `db/schema.rb` と `config/routes.rb` を読み、`app/` をスキャンして `gen/` を書き出します。`build/bin/db migrate`（`bin/db.rb` からコンパイルされる）は `db/migrate/*.rb` を適用して `db/schema.rb` を書き換えます。CLI はこの 2 つのバイナリを自分で実行し、そのコンパイル元のファイルが変わったときだけ、spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。Fluxpinel がインストールされているか（`cybertrain setup --fluxpinel`）、`PATH` に 3.2 以上の `ruby` がある場合、新しくない gen はコンパイルされず、そのどちらかがソースから実行します。新しくない `bin/db.rb` も、その `ruby` が実行します（`CYBERTRAIN_GEN=compiled` でどちらもオフにできます）。順序が重要です：1 回目の gen の実行は新しいマイグレーションを `gen/migrations.rb` に入れ（これを `bin/db.rb` が require します）、2 回目は書き換えられた `db/schema.rb` からモデルを構築します。
 
 `cybertrain server` は 1 秒以内に CRuby からアプリを配信し、バックグラウンドで Spinel によるビルドを行います。最初のビルドはアプリ全体をコンパイルするので数分かかります。それが終わるまでは CRuby のプレビューが応答し、どのページも右下隅でそのことを示します：
 
