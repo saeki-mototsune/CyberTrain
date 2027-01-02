@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: 1009c85e3ff9c4a5f4c87e99394e001252296ba8fee31618e67698a7ef533f05
+source_sha256: 771cbd15663f6a8619ac68f35ccd7829c0f5ff737ac5786fc404af3ba74ec01f
 ---
 # Tester une application
 
@@ -691,18 +691,17 @@ restent en temps réel, si bien qu’une horloge figée n’en bloque jamais
 aucun. En production `Time.now` est l’horloge du système&nbsp;: le code qui doit
 suivre un voyage lit `Time.current`, comme Rails le conseille. `Time.now` renvoie l’heure locale, dans le `TZ`
 du processus, comme le fait la méthode d’origine, tandis que
-`Time.current` est en UTC. `travel_to` prend un Time, pas une Date, et il
-n’y a pas de `Time.zone.local`&nbsp;: écrivez l’instant avec `Time.utc(...)`.
+`Time.current` est en UTC. `travel_to` prend un Time, pas une Date, donc
+écrivez l’instant avec `Time.utc(...)` ou `Time.zone.local(...)`.
 Le planificateur garde ce qu’il a retenu (la dernière reprise, les
 prochaines exécutions) à travers un voyage&nbsp;; un test qui voyage pendant
 que des threads de planificateur ou de worker tournent n’est pas pris en
 charge.
 
 Les durées sont des secondes entières&nbsp;: `5.minutes` vaut `300`, et
-`2.weeks.ago` et `3.days.from_now` renvoient un Time sur l’horloge. Il n’y a
-pas de `1.month` (un mois n’a pas de durée en secondes)&nbsp;: c’est une
-`NoMethodError` quand il s’exécute. Utilisez les méthodes de calendrier de
-Time&nbsp;: `Time.current.months_ago(1)`, `advance(months: 1)`,
+`2.weeks.ago` et `3.days.from_now` renvoient un Time sur l’horloge. `1.month.ago`
+est un mois calendaire en arrière. Là où l’heure murale compte, utilisez les
+méthodes de calendrier de Time&nbsp;: `advance(months: 1)`,
 `beginning_of_day`, `end_of_month`, `yesterday`
 ([Les heures et le fuseau horaire](models.md#times-and-the-time-zone)).
 `advance` ajoute les heures, minutes et secondes comme du temps écoulé,

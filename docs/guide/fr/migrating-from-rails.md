@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 72d9bfe929e9ddfca75a8aa74e324692eec95cd1a3d6b6850ae5fb4362e87cc8
+source_sha256: 4a6066c53f95b02a6e5a049c3caa243557be570bca8b1a2b591daf8c32dfd687
 ---
 # Migrer depuis Rails
 
@@ -278,12 +278,13 @@ moderator = Current.user.try(:moderator?)
 - Sur un tableau, un Hash, un intervalle et tout autre Enumerable&nbsp;: `many?`, `exclude?`, `index_by`, `index_with`, `compact_blank`, `without`, `excluding`, `including`, `sole`, `in_groups_of`, de `second` à `fifth`, `second_to_last` et `third_to_last`. `compact_blank!` existe pour un tableau et un Hash, et une String a aussi `exclude?`.
 - `try(:name)` appelle une méthode par son nom, ce qu’un programme compilé ne peut pas faire pour n’importe quel nom. gen lit les appels de `app/`, `lib/`, `config/`, `db/` et `test/` et en écrit une table, `gen/try.rb`. `try(field)` marche donc pour les noms qu’un `try(:name)` écrit en toutes lettres, et lève `ArgumentError` pour un autre. gen indique la ligne d’un `try` avec un splat, un argument nommé, ou un bloc à côté du nom&nbsp;; un bloc seul, `try { |user| user.name }`, est accepté.
 - Un enregistrement pas encore sauvegardé a l’`id` 0, pas nil, et 0 n’est pas vide&nbsp;: `article.id.present?` est toujours vrai. Demandez `article.persisted?`. Il en va de même pour toute colonne entière avec `null: false`&nbsp;; `cybertrain check` en avertit (`integer-never-blank`).
-- Sur une String&nbsp;: `squish`, `truncate`, `truncate_words`, `truncate_bytes`, `humanize`, `titleize`, `parameterize`, `pluralize`, `singularize`, `camelize`, `underscore`, `dasherize`, `demodulize`, `tableize`, `classify`, `inquiry`, `starts_with?`, `ends_with?`, `strip_heredoc`, `upcase_first` et `downcase_first`. Les inflexions sont celles de Rails par défaut, en anglais&nbsp;: un mot que l’application ajoute avec `inflect.irregular` n’est pas connu.
+- Sur une String&nbsp;: `squish`, `truncate`, `truncate_words`, `truncate_bytes`, `humanize`, `titleize`, `parameterize`, `pluralize`, `singularize`, `camelize`, `underscore`, `dasherize`, `demodulize`, `tableize`, `classify`, `inquiry`, `starts_with?`, `ends_with?`, `strip_heredoc`, `upcase_first` et `downcase_first`. Les inflexions sont celles de Rails par défaut, en anglais&nbsp;: un mot que l’application ajoute avec `inflect.irregular` n’est pas connu. Les questions posées à un `inquiry` (`role.inquiry.admin?`) sont écrites par gen dans `gen/inquiry.rb`&nbsp;: commitez ce fichier.
 - Sur un nombre&nbsp;: de `kilobytes` à `petabytes`, `ordinalize`, et `to_fs` avec `:delimited`, `:rounded`, `:currency`, `:percentage`, `:human` ou `:human_size`, sans les options des helpers de nombres.
 - Sur un Hash&nbsp;: `symbolize_keys`, `stringify_keys`, `deep_symbolize_keys`, `deep_stringify_keys`, `deep_transform_keys`, `deep_transform_values`, `deep_merge`, `reverse_merge`, `with_defaults`, `assert_valid_keys` et `to_query`. Sur un Array, `to_sentence`, avec les mots de la locale, et `in_groups`. Sur toute valeur, `deep_dup`.
 - `symbolize_keys!`, `stringify_keys!` et leurs formes deep n’existent pas&nbsp;: un Hash compilé garde la classe de ses clés. Écrivez `options = options.symbolize_keys`.
 - Sur une Time et une Date&nbsp;: `to_fs(:short)` et ses autres noms, dans `Time.zone` pour la Time UTC d’un enregistrement, `:db` en UTC. Une application ajoute un format par `Time::DATE_FORMATS[:clock] = "%H:%M"`&nbsp;; une lambda n’est pas acceptée.
-- `with_indifferent_access`, `past?`, `all_day` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
+- Sur une Time et une Date&nbsp;: `past?`, `all_day`, `next_week` et leurs semblables, avec `1.month`, `1.year` et `Time.zone.now` ([Les heures et le fuseau horaire](models.md#times-and-the-time-zone)).
+- `with_indifferent_access`, `extract_options!` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
 
 ## Porter le code
 
