@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 479e3057fc643fbc73cb49e4ba327ae729b5c45b9029563728361af75c0345dc
+source_sha256: 17e8ee2a791f6ad32941a8210de1d743074d12819e6f6cb96aed9bd44d9d3350
 ---
 # 后台任务与运维
 
@@ -265,9 +265,13 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 
 键是 `views/<模板>:<摘要>/<键>`：模板的名字、其源代码的摘要（这样编辑过的模板不会返回旧片段）以及键——记录取 `cache_key_with_version`（`articles/3-20261215090000123456`：表、id 和精确到微秒的 `updated_at`；新记录为 `articles/new`），Array 取各部分用 `/` 连接（`cache ["v2", @article]`），String 取其文本。键不变时返回保存的 HTML，块不运行；保存记录会改变 `updated_at`，从而改变键。评论的 `belongs_to :article, touch: true` 在评论变化时 touch 文章，于是外层片段围绕仍然有效的内层片段重新渲染（俄罗斯套娃缓存）。选项有 `expires_in:`（秒）和 `skip_digest: true`；`cache_if cond, key do` 和 `cache_unless` 只在条件允许时缓存。
 
+`<%= render partial: "comments/comment", collection: @comments, cached: true %>` 把每个元素的 HTML 保存在局部模板的名称、摘要和元素的键之下，只渲染缺少的那些。键可以用 lambda 指定：`cached: ->(comment) { [params[:locale], comment] }`。`bin/<app>.rb` 中没有 `require "cybertrain/cache"` 时会抛出异常。
+
+非 HTML 模板的键包含其格式，如 `views/posts/show.text:<digest>/<key>`，因此未经转义的文本绝不会用在页面上。Rails 则共用一个键。
+
 与 Rails 相同，所有人得到的片段都是第一位访问者看到的样子。其中的链接保留那位访问者路径中的可选段：在 `scope "(:locale)", locale: /en|ja/` 之下，在 `/ja/articles` 保存的链接，从 `/en/articles` 看到时也指向 `/ja/articles/3`。请把块所依赖的内容放进键里：`<% cache [params[:locale], @article] do %>`。模板不能使用常量，因此 Rails 的 `cache [I18n.locale, @article]` 在这里会报错停止。
 
-`perform_caching` 在开发和测试环境中关闭，其他环境开启（`CYBERTRAIN_PERFORM_CACHING=1` 可开启）；关闭时块每次都渲染。与 Rails 的不同：摘要只覆盖模板自身的源代码，不包括它渲染的局部模板（只改了局部模板时请改变键，`cache ["v2", @article]`）；没有集合缓存（`render collection:, cached: true`）；片段与其他值一样存放在 `cybertrain_cache` 中（`docs/design.md` D153）。
+`perform_caching` 在开发和测试环境中关闭，其他环境开启（`CYBERTRAIN_PERFORM_CACHING=1` 可开启）；关闭时块每次都渲染。与 Rails 的不同：摘要只覆盖模板自身的源代码，不包括它渲染的局部模板（只改了局部模板时请改变键，`cache ["v2", @article]`）；片段与其他值一样存放在 `cybertrain_cache` 中（`docs/design.md` D153）。
 
 ## 控制台
 

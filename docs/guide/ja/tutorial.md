@@ -1,5 +1,5 @@
 ---
-source_sha256: 98e9add180328c68cd749726878214191f20265e50ac1f962ee6ce4c4120dc9e
+source_sha256: bd9c017887d3a36d604e3ee9a9da4f2e69359a850fde35e179aa3a45756991d6
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -442,7 +442,7 @@ end
 > [!RULE] ビューは解釈される
 > ### ビューは解釈され、メソッドには一覧がある
 >
-> Spinel には `eval` がないため、テンプレートは解釈されます：文法は Ruby のもので、値に対して呼べるメソッドは[一覧](template-language.md#per-type-method-table)で決まっています。`Time.now` のような定数は、そこに含まれません。`link_to` には `method:` オプションがないので、`button_to` を使ってください。Rails と同じく、パーシャルから見えるのはインスタンス変数と、渡されたローカル変数です。そのため `comments/_form` は `@article` を読み、`comment` は渡してもらいます。
+> Spinel には `eval` がないため、テンプレートは解釈されます：文法は Ruby のもので、値に対して呼べるメソッドは[一覧](template-language.md#per-type-method-table)で決まっています。`Time.now` のような定数は、そこに含まれません。削除には、`link_to` だと JavaScript が要るので、`button_to` を使ってください。Rails と同じく、パーシャルから見えるのはインスタンス変数と、渡されたローカル変数です。そのため `comments/_form` は `@article` を読み、`comment` は渡してもらいます。
 
 > [!EXAMPLE] コメント数と日付フィルターのある一覧
 > ### コメント数と日付フィルターのある一覧

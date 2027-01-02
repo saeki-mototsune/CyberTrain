@@ -1,5 +1,5 @@
 ---
-source_sha256: 98e9add180328c68cd749726878214191f20265e50ac1f962ee6ce4c4120dc9e
+source_sha256: bd9c017887d3a36d604e3ee9a9da4f2e69359a850fde35e179aa3a45756991d6
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -442,7 +442,7 @@ end
 > [!RULE] 视图是解释执行的
 > ### 视图是解释执行的，方法有一份清单
 >
-> Spinel 没有 `eval`，所以模板是解释执行的：语法是 Ruby 的，而能在值上调用的方法是[一份清单](template-language.md#per-type-method-table)。`Time.now` 这样的常量不在其中。`link_to` 没有 `method:` 选项；请使用 `button_to`。和 Rails 中一样，局部视图能看到实例变量和传给它的局部变量，所以 `comments/_form` 直接读取 `@article`，而 `comment` 要传给它。
+> Spinel 没有 `eval`，所以模板是解释执行的：语法是 Ruby 的，而能在值上调用的方法是[一份清单](template-language.md#per-type-method-table)。`Time.now` 这样的常量不在其中。要执行删除，`link_to` 需要 JavaScript；请使用 `button_to`。和 Rails 中一样，局部视图能看到实例变量和传给它的局部变量，所以 `comments/_form` 直接读取 `@article`，而 `comment` 要传给它。
 
 > [!EXAMPLE] 带评论数和日期筛选的列表
 > ### 带评论数和日期筛选的列表

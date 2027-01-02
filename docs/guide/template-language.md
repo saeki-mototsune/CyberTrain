@@ -44,7 +44,7 @@ The pipeline lives in `cybertrain/template/`:
 | `inode.rb` | `Compile` flattens the AST into monomorphic `INode`s (an integer "kind" plus typed slots) for fast interpretation |
 | `interpreter.rb` | Walks the `INode`s; owns the "what methods exist" table of each type |
 | `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb`, `value_methods.rb` | The interpreter's rarer operators, its statements, its lambdas, the methods of Ranges and regular expressions, and those of every value and of `nil`, `true` and `false` |
-| `helpers.rb` | `link_to`, `form_with`, `render`, `pluralize`, ... — everything a template calls without a receiver |
+| `helpers.rb`, `link_helpers.rb`, `asset_helpers.rb`, `text_helpers.rb`, `form_helpers.rb`, `form_tags.rb`, `render_helpers.rb` | `link_to`, `form_with`, `render`, `pluralize`, ... — everything a template calls without a receiver |
 | `form_builder.rb` | The `f` yielded by `form_with(...) do \|f\| ... end` |
 | `engine.rb` | Loads `.html.erb` sources — from disk under a root, or from the embedded `gen/views.rb` table (`Engine.embedded`) — parses (and optionally caches) them, renders with a layout |
 | `limits.rb` | `MAX_RENDER_DEPTH`, the default limit on nested renders |
@@ -121,7 +121,7 @@ names.map(&:upcase)
 
 Blanks and parentheses are read as Ruby reads them, which shows in two places. `items.size -1` calls `size` with `-1` and is an error: write `items.size - 1`. And `show (1), 2` or `list [0]` mean what they mean in Ruby, by whether the name is a local.
 
-A helper takes its options as keywords or as `**options`. Not every helper reads a Hash in braces yet, so write no `{ }` around them.
+A helper takes its options as keywords, as `**options` or, where Rails has an options argument, as a Hash in braces: `link_to "Show", post, { class: "button" }`. Beside keywords a Hash in braces is an argument of its own, as in Ruby: `link_to "All", { action: :index }, class: "button"`.
 
 A Hash whose keys are text, such as what the client sent, cannot set an option that changes what a helper does: `render(**hash)` with the key `"partial"` is an error, and `"host"` in a path helper is a query parameter.
 
@@ -268,31 +268,31 @@ Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which trie
 
 | Helper | Signature | Notes / example |
 | --- | --- | --- |
-| `link_to` | `link_to(text, href, class:, id:, title:, data_confirm:, data: {})` | `text` escaped unless already `SafeString`; **no `method:`** — raises, telling you to use `button_to` (no rails-ujs/turbo faking of DELETE links); `link_to`, `button_to` and `form_with` write only the keywords of their signature and drop another (`target:`, `rel:`) without an error |
-| `button_to` | `button_to(text, action, method: :post, class:, data: {})` | one-button `<form class="button_to">`; hidden `_method` for any verb but `get`/`post`, plus the CSRF field when a session exists |
-| `form_with` | `form_with(model:, url:, scope:, method:, class:, data:, multipart:, local:) do \|f\| ... end` | needs a block; `model:` new → collection route + POST, persisted → member route + PATCH; `[parent, child]` for a nested route, `[:admin, @article]` for a namespaced one; `url:`/`method:` override the derived action/verb; `scope: :q` names the fields `q[term]` (with `model:` it replaces the model's prefix); `data: { turbo_frame: "f" }` writes `data-` attributes; `local:` is accepted and changes nothing; `multipart: true` adds `enctype="multipart/form-data"` (required for `f.file_field`; it is never guessed from the block, and raises `ArgumentError` on a GET form) |
+| `link_to` | `link_to(text, address, **attributes)`, `link_to(address, **attributes) do ... end` | `text` is escaped unless it is a `SafeString`; every other option is an attribute (`target:`, `rel:`); `method:` writes `data-method`, which does nothing without JavaScript that reads it ([Links and buttons](#links-and-buttons)) |
+| `button_to` | `button_to(text, address, method:, params:, form:, form_class:, **attributes)`, `button_to(address, ...) do ... end` | one button in a `<form class="button_to">`; the other options are the button's attributes ([Links and buttons](#links-and-buttons)) |
+| `form_with` | `form_with(model:, url:, scope:, method:, **options) do \|f\| ... end` | `model:` new → collection route + POST, persisted → member route + PATCH; `[parent, child]` for a nested route, `[:admin, @article]` for a namespaced one; `url:`/`method:` override them; `scope: :q` names the fields `q[term]`; the rest is in [Forms](#forms) |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`; `option_tags` that is not a `SafeString` is escaped; `multiple: true` names it `order[]`; other keywords are attributes |
-| `options_for_select` | `options_for_select(choices, selected = nil)` | the `<option>` lines of `f.select`'s choices (below); `selected` is a value or an Array of them, compared as Strings |
+| `options_for_select` | `options_for_select(choices, selected = nil)` | the `<option>` lines of values or `[text, value]` pairs; `selected` is a value or an Array of them, compared as Strings; groups are `grouped_options_for_select`'s |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | one `<option>` per record, its value and text read as `f.collection_select` reads them |
 | `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | the text at `key` in the request's locale, escaped; `t(".title")` in `posts/index.html.erb` reads `posts.index.title`, in the partial `posts/_form.html.erb` `posts.form.title`; a key ending in `_html` prints its HTML and escapes the values ([Internationalization](i18n.md#looking-up-text)) |
 | `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | the locale's `time.formats` / `date.formats`, or a strftime pattern with the locale's day and month names ([Dates and times](i18n.md#dates-and-times)) |
-| `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | the form tags without a model: `label_tag(:term)` → `<label for="term">Term</label>`; `hidden_field_tag` writes `autocomplete="off"`; `submit_tag` is named `commit`; other keywords are attributes (`id:` replaces the id taken from the name) |
+| `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | the form tags without a model: `label_tag(:term)` → `<label for="term">Term</label>`; `submit_tag` is named `commit` and writes `data-disable-with` (`data: { disable_with: false }` leaves it out); other options are attributes; the others are listed in [Forms](#forms) |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | a checkbox without a model and without a hidden field, so an unchecked box sends nothing: `check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`; other keywords are attributes |
 | `render` | `render "name"` / `render "name", k: v` / `render partial: "name", locals: { k: v }` / `render partial: "comment", collection: @comments` / `render @comments` / `render component: "card", k: v` | see [Layouts, `yield`, `content_for`, partials](#layouts-yield-content_for-partials), [Collections](#collections) and [Components](#components) |
 | `h`, `escape` | `h(text)` | escapes; a `SafeString` passes through unescaped |
 | `raw` | `raw(text)` | wraps text in a `SafeString` (prints unescaped) |
-| `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`; `pluralize(2, "mouse")` → `"2 mice"` (Rails' default English inflections, via `Cybertrain::Inflector`, in an English page only: in another locale the word is kept; app-defined inflections are not supported); explicit third arg always wins |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`; counts characters. For a limit in bytes, Ruby code has `String#truncate_bytes(limit)`: at most `limit` bytes, the "…" at the end of a cut text included, never half a character (`omission: ""` for no mark) |
+| `pluralize` | `pluralize(count, singular, plural = nil, plural:, locale:)` | `pluralize(1, "comment")` → `"1 comment"`; `pluralize(2, "mouse")` → `"2 mice"` (Rails' default English inflections, via `Cybertrain::Inflector`, in an English page only: in another locale the word is kept; app-defined inflections are not supported); explicit third arg always wins |
+| `truncate` | `truncate(text, length: 30, omission: "...", separator:, escape: true)` | `truncate("Hello world", length: 8)` → `"Hello..."`; counts characters; the answer is escaped HTML (`escape: false` for none); a block's output follows a text that was cut. For a limit in bytes, Ruby code has `String#truncate_bytes(limit)`: at most `limit` bytes, the "…" at the end of a cut text included, never half a character (`omission: ""` for no mark) |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails' allowlist (`b`, `i`, `a`, `p`, `ul`, `img` ... with `href`, `src`, `class`, `title` ...): other tags are dropped with their text kept, `script`, `style`, `iframe` and the like with their content, comments too; `href`/`src` keep only `http`, `https`, `mailto`, `tel`, `ftp` or a relative URL, read after character references are decoded (`java&#x09;script:` is dropped); unclosed tags are closed |
 | `strip_tags`, `strip_links` | `strip_tags(html)`, `strip_links(html)` | the text without any tag (and without `script` and `form` elements); the HTML without its `<a>` tags |
-| `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`, the text sanitized first (`sanitize: false` prints it as given, as Rails does); the other keywords are the wrapper's attributes |
-| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | each phrase (ASCII case ignored) outside a tag wrapped; the text is sanitized |
+| `simple_format` | `simple_format(text, attributes = {}, sanitize: true, wrapper_tag: "p")` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`, the text sanitized first (`sanitize: false` prints it as given); the attributes are the wrapper's, and the two options stand behind them: `simple_format(text, {}, wrapper_tag: "div")` |
+| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | each phrase (ASCII case ignored), or what a Regexp matches, outside a tag wrapped; the text is sanitized |
 | `excerpt` | `excerpt(text, phrase, radius: 100, omission: "...", separator: "")` | `excerpt("This is an example", "an", radius: 5)` → `"...s is an exam..."`; nil (prints nothing) when the phrase is absent |
 | `word_wrap` | `word_wrap(text, line_width: 80, break_sequence: "\n")` | lines broken at the last blank that fits |
-| `mail_to` | `mail_to(email, name = nil, subject:, cc:, bcc:, body:, reply_to:, **attributes)` | `<a href="mailto:me@x.test?subject=Hi%20there">...</a>` |
+| `mail_to`, `phone_to`, `sms_to` | `mail_to(email, name = nil, subject:, cc:, bcc:, body:, reply_to:, **attributes)` | `<a href="mailto:me@x.test?subject=Hi%20there">...</a>` |
 | `cycle`, `current_cycle`, `reset_cycle` | `cycle("odd", "even", name: "default")` | the next value on each call during one render; other values start the cycle again |
-| `link_to_if`, `link_to_unless`, `link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | the link, or the name alone (escaped); no block form |
-| `fields_for` | `fields_for(:person, record) do \|f\| ... end` | a builder whose fields are named `person[...]`, outside `form_with` |
+| `link_to_if`, `link_to_unless`, `link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | the link, or the name alone (escaped); a block writes what stands in place of the link |
+| `form_for`, `form_tag`, `fields_for`, `fields` | `form_for(record, as:, url:, html: {}) do \|f\| ... end`, `form_tag(url, method:) do ... end`, `fields_for(:person, record) do \|f\| ... end` | Rails' older forms of `form_with`, and a builder whose fields are named `person[...]` outside a form ([Forms](#forms)) |
 | `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`; `-1000` → `"-1,000"`; `1234.5` → `"1,234.5"` |
 | `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`; `precision: 0` → `"111"` |
 | `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`; `units: { thousand: "K" }` replaces a unit's name (`unit`, `thousand` ... `quadrillion`) |
@@ -300,15 +300,19 @@ Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which trie
 | `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`; a negative number `1999` with `minor_units: 2` → `"$19.99"`; writes `-` before the format |
 | `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (base 1024); `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | Rails-style buckets, no seconds precision: `"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`, from the locale's `datetime.distance_in_words` (ja `"2分"`) |
-| `distance_of_time_in_words` | `distance_of_time_in_words(from_time, to_time)` (no keyword arguments) | the same buckets between two Times, in either order: two hours apart → `"about 2 hours"` |
+| `distance_of_time_in_words` | `distance_of_time_in_words(from, to = 0, include_seconds: false, scope:, locale:)` | the same buckets between two Times, Dates or numbers of seconds, in either order: two hours apart → `"about 2 hours"` |
 | `content_for` / `content_for?` | `content_for(:key) do...end`, `content_for(:key, "text")`, `content_for?(:key)` | see [Layouts, `yield`, `content_for`, partials](#layouts-yield-content_for-partials) |
+| `capture`, `concat`, `provide` | `capture do ... end`, `concat(text)`, `provide(:key, "text")` | what a block printed, as a value; a print from a `<% %>` tag; `content_for` of one text |
+| `j`, `escape_javascript`; `u`, `url_encode`; `html_escape` | `j(text)` | a text for a JavaScript string, for a URL, and `h` under its long name |
+| `request`, `response`, `controller`, `controller_name`, `controller_path`, `action_name` | `request.path`, `request.headers["Accept"]` | a fixed list of readers of this request; the last three are texts. `session`, `cookies` and `headers` are not there: give the template the value, or write a [`helper_method`](requests.md#concerns-and-helper_method) |
 | `csrf_meta_tags` / `csrf_token` | | empty / absent with no controller session |
 | `csp_meta_tag` / `content_security_policy_nonce` | | `<meta name="csp-nonce" content="...">` / the nonce alone, this request's [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) nonce; `""` when no policy applies |
-| `javascript_tag` | `javascript_tag(nonce: true) do ... end`, `javascript_tag(js)` | the content in a `<script>` (not escaped, as in Rails: never put request data in it), with the nonce when `nonce: true` and a policy applies; `id:`, `type:`, `data:` are attributes |
-| `asset_path` | `asset_path("logo.svg")` | `/assets/logo-1a2b3c4d.svg` (see [Assets](assets.md#helpers)); a URL or a path starting with `/` comes back as given |
+| `javascript_tag` | `javascript_tag(nonce: true) do ... end`, `javascript_tag(js, **attributes)` | the content in a `<script>`, between Rails' CDATA comment lines (not escaped: never put request data in it), with the nonce when `nonce: true` and a policy applies. For JSON write `tag.script` |
+| `asset_path`, `image_path`, `asset_url`, `path_to_image`, ... | `asset_path("logo.svg")`, `image_url("logo.svg", host:, protocol:)` | `/assets/logo-1a2b3c4d.svg` (see [Assets](assets.md#helpers)); a URL or a path starting with `/` comes back as given |
 | `stylesheet_link_tag` | `stylesheet_link_tag("application", media:, nonce:, data: {...})` | `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css">` (`.css` added when missing); any other option is written as an attribute |
 | `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` added when missing); any other option is written as an attribute |
-| `image_tag` | `image_tag(source, alt:, size:, class:)` | `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">` for `size: "16x16"` (or `"16"`); no `alt` is made up, `alt: ""` is written |
+| `image_tag` | `image_tag(source, alt:, size:, srcset:, **attributes)` | `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">` for `size: "16x16"` (or `"16"`), which raises beside `width:` or `height:`; no `alt` is made up, `alt: ""` is written |
+| `video_tag`, `audio_tag`, `picture_tag`, `favicon_link_tag`, `preload_link_tag`, `auto_discovery_link_tag` | `video_tag("intro.mp4", controls: true)` | Rails' tags, with its arguments |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | the import map, a `modulepreload` link per preloaded pin and `import "application"`, each with the nonce when a policy applies ([Assets](assets.md#the-import-map)); needs a request |
 | `flash`, `notice`, `alert` | | `Hash`-like: `flash[:notice]`; `notice` and `flash.notice` are the same message, `alert` and `flash.alert` that of `:alert`. A local or a helper of yours named `notice` or `alert` goes first |
 | `params` | | the current `Cybertrain::Params` |
@@ -318,24 +322,58 @@ Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which trie
 | `paginate` | `paginate(page, path, param:)` | `page` is a `Cybertrain::Page` (from `Relation#page`); renders `<nav class="pager">` with "Newer" (`rel="prev"`), `<span class="pager-current">Page N</span>` and "Older" (`rel="next"`), a link left out when there is no such page. Each link is `path` plus the current request's query string with `page` replaced (dropped for page 1), re-encoded and HTML-escaped; a `path` with its own `?query` uses that instead. A `Page` also answers `number`, `per`, `row_offset`, `next?`, `prev?`, `next_number`, `prev_number` in a template (`<% if @page.next? %>`). A `Cybertrain::KeysetPage` (from `Relation#keyset_page`) renders "First", except on the first page, and "Older" with `after` in place of `page`; it answers `per`, `next?`, `next_cursor` and `first?`. `param:` (a String or a Symbol) names another parameter than `page` or `after`, for a page where that name is taken or that holds two lists ([Pagination](models.md#pagination)) |
 | `*_path` / `*_url` | e.g. `post_path(post)`, `posts_path(page: 2, format: :json)` | generated by the app, resolved via `Cybertrain::Views.url_resolver`; keywords go to the query string, `format:` adds the extension and `anchor:` the fragment ([Redirects and query strings](requests.md#redirects-and-query-strings)) |
 | `tag` | `tag.div(content, attrs) do ... end` | the tag builder: see [The tag builder](#the-tag-builder) |
-| `content_tag` | `content_tag(name, content = nil, attrs)`, or with a `do` block | `content_tag "p", "<i>", class: "n"` → `<p class="n">&lt;i&gt;</p>`; the same rules as `tag` |
-| `safe_join` | `safe_join(array, sep = "")` (no keyword arguments) | joins into a `SafeString`, escaping every item and the separator that is not already a `SafeString`: `safe_join([tag.b("a"), "<"], " ")` → `<b>a</b> &lt;` |
-| `class_names` | `class_names(*values)` | Rails' `class_names`/`token_list`: the words of Strings and Symbols, of Arrays (nested too) and of each Hash key whose value is truthy, each word once; keyword arguments are one more such Hash: `class_names("btn", active: @on, big: false)` → `"btn active"` |
+| `content_tag` | `content_tag(name, content = nil, attrs, escape = true)`, or with a `do` block | `content_tag "p", "<i>", class: "n"` → `<p class="n">&lt;i&gt;</p>`; the same rules as `tag` |
+| `safe_join` | `safe_join(array, sep = "")` | joins into a `SafeString`; every item, those of lists within it too, and the separator are escaped unless they are one: `safe_join([tag.b("a"), "<"], " ")` → `<b>a</b> &lt;` |
+| `class_names`, `token_list` | `class_names(*values)` | Rails' `class_names`/`token_list`: the words of Strings and Symbols, of Arrays (nested too) and of each Hash key whose value is truthy, each word once; keyword arguments are one more such Hash: `class_names("btn", active: @on, big: false)` → `"btn active"` |
 | `dom_id` | `dom_id(record, prefix = "")` (the prefix is positional, as in Rails) | `"article_12"`, `"new_article"` for an unsaved record, `dom_id(@article, "edit")` → `"edit_article_12"` (`Cybertrain::Html.dom_id` in Ruby) |
 | `turbo_stream_from` | `turbo_stream_from(*stream, streams: [], ws: false, **attributes)` | one `<turbo-stream-source>` subscribing the page to the stream that the arguments name together (Strings, Symbols and records: `turbo_stream_from @article, :comments` is `"articles:12:comments"`); `streams:` takes a list of streams instead; `ws: true` gives a `ws://`/`wss://` URL and needs a request; other options are attributes. See [Realtime](realtime.md#turbo-streams) |
 | `signed_stream_name` | `signed_stream_name(*stream, streams: [])` | the signed token alone, for hand-written JavaScript |
 | `stream_source_path` | `stream_source_path(*stream, streams: [], mode: "json")` | the stream endpoint's path with the token and `mode=json` (or `"raw"`) |
-| `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`; a record gives its `dom_id`; each attribute only when given |
+| `turbo_frame_tag` | `turbo_frame_tag(*ids, src:, **attributes) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`; a record gives its `dom_id`, with a prefix behind it `edit_article_3` (`turbo_frame_tag @article, "edit"`); several names are joined by `_`. No id, or `id:`, raises |
 | `turbo_stream` | `turbo_stream.replace(target, content, partial:, locals:, method:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)`, `.replace_all(selector, ...)` (`_all`), `.refresh` | one `<turbo-stream action="...">` element, for a `*.turbo_stream.erb` template; the target is a DOM id, a record or `[record, :prefix]`, and for the `_all` forms a CSS selector; at most one of a second argument, a block, `partial:` (with `locals:` or `collection:`), `template:` and `html:` |
 | `turbo_stream_action_tag` | `turbo_stream_action_tag(action, target:, targets:, template:, **attributes)` | the element of any action, for actions of your own |
 | `turbo_refreshes_with` | `turbo_refreshes_with(method: :morph, scroll: :preserve)` | how Turbo refreshes the page, in the layout's `<head>` (`content_for :head`) |
 | `turbo_exempts_page_from_cache`, `turbo_exempts_page_from_preview`, `turbo_page_requires_reload` | `turbo_exempts_page_from_cache` | how Turbo caches, previews and reloads the page, in the layout's `<head>` |
 | `cache` | `cache key, expires_in:, skip_digest: do ... end`; `cache_if cond, key do`, `cache_unless cond, key do` | the block's HTML, stored under `views/<template>:<digest>/<key>` and answered from the cache while the key holds ([Fragment caching](background-and-operations.md#fragment-caching)) |
-| `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)`, or with a block | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`; a Date gives `2026-11-10`; without `format:` the text is the locale's `:default` format; `format:` is a format name (`:short`, `:long`, or any other the dictionaries hold), formatted by `l` in the request's locale, or a strftime String (with English day and month names) (an unknown directive raises, and so does a width or flag strftime would read differently: `%6L`, use `%6N`; `:` only in `%:z`; no padding flag on `%F %T %D %R %r %c %x %X %v`; a width on a number replaces its padding, `%5e` gives `"    5"`) |
+| `time_tag` | `time_tag(time, text = nil, format:, zone:, **attributes)`, or with a block | `<time datetime="2026-11-10T12:00:00Z">November 10, 2026 12:00</time>`; a Date gives `2026-11-10`; without `format:` the text is the locale's `:long` format; `format:` is a format name (`:short`, `:long`, or any other the dictionaries hold), formatted by `l` in the request's locale, or a strftime String (with English day and month names) (an unknown directive raises, and so does a width or flag strftime would read differently: `%6L`, use `%6N`; `:` only in `%:z`; no padding flag on `%F %T %D %R %r %c %x %X %v`; a width on a number replaces its padding, `%5e` gives `"    5"`) |
 
 Every helper text argument follows one rule: a `SafeString` passes through unescaped, anything else is escaped — `link_to raw('<b>raw</b>'), post` prints the bold tag literally, but `link_to post.title, post` escapes it.
 
 The six number helpers are `Cybertrain::NumberHelper`'s, which Ruby code calls as module functions with the same keywords (`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`). They take an Integer, a Float or a numeric String (decimal columns are Floats) and round half up on the digits of its decimal text, so the output is the same on both runtimes; anything else raises `ArgumentError` (`"number_with_delimiter: \"abc\" is not a number"`), as does a precision outside 0 to 100. In a template `nil` renders `""` (a nullable decimal column prints as empty, as in Rails); `Cybertrain::NumberHelper` called from Ruby still raises `ArgumentError` for `nil` (`"number_with_delimiter: nil is not a number"`). In a template the defaults come from the request's locale (`number.*` in the dictionaries: ja's `number_to_currency(1234)` is `"1,234円"`), and a keyword given wins; from Ruby they are the English ones shown above. Four of them, `number_with_delimiter`, `number_with_precision`, `number_to_human` and `number_to_currency`, also take `minor_units: n` for a number that counts cents or the like: its decimal point moves `n` digits to the left, on the digits, so an Integer of any size prints exactly. It changes nothing else: `precision:` keeps its own default, so in a locale whose currency has none (ja) dollars need `precision: 2` as well.
+
+### Links and buttons
+
+- The helpers take Rails 8.1's arguments and write its HTML: an option that Rails writes as an attribute is an attribute. An unknown option of a helper that writes no attributes, such as `truncate`, raises an `ArgumentError` that names it.
+- **Names.** `data_confirm: "Sure?"` on a link or a `button_to` is `data-confirm="Sure?"`. Any other name keeps its underscore, as in Rails: write `data: { turbo_frame: "f" }`, not `data_turbo_frame:`.
+- **A link with a method.** `link_to "Delete", @post, data: { turbo_method: :delete }` is Turbo's spelling, `method: :delete` that of rails-ujs. Without the JavaScript either one is a plain GET link, so prefer `button_to`.
+- **`button_to`** of a saved record sends PATCH unless `method:` says otherwise. `params:` become hidden fields, `form:` are the attributes of the form and `form_class:` its class.
+- **Addresses.** An unsaved record leads to its collection (`/posts`), and `nil` to the page's own action.
+- **What a request may name.** `method`, `remote`, `params`, `form` and `authenticity_token` must be written as Symbols: a `**hash` with the text key `"method"` is an error.
+- **Assets.** `stylesheet_link_tag :app` and `:all`, `integrity: true`, `preload_links_header: true` and a `host:` with `%d` raise: name each stylesheet, write the hash itself and one host. No `Link` header is sent.
+
+### Forms
+
+```erb
+<%= form_with model: @post, class: "wide" do |f| %>
+  <%= f.label :title %>
+  <%= f.text_field :title, autofocus: true %>
+  <%= f.submit %>
+<% end %>
+```
+
+- `form_with`, `form_for` and `form_tag` take Rails' options, among them `html:`, `namespace:`, `index:`, `format:` and `authenticity_token:`. Any other is an attribute of the form. Without a block they write the opening tag, but for `form_for`, which needs one.
+- Without `model:` and `url:`, `form_with` posts to the page it is on.
+- A file field makes its form `multipart/form-data` by itself. `multipart: true` is needed only for an `<input type="file">` written as HTML.
+- A form with a name and no record (`scope: :post`, `form_for :post`, `fields_for :post`) shows the values of `@post` when there is one.
+- The tags without a builder are Rails' too: `text_area_tag`, `radio_button_tag`, `file_field_tag`, `button_tag`, `field_set_tag`, `image_submit_tag`, `email_field_tag` and the other `*_field_tag`, `grouped_options_for_select` and `option_groups_from_collection_for_select`. `time_zone_options_for_select` and `weekday_options_for_select` are not there.
+
+The CSRF token is a hidden field of each form that is not GET:
+
+- A form to another site gets none, where Rails sends it: another host, a subdomain of the application included, or an address that browsers may read as one. A token of your own, `authenticity_token: "text"`, is always written.
+- `form_for ..., remote: true` keeps the token, which Rails leaves out.
+- `formaction:` on a button inside a form does not remove the form's token, as in Rails. Never take that address from a request.
+
+What raises, with a message that says what to write: `model: nil`, `builder:`, `action:`, `as:` and `remote:` in `form_with`, and `scope:`, `model:` and `local:` in `form_for`.
 
 ### The tag builder
 
@@ -345,16 +383,20 @@ The six number helpers are `Cybertrain::NumberHelper`'s, which Ruby code calls a
 <%= tag.div(class: "card") do %>
   <%= tag.h2 @article.title, id: dom_id(@article) %>
 <% end %>
-<%= tag.input type: "text", name: "q", disabled: true %>   <%# <input type="text" name="q" disabled> %>
-<%= tag.path d: "M0 0 L10 10" %>                         <%# SVG elements work %>
+<%= tag.input type: "text", name: "q", disabled: true %>   <%# <input type="text" name="q" disabled="disabled"> %>
+<%= tag.path d: "M0 0 L10 10" %>                         <%# <path d="M0 0 L10 10" /> %>
 <%= tag.my_widget data: { turbo_frame: "f" } %>          <%# <my-widget data-turbo-frame="f"></my-widget> %>
 ```
 
 - `<%= tag %>` alone prints nothing.
-- The element name is the method name with `_` turned into `-`; it must match `[a-z][a-z0-9-]*` (`"invalid element name 'Div'"` otherwise, from `Html.tag`).
+- The element name is the method name with `_` turned into `-`. A name of other letters goes to `content_tag`: capitals, `:`, `_` and `.` may stand in it (`content_tag "foreignObject"`), another character is an error (`"invalid element name 'a b'"`).
 - Content is the one positional argument (escaped unless a `SafeString`, so `tag.script("alert(1)")` prints its text escaped) or the block's **output** (`do ... end`, or `{ expr }` whose value is printed escaped); the block wins. With neither, `tag.div` is `<div></div>`.
 - Void elements (`area base br col embed hr img input link meta source track wbr`) render without a closing tag; content or a block for one is an error (`"br is a void element"`).
-- Attributes are the keyword arguments, in order: `nil` and `false` drop the attribute, `true` renders it bare (`disabled`), an Array joins its non-`nil` items with spaces (`data: { ids: [1, 2] }` gives `data-ids="1 2"`, not Rails' JSON), `class:` takes what `class_names` takes (`class: ["btn", { active: @on }]`), `data:` and `aria:` Hashes nest to `data-key="v"` / `aria-key="v"` with underscores turned into dashes (and `true`/`false` written out there); any other Hash value is an error (`"attribute 'title' cannot be a Hash"`). Every value is escaped, a `SafeString` too. Attribute names must match `[a-zA-Z_:][-a-zA-Z0-9_:.]*` (`"invalid attribute name 'data-a b'"`); `onclick:` and the like are allowed, being the author's.
+- Attributes are the keyword arguments, written as Rails writes them. `nil` leaves one out, and `false` too where HTML has a boolean attribute (`disabled`, `hidden`); `title: false` is `title="false"`. A boolean attribute that is set is `disabled="disabled"`.
+- An Array is joined with spaces, and `class:` takes what `class_names` takes (`class: ["btn", { active: @on }]`). `data:` and `aria:` Hashes give `data-key="v"` / `aria-key="v"`, with underscores turned into dashes.
+- Under `data:` a String, a Symbol and a number are written as they are, and anything else as JSON: `data: { ids: [1, 2] }` is `data-ids="[1,2]"`.
+- Every value is escaped once: a `SafeString` keeps its entities, and its `"` becomes `&quot;`. `escape: false` on `tag.x` escapes nothing; on `content_tag` it is an attribute, as in Rails, whose fourth argument does it.
+- Two things raise where Rails writes something: a Hash for another attribute than these (`"attribute 'style' cannot be a Hash"`), and a name that no attribute can have (`"invalid attribute name 'data-a b'"`). `"@click"` is allowed.
 
 ### FormBuilder (`f` in `form_with ... do |f|`)
 
@@ -362,20 +404,34 @@ Every method returns a `SafeString`; an unlisted one is a `RuntimeError` (`"unde
 
 | Method | Renders |
 | --- | --- |
-| `f.label :title` / `f.label :title, "Text"` | `<label for="post_title">Title</label>` — default text is the humanized attribute (`published_at` → "Published at", `author_id` → "Author"); explicit text is escaped unless a `SafeString` |
-| `f.text_field :title` (also `email_field`, `password_field`, `number_field`, `date_field`, `datetime_local_field`, `time_field`, `range_field`, `color_field`, `search_field`, `telephone_field`, `url_field`, `hidden_field`) | `<input type="..." name="post[title]" id="post_title" value="...">`; `password_field` never emits `value=`; `telephone_field` is `type="tel"`; a Time is written as the browser reads it (`2026-11-10`, `2026-11-10T12:00:00`, `12:00:00.000`) |
-| `f.select :status, ["draft", "published"]` (also `include_blank:`, `prompt:`, `selected:`, `disabled:`, `multiple:`) | `<select name="post[status]" id="post_status">` with one `<option>` per choice, the current value selected; choices are values, `[text, value]` pairs, or a Hash or `[label, [choices]]` groups for `<optgroup>`; `multiple: true` names it `post[status][]` and writes a hidden empty input first |
-| `f.collection_select :author_id, @authors, :id, :name` | a `<select>` with one `<option>` per record, its value and text read from the two methods |
-| `f.fields_for :address, record do \|af\| ... end` | a builder for the same form whose fields are named `post[address][street]` / `id="post_address_street"` and read `record` (none without it); for an association the model [accepts nested attributes](associations.md#nested-attributes) for, the fields are named `post[comments_attributes][0][body]`, the block repeats for each record and a saved one gets a hidden `id` field |
-| `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | a hidden empty input (`include_hidden: false` leaves it out), then per record an `<input type="checkbox" name="post[tag_ids][]">` (or `radio`, `name="post[author_id]"`) and its `<label>`; checked are the values of `checked:` (one or an Array) or of the attribute; no block form |
+| `f.label :title` / `f.label :title, "Text"` | `<label for="post_title">Title</label>` — default text is the humanized attribute (`published_at` → "Published at", `author_id` → "Author"); explicit text is escaped unless a `SafeString`; a block writes the content, and gets `label.translation`, the default text |
+| `f.text_field :title` (also `email_field`, `password_field`, `number_field`, `date_field`, `datetime_field`, `datetime_local_field`, `month_field`, `week_field`, `phone_field`, `time_field`, `range_field`, `color_field`, `search_field`, `telephone_field`, `url_field`, `hidden_field`) | `<input type="..." name="post[title]" id="post_title" value="...">`; `password_field` never emits `value=`; `telephone_field` is `type="tel"`; a Time is written as the browser reads it (`2026-11-10`, `2026-11-10T12:00:00`, `12:00:00.000`) |
+| `f.select :status, ["draft", "published"]` (also `include_blank:`, `prompt:`, `selected:`, `disabled:`, `multiple:`) | `<select name="post[status]" id="post_status">` with one `<option>` per choice, the current value selected; choices are values, `[text, value]` pairs, or a Hash or `[label, [choices]]` groups for `<optgroup>`; `multiple: true` names it `post[status][]` and writes a hidden empty input first; the attributes stand in a Hash behind the options (`f.select :status, list, { prompt: "-" }, { class: "wide" }`) or among them; a block writes the `<option>`s itself |
+| `f.collection_select :author_id, @authors, :id, :name` | a `<select>` with one `<option>` per record, its value and text read from the two methods; `f.grouped_collection_select :city_id, @countries, :cities, :name, :id, :name` has an `<optgroup>` per record |
+| `f.fields_for :address, record do \|af\| ... end` | a builder for the same form whose fields are named `post[address][street]` / `id="post_address_street"` and read `record` (none without it); for an association the model [accepts nested attributes](associations.md#nested-attributes) for, the fields are named `post[comments_attributes][0][body]`, the block repeats for each record and a saved one gets a hidden `id` field; `f.fields :address, model: record` is its shorter form, with `form_with`'s keywords |
+| `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | a hidden empty input (`include_hidden: false` leaves it out), then per record an `<input type="checkbox" name="post[tag_ids][]">` (or `radio`, `name="post[author_id]"`) and its `<label>`; checked are the values of `checked:` (one or an Array) or of the attribute; a block gets each item (`box.check_box`, `box.label`, `box.text`, `box.value`, `box.object`) and writes it |
 | `f.date_select :published_on` (also `datetime_select`, `time_select`) | selects named `post[published_on(1i)]` (year), `(2i)` (month, English names unless `use_month_numbers: true`), `(3i)` (day), and for times `(4i)` (hour) and `(5i)` (minute); `start_year:`, `end_year:` (5 years around the value by default), `include_blank:`, `discard_day:`, `minute_step:`; `time_select` keeps the date in hidden inputs. `params.permit(:published_on)` (and `expect`) puts the parts back together as `"2026-03-07"` or `"2026-03-07 09:30:00"` (nil when a date part is blank) — Rails does that when the model assigns them |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`, checked when the value matches (`checked:` overrides) |
-| `f.file_field :cover` (also `accept: "image/*"`, `required: true`) | `<input type="file" name="post[cover]" id="post_cover">` — never a `value=`, and the attribute need not be a column; the form must be `form_with ..., multipart: true`; `multiple: true` names it `post[cover][]` with `multiple="multiple"` after a hidden empty input (`include_hidden: false` leaves it out), read with `attachables` ([Attached files](attachments.md#attached-files)); `direct_upload: true` adds Rails' `data-direct-upload-url` |
-| `f.text_area :body` | `<textarea name="post[body]" id="post_body">\n...</textarea>` (leading `\n`, as Rails does — browsers eat the first newline) |
-| `f.check_box :published` | hidden `value="0"` input then the real checkbox, so an unchecked box still submits `"0"`; `include_hidden: false` leaves the hidden input out |
-| `f.submit` / `f.submit "Text"` | default text `"Create Post"`/`"Update Post"` (by `persisted?`), or `"Save changes"` with no model |
+| `f.file_field :cover` (also `accept: "image/*"`, `required: true`) | `<input type="file" name="post[cover]" id="post_cover">` — never a `value=`, and the attribute need not be a column; its form becomes multipart by itself; `multiple: true` names it `post[cover][]` with `multiple="multiple"` after a hidden empty input (`include_hidden: false` leaves it out), read with `attachables` ([Attached files](attachments.md#attached-files)); `direct_upload: true` adds Rails' `data-direct-upload-url` |
+| `f.text_area :body`, `f.textarea :body, size: "40x5"` | `<textarea name="post[body]" id="post_body">\n...</textarea>` (leading `\n`, as Rails does — browsers eat the first newline) |
+| `f.check_box :published`, `f.checkbox`, `f.check_box :role, {}, "admin", "member"` | hidden `value="0"` input then the real checkbox, so an unchecked box still submits `"0"`; `include_hidden: false` leaves the hidden input out; the last two arguments are the values sent for a checked and an unchecked box |
+| `f.submit` / `f.submit "Text"` | default text `"Create Post"`/`"Update Post"` (by `persisted?`), `"Save Post"` for a form with a name alone, or `"Save changes"`; it has `data-disable-with`, which `data: { disable_with: false }` leaves out |
+| `f.button` / `f.button "Text", class: "x"` / `f.button do ... end` | a `<button type="submit">` with the text of `f.submit`; `f.button :draft, value: "1"` sends `post[draft]` |
+| `f.object`, `f.object_name`, `f.id`, `f.index`, `f.field_id(:title, :hint)`, `f.field_name(:title)` | the form's record, name, `id` and index, and the `id` (`post_title_hint`) and `name` (`post[title]`) that a field has |
 
-With a model, a field's value is the model's column of that name, or else its view method (an argument-less public method of `app/models/<model>.rb`, as Rails' `public_send` would find it). With a model, fields are named `post[title]`/`id="post_title"` (`Inflector.underscore(model.model_name)` as scope); `form_with(..., scope: :q)` uses `q[title]`/`id="q_title"` instead; with `form_with(url: ...)` and no model or scope, the bare attribute name is used for both. Every attribute value and option text is escaped once (a `SafeString` as it is, except that in an attribute its `"` becomes `&quot;`, as in Rails, so it cannot close the quotes). Extra keyword args become HTML attributes in order given: `true` → `attr="attr"`, `false`/`nil` dropped, anything else → `attr="value"` (escaped), underscores become hyphens (`data_confirm: "Sure?"` → `data-confirm="Sure?"`), and `class:` merges with the automatic `field_with_errors` class added when `model.errors.key?(attr)`.
+With a model, a field's value is the model's column of that name, or else its view method (an argument-less public method of `app/models/<model>.rb`, as Rails' `public_send` would find it). With a model, fields are named `post[title]`/`id="post_title"` (`Inflector.underscore(model.model_name)` as scope); `form_with(..., scope: :q)` uses `q[title]`/`id="q_title"` instead; with `form_with(url: ...)` and no model or scope, the bare attribute name is used for both. Every attribute value and option text is escaped once (a `SafeString` as it is, except that in an attribute its `"` becomes `&quot;`, as in Rails, so it cannot close the quotes).
+
+Any other keyword is an attribute of the field, written as [the tag builder](#the-tag-builder) writes it, and may stand in a Hash of its own. `id:`, `name:`, `value:` and a label's `for:` replace the ones that the form works out.
+
+When the attribute has errors, its label and its field each stand in `<div class="field_with_errors">`; hidden fields and buttons do not. The `<div>` starts a new line, so a label beside its field needs a style: `.field_with_errors { display: contents; }`.
+
+What differs from Rails:
+
+- `object:`, `skip_default_ids:` and `allow_method_names_outside_object:` on a field raise, as do `year_format:` and its kin on a date select, and `autosave: true` of `search_field`.
+- `f.weekday_select` and `f.time_zone_select` are not there.
+- A keyword of `f.select` that is no option becomes an attribute; Rails drops it.
+- The hidden input of a `multiple:` select stands outside the `<div>` of an error.
+- A nested builder in a form without a name has the fields `tags[name]`; Rails writes `[tags][name]`.
 
 ## Application helpers
 
@@ -450,7 +506,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Both return the HTML as a String, with the application's helpers. Path helpers work (`article_path(article)`), a `*_url` helper starts with `Cybertrain.url_root` (`http://localhost:3000` unless `config/app.rb` sets it), strict locals are checked, and forms (`form_with`, `button_to`) render without the authenticity token (a Turbo page submits the one from `csrf_meta_tags`). A helper that needs a request raises `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (so `csp_meta_tag` and a tag helper given `nonce: true`), `javascript_importmap_tags` and `turbo_stream_from ... ws: true`. `paginate` links carry only the path's own query string. (A bare `Cybertrain::Template::Helpers.new(nil)`, as a unit test might build, answers those without raising: with empty values, except that `javascript_importmap_tags` still renders its tags; `turbo_stream_from ... ws: true` raises `OutsideRequest` there too.)
+Both return the HTML as a String, with the application's helpers. Path helpers work (`article_path(article)`), a `*_url` helper starts with `Cybertrain.url_root` (`http://localhost:3000` unless `config/app.rb` sets it), strict locals are checked, and forms (`form_with`, `button_to`) render without the authenticity token (a Turbo page submits the one from `csrf_meta_tags`). A helper that needs a request raises `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `request`, `response`, `controller`, `controller_name`, `controller_path`, `action_name`, `current_page?`, `content_security_policy_nonce` (so `csp_meta_tag` and a tag helper given `nonce: true`), `javascript_importmap_tags` and `turbo_stream_from ... ws: true`. `paginate` links carry only the path's own query string. (A bare `Cybertrain::Template::Helpers.new(nil)`, as a unit test might build, answers those without raising: with empty values, except that `javascript_importmap_tags` still renders its tags; `turbo_stream_from ... ws: true` raises `OutsideRequest` there too.)
 
 ## Layouts, `yield`, `content_for`, partials
 
@@ -513,6 +569,19 @@ refuses a constant, an `if:`, and a `layout` line in a class method.
 
 - A bare name with no `/` resolves in the **current template's own directory** (via an env key the rendering machinery sets, `__template_dir`): `render "form"` from `posts/show` looks for `posts/_form.html.erb`. A name containing `/` is an explicit path; only its last segment gets the `_` prefix (`"comments/comment"` → `comments/_comment.html.erb`).
 - Locals may come as a Hash too: `render "form", options`, or `render "form", **options`.
+- `render partial:` takes Rails' options: `locals:`, `object:` and `as:` (one value, under the partial's name or another), `collection:`, `spacer_template:`, `layout:` (a partial around it), `formats:` and `cached:`. Any other raises, `variants:` and `handlers:` too: `render partial: "row", post: @post` says to put `post` into `locals:`.
+- With a block the partial is a layout: its `yield` prints the block, and may hand it values.
+
+```erb app/views/posts/_table.html.erb
+<table><% posts.each do |post| %><tr><%= yield post %></tr><% end %></table>
+```
+
+```erb app/views/posts/index.html.erb
+<%= render "table", posts: @posts do |post| %><td><%= post.title %></td><% end %>
+<%= render layout: "box", locals: { title: "Posts" } do %><p><%= @posts.size %></p><% end %>
+```
+
+A block with `partial:` or with a collection is an error, and so is a `break` out of the block.
 
 ### What a partial sees
 
@@ -528,7 +597,9 @@ refuses a constant, an `if:`, and a `layout` line in a class method.
 <%= render component: "comment", collection: @comments %>
 ```
 
-- `collection:` renders the partial once per item of an Array, as the local named by `as:` (the partial's own name by default), with `<as>_counter` counting from 0, the `locals:` given to each and `spacer_template:` (a partial) between items; an empty collection renders nothing and answers `nil`, so `<%= render(@posts) || "None yet" %>` prints the fallback. A partial with strict locals gets the counter only when it declares it, and the item wins over a local of the same name.
+- `collection:` renders the partial once per item of an Array or a relation, which it loads, as the local named by `as:` (the partial's own name by default), with `<as>_counter` counting from 0, the `locals:` given to each and `spacer_template:` (a partial) between items; an empty collection renders nothing and answers `nil`, so `<%= render(@posts) || "None yet" %>` prints the fallback. A partial with strict locals gets the counter only when it declares it, and the item wins over a local of the same name.
+- Beside the counter there is `<as>_iteration`, with `index`, `size`, `first?` and `last?`; a partial with strict locals gets it, too, only when it declares it. `layout:` puts a partial around each item.
+- `cached: true` keeps each item's HTML in the cache ([Fragment caching](background-and-operations.md#fragment-caching)).
 - `render @comments` picks each record's partial from its model, `<plural>/_<singular>` (`admin/notes/_note` for an `Admin::Note`), so a list may mix models.
 - A component whose one required keyword is named after it (`CommentComponent` with `comment:`) gets `CommentComponent.with_collection(items)`, and `render component: "comment", collection: @comments` renders it once per item, passing `comment_counter:` when `initialize` declares it. `collection:` takes no other keyword (`render component: "comment", collection: @comments, extra: 1` is an error naming it); the block's content is not passed.
 
@@ -563,7 +634,7 @@ Any plain `StandardError` from a helper or `FormBuilder`/custom-object method ca
 | `x.typo rescue "-"` prints `-` | The error stays: `rescue` does not catch a method that the interpreter does not have ([`rescue`](#rescue)) |
 | A lambda may call itself thousands of times | At most 24 levels of blocks and lambdas around a lambda's call |
 | `ActiveSupport::SafeBuffer` is a `String` subclass | `SafeString` is a class of its own, with few of a String's methods |
-| `link_to text, path, method: :delete` (JS-driven) | No `method:` on `link_to` — use `button_to` for a real non-GET form |
+| `form_with url: "https://other.example/"` | The form has no CSRF token; Rails sends the session's there ([Forms](#forms)) |
 | An undefined name is looked for in the view context | It is an error (`"undefined helper 'x'"`), unless it is a local or a listed [helper](#helpers-and-the-form-builder) |
 | `when String` | `when` takes values, Ranges and regular expressions; a class is a constant |
 | An undeclared/misspelled attribute reliably raises `NoMethodError` | A generated model raises `"undefined method 'x' for Post"` (a `Template::RuntimeError`) and renders an existing `nil` attribute empty; a hand-written model that does not override `attribute_or_method?` renders an unknown name empty |
@@ -571,4 +642,4 @@ Any plain `StandardError` from a helper or `FormBuilder`/custom-object method ca
 | `distance_of_time_in_words`/pluralization support i18n locales | `time_ago_in_words`, `distance_of_time_in_words`, the number helpers and `time_tag` read the locale's dictionary; `pluralize` inflects English only ([Internationalization](i18n.md#helpers-that-follow-the-locale)) |
 | Every module in `app/helpers` is mixed in; any signature; a helper may override a framework one | Modules are scanned at build time into a generated `case`: named parameters only, at most three optional, no framework helper name and no `_path`/`_url` ending ([Application helpers](#application-helpers)) |
 | ViewComponent: `render CardComponent.new(title: "x")`, `with_collection`, slots | `render component: "card", title: "x"` by name, `content` from the block, `collection:` for a component named after its one required keyword; no slots ([Components](#components), [Collections](#collections)) |
-| `capture`, `provide`, reading with `content_for(:key)`, `render object:`, `post_iteration` in a collection | None of them; `render partial:` ignores `layout:`, without an error |
+| An option that a helper does not know is dropped, as by `truncate` and `auto_discovery_link_tag` | It raises and is named |

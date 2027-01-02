@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: 787efa3e997291c9b25002c8169b097ead2035461a14c90ec1d8b52f9dd31176
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -109,7 +109,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-constant-key` | 警告 | `perform` の引数の名前をテキストで書いた、`limits_concurrency` の `key:`。すべてのジョブで同じキーになる |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
 | `template-helper-for-ivar` | 警告 | 組み込みヘルパーを読む `notice` のような名前。ページのどのアクションも `@notice` を設定し、それを読むテンプレートがない場合 |
-| `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
+| `template-ignored-argument` | 警告 | テンプレートのヘルパーが受け取らないオプション |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |
 | `i18n-argument-mismatch` | 警告 | ロケールの間で `%{name}` の異なる文言 |
 | `unknown-rule` | エラー | 存在しない規則を指す無効化コメント |
@@ -353,14 +353,14 @@ before_action :set_article, only: [:show, :edit, :updat]
 
 ```erb app/views/articles/show.html.erb
 <%= @artcle&.title %>
-<%= link_to "All", articles_path, target: "_blank" %>
+<%= truncate @article.title, lenght: 20 %>
 ```
 
 ```text 出力 — cybertrain check
 Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
-link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+truncate does not take lenght: (it takes escape:, length:, omission:, separator:) [template-ignored-argument]
 ```
 
 uniqueness の `scope:` に書くのは、カラムか `belongs_to` の名前です。バリデーションの対象は、関連付けやメソッドも含めて、その名前に応えるものなら何でも読まれ、何も応えない名前では gen が止まります（`gen-refused`）。concern や上のクラスは、コントローラーがどれを持つかにかかわらず、リソースの 7 つのアクションのどれを挙げてもかまいません。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。

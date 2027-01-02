@@ -1523,6 +1523,66 @@ the third where the template itself writes the Hash:
 - `render` of an empty collection answers `nil`, and no longer an empty text:
   `render(@posts) || "None yet"` prints the fallback.
 
+### From 0.6.1: view helpers
+
+The built-in helpers take Rails 8.1's arguments and write its HTML ([Links and buttons](template-language.md#links-and-buttons)). Tests that compare HTML as text need the new text.
+
+| In a template | 0.6.1 | Now, as in Rails |
+| --- | --- | --- |
+| an unknown option of `link_to`, `button_to` or `form_with` | left out | an attribute: take out what you do not want in the HTML |
+| an unknown option of `truncate`, `h` or `strip_tags` | left out | an error that names it: correct or remove it |
+| `button_to "x", @post` | sends POST | sends PATCH for a saved record: write `method: :post` to keep POST |
+| `link_to "x", @post, method: :delete` | an error | a GET link with `data-method="delete"`, which needs JavaScript: use `button_to` |
+| the address of an unsaved record | `/posts/0` | `/posts` |
+| `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`, JSON: read it with `JSON.parse`, or write `ids.join(" ")` |
+| `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
+| `tag.p "x", title: false` | no attribute | `title="false"`: give nil to leave it out |
+| `time_tag(t)` | `Fri, 02 Jan 2026 03:04:05 +0000` | `January 02, 2026 03:04`: write `format: :default` for the old text |
+| `truncate` | plain text | escaped HTML, in a text template too: write `escape: false` there |
+| `simple_format text, wrapper_tag: "div"` | the option was taken | an error: write `simple_format text, {}, wrapper_tag: "div"` |
+| `pluralize(1.5, "person")` | `1.5 person` | `1.5 people` |
+| `content_for?(:x)` | true for a blank text | false for a blank text |
+| `render partial: "x", post: @post` | `post` was left out | an error: write `locals: { post: @post }`, or `render "x", post: @post` |
+| `integrity: true` | `integrity="integrity"` | an error, unlike Rails: write the hash |
+
+<!-- list: points -->
+- gen refuses a helper of yours with the name of a new built-in one; rename it. The new names are `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, the media tags (`video_tag`, `favicon_link_tag`), the `*_field_tag`s and `path_to_*` / `url_to_*`. A name that ends in `__partials` is refused too.
+- `javascript_tag` wraps its text in CDATA comments. Write JSON with `tag.script raw(json), type: "application/json"`.
+- `safe_join` flattens lists in the list. `strip_links` escapes `&`, `<` and `>`. `mail_to` percent-encodes the address. `excerpt` writes no `separator:` beside an empty side. `distance_of_time_in_words` counts leap days.
+- An attribute given as HTML-safe text keeps its entities, and `tag.path` closes itself: `<path d="M0 0" />`.
+- `csrf_meta_tags` takes no arguments. An application's route named like an asset helper wins over the helper.
+- `layout:`, `object:`, `formats:`, `cached:` and a block work in `render` now. `cached:` needs `require "cybertrain/cache"`. In a partial of a collection `<as>_iteration` is in `local_assigns` too, and the spacer is given the `locals:`.
+
+### From 0.6.1: forms
+
+Forms and their builders write Rails' HTML too ([Forms](template-language.md#forms)). Every form has `accept-charset="UTF-8"`, and some attributes stand in another order.
+
+| In a template | 0.6.1 | Now, as in Rails |
+| --- | --- | --- |
+| a field with an error | the class `field_with_errors` on the field | the field and its label each in `<div class="field_with_errors">`: in CSS write `.field_with_errors input` |
+| a form to another site | sent your session's CSRF token | sends none, unlike Rails: give the token that site asks for as `authenticity_token: "text"` |
+| `form_with` without `model:` and `url:` | an error | posts to the page it is on |
+| `form_with model: nil, url: "/x"` | a form without a record | an error: leave `model:` out |
+| `f.submit` | no `data-disable-with` | `data-disable-with` with the button's text: `data: { disable_with: false }` leaves it out |
+| `f.submit` with `scope: :post` and no record | `Save changes` | `Save Post` |
+| `f.check_box :done` | checked for `"t"` and `"true"` too | checked for true and for the checked value, `"1"`: give `checked:` for others |
+| `f.text_field :title, data_foo: 1` | `data-foo="1"` | `data_foo="1"`: write `data: { foo: 1 }`; `data_confirm:` too |
+| `select_tag "a", o, prompt: true` | `Please select` | `true`: write the text |
+| `options_for_select([["A", ["1", "2"]]])` | an `optgroup` | one option: use `grouped_options_for_select` |
+| `f.fields_for :x, foo: 1` | `foo:` was left out | an error: remove it |
+
+<!-- list: points -->
+- Where the wrapping `<div>` breaks a layout, `.field_with_errors { display: contents; }` takes its box away.
+- `id:`, `name:`, `value:` and `for:` take the place of what the builder writes. Both were written before.
+- A file field makes its form multipart, and no longer raises without `multipart: true`.
+- A form with a name alone, such as `scope: :post`, shows the values of `@post` when there is one.
+- A `select` that is `required: true` gets a blank option, and raises with `include_blank: false`. `include_blank: ""` has no label.
+- `f.color_field` of an empty value writes `#000000`. `f.radio_button :x, ""` is not checked for nil. The id of a new record is an empty value, where it was `0`.
+- A date select has a line end after each `<select>`, and selects nothing for nil with `include_blank:` or `prompt:`.
+- `f.rich_text_area class: "x"` takes the place of `trix-content`: write `class: "trix-content x"`. The id of its input ends in the record's id.
+- Texts under `helpers.label` and `helpers.placeholder` are looked up by the whole nested name of a field. An id has one `_` for each character that is not ASCII.
+- `local: false` writes `data-remote="true"`. Without a block `form_with` writes the opening tag.
+
 ### From 0.6.1: mail
 
 - **In development, a mail without an SMTP host is written to the log**

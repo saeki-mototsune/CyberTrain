@@ -597,7 +597,7 @@ Both `button_to ... [@article, comment]` and
 >
 > Spinel has no `eval`, so templates are interpreted: the grammar is Ruby's, and
 > the methods a value answers are [a list](template-language.md#per-type-method-table).
-> Constants such as `Time.now` are not in it. `link_to` has no `method:` option;
+> Constants such as `Time.now` are not in it. To delete, `link_to` would need JavaScript;
 > use `button_to`. As in Rails, a partial sees the instance variables and the
 > locals it is given, so `comments/_form` reads `@article` and is passed `comment`.
 

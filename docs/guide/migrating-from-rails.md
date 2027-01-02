@@ -580,6 +580,10 @@ end
   Constants (`Time.now`, `Post::STATES`), heredocs, `$1` and
   `begin ... rescue` move into a helper or the controller
   ([What a template cannot say](template-language.md#what-a-template-cannot-say)).
+  Built-in helpers and form builders take Rails' arguments and write its HTML; what
+  raises or differs is under [Links and buttons](template-language.md#links-and-buttons) and
+  [Forms](template-language.md#forms). gen refuses a helper of yours named like a
+  built-in one (`j`, `u`, `capture`).
 - Assets: the layout is Propshaft's and importmap-rails',
   `cybertrain importmap pin` for `bin/importmap pin` ([Assets](assets.md)).
 - Translations: `config/locales/*.yml` and `t(".title")` keep their keys

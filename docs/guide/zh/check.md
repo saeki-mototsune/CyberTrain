@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: 787efa3e997291c9b25002c8169b097ead2035461a14c90ec1d8b52f9dd31176
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -109,7 +109,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-constant-key` | 警告 | `limits_concurrency` 的 `key:` 以文本写出了 `perform` 某个参数的名字：它对每个作业都是同一个键 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
 | `template-helper-for-ivar` | 警告 | 像 `notice` 这样读取内置辅助方法的名称，而该页面的每个动作都设置了 `@notice`，却没有模板读取它 |
-| `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
+| `template-ignored-argument` | 警告 | 模板的辅助方法不接受的选项 |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |
 | `i18n-argument-mismatch` | 警告 | 各语言区域之间 `%{name}` 不同的文本 |
 | `unknown-rule` | 错误 | 停用注释写了不存在的规则 |
@@ -353,14 +353,14 @@ before_action :set_article, only: [:show, :edit, :updat]
 
 ```erb app/views/articles/show.html.erb
 <%= @artcle&.title %>
-<%= link_to "All", articles_path, target: "_blank" %>
+<%= truncate @article.title, lenght: 20 %>
 ```
 
 ```text 输出 — cybertrain check
 Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
-link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+truncate does not take lenght: (it takes escape:, length:, omission:, separator:) [template-ignored-argument]
 ```
 
 uniqueness 的 `scope:` 写列名或 `belongs_to` 的名字。验证本身读取任何能回应该名字的东西，关联和方法也包括在内；没有任何东西回应的名字会让 gen 停下（`gen-refused`）。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
