@@ -15,6 +15,7 @@ require "cybertrain/generator/mailer_preview_scan"
 require "cybertrain/generator/extension"
 require "cybertrain/generator/forms_emitter"
 require "cybertrain/generator/rails_errors"
+require "cybertrain/generator/sql_use"
 
 module Cybertrain
   module Gen
@@ -182,6 +183,7 @@ module Cybertrain
         end
         framework_specs(root, models).each { |spec| out << "require \"#{spec}\"\n" }
         out << "require \"cybertrain/form_object\"\n" unless forms.empty?
+        out << SqlUse.readers(SqlUse.selected_names(SqlUse.sources(root)))
         # The models name it, and no file of the application defines it.
         if ModelBases.missing_application?(models)
           out << "class ApplicationRecord < Cybertrain::Model\nend\n"
@@ -241,6 +243,7 @@ module Cybertrain
         out << "cybertrain/action_mailer" if mailers.any? { |info| info.mailer_super.delete_prefix("::") == "ActionMailer::Base" }
         MailerScan.framework_files(mailers).each { |file| out << "cybertrain/#{file}" unless out.include?("cybertrain/#{file}") }
         RailsErrors.framework_specs(root).each { |spec| out << spec }
+        SqlUse.framework_specs(SqlUse.sources(root)).each { |spec| out << spec }
         Extensions.requires(root).each { |spec| out << spec }
         out
       end

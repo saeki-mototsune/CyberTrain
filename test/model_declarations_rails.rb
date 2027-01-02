@@ -79,7 +79,7 @@ end
 
 test "a scope leaves the relation it is called on as it was" do
   kept = MrPost.where("views < 100")
-  sql = kept.to_sql
+  sql = kept.bound_sql__sql
   assert_equal ["one"], titles(kept.titled("one"))
   assert_equal ["one", "two"], titles(kept.in_parts.or(kept.either))
   assert_equal ["one"], titles(kept.titled_any(["one", "ten"]))
@@ -89,7 +89,7 @@ test "a scope leaves the relation it is called on as it was" do
   all = kept.everything
   assert_equal ["one"], titles(all.where(title: "one"))
   assert_equal ["one", "two"], titles(all)
-  assert_equal sql, kept.to_sql
+  assert_equal sql, kept.bound_sql__sql
   assert_equal ["one", "two"], titles(kept)
 end
 

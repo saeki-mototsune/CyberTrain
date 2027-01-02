@@ -75,20 +75,20 @@ def film_ids(rel) = rel.to_a.map { |f| f.id }
 def sorted_ids(rel) = rel.reorder(:id).to_a.map { |f| f.id }
 
 def order_of(rel)
-  sql = rel.to_sql
+  sql = rel.bound_sql__sql
   at = sql.index(" ORDER BY ")
   at.nil? ? "" : sql[at + 10, sql.size].to_s
 end
 
 def where_of(rel)
-  sql = rel.to_sql
+  sql = rel.bound_sql__sql
   at = sql.index(" WHERE ")
   at.nil? ? "" : sql[at + 7, sql.size].to_s
 end
 
 # What a refused call must leave as it was.
 def chain_state(rel)
-  [rel.to_sql, rel.binds.map { |b| b.to_s }.join(","), rel.where_columns__where.join(","),
+  [rel.bound_sql__sql, rel.binds.map { |b| b.to_s }.join(","), rel.where_columns__where.join(","),
    rel.where_bind_counts__where.join(","), rel.create_with_attrs.keys.join(","), rel.join_table_names.join(","),
    rel.includes_names.join(",")].join(" | ")
 end
@@ -223,7 +223,7 @@ end
 test "in_order_of sorts by the place among the values, which are bound" do
   rel = Film.where(year: 2001..2003).in_order_of(:id, [4, 2, 1])
   assert_equal "SELECT * FROM `films` WHERE `year` BETWEEN ? AND ? AND `id` IN (?, ?, ?) ORDER BY " \
-               "CASE WHEN `id` = ? THEN 1 WHEN `id` = ? THEN 2 WHEN `id` = ? THEN 3 END ASC", rel.to_sql
+               "CASE WHEN `id` = ? THEN 1 WHEN `id` = ? THEN 2 WHEN `id` = ? THEN 3 END ASC", rel.bound_sql__sql
   assert_equal [2001, 2003, 4, 2, 1, 4, 2, 1], rel.binds
   assert_equal [4, 2, 1], film_ids(rel)
   assert_equal [4, 2, 1], rel.ids
@@ -296,20 +296,20 @@ end
 test "unscope takes off the parts named, and where: only the conditions on that column" do
   rel = Film.where(title: "Alpha", year: 1999).where("id < ?", 9).order(:id).limit(1).offset(0)
   rel = rel.unscope(where: :year)
-  assert_equal "SELECT * FROM `films` WHERE `title` = ? AND (id < ?) ORDER BY `id` LIMIT 1", rel.to_sql
+  assert_equal "SELECT * FROM `films` WHERE `title` = ? AND (id < ?) ORDER BY `id` LIMIT 1", rel.bound_sql__sql
   assert_equal ["Alpha", 9], rel.binds
   assert_equal 0, rel.build.year.to_i
   assert_equal "Alpha", rel.build.title
   rel = rel.unscope(:order, :limit, where: [:title, :year])
-  assert_equal "SELECT * FROM `films` WHERE (id < ?)", rel.to_sql
+  assert_equal "SELECT * FROM `films` WHERE (id < ?)", rel.bound_sql__sql
   assert_equal [9], rel.binds
-  assert_equal "SELECT * FROM `films`", rel.unscope(:where).to_sql
+  assert_equal "SELECT * FROM `films`", rel.unscope(:where).bound_sql__sql
   assert_equal [], rel.unscope(:where).binds
   assert_equal "SELECT * FROM `films`",
                Film.select(:title).joins(:studio).left_joins(:critiques).offset(2).lock.includes(:studio)
-                   .unscope(:select, :joins, :left_outer_joins, :offset, :lock, :includes).to_sql
+                   .unscope(:select, :joins, :left_outer_joins, :offset, :lock, :includes).bound_sql__sql
   left = Film.joins(:studio).joins("JOIN castings ON castings.film_id = films.id").left_joins(:critiques).unscope(:joins)
-  assert_equal "SELECT `films`.* FROM `films` LEFT OUTER JOIN `critiques` ON `critiques`.`film_id` = `films`.`id`", left.to_sql
+  assert_equal "SELECT `films`.* FROM `films` LEFT OUTER JOIN `critiques` ON `critiques`.`film_id` = `films`.`id`", left.bound_sql__sql
   assert_equal 4, left.joins(:studio).unscope(:left_joins).unscope(:joins).count
   both = Film.joins(:critiques).where(critiques: { stars: 5 }, id: 1)
   assert_equal [1], both.dup.unscope(where: :stars).binds
@@ -329,9 +329,9 @@ test "unscope refuses other names before it changes anything" do
 end
 
 test "unscoped is the whole table" do
-  assert_equal "SELECT * FROM `films`", Film.unscoped.to_sql
+  assert_equal "SELECT * FROM `films`", Film.unscoped.bound_sql__sql
   scoped = Film.where(id: 1).order(:id).limit(1)
-  assert_equal "SELECT * FROM `films`", scoped.unscoped.to_sql
+  assert_equal "SELECT * FROM `films`", scoped.unscoped.bound_sql__sql
   assert_equal [1], film_ids(scoped)
   assert_raises("ArgumentError") { Film.unscoped { 1 } }
 end
@@ -372,7 +372,7 @@ test "excluding and without leave out records, ids, lists and relations" do
 end
 
 test "select adds to the list, as Rails" do
-  assert_equal "SELECT `id`, `title`, `year` FROM `films`", Film.select(:title).select(:year, :title).to_sql
+  assert_equal "SELECT `id`, `title`, `year` FROM `films`", Film.select(:title).select(:year, :title).bound_sql__sql
   film = Film.select(:title).select(:year).first
   assert_equal 2001, film.year
   assert_raises(Cybertrain::MissingAttributeError) { film.studio_id }
@@ -412,9 +412,9 @@ test "merge of the same model: order adds, reorder replaces, limit wins, the res
   keyset = Film.order(:id)
   keyset.keyset_page(per: 2)
   assert_equal [1, 2], film_ids(Film.offset(1).merge(keyset))
-  assert_equal "SELECT `id`, `title`, `year` FROM `films`", Film.select(:title).merge(Film.select(:year)).to_sql
+  assert_equal "SELECT `id`, `title`, `year` FROM `films`", Film.select(:title).merge(Film.select(:year)).bound_sql__sql
   assert_equal [], film_ids(Film.all.merge(Film.none))
-  assert_equal "SELECT DISTINCT * FROM `films`", Film.all.merge(Film.distinct).to_sql
+  assert_equal "SELECT DISTINCT * FROM `films`", Film.all.merge(Film.distinct).bound_sql__sql
   assert_equal({ "2001" => 2 }, Film.where.not(year: nil).merge(Film.having_sql("COUNT(*) > ?", [1])).count_by(:year))
   joined = Film.joins(:critiques).merge(Film.joins(:critiques, :studio).where(studio: { name: "Acme" }).distinct)
   assert_equal [1, 2], sorted_ids(joined)
@@ -442,7 +442,7 @@ end
 
 test "merge of a Hash takes the parts of a query, not columns" do
   rel = Film.where(year: 2002).merge(where: { year: 2001 }, order: { id: :desc }, limit: 1)
-  assert_equal "SELECT * FROM `films` WHERE `year` = ? ORDER BY `id` DESC LIMIT 1", rel.to_sql
+  assert_equal "SELECT * FROM `films` WHERE `year` = ? ORDER BY `id` DESC LIMIT 1", rel.bound_sql__sql
   assert_equal [2001], rel.binds
   assert_equal [4], film_ids(rel)
   assert_equal [2, 3], film_ids(Film.offset(3).merge({ "order" => :id, "limit" => 2, "offset" => 1 }))
@@ -453,7 +453,7 @@ test "merge of a Hash takes the parts of a query, not columns" do
   assert_equal "SELECT DISTINCT `films`.`title` FROM `films`", joined.to_sql[0, 44]
   assert_equal ["Alpha", "Beta"], joined.map { |film| film.title }.sort
   assert_equal [1, 2, 3, 4], sorted_ids(Film.merge(left_outer_joins: :studio))
-  assert_equal "SELECT * FROM `films`", Film.order(:id).merge(unscope: :order).to_sql
+  assert_equal "SELECT * FROM `films`", Film.order(:id).merge(unscope: :order).bound_sql__sql
   films = Film.merge(includes: [:critiques, :studio], eager_load: :castings).order(:id).to_a
   assert_equal [1, 2, 3, 4], films.map { |f| f.id }
   assert films[0].critiques.records_preloaded?
@@ -474,7 +474,7 @@ test "merge of another model brings its conditions, joins and order under its ta
   rel = Film.joins(:critiques).where(title: ["Alpha", "Beta"]).merge(good).where(year: 2001..2002)
   assert_equal "SELECT `films`.* FROM `films` INNER JOIN `critiques` ON `critiques`.`film_id` = `films`.`id` " \
                "WHERE `films`.`title` IN (?, ?) AND `critiques`.`stars` BETWEEN ? AND ? AND (critiques.id > ?) " \
-               "AND `films`.`year` BETWEEN ? AND ? ORDER BY `critiques`.`stars` DESC", rel.to_sql
+               "AND `films`.`year` BETWEEN ? AND ? ORDER BY `critiques`.`stars` DESC", rel.bound_sql__sql
   assert_equal ["Alpha", "Beta", 4, 5, 0, 2001, 2002], rel.binds
   assert_equal [1, 2], film_ids(rel)
   # A column named alike in both tables keeps its own condition.
@@ -525,7 +525,7 @@ end
 test "eager_load preloads and joins, and still reads each record once" do
   rel = Film.eager_load(:critiques).where(critiques: { stars: 2..5 })
   assert_equal "SELECT DISTINCT `films`.* FROM `films` LEFT OUTER JOIN `critiques` ON " \
-               "`critiques`.`film_id` = `films`.`id` WHERE `critiques`.`stars` BETWEEN ? AND ?", rel.to_sql
+               "`critiques`.`film_id` = `films`.`id` WHERE `critiques`.`stars` BETWEEN ? AND ?", rel.bound_sql__sql
   films = rel.dup.order(:id).to_a
   assert_equal [1, 2], films.map { |f| f.id }
   assert films[0].critiques.records_preloaded?
@@ -551,7 +551,7 @@ test "eager_load preloads and joins, and still reads each record once" do
   assert_equal 3, Film.left_joins(:critiques).count_by(:year)["2001"]
   # Joins that find one row repeat nothing.
   one = Film.eager_load(:studio).order(studio: { name: :desc }).limit(2)
-  refute one.to_sql.include?("DISTINCT")
+  refute one.bound_sql__sql.include?("DISTINCT")
   assert_equal [4, 1], film_ids(one.order(:id))
   assert_equal 4, Film.eager_load(:studio).count
   # Ones that find several: the record is at its first row, in a window too.
@@ -578,14 +578,14 @@ test "eager_load preloads and joins, and still reads each record once" do
   assert_equal [3, 4], film_ids(rest)
   # By a joined table's column: each record at its first row.
   starred = Film.eager_load(:critiques).where(critiques: { stars: 1.. }).order(critiques: { stars: :desc })
-  refute starred.to_sql.include?("DISTINCT")
+  refute starred.bound_sql__sql.include?("DISTINCT")
   assert_equal [1, 2], film_ids(starred)
   assert_equal 1, starred.first&.id
   assert_equal 2, starred.count
   back = Film.includes(:castings).left_joins(:studio).eager_load(:critiques, :castings).unscope(:eager_load)
-  assert_equal "SELECT `films`.* FROM `films` LEFT OUTER JOIN `studios` ON `studios`.`id` = `films`.`studio_id`", back.to_sql
+  assert_equal "SELECT `films`.* FROM `films` LEFT OUTER JOIN `studios` ON `studios`.`id` = `films`.`studio_id`", back.bound_sql__sql
   assert_equal ["castings"], back.includes_names.map { |name| name.to_s }
-  assert_equal "SELECT * FROM `films`", Film.eager_load(critiques: :critic).merge(Film.unscope(:eager_load)).to_sql
+  assert_equal "SELECT * FROM `films`", Film.eager_load(critiques: :critic).merge(Film.unscope(:eager_load)).bound_sql__sql
   assert_equal 4, Film.eager_load(critiques: :critic).unscope(:left_outer_joins).where(critiques: { stars: nil }).or(
     Film.eager_load(critiques: :critic).unscope(:left_outer_joins).where(critiques: { stars: 1.. })).count
   before = chain_state(page)
@@ -595,7 +595,7 @@ test "eager_load preloads and joins, and still reads each record once" do
 end
 
 test "references is a hint that changes nothing" do
-  assert_equal "SELECT * FROM `films`", Film.includes(:critiques).references(:critiques).to_sql
+  assert_equal "SELECT * FROM `films`", Film.includes(:critiques).references(:critiques).bound_sql__sql
   assert_raises("ArgumentError") { Film.references }
 end
 

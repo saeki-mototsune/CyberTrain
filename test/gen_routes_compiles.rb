@@ -234,7 +234,7 @@ test "the generated Gen::Components builds and renders the fixture's component" 
 end
 
 test "the generated Gen::Console tables" do
-  assert_equal "SELECT * FROM `posts`", Gen::Console.scope("Post").to_sql
+  assert_equal "SELECT * FROM `posts`", Gen::Console.scope("Post").bound_sql__sql
   assert_equal ["Comment", "Post"], Gen::Console::MODEL_NAMES
   msg = ""
   begin

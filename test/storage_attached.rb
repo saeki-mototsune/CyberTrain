@@ -245,7 +245,7 @@ end
 
 # What a with_attached_* could change of the relation it is called on.
 def loads_of(rel)
-  [rel.includes_names.map { |name| name.to_s }.join(","), rel.counts_once__calc?(true).to_s, rel.records_preloaded?.to_s, rel.to_sql].join(" | ")
+  [rel.includes_names.map { |name| name.to_s }.join(","), rel.counts_once__calc?(true).to_s, rel.records_preloaded?.to_s, rel.bound_sql__sql].join(" | ")
 end
 
 test "with_attached_* leaves the relation it is called on as it was" do

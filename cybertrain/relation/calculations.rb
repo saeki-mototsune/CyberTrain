@@ -307,7 +307,10 @@ module Cybertrain
     # Arel.sql. Any other text raises: names may come from a request.
     def column__calc(method, given)
       case given
-      when SqlLiteral then sql_column__calc(method, given.text__literal)
+      when SqlLiteral
+        return sql_column__calc(method, given.text__literal) if given.column__literal == ""
+
+        named_column__calc(method, "#{given.table__literal}.#{given.column__literal}")
       when Symbol, String
         name = Key.string_of(given)
         name.include?("(") ? function_column__calc(method, name) : named_column__calc(method, name)

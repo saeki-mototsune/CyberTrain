@@ -221,7 +221,9 @@ module Cybertrain
         outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules, recalls)]
         outputs << ["gen/components.rb", ComponentsEmitter.emit(ComponentScan.scan_dir("#{root}/app/components"))]
         jobs = JobScan.scan_dir("#{root}/app/jobs")
-        outputs << ["gen/jobs.rb", JobsEmitter.emit(jobs, job_records(infos), exact_decimals?)]
+        records = job_records(infos)
+        scoped = records.select { |name| ModelValidation.default_scope?(name, infos) }
+        outputs << ["gen/jobs.rb", JobsEmitter.emit(jobs, records, exact_decimals?, scoped)]
         # gen/recurring.rb while there is a config/recurring.yml (D291).
         recurring_rb = "#{root}/#{RecurringEmitter::PATH}"
         if RecurringEmitter.recurring_file?(root)
@@ -235,10 +237,9 @@ module Cybertrain
         mailers = MailerScan.scan_dir("#{root}/app/mailers")
         mailers_rb = "#{root}/#{MailersEmitter::PATH}"
         if !mailers.empty?
-          records = job_records(infos)
           arguments = ""
           if !records.empty? && jobs.all? { |info| JobScan.base_only?(info, jobs) }
-            arguments = JobsEmitter.arguments_source(records, exact_decimals?)
+            arguments = JobsEmitter.arguments_source(records, exact_decimals?, scoped)
           end
           outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers, MailerPreviewScan.scan_root(root), arguments)]
         elsif File.exist?(mailers_rb) && File.read(mailers_rb).start_with?(MailersEmitter::HEADER)
@@ -364,6 +365,7 @@ module Cybertrain
           ModelValidation.check_validator_classes(declared,
                                                   FormsEmitter.class_names(root))
           validated = ModelValidation.validate_all(schema, infos, SchemaPlaces.in_app(root))
+          SqlUse.mark(validated, SqlUse.sources(root))
           stale += add_extension_outputs(root, controllers, controller_concerns, validated, outputs, check)
           if File.directory?("#{root}/test")
             # No rows while the fixtures are refused (gen/tests.rb aborts).

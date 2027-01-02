@@ -439,8 +439,8 @@ test "where with an Integer Range and open ranges" do
   assert_equal 1, Event.where(views: 1...5).count
   assert_equal 1, Event.where(views: ...5).count
   assert_equal ["five", "ten"], names_of(Event.where(views: 5..).order("id").to_a)
-  assert_equal "SELECT * FROM `events` WHERE `views` BETWEEN ? AND ?", Event.where(views: 1..5).to_sql
-  assert_equal "SELECT * FROM `events` WHERE `views` >= ? AND `views` < ?", Event.where(views: 1...5).to_sql
+  assert_equal "SELECT * FROM `events` WHERE `views` BETWEEN ? AND ?", Event.where(views: 1..5).bound_sql__sql
+  assert_equal "SELECT * FROM `events` WHERE `views` >= ? AND `views` < ?", Event.where(views: 1...5).bound_sql__sql
 end
 
 test "where with a SQL string and binds, and where_sql still works" do
@@ -449,7 +449,7 @@ test "where with a SQL string and binds, and where_sql still works" do
   assert_equal 1, Event.where("views > ? AND kind = ?", 4, "a").count
   assert_equal 3, Event.where("views > 0").count
   assert_equal 2, Event.all.where_sql("views > ?", [4]).count
-  assert_equal "SELECT * FROM `events` WHERE (views > ?)", Event.where("views > ?", 4).to_sql
+  assert_equal "SELECT * FROM `events` WHERE (views > ?)", Event.where("views > ?", 4).bound_sql__sql
   # A String condition is parenthesized, so its OR cannot take the terms
   # ANDed after it: (kind = b OR views = 1) AND views = 1 is one row; the
   # bare text would be kind = b OR (views = 1 AND views = 1), two rows.
@@ -463,12 +463,12 @@ test "where with a SQL string and binds, and where_sql still works" do
   assert_equal "where takes a Hash or a SQL String", message
   # An Array is a list: one ? a value.
   assert_equal 2, Event.where("id IN (?)", [1, 2]).count
-  assert_equal "SELECT * FROM `events` WHERE (id IN (?, ?))", Event.all.where_sql("id IN (?)", [[1, 2]]).to_sql
+  assert_equal "SELECT * FROM `events` WHERE (id IN (?, ?))", Event.all.where_sql("id IN (?)", [[1, 2]]).bound_sql__sql
   # exception: a backslash escapes a quote in MySQL's strings, so the ? in
   # 'it\\'s ?' is text.
   assert_equal 1, Event.where("name <> 'it\\'s ?' AND views = ?", 1).count
   assert_equal "SELECT * FROM `events` WHERE (name <> 'it\\'s ?' AND id IN (?, ?))",
-               Event.where("name <> 'it\\'s ?' AND id IN (:ids)", { ids: [1, 2] }).to_sql
+               Event.where("name <> 'it\\'s ?' AND id IN (:ids)", { ids: [1, 2] }).bound_sql__sql
   # exception: # starts a comment, and -- only before a space: views - (-1).
   assert_equal 1, Event.where("views = ? # why?\n", 1).count
   assert_equal 1, Event.where("views = ? -- why?\n", 1).count
@@ -485,7 +485,7 @@ test "where.not negates equality, nil, arrays and ranges" do
   assert_equal ["ten"], names_of(Event.where.not(kind: "a").to_a)
   Event.create({ name: "kindless", views: 7, kind: nil })
   assert_equal 3, Event.where.not(kind: nil).count
-  assert_equal "SELECT * FROM `events` WHERE NOT (`kind` IS NULL)", Event.where.not(kind: nil).to_sql
+  assert_equal "SELECT * FROM `events` WHERE NOT (`kind` IS NULL)", Event.where.not(kind: nil).bound_sql__sql
   assert_equal ["ten", "kindless"], names_of(Event.where.not(views: [1, 5]).order("id").to_a)
   assert_equal ["ten", "kindless"], names_of(Event.where.not(views: 1..5).order("id").to_a)
   # Two keys: NOT (a AND b), as Rails 6.1+.
@@ -494,7 +494,7 @@ test "where.not negates equality, nil, arrays and ranges" do
   # 1 = 0.
   assert_equal 4, Event.where.not(id: []).count
   assert_equal 0, Event.where(id: []).count
-  assert_equal "SELECT * FROM `events` WHERE NOT (1 = 0)", Event.where.not(id: []).to_sql
+  assert_equal "SELECT * FROM `events` WHERE NOT (1 = 0)", Event.where.not(id: []).bound_sql__sql
   # Chained after a where, the negation is ANDed on.
   assert_equal ["five"], names_of(Event.where(kind: "a").not(views: 1).to_a)
 end
@@ -511,7 +511,7 @@ test "where_between on a datetime column, inclusive, exclusive and open-ended" d
   assert_equal 2, Event.where_between(:views, 2, 10).count
   assert_equal 1, Event.where_between(:views, 1.5, 9.5).count
   assert_equal 2, Event.where_between(:name, "f", "p").count
-  assert_equal "SELECT * FROM `events` WHERE `at` >= ? AND `at` <= ?", Event.where_between(:at, T1, T2).to_sql
+  assert_equal "SELECT * FROM `events` WHERE `at` >= ? AND `at` <= ?", Event.where_between(:at, T1, T2).bound_sql__sql
   rel = Event.where_between(:at, T1, T2)
   assert_equal ["2026-10-02 12:00:00.250000", "2026-10-03 08:00:00.123456"], rel.binds
   message = assert_raises("ArgumentError") { Event.where_between(:at, nil, nil) }
@@ -524,7 +524,7 @@ test "or joins two relations and refuses a different order" do
   assert_equal 3, Event.where(kind: "a").or(Event.where(views: 10)).count
   assert_equal 2, Event.where(kind: "a").or(Event.where(views: 10)).where(views: 5..).count
   rel = Event.where(kind: "a").or(Event.where(views: 10))
-  assert_equal "SELECT * FROM `events` WHERE ((`kind` = ?) OR (`views` = ?))", rel.to_sql
+  assert_equal "SELECT * FROM `events` WHERE ((`kind` = ?) OR (`views` = ?))", rel.bound_sql__sql
   assert_equal 2, rel.binds.size
   # A side with no conditions makes the result unconditioned.
   assert_equal 3, Event.where(kind: "b").or(Event.all).count
@@ -541,7 +541,7 @@ test "order with a Hash, distinct pluck and count" do
   assert_equal [10, 5, 1], Event.order(views: :desc).pluck_int(:views)
   assert_equal [1, 5, 10], Event.order(views: :asc).pluck_int(:views)
   assert_equal ["five", "one", "ten"], Event.order(kind: :asc, name: "asc").pluck_str(:name)
-  assert_equal "SELECT * FROM `events` ORDER BY `kind` DESC, `views` ASC", Event.order(kind: :desc, views: :asc).to_sql
+  assert_equal "SELECT * FROM `events` ORDER BY `kind` DESC, `views` ASC", Event.order(kind: :desc, views: :asc).bound_sql__sql
   assert_raises("ArgumentError") { Event.order(views: :sideways) }
   assert_raises("ArgumentError") { Event.order("views; DROP": :asc) }
   assert_equal "ten", Event.order(views: :asc).last.name
@@ -550,7 +550,7 @@ test "order with a Hash, distinct pluck and count" do
   assert_equal "one", Event.order(:views).first.name
   assert_equal 2, Event.distinct.order("kind").pluck_str(:kind).size
   assert_equal ["a", "b"], Event.distinct.order("kind").pluck_str(:kind)
-  assert_equal "SELECT DISTINCT * FROM `events`", Event.distinct.to_sql
+  assert_equal "SELECT DISTINCT * FROM `events`", Event.distinct.bound_sql__sql
   # distinct dedupes what the column readers return (pluck_*, ids). A
   # SELECT * row carries its id, so count of a distinct relation (run over
   # the DISTINCT subquery) is the plain count.

@@ -137,6 +137,19 @@ module Cybertrain
     # @api public
     def self.scope(name, body) = nil
 
+    # The scope every query of the model starts with: `all` and the finders,
+    # the associations that lead to the model, and the values a new record
+    # has before its own. `unscoped` leaves it out, and so do `reload`, the
+    # validation of uniqueness and the counters. As a scope it is read by the
+    # generator; a model has one, and a single table inheritance subclass
+    # its table's model's.
+    # @example
+    #   default_scope { where(deleted_at: nil) }
+    # @param body [Proc] a lambda, where the line has no block
+    # @return [nil]
+    # @api public
+    def self.default_scope(body = nil, &block) = nil
+
     # Cleans the values of attributes: the lambda gets each value written
     # (typed as the attribute's) and answers what is kept, and `where` and
     # `find_by` clean theirs the same way. nil is not given to it unless
@@ -1447,6 +1460,7 @@ module Cybertrain
       # The columns a `select(...)` left out of this record's row (SQL
       # names), shared by every record of one load; empty for a whole row.
       @missing_columns = Model::NO_COLUMNS
+      @selected__sql = nil
       # What this record did in the open transaction ("" none, "create",
       # "update" or "destroy"), for after_commit (D139), and whether it was
       # a new record when the transaction first wrote it.
@@ -1491,6 +1505,44 @@ module Cybertrain
     def missing_columns!(columns)
       @missing_columns = columns
       nil
+    end
+
+    # Takes what a row of an application's own SELECT says of a record: which
+    # of the model's `columns` it has not, and its cells that are no column
+    # (`COUNT(*) AS total`).
+    # @api private
+    def selected_row__sql(row, columns)
+      missing = Array.new(0) { "" }
+      columns.each { |column| missing << column unless row.key?(column) }
+      @missing_columns = missing unless missing.empty?
+      more = Cast.empty_hash
+      row.each { |name, cell| more[name] = cell unless columns.include?(name) }
+      @selected__sql = more unless more.empty?
+      nil
+    end
+
+    # The cell `name` of such a SELECT; of a record that has none
+    # MissingAttributeError.
+    # @api private
+    def selected_cell__sql(name)
+      more = @selected__sql
+      return more[name] if !more.nil? && more.key?(name)
+
+      raise MissingAttributeError, "missing attribute '#{name}' for #{model_name}"
+    end
+
+    # Whether such a SELECT names it.
+    # @api private
+    def selected_name__sql?(name)
+      more = @selected__sql
+      !more.nil? && more.key?(name)
+    end
+
+    # What read_attribute answers for a name the model has not.
+    # @api private
+    def selected_value__sql(name)
+      more = @selected__sql
+      more.nil? ? nil : more[Key.string_of(name)]
     end
 
     # Whether the column `name` (its SQL name) was left out of this
@@ -1726,6 +1778,7 @@ module Cybertrain
       @validation_context = nil
       @kept_values__rule = nil
       @missing_columns = Model::NO_COLUMNS
+      @selected__sql = nil
       @unreadable_names__cast = Model::NO_COLUMNS
       @action__transaction = ""
       @entered_new__transaction = false
@@ -2648,6 +2701,7 @@ module Cybertrain
       load_row(found[0])
       reset_attributes__attribute
       @missing_columns = Model::NO_COLUMNS
+      @selected__sql = nil
       reset_association_caches
       forget_targets__assoc
       loaded__callbacks
@@ -2675,7 +2729,8 @@ module Cybertrain
     def hash = no_key__id? ? object_id.hash : [model_name, id].hash
 
     # Every column, keyed by its SQL name, `"id"` first, with typed values;
-    # a column `select(...)` left out of the record is not in it.
+    # a column `select(...)` left out of the record is not in it. After the
+    # columns, what the application's own SELECT named with `AS`.
     # @example
     #   article.attributes
     #   # => {"id" => 1, "title" => "Hello", "body" => "...", "created_at" => 2026-10-05 09:00:00 UTC, ...}
@@ -2683,12 +2738,14 @@ module Cybertrain
     # @api public
     def attributes
       key = key_name__id
-      attrs = { key => attribute_missing?("id") ? nil : read_attribute(:id) }
+      attrs = { key => attribute_missing?(key) ? nil : read_attribute(:id) }
       self.class.column_names.each do |column|
         next if column == key || attribute_missing?(column)
 
         attrs[column] = read_attribute(column.to_sym)
       end
+      more = @selected__sql
+      more.each { |name, cell| attrs[name] = cell } unless more.nil?
       attrs
     end
 

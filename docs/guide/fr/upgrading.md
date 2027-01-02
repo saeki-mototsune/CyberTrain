@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 4d260943cec8a80a83ca81f0bb3dfd8dd0797d4f4b2d16f82876f8b51bc8fefd
+source_sha256: baa45c290648ac03ebb3b8419735668aa9a7d1626fcc5b85f48b340336d5fe9c
 ---
 # Mise à jour
 
@@ -688,6 +688,21 @@ Noms et tables&nbsp;:
   n’avait pas de modèle.** `cybertrain db schema` et la migration suivante
   écrivent sa clé, et gen crée alors son modèle. Les références à une table dont
   l’`id` n’est pas un entier demandent `type: :uuid` ou `type: :string`.
+
+SQL&nbsp;:
+
+<!-- list: points -->
+- `default_scope`, `arel_table`, `find_by_sql`, `connection` et
+  `association(:name)` fonctionnent comme dans Rails ([Votre propre
+  SQL](models.md#sql-of-your-own)).
+- **`count_by_sql` exécute une instruction entière et renvoie son nombre**, comme
+  dans Rails. Elle prenait une expression de regroupement, qui est maintenant une
+  erreur de la base de données&nbsp;: écrivez
+  `Article.count_by_sql("LENGTH(title)")` sous la forme
+  `Article.group(Arel.sql("LENGTH(title)")).count`, dont les clés sont les valeurs
+  de la base et non plus du texte.
+- **`to_sql` écrit les valeurs dans le texte**, qui avait un `?` pour chacune. Le
+  code qui le donnait à `execute` avec ses propres valeurs liées le passe seul.
 
 ### Depuis 0.6.1&nbsp;: les arguments des jobs
 

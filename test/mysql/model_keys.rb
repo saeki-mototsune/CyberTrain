@@ -10,6 +10,8 @@ require "cybertrain/job"
 require "cybertrain/token"
 require "cybertrain/template/form_builder"
 
+# cybertrain-test: standalone -- its tests are in a file it requires, which a bundle would load for every test (D143)
+
 # test/model_keys.rb on MySQL, against the server CYBERTRAIN_TEST_MYSQL_URL
 # names (script/test-mysql runs this program): the same tests
 # (test/support/model_keys.rb), with the same snapshot, on the tables

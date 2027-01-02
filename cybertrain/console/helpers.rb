@@ -192,7 +192,7 @@ module Cybertrain
       def record_matching(rel, conditions)
         # The derived table carries the adapter's alias ("" on SQLite; MySQL
         # refuses a derived table without one, error 1248).
-        sql = +"SELECT " << Cybertrain::DB::Dialect.quote_ident("id") << " FROM (" << rel.to_sql << ")"
+        sql = +"SELECT " << Cybertrain::DB::Dialect.quote_ident("id") << " FROM (" << rel.bound_sql__sql << ")"
         sql << Cybertrain::DB::Dialect.relation_subquery_alias
         binds = Cast.empty_array
         rel.binds.each { |b| binds << b }

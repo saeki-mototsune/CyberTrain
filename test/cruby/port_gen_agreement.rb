@@ -118,7 +118,10 @@ module Agreement
     has_one_attached :a, service: :s3 #> models.attachment_option
     has_rich_text :a, encrypted: true #> models.attachment_option
     encrypts :a, deterministic: true #> models.encrypts
-    default_scope { order(:id) } #> models.default_scope
+    default_scope { order(:id) }
+    default_scope { limit(3) } #> models.default_scope
+    default_scope Newest #> models.default_scope
+    default_scope { order(:id) }\n  default_scope { where(a: 1) } #> models.default_scope
     connects_to database: { writing: :a } #> database.second_database
     KEYS.each { |key| after_save :"#{key}_saved" } #> models.declaration_form
     LABELS = %w[b c].freeze\n  enum :a, LABELS.index_by(&:itself)

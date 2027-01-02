@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
+source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
 ---
 # Modèles et base de données
 
@@ -70,7 +70,6 @@ gen lit les déclarations comme du texte
 celle qu’il ne peut pas lire, avec le fichier, la ligne et ce qu’il faut écrire.
 Sont toujours refusés&nbsp;:
 
-- `default_scope`&nbsp;: écrivez un scope et appelez-le là où il est voulu&nbsp;;
 - `connects_to`, `establish_connection` et `connected_to`&nbsp;: une application a une
   seule base de données&nbsp;;
 - `attr_accessor`, `delegate` et `define_method` dans le `class_methods` d’un
@@ -1127,6 +1126,31 @@ gen refuse, avec le fichier, la ligne et la raison&nbsp;:
   scope par méthode&nbsp;;
 - `_1` comme paramètre&nbsp;: nommez-le, ou utilisez `it`.
 
+### Une condition dans chaque requête&nbsp;: `default_scope`
+
+```ruby
+class Post < ApplicationRecord
+  default_scope { where(draft: false).order(:title) }
+end
+
+Post.count                # drafts are left out
+Post.unscoped.count       # every row
+Post.new.draft            # => false
+```
+
+Chaque requête du modèle commence par lui, de même que les associations vers le
+modèle, `includes`, `joins` et une sous-classe sur la même table. `unscoped`
+l’enlève, et `unscope(:order)` ou `rewhere(draft: true)` en enlève une partie.
+`update` et `destroy` d’un enregistrement, `reload` et la règle `uniqueness`
+regardent toutes les lignes, comme dans Rails. Un nouvel enregistrement prend les
+valeurs de ses égalités.
+
+- Un modèle a un seul `default_scope`&nbsp;: écrivez-y toutes les conditions. Une
+  sous-classe sur la table de son parent ne peut pas avoir le sien.
+- Il ne prend ni arguments ni `all_queries:`, et ne peut pas utiliser `group` ou
+  `limit`.
+- `Post.unscoped.new` prend aussi ses valeurs&nbsp;; dans Rails, non.
+
 ## Requêtes au-delà de `where`
 
 Au-delà des conditions ci-dessus, les compteurs, les statistiques et les
@@ -1253,7 +1277,6 @@ qui nomment le type&nbsp;:
 ```ruby
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (existent aussi : pluck_str, pluck_float)
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # regroupement par heure (le strftime de SQLite ; sur MySQL, DATE_FORMAT(created_at, '%Y-%m-%dT%H'))
 Stat.where(project_id: 1).sum_int(:calls)                 # existe aussi : sum_float
 ```
 
@@ -1263,7 +1286,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # existe aussi : sum_f
 | `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal`, et `maximum_` avec les mêmes terminaisons |
 | `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
-| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).count` | `count_by(:kind)` |
 | `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by`, et `_by` pour les minimums et les maximums |
 | `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`&nbsp;; `having_sql(text, [2.0])` est l’ancien nom |
 
@@ -1280,6 +1303,79 @@ Stat.where(project_id: 1).sum_int(:calls)                 # existe aussi : sum_f
   plus une limite, la fenêtre est formée des n premières valeurs distinctes.
 - Un agrégat sur une expression *et* un groupe s’écrit
   `group(:kind).sum(Arel.sql("price * quantity"))`, ou avec `DB.with`.
+
+## Votre propre SQL
+
+### Expressions&nbsp;: `arel_table`
+
+```ruby
+posts = Post.arel_table
+
+Post.where(posts[:score].gt(3).or(posts[:title].matches("%ruby%")))
+Post.order(posts[:score].desc.nulls_last, posts[:title].lower.asc)
+Post.joins(:author).where(Author.arel_table[:name].eq("Ann"))
+Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # une sous-requête
+```
+
+Une colonne de `arel_table` a `eq`, `not_eq`, `gt`, `gteq`, `lt`, `lteq`, `in`,
+`not_in`, `between`, `matches` et `does_not_match`&nbsp;; `and`, `or` et
+`not`&nbsp;; `asc`, `desc`, `nulls_first` et `nulls_last`&nbsp;; `lower`, `count`,
+`sum`, `average`, `minimum` et `maximum`&nbsp;; `+`, `-`, `*` et `/`&nbsp;; et
+`as`. Ce qu’elles renvoient et `Arel.sql(...)` les ont aussi. Les valeurs sont
+liées, jamais écrites dans le SQL. `where`, `order`, `select`, `pluck` et `group`
+les acceptent.
+
+Les classes internes d’Arel n’existent pas ici&nbsp;: au lieu de `Arel::Nodes`,
+`Arel::Table.new`, `project` ou d’une jointure construite à la main, écrivez
+`Arel.sql(...)` ou une clause JOIN dans `joins`.
+
+### Valeurs et enregistrements d’un SELECT
+
+```ruby
+posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
+author = Author.select(:id, :name, posts.as("total")).first!
+author.total                                        # => 2, le nombre d’articles
+
+Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
+Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
+```
+
+- Un enregistrement répond à un nom qui n’est pas une colonne quand le SQL le
+  nomme là où gen peut le lire&nbsp;: `AS points` ou `.as("total")`, dans un
+  fichier de `app/` ou `lib/`. Pour un autre nom, demandez
+  `read_attribute(:points)`. Un enregistrement dont la requête ne l’a pas
+  sélectionné lève `MissingAttributeError`.
+- La valeur est celle que donne la base de données&nbsp;: une heure y est du texte.
+- Comme dans Rails, cette valeur figure dans `attributes`, et donc dans `as_json` et
+  `render json:`, sous le nom que le SELECT lui donne. `only:` et `except:` acceptent
+  aussi ce nom&nbsp;: `author.as_json(except: [:total])`.
+- `select` prend des colonnes, et tout autre SQL seulement marqué avec `Arel.sql`.
+- Après `group`, `select` lève une erreur&nbsp;: utilisez `find_by_sql`.
+
+### Instructions&nbsp;: `connection`
+
+```ruby
+connection = ActiveRecord::Base.connection
+connection.select_value("SELECT MAX(score) FROM posts")
+connection.select_rows("SELECT title, score FROM posts")      # [["Hi", 3], ...]
+connection.select_all(Post.where(score: 3)).to_a              # [{"id" => 1, ...}, ...]
+connection.exec_update("UPDATE posts SET score = score + 1")  # => 4
+connection.execute("DELETE FROM posts WHERE title = #{connection.quote(title)}")
+```
+
+Elle a `execute`, `exec_query`, les méthodes en `select_`, `insert`, `update`,
+`delete`, `exec_update`, `exec_delete`, `quote` et ses semblables, `transaction`,
+`table_exists?` et `column_exists?`. `lease_connection` et `with_connection`
+donnent le même objet.
+
+- C’est la connexion qu’utilise la requête ou la transaction en cours. Il n’y a ni
+  pool à interroger ni `connected_to`.
+- `execute` renvoie les lignes dans un Array de Hash, sur MySQL aussi.
+- `to_sql` écrit les valeurs dans le texte, qui s’exécute donc tel quel.
+
+Les données de la requête HTTP n’entrent jamais dans le texte SQL&nbsp;: liez-les,
+comme dans `["... > ?", value]`, ou passez-les par `quote`.
 
 ## Jointures (joins)
 

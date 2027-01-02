@@ -334,9 +334,9 @@ test "eager_load joins a table for one association, and a condition by another r
     assert_equal words, assert_raises("ArgumentError") { query.call }
   end
   rel = Comment.where(sponsor: { name: "sue of eager" })
-  before = rel.to_sql
+  before = rel.bound_sql__sql
   assert_raises("ArgumentError") { rel.eager_load(:author) }
-  assert_equal before, rel.to_sql
+  assert_equal before, rel.bound_sql__sql
   assert_equal 1, rel.eager_load(:sponsor).count
   # A comment's parent is a comment: preloaded, never joined.
   assert_equal 1, Comment.eager_load(:parent).where(body: "eager").to_a.size
@@ -393,9 +393,9 @@ test "an association is held to its table only while a condition or the order go
 
   # A merge that is refused changes nothing.
   rel = Comment.where(sponsor: sponsor).order(:id)
-  before = rel.to_sql
+  before = rel.bound_sql__sql
   assert_raises("ArgumentError") { rel.merge(Comment.unscope(:order).where(body: "x").joins(:author)) }
-  assert_equal [before, ["sue of held"]], [rel.to_sql, rel.binds]
+  assert_equal [before, ["sue of held"]], [rel.bound_sql__sql, rel.binds]
 end
 
 Cybertrain::Test.run!

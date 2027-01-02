@@ -96,7 +96,7 @@ test "where(association: record) compares the key" do
   seed_events
   hall = Venue.find(1)
   rel = Event.where(venue: hall)
-  assert_equal "SELECT * FROM `events` WHERE `venue_id` = ?", rel.to_sql
+  assert_equal "SELECT * FROM `events` WHERE `venue_id` = ?", rel.bound_sql__sql
   assert_equal [1], rel.binds
   assert_equal ["one", "two"], names(rel)
   assert_equal ["three", "lost"], names(Event.where.not(venue: hall))
@@ -162,9 +162,9 @@ end
 test "a condition that raises leaves the relation as it was" do
   seed_events
   rel = Event.where(state: "draft")
-  before = [rel.to_sql, rel.binds.dup, rel.where_columns__where.dup, rel.where_bind_counts__where.dup]
+  before = [rel.bound_sql__sql, rel.binds.dup, rel.where_columns__where.dup, rel.where_bind_counts__where.dup]
   same = -> {
-    assert_equal before, [rel.to_sql, rel.binds.dup, rel.where_columns__where.dup, rel.where_bind_counts__where.dup]
+    assert_equal before, [rel.bound_sql__sql, rel.binds.dup, rel.where_columns__where.dup, rel.where_bind_counts__where.dup]
     assert_equal ["one", "three", "lost"], names(rel.dup)
     assert_equal "draft", Cybertrain::Cast.str(rel.create_with_attrs["state"])
     assert_equal 1, rel.create_with_attrs.size
@@ -213,14 +213,14 @@ test "a polymorphic association compares the type and the key" do
   post = Post.find(1)
   photo = Photo.find(1)
   rel = Comment.where(commentable: post)
-  assert_equal "SELECT * FROM `comments` WHERE `commentable_type` = ? AND `commentable_id` = ?", rel.to_sql
+  assert_equal "SELECT * FROM `comments` WHERE `commentable_type` = ? AND `commentable_id` = ?", rel.bound_sql__sql
   assert_equal ["Post", 1], rel.binds
   assert_equal ["on p1"], bodies(rel)
   assert_equal ["on u1", "on p2"], bodies(Comment.where.not(commentable: post))
   assert_equal ["on p1", "on p2"], bodies(Comment.where(commentable: [post, Post.find(2)]))
   mixed = Comment.where(commentable: [post, photo, Post.find(2)]).where(body: ["on p1", "on u1"])
   assert_equal "SELECT * FROM `comments` WHERE ((`commentable_type` = ? AND `commentable_id` IN (?, ?)) OR " \
-               "(`commentable_type` = ? AND `commentable_id` IN (?))) AND `body` IN (?, ?)", mixed.to_sql
+               "(`commentable_type` = ? AND `commentable_id` IN (?))) AND `body` IN (?, ?)", mixed.bound_sql__sql
   assert_equal ["Post", 1, 2, "Photo", 1, "on p1", "on u1"], mixed.binds
   assert_equal ["on p1", "on u1"], bodies(mixed)
   assert_equal ["on u1"], bodies(Comment.where(commentable: Photo.where(url: "u1")))
@@ -235,7 +235,7 @@ end
 
 test "a Range of Time, Date, Float and String, closed, half-open and open" do
   seed_events
-  assert_equal "SELECT * FROM `events` WHERE `doors_at` BETWEEN ? AND ?", Event.where(doors_at: NOON..(NOON + DAY)).to_sql
+  assert_equal "SELECT * FROM `events` WHERE `doors_at` BETWEEN ? AND ?", Event.where(doors_at: NOON..(NOON + DAY)).bound_sql__sql
   assert_equal ["2026-10-01 12:00:00", "2026-10-02 12:00:00"], Event.where(doors_at: NOON..(NOON + DAY)).binds
   assert_equal ["one", "two"], names(Event.where(doors_at: NOON..(NOON + DAY)))
   assert_equal ["one"], names(Event.where(doors_at: NOON...(NOON + DAY)))
@@ -307,11 +307,11 @@ end
 test "an Array with nil adds IS NULL; one with a Range is refused" do
   seed_events
   rel = Event.where(score: [1.5, nil], state: "draft")
-  assert_equal "SELECT * FROM `events` WHERE (`score` IN (?) OR `score` IS NULL) AND `state` = ?", rel.to_sql
+  assert_equal "SELECT * FROM `events` WHERE (`score` IN (?) OR `score` IS NULL) AND `state` = ?", rel.bound_sql__sql
   assert_equal [1.5, "draft"], rel.binds
   assert_equal ["one", "three", "lost"], names(rel)
   assert_equal ["two"], names(Event.where.not(score: [1.5, nil]))
-  assert_equal "SELECT * FROM `events` WHERE `score` IS NULL", Event.where(score: [nil]).to_sql
+  assert_equal "SELECT * FROM `events` WHERE `score` IS NULL", Event.where(score: [nil]).bound_sql__sql
   assert_equal ["one", "two"], names(Event.where.not(score: [nil]))
   refused("where: score takes no Array of Ranges; join them with or") { Event.where(score: [1..2, 5..6]) }
   assert_equal ["one", "two"], names(Event.where(id: [Event.find(1), Event.find(2)]))
@@ -331,7 +331,7 @@ test "a Relation is a subquery of its selected column, else of id" do
   seed_events
   rel = Event.where(state: "draft").where(id: Slot.where(minutes: 15..).select(:event_id)).where(name: ["one", "three"])
   assert_equal "SELECT * FROM `events` WHERE `state` = ? AND `id` IN (SELECT `slots`.`event_id` FROM `slots` " \
-               "WHERE `slots`.`minutes` >= ?) AND `name` IN (?, ?)", rel.to_sql
+               "WHERE `slots`.`minutes` >= ?) AND `name` IN (?, ?)", rel.bound_sql__sql
   assert_equal ["draft", 15, "one", "three"], rel.binds
   assert_equal ["one", "three"], names(rel)
   assert_equal ["two", "lost"], names(Event.where.not(id: Slot.select(:event_id)))
@@ -384,8 +384,8 @@ test "a Hash under an association's name is its table's conditions; a table's na
   seed_events
   by_name = Event.joins(:venue).where(venue: { name: "Hall" })
   assert_equal "SELECT `events`.* FROM `events` INNER JOIN `venues` ON `venues`.`id` = `events`.`venue_id` " \
-               "WHERE `venues`.`name` = ?", by_name.to_sql
-  assert_equal by_name.to_sql, Event.joins(:venue).where(venues: { name: "Hall" }).to_sql
+               "WHERE `venues`.`name` = ?", by_name.bound_sql__sql
+  assert_equal by_name.bound_sql__sql, Event.joins(:venue).where(venues: { name: "Hall" }).bound_sql__sql
   assert_equal ["one", "two"], names(by_name)
   assert_equal ["one", "two"], names(Event.joins(:venue).where.not(venue: { name: "Club" }))
   assert_equal "three", Event.joins(:venue).find_by(venue: { name: ["Club", nil] }).name
@@ -403,10 +403,10 @@ end
 test "a key with the table's name in it is a condition on that table" do
   seed_events
   by_name = Event.joins(:venue).where("venues.name" => "Hall")
-  sql = Event.joins(:venue).where(venues: { name: "Hall" }).to_sql
-  assert_equal [sql, ["venues.name"]], [by_name.to_sql, by_name.where_columns__where]
+  sql = Event.joins(:venue).where(venues: { name: "Hall" }).bound_sql__sql
+  assert_equal [sql, ["venues.name"]], [by_name.bound_sql__sql, by_name.where_columns__where]
   assert_equal ["one", "two"], names(by_name)
-  assert_equal sql, Event.joins(:venue).where("venue.name" => "Hall").to_sql
+  assert_equal sql, Event.joins(:venue).where("venue.name" => "Hall").bound_sql__sql
   assert_equal ["one", "two"], names(Event.joins(:venue).where("venues.name": "Hall"))
   assert_equal ["three"], names(Event.joins(:venue).where.not("venues.name" => "Hall"))
   assert_equal ["three"], names(Event.joins(:venue).where("venues.name" => "Hall").rewhere("venues.name" => ["Club", nil]))
@@ -416,7 +416,7 @@ test "a key with the table's name in it is a condition on that table" do
   assert_equal [["Hall"], ["2026-10-01 12:00:00", "2026-10-02 12:00:00"]], [names(spring), spring.binds]
   # The table's own name is the column itself.
   own = Event.where("events.name" => "two")
-  assert_equal [Event.where(name: "two").to_sql, "two"], [own.to_sql, own.build.name]
+  assert_equal [Event.where(name: "two").bound_sql__sql, "two"], [own.bound_sql__sql, own.build.name]
   assert_equal ["one"], names(own.rewhere(name: "one"))
   assert_equal ["one", "two"], names(Event.where("events.venue" => Venue.find(1)))
   refused("where on a json column (extras) is not supported") { Venue.joins(:events).where("events.extras" => "{}") }
@@ -440,7 +440,7 @@ end
 test "an empty Hash of a joined table matches no row, negated every row, as in Rails" do
   seed_events
   assert_equal "SELECT `events`.* FROM `events` INNER JOIN `venues` ON `venues`.`id` = `events`.`venue_id` WHERE 1 = 0",
-               Event.joins(:venue).where(venue: {}).to_sql
+               Event.joins(:venue).where(venue: {}).bound_sql__sql
   assert_equal 0, Event.joins(:venue).where(venues: {}).count
   assert_equal 3, Event.joins(:venue).where.not(venue: {}).count
 end
@@ -450,7 +450,7 @@ end
 test "named placeholders, in any order and more than once" do
   seed_events
   rel = Event.where("score > :min AND state IN (:states) AND score > :min", min: 1, states: ["draft", "published"])
-  assert_equal "SELECT * FROM `events` WHERE (score > ? AND state IN (?, ?) AND score > ?)", rel.to_sql
+  assert_equal "SELECT * FROM `events` WHERE (score > ? AND state IN (?, ?) AND score > ?)", rel.bound_sql__sql
   assert_equal [1, "draft", "published", 1], rel.binds
   assert_equal ["one", "two"], names(rel)
   assert_equal ["one"], names(Event.where(["name = :name", { name: "one" }]))
@@ -467,7 +467,7 @@ end
 test "a comment starts at any -- on SQLite, and SQLite's ?1 parameters are left as they are" do
   seed_events
   rel = Event.where("name = ?1 OR state = ?2 OR name = ?1", "two", "draft")
-  assert_equal "SELECT * FROM `events` WHERE (name = ?1 OR state = ?2 OR name = ?1)", rel.to_sql
+  assert_equal "SELECT * FROM `events` WHERE (name = ?1 OR state = ?2 OR name = ?1)", rel.bound_sql__sql
   assert_equal ["two", "draft"], rel.binds
   assert_equal 4, rel.count
   assert_equal ["one", "two"], names(Event.where("doors_at >= ?1", NOON))
@@ -479,7 +479,7 @@ test "a ? takes a list, a Time, a record; an empty list is NULL" do
   seed_events
   assert_equal ["one", "three"], names(Event.where("id IN (?) AND state = ?", [1, 3], "draft"))
   assert_equal ["one", "three"], names(Event.where_sql("id IN (?)", [[1, 3]]))
-  assert_equal "SELECT * FROM `events` WHERE (id IN (NULL))", Event.where("id IN (?)", []).to_sql
+  assert_equal "SELECT * FROM `events` WHERE (id IN (NULL))", Event.where("id IN (?)", []).bound_sql__sql
   assert_equal 0, Event.where("id IN (?)", []).count
   assert_equal ["one", "two"], names(Event.where("venue_id = ?", Venue.find(1)))
   assert_equal ["one", "two"], names(Event.where("venue_id IN (?)", [Venue.find(1)]))

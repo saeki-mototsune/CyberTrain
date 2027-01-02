@@ -69,6 +69,17 @@ module Cybertrain
         raise ArgumentError, "sanitize_sql_array: a numbered parameter (?1) is not supported in #{sql.inspect}"
       end
 
+      written_binds__sanitize(text, binds)
+    end
+
+    # `text` with each of `binds` written in as a literal for its `?`.
+    # @api private
+    def self.written_binds__sanitize(text, binds)
+      return text if binds.empty?
+
+      starts = Array.new(0) { 0 }
+      stops = Array.new(0) { 0 }
+      SqlBinds.find_placeholders(text, starts, stops)
       out = +""
       from = 0
       i = 0

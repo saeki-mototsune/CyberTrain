@@ -2082,7 +2082,11 @@ test "select (issue #358): the relation's select, load_record marking left-out c
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
     def load_record(row, missing)
       rec = record_from_row(row)
-      rec.missing_columns!(missing) unless missing.empty?
+      if selects_sql__sql?
+        rec.selected_row__sql(row, record_column_names)
+      elsif !missing.empty?
+        rec.missing_columns!(missing)
+      end
       set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
       rec.loaded__callbacks
       rec
@@ -2163,7 +2167,7 @@ test "the model class delegates every DELEGATED query method to all, and has cre
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                   sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
-                  where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock joins
+                  where_sql pluck_str pluck_int pluck_float count_by count_by_sql find_by_sql sum_int sum_float increment lock joins
                   left_outer_joins left_joins
                   destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
                   first_or_create! first_or_initialize first! last! second third take take! sole touch_all

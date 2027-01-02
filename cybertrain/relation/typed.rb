@@ -134,8 +134,7 @@ module Cybertrain
     # In a scope's body: the relation the scope is called on.
     def all = dup
 
-    # A new relation of all the model's rows: there is no default_scope to
-    # take off.
+    # A new relation of all the model's rows, without its default_scope.
     def unscoped(&blk)
       raise ArgumentError, "unscoped takes no block: call the query on what it answers" unless blk.nil?
 
@@ -385,10 +384,36 @@ module Cybertrain
     # after_initialize callbacks run.
     def load_record(row, missing)
       rec = record_from_row(row)
-      rec.missing_columns!(missing) unless missing.empty?
+      if selects_sql__sql?
+        rec.selected_row__sql(row, record_column_names)
+      elsif !missing.empty?
+        rec.missing_columns!(missing)
+      end
       set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
       rec.loaded__callbacks
       rec
+    end
+
+    # The records of SQL of your own, one for each row: a String, or an Array
+    # of one and its values, as {Model.sanitize_sql_array} takes them. A
+    # column the row has not raises MissingAttributeError when it is read;
+    # one the table has not is read as `record.total`, or
+    # `record.read_attribute(:total)`. What the relation says is not in it.
+    # @example
+    #   Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])
+    # @param sql [String, Array, SqlLiteral]
+    # @return [Array<Model>]
+    # @api public
+    def find_by_sql(sql, _binds = nil)
+      out = empty_records
+      found = Relation.select_models(Model.sanitize_sql(sql), Cast.empty_binds, statement_name__sql("Load"))
+      found.each do |row|
+        rec = record_from_row(row)
+        rec.selected_row__sql(row, record_column_names)
+        rec.loaded__callbacks
+        out << rec
+      end
+      out
     end
 
     # The record of `first` and `last`, preloaded as `to_a` preloads its own.
@@ -559,6 +584,7 @@ module Cybertrain
     def pluck_float(...) = all.pluck_float(...)
     def count_by(...) = all.count_by(...)
     def count_by_sql(...) = all.count_by_sql(...)
+    def find_by_sql(...) = all.find_by_sql(...)
     def sum_int(...) = all.sum_int(...)
     def sum_float(...) = all.sum_float(...)
     def increment(...) = all.increment(...)

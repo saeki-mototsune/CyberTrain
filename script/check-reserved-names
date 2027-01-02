@@ -459,7 +459,9 @@ NAME_HOMES = {
   # The generated PasswordsMailer.reset answers a Cybertrain::MailMessage
   # (Rails' name); the framework, which every app compiles with, keeps the
   # name free (WebSocket's Frame#clear_message was its private `reset`).
-  "reset" => %w[],
+  # association_handle.rb's (nil) is in the applications that call
+  # `association(:name)` alone, and called on what that answers.
+  "reset" => %w[cybertrain/association_handle.rb],
   # Every CLI generator's `generate` answers the paths it created
   # (Array<String>). A generator that needs to answer more takes a new
   # name, as phase 4b's do: the signed token is
@@ -492,8 +494,10 @@ NAME_HOMES = {
   # examples/blog (its controllers update records, its server role builds
   # the status).
   # relation/typed.rb's is a class method, `Post.update(id, attrs)`.
+  # raw_connection.rb's (and its delete: an Integer) is called on what
+  # `connection` answers, in the applications that call it.
   "update" => %w[cybertrain/model.rb cybertrain/relation/typed.rb cybertrain/session.rb cybertrain/cli/templates.rb
-                 cybertrain/dev/build_status.rb cybertrain/permitted_params.rb],
+                 cybertrain/dev/build_status.rb cybertrain/permitted_params.rb cybertrain/raw_connection.rb],
   # relation/association_writes.rb's (the relation, for a chain of `<<`),
   # as push and concat: only ever called on an association.
   "replace" => %w[cybertrain/permitted_params.rb cybertrain/cache_control.rb cybertrain/relation/association_writes.rb],
@@ -618,7 +622,7 @@ NAME_HOMES = {
                  cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb cybertrain/cookie_jar.rb
                  cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb cybertrain/relation/typed.rb
                  cybertrain/relation/association_writes.rb cybertrain/request_headers.rb cybertrain/flash.rb
-                 cybertrain/cache_control.rb cybertrain/errors.rb],
+                 cybertrain/cache_control.rb cybertrain/errors.rb cybertrain/raw_connection.rb],
   "head" => %w[cybertrain/controller.rb cybertrain/test/integration.rb],
   # Phase 5b (logs and error reporting): each name was compiled beside its
   # namesakes in one program with the whole framework on 2026-11-13

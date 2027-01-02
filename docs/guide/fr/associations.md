@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
+source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
 ---
 # Associations et héritage
 
@@ -549,6 +549,20 @@ requête&nbsp;; la vérification a lieu à l’exécution, pas dans le générat
 ajoute une requête, et le chemin doit être une association de chaque type que
 nomment les déclarations `as:`. Une [association
 through](#through-associations) s’imbrique comme les autres.
+
+### Ce qu’un enregistrement contient&nbsp;: `association(:name)`
+
+```ruby
+post.association(:comments).loaded?            # => false
+post.association(:author).target = author      # post.author now answers it, without a query
+post.association(:comments).target = comments
+post.association(:author).reset                # the next post.author reads it again
+```
+
+Elle répond à `loaded?`, `target`, `target=`, `reset`, `reload`, `owner` et
+`reader`. `target=` n’enregistre rien. gen lit les noms dans votre code, alors
+écrivez-les en toutes lettres&nbsp;: avec une variable (`association(name)`),
+chaque modèle reçoit les méthodes pour toutes ses associations.
 
 ## Attributs imbriqués
 

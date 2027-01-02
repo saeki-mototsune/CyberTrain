@@ -86,8 +86,8 @@ end
 test "joins a has_many with an INNER JOIN; its own columns are qualified, a plain relation's are not" do
   assert_equal "SELECT `films`.* FROM `films` INNER JOIN `critiques` ON `critiques`.`film_id` = `films`.`id` " \
                "WHERE `films`.`year` = ? ORDER BY `films`.`title` ASC",
-               Film.where(year: 2001).joins(:critiques).order(title: :asc).to_sql
-  assert_equal "SELECT * FROM `films` WHERE `year` = ? ORDER BY `title` ASC", Film.where(year: 2001).order(title: :asc).to_sql
+               Film.where(year: 2001).joins(:critiques).order(title: :asc).bound_sql__sql
+  assert_equal "SELECT * FROM `films` WHERE `year` = ? ORDER BY `title` ASC", Film.where(year: 2001).order(title: :asc).bound_sql__sql
   assert_equal ["Alpha", "Alpha", "Beta"], titles(Film.joins(:critiques).order(:title))
   assert_equal ["Alpha", "Beta"], titles(Film.joins(:critiques).distinct.order(:title))
   assert_equal 2, Film.joins(:critiques).distinct.count
@@ -104,7 +104,7 @@ test "nested, through and as: joins" do
   assert_equal ["Alpha"], titles(Film.joins(critiques: :critic).where(critics: { name: "Ann" }))
   assert_equal ["Alpha", "Beta"], titles(Film.joins(:genres).where(genres: { name: "drama" }).order(:title))
   assert_equal "SELECT `films`.* FROM `films` INNER JOIN `castings` ON /*Film#genres:castings*/ " \
-               "`castings`.`film_id` = `films`.`id` INNER JOIN `genres` ON /*Film#genres*/ `genres`.`id` = `castings`.`genre_id`", Film.joins(:genres).to_sql
+               "`castings`.`film_id` = `films`.`id` INNER JOIN `genres` ON /*Film#genres*/ `genres`.`id` = `castings`.`genre_id`", Film.joins(:genres).bound_sql__sql
   assert_equal ["Beta"], titles(Film.joins(:posters))
   assert_equal ["Acme"], Studio.joins(films: [:critiques, :genres]).where(genres: { name: "comedy" }).distinct
                                .to_a.map { |s| s.name }
@@ -115,7 +115,7 @@ end
 test "left_outer_joins keeps rows without a match; where.missing and where.associated" do
   assert_equal 4, Film.left_outer_joins(:critiques).count
   assert_equal 4, Film.left_joins(:critiques).count
-  assert Film.left_joins(:critiques).to_sql.include?(" LEFT OUTER JOIN `critiques` ON ")
+  assert Film.left_joins(:critiques).bound_sql__sql.include?(" LEFT OUTER JOIN `critiques` ON ")
   assert_equal ["Gamma"], titles(Film.where.missing(:critiques))
   assert_equal ["Gamma"], titles(Film.where.missing(:studio))
   assert_equal ["Alpha", "Beta"], titles(Film.where.associated(:studio).order(:title))
@@ -137,7 +137,7 @@ test "the readers and writers work over joins" do
   Film.joins(:critiques).where(critiques: { stars: 2 }).find_each { |f| seen << f.title }
   assert_equal ["Alpha"], seen
   rel = Film.joins(:critiques).where(critiques: { stars: 5 })
-  assert_equal rel.to_sql, rel.dup.to_sql
+  assert_equal rel.bound_sql__sql, rel.dup.bound_sql__sql
 end
 
 test "delete_all over joins deletes the matched rows only" do
@@ -150,7 +150,7 @@ end
 
 test "a JOIN clause String is kept; an unknown, polymorphic or repeated table join raises" do
   assert_equal "SELECT `films`.* FROM `films` LEFT JOIN studios s ON s.id = films.studio_id",
-               Film.joins("LEFT JOIN studios s ON s.id = films.studio_id").to_sql
+               Film.joins("LEFT JOIN studios s ON s.id = films.studio_id").bound_sql__sql
   msg = assert_raises("ArgumentError") { Film.joins(:nope) }
   assert_equal "joins: unknown association nope for Film", msg
   msg = assert_raises("ArgumentError") { Film.joins(critiques: :nope) }
@@ -159,7 +159,7 @@ test "a JOIN clause String is kept; an unknown, polymorphic or repeated table jo
   assert_equal "joins: showable is a polymorphic belongs_to of Poster (it cannot be joined)", msg
   msg = assert_raises("ArgumentError") { Studio.joins(films: :studio) }
   assert msg.start_with?("joins: studios is already in the query")
-  assert_equal Film.joins(:critiques).to_sql, Film.joins(:critiques).joins(:critiques).to_sql
+  assert_equal Film.joins(:critiques).bound_sql__sql, Film.joins(:critiques).joins(:critiques).bound_sql__sql
 end
 
 Cybertrain::Test.run!

@@ -49,19 +49,19 @@ test "the chain methods need no dup: they leave the receiver as it was" do
   same = base.order(title: :desc).limit(1)
   assert_equal ["D"], titles(same)
   assert_equal ["B", "C", "D"], titles(base.order(:title))
-  assert base.to_sql != same.to_sql
+  assert base.bound_sql__sql != same.bound_sql__sql
 end
 
 test "queries branched from one base with dup do not affect each other or the base" do
   seed_posts
   base = Post.where("views >= ?", 2).order(title: :asc)
-  base_sql = base.to_sql
+  base_sql = base.bound_sql__sql
   top = base.dup.where(views: 3).limit(1)
   rest = base.dup.where.not(title: "D").reorder(title: :desc)
   assert_equal ["C"], titles(top)
   assert_equal ["C", "B"], titles(rest)
   assert_equal ["B", "C", "D"], titles(base)
-  assert_equal base_sql, base.to_sql
+  assert_equal base_sql, base.bound_sql__sql
   assert_equal 1, base.binds.size
   assert_equal 2, top.binds.size
   assert_equal 2, rest.binds.size
@@ -71,9 +71,9 @@ test "a copy is unaffected by what the source does afterwards" do
   seed_posts
   base = Post.where(views: 3)
   copy = base.dup
-  copy_sql = copy.to_sql
+  copy_sql = copy.bound_sql__sql
   base.page(1, per: 1)
-  assert_equal copy_sql, copy.to_sql
+  assert_equal copy_sql, copy.bound_sql__sql
   assert_equal 1, copy.binds.size
   assert_equal ["C", "D"], titles(copy.order(title: :asc))
   assert_equal ["C"], titles(base)
@@ -99,7 +99,7 @@ test "where terms and binds are copied: Hash, Array, Range, nil, where.not, wher
   base = Post.where(views: [2, 3]).where(views: 1..3).where(body: nil).where.not(title: "B")
   base = base.where_sql("views > ?", [0]).where_like(:title, "C").where_between(:views, 3, nil)
   copy = base.dup
-  assert_equal base.to_sql, copy.to_sql
+  assert_equal base.bound_sql__sql, copy.bound_sql__sql
   assert_equal base.binds.size, copy.binds.size
   assert_equal 8, copy.binds.size
   assert_equal ["C"], titles(copy)
@@ -126,7 +126,7 @@ test "order, order_sql, limit and offset are copied and then independent" do
   seed_posts
   base = Post.order(title: :desc).limit(2).offset(1)
   copy = base.dup
-  assert_equal base.to_sql, copy.to_sql
+  assert_equal base.bound_sql__sql, copy.bound_sql__sql
   assert_equal ["C", "B"], titles(copy)
   copy = copy.reorder("views").order_sql("title DESC").limit(1).offset(0)
   assert_equal ["A"], titles(copy)
@@ -200,8 +200,8 @@ end
 test "a copy keeps the table its source was built for, not the schema's" do
   archived = PostRelation.new("archived_posts").where(views: 1)
   copy = archived.dup
-  assert_includes archived.to_sql, "archived_posts"
-  assert_equal archived.to_sql, copy.to_sql
+  assert_includes archived.bound_sql__sql, "archived_posts"
+  assert_equal archived.bound_sql__sql, copy.bound_sql__sql
 end
 
 test "a copy of a preloaded association answers from memory, with the same records" do

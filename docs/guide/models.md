@@ -74,7 +74,6 @@ gen reads the declarations as text
 refuses one that it cannot read, with the file, the line and what to write.
 These are always refused:
 
-- `default_scope`: write a scope and call it where it is meant;
 - `connects_to`, `establish_connection` and `connected_to`: an application has
   one database;
 - `attr_accessor`, `delegate` and `define_method` in a concern's
@@ -1094,6 +1093,29 @@ gen refuses, with the file, the line and the reason:
   for each method;
 - `_1` as the parameter: name it, or use `it`.
 
+### A condition on every query: `default_scope`
+
+```ruby
+class Post < ApplicationRecord
+  default_scope { where(draft: false).order(:title) }
+end
+
+Post.count                # drafts are left out
+Post.unscoped.count       # every row
+Post.new.draft            # => false
+```
+
+Every query of the model starts with it, and so do associations to the model,
+`includes`, `joins` and a subclass on the same table. `unscoped` leaves it out,
+and `unscope(:order)` or `rewhere(draft: true)` a part of it. `update` and
+`destroy` of a record, `reload` and the `uniqueness` rule look at every row, as in
+Rails. A new record takes the values of its equalities.
+
+- A model has one `default_scope`: write all conditions in it. A subclass on its
+  parent's table cannot have its own.
+- It takes no arguments and no `all_queries:`, and cannot use `group` or `limit`.
+- `Post.unscoped.new` takes its values too; in Rails it does not.
+
 ## Querying beyond `where`
 
 Past the conditions above, the counters, statistics and search boxes most
@@ -1213,7 +1235,6 @@ name the type:
 ```ruby
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (also pluck_str, pluck_float)
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # hour buckets (SQLite's strftime; MySQL: DATE_FORMAT(created_at, '%Y-%m-%dT%H'))
 Stat.where(project_id: 1).sum_int(:calls)                 # also sum_float
 ```
 
@@ -1223,7 +1244,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # also sum_float
 | `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal`, and `maximum_` with the same endings |
 | `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
-| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).count` | `count_by(:kind)` |
 | `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by`, and `_by` for the minimums and maximums |
 | `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`; `having_sql(text, [2.0])` is the older name |
 
@@ -1239,6 +1260,77 @@ Stat.where(project_id: 1).sum_int(:calls)                 # also sum_float
   well, the window is the first n distinct values.
 - An aggregate over an expression *and* a group is `group(:kind).sum(Arel.sql("price * quantity"))`,
   or `DB.with`.
+
+## SQL of your own
+
+### Expressions: `arel_table`
+
+```ruby
+posts = Post.arel_table
+
+Post.where(posts[:score].gt(3).or(posts[:title].matches("%ruby%")))
+Post.order(posts[:score].desc.nulls_last, posts[:title].lower.asc)
+Post.joins(:author).where(Author.arel_table[:name].eq("Ann"))
+Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # a subquery
+```
+
+A column of `arel_table` has `eq`, `not_eq`, `gt`, `gteq`, `lt`, `lteq`, `in`,
+`not_in`, `between`, `matches` and `does_not_match`; `and`, `or` and `not`;
+`asc`, `desc`, `nulls_first` and `nulls_last`; `lower`, `count`, `sum`,
+`average`, `minimum` and `maximum`; `+`, `-`, `*` and `/`; and `as`. So has what
+they answer, and `Arel.sql(...)`. Values are bound, never written into the SQL.
+`where`, `order`, `select`, `pluck` and `group` take them.
+
+The classes behind Arel are not here: for `Arel::Nodes`, `Arel::Table.new`,
+`project` or a join built by hand, write `Arel.sql(...)` or a JOIN clause in
+`joins`.
+
+### Values and records of a SELECT
+
+```ruby
+posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
+author = Author.select(:id, :name, posts.as("total")).first!
+author.total                                        # => 2, the number of posts
+
+Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
+Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
+```
+
+- A record answers a name that is no column when the SQL names it where gen can
+  read it: `AS points` or `.as("total")`, in a file of `app/` or `lib/`. Under
+  any other name ask `read_attribute(:points)`. A record whose query did not
+  select it raises `MissingAttributeError`.
+- The value is what the database gives: a time is text there.
+- Such a value is in `attributes`, and so in `as_json` and `render json:`, under
+  the name the SELECT gave it, as in Rails. `only:` and `except:` take that name
+  too: `author.as_json(except: [:total])`.
+- `select` takes columns, and other SQL only marked with `Arel.sql`.
+- After `group`, `select` raises: use `find_by_sql`.
+
+### Statements: `connection`
+
+```ruby
+connection = ActiveRecord::Base.connection
+connection.select_value("SELECT MAX(score) FROM posts")
+connection.select_rows("SELECT title, score FROM posts")      # [["Hi", 3], ...]
+connection.select_all(Post.where(score: 3)).to_a              # [{"id" => 1, ...}, ...]
+connection.exec_update("UPDATE posts SET score = score + 1")  # => 4
+connection.execute("DELETE FROM posts WHERE title = #{connection.quote(title)}")
+```
+
+It has `execute`, `exec_query`, the `select_` methods, `insert`, `update`,
+`delete`, `exec_update`, `exec_delete`, `quote` and its kin, `transaction`,
+`table_exists?` and `column_exists?`. `lease_connection` and `with_connection`
+answer the same object.
+
+- It is the connection that the current request or transaction uses. There is no
+  pool to ask and no `connected_to`.
+- `execute` answers the rows as an Array of Hashes, on MySQL as well.
+- `to_sql` writes the values into the text, so that it runs as it stands.
+
+Request data never goes into SQL text: bind it, as `["... > ?", value]`, or
+`quote` it.
 
 ## Joining tables
 
