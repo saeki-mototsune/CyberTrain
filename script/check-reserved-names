@@ -359,7 +359,7 @@ NAME_HOMES = {
   "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb],
   "turbo_stream" => %w[cybertrain/format_collector.rb],
   "csv" => %w[cybertrain/format_collector.rb],
-  "xml" => %w[cybertrain/format_collector.rb],
+  "xml" => %w[cybertrain/format_collector.rb cybertrain/migration/rails_table.rb],
   # template/ast.rb's TextNode#text and template/lexer.rb's Token#text are
   # attr_readers (a String), never compiled next to a FormatCollector or a
   # Table receiver. dev/indicator.rb's is Dev::Indicator.text (the
@@ -492,8 +492,10 @@ NAME_HOMES = {
   "replace" => %w[cybertrain/permitted_params.rb cybertrain/cache_control.rb cybertrain/relation/association_writes.rb],
   "append" => %w[cybertrain/relation/association_writes.rb],
   "prepend" => %w[],
-  "before" => %w[],
-  "after" => %w[],
+  # CalendarSpan's and Integer's (D287): the Time before or after another, all
+  # of one type.
+  "before" => %w[cybertrain/calendar_span.rb cybertrain/core_ext/time.rb],
+  "after" => %w[cybertrain/calendar_span.rb cybertrain/core_ext/time.rb],
   # change_table's `t.remove`, Rails' name for it: nil, and only in a program
   # with migrations of Rails.
   "remove" => %w[cybertrain/migration/rails_table.rb],
@@ -512,7 +514,7 @@ NAME_HOMES = {
   # supervisor (cli/dev_server/holding.rb, cli/dev_server/processes.rb:
   # the runner's #now that the Machine reads) answers a monotonic Float
   # too, and runs only under CRuby: Spinel never compiles it.
-  "now" => %w[cybertrain/net/socket.rb cybertrain/test/receiver.rb cybertrain/cache.rb cybertrain/flash.rb cybertrain/clock.rb
+  "now" => %w[cybertrain/core_ext/time.rb cybertrain/net/socket.rb cybertrain/test/receiver.rb cybertrain/cache.rb cybertrain/flash.rb cybertrain/clock.rb
               cybertrain/test/time_now.rb cybertrain/cli/dev_server/holding.rb cybertrain/cli/dev_server/processes.rb],
   # Schema.current (the Definition, or nil), Time.current (a Time) and
   # Date.current (a Date), the last two in clock.rb.
@@ -521,8 +523,9 @@ NAME_HOMES = {
   # abbreviation (a String, as the builtin Time#zone).
   "zone" => %w[cybertrain/clock.rb cybertrain/zoned_time.rb],
   # Template::Parser#advance (the token cursor) and Time#advance(months: 1)
-  # and ZonedTime's (a Time). Stream::Poller's was renamed advance_to.
-  "advance" => %w[cybertrain/template/parser.rb cybertrain/time_ext.rb],
+  # and ZonedTime's (a Time). Stream::Poller's was renamed advance_to. Date's
+  # answers a Date (D287): test/core_ext_time_rails.rb calls both.
+  "advance" => %w[cybertrain/template/parser.rb cybertrain/time_ext.rb cybertrain/core_ext/time.rb],
   # Integer#seconds and the rest answer an Integer; Net::Timer's
   # formatter was renamed format_seconds. Cron::Expression's
   # public readers minutes / hours / days answer Array<Integer>, kept apart
@@ -537,8 +540,8 @@ NAME_HOMES = {
   "second" => %w[cybertrain/core_ext/enumerable.rb cybertrain/durations.rb cybertrain/relation/finders.rb cybertrain/relation/typed.rb],
   "minute" => %w[cybertrain/durations.rb],
   "week" => %w[cybertrain/durations.rb],
-  "ago" => %w[cybertrain/durations.rb],
-  "from_now" => %w[cybertrain/durations.rb],
+  "ago" => %w[cybertrain/durations.rb cybertrain/calendar_span.rb cybertrain/core_ext/time.rb],
+  "from_now" => %w[cybertrain/durations.rb cybertrain/calendar_span.rb],
   # Integer#hour / #day (seconds, an Integer) and ZonedTime#hour / #day
   # (the wall clock's, an Integer), beside the builtin Time#hour / #day.
   "hour" => %w[cybertrain/durations.rb cybertrain/zoned_time.rb],
@@ -547,8 +550,11 @@ NAME_HOMES = {
   # beside Array#min: their receivers never meet.
   "min" => %w[cybertrain/zoned_time.rb cybertrain/relation/records.rb],
   "sec" => %w[cybertrain/zoned_time.rb],
-  "month" => %w[cybertrain/zoned_time.rb],
-  "year" => %w[cybertrain/zoned_time.rb],
+  # An Integer where 1.month is a CalendarSpan (D287): the receivers, a
+  # ZonedTime or Time and an Integer, never meet in one variable;
+  # test/core_ext.rb compiles both.
+  "month" => %w[cybertrain/zoned_time.rb cybertrain/calendar_span.rb],
+  "year" => %w[cybertrain/zoned_time.rb cybertrain/calendar_span.rb],
   "wday" => %w[cybertrain/zoned_time.rb],
   "yday" => %w[cybertrain/zoned_time.rb],
   "utc_offset" => %w[cybertrain/zoned_time.rb],

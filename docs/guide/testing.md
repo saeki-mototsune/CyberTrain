@@ -691,16 +691,15 @@ scheduler. Waits and timeouts (stream reads, receivers) keep real time,
 so a frozen clock never hangs one. `Time.now` answers local time, in the process's `TZ`, as the builtin
 does, while `Time.current` is UTC. In production `Time.now` is the
 system's clock: code that should follow a travel reads `Time.current`, as
-Rails advises. `travel_to` takes a Time, not a Date, and there is no
-`Time.zone.local`: write the instant with `Time.utc(...)`. The scheduler
+Rails advises. `travel_to` takes a Time, not a Date, so
+write the instant with `Time.utc(...)` or `Time.zone.local(...)`. The scheduler
 keeps what it remembers (the last recovery, the next run times) across a
 travel; a test that travels while live scheduler or worker threads are
 running is not supported.
 
 Durations are Integer seconds: `5.minutes` is `300`, and `2.weeks.ago` and
-`3.days.from_now` answer a Time on the clock. There is no `1.month` (a month
-has no length in seconds): it is a `NoMethodError` when it runs. Use the
-calendar methods on Time: `Time.current.months_ago(1)`,
+`3.days.from_now` answer a Time on the clock. `1.month.ago` is a
+calendar month back. Use the calendar methods on Time where a wall time counts:
 `advance(months: 1)`, `beginning_of_day`, `end_of_month`, `yesterday`
 ([Times and the time zone](models.md#times-and-the-time-zone)). `advance`
 adds hours, minutes and seconds as elapsed time, after the calendar part,

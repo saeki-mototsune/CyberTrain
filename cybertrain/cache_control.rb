@@ -5,6 +5,7 @@
 # Rails writes the header when the answer is sent; here each change writes it,
 # so that it can be read at once, and a Cache-Control the action writes itself
 # afterwards replaces all of it.
+require "cybertrain/calendar_span"
 require "cybertrain/http/response"
 require "cybertrain/key"
 
@@ -245,6 +246,7 @@ module Cybertrain
       when nil, false then return OFF
       when Integer then return value < 0 ? 0 : value.to_i
       when Float then return value < 0 ? 0 : value.to_i
+      when CalendarSpan then return value.to_i
       when String then return value.to_i if value.match?(/\A\d{1,18}\z/)
       end
       message = "cache_control #{name}: takes seconds (60, 5.minutes), not #{value.inspect}"

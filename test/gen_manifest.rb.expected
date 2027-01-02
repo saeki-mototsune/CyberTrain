@@ -1,6 +1,5 @@
 ok   manifest lists gen models and routes, helpers, components and console, then controllers, validators, app models, jobs, mailers and controllers
 ok   cybertrain/active_model is loaded for an application that names it
-ok   cybertrain/core_ext/inquiry is loaded for an application that calls it
 ok   validator files load after the files of the validators they subclass; class names carry their modules
 ok   a validator of app/models loads before the models, whatever its name
 ok   manifest for the fixture app, whose Post encrypts a column and whose WelcomeJob names the mailer's TimeoutError
@@ -231,4 +230,4 @@ identical gen/console.rb
 identical gen/public.rb
 identical gen/app.rb
 ok   an editor's lock, a link to nothing, stops gen beside neither a lifted controller nor a concern
-16 tests, 82 assertions, 0 failures
+15 tests, 80 assertions, 0 failures

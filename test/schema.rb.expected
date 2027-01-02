@@ -22,7 +22,8 @@ ok   SqliteDDL writes DECIMAL, JSON, BIGINT and ON DELETE
 ok   SqliteDDL writes ON DELETE RESTRICT and nothing for :no_action
 ok   SqliteDDL index_sql writes expression and partial indexes
 ok   Dumper.to_ruby writes decimal, json, bigint, on_delete, expression and partial indexes
+ok   Dumper.to_ruby writes a name with a quote or a hash as Ruby reads it, and the name of a foreign key
 ok   decimal raises ArgumentError for a scale without a precision
 ok   references raises ArgumentError for on_delete: :nullify on a NOT NULL column
 ok   an unknown on_delete raises ArgumentError
-27 tests, 106 assertions, 0 failures
+28 tests, 110 assertions, 0 failures

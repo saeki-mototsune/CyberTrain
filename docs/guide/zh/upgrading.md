@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: ae02c2ccc2ff873dd11a97cc553088c170a6f80e2e38e9eefca470876d55959f
+source_sha256: 8d12453e3d99872f1901cce84e38eff2f0eed420532d9f7ca10bc96be7b452b8
 ---
 # 升级
 
@@ -415,6 +415,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
 19. **批量写入中的 `normalizes`。** `insert_all`、`upsert_all`、`insert` 和 `upsert` 现在与 `save` 一样保存规范化后的值，原来则原样保存。以前由它们写入的行可能含有 `where` 找不到的值：请用 `User.normalize_value_for` 重新写入。
 20. **被回滚的更新。** 回滚之后，该事务保存过的所有变更都重新待保存，没有回调的模型也是如此，下一次 `save` 会写入它们，与 Rails 一样。以前记录会把这些变更当作已保存，于是它们在没有错误的情况下丢失。若要让记录回到行中的值，请调用 `reload`。
+21. **迁移。** 在 MySQL 上，外键会得到 `ActiveRecord::Migration` 用 `name:` 给出的名称，有名称的外键在 `db/schema.rb` 中也会写出名称：下一次导出会加上它们。唯一的 `up` 来自 `extend` 或 `define_singleton_method` 的迁移会被 gen 拒绝；以前它什么也没做就被记录为已运行。
 
 ### 从 0.6.1：relation 与计算
 
@@ -643,6 +644,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - 如果应用在 `lib/` 中给 `Object`、`String` 或 `Hash` 加了同名方法，应答的仍是应用自己的方法，对框架也是如此。除非有意不同，请删除它。
 - 运行 `cybertrain spin run gen` 并提交 `gen/try.rb`：应用一旦调用 `try(:name)`，gen 就会写出这个文件。
 - 被 `truncate_bytes` 截断的文本与 Rails 一样以 "…" 结尾（占其中 3 个字节），由多个码点组成的表情符号不会被切开。若要像以前那样不加标记，请写 `omission: ""`；`cybertrain check` 会指出这些调用（`truncate-bytes-omission`）。
+- `date + 1.week` 与 Rails 一样是一周后的 Date。以前 Date 把 Integer 当作天数，而 `1.week` 是 604,800。因此 86,400 的倍数现在按秒数处理；要加这么大的天数，请用 `date.next_day(n)`。
 
 ### 从 0.6.1：视图
 
@@ -929,7 +931,6 @@ end
 - 时钟的注入点已移除：`Cybertrain::Cache.clock=`、`Cache.system_clock`、`RateLimit.current_time=`、`SessionStore#fixed_now=`、`Application.status_now=` 和 `Background.supervisor_clock=`。请使用 `travel_to`、`travel` 或 `freeze_time`，它们的块形式不需要你自己写 `ensure` 就会恢复时间。
 - 测试中的邮件保存在 `Cybertrain::Mailer.deliveries` 中；在 `Test::SmtpReceiver` 上读取邮件的测试要先设置 `Cybertrain.config.mail_delivery_method = :smtp`。
 - 0.4 的 `generate helper` 写出的辅助方法测试定义了顶层的 `render_inline(source)`，它与框架的冲突：在那个文件中把它（包括调用处）改名为 `render_helper_template`。
-- `1.month.ago` 写作 `Time.current.months_ago(1)`。
 - `assert_equal` 以 Minitest 的两行文本失败；通过的测试快照不变。
 - 再次运行 `cybertrain generate authentication` 会写出类形式的测试，并指出它们替代的每个旧文件（`test/authentication.rb`、`test/support/app_test.rb` 等）；`--force` 会删除它们。
 - 以前查找整行日志（以方括号中的级别开头）的测试，改为分别查找级别和消息（`" ERROR "` 和 `"password reset mail not sent: "`）：现在一行以时间开头，可能带有请求的 ID（[日志](logs-and-errors.md#logs)）。

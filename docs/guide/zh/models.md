@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: b2e75fedef4c3085bbed25153ffd61bf4e48461b0a8a5df2020ea32c84a2d20b
+source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
 ---
 # 模型与数据库
 
@@ -232,7 +232,7 @@ end
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-其他这样的选项有：text 或小整数的 `limit:`、datetime 的 `precision:`（始终为 6）、`collation:`、`comment:`、`unsigned:`、外键的 `on_update:` 和 `name:`、索引的 `length:`、`validate: false`，以及在 `[7.1]` 之前的迁移中 Rails 也不认识的选项。从 `[7.1]` 起，未知的选项是错误，与 Rails 相同。
+其他这样的选项有：text 或小整数的 `limit:`、datetime 的 `precision:`（始终为 6）、`collation:`、`comment:`、`unsigned:`、外键的 `on_update:`、SQLite 上外键的 `name:`（在 MySQL 上外键会得到这个名称，db/schema.rb 也会保留）、索引的 `length:`、`validate: false`，以及在 `[7.1]` 之前的迁移中 Rails 也不认识的选项。从 `[7.1]` 起，未知的选项是错误，与 Rails 相同。
 
 会改变含义的写法，会在第一个操作之前就让迁移停止。对大多数类型、选项和扩展，消息会说明应该怎么写；对不存在的方法或类，消息可能只给出名称。应该怎么写见下表：
 
@@ -243,13 +243,15 @@ end
 | `array: true`、`t.hstore` | `t.json`，或单独的一张表 |
 | `t.inet`、`t.cidr`、`t.citext` | `t.string` |
 | `t.time` | `t.string` 或 `t.integer` |
+| `t.xml`、`t.oid` | `t.text`、`t.bigint` |
+| `t.point`、`t.line`、`t.lseg`、`t.box`、`t.circle`；`t.path`、`t.polygon` | 每个数一个 `t.float`；`t.json` |
 | `using: :gin` 及 PostgreSQL 的其他索引 | 普通索引，或不建索引 |
 | `enable_extension` | 不用写：删除该行 |
 | `create_view`、触发器、虚拟表 | 带 SQL 的 `execute` |
 | `select_value`、`select_rows` 及其他读取行的方法 | 用 SQL 完成这项工作的一个 `execute` |
 | 模型、辅助方法或 `Rails` | 带 SQL 的 `execute`：`cybertrain db migrate` 只加载迁移 |
 
-没有版本的类（`< ActiveRecord::Migration`）、不认识的版本，以及类名与文件名不符的文件，gen 都会指出所在的行并拒绝。名称不以数字开头的文件不会运行，与 Rails 相同；gen 会对此给出警告。`change` 与 `up` 或 `down` 并存时，运行的是 `change`，与 Rails 相同；gen 无法判断该 `change` 属于哪个类时，会拒绝这个文件。
+没有版本的类（`< ActiveRecord::Migration`）、不认识的版本，以及类名与文件名不符的文件，gen 都会指出所在的行并拒绝。名称不以数字开头的文件不会运行，与 Rails 相同；gen 会对此给出警告。`change` 与 `up` 或 `down` 并存时，运行的是 `change`，与 Rails 相同；gen 无法判断该 `change` 属于哪个类时，会拒绝这个文件。唯一的 `up` 来自 `extend` 或 `define_singleton_method` 的迁移也会被拒绝：请在类中写 `def up`。
 
 迁移失败之后留下的内容：
 
@@ -437,16 +439,19 @@ Time.current                         # => 时钟的 UTC Time（在测试中跟�
 5.minutes                            # => 300，Integer 秒
 2.weeks.ago                          # => 一个 Time，比 Time.current 早 14 天
 3.days.from_now                      # => 一个 Time
-Time.current.months_ago(1)           # => 往前一个日历月（不是 1.month.ago）
+Time.current.months_ago(1)           # => 往前一个日历月，与 1.month.ago 相同
 Time.current.beginning_of_day        # => Time.zone 中的午夜，表示为 UTC Time
 Time.utc(2026, 1, 31).advance(months: 1)   # => 2026-02-28 00:00:00 UTC
 Date.current                         # => Time.zone 中的今天
 Time.current.in_time_zone.hour       # => Time.zone 中的小时
 ```
 
-- 时长：`seconds`、`minutes`、`hours`、`days`、`weeks` 及其单数形式是 Integer 秒（`5.minutes == 300`，而 Rails 返回 Duration）；`ago` 和 `from_now` 返回时钟上的 Time。`1.month` 和 `1.year` 没有定义，因为一个月没有以秒计的固定长度：它们在运行时抛出 `NoMethodError`。
+- 时长：`seconds`、`minutes`、`hours`、`days`、`weeks` 及其单数形式是 Integer 秒（`5.minutes == 300`，而 Rails 返回 Duration）；`ago` 和 `from_now` 返回时钟上的 Time。
+- `1.month` 和 `2.years` 没有以秒计的固定长度，它们是 `Cybertrain::CalendarSpan`，按 `Time.zone` 的日历移动，所以 1 月 31 日加 `1.month` 是二月的最后一天。可以写 `1.month.ago`、`time + 1.year` 和 `1.month + 2.days`，也可以用在接受秒数的地方（`expires_in: 1.month` 是 2,629,746 秒，与 Rails 相同）。Date 两者都接受：`date + 1.week`、`date - 1.month`。
 - Time 上的方法：`beginning_of_day` / `end_of_day`、`_week`（从周一开始）、`_month`、`_year`；`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)`，参数为 Integer（年到日按时区的日历移动墙上日期，1 月 31 日加一个月是二月的最后一天；然后时到秒作为经过的时间加上）；`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏令时跳过的墙上时间会往后移；出现两次的时间取较早的瞬间。边界方法和 `advance` 接受 `zone:`，用于 `Time.zone` 以外的时区（[见下文](#a-zone-for-each-record)）。
-- `Time.zone` 是配置的 `Cybertrain::TimeZone`；它的名称是 `Time.zone.zone_name`。`time.in_time_zone`（或 `in_time_zone("Europe/London")`）返回 `Cybertrain::ZonedTime`，这是一个带有 `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（缩写）、`to_time` 和 `to_date` 的值，还有按它自己的时区计算的边界方法和 `advance`（返回 UTC 的 Time）；除此之外它不能做算术，也不会被存储。`Time.find_zone!(name)` 对未知名称抛出 `ArgumentError`。
+- 与 Rails 一样，Time 和 Date 还有 `past?`、`future?`、`today?`、`yesterday?`、`tomorrow?`、`before?`、`after?`、`days_ago`、`weeks_since`、`next_week(:friday)`、`next_occurring(:monday)`、`next_month`、`last_year`、`beginning_of_quarter`、`all_day` 到 `all_year`（可用于 `where` 的 Range）、`change(hour: 9)` 以及 `at_beginning_of_...` 这些名称；Time 另有 `beginning_of_hour`、`noon` 和 `seconds_since_midnight`。一周从周一开始，这些方法不接受其他起始日。
+- 有 `Time.zone.now`、`.today`、`.local(2026, 3, 1, 9)`、`.parse(text)` 和 `.at(seconds)`。它们返回的同样是 UTC 的 Time，所以 `Time.zone.now.hour` 是 UTC 的小时。`parse` 读取 datetime 属性所接受的格式，对其他文本抛出 `ArgumentError`。
+- `Time.zone` 是配置的 `Cybertrain::TimeZone`；它的名称是 `Time.zone.zone_name`。`time.in_time_zone`（或 `in_time_zone("Europe/London")`）返回 `Cybertrain::ZonedTime`，这是一个带有 `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（缩写）、`to_time` 和 `to_date` 的值，还有按它自己的时区计算的边界方法和 `advance`（返回 UTC 的 Time），以及写出墙上时间的 `strftime`；除此之外它不能做算术，也不会被存储。`Time.find_zone!(name)` 对未知名称抛出 `ArgumentError`。
 - 无论时区如何，列中保存的仍是 UTC 文本。
 
 ### 每条记录各自的时区

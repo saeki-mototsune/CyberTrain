@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: b2e75fedef4c3085bbed25153ffd61bf4e48461b0a8a5df2020ea32c84a2d20b
+source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
 ---
 # Модели и база данных
 
@@ -341,7 +341,7 @@ end
    bulk: has no effect (in 20240201000000 ChangeArticles)
 ```
 
-Среди других таких параметров: `limit:` у text и у малого целого, `precision:` у datetime (она всегда 6), `collation:`, `comment:`, `unsigned:`, `on_update:` и `name:` внешнего ключа, `length:` индекса, `validate: false`, а в миграции до `[7.1]` — параметр, которого не знает и сам Rails. Начиная с `[7.1]` неизвестный параметр — ошибка, как в Rails.
+Среди других таких параметров: `limit:` у text и у малого целого, `precision:` у datetime (она всегда 6), `collation:`, `comment:`, `unsigned:`, `on_update:` внешнего ключа и, в SQLite, его `name:` (MySQL даёт ключу это имя, и db/schema.rb его сохраняет), `length:` индекса, `validate: false`, а в миграции до `[7.1]` — параметр, которого не знает и сам Rails. Начиная с `[7.1]` неизвестный параметр — ошибка, как в Rails.
 
 То, что изменило бы смысл, останавливает миграцию до её первого шага. Для большинства типов, параметров и расширений сообщение говорит, что написать; для метода или класса, которого нет, оно может лишь назвать имя. Что писать, сказано здесь:
 
@@ -352,13 +352,15 @@ end
 | `array: true`, `t.hstore` | `t.json` или отдельная таблица |
 | `t.inet`, `t.cidr`, `t.citext` | `t.string` |
 | `t.time` | `t.string` или `t.integer` |
+| `t.xml`, `t.oid` | `t.text`, `t.bigint` |
+| `t.point`, `t.line`, `t.lseg`, `t.box`, `t.circle`; `t.path`, `t.polygon` | `t.float` для каждого числа; `t.json` |
 | `using: :gin` и другие индексы PostgreSQL | обычный индекс или никакого |
 | `enable_extension` | ничего: удалите строку |
 | `create_view`, триггеры, виртуальные таблицы | `execute` с SQL |
 | `select_value`, `select_rows` и всё, что читает строки | один `execute`, который делает эту работу в SQL |
 | модель, хелпер или `Rails` | `execute` с SQL: `cybertrain db migrate` загружает только миграции |
 
-gen отклоняет файл и называет строку, если у класса нет версии (`< ActiveRecord::Migration`), если версия ему неизвестна или если имя класса не соответствует имени файла. Файл, имя которого начинается не с числа, не выполняется, как и в Rails; gen об этом предупреждает. Если рядом с `up` или `down` есть `change`, выполняется он, как в Rails; если gen не может понять, какому классу принадлежит этот `change`, он отклоняет файл.
+gen отклоняет файл и называет строку, если у класса нет версии (`< ActiveRecord::Migration`), если версия ему неизвестна или если имя класса не соответствует имени файла. Файл, имя которого начинается не с числа, не выполняется, как и в Rails; gen об этом предупреждает. Если рядом с `up` или `down` есть `change`, выполняется он, как в Rails; если gen не может понять, какому классу принадлежит этот `change`, он отклоняет файл. Он отклоняет и миграцию, у которой единственный `up` получен через `extend` или `define_singleton_method`: пишите `def up` в классе.
 
 Что остаётся после миграции, которая завершилась ошибкой:
 
@@ -710,7 +712,7 @@ Time.current                         # => UTC-время часов (в тест
 5.minutes                            # => 300, целые секунды
 2.weeks.ago                          # => Time, на 14 дней раньше Time.current
 3.days.from_now                      # => Time
-Time.current.months_ago(1)           # => на календарный месяц назад (не 1.month.ago)
+Time.current.months_ago(1)           # => на календарный месяц назад, как 1.month.ago
 Time.current.beginning_of_day        # => полночь в Time.zone как UTC-время
 Time.utc(2026, 1, 31).advance(months: 1)   # => 2026-02-28 00:00:00 UTC
 Date.current                         # => сегодня в Time.zone
@@ -720,8 +722,12 @@ Time.current.in_time_zone.hour       # => час в Time.zone
 - Длительности: `seconds`, `minutes`, `hours`, `days`, `weeks` и их формы
   в единственном числе — это целые секунды (`5.minutes == 300`, тогда как
   Rails возвращает Duration); `ago` и `from_now` возвращают Time на часах.
-  `1.month` и `1.year` не определены, потому что у месяца нет длины в
-  секундах: при выполнении они вызывают `NoMethodError`.
+- У `1.month` и `2.years` нет длины в секундах: это
+  `Cybertrain::CalendarSpan`, который сдвигает дату в календаре `Time.zone`,
+  поэтому 31 января плюс `1.month` — это конец февраля. Можно писать
+  `1.month.ago`, `time + 1.year` и `1.month + 2.days`, в том числе там, где
+  ожидаются секунды (`expires_in: 1.month` — 2 629 746 секунд, как в Rails).
+  Date принимает и то и другое: `date + 1.week`, `date - 1.month`.
 - У Time: `beginning_of_day` / `end_of_day`, `_week` (с понедельника),
   `_month`, `_year`; `advance(years:, months:, weeks:, days:, hours:,
   minutes:, seconds:)` с целыми числами (годы, месяцы, недели и дни сдвигают
@@ -732,13 +738,24 @@ Time.current.in_time_zone.hour       # => час в Time.zone
   сдвигается вперёд; время, которое наступает дважды, берёт более ранний
   момент. Методы границ и `advance` принимают `zone:` для пояса, отличного
   от `Time.zone` ([ниже](#a-zone-for-each-record)).
+- Как в Rails, у Time и Date есть также `past?`, `future?`, `today?`,
+  `yesterday?`, `tomorrow?`, `before?`, `after?`, `days_ago`, `weeks_since`,
+  `next_week(:friday)`, `next_occurring(:monday)`, `next_month`, `last_year`,
+  `beginning_of_quarter`, методы от `all_day` до `all_year` (Range для
+  `where`), `change(hour: 9)` и имена `at_beginning_of_...`; у Time ещё
+  `beginning_of_hour`, `noon` и `seconds_since_midnight`. Неделя начинается с
+  понедельника; другой день эти методы не принимают.
+- Есть `Time.zone.now`, `.today`, `.local(2026, 3, 1, 9)`, `.parse(text)` и
+  `.at(seconds)`. Они тоже возвращают Time в UTC, поэтому
+  `Time.zone.now.hour` — это час по UTC. `parse` читает форматы атрибута
+  datetime и вызывает `ArgumentError` для другого текста.
 - `Time.zone` — это настроенный `Cybertrain::TimeZone`; его имя —
   `Time.zone.zone_name`. `time.in_time_zone` (или
   `in_time_zone("Europe/London")`) возвращает `Cybertrain::ZonedTime`,
   значение с `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`, `yday`,
   `utc_offset`, `zone` (сокращение), `to_time` и `to_date`, а также с
   методами границ и `advance` в его собственном поясе, которые возвращают
-  Time в UTC; другой арифметики у него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
+  Time в UTC, и со `strftime`, который пишет его местное время; другой арифметики у него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
   `ArgumentError` для неизвестного имени.
 - Столбцы по-прежнему хранят текст в UTC, каким бы ни был пояс.
 

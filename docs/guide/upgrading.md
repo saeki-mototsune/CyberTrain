@@ -961,6 +961,11 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
     `save` writes it, as in Rails. The record took the changes for saved, so
     they were lost without an error. Where the record is to keep what the row
     holds, call `reload`.
+21. **Migrations.** On MySQL a foreign key gets the `name:` that an
+    `ActiveRecord::Migration` gives it, and `db/schema.rb` lists the names of
+    the keys that have one: the next dump adds them. gen refuses a migration
+    whose only `up` comes from `extend` or `define_singleton_method`; it was
+    recorded as run with nothing done.
 
 ### From 0.6.1: relations and calculations
 
@@ -1436,6 +1441,9 @@ Migrations:
   Rails, and an emoji of several code points stays or goes as a whole. Write
   `omission: ""` for the cut without a mark that it was; `cybertrain check`
   names the calls (`truncate-bytes-omission`).
+- `date + 1.week` is the Date a week later, as in Rails. A Date took the
+  Integer for days before, and `1.week` is 604,800. A count of days that is a
+  multiple of 86,400 is therefore read as seconds: use `date.next_day(n)` for it.
 
 ### From 0.6.1: views
 
@@ -2096,7 +2104,6 @@ A default changed after 0.4
 - A helper test 0.4's `generate helper` wrote defines a top-level
   `render_inline(source)`, which clashes with the framework's: rename it
   `render_helper_template` in that file, calls included.
-- `1.month.ago` is `Time.current.months_ago(1)`.
 - `assert_equal` fails with Minitest's two-line text; a passing snapshot
   does not change.
 - `cybertrain generate authentication`, run again, writes the class-form

@@ -471,7 +471,9 @@ moderator = Current.user.try(:moderator?)
   `camelize`, `underscore`, `dasherize`, `demodulize`, `tableize`, `classify`,
   `inquiry`, `starts_with?`, `ends_with?`, `strip_heredoc`, `upcase_first` and
   `downcase_first`. The inflections are Rails' default English ones: a word
-  that the application adds with `inflect.irregular` is not known.
+  that the application adds with `inflect.irregular` is not known. What an
+  `inquiry` is asked (`role.inquiry.admin?`), gen writes out in
+  `gen/inquiry.rb`: commit it.
 - On a number: `kilobytes` to `petabytes`, `ordinalize`, and `to_fs` with
   `:delimited`, `:rounded`, `:currency`, `:percentage`, `:human` or
   `:human_size`, without the number helpers' options.
@@ -486,7 +488,10 @@ moderator = Current.user.try(:moderator?)
 - On a Time and a Date: `to_fs(:short)` and its other names, in `Time.zone` for
   the UTC Time of a record, `:db` in UTC. An application adds a format as
   `Time::DATE_FORMATS[:clock] = "%H:%M"`; a lambda is not taken.
-- `with_indifferent_access`, `past?`, `all_day` and the rest are not there.
+- On a Time and a Date, `past?`, `all_day`, `next_week` and their kin, with
+  `1.month`, `1.year` and `Time.zone.now`
+  ([Times and the time zone](models.md#times-and-the-time-zone)).
+- `with_indifferent_access`, `extract_options!` and the rest are not there.
   `cybertrain port --report` lists the lines that call them.
 
 ## Porting the code
