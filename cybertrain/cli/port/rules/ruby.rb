@@ -31,13 +31,16 @@ module Cybertrain
                       "for every thread, set by `c.time_zone`",
                doc: "docs/guide/models.md"
         define "ruby.delegate", :rewrite, :S,
-               found: "`delegate`, `delegate_missing_to`",
-               write: "write the methods: `def name = user.name`",
-               doc: "docs/design.md"
+               found: "`delegate_missing_to`, or a `delegate` outside app/ or with names or a target that are computed",
+               write: "write the methods: `def name = user.name`; `cybertrain gen` writes out a `delegate` under app/ " \
+                      "whose names are in the line",
+               doc: "docs/guide/migrating-from-rails.md"
         define "ruby.class_macro", :rewrite, :S,
-               found: "`class_attribute`, `mattr_accessor`, `cattr_accessor`",
-               write: "a constant, or `def self.x` that a subclass overrides",
-               doc: "docs/design.md"
+               found: "`thread_mattr_accessor`, or a `class_attribute` or `mattr_accessor` outside app/ or with computed " \
+                      "names",
+               write: "a constant, or `def self.x` that a subclass overrides; `cybertrain gen` writes out the ones under " \
+                      "app/ whose names are in the line",
+               doc: "docs/guide/migrating-from-rails.md"
         define "ruby.active_support", :rewrite, :M,
                found: "a class of Active Support",
                write: "plain Ruby (`JSON`), or the framework's own: `Cybertrain::Cache`, `Cybertrain::Token`, " \

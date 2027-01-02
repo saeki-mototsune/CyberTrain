@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 4a6066c53f95b02a6e5a049c3caa243557be570bca8b1a2b591daf8c32dfd687
+source_sha256: ffdc7471b891b58225c5ab73648bb6976fb554f3d05c54b3aa8d660be2b48247
 ---
 # Migrer depuis Rails
 
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`, `stringify_keys!` et leurs formes deep n’existent pas&nbsp;: un Hash compilé garde la classe de ses clés. Écrivez `options = options.symbolize_keys`.
 - Sur une Time et une Date&nbsp;: `to_fs(:short)` et ses autres noms, dans `Time.zone` pour la Time UTC d’un enregistrement, `:db` en UTC. Une application ajoute un format par `Time::DATE_FORMATS[:clock] = "%H:%M"`&nbsp;; une lambda n’est pas acceptée.
 - Sur une Time et une Date&nbsp;: `past?`, `all_day`, `next_week` et leurs semblables, avec `1.month`, `1.year` et `Time.zone.now` ([Les heures et le fuseau horaire](models.md#times-and-the-time-zone)).
+- `delegate`, `class_attribute`, `mattr_accessor` et `cattr_accessor` restent tels quels dans les classes et les concerns de `app/`. gen écrit leurs méthodes dans une copie du fichier, `gen/lifted/`&nbsp;: les noms doivent donc figurer dans la ligne ou dans une constante du fichier, et gen signale la ligne qu’il ne peut pas lire. Une méthode déléguée à nil lève `Cybertrain::DelegationError`, sauf avec `allow_nil: true`.
+- Un fichier de `app/` que `gen/app.rb` ne charge pas, par exemple dans `app/services`, est pris dans sa copie quand un fichier de `app/` le requiert. Depuis `config/` ou `lib/`, requérez la copie&nbsp;: `require_relative "../gen/lifted/services/importer"`.
+- Dans `lib/`, et à la place de `delegate_missing_to` et de `thread_mattr_accessor`, écrivez les méthodes&nbsp;: `def name = user.name`.
 - `with_indifferent_access`, `extract_options!` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
 
 ## Porter le code

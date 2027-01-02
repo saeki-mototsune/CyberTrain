@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 4a6066c53f95b02a6e5a049c3caa243557be570bca8b1a2b591daf8c32dfd687
+source_sha256: ffdc7471b891b58225c5ab73648bb6976fb554f3d05c54b3aa8d660be2b48247
 ---
 # 从 Rails 迁移
 
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - 没有 `symbolize_keys!`、`stringify_keys!` 及其 deep 形式：编译后的哈希会保持键的类。请写 `options = options.symbolize_keys`。
 - Time 和 Date：`to_fs(:short)` 及其他格式名。记录的 UTC 时间按 `Time.zone` 书写，`:db` 按 UTC 书写。应用可用 `Time::DATE_FORMATS[:clock] = "%H:%M"` 添加格式，但不接受 lambda。
 - Time 和 Date：`past?`、`all_day`、`next_week` 等，以及 `1.month`、`1.year` 和 `Time.zone.now`（[时间与时区](models.md#times-and-the-time-zone)）。
+- `delegate`、`class_attribute`、`mattr_accessor` 和 `cattr_accessor` 在 `app/` 下的类和 concern 中可以原样保留。gen 把它们的方法写进该文件的副本（`gen/lifted/`），因此名称必须写在这一行里，或写在同一文件的常量里；无法读取的行，gen 会指出来。委托目标为 nil 时会引发 `Cybertrain::DelegationError`，写了 `allow_nil: true` 则返回 nil。
+- `gen/app.rb` 不加载的文件（例如 `app/services` 中的文件），由 `app/` 下的文件 require 时会加载它的副本。从 `config/` 或 `lib/` 中请 require 副本：`require_relative "../gen/lifted/services/importer"`。
+- 在 `lib/` 中，以及代替 `delegate_missing_to` 和 `thread_mattr_accessor` 时，请直接写方法：`def name = user.name`。
 - 没有 `with_indifferent_access`、`extract_options!` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
 
 ## 移植代码
