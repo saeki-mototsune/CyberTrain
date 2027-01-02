@@ -793,6 +793,10 @@ module Cybertrain
         grouped__calc grouped_binds__calc grouped_sql__calc joined_column__calc joined_with__calc knows_columns__calc?
         loaded_cells__calc maximum minimum named_column__calc names__calc no_rows__calc operation__calc plucked__calc
         read_cell__calc refuse_column__calc repeated_include__calc sql_column__calc typed_cell
+        primary_key primary_key= implicit_order_column implicit_order_column= collection_text_ids nested_text_id
+        asked_key__id cell_key__id collection_ids__id default_order__id given_id__write id_asked__find
+        id_order__order? id_rows__id implicit_order__id key_name__id key_named__bulk keyed_row__bulk keyed_rows__bulk
+        set_default_order__id text_key__id? uuid_key__id?
         hash inspect to_s then raise fail
       ]
 

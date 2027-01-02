@@ -103,7 +103,7 @@ module Cybertrain
         return "#{middle_rows(plan)}.where(#{path.middle_link}: #{ids})" unless ids == ""
         return rows unless plain_middle?(plan)
 
-        "#{path.middle_model}Relation.new(\"#{path.middle_table}\").where(#{path.middle_key}: @id)"
+        "#{path.middle_model}Relation.new(\"#{path.middle_table}\").where(#{path.middle_key}: #{plan.own_ivar})"
       end
 
       # The middle rows when an association on the way has a scope or a type,
@@ -130,7 +130,7 @@ module Cybertrain
         path = plan.through_path
         src = +"  def middle_#{plan.name}__assoc\n"
         src << "    values = Cybertrain::Cast.empty_hash\n"
-        src << "    values[\"#{path.middle_key}\"] = @id\n"
+        src << "    values[\"#{path.middle_key}\"] = #{plan.own_ivar}\n"
         if plan.scoped__assoc?
           src << "    #{ModelsEmitter.scope_call(plan)}.middle_values__assoc(\"#{path.middle_table}\")" \
                  ".each { |k, v| values[k] = v }\n"
@@ -153,7 +153,7 @@ module Cybertrain
         else
           if plain_middle?(plan)
             src << "    row = #{path.middle_model}.new\n"
-            src << "    row.write_attribute(:#{path.middle_key}, @id)\n"
+            src << "    row.write_attribute(:#{path.middle_key}, #{plan.own_ivar})\n"
           else
             src << "    row = #{middle_rows(plan)}.build\n"
           end
@@ -167,7 +167,8 @@ module Cybertrain
         src << "    rows = #{middle_rows(plan, "ids")}\n"
         src << "    @#{n}_preloaded = nil\n"
         src << "    return rows.destroy_all.size if destroying\n\n" unless path.habtm?
-        src << "    gone = rows.pluck_int(:#{path.middle_link})\n" unless plan.target_counter == ""
+        pluck = plan.target_text ? "pluck_str" : "pluck_int"
+        src << "    gone = rows.#{pluck}(:#{path.middle_link})\n" unless plan.target_counter == ""
         src << "    count = rows.delete_all\n"
         unless plan.target_counter == ""
           src << "    #{plan.model}Relation.new(\"#{plan.target_table}\").uncount_rows__assoc(" \
@@ -208,7 +209,7 @@ module Cybertrain
           path = plan.through_path
           next unless path.habtm?
 
-          line = "    Cybertrain::Relation.join_rows__assoc(\"#{path.middle_table}\", { \"#{path.middle_key}\" => @id })" \
+          line = "    Cybertrain::Relation.join_rows__assoc(\"#{path.middle_table}\", { \"#{path.middle_key}\" => #{plan.own_ivar} })" \
                  ".delete_all\n"
           rows << line unless rows.include?(line)
         end

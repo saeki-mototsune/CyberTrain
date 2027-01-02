@@ -31,7 +31,7 @@ module Cybertrain
       return true if !target.nil? && target.target_assigned?
 
       owner = @association_owners[0]
-      owner.id == 0 && owner.unsaved__assoc? && @readonly_reason == ""
+      owner.no_key__id? && owner.unsaved__assoc? && @readonly_reason == ""
     end
 
     # How many records the owner holds beside the rows; -1 when the records
@@ -124,7 +124,7 @@ module Cybertrain
     # @api private
     def unkeyed__assoc(record)
       owner = @association_owners[0]
-      return nil unless owner.id == 0 && owner.unsaved__assoc?
+      return nil unless owner.no_key__id? && owner.unsaved__assoc?
 
       @owner_keys.each { |name, _value| record.write_attribute(name.to_sym, nil) if name == @waiting_key }
       nil
@@ -182,15 +182,20 @@ module Cybertrain
     # @api private
     def uncount_rows__assoc(column, ids)
       # Not Array#tally: compiled, the ids of a relation have none.
-      times_of = { 0 => 0 }
-      ids.each { |id| times_of[id] = (times_of[id] || 0) + 1 }
-      by = { 1 => Array.new(0) { 0 } }
-      times_of.each { |id, times| (by[times] ||= Array.new(0) { 0 }) << id unless id == 0 }
+      times_of = { "" => 0 }
+      ids.each { |id| times_of[id.to_s] = (times_of[id.to_s] || 0) + 1 }
+      by = { 1 => Cast.empty_array }
+      ids.each do |id|
+        next if id.to_s == "" || id.to_s == "0"
+
+        times = times_of.delete(id.to_s)
+        (by[times] ||= Cast.empty_array) << id unless times.nil?
+      end
       by.each do |times, same|
         next if same.empty?
 
         rows = Relation.new(@table)
-        rows.add_where({ "id" => same })
+        rows.add_where({ key_name__id => same })
         rows.update_counters({ column => -times })
       end
       nil
@@ -223,16 +228,17 @@ module Cybertrain
       rows.each do |row|
         next unless row.persisted?
 
-        held = by_id.key?(row.id)
+        key = row.id.to_s
+        held = by_id.key?(key)
         read << row unless held
-        out << (held ? by_id[row.id] : row)
-        by_id.delete(row.id) if held
+        out << (held ? by_id[key] : row)
+        by_id.delete(key) if held
       end
       target.target_records.each do |record|
         next if record.destroyed__record?
 
         # One that waits for its row between may have got it since.
-        waits = record.unsaved__assoc? || (target.unlinked_target?(record) && by_id.key?(record.id))
+        waits = record.unsaved__assoc? || (target.unlinked_target?(record) && by_id.key?(record.id.to_s))
         out << record if rowless || waits
       end
       target.keep_rows_target(read) if @autosaved__assoc
@@ -249,7 +255,7 @@ module Cybertrain
       target = @association_owners[0].target_made__assoc(@association_name)
       by_id = target.target_by_id
       read = Cybertrain::Relation.no_owners__assoc.dup
-      records.each { |rec| read << rec unless by_id.key?(rec.id) }
+      records.each { |rec| read << rec unless by_id.key?(rec.id.to_s) }
       target.keep_rows_target(read)
       nil
     end
@@ -486,7 +492,7 @@ module Cybertrain
         rec = typed_record__assoc(held)
         found << rec unless rec.nil?
       end
-      if found.empty? && !(owner.id == 0 && owner.unsaved__assoc?)
+      if found.empty? && !(owner.no_key__id? && owner.unsaved__assoc?)
         chained__copy.where(id: id).to_a.each do |rec|
           found << rec
           owner.put_row__assoc(@association_name, rec)
@@ -551,7 +557,7 @@ module Cybertrain
     # a record as often as its id is there.
     # @api private
     def replace_ids__assoc(value)
-      ids = Cybertrain::Model.collection_ids(value)
+      ids = collection_ids__id(value)
       found = same_relation.find_all__write(ids)
       if association_through? && found.size < ids.size
         list = empty_records

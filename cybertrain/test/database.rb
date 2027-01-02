@@ -77,14 +77,24 @@ module Cybertrain
     # @raise [Cybertrain::Test::FixtureNotFound] "No fixture named 'three'
     #   found for fixture set 'posts'"
     # @api private
-    def self.fixture_id(set, label, labels, ids)
+    def self.fixture_id(set, label, labels, ids) = ids[fixture_place(set, label, labels)]
+
+    # fixture_id for a table whose key is a String.
+    # @param keys [Array<String>]
+    # @return [String]
+    # @api private
+    def self.fixture_key(set, label, labels, keys) = keys[fixture_place(set, label, labels)]
+
+    # The position of `label` in `labels`.
+    # @api private
+    def self.fixture_place(set, label, labels)
       name = label.to_s
       i = labels.index(name)
       if i.nil?
         message = "No fixture named '#{name}' found for fixture set '#{set}'"
         raise FixtureNotFound, message
       end
-      ids[i.to_i]
+      i.to_i
     end
 
     # The bundle's per-test clear and fixture load.

@@ -23,7 +23,7 @@ module Cybertrain
     # @param values [Array<Object>] nil, Integer, Float or String
     # @return [String]
     def self.dump(order, values)
-      return values[0].to_s if values.size == 1
+      return values[0].to_s if values.size == 1 && values[0].is_a?(Integer)
 
       out = +""
       out << mark(order)
@@ -43,13 +43,14 @@ module Cybertrain
 
     def self.field(tag, text) = "#{tag}#{text.bytesize}:#{text}"
 
-    # The `count` values of cursor `text`, the id last.
+    # The `count` values of cursor `text`, the id last: an Integer, or a String
+    # with `text_key`.
     # @return [Array<Object>]
     # @raise [CursorInvalid] for text dump did not write, or wrote for
     #   another order
-    def self.load(order, count, text)
+    def self.load(order, count, text, text_key)
       out = Cast.empty_binds
-      if count == 1
+      if count == 1 && !text_key
         invalid! unless integer?(text)
         out << text.to_i
         return out
@@ -88,7 +89,8 @@ module Cybertrain
       end
       invalid! unless out.size == count
       case out[count - 1]
-      when Integer then out
+      when Integer then invalid! if text_key
+      when String then invalid! unless text_key
       else invalid!
       end
       out
@@ -154,16 +156,18 @@ module Cybertrain
   class KeysetTerm
     attr_reader :keyset_column
 
-    def initialize(keyset_column, descending)
+    # `key`: whether it is the primary key.
+    def initialize(keyset_column, descending, key)
       @keyset_column = keyset_column
       @descending = descending
+      @key = key
     end
 
     def descending? = @descending
 
-    # The id is never NULL, and its index is in the plain order.
+    # The key is never NULL, and its index is in the plain order.
     def order_sql_text
-      nulls = @keyset_column == "id" ? "" : Cybertrain::DB::Dialect.relation_nulls_first(@descending)
+      nulls = @key ? "" : Cybertrain::DB::Dialect.relation_nulls_first(@descending)
       "#{quoted_column} #{@descending ? "DESC" : "ASC"}#{nulls}"
     end
 

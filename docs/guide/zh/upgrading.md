@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 7c1b25f8a058168bc61ec2049e41b2c00c61f61afa3febedc56a9c6bdb4ce732
+source_sha256: 4d260943cec8a80a83ca81f0bb3dfd8dd0797d4f4b2d16f82876f8b51bc8fefd
 ---
 # 升级
 
@@ -554,6 +554,8 @@ scope 与枚举：
 <!-- list: points -->
 - 模型可以放在模块中，也可以读取其他名字的表（[模块中的模型与表名](models.md#models-in-modules-and-table-names)）。
 - **gen 会读取 `test/fixtures` 各目录中的夹具**，以前会跳过它们；其中对应不到任何表的文件会被拒绝。
+- 主键可以是 UUID 或其他字符串，也可以有另一个名字（[不是整数 `id` 的主键](models.md#keys-that-are-not-an-integer-id)）。
+- **有这种主键的表以前在 `db/schema.rb` 中写作 `id: false`，没有模型。** `cybertrain db schema` 和下一次迁移会写出它的主键，gen 随后生成它的模型。引用 `id` 不是整数的表时，需要 `type: :uuid` 或 `type: :string`。
 
 ### 从 0.6.1：作业的参数
 

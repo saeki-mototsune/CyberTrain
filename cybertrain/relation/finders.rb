@@ -89,26 +89,26 @@ module Cybertrain
     end
 
     # The id a new record is asked to have, nil for none.
-    def self.given_id__write(attrs, conditions)
-      attrs.each { |name, value| return value if name.to_s == "id" }
-      conditions["id"]
+    def given_id__write(attrs, conditions)
+      attrs.each { |name, value| return value if name.to_s == "id" || name.to_s == key_name__id }
+      conditions[key_name__id]
     end
 
     # The id that `find` names for `value` when no row has it: none for text
     # that is no number, which no row was looked for by.
-    def self.id_asked__find(value, row) = value.is_a?(String) && !value.match?(/\A\s*[-+]?\d/) ? nil : row
+    def id_asked__find(value, row) = value.is_a?(String) && !value.match?(/\A\s*[-+]?\d/) ? nil : row
 
     # `find`'s exception; `id` nil unless one id was asked for.
-    def self.not_found__find(model_name, message, id) = Cybertrain::RecordNotFound.new(message, model_name, "id", id)
+    def not_found__find(message, id) = Cybertrain::RecordNotFound.new(message, record_class_name, key_name__id, id)
 
     # Rails' message for the ids (as text) `find` did not find.
-    def self.missing_ids__find(model_name, ids, found, lost)
-      text = "Couldn't find all #{Inflector.pluralize(model_name)} with 'id': (#{ids.join(", ")}) (found #{found} results, but was " \
+    def self.missing_ids__find(model_name, key, ids, found, lost)
+      text = "Couldn't find all #{Inflector.pluralize(model_name)} with '#{key}': (#{ids.join(", ")}) (found #{found} results, but was " \
              "looking for #{ids.size})."
       return text if lost.empty?
 
       many = lost.size > 1
-      "#{text} Couldn't find #{many ? Inflector.pluralize(model_name) : model_name} with id#{"s" if many} " \
+      "#{text} Couldn't find #{many ? Inflector.pluralize(model_name) : model_name} with #{key}#{"s" if many} " \
         "#{lost.join(", ")}."
     end
   end
@@ -135,15 +135,15 @@ module Cybertrain
       end
       if id.nil?
         text = "Couldn't find #{record_class_name} without an ID"
-        raise Cybertrain::Relation.not_found__find(record_class_name, text, nil)
+        raise not_found__find(text, nil)
       end
 
-      row = Cybertrain::Relation.row_id__find(id)
+      row = asked_key__id(id)
       rec = row.nil? ? nil : where(id: row).first
       if rec.nil?
-        text = "Couldn't find #{record_class_name} with id=#{id}"
-        asked = Cybertrain::Relation.id_asked__find(id, row)
-        raise Cybertrain::Relation.not_found__find(record_class_name, text, asked)
+        text = "Couldn't find #{record_class_name} with #{key_name__id}=#{id}"
+        asked = id_asked__find(id, row)
+        raise not_found__find(text, asked)
       end
       rec
     end
@@ -164,13 +164,13 @@ module Cybertrain
         name = fits ? id.to_s : value.to_s
         next if names.include?(name)
 
-        only = names.empty? ? Cybertrain::Relation.id_asked__find(value, row) : nil
+        only = names.empty? ? id_asked__find(value, row) : nil
         names << name
         ids << id if fits
       end
       if names.empty?
         text = "Couldn't find #{record_class_name} without an ID"
-        raise Cybertrain::Relation.not_found__find(record_class_name, text, nil)
+        raise not_found__find(text, nil)
       end
 
       find_beside__write(ids, names) if names.size > ids.size
@@ -190,8 +190,9 @@ module Cybertrain
       if at.size != asked.size
         # With an order and a window the query itself left some out.
         lost = ids.reject { |id| at.key?(id) || (sorted && asked.size < ids.size) }.map { |id| id.to_s }
-        text = Cybertrain::Relation.missing_ids__find(record_class_name, asked.map { |id| id.to_s }, at.size, lost)
-        raise Cybertrain::Relation.not_found__find(record_class_name, text, only)
+        text = Cybertrain::Relation.missing_ids__find(record_class_name, key_name__id, asked.map { |id| id.to_s },
+                                                       at.size, lost)
+        raise not_found__find(text, only)
       end
       return found if sorted
 
@@ -206,8 +207,9 @@ module Cybertrain
       rel.unwindow__find
       there = rel.where(id: ids).ids.map { |id| id.to_s }
       lost = names.reject { |name| there.include?(name) }
-      text = Cybertrain::Relation.missing_ids__find(record_class_name, names, names.size - lost.size, lost)
-      raise Cybertrain::Relation.not_found__find(record_class_name, text, nil)
+      text = Cybertrain::Relation.missing_ids__find(record_class_name, key_name__id, names,
+                                                     names.size - lost.size, lost)
+      raise not_found__find(text, nil)
     end
 
     # A record, in no order but the relation's own; `take(n)` an Array of
@@ -275,7 +277,7 @@ module Cybertrain
       return to_a.take(count) if records_preloaded?
 
       rel = chained__copy
-      rel.set_order(:id) unless ordered__find?
+      rel.set_default_order__id unless ordered__find?
       rel.set_limit(count) if @limit < 0 || count < @limit
       rel.to_a
     end
@@ -298,12 +300,14 @@ module Cybertrain
       return to_a if records_preloaded? || ordered__find?
 
       rel = chained__copy
-      rel.set_order(:id)
+      rel.set_default_order__id
       rel.to_a
     end
 
     def found__write!(rec)
-      raise Cybertrain::RecordNotFound.new("Couldn't find #{record_class_name}", record_class_name, "id") if rec.nil?
+      if rec.nil?
+        raise Cybertrain::RecordNotFound.new("Couldn't find #{record_class_name}", record_class_name, key_name__id)
+      end
 
       rec
     end
@@ -313,7 +317,7 @@ module Cybertrain
     def sole
       rel = chained__copy
       rel.set_limit(2) if @limit < 0 || @limit > 2
-      rel.set_order(:id) unless ordered__find?
+      rel.set_default_order__id unless ordered__find?
       found = records_preloaded? ? @preloaded : rel.to_a
       found__write!(nil) if found.empty?
       raise Cybertrain::SoleRecordExceeded, "Wanted only one #{record_class_name}" if found.size > 1
@@ -343,11 +347,11 @@ module Cybertrain
     # one the next call would not find it, and add another.
     def build_given_id__write(given)
       attrs = PermittedParams.assignable(given)
-      id = Cybertrain::Relation.given_id__write(attrs, create_with_attrs)
+      id = given_id__write(attrs, create_with_attrs)
       return made__assoc(attrs) if id.nil?
 
-      made = Cybertrain::Cast.int_fits?(id) ? made__assoc(attrs) : nil
-      if made.nil? || made.id == 0
+      made = asked_key__id(id).nil? ? nil : made__assoc(attrs)
+      if made.nil? || made.no_key__id?
         raise ArgumentError, "a new #{record_class_name} cannot have the id it is asked for by: it is no id"
       end
       made

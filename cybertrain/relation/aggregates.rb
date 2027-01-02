@@ -528,7 +528,7 @@ module Cybertrain
     def grouped_records__sql(group)
       return Relation.no_rows__calc if @none
 
-      id = OWN + Relation.quote_ident("id")
+      id = OWN + Relation.quote_ident(key_name__id)
       return grouped_cell("COUNT", group, "DISTINCT #{id}") unless windowed?
 
       inner = select_sql("#{OWN}*", @order, @limit, @offset)

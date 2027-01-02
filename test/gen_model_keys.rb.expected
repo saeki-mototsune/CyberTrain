@@ -1,0 +1,7 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   a reference of another type than the key it refers to is refused
+ok   self.primary_key names the key of db/schema.rb, or a String column of a table without one
+ok   an `id` column beside a key of another name is refused
+ok   files and rich text need tables that can hold the key
+ok   fixtures: a label stands for Rails' UUID, and a String key is written as given
+6 tests, 22 assertions, 0 failures

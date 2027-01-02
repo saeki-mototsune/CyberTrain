@@ -38,9 +38,9 @@ module Cybertrain
       def exact_decimal(*names, **options) = columns(names, :exact_decimal, options)
 
       def jsonb(*names, **options) = columns(names, :jsonb, options)
+      def uuid(*names, **options) = columns(names, :uuid, options)
 
       # Refused, with what to write (RailsSteps::OTHER_TYPES).
-      def uuid(*names, **options) = columns(names, :uuid, options)
       def inet(*names, **options) = columns(names, :inet, options)
       def cidr(*names, **options) = columns(names, :cidr, options)
       def citext(*names, **options) = columns(names, :citext, options)
@@ -100,12 +100,17 @@ module Cybertrain
         put_index(@table.name, name, @steps.options_of(given))
       end
 
-      # The table's id, which every table but one with `id: false` has.
+      # The table's key, in one with `id: false`.
       # @return [nil]
       def primary_key(name, type = :primary_key, **options)
-        if @changing || name.to_s != "id" || !RailsSteps::PLAIN_IDS.include?(type)
-          StepOptions.new("primary_key #{name}", options).refuse("the primary key is always an integer id")
+        o = StepOptions.new("primary_key #{name}", options)
+        o.refuse("a table that exists keeps its primary key") if @changing
+        @steps.not_kept(o, "a primary key", [:default, :collation, :comment, :null, :unsigned, :charset])
+        unless RailsSteps::KEYS.include?(type)
+          o.refuse("a primary key is an integer, a :uuid or a :string, not a #{type}")
         end
+        @table.assign_key(name, type, o.whole(:limit, 0))
+        o.finish
         @table.mark_with_id
         nil
       end
@@ -262,9 +267,17 @@ module Cybertrain
           message = "create_table #{table}: the column #{name} is declared twice"
           raise ArgumentError, message
         end
-        if name == "id" && !@table.without_id?
-          message = "create_table #{table}: every table has an id; give id: false for one without"
+        if name == @table.key_name && !@table.without_id?
+          message = "create_table #{table}: the primary key #{name} is declared as it is; give id: false for a table " \
+                    "without one"
           raise ArgumentError, message
+        end
+        if options[:primary_key] == true
+          rest = StepOptions.without(options, :primary_key)
+          given = @steps.column("t.#{type}", name, type, rest)
+          @table.assign_key(name, type.to_s == "uuid" ? :uuid : given.type, given.limit)
+          @table.mark_with_id
+          return nil
         end
         @table.add_column(@steps.column("t.#{type}", name, type, options))
         nil

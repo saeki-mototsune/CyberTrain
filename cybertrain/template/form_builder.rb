@@ -459,7 +459,7 @@ module Cybertrain
       @model_key = model.nil? ? "" : Inflector.underscore(model.model_name)
       @scope = scope.empty? ? FormBuilder.param_key(model, @model_key) : scope
       @id_scope = FormBuilder.scope_id(@scope)
-      @nested_record_id = 0
+      @nested_record_id = ""
     end
 
     def call_method(name_sym, args, kwargs)
@@ -551,13 +551,13 @@ module Cybertrain
       records.each do |rec|
         i += 1
         builder = FormBuilder.new(rec, kind == 2 ? "#{base}[#{i}]" : base)
-        builder.nested_record_id!(rec.persisted? ? rec.id : 0)
+        builder.nested_record_id!(rec.id.to_s) if rec.persisted?
         out << builder
       end
       out
     end
 
-    # The id a nested record's hidden field carries (0: none).
+    # The id a nested record's hidden field carries, as text ("": none).
     def nested_record_id!(id)
       @nested_record_id = id
       nil
@@ -566,10 +566,10 @@ module Cybertrain
     # `<input type="hidden" name="post[comments_attributes][0][id]" ...>`
     # after a saved nested record's fields; "" otherwise.
     def nested_id_html
-      return "" if @nested_record_id == 0
+      return "" if @nested_record_id == ""
 
       "<input type=\"hidden\" name=\"#{Html.escape(field_name("id"))}\" id=\"#{Html.escape(field_id("id"))}\" " \
-        "value=\"#{@nested_record_id}\" autocomplete=\"off\">"
+        "value=\"#{Html.escape(@nested_record_id)}\" autocomplete=\"off\">"
     end
 
     # Rails' month names, January first (date_select without

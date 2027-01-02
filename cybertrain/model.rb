@@ -698,6 +698,20 @@ module Cybertrain
       out
     end
 
+    # As collection_ids, for a model whose key is a String.
+    # @api private
+    def self.collection_text_ids(value)
+      out = Array.new(0) { "" }
+      given = value.is_a?(Array) ? value : [value]
+      given.each do |v|
+        next if v.nil? || v == false
+
+        text = v.to_s
+        out << text unless text.strip.empty?
+      end
+      out
+    end
+
     # The entries of a `<name>_attributes` value: a Hash of index => Hash
     # (a form's `post[comments_attributes][0][body]`, in index order), an
     # Array of Hashes, or one Hash of attributes; keys as Strings.
@@ -775,6 +789,17 @@ module Cybertrain
       when Integer then v
       when String then v.strip.empty? ? 0 : v.to_i
       else 0
+      end
+    end
+
+    # The same of a model whose key is a String; "" for none.
+    # @api private
+    def self.nested_text_id(attrs)
+      v = attrs["id"]
+      case v
+      when String then v.strip.empty? ? "" : v
+      when Integer then v.to_s
+      else ""
       end
     end
 
@@ -1185,6 +1210,35 @@ module Cybertrain
       nil
     end
 
+    # The name of the primary key's column.
+    # @return [String]
+    # @api public
+    def self.primary_key = "id"
+
+    # `self.primary_key = "code"`, read by gen as `table_name=` is
+    # (docs/design.md D277).
+    # @param _name [String, Symbol]
+    # @return [nil]
+    # @api public
+    def self.primary_key=(_name)
+      nil
+    end
+
+    # The column that `first` and `last` go by before the key in a relation
+    # without an order, "" for none.
+    # @return [String]
+    # @api public
+    def self.implicit_order_column = ""
+
+    # `self.implicit_order_column = "created_at"`, read by gen as
+    # `table_name=` is (docs/design.md D277).
+    # @param _name [String, Symbol]
+    # @return [nil]
+    # @api public
+    def self.implicit_order_column=(_name)
+      nil
+    end
+
     # `self.table_name_prefix = "users_"`, the same.
     # @param _text [String, Symbol]
     # @return [nil]
@@ -1221,15 +1275,15 @@ module Cybertrain
     # with a query. A hand-written model has no conflicts.
     # @api private
     def taken__rule?(attr, value, scope_attr, more_scopes, case_sensitive)
-      return unique_in_scopes__rule?(attr, value, more_scopes, @id, case_sensitive) unless more_scopes.empty?
+      return unique_in_scopes__rule?(attr, value, more_scopes, key_value__id, case_sensitive) unless more_scopes.empty?
 
       scope_value = scope_attr.nil? ? nil : scope_value__rule(scope_attr)
-      unique_value_taken?(attr, value, scope_attr, scope_value, @id, case_sensitive)
+      unique_value_taken?(attr, value, scope_attr, scope_value, key_value__id, case_sensitive)
     end
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive) = false
     # A record that is not saved has no id.
     # @api private
-    def shown_value__errors(name) = name == :id && @id == 0 ? nil : super
+    def shown_value__errors(name) = (name == :id || name.to_s == key_name__id) && no_key__id? ? nil : super
 
     # What a uniqueness rule compares its scope `name` with: a column's own
     # value, whatever a reader of the model answers, or an association's
@@ -1576,7 +1630,7 @@ module Cybertrain
       end
       # The id, never the cell: it may hold what must not be logged.
       if first
-        Cybertrain.logger.warn("#{key}: the stored value of id=#{@id} cannot be read as the column's type; " \
+        Cybertrain.logger.warn("#{key}: the stored value of id=#{id} cannot be read as the column's type; " \
                                "the reader answers an empty value and save leaves the cell alone " \
                                "(logged once per column)")
       end
@@ -1666,8 +1720,7 @@ module Cybertrain
         @malformed_names__cast = Model::NO_COLUMNS
         @malformed_rejected__cast = false
       end
-      @id = 0
-      @kept_id__write = 0
+      drop_key__id
       @destroyed__record = false
       @errors = nil
       @validation_context = nil
@@ -1767,6 +1820,43 @@ module Cybertrain
       nil
     end
 
+    # The name of the primary key's column.
+    # @api private
+    def key_name__id = "id"
+
+    # Whether the record has no key yet. This method and those below are
+    # another's in a model whose key is a String (TextKey).
+    # @api private
+    def no_key__id? = @id == 0
+
+    # The key as a statement binds it.
+    # @api private
+    def key_value__id = @id
+
+    # Makes the key that the database does not.
+    # @api private
+    def make_key__id = nil
+
+    # What a rollback leaves a new record as its key.
+    # @api private
+    def keep_key__id
+      @kept_id__write = @id
+      nil
+    end
+
+    # @api private
+    def restore_key__id
+      @id = @kept_id__write
+      nil
+    end
+
+    # @api private
+    def drop_key__id
+      @id = 0
+      @kept_id__write = 0
+      nil
+    end
+
     def set_id(v)
       @id = v
       nil
@@ -1805,7 +1895,7 @@ module Cybertrain
     # @return [String]
     # @api public
     def to_param
-      @id.to_s
+      id.to_s
     end
 
     # The record's cache key, as Rails': `"posts/3"`, `"posts/new"` for a
@@ -1814,7 +1904,7 @@ module Cybertrain
     # @api public
     def cache_key
       collection = Inflector.pluralize(Inflector.underscore(model_name))
-      @persisted ? "#{collection}/#{@id}" : "#{collection}/new"
+      @persisted ? "#{collection}/#{id}" : "#{collection}/new"
     end
 
     # `updated_at` in UTC to the microsecond (`"20261215090000123456"`),
@@ -2097,8 +2187,8 @@ module Cybertrain
         else write_attribute(lock.to_sym, 1)
         end
       end
-      binds << @id
-      sql = "UPDATE #{table} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
+      binds << key_value__id
+      sql = "UPDATE #{table} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident(key_name__id)} = ?"
       statement = statement_name__sql("Update All")
       Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
       clear_attribute_change__dirty(name)
@@ -2257,7 +2347,7 @@ module Cybertrain
       names = Array.new(0) { "" }
       attrs.each do |key, _value|
         name = attribute_column_of(key)
-        unless name != "id" && column?(name)
+        unless column_name?(name)
           raise ArgumentError, "update_columns: #{name.inspect} is not a column of #{model_name}"
         end
 
@@ -2280,9 +2370,9 @@ module Cybertrain
         sets << "#{Cybertrain::DB::Dialect.quote_ident(name)} = ?"
         binds << row[name]
       end
-      binds << @id
+      binds << key_value__id
       table = Cybertrain::DB::Dialect.quote_ident(self.class.table_name)
-      id_column = Cybertrain::DB::Dialect.quote_ident("id")
+      id_column = Cybertrain::DB::Dialect.quote_ident(key_name__id)
       set_list = sets.join(", ")
       sql = "UPDATE #{table} SET #{set_list} WHERE #{id_column} = ?"
       statement = statement_name__sql("Update")
@@ -2456,9 +2546,9 @@ module Cybertrain
       return nil unless @persisted
 
       table = Cybertrain::DB::Dialect.quote_ident(self.class.table_name)
-      sql = "DELETE FROM #{table} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
+      sql = "DELETE FROM #{table} WHERE #{Cybertrain::DB::Dialect.quote_ident(key_name__id)} = ?"
       binds = Cast.empty_binds
-      binds << @id
+      binds << key_value__id
       statement = statement_name__sql("Destroy")
       Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
       @persisted = false
@@ -2483,7 +2573,7 @@ module Cybertrain
     def destroy!
       return true if destroyed__callbacks?(true)
 
-      message = "Failed to destroy #{model_name} with id=#{@id}"
+      message = "Failed to destroy #{model_name} with #{key_name__id}=#{id}"
       raise RecordNotDestroyed.new(message, self)
     end
 
@@ -2544,11 +2634,14 @@ module Cybertrain
     # reload's SELECT, ending with `lock` (a locking clause or "").
     def reload_row(lock)
       sql = "SELECT * FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} " \
-            "WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?#{lock}"
-      id = @id
+            "WHERE #{Cybertrain::DB::Dialect.quote_ident(key_name__id)} = ?#{lock}"
+      id = key_value__id
       statement = statement_name__sql("Load")
       found = Cybertrain::DB.with { |c| c.execute_models(sql, [id], statement) }
-      raise RecordNotFound.new("Couldn't find #{model_name} with id=#{id}", model_name, "id", id) if found.empty?
+      if found.empty?
+        key = key_name__id
+        raise RecordNotFound.new("Couldn't find #{model_name} with #{key}=#{id}", model_name, key, id)
+      end
       @malformed_names__cast = Model::NO_COLUMNS
       @number_inputs__cast = NumberInput::NONE
       @unreadable_names__cast = Model::NO_COLUMNS
@@ -2569,7 +2662,7 @@ module Cybertrain
     def ==(other)
       return true if equal?(other)
       return false unless other.is_a?(Model)
-      @id != 0 && @id == other.id && model_name == other.model_name
+      !no_key__id? && id == other.id && model_name == other.model_name
     end
 
     # As a Hash's key, and for an Array's uniq, `-`, `&` and `|`: records are
@@ -2579,7 +2672,7 @@ module Cybertrain
 
     # @return [Integer]
     # @api public
-    def hash = @id == 0 ? object_id.hash : [model_name, @id].hash
+    def hash = no_key__id? ? object_id.hash : [model_name, id].hash
 
     # Every column, keyed by its SQL name, `"id"` first, with typed values;
     # a column `select(...)` left out of the record is not in it.
@@ -2589,9 +2682,10 @@ module Cybertrain
     # @return [Hash{String => Object}]
     # @api public
     def attributes
-      attrs = { "id" => attribute_missing?("id") ? nil : read_attribute(:id) }
+      key = key_name__id
+      attrs = { key => attribute_missing?("id") ? nil : read_attribute(:id) }
       self.class.column_names.each do |column|
-        next if column == "id" || attribute_missing?(column)
+        next if column == key || attribute_missing?(column)
 
         attrs[column] = read_attribute(column.to_sym)
       end
@@ -3008,7 +3102,7 @@ module Cybertrain
 
     # "Post:5": the row a transaction record wrote.
     # @api private
-    def row_key__transaction = "#{base_model_name__sti}:#{@id}"
+    def row_key__transaction = "#{base_model_name__sti}:#{id}"
 
     # Takes "create" from an earlier instance of the same row, as Rails
     # moves _new_record_before_last_commit to the instance it runs on.
@@ -3140,7 +3234,7 @@ module Cybertrain
     def undo_create__transaction
       @persisted = false
       @destroyed__record = false
-      @id = @kept_id__write
+      restore_key__id
       changes_rolled_back__dirty
       nil
     end
@@ -3152,7 +3246,9 @@ module Cybertrain
       return nil if Cybertrain::DB.outside_app_transaction?
 
       values = Dirty.no_values
-      changed_names__dirty(true).each { |name| values[name] = change_pair__dirty(name, true)[0] unless name == "id" }
+      changed_names__dirty(true).each do |name|
+        values[name] = change_pair__dirty(name, true)[0] unless name == "id" || name == key_name__id
+      end
       return nil if values.empty?
 
       @saves__transaction += 1
@@ -3198,7 +3294,7 @@ module Cybertrain
 
     # A column other than the id.
     def column_name?(name)
-      name != "id" && column?(name)
+      name != "id" && name != key_name__id && column?(name)
     end
 
     # The columns a `touch:` option writes: `updated_at` (when the table
@@ -3271,9 +3367,9 @@ module Cybertrain
 
     def destroy_body__callbacks
       delete_join_rows__assoc
-      sql = "DELETE FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
+      sql = "DELETE FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident(key_name__id)} = ?"
       binds = Cast.empty_binds
-      binds << @id
+      binds << key_value__id
       lock = locking_column__lock
       statement = statement_name__sql("Destroy")
       was = 0
@@ -3304,9 +3400,10 @@ module Cybertrain
       row = to_row
       # The id it was given, as Rails keeps it; the database makes one for
       # the others.
-      kept = @id != 0
-      @kept_id__write = @id
-      row["id"] = @id if kept
+      keep_key__id
+      make_key__id
+      kept = !no_key__id?
+      row[key_name__id] = key_value__id if kept
       marks = Array.new(row.size) { "?" }
       columns = row.keys.map { |k| Cybertrain::DB::Dialect.quote_ident(k) }
       sql = "INSERT INTO #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} (#{columns.join(", ")}) VALUES (#{marks.join(", ")})"
@@ -3323,7 +3420,7 @@ module Cybertrain
         c.execute(sql, binds, statement)
         c.last_insert_id
       end
-      @id = new_id unless kept
+      set_id(new_id) unless kept
       @persisted = true
       @malformed_names__cast = Model::NO_COLUMNS
       @number_inputs__cast = NumberInput::NONE
@@ -3347,7 +3444,7 @@ module Cybertrain
         # counter_cache column or a column `select` left out moves neither
         # updated_at nor the lock.
         writable = 0
-        pending.each { |k| writable += 1 unless k == "id" || skipped.include?(k) || attribute_missing?(k) }
+        pending.each { |k| writable += 1 unless k == key_name__id || skipped.include?(k) || attribute_missing?(k) }
         return false if writable == 0
       end
 
@@ -3382,8 +3479,8 @@ module Cybertrain
       end
       return false if sets.empty?
 
-      sql = "UPDATE #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
-      binds << @id
+      sql = "UPDATE #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident(key_name__id)} = ?"
+      binds << key_value__id
       statement = statement_name__sql("Update")
       if lock == ""
         Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
@@ -3428,6 +3525,7 @@ require "cybertrain/model/bulk_writes"
 require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
+require "cybertrain/model/text_key"
 require "cybertrain/model/association_target"
 require "cybertrain/model/association_writes"
 require "cybertrain/render_json"

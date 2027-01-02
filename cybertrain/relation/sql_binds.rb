@@ -127,7 +127,7 @@ module Cybertrain
         raise ArgumentError, "where: a bind is one value, got a Hash: give each `?` its own value"
       when Model
         # An unsaved record has no id: NULL, which nothing equals.
-        out << (value.id == 0 ? nil : value.id)
+        out << (value.no_key__id? ? nil : value.id)
         "?"
       else
         out << Cast.to_sql(value)

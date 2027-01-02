@@ -12,7 +12,8 @@ module Cybertrain
     # The rows to skip: the relation's offset, for the first batch.
     attr_reader :skip__batch
 
-    def initialize(method, size, start, finish, order, limit, offset)
+    # `text`: whether the ids are Strings.
+    def initialize(method, size, start, finish, order, limit, offset, text)
       raise ArgumentError, "#{method}: batch must be at least 1 (got #{size})" if size < 1
 
       direction = order.to_s
@@ -23,8 +24,8 @@ module Cybertrain
       @down = direction == "desc"
       @bounds = Array.new(0) { "" }
       @binds = Cast.empty_binds
-      bound__batch(@down ? "<=" : ">=", BatchCursor.id__batch(method, "start", start)) unless start.nil?
-      bound__batch(@down ? ">=" : "<=", BatchCursor.id__batch(method, "finish", finish)) unless finish.nil?
+      bound__batch(@down ? "<=" : ">=", BatchCursor.id__batch(method, "start", start, text)) unless start.nil?
+      bound__batch(@down ? ">=" : "<=", BatchCursor.id__batch(method, "finish", finish, text)) unless finish.nil?
       @begun = false
       @last = 0
       @most = size
@@ -33,10 +34,11 @@ module Cybertrain
       @size__batch = limit >= 0 && limit < size ? limit : size
     end
 
-    def self.id__batch(method, name, value)
+    def self.id__batch(method, name, value, text)
       case value
-      when Integer then value
+      when Integer then text ? value.to_s : value
       when String
+        return value if text
         return value.to_i if Cast.int_fits?(value) && value.to_i.to_s == value
 
         raise ArgumentError, "#{method}: #{name}: takes an id, got #{value.inspect}"
@@ -89,7 +91,7 @@ module Cybertrain
       none = Array.new(0) { Cast.empty_hash }
       return none if @none || cursor.size__batch < 1
 
-      id = OWN + Relation.quote_ident("id")
+      id = OWN + Relation.quote_ident(key_name__id)
       binds = Cast.empty_binds
       Relation.append_binds(binds, @binds)
       terms = Array.new(0) { "" }
@@ -109,13 +111,13 @@ module Cybertrain
 
     # A walk over this relation (BatchCursor).
     def batch_cursor__batch(method, size, start, finish, order)
-      BatchCursor.new(method, size, start, finish, order, @limit, @offset)
+      BatchCursor.new(method, size, start, finish, order, @limit, @offset, text_key__id?)
     end
 
     # Whether the relation is the table as it stands: every row between two
-    # ids is then in their batch.
+    # ids, which are numbers, is then in their batch.
     def bare__batch?
-      condition_sql == "" && @joins.empty? && @having == "" && !windowed? && !@none
+      !text_key__id? && condition_sql == "" && @joins.empty? && @having == "" && !windowed? && !@none
     end
 
     # The most rows of a batch that its ids pick: a batch's own statements
@@ -138,7 +140,7 @@ module Cybertrain
       @offset_given = false
       ids = Cast.empty_array
       rows.each do |row|
-        id = Cast.int(row["id"])
+        id = cell_key__id(row[key_name__id])
         ids << id unless ids.size > 0 && ids[ids.size - 1] == id
       end
       return add_conditions__where({ id: ids }, Cast.empty_array) unless bare
@@ -148,7 +150,7 @@ module Cybertrain
       own_terms__copy
       @binds << (first < last ? first : last)
       @binds << (first < last ? last : first)
-      add_term__where("#{OWN}#{Relation.quote_ident("id")} BETWEEN ? AND ?", "", 2)
+      add_term__where("#{OWN}#{Relation.quote_ident(key_name__id)} BETWEEN ? AND ?", "", 2)
     end
 
     # As Rails: batches go by id, whatever order the relation has.
@@ -317,7 +319,7 @@ module Cybertrain
 
         # Before the block, which may change the rows.
         last = found[found.size - 1]
-        more = walk.advance__batch(found.size, Cybertrain::Cast.int(last["id"]))
+        more = walk.advance__batch(found.size, cell_key__id(last[key_name__id]))
         batch = chained__copy
         batch.narrow_to_batch__batch(found, bare)
         blk.call(batch)

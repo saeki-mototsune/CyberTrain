@@ -94,22 +94,22 @@ module Cybertrain
         else add_excluded__rewrite(ids, one)
         end
       end
-      column = OWN + Relation.quote_ident("id")
+      column = OWN + Relation.quote_ident(key_name__id)
       own_terms__copy
       given.each do |one|
         case one
         when Relation
           before = @binds.size
-          sql = one.subquery_of__where("id", @table)
+          sql = one.subquery_of__where(one.key_name__id, @table)
           Relation.append_binds(@binds, one.subquery_binds__where)
-          add_term__where("NOT (#{column} IN (#{sql}))", "id", @binds.size - before)
+          add_term__where("NOT (#{column} IN (#{sql}))", key_name__id, @binds.size - before)
         end
       end
       return nil if ids.empty? && relations > 0
 
       before = @binds.size
-      sql = list_term__where(self, column, "id", ids)
-      add_term__where("NOT (#{sql})", "id", @binds.size - before)
+      sql = list_term__where(self, column, key_name__id, ids)
+      add_term__where("NOT (#{sql})", key_name__id, @binds.size - before)
     end
 
     def add_excluded__rewrite(ids, one)
@@ -117,7 +117,7 @@ module Cybertrain
       when nil then nil
       when Model
         check_excluded__rewrite(one.model_names__sti, one.model_name)
-        ids << one.id unless one.id == 0
+        ids << one.id unless one.no_key__id?
       when Integer, String then ids << one
       else
         raise ArgumentError, "excluding takes records of #{record_class_name}, their ids or a relation, not " \

@@ -254,6 +254,28 @@ test "a has_and_belongs_to_many, a nested through and the tables between are kno
   ], TAGGED)
 end
 
+# Keys that are no integer `id` (docs/design.md D277).
+KEYED = {
+  "db/schema.rb" => ["  s.add_index", <<~RUBY.gsub(/^(?=.)/, "  ").chomp],
+    s.create_table "parcels", id: :uuid do |t|
+      t.string "word"
+    end
+    s.create_table "crates", primary_key: "crate_no" do |t|
+      t.uuid "parcel_id"
+    end
+    s.add_index
+  RUBY
+  "app/models/parcel.rb" => "class Parcel < ApplicationRecord\nend\n",
+  "app/models/crate.rb" => "class Crate < ApplicationRecord\n  belongs_to :parcel, optional: true\nend\n"
+}.freeze
+
+test "a key of another type or name is known" do
+  assert_silent(["Crate.where(crate_no: 1).order(:crate_no).pluck(:crate_no, :id)", "Parcel.find(\"x\").id.upcase",
+                 "Parcel.ids.map { |id| id.upcase }", "Parcel.where(id: \"x\").order(:id)",
+                 "Crate.joins(:parcel).where(parcels: { id: \"x\" })"], KEYED)
+  assert_found "model-unknown-column", [["Crate.where(crate_n: 1)", 'Crate has no column "crate_n"', "Crate.where(crate_no: 1)"]], KEYED
+end
+
 test "a column or an association the model does not have" do
   article = 'Article has no column "titel"'
   assert_found "model-unknown-column", [

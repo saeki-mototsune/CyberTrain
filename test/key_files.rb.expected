@@ -1,0 +1,4 @@
+ok   files are attached to, read, preloaded and purged with a record with a UUID
+ok   a record with a number keeps its files in the same table
+ok   rich text is written, read and deleted with a record with a UUID
+3 tests, 19 assertions, 0 failures

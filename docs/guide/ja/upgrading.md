@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 7c1b25f8a058168bc61ec2049e41b2c00c61f61afa3febedc56a9c6bdb4ce732
+source_sha256: 4d260943cec8a80a83ca81f0bb3dfd8dd0797d4f4b2d16f82876f8b51bc8fefd
 ---
 # アップグレード
 
@@ -554,6 +554,8 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 <!-- list: points -->
 - モデルをモジュールの中に置けて、別の名前のテーブルも読めます（[モジュールの中のモデルとテーブル名](models.md#models-in-modules-and-table-names)）。
 - **gen は `test/fixtures` のディレクトリの中のフィクスチャも読みます。** これまでは読まずに通り過ぎていました。どのテーブルにも行き着かないファイルは拒否します。
+- 主キーは UUID やほかの文字列、別の名前にできます（[整数の `id` でない主キー](models.md#keys-that-are-not-an-integer-id)）。
+- **そのような主キーのテーブルは、これまで `db/schema.rb` に `id: false` と書かれ、モデルがありませんでした。** `cybertrain db schema` と次のマイグレーションが主キーを書き、gen がモデルを作ります。`id` が整数でないテーブルへの参照には、`type: :uuid` か `type: :string` が要ります。
 
 ### 0.6.1 から：ジョブの引数
 

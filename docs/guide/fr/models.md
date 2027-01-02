@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
+source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
 ---
 # Modèles et base de données
 
@@ -125,6 +125,51 @@ end
   en String ou en Symbol, ainsi que `table_name_suffix`. Il refuse aussi deux
   modèles d’une même table, et une classe abstraite dans un modèle&nbsp;:
   donnez-lui un module.
+
+### Clés qui ne sont pas un `id` entier
+
+Une clé peut être un UUID, une autre String, ou un entier d’un autre nom, comme
+dans Rails&nbsp;:
+
+```ruby
+# une migration
+create_table :accounts, id: :uuid do |t|
+  t.string :name, null: false
+  t.datetime :created_at, null: false
+end
+create_table :posts, id: :uuid do |t|
+  t.references :account, type: :uuid, null: false, foreign_key: true
+end
+create_table :countries, primary_key: :code, id: :string, limit: 2 do |t|
+  t.string :name, null: false
+end
+
+# app/models/account.rb
+class Account < ApplicationRecord
+  self.implicit_order_column = "created_at"
+  has_many :posts
+end
+```
+
+- Un UUID est une String de 36 caractères, dans SQLite comme dans MySQL.
+  L’application en crée un (version 4) avant l’INSERT&nbsp;; celui qu’un
+  `before_create` a donné est gardé. `t.uuid` est une colonne String de cette
+  longueur.
+- Toute autre clé String est à donner vous-même&nbsp;: enregistrer un nouveau
+  `Country` sans `code` lève `ArgumentError`.
+- Une clé d’un autre nom se lit par `country.code` et par `country.id`, et
+  `where` prend les deux.
+- `first` et `last` suivent la clé, qui ne dit rien de l’âge d’un UUID. Nommez la
+  colonne à suivre avec `self.implicit_order_column =`.
+- `self.primary_key = "key"` fait d’une colonne String la clé d’une table créée
+  avec `id: false`. Dans une autre table, il doit nommer la clé de
+  `db/schema.rb`.
+- Les tables d’Active Storage et d’Action Text gardent leurs ids entiers. Donnez
+  à leur `record` le type de vos clés&nbsp;: `t.references :record, polymorphic:
+  true, type: :uuid`. Les enregistrements à clé entière y tiennent aussi.
+- L’étiquette d’une fixture désigne le même UUID que dans Rails.
+- Absents&nbsp;: une clé de plusieurs colonnes, et une clé d’un autre type. gen
+  refuse aussi une référence entière vers une table à clé String.
 
 ## Migrations
 
@@ -352,8 +397,7 @@ Ce qui changerait le sens arrête la migration avant sa première étape. Pour l
 
 | Non disponible | Écrivez |
 | --- | --- |
-| `t.uuid`, `type: :uuid` | `t.string` avec `limit: 36` |
-| `id: :uuid`, un autre `primary_key:` que `id` | l’`id` entier, et une colonne avec un index unique |
+| un `primary_key:` de plusieurs colonnes, un `id:` qui n’est ni un entier, ni `:uuid`, ni `:string` | l’un de ceux-là, et un index unique sur les colonnes |
 | `array: true`, `t.hstore` | `t.json`, ou une table à part |
 | `t.inet`, `t.cidr`, `t.citext` | `t.string` |
 | `t.time` | `t.string` ou `t.integer` |
@@ -391,6 +435,7 @@ Différences avec Rails&nbsp;:
 | DSL du schéma | SQL | Attribut Ruby |
 | --- | --- | --- |
 | `t.string`, `t.text` | `VARCHAR(n)` / `VARCHAR`, `TEXT` | String |
+| `t.uuid` | `VARCHAR(36)` | String |
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, arrondi à l’échelle à l’enregistrement, exact jusqu’à 15 chiffres significatifs |
@@ -2516,7 +2561,7 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
    réécrivent en SQL (`UPDATE shops SET active = 1 WHERE active = 't'`, et de
    même pour `f`). Une colonne `time` est exportée en `t.text` et se lit comme
    la String que Rails a stockée, `2000-01-01 09:30:00`.
-6. Limites&nbsp;: une table dont la clé primaire n’est pas une colonne `id`
+6. Limites&nbsp;: une table sans clé primaire d’une seule colonne
    (une table de jointure) est exportée en
    `create_table "articles_tags", id: false` et n’a pas de modèle
    (`spin run gen` affiche
@@ -2524,9 +2569,8 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
    sauf si un `has_and_belongs_to_many` l’utilise)&nbsp;;
    `has_and_belongs_to_many` lit et écrit une table de jointure sans modèle
    ([has_and_belongs_to_many](associations.md#has_and_belongs_to_many))&nbsp;;
-   une clé primaire `id` qui n’est pas un entier (`id: :uuid` ou `id: :string`
-   dans Rails) est exportée de la même façon, son `id` gardé comme une colonne
-   ordinaire sans PRIMARY KEY&nbsp;; `ar_internal_metadata` est laissée telle
+   une clé entière ou textuelle est exportée avec son nom et son type ([Clés qui
+   ne sont pas un `id` entier](#keys-that-are-not-an-integer-id))&nbsp;; `ar_internal_metadata` est laissée telle
    quelle&nbsp;; une table dont le `CREATE TABLE` contient ce que le schéma ne
    modélise pas ne peut pas être modifiée avec les assistants qui
    reconstruisent ([Modifier une table](#changing-a-table))&nbsp;; les colonnes
