@@ -176,7 +176,7 @@ package cybertrain-authentication; an application that does not have the package
 yet adds it first:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 ```
 
 Then run the generator:
@@ -319,7 +319,7 @@ before `cybertrain spin lock`:
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.1" }
 ```
 
 and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or
@@ -336,6 +336,12 @@ require "cybertrain/streams"
   `turbo_stream_from streams: [@article, "news"]`. Nothing reports the old line:
   its page opens the stream `"articles:12:news"` and gets no updates. Search for
   `turbo_stream_from` with a comma.
+- The view that `template:` of `turbo_stream` renders sees its `locals:` and the
+  instance variables, as a partial does
+  ([Templates](#from-061-templates)), and no longer the locals of the template
+  that renders it: pass what it uses in `locals:`. An application that has the
+  package at `v0.2.0` has to take `v0.2.1` with this version; `locals:` beside
+  `template:` in a template raises `undefined helper` without it.
 - gen names the line and the package for a view helper and a test assertion. It
   does not for Ruby code: an application that only calls
   `Cybertrain::Stream.broadcast*` still builds without the line, with the
@@ -452,11 +458,11 @@ Before you run the generator, for the first time or again (with `--force`, with
 `--confirmable`, or for the upgrade from 0.4), add the package:
 
 ```shell terminal — the app's directory
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 ```
 
 An application whose `spin.toml` has the package at an older version has to take
-`v0.1.5` with this version: write `ref = "v0.1.5"` there and run
+`v0.1.6` with this version: write `ref = "v0.1.6"` there and run
 `cybertrain spin lock`. gen refuses the `resume_session` that 0.1.0 generates
 ([Session values keep their type](#from-061-params-session-cookies-and-the-request)).
 
@@ -1649,6 +1655,7 @@ The forms of 0.6.1 raise `ArgumentError`:
 | --- | --- |
 | `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
 | `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_jobs 1, "cybertrain mail"`, in the tests that `cybertrain generate authentication` wrote | `assert_enqueued_jobs 1, only: "cybertrain mail"` |
 | `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
 | `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
 | `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
@@ -2167,7 +2174,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.6/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 0297052878bbbc482a2ae3a5e13f1923560aabcbb8c6a1fa6fc295a493c6b81b
+source_sha256: 51dc11f1170cdd9b6bd77aef5b1ac0c1f72b789eef865a8f99537ac144da3c33
 ---
 # Migrer depuis Rails
 
@@ -222,7 +222,7 @@ Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle appl
 Ajoutez le paquet cybertrain-authentication et lancez son générateur&nbsp;:
 
 ```shell terminal — le répertoire de l’application CyberTrain
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 cybertrain generate authentication
 ```
 

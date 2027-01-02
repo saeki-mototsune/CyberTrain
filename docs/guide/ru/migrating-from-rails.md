@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 0297052878bbbc482a2ae3a5e13f1923560aabcbb8c6a1fa6fc295a493c6b81b
+source_sha256: 51dc11f1170cdd9b6bd77aef5b1ac0c1f72b789eef865a8f99537ac144da3c33
 ---
 # Переход с Rails
 
@@ -222,7 +222,7 @@ cd shop
 Добавьте пакет cybertrain-authentication и запустите его генератор:
 
 ```shell терминал — каталог приложения CyberTrain
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 cybertrain generate authentication
 ```
 

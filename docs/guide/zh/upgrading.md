@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: bef999e849c6d5a78f7f854d2d13ed23d37019c74a5e5ab6b44407ed07881a0a
+source_sha256: e866709c1f1d9937c92bf7e6023c7eeb962390d9d1b7d565c8bc1e29b392c13f
 ---
 # 升级
 
@@ -92,7 +92,7 @@ git diff gen/
 生成器写进 `app/`、`config/` 和 `test/` 的代码属于应用，`spin run gen` 不会碰它。能把这类代码更新到最新的生成器，要在应用中再运行一次。目前这样的生成器是 `generate authentication`，适用于用了它的应用。这个生成器来自软件包 cybertrain-authentication；还没有该软件包的应用请先添加：
 
 ```shell 终端 — 应用目录
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 ```
 
 然后运行生成器：
@@ -176,7 +176,7 @@ cybertrain build
 
 ```toml spin.toml（节选）
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.1" }
 ```
 
 如果 `bin/<app>.rb` 和 `bin/db.rb` 中有 `require "cybertrain"` 或 `require "cybertrain/mysql"`，还要在它下面加上这一行：
@@ -187,6 +187,7 @@ require "cybertrain/streams"
 
 <!-- list: points -->
 - `turbo_stream_from`、`signed_stream_name` 和 `stream_source_path` 的多个参数是同一个流的名称的各个部分，与 Rails 一样。在 0.6.1 中，每个参数各是一个流。请把 `turbo_stream_from @article, "news"` 写成 `turbo_stream_from streams: [@article, "news"]`。旧的写法不会有任何提示：它的页面会打开流 `"articles:12:news"`，收不到更新。请搜索带逗号的 `turbo_stream_from`。
+- `turbo_stream` 的 `template:` 渲染的视图，与局部模板一样，只能看到它的 `locals:` 和实例变量（[模板](#from-061-templates)），不再能看到渲染它的模板的局部变量：请把它用到的内容放进 `locals:`。软件包为 `v0.2.0` 的应用必须随此版本升级到 `v0.2.1`；否则，在模板中给 `template:` 加上 `locals:` 会抛出 `undefined helper`。
 - 对于视图辅助方法和测试断言，gen 会指出缺少的行和软件包；对于 Ruby 代码则不会：只调用 `Cybertrain::Stream.broadcast*` 的应用没有这一行也能构建，编译器只给出警告 `uninitialized constant Cybertrain::Stream`，执行到该调用时才抛出 `NameError`。手动迁移时，请搜索 `Stream.broadcast`。
 - 用 `cybertrain spin test` 运行、并且用到广播断言的文件，要加上 `require "cybertrain/test_help/streams"`：`cybertrain/test_help/all` 不再包含它们。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` 设置，以及动作自己的 Server-Sent Events（`stream`、`Cybertrain::SSE`）不需要软件包。基于 `cybertrain/core` 的应用如果只是为了 `Cybertrain::SSE` 才写了流的那一行，可以改为 require `cybertrain/http/sse`。
@@ -250,10 +251,10 @@ require "cybertrain/generator/mailbox"
 运行生成器之前，无论是第一次运行，还是再次运行（使用 `--force`、使用 `--confirmable`，或从 0.4 升级），都要先添加软件包：
 
 ```shell 终端 — 应用目录
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 ```
 
-`spin.toml` 中该软件包为旧版本的应用，必须随此版本升级到 `v0.1.5`：在其中写 `ref = "v0.1.5"`，然后运行 `cybertrain spin lock`。gen 会拒绝 0.1.0 生成的 `resume_session`（[会话值保持类型](#from-061-params-session-cookies-and-the-request)）。
+`spin.toml` 中该软件包为旧版本的应用，必须随此版本升级到 `v0.1.6`：在其中写 `ref = "v0.1.6"`，然后运行 `cybertrain spin lock`。gen 会拒绝 0.1.0 生成的 `resume_session`（[会话值保持类型](#from-061-params-session-cookies-and-the-request)）。
 
 旧生成器写出的代码保持不变，而在此版本中，它可能把上传的文件当作密码：这时密码是文件名和大小组成的文本，别人猜得到。只有设置密码的本人才能发送这样的文件。请用以前的选项再次运行 `cybertrain generate authentication`，并把它为 concern `Authentication` 和控制器打印的差异一起应用。
 
@@ -780,6 +781,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 | --- | --- |
 | `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
 | `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_jobs 1, "cybertrain mail"`（`cybertrain generate authentication` 写出的测试） | `assert_enqueued_jobs 1, only: "cybertrain mail"` |
 | `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
 | `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
 | `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
@@ -1015,7 +1017,7 @@ end
 
 在 0.4 生成的应用中再次运行 `cybertrain generate authentication`（[再次运行生成器](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.6/test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
 
 <!-- list: points -->
 - `ApplicationController` 中 0.4 的代码块变为 `include Authentication`。`--force` 只有在它与 0.4 所写完全相同时才会替换它。

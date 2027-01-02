@@ -41,11 +41,11 @@ module Cybertrain
     # The spin packages that hold a subsystem or a generator: [package name,
     # git URL, ref].
     PACKAGES = [
-      ["cybertrain-hotwire", "https://github.com/saeki-mototsune/cybertrain-hotwire", "v0.2.0"],
+      ["cybertrain-hotwire", "https://github.com/saeki-mototsune/cybertrain-hotwire", "v0.2.1"],
       ["cybertrain-agent", "https://github.com/saeki-mototsune/cybertrain-agent", "v0.1.5"],
       ["cybertrain-mailbox", "https://github.com/saeki-mototsune/cybertrain-mailbox", "v0.1.0"],
       # Its generator alone: no program and no gen needs it.
-      ["cybertrain-authentication", "https://github.com/saeki-mototsune/cybertrain-authentication", "v0.1.5"]
+      ["cybertrain-authentication", "https://github.com/saeki-mototsune/cybertrain-authentication", "v0.1.6"]
     ].freeze
 
     # The line in bin/gen.rb of a package's subsystem that adds to what
