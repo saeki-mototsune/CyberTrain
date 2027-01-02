@@ -737,7 +737,7 @@ jobs:
   # runs examples/blog's tests on MySQL (`script/test-mysql --blog`: a copy
   # whose bin/blog.rb and bin/db.rb require cybertrain/mysql, its test
   # program of about eight minutes to compile on 4 cores, then its tests,
-  # then `cybertrain build` and `cybertrain db status` there, so the release
+  # then `cybertrain build` and `spin build db` there, so the release
   # binary and bin/db.rb of a MySQL application are compiled too, and
   # neither may link libsqlite3) with the same server setup, as a job of its
   # own rather than a step after the programs. script/test-mysql refuses a

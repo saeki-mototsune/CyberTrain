@@ -260,6 +260,10 @@ module Cybertrain
         "#{ruby_command(dirs)} bin/gen.rb"
       end
 
+      def self.db_command(dirs)
+        "#{ruby_command(dirs)} -r cybertrain/preview bin/db.rb"
+      end
+
       # gen/test before test, as TestCommand.compile_command has them.
       def self.tests_command(dirs, argv)
         words = +"#{ruby_command(dirs)} -I gen/test -I test -r cybertrain/preview gen/tests.rb"

@@ -1,5 +1,5 @@
 ---
-source_sha256: bd9c017887d3a36d604e3ee9a9da4f2e69359a850fde35e179aa3a45756991d6
+source_sha256: bd69991057e6e2a02ff3e6a256f7df67b23790a0dd3ccb9672a28984e1ce0dd8
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -239,7 +239,7 @@ cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen（
 cybertrain server        # http://127.0.0.1:3000；修改 Ruby 后立即由 CRuby 反映，随后换成编译版；视图两者都不需要
 ```
 
-gen（`build/bin/gen`，由 `bin/gen.rb` 编译而来）读取 `db/schema.rb` 和 `config/routes.rb`，扫描 `app/` 并写入 `gen/`；`build/bin/db migrate`（由 `bin/db.rb` 编译而来）执行 `db/migrate/*.rb` 并重写 `db/schema.rb`。CLI 自己运行这两个二进制文件，只有当某个源文件变了时，才让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）。安装了 Fluxpinel（`cybertrain setup --fluxpinel`）或 `PATH` 上有 3.2 或更高版本的 `ruby` 时，不是最新的 gen 不会被编译，而是由它从源码运行（`CYBERTRAIN_GEN=compiled` 可关闭这一点）。顺序很重要：第一次运行 gen 会把新迁移放进 `gen/migrations.rb`（`bin/db.rb` 会 require 它），第二次则根据重写后的 `db/schema.rb` 构建模型。
+gen（`build/bin/gen`，由 `bin/gen.rb` 编译而来）读取 `db/schema.rb` 和 `config/routes.rb`，扫描 `app/` 并写入 `gen/`；`build/bin/db migrate`（由 `bin/db.rb` 编译而来）执行 `db/migrate/*.rb` 并重写 `db/schema.rb`。CLI 自己运行这两个二进制文件，只有当某个源文件变了时，才让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）。安装了 Fluxpinel（`cybertrain setup --fluxpinel`）或 `PATH` 上有 3.2 或更高版本的 `ruby` 时，不是最新的 gen 不会被编译，而是由它从源码运行；不是最新的 `bin/db.rb` 也由这个 `ruby` 运行（`CYBERTRAIN_GEN=compiled` 可关闭这两点）。顺序很重要：第一次运行 gen 会把新迁移放进 `gen/migrations.rb`（`bin/db.rb` 会 require 它），第二次则根据重写后的 `db/schema.rb` 构建模型。
 
 `cybertrain server` 在一秒内就从 CRuby 提供应用，并在后台用 Spinel 构建它。第一次构建要编译整个应用，需要几分钟；在它完成之前由 CRuby 预览响应，每个页面的右下角都会说明这一点：
 

@@ -594,8 +594,10 @@ CLI runs `fluxpinel -I... bin/gen.rb` instead, which writes the same files
 in seconds, and `cybertrain server` hands that command to the binary's
 rebuilds. Without a Fluxpinel, the `ruby` on `PATH` (3.2 or later) runs it
 the same way. A gen binary that is still fresh runs directly.
-`CYBERTRAIN_GEN=compiled` turns this off: gen is then compiled, as it is on a
-machine with neither.
+A stale `bin/db.rb` is run by that `ruby` too, when it loads `fiddle`, and not
+by a Fluxpinel.
+`CYBERTRAIN_GEN=compiled` turns this off: gen and db are then compiled, as they
+are on a machine with neither.
 
 When the preview cannot run, `cybertrain server` prints one line beginning
 `preview unavailable:` and runs the compiled loop. The line names the first
