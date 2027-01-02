@@ -2131,7 +2131,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 
 ### D180. Several files per field: `file_field multiple: true` and `Params#attachables`
 
-- cybertrain depends on spinel-http 0.4.0 (spin.toml, spin.lock), which keeps a multipart `photos[]` in a list, `Params#uploads(key)`.
+- spinel-http keeps (from 0.4.0 on) a multipart `photos[]` in a list, `Params#uploads(key)`.
 - `f.file_field :photos, multiple: true` writes Rails' markup: the name `user[photos][]`, `multiple="multiple"`, and first a hidden input of the same name with an empty value; `include_hidden: false` leaves it out. `direct_upload: true` combines with it (cybertrain/template/form_builder.rb).
 - `Params#attachables(key)` is the list form of `#attachable` (D176): the uploaded files of `key[]` in the order sent, or, when none came, one blob reference per non-empty signed id the list holds (what @rails/activestorage puts in the form after a direct upload). The hidden input's `""` is skipped, so a form sent with no file gives `[]`.
 - Assigning the list (`user.photos = ...`) replaces the attached files at the save, the has_many_attached assignment; an empty list detaches them all.

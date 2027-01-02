@@ -3,6 +3,8 @@ ok   HEAD has the length and no byte
 ok   a range is its bytes and their length
 ok   a file that becomes shorter ends the connection early and is logged
 ok   a stream without a length is chunked as before
+ok   non-ASCII text in a header, beside a UTF-8 page and a file's bytes
 ok   over HTTP/2: the length and the bytes, HEAD, and a stream reset for a file that becomes shorter
+ok   over HTTP/2: non-ASCII text in a header, beside a UTF-8 page and a file's bytes
 ok   the connection count returns to zero
-7 tests, 38 assertions, 0 failures
+9 tests, 54 assertions, 0 failures

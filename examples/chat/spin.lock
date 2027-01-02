@@ -11,10 +11,10 @@ ref = "d34742ec098c32ad62451cf0294d52ac41e79072"
 requested = "v0.2.1"
 
 [lock.spinel-http]
-version = "0.4.0"
+version = "0.5.0"
 git = "https://github.com/saeki-mototsune/spinel-http"
-ref = "a13645514ac941adb8676fdaf0e0fdea5cb51c88"
-requested = "main"
+ref = "72894f6df529a79c4062f4ad1451f36b0379ab0d"
+requested = "v0.5.0"
 
 [lock.spinel-mysql]
 version = "0.1.3"

@@ -3,7 +3,8 @@
 # TCPSockets. cybertrain/file_writer.rb reopens spinel-http's Response, Sink and
 # BodyWriter for it, so this is what a new spinel-http has to pass: the length
 # and the framing over HTTP/1.0, 1.1 and HTTP/2, HEAD, a range, a file that
-# becomes shorter, and other streams left as they were. The headers and the
+# becomes shorter, other streams left as they were, and non-ASCII text in the
+# headers and the body beside bytes that are no text. The headers and the
 # conditions are test/send_file.rb's.
 require "fileutils"
 require "socket"
@@ -20,6 +21,11 @@ FileUtils.mkdir_p(DIR)
 # another.
 WHOLE = (0...150_000).map { |i| (i + 100_000).to_s }.join.b
 File.binwrite("#{DIR}/large.bin", WHOLE)
+# Small enough to be held in the memory, and no UTF-8.
+BYTES = "\x89PNG\xff\xfe\x00".b
+File.binwrite("#{DIR}/small.bin", BYTES)
+NAMED = "attachment; filename=\"報告.zip\""
+PAGE = "<p>こんにちは</p>"
 # What is left of a file that becomes shorter.
 LEFT = 500_000
 
@@ -36,6 +42,11 @@ class FileStreamHandler < Cybertrain::HttpHandler
     response = Cybertrain::Response.new
     case request.path
     when "/large" then answer(request, response, "large.bin")
+    when "/large-named" then answer(request, response, "large.bin", NAMED)
+    when "/small-named" then answer(request, response, "small.bin", NAMED)
+    when "/page"
+      response.set_header("X-Title", "題名")
+      response.body = PAGE
     when "/shorter"
       # Between the head, which has the length, and the bytes.
       File.binwrite("#{DIR}/shorter.bin", WHOLE)
@@ -47,8 +58,8 @@ class FileStreamHandler < Cybertrain::HttpHandler
     response
   end
 
-  def answer(request, response, name)
-    Cybertrain::FileResponse.send_path(request, response, "#{DIR}/#{name}", "application/zip", "attachment", 200)
+  def answer(request, response, name, disposition = "attachment")
+    Cybertrain::FileResponse.send_path(request, response, "#{DIR}/#{name}", "application/zip", disposition, 200)
   end
 end
 
@@ -135,6 +146,19 @@ test "a stream without a length is chunked as before" do
   assert_equal "3\r\none\r\n3\r\ntwo\r\n0\r\n\r\n", body_of(raw)
 end
 
+test "non-ASCII text in a header, beside a UTF-8 page and a file's bytes" do
+  page = get("/page", "Connection: close\r\n")
+  assert_includes head_lines(page), "X-Title: 題名".b
+  assert body_of(page) == PAGE.b
+  small = get("/small-named", "Connection: close\r\n")
+  assert_includes head_lines(small), "Content-Disposition: #{NAMED}".b
+  assert body_of(small) == BYTES
+  large = get("/large-named")
+  assert_includes head_lines(large), "Content-Disposition: #{NAMED}".b
+  assert_includes head_lines(large), "Content-Length: #{WHOLE.bytesize}"
+  assert body_of(large) == WHOLE
+end
+
 # What stream 1 got over HTTP/2 with prior knowledge.
 class H2Answer
   attr_reader :fields, :data, :ending
@@ -210,6 +234,21 @@ test "over HTTP/2: the length and the bytes, HEAD, and a stream reset for a file
   stream = h2_ask("GET", "/stream")
   refute stream.fields.include?("content-length"), stream.fields
   assert_equal "onetwo", stream.data
+end
+
+test "over HTTP/2: non-ASCII text in a header, beside a UTF-8 page and a file's bytes" do
+  page = h2_ask("GET", "/page")
+  assert_equal "end", page.ending
+  assert_includes page.fields.b, "x-title: 題名\n".b
+  assert page.data == PAGE.b
+  small = h2_ask("GET", "/small-named")
+  assert_equal "end", small.ending
+  assert_includes small.fields.b, "content-disposition: #{NAMED}\n".b
+  assert small.data == BYTES
+  large = h2_ask("GET", "/large-named")
+  assert_equal "end", large.ending
+  assert_includes large.fields.b, "content-disposition: #{NAMED}\n".b
+  assert large.data == WHOLE
 end
 
 test "the connection count returns to zero" do
