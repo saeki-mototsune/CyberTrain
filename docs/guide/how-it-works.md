@@ -592,8 +592,10 @@ minutes. When there is a Fluxpinel (Spinel's Ruby interpreter:
 `cybertrain setup --fluxpinel` installs), a stale gen is not compiled: the
 CLI runs `fluxpinel -I... bin/gen.rb` instead, which writes the same files
 in seconds, and `cybertrain server` hands that command to the binary's
-rebuilds. A gen binary that is still fresh runs directly.
-`CYBERTRAIN_GEN=compiled` turns this off.
+rebuilds. Without a Fluxpinel, the `ruby` on `PATH` (3.2 or later) runs it
+the same way. A gen binary that is still fresh runs directly.
+`CYBERTRAIN_GEN=compiled` turns this off: gen is then compiled, as it is on a
+machine with neither.
 
 When the preview cannot run, `cybertrain server` prints one line beginning
 `preview unavailable:` and runs the compiled loop. The line names the first

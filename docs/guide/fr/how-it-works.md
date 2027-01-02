@@ -1,5 +1,5 @@
 ---
-source_sha256: 8172a89278c7752db4e33625786ffcc2507b964ef1bde75482ac2a4d3967ed25
+source_sha256: 872839d494b0aab62413dbc4c2957454f9a456fad450ebfe8092b8933495832a
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -298,7 +298,7 @@ Le travail en arrière-plan (les jobs, le planificateur, le poller des flux, les
 
 La CLI et cette boucle compilent gen, et la CLI `bin/db.rb`, dans le mode debug de spin (`SPIN_DEBUG=1`, `-O0`)&nbsp;: ils ne tournent que quelques millisecondes, et gen se compile en une fraction du temps que prend `-O2`. L’application est toujours compilée en mode release.
 
-gen est aussi compilé depuis `config/routes.rb` et `db/schema.rb`&nbsp;: une route ou une migration rend donc son binaire périmé, et le recompiler prend des minutes. Quand il y a un Fluxpinel (l’interpréteur Ruby de Spinel&nbsp;: `CYBERTRAIN_FLUXPINEL`, celui qui est à côté du `spinel` du `PATH`, ou la copie qu’installe `cybertrain setup --fluxpinel`), un gen périmé n’est pas recompilé&nbsp;: la CLI exécute à la place `fluxpinel -I... bin/gen.rb`, qui écrit les mêmes fichiers en quelques secondes, et `cybertrain server` passe cette commande aux recompilations du binaire. Un binaire gen encore à jour s’exécute directement. `CYBERTRAIN_GEN=compiled` désactive ce comportement.
+gen est aussi compilé depuis `config/routes.rb` et `db/schema.rb`&nbsp;: une route ou une migration rend donc son binaire périmé, et le recompiler prend des minutes. Quand il y a un Fluxpinel (l’interpréteur Ruby de Spinel&nbsp;: `CYBERTRAIN_FLUXPINEL`, celui qui est à côté du `spinel` du `PATH`, ou la copie qu’installe `cybertrain setup --fluxpinel`), un gen périmé n’est pas recompilé&nbsp;: la CLI exécute à la place `fluxpinel -I... bin/gen.rb`, qui écrit les mêmes fichiers en quelques secondes, et `cybertrain server` passe cette commande aux recompilations du binaire. Sans Fluxpinel, le `ruby` du `PATH` (3.2 ou plus récent) l’exécute de la même façon. Un binaire gen encore à jour s’exécute directement. `CYBERTRAIN_GEN=compiled` désactive ce comportement&nbsp;: gen est alors compilé, comme sur une machine qui n’a ni l’un ni l’autre.
 
 Quand l’aperçu ne peut pas tourner, `cybertrain server` affiche une ligne commençant par `preview unavailable:` et lance la boucle compilée. La ligne nomme la première de ces raisons qui s’applique&nbsp;:
 

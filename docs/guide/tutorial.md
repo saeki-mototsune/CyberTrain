@@ -117,8 +117,9 @@ the pinned Spinel release into `~/.cybertrain`: a few minutes, once; see
 [step 00](#requirements)) and runs `spin lock` (spin fetches the framework
 into its cache, `~/.cache/spin/packages/`, and pins the commit in `spin.lock`)
 and `./build/bin/gen` (built first with `SPIN_DEBUG=1 spin build gen`, in
-spin's debug mode; when a Fluxpinel is installed, a gen that is not fresh is
-run by it from its sources instead of being compiled), much as `rails new` runs `bundle install`, so
+spin's debug mode; when a Fluxpinel is installed or `PATH` has a `ruby` 3.2
+or later, a gen that is not fresh is run by it from its sources instead of
+being compiled), much as `rails new` runs `bundle install`, so
 `cybertrain server` works right away. It ends by printing the next steps.
 Nothing of the framework is copied into the app; commit `spin.toml` and
 `spin.lock`.
@@ -336,7 +337,7 @@ gen (`build/bin/gen`, compiled from `bin/gen.rb`) reads `db/schema.rb` and
 `db/schema.rb`. The CLI runs both binaries itself, and has spin build one
 (`SPIN_DEBUG=1 spin build gen`, in spin's debug mode) only when a file it is
 compiled from changed. When a Fluxpinel is installed (`cybertrain setup
---fluxpinel`), a gen that is not fresh is run by it from its sources instead
+--fluxpinel`) or `PATH` has a `ruby` 3.2 or later, a gen that is not fresh is run by it from its sources instead
 of being compiled (`CYBERTRAIN_GEN=compiled` turns that off). The order matters: the first gen run puts the new
 migration into `gen/migrations.rb`, which `bin/db.rb` requires, and the second
 builds the models from the rewritten `db/schema.rb`.
