@@ -36,22 +36,14 @@ module Cybertrain
         raise ArgumentError, "a method's name or a lambda is expected, got #{FormBuilder.value_text(how)}"
       end
 
-      # capture, for a helper that asks gave_text__forms? about it.
-      # @api private
-      def capture_noting__forms(block, env, arg)
-        @gave_text = false
-        @printed_nil = false
-        capture(block, env, arg)
-      end
-
-      # Whether a block that printed nothing gave a text all the same, `{ "" }`
-      # or `<%= "" %>`, and not nil or nothing, `{ }`.
+      # Whether the block captured last, which printed nothing, gave a text all
+      # the same, `{ "" }` or `<%= "" %>`, and not nil or nothing, `{ }`.
       # @api private
       def gave_text__forms?(block)
-        return true if @gave_text
+        return true if @block_text
 
         nodes = block.ikids
-        !nodes.empty? && nodes[nodes.size - 1].ikind == INode::K_OUT && !@printed_nil
+        !nodes.empty? && nodes[nodes.size - 1].ikind == INode::K_OUT && !@block_nil
       end
 
       # The items of `render collection:` and of `render @posts`; a relation is

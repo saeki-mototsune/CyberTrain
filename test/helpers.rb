@@ -657,6 +657,17 @@ test "current_page? path only, with query, false on POST" do
   # A record goes through url_for.
   install_routes
   assert_equal "true", render_with(page_helpers("GET", "/posts/7"), "<%= current_page?(post) %>")
+  # check_parameters: compares the query of an address without one too.
+  assert_equal "false", render_with(get, "<%= current_page?(\"/posts\", check_parameters: true) %>")
+  assert_equal "true", render_with(get, "<%= current_page?(\"/posts?page=2\", check_parameters: true) %>")
+  assert_equal "true", render_with(page_helpers("GET", "/posts"), "<%= current_page?(\"/posts\", check_parameters: true) %>")
+  # method: asks for another one, or for one of several; HEAD counts as :get.
+  sent = page_helpers("POST", "/posts")
+  assert_equal "true false", render_with(sent, "<%= current_page?(\"/posts\", method: :post) %> <%= current_page?(\"/posts\", method: \"post\") %>")
+  assert_equal "true false", render_with(sent, "<%= current_page?(\"/posts\", method: [:get, :post]) %> <%= current_page?(\"/posts\", method: %i[get put]) %>")
+  assert_equal "true", render_with(page_helpers("HEAD", "/posts"), "<%= current_page?(\"/posts\", method: [:get]) %>")
+  msg = assert_raises("RuntimeError") { render_with(get, "<%= current_page?(\"/posts\", checked: true) %>") }
+  assert_equal "posts/inline:1: current_page? takes check_parameters: and method: behind the address, not checked:", msg
   # Without a controller there is no current page.
   assert_equal "false", render_inline("<%= current_page?(\"/posts\") %>")
 end

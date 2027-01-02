@@ -17,3 +17,6 @@
 <%= fields(model: entry) do |f| %><%= f.button("T") do %><%= nil %><% end %><% end %>
 <%= fields(model: entry) do |f| %><%= f.button("T") { title if no } %><% end %>
 <%= fields(model: entry) do |f| %><%= f.button("T") do %><% if no %>x<% end %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { b = content_tag(:b) { "q" }; b if no } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { content_for(:button_slot) { "a" } } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { content_tag(:b) { nil } } %><%= f.button("T") { x = capture { nil }; "" } %><% end %>

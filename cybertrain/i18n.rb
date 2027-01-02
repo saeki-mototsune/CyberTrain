@@ -240,7 +240,8 @@ module I18n
   # plural form under the key (`zero` for 0 when present, then the
   # locale's category, then `other`; see {I18n.plural_category}) and fills
   # `%{count}`; `count_text:` (a String) fills `%{count}` without picking
-  # a form; `locale:` looks up in another locale. Every other option fills
+  # a form; `locale:` looks up in another locale; `scope:` (a name, or a list
+  # of them) goes before the key and a Symbol `default:`. Every other option fills
   # the `%{name}` of its name; `%%` is a literal `%`, so `%%{x}` gives
   # `%{x}`.
   #
@@ -264,7 +265,22 @@ module I18n
     found = I18n.find_translation(key, options)
     return found unless found.nil?
 
-    I18n.missing_answer(I18n.option_locale(options), Cybertrain::Key.string_of(key))
+    I18n.missing_answer(I18n.option_locale(options), I18n.scoped_key(key, options[:scope]))
+  end
+
+  # The key below `scope:`: "labels.title" for :title and "labels", or for
+  # "title" and [:labels]. A scope of nil is none.
+  # @return [String]
+  # @api private
+  def self.scoped_key(key, scope)
+    name = I18n.key_text(key)
+    above = ""
+    case scope
+    when nil then return name
+    when Array then above = scope.map { |part| I18n.key_text(part) }.join(".")
+    else above = I18n.key_text(scope)
+    end
+    above.empty? ? name : "#{above}.#{name}"
   end
 
   # What {I18n.t} answers for key, or nil when no dictionary holds it and
@@ -275,7 +291,7 @@ module I18n
   # @return [String, nil]
   # @api private
   def self.find_translation(key, options = {})
-    k = Cybertrain::Key.string_of(key)
+    k = I18n.scoped_key(key, options[:scope])
     loc = I18n.option_locale(options)
     vars = options.empty? ? @no_vars : I18n.interpolation_vars(options)
     count = options[:count]
@@ -285,7 +301,7 @@ module I18n
     if found.nil?
       fallback = options[:default]
       if fallback.is_a?(Symbol)
-        found = I18n.find_in_locales(loc, Cybertrain::Key.string_of(fallback), counted, n)
+        found = I18n.find_in_locales(loc, I18n.scoped_key(fallback, options[:scope]), counted, n)
       elsif !fallback.nil?
         found = Cybertrain::Key.string_of(fallback)
       end
@@ -297,7 +313,7 @@ module I18n
 
   # The `%{name}` values of options, keyed by name: `count:` (an Integer,
   # else ArgumentError) and `count_text:` both fill `%{count}`, count:
-  # first; `default:` and `locale:` are no values.
+  # first; `default:`, `locale:` and `scope:` are no values.
   # @api private
   def self.interpolation_vars(options)
     vars = { "" => "" }
@@ -311,7 +327,7 @@ module I18n
         vars["count"] = value.to_i.to_s
       elsif name == :count_text
         vars["count"] = Cybertrain::Key.string_of(value) unless options.key?(:count)
-      elsif name != :default && name != :locale
+      elsif name != :default && name != :locale && name != :scope
         vars[Cybertrain::Key.string_of(name)] = Cybertrain::Key.string_of(value)
       end
     end

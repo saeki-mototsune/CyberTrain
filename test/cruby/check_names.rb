@@ -254,6 +254,7 @@ test "what is said of an option holds where it runs" do
 end
 
 test "silent: the options helpers do read, nil, and any attribute of a tag" do
+  assert_silent show("<%= tag(:meta, name: \"x\", content: \"y\") %><%= current_page?(\"/a\", check_parameters: true) %>")
   assert_silent show("<%= link_to \"All\", articles_path, class: \"a\", id: \"b\", title: \"c\", data: { turbo: false } %>" \
                      "<%= link_to \"All\", articles_path, rel: \"x\", method: :put %><%= rails_blob_path(\"x\", as: nil) %>" \
                      "<%= text_field_tag :from, \"\", placeholder: \"x\", maxlength: 3, form: \"none\" %>" \

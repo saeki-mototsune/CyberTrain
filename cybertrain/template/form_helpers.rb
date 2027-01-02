@@ -227,7 +227,7 @@ module Cybertrain
             fields.place = at
           end
           if kwargs.key?("index")
-            fields.number_fields!(FormBuilder.index_text(kwargs["index"]), Helpers.truthy?(kwargs["index"]))
+            fields.index_fields!(FormBuilder.index_text(kwargs["index"]), Helpers.truthy?(kwargs["index"]))
             fields.place = kwargs["index"] if Helpers.truthy?(kwargs["index"])
             fields.own_index!(kwargs["index"])
           end

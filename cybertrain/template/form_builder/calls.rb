@@ -150,6 +150,8 @@ module Cybertrain
       def builder_collection__forms(builder, name, many, args, kwargs, block, interp, env)
         parts = choice_parts__forms(name, args, kwargs, 4, FormBuilder::COLLECTION_KEYS)
         read = parts[0]
+        # As in Rails, which reads this one under its Symbol alone.
+        read.delete("index") if args.size > 4 && text_index__forms?(args[4])
         attrs = FormBuilder.box_attributes(parts[1])
         out = +""
         if !read.key?("include_hidden") || Helpers.truthy?(read["include_hidden"])
@@ -165,6 +167,14 @@ module Cybertrain
           end
         end
         SafeString.of(out)
+      end
+
+      # Whether options have "index", and not index:.
+      def text_index__forms?(options)
+        case options
+        when Hash then return options.key?("index") && !options.key?(:index)
+        end
+        false
       end
 
       # The attributes of one item's box: the collection's, what the options
@@ -257,7 +267,7 @@ module Cybertrain
         end
         text = builder.submit_text__form unless Helpers.truthy?(text)
         unless block.nil?
-          content = interp.capture_noting__forms(block, env, text)
+          content = interp.capture(block, env, text)
           # A button_tag without a text has one of its own.
           text = content.empty? && !interp.gave_text__forms?(block) ? nil : SafeString.of(content)
         end

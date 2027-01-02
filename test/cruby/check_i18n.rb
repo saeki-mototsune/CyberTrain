@@ -149,7 +149,7 @@ test "silent: texts the dictionaries have, the framework's own, and one only som
 end
 
 test "silent, and counted: what the call does not say, in a template" do
-  ['<%= t("nope.gone", default: "x") %>', '<%= t("words.hello", default: "x") %>', '<%= t("nope.gone", locale: :en) %>',
+  ['<%= t("gone", scope: "nope") %>', '<%= t("nope.gone", default: "x") %>', '<%= t("words.hello", default: "x") %>', '<%= t("nope.gone", locale: :en) %>',
    '<%= t(@article.title) %>', "<%= t(\"nope.\#{@article.id}\") %>"].each do |line|
     app = page(line)
     assert_equal [line, [], 1], [line, app.findings, app.unjudged]
@@ -157,7 +157,7 @@ test "silent, and counted: what the call does not say, in a template" do
 end
 
 test "silent, and counted: what the call does not say, in Ruby" do
-  ['t("nope.gone", default: "x")', 'I18n.t("nope.gone", locale: :ja)', 't("nope.gone", **options)', 't("nope.gone", options)',
+  ['t("gone", scope: :nope)', 't("nope.gone", default: "x")', 'I18n.t("nope.gone", locale: :ja)', 't("nope.gone", **options)', 't("nope.gone", options)',
    't("nope.gone", { "name" => 1 })', "t(\"nope.\#{action_name}\")", "t(key)", 't(*keys)',
    'I18n.with_locale(:ja) { I18n.t("nope.gone") }', 'I18n.with_locale(:ja) { t("words.hello") }'].each do |line|
     app = create(line)

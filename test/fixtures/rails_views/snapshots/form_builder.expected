@@ -33,6 +33,9 @@
 <button name="button" type="submit">Button</button>
 <button name="button" type="submit">Button</button>
 <button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit"><b></b></button><button name="button" type="submit"></button>
 === form_builder/collections
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select name="post[5][status]" id="n_post_5_status"><option selected="selected" value="draft">draft</option></select><select id="n_x" name="post[3][rating]"><option value="" label=" "></option>
 <option value="1">Ann</option>
@@ -68,6 +71,9 @@
 <input type="hidden" name="post[tag_ids][]" value="" /><input type="checkbox" value="1" name="post[7][tag_ids][]" id="q_post_7_tag_ids_1" /><label for="q_post_7_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[7][tag_ids][]" id="q_post_7_tag_ids_2" /><label for="q_post_7_tag_ids_2">Bo &lt;3&gt;</label>
 <input type="hidden" name="post[4][tag_ids][]" value="" /><input type="checkbox" value="1" name="post[4][tag_ids][]" id="n_post_4_tag_ids_1" /><label for="q_post_7_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[4][tag_ids][]" id="n_post_4_tag_ids_2" /><label for="q_post_7_tag_ids_2">Bo &lt;3&gt;</label>
 <input type="hidden" name="post[4][rating]" value="" /><input id="n_z" type="radio" value="1" name="post[4][rating]" /><input id="n_z" type="radio" value="2" checked="checked" name="post[4][rating]" />
+<input type="hidden" name="post[][tag_ids][]" value="" /><input type="checkbox" value="1" name="post[][tag_ids][]" id="post__tag_ids_1" /><label for="post__tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[][tag_ids][]" id="post__tag_ids_2" /><label for="post__tag_ids_2">Bo &lt;3&gt;</label>
+<input type="hidden" name="post[2][tag_ids][]" value="" /><input type="checkbox" value="1" name="post[2][tag_ids][]" id="post_2_tag_ids_1" /><label for="post_2_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[2][tag_ids][]" id="post_2_tag_ids_2" /><label for="post_2_tag_ids_2">Bo &lt;3&gt;</label>
+<input type="hidden" name="post[tag_ids][]" value="" /><input type="checkbox" value="1" name="post[tag_ids][]" id="post_tag_ids_1" /><label for="post_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[tag_ids][]" id="post_tag_ids_2" /><label for="post_tag_ids_2">Bo &lt;3&gt;</label>
 === form_builder/dates
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select id="post_at_3i" name="post[at(3i)]" class="d">
 <option value="">Day</option>
@@ -1936,6 +1942,10 @@ post_c_3_title post[c][3][title] post[c][3]<div class="field_with_errors"><input
 <div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /></div>
 <div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[post][title]" id="post_post_title" /></div>
 <div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[c][title]" id="post_c_title" /></div>
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c][5][title]" id="post_4_c_5_title" /></div> post_4_c___5_title post[4][c[]][5][title] post[4][c[]] 5<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c][9][title]" id="post_4_c_9_title" /></div><div class="field_with_errors"><label for="post_4_c_5_title">Title</label></div>
+<input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c[]][5][d][title]" id="post_4_c___5_d_title" />
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c][][title]" id="post_4_c__title" /></div><input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c[]][d][title]" id="post_4_c___d_title" />
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[3][c][5][title]" id="post_3_c_5_title" /></div><input type="text" value="Pie &amp; &lt;i&gt;" name="post[3][c[]][5][d][title]" id="post_3_c___5_d_title" />
 === form_builder/selects
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select name="post[status]" id="post_status"><option selected="selected" value="draft">draft</option>
 <option value="live">live</option></select><select class="c" data-a="1" name="post[status]" id="post_status"><option value="" label=" "></option>

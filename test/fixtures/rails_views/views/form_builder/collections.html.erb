@@ -25,3 +25,6 @@
 <%= fields(model: entry) do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title) { |b| b.check_box(index: 7, namespace: "q") + b.label(index: 7, namespace: "q") } %><% end %>
 <%= fields(model: entry, index: 4, namespace: "n") do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title) { |b| b.check_box(index: 7, namespace: "q") + b.label(index: 7, namespace: "q") } %><% end %>
 <%= fields(model: entry, index: 4, namespace: "n") do |f| %><%= f.collection_radio_buttons(:rating, authors, :id, :title) { |b| b.radio_button(index: 7, namespace: "q", id: "z") } %><% end %>
+<%= fields(model: entry, index: "") do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { "index" => nil } %><% end %>
+<%= fields(model: entry, index: 2) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { "index" => 7 } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { "index" => 7 } %><% end %>

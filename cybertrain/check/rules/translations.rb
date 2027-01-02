@@ -9,9 +9,9 @@ module Cybertrain
       # a `%{name}` the call does not give raises
       # I18n::MissingInterpolationArgument.
       #
-      # Silent for a computed key or options, `default:`, `locale:`, inside
-      # with_locale, and for a key that only some of the locales, or of the
-      # actions a lazy one (`t(".title")`) may run in, miss. A text whose
+      # Silent for a computed key or options, `default:`, `locale:`, `scope:`,
+      # inside with_locale, and for a key that only some of the locales, or of
+      # the actions a lazy one (`t(".title")`) may run in, miss. A text whose
       # `%{name}` is missing in some locales or plural forms alone is a
       # warning.
       module Translations
@@ -154,7 +154,7 @@ module Cybertrain
 
           def judge(use)
             lazy = use.key.start_with?(".")
-            return @findings.leave_unjudged if use.key.empty? || use.names.intersect?(%w[default locale]) ||
+            return @findings.leave_unjudged if use.key.empty? || use.names.intersect?(%w[default locale scope]) ||
                                                (lazy && use.scopes.nil?)
 
             keys = lazy ? use.scopes.map { |scope| "#{scope}#{use.key}" } : [use.key]

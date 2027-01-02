@@ -135,9 +135,12 @@ module Cybertrain
         # (control.rb).
         @flow = 0
         @flow_value = nil
-        # What a button's block gave, for gave_text__forms? (rare_values.rb).
+        # What the block that runs gave, and the one that ended last, for
+        # gave_text__forms? (rare_values.rb).
         @gave_text = false
         @printed_nil = false
+        @block_text = false
+        @block_nil = false
         # The output buffer lives in an ivar rather than being passed down:
         # Spinel strings are immutable C strings that `<<` replaces, and a
         # String parameter appended to inside a nested block call is not
@@ -243,6 +246,10 @@ module Cybertrain
         depth = @tracks ? open_scope(hidden, fresh, saved) : -1
         saved_out = @out
         @out = String.new
+        noted_text = @gave_text
+        noted_nil = @printed_nil
+        @gave_text = false
+        @printed_nil = false
         begin
           if !list.nil? then bind_arguments(block, env, list)
           elsif block.ib.ikind == INode::K_PARAMS || names.size > 1
@@ -256,8 +263,12 @@ module Cybertrain
           exec_nodes(block.ikids, env)
           print_value(end_flow) if @flow == INode::JUMP_NEXT
           result = @out
+          @block_text = @gave_text
+          @block_nil = @printed_nil
         ensure
           @out = saved_out
+          @gave_text = noted_text
+          @printed_nil = noted_nil
           end_block(env, depth, hidden, fresh, saved)
         end
         result

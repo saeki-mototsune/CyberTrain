@@ -434,6 +434,11 @@ test "radio_button, check_box include_hidden: false, the new input types" do
   assert_equal "posts/_form:1: wrong number of arguments for 'radio_button' (given 1, expected 2)", msg
 end
 
+test "f.fields_for takes one record for a name that ends in []" do
+  source = "<%= form_with model: article do |f| %><%= f.fields_for 'c[]', [article, article] do |g| %>x<% end %><% end %>"
+  assert_includes assert_raises("RuntimeError") { render_article(source, article(nil)) }, "fields_for needs one record for a name that ends in []"
+end
+
 test "date, datetime-local and time fields write a Time as the browser reads it" do
   a = FormBuilderArticle.new(3, "Hi", nil, 2, Time.utc(2026, 11, 10, 9, 5, 7))
   assert_equal "<input type=\"datetime-local\" name=\"article[published_at]\" id=\"article_published_at\" value=\"2026-11-10T09:05:07\">", field(a, "f.datetime_local_field :published_at")

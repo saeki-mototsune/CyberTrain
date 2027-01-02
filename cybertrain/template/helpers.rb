@@ -1448,6 +1448,7 @@ module Cybertrain
 
           return SafeString.of(Html.escape(found))
         end
+        key = I18n.scoped_key(key, options[:scope])
         text = I18n.missing_answer(I18n.option_locale(options), key)
         return SafeString.of(Html.escape(text)) unless I18n.mark_missing?
 
@@ -1489,14 +1490,14 @@ module Cybertrain
 
       # The options of an `_html` key's lookup, as Rails' html-safe
       # translation escapes them: every interpolation value escaped (a
-      # SafeString as it is), I18n's own `default:` and `locale:` and an
-      # Integer `count:` untouched. Shared with Controller#t.
+      # SafeString as it is), I18n's own `default:`, `locale:` and `scope:` and
+      # an Integer `count:` untouched. Shared with Controller#t.
       # @param options [Hash{Symbol => Object}]
       # @return [Hash{Symbol => Object}]
       def self.escaped_interpolations(options)
         out = Helpers.empty_options
         options.each do |name, value|
-          if name == :default || name == :locale || (name == :count && value.is_a?(Integer))
+          if name == :default || name == :locale || name == :scope || (name == :count && value.is_a?(Integer))
             out[name] = value
           else
             case value
@@ -1771,20 +1772,40 @@ module Cybertrain
 
       # current_page?("/articles"): whether this GET or HEAD request is for
       # that path (a trailing slash aside); with a query in the argument
-      # ("/articles?page=2") the query must match too. A record or an Array
-      # goes through url_for. False on any other method, and without a
-      # request.
+      # ("/articles?page=2"), or `check_parameters: true`, the query must match
+      # too. `method: :post`, or a list of them, asks for other methods. A
+      # record, an Array or `controller:` and `action:` go through url_for.
+      # False without a request.
       def current_page?(args, kwargs)
-        helper_arity!("current_page?", args, 1, 1)
-        helper_no_keywords!("current_page?", kwargs)
+        helper_arity!("current_page?", args, 0, 1)
+        given = args.empty? ? Cybertrain::Gen.keywords__routes(kwargs) : args[0]
+        address = given
+        whole = kwargs["check_parameters"]
+        verb = kwargs["method"]
+        case given
+        when Hash
+          address = Cybertrain::Gen::NO_OPTIONS.dup
+          given.each do |key, value|
+            if key == :check_parameters then whole = value
+            elsif key == :method then verb = value
+            else address[key] = value
+            end
+          end
+        else
+          kwargs.each_key do |key|
+            next if key == "check_parameters" || key == "method"
+
+            raise ArgumentError, "current_page? takes check_parameters: and method: behind the address, not #{key}:"
+          end
+        end
         request_bound!("current_page?")
         controller = @controller
         return false if controller.nil?
 
         req = controller.request
-        return false unless req.get? || req.head?
+        return false unless Helpers.asked_method?(req, verb)
 
-        url = url_for(args[0])
+        url = "#{url_for(address)}"
         base = req.base_url
         url = url.byteslice(base.bytesize, url.bytesize - base.bytesize).to_s if !base.empty? && url.start_with?(base)
         return false if url.start_with?("http://") || url.start_with?("https://")
@@ -1792,10 +1813,24 @@ module Cybertrain
         q = url.index("?")
         path = q.nil? ? url : url[0, q].to_s
         return false unless Helpers.same_path?(path, req.path)
-        return true if q.nil?
+        return true if q.nil? && !Helpers.truthy?(whole)
 
-        query = url[q + 1, url.size - q - 1].to_s
+        query = q.nil? ? "" : url[q + 1, url.size - q - 1].to_s
         query == req.query_string.to_s
+      end
+
+      # Whether the request has the method, or one of a list. :get, which nil
+      # is too, is HEAD as well.
+      def self.asked_method?(req, verb)
+        case verb
+        when nil then return req.get? || req.head?
+        when Array then return verb.any? { |each| Helpers.asked_method?(req, each) }
+        when Symbol
+          return req.get? || req.head? if verb == :get
+
+          return verb.name.upcase == req.method.to_s
+        end
+        false
       end
 
       # "/articles/" and "/articles" are the same page; "/" is itself.

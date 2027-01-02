@@ -189,7 +189,7 @@ module Cybertrain
           rest = [body]
           while (node = rest.pop)
             rest.concat(node.compact_child_nodes)
-            next found << nil if node.is_a?(Prism::LocalVariableWriteNode) && read?(node.value, hash)
+            next found << nil if node.is_a?(Prism::LocalVariableWriteNode) && answers?(node.value, hash)
             next unless node.is_a?(Prism::CallNode)
 
             arguments = node.arguments&.arguments.to_a
@@ -204,6 +204,18 @@ module Cybertrain
         private
 
         def read?(node, name) = node.is_a?(Prism::LocalVariableReadNode) && node.name == name
+
+        # Whether the Hash is the value, or that of a branch: `a ? kwargs : b`.
+        def answers?(node, name)
+          case node
+          when Prism::IfNode, Prism::UnlessNode, Prism::ElseNode
+            node.compact_child_nodes.any? { |part| !part.equal?(condition(node)) && answers?(part, name) }
+          when Prism::StatementsNode then answers?(node.body.last, name)
+          else read?(node, name)
+          end
+        end
+
+        def condition(node) = node.is_a?(Prism::ElseNode) ? nil : node.predicate
 
         # `kwargs["title"]`, `kwargs.key?("title")`, nil for another use.
         def key(node, arguments, given)

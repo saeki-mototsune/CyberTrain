@@ -270,6 +270,7 @@ module Cybertrain
       @nested_record_id = ""
       @id_written = false
       @listed_name = ""
+      @id_yields = false
       @form_id = nil
       @place = nil
       @indexed = false
@@ -345,7 +346,17 @@ module Cybertrain
       nil
     end
 
-    # An index within the name the fields have: f.fields_for's `index:`.
+    # f.fields_for's `index:`, which takes the place of a record's id below an
+    # index: "post[4][c][5]", and "post[4][c[]][5]" for the levels within.
+    # @api private
+    def index_fields!(index, inside)
+      return number_fields!(index, inside) unless @id_yields
+
+      named_fields!(@object_name, index, true, inside, @id_prefix)
+      listed_name!(@listed_name, inside ? "#{@listed_name}[#{index}]" : @listed_name)
+    end
+
+    # An index within the name the fields have.
     # @api private
     def number_fields!(index, inside)
       named_fields!(@scope, index, true, inside, @id_prefix)
@@ -359,6 +370,7 @@ module Cybertrain
       if !given.empty?
         number_fields!(id, !id.empty?)
         listed_name!(given, "")
+        @id_yields = true
       elsif id.empty?
         given = "#{@scope}[]"
         number_fields!("", false)
@@ -485,9 +497,15 @@ module Cybertrain
       return child__form(record, inner_name(name)) unless name.end_with?("[]")
       raise ArgumentError, "fields_for needs a record for a name that ends in []" if record.nil?
 
+      below = FormBuilder.on?(index_below)
+      unless below
+        case args[1]
+        when Array then raise ArgumentError, "fields_for needs one record for a name that ends in [], got an Array"
+        end
+      end
       builder = child__form(record, inner_name(name.byteslice(0, name.bytesize - 2).to_s))
       id = FormBuilder.key_text(record)
-      builder.list_fields!(id, FormBuilder.on?(index_below) ? "#{@inner_scope}[#{name}]" : "")
+      builder.list_fields!(id, below ? "#{@inner_scope}[#{name}]" : "")
       builder
     end
 

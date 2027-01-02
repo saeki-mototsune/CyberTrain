@@ -108,6 +108,13 @@ test "t with interpolation, default and fallback to the default locale" do
   # missing reports the key asked for.
   assert_equal "Hi Di", I18n.t("nope", default: "Hi %{name}", name: "Di")
   assert_equal "translation missing: ja.nope", I18n.t("nope", default: :also_nope)
+  # scope: goes before the key, and before a Symbol default.
+  assert_equal " and ", I18n.t(:two_words_connector, scope: "support.array", locale: :en)
+  assert_equal ", ", I18n.t("words_connector", scope: [:support, :array], locale: :en)
+  assert_equal ", ", I18n.t("nope", scope: [:support, "array"], default: :words_connector, locale: :en)
+  assert_equal "こんにちは", I18n.t(:hello, scope: nil)
+  assert_equal "translation missing: ja.a.b.nope", I18n.t("nope", scope: "a.b", default: :hello)
+  assert_equal "x %{scope}", I18n.t("nope", scope: "a", default: "x %%{scope}")
   assert_raises("I18n::InvalidLocale") { I18n.t("hello", locale: :xx) }
   assert_equal :ja, I18n.locale
 end
