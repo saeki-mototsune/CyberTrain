@@ -113,10 +113,13 @@ module Cybertrain
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
           dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint
           form_with__forms form_for__forms misnamed_form_options__forms! form_names__forms
-          index_text__forms assigned_record__forms nested_fields__forms child_index__forms
+          form_id__forms assigned_record__forms nested_fields__forms child_index__forms
           form_record! refuse_form_options__forms! record_form__forms configure_fields__forms
           form_tag__forms form_html__forms fields_for__forms fields__forms
-          fields_html__forms
+          fields_html__forms builder_call__forms choice_parts__forms choice_hash__forms chosen_choice__forms
+          builder_select__forms builder_collection_select__forms builder_grouped_select__forms picked__forms
+          builder_collection__forms item_attributes__forms item_named__forms? choice_call__forms label_call__forms
+          builder_submit__forms builder_button__forms groups_html__forms
           nonce_value input_tag__forms number_tag__forms
           file_field_tag__forms check_box_tag__forms
           radio_button_tag__forms checked_tag__forms options_place__forms label_tag__forms text_area_tag__forms
@@ -239,32 +242,34 @@ module Cybertrain
                     instance_variable_set instance_variable_get send public_send respond_to? Integer Float String
                     Array].freeze
 
-        # The form builder's methods => the arguments each one reads.
+        # The form builder's methods: the fewest and the most arguments,
+        # Hashes of options and attributes included.
         FORM = {
-          "check_box" => 1, "collection_check_boxes" => 4, "collection_radio_buttons" => 4, "collection_select" => 4,
-          "color_field" => 1, "date_field" => 1, "date_select" => 1, "datetime_local_field" => 1,
-          "datetime_select" => 1, "email_field" => 1, "fields_for" => 2, "file_field" => 1, "hidden_field" => 1,
-          "label" => 2, "number_field" => 1, "password_field" => 1, "radio_button" => 2, "range_field" => 1,
-          "rich_text_area" => 1, "rich_textarea" => 1, "search_field" => 1, "select" => 2, "submit" => 1,
-          "telephone_field" => 1, "text_area" => 1, "text_field" => 1, "time_field" => 1, "time_select" => 1,
-          "url_field" => 1
+          "button" => [0, 2], "check_box" => [1, 4], "checkbox" => [1, 4], "collection_check_boxes" => [4, 6],
+          "collection_checkboxes" => [4, 6], "collection_radio_buttons" => [4, 6], "collection_select" => [4, 6],
+          "date_select" => [1, 3], "datetime_select" => [1, 3], "field_id" => [1, 99], "field_name" => [1, 99],
+          "fields_for" => [1, 3], "grouped_collection_select" => [6, 8], "id" => [0, 0], "index" => [0, 0],
+          "label" => [1, 3], "object" => [0, 0], "object_name" => [0, 0], "radio_button" => [2, 3],
+          "rich_text_area" => [1, 2], "rich_textarea" => [1, 2], "select" => [2, 4], "submit" => [0, 2],
+          "time_select" => [1, 3]
+        }.merge(%w[color_field date_field datetime_field datetime_local_field email_field file_field hidden_field
+                   month_field number_field password_field phone_field range_field search_field telephone_field
+                   text_area text_field textarea time_field url_field week_field].to_h { |name| [name, [1, 2]] }).freeze
+        FORM_BLOCKS = %w[button collection_check_boxes collection_checkboxes collection_radio_buttons fields_for label
+                         select].freeze
+        # What the blocks of some of them get => the methods it answers.
+        CHOICE = %w[label text value object].freeze
+        FORM_PARTS = {
+          "label" => %w[translation object to_s], "collection_check_boxes" => CHOICE + %w[check_box checkbox],
+          "collection_checkboxes" => CHOICE + %w[check_box checkbox], "collection_radio_buttons" => CHOICE + %w[radio_button]
         }.freeze
-        FORM_MISSING = { "textarea" => "views.form_textarea", "checkbox" => "views.form_checkbox",
-                         "button" => "views.form_button" }.freeze
-        # These raise for another number of arguments; the others ignore it.
-        FORM_STRICT = %w[collection_check_boxes collection_radio_buttons collection_select date_select datetime_select
-                         select time_select].freeze
-        # The attributes a field writes itself, before those of the call.
-        FORM_WRITES = Hash.new(%w[type name id value]).merge(
-          "label" => %w[for], "select" => %w[name id], "collection_select" => %w[name id],
-          "file_field" => %w[type name id], "password_field" => %w[type name id], "submit" => %w[type name value],
-          "check_box" => %w[type name id value checked], "radio_button" => %w[type name id value],
-          "fields_for" => [], "rich_text_area" => [], "rich_textarea" => [], "date_select" => [],
-          "datetime_select" => [], "time_select" => [], "collection_check_boxes" => %w[type name id value],
-          "collection_radio_buttons" => %w[type name id value]
-        ).freeze
-        # Written only when the form has a record that answers one.
-        FROM_RECORD = %w[value checked].freeze
+        # The options of Rails' fields that raise here, and those of its date
+        # selects.
+        FIELD_REFUSED = %w[object skip_default_ids allow_method_names_outside_object].freeze
+        DATE_REFUSED = %w[year_format day_format month_format_string discard_second discard_type field_name
+                          include_position prefix locale tag].freeze
+        # These take any name as an attribute.
+        FORM_ANY = %w[button fields_for submit].freeze
 
         # The methods of the values a template reads; those in WITH_ARGUMENTS
         # take some.

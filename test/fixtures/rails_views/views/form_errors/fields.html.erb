@@ -1,0 +1,3 @@
+<%= form_with(model: wrong) do |f| %><%= f.label :title %><%= f.text_field :title %><%= f.hidden_field :title %><%= f.text_field :title, type: "hidden" %><%= f.text_field :rating %><% end %>
+<%= form_with(model: wrong) do |f| %><%= f.text_area :body, size: "30x5" %><%= f.textarea :body, value: "x<", rows: 2 %><%= f.check_box :live %><%= f.radio_button :status, "draft" %><%= f.file_field :file, multiple: true %><%= f.submit %><%= f.button %><% end %>
+<%= form_with(model: wrong) do |f| %><%= f.fields_for(:sub, wrong) do |g| %><%= g.text_field :title %><%= g.object_name %><% end %><%= f.select :tag_ids, [1, 2], { include_hidden: false }, { multiple: true } %><%= f.phone_field :body, class: ["a", "b"], aria: { label: "x" } %><% end %>

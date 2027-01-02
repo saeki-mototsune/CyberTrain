@@ -1,0 +1,1 @@
+<%= form_with(model: entry) do |f| %><%= f.date_field :at, min: "2026-01-01", max: time %><%= f.time_field :at, include_seconds: false %><%= f.datetime_field :at %><%= f.datetime_local_field :at, min: "2026-01-01" %><%= f.month_field :at, max: time %><%= f.week_field :at, min: "2026-W05" %><%= f.time_field :at, min: "09:00", value: nil %><% end %>

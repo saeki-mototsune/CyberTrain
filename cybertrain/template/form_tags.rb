@@ -213,13 +213,7 @@ module Cybertrain
         args = HelperOptions.positional(given, keywords, 2)
         helper_arity!(name, args, 1, 2)
         attrs = HelperOptions.named(kwargs)
-        size = attrs.delete("size")
-        case size
-        when String, SafeString
-          parts = "#{size}".split("x")
-          attrs["cols"] = parts[0]
-          attrs["rows"] = parts[1]
-        end
+        FormBuilder.area_size!(attrs)
         escape = !attrs.key?("escape") || Helpers.truthy?(attrs["escape"])
         attrs.delete("escape")
         given_text = args.size > 1 ? args[1] : nil
@@ -451,7 +445,11 @@ module Cybertrain
       def option_groups__forms(args, kwargs, interp)
         name = "option_groups_from_collection_for_select"
         helper_arity!(name, args, 5, 6)
-        chosen = chosen_options__forms(name, args, kwargs, 5)
+        SafeString.of(groups_html__forms(name, args, chosen_options__forms(name, args, kwargs, 5), interp))
+      end
+
+      # The <optgroup>s of args: the groups, and what each is asked for.
+      def groups_html__forms(name, args, chosen, interp)
         out = +""
         items__forms(name, args[0]).each do |group|
           options = collection_options__forms(name, item_value__forms(name, group, args[1], interp), args[3], args[4],
@@ -459,7 +457,7 @@ module Cybertrain
           label = item_value__forms(name, group, args[2], interp)
           out << "<optgroup" << Html.known_attribute_html("label", label) << ">" << options << "</optgroup>"
         end
-        SafeString.of(out)
+        out
       end
 
       # grouped_options_for_select(groups, selected = nil, prompt:, divider:),

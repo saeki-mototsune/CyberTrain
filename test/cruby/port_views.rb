@@ -77,6 +77,12 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= form_with model: @article do |f| %><%= f.text_field :title, class: "x" %><% end %>
   <%= form_with model: @article do |f| %><%= f.check_box :open, id: nil %><% end %>
   <%= form_with url: "/search" do |f| %><%= f.text_field :q, value: params[:q] %><% end %>
+  <%= form_with model: @article do |f| %><%= f.text_field :title, { class: "x" } %><%= f.textarea :body, id: "y", name: "z" %><% end %>
+  <%= form_with model: @article do |f| %><%= f.checkbox :open, {}, "a", "b" %><%= f.month_field :on %><%= f.object.title %><% end %>
+  <%= form_with model: @article do |f| %><%= f.select :state, @states, { prompt: true }, { class: "x" } %><%= f.button "x", class: "y" %><% end %>
+  <%= form_with model: @article do |f| %><%= f.select :state do %><option>x</option><% end %><%= f.field_id :title, :hint %><% end %>
+  <%= form_with model: @article do |f| %><%= f.label :title do |l| %><%= l.translation %><% end %><%= f.select(*@given) %><% end %>
+  <%= form_with model: @article do |f| %><%= f.rich_text_area :body, placeholder: "x" %><%= f.submit "x", object: 1 %><% end %>
   <%= form_with model: @article, multipart: true do |f| %><%= f.file_field :image %><% end %>
   <%= @article.errors.full_messages.join %><%= flash[:notice] %><%= params[:q] %>
   <%= @articles.first.title %><%= @articles.take(2).size %>
@@ -162,17 +168,11 @@ HITS = {
   "views.render_options" => "<%= render partial: \"a\", collection: @a, cached: true %>",
   "views.render_other" => "<%= render template: \"a/b\" %>",
   "views.component_render" => "<%= render CardComponent.new(title: \"x\") %>",
-  "views.form_textarea" => "<%= form_with model: @a do |f| %><%= f.textarea :body %><% end %>",
-  "views.form_checkbox" => "<%= form_with model: @a do |f| %><%= f.checkbox :open %><% end %>",
-  "views.form_button" => "<%= form_with model: @a do |f| %><%= f.button \"x\" %><% end %>",
-  "views.form_method" => "<%= form_with model: @a do |f| %><%= f.month_field :x %><% end %>",
-  "views.form_block" => "<%= form_with model: @a do |f| %><%= f.label :x do %>y<% end %><% end %>",
-  "views.form_attribute" => "<%= form_with model: @a do |f| %><%= f.text_field :x, id: \"y\" %><% end %>",
-  "views.form_positional" => "<%= form_with model: @a do |f| %><%= f.text_field :x, { class: \"y\" } %><% end %>",
-  "views.check_box_values" => "<%= form_with model: @a do |f| %><%= f.check_box :x, {}, \"a\", \"b\" %><% end %>",
-  "views.select_options" => "<%= form_with model: @a do |f| %><%= f.select :x, @xs, {}, { class: \"y\" } %><% end %>",
+  "views.form_method" => "<%= form_with model: @a do |f| %><%= f.weekday_select :x %><% end %>",
+  "views.form_block" => "<%= form_with model: @a do |f| %><%= f.text_field :x do %>y<% end %><% end %>",
+  "views.form_arguments" => "<%= form_with model: @a do |f| %><%= f.select :x %><% end %>",
+  "views.field_options" => "<%= form_with model: @a do |f| %><%= f.date_select :x, { year_format: 1 }, { class: \"y\" } %><% end %>",
   "views.rich_text_editor" => "<%= form_with model: @a do |f| %><%= f.rich_text_area :x do %>y<% end %><% end %>",
-  "views.rich_text_options" => "<%= form_with model: @a do |f| %><%= f.rich_text_area :x, rows: 3 %><% end %>",
   "views.errors_each" => "<% @article.errors.each do |attr, message| %>x<% end %>",
   "views.errors_method" => "<%= @article.errors.as_json %>",
   "views.params_method" => "<%= params.permit(:q) %>",
@@ -655,7 +655,8 @@ end
 
 # The Turbo Streams' helpers and builder are held to these tables by the
 # package cybertrain-hotwire, which has their sources.
-SOURCE = %w[helpers asset_helpers text_helpers form_tags form_helpers cache_helpers form_builder interpreter rare_values].to_h do |name|
+SOURCE = %w[helpers asset_helpers text_helpers form_tags form_helpers cache_helpers form_builder form_builder/calls form_builder/dates
+            interpreter rare_values].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
 HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags", "form_helpers", "cache_helpers")
@@ -702,8 +703,28 @@ test "the helpers' names are the generator's reserved ones" do
 end
 
 test "the form builder's methods are those it answers" do
-  body = SOURCE["form_builder"][/^    def call_method\(.*?^    end/m]
-  assert_equal body.scan(/when (:.*?) then/).flat_map { |(names)| names.scan(/\w+/) }.sort, TABLES::FORM.keys.sort
+  body = SOURCE["form_builder"][/^    def call_method\(.*?^    end/m] +
+         SOURCE["form_builder/calls"][/^      def builder_call__forms\(.*?^      end/m]
+  answered = body.scan(/when (:\w+(?:, :\w+)*)/).flat_map { |(names)| names.scan(/\w+/) }
+  assert_equal answered.uniq.sort, TABLES::FORM.keys.sort
+end
+
+test "what the block of a label or of a collection's boxes gets answers a few methods" do
+  found, = scan("app/views/a/b.html.erb" => "<%= form_with model: @a do |f| %><%= f.collection_check_boxes :ids, @all, :id, :name do |b| %>" \
+                                            "<%= b.label(class: \"x\") { b.check_box(class: \"y\") } %><%= b.text %><%= b.object.title %><%= b.radio_button %>" \
+                                            "<% end %><%= f.label(:x) { |l| l.translation } %><%= f.label(:x) { |l| l.text } %><% end %>")
+  assert_equal %w[b.radio_button l.text], texts_of(found, "views.form_method")
+  calls = SOURCE["form_builder/calls"]
+  answered = %w[choice_call__forms label_call__forms].flat_map do |name|
+    calls[/^      def #{name}\(.*?^      end/m].scan(/when (:\w+(?:, :\w+)*)/).flat_map { |(names)| names.scan(/\w+/) }
+  end
+  assert_equal answered.uniq.sort, TABLES::FORM_PARTS.values.flatten.uniq.sort
+end
+
+test "the options a field refuses are those that raise" do
+  listed = ->(file, name) { SOURCE[file][/^    #{name} = %w\[(.*?)\]/m, 1].split }
+  assert_equal listed.call("form_builder", "REFUSED_KEYS"), TABLES::FIELD_REFUSED
+  assert_equal listed.call("form_builder/dates", "DATE_REFUSED_KEYS"), TABLES::DATE_REFUSED
 end
 
 test "the values' methods are those the interpreter answers" do

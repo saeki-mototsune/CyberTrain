@@ -582,18 +582,11 @@ module Cybertrain
       end
 
       # `f.label :title` and the other FormBuilder methods, `@page.next?`
-      # (neither takes a block), and the `tag` builder.
+      # (which takes no block), and the `tag` builder.
       def call_object_method(recv, name_sym, name_str, args, kwargs, block, interp, env)
         case recv
         when FormBuilder
-          if name_sym == :fields_for
-            raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)" if block.nil?
-
-            return nested_fields__forms(recv, args, kwargs, block, interp, env)
-          end
-          raise CallSyntaxError, "FormBuilder##{name_str} takes no block" unless block.nil?
-
-          recv.call_method(name_sym, args, kwargs)
+          builder_call__forms(recv, name_sym, name_str, args, kwargs, block, interp, env)
         when Cybertrain::Page
           raise CallSyntaxError, "Page##{name_str} takes no block" unless block.nil?
 
@@ -608,6 +601,13 @@ module Cybertrain
           helper_arity!(name_str, args, 0, 0)
           helper_no_keywords!(name_str, kwargs)
           value
+        when FormChoice then choice_call__forms(recv, name_sym, name_str, args, kwargs, block, interp, env)
+        when FormLabel
+          raise CallSyntaxError, "#{name_str} takes no block" unless block.nil?
+
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          label_call__forms(recv, name_sym, name_str)
         when Html::TagBuilder then tag_builder_call(name_str, args, kwargs, block, interp, env)
         when Cybertrain::Model
           # `user.avatar.variant(resize_to_limit: [100, 100])` (model_call?):
@@ -2203,3 +2203,4 @@ require "cybertrain/template/asset_helpers"
 require "cybertrain/template/text_helpers"
 require "cybertrain/template/form_tags"
 require "cybertrain/template/form_helpers"
+require "cybertrain/template/form_builder/calls"

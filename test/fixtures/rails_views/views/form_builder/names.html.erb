@@ -1,0 +1,9 @@
+<%= form_with(scope: :post, url: "/x") do |f| %><%= f.text_field :title, value: "v" %><%= f.submit %><%= f.button %><%= f.object ? "a record" : "no record" %><%= f.object_name %><% end %>
+<%= form_with(scope: :other, url: "/x") do |f| %><%= f.label :big_deal %><%= f.text_field :big_deal %><%= f.submit %><% end %>
+<%= form_for("post[]", url: "/x", index: nil) do |f| %><%= f.text_field :title %><%= f.fields_for(:c) do |g| %><%= g.text_field :d %><% end %><% end %>
+<%= form_for("post[]", url: "/x", index: 3) do |f| %><%= f.text_field :title %><%= f.fields_for(:c) do |g| %><%= g.text_field :d %><% end %><% end %>
+<%= form_for("post[]", url: "/x") do |f| %><%= f.text_field :title %><%= f.fields_for(:c) do |g| %><%= g.text_field :d %><% end %><%= f.field_id(:title) %> <%= f.field_name(:title) %> <%= f.object_name %><% end %>
+<%= form_with(model: entry, id: "fid", index: 2, namespace: "n") do |f| %><%= f.id %> <%= f.field_id(:title) %> <%= f.field_id(:title, :hint, index: 9) %> <%= f.field_name(:title) %> <%= f.field_name(:title, :a, multiple: true) %> <%= f.index %> <%= f.object.title %><% end %>
+<%= form_for(entry) do |f| %><%= f.id %><% end %>
+<%= form_for(entry, html: { id: "z" }) do |f| %><%= f.id %> <%= f.field_id("live?") %> <%= f.text_field "title?", value: 1 %><% end %>
+<%= fields_for(:a) do |f| %><%= f.text_field :title %><%= f.object.nil? %><%= f.label :title %><% end %><%= fields(model: entry, index: 4) do |f| %><%= f.index + 1 %><%= f.check_box :live %><%= f.radio_button :status, "draft" %><%= f.label :status, value: "draft" %><% end %>

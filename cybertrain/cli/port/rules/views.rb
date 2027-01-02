@@ -134,44 +134,22 @@ module Cybertrain
 
         # --- the form builder ------------------------------------------------
 
-        define "views.form_textarea", :rewrite, :S, doc: builder,
-          found: "`form.textarea`",
-          write: "`form.text_area`"
-        define "views.form_checkbox", :rewrite, :S, doc: builder,
-          found: "`form.checkbox`",
-          write: "`form.check_box`"
-        define "views.form_button", :rewrite, :S, doc: builder,
-          found: "`form.button`",
-          write: "`tag.button type: \"submit\", name: \"button\", class: ... do`: Rails writes the name too"
-        define "views.form_method", :rewrite, :S, doc: template,
-          found: "a form builder method that is not there (`phone_field`, `month_field`, `object`)",
-          write: "`telephone_field`, `datetime_local_field`; `tag.input type: ...` for the others"
+        define "views.form_method", :rewrite, :S, doc: builder,
+          found: "a form builder method that is not there (`fields`, `weekday_select`, `time_zone_select`, a builder's own)",
+          write: "`form.fields_for`, `form.select` with the choices, or a helper that takes the builder"
         define "views.form_block", :rewrite, :S, doc: builder,
-          found: "`form.label :x do` and other fields with a block",
-          write: "`tag.label for: ... do`"
-        define "views.form_attribute", :rewrite, :S, doc: builder,
-          found: "`id:`, `name:` or `value:` on a form field",
-          write: "`tag.input type: ..., id: ..., name: ..., value: ...`",
-          silent: "the attribute is written twice and the browser keeps the first, the field's own"
-        define "views.form_positional", :rewrite, :S, doc: builder,
-          found: "a field's attributes in a Hash of their own (`form.text_field :x, { class: \"y\" }`)",
-          write: "keywords: `form.text_field :x, class: \"y\"`",
-          silent: "the Hash is dropped"
-        define "views.check_box_values", :rewrite, :S, doc: builder,
-          found: "`check_box :role, {}, \"administrator\", \"member\"`",
-          write: "a hidden field and `tag.input type: \"checkbox\", value: ...`",
-          silent: "it posts 1 or 0"
-        define "views.select_options", :rewrite, :S, doc: builder,
-          found: "`form.select` and the like with separate option Hashes",
-          write: "keywords: `form.select :x, choices, include_blank: true, class: \"y\"`"
+          found: "a block on a field that takes none (`form.text_field :x do`)",
+          write: "the field without the block, which Rails ignores"
+        define "views.form_arguments", :rewrite, :S, doc: builder,
+          found: "a form builder's field with too few or too many arguments",
+          write: "the arguments Rails documents: `form.select :x, choices, { prompt: true }, { class: \"y\" }`"
+        define "views.field_options", :rewrite, :S, doc: builder,
+          found: "`object:`, `skip_default_ids:` on a field, `year_format:`, `prefix:` and the like on a date select",
+          write: "`value:`, `id:` and `name:` on the field; a `form.select` for each part of the date"
         define "views.rich_text_editor", :unsupported, :L, doc: attachments,
           found: "a rich text editor that takes a block (Lexxy prompts and the like)",
-          write: "Trix (`form.rich_text_area`, which writes only `class:`) or a plain text area",
+          write: "Trix (`form.rich_text_area`) or a plain text area",
           decide: "Trix, a plain text area, or keep the page in Rails"
-        define "views.rich_text_options", :rewrite, :S, doc: builder,
-          found: "`form.rich_text_area` with `data:`, `placeholder:` and others",
-          write: "put them on an element around the editor",
-          silent: "only `class:` is written"
 
         # --- values and records ----------------------------------------------
 

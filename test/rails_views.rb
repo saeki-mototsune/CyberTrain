@@ -24,6 +24,16 @@ class RailsViewPost < Cybertrain::Model
     post
   end
 
+  # One with more attributes, and errors on those named.
+  def self.full(values, wrong)
+    post = make(3, "Pie & <i>")
+    post.values = values
+    wrong.each { |name| post.errors.add(name, "is invalid") }
+    post
+  end
+
+  attr_writer :values
+
   def given!(id, title)
     set_id(id)
     mark_persisted! if id > 0
@@ -37,6 +47,7 @@ class RailsViewPost < Cybertrain::Model
     case name
     when :id then @id
     when :title then @title
+    else (@values || {})[name]
     end
   end
 end

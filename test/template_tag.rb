@@ -67,8 +67,8 @@ test "class takes class_names values; other Hash values are refused" do
 end
 
 test "blocks on FormBuilder and Page methods are refused" do
-  assert_equal "items/tag:1: FormBuilder#label takes no block",
-               assert_raises("Cybertrain::Template::SyntaxError") { render_tag("<%= form_with(url: \"/s\", method: :get) do |f| %><%= f.label(:q) { |x| x } %><% end %>", tag_env) }
+  assert_equal "items/tag:1: FormBuilder#text_field takes no block",
+               assert_raises("Cybertrain::Template::SyntaxError") { render_tag("<%= form_with(url: \"/s\", method: :get) do |f| %><%= f.text_field(:q) { |x| x } %><% end %>", tag_env) }
 end
 
 test "content is escaped and attribute names are checked" do

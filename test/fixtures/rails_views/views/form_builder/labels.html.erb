@@ -1,0 +1,1 @@
+<%= form_with(model: entry) do |f| %><%= f.label :title, { class: "x" } %><%= f.label(:title, class: "y") do %><b>q</b><% end %><%= f.label :title do |l| %>[<%= l.translation %>]<% end %><%= f.label :title, "" %><%= f.label :title, raw("<i>") %><% end %>

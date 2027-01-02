@@ -45,6 +45,9 @@ module Cybertrain
         nil
       end
 
+      # The id given so far.
+      def named_id = @attrs["id"]
+
       # The attributes' HTML. The form writes action, method and
       # accept-charset, in any case of their letters.
       def attributes_html

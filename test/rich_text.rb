@@ -154,12 +154,22 @@ end
 test "f.rich_text_area: the hidden input with the stored HTML and the trix-editor" do
   essay = Essay.create!(title: "h", content: "<div>a \"q\"</div>")
   html = Cybertrain::FormBuilder.new(essay).call_method(:rich_text_area, [:content], {}).to_s
-  assert_equal "<input type=\"hidden\" name=\"essay[content]\" id=\"essay_content_trix_input_essay\" " \
-               "value=\"&lt;div&gt;a &quot;q&quot;&lt;/div&gt;\" autocomplete=\"off\">" \
-               "<trix-editor id=\"essay_content\" input=\"essay_content_trix_input_essay\" " \
+  assert_equal "<input type=\"hidden\" name=\"essay[content]\" id=\"essay_content_trix_input_essay_#{essay.id}\" " \
+               "value=\"&lt;div&gt;a &quot;q&quot;&lt;/div&gt;\">" \
+               "<trix-editor id=\"essay_content\" input=\"essay_content_trix_input_essay_#{essay.id}\" " \
                "class=\"trix-content\"></trix-editor>", html
   fresh = Cybertrain::FormBuilder.new(Essay.new).call_method(:rich_textarea, [:summary], {}).to_s
   assert_includes fresh, "value=\"\""
+  # The attributes are the editor's: a class takes the place of Trix' own.
+  html = Cybertrain::FormBuilder.new(essay).call_method(:rich_textarea, [:content],
+                                                        { "class" => "big", "value" => "<b>", "placeholder" => "Say", "form" => "g" }).to_s
+  assert_equal "<input type=\"hidden\" name=\"essay[content]\" id=\"essay_content_trix_input_essay_#{essay.id}\" " \
+               "value=\"&lt;b&gt;\" form=\"g\"><trix-editor id=\"essay_content\" " \
+               "input=\"essay_content_trix_input_essay_#{essay.id}\" class=\"big\" placeholder=\"Say\"></trix-editor>", html
+  essay.errors.add(:content, "is empty")
+  html = Cybertrain::FormBuilder.new(essay).call_method(:rich_textarea, [:content], {}).to_s
+  assert_equal true, html.start_with?("<div class=\"field_with_errors\"><input type=\"hidden\"")
+  assert_equal true, html.end_with?("</trix-editor></div>")
 end
 
 test "has_rich_text is refused on a taken name and with options" do

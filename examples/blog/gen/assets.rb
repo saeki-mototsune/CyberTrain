@@ -7,7 +7,7 @@ module Gen
     def self.digest_path(logical)
       case logical
       when "@hotwired/turbo.js" then "/assets/@hotwired/turbo-4eb648f4.js"
-      when "application.css" then "/assets/application-74b6a750.css"
+      when "application.css" then "/assets/application-7260a4fa.css"
       when "application.js" then "/assets/application-493948bc.js"
       when "logo.svg" then "/assets/logo-8177afd7.svg"
       else ""
@@ -29,4 +29,4 @@ module Gen
 end
 
 Cybertrain::Assets.install(Gen::Assets.resolver, Gen::Assets.importmap_json, Gen::Assets.preload_paths,
-                           "38dbc3d2fcd47aa7")
+                           "ab5559170df9c8af")

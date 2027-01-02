@@ -119,10 +119,13 @@ module Cybertrain
         option_groups_from_collection_for_select
         csp_meta_tag javascript_tag content_security_policy_nonce form_for form_tag
         form_with__forms form_for__forms misnamed_form_options__forms! form_names__forms
-        index_text__forms assigned_record__forms nested_fields__forms child_index__forms
+        form_id__forms assigned_record__forms nested_fields__forms child_index__forms
         form_record! refuse_form_options__forms! record_form__forms configure_fields__forms
         form_tag__forms form_html__forms fields_for__forms fields__forms
-        fields_html__forms
+        fields_html__forms builder_call__forms choice_parts__forms choice_hash__forms chosen_choice__forms
+        builder_select__forms builder_collection_select__forms builder_grouped_select__forms picked__forms
+        builder_collection__forms item_attributes__forms item_named__forms? choice_call__forms label_call__forms
+        builder_submit__forms builder_button__forms groups_html__forms
         turbo_frame_tag turbo_stream time_tag current_page?
         turbo_stream_action_tag turbo_stream_refresh_tag turbo_refreshes_with turbo_refresh_method_tag
         turbo_refresh_scroll_tag turbo_exempts_page_from_cache turbo_exempts_page_from_cache_tag

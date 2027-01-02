@@ -1,0 +1,1 @@
+<%= form_with(model: wrong) do |f| %><%= f.select :status, ["draft", "live"] %><%= f.collection_select :status, authors, :id, :title %><%= f.collection_check_boxes :tag_ids, authors, :id, :title %><%= f.collection_radio_buttons :status, authors, :id, :title %><% end %>

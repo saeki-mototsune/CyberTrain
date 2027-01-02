@@ -64,16 +64,26 @@ class RailsViewPost
   # What Active Model answers, which Action Pack does not install.
   Name = Struct.new(:name, :param_key, :singular, :route_key, :singular_route_key, :i18n_key, :human)
 
-  attr_reader :id, :title
+  attr_reader :id, :title, :errors, :body, :status, :rating, :live, :tag_ids, :shade, :at, :file
 
-  def self.make(id, title) = new.tap { |post| post.instance_exec { @id, @title = id, title } }
+  def self.make(id, title) = new.tap { |post| post.instance_exec { @id, @title, @errors = id, title, {} } }
+  # One with more attributes, and errors on those named.
+  def self.full(values, wrong)
+    errors = wrong.to_h { |name| [name.to_s, ["is invalid"]] }
+    make(3, "Pie & <i>").tap do |post|
+      post.instance_exec do
+        @errors = errors
+        values.each { |name, value| instance_variable_set("@#{name}", value) }
+      end
+    end
+  end
+  def self.human_attribute_name(name) = name.split(".").last.humanize
   def self.model_name = Name.new("Post", "post", "post", "posts", "post", :post, "Post")
   def model_name = self.class.model_name
   def to_model = self
   def persisted? = !id.nil?
   def to_key = id && [id]
   def to_param = id&.to_s
-  def errors = {}
   def cover = nil
 end
 

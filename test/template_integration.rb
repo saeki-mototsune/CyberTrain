@@ -280,7 +280,7 @@ test "a form rendered by form_with posts back through CSRF, re-renders with erro
   assert_includes page.body, "<form action=\"/notes\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"authenticity_token\""
   assert_includes page.body, "<label for=\"note_title\">Title</label>"
   assert_includes page.body, "<input type=\"text\" name=\"note[title]\" id=\"note_title\" value=\"\">"
-  assert_includes page.body, "<input type=\"submit\" name=\"commit\" value=\"Create Note\">"
+  assert_includes page.body, "<input type=\"submit\" name=\"commit\" value=\"Create Note\" data-disable-with=\"Create Note\">"
   assert_includes page.body, "<a href=\"/notes\">Back</a>"
   assert_equal ["notes_path", "notes_path"], ROUTE_CALLS
   token = form_token(page.body)
@@ -290,8 +290,8 @@ test "a form rendered by form_with posts back through CSRF, re-renders with erro
   invalid = client.post("/notes", { "note[title]" => "   ", "authenticity_token" => token })
   assert_response invalid, :unprocessable_entity
   assert_includes invalid.body, "<p class=\"errors\">Title can&#39;t be blank</p>"
-  assert_includes invalid.body, "<label for=\"note_title\" class=\"field_with_errors\">Title</label>"
-  assert_includes invalid.body, "<input type=\"text\" name=\"note[title]\" id=\"note_title\" value=\"   \" class=\"field_with_errors\">"
+  assert_includes invalid.body, "<div class=\"field_with_errors\"><label for=\"note_title\">Title</label></div>"
+  assert_includes invalid.body, "<div class=\"field_with_errors\"><input type=\"text\" name=\"note[title]\" id=\"note_title\" value=\"   \"></div>"
 
   created = client.post("/notes", { "note[title]" => "third <one>", "authenticity_token" => form_token(invalid.body) })
   assert_redirected_to created, "/notes"

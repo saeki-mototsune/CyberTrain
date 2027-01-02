@@ -247,20 +247,20 @@ test "label, text_area, hidden_field, number_field and check_box" do
   assert_includes html, "<input type=\"checkbox\" name=\"post[published]\" id=\"post_published\" value=\"1\"></form>"
 end
 
-test "fields with errors get the field_with_errors class" do
+test "a label and a field with an error stand in a field_with_errors element" do
   post = new_post
   post.errors.add(:title, "can't be blank")
   html = render_inline("<%= form_with model: post do |f| %><%= f.label :title %><%= f.text_field :title, class: 'wide' %><%= f.text_area :body %><% end %>", post)
-  assert_includes html, "<label for=\"post_title\" class=\"field_with_errors\">Title</label>"
-  assert_includes html, "<input type=\"text\" name=\"post[title]\" id=\"post_title\" value=\"\" class=\"wide field_with_errors\">"
-  assert_includes html, "<textarea name=\"post[body]\" id=\"post_body\">\n</textarea>"
+  assert_includes html, "<div class=\"field_with_errors\"><label for=\"post_title\">Title</label></div>"
+  assert_includes html, "<div class=\"field_with_errors\"><input type=\"text\" name=\"post[title]\" id=\"post_title\" value=\"\" class=\"wide\"></div>"
+  assert_includes html, "</div><textarea name=\"post[body]\" id=\"post_body\">\n</textarea></form>"
 end
 
 test "submit defaults to Create or Update by persisted?" do
-  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"Create Post\">"
-  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", saved_post), "<input type=\"submit\" name=\"commit\" value=\"Update Post\">"
-  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit 'Go <now>', class: 'btn' %><% end %>", saved_post), "<input type=\"submit\" name=\"commit\" value=\"Go &lt;now&gt;\" class=\"btn\">"
-  assert_includes render_inline("<%= form_with url: '/s' do |f| %><%= f.submit %><% end %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"Save changes\">"
+  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"Create Post\" data-disable-with=\"Create Post\">"
+  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", saved_post), "<input type=\"submit\" name=\"commit\" value=\"Update Post\" data-disable-with=\"Update Post\">"
+  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit 'Go <now>', class: 'btn' %><% end %>", saved_post), "<input type=\"submit\" name=\"commit\" value=\"Go &lt;now&gt;\" class=\"btn\" data-disable-with=\"Go &lt;now&gt;\">"
+  assert_includes render_inline("<%= form_with url: '/s' do |f| %><%= f.submit %><% end %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"Save changes\" data-disable-with=\"Save changes\">"
   assert_includes render_inline("<%= form_with model: [post, comment] do |f| %><%= f.submit %><% end %>", saved_post), "value=\"Create Blog comment\""
 end
 
@@ -306,21 +306,21 @@ test "file_field has no value, and accept and required pass through" do
   assert_includes html, "<input type=\"file\" name=\"doc\" id=\"doc\"></form>"
 end
 
-test "file_field takes the field_with_errors class; multiple: true names a list" do
+test "file_field with an error stands in its element; multiple: true names a list" do
   post = new_post
   post.errors.add(:cover, "is too large")
   html = render_inline("<%= form_with model: post, multipart: true do |f| %><%= f.file_field :cover %><% end %>", post)
-  assert_includes html, "<input type=\"file\" name=\"post[cover]\" id=\"post_cover\" class=\"field_with_errors\"></form>"
+  assert_includes html, "<div class=\"field_with_errors\"><input type=\"file\" name=\"post[cover]\" id=\"post_cover\"></div></form>"
   # multiple: true is Rails' (a 7.0+ default application's): post[photos][],
   # multiple="multiple", a hidden "" first unless include_hidden: false.
   html = render_inline("<%= form_with model: post, multipart: true do |f| %><%= f.file_field :photos, multiple: true %><% end %>", new_post)
-  assert_includes html, "<input type=\"hidden\" name=\"post[photos][]\" value=\"\" autocomplete=\"off\">" \
+  assert_includes html, "<input type=\"hidden\" name=\"post[photos][]\" value=\"\">" \
                         "<input type=\"file\" name=\"post[photos][]\" id=\"post_photos\" multiple=\"multiple\"></form>"
   html = render_inline("<%= form_with model: post, multipart: true do |f| %><%= f.file_field :photos, multiple: true, include_hidden: false, direct_upload: true, accept: 'image/*' %><% end %>", new_post)
-  assert_includes html, "<input type=\"file\" name=\"post[photos][]\" id=\"post_photos\" multiple=\"multiple\" " \
-                        "data-direct-upload-url=\"/rails/active_storage/direct_uploads\" accept=\"image/*\"></form>"
+  assert_includes html, "<input type=\"file\" name=\"post[photos][]\" id=\"post_photos\" data-direct-upload-url=\"/rails/active_storage/direct_uploads\" " \
+                        "multiple=\"multiple\" accept=\"image/*\"></form>"
   msg = assert_raises("RuntimeError") { render_inline("<%= form_with model: post, multipart: true do |f| %>\n<%= f.file_field %><% end %>", new_post) }
-  assert_equal "posts/_form:2: wrong number of arguments for 'file_field'", msg
+  assert_equal "posts/_form:2: wrong number of arguments for 'file_field' (given 0, expected 1)", msg
 end
 
 test "select with values, pairs, groups, blank, prompt, selected, disabled" do
@@ -350,7 +350,7 @@ test "select with values, pairs, groups, blank, prompt, selected, disabled" do
                field(article(nil), "f.select :status, [['G & H', ['a']], 'z']")
   assert_equal "<select name=\"article[status]\" id=\"article_status\"><option value=\"d\">Draft</option>\n<option selected=\"selected\" value=\"p\">Published</option></select>",
                field(article("p"), "f.select(:status, { Draft: 'd', Published: 'p' })")
-  assert_equal "<input type=\"hidden\" name=\"article[tags][]\" value=\"\" autocomplete=\"off\"><select name=\"article[tags][]\" id=\"article_tags\" multiple=\"multiple\"><option selected=\"selected\" value=\"ruby\">ruby</option>\n<option value=\"c\">c</option>\n<option selected=\"selected\" value=\"go\">go</option></select>",
+  assert_equal "<input type=\"hidden\" name=\"article[tags][]\" value=\"\"><select name=\"article[tags][]\" id=\"article_tags\" multiple=\"multiple\"><option selected=\"selected\" value=\"ruby\">ruby</option>\n<option value=\"c\">c</option>\n<option selected=\"selected\" value=\"go\">go</option></select>",
                field(article(nil), "f.select :tags, ['ruby', 'c', 'go'], multiple: true, selected: ['ruby', 'go']")
   assert_equal "<select name=\"article[tags][]\" id=\"article_tags\" multiple=\"multiple\"><option value=\"c\">c</option></select>",
                field(article(nil), "f.select :tags, ['c'], multiple: true, include_hidden: false")
@@ -368,10 +368,10 @@ test "select escapes text and values once, compares values as strings, takes htm
                field(article(nil), "f.select :status, ['d'], class: 'pick', data: { role: 's<' }")
   a = article(nil)
   a.errors.add(:status, "is invalid")
-  assert_equal "<select name=\"article[status]\" id=\"article_status\" class=\"field_with_errors\"><option value=\"d\">d</option></select>",
+  assert_equal "<div class=\"field_with_errors\"><select name=\"article[status]\" id=\"article_status\"><option value=\"d\">d</option></select></div>",
                field(a, "f.select :status, ['d']")
   msg = assert_raises("RuntimeError") { field(article(nil), "f.select :status") }
-  assert_equal "posts/_form:1: wrong number of arguments for 'select' (given 1, expected 2)", msg
+  assert_equal "posts/_form:1: wrong number of arguments for 'select' (given 1, expected 2..4)", msg
 end
 
 test "collection_select reads each record's attribute or view method" do
@@ -401,19 +401,19 @@ test "radio_button, check_box include_hidden: false, the new input types" do
                field(article("draft"), "f.radio_button :status, 'Big Deal.x-1<', class: 'r'")
   assert_equal "<input type=\"radio\" name=\"article[author_id]\" id=\"article_author_id_2\" value=\"2\" checked=\"checked\">",
                field(article(nil), "f.radio_button :author_id, 2")
-  assert_equal "<input type=\"radio\" name=\"article[status]\" id=\"article_status_\" value=\"\">",
+  assert_equal "<input type=\"radio\" name=\"article[status]\" id=\"article_status_\" value=\"\" checked=\"checked\">",
                field(article(nil), "f.radio_button :status, ''")
   assert_equal "<input type=\"checkbox\" name=\"article[published]\" id=\"article_published\" value=\"1\">",
                field(article(nil), "f.check_box :published, include_hidden: false")
   assert_equal "<input type=\"hidden\" name=\"article[published]\" value=\"0\"><input type=\"checkbox\" name=\"article[published]\" id=\"article_published\" value=\"1\">",
                field(article(nil), "f.check_box :published, include_hidden: true")
-  types = [["datetime_local_field", "datetime-local"], ["time_field", "time"], ["range_field", "range"], ["color_field", "color"],
+  types = [["datetime_local_field", "datetime-local"], ["time_field", "time"], ["range_field", "range"],
            ["search_field", "search"], ["telephone_field", "tel"], ["url_field", "url"], ["email_field", "email"]]
   types.each do |pair|
     assert_equal "<input type=\"#{pair[1]}\" name=\"article[title]\" id=\"article_title\" value=\"Hi\">", field(article(nil), "f.#{pair[0]} :title")
   end
   msg = assert_raises("RuntimeError") { field(article(nil), "f.telephone_field") }
-  assert_equal "posts/_form:1: wrong number of arguments for 'telephone_field'", msg
+  assert_equal "posts/_form:1: wrong number of arguments for 'telephone_field' (given 0, expected 1)", msg
   msg = assert_raises("RuntimeError") { field(article(nil), "f.radio_button :status") }
   assert_equal "posts/_form:1: wrong number of arguments for 'radio_button' (given 1, expected 2)", msg
 end
@@ -432,10 +432,10 @@ test "form_with scope: and a namespaced model" do
   html = render_article("<%= form_with model: [:admin, article] do |f| %><%= f.text_field :title %><% end %>", article(nil))
   assert_equal "<form action=\"/admin/articles/3\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"article[title]\" id=\"article_title\" value=\"Hi\"></form>", html
   html = render_article("<%= form_with model: [:admin, article] do |f| %><%= f.submit %><% end %>", FormBuilderArticle.new(0, "", nil, 0, nil))
-  assert_equal "<form action=\"/admin/articles\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}<input type=\"submit\" name=\"commit\" value=\"Create Article\"></form>", html
+  assert_equal "<form action=\"/admin/articles\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}<input type=\"submit\" name=\"commit\" value=\"Create Article\" data-disable-with=\"Create Article\"></form>", html
   # With model:, scope: replaces the model's prefix; the submit text still names the model.
   html = render_article("<%= form_with model: article, scope: 'post', local: true do |f| %><%= f.text_field :title %><%= f.submit %><% end %>", article(nil))
-  assert_equal "<form action=\"/articles/3\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"post[title]\" id=\"post_title\" value=\"Hi\"><input type=\"submit\" name=\"commit\" value=\"Update Article\"></form>", html
+  assert_equal "<form action=\"/articles/3\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"post[title]\" id=\"post_title\" value=\"Hi\"><input type=\"submit\" name=\"commit\" value=\"Update Article\" data-disable-with=\"Update Article\"></form>", html
 end
 
 test "form_with data: writes data- attributes" do
@@ -505,7 +505,7 @@ test "form labels and submit text by locale" do
   form = "<%= form_with model: post do |f| %><%= f.label :title %>|<%= f.label :body %>|<%= f.label :published %>|<%= f.label :title, 'Own' %>|<%= f.submit %><% end %>"
 
   html = render_inline(form, new_post)
-  assert_includes html, "<label for=\"post_title\">Title</label>|<label for=\"post_body\">Body</label>|<label for=\"post_published\">Make it public</label>|<label for=\"post_title\">Own</label>|<input type=\"submit\" name=\"commit\" value=\"Create Post\">"
+  assert_includes html, "<label for=\"post_title\">Title</label>|<label for=\"post_body\">Body</label>|<label for=\"post_published\">Make it public</label>|<label for=\"post_title\">Own</label>|<input type=\"submit\" name=\"commit\" value=\"Create Post\" data-disable-with=\"Create Post\">"
 
   I18n.locale = :ja
   # helpers.label.<model>.<attr> first (in ja, then in en, as with
@@ -513,14 +513,14 @@ test "form labels and submit text by locale" do
   # submit text is ja.helpers.submit.create with %{model} = 投稿 (rails-i18n's
   # ja text does not use it).
   html = render_inline(form, new_post)
-  assert_includes html, "<label for=\"post_title\">タイトル</label>|<label for=\"post_body\">本文</label>|<label for=\"post_published\">Make it public</label>|<label for=\"post_title\">Own</label>|<input type=\"submit\" name=\"commit\" value=\"登録する\">"
-  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", saved_post), "<input type=\"submit\" name=\"commit\" value=\"更新する\">"
-  assert_includes render_inline("<%= form_with url: '/s' do |f| %><%= f.submit %><% end %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"変更を保存\">"
+  assert_includes html, "<label for=\"post_title\">タイトル</label>|<label for=\"post_body\">本文</label>|<label for=\"post_published\">Make it public</label>|<label for=\"post_title\">Own</label>|<input type=\"submit\" name=\"commit\" value=\"登録する\" data-disable-with=\"登録する\">"
+  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.submit %><% end %>", saved_post), "<input type=\"submit\" name=\"commit\" value=\"更新する\" data-disable-with=\"更新する\">"
+  assert_includes render_inline("<%= form_with url: '/s' do |f| %><%= f.submit %><% end %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"変更を保存\" data-disable-with=\"変更を保存\">"
   assert_includes render_inline("<%= submit_tag %>", new_post), "<input type=\"submit\" name=\"commit\" value=\"変更を保存\" data-disable-with=\"変更を保存\">"
-  # A label of a field with errors keeps its class.
+  # A label with an error has its text.
   post = new_post
   post.errors.add(:title, "を入力してください")
-  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.label :title %><% end %>", post), "<label for=\"post_title\" class=\"field_with_errors\">タイトル</label>"
+  assert_includes render_inline("<%= form_with model: post do |f| %><%= f.label :title %><% end %>", post), "<div class=\"field_with_errors\"><label for=\"post_title\">タイトル</label></div>"
 
   # An application text that uses %{model}, and one that needs escaping.
   texts["ja.helpers.submit.create"] = "%{model}を作成"

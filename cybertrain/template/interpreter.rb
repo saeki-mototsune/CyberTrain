@@ -491,6 +491,7 @@ module Cybertrain
       # it raises relocated to this template's line.
       def object_method(recv, name_sym, name_str, args, kwargs, block, env, node)
         result = nil
+        @helper_node = node
         begin
           result = @helpers.call_object_method(recv, name_sym, name_str, args, kwargs, block, self, env)
         rescue Cybertrain::Template::CallSyntaxError => e

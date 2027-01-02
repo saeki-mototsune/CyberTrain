@@ -12,10 +12,14 @@
 # Templates reach it through the interpreter's generic method call, which
 # hands `f.xxx` to Helpers#call_object_method and from there to
 # call_method(name_sym, args, kwargs): Spinel has no `send`, so the builder
-# methods are a `case` table. Every method returns a SafeString. `f.select`
-# runs the private select_field: there is no public `select` (Kernel's,
-# and Enumerable's on every collection, return other types; spikes/NOTES.md
-# rule 34), so it is reachable from templates only.
+# methods are a `case` table. A method that writes HTML returns a SafeString.
+# What needs the template's own run, a block, a lambda or a method of an item
+# (f.select, f.button, the collections), is in
+# cybertrain/template/form_builder/calls.rb.
+#
+# An attribute of the call replaces the one that the field works out: `id:`,
+# `name:`, `value:`, `type:` and a label's `for:`. A field and a label whose
+# attribute has an error stand in `<div class="field_with_errors">`.
 #
 # The class methods build the <option> lists and attributes the standalone
 # tag helpers (select_tag, options_for_select, ... in Template::Helpers)
@@ -31,6 +35,7 @@ require "cybertrain/generator/inflector"
 require "cybertrain/i18n"
 require "cybertrain/key"
 require "cybertrain/clock"
+require "cybertrain/template/helper_options"
 
 module Cybertrain
   # Whether the fields of a form, those of its fields_for too, send a file.
@@ -44,9 +49,14 @@ module Cybertrain
   end
 
   class FormBuilder
-    ERROR_CLASS = "field_with_errors"
-    # Keywords a field reads itself; they are never written as attributes.
     NO_KEYS = Array.new(0) { "" }
+    # What changes the names of a field and is no attribute.
+    NAME_KEYS = %w[index namespace].freeze
+    # What Rails' form helpers read and these do not.
+    REFUSED_KEYS = %w[object skip_default_ids allow_method_names_outside_object].freeze
+
+    # Whether an option is on: neither nil nor false.
+    def self.on?(value) = value ? true : false
 
     # A template value as text. Every branch is statically a String (see
     # Interpreter#to_s_value): a literal, an interpolation, or to_s, which
@@ -103,6 +113,10 @@ module Cybertrain
       end
       out
     end
+
+    # `index:` as it stands in a name: false and nil are an index without a
+    # text, as in Rails.
+    def self.index_text(index) = FormBuilder.on?(index) ? FormBuilder.value_text(index) : ""
 
     # `:id` or "id" as the Symbol a record is read by.
     def self.method_sym(v)
@@ -254,12 +268,20 @@ module Cybertrain
       @listed_in = ""
       @id_scope = FormBuilder.scope_id(@scope)
       @nested_record_id = ""
+      @id_written = false
+      @listed_name = ""
+      @form_id = nil
+      @place = nil
       @files = FormFiles.new
     end
 
     # The name of the fields' level, without an index, and the record.
     # @api private
     attr_reader :object_name
+
+    # The id of the form's tag, and the number of the fields among others.
+    # @api private
+    attr_writer :form_id, :place
 
     # @api private
     def form_model = @model
@@ -287,7 +309,17 @@ module Cybertrain
       @inner_scope = counts && !inside ? name : @scope
       id = FormBuilder.scope_id(name)
       id = "#{id}_#{index}" if counts
-      @id_scope = name.empty? ? "" : "#{id_prefix}#{id}"
+      @id_scope = name.empty? ? "" : id
+      nil
+    end
+
+    # The name with its "[]", which puts the record's id in the names of the
+    # fields. inner: the name that fields_for's are within where `index:` takes
+    # the id's place, "" for none.
+    # @api private
+    def listed_name!(name, inner)
+      @listed_name = name
+      @inner_scope = inner unless inner.empty?
       nil
     end
 
@@ -330,7 +362,7 @@ module Cybertrain
     # @api private
     def within__form!(files, id_prefix)
       @files = files
-      named_fields!(@scope, "", false, true, id_prefix) unless id_prefix.empty?
+      @id_prefix = id_prefix
       nil
     end
 
@@ -342,29 +374,46 @@ module Cybertrain
       when :password_field then input_field("password", "password_field", args, kwargs)
       when :number_field then input_field("number", "number_field", args, kwargs)
       when :date_field then input_field("date", "date_field", args, kwargs)
-      when :datetime_local_field then input_field("datetime-local", "datetime_local_field", args, kwargs)
+      when :datetime_local_field, :datetime_field then input_field("datetime-local", "#{name_sym}", args, kwargs)
       when :time_field then input_field("time", "time_field", args, kwargs)
+      when :month_field then input_field("month", "month_field", args, kwargs)
+      when :week_field then input_field("week", "week_field", args, kwargs)
       when :range_field then input_field("range", "range_field", args, kwargs)
       when :color_field then input_field("color", "color_field", args, kwargs)
       when :search_field then input_field("search", "search_field", args, kwargs)
-      when :telephone_field then input_field("tel", "telephone_field", args, kwargs)
+      when :telephone_field, :phone_field then input_field("tel", "#{name_sym}", args, kwargs)
       when :url_field then input_field("url", "url_field", args, kwargs)
       when :hidden_field then input_field("hidden", "hidden_field", args, kwargs)
       when :file_field then file_field(args, kwargs)
-      when :text_area then text_area(args, kwargs)
-      when :rich_text_area, :rich_textarea then rich_text_area(args, kwargs)
-      when :check_box then check_box(args, kwargs)
+      when :text_area, :textarea then text_area("#{name_sym}", args, kwargs)
+      when :rich_text_area, :rich_textarea then rich_text_area("#{name_sym}", args, kwargs)
+      when :check_box, :checkbox then check_box("#{name_sym}", args, kwargs)
       when :radio_button then radio_button(args, kwargs)
-      when :select then select_field(args, kwargs)
-      when :collection_select then collection_select(args, kwargs)
-      when :collection_check_boxes then collection_choices("checkbox", "collection_check_boxes", args, kwargs)
-      when :collection_radio_buttons then collection_choices("radio", "collection_radio_buttons", args, kwargs)
       when :date_select then date_time_select("date_select", true, false, args, kwargs)
       when :datetime_select then date_time_select("datetime_select", true, true, args, kwargs)
       when :time_select then date_time_select("time_select", false, true, args, kwargs)
-      when :fields_for then raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)"
-      when :submit then submit(args, kwargs)
+      when :field_id then asked_id(args, kwargs)
+      when :field_name then asked_name(args, kwargs)
+      when :object, :object_name, :id, :index then form_reader(name_sym, args, kwargs)
       else raise Cybertrain::Template::UnknownCall, "undefined method '#{name_sym}' for FormBuilder"
+      end
+    end
+
+    # The record that the form was given; one that only its name led to is the
+    # fields' alone, as in Rails.
+    # @api private
+    def given_record__form = @borrowed ? nil : @model
+
+    # f.object, f.object_name, f.id and f.index.
+    def form_reader(name_sym, args, kwargs)
+      arity!(args, "#{name_sym}", 0)
+      raise ArgumentError, "#{name_sym} takes no keyword arguments" unless kwargs.empty?
+
+      case name_sym
+      when :object then given_record__form
+      when :object_name then @listed_name.empty? ? @object_name : @listed_name
+      when :id then @form_id
+      else @place
       end
     end
 
@@ -453,7 +502,10 @@ module Cybertrain
       records.each do |rec|
         i += 1
         builder = child__form(rec, kind == 2 ? "#{base}[#{i}]" : base)
-        builder.listed_in!(base) if kind == 2
+        if kind == 2
+          builder.listed_in!(base)
+          builder.place = i
+        end
         builder.nested_record_id!(rec.id.to_s) if rec.persisted?
         out << builder
       end
@@ -467,23 +519,16 @@ module Cybertrain
     end
 
     # `<input type="hidden" name="post[comments_attributes][0][id]" ...>`
-    # after a saved nested record's fields; "" otherwise.
+    # after a saved nested record's fields; "" otherwise, and where the block
+    # has written the field itself.
     def nested_id_html
-      return "" if @nested_record_id == ""
+      return "" if @nested_record_id == "" || @id_written
 
       "<input type=\"hidden\" name=\"#{Html.escape(field_name("id"))}\" id=\"#{Html.escape(field_id("id"))}\" " \
-        "value=\"#{Html.escape(@nested_record_id)}\" autocomplete=\"off\">"
+        "value=\"#{Html.escape(@nested_record_id)}\">"
     end
 
     private
-
-    # The method name for the error is method + suffix ("text" + "_field"),
-    # joined only when it is raised.
-    def attribute_name(args, method, suffix)
-      raise ArgumentError, "wrong number of arguments for '#{method}#{suffix}'" if args.empty?
-
-      FormBuilder.value_text(args[0])
-    end
 
     def arity!(args, method, n)
       return nil if args.size == n
@@ -513,7 +558,109 @@ module Cybertrain
     end
 
     def field_id(attr)
-      @id_scope.empty? ? "#{@id_prefix}#{attr}" : "#{@id_scope}_#{attr}"
+      @id_scope.empty? ? "#{@id_prefix}#{attr}" : "#{@id_prefix}#{@id_scope}_#{attr}"
+    end
+
+    # A field's name, with the `index:` of its own where attrs has one. A name
+    # drops the `?` of its method. many: whether the field sends a list.
+    def name_of__field(attr, attrs, many)
+      name = attr.end_with?("?") ? attr.byteslice(0, attr.bytesize - 1).to_s : attr
+      if !attrs.key?("index") then name = field_name(name)
+      elsif !@object_name.empty? then name = "#{@object_name}[#{FormBuilder.index_text(attrs["index"])}][#{name}]"
+      end
+      many ? "#{name}[]" : name
+    end
+
+    # A field's id, with its own `index:` and `namespace:`.
+    def id_of__field(attr, attrs)
+      name = attr.end_with?("?") ? attr.byteslice(0, attr.bytesize - 1).to_s : attr
+      return field_id(name) unless attrs.key?("index") || attrs.key?("namespace")
+
+      scope = @id_scope
+      if attrs.key?("index") && !@object_name.empty?
+        scope = "#{FormBuilder.scope_id(@object_name)}_#{FormBuilder.index_text(attrs["index"])}"
+      end
+      space = id_space(attrs)
+      scope.empty? ? "#{space}#{name}" : "#{space}#{scope}_#{name}"
+    end
+
+    # What `namespace:` puts before an id.
+    def id_space(attrs)
+      return @id_prefix unless attrs.key?("namespace")
+
+      attrs["namespace"].nil? ? "" : "#{FormBuilder.value_text(attrs["namespace"])}_"
+    end
+
+    # The attributes that a field is given behind its `at` arguments, as
+    # keywords or as a Hash in braces, by their names as text. field: what has
+    # the id, "id" or "for".
+    def field_attrs(method, args, kwargs, at, field)
+      attrs = Template::HelperOptions.named(Template::HelperOptions.merged(args, kwargs, at))
+      arity!(Template::HelperOptions.positional(args, kwargs, at), method, at)
+      settle_attrs!(method, attrs, field)
+      attrs
+    end
+
+    # Refuses what has no meaning here, and puts the namespace before the id
+    # of the call.
+    def settle_attrs!(method, attrs, field)
+      REFUSED_KEYS.each { |key| raise ArgumentError, "#{method} does not take #{key}:" if attrs.key?(key) }
+      return nil unless attrs.key?(field)
+
+      space = id_space(attrs)
+      return nil if space.empty?
+
+      given = attrs[field]
+      bare = space.byteslice(0, space.bytesize - 1).to_s
+      attrs[field] = FormBuilder.on?(given) ? "#{space}#{FormBuilder.value_text(given)}" : bare
+      nil
+    end
+
+    # f.field_id(:title, "hint", index:, namespace:).
+    def asked_id(args, kwargs)
+      raise ArgumentError, "field_id needs the name of a field" if args.empty?
+
+      kwargs.each_key { |key| raise ArgumentError, "field_id does not take #{key}:" unless NAME_KEYS.include?(key) }
+      attr = FormBuilder.value_text(args[0])
+      parts = [id_of__field(attr, given_index(kwargs))]
+      parts[0] = "#{id_space(kwargs)}#{FormBuilder.scope_id(@listed_name)}_#{attr}" if asked_level?(kwargs)
+      i = 1
+      while i < args.size
+        parts << FormBuilder.value_text(args[i])
+        i += 1
+      end
+      parts.join("_")
+    end
+
+    # f.field_name(:tags, "first", multiple:, index:).
+    def asked_name(args, kwargs)
+      raise ArgumentError, "field_name needs the name of a field" if args.empty?
+
+      kwargs.each_key do |key|
+        raise ArgumentError, "field_name does not take #{key}:" unless ASKED_NAME_KEYS.include?(key)
+      end
+      attr = FormBuilder.value_text(args[0])
+      name = asked_level?(kwargs) ? "#{@listed_name}[#{attr}]" : name_of__field(attr, given_index(kwargs), false)
+      i = 1
+      while i < args.size
+        name = "#{name}[#{FormBuilder.value_text(args[i])}]"
+        i += 1
+      end
+      FormBuilder.on?(kwargs["multiple"]) ? "#{name}[]" : name
+    end
+
+    ASKED_NAME_KEYS = %w[index multiple].freeze
+
+    # Whether these two stand under a name that ends in "[]", without the
+    # record's id, as in Rails.
+    def asked_level?(kwargs) = !@listed_name.empty? && !FormBuilder.on?(kwargs["index"])
+
+    # `index:` of nil or false is none here, unlike a field's.
+    def given_index(kwargs)
+      out = Cast.empty_hash
+      out["index"] = kwargs["index"] if FormBuilder.on?(kwargs["index"])
+      out["namespace"] = kwargs["namespace"] if kwargs.key?("namespace")
+      out
     end
 
     # The field's value: the model's column, else its view method of that
@@ -545,14 +692,14 @@ module Cybertrain
       model.errors.key?(sym)
     end
 
-    # The keywords not in skip as attributes; the error class joins
-    # `class:`.
-    def option_attrs(kwargs, skip, with_errors)
-      Html.tag_attributes_without(kwargs, skip, with_errors ? ERROR_CLASS : "")
+    # A field or a label, in the element that marks one with an error.
+    def marked(html, sym)
+      errors_on?(sym) ? SafeString.of("<div class=\"field_with_errors\">#{html}</div>") : SafeString.of(html)
     end
   end
 end
 
+# They reopen the class above.
 require "cybertrain/template/form_builder/fields"
 require "cybertrain/template/form_builder/choices"
 require "cybertrain/template/form_builder/dates"

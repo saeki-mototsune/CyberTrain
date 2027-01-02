@@ -1105,7 +1105,7 @@ module Cybertrain
           .field { margin-bottom: 0.75rem; }
           .field label { display: block; font-weight: 600; }
           .field input[type=text], .field input[type=number], .field textarea { width: 100%; padding: 0.25rem; }
-          .field_with_errors input, .field_with_errors textarea { border: 1px solid #b91c1c; }
+          .field_with_errors input, .field_with_errors select, .field_with_errors textarea { border: 1px solid #b91c1c; }
           #error_explanation { color: #991b1b; border: 1px solid #fca5a5; padding: 0.5rem 1rem; margin-bottom: 1rem; }
           form.button_to { display: inline; }
         CSS

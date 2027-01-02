@@ -131,6 +131,7 @@ module Cybertrain
         unless block.nil?
           builder = FormBuilder.new(record, "")
           configure_fields__forms(builder, name, scope, kwargs, env)
+          builder.form_id = form_id__forms(parts, kwargs)
           body = interp.capture(block, env, builder)
           parts.file_form = true if builder.files?
         end
@@ -145,6 +146,17 @@ module Cybertrain
         end
         parts.form_verb = "patch" if !Helpers.truthy?(parts.form_verb) && !record.nil? && record.persisted?
         form_html__forms(address, parts, body, !block.nil?)
+      end
+
+      # `f.id`: the id of the form's tag, of `html:` or of the form itself.
+      def form_id__forms(parts, kwargs)
+        html = kwargs["html"]
+        case html
+        when Hash
+          named = HelperOptions.named(html)
+          return named["id"] unless named["id"].nil?
+        end
+        parts.named_id
       end
 
       # Gives a builder its names: scope is nil for the record's own, and one
@@ -171,15 +183,19 @@ module Cybertrain
           inside = !index.empty?
         end
         if kwargs.key?("index")
-          index = index_text__forms(kwargs["index"])
+          index = FormBuilder.index_text(kwargs["index"])
           inside = Helpers.truthy?(kwargs["index"])
         end
         prefix = kwargs["namespace"].nil? ? "" : "#{FormBuilder.value_text(kwargs["namespace"])}_"
         builder.named_fields!(text, index, listed || kwargs.key?("index"), inside, prefix)
-      end
+        builder.place = kwargs.key?("index") ? kwargs["index"] : kwargs["child_index"]
+        return nil unless listed
 
-      # false and nil are an index without a text, as in Rails.
-      def index_text__forms(index) = Helpers.truthy?(index) ? FormBuilder.value_text(index) : ""
+        # Rails keeps the brackets before the index of a level within.
+        inner = kwargs.key?("index") ? "#{text}[]" : ""
+        inner = "#{inner}[#{index}]" unless inner.empty? || index.empty?
+        builder.listed_name!("#{text}[]", inner)
+      end
 
       # A record or a form object of an instance variable, nil for what is
       # neither: a list of records is none.
@@ -204,10 +220,13 @@ module Cybertrain
         out = +""
         builder.fields_for_builders(args).each do |fields|
           if fields.listed? && Helpers.truthy?(kwargs["child_index"])
-            fields.child_index!(child_index__forms(kwargs["child_index"], interp))
+            at = child_index__forms(kwargs["child_index"], interp)
+            fields.child_index!(FormBuilder.value_text(at))
+            fields.place = at
           end
           if kwargs.key?("index")
-            fields.number_fields!(index_text__forms(kwargs["index"]), Helpers.truthy?(kwargs["index"]))
+            fields.number_fields!(FormBuilder.index_text(kwargs["index"]), Helpers.truthy?(kwargs["index"]))
+            fields.place = kwargs["index"]
           end
           out << interp.capture(block, env, fields)
           out << fields.nested_id_html if with_id
@@ -217,9 +236,9 @@ module Cybertrain
 
       def child_index__forms(given, interp)
         case given
-        when Closure then return FormBuilder.value_text(interp.lambda_value__forms(given))
+        when Closure then return interp.lambda_value__forms(given)
         end
-        FormBuilder.value_text(given)
+        given
       end
 
       # form_tag(address, attributes), around the block's content or the

@@ -4,14 +4,14 @@ ok   form_with url: and method: without a model
 ok   form_with a nested [parent, child] model
 ok   text_field escapes the value
 ok   label, text_area, hidden_field, number_field and check_box
-ok   fields with errors get the field_with_errors class
+ok   a label and a field with an error stand in a field_with_errors element
 ok   submit defaults to Create or Update by persisted?
 ok   an unknown builder method is a RuntimeError
 ok   form_with a new record whose name is its own plural posts to <plural>_index
 ok   form_with multipart: true adds enctype and keeps the hidden fields
 ok   form_with multipart: true on a GET form is written, as in Rails
 ok   file_field has no value, and accept and required pass through
-ok   file_field takes the field_with_errors class; multiple: true names a list
+ok   file_field with an error stands in its element; multiple: true names a list
 ok   select with values, pairs, groups, blank, prompt, selected, disabled
 ok   select escapes text and values once, compares values as strings, takes html options
 ok   collection_select reads each record's attribute or view method
@@ -25,4 +25,4 @@ ok   a SafeString attribute cannot close its quotes
 ok   nested and array field names round-trip through params.expect
 ok   form labels and submit text by locale
 ok   a field to type in shows a number as it was typed while a rule may refuse it
-27 tests, 135 assertions, 0 failures
+27 tests, 134 assertions, 0 failures

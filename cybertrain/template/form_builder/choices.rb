@@ -1,17 +1,22 @@
 # Cybertrain::FormBuilder's choices: f.select and the fields of a collection,
 # and the <option> lists that select_tag, options_for_select and the like
 # (cybertrain/template/form_tags.rb) share with them.
+require "cybertrain/blank"
 require "cybertrain/template/form_builder"
 
 module Cybertrain
   class FormBuilder
-    SELECT_KEYS = %w[include_blank prompt selected disabled multiple include_hidden]
+    # What a select reads of its options; the others are its attributes.
+    SELECT_KEYS = %w[include_blank prompt selected disabled include_hidden].freeze
     # The keys of the chosen options where they are a Hash.
     CHOSEN_KEYS = %w[selected disabled].freeze
     # What option_tag writes itself.
     OPTION_KEYS = %w[selected disabled value].freeze
     LABEL_KEYS = %w[label].freeze
-    COLLECTION_KEYS = %w[checked include_hidden].freeze
+    # What the boxes of a collection read of theirs: those that each item is
+    # asked for, and the hidden field.
+    ITEM_KEYS = %w[checked selected disabled readonly].freeze
+    COLLECTION_KEYS = %w[checked selected disabled readonly include_hidden].freeze
 
     # What options_for_select takes for the chosen ones, as the texts of the
     # selected and of the disabled values: a value, a list of them, or a Hash
@@ -249,140 +254,148 @@ module Cybertrain
       I18n.find_translation("helpers.select.prompt") || "Please select"
     end
 
-    # The prompt and blank options before a select's choices, each
-    # followed by sep ("\n" in the builder, "" in select_tag, as in
-    # Rails). The prompt shows only while blank_value; `true` for either
-    # takes the default text.
-    def self.select_prefix(kwargs, blank_value, sep)
+    # The prompt and blank options before a select's choices, each followed by
+    # a newline, as in Rails. The prompt shows only while the field is empty;
+    # `true` for either takes the default text.
+    def self.select_prefix(options, empty)
       out = +""
-      prompt = kwargs["prompt"]
-      if blank_value && !prompt.nil? && prompt != false
-        text = prompt == true ? "Please select" : FormBuilder.html_text(prompt)
-        out << "<option value=\"\">" << text << "</option>" << sep
+      prompt = options["prompt"]
+      if empty && FormBuilder.on?(prompt)
+        out << "<option value=\"\""
+        out << " disabled=\"disabled\"" if FormBuilder.no_text?(options["disabled"])
+        out << " selected=\"selected\"" if FormBuilder.no_text?(options["selected"])
+        out << ">" << FormBuilder.html_text(FormBuilder.prompt_text(prompt)) << "</option>\n"
       end
-      blank = kwargs["include_blank"]
-      unless blank.nil? || blank == false
-        text = blank == true ? "" : FormBuilder.html_text(blank)
-        out << (text.empty? ? "<option value=\"\" label=\" \"></option>" : "<option value=\"\">#{text}</option>") << sep
+      blank = options["include_blank"]
+      if FormBuilder.on?(blank)
+        case blank
+        when String, SafeString then out << "<option value=\"\">" << FormBuilder.html_text(blank) << "</option>\n"
+        else out << "<option value=\"\" label=\" \"></option>\n"
+        end
       end
       out
     end
 
-    # One <option> per record, joined with "\n".
-    def self.collection_options(records, value_sym, text_sym, selected, disabled, helper)
-      out = +""
-      case records
-      when Array
-        i = 0
-        while i < records.size
-          rec = records[i]
-          case rec
-          when Cybertrain::Model
-            out << "\n" if i > 0
-            value = FormBuilder.record_value(rec, value_sym, helper)
-            text = FormBuilder.record_value(rec, text_sym, helper)
-            out << FormBuilder.option_tag(text, value, selected, disabled)
-          else
-            msg = "#{helper} expects an Array of records, got #{FormBuilder.value_text(rec)}"
-            raise ArgumentError, msg
-          end
-          i += 1
+    # Whether value is the text "".
+    def self.no_text?(value)
+      case value
+      when String, SafeString then "#{value}".empty?
+      else false
+      end
+    end
+
+    # Whether a field's value is none, as Rails' blank? says.
+    def self.empty_value?(value)
+      case value
+      when nil, false then true
+      when Time then false
+      when String, SafeString then Blank.text?("#{value}")
+      when Array, Hash then value.empty?
+      else false
+      end
+    end
+
+    # Splits what a field of choices is given in its options and its
+    # attributes, each by its names as text: what keys does not name among the
+    # options is an attribute, where attributes has none of the name.
+    # @return [Array<Hash{String => Object}>]
+    def self.choice_parts(options, attributes, keys)
+      read = Cast.empty_hash
+      rest = Template::HelperOptions.named(attributes)
+      Template::HelperOptions.named(options).each do |name, value|
+        if keys.include?(name) then read[name] = value
+        elsif !rest.key?(name) then rest[name] = value
         end
-        return out
       end
-      msg = "#{helper} expects an Array of records, got #{FormBuilder.value_text(records)}"
-      raise ArgumentError, msg
+      [read, rest]
     end
 
-    private
+    # The attribute that a field of choices is of, and its value.
+    # @api private
+    def choice_value__form(name) = read_value(attribute_sym([name], FormBuilder.value_text(name)))
 
-    # f.select :status, choices, include_blank:, prompt:, selected:,
-    # disabled:, multiple: (see FormBuilder.options_html for choices).
-    def select_field(args, kwargs)
-      arity!(args, "select", 2)
-      attr = FormBuilder.value_text(args[0])
-      sym = attribute_sym(args, attr)
-      selected = selected_values(sym, kwargs)
-      options = FormBuilder.options_html(args[1], selected, FormBuilder.text_list(kwargs["disabled"]), true)
-      select_html(attr, sym, selected, options, kwargs)
-    end
+    # The <select> around options, the HTML of its choices. read: what
+    # choice_parts says. value: the chosen one, which decides on the prompt.
+    # `multiple: true` names article[tags][] and puts a hidden empty field
+    # first, so that clearing every option still submits the field
+    # (`include_hidden: false` leaves it out). A required select without a
+    # size gets an empty first option, as HTML wants it.
+    # @api private
+    def select_html__form(method, name, value, options, read, attrs)
+      attr = FormBuilder.value_text(name)
+      settle_attrs!(method, attrs, "id")
+      many = FormBuilder.on?(attrs["multiple"])
+      if FormBuilder.on?(attrs["required"]) && !many && FormBuilder.one_row?(attrs)
+        raise ArgumentError, "include_blank cannot be false for a required field." if read["include_blank"] == false
 
-    # f.collection_select :author_id, authors, :id, :name: one option per
-    # record, its value and text read by FormBuilder.record_value.
-    def collection_select(args, kwargs)
-      arity!(args, "collection_select", 4)
-      attr = FormBuilder.value_text(args[0])
-      sym = attribute_sym(args, attr)
-      selected = selected_values(sym, kwargs)
-      value_sym = FormBuilder.method_sym(args[2])
-      text_sym = FormBuilder.method_sym(args[3])
-      disabled = FormBuilder.text_list(kwargs["disabled"])
-      options = FormBuilder.collection_options(args[1], value_sym, text_sym, selected, disabled, "collection_select")
-      select_html(attr, sym, selected, options, kwargs)
-    end
-
-    # selected: when given, else the attribute's value.
-    def selected_values(sym, kwargs)
-      return FormBuilder.text_list(kwargs["selected"]) if kwargs.key?("selected")
-
-      FormBuilder.text_list(read_value(sym))
-    end
-
-    # multiple: true names article[tags][] and puts a hidden "" first, so
-    # that clearing every option still submits the field
-    # (include_hidden: false leaves it out).
-    def select_html(attr, sym, selected, options, kwargs)
-      multiple = kwargs["multiple"] == true
-      base = field_name(attr)
-      name = Html.escape(multiple ? "#{base}[]" : base)
-      blank = selected.empty? || (selected.size == 1 && selected[0].empty?)
-      prefix = FormBuilder.select_prefix(kwargs, blank, "\n")
-      hidden = multiple && kwargs["include_hidden"] != false ? "<input type=\"hidden\" name=\"#{name}\" value=\"\" autocomplete=\"off\">" : ""
-      many = multiple ? " multiple=\"multiple\"" : ""
-      SafeString.of("#{hidden}<select name=\"#{name}\" id=\"#{Html.escape(field_id(attr))}\"#{many}#{option_attrs(kwargs, SELECT_KEYS, errors_on?(sym))}>#{prefix}#{options}</select>")
-    end
-
-    # f.collection_check_boxes :tag_ids, tags, :id, :name (type
-    # "checkbox", names post[tag_ids][]) and f.collection_radio_buttons
-    # :author_id, authors, :id, :name ("radio"): a hidden "" (unless
-    # include_hidden: false), then per record its input and a label.
-    # Checked: `checked:` (a value or an Array of them) when given, else
-    # the attribute's value.
-    def collection_choices(type, method, args, kwargs)
-      arity!(args, method, 4)
-      attr = FormBuilder.value_text(args[0])
-      sym = attribute_sym(args, attr)
-      given = kwargs.key?("checked") ? kwargs["checked"] : read_value(sym)
-      checked = FormBuilder.text_list(given)
-      value_sym = FormBuilder.method_sym(args[2])
-      text_sym = FormBuilder.method_sym(args[3])
-      many = type == "checkbox"
-      name = Html.escape(many ? "#{field_name(attr)}[]" : field_name(attr))
-      base_id = field_id(attr)
-      out = +""
-      unless kwargs["include_hidden"] == false
-        out << "<input type=\"hidden\" name=\"#{name}\" value=\"\" autocomplete=\"off\">"
+        read["include_blank"] = true unless FormBuilder.on?(read["include_blank"]) || FormBuilder.on?(read["prompt"])
       end
-      records = args[1]
-      case records
-      when Array
-        records.each do |rec|
-          case rec
-          when Cybertrain::Model
-            value = FormBuilder.record_value(rec, value_sym, method)
-            text = FormBuilder.record_value(rec, text_sym, method)
-            v = FormBuilder.value_text(value)
-            id = Html.escape("#{base_id}_#{FormBuilder.value_id(v)}")
-            on = checked.include?(v) ? " checked=\"checked\"" : ""
-            out << "<input type=\"#{type}\" value=\"#{FormBuilder.attr_text(value)}\" name=\"#{name}\" id=\"#{id}\"#{on}#{option_attrs(kwargs, COLLECTION_KEYS, false)}>"
-            out << "<label for=\"#{id}\">#{FormBuilder.html_text(text)}</label>"
-          else
-            raise ArgumentError, "#{method} expects an Array of records, got #{FormBuilder.value_text(rec)}"
-          end
-        end
-        return SafeString.of(out)
-      end
-      raise ArgumentError, "#{method} expects an Array of records, got #{FormBuilder.value_text(records)}"
+      own = Cast.empty_hash
+      own["name"] = name_of__field(attr, attrs, many)
+      own["id"] = id_of__field(attr, attrs)
+      prefix = FormBuilder.select_prefix(read, FormBuilder.empty_value?(value))
+      select = marked("<select#{Html.tag_attributes_over(own, attrs, NAME_KEYS)}>#{prefix}#{options}</select>",
+                      attribute_sym([name], attr))
+      return select unless many && (!read.key?("include_hidden") || FormBuilder.on?(read["include_hidden"]))
+
+      hidden = Cast.empty_hash
+      hidden["disabled"] = attrs["disabled"]
+      SafeString.of("#{hidden_input(attrs.key?("name") ? attrs["name"] : own["name"], "", hidden)}#{select}")
+    end
+
+    def self.one_row?(attrs)
+      !attrs.key?("size") || FormBuilder.value_text(attrs["size"]).to_i == 1
+    end
+
+    # The hidden empty field before the boxes of a collection.
+    # @api private
+    def collection_hidden__form(name, attrs, many)
+      given = FormBuilder.on?(attrs["name"]) ? attrs["name"] : name_of__field(FormBuilder.value_text(name), attrs, many)
+      own = Cast.empty_hash
+      own["form"] = attrs["form"]
+      hidden_input(given, "", own)
+    end
+  end
+
+  # What the block of f.collection_check_boxes or f.collection_radio_buttons
+  # gets for each item: `b.check_box`, `b.radio_button`, `b.label`, `b.text`,
+  # `b.value` and `b.object`.
+  # @api private
+  class FormChoice
+    attr_reader :choice_item, :choice_text, :choice_value
+
+    # attrs: the attributes of the item's box.
+    def initialize(builder, many, name, attrs, item, text, value)
+      @builder = builder
+      @many = many
+      @name = name
+      @attrs = attrs
+      @choice_item = item
+      @choice_text = text
+      @choice_value = value
+    end
+
+    def many? = @many
+
+    # The box; the collection's attributes go before those of the call.
+    def box_html(extra)
+      attrs = Template::HelperOptions.named(extra)
+      @attrs.each { |name, value| attrs[name] = value }
+      attr = FormBuilder.value_text(@name)
+      return @builder.radio_html__form(attr, attr.to_sym, attrs, @choice_value) unless @many
+
+      attrs["multiple"] = true
+      @builder.box_html__form(attr, attr.to_sym, attrs, @choice_value, nil)
+    end
+
+    # The label around content, "" for the item's text.
+    def label_html(extra, content)
+      attrs = Cast.empty_hash
+      FormBuilder::NAME_KEYS.each { |name| attrs[name] = @attrs[name] if @attrs.key?(name) }
+      Template::HelperOptions.named(extra).each { |name, value| attrs[name] = value }
+      attrs["for"] = @attrs["id"] if FormBuilder.on?(@attrs["id"]) && !FormBuilder.on?(attrs["for"])
+      attr = "#{FormBuilder.value_text(@name)}_#{FormBuilder.value_id(FormBuilder.value_text(@choice_value))}"
+      @builder.item_label__form(attr, attrs, @choice_text, content)
     end
   end
 end

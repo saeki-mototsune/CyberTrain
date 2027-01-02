@@ -143,6 +143,12 @@ module Cybertrain
       h["en.datetime.distance_in_words.x_seconds.other"] = "%{count} seconds"
       h["en.datetime.distance_in_words.x_years.one"] = "%{count} year"
       h["en.datetime.distance_in_words.x_years.other"] = "%{count} years"
+      h["en.datetime.prompts.day"] = "Day"
+      h["en.datetime.prompts.hour"] = "Hour"
+      h["en.datetime.prompts.minute"] = "Minute"
+      h["en.datetime.prompts.month"] = "Month"
+      h["en.datetime.prompts.second"] = "Seconds"
+      h["en.datetime.prompts.year"] = "Year"
       h["en.errors.format"] = "%{attribute} %{message}"
       h["en.errors.messages.accepted"] = "must be accepted"
       h["en.errors.messages.blank"] = "can't be blank"
@@ -155,16 +161,16 @@ module Cybertrain
       h["en.errors.messages.greater_than_or_equal_to"] = "must be greater than or equal to %{count}"
       h["en.errors.messages.in"] = "must be in %{count}"
       h["en.errors.messages.inclusion"] = "is not included in the list"
+      nil
+    end
+
+    def self.fill_texts_03(h)
       h["en.errors.messages.invalid"] = "is invalid"
       h["en.errors.messages.less_than"] = "must be less than %{count}"
       h["en.errors.messages.less_than_or_equal_to"] = "must be less than or equal to %{count}"
       h["en.errors.messages.model_invalid"] = "Validation failed: %{errors}"
       h["en.errors.messages.not_a_number"] = "is not a number"
       h["en.errors.messages.not_an_integer"] = "must be an integer"
-      nil
-    end
-
-    def self.fill_texts_03(h)
       h["en.errors.messages.odd"] = "must be odd"
       h["en.errors.messages.other_than"] = "must be other than %{count}"
       h["en.errors.messages.password_too_long"] = "is too long"
@@ -209,16 +215,16 @@ module Cybertrain
       h["en.number.human.decimal_units.units.billion"] = "Billion"
       h["en.number.human.decimal_units.units.million"] = "Million"
       h["en.number.human.decimal_units.units.quadrillion"] = "Quadrillion"
+      nil
+    end
+
+    def self.fill_texts_04(h)
       h["en.number.human.decimal_units.units.thousand"] = "Thousand"
       h["en.number.human.decimal_units.units.trillion"] = "Trillion"
       h["en.number.human.decimal_units.units.unit"] = ""
       h["en.number.human.format.delimiter"] = ""
       h["en.number.human.format.precision"] = "3"
       h["en.number.human.format.significant"] = "true"
-      nil
-    end
-
-    def self.fill_texts_04(h)
       h["en.number.human.format.strip_insignificant_zeros"] = "true"
       h["en.number.human.storage_units.format"] = "%n %u"
       h["en.number.human.storage_units.units.byte.one"] = "Byte"
@@ -263,16 +269,16 @@ module Cybertrain
       h["en.sessions.new.password"] = "Password"
       h["en.sessions.new.remember_me"] = "Keep me signed in"
       h["en.sessions.new.sign_up"] = "Sign up"
+      nil
+    end
+
+    def self.fill_texts_05(h)
       h["en.sessions.new.submit"] = "Sign in"
       h["en.sessions.new.title"] = "Sign in"
       h["en.setup.create.welcome"] = "Welcome! Your account has been created."
       h["en.setup.new.intro"] = "Create the first account. This page is only shown on this machine, with the link the server printed when it started, and only until an account exists."
       h["en.setup.new.model"] = "account"
       h["en.setup.new.submit"] = "Create account"
-      nil
-    end
-
-    def self.fill_texts_05(h)
       h["en.setup.new.title"] = "Set up"
       h["en.support.array.last_word_connector"] = ", and "
       h["en.support.array.two_words_connector"] = " and "
@@ -317,16 +323,16 @@ module Cybertrain
       h["ja.agent_tokens.index.days_30"] = "30日"
       h["ja.agent_tokens.index.days_365"] = "365日"
       h["ja.agent_tokens.index.days_90"] = "90日"
+      nil
+    end
+
+    def self.fill_texts_06(h)
       h["ja.agent_tokens.index.expired"] = "（期限切れ）"
       h["ja.agent_tokens.index.expires_at"] = "期限"
       h["ja.agent_tokens.index.intro"] = "トークンを渡したプログラムは、あなたとしてこのアプリケーションを操作できます。プログラムごとに別のトークンを作り、使わなくなったら失効させてください。パスワードを変えると、すべて失効します。"
       h["ja.agent_tokens.index.last_used_at"] = "最終使用"
       h["ja.agent_tokens.index.model"] = "トークン"
       h["ja.agent_tokens.index.name_hint"] = "プログラムの名前など、トークンの用途を入力してください。"
-      nil
-    end
-
-    def self.fill_texts_06(h)
       h["ja.agent_tokens.index.never"] = "なし"
       h["ja.agent_tokens.index.new"] = "新しいトークン"
       h["ja.agent_tokens.index.none"] = "トークンはありません。"
@@ -371,16 +377,16 @@ module Cybertrain
       h["ja.cybertrain.jobs_page.notices.discarded"] = "ジョブ %{id} を破棄しました。"
       h["ja.cybertrain.jobs_page.notices.discarded_all"] = "失敗したジョブ %{count}件を破棄しました。"
       h["ja.cybertrain.jobs_page.notices.not_deleted"] = "ジョブ %{id} は削除できません。失敗または破棄済みの状態ではありません。"
+      nil
+    end
+
+    def self.fill_texts_07(h)
       h["ja.cybertrain.jobs_page.notices.not_discarded"] = "ジョブ %{id} は破棄できません。失敗または破棄済みの状態ではありません。"
       h["ja.cybertrain.jobs_page.notices.not_retried"] = "ジョブ %{id} は再実行できません。失敗または破棄済みの状態ではありません。"
       h["ja.cybertrain.jobs_page.notices.retried"] = "ジョブ %{id} を再びキューに入れました。"
       h["ja.cybertrain.jobs_page.notices.retried_all"] = "失敗したジョブ %{count}件を再びキューに入れました。"
       h["ja.cybertrain.jobs_page.queued.next"] = "待機中 %{count}件。次の実行予定は %{time} です。"
       h["ja.cybertrain.jobs_page.queued.none"] = "待機中のジョブはありません。"
-      nil
-    end
-
-    def self.fill_texts_07(h)
       h["ja.cybertrain.jobs_page.states.discarded"] = "破棄済み"
       h["ja.cybertrain.jobs_page.states.done"] = "完了"
       h["ja.cybertrain.jobs_page.states.failed"] = "失敗"
@@ -410,6 +416,12 @@ module Cybertrain
       h["ja.datetime.distance_in_words.x_months"] = "%{count}ヶ月"
       h["ja.datetime.distance_in_words.x_seconds"] = "%{count}秒"
       h["ja.datetime.distance_in_words.x_years"] = "%{count}年"
+      h["ja.datetime.prompts.day"] = "日"
+      h["ja.datetime.prompts.hour"] = "時"
+      h["ja.datetime.prompts.minute"] = "分"
+      h["ja.datetime.prompts.month"] = "月"
+      h["ja.datetime.prompts.second"] = "秒"
+      h["ja.datetime.prompts.year"] = "年"
       h["ja.errors.format"] = "%{attribute}%{message}"
       h["ja.errors.messages.accepted"] = "を受諾してください"
       h["ja.errors.messages.blank"] = "を入力してください"
@@ -419,6 +431,10 @@ module Cybertrain
       h["ja.errors.messages.even"] = "は偶数にしてください"
       h["ja.errors.messages.exclusion"] = "は予約されています"
       h["ja.errors.messages.greater_than"] = "は%{count}より大きい値にしてください"
+      nil
+    end
+
+    def self.fill_texts_08(h)
       h["ja.errors.messages.greater_than_or_equal_to"] = "は%{count}以上の値にしてください"
       h["ja.errors.messages.in"] = "は%{count}の範囲に含めてください"
       h["ja.errors.messages.inclusion"] = "は一覧にありません"
@@ -431,10 +447,6 @@ module Cybertrain
       h["ja.errors.messages.odd"] = "は奇数にしてください"
       h["ja.errors.messages.other_than"] = "は%{count}以外の値にしてください"
       h["ja.errors.messages.password_too_long"] = "が長すぎます"
-      nil
-    end
-
-    def self.fill_texts_08(h)
       h["ja.errors.messages.present"] = "は入力しないでください"
       h["ja.errors.messages.required"] = "を入力してください"
       h["ja.errors.messages.taken"] = "はすでに存在します"
@@ -473,6 +485,10 @@ module Cybertrain
       h["ja.number.human.decimal_units.units.million"] = "百万"
       h["ja.number.human.decimal_units.units.quadrillion"] = "千兆"
       h["ja.number.human.decimal_units.units.thousand"] = "千"
+      nil
+    end
+
+    def self.fill_texts_09(h)
       h["ja.number.human.decimal_units.units.trillion"] = "兆"
       h["ja.number.human.decimal_units.units.unit"] = ""
       h["ja.number.human.format.delimiter"] = ""
@@ -485,10 +501,6 @@ module Cybertrain
       h["ja.number.human.storage_units.units.gb"] = "GB"
       h["ja.number.human.storage_units.units.kb"] = "KB"
       h["ja.number.human.storage_units.units.mb"] = "MB"
-      nil
-    end
-
-    def self.fill_texts_09(h)
       h["ja.number.human.storage_units.units.pb"] = "PB"
       h["ja.number.human.storage_units.units.tb"] = "TB"
       h["ja.number.human.storage_units.units.zb"] = "ZB"
@@ -527,6 +539,10 @@ module Cybertrain
       h["ja.sessions.new.sign_up"] = "アカウント登録"
       h["ja.sessions.new.submit"] = "ログイン"
       h["ja.sessions.new.title"] = "ログイン"
+      nil
+    end
+
+    def self.fill_texts_10(h)
       h["ja.setup.create.welcome"] = "ようこそ。アカウントを作成しました。"
       h["ja.setup.new.intro"] = "最初のアカウントを作成します。このページは、サーバーが起動時に表示したリンクを開いたこのマシンにだけ、アカウントができるまで表示されます。"
       h["ja.setup.new.model"] = "アカウント"
@@ -539,10 +555,6 @@ module Cybertrain
       h["ja.time.formats.default"] = "%Y年%m月%d日(%a) %H時%M分%S秒 %z"
       h["ja.time.formats.long"] = "%Y/%m/%d %H:%M"
       h["ja.time.formats.short"] = "%m/%d %H:%M"
-      nil
-    end
-
-    def self.fill_texts_10(h)
       h["ja.time.pm"] = "午後"
       nil
     end

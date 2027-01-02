@@ -199,15 +199,15 @@ test "fields_for an association with nested attributes: one indexed builder per 
   html = field("f.fields_for :places do |pf| %><%= pf.text_field :city %><% end")
   expected = "<input type=\"text\" name=\"event[places_attributes][0][city]\" id=\"event_places_attributes_0_city\" " \
              "value=\"Kyoto\"><input type=\"hidden\" name=\"event[places_attributes][0][id]\" " \
-             "id=\"event_places_attributes_0_id\" value=\"4\" autocomplete=\"off\">" \
+             "id=\"event_places_attributes_0_id\" value=\"4\">" \
              "<input type=\"text\" name=\"event[places_attributes][1][city]\" id=\"event_places_attributes_1_city\" " \
              "value=\"Nara\"><input type=\"hidden\" name=\"event[places_attributes][1][id]\" " \
-             "id=\"event_places_attributes_1_id\" value=\"5\" autocomplete=\"off\">"
+             "id=\"event_places_attributes_1_id\" value=\"5\">"
   assert_equal expected, html
   html = field("f.fields_for :venue do |pf| %><%= pf.text_field :city %><% end")
   expected = "<input type=\"text\" name=\"event[venue_attributes][city]\" id=\"event_venue_attributes_city\" " \
              "value=\"Osaka\"><input type=\"hidden\" name=\"event[venue_attributes][id]\" " \
-             "id=\"event_venue_attributes_id\" value=\"6\" autocomplete=\"off\">"
+             "id=\"event_venue_attributes_id\" value=\"6\">"
   assert_equal expected, html
   html = field("f.fields_for :places, place do |pf| %><%= pf.text_field :city %><% end")
   assert_includes html, "name=\"event[places_attributes][0][city]\""
@@ -215,13 +215,13 @@ end
 
 test "collection_check_boxes and collection_radio_buttons" do
   html = field("f.collection_check_boxes :tag_ids, tags, :id, :name")
-  expected = "<input type=\"hidden\" name=\"event[tag_ids][]\" value=\"\" autocomplete=\"off\">" \
-             "<input type=\"checkbox\" value=\"1\" name=\"event[tag_ids][]\" id=\"event_tag_ids_1\"><label for=\"event_tag_ids_1\">Ruby</label>" \
-             "<input type=\"checkbox\" value=\"2\" name=\"event[tag_ids][]\" id=\"event_tag_ids_2\" checked=\"checked\"><label for=\"event_tag_ids_2\">C &lt;3&gt;</label>"
+  expected = "<input type=\"hidden\" name=\"event[tag_ids][]\" value=\"\">" \
+             "<input type=\"checkbox\" name=\"event[tag_ids][]\" id=\"event_tag_ids_1\" value=\"1\"><label for=\"event_tag_ids_1\">Ruby</label>" \
+             "<input type=\"checkbox\" name=\"event[tag_ids][]\" id=\"event_tag_ids_2\" value=\"2\" checked=\"checked\"><label for=\"event_tag_ids_2\">C &lt;3&gt;</label>"
   assert_equal expected, html
   html = field("f.collection_radio_buttons :tag_ids, tags, :id, :name, checked: 1, include_hidden: false")
-  expected = "<input type=\"radio\" value=\"1\" name=\"event[tag_ids]\" id=\"event_tag_ids_1\" checked=\"checked\"><label for=\"event_tag_ids_1\">Ruby</label>" \
-             "<input type=\"radio\" value=\"2\" name=\"event[tag_ids]\" id=\"event_tag_ids_2\"><label for=\"event_tag_ids_2\">C &lt;3&gt;</label>"
+  expected = "<input type=\"radio\" name=\"event[tag_ids]\" id=\"event_tag_ids_1\" value=\"1\" checked=\"checked\"><label for=\"event_tag_ids_1\">Ruby</label>" \
+             "<input type=\"radio\" name=\"event[tag_ids]\" id=\"event_tag_ids_2\" value=\"2\"><label for=\"event_tag_ids_2\">C &lt;3&gt;</label>"
   assert_equal expected, html
 end
 
@@ -232,15 +232,15 @@ test "date_select, datetime_select and time_select" do
   assert_includes html, "<option value=\"7\" selected=\"selected\">7</option>"
   html = field("f.date_select :starts_on, use_month_numbers: true, discard_day: true, include_blank: true")
   assert_includes html, "<option value=\"\" label=\" \"></option>\n<option value=\"1\">1</option>"
-  assert_includes html, "<input type=\"hidden\" name=\"event[starts_on(3i)]\" id=\"event_starts_on_3i\" value=\"1\" autocomplete=\"off\">"
+  assert_includes html, "<input id=\"event_starts_on_3i\" name=\"event[starts_on(3i)]\" type=\"hidden\" value=\"1\" autocomplete=\"off\">"
   assert_includes html, "<option value=\"2021\">2021</option>"
   html = field("f.datetime_select :starts_on, minute_step: 15")
   assert_includes html, "</select>\n &mdash; <select id=\"event_starts_on_4i\" name=\"event[starts_on(4i)]\">\n<option value=\"00\" selected=\"selected\">00</option>"
   assert_includes html, "</select>\n : <select id=\"event_starts_on_5i\" name=\"event[starts_on(5i)]\">\n<option value=\"00\" selected=\"selected\">00</option>\n<option value=\"15\">15</option>\n<option value=\"30\">30</option>\n<option value=\"45\">45</option>\n</select>"
   html = field("f.time_select :starts_on")
-  assert_equal true, html.start_with?("<input type=\"hidden\" name=\"event[starts_on(1i)]\" id=\"event_starts_on_1i\" value=\"2026\" autocomplete=\"off\">\n")
-  msg = assert_raises("Cybertrain::Template::RuntimeError") { field("f.date_select :starts_on, order: [:day]") }
-  assert_includes msg, "date_select does not take order:"
+  assert_equal true, html.start_with?("<input id=\"event_starts_on_1i\" name=\"event[starts_on(1i)]\" type=\"hidden\" value=\"2026\" autocomplete=\"off\">\n")
+  msg = assert_raises("Cybertrain::Template::RuntimeError") { field("f.date_select :starts_on, year_format: ->(y) { y }") }
+  assert_includes msg, "date_select does not take year_format:"
 end
 
 Cybertrain::Test.run!

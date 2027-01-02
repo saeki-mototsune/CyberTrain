@@ -87,7 +87,8 @@ module Cybertrain
         def prepare(tree)
           @skip = {}.compare_by_identity      # said already with a node around it
           @shorthand = {}.compare_by_identity # the values `title:` leaves out
-          @builders = {}                      # form builder => whether its form has a record
+          @builders = {}                      # the names of the form builders
+          @parts = {}                         # what a field's block gets => the methods it answers
           Ast.calls(tree).each { |call| builder(call) unless buffer?(call) }
         end
 
@@ -95,13 +96,12 @@ module Cybertrain
         # parameter of a call named like it (`f.fields_for`, an application's
         # `profile_form_with`).
         def builder(call)
+          parts = T::FORM_PARTS[call.name.to_s] if call.receiver
+          return block_names(call).first(1).each { |name| @parts[name] = parts } if parts
           return unless call.name.match?(/(\A|_)form(_|\z)|fields_for/)
 
           name = block_names(call).first
-          return if name.nil?
-
-          keywords = Ast.keywords(call)
-          @builders[name] = !(call.name == :form_with && call.receiver.nil? && !keywords.key?("model"))
+          @builders[name] = true unless name.nil?
         end
 
         def block_names(call)
@@ -417,7 +417,8 @@ module Cybertrain
         def method(node, name)
           receiver = node.receiver
           subject = simple_name(receiver)
-          if builder?(receiver, subject) then form_field(node, name, subject)
+          if builder?(receiver, subject) then form_field(node, name)
+          elsif part?(receiver, subject) then found("views.form_method", node) unless @parts[subject].include?(name)
           elsif subject == "tag" then tag_element(node, name)
           elsif subject == "turbo_stream" then stream_action(node, name)
           elsif subject == "params" then found("views.params_method", node) unless T::PARAMS.include?(name)
@@ -459,6 +460,9 @@ module Cybertrain
           node.is_a?(Prism::CallNode) && (name == "f" || name == "form" || name.end_with?("_form")) &&
             !@names.helpers.key?(name)
         end
+
+        # What the block of a label or of a collection's field gets.
+        def part?(node, name) = node.is_a?(Prism::LocalVariableReadNode) && @parts.key?(name)
 
         def errors(node, name)
           if name == "each" && pair?(node.block) then found("views.errors_each", node)
@@ -555,40 +559,36 @@ module Cybertrain
 
         # --- the form builder ------------------------------------------------------
 
-        def form_field(node, name, builder)
-          return found(T::FORM_MISSING.fetch(name, "views.form_method"), node) unless T::FORM.key?(name)
-          return rich_text(node) if name.start_with?("rich_text")
+        def form_field(node, name)
+          return found("views.form_method", node) unless T::FORM.key?(name)
 
-          block = Ast.block?(node) && name != "fields_for"
-          return found("views.form_block", node) if block
-
-          extra = Ast.positional(node).size - T::FORM[name]
-          keywords = Ast.keywords(node)
-          if extra.positive?
-            found(positional_rule(name, extra), node)
-          elsif (T::FORM_WRITES[name] & keywords.keys).any? { |key| written_twice?(key, keywords[key], builder) }
-            found("views.form_attribute", node)
+          if Ast.block?(node) && !T::FORM_BLOCKS.include?(name)
+            return found(name.start_with?("rich_text") ? "views.rich_text_editor" : "views.form_block", node)
           end
+          return found("views.form_arguments", node) unless form_arguments?(node, name)
+
+          found("views.field_options", node) if (field_options(node) & refused_options(name)).any?
         end
 
-        def positional_rule(name, extra)
-          return "views.select_options" if T::FORM_STRICT.include?(name)
+        # Whether a method of the builder takes that many arguments; a splat
+        # may be any number of them, and a block stands for a select's choices.
+        def form_arguments?(node, name)
+          given = Ast.positional(node)
+          return true if given.any?(Prism::SplatNode)
 
-          name == "check_box" && extra > 1 ? "views.check_box_values" : "views.form_positional"
+          least, most = T::FORM[name]
+          least -= 1 if name == "select" && node.block
+          given.size.between?(least, most)
         end
 
-        # `value:` and `checked:` meet one of the record's only when the form
-        # has a record; `id: nil` writes nothing.
-        def written_twice?(key, value, builder)
-          return false if value.is_a?(Prism::NilNode)
-
-          !T::FROM_RECORD.include?(key) || @builders.fetch(builder, true)
+        def field_options(node)
+          Ast.keywords(node).keys + Ast.positional(node).flat_map { |given| hash_keys(given) }
         end
 
-        def rich_text(node)
-          if Ast.block?(node) then found("views.rich_text_editor", node)
-          elsif (Ast.keywords(node).keys - %w[class **]).any? then found("views.rich_text_options", node)
-          end
+        def refused_options(name)
+          return [] if T::FORM_ANY.include?(name)
+
+          name.match?(/\A(date|datetime|time)_select\z/) ? T::FIELD_REFUSED + T::DATE_REFUSED : T::FIELD_REFUSED
         end
 
         # The partial a `render` names, from the directory of +path+.

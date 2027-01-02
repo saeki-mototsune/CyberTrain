@@ -222,6 +222,13 @@ ja:
       x_days: "%{count}日"
       x_months: "%{count}ヶ月"
       x_years: "%{count}年"
+    prompts:
+      day: 日
+      hour: 時
+      minute: 分
+      month: 月
+      second: 秒
+      year: 年
   errors:
     format: "%{attribute}%{message}"
     messages:
