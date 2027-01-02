@@ -14,6 +14,9 @@ require_relative "support/schema_tables"
 # from the checked-in gen/ files of test/fixtures/gen_class_macros. SQLite is
 # FFI, so the snapshot comes from the compiled binary (spikes/NOTES.md
 # rule 23).
+#
+# cybertrain-test: standalone -- the fixture's models subclass the
+# ApplicationRecord this file defines, and a bundle loads them before it
 class ApplicationRecord < Cybertrain::Model
 end
 
