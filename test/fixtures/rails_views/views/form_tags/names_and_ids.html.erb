@@ -1,0 +1,4 @@
+<%= field_id(:post, :title) %>|<%= field_id("post[a][b]", :title?) %>|<%= field_id(post, :title, :x, index: 2, namespace: "n") %>|<%= field_id("", :title, index: 1) %>|<%= field_id(nil, :title, "a", nil, 3) %>
+<%= field_name(:post, :title) %>|<%= field_name(:post, :title, :x, multiple: true, index: 1) %>|<%= field_name(nil, :tags, multiple: true) %>|<%= field_name("post[a]", :title?, index: nil) %>|<%= field_name("", :title, index: 1) %>
+<%= dom_class(post) %>|<%= dom_class(post, :edit) %>|<%= dom_class(draft, "x") %>
+<%= dom_target(post) %>|<%= dom_target(post, :comments) %>|<%= dom_target("a b", draft, :x) %>

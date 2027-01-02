@@ -1946,6 +1946,9 @@ post_c_3_title post[c][3][title] post[c][3]<div class="field_with_errors"><input
 <input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c[]][5][d][title]" id="post_4_c___5_d_title" />
 <div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c][][title]" id="post_4_c__title" /></div><input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c[]][d][title]" id="post_4_c___d_title" />
 <div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[3][c][5][title]" id="post_3_c_5_title" /></div><input type="text" value="Pie &amp; &lt;i&gt;" name="post[3][c[]][5][d][title]" id="post_3_c___5_d_title" />
+=== form_builder/select_of_a_hash
+<form action="/x" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select name="post[title]" id="post_title"><option value="1">A</option>
+<option selected="selected" value="Tea &amp; &lt;b&gt;">Tea &amp; &lt;b&gt;</option></select><select class="c" name="post[title]" id="post_title"><option value="1">A</option></select></form>
 === form_builder/selects
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select name="post[status]" id="post_status"><option selected="selected" value="draft">draft</option>
 <option value="live">live</option></select><select class="c" data-a="1" name="post[status]" id="post_status"><option value="" label=" "></option>

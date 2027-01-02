@@ -438,8 +438,8 @@ module Cybertrain
       # scanned and calls super for the rest, which ends here.
       #
       # `notice` and `alert`, Rails' names of `flash[:notice]` and
-      # `flash[:alert]`, come last, as do `request`, `controller_name`, `fields`
-      # and the like, so that a helper of the application by that name goes on
+      # `flash[:alert]`, come last, as do `request`, `controller_name`, `fields`,
+      # `to_sentence` and the like, so that a helper of the application by that name goes on
       # answering.
       def app_helper_call(name, args, kwargs, block, interp, env)
         case "#{name}"
@@ -452,6 +452,20 @@ module Cybertrain
           helper_no_keywords!(name, kwargs)
           return request_name__text("#{name}")
         when "fields" then return fields__forms(args, kwargs, block, interp, env)
+        when "to_sentence" then return to_sentence__text(args, kwargs)
+        when "escape_once"
+          helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
+          return SafeString.of(Html.escape_once(FormBuilder.value_text(args[0])))
+        when "field_id" then return field_id__forms(args, kwargs)
+        when "field_name" then return field_name__forms(args, kwargs)
+        when "dom_class"
+          helper_arity!(name, args, 1, 2)
+          helper_no_keywords!(name, kwargs)
+          return dom_class__forms(args[0], args.size > 1 ? FormBuilder.value_text(args[1]) : "")
+        when "dom_target"
+          helper_no_keywords!(name, kwargs)
+          return dom_target__forms(args)
         end
         controller = @controller
         if !controller.nil? && controller.flash_type__redirect?("#{name}")
@@ -1008,8 +1022,12 @@ module Cybertrain
           name << "_"
           case item
           when Cybertrain::Model
-            name << model_key__routes(item)
-            route_args << item unless i == items.size - 1 && (action == "new" || item.new_record?)
+            key = model_key__routes(item)
+            last = i == items.size - 1
+            # Rails has no page to edit what is not saved: it asks for
+            # edit_posts_path, which no route has.
+            name << (last && item.new_record? && action != "new" ? route_key_of(key) : key)
+            route_args << item unless last && (action == "new" || item.new_record?)
           when Symbol then name << FormBuilder.value_text(item)
           else raise ArgumentError, "a polymorphic path takes records and Symbols"
           end
@@ -1651,7 +1669,7 @@ module Cybertrain
       # other names are number.human.decimal_units.units.*.
       def number_to_human(args, kwargs)
         helper_arity!("number_to_human", args, 1, 1)
-        helper_keywords!("number_to_human", kwargs, ["precision", "units", "minor_units"], 0)
+        helper_keywords!("number_to_human", kwargs, ["precision", "units", "format", "delimiter", "separator", "minor_units"], 0)
         return "" if args[0].nil?
 
         precision = Helpers.number_precision(kwargs, "human", 3)
@@ -1676,35 +1694,37 @@ module Cybertrain
         else raise ArgumentError, "number_to_human units: must be a Hash"
         end
         format = Helpers.number_text("number.human.decimal_units.format", false, 0)
-        delimiter = Helpers.number_setting("human", "delimiter")
-        separator = Helpers.number_setting("human", "separator")
+        format = FormBuilder.value_text(kwargs["format"]) unless kwargs["format"].nil?
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "human")
+        separator = Helpers.number_keyword(kwargs, "separator", "human")
         NumberHelper.human_text(args[0], precision, names, format, delimiter, separator,
                                 Helpers.number_minor_units(kwargs))
       end
 
       def number_to_percentage(args, kwargs)
         helper_arity!("number_to_percentage", args, 1, 1)
-        helper_keywords!("number_to_percentage", kwargs, ["precision"], 0)
+        helper_keywords!("number_to_percentage", kwargs, ["precision", "format", "delimiter", "separator"], 0)
         return "" if args[0].nil?
 
         precision = Helpers.number_precision(kwargs, "percentage", 3)
-        format = Helpers.number_setting("percentage", "format")
-        delimiter = Helpers.number_setting("percentage", "delimiter")
-        separator = Helpers.number_setting("percentage", "separator")
+        format = Helpers.number_keyword(kwargs, "format", "percentage")
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "percentage")
+        separator = Helpers.number_keyword(kwargs, "separator", "percentage")
         NumberHelper.number_to_percentage(args[0], precision: precision, format: format, delimiter: delimiter,
                                           separator: separator)
       end
 
       def number_to_currency(args, kwargs)
         helper_arity!("number_to_currency", args, 1, 1)
-        helper_keywords!("number_to_currency", kwargs, ["unit", "precision", "format", "minor_units"], 0)
+        helper_keywords!("number_to_currency", kwargs,
+                         ["unit", "precision", "format", "delimiter", "separator", "minor_units"], 0)
         return "" if args[0].nil?
 
         unit = Helpers.number_keyword(kwargs, "unit", "currency")
         precision = Helpers.number_precision(kwargs, "currency", 2)
         fmt = Helpers.number_keyword(kwargs, "format", "currency")
-        delimiter = Helpers.number_setting("currency", "delimiter")
-        separator = Helpers.number_setting("currency", "separator")
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "currency")
+        separator = Helpers.number_keyword(kwargs, "separator", "currency")
         NumberHelper.number_to_currency(args[0], unit: unit, precision: precision, format: fmt, delimiter: delimiter,
                                         separator: separator, minor_units: Helpers.number_minor_units(kwargs))
       end
@@ -1713,7 +1733,7 @@ module Cybertrain
       # (en "1 Byte" / "2 Bytes").
       def number_to_human_size(args, kwargs)
         helper_arity!("number_to_human_size", args, 1, 1)
-        helper_no_keywords!("number_to_human_size", kwargs)
+        helper_keywords!("number_to_human_size", kwargs, ["precision", "delimiter", "separator"], 0)
         return "" if args[0].nil?
 
         bytes = NumberHelper.byte_count(args[0])
@@ -1724,8 +1744,9 @@ module Cybertrain
         end
         precision = Helpers.number_precision(kwargs, "human", 3)
         format = Helpers.number_text("number.human.storage_units.format", false, 0)
-        separator = Helpers.number_setting("human", "separator")
-        NumberHelper.human_size_text(args[0], precision, names, format, separator)
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "human")
+        separator = Helpers.number_keyword(kwargs, "separator", "human")
+        NumberHelper.human_size_text(args[0], precision, names, format, delimiter, separator)
       end
 
       # A number helper's keyword when the template gives it, else the

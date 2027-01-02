@@ -1,0 +1,5 @@
+<%= to_sentence([]) %>|<%= to_sentence(["<a>"]) %>|<%= to_sentence([raw("<a>")]) %>|<%= to_sentence(["a", "<b>"]) %>|<%= to_sentence(words) %>
+<%= to_sentence(["a", raw("<b>")], two_words_connector: " & ") %>|<%= to_sentence([1, nil, :c], words_connector: " <i> ", last_word_connector: raw(" <b> ")) %>
+<%= to_sentence(%w[a b c], { last_word_connector: " or " }) %>|<%= to_sentence(%w[a b], locale: :en) %>
+<%= [].to_sentence %>|<%= ["<a>"].to_sentence %>|<%= [1, nil].to_sentence %>|<%= words.to_sentence %>
+<%= %w[a b c].to_sentence(last_word_connector: " or ", words_connector: "; ") %>|<%= [raw("<a>"), "b"].to_sentence(two_words_connector: " & ") %>

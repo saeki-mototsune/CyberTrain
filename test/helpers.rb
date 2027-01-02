@@ -275,7 +275,7 @@ test "number helpers render nil as an empty string" do
   assert_equal "||||||", render_inline("<%= number_with_delimiter nil %>|<%= number_with_precision(nil, precision: 2) %>|<%= number_to_human(nil) %>|<%= number_to_percentage(nil) %>|<%= number_to_currency(nil) %>|<%= number_to_human_size(nil) %>|")
   # Keywords are still checked, and a non-number that is not nil raises.
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_currency(nil, scale: 2) %>") }
-  assert_equal "posts/inline:1: unknown keyword 'scale' for 'number_to_currency' (known: unit, precision, format, minor_units)", msg
+  assert_equal "posts/inline:1: unknown keyword 'scale' for 'number_to_currency' (known: unit, precision, format, delimiter, separator, minor_units)", msg
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_with_delimiter('') %>") }
   assert_equal "posts/inline:1: number_with_delimiter: \"\" is not a number", msg
 end
@@ -289,16 +289,16 @@ test "minor_units: shifts the digits of an Integer; the other settings stay the 
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_currency(1999, minor_units: '2') %>") }
   assert_equal "posts/inline:1: minor_units: must be an Integer", msg
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_percentage(1, minor_units: 2) %>") }
-  assert_equal "posts/inline:1: unknown keyword 'minor_units' for 'number_to_percentage' (known: precision)", msg
+  assert_equal "posts/inline:1: unknown keyword 'minor_units' for 'number_to_percentage' (known: precision, format, delimiter, separator)", msg
 end
 
 test "number helpers check their arguments" do
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_currency('abc') %>") }
   assert_equal "posts/inline:1: number_to_currency: \"abc\" is not a number", msg
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_percentage(1, scale: 2) %>") }
-  assert_equal "posts/inline:1: unknown keyword 'scale' for 'number_to_percentage' (known: precision)", msg
-  msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_human_size(1, precision: 2) %>") }
-  assert_equal "posts/inline:1: 'number_to_human_size' takes no keyword arguments (given precision)", msg
+  assert_equal "posts/inline:1: unknown keyword 'scale' for 'number_to_percentage' (known: precision, format, delimiter, separator)", msg
+  msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_human_size(1, scale: 2) %>") }
+  assert_equal "posts/inline:1: unknown keyword 'scale' for 'number_to_human_size' (known: precision, delimiter, separator)", msg
 end
 
 test "time_ago_in_words buckets" do

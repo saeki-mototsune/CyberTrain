@@ -251,6 +251,14 @@ test "silent: what a helper that refuses options takes, and options that are not
                      "<%= image_tag(\"/a.png\", loading: \"lazy\") %><%= turbo_frame_tag(\"x\", data: { a: 1 }) %>")
 end
 
+test "silent: the helpers that answer after the application's own" do
+  assert_silent show("<%= to_sentence([\"a\", \"b\"], last_word_connector: \" or \") %><%= [\"a\"].to_sentence(words_connector: \", \") %>" \
+                     "<%= escape_once(\"&amp;\") %><%= dom_class(@article, :edit) %><%= dom_target(@article, :x) %>" \
+                     "<%= field_id(:a, :b, index: 1) %><%= field_name(:a, :b, multiple: true) %>" \
+                     "<%= options_for_select(\"A\" => 1) %><%= number_to_human_size(1, precision: 2) %>")
+  assert_silent show("<%= form_with(model: @article) do |f| %><%= f.select :title, \"A\" => 1 %><% end %>")
+end
+
 test "the host of an address, under a key written as text" do
   app = show("<%= link_to \"All\", { controller: \"articles\", action: \"index\", \"host\" => \"a.example\" } %>")
   assert_equal ["link_to takes \"host\" for a parameter of the page, ?host=..."], app.report.findings.map(&:message)

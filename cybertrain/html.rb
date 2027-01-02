@@ -787,7 +787,76 @@ module Cybertrain
     def self.class_names_of(values)
       words = Array.new(0) { "" }
       add_class_words(words, values)
-      words.join(" ")
+      text = words.join(" ")
+      return text unless text.include?("&") && text.include?(";")
+
+      # As Rails reads them: "a&amp;b", which may be HTML, is the class a&b.
+      plain = Array.new(0) { "" }
+      words.each { |word| add_words(plain, unescaped_text(word)) }
+      plain.join(" ")
+    end
+
+    # Text as HTML, but for the character references it has, which stay.
+    # @param text [String]
+    # @return [String]
+    # @api public
+    def self.escape_once(text)
+      return escape(text) unless text.include?("&")
+
+      out = +""
+      n = text.bytesize
+      i = 0
+      start = 0
+      while i < n
+        stop = text.getbyte(i) == 38 ? reference_end(text, i) : i
+        if stop > i
+          out << escape(text.byteslice(start, i - start).to_s)
+          out << text.byteslice(i, stop - i).to_s
+          i = stop
+          start = i
+        else
+          i += 1
+        end
+      end
+      out << escape(text.byteslice(start, n - start).to_s)
+      out
+    end
+
+    # The byte after the `;` of a reference (`&amp;`, `&#39;`, `&#x27;`) that
+    # starts at i, i itself for none.
+    # @api private
+    def self.reference_end(text, i)
+      j = i + 1
+      kind = 0
+      if text.getbyte(j) == 35
+        j += 1
+        kind = 1
+        if text.getbyte(j) == 120 || text.getbyte(j) == 88
+          j += 1
+          kind = 2
+        end
+      end
+      start = j
+      while true
+        b = text.getbyte(j)
+        return i if b.nil?
+        return j > start ? j + 1 : i if b == 59
+
+        digit = b >= 48 && b <= 57
+        low = b | 32
+        fits = digit
+        fits = low >= 97 && low <= 122 if kind == 0
+        fits = digit || (low >= 97 && low <= 102) if kind == 2
+        return i unless fits
+
+        j += 1
+      end
+    end
+
+    # Text whose signs are written as {.escape} writes them, with the signs.
+    # @api private
+    def self.unescaped_text(text)
+      text.gsub("&lt;", "<").gsub("&gt;", ">").gsub("&quot;", "\"").gsub("&#39;", "'").gsub("&amp;", "&")
     end
 
     # @api private

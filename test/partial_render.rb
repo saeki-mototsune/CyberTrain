@@ -108,6 +108,8 @@ test "options that render has not, or not together, raise by name" do
                partial_error("<%= render partial: \"row\", word: 1 %>")
   assert_equal "posts/page:1: render variants: is not supported in a template: name the partial's file",
                partial_error("<%= render partial: \"row\", variants: :phone %>")
+  assert_equal "posts/page:1: render template: is not supported in a template: make it a partial, and render that",
+               partial_error("<%= render template: \"posts/row\" %>")
   assert_equal "posts/page:1: render takes object: or collection:, not both",
                partial_error("<%= render partial: \"row\", object: 1, collection: [1] %>")
   assert_equal "posts/page:1: render needs a partial name", partial_error("<%= render layout: \"box\" %>")

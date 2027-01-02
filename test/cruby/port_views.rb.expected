@@ -12,6 +12,8 @@ ok   a form builder is the name of its own block, and a record's column is no me
 ok   a Hash for an attribute that is no list of names
 ok   a block's tag is no builder of elements
 ok   a block that Rails uses and a helper here does not
+ok   helpers that answer after the application's own
+ok   a missing helper that is called by its bare name
 ok   the line and the text of a finding are the template's own
 ok   a partial's local is not taken for Rails' name
 ok   notice and alert are read from the flash
@@ -43,4 +45,4 @@ ok   the options of render partial: are those it takes
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-45 tests, 759 assertions, 0 failures
+47 tests, 775 assertions, 0 failures

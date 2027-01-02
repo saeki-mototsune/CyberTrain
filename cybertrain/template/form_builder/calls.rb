@@ -91,7 +91,11 @@ module Cybertrain
       # f.select(:status, choices, options, attributes), or the block's HTML
       # for the choices. They are what options_for_select takes, groups of
       # those ([label, choices]), or the HTML of a helper.
-      def builder_select__forms(builder, args, kwargs, block, interp, env)
+      # `f.select :status, "A" => 1` has the Hash of the choices without braces.
+      def builder_select__forms(builder, given, keywords, block, interp, env)
+        bare = given.size == 1 && block.nil? && !keywords.empty?
+        args = bare ? [given[0], keywords] : given
+        kwargs = bare ? Cast.empty_hash : keywords
         least = block.nil? || args.size > 1 ? 2 : 1
         parts = choice_parts__forms("select", args, kwargs, least, FormBuilder::SELECT_KEYS)
         read = parts[0]

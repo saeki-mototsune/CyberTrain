@@ -852,9 +852,14 @@ module Cybertrain
       end
 
       # A method call with keywords. Of the values with a table here only an
-      # Integer reads any, `1.step(by: 2, to: 9)`; the others must not lose them.
+      # Integer reads any, `1.step(by: 2, to: 9)`, and a list's to_sentence; the
+      # others must not lose them.
       def keyword_call(recv, n, env)
         kwargs = n.isplat ? method_kwargs(recv, n, env) : eval_kwargs(n, env)
+        if n.isym == :to_sentence && recv.is_a?(Array) && n.ikids.empty?
+          return @helpers.list_sentence__text(recv, kwargs)
+        end
+
         v = call_method(recv, n.isym, n.istr, eval_args(n, env), kwargs, call_block_of(n, env), env, n)
         return end_flow if @flow != 0
         return v if kwargs.empty?
@@ -1355,7 +1360,7 @@ module Cybertrain
         unless args.empty?
           case sym
           when :size, :length, :count, :empty?, :any?, :none?, :reverse, :to_a, :to_s, :sum, :min, :max, :sort, :uniq,
-            :compact, :flatten, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
+            :compact, :flatten, :to_sentence, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
             no_args(args, node, name)
           when :include?, :join, :with_index, :zip then most_args(args, 1, node, name)
           end
@@ -1384,6 +1389,7 @@ module Cybertrain
           found
         when :join
           join_list(a, args.empty? ? "" : string_arg(args, 0, node, name), @no_args, node)
+        when :to_sentence then @helpers.list_sentence__text(a, @no_kwargs)
         when :to_a then a
         when :to_s then to_s_value(a)
         when :sum then sum_values(a, node)

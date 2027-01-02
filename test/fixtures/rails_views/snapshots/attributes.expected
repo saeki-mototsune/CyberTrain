@@ -25,6 +25,9 @@
 <input type="checkbox" name="q" value="1" checked="checked" />
 <input type="checkbox" name="q" id="q" value="1" checked="checked" />
 <input type="radio" name="n" id="i" value="v" />
+=== attributes/class_names_of_html
+a&amp;|a&amp; b&lt; c&amp;|[&amp;&gt;p]:x &#39;a
+<p class="a&amp; b&amp;">x</p>
 === attributes/classes
 <p class="">x</p>
 <p>x</p>

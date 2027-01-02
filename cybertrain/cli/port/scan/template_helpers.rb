@@ -48,9 +48,10 @@ module Cybertrain
           "l" => [1, 1, ANY], "label_tag" => [0, 2, ANY], "link_to" => [0, 3, ANY], "link_to_if" => [2, 4, ANY],
           "local_assigns" => [0, 0, []],
           "link_to_unless" => [2, 4, ANY], "link_to_unless_current" => [1, 3, ANY], "localize" => [1, 1, ANY],
-          "mail_to" => [1, 2, ANY], "number_to_currency" => [1, 1, %w[unit precision format minor_units]],
-          "number_to_human" => [1, 1, %w[precision units minor_units]], "number_to_human_size" => [1, 1, []],
-          "number_to_percentage" => [1, 1, %w[precision]],
+          "mail_to" => [1, 2, ANY], "number_to_currency" => [1, 1, %w[unit precision format delimiter separator minor_units]],
+          "number_to_human" => [1, 1, %w[precision units format delimiter separator minor_units]],
+          "number_to_human_size" => [1, 1, %w[precision delimiter separator]],
+          "number_to_percentage" => [1, 1, %w[precision format delimiter separator]],
           "number_with_delimiter" => [1, 1, %w[delimiter separator minor_units]],
           "number_with_precision" => [1, 1, %w[precision delimiter separator strip_insignificant_zeros minor_units]],
           "options_for_select" => [1, 2, %w[selected disabled]],
@@ -149,11 +150,17 @@ module Cybertrain
           own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text
           slot__text escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text
           words_between__text request_name__text full_key__i18n translated__i18n translate_or__i18n missing_text__i18n
+          connector__text dom_class__forms dom_target__forms field_id__forms field_name__forms list_sentence__text
+          sentence_of__text to_sentence__text
         ].freeze
 
         # Those of Rails for which an application's own helper of the name
         # goes first.
-        AFTER_OWN = %w[fields].freeze
+        AFTER_OWN = {
+          "fields" => [0, 99, ANY], "dom_class" => [1, 2, []], "dom_target" => [0, 99, []], "escape_once" => [1, 1, []],
+          "field_id" => [2, 99, %w[index namespace]], "field_name" => [2, 99, %w[index multiple]],
+          "to_sentence" => [1, 1, %w[words_connector two_words_connector last_word_connector locale]]
+        }.freeze
 
         # What form_with and form_for refuse
         # (cybertrain/template/form_helpers.rb).
@@ -196,7 +203,7 @@ module Cybertrain
 
         # The helpers that read their options from a Hash in braces behind
         # their arguments too.
-        OPTIONS_IN_BRACES = (%w[content_for cycle distance_of_time_in_words distance_of_time_in_words_to_now excerpt
+        OPTIONS_IN_BRACES = (%w[to_sentence content_for cycle distance_of_time_in_words distance_of_time_in_words_to_now excerpt
                                 highlight pluralize sanitize time_ago_in_words time_tag truncate
                                 text_field_tag hidden_field_tag password_field_tag file_field_tag text_area_tag
                                 textarea_tag check_box_tag checkbox_tag radio_button_tag label_tag button_tag submit_tag
@@ -208,6 +215,11 @@ module Cybertrain
         ATTRIBUTE_TAGS = (%w[content_tag text_field_tag hidden_field_tag password_field_tag file_field_tag text_area_tag
                              textarea_tag check_box_tag checkbox_tag radio_button_tag label_tag button_tag submit_tag
                              image_submit_tag field_set_tag fieldset_tag select_tag] + INPUT_TAGS).freeze
+
+        # Those that write attributes beside options of their own.
+        STYLED = (ATTRIBUTE_TAGS + %w[link_to link_to_if link_to_unless link_to_unless_current button_to image_tag mail_to
+                                      phone_to sms_to time_tag video_tag audio_tag picture_tag form_with
+                                      turbo_frame_tag]).freeze
 
         # simple_format's own, which come behind the attributes.
         FORMAT_OPTIONS = %w[sanitize wrapper_tag sanitize_options].freeze
@@ -237,7 +249,7 @@ module Cybertrain
           "views.turbo_tag" => %w[turbo_include_tags],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
           "views.request_objects" => %w[session cookies headers],
-          "views.missing_helper" => %w[debug escape_once json_escape to_sentence cdata_section
+          "views.missing_helper" => %w[debug json_escape cdata_section
                                        number_to_phone button_to_if
                                        time_zone_options_for_select weekday_options_for_select select_date
                                        select_datetime select_time select_year select_month select_day collection_select
@@ -293,11 +305,11 @@ module Cybertrain
                     each_slice zip key? fetch keys values full_messages map collect select filter reject find detect
                     all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index
                     match? match sub gsub scan split each_with_object index_by to_h tally each_key
-                    each_value each_pair each_cons reverse_each times upto downto step dig call to_proc
+                    each_value each_pair each_cons to_sentence reverse_each times upto downto step dig call to_proc
                     in? presence].freeze
         WITH_ARGUMENTS = %w[first last include? start_with? end_with? round strftime join take drop each_slice zip key?
                             fetch match? match sub gsub scan split each_with_object each_cons upto downto step
-                            dig call in?].freeze
+                            dig call in? to_sentence].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
         RECORDS = %w[id persisted? new_record? destroyed? marked_for_destruction? to_param errors created_at updated_at
@@ -314,7 +326,7 @@ module Cybertrain
 
         # Ruby's and Active Support's methods that no value has.
         CORE = %w[
-          many? without excluding exclude? one? to_sentence to_json to_fs to_formatted_s inspect try try! send
+          many? without excluding exclude? one? to_json to_fs to_formatted_s inspect try try! send
           public_send presence_in is_a? kind_of? instance_of?
           respond_to? class object_id then tap dup clone
           freeze itself method instance_variable_get inject reduce each_char

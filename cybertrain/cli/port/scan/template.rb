@@ -195,7 +195,7 @@ module Cybertrain
             @bare += 1
           elsif T::BUILT_IN.key?(name) then built_in(node, name)
           elsif T::MISSING.key?(name) then found(T::MISSING[name], node)
-          elsif T::AFTER_OWN.include?(name) then nil
+          elsif T::AFTER_OWN.key?(name) then arguments(node, name)
           elsif T::FLASH.include?(name) || T::REQUEST_NAMES.include?(name) then nil
           elsif T::RUBY.include?(name) then nil
           elsif T::KERNEL.include?(name) then found("views.kernel_method", node)
@@ -219,6 +219,8 @@ module Cybertrain
         # is taken for a partial's local.
         def bare_rails_name?(name)
           rule = T::MISSING[name]
+          return true if name.end_with?("_options_for_select")
+
           T::FLASH.include?(name) || T::REQUEST_NAMES.include?(name) ||
             %w[views.request_objects views.turbo_tag views.action_cable_meta].include?(rule)
         end
@@ -339,7 +341,7 @@ module Cybertrain
 
         # Too many or too few arguments, and keywords the helper does not know.
         def arguments(node, name)
-          least, most, known = T::BUILT_IN[name]
+          least, most, known = T::BUILT_IN[name] || T::AFTER_OWN[name]
           positional = Ast.positional(node)
           return if positional.any?(Prism::SplatNode)
 
@@ -352,7 +354,8 @@ module Cybertrain
           unknown.delete("only_path") if name == "rails_blob_path" # what it does anyway
           if name == "turbo_stream_from" && other_channel?(Ast.keywords(node)["channel"])
             found("views.stream_channel", node)
-          elsif T::ATTRIBUTE_TAGS.include?(name) && hash_attribute?(options)
+          elsif (T::ATTRIBUTE_TAGS.include?(name) && hash_attribute?(options)) ||
+                (T::STYLED.include?(name) && options["style"].is_a?(Prism::HashNode))
             found("views.helper_options", node)
           elsif positional.size < least || (!T::IGNORES.include?(name) && (positional.size > most || unknown.any?))
             found(raising_rule(name), node)

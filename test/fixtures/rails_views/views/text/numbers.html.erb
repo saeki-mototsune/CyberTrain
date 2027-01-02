@@ -1,0 +1,6 @@
+<%= number_to_currency(1234567.891, separator: ",", delimiter: ".") %>|<%= number_to_currency(-1234.5, delimiter: "", unit: "") %>|<%= number_to_currency(1234.5, delimiter: "<") %>
+<%= number_to_percentage(1234.5, delimiter: ",", separator: "_", precision: 1) %>|<%= number_to_percentage(-5, format: "%n percent", precision: 0) %>
+<%= number_to_human_size(12.5) %>|<%= number_to_human_size(1023.9) %>|<%= number_to_human_size(1) %>|<%= number_to_human_size(1.9) %>|<%= number_to_human_size(0.4) %>|<%= number_to_human_size(-12.5) %>
+<%= number_to_human_size(1234567, precision: 2) %>|<%= number_to_human_size(1234567, precision: 5) %>|<%= number_to_human_size(1234567, separator: ",") %>|<%= number_to_human_size(12934567, precision: 0) %>
+<%= number_to_human_size(1234567890123, precision: 4, delimiter: ",") %>|<%= number_to_human_size(1023 * 1024 + 1000, precision: 2) %>|<%= number_to_human_size(1012 * 1024, precision: 6, delimiter: ",") %>
+<%= number_to_human(1234567, format: "%n-%u") %>|<%= number_to_human(12345, precision: 0) %>|<%= number_to_human(1234567, separator: ",", precision: 4) %>|<%= number_to_human(12345678901234567, delimiter: ",", precision: 9) %>

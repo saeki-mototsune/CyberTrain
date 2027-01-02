@@ -19,7 +19,12 @@ module Cybertrain
       # Those of time_tag's options that are not attributes.
       TIME_TAG_OWN_KEYWORDS = %w[format zone].freeze
       SIMPLE_FORMAT_KEYS = %w[sanitize wrapper_tag sanitize_options].freeze
+      SENTENCE_KEYS = %w[words_connector two_words_connector last_word_connector locale].freeze
       SANITIZE_KEYS = %w[tags attributes].freeze
+
+      # `["a", "b"].to_sentence` in a template: text, as Ruby's.
+      # @api private
+      def list_sentence__text(list, kwargs) = sentence_of__text(list, kwargs, false)
 
       # distance_of_time_in_words of two Times, for Ruby helpers.
       def distance_of_time_in_words(from, to) = words_between__text(from, to, NO_ROUTE_OPTIONS)
@@ -39,7 +44,7 @@ module Cybertrain
       # --- output ------------------------------------------------------------
 
       # capture { ... }: what the block prints, or else its value when that is
-      # text, as HTML; nil for nothing. The arguments go to the block.
+      # text, as HTML ("" too); nil for nothing. The arguments go to the block.
       def capture__text(args, kwargs, block, interp, env)
         raise ArgumentError, "capture needs a block (x = capture do ... end)" if block.nil?
 
@@ -50,7 +55,7 @@ module Cybertrain
           html = interp.capture(block, env, args[0])
         else html = interp.capture(block, env, nil, args)
         end
-        html.empty? ? nil : SafeString.of(html)
+        html.empty? && !interp.gave_text__forms?(block) ? nil : SafeString.of(html)
       end
 
       # concat(value): prints it where the template is, as `<%= %>` does.
@@ -120,6 +125,46 @@ module Cybertrain
         when Array then return Html.safe_join(items, sep)
         end
         raise ArgumentError, "safe_join expects an Array, got #{FormBuilder.value_text(items)}"
+      end
+
+      # to_sentence(list, words_connector:, two_words_connector:,
+      # last_word_connector:, locale:): "a, b, and c" as HTML, with what is
+      # text escaped, the connectors too. Those not given are the locale's
+      # support.array.*.
+      def to_sentence__text(given, keywords)
+        kwargs = own_options__text(given, keywords, 1, SENTENCE_KEYS)
+        args = HelperOptions.positional(given, keywords, 1)
+        helper_arity!("to_sentence", args, 1, 1)
+        list = args[0]
+        case list
+        when Array then return SafeString.of(sentence_of__text(list, kwargs, true))
+        end
+        raise ArgumentError, "to_sentence expects an Array, got #{FormBuilder.value_text(list)}"
+      end
+
+      # The sentence of a list, each item and connector as HTML or as it is.
+      def sentence_of__text(list, kwargs, html)
+        helper_keywords!("to_sentence", kwargs, SENTENCE_KEYS, 0)
+        parts = list.map { |item| html ? FormBuilder.html_text(item) : FormBuilder.value_text(item) }
+        return "" if parts.empty?
+        return "#{parts[0]}" if parts.size == 1
+        if parts.size == 2
+          return "#{parts[0]}#{connector__text("two_words_connector", " and ", kwargs, html)}#{parts[1]}"
+        end
+
+        first = parts[0, parts.size - 1].join(connector__text("words_connector", ", ", kwargs, html))
+        "#{first}#{connector__text("last_word_connector", ", and ", kwargs, html)}#{parts[parts.size - 1]}"
+      end
+
+      def connector__text(name, english, kwargs, html)
+        given = kwargs[name]
+        unless kwargs.key?(name)
+          wanted = kwargs["locale"]
+          locale = wanted.nil? ? I18n.locale : I18n.resolve_locale(wanted)
+          given = I18n.find_in_locales(locale, "support.array.#{name}", false, 0)
+          given = english if given.nil?
+        end
+        html ? FormBuilder.html_text(given) : FormBuilder.value_text(given)
       end
 
       # j(text), escape_javascript: text for between the quotes of a String of

@@ -161,6 +161,8 @@ module Cybertrain
         own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text slot__text
         escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text words_between__text
         request_name__text full_key__i18n translated__i18n translate_or__i18n missing_text__i18n
+        connector__text dom_class__forms dom_target__forms field_id__forms field_name__forms list_sentence__text
+        sentence_of__text to_sentence__text
       ]
 
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/

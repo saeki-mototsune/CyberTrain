@@ -1,0 +1,6 @@
+<% a = capture do %><%= "" %><% end %><%= a.nil? %>
+<% b = capture { "" } %><%= b.nil? %>
+<% c = capture do %><% end %><%= c.nil? %>
+<% d = capture { } %><%= d.nil? %>
+<% e = capture do %><%= nil %><% end %><%= e.nil? %>
+<% f = capture do %><% if no %>x<% end %><% end %><%= f.nil? %>

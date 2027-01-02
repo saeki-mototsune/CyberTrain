@@ -21,6 +21,7 @@ module Cybertrain
       CHECKED_TAG_KEYS = %w[checked].freeze
       IMAGE_SUBMIT_KEYS = %w[skip_pipeline].freeze
       GROUPED_OPTION_KEYS = %w[prompt divider selected disabled].freeze
+      FIELD_NAME_KEYS = %w[index multiple].freeze
 
       private
 
@@ -353,12 +354,80 @@ module Cybertrain
         kwargs
       end
 
+      # field_id(:post, :title, "hint", index:, namespace:): the id of a field
+      # that a form of :post, or of a record, would write.
+      def field_id__forms(args, kwargs)
+        raise ArgumentError, "field_id needs a form's name and a field's" if args.size < 2
+
+        helper_keywords!("field_id", kwargs, FormBuilder::NAME_KEYS, 0)
+        record = form_record(args[0])
+        scope = record.nil? ? FormBuilder.value_text(args[0]) : Html.dom_key(model_key(record))
+        scope = FormBuilder.scope_id(scope)
+        parts = Array.new(0) { "" }
+        parts << FormBuilder.value_text(kwargs["namespace"]) unless kwargs["namespace"].nil?
+        parts << scope unless scope.empty?
+        parts << FormBuilder.value_text(kwargs["index"]) unless scope.empty? || kwargs["index"].nil?
+        parts << FormBuilder.value_text(args[1]).delete_suffix("?")
+        i = 2
+        while i < args.size
+          parts << FormBuilder.value_text(args[i]) unless args[i].nil?
+          i += 1
+        end
+        parts.join("_")
+      end
+
+      # field_name(:post, :tags, "first", multiple:, index:): its name.
+      def field_name__forms(args, kwargs)
+        raise ArgumentError, "field_name needs a form's name and a field's" if args.size < 2
+
+        helper_keywords!("field_name", kwargs, FIELD_NAME_KEYS, 0)
+        scope = FormBuilder.value_text(args[0])
+        name = FormBuilder.value_text(args[1])
+        index = kwargs["index"]
+        unless Blank.text?(scope)
+          place = Helpers.truthy?(index) ? "[#{FormBuilder.value_text(index)}]" : ""
+          name = "#{scope}#{place}[#{name}]"
+        end
+        i = 2
+        while i < args.size
+          name = "#{name}[#{FormBuilder.value_text(args[i])}]"
+          i += 1
+        end
+        Helpers.truthy?(kwargs["multiple"]) ? "#{name}[]" : name
+      end
+
+      # dom_class(post) => "post", with a prefix "edit_post".
+      def dom_class__forms(target, prefix)
+        raise ArgumentError, "dom_class takes one record" if target.is_a?(Array)
+
+        record = form_record!(target, "dom_class")
+        name = FormBuilder.param_key(record, model_key(record))
+        prefix.empty? ? name : "#{prefix}_#{name}"
+      end
+
+      # dom_target(post, :comments) => "post_7_comments": the dom_id of each
+      # record and the texts, as one id.
+      def dom_target__forms(args)
+        parts = Array.new(0) { "" }
+        args.each do |item|
+          case item
+          when Symbol, String, SafeString then parts << FormBuilder.value_text(item)
+          else parts << "#{dom_id([item])}"
+          end
+        end
+        parts.join("_")
+      end
+
       # options_for_select(container, selected = nil): a list of values, of
       # [text, value] pairs, each with a Hash of attributes if need be, or a
       # Hash of text => value; for groups of options there is
       # grouped_options_for_select. selected is a value, a list of them, or
       # `{ selected:, disabled: }`, compared as text. A text is given back.
-      def options_for_select__forms(args, kwargs)
+      # `options_for_select "A" => 1` has the Hash without its braces.
+      def options_for_select__forms(given, keywords)
+        bare = given.empty? && !keywords.empty?
+        args = bare ? [keywords] : given
+        kwargs = bare ? Cast.empty_hash : keywords
         helper_arity!("options_for_select", args, 1, 2)
         container = args[0]
         case container
@@ -469,6 +538,10 @@ module Cybertrain
         name = "grouped_options_for_select"
         kwargs = HelperOptions.merged(given, keywords, 2)
         args = HelperOptions.positional(given, keywords, 2)
+        if given.empty? && !keywords.empty?
+          args = [keywords]
+          kwargs = Cast.empty_hash
+        end
         helper_arity!(name, args, 1, 2)
         helper_keywords!(name, kwargs, GROUPED_OPTION_KEYS, 0)
         picked = args.size > 1 ? args[1] : nil

@@ -1,0 +1,1 @@
+<%= form_with model: post, url: "/x" do |f| %><%= f.select :title, "A" => 1, "Tea & <b>" => "Tea & <b>" %><%= f.select :title, { "A" => 1 }, { prompt: "-" }, class: "c" %><% end %>

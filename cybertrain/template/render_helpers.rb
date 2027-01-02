@@ -183,6 +183,9 @@ module Cybertrain
           if key == "variants" || key == "handlers"
             raise ArgumentError, "render #{key}: is not supported in a template: name the partial's file"
           end
+          if key == "template"
+            raise ArgumentError, "render template: is not supported in a template: make it a partial, and render that"
+          end
           raise ArgumentError, "render takes no option '#{key}': a partial's locals go into locals: { #{key}: ... }"
         end
         if kwargs.key?("object") && kwargs.key?("collection")

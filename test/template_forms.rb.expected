@@ -8,4 +8,4 @@ ok   text names an attribute and no option of a form
 ok   the keywords of f.fields_for for the records of an association
 ok   a name alone reads only a record of its instance variable
 ok   what these helpers refuse
-10 tests, 333 assertions, 0 failures
+10 tests, 343 assertions, 0 failures

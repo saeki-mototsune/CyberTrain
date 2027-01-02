@@ -488,7 +488,9 @@ test "a form builder is the name of its own block, and a record's column is no m
 end
 
 test "a Hash for an attribute that is no list of names" do
-  { "tag.p(style: { color: \"red\" })" => 1, "select_tag(:a, @b, html: { required: true })" => 1, "text_field_tag(:a, 1, { style: {} })" => 1,
+  { "tag.p(style: { color: \"red\" })" => 1, "link_to(\"x\", \"/\", style: { color: \"red\" })" => 1,
+    "button_to(\"x\", \"/\", params: { a: 1 }, style: { a: 1 })" => 1, "button_to(\"x\", \"/\", params: { a: 1 })" => 0,
+    "select_tag(:a, @b, html: { required: true })" => 1, "text_field_tag(:a, 1, { style: {} })" => 1,
     "tag.p(data: { a: 1 }, aria: { b: 2 }, class: { c: true })" => 0, "select_tag(:a, @b, class: { c: true })" => 0 }.each do |call, count|
     found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
     assert_equal [call, ["views.helper_options"] * count], [call, found.map { |finding| finding.rule.id }]
@@ -506,6 +508,20 @@ test "a block that Rails uses and a helper here does not" do
     found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
     assert_equal [call, [rule]], [call, found.map { |finding| finding.rule.id }]
   end
+end
+
+test "helpers that answer after the application's own" do
+  { "to_sentence(@xs, last_word_connector: \" or \")" => 0, "to_sentence(@xs, conector: 1)" => 1, "escape_once(@a)" => 0,
+    "dom_class(@a, :edit)" => 0, "dom_target(@a, :x)" => 0, "field_id(:a, :b, index: 1)" => 0, "field_name(:a)" => 1,
+    "@xs.to_sentence(words_connector: \", \")" => 0 }.each do |call, count|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.helper_options"] * count], [call, found.map { |finding| finding.rule.id }]
+  end
+end
+
+test "a missing helper that is called by its bare name" do
+  found, = scan("app/views/a/b.html.erb" => "<%= select_tag :zone, time_zone_options_for_select %>")
+  assert_equal [["views.missing_helper", "time_zone_options_for_select"]], found.map { |finding| [finding.rule.id, finding.text] }
 end
 
 test "the line and the text of a finding are the template's own" do
@@ -706,7 +722,7 @@ end
 def names_in(node)
   return node.elements.map { |element| Ast.literal(element) } if node.is_a?(Prism::ArrayNode)
 
-  list = SOURCE.values_at("helpers", "text_helpers", "form_helpers").join[/^\s*#{node.slice} = (%w\[.*?\]|\[.*?\])/m, 1]
+  list = SOURCE.values_at("helpers", "text_helpers", "form_tags", "form_helpers", "form_builder").join[/^\s*#{node.slice[/\w+\z/]} = (%w\[.*?\]|\[.*?\])/m, 1]
   Prism.parse(list).value.statements.body.first.elements.map { |element| Ast.literal(element) }
 end
 
@@ -718,14 +734,14 @@ test "the helpers' numbers of arguments are those they check" do
     limits = [least, most].map { |node| node.slice[/\d+\z/] || node.slice }
     # `block.nil? ? 1 : 0`: the table has the one without a block.
     limits[1] = most.slice[/\? (\d+) :/, 1] if most.is_a?(Prism::IfNode)
-    assert_equal [name, *limits.map(&:to_i)], [name, *TABLES::BUILT_IN.fetch(name).first(2)]
+    assert_equal [name, *limits.map(&:to_i)], [name, *(TABLES::BUILT_IN[name] || TABLES::AFTER_OWN.fetch(name)).first(2)]
   end
 end
 
 test "the helpers' keywords are those they check" do
   checks(:helper_keywords!).each do |name, (_, _, known)|
     # simple_format's keywords are attributes but behind those.
-    table = name == "simple_format" ? TABLES::FORMAT_OPTIONS : TABLES::BUILT_IN.fetch(name)[2]
+    table = name == "simple_format" ? TABLES::FORMAT_OPTIONS : (TABLES::BUILT_IN[name] || TABLES::AFTER_OWN.fetch(name))[2]
     assert_equal [name, names_in(known).sort], [name, table.sort]
   end
 end

@@ -134,6 +134,12 @@ test "a record without a row is its collection" do
   assert_equal "/posts", Cybertrain::Template::Helpers.new(nil).record_path__render(LinkPost.new(0))
 end
 
+test "a record without a row has no page to edit, as in Rails" do
+  message = assert_raises(StandardError) { links("<%= edit_polymorphic_path(draft) %>") }
+  assert_includes message, "edit_posts_path"
+  assert_equal "/posts/7/edit", links("<%= edit_polymorphic_path(post) %>")
+end
+
 test "data_confirm: is data-confirm on a link and on a button" do
   assert_equal "<a href=\"/\" data-confirm=\"Sure?\">x</a>", links("<%= link_to \"x\", \"/\", data_confirm: \"Sure?\" %>")
   assert_equal "<form class=\"button_to\" method=\"post\" action=\"/\"><button data-confirm=\"Sure?\" type=\"submit\">x</button></form>",

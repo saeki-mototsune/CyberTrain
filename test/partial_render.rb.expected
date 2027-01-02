@@ -11,4 +11,4 @@ ok   formats: takes the partial's file, and holds for what that renders
 ok   cached: keeps each item's HTML under the item, or what a lambda makes of it
 ok   what is kept of one format is not served in another
 ok   cached: renders every time while perform_caching is off
-13 tests, 58 assertions, 0 failures
+13 tests, 59 assertions, 0 failures
