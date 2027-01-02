@@ -334,12 +334,7 @@ module Cybertrain
       out
     end
 
-    # Puts the records with these ids into `out`, by id: TypedRelation's
-    # does, which the relation of every model has. This one lets a program
-    # whose models no table is known by compile (NOTES rule 139).
-    def add_records__calc(_ids, _out) = nil
-
-    # As add_records__calc: TypedRelation's merge, for a group's.
+    # TypedRelation's merge, for a group's.
     def merge(_other) = self
   end
 end

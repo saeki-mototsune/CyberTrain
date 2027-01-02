@@ -247,7 +247,7 @@ module Cybertrain
         ClosureLift.names_in(path, source, false).each { |n| found.given_record << n }
         ClosureLift.names_in(path, source, true).each { |n| found.given_class << n }
         source.each_line { |line| add_from(found, line) }
-        add_enums(path, source, found.enum_record, found.enum_class)
+        add_enums(path, source, found)
         @given[key] = found
         found
       end
@@ -271,7 +271,7 @@ module Cybertrain
       # Adds the methods the enums of a file make: the scopes and the plural are
       # the class's, `draft?` and `draft!` the record's. An enum that gen
       # cannot read is refused by the scan.
-      def self.add_enums(path, source, of_record, of_class)
+      def self.add_enums(path, source, given)
         return nil unless source.include?("enum")
 
         reader = LiteralReader.new(path, source, Array.new(0) { ["", ""] })
@@ -284,7 +284,7 @@ module Cybertrain
 
           EnumNames.enum_names_of(info).each do |name|
             mine = name.end_with?("?") || name.end_with?("!") || name.end_with?("_before_type_cast")
-            mine ? of_record << name : of_class << name
+            mine ? given.enum_record << name : given.enum_class << name
           end
         end
         nil

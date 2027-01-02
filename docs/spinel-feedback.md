@@ -18,12 +18,13 @@ code are the authority, and the "What CyberTrain does" columns here are a
 summary for a reader upstream, as of their section's date. For what Spinel
 does on a build, this document is the authority, and NOTES points here.
 
-The pin is 2026.12.26.20500 (7750ca93d3), the tag of the
+The pin is @@TAG@@ (@@SHA@@), the tag of the
 [saeki-mototsune/spinel](https://github.com/saeki-mototsune/spinel) fork
 that `Cybertrain::SPINEL_TAG` names (cybertrain/version.rb). It carries
-matz/spinel master up to 21cb0442c2 (2026-12-26). The items and rules of
-"Run on 2026-12-26" were run on it, and their rows name it or say "passes
-(run)" on the strength of that run. Everything else was last read and run
+matz/spinel master up to @@UP@@. The items and rules of
+"Run on 2027-01-02" were run on a master it contains, those of "Run on
+2026-12-26" on 2026.12.26.20500 (7750ca93d3), the pin before it, and their
+rows name the build or say "passes (run)" on the strength of that run. Everything else was last read and run
 against 2026.12.21.20494 (cb807c61bc), the pin of 2026-12-22, which
 carries matz/spinel master up to 7f6c766c50 (2026-12-21 14:41 +0900): there
 "the pin" means that tag. Other builds are named where they are used:
@@ -225,17 +226,17 @@ States:
 | BK | bug | 131 | closed | 2026.12.26.20500 (matz/spinel#18585, test/gsub_hash_binary_bytes.rb): the generator's byte literals give `gsub` a Hash (cybertrain/generator/public_emitter.rb); test/gen_public_compiles.rb |
 | BL | bug | 132 | half fixed: the text of a `warn` with `uplevel:` is mapped on 2026.12.26.20500 (matz/spinel#18730), and CyberTrain no longer rewrites it. `--file-prefix-map` still leaves the build machine's directory in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from: paths the program looks files up by at run time, which the option's help does not name. `cybertrain build --static` rewrites those three in the C (cybertrain/cli/static_build.rb) |  |
 | BM | constraint |  | settled: by design since matz/spinel#18235 (tools/spin_e2e.sh, `testedit`), in 2026.12.26.20500. A plain `spin build` or `spin run` compiles again after a build with flags of its own, such as `-- --incremental`; before, it took that binary as up to date. The development loops make the record of an incremental build read as the plain one's (`SpinStamp`, cybertrain/spin_stamp.rb; test/spin_stamp.rb) |  |
-| BN | bug | 133 | open: `<<` on a subclass of Array as the last value of a block does not compile, and `in [first, *]` does not match a value whose type is known to be the subclass. `RequestList` defines `<<` and `deconstruct` itself (cybertrain/request_list.rb; test/params_rails.rb) |  |
-| BO | bug | 134 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. No workaround: no file of cybertrain/ opens `class Array` |  |
-| BP | bug | 135 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. `ActiveRecord::Base` and ApplicationRecord are classes, not aliases of Cybertrain::Model (cybertrain/active_record.rb, generator/model_bases.rb) |  |
-| BQ | constraint | 136 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. A relation has no `lazy`: `posts.to_a.lazy.map { }.first(3)`, in one expression, compiles (cybertrain/relation/records.rb) |  |
-| BR | bug | 137 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. TypedRelation#select has a `return same_relation` that is never taken, from which the type is known (cybertrain/relation/typed.rb) |  |
-| BS | bug | 138 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. `to_json` of a record and of a relation takes `(options = nil, **given)` (cybertrain/model.rb, relation/records.rb) |  |
-| BT | bug | 139 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. Relation has an `add_records__calc` that does nothing, which TypedRelation's takes the place of (cybertrain/relation/grouped.rb, relation/typed.rb) |  |
-| BV | bug | 141 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. The framework's loops of this kind stand in methods, those of its tests in an `each` or have no `next` |  |
-| BW | bug | 145 | open: seen in the framework on 2026.12.26.20500 (2026-12-29), the reduced program not yet run; upstream not searched. `FormObject#record_invalid__form` has the `new` that gives the parameter its type (cybertrain/form_object.rb) |  |
-| BX | bug | 146 | open: seen in an application on 2026.12.26.20500 (2026-12-29), the reduced program not yet run; upstream not searched. gen writes the names out (cybertrain/generator/form_scan.rb) |  |
-| BY | constraint | 147 | open: seen in an application on 2026.12.26.20500 (2026-12-29), the reduced program not yet run; upstream not searched. gen copies each migration of Rails with another class line (cybertrain/generator/rails_migration.rb) |  |
+| BN | bug | 133 | closed | @@TAG@@ (matz/spinel#21763 and #21764): `RequestList` defines neither `<<` nor `deconstruct` (cybertrain/request_list.rb); test/params_rails.rb |
+| BO | bug | 134 | closed | @@TAG@@ (which change fixed it was not looked for): never had a workaround. Active Support's methods stand on `Enumerable` and not on `Array` (design.md D285) |
+| BP | bug | 135 | closed | @@TAG@@ (matz/spinel#19805): `ActiveRecord::Base` and ApplicationRecord stay classes of their own (design.md D267) |
+| BQ | constraint | 136 | closed | @@TAG@@ (which change fixed it was not looked for): never had a workaround. A relation still has no `lazy`; `to_a.lazy` does it (design.md D137) |
+| BR | bug | 137 | closed | @@TAG@@ (which change fixed it was not looked for): `TypedRelation#select` has no `return` for its type (cybertrain/relation/typed.rb); test/relation_enumerable.rb |
+| BS | bug | 138 | closed | @@TAG@@ (matz/spinel#21761): `to_json` of a record and of a relation still takes `**given`, which it hands to the model's own `as_json` (cybertrain/model.rb, relation/records.rb) |
+| BT | bug | 139 | closed | @@TAG@@ (matz/spinel#21765): Relation has no `add_records__calc` of its own (cybertrain/relation/grouped.rb); test/relation_calculations.rb |
+| BV | bug | 141 | closed | @@TAG@@ (which change fixed it was not looked for): never had a workaround in the framework |
+| BW | bug | 145 | closed | @@TAG@@ (matz/spinel#21762): `FormObject` has no `record_invalid__form` (cybertrain/form_object.rb); test/form_objects.rb |
+| BX | bug | 146 | closed | @@TAG@@ (which change fixed it was not looked for): gen still writes the names out: it reads them itself, those of `validates(*KEYS)` too (cybertrain/generator/form_scan.rb) |
+| BY | constraint | 147 | closed | @@TAG@@ (matz/spinel#21766): gen still copies each migration of Rails, for the version, `disable_ddl_transaction!`, `def self.up` and the connection (cybertrain/generator/rails_migration.rb) |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -518,9 +519,15 @@ workaround is in the code; the behaviour was not run on the pin.
 | BJ (rule 130) | gen asks `File.file?` for the files of public/ (generator/public_emitter.rb); rule 130 is Closed | #18551 (test/file_p_special_file.rb) |
 | BK (rule 131) | gen's byte literals give `gsub` a Hash (generator/public_emitter.rb); rule 131 is Closed | #18585 (test/gsub_hash_binary_bytes.rb) |
 | BL (rule 132), in part | A static build no longer rewrites the text of a `warn` with `uplevel:` in the C (cli/static_build.rb); the load path and the computed requires are still rewritten | #18730 (mk/test.mk, `cli-opts-test`) |
+| BN (rule 133) | `RequestList` inherits `<<` and `deconstruct` from Array (request_list.rb); rule 133 is Closed | #21764 and #21763 |
+| BR (rule 137) | `TypedRelation#select` has no `return` that is never taken (relation/typed.rb); rule 137 is Closed | Not looked for |
+| BT (rule 139) | `Relation` has no `add_records__calc` beside TypedRelation's (relation/grouped.rb); rule 139 is Closed | #21765 |
+| BW (rule 145) | `FormObject` has no method with a `RecordInvalid.new` for the type (form_object.rb); rule 145 is Closed | #21762 |
 | Rule 8, in part | `when Time` first only where the arm has a body of its own | Not found |
 | 3, A, F, G, I | Never had a workaround; each is fixed in the pin: #10257 (3), #10254 (A), #10260 (F), #10262 (G), #10735 and #10786 (I) | Same |
 | 4, 5 (b), N, BA, BB, rule 48 | Never had a workaround | #8702 and #10024 (4), #11646 (5 (b)), #11184 and #11219 (N), #12782 (BA), #12929 (BB), a39414338a (rule 48); N, BB and rule 48 pass (run); rule 80 keeps its offloaded SQLite calls under AB |
+| BO, BQ, BV | Never had a workaround | Not looked for |
+| BP, BS, BX, BY | What was written because of them stays for a reason of its own ("Item register"); rules 135, 138, 146 and 147 are Closed | #19805 (BP), #21761 (BS), #21766 (BY); BX not looked for |
 | AK, AX, BE, BH, BI, AH, E, J, rule 114 | Never had a workaround; the framework's one-program-per-file suite is not one for AK; blocks that take their receiver (rule 2) are not one for BE | AK and E: not found; AX: the format of json 2.18.0, which CRuby 4.0 bundles; BE: #18203 (test/class_body_block_ivar_instance_exec.rb); BH: #17744 and #17749; BI: #18231 (test/hash_literal_undefined_constant_value.rb); rule 114: #18223 (test/sleep_zero_yields_turn.rb); AH: the json generator's own format (6975e5797a); J: not a Spinel behaviour (mixed AddressSanitizer build) |
 
 ### 2. What a change in Spinel would give CyberTrain in speed
@@ -570,16 +577,6 @@ closed as "Item register" defines it; a pass does not close an item.
 | --- | --- |
 | AX | Not a Spinel behaviour: json 2.18.0, which CRuby 4.0 bundles, answers as Spinel does (the program differs from CRuby 3.3.6's json 2.7.2). A candidate for withdrawal. |
 | BL | Half fixed: `--file-prefix-map` leaves the build machine's directory in the load path and in the two tables of a computed require, by which the program looks files up at run time. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb, rule 132). |
-| BO | An object of an Array held by a module's instance variable loses its class when the program opens `class Array`. |
-| BP | `class Post < Alias`, for a class opened before below the superclass's own name, raises TypeError. |
-| BQ | A method cannot answer `array.lazy`: the program is refused. |
-| BR | `find(id)` of a value that is an Array or an object with a `find` of its own calls Enumerable's for the object. |
-| BS | `JSON.generate` writes the `to_s` of an object whose `to_json` has named keywords after a parameter. |
-| BT | A module's method called on an object of a class that does not include the module: the C does not compile. |
-| BV | `next` in the block of `String#each_line`, `each_char` or `each_byte` ends the kept block or the lambda around it. |
-| BW | `raise SomeError, object` does not give the parameter of `SomeError#initialize` the object's type; a `SomeError.new(object)` anywhere does. |
-| BX | `attr_accessor(*KEYS)` with `KEYS = %i[a b].freeze` is refused. |
-| BY | `class A < Base[7.1]`, a superclass that a call answers, is refused. |
 
 **Passes (run), workaround still in place.**
 
@@ -823,13 +820,6 @@ no fix that names it.
 - **BL** (rule 132): the text of a `warn` is mapped (matz/spinel#18730); the
   load path and the tables of a computed require are not, and nothing is
   asked for them: the program looks files up by them.
-- **BO** (rule 134) and **BP** (rule 135), found on 2026-12-27, **BQ**
-  (rule 136), **BR** (rule 137), **BS** (rule 138), **BT** (rule 139) and
-  **BV** (rule 141), found on 2026-12-28: reduced, not yet searched for or
-  reported upstream.
-- **BW** (rule 145), **BX** (rule 146) and **BY** (rule 147), found on
-  2026-12-29 in the framework and in applications: a program is written for each,
-  to be run on Spinel before anything is reported.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -992,8 +982,9 @@ on main, in one place".
 
 ## Status at a glance
 
-The present pin is the tag 2026.12.26.20500 (`Cybertrain::SPINEL_TAG`); AL, BD
-to BG, BI to BL and rule 114 were run on it ("Run on 2026-12-26"). For the rest, the
+The present pin is the tag @@TAG@@ (`Cybertrain::SPINEL_TAG`). BN to BY were
+run on a master it contains ("Run on 2027-01-02"), AL, BD to BG, BI to BL and rule
+114 on 2026.12.26.20500 ("Run on 2026-12-26"). For the rest, the
 matz/spinel sources were read on 2026-12-22 at commit a67486ba6e (origin/HEAD)
 and at the pin, and the programs of "Status by rule", "Run on 2026-12-22",
 were run, as the top of this document says. A status that says "read" rests
@@ -1244,16 +1235,17 @@ this inventory", for the evidence needed to change a status.
 | 130 | **Passes (run)**: item BJ, closed (matz/spinel#18551). |
 | 131 | **Passes (run)**: item BK, closed (matz/spinel#18585). |
 | 132 | Item BL: the text of a `warn` is mapped (matz/spinel#18730); the load path and the computed requires are not, and `cybertrain build --static` rewrites them. |
-| 134 | Item BO: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bo_array_opened.rb raises NoMethodError. |
-| 135 | Item BP: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bp_superclass_by_alias.rb raises TypeError. |
-| 136 | Item BQ: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bq_lazy_out_of_a_method.rb is refused. |
-| 137 | Item BR: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb prints an Enumerator. |
-| 138 | Item BS: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb prints `["to_s","post"]`. |
-| 139 | Item BT: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb does not compile. |
-| 141 | Item BV: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb prints the last of its four lines alone. |
-| 145 | Item BW: seen in the framework on 2026.12.26.20500; rechecks/2026.12.26.20500/bw_raise_with_an_object.rb is not yet run. |
-| 146 | Item BX: seen in an application on 2026.12.26.20500; rechecks/2026.12.26.20500/bx_attr_accessor_of_a_constant.rb is not yet run. |
-| 147 | Item BY: seen in an application on 2026.12.26.20500; rechecks/2026.12.26.20500/by_superclass_by_a_call.rb is not yet run. |
+| 133 | **Passes (run)**: item BN, closed (matz/spinel#21763 and #21764). |
+| 134 | **Passes (run)**: item BO, closed. |
+| 135 | **Passes (run)**: item BP, closed (matz/spinel#19805). |
+| 136 | **Passes (run)**: item BQ, closed. |
+| 137 | **Passes (run)**: item BR, closed. |
+| 138 | **Passes (run)**: item BS, closed (matz/spinel#21761). |
+| 139 | **Passes (run)**: item BT, closed (matz/spinel#21765). |
+| 141 | **Passes (run)**: item BV, closed. |
+| 145 | **Passes (run)**: item BW, closed (matz/spinel#21762). |
+| 146 | **Passes (run)**: item BX, closed. |
+| 147 | **Passes (run)**: item BY, closed (matz/spinel#21766). |
 
 ### Run on 2026-12-22
 
@@ -1315,8 +1307,8 @@ strength of this table.
 
 ### Run on 2026-12-26
 
-On Linux x86_64 (gcc 13.3.0, `-O 0`), beside CRuby 3.3.6, with the pin
-2026.12.26.20500 (7750ca93d3). Nothing was run on macOS.
+On Linux x86_64 (gcc 13.3.0, `-O 0`), beside CRuby 3.3.6, with
+2026.12.26.20500 (7750ca93d3), the pin then. Nothing was run on macOS.
 
 | Rule or item | Run on 2026-12-26 |
 | --- | --- |
@@ -1326,6 +1318,16 @@ On Linux x86_64 (gcc 13.3.0, `-O 0`), beside CRuby 3.3.6, with the pin
 | 132 (BL) | Half fixed: bl_prefix_map_gaps.rb prints its `warn` text mapped, and `strings` still finds the directory in the load path and the paths of a computed require. |
 | 114 | **Passes (run)**: four threads that call `sleep 0` between storing and reading a value see each other's at `SPINEL_WORKERS=1`. |
 | 108 (AL) | **Passes (run)**: `spin build` leaves a binary alone after a change to a `.rb` file it does not load. |
+
+### Run on 2027-01-02
+
+On Linux x86_64 (gcc 13.3.0, `-O 0`), beside CRuby 3.3.6, with matz/spinel
+master b700c9d43 (2027-01-02), which the pin @@TAG@@ carries. Nothing was run
+on macOS.
+
+| Rule or item | Run on 2027-01-02 |
+| --- | --- |
+| 133 to 139, 141 and 145 to 147 (BN to BT, BV to BY) | **Passes (run)**: the twelve programs of spikes/rechecks/2026.12.26.20500/ print CRuby's result. |
 
 ## What CyberTrain still works around
 
@@ -4295,6 +4297,9 @@ with it known only at run time. Two differ, both with the type known:
   (rule 133).
 - What is asked: the value of `<<` in a block, and an Array pattern that
   takes a subclass of Array as the Array it is.
+- Status: closed on @@TAG@@ (matz/spinel#21763 and #21764). `RequestList`
+  defines neither `<<` nor `deconstruct` (cybertrain/request_list.rb);
+  test/params_rails.rb.
 
 The next two are on 2026.12.26.20500, Linux x86_64, too, found while the
 models learned Rails' declarations.
@@ -4337,6 +4342,9 @@ Array in a local variable of the main program, it prints `a`.
 - What would help: the element's class kept as it is in a program that does
   not open Array.
 - Program: spikes/rechecks/2026.12.26.20500/bo_array_opened.rb.
+- Status: closed on @@TAG@@ (which change fixed it was not looked for). It
+  never had a workaround. Active Support's methods stand on `Enumerable` and not on
+  `Array` (design.md D285).
 
 ### BP. A superclass named by another constant is a mismatch
 
@@ -4366,6 +4374,8 @@ places, or no superclass in the second, it prints `hello`.
   model's file has (rule 135, docs/design.md D267).
 - What would help: the check comparing the classes, not the names.
 - Program: spikes/rechecks/2026.12.26.20500/bp_superclass_by_alias.rb.
+- Status: closed on @@TAG@@ (matz/spinel#19805). `ActiveRecord::Base` and
+  ApplicationRecord stay classes of their own (design.md D267).
 
 ### BQ. A lazy enumerator cannot leave the method that makes it
 
@@ -4390,6 +4400,9 @@ local or force it where it is built)". `List.new.to_a.lazy.map { |x| x.to_s
 - What would help: the enumerator as a value, as `each_with_index` without a
   block is one.
 - Program: spikes/rechecks/2026.12.26.20500/bq_lazy_out_of_a_method.rb.
+- Status: closed on @@TAG@@ (which change fixed it was not looked for). It
+  never had a workaround. A relation still has no `lazy`; `to_a.lazy` does it
+  (design.md D137).
 
 ### BR. `find` of an object that may also be an Array is Enumerable's
 
@@ -4429,6 +4442,9 @@ method that is given an Array elsewhere, shows it too.
 - What would help: the test for the classes that define the method, whenever
   the receiver is boxed.
 - Program: spikes/rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb.
+- Status: closed on @@TAG@@ (which change fixed it was not looked for).
+  `TypedRelation#select` has no `return` for its type
+  (cybertrain/relation/typed.rb); test/relation_enumerable.rb.
 
 ### BS. JSON passes over a `to_json` that has keywords by name
 
@@ -4461,6 +4477,9 @@ raises ArgumentError, as in CRuby.
 - What would help: calling every `to_json` that takes one argument, or an
   error for one that does not.
 - Program: spikes/rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb.
+- Status: closed on @@TAG@@ (matz/spinel#21761). `to_json` of a record and of
+  a relation still takes `**given`, which it hands to the model's own
+  `as_json` (cybertrain/model.rb, relation/records.rb).
 
 ### BT. A module's method on an object of a class that does not include it
 
@@ -4509,6 +4528,9 @@ and raises NoMethodError as in CRuby.
   nothing, which the module's takes the place of (rule 139).
 - What would help: the NoMethodError that the shorter program raises.
 - Program: spikes/rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb.
+- Status: closed on @@TAG@@ (matz/spinel#21765). Relation has no
+  `add_records__calc` of its own (cybertrain/relation/grouped.rb);
+  test/relation_calculations.rb.
 
 ### BV. `next` in the block of `String#each_line` ends the kept block around it
 
@@ -4549,6 +4571,8 @@ yielded to, and at the top level, and so are `Array#each`, `times`, `scan` and
   stands directly in a kept block, as a test's is, has no `next` (rule 141).
 - What would help: `next` ending the block that it stands in.
 - Program: spikes/rechecks/2026.12.26.20500/bv_next_in_each_line_of_a_kept_block.rb.
+- Status: closed on @@TAG@@ (which change fixed it was not looked for). It
+  never had a workaround in the framework.
 
 ## Found on 2026-12-29
 
@@ -4592,6 +4616,8 @@ that calls of `new` give it, and the `raise` is not one of them.
 - What would help: a `raise` with a class and an argument counted as the `new` it
   makes.
 - Program: spikes/rechecks/2026.12.26.20500/bw_raise_with_an_object.rb.
+- Status: closed on @@TAG@@ (matz/spinel#21762). `FormObject` has no
+  `record_invalid__form` (cybertrain/form_object.rb); test/form_objects.rb.
 
 ### BX. `attr_accessor` with the splat of a frozen list is refused
 
@@ -4613,6 +4639,9 @@ CRuby prints `1`. Spinel refuses the `attr_accessor` line.
 - What would help: the splat of a constant that is a literal list, with `.freeze`
   or without.
 - Program: spikes/rechecks/2026.12.26.20500/bx_attr_accessor_of_a_constant.rb.
+- Status: closed on @@TAG@@ (which change fixed it was not looked for). gen
+  still writes the names out: it reads them itself, those of
+  `validates(*KEYS)` too (cybertrain/generator/form_scan.rb).
 
 ### BY. A superclass that a call answers is refused
 
@@ -4636,3 +4665,6 @@ constant. Every migration of a Rails application begins with such a line.
 - What would help: a line in docs/limitations.md; or a call whose method answers
   `self` read as the class.
 - Program: spikes/rechecks/2026.12.26.20500/by_superclass_by_a_call.rb.
+- Status: closed on @@TAG@@ (matz/spinel#21766). gen still copies each
+  migration of Rails, for the version, `disable_ddl_transaction!`, `def
+  self.up` and the connection (cybertrain/generator/rails_migration.rb).

@@ -2761,9 +2761,7 @@ module Cybertrain
     # What Ruby's json gives to a record or a relation that it finds inside
     # another value is a state of its own, without the options of the caller:
     # `{ user: user }.to_json(except: [:token])` would show the token. An own
-    # to_json that hands the state on to super ends here too. to_json takes
-    # `**given` and not each option by its name, or Spinel's json would not
-    # call it there and write `"#<User>"` (spikes/NOTES.md rule 138).
+    # to_json that hands the state on to super ends here too.
     # @api private
     def self.check_json_state(options)
       return nil if options.nil? || options.is_a?(Hash)

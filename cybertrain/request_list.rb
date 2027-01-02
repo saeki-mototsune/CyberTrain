@@ -19,15 +19,5 @@ module Cybertrain
 
       raise ArgumentError, "a list of the request is no SQL: name the #{named}, as in #{safe}"
     end
-
-    # Array's own, written out: the compiler has no value for the one a
-    # subclass inherits when a method ends in it (docs/spinel-feedback.md).
-    def <<(item)
-      push(item)
-      self
-    end
-
-    # What `in [first, *]` takes apart, which the compiler asks a subclass for.
-    def deconstruct = to_a
   end
 end

@@ -618,8 +618,8 @@ module Cybertrain
       SPLAT = /\A\*[A-Z][\w:]*(?![\w(\[.])/
 
       # The file with the names of a constant (`attr_accessor(*KEYS)`,
-      # `validates(*KEYS, presence: true)`) written out: Spinel reads the
-      # attr_ lines, gen the others. The constant is a list of literals in the
+      # `validates(*KEYS, presence: true)`) written out, as gen
+      # reads them. The constant is a list of literals in the
       # same file; a line of another one is refused.
       def self.with_names(file, source)
         return source unless source.match?(/^\s*[a-z_ (]*(?:attr_|validates)\w*[ (]+.*\*/)

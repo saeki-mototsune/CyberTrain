@@ -20,8 +20,7 @@ Cybertrain::RailsErrorNames::OWN.each { |name, own| Cybertrain::ExceptionLineage
 module ActiveRecord
   # Another name of {Cybertrain::Model} to inherit from:
   # `class ApplicationRecord < ActiveRecord::Base`. A class of its own, not an
-  # alias: to Spinel a class opened again with its superclass under another
-  # name is a superclass mismatch (spikes/NOTES.md rule 135).
+  # alias (docs/design.md D267).
   # @api public
   class Base < Cybertrain::Model
     # {Cybertrain::DB.connected_to}: the block's reads go to the replica with
