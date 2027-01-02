@@ -235,14 +235,15 @@ module Cybertrain
           keyword_values(node, name)
         end
 
-        # An option that form_with and form_for refuse, or `model: nil`.
+        # An option that the helper refuses, or `model: nil`.
         def refused_form?(node, name)
           return false unless %w[form_with form_for].include?(name)
 
           options = Ast.keywords(node)
           given = Ast.positional(node).last
           options = options.merge(hash_pairs(given)) if name == "form_for" && given.is_a?(Prism::HashNode)
-          (options.keys & T::FORM_REFUSED).any? || options["model"].is_a?(Prism::NilNode)
+          refused = T::FORM_REFUSED + T::FORM_MISNAMED.fetch(name)
+          (options.keys & refused).any? || options["model"].is_a?(Prism::NilNode)
         end
 
         # `:app` and `:all` are Propshaft's names for every stylesheet. Of the

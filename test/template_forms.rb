@@ -24,7 +24,10 @@ end
 
 class FormSearch < Cybertrain::FormObject
   attribute :term, :string
+  attr_accessor :words
+
   def model_name = "Search"
+  def call_view_method(name) = name == :term ? @words : nil
 end
 
 def form_routes(name, args, options)
@@ -51,6 +54,7 @@ end
 def forms_with(helpers, src)
   env = {}
   env["post"] = FormPost.new(7)
+  env["author"] = FormAuthor.new(3)
   env["search"] = FormSearch.new
   env["sent"] = { "method" => "delete", "class" => "c" }
   env["shown"] = { "class" => "c" }
@@ -114,8 +118,10 @@ test "a GET form has no token, and authenticity_token: is false, true or a token
   refute forms("<%= form_with url: \"https://other.example/\", authenticity_token: true %>").include?("tok")
   assert_includes forms("<%= form_tag \"https://other.example/\", authenticity_token: \"own\\\"\" %>"),
                   "name=\"authenticity_token\" value=\"own&quot;\">"
-  # JavaScript that sends a form with remote: adds the token, as in Rails.
-  refute forms("<%= form_for(post, remote: true) { |f| } %>").include?("tok")
+  # Rails leaves it out with remote:, for JavaScript to add; here a form of
+  # this site always has it, or it would fail without that JavaScript.
+  assert_includes forms("<%= form_for(post, remote: true) { |f| } %>"), FORM_TOKEN
+  refute forms("<%= form_for(post, remote: true, authenticity_token: false) { |f| } %>").include?("tok")
   assert_includes forms("<%= form_for(post, remote: true, authenticity_token: true) { |f| } %>"), FORM_TOKEN
   assert_includes forms("<%= form_with model: post, local: false %>"), FORM_TOKEN
 end
@@ -161,10 +167,51 @@ test "text names an attribute and no option of a form" do
   end
 end
 
+# A record of two others that it takes nested attributes for.
+class FormAuthor < FormPost
+  def model_name = "Author"
+  def nested_kind__nested(name) = name == "posts" ? 2 : 0
+  def nested_records__nested(_name) = [FormPost.new(7), FormPost.new(0)]
+end
+
+test "the keywords of f.fields_for for the records of an association" do
+  given = ->(keywords) { forms("<%= fields_for :author, author do |f| %><%= f.fields_for(:posts#{keywords}) { |g| g.text_field(:a) } %><% end %>") }
+  names = ->(html) { html.scan(/name="([^"]*)"/).flatten }
+  assert_equal ["author[posts_attributes][0][a]", "author[posts_attributes][0][id]", "author[posts_attributes][1][a]"], names.call(given.call(""))
+  assert_equal ["author[posts_attributes][5][a]", "author[posts_attributes][5][id]", "author[posts_attributes][5][a]"],
+               names.call(given.call(", child_index: 5"))
+  assert_equal ["author[posts_attributes][k][a]", "author[posts_attributes][k][a]"],
+               names.call(given.call(", child_index: -> { \"k\" }, include_id: false"))
+  assert_equal ["author[posts_attributes][0][a]", "author[posts_attributes][1][a]"], names.call(given.call(", skip_id: true"))
+  assert_equal ["author[posts_attributes][0][2][a]", "author[posts_attributes][0][2][id]", "author[posts_attributes][1][2][a]"],
+               names.call(given.call(", { index: 2 }"))
+end
+
+test "a name alone reads only a record of its instance variable" do
+  page = lambda do |value|
+    env = Cybertrain::Cast.empty_hash
+    env["@search"] = value
+    template = Cybertrain::Template::Template.parse("<%= fields(:search) { |f| f.text_field(:term) } %>", "t")
+    Cybertrain::Template::Interpreter.new(form_page).render(template, env)
+  end
+  search = FormSearch.new
+  search.words = "tea"
+  plain = "<input type=\"text\" name=\"search[term]\" id=\"search_term\">"
+  assert_equal plain.sub(">", " value=\"tea\">"), page.call(search)
+  [nil, "text", [search], { "term" => "x" }].each { |value| assert_equal plain, page.call(value) }
+end
+
 test "what these helpers refuse" do
   [["form_with(url: \"/go\", builder: 1)", "form_with does not take builder:"],
    ["form_for(post, builder: 1) { |f| }", "form_for does not take builder:"],
    ["form_with(action: \"/go\")", "form_with takes the address as url:, not action:"],
+   ["form_with(url: \"/go\", as: :a)", "form_with takes the name of the fields as scope:, not as:"],
+   ["form_with(url: \"/go\", remote: true)", "form_with takes local: false, not remote: true"],
+   ["form_with(url: \"/go\", remote: false)", "form_with takes local: true, not remote: false"],
+   ["form_for(post, scope: :a) { |f| }", "form_for takes the name of the fields as as:, not scope:"],
+   ["form_for(:a, model: post) { |f| }", "form_for takes the record as its first argument, not model:"],
+   ["form_for(post, local: false) { |f| }", "form_for takes remote: true, not local: false"],
+   ["grouped_options_for_select([], 1, selected: 2)", "grouped_options_for_select takes the chosen options once"],
    ["form_with(model: nil)", "form_with got nil for model:, expected a record or false"],
    ["form_with(model: \"post\")", "form_with takes a record or a form object, got post"],
    ["form_with(url: \"/go\", html: \"x\")", "form_with takes html: as a Hash, got x"],
@@ -173,7 +220,10 @@ test "what these helpers refuse" do
    ["form_for(nil) { |f| }", "form_for got nil, expected a record or a name"],
    ["form_tag(\"/go\", \"x\")", "form_tag takes its attributes as a Hash, got x"],
    ["fields_for(:a, \"b\") { |f| }", "fields_for takes a record or a form object, got b"],
-   ["fields_for(\"a[]\") { |f| }", "fields_for needs a record for a name that ends in []"],
+   ["fields_for(\"a[]\") { |f| }", "fields_for needs a record for a name that ends in []: give it one, or set @a"],
+   ["form_for(post) { |f| f.fields_for(\"b[]\") { |g| } }", "fields_for needs a record for a name that ends in []"],
+   ["form_for(post) { |f| f.fields_for(:b, post, builder: 1) { |g| } }",
+    "unknown keyword 'builder' for 'fields_for' (known: index, child_index, namespace, as, include_id, skip_id)"],
    ["fields_for(:a, post, builder: 1) { |f| }",
     "unknown keyword 'builder' for 'fields_for' (known: index, child_index, namespace, as, include_id, skip_id)"],
    ["fields(:a)", "fields needs a block (fields(model: record) do |f| ... end)"]].each do |call, message|

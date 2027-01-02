@@ -1,0 +1,9 @@
+<%= form_for :post, url: "/x" do |f| %><%= f.label :title %><%= f.text_field :title %><%= f.fields_for :a do |g| %><%= g.text_field :b %><% end %><% end %>
+<%= fields_for :post do |f| %><%= f.text_field :title %><% end %>
+<%= fields :post do |f| %><%= f.text_field :title %><% end %>
+<%= fields "post", index: 2 do |f| %><%= f.text_field :title %><% end %>
+<%= form_with scope: :post, url: "/x" do |f| %><%= f.text_field :title %><% end %>
+<%= form_for "post[]", url: "/x" do |f| %><%= f.text_field :title %><%= f.fields_for :a do |g| %><%= g.text_field :b %><% end %><% end %>
+<%= fields_for "post[]" do |f| %><%= f.text_field :title %><% end %>
+<%= fields_for :other do |f| %><%= f.text_field :title %><% end %>
+<%= fields_for :post, draft do |f| %><%= f.text_field :title %><% end %>

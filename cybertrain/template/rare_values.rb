@@ -36,6 +36,10 @@ module Cybertrain
         raise ArgumentError, "a method's name or a lambda is expected, got #{FormBuilder.value_text(how)}"
       end
 
+      # What a lambda without a parameter gives.
+      # @api private
+      def lambda_value__forms(closure) = call_closure(closure, @no_args, @helper_node)
+
       private
 
       def eval_rare(n, env)

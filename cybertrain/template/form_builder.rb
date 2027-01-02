@@ -152,7 +152,17 @@ module Cybertrain
       v = FormBuilder.value_text(value)
       sel = selected.include?(v) ? " selected=\"selected\"" : ""
       dis = disabled.include?(v) ? " disabled=\"disabled\"" : ""
-      "<option#{sel}#{dis} value=\"#{FormBuilder.attr_text(value)}\">#{FormBuilder.html_text(text)}</option>"
+      "<option#{sel}#{dis} value=\"#{FormBuilder.option_value(value)}\">#{FormBuilder.html_text(text)}</option>"
+    end
+
+    # An option's value between its quotes: a list as its text, where an
+    # attribute of another tag has its items.
+    def self.option_value(value)
+      case value
+      when Time then nil
+      when Array then return Html.escape(FormBuilder.value_text(value))
+      end
+      FormBuilder.attr_text(value)
     end
 
     # option_tag with the attributes of option_attributes, nil for none.
@@ -164,7 +174,7 @@ module Cybertrain
       on = selected.include?(v) || (extra["selected"] ? true : false)
       off = disabled.include?(v) || (extra["disabled"] ? true : false)
       "<option#{Html.tag_attributes_without(extra, OPTION_KEYS, "")}#{" selected=\"selected\"" if on}" \
-        "#{" disabled=\"disabled\"" if off} value=\"#{FormBuilder.attr_text(value)}\">#{FormBuilder.html_text(text)}</option>"
+        "#{" disabled=\"disabled\"" if off} value=\"#{FormBuilder.option_value(value)}\">#{FormBuilder.html_text(text)}</option>"
     end
 
     # The attributes among the items of a choice, `["A", 1, { class: "x" }]`,
@@ -224,7 +234,7 @@ module Cybertrain
 
     # attrs: the HTML of its other attributes.
     def self.optgroup(label, choices, selected, disabled, attrs)
-      "<optgroup label=\"#{FormBuilder.attr_text(label)}\"#{attrs}>#{FormBuilder.options_html(choices, selected, disabled)}</optgroup>"
+      "<optgroup label=\"#{FormBuilder.attr_text(label)}\"#{attrs}>#{FormBuilder.options_html(choices, selected, disabled, false)}</optgroup>"
     end
 
     # The <optgroup> of [label, choices] or [label, choices, attributes].
@@ -288,9 +298,10 @@ module Cybertrain
 
     # The <option> tags of choices, joined with "\n" as Rails does: an
     # Array of values or of [text, value] pairs, a Range, a Hash of text =>
-    # value, or groups (a Hash of label => choices, or [label, choices] pairs)
-    # as <optgroup> tags, written one after another.
-    def self.options_html(choices, selected, disabled)
+    # value. groups: whether a list in a value's place makes a group (a Hash
+    # of label => choices, or [label, choices] pairs), an <optgroup> tag, as in
+    # the builder's select; those are written one after another.
+    def self.options_html(choices, selected, disabled, groups)
       out = +""
       prev_option = false
       case choices
@@ -302,7 +313,7 @@ module Cybertrain
         while i < keys.size
           key = keys[i]
           value = choices[key]
-          group = FormBuilder.group_choices?(value)
+          group = groups && FormBuilder.group_choices?(value)
           if group
             out << FormBuilder.optgroup(key, value, selected, disabled, "")
           else
@@ -312,12 +323,12 @@ module Cybertrain
           prev_option = !group
           i += 1
         end
-      when Range then out << FormBuilder.options_html(FormBuilder.range_choices(choices), selected, disabled)
+      when Range then out << FormBuilder.options_html(FormBuilder.range_choices(choices), selected, disabled, false)
       when Array
         i = 0
         while i < choices.size
           el = choices[i]
-          group = FormBuilder.group?(el)
+          group = groups && FormBuilder.group?(el)
           if group
             out << FormBuilder.group_html(el, selected, disabled)
           else
@@ -371,10 +382,23 @@ module Cybertrain
       end
     end
 
+    # Whether rec is a new record without a key of its own: its id is none,
+    # where the class has 0 or "".
+    def self.unsaved?(rec)
+      return false if rec.persisted?
+
+      id = "#{rec.id}"
+      id == "0" || id.empty?
+    end
+
     # A record's column, else its view method (as templates read it);
     # helper names the caller in the error for a name the record lacks.
     def self.record_value(rec, sym, helper)
-      return rec.id if sym == :id
+      if sym == :id
+        return nil if FormBuilder.unsaved?(rec)
+
+        return rec.id
+      end
 
       v = rec.read_attribute(sym)
       return v unless v.nil?
@@ -553,7 +577,10 @@ module Cybertrain
       @model_key = model.nil? ? "" : Inflector.underscore(model.model_name)
       @scope = scope.empty? ? FormBuilder.param_key(model, @model_key) : scope
       @object_name = @scope
-      @namespace = ""
+      @inner_scope = @scope
+      @id_prefix = ""
+      @borrowed = false
+      @listed_in = ""
       @id_scope = FormBuilder.scope_id(@scope)
       @nested_record_id = ""
       @files = FormFiles.new
@@ -566,17 +593,54 @@ module Cybertrain
     # @api private
     def form_model = @model
 
-    # Names the fields anew: "post[3][title]" and "n_post_3_title" of a name,
-    # an index ("" for none) and a namespace ("" for none).
+    # The fields show this record, which only the name of the form led to:
+    # the form itself is of none (#submit, fields_for of an association).
     # @api private
-    def named_fields!(name, index, namespace)
+    def borrow_record!(record)
+      @model = record
+      @model_key = Inflector.underscore(record.model_name)
+      @borrowed = true
+      nil
+    end
+
+    # Names the fields anew: "post[3][title]" and "n_post_3_title" of a name,
+    # an index and the prefix of the ids. numbered: whether there is an index,
+    # which "" is too ("post[][title]"); inside: whether fields_for's are
+    # within it.
+    # @api private
+    def named_fields!(name, index, numbered, inside, id_prefix)
       @object_name = name
-      @namespace = namespace
-      @scope = index.empty? || name.empty? ? name : "#{name}[#{index}]"
+      @id_prefix = id_prefix
+      counts = numbered && !name.empty?
+      @scope = counts ? "#{name}[#{index}]" : name
+      @inner_scope = counts && !inside ? name : @scope
       id = FormBuilder.scope_id(name)
-      id = "#{id}_#{index}" unless index.empty? || id.empty?
-      id = id.empty? ? namespace : "#{namespace}_#{id}" unless namespace.empty?
-      @id_scope = id
+      id = "#{id}_#{index}" if counts
+      @id_scope = name.empty? ? "" : "#{id_prefix}#{id}"
+      nil
+    end
+
+    # An index within the name the fields have: f.fields_for's `index:`.
+    # @api private
+    def number_fields!(index, inside)
+      named_fields!(@scope, index, true, inside, @id_prefix)
+    end
+
+    # Puts the fields of an association's record under another number.
+    # @api private
+    def child_index!(index)
+      return nil if @listed_in.empty?
+
+      named_fields!("#{@listed_in}[#{index}]", "", false, true, @id_prefix)
+    end
+
+    # Whether the fields are of a record of a list, which child_index! numbers.
+    # @api private
+    def listed? = !@listed_in.empty?
+
+    # @api private
+    def listed_in!(name)
+      @listed_in = name
       nil
     end
 
@@ -588,14 +652,14 @@ module Cybertrain
     # @api private
     def child__form(record, scope)
       builder = FormBuilder.new(record, scope)
-      builder.within__form!(@files, @namespace)
+      builder.within__form!(@files, @id_prefix)
       builder
     end
 
     # @api private
-    def within__form!(files, namespace)
+    def within__form!(files, id_prefix)
       @files = files
-      named_fields!(@scope, "", namespace) unless namespace.empty?
+      named_fields!(@scope, "", false, true, id_prefix) unless id_prefix.empty?
       nil
     end
 
@@ -635,22 +699,45 @@ module Cybertrain
 
     # f.fields_for :address, record: a builder whose fields are named
     # <scope>[address][...] and read `record` (none when it is left out).
-    # No `_attributes` suffix and no loop over a has_many: CyberTrain has no
-    # accepts_nested_attributes_for (D150).
+    # f.fields_for(record) has the record's own name, and a name that ends in
+    # "[]" the record's id behind it, `<scope>[addresses][7][...]`.
     def fields_for(args)
       raise ArgumentError, "wrong number of arguments for 'fields_for'" if args.empty? || args.size > 2
 
-      name = FormBuilder.value_text(args[0])
-      record = nil
-      if args.size > 1
-        given = args[1]
-        case given
-        when Cybertrain::Model then record = given
-        when nil then record = nil
-        else record = FormBuilder.other_record__form(given)
-        end
+      first = args[0]
+      case first
+      when String, SafeString, Symbol then nil
+      else
+        record = FormBuilder.record_for_fields(first)
+        key = Inflector.underscore(record.model_name)
+        return child__form(record, inner_name(FormBuilder.param_key(record, key)))
       end
-      child__form(record, field_name(name))
+      name = FormBuilder.value_text(first)
+      record = args.size > 1 && !args[1].nil? ? FormBuilder.record_for_fields(args[1]) : nil
+      return child__form(record, inner_name(name)) unless name.end_with?("[]")
+      raise ArgumentError, "fields_for needs a record for a name that ends in []" if record.nil?
+
+      builder = child__form(record, inner_name(name.byteslice(0, name.bytesize - 2).to_s))
+      id = FormBuilder.key_text(record)
+      builder.number_fields!(id, !id.empty?)
+      builder
+    end
+
+    # @api private
+    def self.record_for_fields(given)
+      case given
+      when Cybertrain::Model then given
+      else FormBuilder.other_record__form(given)
+      end
+    end
+
+    # What stands for a record in the name of its fields, "" for a new one.
+    # @api private
+    def self.key_text(record)
+      case record
+      when Cybertrain::Model then return "" if FormBuilder.unsaved?(record)
+      end
+      "#{record.to_param}"
     end
 
     # The builders `f.fields_for :name` yields to, in order. For an
@@ -663,9 +750,16 @@ module Cybertrain
     def fields_for_builders(args)
       raise ArgumentError, "wrong number of arguments for 'fields_for'" if args.empty? || args.size > 2
 
-      name = FormBuilder.value_text(args[0])
       model = @model
-      kind = model.nil? ? 0 : model.nested_kind__nested(name)
+      name = ""
+      kind = 0
+      unless model.nil? || @borrowed
+        case args[0]
+        when String, SafeString, Symbol
+          name = FormBuilder.value_text(args[0])
+          kind = model.nested_kind__nested(name)
+        end
+      end
       out = Array.new(0) { FormBuilder.new(nil, "") }
       if kind == 0
         out << fields_for(args)
@@ -683,11 +777,12 @@ module Cybertrain
           end
         end
       end
-      base = field_name("#{name}_attributes")
+      base = inner_name("#{name}_attributes")
       i = -1
       records.each do |rec|
         i += 1
         builder = child__form(rec, kind == 2 ? "#{base}[#{i}]" : base)
+        builder.listed_in!(base) if kind == 2
         builder.nested_record_id!(rec.id.to_s) if rec.persisted?
         out << builder
       end
@@ -946,7 +1041,7 @@ module Cybertrain
       attr = FormBuilder.value_text(args[0])
       sym = attribute_sym(args, attr)
       selected = selected_values(sym, kwargs)
-      options = FormBuilder.options_html(args[1], selected, FormBuilder.text_list(kwargs["disabled"]))
+      options = FormBuilder.options_html(args[1], selected, FormBuilder.text_list(kwargs["disabled"]), true)
       select_html(attr, sym, selected, options, kwargs)
     end
 
@@ -1008,7 +1103,7 @@ module Cybertrain
     # ("Save changes") without a model. A scope: does not rename the model.
     def default_submit_text
       model = @model
-      return I18n.t("cybertrain.helpers.submit.no_model") if model.nil?
+      return I18n.t("cybertrain.helpers.submit.no_model") if model.nil? || @borrowed
 
       key = model.persisted? ? "helpers.submit.update" : "helpers.submit.create"
       I18n.t(key, { model: I18n.human_model_name(@model_key) })
@@ -1044,8 +1139,13 @@ module Cybertrain
       @scope.empty? ? attr : "#{@scope}[#{attr}]"
     end
 
+    # The name of a level below this one's.
+    def inner_name(name)
+      @inner_scope.empty? ? name : "#{@inner_scope}[#{name}]"
+    end
+
     def field_id(attr)
-      @id_scope.empty? ? attr : "#{@id_scope}_#{attr}"
+      @id_scope.empty? ? "#{@id_prefix}#{attr}" : "#{@id_scope}_#{attr}"
     end
 
     # The field's value: the model's column, else its view method of that

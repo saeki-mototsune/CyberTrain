@@ -60,16 +60,11 @@ module Cybertrain
         when nil, false then raise ArgumentError, "form_for got nil, expected a record or a name"
         else parts.names!(form_names__forms(target, kwargs))
         end
-        if Helpers.truthy?(kwargs["remote"])
-          parts.remote_form = true
-          parts.form_token = false if blank_token__forms?(parts.form_token)
-        end
+        # Rails leaves the token out of such a form, for JavaScript to add.
+        # Without that script it would be refused, so it stays here.
+        parts.remote_form = true if Helpers.truthy?(kwargs["remote"])
         record_form__forms("form_for", target, scope, parts, kwargs, block, interp, env)
       end
-
-      # Without a token, as in Rails, the JavaScript that sends the form adds
-      # the one of csrf_meta_tags.
-      def blank_token__forms?(token) = !Helpers.truthy?(token) || Blank.text?(FormBuilder.value_text(token))
 
       # form_for's own id and class.
       def form_names__forms(target, kwargs)
@@ -101,9 +96,27 @@ module Cybertrain
         REFUSED_FORM_OPTIONS.each do |key|
           raise ArgumentError, "#{name} does not take #{key}:" if kwargs.key?(key)
         end
+        misnamed_form_options__forms!(name, kwargs)
         return nil unless kwargs.key?("action")
 
         raise ArgumentError, "#{name} takes the address as url:, not action:"
+      end
+
+      # The options of the one helper that the other has by another name.
+      def misnamed_form_options__forms!(name, kwargs)
+        if name == "form_with"
+          raise ArgumentError, "form_with takes the name of the fields as scope:, not as:" if kwargs.key?("as")
+          return nil unless kwargs.key?("remote")
+
+          on = Helpers.truthy?(kwargs["remote"])
+          raise ArgumentError, "form_with takes local: #{!on}, not remote: #{on}"
+        end
+        raise ArgumentError, "form_for takes the name of the fields as as:, not scope:" if kwargs.key?("scope")
+        raise ArgumentError, "form_for takes the record as its first argument, not model:" if kwargs.key?("model")
+        return nil unless kwargs.key?("local")
+
+        on = Helpers.truthy?(kwargs["local"])
+        raise ArgumentError, "form_for takes remote: #{!on}, not local: #{on}"
       end
 
       def record_form__forms(name, model, scope, parts, kwargs, block, interp, env)
@@ -117,7 +130,7 @@ module Cybertrain
         body = ""
         unless block.nil?
           builder = FormBuilder.new(record, "")
-          configure_fields__forms(builder, name, scope, kwargs)
+          configure_fields__forms(builder, name, scope, kwargs, env)
           body = interp.capture(block, env, builder)
           parts.file_form = true if builder.files?
         end
@@ -135,18 +148,78 @@ module Cybertrain
       end
 
       # Gives a builder its names: scope is nil for the record's own, and one
-      # that ends in "[]" puts the record's id between the brackets.
-      def configure_fields__forms(builder, name, scope, kwargs)
-        index = kwargs["index"]
+      # that ends in "[]" puts the record's id between the brackets. Without a
+      # record the fields show the one of the instance variable of the name,
+      # as `form_for :post` does with @post.
+      def configure_fields__forms(builder, name, scope, kwargs, env)
         text = Helpers.truthy?(scope) ? FormBuilder.value_text(scope) : builder.object_name
-        if text.end_with?("[]")
-          text = text.byteslice(0, text.bytesize - 2).to_s
-          record = builder.form_model
-          raise ArgumentError, "#{name} needs a record for a name that ends in []" if record.nil?
-
-          index = record.to_param if index.nil?
+        listed = text.end_with?("[]")
+        text = text.byteslice(0, text.bytesize - 2).to_s if listed
+        if builder.form_model.nil? && !text.empty?
+          record = assigned_record__forms(env["@#{text}"])
+          builder.borrow_record!(record) unless record.nil?
         end
-        builder.named_fields!(text, index.nil? ? "" : FormBuilder.value_text(index), FormBuilder.value_text(kwargs["namespace"]))
+        index = ""
+        inside = true
+        if listed
+          record = builder.form_model
+          if record.nil?
+            raise ArgumentError, "#{name} needs a record for a name that ends in []: give it one, or set @#{text}"
+          end
+
+          index = FormBuilder.key_text(record)
+          inside = !index.empty?
+        end
+        if kwargs.key?("index")
+          index = index_text__forms(kwargs["index"])
+          inside = Helpers.truthy?(kwargs["index"])
+        end
+        prefix = kwargs["namespace"].nil? ? "" : "#{FormBuilder.value_text(kwargs["namespace"])}_"
+        builder.named_fields!(text, index, listed || kwargs.key?("index"), inside, prefix)
+      end
+
+      # false and nil are an index without a text, as in Rails.
+      def index_text__forms(index) = Helpers.truthy?(index) ? FormBuilder.value_text(index) : ""
+
+      # A record or a form object of an instance variable, nil for what is
+      # neither: a list of records is none.
+      def assigned_record__forms(value)
+        case value
+        when Array then nil
+        else form_record(value)
+        end
+      end
+
+      # f.fields_for(name, record = nil, index:, child_index:, include_id:),
+      # or f.fields_for(record). child_index: numbers the records of an
+      # association, by a lambda each time anew, and `include_id: false` leaves
+      # out their hidden ids. The ids' namespace is the form's.
+      def nested_fields__forms(builder, given, keywords, block, interp, env)
+        at = given.size == 2 && given[1].is_a?(Hash) ? 1 : 2
+        kwargs = HelperOptions.merged(given, keywords, at)
+        args = HelperOptions.positional(given, keywords, at)
+        helper_keywords!("fields_for", kwargs, FIELDS_OPTIONS, 0)
+        with_id = kwargs.key?("include_id") ? Helpers.truthy?(kwargs["include_id"]) : true
+        with_id = !Helpers.truthy?(kwargs["skip_id"]) if kwargs.key?("skip_id")
+        out = +""
+        builder.fields_for_builders(args).each do |fields|
+          if fields.listed? && Helpers.truthy?(kwargs["child_index"])
+            fields.child_index!(child_index__forms(kwargs["child_index"], interp))
+          end
+          if kwargs.key?("index")
+            fields.number_fields!(index_text__forms(kwargs["index"]), Helpers.truthy?(kwargs["index"]))
+          end
+          out << interp.capture(block, env, fields)
+          out << fields.nested_id_html if with_id
+        end
+        SafeString.of(out)
+      end
+
+      def child_index__forms(given, interp)
+        case given
+        when Closure then return FormBuilder.value_text(interp.lambda_value__forms(given))
+        end
+        FormBuilder.value_text(given)
       end
 
       # form_tag(address, attributes), around the block's content or the
@@ -230,7 +303,7 @@ module Cybertrain
       def fields_html__forms(name, record, scope, kwargs, block, interp, env)
         helper_keywords!(name, kwargs, FIELDS_OPTIONS, 0)
         builder = FormBuilder.new(record, "")
-        configure_fields__forms(builder, name, scope, kwargs)
+        configure_fields__forms(builder, name, scope, kwargs, env)
         SafeString.of(interp.capture(block, env, builder))
       end
     end

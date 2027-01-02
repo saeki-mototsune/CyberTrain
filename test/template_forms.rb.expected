@@ -5,5 +5,7 @@ ok   without an address the form goes to the page it is on
 ok   a form object is a record that is new
 ok   an attribute is written once, and any other keyword is one
 ok   text names an attribute and no option of a form
+ok   the keywords of f.fields_for for the records of an association
+ok   a name alone reads only a record of its instance variable
 ok   what these helpers refuse
-8 tests, 304 assertions, 0 failures
+10 tests, 333 assertions, 0 failures

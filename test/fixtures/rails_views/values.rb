@@ -1,6 +1,6 @@
 # What every template of test/fixtures/rails_views is given, in Rails
 # (script/rails-view-parity) and here (test/rails_views.rb). Plain values
-# only, the same on every run, but for two records, of the class that each side
+# only, the same on every run, but for three records, of the class that each side
 # defines as RailsViewPost. Each call builds them anew, so a template may change
 # what it gets.
 module RailsViewValues
@@ -11,7 +11,8 @@ module RailsViewValues
       "count" => 7,
       "list" => [10, 20],
       "user" => { name: "Zoe", admin: true },
-      "closed" => false
+      "closed" => false,
+      "post" => RailsViewPost.make(9, "Ivar post")
     }
   end
 

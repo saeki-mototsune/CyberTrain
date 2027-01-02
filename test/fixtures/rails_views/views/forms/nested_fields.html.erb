@@ -1,0 +1,14 @@
+<%= fields_for :post, post do |f| %>
+<%= f.fields_for :a, post do |g| %><%= g.text_field :title %><% end %>
+<%= f.fields_for :a, post, index: 3 do |g| %><%= g.text_field :title %><%= g.fields_for(:c) { |h| h.text_field :d } %><% end %>
+<%= f.fields_for :a, { index: 3 } do |g| %><%= g.text_field :title %><% end %>
+<%= f.fields_for :a, post, index: nil do |g| %><%= g.text_field :title %><% end %>
+<%= f.fields_for :a, post, child_index: 3, as: :x, namespace: "n", include_id: false do |g| %><%= g.text_field :title %><% end %>
+<%= f.fields_for "a[]", post do |g| %><%= g.text_field :title %><%= g.fields_for(:c) { |h| h.text_field :d } %><% end %>
+<%= f.fields_for "a[]", draft do |g| %><%= g.text_field :title %><%= g.fields_for(:c) { |h| h.text_field :d } %><% end %>
+<%= f.fields_for "a[]", post, index: 2 do |g| %><%= g.text_field :title %><% end %>
+<%= f.fields_for post do |g| %><%= g.text_field :title %><% end %>
+<%= f.fields_for draft, index: 1 do |g| %><%= g.text_field :title %><% end %>
+<%= f.fields_for :post do |g| %><%= g.text_field :title %><% end %>
+<% end %>
+<%= fields_for :post, post, index: 4 do |f| %><%= f.fields_for("a[]", post) { |g| g.text_field :title } %><%= f.fields_for(post) { |g| g.text_field :title } %><% end %>

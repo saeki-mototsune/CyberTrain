@@ -128,6 +128,19 @@
 <option selected="selected" value="a">A</option>
 <option disabled="disabled" title="&lt;" value="b">B</option>
 <option selected="selected" value="&amp;&quot;"><b>A</b></option>&lt;option&gt;<option>x</option>
+=== form_tags/options_of_lists
+<option value="[&quot;a&quot;, &quot;b&quot;]">G</option>|<option value="[&quot;a&quot;, &quot;b&quot;]">G</option>
+<option selected="selected" value="h">H</option>|<option value="[&quot;a&quot;, &quot;b&quot;]">G</option>
+<option class="x" value="[&quot;a&quot;, &quot;b&quot;]">G</option>|<optgroup label="G"><option value="[&quot;a&quot;, &quot;b&quot;]">A</option></optgroup>
+<option value=""></option>
+<option value="7">Tea &amp; &lt;b&gt;</option>|<option value=""></option>
+<optgroup label="G"><option selected="selected" value="a">a</option>
+<option disabled="disabled" value="b">b</option></optgroup>
+<optgroup label="G"><option disabled="disabled" value="a">a</option>
+<option disabled="disabled" value="b">b</option></optgroup><optgroup label="G"><option value="a">a</option>
+<option selected="selected" value="b">b</option></optgroup>
+<option value="">P</option><optgroup label="D"><option value="G">G</option>
+<option value="b">a</option></optgroup>
 === form_tags/selects
 <select name="a" id="a"></select><select name="a[b][]" id="a_b" class="s" multiple="multiple"><option>x</option></select><select name="a[]" id="a_" multiple="multiple"></select>
 <select name="a" id="a">&lt;option&gt;x&lt;/option&gt;</select><select name="n" id="i" multiple="multiple"></select>

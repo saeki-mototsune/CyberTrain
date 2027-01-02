@@ -27,7 +27,7 @@ module Cybertrain
       out = Array.new(0) { FormBuilder.new(nil, "") }
       return out if model.nil?
 
-      base = field_name("#{name}_attributes")
+      base = inner_name("#{name}_attributes")
       kept = model.nested_records__nested(name)
       given = args.size > 1 ? args[1] : kept
       listed = false
@@ -38,8 +38,10 @@ module Cybertrain
       when nil then return out
       when Array
         given.each_with_index { |item, i| out << nested_builder__form(item, "#{base}[#{i}]") }
+        listed = true
       else out << nested_builder__form(given, listed ? "#{base}[0]" : base)
       end
+      out.each { |builder| builder.listed_in!(base) } if listed
       out
     end
 

@@ -118,7 +118,8 @@ module Cybertrain
         number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
         option_groups_from_collection_for_select
         csp_meta_tag javascript_tag content_security_policy_nonce form_for form_tag
-        form_with__forms form_for__forms blank_token__forms? form_names__forms
+        form_with__forms form_for__forms misnamed_form_options__forms! form_names__forms
+        index_text__forms assigned_record__forms nested_fields__forms child_index__forms
         form_record! refuse_form_options__forms! record_form__forms configure_fields__forms
         form_tag__forms form_html__forms fields_for__forms fields__forms
         fields_html__forms

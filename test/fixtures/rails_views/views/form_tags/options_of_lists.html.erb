@@ -1,0 +1,6 @@
+<%= options_for_select([["G", ["a", "b"]]]) %>|<%= options_for_select([["G", ["a", "b"]], ["H", "h"]], "h") %>|<%= options_for_select({ "G" => ["a", "b"] }) %>
+<%= options_for_select([["G", ["a", "b"], { class: "x" }]]) %>|<%= grouped_options_for_select([["G", [["A", ["a", "b"]]]]]) %>
+<%= options_from_collection_for_select([draft, post], :id, :title) %>|<%= options_from_collection_for_select([draft], "id", "id", 7) %>
+<%= grouped_options_for_select({ "G" => ["a", "b"] }, selected: "a", disabled: "b") %>
+<%= grouped_options_for_select([["G", ["a", "b"]]], disabled: ["a", "b"]) %><%= grouped_options_for_select([["G", ["a", "b"]]], { selected: "b" }) %>
+<%= grouped_options_for_select({ "G" => ["a", "b"] }, { selected: "a" }, prompt: "P", divider: "D") %>

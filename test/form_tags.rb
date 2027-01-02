@@ -208,8 +208,8 @@ test "a Time takes no Array or Hash arm in attributes, class names, safe_join an
                render_time("<%= options_for_select([t, ['a', 'b'], 'c'], t) %>")
   assert_equal "<option selected=\"selected\" value=\"a\">a</option>\n<option value=\"b\">b</option>",
                render_time("<%= options_for_select(['a', 'b'], ['a', t]) %>")
-  assert_equal "<optgroup label=\"G\"><option value=\"a\">a</option>\n<option value=\"b\">b</option></optgroup><option value=\"#{stamp}\">H</option>",
-               render_time("<%= options_for_select([['G', ['a', 'b']], ['H', t]]) %>")
+  assert_equal "<optgroup label=\"G\"><option value=\"a\">a</option>\n<option value=\"#{stamp}\">H</option></optgroup>",
+               render_time("<%= grouped_options_for_select([['G', ['a', ['H', t]]]]) %>")
   msg = assert_raises("RuntimeError") { render_time("<%= options_from_collection_for_select(t, :id, :name) %>") }
   assert_equal "search/index:1: options_from_collection_for_select expects an Array of records, got #{stamp}", msg
   assert_equal "<input type=\"text\" name=\"a\" id=\"a\" value=\"#{stamp}\" data-at=\"&quot;2026-09-25T14:30:05.000Z&quot;\" title=\"#{stamp}\">",

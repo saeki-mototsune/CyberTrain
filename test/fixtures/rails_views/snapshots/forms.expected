@@ -70,3 +70,38 @@
 <form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><label for="post_3_title">Title</label><input type="text" value="Tea &amp; &lt;b&gt;" name="post[3][title]" id="post_3_title" /></form>
 <form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[7][title]" id="post_7_title" /></form>
 <form action="/s" accept-charset="UTF-8" method="post"><input type="text" name="title" id="n_title" /></form>
+=== forms/indexes
+<input type="text" name="post[][title]" id="post__title" /><input type="text" name="post[a][b]" id="post_a_b" />
+<form action="/posts" accept-charset="UTF-8" method="post"><input type="text" name="post[][title]" id="post__title" /></form>
+<form class="new_post[]" id="new_post[]" action="/posts" accept-charset="UTF-8" method="post"><input type="text" name="post[][title]" id="post__title" /></form>
+<form class="edit_post[]" id="edit_post[]" action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><label for="post_7_title">Title</label><input type="text" value="Tea &amp; &lt;b&gt;" name="post[7][title]" id="post_7_title" /></form>
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[][title]" id="post__title" /><input type="text" name="post[a][b]" id="post_a_b" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[][title]" id="post__title" /><input type="text" name="post[a][b]" id="post_a_b" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[][title]" id="post__title" /><input type="text" name="post[][a][b]" id="post__a_b" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[0][title]" id="post_0_title" /><input type="text" name="post[0][a][b]" id="post_0_a_b" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[x][title]" id="post_x_title" />
+<form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[][title]" id="post__title" /></form>
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="_post_title" /><input type="text" name="post[a][b]" id="_post_a_b" />
+<form class="edit_post" id="_edit_post_7" action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><label for="_post_title">Title</label></form>
+<input type="text" name="a" id="n_a" /><input type="text" name="a" id="_a" />
+=== forms/names_alone
+<form action="/x" accept-charset="UTF-8" method="post"><label for="post_title">Title</label><input type="text" value="Ivar post" name="post[title]" id="post_title" /><input type="text" name="post[a][b]" id="post_a_b" /></form>
+<input type="text" value="Ivar post" name="post[title]" id="post_title" />
+<input type="text" value="Ivar post" name="post[title]" id="post_title" />
+<input type="text" value="Ivar post" name="post[2][title]" id="post_2_title" />
+<form action="/x" accept-charset="UTF-8" method="post"><input type="text" value="Ivar post" name="post[title]" id="post_title" /></form>
+<form action="/x" accept-charset="UTF-8" method="post"><input type="text" value="Ivar post" name="post[9][title]" id="post_9_title" /><input type="text" name="post[9][a][b]" id="post_9_a_b" /></form>
+<input type="text" value="Ivar post" name="post[9][title]" id="post_9_title" />
+<input type="text" name="other[title]" id="other_title" />
+<input type="text" name="post[title]" id="post_title" />
+=== forms/nested_fields
+
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[a][title]" id="post_a_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[a][3][title]" id="post_a_3_title" /><input type="text" name="post[a][3][c][d]" id="post_a_3_c_d" />
+<input type="text" name="post[a][3][title]" id="post_a_3_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[a][][title]" id="post_a__title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[a][title]" id="post_a_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[a][7][title]" id="post_a_7_title" /><input type="text" name="post[a][7][c][d]" id="post_a_7_c_d" />
+<input type="text" name="post[a][][title]" id="post_a__title" /><input type="text" name="post[a][c][d]" id="post_a_c_d" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[a][7][2][title]" id="post_a_7_2_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[post][title]" id="post_post_title" />
+<input type="text" name="post[post][1][title]" id="post_post_1_title" />
+<input type="text" name="post[post][title]" id="post_post_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[4][a][7][title]" id="post_4_a_7_title" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[4][post][title]" id="post_4_post_title" />

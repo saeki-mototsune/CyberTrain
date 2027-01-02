@@ -44,8 +44,8 @@ module Cybertrain
           write: "`form_with url: ..., method: ... do |f|` with `hidden_field_tag` and a `<button>`",
           silent: "the option is dropped, `params:` too; only `method:`, `class:` and `data:` are read"
         define "views.form_options", :rewrite, :M, doc: helpers,
-          found: "`builder:` or `action:` on `form_with` or `form_for`",
-          write: "helpers of the application around the form's fields for a builder; `url:` for `action:`"
+          found: "`builder:` on `form_with` or `form_for`, or an option that only the other one has",
+          write: "helpers of the application for a builder; the option's own name, which the error says"
         define "views.url_options", :rewrite, :S, doc: helpers,
           found: "`:back`, or `controller:` and `action:` without braces, in `link_to`, `button_to` or `current_page?`",
           write: "the route's helper, `articles_path(page: 2)`, or `link_to \"All\", { action: :index }`; " \

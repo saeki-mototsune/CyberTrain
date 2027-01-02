@@ -20,7 +20,7 @@ module Cybertrain
       # A box that the third argument checks.
       CHECKED_TAG_KEYS = %w[checked].freeze
       IMAGE_SUBMIT_KEYS = %w[skip_pipeline].freeze
-      GROUPED_OPTION_KEYS = %w[prompt divider].freeze
+      GROUPED_OPTION_KEYS = %w[prompt divider selected disabled].freeze
 
       private
 
@@ -244,6 +244,11 @@ module Cybertrain
       end
 
       # --- buttons -------------------------------------------------------------
+      #
+      # `formaction:` of a button sends its form to another address. The form's
+      # CSRF token stays as it is, also where that is another site, as in
+      # Rails: the form's other buttons need it, and the address is the page's
+      # own text.
 
       # button_tag(content = "Button", attributes), or the block's content: it
       # submits unless type: says otherwise.
@@ -356,7 +361,8 @@ module Cybertrain
 
       # options_for_select(container, selected = nil): a list of values, of
       # [text, value] pairs, each with a Hash of attributes if need be, or a
-      # Hash of text => value. selected is a value, a list of them, or
+      # Hash of text => value; for groups of options there is
+      # grouped_options_for_select. selected is a value, a list of them, or
       # `{ selected:, disabled: }`, compared as text. A text is given back.
       def options_for_select__forms(args, kwargs)
         helper_arity!("options_for_select", args, 1, 2)
@@ -365,7 +371,7 @@ module Cybertrain
         when String, SafeString then return container
         end
         chosen = FormBuilder.chosen_values(chosen_options__forms("options_for_select", args, kwargs, 1))
-        SafeString.of(FormBuilder.options_html(container, chosen[0], chosen[1]))
+        SafeString.of(FormBuilder.options_html(container, chosen[0], chosen[1], false))
       end
 
       # options_from_collection_for_select(items, value, text, selected = nil):
@@ -456,7 +462,8 @@ module Cybertrain
         SafeString.of(out)
       end
 
-      # grouped_options_for_select(groups, selected = nil, prompt:, divider:):
+      # grouped_options_for_select(groups, selected = nil, prompt:, divider:),
+      # the chosen ones as in options_for_select:
       # groups is a Hash of label => options, or a list of [label, options],
       # each with a Hash of attributes if need be; with `divider:`, which is
       # then every label, a list of options.
@@ -466,7 +473,13 @@ module Cybertrain
         args = HelperOptions.positional(given, keywords, 2)
         helper_arity!(name, args, 1, 2)
         helper_keywords!(name, kwargs, GROUPED_OPTION_KEYS, 0)
-        chosen = FormBuilder.chosen_values(args.size > 1 ? args[1] : nil)
+        picked = args.size > 1 ? args[1] : nil
+        if kwargs.key?("selected") || kwargs.key?("disabled")
+          raise ArgumentError, "#{name} takes the chosen options once" if args.size > 1
+
+          picked = kwargs
+        end
+        chosen = FormBuilder.chosen_values(picked)
         divider = kwargs["divider"]
         out = +""
         prompt = kwargs["prompt"]
@@ -477,7 +490,9 @@ module Cybertrain
         case groups
         when Hash
           groups.each do |label, options|
-            out << FormBuilder.optgroup(Helpers.truthy?(divider) ? divider : label, options, chosen[0], chosen[1], "")
+            apart = Helpers.truthy?(divider)
+            listed = apart ? [label, options] : options
+            out << FormBuilder.optgroup(apart ? divider : label, listed, chosen[0], chosen[1], "")
           end
         when Array
           groups.each do |group|

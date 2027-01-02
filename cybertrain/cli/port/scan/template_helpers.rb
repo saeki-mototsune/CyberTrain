@@ -57,7 +57,7 @@ module Cybertrain
           "options_for_select" => [1, 2, %w[selected disabled]],
           "options_from_collection_for_select" => [3, 4, %w[selected disabled]],
           "option_groups_from_collection_for_select" => [5, 6, %w[selected disabled]],
-          "grouped_options_for_select" => [1, 2, %w[prompt divider]],
+          "grouped_options_for_select" => [1, 2, %w[prompt divider selected disabled]],
           "checkbox_tag" => [1, 3, ANY], "radio_button_tag" => [2, 3, ANY], "button_tag" => [0, 1, ANY],
           "text_area_tag" => [1, 2, ANY], "textarea_tag" => [1, 2, ANY], "file_field_tag" => [1, 1, ANY],
           "password_field_tag" => [0, 2, ANY], "field_set_tag" => [0, 1, ANY], "fieldset_tag" => [0, 1, ANY],
@@ -112,7 +112,8 @@ module Cybertrain
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
           dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint
-          form_with__forms form_for__forms blank_token__forms? form_names__forms
+          form_with__forms form_for__forms misnamed_form_options__forms! form_names__forms
+          index_text__forms assigned_record__forms nested_fields__forms child_index__forms
           form_record! refuse_form_options__forms! record_form__forms configure_fields__forms
           form_tag__forms form_html__forms fields_for__forms fields__forms
           fields_html__forms
@@ -146,6 +147,8 @@ module Cybertrain
         # What form_with and form_for refuse
         # (cybertrain/template/form_helpers.rb).
         FORM_REFUSED = %w[builder skip_default_ids allow_method_names_outside_object parent_builder action].freeze
+        # What each of them has by another name.
+        FORM_MISNAMED = { "form_with" => %w[as remote], "form_for" => %w[scope model local] }.freeze
 
         # These raise in a mail.
         REQUEST_BOUND = %w[current_page? csrf_meta_tags csrf_token content_security_policy_nonce
